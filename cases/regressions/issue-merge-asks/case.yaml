@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-merge-asks
+feature: sheet.editor.rows-and-entries
+intent: "Home › Merge & Center on cells that hold more than one value asks first, as the grid's menu did (it merged at once, keeping only the upper-left value)."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/rows-cols.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/rows-cols.mjs, chromium, merge-asks]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-11-28"

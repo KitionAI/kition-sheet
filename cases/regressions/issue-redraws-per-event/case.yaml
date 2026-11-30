@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-redraws-per-event
+feature: sheet.editor.responsiveness
+intent: "A click draws the grid at most 3 times (it drew it 4 times: an engine answer whose overlays were the ones shown still made kit-editor draw again; earlier it drew 16 times) and sends the engine at most 5 messages; an arrow key draws at most twice, a typed character at most 3 times, a move of a drag at most twice, and nothing is drawn or sent while nothing happens."
+layer: gate
+dimension: performance
+source:
+  kind: probe
+  from: web/tests/hand/roundtrips.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/roundtrips.mjs, chromium, click-round-trips, arrow-round-trips, typing-round-trips, drag-round-trips, idle-round-trips]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

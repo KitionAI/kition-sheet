@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-premise-cells
+feature: sheet.agent.premises
+intent: >-
+  Cell premises hold individual positional cell objects and their axis windows. Creating an
+  unrelated cell does not refuse a write, while changing or creating its destination does.
+layer: gate
+source:
+  kind: synthetic
+  from: aggregate cells-map refusal
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: outside_writer
+      filter: cell
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-11-17"

@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-column-width-units
+feature: sheet.editor.workbook-files
+intent: >-
+  Column widths were converted with a fixed 7 px character, so every reference workbook's columns
+  were too narrow or too wide. A width in characters now follows the width of the Normal font's
+  digit (steps of 0.4 pt).
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: the editor's gate tests
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-model
+      filter: character_units_follow_the_default_font
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: widths
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-11-17"

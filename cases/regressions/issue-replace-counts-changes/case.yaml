@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-replace-counts-changes
+feature: sheet.editor.find-replace
+intent: >-
+  A Replace that matched nothing (no match, or Replace's active cell not matching) still left an
+  empty undo step; it now leaves the workbook and the undo history alone and answers 0. Find
+  Previous (`backward`) goes back by rows and round to the last.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: using the editor by hand
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: find_replace
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-11-28"

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-frozen-input-off-screen
+feature: sheet.editor.input-method
+intent: "With the active cell under frozen rows that fill the canvas (A1000 under 999 frozen rows), the grid's text input stays within the canvas: it used to sit at the active cell, 19,000 px down the editor's page, which then grew and scrolled when the browser gave the input the keyboard again, taking the grid from under the pointer so a click on A1 was not taken (two steps of the view gate failed in about half of the WebKit runs in CI)."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/ime.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/ime.mjs, chromium, field-stays-in-the-canvas]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

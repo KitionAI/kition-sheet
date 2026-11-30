@@ -1,0 +1,15 @@
+[package]
+name = "kition-sheet-formula"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+description = "Kition Sheet formula language: lexer, parser, printer and reference adjustment"
+
+[lints]
+workspace = true
+
+[dependencies]
+kition-sheet-core = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }

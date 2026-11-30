@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-validation-typing
+feature: sheet.editor.workbook-files
+intent: >-
+  A value typed into a cell with data validation was accepted whatever it was. Typed values are now
+  checked: a Stop rule keeps the cell open with its message, Warning and Information rules say so.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: the editor's gate tests
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      filter: typed_values_are_checked_against_data_validation
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-11-17"

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-press-in-frozen-pane
+feature: sheet.editor.edge-scroll
+intent: "A press in frozen rows is not a drag past the scrolling part's top: under 999 frozen rows that fill the canvas, a press on A1 held with a small shake selects A1 and nothing scrolls (the release went to row 1105 and the view scrolled at 60 rows a second); a drag inside 5 frozen rows selects the frozen cells under the pointer and does not scroll; a drag from the scrolled rows up into the frozen ones still scrolls back."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/edge-scroll.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/edge-scroll.mjs, chromium, frozen-fill-the-canvas, frz-drag-inside-frozen-rows, frz-drag-back-into-frozen-rows]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

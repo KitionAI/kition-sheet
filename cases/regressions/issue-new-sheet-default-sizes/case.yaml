@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-new-sheet-default-sizes
+feature: sheet.editor.workbook-files
+intent: >-
+  A new sheet's columns were 64 pixels and its rows 20. A new sheet now has columns of 69 pixels and
+  rows of 19 (51.75 by 14.25 points) and keeps them through .xlsx.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: the default sizes of a new sheet
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_new_sheet_has_the_default_column_width_and_row_height
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-11-17"

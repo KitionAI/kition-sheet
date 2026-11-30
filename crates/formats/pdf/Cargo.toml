@@ -1,0 +1,12 @@
+[package]
+name = "kition-sheet-pdf"
+version.workspace = true
+publish = false
+edition.workspace = true
+license.workspace = true
+description = "Kition Sheet's tiny self-contained PDF 1.7 writer (standard 14 fonts, vector drawing, RGBA images)"
+
+[lints]
+workspace = true
+
+[dependencies]

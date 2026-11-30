@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-borders-whole-column
+feature: sheet.format.font
+intent: >-
+  Home › Borders › All Borders with a whole column selected (its heading clicked) styled the
+  column's 1,048,576 cells one by one and the editor's engine stopped answering every command after
+  it (found by tests/hand/first-ten-minutes.mjs, step s23-format). Whole columns and rows take line
+  formats, as fills and fonts do: the column shows the borders, only the cells the file holds and
+  the range's end cells get their own, and one undo step takes it back. Outside, Inside and No
+  Border frame whole lines as they frame cells.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: using the editor by hand
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: border_lines
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-11-28"

@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-menu-paste-blocked
+feature: sheet.editor.clipboard-marks
+intent: >-
+  The cell menu's Paste reads the system clipboard, which WebKit (and a browser whose clipboard
+  permission was refused) keeps from a menu: the editor showed "The command failed" with the
+  browser's NotAllowedError text. It now says to press ⌘V (Ctrl+V), which pastes through the
+  browser's paste event without asking (found in a headed WebKit).
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/first-ten-minutes.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/first-ten-minutes.mjs, chromium, s16-menu-paste-blocked]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

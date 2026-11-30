@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-cmd-drag-copies
+feature: sheet.editor.clipboard-marks
+intent: "Dragging the selection's border with Cmd copies the cells and with Option (Alt) moves them (Option copied too); a double-click on the bottom border goes to the last row of the data; dragging a column's edge shows its new width beside the line."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/move.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/move.mjs, chromium, cmd-drag-copies, alt-drag-moves, double-click-border, width-readout]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

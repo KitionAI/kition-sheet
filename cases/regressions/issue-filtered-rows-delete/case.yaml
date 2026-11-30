@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-filtered-rows-delete
+feature: sheet.editor.rows-columns
+intent: >-
+  Deleting rows across a filtered range deleted the rows the filter hides as well. Now only the rows
+  in view go, the hidden ones stay hidden and the filter stays on.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: the editor's gate tests
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: rows_columns
+      filter: deleting_filtered_rows_keeps_the_rows_the_filter_hides
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-11-17"

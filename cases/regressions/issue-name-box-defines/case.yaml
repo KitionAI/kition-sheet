@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-name-box-defines
+feature: sheet.editor.rows-and-entries
+intent: "A new name typed in the Name Box names the selection and the box's list shows the workbook's names; a reference is still gone to (it said Reference isn't valid)."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/rows-cols.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/rows-cols.mjs, chromium, name-box-defines]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-11-28"

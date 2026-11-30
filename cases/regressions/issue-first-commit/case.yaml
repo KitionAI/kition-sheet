@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-first-commit
+feature: sheet.editor.responsiveness
+intent: "The first entry in a large file just opened takes no more than 5 times the next ones: the workbook's replica is made once the file is open and drawn (`editor.prepareReplica`), not at the first entry, which waited 2.6 s for it in a sheet of 100,000 cells."
+layer: gate
+dimension: performance
+source:
+  kind: probe
+  from: web/tests/hand/roundtrips.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/roundtrips.mjs, chromium, first-entry-round-trips]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-11-28"

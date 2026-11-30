@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-premise-saved
+feature: sheet.agent.ids
+intent: >-
+  Receipts describe the model that the saved file reopens as, including direct cell inputs,
+  encoded formula references, provenance, fractional geometry and every conformance workbook.
+layer: gate
+source:
+  kind: synthetic
+  from: a code review
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: saved_receipts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-11-17"

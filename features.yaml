@@ -1,0 +1,1304 @@
+format: 1
+kit: sheet
+updated: "2026-11-20"
+gate_budget_s: 600
+protected: []
+features:
+  - id: sheet.selection.checkbox-budget
+    title: Bound total checkbox selection traversal
+    dimension: [robustness, data-safety, function]
+    priority: P0
+    status: has
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/tests/checkbox_budget.rs]
+    cases: [regressions/issue-checkbox-budget]
+    since: "2026-11-17"
+  - id: sheet.agent.independent-reading
+    title: Independent handler readings gate premise declarations
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    gap: Every registered write and retained handler-reading path has a bidirectional fact comparison with decreasing excess-hold limits; conservative excess holds still require review.
+    paths: [bindings/wasm/tests/declarations_independent.rs, bindings/wasm/tests/declarations_independent, bindings/wasm/tests/fact_holder.rs]
+    cases:
+      - regressions/issue-shape-target
+      - regressions/issue-fact-holder
+      - regressions/issue-fact-holder-undo
+      - regressions/issue-premise-format-painter
+      - regressions/issue-file-reread
+      - regressions/issue-raw-formula
+      - regressions/issue-logical-axes
+      - regressions/issue-premise-prefix
+      - regressions/issue-path-facts
+      - regressions/issue-private-guards
+      - regressions/issue-legacy-fixture
+      - regressions/issue-premise-narrow
+      - regressions/issue-private-coverage
+      - regressions/issue-fit-reads
+      - regressions/issue-checkbox-address
+      - regressions/issue-alignment-reads
+      - regressions/issue-narrow-controls
+      - regressions/issue-same-field
+      - sheet.agent.independent-reading/blind-families
+      - sheet.agent.independent-reading/path-invocations
+      - regressions/issue-path-fixtures
+      - regressions/issue-premise-projections
+      - regressions/issue-chart-projection
+      - regressions/issue-premise-creation
+      - regressions/issue-premise-background-picture
+      - regressions/issue-premise-symbol
+      - regressions/issue-active-property
+      - regressions/issue-allocator
+      - regressions/issue-array-protection
+      - regressions/issue-autofill-dates
+      - regressions/issue-cell-line-sheet
+      - regressions/issue-cf-combined
+      - regressions/issue-chart-fields
+      - regressions/issue-chart-palette
+      - regressions/issue-chart-protection
+      - regressions/issue-chart-routing
+      - regressions/issue-chart-source
+      - regressions/issue-comment-resolution
+      - regressions/issue-copied-connectors
+      - regressions/issue-copy-allocations
+      - regressions/issue-drawing-editor
+      - regressions/issue-drawing-frame
+      - regressions/issue-duplicate-keys
+      - regressions/issue-editor-dispatch
+      - regressions/issue-external-sort-input
+      - regressions/issue-filter-inputs
+      - regressions/issue-fit-scale
+      - regressions/issue-premise-geometry
+      - regressions/issue-ink-protection
+      - regressions/issue-object-premises
+      - regressions/issue-object-precision
+      - regressions/issue-object-resolution
+      - regressions/issue-parameter-roles
+      - regressions/issue-shared-commit
+      - regressions/issue-sheet-inputs
+      - regressions/issue-sort-key-row
+      - regressions/issue-spelling-cell-id
+      - regressions/issue-spelling-header-membership
+      - regressions/issue-stored-references
+      - regressions/issue-style-font
+      - regressions/issue-view-precision
+      - regressions/issue-arrange-flip
+      - regressions/issue-cf-necessity
+      - regressions/issue-checkbox-toggle
+      - regressions/issue-custom-view-freeze
+      - regressions/issue-direct-ink
+      - regressions/issue-fill-inputs
+      - regressions/issue-id-exhaustion
+      - regressions/issue-registry-inputs
+      - regressions/issue-spelling-numbers
+      - regressions/issue-table-duplicates
+      - regressions/issue-table-necessity
+      - regressions/issue-table-import-sheet
+    since: "2026-11-17"
+  - id: sheet.agent.clear-metadata
+    title: Clear selected sparse metadata outside cell extents
+    dimension: [function, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/engine/engine/src/cmd/edit.rs]
+    cases: [regressions/issue-clear-metadata, regressions/issue-clear-receipts]
+    since: "2026-11-17"
+  - id: sheet.agent.cf-priority
+    title: Exhausted conditional-format priorities return errors
+    dimension: [robustness, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/engine/engine/src/cmd/insert.rs]
+    cases: [regressions/issue-cf-priority]
+    since: "2026-11-17"
+  - id: sheet.agent.named-destination
+    title: Static single-cell names address cell entry
+    dimension: [ai, collab, conversion, data-safety]
+    priority: P0
+    status: partial
+    paths: [crates/engine/engine/src/cmd/formulas.rs, crates/engine/engine/src/cmd/edit.rs, bindings/wasm/src/place.rs]
+    cases: [regressions/issue-named-destination, regressions/issue-mixed-families]
+    since: "2026-11-17"
+  - id: sheet.agent.env-cells
+    title: Cell environment sampling declares ownership and stable labels
+    dimension: [ai, data-safety]
+    priority: P0
+    status: partial
+    gap: Owning cell maps and image-container exclusions are supported; environment sampling does not establish complete command conformance.
+    paths: [crates/kdm/kdm-model/model/schema.json, crates/kdm/kdm-model/src/settle.rs, bindings/headless/tests/env.rs]
+    cases: [regressions/issue-cell-labels, regressions/issue-image-sampling]
+    since: "2026-11-17"
+  - id: sheet.agent.precise-families
+    title: Bounded command families guard their read and write footprints
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [bindings/wasm/src/place.rs, bindings/headless/tests/outside_writer.rs]
+    cases: [regressions/issue-premise-families, regressions/issue-premise-filters, regressions/issue-sizing-tables, regressions/issue-table-inputs, regressions/issue-premise-outline, regressions/issue-table-members, regressions/issue-conditional-formats, regressions/issue-cf-tabs, regressions/issue-clear-premises, regressions/issue-inherited-lines, regressions/issue-structure-protection]
+    since: "2026-11-17"
+  - id: sheet.agent.format-premises
+    title: Formatting guards destinations and fitted rows
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [bindings/wasm/src/place.rs, bindings/headless/tests/outside_writer.rs]
+    cases: [regressions/issue-premise-formatting, regressions/issue-format-inputs, regressions/issue-border-merge, regressions/issue-cell-styles, regressions/issue-fitted-receipts, regressions/issue-entry-row]
+    since: "2026-11-17"
+  - id: sheet.agent.env-replay
+    title: Environment replay binds newly created identities
+    dimension: [ai, data-safety]
+    priority: P0
+    status: partial
+    gap: Replay uses recorded identity bindings for fresh allocations; other command-family limitations remain independently tracked.
+    paths: [bindings/headless/tests/env.rs, bindings/wasm/examples/env_audit.rs]
+    cases: [regressions/issue-env-replay]
+    since: "2026-11-17"
+  - id: sheet.agent.auxiliary-writes
+    title: Persisted auxiliary commands declare saved writes
+    dimension: [ai, conversion, data-safety]
+    priority: P0
+    status: has
+    paths: [bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/extra.rs]
+    cases: [regressions/issue-auxiliary-writes]
+    since: "2026-11-17"
+  - id: sheet.agent.readonly-types
+    title: Feature identity types declare their read-only contract
+    dimension: [ai, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/kdm/kdm-model/model/schema.json]
+    cases: [regressions/issue-readonly-types]
+    since: "2026-11-17"
+  - id: sheet.agent.sparkline-source
+    title: Sparkline sources match their saved references on entry
+    dimension: [conversion, data-safety]
+    priority: P0
+    status: has
+    paths: [crates/formats/xlsx/src/normalize.rs, bindings/wasm/tests/saved_receipts.rs]
+    cases: [regressions/issue-sparkline-source, regressions/issue-sparkline-inspection]
+    since: "2026-11-17"
+  - id: sheet.agent.table-appearance
+    title: Table appearance writes hold their table definition
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: has
+    paths: [bindings/wasm/src/place.rs, crates/engine/engine/src/cmd/insert.rs]
+    cases: [regressions/issue-table-appearance]
+    since: "2026-11-17"
+  - id: sheet.agent.formula-fill
+    title: Formula fills guard translated sources
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: has
+    paths: [bindings/wasm/src/place.rs, crates/engine/engine/src/cmd/edit.rs]
+    cases: [regressions/issue-formula-fill]
+    since: "2026-11-17"
+  - id: sheet.agent.workbook-properties
+    title: Workbook property writes use field premises
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: has
+    paths: [bindings/wasm/src/place.rs, crates/engine/engine/src/cmd/formulas.rs, crates/engine/engine/src/cmd/file.rs]
+    cases: [regressions/issue-workbook-properties]
+    since: "2026-11-17"
+  - id: sheet.agent.chart-premises
+    title: Source-dependent chart writes guard the cells they read
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [bindings/wasm/src/place.rs, bindings/wasm/src/references.rs, crates/engine/engine/src/cmd/chart_spec.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs]
+    cases: [regressions/issue-chart-sources]
+    since: "2026-11-17"
+  - id: sheet.agent.formula-metadata
+    title: Formula sources hold the visibility geometry and sheet metadata they read
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [bindings/wasm/src/place.rs, bindings/wasm/tests/formula_metadata.rs, bindings/headless/tests/outside_writer.rs, crates/kdm/kdm-model/model/schema.json]
+    cases: [regressions/issue-formula-metadata]
+    since: "2026-11-17"
+  - id: sheet.agent.axis-premises
+    title: Fixed axis properties hold their fields and positional windows
+    dimension: [ai, collab, data-safety]
+    priority: P1
+    status: partial
+    paths: [bindings/wasm/src/place.rs, bindings/wasm/src/commands.json, crates/engine/engine/src/cmd/format.rs]
+    cases: [regressions/issue-axis-properties]
+    since: "2026-11-17"
+  - id: sheet.agent.comment-premises
+    title: Comment writes hold the addressed thread and positional windows
+    dimension: [ai, collab, data-safety]
+    priority: P1
+    status: has
+    paths: [bindings/wasm/src/place.rs, crates/engine/engine/src/cmd/insert.rs]
+    cases: [regressions/issue-premise-comments]
+    since: "2026-11-17"
+  - id: sheet.agent.style-identities
+    title: Named style definitions keep tool identities through modification and saved reread
+    dimension: [ai, conversion]
+    priority: P1
+    status: has
+    paths: [crates/kdm/kdm-model/src/feature_ids.rs, crates/engine/engine/src/cmd/insert.rs, bindings/wasm/src/context.rs]
+    cases: [regressions/issue-named-styles, regressions/issue-style-names]
+    since: "2026-11-17"
+  - id: sheet.agent.premises
+    title: Writes hold observed addresses and the fields they replace
+    dimension: [ai, collab, data-safety]
+    priority: P0
+    status: partial
+    paths: [bindings/wasm/src/references.rs, bindings/wasm/src/place.rs, bindings/wasm/tests/object_params.rs, bindings/wasm/tests/saved_receipts.rs, bindings/wasm/examples/env_fixtures.rs, bindings/headless/tests/outside_writer.rs, crates/kdm/kdm-model/model/schema.json]
+    cases: [regressions/issue-reference-params, sheet.agent.premises/context-contract, regressions/issue-cell-and-drawing-premises, regressions/issue-saved-receipts, sheet.agent.premises/outside-writer, regressions/issue-target-roles, regressions/issue-premise-legacy, regressions/issue-premise-inserted-axes, regressions/issue-premise-cells, regressions/issue-premise-formulas, regressions/issue-premise-saved, regressions/issue-premise-view, regressions/issue-premise-direct, regressions/issue-premise-dimensions, regressions/issue-premise-coverage, regressions/issue-premise-properties, regressions/issue-formula-clear, regressions/issue-feature-ids, regressions/issue-formula-sources, regressions/issue-premise-structured, regressions/issue-input-kind, regressions/issue-formula-context]
+    since: "2026-11-17"
+  - id: sheet.editor.formula-references
+    title: Formula reference colors match grid outlines in both editors
+    dimension: [function, fidelity]
+    priority: P1
+    status: has
+    paths:
+      - bindings/wasm/src/formula.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/tests.rs
+      - web/src/Formula*.tsx
+      - web/src/sheet.ts
+      - web/src/App.tsx
+      - web/src/app.css
+      - web/tests/formula-viewport.mjs
+    cases: [regressions/issue-formula-reference-highlights]
+    since: "2026-11-17"
+  - id: sheet.editor.viewport
+    title: Grid fills the visible viewport at every zoom and scroll position
+    dimension: [function, fidelity]
+    priority: P1
+    status: has
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/tests.rs, web/src/App.tsx, web/tests/formula-viewport.mjs]
+    cases: [regressions/issue-grid-viewport-fill]
+    since: "2026-11-17"
+  - id: sheet.editor.color-scheme
+    title: "The grid follows the host's color scheme, live: in dark, cells, gridlines, headings and automatic text and borders are drawn for a dark surface, nothing moving; the workbook's own colours, the saved file, pictures and the agent's preview stay as they are"
+    dimension: [function, platform]
+    priority: P1
+    status: has
+    commands: [editor.scheme]
+    paths: [bindings/wasm/src/scheme.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/render.rs, bindings/wasm/tests/color_scheme.rs, crates/engine/chart/src/render.rs, web/src/colorScheme.ts, web/src/App.tsx]
+    cases: [regressions/issue-dark-grid, regressions/issue-dark-affordances]
+    since: "2026-11-19"
+  - id: sheet.editor.display-modes
+    title: The editor in Menus, Single line, Classic and Focus; Escape in Focus cancels typing or a selected object first
+    dimension: [function]
+    priority: P1
+    status: has
+    paths:
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/objects.rs
+      - bindings/wasm/src/tests.rs
+      - web/src/App.tsx
+      - web/src/FormulaBar.tsx
+      - web/src/SheetTabs.tsx
+      - web/src/HostComments.tsx
+      - web/src/sheet.ts
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/ribbon/ExportGroup.tsx
+      - web/tests/modes.mjs
+      - web/tests/focus-escape.mjs
+    cases: [sheet.editor.display-modes/mode-smoke, regressions/issue-focus-escape]
+    since: "2026-11-17"
+  - id: sheet.editor.grid-scrollbars
+    title: "The grid has a vertical and a horizontal scrollbar: each follows the view and moves it, and the sheet grows as the view nears its end"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths:
+      - web/src/SheetScrollbars.tsx
+      - web/src/App.tsx
+      - web/src/strings.ts
+      - web/src/app.css
+      - web/tests/scrollbars.mjs
+    gap: "The scrollbars' length is the cells the engine draws (those in use and the view's reach), not the whole sheet; frozen panes do not shorten them."
+    cases: [regressions/issue-grid-scrollbars]
+    since: "2026-11-22"
+  - id: sheet.editor.sheet-tabs
+    title: "Sheet tab bar: click, list, Ctrl+Page Up/Down, drag to reorder, move left/right, rename, tab colours and locks, scrolling tabs; each sheet keeps its selection and scroll"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths:
+      - web/src/SheetTabs.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/src/strings.ts
+      - web/src/app.css
+      - web/tests/gate-sheet-ui.mjs
+      - web/tests/gate-harness.mjs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/tests.rs
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/formula/src/adjust.rs
+    target: "WPS Office"
+    gap: The cloud-only rows of the case table (collaboration, permissions, autosave status, version history, share links, merge/lock/download sheet) are deferred (docs/gaps.md).
+    cases:
+      - sheet.editor.sheet-tabs/gate-sheet-ui
+      - regressions/issue-sheet-move-keeps-active
+      - regressions/issue-sheet-switch-enters-typing
+      - regressions/issue-viewer-sheet-switch
+      - regressions/issue-sheet-rename-references
+      - regressions/issue-sheet-insert-delete-selection
+    since: "2026-11-17"
+  - id: sheet.editor.sheet-menu
+    title: "Sheet menu: new sheet before or after, rename with name checks, move left/right by the real order, create a copy (named Sheet1(2) and opened to rename), tab colours, hide, delete after asking; unhide from the sheet list or Home › Format"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [sheet.insert, sheet.delete, sheet.rename, sheet.move, sheet.tabColor, sheet.hide, sheet.unhide]
+    paths:
+      - web/src/SheetTabs.tsx
+      - web/src/SheetDialogs.tsx
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/sheet.ts
+      - web/src/strings.ts
+      - web/src/app.css
+      - web/tests/gate-sheet-menu.mjs
+      - web/tests/gate-harness.mjs
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/formula/src/adjust.rs
+      - crates/engine/model/src/workbook.rs
+    target: "WPS Office"
+    gap: The case table's cloud rows (merge sheets, per-visitor sheet locks, download, offline and autosave notices, collaborators, version history) are deferred (docs/gaps.md); a sheet name may hold a comma and the workbook has no fixed sheet limit.
+    cases:
+      - sheet.editor.sheet-menu/gate-sheet-menu
+      - sheet.editor.sheet-menu/copy-naming
+      - regressions/issue-sheet-copy-references
+      - regressions/issue-sheet-delete-references
+    since: "2026-11-17"
+  - id: sheet.editor.formula-input
+    title: "Formula entry: point mode (click, drag, arrows, another sheet's cells), F4, the function list and argument hint in the cell and the formula bar"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [editor.formula, editor.cycleReference, editor.acceptFunction]
+    paths:
+      - bindings/wasm/src/point.rs
+      - bindings/wasm/src/pointing.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/formula.rs
+      - bindings/wasm/src/edit.rs
+      - web/src/FormulaBar.tsx
+      - web/src/FormulaHints.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/src/app.css
+      - web/tests/gate-formula-input.mjs
+      - web/tests/gate-formula-input-repeat.mjs
+    target: "WPS Office"
+    cases: [sheet.editor.formula-input/gate-formula-input, sheet.editor.formula-input/cell-editor, sheet.editor.formula-input/sum-entry-repeat, regressions/issue-formula-bar-click-through-hint]
+    since: "2026-11-17"
+  - id: sheet.editor.formula-bar
+    title: "The formula bar: View › Show › 显示编辑栏 (kept for next time), Name Box, ✕ ✓ fx (Insert Function), typing there is typing in the cell (pointing, other sheets, Enter/Tab/Esc, Alt+Enter), expand"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [view.formulaBar, editor.formula, formula.insertFunction, edit.beginEdit, view.zoom]
+    paths:
+      - crates/engine/engine/src/cmd/view.rs
+      - bindings/wasm/src/bar.rs
+      - bindings/wasm/src/lib.rs
+      - web/src/FormulaBar.tsx
+      - web/src/InsertFunction.tsx
+      - web/src/ribbon/ViewTab.tsx
+      - web/src/App.tsx
+      - web/src/pendingToggle.ts
+      - web/src/strings.ts
+      - web/src/app.css
+      - web/tests/gate-formula-bar.mjs
+    target: "WPS Office"
+    gap: WPS cloud's separate views (独立视图) are not planned.
+    cases: [sheet.editor.formula-bar/gate-formula-bar, sheet.editor.formula-bar/bar-editing, regressions/issue-insert-function-and-f2, regressions/issue-alt-enter-line-break, regressions/issue-view-zoom, regressions/issue-formula-bar-quick-toggle]
+    since: "2026-11-17"
+  - id: sheet.editor.rows-columns
+    title: "Inserting and deleting rows and columns: Home › Insert/Delete with counts, the grid's right-click menus (cell, row and column headings), shortcuts, and what moves with the lines"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [row.insert, column.insert, row.delete, column.delete, cell.insert, cell.delete, editor.contextMenu]
+    paths:
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/src/cmd/inspect.rs
+      - crates/engine/engine/src/selection.rs
+      - bindings/wasm/src/lib.rs
+      - web/src/LineMenus.tsx
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/src/strings.ts
+      - web/src/app.css
+      - web/tests/gate-rows-cols.mjs
+    target: "WPS Office"
+    gap: WPS cloud's add-rows-at-the-bottom bar and locked (permission) cells are not planned.
+    cases: [sheet.editor.rows-columns/gate-rows-cols, sheet.editor.rows-columns/structural-edits, regressions/issue-freeze-follows-lines, regressions/issue-filtered-rows-delete, regressions/issue-heading-selection-merges]
+    since: "2026-11-17"
+  - id: sheet.editor.view-settings
+    title: "Frozen panes, gridlines and the highlight of the selection's rows and columns: Home and View › Freeze Panes with its choices and their preview, Show Gridlines and the gridline colour, Highlight Rows and Columns with its colours in the View tab and the status bar"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [view.freezePanes, view.freezeRows, view.freezeColumns, view.freezeTopRow, view.freezeFirstColumn, view.unfreezePanes, view.gridlines, view.gridlineColor, view.focusCell, editor.freezePreview]
+    paths:
+      - crates/engine/engine/src/cmd/view.rs
+      - crates/engine/engine/src/lib.rs
+      - crates/engine/model/src/sheet.rs
+      - crates/formats/xlsx/src/sheet_read.rs
+      - crates/formats/xlsx/src/sheet_write.rs
+      - crates/kdm/kdm-model/src/features.rs
+      - bindings/wasm/src/lib.rs
+      - web/src/ViewControls.tsx
+      - web/src/pendingToggle.ts
+      - web/src/ribbon/ViewTab.tsx
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/tests/gate-view.mjs
+    target: "WPS Office"
+    gap: WPS cloud's own views (独立视图), collaborators and mobile are not planned; the highlight is kept for the next time.
+    cases: [sheet.editor.view-settings/gate-view, sheet.editor.view-settings/view-commands, regressions/issue-freeze-line-zoomed-out, regressions/issue-freeze-scrolled-view, regressions/issue-heading-labels-tiles]
+    since: "2026-11-17"
+  - id: sheet.editor.format-font
+    title: "The format painter and the font controls: Home › Format Painter (a click paints once, a double-click until Esc), the font box with its searchable list and Recently Used, the size box with its sizes, Increase and Decrease Font Size, bold, italic, underline and strikethrough with their shortcuts, font and fill colour split buttons with Recent Colors and More Colors, characters of a cell formatted on their own, Cmd/Ctrl+click areas"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.formatPainter, format.fontName, format.fontSize, format.increaseFontSize, format.decreaseFontSize, format.bold, format.italic, format.underline, format.strikethrough, format.color, format.fillColor, cell.formatText]
+    paths:
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/format.rs
+      - crates/engine/engine/src/cmd/view.rs
+      - crates/formats/xlsx/src/sheet_write.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/edit.rs
+      - bindings/wasm/src/view.rs
+      - bindings/wasm/src/objects.rs
+      - bindings/wasm/src/resize.rs
+      - web/src/FontControls.tsx
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/tests/gate-format.mjs
+    target: "WPS Office"
+    gap: Cloud font services (licensed fonts, downloads, uploads, weight submenus), collaborators, cell locks and mobile are not planned; 楷体 draws in Ma Shan Zheng, and the Song and FangSong fonts in Droid Sans Fallback (no open Song or FangSong face in kition-fonts); read-only shows no Home tab, so the font of a cell is not shown to a viewer.
+    cases: [sheet.editor.format-font/gate-format, sheet.editor.format-font/painter-and-fonts, regressions/issue-format-painter-never-painted, regressions/issue-font-size-steps, regressions/issue-command-click-selection]
+    since: "2026-11-17"
+  - id: sheet.editor.table-styles
+    title: "Table styles and Format Cells: Home › 套用表格样式 with Preset Styles by theme colour (light, medium and dark designs of our own), the workbook's own styles (New Table Style, Modify, Delete, Set As Default), the Format As Table dialog (the data around one cell, Only Format As Table with title rows, or Convert to a table), the Table Design tab's options taking effect at once, Resize Table, Convert to Range and Clear; tables growing as entries are typed or pasted beside them, bands that skip hidden rows, a cell's own format over the style, the format painter carrying a table's look; the Format Cells dialog (Cmd/Ctrl+1, the cell menu, Home › Format) with Number, Alignment, Font, Border, Patterns and Protection; command dialogs reaching the editor"
+    dimension: [function, fidelity]
+    priority: P1
+    status: has
+    commands: [table.styles, table.newStyle, table.deleteStyle, table.setDefaultStyle, table.filterButton]
+    paths:
+      - crates/engine/engine/src/tables.rs
+      - crates/engine/engine/src/cmd/insert.rs
+      - crates/engine/engine/src/cmd/extra.rs
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/format.rs
+      - crates/engine/engine/src/cmd/data.rs
+      - crates/engine/engine/src/cmd/mod.rs
+      - crates/formats/xlsx/src/sheet_write.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/commands.json
+      - web/src/TableStyles.tsx
+      - web/src/FormatCells.tsx
+      - web/src/ribbon/HomeTab.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/src/strings.ts
+      - web/tests/gate-table-style.mjs
+    target: "WPS Office"
+    gap: "WPS's online “more tablestyles” and New Pivot Table Style are not offered; cloud-only cases (date reminders, attachments, history, collaborators, mobile) are not planned."
+    cases: [sheet.editor.table-styles/gate-table-style, sheet.editor.table-styles/table-styles, regressions/issue-command-dialogs-dropped, regressions/issue-format-cells-number-format, regressions/issue-table-header-formula, regressions/issue-outline-single-row]
+    since: "2026-11-17"
+  - id: sheet.editor.insert-content
+    title: "Inserting content: Insert › 符号 with the recent and common symbols and the Symbol dialog (符号 and 特殊字符 tabs, a name search, the font and the Unicode subset), a symbol going in at the caret of what is typed or after the active cell's text with the cell open, into a selected text box too; Insert › 复选框, checkbox cells (a click on the box or Space ticks them, they are not typed in, they stay through Clear Formats, the format painter and Paste Special › Formats, are saved as the format's cell controls); the cell menu's Paste Special, Clear, Sort, Merge (asking first), Insert Comment and Hyperlink; Ctrl+; and Ctrl+Shift+; for the date and time; Home's font commands on a selected text box; a table's header row clearing its pictures"
+    dimension: [function, fidelity]
+    priority: P1
+    status: has
+    commands: [checkbox.insert, cell.toggleCheckbox, symbol.insert, editor.insertText]
+    paths:
+      - crates/engine/model/src/style.rs
+      - crates/engine/engine/src/cmd/extra.rs
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/format.rs
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/src/cmd/insert.rs
+      - crates/engine/engine/src/cmd/formulas.rs
+      - crates/formats/xlsx/src/styles.rs
+      - crates/formats/xlsx/src/read.rs
+      - crates/formats/xlsx/src/write.rs
+      - bindings/wasm/src/controls.rs
+      - bindings/wasm/src/objects.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/bar.rs
+      - bindings/wasm/src/commands.json
+      - web/src/Symbols.tsx
+      - web/src/symbolNames.ts
+      - web/src/LineMenus.tsx
+      - web/src/SheetDialogs.tsx
+      - web/src/FormulaBar.tsx
+      - web/src/TableStyles.tsx
+      - web/src/App.tsx
+      - web/src/sheet.ts
+      - web/src/strings.ts
+      - web/tests/gate-insert.mjs
+    target: "WPS Office"
+    gap: "WPS cloud's cell components are not planned: ratings (评星), progress bars (进度), task lists (任务清单), date reminders (日期提醒), @mentions, attachments and cloud files. The Symbol dialog has no help entry and does not put the chosen font on the symbol it inserts; rich text in notes (备注) is not offered; cells can't be dragged to move them."
+    cases: [sheet.editor.insert-content/gate-insert, sheet.editor.insert-content/checkboxes, regressions/issue-checkbox-number-format, regressions/issue-checkbox-click, regressions/issue-symbol-at-caret, regressions/issue-text-box-fonts, regressions/issue-shape-text-escape, regressions/issue-checkbox-paint-lost]
+    since: "2026-11-17"
+  - id: sheet.platform.document-identity
+    title: "A host asks a workbook file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): an .xlsx embeds no replica, so it carries none and forks unchanged"
+    dimension: [platform, data-safety]
+    priority: P1
+    status: has
+    paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
+    cases: [sheet.platform.document-identity/no-replica]
+    since: "2026-11-20"
+  - id: sheet.platform.file-changed-outside
+    title: "A workbook changed outside Kition opens with its stored replica (Kit UI protocol UI-R1): the engine records the file as one import, so the replica, its history and the object ids go on"
+    dimension: [platform, data-safety]
+    priority: P1
+    status: has
+    paths: [web/src/App.tsx, web/tests/reopen-changed.mjs, crates/engine/engine/src/kdm_bridge.rs, bindings/wasm/src/collab.rs, crates/formats/xlsx/src/identities.rs]
+    cases: [sheet.platform.file-changed-outside/merge-into-replica]
+    since: "2026-11-24"
+  - id: sheet.collab.drafts
+    title: "Drafts merge in and earlier versions restore as one undo step; the engine answers receipts, agent replies in tool ids and the object model (engine contract K3a)"
+    dimension: [collab, data-safety]
+    priority: P1
+    status: partial
+    paths: [bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, web/package.json, web/tests/drafts.mjs]
+    target: "Kit UI protocol section 7 (replica/restore); engine contract members mergeChanges, compareChanges, restoreState, changesSince, modelReply, modelDescribe, modelBatch"
+    gap: Engine tests merge a draft, compare it first, restore a version, answer a receipt, name reply ids and serve the object model, and test:contract checks the built engine has every member; test:drafts drives a merged draft, its Undo and Redo, and a restore in the editor. No case yet drives a refused (colliding) draft or a reload keeping checkpoints in the editor.
+    cases: [sheet.collab.drafts/editor, regressions/issue-undo-passed-over-history, regressions/issue-agent-draft-person-undo, regressions/issue-sheet-same-new-rows, regressions/issue-draft-preview-repaired, regressions/issue-sheet-merge-changing-nothing]
+    since: "2026-11-25"
+  - id: sheet.editor.workbook-files
+    title: "Workbook files: open xlsx, xlsm, templates, Excel 97-2003 .xls, .xlsb, ODS, CSV (UTF-8 or GBK) and web pages named .xls, with the default column and row sizes; refuse empty, damaged and non-spreadsheet files saying what they are; File › Export as PDF (Chinese text embedded, A4), picture, Excel workbook, CSV of what cells show and web page; Save as Template (.xltx); a read-only preview; copy and paste between workbooks with formats; form controls kept on save"
+    dimension: [function, conversion, fidelity]
+    priority: P1
+    status: has
+    commands: [file.export, file.exportPdf, file.open, edit.copy, edit.paste, file.inspect]
+    paths:
+      - crates/engine/model/src/units.rs
+      - crates/engine/model/src/features.rs
+      - crates/engine/engine/src/io.rs
+      - crates/engine/engine/src/text_layout.rs
+      - crates/engine/engine/src/metrics.rs
+      - crates/engine/engine/src/cmd/file.rs
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/print.rs
+      - crates/engine/engine/src/cmd/mod.rs
+      - crates/engine/engine/tests/workbook_files.rs
+      - crates/formats/xlsx/src/xls.rs
+      - crates/formats/xlsx/src/cfb.rs
+      - crates/formats/xlsx/src/controls.rs
+      - crates/formats/xlsx/src/csv.rs
+      - crates/formats/xlsx/src/sheet_read.rs
+      - crates/formats/xlsx/src/sheet_write.rs
+      - crates/formats/pdf/src/truetype.rs
+      - crates/formats/pdf/src/lib.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/draw.rs
+      - bindings/wasm/examples/corpus_render.rs
+      - bindings/wasm/examples/corpus_compare.rs
+      - web/src/exportFile.ts
+      - web/src/ribbon/ExportGroup.tsx
+      - web/src/App.tsx
+      - web/src/strings.ts
+      - web/tests/gate-file.mjs
+      - web/tests/file-builders.mjs
+    target: "WPS Office"
+    gap: "WPS cloud's file features are not planned: upload, sharing, collaboration, version history, permissions, H5 and WeChat preview, the cloud template library. Saving as .xls, .ods or .xlsb is not offered (they open read-only); form controls are kept but not drawn in PDFs and do not move with inserted rows; CSV from the editor carries a UTF-8 byte-order mark (agents choose); Latin text inside Chinese fonts is measured with Arial's widths, so a few wrapped lines break one word differently from WPS."
+    cases:
+      - sheet.editor.workbook-files/gate-file
+      - sheet.editor.workbook-files/workbook-files
+      - regressions/issue-text-too-small
+      - regressions/issue-pdf-chinese
+      - regressions/issue-column-width-units
+      - regressions/issue-rows-not-refit
+      - regressions/issue-validation-typing
+      - regressions/issue-copy-formats
+      - regressions/issue-form-controls-dropped
+      - regressions/issue-csv-raw-values
+      - regressions/issue-gbk-csv
+      - regressions/issue-letter-paper
+      - regressions/issue-xls-refused
+      - regressions/issue-template-content-type
+      - regressions/issue-engine-messages-english
+      - regressions/issue-new-sheet-default-sizes
+    since: "2026-11-17"
+  - id: sheet.editor.move-cells
+    title: "Drag the selection's border to move cells: the move cursor on the border, a dashed frame where the block lands, Cmd copies (Option moves), Shift makes room between the cells, whole selected rows and columns move as lines; dropping onto cells that hold something asks 是否替换目标单元格内容？; formulas that refer to the cells follow; merged areas, notes, links, conditional formats, validation and tables go along; one undo step"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.moveCells]
+    paths:
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/tests/move_cells.rs
+      - bindings/wasm/src/moving.rs
+      - bindings/wasm/src/lib.rs
+      - web/src/App.tsx
+      - web/tests/gate-cleanup.mjs
+    target: "WPS Office"
+    gap: "A move onto another sheet by dragging (Alt+drag onto a tab) and a drag that scrolls the grid at its edge are not offered; conditional formats and validation that lie partly inside the block stay where they are (they are not split)."
+    cases: [sheet.editor.move-cells/gate-cleanup, sheet.editor.move-cells/move-cells, sheet.editor.move-cells/drag-gestures]
+    since: "2026-11-17"
+  - id: sheet.editor.filter-buttons
+    title: "Filter buttons, on the sheet's AutoFilter and on a table's header: 升序 and 降序, 内容筛选 with the column's values and how many rows hold each, a search, 全选 and the blanks, 文本筛选 or 数字筛选 conditions (等于, 包含, 大于, 介于, 前十项, 高于平均值…) and 自定义筛选, 清空条件; a table keeps its own criteria, saved in the .xlsx; a sort keeps the filter on the rows it lets through"
+    dimension: [function, fidelity]
+    priority: P1
+    status: has
+    commands: [data.filterValues, data.filterBy, data.clearFilter, data.sort]
+    paths:
+      - crates/engine/engine/src/cmd/data.rs
+      - crates/engine/engine/src/display.rs
+      - crates/engine/model/src/features.rs
+      - crates/formats/xlsx/src/sheet_read.rs
+      - crates/formats/xlsx/src/sheet_write.rs
+      - crates/engine/engine/tests/table_filter.rs
+      - bindings/wasm/src/moving.rs
+      - web/src/FilterMenu.tsx
+      - web/src/App.tsx
+      - web/tests/gate-cleanup.mjs
+    target: "WPS Office"
+    gap: "颜色筛选 (by fill or font colour) is kept from files and offered to agents but not in the list; date filters by year, month and day (a 日期筛选 tree) are not offered; columns inserted inside a table do not shift its criteria."
+    cases: [sheet.editor.filter-buttons/gate-cleanup, sheet.editor.filter-buttons/table-filter, regressions/issue-table-filter-buttons]
+    since: "2026-11-17"
+  - id: sheet.editor.data-validation
+    title: "Data validation in the editor: a list's arrow at the right of the cell and its entries (Alt+↓), the input message beside the selected cell, a refused value held with the rule's Stop (重试, 取消), Warning (是否继续？ 是, 否, 取消) or Information (确定, 取消) message, and Data › 数据验证 with its 设置, 输入信息 and 出错警告 pages and 全部清除"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [data.validation, data.validate, editor.validation]
+    paths:
+      - crates/engine/engine/src/cmd/data.rs
+      - bindings/wasm/src/validation.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/src/bar.rs
+      - web/src/Validation.tsx
+      - web/src/sheet.ts
+      - web/src/App.tsx
+      - web/tests/gate-cleanup.mjs
+    target: "WPS Office"
+    gap: "圈释无效数据 draws no circles in the editor (the command lists the cells); a list from another sheet's range follows the engine's evaluation, and whole-column sources are not refused."
+    cases: [sheet.editor.data-validation/gate-cleanup, sheet.editor.data-validation/validation-messages]
+    since: "2026-11-17"
+  - id: sheet.editor.keyboard-and-zoom
+    title: "The editor by hand: typing goes into the active cell from the first key after opening and after the Name Box's Enter, and an active cell out of view comes back with the first character; Page Down and Page Up move a screenful (Shift extends, Alt goes across); Cmd+Shift+Z redoes; Cmd+0 hides columns (Cmd+Shift+0 shows them), Cmd+Shift+= and Cmd+- insert and delete whole rows or columns; Cmd+Shift+L turns the filter on and off; Cmd+F, Ctrl+H and Ctrl+G open Find, Replace and Go To; the menus of Single line's row show their items; Home's Sort sorts the active column at once; Freeze Panes is in Home's row (in its Cells group) and in View's, and a choice in a group's panel closes it; the zoom goes 15 points a wheel notch and 10 a button step within 10%-400%, with presets, a typed percentage and Zoom to Selection under the status bar's percentage and View › Zoom; Shift with an up-and-down wheel scrolls sideways"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/focus.ts, web/src/keys.ts, web/src/zoom.ts, web/src/ZoomControl.tsx, web/src/useSheetWheel.ts, web/src/App.tsx, web/src/FormulaBar.tsx, web/src/FontControls.tsx, web/src/ViewControls.tsx, web/src/ribbon/HomeTab.tsx, web/src/ribbon/ViewTab.tsx, web/src/sheet.ts, web/src/strings.ts, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/focus.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs]
+    target: "WPS Office"
+    gap: "Checked in the development host only: whether Kition Desktop gives the editor the keyboard as a file opens is the host's part. Page Down counts a screenful in rows of the sheet's default height. The zoom is the view's: it is not saved and an agent's inspect() reports the sheet's stored zoom. Cmd+= still zooms in (the sheet tab tests zoom with it). A real mouse notch's delta and a trackpad pinch are checked with synthetic wheel events only."
+    cases: [regressions/issue-single-line-menus, regressions/issue-first-key, regressions/issue-name-box-focus, regressions/issue-typing-scrolls-back, regressions/issue-cmd-0-hides-column, regressions/issue-wheel-zoom-step, regressions/issue-view-zoom-choices, regressions/issue-page-keys, regressions/issue-redo-key, regressions/issue-menu-focus-race, regressions/issue-menu-find-opening, regressions/issue-shift-wheel]
+    since: "2026-11-27"
+  - id: sheet.editor.selection-keys
+    title: "Selecting and entering by hand: Home goes to column A, Cmd+Home to the first cell (below and right of frozen panes) and Cmd+End to the used range's last, Shift extending, End alone doing nothing; Enter and Tab go round a selection of more than one cell (down each column, along each row, area after area) and the selection stays; Enter after a run of Tabs goes to the next row at the column the run began in; Cmd+Enter fills the selection with what is typed; a date or a number of up to 11 digits typed into a column of the default width widens the column in the same undo step; Cmd+click takes a selected cell out and adds a heading's column or row; Shift+Space and Ctrl+Space select the row and the column (Shift+Space right after typing is a space, decided in the editor's ordered queue); the scroll reach comes back after the last row"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [select.move, select.next, range.fill, cell.set, select.row, select.column]
+    paths: [crates/engine/engine/src/selection.rs, crates/engine/engine/src/cmd/edit.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/validation.rs, bindings/wasm/src/bar.rs, web/src/keys.ts, web/src/App.tsx, web/tests/hand/cycle.mjs, web/tests/hand/commit.mjs]
+    target: "WPS Office"
+    gap: "On a Mac, kit-editor gives the engine's tool Ctrl+Enter as Cmd+Enter; the kit hands it on as Enter (only typed in the browser tests on Linux, where Ctrl is the main modifier and fills). Only a column of the default width widens, once: a width the file or a person set, or one widened before, stays. Where Cmd+Home lands with frozen panes and how a merged cell takes part in the round of Enter are not yet checked by hand. Cmd+click takes a cell out on the press; a drag from it selects nothing more."
+    cases: [regressions/issue-home-end, regressions/issue-enter-cycles, regressions/issue-tab-run-enter, regressions/issue-cmd-enter-fills, regressions/issue-date-widens-column, regressions/issue-cmd-click-heading, regressions/issue-scroll-range, regressions/issue-shift-space-race, sheet.editor.selection-keys/shift-space-typing, regressions/issue-arrows-through-merge]
+    since: "2026-11-27"
+  - id: sheet.editor.fill-handle
+    title: "The fill handle: a small square at the selection's corner with the thin cross over it; a drag from it fills along the direction the pointer went further, a dashed frame round the cells meanwhile, one undo step: a single number counts on (5, 6, 7), two cells by their step, text with a number (Item1, x1y), weekdays, months, dates and the Chinese weekdays, months, quarters, stems and branches go on, plain text and formulas copy (relative references moving); Cmd (Ctrl) at the release copies instead; dragged back into the selection it clears the cells passed over; Escape drops it; a double-click fills down as far as the data beside it goes"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.autoFill, edit.clearContents]
+    paths: [crates/engine/engine/src/fill.rs, crates/engine/engine/src/cmd/edit.rs, bindings/wasm/src/filling.rs, bindings/wasm/src/gesture.rs, bindings/wasm/src/lib.rs, web/tests/hand/harness.mjs, web/tests/hand/fill.mjs]
+    target: "WPS Office"
+    gap: "No Auto Fill Options button after a fill and no menu for a right-button drag. The handle is hit 9 × 9 screen pixels round the corner and drawn 6 × 6, and a drag back into the selection clears. Cmd and Ctrl both copy at the release. Whole rows and columns, and several areas, have no handle."
+    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click, regressions/issue-corner-is-not-move]
+    since: "2026-11-27"
+  - id: sheet.editor.clipboard-marks
+    title: "The selection's frame and the copy's marching ants: every selected area has a 2 px frame and the active cell inside it stays white; after Cmd+C (Cmd+X) the copied cells have dashed ants in place of their frame; pasting leaves them (a copy pastes again, a 2 × 2 copy fills 4 × 4 cells four times), a cut pastes once; Enter on the target pastes once and ends the copy; Escape ends it after typing and the format painter, keeping the system clipboard's text (a Cmd+V of it then pastes nothing); typing in a cell or a change to the copied cells ends it; Cmd dragging the selection's border copies and Option moves; a double-click on a side of it goes to the end of the data that way; dragging a heading's line shows the new width (characters and pixels) or height (points and pixels)"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.copy, edit.cut, edit.paste, edit.clearClipboard, edit.moveCells, select.move]
+    paths: [bindings/wasm/src/copying.rs, bindings/wasm/src/moving.rs, bindings/wasm/src/resize.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/objects.rs, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/harness.mjs, web/tests/hand/clipboard-marks.mjs, web/tests/hand/move.mjs]
+    target: "WPS Office"
+    gap: "The ants are a still dashed frame: animating them would repaint the grid every frame while nothing happens. Only the person's copy is marked; an agent's edit.copy fills the same clipboard and leaves the grid alone. A copy made in another application after Cmd+C is not seen until a paste, so Enter still pastes the sheet's copy. On a Mac a Ctrl press is the system's secondary click; elsewhere Ctrl is the main modifier and Ctrl dragging copies. The readout is numbers only (no words to translate), beside the line by the headings rather than at the pointer; the name box does not show the dragged selection's size (5R × 3C), and the headings keep the cell cursor."
+    cases: [regressions/issue-selection-outline, regressions/issue-marching-ants, regressions/issue-enter-pastes, regressions/issue-cmd-drag-copies, sheet.editor.clipboard-marks/tool-outline, sheet.editor.clipboard-marks/tool-copy, sheet.editor.clipboard-marks/tool-border, sheet.editor.clipboard-marks/tool-readout, regressions/issue-menu-paste-blocked]
+    since: "2026-11-28"
+  - id: sheet.editor.find-replace
+    title: "Find, Replace and Go To: Cmd+F, Ctrl+H and Ctrl+G (and Home › Find & Select, or any entry that asks for edit.find, edit.replace or edit.goTo) open one small window beside the grid that leaves it usable, at the Find, Replace or Go To tab; Enter finds the next match by rows (Shift+Enter the one before), partial and case-blind unless asked, in the sheet or the workbook, in formulas or values, by rows or columns; the cell found becomes the active cell and comes into view; Find All lists the matches; a match not there says so in the window; Replace changes the active cell's match and finds the next, Replace All changes every one in one undo step and says how many; Go To selects a cell, a range or a name and closes, an invalid reference says so; Escape closes the window and gives the grid the keyboard back, the active cell where it was found"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.find, edit.replace, edit.goTo, select.set]
+    paths: [web/src/FindReplace.tsx, web/src/App.tsx, web/src/keys.ts, web/src/strings.ts, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/tests/find_replace.rs, web/tests/hand/find.mjs]
+    target: "WPS Office"
+    gap: "Find looks through the whole sheet (or workbook), not only a selection of several cells (no Options narrow it). No history list of earlier searches, no Special menu, no Format matching, no Go To Special or list of names in the Go To tab (Home › Find & Select › Go To Special keeps its parameter form). Replace takes a match in the cell's text as typed (its formula, not its value), and a wildcard (* ?) matches but is replaced only as itself. The window's place is kept for the session, not saved."
+    cases: [regressions/issue-find-keys, regressions/issue-replace-dialog, regressions/issue-replace-counts-changes, regressions/issue-go-to]
+    since: "2026-11-28"
+  - id: sheet.editor.sort-dialog
+    title: "Custom Sort (自定义排序): Data › Sort…, Home › Sort › Custom Sort and the cell menu's Sort ▸ Custom Sort open the kit's dialog with the range round the active cell and whether its first row is headers (the engine's), one row per level with a column named by its header and an order, levels added, deleted and moved up and down, case sensitivity; OK sorts in one undo step with the header row in place, Escape and Cancel sort nothing"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [data.sort, cell.get]
+    paths: [web/src/SortDialog.tsx, web/src/App.tsx, web/src/ribbon/HomeTab.tsx, web/src/LineMenus.tsx, web/src/strings.ts, web/tests/hand/sort.mjs]
+    target: "Excel"
+    gap: "Sorts by columns only: by rows (orientation columns), by cell or font colour and by a custom list are the engine's (agents) but not in the dialog. The range is typed (no picking it on the grid). A sort is refused with a notice when the range holds merged cells of different sizes; the dialog stays."
+    cases: [regressions/issue-sort-dialog]
+    since: "2026-11-28"
+  - id: sheet.editor.paste-special
+    title: "Paste Special, with the paste options at once: ⌃⌘V (Ctrl+Alt+V), the cell menu and Home › Paste › Paste Special… open the kit's dialog (paste all, formulas, values, formats, comments, all except borders, column widths, formulas or values with number formats; add, subtract, multiply or divide; skip blanks; transpose; Paste Link); Home › Paste has Paste Values, Paste Formatting and Transpose without a dialog; each is one undo step"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [edit.pasteSpecial]
+    paths: [web/src/PasteSpecial.tsx, web/src/App.tsx, web/src/keys.ts, web/src/ribbon/HomeTab.tsx, web/src/LineMenus.tsx, web/src/strings.ts, web/tests/hand/paste-special.mjs]
+    target: "Excel"
+    gap: "Works on a copy made in the sheet (the command's condition): text copied in another application pastes with Cmd+V only. After a cut, Paste Special is greyed. No paste options button after a paste and no Validation choice (the engine's validation paste keeps the cell as it was). The dialog's choices are lists and boxes, not radio buttons."
+    cases: [regressions/issue-paste-special]
+    since: "2026-11-28"
+  - id: sheet.editor.input-method
+    title: "Input methods in the grid: pinyin (wubi, kana, hangul) typed on a selected cell starts typing in it over what it held; what is composed shows in the cell at the caret, underlined, and in the formula bar, without changing the cell, the undo history or the file; the input method's candidate window opens beside the cell (its field sits at the caret, in frozen panes, zoomed and scrolled, and within the canvas when the cell is out of view); the chosen text goes in and the cell stays open until Enter; Enter, Escape, the arrows and Backspace while composing are the input method's; Escape there takes the composition away and a second Escape gives the typing up"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [cell.set]
+    paths: [bindings/wasm/src/composing.rs, bindings/wasm/src/lib.rs, web/src/inputMethod.ts, web/src/App.tsx, web/src/FormulaBar.tsx, web/src/sheet.ts, web/tests/hand/ime.mjs]
+    target: "WPS Office"
+    gap: "Checked with Chromium's composition (DevTools) in the development host only: a real input method (the Mac's pinyin, Sogou, Microsoft Pinyin) and Kition Desktop have not been tried by hand. The caret shows at the input method's cursor, which some input methods move inside the composition; a drawing object's text shows no composition until it is chosen."
+    cases: [regressions/issue-ime-composition, regressions/issue-ime-keys, regressions/issue-frozen-input-off-screen, sheet.editor.input-method/tool-preedit]
+    since: "2026-11-28"
+  - id: sheet.editor.cell-editor-keys
+    title: "The cell being typed edits like text, as a Mac's text fields do: a double-click puts the caret where the cell was pressed (at the end on a cell that shows something else than it holds); F2 starts Edit mode and, while typing, switches between Enter mode (arrows enter the cell and move) and Edit mode (arrows move the caret); in Edit mode Option+←/→ go by words, Cmd+←/→ to the line's ends, Cmd+↑/↓ to the text's ends, with Shift selecting; ↑/↓ go from line to line of a cell of several lines and past its first or last line enter it and move; Cmd+A and a triple-click select the cell's text; Cmd+C and Cmd+X copy and cut the selected text to the system clipboard and Cmd+V pastes its text at the caret; Cmd+Z takes back everything typed since the typing began and leaves the cell open; none of it is a step of the workbook's undo history; the caret blinks without the cells being drawn again"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [cell.set]
+    paths: [bindings/wasm/src/edit.rs, bindings/wasm/src/controls.rs, bindings/wasm/src/bar.rs, bindings/wasm/src/lib.rs, web/src/keys.ts, web/src/caret.ts, web/src/App.tsx, web/tests/hand/cell-editor.mjs]
+    target: "WPS Office"
+    gap: "Completing a word from the column above and naming the typing mode in the status bar were cut. Cmd+Shift+Z and Cmd+Y do nothing while typing. Copying the selected text is checked in Chromium; WebKit's system clipboard is not read back."
+    cases: [regressions/issue-double-click-caret, regressions/issue-undo-while-editing, regressions/issue-text-keys-while-editing, regressions/issue-caret-blinks, sheet.editor.cell-editor-keys/tool-text-keys, sheet.editor.cell-editor-keys/tool-caret]
+    since: "2026-11-28"
+  - id: sheet.editor.shortcuts
+    title: "Formula details and the keys as menus show them: Enter on a formula that does not parse keeps the cell typed with the reason under it; AutoSum (Σ, Cmd+Shift+T, Alt+=) types its guess with the range selected and Enter enters it, only Sum has a key; Cmd+E centres and Cmd+R fills right; Ctrl+Shift+1, 3, 4 and 5 give two decimals with thousands, a date, currency and percent; F5 opens Go To and Cmd+T makes a table; on Windows and Linux the keys registered with Ctrl are pressed with Ctrl; every key the catalogue registers does something (keys that did nothing were taken off Name Manager and Spelling); Format Cells shows the cell's own currency symbol, every tab whole and every category without scrolling; the status bar's average has the decimals of the active cell's format, at most two"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [formula.autoSum, format.numberFormat, format.percent, format.alignCenter, edit.fillRight]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/bar.rs, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/format.rs, crates/engine/engine/src/cmd/formulas.rs, crates/engine/engine/src/cmd/spelling.rs, web/src/keys.ts, web/src/Validation.tsx, web/src/FormatCells.tsx, web/src/App.tsx, web/src/ribbon/HomeTab.tsx, web/tests/hand/shortcuts.mjs, web/tests/hand/formula-details.mjs]
+    target: "WPS Office"
+    gap: "Cmd+E and Cmd+R and the number-format keys are not yet checked by hand. The reason under a bad formula is the parser's (no suggestion to put it right). The status bar does not say how many rows a filter shows (15 of 20) nor colour the filtered row numbers. Smart fill and Align Right have no key."
+    cases: [regressions/issue-bad-formula-message, regressions/issue-autosum-confirms, regressions/issue-number-format-keys, regressions/issue-format-cells-currency, regressions/issue-every-shortcut-works, sheet.editor.shortcuts/tool-formula-details]
+    since: "2026-11-28"
+  - id: sheet.editor.rows-and-entries
+    title: "Rows, columns and entry points: with only cells selected Cmd+Shift+=, Cmd+-, Ctrl+Shift+= and Ctrl+- ask what to insert or delete (cells right or down, left or up, a whole row or column), with whole rows or columns selected they act at once; Merge & Center, Merge Across and Merge Cells on Home ask first when more than one cell holds something; a new name typed in the Name Box names the selection and the box lists the workbook's names and tables; Borders is in Home's single row (Underline, Cmd+U, gives it its place); the Data tab's row has one sort button"
+    dimension: [function]
+    priority: P2
+    status: has
+    commands: [cell.insert, cell.delete, cell.mergeCenter, name.define]
+    paths: [web/src/keys.ts, web/src/SheetDialogs.tsx, web/src/ribbon/HomeTab.tsx, web/src/FormulaBar.tsx, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/rows-cols.mjs]
+    target: "WPS Office"
+    gap: "Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. In Focus, Escape after a click on a cell still goes to the engine until the document changes (the fix moved Escape away from a closing Find window in WebKit, so it was cut). Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do."
+    cases: [regressions/issue-insert-asks, regressions/issue-merge-asks, regressions/issue-name-box-defines, regressions/issue-borders-in-the-row]
+    since: "2026-11-28"
+  - id: sheet.editor.edge-scroll
+    title: "Scrolling at the grid's edge during a drag: past the bottom or the right edge (or the top and left while the view can go back) the view scrolls every frame with the pointer still, faster the further past (2.3 rows a second at 13 px, 5 at 43 px; 40 columns a second at 68 px), and the selection, the fill handle's cells, the block being moved and the reference pointed at for a formula reach the cells that come into view; on the grid nothing scrolls; a column or row being resized does not scroll back towards its start; a drag from the scrolled rows or columns into the frozen ones scrolls back, one that began in them selects the frozen cells and does not scroll, and frozen panes that fill the canvas scroll nothing"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/edgeScroll.ts, web/src/App.tsx, web/src/sheet.ts, bindings/wasm/src/gesture.rs, bindings/wasm/src/filling.rs, bindings/wasm/src/lib.rs, web/tests/hand/edge-scroll.mjs]
+    target: "WPS Office"
+    gap: "The pace between and past three set points is a straight line (capped at 60 rows and 120 columns a second); the pace is in rows and columns of the sheet's default size. Dragging a drawing object past the edge scrolls too; selecting the characters of the cell being typed and the Draw tab's pens do not. Checked with Playwright's mouse in the development host."
+    cases: [regressions/issue-edge-auto-scroll, regressions/issue-press-in-frozen-pane]
+    since: "2026-11-27"
+  - id: sheet.editor.responsiveness
+    title: "What one event costs the editor: a click draws the grid at most 3 times and sends the engine at most 5 messages, an arrow key draws it at most twice, a typed character at most 3 times, a move of a drag at most twice, and nothing is drawn or sent while nothing happens; the workbook's replica is made once a file is open and drawn, so the first entry in a large sheet takes as long as the next (0.15 s in a sheet of 100,000 cells, 2.6 s before)"
+    dimension: [performance, function]
+    priority: P1
+    status: partial
+    commands: [editor.prepareReplica]
+    paths: [web/src/steadyOverlays.ts, web/src/App.tsx, bindings/wasm/src/lib.rs, web/tests/hand/roundtrips.mjs]
+    target: "WPS Office"
+    gap: "A click sends 5 messages, not 4: kit-editor asks for the tool's state again after every change, the person's own gesture included. The engine tool's answers are still kept in the editor's top component, which renders again on each. Typing in a cell repaints the whole view, not the cell's area. Typing within about a second and a half of opening a file of 100,000 cells waits for its replica. Counted in the development host; milliseconds measured on a loaded machine."
+    cases: [regressions/issue-redraws-per-event, regressions/issue-first-commit]
+    since: "2026-11-28"
+  - id: sheet.agent.observe
+    title: An agent reads the workbook and answers in it
+    dimension: [ai]
+    priority: P0
+    status: has
+    commands: [formula.functions, formula.evaluate, file.inspect, sheet.read, cell.get, select.stats, history.list, app.commands]
+    requirements: [AX13]
+    cases: [sheet.agent.observe/best-region, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor]
+    since: "2026-11-17"
+  - id: sheet.agent.act
+    title: An agent adds formulas and rows
+    dimension: [ai]
+    priority: P0
+    status: has
+    requirements: [AX13]
+    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties]
+    since: "2026-11-17"
+  - id: sheet.agent.recover
+    title: An agent fixes what the check reports
+    dimension: [ai]
+    priority: P0
+    status: has
+    requirements: [AX13]
+    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params]
+    since: "2026-11-17"
+  - id: sheet.agent.draft
+    title: An agent works in a draft over a conversation
+    dimension: [ai]
+    priority: P1
+    status: has
+    requirements: [AX13]
+    cases: [sheet.agent.draft/east-update]
+    since: "2026-11-17"
+  - id: sheet.agent.context
+    title: No agent call depends on or leaves behind the active sheet or the selection; previews draw a named view
+    dimension: [ai]
+    priority: P0
+    status: has
+    commands: [file.render, sheet.read, select.set, sheet.activate]
+    paths: [bindings/wasm/src/context.rs, bindings/wasm/src/render.rs, bindings/wasm/src/acts.rs, crates/engine/engine/src/context.rs, bindings/headless/src/main.rs]
+    requirements: [AX13]
+    cases: [sheet.agent.context/check-context, sheet.agent.context/editor-state-hidden, sheet.agent.context/explicit-targets, sheet.agent.context/failed-run, sheet.agent.context/headless-run, sheet.agent.context/published-commands, sheet.agent.context/reads-declared, sheet.agent.context/refused-contexts, sheet.agent.context/render-explicit-view, sheet.agent.context/render-named-view, sheet.agent.context/saved-person-view, sheet.agent.context/tool-refusals, sheet.agent.context/two-sheets-one-run]
+    since: "2026-11-17"
+  - id: sheet.agent.ids
+    title: One id space for sheets and drawing objects that survives reopening
+    dimension: [ai, conversion]
+    priority: P0
+    status: has
+    paths: [bindings/wasm/src/ids.rs, crates/kdm/kdm-model/model/schema.json, crates/formats/xlsx/src/drawing.rs]
+    requirements: [AX13]
+    cases: [sheet.agent.ids/drawing-ids-survive, sheet.agent.ids/inserted-rows-receipt, sheet.agent.ids/inspect-lists-ids, sheet.agent.ids/kdm-tool-ids, sheet.agent.ids/new-server, sheet.agent.ids/receipts, sheet.agent.ids/sheet-ids-survive]
+    since: "2026-11-17"
+  - id: sheet.security.workspace
+    title: The kit reads and writes only its workspace's files, through its host, and starts no program
+    dimension: [security]
+    priority: P0
+    status: has
+    paths: [crates/engine/engine/src/lib.rs, crates/engine/engine/src/io.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/spelling.rs, crates/engine/engine/tests/hosted.rs, bindings/wasm/src/files.rs, bindings/wasm/src/lib.rs, bindings/headless/src/main.rs, bindings/headless/tests/workspace_only.rs]
+    requirements: [AX11, E4]
+    gap: A hosted workbook has no spelling (it reads no system word list and the kit bundles none), and no command reads a file of the workspace by path; links a workbook holds to other workbooks are dropped on open.
+    cases: [regressions/issue-host-files-only, regressions/issue-writes-outside-workspace]
+    since: "2026-11-17"
+  - id: sheet.file.workbooks
+    title: "New, open, save, save as, close and workbook properties"
+    dimension: [function, conversion, data-safety]
+    priority: P1
+    status: partial
+    commands: [file.new, file.open, file.save, file.saveAs, file.saveBytes, file.close, file.properties, window.activate]
+    paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
+    cases: [regressions/issue-sheet-edit-cost]
+    target: "Excel"
+    gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
+    since: "2026-11-17"
+  - id: sheet.file.export-print
+    title: "Export to CSV, web page and PDF; print and print preview"
+    dimension: [conversion, function]
+    priority: P1
+    status: partial
+    commands: [file.export, file.exportCsv, file.exportHtml, file.exportPdf, file.print, file.printPreview]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/ribbon/ExportGroup.tsx]
+    target: "Excel"
+    gap: Export as PDF, CSV and web page run in the editor through the host (regressions/issue-export-through-host); Print and Print Preview have no editor case, and no case reopens an exported file.
+    cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host]
+    since: "2026-11-17"
+  - id: sheet.cells.entry
+    title: "Enter, set and fill cell values, rich text and checkboxes"
+    dimension: [function]
+    priority: P0
+    status: has
+    commands: [cell.set, cell.formatText, range.setValues, range.fill, edit.beginEdit, cell.toggleCheckbox, command.runLine]
+    paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for text, numbers, booleans and formulas (arithmetic, SUM, IF, CONCAT); the feature's other commands are covered by engine tests only.
+    cases: [sheet.cells.entry/save-reopen, regressions/issue-4]
+    since: "2026-11-17"
+  - id: sheet.cells.selection
+    title: "Select cells, rows, columns and regions; go to"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [select.set, select.move, select.next, edit.selectAll, select.currentRegion, select.row, select.column, edit.goTo, edit.goToSpecial]
+    paths: [crates/engine/engine/src/cmd/edit.rs, bindings/wasm/src/lib.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: "In the editor by hand (browser tests): click, drag (past the edge too), Shift, Cmd+click on cells and headings, arrows, Home and End, Page Up and Down, Enter and Tab round a selection, the Name Box and Go To. Not shown by a case: a selection surviving save and reopen (it is not saved), Go To Special in the editor."
+    cases: [regressions/issue-7, regressions/issue-home-end, regressions/issue-page-keys, regressions/issue-enter-cycles, regressions/issue-cmd-click-heading, regressions/issue-edge-auto-scroll, regressions/issue-go-to]
+    since: "2026-11-17"
+  - id: sheet.edit.clipboard
+    title: "Undo, redo, cut, copy, paste and paste special"
+    dimension: [function, data-safety]
+    priority: P1
+    status: partial
+    commands: [edit.undo, edit.redo, edit.copy, edit.cut, edit.paste, edit.pasteSpecial, edit.clearClipboard, edit.formatPainter]
+    paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
+    target: "Excel"
+    gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys]
+    since: "2026-11-17"
+  - id: sheet.edit.fill-clear
+    title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [edit.clearAll, edit.clearFormats, edit.clearContents, edit.clearComments, edit.clearHyperlinks, edit.fillDown, edit.fillRight, edit.fillUp, edit.fillLeft, edit.autoFill, edit.fillSeries, edit.smartFill]
+    paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/fill.rs, web/src/ribbon/HomeTab.tsx, bindings/wasm/src/lib.rs, bindings/wasm/src/filling.rs, crates/engine/engine/examples/perf.rs]
+    target: "Excel"
+    gap: "AutoFill and clearing contents are shown in the editor by the fill handle's browser tests (sheet.editor.fill-handle), Cmd+R fill right by the shortcuts test; fill down, up, left, series and smart fill are run by engine tests only, and no case shows them surviving save and reopen. No right-drag fill menu and no AutoFill Options button (cut)."
+    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click]
+    since: "2026-11-17"
+  - id: sheet.edit.find-replace
+    title: "Find and replace"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [edit.find, edit.replace]
+    paths: [crates/engine/engine/src/cmd/edit.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/spelling.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.format.font
+    title: "Font, size, colour, fill, borders and character styles"
+    dimension: [function, fidelity]
+    priority: P0
+    status: has
+    commands: [format.bold, format.italic, format.underline, format.doubleUnderline, format.strikethrough, format.superscript, format.subscript, format.fontName, format.fontSize, format.increaseFontSize, format.decreaseFontSize, format.color, format.fillColor, format.borders, format.cells, style.apply, format.drawBorder, style.add]
+    paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, bindings/wasm/src/edit.rs, crates/engine/engine/src/sample.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for bold, italic, double underline, strikethrough, font, size, font colour, fill and borders; the feature's other commands are covered by engine tests only.
+    cases: [sheet.format.font/save-reopen, regressions/issue-borders-whole-column]
+    since: "2026-11-17"
+  - id: sheet.format.conditional
+    title: "Conditional formatting rules"
+    dimension: [function, fidelity]
+    priority: P1
+    status: partial
+    commands: [conditionalFormat.apply, conditionalFormat.clearRules, conditionalFormat.manageRules]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cf.rs, bindings/wasm/src/icons.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [regressions/issue-1]
+    since: "2026-11-17"
+  - id: sheet.format.alignment
+    title: "Alignment, wrapping, indent, orientation and merging"
+    dimension: [function, fidelity]
+    priority: P0
+    status: has
+    commands: [format.alignLeft, format.alignCenter, format.alignRight, format.justify, format.alignTop, format.alignMiddle, format.alignBottom, format.wrapText, format.shrinkToFit, format.increaseIndent, format.decreaseIndent, format.orientation, cell.mergeCenter, cell.mergeAcross, cell.merge, cell.unmerge]
+    paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/check.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for merge and centre, horizontal and vertical alignment, wrap, indent and rotation; the feature's other commands are covered by engine tests only.
+    cases: [sheet.format.alignment/save-reopen, regressions/issue-3]
+    since: "2026-11-17"
+  - id: sheet.format.number
+    title: "Number formats, accounting, percent, comma and decimals"
+    dimension: [function, fidelity]
+    priority: P0
+    status: has
+    commands: [format.numberFormat, format.accounting, format.percent, format.comma, format.increaseDecimal, format.decreaseDecimal]
+    paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for accounting, percent, comma and custom number and date formats; the feature's other commands are covered by engine tests only.
+    cases: [sheet.format.number/save-reopen]
+    since: "2026-11-17"
+  - id: sheet.cells.rows-columns
+    title: "Insert, delete, size, hide and unhide rows, columns and cells"
+    dimension: [function]
+    priority: P0
+    status: has
+    commands: [row.setHeight, column.setWidth, row.autofitHeight, column.autofitWidth, column.setDefaultWidth, row.hide, column.hide, row.show, column.show, row.insert, column.insert, row.delete, column.delete, cell.insert, cell.delete]
+    paths: [web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/format.rs, crates/engine/engine/src/cmd/sheet.rs, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/resize.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for column width, row height, inserting rows and columns, and hiding columns; the feature's other commands are covered by engine tests only.
+    cases: [sheet.cells.rows-columns/save-reopen, regressions/issue-row-height-precision, regressions/issue-heading-resize, regressions/issue-size-command-sheet]
+    since: "2026-11-17"
+  - id: sheet.sheets.manage
+    title: "Insert, delete, rename, move, colour, hide and switch sheets"
+    dimension: [function]
+    priority: P0
+    status: has
+    commands: [sheet.insert, sheet.delete, sheet.rename, sheet.move, sheet.tabColor, sheet.hide, sheet.unhide, sheet.activate, sheet.next, sheet.previous]
+    paths: [crates/engine/engine/src/cmd/sheet.rs, crates/engine/engine/src/cmd/whatif.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for inserting, renaming, colouring, moving and hiding sheets; the feature's other commands are covered by engine tests only.
+    cases: [sheet.sheets.manage/save-reopen]
+    since: "2026-11-17"
+  - id: sheet.insert.objects
+    title: "Insert tables, charts, sparklines, pictures, shapes, icons, text boxes, art text, links, symbols and checkboxes"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [table.insert, chart.insert, chart.recommended, sparkline.insert, image.insert, shape.insert, icon.insert, textBox.insert, artText.insert, shape.setText, object.delete, object.move, object.setAnchorMode, link.insert, symbol.insert, checkbox.insert, pivot.insert, pivot.recommended]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.tables.design
+    title: "Table styles, style options, totals, resizing and conversion"
+    dimension: [function, fidelity]
+    priority: P1
+    status: partial
+    commands: [table.formatAs, table.totalRow, table.bandedRows, table.bandedColumns, table.headerRow, table.firstColumn, table.lastColumn, table.style, table.rename, table.convertToRange, table.totalFunction, table.resize, table.removeDuplicates, table.summarizePivot]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/pivot.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.charts.design
+    title: "Chart type, data, layout, elements, colours and formatting"
+    dimension: [function, fidelity]
+    priority: P1
+    status: partial
+    commands: [chart.set, chart.switchRowColumn, chart.delete, chart.addElement, chart.quickLayout, chart.changeColors, chart.selectData, chart.changeType, chart.move, chart.formatSelection, chart.shapeFill, chart.shapeOutline]
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [regressions/issue-2]
+    since: "2026-11-17"
+  - id: sheet.pivot.tables
+    title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [pivot.fields, pivot.fieldList, pivot.list, pivot.addField, pivot.removeField, pivot.moveField, pivot.valueSettings, pivot.filter, pivot.sort, pivot.group, pivot.collapse, pivot.layout, pivot.grandTotals, pivot.subtotals, pivot.reportLayout, pivot.style, pivot.refresh, pivot.changeSource, pivot.delete]
+    paths: [crates/engine/engine/src/cmd/pivot.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.review.comments
+    title: "Notes and threaded comments"
+    dimension: [function, collab]
+    priority: P1
+    status: partial
+    commands: [note.add, comment.add, comment.reply, comment.resolve, comment.delete, note.show]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/sample.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.review.host-comments
+    title: "Comment on cells in a host that keeps comment threads (Kition One)"
+    dimension: [function, collab]
+    priority: P1
+    status: has
+    commands: [editor.commentAnchor, editor.commentPlaces]
+    paths:
+      - crates/kdm/kdm-model/src/anchors.rs
+      - bindings/wasm/src/comments.rs
+      - bindings/wasm/tests/comment_anchors.rs
+      - web/src/commentAnchors.ts
+      - web/src/HostComments.tsx
+      - web/src/App.tsx
+      - web/tests/comments.mjs
+      - web/tests/comments-host.html
+      - web/tests/commentsHost.ts
+    gap: An empty cell below or right of everything the sheet holds has no row or column object, so rows or columns inserted between the data's end and it do not move its anchor.
+    cases: [sheet.review.host-comments/anchors-follow-edits, sheet.review.host-comments/editor-and-host]
+    since: "2026-11-17"
+  - id: sheet.review.protect-proof
+    title: "Cell locking, sheet and workbook protection, statistics, accessibility and spelling"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [cell.lock, sheet.protect, sheet.unprotect, workbook.protect, workbook.statistics, accessibility.check, spelling.check, spelling.addToDictionary, spelling.change, spelling.thesaurus]
+    paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/engine/src/cmd/spelling.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/format.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.data.sort-filter
+    title: "Sort, filter, advanced filter and remove duplicates"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [data.sortAscending, data.sortDescending, data.sort, data.filter, data.filterBy, data.clearFilter, data.reapply, data.removeDuplicates, data.advancedFilter]
+    paths: [crates/engine/engine/src/cmd/data.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.data.tools
+    title: "Text to columns, data validation, outline, subtotals and consolidate"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [data.textToColumns, data.validation, data.validate, data.circleInvalid, data.group, data.ungroup, data.hideDetail, data.showDetail, data.subtotal, data.smartFill, data.consolidate]
+    paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [regressions/issue-8]
+    since: "2026-11-17"
+  - id: sheet.data.import
+    title: "Import from text and CSV, tables and ranges; queries and refresh"
+    dimension: [function, conversion]
+    priority: P1
+    status: partial
+    commands: [data.fromTextCsv, data.getData, data.fromTableRange, data.queriesConnections, data.refreshAll]
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/lib.rs, crates/engine/engine/src/cmd/pivot.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.data.what-if
+    title: "Goal Seek, scenarios and data tables"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [data.goalSeek, data.scenarioManager, data.scenarioAdd, data.scenarioShow, data.scenarioDelete, data.scenarioSummary, data.dataTable]
+    paths: [crates/engine/engine/src/cmd/whatif.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.formulas.functions
+    title: "AutoSum, function library and recently used functions"
+    dimension: [function, fidelity]
+    priority: P1
+    status: partial
+    commands: [formula.autoSum, formula.insertFunction, formula.recentlyUsed, formula.financial, formula.logical, formula.text, formula.dateTime, formula.lookupReference, formula.mathTrig, formula.moreFunctions]
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/formulas.rs, web/src/ribbon/HomeTab.tsx]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [regressions/issue-5]
+    since: "2026-11-17"
+  - id: sheet.formulas.results
+    title: "Formula results: common functions, coercion, 15-digit precision, errors"
+    dimension: [fidelity]
+    priority: P0
+    status: has
+    paths:
+      - crates/engine/functions/src/math.rs
+      - crates/engine/functions/src/text.rs
+      - crates/engine/functions/src/date.rs
+      - crates/engine/functions/src/criteria.rs
+      - crates/engine/functions/src/lookup.rs
+      - crates/engine/functions/src/financial.rs
+      - crates/engine/calc/src/eval.rs
+      - crates/engine/core/src/value.rs
+      - crates/engine/core/src/parse.rs
+      - crates/engine/numfmt/src/lib.rs
+      - crates/engine/numfmt/src/chinese.rs
+      - crates/engine/engine/tests/formula_oracle.rs
+      - crates/engine/engine/tests/data/formula_oracle.tsv
+    target: "WPS Office"
+    gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
+    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision]
+    since: "2026-11-17"
+  - id: sheet.formulas.references
+    title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"
+    dimension: [function]
+    priority: P0
+    status: has
+    commands: [row.insert, row.delete, column.insert, column.delete, sheet.delete, sheet.rename, sheet.move, edit.copy, edit.cut, edit.paste, data.sort, formula.calculationOptions, formula.calculateNow]
+    paths:
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/src/cmd/formulas.rs
+      - crates/engine/calc/src/recalc.rs
+      - crates/engine/model/src/sheet.rs
+      - crates/engine/engine/tests/reference_maintenance.rs
+      - bindings/wasm/src/check.rs
+    target: "WPS Office"
+    gap: A new circular reference brings no warning dialog; Kition Sheet shows 0 and lists the cells in Error Checking and the workbook check. INDIRECT text naming a renamed sheet is not rewritten.
+    cases: [sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero]
+    since: "2026-11-17"
+  - id: sheet.formulas.names
+    title: "Defined names"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [name.define, name.delete, name.manage, name.addFromSelection, formula.useInFormula]
+    paths: [crates/engine/engine/src/cmd/formulas.rs, bindings/wasm/src/check.rs, crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for defining a name and using it in a formula; the feature's other commands are covered by engine tests only.
+    cases: [sheet.formulas.names/save-reopen]
+    since: "2026-11-17"
+  - id: sheet.formulas.auditing
+    title: "Trace precedents and dependents, show formulas, error checking, evaluation, watch window and calculation"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [formula.tracePrecedents, formula.traceDependents, formula.removeArrows, formula.showFormulas, formula.errorChecking, formula.evaluateFormula, formula.calculateNow, formula.calculateSheet, formula.calculationOptions, formula.watchWindow]
+    paths: [crates/engine/engine/src/cmd/formulas.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.view.window
+    title: "Freeze panes, gridlines, headings, zoom, workbook views, split and windows"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [view.freezePanes, view.freezeTopRow, view.freezeFirstColumn, view.unfreezePanes, view.gridlines, view.headings, view.showZeros, view.rightToLeft, view.zoom, view.zoomToSelection, view.normal, view.pageLayout, view.pageBreakPreview, view.customViews, view.split, view.newWindow, view.arrangeAll, view.hideWindow, view.unhideWindow, view.switchWindows, view.ruler, view.macros]
+    paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/view.rs, bindings/wasm/src/describe.rs, bindings/wasm/src/lib.rs]
+    target: "Excel"
+    gap: Save and reopen as .xlsx is proven by command for freezing panes and hiding gridlines; the feature's other commands are covered by engine tests only.
+    cases: [sheet.view.window/save-reopen]
+    since: "2026-11-17"
+  - id: sheet.page.setup
+    title: "Orientation, size, margins, print area and titles, scaling, breaks, header and footer"
+    dimension: [function, fidelity]
+    priority: P1
+    status: partial
+    commands: [page.orientation, page.size, page.margins, page.printArea, page.printTitles, page.scaleToFit, page.printGridlines, page.printHeadings, page.breaks, page.headerFooter, page.pageSetup]
+    paths: [crates/engine/engine/src/cmd/view.rs, crates/engine/engine/src/cmd/print.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.page.themes
+    title: "Themes, theme colours, fonts and effects; sheet background"
+    dimension: [function, fidelity]
+    priority: P2
+    status: partial
+    commands: [theme.set, theme.colors, theme.fonts, theme.effects, page.background]
+    paths: [crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/view.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.drawing.objects
+    title: "Drawing objects: describe, insert, transform, format, connect, group, arrange; ink"
+    dimension: [function]
+    priority: P1
+    status: partial
+    commands: [arrange.bringForward, arrange.sendBackward, arrange.selectionPane, arrange.align, arrange.group, arrange.rotate, drawing.ink, drawing.erase, drawing.describe, drawing.insert, drawing.delete, drawing.transform, drawing.format, drawing.text, drawing.reconnect, drawing.connect, drawing.group, drawing.ungroup, drawing.arrange, drawing.chart]
+    paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.insert.smart-graphic
+    title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"
+    dimension: [function, fidelity]
+    priority: P2
+    status: partial
+    paths:
+      - crates/engine/model/src/features.rs
+      - crates/formats/xlsx/src/drawing.rs
+      - crates/engine/chart/src/diagram.rs
+      - crates/engine/engine/src/cmd/print.rs
+      - bindings/wasm/src/lib.rs
+    target: "WPS Office"
+    gap: "Diagrams can't be inserted or edited (insert.smartGraphic), only kept, moved with inserted rows and columns, drawn and printed; the editor doesn't draw their pictures; text is drawn in the theme's body font, one line per paragraph as the shared reader lays it out."
+    cases: [sheet.insert.smart-graphic/kept-on-save, sheet.insert.smart-graphic/drawn, sheet.insert.smart-graphic/printed]
+    since: "2026-11-17"
+  - id: sheet.draw.ink-tools
+    title: "Draw tab pens, highlighter, eraser, lasso and ink to shape"
+    dimension: [function]
+    priority: P2
+    status: partial
+    commands: [ink.pen, ink.pencil, ink.highlighter, ink.eraser, ink.select, ink.shape, ink.state, ink.lasso, ink.stroke, ink.toShape]
+    paths: [crates/engine/engine/src/cmd/draw.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/ink.rs, bindings/wasm/src/describe.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"
+  - id: sheet.automate.scripts
+    title: "Record, create, run and delete scripts; add-ins"
+    dimension: [function]
+    priority: P2
+    status: partial
+    commands: [script.record, script.new, script.list, script.run, script.delete, addIn.manage]
+    paths: [crates/engine/engine/src/cmd/extra.rs]
+    target: "Excel"
+    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    since: "2026-11-17"

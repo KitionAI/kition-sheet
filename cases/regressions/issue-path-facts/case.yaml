@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-path-facts
+feature: sheet.agent.independent-reading
+intent: Writes refuse outside changes to chart stack order, filter date interpretation and the selection address used by a default name definition.
+layer: gate
+dimension: collab
+source: {kind: synthetic, from: a code review, license: Apache-2.0}
+input: []
+steps:
+  - cargo-test: {package: kition-sheet, test: pin_path_facts}
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-11-17"

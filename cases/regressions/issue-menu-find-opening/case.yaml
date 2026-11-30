@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-menu-find-opening
+feature: sheet.editor.keyboard-and-zoom
+intent: "The Find window chooses its first field a frame (and again 80 ms) after Cmd+F; a field the person went to in that time (the Name Box) now keeps the keyboard, so its Enter goes where it was typed (hand/focus.mjs closing-keeps-a-field failed on WebKit in CI: the window showed before its field had the keyboard, the Name Box was focused, then the Find field took the keyboard from it)."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/focus.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/focus.mjs, chromium, find-opening]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-11-28"

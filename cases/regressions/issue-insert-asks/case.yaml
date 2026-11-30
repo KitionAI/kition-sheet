@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-insert-asks
+feature: sheet.editor.rows-and-entries
+intent: "With only a cell selected, Cmd+Shift+= and Cmd+- ask what to insert or delete (cells right or down, left or up, a whole row or column); Shift cells down moves only that column; Enter takes the choice shown; Escape changes nothing (the keys inserted or deleted whole rows unasked, then zoomed)."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/rows-cols.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/rows-cols.mjs, chromium, insert-asks]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-11-28"

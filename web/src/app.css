@@ -1,0 +1,1130 @@
+/*
+ * The Sheet editor's own layout. Interface colours, radii and shadows come only from the host's
+ * theme tokens (`--kit-*`) and Tessera's scales (`--kui-font-size-*`, `--kui-radius-xs/sm/md`);
+ * the controls are Tessera's (through @kition/sdk/editor), and these rules only place them.
+ * Colours written out here are content: a cell's fill or text in a thumbnail, a palette swatch.
+ */
+
+.sheet-formula-bar {
+  gap: 4px;
+  height: 34px;
+  padding: 0 8px;
+}
+
+/* Expanded, the field shows several lines and the bar grows with it (the grid moves down). */
+.sheet-formula-bar[data-expanded='true'] {
+  height: auto;
+  align-items: flex-start;
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
+.sheet-name-box {
+  /* Tessera's TextInput, drawn as tall as the formula field beside it. */
+  flex: none;
+  box-sizing: content-box;
+  width: 96px;
+  height: 28px;
+  padding: 0 8px;
+  font-family: var(--kit-font-mono);
+  font-size: var(--kui-font-size-sm);
+}
+
+.sheet-formula-field {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+
+/* The field and its coloured copy share font, line height, padding and border, line for line. */
+.sheet-formula,
+.sheet-formula-colors {
+  font: 12px/18px var(--kit-font-mono);
+  padding: 4px 8px;
+  border-width: 1px;
+}
+
+.sheet-formula {
+  /* The formula field stays a native text area (its coloured copy lies over it line for line);
+     it draws Tessera's field from the tokens. */
+  min-width: 0;
+  border-style: solid;
+  border-color: var(--kit-border);
+  border-radius: var(--kit-radius-control);
+  background: var(--kit-surface);
+  outline: none;
+  width: 100%;
+  height: 28px;
+  resize: none;
+  overflow: auto;
+  scrollbar-width: none;
+  white-space: pre;
+}
+
+.sheet-formula:focus {
+  border-color: var(--kit-primary);
+}
+
+.sheet-formula::-webkit-scrollbar {
+  display: none;
+}
+
+.sheet-formula-bar[data-expanded='true'] .sheet-formula {
+  height: 100px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sheet-formula-colors {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-style: solid;
+  border-color: transparent;
+  white-space: pre;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.sheet-formula-bar[data-expanded='true'] .sheet-formula-colors {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sheet-formula-colors > span {
+  display: block;
+}
+
+.sheet-formula-field[data-colored='true'] .sheet-formula-colors {
+  visibility: visible;
+}
+
+.sheet-formula-field[data-colored='true'] .sheet-formula {
+  color: transparent;
+  caret-color: var(--kit-text);
+  background: transparent;
+}
+
+.sheet-formula::selection {
+  color: var(--kit-text);
+  background: color-mix(in srgb, var(--kit-primary) 24%, var(--kit-surface));
+}
+
+.sheet-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 30px;
+  padding: 0 8px;
+  border-top: 1px solid var(--kit-border);
+  background: var(--kit-surface-muted);
+}
+
+/* The tabs themselves (Tessera's Tabs): they scroll sideways (by the arrows, the wheel, or a tab
+   dragged to an end), with no scroll bar of their own. */
+.sheet-tabs > .kui-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* A long name shows up to 220 px, cut with an ellipsis (its rename field grows up to 260 px); no
+     mark under the open tab but its colour band (below); dragged away from the tabs, a tab cannot
+     be dropped there. */
+  --kui-tabs-max-width: 220px;
+  --kui-tabs-selected-mark: none;
+  --kui-tabs-no-drop-cursor: not-allowed;
+}
+
+.sheet-tabs .kui-tabs-list {
+  scrollbar-width: none;
+}
+
+.sheet-tabs .kui-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.sheet-tabs .kui-tabs .kui-tabs-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  user-select: none;
+  touch-action: none;
+}
+
+.sheet-tabs .kui-tabs-rename .kui-rename {
+  max-width: 260px;
+}
+
+/* A tab colour: a band along the tab's foot. */
+.sheet-tabs .kui-tabs .kui-tabs-tab[data-color]::after {
+  content: '';
+  display: block;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  background: var(--sheet-tab-color);
+}
+
+.sheet-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-tab-lock {
+  display: inline-flex;
+  color: var(--kit-text-muted);
+}
+
+/* Dragged away from the tabs: the copy fades (the cursor is not-allowed, above). */
+.sheet-tabs .kui-tabs[data-drop='none'] .kui-tabs-ghost {
+  opacity: 0.5;
+}
+
+.sheet-list {
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+}
+
+/* A sheet list row: the tab colour as a bar at its start, the sheet, and a hidden sheet's Unhide. */
+.sheet-list-row {
+  display: flex;
+  align-items: stretch;
+}
+
+.sheet-list-row > .kui-menu-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sheet-list-color {
+  flex: none;
+  width: 3px;
+  margin: 3px 0;
+  border-radius: var(--kui-radius-xs);
+}
+
+.sheet-list-row[data-hidden] > .kui-menu-item {
+  color: var(--kit-text-muted);
+}
+
+.sheet-list-unhide {
+  flex: none;
+  color: var(--kit-text-muted);
+}
+
+.sheet-list-unhide:hover {
+  color: var(--kit-text);
+}
+
+/* A greyed menu row that says why on hover. */
+.sheet-menu-hint {
+  display: block;
+}
+
+.sheet-menu-hint > .kui-menu-item {
+  width: 100%;
+}
+
+/* Unhide's list of hidden sheets. */
+.sheet-unhide-list {
+  max-height: 240px;
+  margin-top: 8px;
+  padding: 2px;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-control);
+}
+
+/* A dialog's buttons: the main one first, at the right. */
+.sheet-dialog-actions {
+  justify-content: flex-end;
+}
+
+.sheet-figures {
+  display: inline-flex;
+  gap: 16px;
+  margin-left: 16px;
+}
+
+/* Home › 套用表格样式: the gallery (preset styles, the theme colours, groups of
+   thumbnails that scroll, the actions fixed under them). Thumbnails are drawn from the engine's
+   previews, cell by cell. */
+.sheet-table-gallery {
+  display: flex;
+  flex-direction: column;
+  width: 316px;
+  max-height: min(560px, calc(100vh - 140px));
+  position: relative;
+}
+
+.sheet-table-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 4px 6px;
+}
+
+.sheet-table-title {
+  font-weight: 600;
+  padding: 4px 2px 6px;
+}
+
+.sheet-table-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 6px;
+}
+
+/*
+ * Tessera's Gallery as Tessera draws it. kit-editor's stylesheet (@kition/sdk 0.5.2-stage.41,
+ * loaded after Tessera's) still has rules for an old ribbon gallery under the same class names
+ * (.kui-gallery 60 px tall, flex; .kui-gallery-item 68 px wide, framed); no kit-editor component
+ * draws them any more. These put Tessera's values back, and go once kit-editor drops those rules.
+ */
+.kui-gallery {
+  display: grid;
+  align-items: normal;
+  height: auto;
+  overflow: visible;
+}
+.kui-gallery-item {
+  flex-direction: row;
+  min-width: 0;
+  max-width: none;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: var(--kui-radius-sm);
+  background: transparent;
+  white-space: normal;
+  text-align: center;
+}
+.kui-gallery-item:hover:not([data-selected]):not(:focus-visible) {
+  border-color: transparent;
+}
+.kui-gallery-item[aria-pressed='true']:not(:focus-visible) {
+  box-shadow: none;
+}
+.kui-gallery-item[data-selected] {
+  border-color: var(--kit-primary);
+  background: var(--kit-primary-soft);
+}
+
+/* The theme colours: Tessera's Gallery, each cell a round swatch of its colour (the check on the
+   chosen one). */
+.sheet-table-swatches .kui-gallery-item {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  /* The check on a theme colour (content): the text colour Tessera puts on a coloured fill. */
+  color: var(--kit-primary-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kit-text) 15%, transparent);
+}
+
+.sheet-table-swatches .kui-gallery-item:hover {
+  outline: 2px solid var(--kit-border);
+}
+
+.sheet-table-swatches .kui-gallery-item[data-selected] {
+  outline: 2px solid var(--kit-primary);
+  outline-offset: 1px;
+}
+
+/* The styles: Tessera's Gallery, four thumbnails to a row, each in a frame. */
+.sheet-table-grid {
+  padding: 2px;
+}
+
+.sheet-table-grid .kui-gallery-item {
+  padding: 3px;
+  border-color: var(--kit-border);
+  background: var(--kit-surface);
+}
+
+.sheet-table-grid .kui-gallery-item:hover:not(:disabled) {
+  border-color: var(--kit-primary);
+  background: var(--kit-surface);
+}
+
+.sheet-table-grid .kui-gallery-item[data-selected] {
+  border-color: var(--kit-primary);
+  background: var(--kit-surface);
+  box-shadow: 0 0 0 1px var(--kit-primary);
+}
+
+.sheet-table-thumb {
+  display: grid;
+  grid-template-columns: repeat(5, 11px);
+  grid-auto-rows: 8px;
+}
+
+.sheet-table-thumb > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+.sheet-table-thumb > span > i {
+  display: block;
+  width: 5px;
+  height: 1px;
+}
+
+.sheet-table-actions {
+  border-top: 1px solid var(--kit-border);
+  padding: 4px 0 0;
+}
+
+.sheet-table-options {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 2px 12px;
+  align-items: center;
+}
+
+.sheet-table-option {
+  white-space: nowrap;
+}
+
+/* The kit's own dialogs: rows of a label and a field, choices, colours. */
+.sheet-dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sheet-dialog-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-dialog-row > span:first-child {
+  min-width: 96px;
+}
+
+.sheet-dialog-indent {
+  padding-left: 22px;
+}
+
+/* Format as Table's two choices, each with its own fields under it, spaced as the form's rows. */
+.sheet-fat-modes {
+  align-items: stretch;
+  gap: 8px;
+}
+
+/* A dialog's colour (Tessera's SwatchButton with the colour's hex), as wide as before. */
+.sheet-color-value {
+  min-width: 112px;
+}
+
+/* No Color: a whole-width row at the top of a colour choice. */
+.sheet-color-none {
+  justify-content: flex-start;
+}
+
+.sheet-nts-body {
+  display: grid;
+  grid-template-columns: 150px 1fr auto;
+  gap: 12px;
+}
+
+.sheet-nts-parts .kui-list-row[data-set='true'] {
+  font-weight: 600;
+}
+
+.sheet-nts-format {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Format Cells. */
+/* Tessera's Tabs over a dialog's pages. */
+.sheet-fc-tabs {
+  margin-bottom: 10px;
+}
+
+.sheet-fc-page {
+  min-height: 300px;
+}
+
+.sheet-fc-number {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+}
+
+/* Every category shows without scrolling. */
+.sheet-fc-categories {
+  height: auto;
+  min-height: 290px;
+  overflow-y: visible;
+}
+
+.sheet-fc-list {
+  height: 140px;
+}
+
+.sheet-fc-sample {
+  min-width: 140px;
+  padding: 2px 6px;
+  border: 1px solid var(--kit-border);
+}
+
+.sheet-fc-note {
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-sm);
+}
+
+.sheet-fc-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 64px;
+  border: 1px solid var(--kit-border);
+  overflow: hidden;
+}
+
+.sheet-fc-edges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* An edge that is drawn: Tessera's Button has no pressed state, so it takes the ribbon's. */
+.sheet-fc-edges .kui-button[aria-pressed='true'] {
+  border-color: var(--kit-primary);
+  background: var(--kit-primary-soft);
+  color: var(--kit-primary);
+}
+
+.sheet-fc-border-preview {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+}
+
+.sheet-fc-border-preview > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 140px;
+  height: 64px;
+  border: 1px dashed var(--kit-border);
+}
+
+.sheet-fc-swatch {
+  display: inline-block;
+  width: 140px;
+  height: 32px;
+  border: 1px solid var(--kit-border);
+}
+
+/* A host comment thread's marker (the triangle is drawn on the canvas): its click target. */
+.sheet-comment-marker {
+  position: absolute;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.sheet-comment-marker:focus-visible {
+  outline: 2px solid var(--kit-primary);
+  outline-offset: -2px;
+}
+
+/* The function list and argument hint while a formula is typed (under the cell or the formula bar).
+   The box under the cell takes no presses of its own: where its argument hint shows, a press goes
+   to the cell under it (FX-C6: a click just after Escape, before the hint went, landed on the box
+   and was lost). */
+.sheet-cell-hints {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+}
+.sheet-formula-field > .sheet-formula-hints {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  z-index: 20;
+}
+.sheet-formula-hints {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font: 12px var(--kit-font-sans);
+  color: var(--kit-text);
+}
+/* Under the cell being typed the argument hint only shows: a press on it goes to the cell under it
+   (pointing at it, or selecting it just after Escape, before the hint goes); the function list
+   takes presses. */
+.sheet-cell-hints .sheet-formula-hints {
+  pointer-events: none;
+}
+.sheet-cell-hints .sheet-formula-list-row {
+  pointer-events: auto;
+}
+.sheet-formula-call,
+.sheet-formula-list,
+.sheet-formula-doc {
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-sm);
+  background: var(--kit-surface);
+  box-shadow: var(--kit-shadow-card);
+}
+.sheet-formula-call {
+  align-self: flex-start;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+.sheet-formula-list-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+/* Tessera's SuggestionList: dense rows in the formula's monospace, the engine's choice marked. */
+.sheet-formula-list {
+  min-width: 140px;
+  max-height: 180px;
+  padding: 2px 0;
+  overflow-y: auto;
+  font: 12px var(--kit-font-mono);
+}
+.sheet-formula-list .kui-list-row {
+  min-height: 0;
+  padding: 2px 8px;
+  border-radius: 0;
+  cursor: pointer;
+}
+.sheet-formula-doc {
+  max-width: 280px;
+  padding: 4px 8px;
+}
+.sheet-formula-doc-syntax {
+  margin-bottom: 2px;
+  font-family: var(--kit-font-mono);
+}
+
+/* View › Show: check boxes with a hover background and the pointer. */
+.sheet-show-option .kui-checkbox {
+  padding: 1px 6px;
+  border-radius: var(--kit-radius-control);
+  cursor: pointer;
+}
+.sheet-show-option .kui-checkbox:hover {
+  background: var(--kit-surface-muted);
+}
+.sheet-show-option .kui-checkbox[data-disabled] {
+  cursor: default;
+  background: transparent;
+}
+
+/* Insert Function (fx). */
+.sheet-function-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 380px;
+}
+.sheet-function-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-function-row > span {
+  flex: none;
+  min-width: 96px;
+}
+.sheet-function-row > .kui-input,
+.sheet-function-row > .kui-select {
+  flex: 1;
+}
+.sheet-function-list {
+  height: 180px;
+  margin: 0;
+  padding: 2px 0;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-control);
+  font-family: var(--kit-font-mono);
+  font-size: inherit;
+}
+/* The dialogs' lists (Tessera's ListBox) keep their dense rows. */
+.sheet-function-list .kui-list-row {
+  min-height: 0;
+  padding: 3px 10px;
+  border-radius: 0;
+  cursor: pointer;
+}
+.sheet-function-about {
+  min-height: 48px;
+}
+.sheet-function-about b {
+  display: block;
+  margin-bottom: 4px;
+  font-family: var(--kit-font-mono);
+}
+
+/* View › 高亮行列: Tessera's split button in the View tab; in the status bar, the button and its
+   arrow left of the zoom, a line after them. The colours are two rows of six. */
+.sheet-focus-status {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 6px;
+  margin-right: 6px;
+  border-right: 1px solid var(--kit-border);
+}
+.sheet-focus-palette > .kui-color-grid {
+  grid-template-columns: repeat(6, 20px);
+  gap: 6px;
+  padding: 8px;
+}
+.sheet-focus-palette .kui-swatch {
+  width: 20px;
+  height: 20px;
+}
+
+/* Home › Font: the font list (Tessera's ComboInput with a search field), each font in its own face, larger than menu text. */
+.sheet-font-combo .kui-combo-input-panel {
+  width: 236px;
+}
+.sheet-font-combo .kui-combo-input-panel > .kui-combo-input-list {
+  min-height: 232px;
+  max-height: min(470px, calc(100vh - 190px));
+}
+.sheet-font-combo .kui-combo-input-option {
+  font-size: var(--kui-font-size-lg);
+}
+.sheet-font-combo .kui-combo-input-empty {
+  padding: 24px 8px;
+  text-align: center;
+}
+/* Headings over a gallery's or a dialog's parts. */
+.sheet-font-heading {
+  padding: 4px 8px 2px;
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-xs);
+}
+
+/* Insert › 符号: the panel and the Symbol dialog. */
+.sheet-symbol-panel {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  padding: 2px 0;
+}
+.sheet-symbol-heading {
+  padding: 6px 8px 2px;
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-xs);
+}
+/* Tessera's Gallery: the panel's rows of 8, the dialog's grid of 16 (cells sized in Symbols.tsx). */
+.sheet-symbol-grid {
+  padding: 2px 8px;
+}
+/* The recent symbols keep their row while empty, so the groups below stay in place. */
+.sheet-symbol-recent {
+  min-height: 30px;
+}
+.sheet-symbol-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.sheet-symbol-search {
+  flex: 1 1 200px;
+}
+.sheet-symbol-dialog-grid {
+  max-height: 248px;
+  overflow-y: auto;
+  border: 1px solid var(--kit-border);
+  background: var(--kit-surface);
+}
+.sheet-symbol-dialog-grid.sheet-symbol-recent {
+  min-height: 30px;
+  max-height: 64px;
+}
+.sheet-symbol-dialog-grid .kui-gallery-item {
+  border-radius: 0;
+}
+/* The 特殊字符 tab: Tessera's ListBox, each row the character and its name. */
+.sheet-symbol-special {
+  height: 248px;
+  overflow-y: auto;
+  border: 1px solid var(--kit-border);
+}
+.sheet-symbol-special .kui-list-row {
+  gap: 16px;
+  padding: 3px 8px;
+  border-radius: 0;
+  cursor: pointer;
+}
+.sheet-symbol-special-char {
+  width: 24px;
+  text-align: center;
+}
+.sheet-symbol-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-sm);
+}
+
+/* Save as Template's name field (File › Template). */
+.sheet-template-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--kui-font-size-md);
+}
+.sheet-template-hint {
+  margin: 6px 0 0;
+  color: var(--kit-danger);
+  font-size: var(--kui-font-size-sm);
+}
+
+/* A filter button's list (FilterMenu.tsx), under the button. */
+.sheet-filter-menu {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 260px;
+  padding: 8px;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kit-radius-card);
+  background: var(--kit-surface);
+  box-shadow: var(--kit-shadow-card);
+  font: 12px var(--kit-font-sans);
+  color: var(--kit-text);
+}
+.sheet-filter-sort {
+  display: flex;
+  gap: 6px;
+}
+.sheet-filter-sort > .kui-button {
+  flex: 1;
+}
+.sheet-filter-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+}
+.sheet-filter-tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--kit-border);
+  padding-bottom: 4px;
+}
+.sheet-filter-tab[aria-current='true'] {
+  border-color: transparent;
+  font-weight: 600;
+  cursor: default;
+}
+.sheet-filter-conditions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sheet-filter-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-sm);
+  padding: 2px 0;
+}
+/* A value's check box takes the whole row, its count at the end. */
+.sheet-filter-list .kui-checkbox {
+  display: flex;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.sheet-filter-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sheet-filter-count {
+  margin-left: auto;
+  color: var(--kit-text-muted);
+}
+.sheet-filter-none {
+  padding: 6px;
+  color: var(--kit-text-muted);
+}
+.sheet-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet-filter-spacer {
+  flex: 1;
+}
+.sheet-filter-custom-row {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0;
+}
+.sheet-filter-custom-row input {
+  flex: 1;
+  min-width: 0;
+}
+/* The active cell's data validation (Validation.tsx): a list's arrow, its entries, the input message. */
+.sheet-validation-arrow {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  padding: 0;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-xs);
+  background: var(--kit-surface);
+  color: var(--kit-text);
+  cursor: pointer;
+}
+.sheet-validation-list {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow-y: auto;
+  padding: 2px 0;
+  border: 1px solid var(--kit-border);
+  border-radius: var(--kui-radius-sm);
+  background: var(--kit-surface);
+  box-shadow: var(--kit-shadow-card);
+  font: 12px var(--kit-font-sans);
+}
+.sheet-validation-list button {
+  border: none;
+  background: none;
+  color: var(--kit-text);
+  font: inherit;
+  text-align: left;
+  padding: 3px 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sheet-validation-list button:hover,
+.sheet-validation-list button[aria-selected='true'] {
+  background: var(--kit-primary-soft);
+}
+.sheet-validation-prompt {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 220px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--kit-text) 30%, transparent);
+  background: var(--kit-surface);
+  color: var(--kit-text);
+  font: 12px var(--kit-font-sans);
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+.sheet-validation-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+.sheet-validation-heading {
+  margin: 0;
+  font-weight: 600;
+}
+.sheet-validation-field {
+  display: grid;
+  grid-template-columns: 9em 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.sheet-validation-field textarea {
+  resize: vertical;
+}
+.sheet-validation-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.sheet-validation-message {
+  white-space: pre-wrap;
+}
+
+/* The grid with its scrollbars along the right and bottom edges. */
+.sheet-grid-workspace {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr) 14px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  background: var(--kit-surface-muted);
+}
+
+.sheet-grid-viewport {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sheet-grid-workspace > .kui-scrollbar[aria-orientation='horizontal'] {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+/*
+ * Single line's row hides each control of a group not marked primary (Tessera's
+ * `.kui-line-inline :is(button, select, input, label):not([data-primary], …)`), and the rule reaches
+ * into the menus a row button opens, which render inside the row: Paste, Merge & Center, AutoSum,
+ * Sort, Shapes, Chart and Symbol opened as an empty box. A menu shows whole.
+ */
+.kui-line-inline .kui-popover :is(button, select, input, label) {
+  display: revert;
+}
+.kui-line-inline .kui-popover .kui-menu-item,
+.kui-line-inline .kui-popover .kui-gallery-item {
+  display: flex;
+}
+.kui-line-inline .kui-popover :is(.kui-ribbon-button, .kui-button, .kui-icon-button) {
+  display: inline-flex;
+}
+/* A gallery cell's corner action shows only on its cell's hover or focus, as outside the row. */
+.kui-line-inline .kui-popover .kui-gallery-remove {
+  display: none;
+}
+.kui-line-inline .kui-popover .kui-gallery-cell:is(:hover, :focus-within) .kui-gallery-remove {
+  display: inline-flex;
+}
+
+/* The status bar's zoom percentage opens the zoom choices (plan 0A). */
+.sheet-zoom-value {
+  /* Tessera's ghost Button, sized for the status bar. */
+  justify-content: flex-end;
+  min-width: 40px;
+  height: 24px;
+  padding: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-zoom-value[aria-expanded='true'] {
+  background: var(--kit-surface-muted);
+}
+.sheet-zoom-custom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+}
+
+/* Find and Replace (FindReplace.tsx): a window beside the grid that leaves it usable. */
+.sheet-find {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 420px;
+  max-width: 100%;
+}
+
+.sheet-find .sheet-fc-tabs {
+  margin-bottom: 2px;
+}
+
+.sheet-find-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet-find-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+}
+
+.sheet-find-options .sheet-dialog-row > span:first-child {
+  min-width: 64px;
+}
+
+.sheet-find-results {
+  max-height: 160px;
+  overflow: auto;
+}
+
+.sheet-find-results .kui-list-label {
+  display: grid;
+  grid-template-columns: 1fr 56px 2fr;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.sheet-find-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-sm);
+}
+
+/* Custom Sort (SortDialog.tsx): one row per level, a column and an order. */
+.sheet-sort-options {
+  display: flex;
+  gap: 16px;
+}
+
+.sheet-sort-levels {
+  display: grid;
+  grid-template-columns: max-content minmax(140px, 1fr) minmax(96px, max-content) max-content;
+  gap: 6px 8px;
+  align-items: center;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.sheet-sort-level {
+  display: contents;
+}
+
+.sheet-sort-head {
+  color: var(--kit-text-muted);
+  font-size: var(--kui-font-size-sm);
+}
+
+.sheet-sort-moves {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.sheet-sort-note {
+  color: var(--kit-danger);
+  font-size: var(--kui-font-size-sm);
+}
+
+/* Paste Special (PasteSpecial.tsx): Paste Link at the start of the buttons. */
+.sheet-paste-link {
+  margin-right: auto;
+}
+
+/* Why the formula being typed was not entered (Validation.tsx, FormulaErrorNote). */
+.sheet-formula-error {
+  border-color: var(--kit-danger);
+  max-width: 320px;
+}

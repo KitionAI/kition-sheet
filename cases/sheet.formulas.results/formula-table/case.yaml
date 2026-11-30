@@ -1,0 +1,25 @@
+format: 1
+id: sheet.formulas.results/formula-table
+feature: sheet.formulas.results
+intent: >-
+  994 formulas over the functions people use (aggregation, conditional sums and counts, rounding,
+  logic, lookups, text with Chinese and the byte functions, dates, statistics, finance, dynamic
+  arrays aggregated, LET/LAMBDA) and the coercion, precision and error rules give the results in
+  this case's data. Results that depend on the Chinese locale carry the zh-CN result, and some
+  functions carry their documented result, marked in the data.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: the formula fixture crates/engine/engine/tests/data/formula_oracle.tsv
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: formulas_give_the_expected_values
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-11-17"
