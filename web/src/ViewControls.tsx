@@ -1,9 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { CrosshairIcon as Crosshair, Grid3x3Icon as Grid3x3, SnowflakeIcon as Snowflake } from '@kition/tessera/icons/react'
 import { ColorGrid, IconButton, MenuButton, MenuItem, MenuSeparator, RibbonButton, RibbonMenu, useKitEditor, useReadOnly } from '@kition/sdk/editor'
-import { RibbonSplit, RibbonSplitArrow } from '@kition/tessera/ui'
+import { RibbonSplit, RibbonSplitArrow, useDropPanelClose } from '@kition/tessera/ui'
 import { FOCUS_COLORS, GRIDLINE_COLORS, backToGrid, cellParts, columnLetters, type SheetInfo } from './sheet'
-import { closeLinePanels } from './focus'
 import { usePendingToggle } from './pendingToggle'
 
 /**
@@ -26,6 +25,9 @@ export function FreezeMenu({ info, size = 'large' }: { info: SheetInfo; size?: '
 
 function FreezeItems({ info }: { info: SheetInfo }) {
   const { run, t } = useKitEditor()
+  // The Single line panel the menu was opened from (Home › Cells' More panel), closed by a choice.
+  // An Escape would only close the menu, which is still open while its row is chosen.
+  const closePanel = useDropPanelClose()
   const { row, colIndex } = cellParts(info.active)
   const above = row - 1
   const left = colIndex - 1
@@ -50,7 +52,7 @@ function FreezeItems({ info }: { info: SheetInfo }) {
   // A choice ends the preview in the engine itself.
   const choose = (command: string, params: Record<string, unknown> = {}) => {
     shownPreview.current = null
-    closeLinePanels()
+    closePanel?.()
     void run(command, params).finally(backToGrid)
   }
   // The pointer or the keys on a choice preview it, and so does the first row the menu focuses

@@ -53,15 +53,6 @@ export function takeKeyboardOnOpen() {
   if (hostIdle) focusGrid()
 }
 
-/**
- * Closes the Single line group panel a choice was made in (the More panels: Freeze Panes, Format
- * Painter): the panel closes on Escape, which is all it listens to besides a press outside it.
- */
-export function closeLinePanels() {
-  if (!document.querySelector('.kui-drop-panel')) return
-  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true }))
-}
-
 /** Whether the key types a character (a letter, a digit, a space), not a command. */
 const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey
 

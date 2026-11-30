@@ -83,7 +83,13 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
   const endRename = (sheet: string, text: string | null, refused?: { text: string }) => {
     const byKey = inRenameField()
     setRenaming(null)
-    if (byKey) backToGrid()
+    if (byKey) {
+      backToGrid()
+      // The field gives up the keyboard now, before it is removed. A rename ended by dragging the
+      // field waits in Tessera's Tabs for the field's blur, and WebKit sends none to a removed
+      // field: the next rename of that sheet would then ignore its Enter (gate-sheet-ui UI-C38).
+      ;(document.activeElement as HTMLElement | null)?.blur()
+    }
     if (text == null) {
       const problem = refused ? sheetNameProblem(refused.text, sheet, names) : null
       if (problem) toast('error', t(problem))

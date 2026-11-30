@@ -1,9 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { PaintbrushIcon as Paintbrush } from '@kition/tessera/icons/react'
 import { MenuButton, RibbonButton, RibbonPresentationContext, isMac, readKitStore, toast, useKitEditor, useReadOnly, writeKitStore, type IconComponent } from '@kition/sdk/editor'
-import { ColorMenu, ComboInput, MenuButton as AnchoredMenuButton, RibbonSplit, RibbonSplitArrow, SwatchButton, type ColorMenuPart, type ComboInputOption } from '@kition/tessera/ui'
+import { ColorMenu, ComboInput, MenuButton as AnchoredMenuButton, RibbonSplit, RibbonSplitArrow, SwatchButton, useDropPanelClose, type ColorMenuPart, type ComboInputOption } from '@kition/tessera/ui'
 import { FONTS, SIZES, backToGrid, fontMatches, type FontChoice, type SheetInfo } from './sheet'
-import { closeLinePanels } from './focus'
 
 /** How long a second click may follow the first to make a double-click (the format painter's). */
 const DOUBLE_CLICK_MS = 400
@@ -54,6 +53,8 @@ export function FormatPainterButton({ info }: { info: SheetInfo; primary?: boole
   const readOnly = useReadOnly()
   const disabled = readOnly || info.editing || !enabled('edit.formatPainter')
   const closing = useRef(0)
+  // The Single line panel it sits in (Home › Clipboard's More panel), closed by a choice.
+  const closePanel = useDropPanelClose()
   return (
     <RibbonButton
       icon={Paintbrush}
@@ -68,11 +69,11 @@ export function FormatPainterButton({ info }: { info: SheetInfo; primary?: boole
         void run('edit.formatPainter', {}).finally(backToGrid)
         // Single line's panel closes once no double-click follows.
         window.clearTimeout(closing.current)
-        closing.current = window.setTimeout(closeLinePanels, DOUBLE_CLICK_MS)
+        closing.current = window.setTimeout(() => closePanel?.(), DOUBLE_CLICK_MS)
       }}
       onDoubleClick={() => {
         window.clearTimeout(closing.current)
-        closeLinePanels()
+        closePanel?.()
         void run('edit.formatPainter', { sticky: true }).finally(backToGrid)
       }}
       data-testid="sheet-format-painter"
