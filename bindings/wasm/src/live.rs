@@ -69,7 +69,7 @@ impl SheetDocument {
         self.session.selected_shape = drawing;
         self.also_selected.clear();
         self.edits += 1;
-        Ok(Json::Null)
+        Ok(json!({ "selection": self.doc_state()?.selection.a1(), "drawing": drawing }))
     }
 }
 

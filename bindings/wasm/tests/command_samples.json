@@ -3,6 +3,7 @@
   "editor.insertText": { "params": { "text": "±" } },
   "editor.editText": { "params": { "action": "copy" } },
   "editor.scheme": { "params": { "scheme": "dark" } },
+  "select.gridPoints": { "params": { "x": 80, "y": 35, "endX": 160, "endY": 55 } },
   "file.export": { "params": { "format": "csv" } },
   "file.exportCsv": { "params": { "path": "$tmp/out.csv" } },
   "file.exportHtml": { "params": { "path": "$tmp/out.html" } },

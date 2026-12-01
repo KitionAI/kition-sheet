@@ -4903,6 +4903,17 @@
    "type": "object"
   }
  },
+ "select.gridPoints": {
+  "description": "Selects a drawing at the starting point or the cells between two points in the active sheet. Coordinates are in document pixels. Returns the cell selection in A1 notation and the selected drawing ID, or null for the drawing when selecting cells.",
+  "output": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "selection": { "type": "string", "required": true },
+    "drawing": { "oneOf": [{ "type": "integer" }, { "type": "null" }], "required": true }
+   }
+  }
+ },
  "select.row": {
   "description": "Selects the entire rows of the current selection; answers the selection.",
   "output": {
