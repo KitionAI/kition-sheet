@@ -1301,3 +1301,11 @@ features:
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
     since: "2026-11-17"
+  - id: sheet.collab.live
+    title: "Ordered co-editing, personal undo, cell and object leases, and peer colours"
+    dimension: [collab]
+    priority: P1
+    status: partial
+    paths: [bindings/wasm/src/collab.rs, web/src/App.tsx]
+    cases: [sheet.collab.live/two-writers, sheet.collab.live/peer-colours]
+    since: "2026-12-01"

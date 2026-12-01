@@ -1,0 +1,19 @@
+format: 1
+id: sheet.collab.live/peer-colours
+feature: sheet.collab.live
+intent: "A peer caret names its writer, selections and leases use the assigned colour in both themes, and attempting a held cell edit names the holder."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: web/tests/live-colours.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/live-colours.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-01"

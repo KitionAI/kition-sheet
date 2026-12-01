@@ -1,0 +1,19 @@
+format: 1
+id: sheet.collab.live/two-writers
+feature: sheet.collab.live
+intent: "Two Sheet replicas enter text in different cells from one save point. Both see both entries and personal undo preserves the other entry."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: web/tests/live-engine.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/live-engine.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-01"
