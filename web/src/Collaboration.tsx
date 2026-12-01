@@ -9,7 +9,9 @@ type Target = Parameters<CollaborationLocate>[0]
 function intervals(start: number, length: number, pin: number, scroll: number, extent: number) {
   const ranges: [number, number][] = []
   const end = start + length
-  if (start < pin && end > 0) ranges.push([Math.max(0, start), Math.min(pin, end, extent)])
+  const pinnedStart = Math.max(0, start)
+  const pinnedEnd = Math.min(pin, end, extent)
+  if (pinnedStart < pinnedEnd) ranges.push([pinnedStart, pinnedEnd])
   const a = Math.max(pin, start - scroll)
   const b = Math.min(extent, end - scroll)
   if (a < b) ranges.push([a, b])
@@ -20,7 +22,32 @@ export function SheetCollaboration({ doc, views, revision }: { doc: KitEngine; v
   const { host } = useKitEditor()
   const view = useSyncExternalStore(views.subscribe, views.get)
   const [local, setLocal] = useState<KitPresence>({ selection: [] })
-  const { peers, available } = usePresence(host, view ? { ...local, viewport: { x: view.x, y: view.y, zoom: view.zoom } } : local)
+  const [offsets, setOffsets] = useState<[number, number] | null>(null)
+  useEffect(() => {
+    if (!host.readOnly) return
+    const read = () => {
+      const field = document.activeElement
+      if (!(field instanceof HTMLTextAreaElement) || !field.classList.contains('sheet-formula')) {
+        setOffsets(null)
+        return
+      }
+      const scalar = (index: number) => Array.from(field.value.slice(0, index)).length
+      const start = scalar(field.selectionStart)
+      const end = scalar(field.selectionEnd)
+      setOffsets(field.selectionDirection === 'backward' ? [end, start] : [start, end])
+    }
+    for (const event of ['select', 'focusin', 'focusout', 'selectionchange']) document.addEventListener(event, read, true)
+    return () => {
+      for (const event of ['select', 'focusin', 'focusout', 'selectionchange']) document.removeEventListener(event, read, true)
+    }
+  }, [host.readOnly])
+  const shared = { ...local, ...(view && { viewport: { x: view.x, y: view.y, zoom: view.zoom } }) }
+  if (offsets && local.selection.length === 1) {
+    const position = (offset: number) => ({ object: local.selection[0]!, field: 'text', offset })
+    shared.caret = position(offsets[1])
+    if (offsets[0] !== offsets[1]) shared.textRange = { anchor: position(offsets[0]), focus: shared.caret }
+  }
+  const { peers, available } = usePresence(host, shared)
   const { leases } = useLeases()
   const authors = useHistoryAuthors(host.historyAuthors)
   useEffect(() => {

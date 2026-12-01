@@ -4,14 +4,14 @@ import { open } from './hand/harness.mjs'
 
 const e = await open({ query: 'locale=en-US&presence=1&leases=1' })
 const peer = { principal: 'peer-ada', name: 'Ada', color: '#bd4776' }
-const out = '../target/gate/sheet.collab.live/peer-colours'
+const out = 'test-results/sheet.collab.live/peer-colours'
 await mkdir(out, { recursive: true })
 try {
   await e.frame().evaluate(() => {
     const post = MessagePort.prototype.postMessage
     window.cellGrants = []
     MessagePort.prototype.postMessage = function (message, ...rest) {
-      if (message.method === 'host/leaseAcquire') window.cellGrants.push(message.params.scope)
+      if (message?.method === 'host/leaseAcquire') window.cellGrants.push(message.params.scope)
       return post.call(this, message, ...rest)
     }
   })
@@ -52,7 +52,14 @@ try {
       assert(bounds.x >= cell.x - 2 && bounds.x < end.x + 2 && bounds.y >= cell.y - 2 && bounds.y < end.y + 2, 'mark is in B2')
       const target = kind === 'caret' ? mark.locator('.kui-collaborator-flag') : mark
       if (kind === 'caret') assert.equal(await target.textContent(), peer.name)
-      const png = await target.screenshot({ path: out + '/' + e.which + '-' + scheme + '-' + kind + '.png' })
+      let clip = bounds
+      if (kind === 'caret') {
+        const flag = await target.boundingBox()
+        const x = Math.floor(Math.min(bounds.x, flag.x))
+        const y = Math.floor(Math.min(bounds.y, flag.y))
+        clip = { x, y, width: Math.ceil(Math.max(bounds.x + bounds.width, flag.x + flag.width)) - x, height: Math.ceil(Math.max(bounds.y + bounds.height, flag.y + flag.height)) - y }
+      }
+      const png = await e.page.screenshot({ clip, path: out + '/' + e.which + '-' + scheme + '-' + kind + '.png' })
       const count = await e.page.evaluate(async data => {
         const img = new Image()
         img.src = 'data:image/png;base64,' + data
@@ -116,4 +123,27 @@ try {
   }
 } finally {
   await e.close()
+}
+
+// A viewer uses the same grid geometry and can select text in the formula field.
+const viewer = await open({ query: 'locale=en-US&presence=1&leases=1&role=viewer' })
+try {
+  await viewer.click('B2')
+  assert.equal((await viewer.details()).active, 'B2')
+  const field = viewer.kit.getByTestId('sheet-formula')
+  await field.focus()
+  await field.evaluate(el => el.select())
+  assert(await viewer.until(() => viewer.page.evaluate(() => Boolean(window.devHost.presences.at(-1)?.caret))), 'a viewer shares the formula-field caret')
+  const presence = await viewer.page.evaluate(() => window.devHost.presences.at(-1))
+  assert.equal(presence.caret.object, presence.selection[0])
+  const length = [...await field.inputValue()].length
+  if (length) {
+    assert.equal(presence.textRange.anchor.offset, 0)
+    assert.equal(presence.textRange.focus.offset, length)
+  }
+  await viewer.page.evaluate(({ peer, presence }) => window.devHost.setPeers([{ ...peer, ...presence }]), { peer, presence })
+  await viewer.kit.locator('[data-mark="caret"]').first().waitFor()
+  assert.equal((await viewer.details()).editing, false)
+} finally {
+  await viewer.close()
 }

@@ -4,15 +4,17 @@ import type { SheetInfo } from './sheet'
 
 type Session = KitSession<SheetInfo>
 type Params = Record<string, unknown>
-type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer'; [key: string]: unknown }
+type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer' | 'key' | 'write'; [key: string]: unknown }
 
 function commandTarget(command: string, params: Params): Target | null {
-  if (/^(row|column)\.(insert|delete)|^sheet\.(insert|rename|delete|move|copy)|^data\.sort/.test(command)) return { ...params, kind: 'sheet' }
   if (params.peek === true) return null
-  if (/^(drawing|shape|image|chart|arrange)\./.test(command) && !/\.(get|list|inspect|describe|state)$/.test(command)) return { ...params, kind: 'object' }
-  if (/^editor\.(formula|preedit|editText|beginEdit|acceptFunction)$/.test(command)) return { ...params, kind: 'edit' }
-  if (/^(cell|format|range|edit|paste|fill)\./.test(command) && !/\.(get|inspect|list|copy|find|selectAll|undo|redo|state|stats)$/.test(command)) return { ...params, kind: 'range' }
-  return null
+  const target = { ...params, command }
+  if (/^(row|column|cell)\.(insert|delete)$|^sheet\.(insert|rename|delete|move|copy)$|^data\.sort/.test(command)) return { ...target, kind: 'sheet' }
+  if (/^(drawing|object|shape|image|chart|arrange|ink)\./.test(command) && !/\.(get|list|inspect|describe|state)$/.test(command)) return { ...target, kind: 'object' }
+  if (/^(editor\.(formula|preedit|editText|insertText|validation|acceptFunction|cycleReference)|edit\.beginEdit|command\.runLine|formula\.insertFunction)$/.test(command)) return { ...target, kind: 'edit' }
+  if (/^(cell|format|range|edit|paste|fill)\./.test(command) && !/\.(get|inspect|list|copy|find|selectAll|undo|redo|state|stats|goTo)$/.test(command)) return { ...target, kind: 'range' }
+  // The engine's command catalogue distinguishes remaining workbook edits from queries.
+  return { ...target, kind: 'write' }
 }
 
 const scopeOf = (doc: KitEngine, target: Target) => doc.invoke<string | null>('collaborationScope', JSON.stringify(target))
@@ -96,7 +98,7 @@ class EditLease {
         const scope = await scopeOf(this.doc, target)
         if (scope && !await this.acquire(scope)) return null
       }
-      this.gesture = gesture
+      if (target?.kind !== 'write' || gesture) this.gesture = gesture
       try {
         return await action()
       } finally {
@@ -130,8 +132,8 @@ export function useLeasedSession(host: HostConnection, session: Session): Sessio
         if (p.action === 'move') return unguardedTool<R>(name, args, settled)
         gesture = p.action === 'down' || p.action === 'drag'
         if (p.action === 'down' || p.action === 'doubleClick') target = { ...p, kind: p.action === 'doubleClick' || p.clicks >= 2 ? 'edit' : 'pointer' }
-      } else if (name === 'toolText' || name === 'toolPreedit' || (name === 'toolKey' && ['F2','Backspace','Delete'].includes(String(args[0])))) {
-        target = { kind: 'edit' }
+      } else if (name === 'toolText' || name === 'toolPreedit' || (name === 'toolKey' && ['F2', 'Backspace', 'Delete', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(String(args[0])))) {
+        target = name === 'toolKey' ? { kind: 'key', key: args[0] } : { kind: 'edit' }
       } else if (name !== 'toolKey') {
         return unguardedTool<R>(name, args, settled)
       }

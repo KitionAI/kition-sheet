@@ -333,7 +333,7 @@ features:
       - crates/engine/engine/src/cmd/edit.rs
       - crates/engine/formula/src/adjust.rs
     target: "WPS Office"
-    gap: The cloud-only rows of the case table (collaboration, permissions, autosave status, version history, share links, merge/lock/download sheet) are deferred (docs/gaps.md).
+    gap: "The host manages permissions, save status, version history and share links. Sheet shows peer presence and held objects over the grid."
     cases:
       - sheet.editor.sheet-tabs/gate-sheet-ui
       - regressions/issue-sheet-move-keeps-active
@@ -361,7 +361,7 @@ features:
       - crates/engine/formula/src/adjust.rs
       - crates/engine/model/src/workbook.rs
     target: "WPS Office"
-    gap: The case table's cloud rows (merge sheets, per-visitor sheet locks, download, offline and autosave notices, collaborators, version history) are deferred (docs/gaps.md); a sheet name may hold a comma and the workbook has no fixed sheet limit.
+    gap: "The host orders co-edits and grants grid leases. The sheet menu has no merge-sheets or download action. A sheet name may hold a comma and the workbook has no fixed sheet limit."
     cases:
       - sheet.editor.sheet-menu/gate-sheet-menu
       - sheet.editor.sheet-menu/copy-naming
@@ -481,7 +481,7 @@ features:
       - web/src/sheet.ts
       - web/tests/gate-format.mjs
     target: "WPS Office"
-    gap: Cloud font services (licensed fonts, downloads, uploads, weight submenus), collaborators, cell locks and mobile are not planned; 楷体 draws in Ma Shan Zheng, and the Song and FangSong fonts in Droid Sans Fallback (no open Song or FangSong face in kition-fonts); read-only shows no Home tab, so the font of a cell is not shown to a viewer.
+    gap: Sheet shares cell leases and collaborator colours. Cloud font services and mobile remain outside the editor; 楷体 draws in Ma Shan Zheng, and the Song and FangSong fonts in Droid Sans Fallback (no open Song or FangSong face in kition-fonts); read-only shows no Home tab, so the font of a cell is not shown to a viewer.
     cases: [sheet.editor.format-font/gate-format, sheet.editor.format-font/painter-and-fonts, regressions/issue-format-painter-never-painted, regressions/issue-font-size-steps, regressions/issue-command-click-selection]
     since: "2026-11-17"
   - id: sheet.editor.table-styles
@@ -610,7 +610,7 @@ features:
       - web/tests/gate-file.mjs
       - web/tests/file-builders.mjs
     target: "WPS Office"
-    gap: "WPS cloud's file features are not planned: upload, sharing, collaboration, version history, permissions, H5 and WeChat preview, the cloud template library. Saving as .xls, .ods or .xlsb is not offered (they open read-only); form controls are kept but not drawn in PDFs and do not move with inserted rows; CSV from the editor carries a UTF-8 byte-order mark (agents choose); Latin text inside Chinese fonts is measured with Arial's widths, so a few wrapped lines break one word differently from WPS."
+    gap: "The host manages file upload, sharing, permissions and version history. Sheet supports ordered co-editing and read-only history outlines. Saving as .xls, .ods or .xlsb is not offered (they open read-only); form controls are kept but not drawn in PDFs and do not move with inserted rows; CSV from the editor carries a UTF-8 byte-order mark (agents choose); Latin text inside Chinese fonts is measured with Arial's widths, so a few wrapped lines differ by one word."
     cases:
       - sheet.editor.workbook-files/gate-file
       - sheet.editor.workbook-files/workbook-files

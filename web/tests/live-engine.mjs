@@ -47,6 +47,14 @@ try {
   const selected = presence().textRange
   const before = JSON.parse(first.inspect())
   assert(before.editing && before.preedit.text === 'ni')
+  const geometry = targets => JSON.parse(first.collaborationPlaces(JSON.stringify(targets)))
+  const cellId = caret.object
+  const [box, cursor, tint] = geometry([cellId, caret, selected])
+  assert(box?.length && box[0][2] > 0 && box[0][3] > 0, 'object selection has positive cell bounds')
+  assert(cursor?.length && tint?.length, 'caret and selected text have visible geometry')
+  const destination = JSON.parse(first.collaborationScope(JSON.stringify({ kind: 'range', command: 'range.setValues', range: 'C2', values: [[1, 2], [3, 4]] })))
+  assert.deepEqual(destination.rows, [1, 3])
+  assert.deepEqual(destination.cols, [2, 4])
   const saved = first.editorState()
   run(second, 'row.insert', { rows: '1:1' })
   submit(second, first, 4n)
@@ -56,6 +64,7 @@ try {
   assert.equal(shifted.editText, 'local draft')
   assert.deepEqual(shifted.preedit, before.preedit)
   assert.deepEqual(presence().caret, caret)
+  assert(geometry([cellId])[0][0][1] > box[0][1], 'the same cell object moves down on screen')
   assert.deepEqual(presence().textRange, selected)
   run(second, 'row.delete', { rows: '3:3' })
   submit(second, first, 5n)

@@ -423,6 +423,9 @@ impl SheetDocument {
         if command == "editor.acceptFunction" {
             return self.accept_function_command(&params);
         }
+        if command == "select.gridPoints" {
+            return self.select_grid_points(&params);
+        }
         if command == "editor.contextMenu" {
             return self.context_menu(&params);
         }
@@ -2865,6 +2868,9 @@ impl KitDocument for SheetDocument {
         // cell shows a checkbox (not typed in: the formula bar stays shut, Insert Link greys).
         // The active cell's data validation: its list's entries for the dropdown arrow, its input
         // message, and the rule for the Data Validation dialog.
+        if let Some(kdm) = self.session.kdm().filter(|kdm| kdm.is_live()) {
+            out["received"] = json!(kdm.received());
+        }
         out["validation"] = self.validation_info();
         // The sheet's default column width and row height (document pixels): the grid's pitch
         // where no line has its own size.
@@ -2928,6 +2934,7 @@ impl KitDocument for SheetDocument {
                 ("editor.formula", "Type in the Formula Bar", "{text?: string, start?: number, end?: number, enter?: string, peek?: boolean}"),
                 ("editor.cycleReference", "Cycle Reference Type (F4)", "{text?: string, start?: number, end?: number}"),
                 ("editor.acceptFunction", "Insert Function From List", "{name?: string}"),
+                ("select.gridPoints", "Select Cells or a Drawing", "{x: number, y: number, endX: number, endY: number}"),
                 ("editor.contextMenu", "Right-Click the Grid", "{x: number, y: number}"),
                 ("editor.insertText", "Insert Text at the Caret", "{text: string, append?: boolean, typing?: boolean}"),
                 ("editor.editText", "Edit the Text Being Typed", "{action: selectAll|undo|copy|cut|paste, text?: string}"),

@@ -162,7 +162,9 @@ preserves the key. Sparse positions can have positional tokens, and an empty cel
 no object yet. Cell and multi-cell edits therefore request intersecting rectangles on the same
 sheet, using zero-based, half-open row and column intervals. Drawing edits request the
 sheet and drawing object IDs. Structural operations, including sort and sheet rename, request
-the entire sheet. The host keeps each grant until the edit ends.
+the entire sheet. A gesture with an unknown destination, such as dragging a fill handle,
+holds the sheet for the gesture. A refused edit shows the holder’s name. Sheet releases the
+grant on completion, cancellation or removal of the target.
 
 The editor shares its selection, caret, text range and viewport with the host, including when
 the workbook is read-only. The SDK overlay draws peer names, selections, held objects and

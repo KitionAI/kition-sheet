@@ -119,6 +119,7 @@ export type SheetInfo = {
   /** The person's copy the grid marks with marching ants (Escape ends it, Enter pastes it once). */
   copied: { sheet: string | null; range: string; cut: boolean } | null
   /** The active cell's rectangle in document pixels (x0, y0, x1, y1). */
+  received: number
   activeRect: [number, number, number, number] | null
   /** The sheet's column width and row height where a column or row has no size of its own (document pixels). */
   defaultSize: [number, number]
@@ -183,6 +184,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
     formatPainter: inspected.formatPainter === 'once' || inspected.formatPainter === 'sticky' ? inspected.formatPainter : null,
     drawTool: typeof inspected.drawTool === 'string' ? inspected.drawTool : null,
     copied: inspected.copied && typeof inspected.copied === 'object' && typeof inspected.copied.range === 'string' ? { sheet: typeof inspected.copied.sheet === 'string' ? inspected.copied.sheet : null, range: inspected.copied.range, cut: inspected.copied.cut === true } : null,
+    received: inspected.received ?? 0,
     activeRect: Array.isArray(inspected.activeRect) ? inspected.activeRect : null,
     defaultSize: Array.isArray(inspected.defaultSize) && inspected.defaultSize.length === 2 && inspected.defaultSize.every((size) => typeof size === 'number' && size > 0) ? inspected.defaultSize : [69, 19],
     zoom: typeof inspected.zoom === 'number' ? inspected.zoom : 100,

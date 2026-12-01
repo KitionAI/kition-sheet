@@ -23,6 +23,7 @@ import {
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
+  type KitTool,
   type Phrases,
   type RasterPins,
   type RasterView,
@@ -390,10 +391,18 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // tool runs; it reads the tool's cursor and the state as they are at each frame.
   const edge = useRef({ cursor: tools.canvasTool.cursor, drawing: false, cell: [69, 19] as [number, number] })
   edge.current = { cursor: tools.canvasTool.cursor, drawing: state?.drawTool != null, cell: state?.defaultSize ?? [69, 19] }
-  const gridTool = useMemo(() => edgeScrolling(tools.canvasTool, () => {
+  const viewerTool = useMemo<KitTool>(() => ({
+    id: 'select', cursor: 'default',
+    begin(start) {
+      return { end(end) {
+        void editor.run('select.gridPoints', { x: start.x, y: start.y, endX: end.x, endY: end.y })
+      } }
+    },
+  }), [editor.run])
+  const gridTool = useMemo(() => edgeScrolling(host.readOnly ? viewerTool : tools.canvasTool, () => {
     const view = canvas.current?.view()
     return { ...edge.current, pins: pinned.current, size: view ? { width: view.width, height: view.height } : null }
-  }), [tools.canvasTool])
+  }), [host.readOnly, viewerTool, tools.canvasTool])
 
   // View › Show › Formula Bar is the person's (an application setting): the engine
   // has it for agents (`view.formulaBar`), and the editor keeps it for the next time, giving it
@@ -448,7 +457,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // an agent's selection is its own and moves neither, KHP C3b) the view scrolls just enough to
   // show it, past the frozen rows and columns; a click on a cell in view leaves the view where it is (one partly in view is brought in
   // whole). Showing another sheet keeps the place that sheet was left at.
-  const followed = useRef<{ sheet: string; active: string } | null>(null)
+  const followed = useRef<{ sheet: string; active: string; received: number } | null>(null)
   const reveal = (rect: [number, number, number, number]) => {
     const view = views.get()
     if (!view || !doc) return
@@ -473,10 +482,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   useEffect(() => {
     if (!state?.activeRect || !doc) return
     const before = followed.current
-    followed.current = { sheet: state.sheet, active: state.active }
+    followed.current = { sheet: state.sheet, active: state.active, received: state.received }
     const paged = paging.current
     paging.current = null
-    if (!before || before.sheet !== state.sheet || before.active === state.active) return
+    if (!before || before.received !== state.received || before.sheet !== state.sheet || before.active === state.active) return
     if (paged && performance.now() - paged.at < 2000) {
       const [x0, y0] = state.activeRect
       canvas.current?.panTo(Math.max(0, paged.view.x + x0 - paged.before[0]), Math.max(0, paged.view.y + y0 - paged.before[1]))
@@ -484,7 +493,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     }
     reveal(state.activeRect)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the active cell moves
-  }, [state?.sheet, state?.active, state?.activeRect?.join()])
+  }, [state?.sheet, state?.active, state?.activeRect?.join(), state?.received])
   // Typing in (or F2 on) an active cell scrolled out of view brings it back first:
   // the first character shows where it goes.
   const typing = useRef(false)

@@ -80,12 +80,17 @@ impl SheetDocument {
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage, String> {
         let editing = self.editing.as_ref().and_then(|_| {
             let (si, cell) = self.edit_home();
-            self.session.kdm()?.comment_anchor(si, kition_sheet_engine::core::RangeRef::new(cell, cell))
+            let range = kition_sheet_engine::core::RangeRef::cell(cell);
+            let id = self.range_id(si, range).filter(|id| !id.starts_with("range:"));
+            Some((self.session.kdm()?.comment_anchor(si, range)?, id))
         });
+        let drawing = self.shape_edit.as_ref().and_then(|edit| self.drawing_id(self.session.doc().ok()?.wb.active_sheet, edit.id));
         let damage = self.session.import_changes(bytes).map_err(engine_error)?;
         let mut removed = false;
-        if let Some(anchor) = editing {
-            if let Some((si, range)) = self.session.kdm().and_then(|kdm| kdm.find_comment_anchor(&anchor)) {
+        if let Some((anchor, id)) = editing {
+            if let Some((si, range)) = self.session.kdm().and_then(|kdm| kdm.find_comment_anchor(&anchor))
+                && id.is_none_or(|id| self.range_id(si, range).as_ref() == Some(&id))
+            {
                 if self.edit_home.is_some() {
                     self.edit_home = Some((si, range.start));
                 }
@@ -98,7 +103,10 @@ impl SheetDocument {
                 removed = true;
             }
         }
-        if self.shape_edit.as_ref().is_some_and(|edit| self.session.doc().is_ok_and(|doc| crate::ids::drawing_sheet(&doc.wb, edit.id).is_none())) {
+        if self.shape_edit.as_ref().is_some_and(|edit| {
+            let sheet = self.session.doc().ok().and_then(|doc| crate::ids::drawing_sheet(&doc.wb, edit.id));
+            sheet.is_none_or(|(si, _)| drawing.is_some() && self.drawing_id(si, edit.id) != drawing)
+        }) {
             self.shape_edit = None;
             self.session.selected_shape = None;
             removed = true;

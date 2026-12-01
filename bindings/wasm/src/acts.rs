@@ -319,6 +319,7 @@ pub const BINDING_COMMANDS: &[(&str, &[EditorState], &str)] = &[
     ("editor.formula", SELECTION_AND_PART, "types in the formula bar of the active cell"),
     ("editor.cycleReference", SELECTION, "cycles the reference at the caret of the cell being typed"),
     ("editor.acceptFunction", SELECTION, "puts the chosen function into the cell being typed"),
+    ("select.gridPoints", PART, "selects the cells or drawing at two points of the active sheet"),
     ("editor.contextMenu", SELECTION_AND_PART, "right-clicks the active sheet's grid, selecting what it hits"),
     ("editor.insertText", SELECTION_AND_PART, "inserts at the caret of the active cell being typed"),
     ("editor.editText", SELECTION_AND_PART, "selects, takes back, copies, cuts or pastes text of the active cell being typed"),

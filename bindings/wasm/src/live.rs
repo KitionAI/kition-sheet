@@ -8,7 +8,7 @@ fn single(cell: CellRef) -> RangeRef {
 }
 
 impl SheetDocument {
-    fn range_id(&self, sheet: usize, range: RangeRef) -> Option<String> {
+    pub(super) fn range_id(&self, sheet: usize, range: RangeRef) -> Option<String> {
         let kdm = self.session.kdm()?;
         let ids = kdm.model().ids().sheets.get(sheet)?;
         if range.start == range.end {
@@ -24,7 +24,7 @@ impl SheetDocument {
         Some(format!("range:{}", kdm.comment_anchor(sheet, range)?.join("/")))
     }
 
-    fn drawing_id(&self, si: usize, id: u32) -> Option<String> {
+    pub(super) fn drawing_id(&self, si: usize, id: u32) -> Option<String> {
         let sheet = self.session.doc().ok()?.wb.sheet(si)?;
         let kdm = self.session.kdm()?;
         let ids = kdm.model().ids().sheets.get(si)?;
@@ -144,7 +144,7 @@ impl SheetDocument {
                     let axis = |v: &Json, limit: u32| {
                         let a = u32::try_from(v.get(0)?.as_u64()?).ok()?;
                         let b = u32::try_from(v.get(1)?.as_u64()?).ok()?;
-                        (a < b && b <= limit).then_some((a, b - 1))
+                        (a < b && b <= limit).then(|| (a, b - 1))
                     };
                     let (r0, r1) = axis(&scope["rows"], MAX_ROWS)?;
                     let (c0, c1) = axis(&scope["cols"], MAX_COLS)?;
@@ -271,38 +271,99 @@ impl SheetDocument {
         rects
     }
 
+    /// Viewers can point at cells and drawings without entering an editing tool.
+    pub(super) fn select_grid_points(&mut self, params: &Json) -> Result<Json, String> {
+        let coordinate = |key: &str| params[key].as_f64().ok_or_else(|| format!("missing grid coordinate {key}"));
+        let (x, y) = (coordinate("x")?, coordinate("y")?);
+        let area = |x, y| match self.hit(x, y) {
+            Hit::Cell(cell) => Some(single(cell)),
+            Hit::Row(row) => Some(RangeRef::rows(row, row)),
+            Hit::Column(col) => Some(RangeRef::cols(col, col)),
+            Hit::All => Some(RangeRef::all()),
+            _ => None,
+        };
+        let drawing = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
+            .and_then(|o| o.id.parse().ok());
+        if drawing.is_none()
+            && let (Some(from), Some(to)) = (area(x, y), area(coordinate("endX")?, coordinate("endY")?))
+        {
+            self.select(from.union(&to), from.start)?;
+        }
+        self.session.selected_shape = drawing;
+        self.also_selected.clear();
+        self.edits += 1;
+        Ok(Json::Null)
+    }
+
     pub(super) fn lease_target(&self, params: &Json) -> Option<String> {
         let (wb, _) = self.sheet()?;
+        let kind = params["kind"].as_str()?;
+        let command = params["command"].as_str().unwrap_or("");
+        if kind == "write" && !kition_sheet_engine::find_command(command).is_some_and(|spec| spec.undoable && changes_document(command, true)) {
+            return None;
+        }
         let drawing_key =
             |value: &Json| value.as_u64().and_then(|n| u32::try_from(n).ok()).or_else(|| value.as_str()?.trim_start_matches("drawing:").parse().ok());
-        let drawing = drawing_key(&params["id"]).or_else(|| params["ids"].as_array()?.first().and_then(drawing_key));
-        let si = self
+        let drawing = ["id", "chart", "from"]
+            .into_iter()
+            .find_map(|key| drawing_key(&params[key]))
+            .or_else(|| params["ids"].as_array()?.first().and_then(drawing_key));
+        let named = self
             .named_sheet(params)
-            .or_else(|| params["sheet"].as_str()?.strip_prefix("sheet:")?.parse().ok().and_then(|id| ids::sheet_index(wb, id)))
-            .or_else(|| drawing.and_then(|id| ids::drawing_sheet(wb, id).map(|(sheet, _)| sheet)))
+            .or_else(|| params["sheet"].as_str()?.strip_prefix("sheet:")?.parse().ok().and_then(|id| ids::sheet_index(wb, id)));
+        let named_cell = (command == "cell.set")
+            .then(|| kition_sheet_engine::cmd::formulas::named_cell(wb, named.unwrap_or(wb.active_sheet), params["name"].as_str()?).ok())
+            .flatten();
+        let editing_cell = self.editing.as_ref().filter(|_| kind == "edit" || kind == "key").map(|_| self.edit_home());
+        let si = editing_cell
+            .map(|(si, _)| si)
+            .or_else(|| named_cell.as_ref().map(|cell| cell.sheet))
+            .or_else(|| drawing.and_then(|id| ids::drawing_sheet(wb, id).map(|(si, _)| si)))
+            .or(named)
             .unwrap_or(wb.active_sheet);
         let sheet = wb.sheet(si)?;
         let ids = self.session.kdm()?.model().ids().sheets.get(si)?;
         let sid = ids.object.as_str();
         let whole = || Some(json!({"type":"sheet","sheet":sid}).to_string());
         let item = |id: String| json!({"type":"item","sheet":sid,"id":id}).to_string();
-        let kind = params["kind"].as_str()?;
-        if kind == "sheet" {
+        if kind == "sheet"
+            || kind == "write"
+            || matches!(command, "edit.paste" | "edit.pasteSpecial" | "edit.replace" | "drawing.connect" | "drawing.reconnect")
+        {
             return whole();
         }
-        let mut cell = self.active();
+        let key = params["key"].as_str().unwrap_or("");
+        let selected_drawing = self.session.selected_shape;
+        if kind == "key" && selected_drawing.is_none() && self.editing.is_none() {
+            if key == "Enter" && self.copy_live().is_some() {
+                return whole();
+            }
+            if !matches!(key, "F2" | "Delete" | "Backspace") {
+                return None;
+            }
+        }
+        let mut cell = editing_cell.map(|(_, at)| at).or_else(|| named_cell.map(|target| target.at)).unwrap_or_else(|| self.active());
         if let (Some(x), Some(y)) = (params["x"].as_f64(), params["y"].as_f64()) {
-            let hit = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
-                .map(|o| o.id.clone());
+            let zoom = params["zoom"].as_f64().unwrap_or(1.0);
+            if !self.session.draw_tool.is_empty() || self.session.draw_shape.is_some() {
+                return whole();
+            }
+            if let Some(id) = self.drawing_handle_at(x, y, zoom) {
+                return self.drawing_id(si, id).map(item);
+            }
+            let hit = kition_office_core::edit::hit_topmost(
+                &self.drawing_objects(),
+                kition_office_core::Point::new(x - HEADER_W, y - HEADER_H),
+                4.0 / zoom.max(0.05),
+            )
+            .map(|o| o.id.clone());
             if let Some(id) = hit.and_then(|id| id.parse().ok()).and_then(|id| self.drawing_id(si, id)) {
                 return Some(item(id));
             }
-            let zoom = params["zoom"].as_f64().unwrap_or(1.0);
             if self.on_fill_handle(x, y, zoom)
                 || self.on_selection_border(x, y, zoom)
                 || self.heading_edge(x, y, zoom).is_some()
                 || self.session.format_painter.is_some()
-                || self.session.draw_shape.is_some()
             {
                 // The final destination of a move/fill/resize gesture is not known at press.
                 return whole();
@@ -313,17 +374,28 @@ impl SheetDocument {
             if let Hit::Cell(at) = self.hit(x, y) {
                 cell = at;
             }
-        } else if kind == "object" || (kind == "edit" && self.session.selected_shape.is_some()) {
+        } else if kind == "object" || (selected_drawing.is_some() && (matches!(kind, "edit" | "key") || command.starts_with("format."))) {
             if params["ids"].as_array().is_some_and(|ids| ids.len() > 1) || (drawing.is_none() && !self.also_selected.is_empty()) {
                 return whole();
             }
             return drawing.or(self.session.selected_shape).and_then(|id| self.drawing_id(si, id)).map(item).or_else(whole);
         }
-        let explicit = params["range"].as_str().or(params["cell"].as_str()).and_then(crate::place::area);
-        let range = explicit
-            .or_else(|| (kind == "range").then(|| self.session.doc().ok()?.selection.ranges.last().copied()).flatten())
+        let explicit = params["range"].as_str().or(params["cell"].as_str()).or(params["at"].as_str()).and_then(crate::place::area);
+        let selected_range = kind == "range" || (kind == "key" && self.editing.is_none() && matches!(key, "Backspace" | "Delete"));
+        let mut range = explicit
+            .or_else(|| selected_range.then(|| self.session.doc().ok()?.selection.ranges.iter().copied().reduce(|a, b| a.union(&b))).flatten())
             .unwrap_or_else(|| single(cell));
-        let range = sheet.merges.iter().find(|m| range.start == range.end && m.contains(range.start)).copied().unwrap_or(range);
+        if let Some(values) = params["values"].as_array() {
+            let rows = u32::try_from(values.len()).unwrap_or(MAX_ROWS).saturating_sub(1);
+            let cols = values.iter().map(|v| v.as_array().map_or(1, Vec::len)).max().unwrap_or(1).saturating_sub(1);
+            range.end.row = (range.start.row.saturating_add(rows)).min(MAX_ROWS - 1);
+            range.end.col = (range.start.col.saturating_add(u32::try_from(cols).unwrap_or(MAX_COLS))).min(MAX_COLS - 1);
+        }
+        for merged in &sheet.merges {
+            if range.intersects(merged) {
+                range = range.union(merged);
+            }
+        }
         Some(json!({"type":"range","sheet":sid,"rows":[range.start.row,range.end.row+1],"cols":[range.start.col,range.end.col+1]}).to_string())
     }
 }

@@ -26,6 +26,7 @@ use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document,
 /// One open workbook as a KDM replica and the engine's view of it. See the module docs.
 pub struct SheetSession {
     live: bool,
+    received: u64,
     replica: Replica,
     model: SheetModel,
     blobs: MemoryBlobs,
@@ -83,7 +84,7 @@ impl SheetSession {
         model.note_shapes(&replica, None);
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        Ok(Self { live: false, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() })
+        Ok(Self { live: false, received: 0, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() })
     }
 
     /// Opens a snapshot (or a full change export) of another replica as a new replica of a fresh
@@ -94,7 +95,8 @@ impl SheetSession {
         let model = SheetModel::load(&replica, &blobs)?;
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        let mut session = Self { live: false, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() };
+        let mut session =
+            Self { live: false, received: 0, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() };
         session.index.collect_garbage(&mut session.blobs);
         Ok(session)
     }
@@ -281,6 +283,11 @@ impl SheetSession {
         }
     }
 
+    /// Count of accepted peer batches, used by the editor to keep its viewport on a remote move.
+    pub fn received(&self) -> u64 {
+        self.received
+    }
+
     pub fn is_live(&self) -> bool {
         self.live
     }
@@ -323,8 +330,12 @@ impl SheetSession {
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage> {
         use kition_kit::kdm::live_port::LiveRequest;
         if let Some(request) = LiveRequest::from_import(bytes) {
+            let incoming = matches!(&request, LiveRequest::Receive(..));
             request.apply(&mut self.replica, |tx, changed| crate::validate::validate(tx, changed).map(drop)).map_err(kit_err)?;
             self.live = true;
+            if incoming {
+                self.received = self.received.saturating_add(1);
+            }
             let changed = self.replica.take_changed();
             self.forget_positions(&changed);
             let damage = self.refresh(&changed)?;

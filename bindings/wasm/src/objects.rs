@@ -74,6 +74,17 @@ impl SheetDocument {
         self.drawing_objects().into_iter().find(|o| o.id == id)
     }
 
+    /// Selected-object handles protrude beyond the shape hit by a normal press.
+    pub(super) fn drawing_handle_at(&self, x: f64, y: f64, zoom: f64) -> Option<u32> {
+        let object = self.selected_object()?;
+        let point = sheet_point(x, y);
+        let tolerance = REACH_PX / zoom.max(0.05);
+        let rotate = !matches!(object.kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group);
+        let handle =
+            hit_handle(&object.frame, point, tolerance, rotate).is_some() || hit_adjust(&object.frame, &object.geometry, point, tolerance).is_some();
+        handle.then_some(self.session.selected_shape).flatten()
+    }
+
     /// Sets the shape being typed, entering what was typed into the shape before.
     pub(crate) fn finish_shape_text(&mut self) -> Result<(), String> {
         if let Some(edit) = self.shape_edit.take() {

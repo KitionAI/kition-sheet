@@ -80,7 +80,11 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
     if (key === sent.current) return
     sent.current = key
     void run('editor.formula', { text: value, start, end }).then((answer) => {
-      if (!focused.current) return
+      if (!focused.current || sent.current !== key) return
+      if (answer === null) {
+        release()
+        return
+      }
       const state = answer ? (JSON.parse(answer) as BarState) : null
       setHint(state?.hint ?? null)
     })
@@ -103,6 +107,10 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
     replaceDraft(target, target.value.slice(0, from) + name + '(' + (rest.startsWith('(') ? rest.slice(1) : rest), from + name.length + 1)
   }
   /** Ends here: the keyboard goes back to the grid. */
+  useEffect(() => {
+    if (!info.editing && owns.current && info.notice?.text === 'Another editor removed the object you were editing.') release()
+  }, [info.editing, info.notice?.seq])
+
   const release = () => {
     owns.current = false
     sent.current = ''
