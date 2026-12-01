@@ -1316,5 +1316,5 @@ features:
     priority: P1
     status: partial
     paths: [bindings/wasm/src/collab.rs, web/src/App.tsx]
-    cases: [sheet.collab.live/two-writers, sheet.collab.live/peer-colours]
+    cases: [sheet.collab.live/two-writers, sheet.collab.live/peer-colours, regressions/issue-checkpoint-revision]
     since: "2026-12-01"

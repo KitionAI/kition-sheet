@@ -25,6 +25,15 @@ const origin = `http://127.0.0.1:${server.httpServer.address().port}`
 const browser = await (which === 'webkit' ? webkit : chromium).launch()
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
 const page = await context.newPage()
+// Count notifications from the new frame, including any sent during initialization.
+await page.addInitScript(() => {
+  window.replicaNotifications = 0
+  const post = MessagePort.prototype.postMessage
+  MessagePort.prototype.postMessage = function (message, ...rest) {
+    if (message?.method === 'replica/changed') window.replicaNotifications += 1
+    return post.call(this, message, ...rest)
+  }
+})
 const errors = []
 let failures = 0
 page.on('pageerror', (error) => errors.push(error.message))
@@ -140,6 +149,14 @@ try {
   const at1 = await replicaInfo()
   step('the saved workbook carries its ids (xl/kition/identities.json)', ids1 != null && Object.values(ids1).some((sheet) => sheet.rows.length > 3), JSON.stringify(ids1)?.slice(0, 200))
   step('the host keeps the replica beside it', at1.docId != null && (await page.evaluate((path) => window.devHost.history.replica(path) != null, path)))
+
+  const notifications = () => kit.locator('body').evaluate(() => window.replicaNotifications)
+  step('the host protocol reports an edit before save', await notifications() > 0)
+  await page.evaluate(() => window.devHost.reload())
+  await opened()
+  await kit.getByTestId('sheet-save').waitFor()
+  step('the saved workbook reopens at the saved version', (await replicaInfo()).version === at1.version)
+  step('opening the saved pair sends no replica/changed', await notifications() === 0)
 
   // Another program changes a shared string and keeps the ids part (the worksheet part as it was).
   await reopenChanged(rewritten(first, 'Region', 'Area'))
