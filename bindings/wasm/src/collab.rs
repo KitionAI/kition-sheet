@@ -78,7 +78,35 @@ impl SheetDocument {
     /// Imports a peer's (or stored) changes; add their blobs first with
     /// [`SheetDocument::add_blobs`]. Answers what went stale on screen.
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage, String> {
-        self.session.import_changes(bytes).map_err(engine_error)
+        let editing = self.editing.as_ref().and_then(|_| {
+            let (si, cell) = self.edit_home();
+            self.session.kdm()?.comment_anchor(si, kition_sheet_engine::core::RangeRef::new(cell, cell))
+        });
+        let damage = self.session.import_changes(bytes).map_err(engine_error)?;
+        let mut removed = false;
+        if let Some(anchor) = editing {
+            if let Some((si, range)) = self.session.kdm().and_then(|kdm| kdm.find_comment_anchor(&anchor)) {
+                if self.edit_home.is_some() {
+                    self.edit_home = Some((si, range.start));
+                }
+            } else {
+                self.editing = None;
+                self.edit_home = None;
+                self.preedit = None;
+                self.point = None;
+                self.hint_pick = 0;
+                removed = true;
+            }
+        }
+        if self.shape_edit.as_ref().is_some_and(|edit| self.session.doc().is_ok_and(|doc| crate::ids::drawing_sheet(&doc.wb, edit.id).is_none())) {
+            self.shape_edit = None;
+            self.session.selected_shape = None;
+            removed = true;
+        }
+        if removed {
+            self.notify("Another editor removed the object you were editing.");
+        }
+        Ok(damage)
     }
 
     /// The workbook's replica as a snapshot, for a peer to open as a new replica of the same
@@ -108,11 +136,17 @@ impl SheetDocument {
 
     /// Whether the person has a step to undo (engine rule E14a: the person's).
     pub fn can_undo(&self) -> bool {
-        self.session.active().is_some_and(|state| state.undo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person))
+        self.session.active().is_some_and(|state| match state.kdm() {
+            Some(kdm) if kdm.is_live() => kdm.can_undo_in(kition_sheet_engine::UndoScope::Person),
+            _ => state.undo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person),
+        })
     }
 
     pub fn can_redo(&self) -> bool {
-        self.session.active().is_some_and(|state| state.redo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person))
+        self.session.active().is_some_and(|state| match state.kdm() {
+            Some(kdm) if kdm.is_live() => kdm.can_redo_in(kition_sheet_engine::UndoScope::Person),
+            _ => state.redo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person),
+        })
     }
 
     /// Runs a command as `origin` (a person, an agent): the replica records it as theirs, and it

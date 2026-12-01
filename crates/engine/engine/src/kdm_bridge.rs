@@ -198,6 +198,16 @@ impl DocState {
         }
     }
 
+    /// In an ordered session each accepted submission, including a group of commands,
+    /// is one personal history step. The replica owns that boundary.
+    pub(crate) fn step_live(&mut self, undo: bool, scope: UndoScope) -> Result<bool> {
+        let place = self.place();
+        let kdm = self.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let (outcome, _) = if undo { kdm.undo_in(scope) } else { kdm.redo_in(scope) }.map_err(kdm_error)?;
+        self.follow_kdm(place);
+        Ok(outcome.steps() != 0)
+    }
+
     /// Lets the replica forget the steps the history can no longer take, and their blobs.
     pub(crate) fn trim_kdm(&mut self) {
         let sum = |v: &[HistoryEntry]| v.iter().map(|e| e.steps as usize).sum::<usize>();

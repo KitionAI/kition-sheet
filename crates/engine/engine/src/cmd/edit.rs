@@ -801,6 +801,14 @@ fn step_history(s: &mut Session, p: &Json, redo: bool) -> Result<Json> {
     let d = s.doc_mut()?;
     d.sync_kdm(&origin, false);
     let mut label = String::new();
+    if d.kdm().is_some_and(|kdm| kdm.is_live()) {
+        for _ in 0..steps {
+            if !d.step_live(!redo, scope)? {
+                break;
+            }
+        }
+        return Ok(if redo { json!({"redone": "Redo"}) } else { json!({"undone": "Undo"}) });
+    }
     for _ in 0..steps {
         match step_once(d, redo, scope) {
             Some(l) => label = l,

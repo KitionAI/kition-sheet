@@ -52,7 +52,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
       <RibbonGroup label={p('Clipboard')} icon={ClipboardPaste}>
         {/* Format Painter comes first, left of Paste (in Single line it waits in the group's popover, so Home fits at 1024 px). */}
         <FormatPainterButton info={info} />
-        <RibbonMenu icon={ClipboardPaste} label={p('Paste')} size="large" testId={`${testId}-paste`} primary>
+        <RibbonMenu icon={ClipboardPaste} label={p('Paste')} size="large" testId={`${testId}-paste`}>
           {/* The paste options: values, formatting and transpose at once; Paste Special… the dialog. */}
           <MenuItem label={p('Paste')} disabled={!enabled('edit.paste')} onSelect={() => onClipboard('paste')} testId={`${testId}-paste-text`} />
           <MenuItem label={t('pasteValuesItem')} disabled={pasteSpecialOff} onSelect={() => pasteAs({ what: 'values' })} testId={`${testId}-paste-values`} />
@@ -86,7 +86,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.strikethrough" icon={Strikethrough} size="icon" pressed={font.strike} label={p('Strikethrough')} title={t('strikeTip', { key })} />
             {/* In the single row; Underline (Cmd+U) gives it
                 its place, so the row still fits a 1024-pixel window (tests/modes.mjs). */}
-            <RibbonMenu icon={Grid2x2} label={p('Borders')} size="icon" testId="sheet-borders" primary>
+            <RibbonMenu icon={Grid2x2} label={p('Borders')} size="icon" testId="sheet-borders">
               {BORDERS.map(([label, preset]) => (
                 <CommandItem key={preset} command="format.borders" params={{ preset }} label={p(label)} />
               ))}
@@ -118,7 +118,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.alignRight" icon={AlignRight} size="icon" pressed={align.h === 'Right'} label={p('Align Right')} title={p('Align Right')} />
             <CommandButton command="format.decreaseIndent" icon={IndentDecrease} size="icon" label={p('Decrease Indent')} title={p('Decrease Indent')} />
             <CommandButton command="format.increaseIndent" icon={IndentIncrease} size="icon" label={p('Increase Indent')} title={p('Increase Indent')} />
-            <RibbonMenu icon={TableCellsMerge} label={p('Merge & Center')} testId="sheet-merge" primary>
+            <RibbonMenu icon={TableCellsMerge} label={p('Merge & Center')} testId="sheet-merge">
               {/* Merging keeps only the upper-left value: asked first when other cells hold something, as the grid's menu does. */}
               <CommandItem command="cell.mergeCenter" label={p('Merge & Center')} onRun={mergeAsking} />
               <CommandItem command="cell.mergeAcross" label={p('Merge Across')} onRun={mergeAsking} />
@@ -196,7 +196,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
 
       <RibbonGroup label={p('Editing')} icon={Search}>
         <RibbonStack>
-          <RibbonMenu icon={Sigma} label={p('AutoSum')} testId="sheet-autosum" primary>
+          <RibbonMenu icon={Sigma} label={p('AutoSum')} testId="sheet-autosum">
             {/* The guess is typed for the person to confirm with Enter; only
                 Sum has a key (Cmd+Shift+T, Alt+=: keys.ts). */}
             <CommandItem command="formula.autoSum" params={{ function: 'SUM', enter: false }} label={p('Sum')} />

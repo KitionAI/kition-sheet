@@ -17,7 +17,7 @@ export function FreezeMenu({ info, size = 'large' }: { info: SheetInfo; size?: '
   const { enabled, t } = useKitEditor()
   const readOnly = useReadOnly()
   return (
-    <RibbonMenu icon={Snowflake} label={t('freezePanes')} size={size} disabled={readOnly || !enabled('view.freezeTopRow')} testId="sheet-freeze" primary>
+    <RibbonMenu icon={Snowflake} label={t('freezePanes')} size={size} disabled={readOnly || !enabled('view.freezeTopRow')} testId="sheet-freeze">
       <FreezeItems info={info} />
     </RibbonMenu>
   )

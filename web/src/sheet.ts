@@ -216,23 +216,6 @@ export const HOST_FILE_COMMANDS = ['file.new', 'file.open', 'file.save', 'file.s
  */
 export const EXPORT_COMMANDS = ['file.export', 'file.exportPdf', 'file.exportCsv', 'file.exportHtml']
 
-/** The engine commands each generated tab shows in Single line's row (a simplified ribbon), by menu. */
-export const SHEET_PRIMARY: Record<string, readonly string[]> = {
-  File: ['file.properties'],
-  Insert: ['pivot.insert', 'table.insert', 'sparkline.insert', 'link.insert', 'symbol.insert'],
-  Draw: ['ink.lasso', 'ink.toShape'],
-  'Page Layout': ['theme.set', 'page.margins', 'page.orientation', 'page.size', 'page.printArea', 'page.breaks', 'page.printTitles', 'page.scaleToFit', 'page.printGridlines'],
-  Formulas: ['formula.insertFunction', 'formula.autoSum', 'formula.financial', 'formula.logical', 'formula.text', 'formula.dateTime', 'formula.lookupReference', 'formula.mathTrig', 'name.manage', 'formula.calculateNow'],
-  // One sort button in the row (not three alike arrows); ascending and descending are
-  // Home's Sort and the panel's.
-  Data: ['data.getData', 'data.refreshAll', 'data.sort', 'data.filter', 'data.textToColumns', 'data.removeDuplicates', 'data.validation', 'data.group'],
-  Automate: ['script.record', 'script.new', 'script.list'],
-  Review: ['spelling.check', 'workbook.statistics', 'accessibility.check', 'comment.add', 'comment.delete', 'note.add', 'sheet.protect', 'workbook.protect'],
-  View: ['view.normal', 'view.pageBreakPreview', 'view.pageLayout', 'view.freezePanes', 'view.gridlines', 'view.headings', 'view.split'],
-  Table: ['table.rename', 'table.resize', 'table.removeDuplicates', 'table.convertToRange', 'table.headerRow', 'table.totalRow', 'table.bandedRows', 'table.style'],
-  'Chart Design': ['chart.quickLayout', 'chart.changeColors', 'chart.selectData', 'chart.switchRowColumn', 'chart.move'],
-}
-
 /**
  * View › 高亮行列's colours, two rows of six: light ones, then deeper ones (Kition Sheet's own).
  * The first is the default (the engine's `DEFAULT_FOCUS_COLOR`).

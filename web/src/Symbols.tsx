@@ -81,7 +81,7 @@ export function SymbolGroup() {
   const readOnly = useReadOnly()
   return (
     <RibbonGroup label={p('Symbols')} icon={OmegaIcon}>
-      <RibbonMenu icon={OmegaIcon} label={p('Symbol')} size="large" primary testId="sheet-symbol" disabled={readOnly || !enabled('symbol.insert')}>
+      <RibbonMenu icon={OmegaIcon} label={p('Symbol')} size="large" testId="sheet-symbol" disabled={readOnly || !enabled('symbol.insert')}>
         <SymbolPanel />
       </RibbonMenu>
     </RibbonGroup>

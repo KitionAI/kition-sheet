@@ -40,6 +40,8 @@ mod formula;
 mod gesture;
 mod icons;
 mod ids;
+#[cfg(target_arch = "wasm32")]
+mod live;
 
 mod axis_premises;
 mod moving;
@@ -1960,8 +1962,11 @@ impl SheetDocument {
         if self.editing_elsewhere() {
             return None;
         }
+        self.cell_edit_layout(edit, self.active(), x, y, scale)
+    }
+
+    fn cell_edit_layout(&self, edit: &Edit, active: CellRef, x: f64, y: f64, scale: f64) -> Option<EditBox> {
         let (wb, sheet) = self.sheet()?;
-        let active = self.active();
         let merged = sheet.merges.iter().find(|m| m.contains(active)).copied().unwrap_or(RangeRef::new(active, active));
         let (dx0, dy0, dx1, dy1) = Self::cell_rect(sheet, merged);
         let style = wb.styles.get(sheet.style_id(merged.start));
@@ -3602,6 +3607,26 @@ pub mod web {
     // `crate::collab`).
     #[wasm_bindgen(js_class = "SheetDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {
+        #[wasm_bindgen(js_name = collaborationPresence)]
+        pub fn collaboration_presence(&mut self) -> Result<String, JsError> {
+            self.0.session.version().map_err(|e| error(e.to_string()))?;
+            Ok(self.0.local_presence().to_string())
+        }
+
+        #[wasm_bindgen(js_name = collaborationPlaces)]
+        pub fn collaboration_places(&self, targets: &str) -> Result<String, JsError> {
+            let targets: Vec<serde_json::Value> = serde_json::from_str(targets).map_err(|e| error(e.to_string()))?;
+            let places: Vec<_> = targets.iter().map(|target| self.0.collaboration_rects(target)).collect();
+            serde_json::to_string(&places).map_err(|e| error(e.to_string()))
+        }
+
+        #[wasm_bindgen(js_name = collaborationScope)]
+        pub fn collaboration_scope(&mut self, params: &str) -> Result<Option<String>, JsError> {
+            let params = serde_json::from_str(params).map_err(|e| error(e.to_string()))?;
+            self.0.session.version().map_err(|e| error(e.to_string()))?;
+            Ok(self.0.lease_target(&params))
+        }
+
         pub fn version(&mut self) -> Result<Vec<u8>, JsError> {
             self.0.version().map_err(error)
         }

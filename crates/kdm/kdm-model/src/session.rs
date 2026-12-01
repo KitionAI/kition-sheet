@@ -25,6 +25,7 @@ use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document,
 
 /// One open workbook as a KDM replica and the engine's view of it. See the module docs.
 pub struct SheetSession {
+    live: bool,
     replica: Replica,
     model: SheetModel,
     blobs: MemoryBlobs,
@@ -82,7 +83,7 @@ impl SheetSession {
         model.note_shapes(&replica, None);
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        Ok(Self { replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() })
+        Ok(Self { live: false, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() })
     }
 
     /// Opens a snapshot (or a full change export) of another replica as a new replica of a fresh
@@ -93,7 +94,7 @@ impl SheetSession {
         let model = SheetModel::load(&replica, &blobs)?;
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        let mut session = Self { replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() };
+        let mut session = Self { live: false, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() };
         session.index.collect_garbage(&mut session.blobs);
         Ok(session)
     }
@@ -185,7 +186,7 @@ impl SheetSession {
             result => result,
         };
         if let Err(error) = result {
-            self.index.collect_garbage(&mut self.blobs);
+            self.collect_unused_blobs();
             return Err(kit_err(error));
         }
         // The transaction projected every line of the view it leaves.
@@ -198,7 +199,7 @@ impl SheetSession {
         if undoable {
             self.index.push_step(moved);
         }
-        self.index.collect_garbage(&mut self.blobs);
+        self.collect_unused_blobs();
         mark("view");
         Ok(u32::from(undoable))
     }
@@ -254,7 +255,7 @@ impl SheetSession {
         } else {
             (self.index.redo_steps(), self.replica.can_redo_in(scope))
         };
-        if steps == 0 || !can {
+        if (!self.live && steps == 0) || !can {
             return Ok((UndoOutcome::default(), Damage::None));
         }
         let outcome = if undo { self.replica.undo_in(scope) } else { self.replica.redo_in(scope) }.map_err(kit_err)?;
@@ -265,13 +266,25 @@ impl SheetSession {
         // The steps the call took off the replica's stack leave the index's too; with one taken
         // back they become the one step on the other stack.
         self.index.stepped(undo, outcome.steps(), outcome.is_done(), moved);
-        self.index.collect_garbage(&mut self.blobs);
+        self.collect_unused_blobs();
         Ok((outcome, damage?))
     }
 
     /// Whether there is an undo step to take: one this session recorded, not trimmed by
     /// [`SheetSession::retain_steps`] (one the replica skips is still taken, see
     /// [`SheetSession::undo`]).
+    // An acknowledged submission can group several local commands. Its personal
+    // inverse may still reference blobs after the command history has been trimmed.
+    fn collect_unused_blobs(&mut self) {
+        if !self.live {
+            self.index.collect_garbage(&mut self.blobs);
+        }
+    }
+
+    pub fn is_live(&self) -> bool {
+        self.live
+    }
+
     pub fn can_undo(&self) -> bool {
         self.index.undo_steps() > 0
     }
@@ -282,11 +295,11 @@ impl SheetSession {
 
     /// Whether the replica holds a step of `scope` to undo (or redo), within the reachable steps.
     pub fn can_undo_in(&self, scope: UndoScope) -> bool {
-        self.index.undo_steps() > 0 && self.replica.can_undo_in(scope)
+        (self.live || self.index.undo_steps() > 0) && self.replica.can_undo_in(scope)
     }
 
     pub fn can_redo_in(&self, scope: UndoScope) -> bool {
-        self.index.redo_steps() > 0 && self.replica.can_redo_in(scope)
+        (self.live || self.index.redo_steps() > 0) && self.replica.can_redo_in(scope)
     }
 
     /// Keeps only the newest `undo` undo steps and the next `redo` redo steps reachable (the
@@ -294,7 +307,7 @@ impl SheetSession {
     /// limit of its own, so this is what keeps a long session's pictures bounded.
     pub fn retain_steps(&mut self, undo: usize, redo: usize) {
         self.index.retain(undo, redo);
-        self.index.collect_garbage(&mut self.blobs);
+        self.collect_unused_blobs();
         let blobs = &self.blobs;
         self.blob_log.retain(|(_, hashes)| hashes.iter().any(|hash| blobs.0.contains_key(hash)));
     }
@@ -308,11 +321,22 @@ impl SheetSession {
     /// repairs the result and patches the view. An import whose repair or view load fails has
     /// still imported its changes: [`SheetSession::view_loaded`] tells whether the view followed.
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage> {
+        use kition_kit::kdm::live_port::LiveRequest;
+        if let Some(request) = LiveRequest::from_import(bytes) {
+            request.apply(&mut self.replica, |tx, changed| crate::validate::validate(tx, changed).map(drop)).map_err(kit_err)?;
+            self.live = true;
+            let changed = self.replica.take_changed();
+            self.forget_positions(&changed);
+            let damage = self.refresh(&changed)?;
+            let moved = self.index.update(&self.replica, &changed);
+            self.log_added(moved.added.iter().cloned());
+            return Ok(damage);
+        }
         self.replica.import_changes(bytes).map_err(kit_err)?;
         let (damage, moved) = self.settle();
         self.log_added(moved.added.iter().cloned());
         self.index.imported();
-        self.index.collect_garbage(&mut self.blobs);
+        self.collect_unused_blobs();
         damage
     }
 
@@ -405,7 +429,7 @@ impl SheetSession {
             self.index.push_step(moved);
         }
         self.index.imported();
-        self.index.collect_garbage(&mut self.blobs);
+        self.collect_unused_blobs();
         damage.map(|damage| (scope, damage))
     }
 

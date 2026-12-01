@@ -105,7 +105,7 @@ export function ZoomControl(actions: ZoomActions) {
 export function ZoomMenu(actions: ZoomActions & { primary?: boolean }) {
   const { t } = useKitEditor()
   return (
-    <RibbonMenu icon={ZoomIn} label={t('zoomMenu')} size="large" testId="sheet-view-zoom" primary>
+    <RibbonMenu icon={ZoomIn} label={t('zoomMenu')} size="large" testId="sheet-view-zoom">
       <ZoomChoices {...actions} testId="sheet-view-zoom-menu" />
     </RibbonMenu>
   )

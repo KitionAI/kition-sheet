@@ -1128,3 +1128,7 @@
   border-color: var(--kit-danger);
   max-width: 320px;
 }
+
+@media print {
+  .kui-collaboration-overlay { display: none !important; }
+}

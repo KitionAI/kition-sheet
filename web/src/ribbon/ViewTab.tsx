@@ -1,6 +1,6 @@
 import { CrosshairIcon as Crosshair, EyeIcon as Eye, ScanIcon as Scan, SnowflakeIcon as Snowflake, ZoomInIcon as ZoomIn } from '@kition/tessera/icons/react'
 import { Checkbox, CommandTab, RibbonButton, RibbonGroup, RibbonItem, RibbonStack, useKitEditor } from '@kition/sdk/editor'
-import { SHEET_PRIMARY, type SheetInfo } from '../sheet'
+import { type SheetInfo } from '../sheet'
 import { usePendingToggle } from '../pendingToggle'
 import { FocusCellButton, FreezeMenu, GridlineColorMenu } from '../ViewControls'
 import { ZoomMenu, type ZoomActions } from '../ZoomControl'
@@ -56,7 +56,7 @@ export function ViewTab({ info, formulaBar, onFormulaBar, zoom }: { info: SheetI
         <RibbonButton icon={ZoomIn} label="100%" size="large" onClick={() => { zoom.zoomTo(1); backToGrid() }} data-testid="sheet-view-zoom-100" />
         <RibbonButton icon={Scan} label={t('zoomToSelection')} size="large" onClick={() => { zoom.toSelection(); backToGrid() }} data-testid="sheet-view-zoom-selection" />
       </RibbonGroup>
-      <CommandTab menu="View" omit={['Show']} exclude={[...FREEZE_COMMANDS, ...ZOOM_COMMANDS]} primary={SHEET_PRIMARY.View} />
+      <CommandTab menu="View" omit={['Show']} exclude={[...FREEZE_COMMANDS, ...ZOOM_COMMANDS]} />
     </>
   )
 }

@@ -1,0 +1,263 @@
+//! The geometry and identities the embedded editor shares with other sessions.
+use super::*;
+use kition_kit::kdm::ObjectId;
+use kition_sheet_engine::model::Anchor;
+
+fn single(cell: CellRef) -> RangeRef {
+    RangeRef::new(cell, cell)
+}
+
+impl SheetDocument {
+    fn range_id(&self, sheet: usize, range: RangeRef) -> Option<String> {
+        let kdm = self.session.kdm()?;
+        let ids = kdm.model().ids().sheets.get(sheet)?;
+        if range.start == range.end {
+            let cell = range.start;
+            let token = |lines: &[ObjectId], index: u32| lines.get(index as usize).map_or_else(|| format!("#{index}"), |id| id.as_str().to_owned());
+            let key = format!("{}:{}", token(&ids.rows, cell.row), token(&ids.cols, cell.col));
+            if let Some(id) = kdm.replica().map_get(&ids.object, "cells", &key).ok()?.as_str() {
+                return Some(id.to_owned());
+            }
+        }
+        // Empty grid positions and ranges have no Cell object. The same line tokens
+        // also locate host comments after structural changes.
+        Some(format!("range:{}", kdm.comment_anchor(sheet, range)?.join("/")))
+    }
+
+    fn drawing_id(&self, si: usize, id: u32) -> Option<String> {
+        let sheet = self.session.doc().ok()?.wb.sheet(si)?;
+        let kdm = self.session.kdm()?;
+        let ids = kdm.model().ids().sheets.get(si)?;
+        let object = sheet
+            .shapes
+            .iter()
+            .position(|o| o.id == id)
+            .and_then(|i| ids.shapes.get(i))
+            .or_else(|| sheet.charts.iter().position(|o| o.id == id).and_then(|i| ids.charts.get(i)))
+            .or_else(|| sheet.images.iter().position(|o| o.id == id).and_then(|i| ids.images.get(i)))?;
+        Some(object.as_str().to_owned())
+    }
+
+    pub(super) fn local_presence(&self) -> Json {
+        let Ok(state) = self.doc_state() else { return Json::Null };
+        let si = state.wb.active_sheet;
+        let mut selection: Vec<String> =
+            self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied()).filter_map(|id| self.drawing_id(si, id)).collect();
+        if selection.is_empty() {
+            selection.extend(state.selection.ranges.iter().take(256).filter_map(|r| self.range_id(si, *r)));
+        }
+        let mut out = json!({"selection": selection});
+        let positions = if let Some(edit) = &self.shape_edit {
+            self.drawing_id(si, edit.id).map(|id| (id, edit.text.chars().count(), edit.text.chars().count()))
+        } else {
+            self.editing.as_ref().and_then(|edit| {
+                let (home, at) = self.edit_home();
+                Some((self.range_id(home, single(at))?, edit.anchor, edit.caret))
+            })
+        };
+        if let Some((id, anchor, focus)) = positions {
+            let position = |offset| json!({"object":id,"field":"text","offset":offset});
+            out["caret"] = position(focus);
+            if anchor != focus {
+                out["textRange"] = json!({"anchor":position(anchor),"focus":position(focus)});
+            }
+        }
+        out
+    }
+
+    fn visible_range(&self, id: &str) -> Option<RangeRef> {
+        let (wb, sheet) = self.sheet()?;
+        let kdm = self.session.kdm()?;
+        let ids = kdm.model().ids().sheets.get(wb.active_sheet)?;
+        if let Some(tokens) = id.strip_prefix("range:") {
+            let (si, range) = kdm.find_comment_anchor(&tokens.split('/').map(str::to_owned).collect::<Vec<_>>())?;
+            return (si == wb.active_sheet).then_some(range);
+        }
+        let object = ObjectId::from_string(id);
+        let range = |r0, c0, r1, c1| RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1));
+        if id == ids.object.as_str() || id == "*" {
+            return Some(range(0, 0, MAX_ROWS - 1, MAX_COLS - 1));
+        }
+        if let Ok(address) = kdm.replica().get(&object, "address")
+            && let Some((sid, at)) = address.as_str().and_then(|value| value.split_once('!'))
+            && sid.parse::<u32>().ok() == Some(sheet.sheet_id)
+        {
+            return CellRef::parse(at).map(single);
+        }
+        if let Some(i) = ids.rows.iter().position(|o| o == &object) {
+            return Some(range(i as u32, 0, i as u32, MAX_COLS - 1));
+        }
+        if let Some(i) = ids.cols.iter().position(|o| o == &object) {
+            return Some(range(0, i as u32, MAX_ROWS - 1, i as u32));
+        }
+        let f = &ids.features;
+        if let Some(i) = f.tables.iter().position(|o| o == &object) {
+            return Some(sheet.tables.get(i)?.range);
+        }
+        if let Some(i) = f.pivots.iter().position(|o| o == &object) {
+            let p = sheet.pivots.get(i)?;
+            return Some(p.last_range.unwrap_or(single(p.anchor)));
+        }
+        if let Some(i) = f.sparklines.iter().position(|o| o == &object) {
+            return Some(single(sheet.sparklines.get(i)?.cell));
+        }
+        if let Some(i) = f.merges.iter().position(|o| o == &object) {
+            return sheet.merges.get(i).copied();
+        }
+        None
+    }
+
+    fn drawing_anchor(&self, id: &str) -> Option<&Anchor> {
+        let (wb, sheet) = self.sheet()?;
+        let ids = self.session.kdm()?.model().ids().sheets.get(wb.active_sheet)?;
+        let index = |objects: &[ObjectId]| objects.iter().position(|o| o.as_str() == id);
+        index(&ids.shapes)
+            .and_then(|i| sheet.shapes.get(i).map(|o| &o.anchor))
+            .or_else(|| index(&ids.charts).and_then(|i| sheet.charts.get(i).map(|o| &o.anchor)))
+            .or_else(|| index(&ids.images).and_then(|i| sheet.images.get(i).map(|o| &o.anchor)))
+    }
+
+    pub(super) fn collaboration_rects(&self, target: &Json) -> Option<Vec<[f64; 4]>> {
+        let (_, sheet) = self.sheet()?;
+        let focus = target.get("focus").unwrap_or(target);
+        let raw = focus.as_str().or_else(|| focus.get("object")?.as_str())?;
+        let scope = if raw.starts_with('{') { Some(serde_json::from_str::<Json>(raw).ok()?) } else { None };
+        let mut id = raw;
+        if let Some(ref scope) = scope {
+            let sheet_id = self.session.kdm()?.model().ids().sheets.get(self.sheet()?.0.active_sheet)?.object.as_str();
+            if scope["sheet"].as_str()? != sheet_id {
+                return None;
+            }
+            match scope["type"].as_str()? {
+                "sheet" => id = sheet_id,
+                "item" => id = scope["id"].as_str()?,
+                "range" => {
+                    let axis = |v: &Json, limit: u32| {
+                        let a = u32::try_from(v.get(0)?.as_u64()?).ok()?;
+                        let b = u32::try_from(v.get(1)?.as_u64()?).ok()?;
+                        (a < b && b <= limit).then_some((a, b - 1))
+                    };
+                    let (r0, r1) = axis(&scope["rows"], MAX_ROWS)?;
+                    let (c0, c1) = axis(&scope["cols"], MAX_COLS)?;
+                    let (x, y, r, b) = Self::cell_rect(sheet, RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1)));
+                    return Some(vec![[x, y, r - x, b - y]]);
+                }
+                _ => return None,
+            }
+        }
+        let offset = focus.get("offset").and_then(Json::as_u64).map(|offset| offset as usize);
+        let anchor = target.get("anchor");
+        if anchor.is_some_and(|a| a["object"] != focus["object"] || a["field"] != focus["field"]) {
+            return None;
+        }
+        let start = anchor.and_then(|a| a["offset"].as_u64()).map(|v| v as usize);
+        if let Some(frame) = self.drawing_anchor(id) {
+            let x = Self::col_x(sheet, frame.cell.col) + f64::from(frame.dx);
+            let y = Self::row_y(sheet, frame.cell.row) + f64::from(frame.dy);
+            if let Some(offset) = offset {
+                let shape = sheet.shapes.iter().find(|s| std::ptr::eq(&s.anchor, frame))?;
+                return Some(self.shape_text_rects(shape, x, y, start, offset));
+            }
+            return Some(vec![[x, y, f64::from(frame.width), f64::from(frame.height)]]);
+        }
+        let range = self.visible_range(id)?;
+        if let Some(end) = offset {
+            let cell = range.start;
+            let edit = Edit::new(&self.content(cell), sheet.cell(cell).and_then(|c| c.rich.as_deref()), true);
+            let layout = self.cell_edit_layout(&edit, cell, 0.0, 0.0, 1.0)?;
+            let (from, to) = start.map_or((end, end), |n| (n.min(end), n.max(end)));
+            if from == to {
+                let line = layout.line_of(end)?;
+                return Some(vec![[layout.start + line.x(end), line.baseline - layout.ascent, 1.0, layout.ascent + layout.descent]]);
+            }
+            return Some(
+                layout
+                    .lines
+                    .iter()
+                    .filter_map(|line| {
+                        let lo = from.max(line.first);
+                        let hi = to.min(line.first + line.stops.len().saturating_sub(1));
+                        (lo < hi).then(|| {
+                            [layout.start + line.x(lo), line.baseline - layout.ascent, line.x(hi) - line.x(lo), layout.ascent + layout.descent]
+                        })
+                    })
+                    .collect(),
+            );
+        }
+        let range = sheet.merges.iter().find(|m| range.start == range.end && m.contains(range.start)).copied().unwrap_or(range);
+        let (x, y, r, b) = Self::cell_rect(sheet, range);
+        Some(vec![[x, y, r - x, b - y]])
+    }
+
+    fn shape_text_rects(&self, shape: &kition_sheet_engine::model::Shape, x: f64, y: f64, start: Option<usize>, end: usize) -> Vec<[f64; 4]> {
+        let Some((wb, _)) = self.sheet() else { return Vec::new() };
+        let text = kition_sheet_engine::shape_text::shape_text(shape);
+        let measure = |run: &kition_sheet_engine::shape_text::ShapeTextRun, size: f32, s: &str| {
+            Line { font: &self.shape_face(&wb.theme, run).face, size, text: s }.width() as f32
+        };
+        let pieces = kition_sheet_engine::shape_text::layout(&text, shape.anchor.width, shape.anchor.height, &measure);
+        let mut seen = 0;
+        let mut rects = Vec::new();
+        for piece in &pieces {
+            let next = seen + piece.text.chars().count();
+            let point = |offset: usize| {
+                let prefix: String = piece.text.chars().take(offset.saturating_sub(seen)).collect();
+                x + f64::from(piece.x + measure(piece.run, piece.size, &prefix))
+            };
+            let from = start.unwrap_or(end).min(end).max(seen);
+            let to = start.unwrap_or(end).max(end).min(next);
+            if from < to || (start.is_none() && end >= seen && end <= next) {
+                rects.push([point(from), y + f64::from(piece.baseline - piece.size), (point(to) - point(from)).max(1.0), f64::from(piece.size)]);
+                if start.is_none() {
+                    break;
+                }
+            }
+            seen = next;
+        }
+        if rects.is_empty() && start.is_none() {
+            rects.push([x + 2.0, y + 2.0, 1.0, 14.0]);
+        }
+        rects
+    }
+
+    pub(super) fn lease_target(&self, params: &Json) -> Option<String> {
+        let (wb, sheet) = self.sheet()?;
+        let si = self.named_sheet(params).unwrap_or(wb.active_sheet);
+        let si = si.min(wb.sheets.len().saturating_sub(1));
+        let ids = self.session.kdm()?.model().ids().sheets.get(si)?;
+        let sid = ids.object.as_str();
+        let whole = || Some(json!({"type":"sheet","sheet":sid}).to_string());
+        let item = |id: String| json!({"type":"item","sheet":sid,"id":id}).to_string();
+        let kind = params["kind"].as_str()?;
+        if kind == "sheet" {
+            return whole();
+        }
+        let mut cell = self.active();
+        if let (Some(x), Some(y)) = (params["x"].as_f64(), params["y"].as_f64()) {
+            let hit = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
+                .map(|o| o.id.clone());
+            if let Some(id) = hit.and_then(|id| id.parse().ok()).and_then(|id| self.drawing_id(si, id)) {
+                return Some(item(id));
+            }
+            if kind == "pointer" {
+                return None;
+            }
+            if let Hit::Cell(at) = self.hit(x, y) {
+                cell = at;
+            }
+        } else if kind == "object" || (kind == "edit" && self.session.selected_shape.is_some()) {
+            let local = params["id"]
+                .as_str()
+                .and_then(|s| s.trim_start_matches("drawing:").parse().ok())
+                .or_else(|| params["id"].as_u64().and_then(|n| u32::try_from(n).ok()))
+                .or(self.session.selected_shape);
+            return local.and_then(|id| self.drawing_id(si, id)).map(item).or_else(whole);
+        }
+        let explicit = params["range"].as_str().or(params["cell"].as_str()).and_then(crate::place::area);
+        let range = explicit
+            .or_else(|| (kind == "range").then(|| self.session.doc().ok()?.selection.ranges.last().copied()).flatten())
+            .unwrap_or_else(|| single(cell));
+        let range = sheet.merges.iter().find(|m| range.start == range.end && m.contains(range.start)).copied().unwrap_or(range);
+        Some(json!({"type":"range","sheet":sid,"rows":[range.start.row,range.end.row+1],"cols":[range.start.col,range.end.col+1]}).to_string())
+    }
+}

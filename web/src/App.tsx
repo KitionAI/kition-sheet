@@ -1,3 +1,5 @@
+import { SheetCollaboration } from './Collaboration'
+import { agentLeaseScope, useLeasedSession } from './leases'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
   CommandTab,
@@ -10,7 +12,6 @@ import {
   KitDocumentCanvas,
   KitEditorProvider,
   EditorFrame,
-  FrameChrome,
   createKitStrings,
   readKitStore,
   RibbonButton,
@@ -30,7 +31,7 @@ import { ChartColumnIcon as ChartColumn, ShieldCheckIcon, SquareFunctionIcon as 
 import { engineManifest } from './engine'
 import { repaintFor, type Drawn, type Handed } from './repaint'
 import { CATALOGS, localizeError } from './strings'
-import { EXPORT_COMMANDS, HOST_FILE_COMMANDS, SHEET_PRIMARY, describe, type SelectionStats } from './sheet'
+import { EXPORT_COMMANDS, HOST_FILE_COMMANDS, describe, type SelectionStats } from './sheet'
 import { FormulaBar } from './FormulaBar'
 import { SheetTabs } from './SheetTabs'
 import { SheetDialogs, askConfirm, askInsertCells, openUnhideSheets, tell } from './SheetDialogs'
@@ -93,7 +94,7 @@ const TABS: Array<[string, string]> = [
  * replica (`open_with_replica`), so the sheets, rows, columns and cells keep their object ids and
  * the history goes on (tests/reopen-changed.mjs).
  */
-const SESSION = { agentSkipsUnchangedPaint: true } as const
+const SESSION = { agentSkipsUnchangedPaint: true, agentLeaseScope } as const
 
 export function App({ host: given, phrase }: { host: HostConnection; phrase: Phrases }) {
   const t = useMemo(() => createKitStrings(CATALOGS, given.init.locale), [given])
@@ -101,7 +102,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
   const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
   const manifest = useMemo(engineManifest, [])
-  const opened = useKitSession(host, manifest, describe, SESSION)
+  const opened = useLeasedSession(host, useKitSession(host, manifest, describe, SESSION))
   // The canvas repaints what the session's changes taken together owe (`src/repaint.ts`): kit-editor
   // keeps only the last change's area, so a checkbox's press (repaint) and release (nothing more)
   // taken in one render repainted nothing.
@@ -702,7 +703,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const ribbons: Record<string, ReactNode> = {
     file: (
       <>
-        <CommandTab menu="File" exclude={[...HOST_FILE_COMMANDS, ...EXPORT_COMMANDS]} primary={SHEET_PRIMARY.File} />
+        <CommandTab menu="File" exclude={[...HOST_FILE_COMMANDS, ...EXPORT_COMMANDS]} />
         <ExportGroup sheet={state?.sheet ?? ''} sheets={state?.sheets ?? []} />
       </>
     ),
@@ -730,24 +731,24 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             data-testid="sheet-insert-function-button"
           />
         </RibbonGroup>
-        <CommandTab menu="Formulas" exclude={['formula.insertFunction']} primary={SHEET_PRIMARY.Formulas} />
+        <CommandTab menu="Formulas" exclude={['formula.insertFunction']} />
       </>
     ),
     insert: (
       <>
         {/* The engine's Illustrations (Pictures, Icons) join the kit's own; its Shapes is the kit's. */}
-        <DrawingInsertGroup testId="sheet-drawing" merge="Insert/Illustrations" exclude={['shape.insert']} primary={['image.insert', 'icon.insert']} />
+        <DrawingInsertGroup testId="sheet-drawing" merge="Insert/Illustrations" exclude={['shape.insert']} />
         <RibbonGroup label={t('chartInsert')} icon={ChartColumn}>
-          <ChartInsertMenu testId="sheet-chart" primary />
+          <ChartInsertMenu testId="sheet-chart" />
         </RibbonGroup>
         {/* Charts and Text Box are the shared controls'; Symbol is the kit's panel. */}
-        <CommandTab menu="Insert" exclude={['chart.insert', 'textBox.insert', 'symbol.insert']} omit={['Illustrations']} primary={SHEET_PRIMARY.Insert} />
+        <CommandTab menu="Insert" exclude={['chart.insert', 'textBox.insert', 'symbol.insert']} omit={['Illustrations']} />
         <SymbolGroup />
       </>
     ),
     data: (
       <>
-        <CommandTab menu="Data" exclude={['data.validation']} primary={SHEET_PRIMARY.Data} />
+        <CommandTab menu="Data" exclude={['data.validation']} />
         {/* Data Validation is the kit's dialog (设置, 输入信息, 出错警告). */}
         <RibbonGroup label={phrase('Data Validation')} icon={ShieldCheckIcon}>
           <RibbonButton icon={ShieldCheckIcon} label={phrase('Data Validation')} size="large" primary disabled={!editor.enabled('data.validation')} onClick={openValidationDialog} data-testid="sheet-data-validation-button" />
@@ -757,7 +758,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     draw: (
       <>
         <InkGroup testId="sheet-ink" />
-        <CommandTab menu="Draw" exclude={['ink.select', 'ink.pen', 'ink.pencil', 'ink.highlighter', 'ink.eraser', 'ink.state']} primary={SHEET_PRIMARY.Draw} />
+        <CommandTab menu="Draw" exclude={['ink.select', 'ink.pen', 'ink.pencil', 'ink.highlighter', 'ink.eraser', 'ink.state']} />
       </>
     ),
   }
@@ -765,13 +766,13 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     ribbons.review = (
       <>
         <HostCommentGroup onCreate={() => void comments.create()} busy={comments.busy} />
-        <CommandTab menu="Review" omit={['Comments']} primary={SHEET_PRIMARY.Review} />
+        <CommandTab menu="Review" omit={['Comments']} />
       </>
     )
   }
   const tabs: FrameTab[] = [
     // A document opened to view (a preview) keeps File (exporting, a template), Review and View.
-    ...TABS.map(([id, menu]) => ({ id, label: phrase(menu), view: id === 'file' || id === 'review' || id === 'view', ribbon: ribbons[id] ?? <CommandTab menu={menu} primary={SHEET_PRIMARY[menu]} /> })),
+    ...TABS.map(([id, menu]) => ({ id, label: phrase(menu), view: id === 'file' || id === 'review' || id === 'view', ribbon: ribbons[id] ?? <CommandTab menu={menu} /> })),
     ...(state?.table ? [{ id: 'tableDesign', label: t('tableTools'), ribbon: <TableDesignTab info={state} /> }] : []),
     ...(state?.shape ? [{ id: 'shapeFormat', label: t('drawingShapeFormat'), ribbon: <DrawingFormatGroup ids={state.shapes.length ? state.shapes : [state.shape]} testId="sheet-drawing" /> }] : []),
     ...(state?.chart
@@ -784,7 +785,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
                 {/* A chart shows the sheet's cells: its data are edited there (Select Data). */}
                 <ChartDesignGroups id={state.chart} testId="sheet-chart" dataEditable={false} formats={['axes', 'labelPosition', 'lineWidth', 'marker', 'smooth', 'trends', 'combo']} />
                 {/* Chart Elements is the shared controls' (title, axis titles, legend, labels, gridlines). */}
-                <CommandTab menu="Chart Design" exclude={['chart.set', 'chart.changeType', 'chart.addElement']} primary={SHEET_PRIMARY['Chart Design']} />
+                <CommandTab menu="Chart Design" exclude={['chart.set', 'chart.changeType', 'chart.addElement']} />
               </>
             ),
           },
@@ -819,9 +820,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         }
       >
         {state && formulaBar ? (
-          <FrameChrome>
             <FormulaBar info={state} />
-          </FrameChrome>
         ) : null}
         <div className="kui-row" onContextMenu={(event) => void gridMenu(event)}>
           <div className="sheet-grid-workspace" data-testid="sheet-grid-workspace">
@@ -859,6 +858,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {state && doc ? <ValidationOverlay info={state} views={views} pins={doc.pinned} /> : null}
             {state && doc ? <FormulaErrorNote info={state} views={views} pins={doc.pinned} /> : null}
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
+            {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
             {comments.marks && doc ? (
               <CommentMarkerTargets markers={comments.markers} views={views} pins={doc.pinned} onActivate={host.activateComment} label={(count) => t('commentThread', { count })} />
             ) : null}
@@ -868,9 +868,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           </div>
         </div>
         {state ? (
-          <FrameChrome>
             <SheetTabs info={state} />
-          </FrameChrome>
         ) : null}
         {state ? <SheetDialogs info={state} /> : null}
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}

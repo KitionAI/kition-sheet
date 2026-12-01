@@ -38,6 +38,8 @@ use crate::{SheetDocument, engine_error};
 pub(crate) struct Snapshot {
     pub engine: EditorState,
     pub also_selected: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grid_anchors: Vec<Vec<String>>,
 }
 
 /// Commands whose work is moving the editor: they keep their effect for an agent too.
@@ -124,11 +126,36 @@ pub(crate) fn part_sheet(wb: &Workbook, part: &Json) -> Result<usize, String> {
 
 impl SheetDocument {
     pub(crate) fn editor_snapshot(&self) -> Option<Snapshot> {
-        self.session.editor_state().map(|engine| Snapshot { engine, also_selected: self.also_selected.clone() })
+        let engine = self.session.editor_state()?;
+        let mut grid_anchors = Vec::new();
+        if let Some(kdm) = self.session.kdm().filter(|kdm| kdm.is_live()) {
+            let si = self.doc_state().ok()?.wb.active_sheet;
+            let selection = &engine.selection;
+            for r in [RangeRef::new(selection.active, selection.active), RangeRef::new(selection.anchor, selection.anchor)]
+                .into_iter()
+                .chain(selection.ranges.iter().copied())
+            {
+                grid_anchors.push(kdm.comment_anchor(si, r).unwrap_or_default());
+            }
+        }
+        Some(Snapshot { engine, also_selected: self.also_selected.clone(), grid_anchors })
     }
 
     pub(crate) fn put_back(&mut self, snapshot: &Snapshot) -> Result<(), String> {
-        self.session.restore_editor_state(&snapshot.engine).map_err(engine_error)?;
+        let mut engine = snapshot.engine.clone();
+        if !snapshot.grid_anchors.is_empty()
+            && let Some(kdm) = self.session.kdm()
+        {
+            let mut areas = snapshot.grid_anchors.iter().map(|a| kdm.find_comment_anchor(a).map(|(_, range)| range));
+            let fallback = self.doc_state()?.selection.clone();
+            engine.selection.active = areas.next().flatten().map_or(fallback.active, |r| r.start);
+            engine.selection.anchor = areas.next().flatten().map_or(fallback.anchor, |r| r.start);
+            engine.selection.ranges = areas.flatten().collect();
+            if engine.selection.ranges.is_empty() {
+                engine.selection.ranges = fallback.ranges;
+            }
+        }
+        self.session.restore_editor_state(&engine).map_err(engine_error)?;
         let selected = self.session.selected_shape;
         let wb = self.doc_state()?.wb.clone();
         self.also_selected =

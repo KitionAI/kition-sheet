@@ -7,17 +7,26 @@ const peer = { principal: 'peer-ada', name: 'Ada', color: '#bd4776' }
 const out = '../target/gate/sheet.collab.live/peer-colours'
 await mkdir(out, { recursive: true })
 try {
+  await e.frame().evaluate(() => {
+    const post = MessagePort.prototype.postMessage
+    window.cellGrants = []
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      if (message.method === 'host/leaseAcquire') window.cellGrants.push(message.params.scope)
+      return post.call(this, message, ...rest)
+    }
+  })
   await e.click('B2')
   await e.page.keyboard.press('F2')
   assert(await e.until(() => e.page.evaluate(() => Boolean(window.devHost.presences.at(-1)?.caret))), 'opening B2 shares its text caret')
   const current = await e.page.evaluate(() => window.devHost.presences.at(-1))
+  const scope = await e.frame().evaluate(() => window.cellGrants.at(-1))
+  assert(scope, 'the first cell editor acquires the scope used by the second editor')
   const original = await e.value('B2')
   await e.page.keyboard.press('Escape')
   assert(await e.until(async () => !(await e.details()).editing))
   for (const scheme of ['light', 'dark']) {
     await e.page.evaluate(s => window.devHost.setScheme(s), scheme)
     for (const kind of ['caret', 'selection', 'lease']) {
-      const scope = 'cell:' + current.caret.object
       await e.page.evaluate(({ peer, current, kind, scope }) => {
         const caret = kind === 'caret' ? current.caret : undefined
         const selection = kind === 'selection' ? [current.caret.object] : []

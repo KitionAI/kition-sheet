@@ -147,3 +147,25 @@ Conservative fallbacks still prevent a complete precision claim.
 - No string catalog or text shaping (see [localization-parity.md](parity/localization-parity.md)).
 - XLSX reader builds the whole workbook in memory; no streaming.
 - Unmodelled XLSX parts are not carried through a save.
+
+## Live co-editing
+
+When the host offers ordered editing, every editor opens the same replica save point.
+The host orders submissions. Sheet applies each incoming batch to its workbook and keeps the
+person’s in-progress cell or shape text in editor state. The cell editor keeps its selection
+and input-method composition. If its row, column, sheet or drawing disappears, Sheet closes
+the edit and shows a notice. Undo and Redo act on the person’s submissions.
+
+A materialized cell belongs to the sheet’s `cells` map. Its key combines its row and column
+tokens. Inserting a line before either materialized line changes the displayed address and
+preserves the key. Sparse positions can have positional tokens, and an empty cell can have
+no object yet. Cell and multi-cell edits therefore request intersecting rectangles on the same
+sheet, using zero-based, half-open row and column intervals. Drawing edits request the
+sheet and drawing object IDs. Structural operations, including sort and sheet rename, request
+the entire sheet. The host keeps each grant until the edit ends.
+
+The editor shares its selection, caret, text range and viewport with the host, including when
+the workbook is read-only. The SDK overlay draws peer names, selections, held objects and
+history-author outlines over the canvas. Sheet supplies object and text geometry in canvas
+pixels, accounting for the viewport, zoom and frozen panes. The workbook, file renderer,
+print output and thumbnails contain only document content.

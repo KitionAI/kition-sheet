@@ -192,11 +192,7 @@
     "schemaVersion": 1
   },
   "collaboration": {
-    "merge": [
-      "grid"
-    ],
-    "leases": [],
-    "serverValidation": false
+    "leases": ["range", "item", "sheet"]
   },
   "objectModel": {
     "namespace": "Sheet"

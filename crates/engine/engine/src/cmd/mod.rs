@@ -81,11 +81,25 @@ pub fn has_doc(s: &Session) -> std::result::Result<(), String> {
 }
 pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
-    if s.active().is_some_and(|d| !d.undo.is_empty()) { Ok(()) } else { Err("nothing to undo".into()) }
+    if s.active().is_some_and(|d| match d.kdm() {
+        Some(kdm) if kdm.is_live() => kdm.can_undo_in(s.undo_scope()),
+        _ => !d.undo.is_empty(),
+    }) {
+        Ok(())
+    } else {
+        Err("nothing to undo".into())
+    }
 }
 pub fn can_redo(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
-    if s.active().is_some_and(|d| !d.redo.is_empty()) { Ok(()) } else { Err("nothing to redo".into()) }
+    if s.active().is_some_and(|d| match d.kdm() {
+        Some(kdm) if kdm.is_live() => kdm.can_redo_in(s.undo_scope()),
+        _ => !d.redo.is_empty(),
+    }) {
+        Ok(())
+    } else {
+        Err("nothing to redo".into())
+    }
 }
 pub fn has_clipboard(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
