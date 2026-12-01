@@ -166,8 +166,8 @@ export const KEYS: KeyRow[] = [
   // UI-C62 zoom with it).
   { keys: ['Cmd+='], editing: true, act: (c) => c.zoomStep(1) },
   // Find, Replace and Go To open the Find and Replace window at their tab (Cmd+H is the system's Hide).
-  { keys: ['Cmd+F'], act: (c) => c.openFind('find') },
-  { keys: ['Ctrl+H'], act: (c) => c.openFind('replace') },
+  { keys: ['Cmd+F'], capture: true, act: (c) => c.openFind('find') },
+  { keys: ['Ctrl+H', 'Cmd+Alt+F'], capture: true, act: (c) => c.openFind('replace') },
   { keys: ['Ctrl+G'], act: (c) => c.openFind('goTo') },
   // ⌃⌘V (Ctrl+Alt+V elsewhere) opens Paste Special; with nothing copied in the sheet it
   // does nothing (and is not a paste).

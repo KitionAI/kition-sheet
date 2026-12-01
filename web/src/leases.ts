@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { withObjectLease, type HostConnection, type KitEngine, type KitSession } from '@kition/sdk/editor'
+import { kitLeases, withObjectLease, type HostConnection, type KitEngine, type KitSession } from '@kition/sdk/editor'
 import type { SheetInfo } from './sheet'
 
 type Session = KitSession<SheetInfo>
@@ -8,9 +8,10 @@ type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer'; [key: s
 
 function commandTarget(command: string, params: Params): Target | null {
   if (/^(row|column)\.(insert|delete)|^sheet\.(insert|rename|delete|move|copy)|^data\.sort/.test(command)) return { ...params, kind: 'sheet' }
-  if (/^(drawing|shape|image|chart|arrange)\./.test(command) && !/\.(get|list|inspect|state)$/.test(command)) return { ...params, kind: 'object' }
+  if (params.peek === true) return null
+  if (/^(drawing|shape|image|chart|arrange)\./.test(command) && !/\.(get|list|inspect|describe|state)$/.test(command)) return { ...params, kind: 'object' }
   if (/^editor\.(formula|preedit|editText|beginEdit|acceptFunction)$/.test(command)) return { ...params, kind: 'edit' }
-  if (/^(cell|format|range|edit)\./.test(command) && !/\.(get|inspect|list|copy|find|selectAll|undo|redo|state|stats)$/.test(command)) return { ...params, kind: 'range' }
+  if (/^(cell|format|range|edit|paste|fill)\./.test(command) && !/\.(get|inspect|list|copy|find|selectAll|undo|redo|state|stats)$/.test(command)) return { ...params, kind: 'range' }
   return null
 }
 
@@ -20,12 +21,32 @@ export function agentLeaseScope(command: string, params: Params, doc: KitEngine)
   return target ? scopeOf(doc, target) : null
 }
 
+type GridScope = { type: 'range' | 'item' | 'sheet'; sheet: string; rows?: [number, number]; cols?: [number, number]; id?: string }
+
+function overlaps(first: string, second: string) {
+  if (first === second || first === '*' || second === '*') return true
+  if (!first.startsWith('{') || !second.startsWith('{')) return false
+  try {
+    const a: GridScope = JSON.parse(first)
+    const b: GridScope = JSON.parse(second)
+    if (a.type === 'sheet' && b.type === 'sheet') return true
+    if (a.sheet !== b.sheet) return false
+    if (a.type === 'sheet' || b.type === 'sheet') return true
+    if (a.type === 'item' && b.type === 'item') return a.id === b.id
+    const intersects = (x?: [number, number], y?: [number, number]) => x && y && x[0] < y[1] && y[0] < x[1]
+    return a.type === 'range' && b.type === 'range' && intersects(a.rows, b.rows) && intersects(a.cols, b.cols)
+  } catch {
+    return false
+  }
+}
+
 /** A gesture or a cell edit spans several tool calls. Resolve its callback on commit,
  * Escape, close or deletion, keeping the host grant across intermediate keystrokes. */
 class EditLease {
   private tail = Promise.resolve()
   private held: { scope: string; end: () => void; released: Promise<unknown> } | null = null
   private closed = false
+  private gesture = false
   constructor(private host: HostConnection, private doc: KitEngine) {}
 
   private async release() {
@@ -42,11 +63,17 @@ class EditLease {
 
   async afterRefresh() {
     const shown = this.doc.info.inspected as Partial<SheetInfo>
-    if (!shown.editing && !shown.shapeEditing) await this.release()
+    if (!this.gesture && !shown.editing && !shown.shapeEditing) await this.release()
   }
 
   private async acquire(scope: string) {
     if (this.held?.scope === scope) return true
+    const conflict = kitLeases(this.host).list().find(lease => !lease.holder.self && overlaps(scope, lease.scope))
+    if (conflict) {
+      // The shared helper displays the named holder of the intersecting scope.
+      await withObjectLease(this.host, conflict.scope, () => {})
+      return false
+    }
     let granted!: (ok: boolean) => void
     const ready = new Promise<boolean>(resolve => { granted = resolve })
     let end!: () => void
@@ -69,6 +96,7 @@ class EditLease {
         const scope = await scopeOf(this.doc, target)
         if (scope && !await this.acquire(scope)) return null
       }
+      this.gesture = gesture
       try {
         return await action()
       } finally {
@@ -85,25 +113,31 @@ export function useLeasedSession(host: HostConnection, session: Session): Sessio
   const doc = session.doc
   const guard = useMemo(() => doc && !host.readOnly && host.init.capabilities.includes('lease') ? new EditLease(host, doc) : null, [host, doc])
   useEffect(() => () => guard?.close(), [guard])
-  return useMemo(() => {
-    if (!guard) return session
+  const editing = session.state?.editing || session.state?.shapeEditing
+  useEffect(() => {
+    if (editing === false) void guard?.afterRefresh()
+  }, [guard, editing])
+  const { run: unguardedRun, tool: unguardedTool } = session
+  const calls = useMemo(() => {
+    if (!guard) return null
     const run: Session['run'] = (command, params = {}, ...rest) =>
-      guard.dispatch(commandTarget(command, params), () => session.run(command, params, ...rest), false)
+      guard.dispatch(commandTarget(command, params), () => unguardedRun(command, params, ...rest), false)
     const tool: Session['tool'] = <R,>(name: Parameters<Session['tool']>[0], args: unknown[] = [], settled = false) => {
       let target: Target | null = null
       let gesture = false
       if (name === 'pointer') {
         const p = JSON.parse(String(args[0]))
-        if (p.action === 'move') return session.tool<R>(name, args, settled)
+        if (p.action === 'move') return unguardedTool<R>(name, args, settled)
         gesture = p.action === 'down' || p.action === 'drag'
         if (p.action === 'down' || p.action === 'doubleClick') target = { ...p, kind: p.action === 'doubleClick' || p.clicks >= 2 ? 'edit' : 'pointer' }
       } else if (name === 'toolText' || name === 'toolPreedit' || (name === 'toolKey' && ['F2','Backspace','Delete'].includes(String(args[0])))) {
         target = { kind: 'edit' }
       } else if (name !== 'toolKey') {
-        return session.tool<R>(name, args, settled)
+        return unguardedTool<R>(name, args, settled)
       }
-      return guard.dispatch(target, () => session.tool<R>(name, args, settled), gesture)
+      return guard.dispatch(target, () => unguardedTool<R>(name, args, settled), gesture)
     }
-    return { ...session, run, tool }
-  }, [guard, session])
+    return { run, tool }
+  }, [guard, unguardedRun, unguardedTool])
+  return calls ? { ...session, ...calls } : session
 }

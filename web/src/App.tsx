@@ -94,6 +94,8 @@ const TABS: Array<[string, string]> = [
  * replica (`open_with_replica`), so the sheets, rows, columns and cells keep their object ids and
  * the history goes on (tests/reopen-changed.mjs).
  */
+const SHEET_WINDOWS: Record<string, FindTab> = { 'edit.find': 'find', 'edit.replace': 'replace', 'edit.goTo': 'goTo' }
+
 const SESSION = { agentSkipsUnchangedPaint: true, agentLeaseScope } as const
 
 export function App({ host: given, phrase }: { host: HostConnection; phrase: Phrases }) {
@@ -121,6 +123,13 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
     report: (title, error) => toast('error', title, localizeError(phrase, t, error)),
   })
+  // The frame registers its find commands with the editor. Sheet supplies the
+  // workbook search dialog, including its sheet/workbook scope and Go To tab.
+  const register = editor.opens
+  const opens = useCallback((id: string, open: () => void) => {
+    const tab = SHEET_WINDOWS[id]
+    return register(id, tab ? () => openFind(tab) : open)
+  }, [register])
   const { doc, change, state } = session
   // Escape cancels first (KitPointer 4.4): the select tool takes Escape only while the engine has
   // something for it to cancel (`escape`: typing in a cell or a shape, a gesture, a shape chosen to
@@ -596,11 +605,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // window instead, before the dialog paints.
   // Custom Sort asks the engine for its range first (its `sort` dialog above); Paste Special opens
   // its own dialog.
-  const ownWindows: Record<string, FindTab> = { 'edit.find': 'find', 'edit.replace': 'replace', 'edit.goTo': 'goTo' }
   const askedFor = editor.dialog?.command.id
   useLayoutEffect(() => {
     if (!askedFor) return
-    const tab = ownWindows[askedFor]
+    const tab = SHEET_WINDOWS[askedFor]
     if (tab) {
       editor.setDialog(null)
       openFind(tab)
@@ -795,7 +803,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const activeTab = tabs.some((item) => item.id === tab) ? tab : 'home'
 
   return (
-    <KitEditorProvider editor={editor} tools={steadyTools}>
+    <KitEditorProvider editor={{ ...editor, opens }} tools={steadyTools}>
       <EditorFrame
         tabs={tabs}
         tab={activeTab}

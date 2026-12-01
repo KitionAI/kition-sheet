@@ -28,13 +28,24 @@ try {
     await e.page.evaluate(s => window.devHost.setScheme(s), scheme)
     for (const kind of ['caret', 'selection', 'lease']) {
       await e.page.evaluate(({ peer, current, kind, scope }) => {
-        const caret = kind === 'caret' ? current.caret : undefined
+        const position = kind === 'caret' ? { caret: current.caret } : {}
         const selection = kind === 'selection' ? [current.caret.object] : []
         const held = { scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }
-        window.devHost.setPeers([{ ...peer, caret, selection }], kind === 'lease' ? [held] : [])
+        window.devHost.setPeers([{ ...peer, ...position, selection }], kind === 'lease' ? [held] : [])
       }, { peer, current, kind, scope })
       const mark = e.kit.locator('[data-mark="' + kind + '"]').first()
-      await mark.waitFor({ state: 'visible' })
+      await mark.waitFor({ state: 'visible' }).catch(async error => {
+        // Report the engine's answer for this peer when a browser loses a mark.
+        const debug = await e.frame().evaluate(async ({ id, scope }) => {
+          const element = document.querySelector('[data-testid=kit-canvas-surface]')
+          const key = Object.keys(element).find(name => name.startsWith('__reactFiber'))
+          for (let fiber = element[key]; fiber; fiber = fiber.return) {
+            const doc = fiber.memoizedProps?.doc
+            if (doc?.invoke) return { places: await doc.invoke('collaborationPlaces', JSON.stringify([id, scope])), marks: [...document.querySelectorAll('[data-mark]')].map(m => m.dataset.mark) }
+          }
+        }, { id: current.caret.object, scope })
+        throw new Error(scheme + ' ' + kind + ' ' + JSON.stringify({ current, debug, errors: e.errors }), { cause: error })
+      })
       const cell = await e.cellPoint('B2', { fx: 0, fy: 0 })
       const end = await e.cellPoint('B2', { fx: 1, fy: 1 })
       const bounds = await mark.boundingBox()
@@ -66,6 +77,42 @@ try {
         assert.equal(await e.value('B2'), original)
       }
     }
+  }
+  // The refused edit leaves the holder's cell alone. A second writer can still
+  // enter and commit in a neighbouring cell while that very same grant is held.
+  await e.click('C3')
+  await e.page.keyboard.type('Other cell')
+  await e.page.keyboard.press('Enter')
+  assert(await e.until(async () => await e.value('C3') === 'Other cell'))
+  assert.equal(await e.value('B2'), original)
+
+  await e.page.evaluate(() => window.devHost.setPeers([], []))
+  const { id } = await e.ask('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 225, y: 135, w: 90, h: 54 } })
+  const drawing = async () => (await e.ask('drawing.describe', { ids: [id] })).objects[0].frame
+  const frame = await drawing()
+  const origin = await e.cellPoint('A1', { fx: 0, fy: 0 })
+  const x = origin.x + frame.x + frame.w / 2
+  const y = origin.y + frame.y + frame.h / 2
+  await e.page.mouse.click(x, y)
+  assert(await e.until(async () => Boolean((await e.details()).shape)), 'shape selected')
+  const scopeOfShape = await e.frame().evaluate(() => window.cellGrants.findLast(scope => JSON.parse(scope).type === 'item'))
+  assert(scopeOfShape, 'selecting the drawing for a gesture requests its object lease')
+  for (const scheme of ['light', 'dark']) {
+    await e.page.evaluate(({ scope, peer, scheme }) => {
+      window.devHost.setScheme(scheme)
+      window.devHost.setPeers([peer], [{ scope, holder: { principalId: peer.principal, name: peer.name, color: peer.color, self: false } }])
+    }, { scope: scopeOfShape, peer: { ...peer, selection: [] }, scheme })
+    const held = e.kit.locator('[data-mark="lease"]').first()
+    await held.waitFor()
+    await e.page.mouse.move(x, y)
+    const flag = held.locator('.kui-collaborator-flag')
+    assert.match(await flag.textContent(), /Ada/)
+    await held.screenshot({ path: out + '/' + e.which + '-' + scheme + '-drawing.png' })
+    await e.page.mouse.down()
+    await e.page.mouse.move(x + 50, y + 30, { steps: 3 })
+    await e.page.mouse.up()
+    assert(await e.until(() => e.page.locator('#status').textContent().then(s => s.includes('Ada'))))
+    assert.deepEqual(await drawing(), frame, 'refused drag preserves the held shape')
   }
 } finally {
   await e.close()

@@ -34,12 +34,21 @@ impl SheetDocument {
             .position(|o| o.id == id)
             .and_then(|i| ids.shapes.get(i))
             .or_else(|| sheet.charts.iter().position(|o| o.id == id).and_then(|i| ids.charts.get(i)))
-            .or_else(|| sheet.images.iter().position(|o| o.id == id).and_then(|i| ids.images.get(i)))?;
-        Some(object.as_str().to_owned())
+            .or_else(|| sheet.images.iter().position(|o| o.id == id).and_then(|i| ids.images.get(i)));
+        if let Some(object) = object {
+            return Some(object.as_str().to_owned());
+        }
+        let group = kdm
+            .replica()
+            .list(&ids.object, "groups")
+            .ok()?
+            .into_iter()
+            .find(|o| kdm.replica().get(o, "key").is_ok_and(|v| v.as_u64() == Some(u64::from(id))))?;
+        Some(group.as_str().to_owned())
     }
 
     pub(super) fn local_presence(&self) -> Json {
-        let Ok(state) = self.doc_state() else { return Json::Null };
+        let Ok(state) = self.doc_state() else { return json!({"selection":[]}) };
         let si = state.wb.active_sheet;
         let mut selection: Vec<String> =
             self.session.selected_shape.into_iter().chain(self.also_selected.iter().copied()).filter_map(|id| self.drawing_id(si, id)).collect();
@@ -75,7 +84,7 @@ impl SheetDocument {
         }
         let object = ObjectId::from_string(id);
         let range = |r0, c0, r1, c1| RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1));
-        if id == ids.object.as_str() || id == "*" {
+        if id == ids.object.as_str() || id == "*" || kdm.replica().root_id().as_ref() == Some(&object) {
             return Some(range(0, 0, MAX_ROWS - 1, MAX_COLS - 1));
         }
         if let Ok(address) = kdm.replica().get(&object, "address")
@@ -160,6 +169,48 @@ impl SheetDocument {
             }
             return Some(vec![[x, y, f64::from(frame.width), f64::from(frame.height)]]);
         }
+        // Rule ranges may be disjoint. A table column and a comment reply
+        // belong to the geometry of the table column and comment they appear in.
+        let (wb, _) = self.sheet()?;
+        let kdm = self.session.kdm()?;
+        let ids = kdm.model().ids().sheets.get(wb.active_sheet)?;
+        let object = ObjectId::from_string(id);
+        let rect = |r| {
+            let (x, y, right, bottom) = Self::cell_rect(sheet, r);
+            [x, y, right - x, bottom - y]
+        };
+        match kdm.replica().object_type(&object).ok().as_deref() {
+            Some("CondFormat") => {
+                let i = ids.features.cond_formats.iter().position(|o| o == &object)?;
+                return Some(sheet.cond_formats.get(i)?.ranges.iter().copied().map(rect).collect());
+            }
+            Some("Validation") => {
+                let i = ids.features.validations.iter().position(|o| o == &object)?;
+                return Some(sheet.validations.get(i)?.ranges.iter().copied().map(rect).collect());
+            }
+            Some("TableColumn") => {
+                for (table, tid) in sheet.tables.iter().zip(&ids.features.tables) {
+                    if let Some(i) = kdm.replica().list(tid, "columns").ok()?.iter().position(|o| o == &object) {
+                        let col = table.range.start.col.checked_add(u32::try_from(i).ok()?)?;
+                        return Some(vec![rect(RangeRef::new(CellRef::new(table.range.start.row, col), CellRef::new(table.range.end.row, col)))]);
+                    }
+                }
+            }
+            Some("Group") if kdm.replica().get(&object, "sheet").ok()?.as_str() == Some(ids.object.as_str()) => {
+                let key = u32::try_from(kdm.replica().get(&object, "key").ok()?.as_u64()?).ok()?;
+                let frame = kition_sheet_engine::cmd::drawing::group_object(sheet, key)?.frame;
+                return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.w, frame.h]]);
+            }
+            Some("Reply") => {
+                for (_, comment) in kdm.replica().map_entries(&ids.object, "comments").ok()? {
+                    let Some(parent) = comment.as_str() else { continue };
+                    if kdm.replica().list(&ObjectId::from_string(parent), "replies").is_ok_and(|items| items.contains(&object)) {
+                        return self.visible_range(parent).map(|r| vec![rect(r)]);
+                    }
+                }
+            }
+            _ => {}
+        }
         let range = self.visible_range(id)?;
         if let Some(end) = offset {
             let cell = range.start;
@@ -221,9 +272,16 @@ impl SheetDocument {
     }
 
     pub(super) fn lease_target(&self, params: &Json) -> Option<String> {
-        let (wb, sheet) = self.sheet()?;
-        let si = self.named_sheet(params).unwrap_or(wb.active_sheet);
-        let si = si.min(wb.sheets.len().saturating_sub(1));
+        let (wb, _) = self.sheet()?;
+        let drawing_key =
+            |value: &Json| value.as_u64().and_then(|n| u32::try_from(n).ok()).or_else(|| value.as_str()?.trim_start_matches("drawing:").parse().ok());
+        let drawing = drawing_key(&params["id"]).or_else(|| params["ids"].as_array()?.first().and_then(drawing_key));
+        let si = self
+            .named_sheet(params)
+            .or_else(|| params["sheet"].as_str()?.strip_prefix("sheet:")?.parse().ok().and_then(|id| ids::sheet_index(wb, id)))
+            .or_else(|| drawing.and_then(|id| ids::drawing_sheet(wb, id).map(|(sheet, _)| sheet)))
+            .unwrap_or(wb.active_sheet);
+        let sheet = wb.sheet(si)?;
         let ids = self.session.kdm()?.model().ids().sheets.get(si)?;
         let sid = ids.object.as_str();
         let whole = || Some(json!({"type":"sheet","sheet":sid}).to_string());
@@ -239,19 +297,27 @@ impl SheetDocument {
             if let Some(id) = hit.and_then(|id| id.parse().ok()).and_then(|id| self.drawing_id(si, id)) {
                 return Some(item(id));
             }
-            if kind == "pointer" {
+            let zoom = params["zoom"].as_f64().unwrap_or(1.0);
+            if self.on_fill_handle(x, y, zoom)
+                || self.on_selection_border(x, y, zoom)
+                || self.heading_edge(x, y, zoom).is_some()
+                || self.session.format_painter.is_some()
+                || self.session.draw_shape.is_some()
+            {
+                // The final destination of a move/fill/resize gesture is not known at press.
+                return whole();
+            }
+            if kind == "pointer" && self.checkbox_at(x, y).is_none() {
                 return None;
             }
             if let Hit::Cell(at) = self.hit(x, y) {
                 cell = at;
             }
         } else if kind == "object" || (kind == "edit" && self.session.selected_shape.is_some()) {
-            let local = params["id"]
-                .as_str()
-                .and_then(|s| s.trim_start_matches("drawing:").parse().ok())
-                .or_else(|| params["id"].as_u64().and_then(|n| u32::try_from(n).ok()))
-                .or(self.session.selected_shape);
-            return local.and_then(|id| self.drawing_id(si, id)).map(item).or_else(whole);
+            if params["ids"].as_array().is_some_and(|ids| ids.len() > 1) || (drawing.is_none() && !self.also_selected.is_empty()) {
+                return whole();
+            }
+            return drawing.or(self.session.selected_shape).and_then(|id| self.drawing_id(si, id)).map(item).or_else(whole);
         }
         let explicit = params["range"].as_str().or(params["cell"].as_str()).and_then(crate::place::area);
         let range = explicit
