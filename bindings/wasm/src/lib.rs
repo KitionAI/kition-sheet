@@ -40,7 +40,6 @@ mod formula;
 mod gesture;
 mod icons;
 mod ids;
-#[cfg(target_arch = "wasm32")]
 mod live;
 
 mod axis_premises;

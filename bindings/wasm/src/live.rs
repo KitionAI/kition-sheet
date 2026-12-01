@@ -1,6 +1,7 @@
 //! The geometry and identities the embedded editor shares with other sessions.
 use super::*;
 use kition_kit::kdm::ObjectId;
+#[cfg(target_arch = "wasm32")]
 use kition_sheet_engine::model::Anchor;
 
 fn single(cell: CellRef) -> RangeRef {
@@ -47,6 +48,33 @@ impl SheetDocument {
         Some(group.as_str().to_owned())
     }
 
+    /// Viewers can point at cells and drawings without entering an editing tool.
+    pub(super) fn select_grid_points(&mut self, params: &Json) -> Result<Json, String> {
+        let coordinate = |key: &str| params[key].as_f64().ok_or_else(|| format!("missing grid coordinate {key}"));
+        let (x, y) = (coordinate("x")?, coordinate("y")?);
+        let area = |x, y| match self.hit(x, y) {
+            Hit::Cell(cell) => Some(single(cell)),
+            Hit::Row(row) => Some(RangeRef::rows(row, row)),
+            Hit::Column(col) => Some(RangeRef::cols(col, col)),
+            Hit::All => Some(RangeRef::all()),
+            _ => None,
+        };
+        let drawing = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
+            .and_then(|o| o.id.parse().ok());
+        if drawing.is_none()
+            && let (Some(from), Some(to)) = (area(x, y), area(coordinate("endX")?, coordinate("endY")?))
+        {
+            self.select(from.union(&to), from.start)?;
+        }
+        self.session.selected_shape = drawing;
+        self.also_selected.clear();
+        self.edits += 1;
+        Ok(Json::Null)
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl SheetDocument {
     pub(super) fn local_presence(&self) -> Json {
         let Ok(state) = self.doc_state() else { return json!({"selection":[]}) };
         let si = state.wb.active_sheet;
@@ -269,30 +297,6 @@ impl SheetDocument {
             rects.push([x + 2.0, y + 2.0, 1.0, 14.0]);
         }
         rects
-    }
-
-    /// Viewers can point at cells and drawings without entering an editing tool.
-    pub(super) fn select_grid_points(&mut self, params: &Json) -> Result<Json, String> {
-        let coordinate = |key: &str| params[key].as_f64().ok_or_else(|| format!("missing grid coordinate {key}"));
-        let (x, y) = (coordinate("x")?, coordinate("y")?);
-        let area = |x, y| match self.hit(x, y) {
-            Hit::Cell(cell) => Some(single(cell)),
-            Hit::Row(row) => Some(RangeRef::rows(row, row)),
-            Hit::Column(col) => Some(RangeRef::cols(col, col)),
-            Hit::All => Some(RangeRef::all()),
-            _ => None,
-        };
-        let drawing = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
-            .and_then(|o| o.id.parse().ok());
-        if drawing.is_none()
-            && let (Some(from), Some(to)) = (area(x, y), area(coordinate("endX")?, coordinate("endY")?))
-        {
-            self.select(from.union(&to), from.start)?;
-        }
-        self.session.selected_shape = drawing;
-        self.also_selected.clear();
-        self.edits += 1;
-        Ok(Json::Null)
     }
 
     pub(super) fn lease_target(&self, params: &Json) -> Option<String> {

@@ -75,6 +75,7 @@ impl SheetDocument {
     }
 
     /// Selected-object handles protrude beyond the shape hit by a normal press.
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn drawing_handle_at(&self, x: f64, y: f64, zoom: f64) -> Option<u32> {
         let object = self.selected_object()?;
         let point = sheet_point(x, y);

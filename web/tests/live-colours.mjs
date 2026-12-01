@@ -78,6 +78,10 @@ try {
       }, png.toString('base64'))
       assert(count >= 4, scheme + ' ' + kind + ' screenshot contains the assigned colour')
       if (kind === 'lease') {
+        await e.page.emulateMedia({ media: 'print' })
+        assert(await mark.isHidden(), 'print media excludes the collaboration overlay')
+        await e.page.emulateMedia({ media: 'screen' })
+        await mark.waitFor({ state: 'visible' })
         await e.page.keyboard.press('F2')
         assert(await e.until(() => e.page.locator('#status').textContent().then(s => s.includes('Ada'))), 'the holder is named')
         assert.equal((await e.details()).editing, false)
@@ -133,10 +137,13 @@ try {
   const field = viewer.kit.getByTestId('sheet-formula')
   await field.focus()
   await field.evaluate(el => el.select())
-  assert(await viewer.until(() => viewer.page.evaluate(() => Boolean(window.devHost.presences.at(-1)?.caret))), 'a viewer shares the formula-field caret')
+  const length = [...await field.inputValue()].length
+  assert(await viewer.until(() => viewer.page.evaluate(length => {
+    const latest = window.devHost.presences.at(-1)
+    return Boolean(latest?.caret) && (!length || latest?.textRange?.focus.offset === length)
+  }, length)), 'a viewer shares the formula-field caret and selection')
   const presence = await viewer.page.evaluate(() => window.devHost.presences.at(-1))
   assert.equal(presence.caret.object, presence.selection[0])
-  const length = [...await field.inputValue()].length
   if (length) {
     assert.equal(presence.textRange.anchor.offset, 0)
     assert.equal(presence.textRange.focus.offset, length)
