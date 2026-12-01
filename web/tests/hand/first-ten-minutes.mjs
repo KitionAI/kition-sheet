@@ -55,6 +55,18 @@ const rowHeading = async (e, row) => {
   const box = await e.surface()
   return { x: box.x + ((pins?.left ?? 40) / 2) * view.zoom, y: at.y }
 }
+/** Wheels the grid, as a person would, until the cell `ref` is well inside the view (the segments' rows go below the grid of a 1000-pixel window). */
+async function reveal(e, ref) {
+  const box = await e.surface()
+  for (let index = 0; index < 10; index += 1) {
+    const at = await e.cellPoint(ref)
+    if (at.y > box.y + 40 && at.y < box.y + box.height - 60) return
+    await e.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await e.page.mouse.wheel(0, at.y - (box.y + box.height / 2))
+    await e.wait(250)
+  }
+  throw new Error(`${ref} does not come into view`)
+}
 /** Opens a ribbon tab and clicks `testId` in its ribbon. */
 async function ribbon(e, tab, testId) {
   await e.kit.getByTestId(`ribbon-tab-${tab}`).click()
@@ -312,6 +324,7 @@ const list = [
     await press(e, 'ControlOrMeta+c', 400)
     await e.until(async () => ((await e.marks())?.frames ?? []).some((item) => item.dashed), 30)
     assert(((await e.marks())?.frames ?? []).some((item) => item.dashed), 'ants round the copy')
+    await reveal(e, 'C37')
     await e.click('A35')
     await press(e, 'ControlOrMeta+v', 400)
     await e.click('A36')
@@ -429,6 +442,7 @@ const list = [
   ['s21-insert-delete', async (e) => {
     await fresh(e)
     await set(e, { A38: 'below' })
+    await reveal(e, 'A38')
     const r = await rowHeading(e, 37)
     await e.page.mouse.click(r.x, r.y)
     await e.until(async () => /^(A37:|37:37)/.test((await e.details()).selection), 30)
