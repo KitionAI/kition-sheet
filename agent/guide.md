@@ -3,7 +3,7 @@
 The Sheet kit opens, edits and checks Excel workbooks (`.xlsx`) with a spreadsheet's commands and its own formula
 engine. An agent can read and write cells and formulas, format, sort and filter ranges, work with
 tables, charts and pivot tables, check the workbook for formula errors and broken names, and export
-it to PDF, CSV or HTML.
+it to PDF, PNG, CSV or HTML.
 
 ## Tools
 
@@ -18,7 +18,7 @@ The kit's prefix is `sheet`. Its tools are:
 | `sheet_batch` | Runs one batch of object-model operations |
 | `sheet_check` | What is wrong with the workbook, as diagnostics |
 | `sheet_create` | Makes a new `.xlsx` workbook |
-| `sheet_export` | Writes the workbook to a new PDF, CSV or HTML file |
+| `sheet_export` | Writes the workbook to a new PDF, PNG, CSV or HTML file |
 | `sheet_draft_ready`, `sheet_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
 Every tool takes `path`, the workbook's path in the workspace. With `draft: true` your edits go to
@@ -29,6 +29,10 @@ path (`file.open`, `file.save`, `data.getData`, `image.insert`, …) are not off
 with `range.setValues`, or CSV text with `data.fromTextCsv {text}`, and write files with
 `sheet_export`. A stored script (`script.run`) runs only steps you could run yourself; one
 that names a file is refused before any step runs. Spelling (`spelling.check`) is not available.
+
+## Export and handoff
+
+For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the unified `mcp__kition__kit_export` with `{"path":"Forecast.xlsx","to":"Forecast.pdf","format":"pdf"}`. After it succeeds, hand the exported file to the person with `present {"files":[{"path":"Forecast.pdf","description":"Forecast PDF"}]}`. To export a PNG, use `"format":"png"`, a `.png` destination and that destination in `present`.
 
 ## Addressing, ids and coordinates
 
