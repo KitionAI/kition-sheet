@@ -80,7 +80,7 @@ const MARKS_INIT = () => {
   })
 }
 
-/** Opens dev.html (the sample workbook) in `which` browser at `width` × `height`; Single line unless `query` says otherwise. */
+/** Opens dev.html (the sample workbook) in `which` browser at `width` × `height`; Classic unless `query` says otherwise. */
 export async function open({ which = process.argv[2] ?? 'chromium', query = 'locale=en-US', width = 1600, height = 1000 } = {}) {
   const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()

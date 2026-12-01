@@ -1,21 +1,21 @@
-// The ribbon in the default Single line mode: each of the seven menus a row button opens shows
-// its items and choosing one does what it says; Home's Sort sorts at once; Freeze Panes is in View's
-// row; a choice in a group's panel (Freeze Panes, Format Painter) closes the panel and gives the
-// grid the keyboard back.
+// The ribbon in the default Classic mode: each of the seven menus a ribbon button opens shows its
+// items and choosing one does what it says; Home's Sort sorts at once; Freeze Panes is in View's
+// ribbon and in Home's Cells group, and a choice in its menu closes the menu and gives the grid the
+// keyboard back; Format Painter is picked up for one paint.
 // node tests/hand/menus.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
 import { open, segments } from './harness.mjs'
 
-/** Opens the menu of the row button `testId` on tab `tab`; answers it after checking its rows show. */
+/** Opens the menu of the ribbon button `testId` on tab `tab`; answers it after checking its rows show. */
 async function openMenu(e, tab, testId) {
   const { kit, wait } = e
   await kit.getByTestId(`ribbon-tab-${tab}`).click()
   await wait(250)
-  assert.equal(await kit.locator('.kui-app').getAttribute('data-mode'), 'line', 'the editor is in Single line')
-  const trigger = kit.locator('.kui-line-inline').getByTestId(testId)
-  assert.equal(await trigger.count(), 1, `${testId} is in the row itself`)
+  assert.equal(await kit.locator('.kui-app').getAttribute('data-mode'), 'classic', 'the editor is in Classic')
+  const trigger = kit.locator('.kui-ribbon-body').getByTestId(testId)
+  assert.equal(await trigger.count(), 1, `${testId} is in the ribbon`)
   await trigger.click()
-  const menu = kit.locator('.kui-line-inline .kui-popover').first()
+  const menu = kit.locator('.kui-popover').first()
   await e.until(() => menu.isVisible())
   const box = await menu.boundingBox()
   assert(box && box.height > 20, `${testId}: the menu has a height (${box?.height})`)
@@ -32,7 +32,7 @@ const sheetOf = async (e) => {
 const column = async (e) => Promise.all(['O1', 'O2', 'O3', 'O4', 'O5'].map((ref) => e.value(ref)))
 
 const list = [
-  ['single-line-menus', async (e) => {
+  ['ribbon-menus', async (e) => {
     const { kit, until, agent, page } = e
     await agent([
       { command: 'range.setValues', params: { range: 'O1:O5', values: [[30], [10], [50], [20], [40]] } },
@@ -128,13 +128,13 @@ const list = [
     await e.agent([{ command: 'range.setValues', params: { range: 'O1:O5', values: [[3], [5], [1], [4], [2]] } }])
     await e.click('O3')
     await e.kit.getByTestId('ribbon-tab-home').click()
-    await e.kit.locator('.kui-line-inline').getByTestId('sheet-sort-apply').click()
+    await e.kit.locator('.kui-ribbon-body').getByTestId('sheet-sort-apply').click()
     await e.until(async () => (await e.value('O1')) === 1)
     assert.deepEqual(await column(e), [1, 2, 3, 4, 5], 'Home › Sort sorts the active cell\'s column ascending at once')
   }],
   ['freeze-closes', async (e) => {
     await e.click('B3')
-    // View's row: Freeze Panes itself.
+    // View's ribbon: Freeze Panes.
     let menu = await openMenu(e, 'view', 'sheet-freeze')
     await menu.getByTestId('sheet-freeze-top-row').click()
     await e.until(async () => (await e.details()).freeze[0] === 1)
@@ -142,30 +142,21 @@ const list = [
     await closed(e)
     await e.wait(200)
     assert.equal(await e.active(), 'textarea.kui-text-sink', 'the grid has the keyboard back')
-    // Home's Cells panel: Freeze Panes there closes the panel.
-    await e.kit.getByTestId('ribbon-tab-home').click()
-    await e.kit.getByTestId('kui-line-more-Cells').click()
-    const panel = e.kit.locator('.kui-drop-panel')
-    await e.until(() => panel.isVisible())
-    await panel.getByTestId('sheet-freeze').click()
-    await e.kit.getByTestId('sheet-freeze-off').click()
+    // Home's Cells group: Freeze Panes there too.
+    menu = await openMenu(e, 'home', 'sheet-freeze')
+    await menu.getByTestId('sheet-freeze-off').click()
     await e.until(async () => (await e.details()).freeze[0] === 0)
-    assert.deepEqual((await e.details()).freeze, [0, 0], 'Unfreeze Panes from the Cells panel')
+    assert.deepEqual((await e.details()).freeze, [0, 0], 'Unfreeze Panes from Home\'s Cells group')
     await closed(e)
-    assert.equal(await e.kit.locator('.kui-drop-panel').count(), 0, 'the panel closed after the choice')
     await e.wait(200)
     assert.equal(await e.active(), 'textarea.kui-text-sink', 'the grid has the keyboard back')
   }],
   ['painter-closes', async (e) => {
     await e.click('B3')
     await e.kit.getByTestId('ribbon-tab-home').click()
-    await e.kit.getByTestId('kui-line-more-Clipboard').click()
-    const panel = e.kit.locator('.kui-drop-panel')
-    await e.until(() => panel.isVisible())
-    await panel.getByTestId('sheet-format-painter').click()
-    await e.until(async () => (await e.kit.locator('.kui-drop-panel').count()) === 0, 30)
-    assert.equal(await e.kit.locator('.kui-drop-panel').count(), 0, 'Format Painter closes the panel')
-    assert.equal((await e.details()).formatPainter, 'once', 'and is picked up for one paint')
+    await e.kit.locator('.kui-ribbon-body').getByTestId('sheet-format-painter').click()
+    await e.until(async () => (await e.details()).formatPainter === 'once', 30)
+    assert.equal((await e.details()).formatPainter, 'once', 'Format Painter is picked up for one paint')
     await e.page.keyboard.press('Escape')
     await e.until(async () => (await e.details()).formatPainter == null, 30)
     assert.equal((await e.details()).formatPainter, null, 'Escape puts it down')

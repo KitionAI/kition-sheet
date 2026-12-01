@@ -71,15 +71,6 @@ const intoBar = async () => {
   // (End only scrolls in WebKit on a Mac.)
   await bar().evaluate((field) => field.setSelectionRange(field.value.length, field.value.length))
 }
-/** Opens the editor with Focus (full screen) available. */
-const openWithFocus = async () => {
-  const url = new URL(page.url())
-  url.searchParams.set('modes', 'classic,focus')
-  await page.goto(url.toString())
-  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
-  await kit.getByTestId('sheet-strip').waitFor()
-  await page.waitForTimeout(800)
-}
 const reopen = async () => {
   await page.reload()
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
@@ -400,21 +391,6 @@ try {
     await until(async () => (await details()).zoom === 150)
     step('BAR-C26 各档位下取消勾选后正常隐藏；调整缩放不改变勾选状态', !(await barShown()) && !(await showBox().isChecked()))
     await exec('view.zoom', { percent: 100 })
-    await setBar(true)
-  })
-
-  await section('BAR-C29 与全屏显示联动：进出全屏后编辑栏显示保持', async () => {
-    await openWithFocus()
-    await setBar(false)
-    await kit.locator('.kui-text-sink').evaluate((element) => element.focus())
-    await page.keyboard.press('ControlOrMeta+Backslash')
-    const app = kit.locator('.kui-app')
-    await until(async () => (await app.getAttribute('data-mode')) === 'focus')
-    step('BAR-C29 全屏（专注）下编辑栏保持隐藏', (await app.getAttribute('data-mode')) === 'focus' && !(await barShown()))
-    await page.keyboard.press('Escape')
-    await until(async () => (await app.getAttribute('data-mode')) === 'classic')
-    await viewTab()
-    step('BAR-C29 退出后仍为隐藏态，「显示编辑栏」勾选状态未变', (await app.getAttribute('data-mode')) === 'classic' && !(await barShown()) && !(await showBox().isChecked()))
     await setBar(true)
   })
 

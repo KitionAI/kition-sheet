@@ -33,8 +33,6 @@ const copy = async (e, from, to) => {
 const pasteMenu = async (e) => {
   await e.kit.getByTestId('ribbon-tab-home').click()
   await e.wait(250)
-  const trigger = e.kit.locator('.kui-line-inline').getByTestId('sheet-paste')
-  if (!(await trigger.isVisible().catch(() => false))) await e.kit.getByTestId('kui-line-more-Clipboard').click()
   await e.kit.getByTestId('sheet-paste').first().click()
 }
 

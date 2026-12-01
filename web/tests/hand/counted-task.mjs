@@ -136,11 +136,11 @@ const list = [
     if (!(await e.until(async () => (await e.value('A2')) === 'Apples', 30))) stall(`sorting by Q1, largest first, put ${await e.value('A2')} first`)
 
     part = '6 freeze'
-    // Home › Freeze Panes › Freeze Top Row (Home's row
+    // Home › Freeze Panes › Freeze Top Row (Home's ribbon
     // has it in its Cells group).
     {
-      const freeze = kit.locator('.kui-line-inline').getByTestId('sheet-freeze')
-      if (!(await freeze.isVisible().catch(() => false))) stall('Freeze Panes is not in Home\'s row')
+      const freeze = kit.locator('.kui-ribbon-body').getByTestId('sheet-freeze')
+      if (!(await freeze.isVisible().catch(() => false))) stall('Freeze Panes is not in Home\'s ribbon')
       await kit.getByTestId('sheet-freeze').first().click()
       act()
       await e.wait(300)

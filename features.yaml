@@ -282,7 +282,7 @@ features:
     cases: [regressions/issue-dark-grid, regressions/issue-dark-affordances]
     since: "2026-11-19"
   - id: sheet.editor.display-modes
-    title: The editor in Menus, Single line, Classic and Focus; Escape in Focus cancels typing or a selected object first
+    title: The editor in Menus and Classic, opening in Classic
     dimension: [function]
     priority: P1
     status: has
@@ -298,8 +298,7 @@ features:
       - web/src/ribbon/HomeTab.tsx
       - web/src/ribbon/ExportGroup.tsx
       - web/tests/modes.mjs
-      - web/tests/focus-escape.mjs
-    cases: [sheet.editor.display-modes/mode-smoke, regressions/issue-focus-escape]
+    cases: [sheet.editor.display-modes/mode-smoke]
     since: "2026-11-17"
   - id: sheet.editor.grid-scrollbars
     title: "The grid has a vertical and a horizontal scrollbar: each follows the view and moves it, and the sheet grows as the view nears its end"
@@ -689,14 +688,14 @@ features:
     cases: [sheet.editor.data-validation/gate-cleanup, sheet.editor.data-validation/validation-messages]
     since: "2026-11-17"
   - id: sheet.editor.keyboard-and-zoom
-    title: "The editor by hand: typing goes into the active cell from the first key after opening and after the Name Box's Enter, and an active cell out of view comes back with the first character; Page Down and Page Up move a screenful (Shift extends, Alt goes across); Cmd+Shift+Z redoes; Cmd+0 hides columns (Cmd+Shift+0 shows them), Cmd+Shift+= and Cmd+- insert and delete whole rows or columns; Cmd+Shift+L turns the filter on and off; Cmd+F, Ctrl+H and Ctrl+G open Find, Replace and Go To; the menus of Single line's row show their items; Home's Sort sorts the active column at once; Freeze Panes is in Home's row (in its Cells group) and in View's, and a choice in a group's panel closes it; the zoom goes 15 points a wheel notch and 10 a button step within 10%-400%, with presets, a typed percentage and Zoom to Selection under the status bar's percentage and View › Zoom; Shift with an up-and-down wheel scrolls sideways"
+    title: "The editor by hand: typing goes into the active cell from the first key after opening and after the Name Box's Enter, and an active cell out of view comes back with the first character; Page Down and Page Up move a screenful (Shift extends, Alt goes across); Cmd+Shift+Z redoes; Cmd+0 hides columns (Cmd+Shift+0 shows them), Cmd+Shift+= and Cmd+- insert and delete whole rows or columns; Cmd+Shift+L turns the filter on and off; Cmd+F, Ctrl+H and Ctrl+G open Find, Replace and Go To; the menus of the ribbon's buttons show their items; Home's Sort sorts the active column at once; Freeze Panes is in Home's ribbon (in its Cells group) and in View's, and a choice in its menu closes the menu; the zoom goes 15 points a wheel notch and 10 a button step within 10%-400%, with presets, a typed percentage and Zoom to Selection under the status bar's percentage and View › Zoom; Shift with an up-and-down wheel scrolls sideways"
     dimension: [function]
     priority: P1
     status: has
     paths: [web/src/focus.ts, web/src/keys.ts, web/src/zoom.ts, web/src/ZoomControl.tsx, web/src/useSheetWheel.ts, web/src/App.tsx, web/src/FormulaBar.tsx, web/src/FontControls.tsx, web/src/ViewControls.tsx, web/src/ribbon/HomeTab.tsx, web/src/ribbon/ViewTab.tsx, web/src/sheet.ts, web/src/strings.ts, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/focus.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs]
     target: "WPS Office"
     gap: "Checked in the development host only: whether Kition Desktop gives the editor the keyboard as a file opens is the host's part. Page Down counts a screenful in rows of the sheet's default height. The zoom is the view's: it is not saved and an agent's inspect() reports the sheet's stored zoom. Cmd+= still zooms in (the sheet tab tests zoom with it). A real mouse notch's delta and a trackpad pinch are checked with synthetic wheel events only."
-    cases: [regressions/issue-single-line-menus, regressions/issue-first-key, regressions/issue-name-box-focus, regressions/issue-typing-scrolls-back, regressions/issue-cmd-0-hides-column, regressions/issue-wheel-zoom-step, regressions/issue-view-zoom-choices, regressions/issue-page-keys, regressions/issue-redo-key, regressions/issue-menu-focus-race, regressions/issue-menu-find-opening, regressions/issue-shift-wheel]
+    cases: [regressions/issue-ribbon-menus, regressions/issue-first-key, regressions/issue-name-box-focus, regressions/issue-typing-scrolls-back, regressions/issue-cmd-0-hides-column, regressions/issue-wheel-zoom-step, regressions/issue-view-zoom-choices, regressions/issue-page-keys, regressions/issue-redo-key, regressions/issue-menu-focus-race, regressions/issue-menu-find-opening, regressions/issue-shift-wheel]
     since: "2026-11-27"
   - id: sheet.editor.selection-keys
     title: "Selecting and entering by hand: Home goes to column A, Cmd+Home to the first cell (below and right of frozen panes) and Cmd+End to the used range's last, Shift extending, End alone doing nothing; Enter and Tab go round a selection of more than one cell (down each column, along each row, area after area) and the selection stays; Enter after a run of Tabs goes to the next row at the column the run began in; Cmd+Enter fills the selection with what is typed; a date or a number of up to 11 digits typed into a column of the default width widens the column in the same undo step; Cmd+click takes a selected cell out and adds a heading's column or row; Shift+Space and Ctrl+Space select the row and the column (Shift+Space right after typing is a space, decided in the editor's ordered queue); the scroll reach comes back after the last row"
@@ -798,15 +797,15 @@ features:
     cases: [regressions/issue-bad-formula-message, regressions/issue-autosum-confirms, regressions/issue-number-format-keys, regressions/issue-format-cells-currency, regressions/issue-every-shortcut-works, sheet.editor.shortcuts/tool-formula-details]
     since: "2026-11-28"
   - id: sheet.editor.rows-and-entries
-    title: "Rows, columns and entry points: with only cells selected Cmd+Shift+=, Cmd+-, Ctrl+Shift+= and Ctrl+- ask what to insert or delete (cells right or down, left or up, a whole row or column), with whole rows or columns selected they act at once; Merge & Center, Merge Across and Merge Cells on Home ask first when more than one cell holds something; a new name typed in the Name Box names the selection and the box lists the workbook's names and tables; Borders is in Home's single row (Underline, Cmd+U, gives it its place); the Data tab's row has one sort button"
+    title: "Rows, columns and entry points: with only cells selected Cmd+Shift+=, Cmd+-, Ctrl+Shift+= and Ctrl+- ask what to insert or delete (cells right or down, left or up, a whole row or column), with whole rows or columns selected they act at once; Merge & Center, Merge Across and Merge Cells on Home ask first when more than one cell holds something; a new name typed in the Name Box names the selection and the box lists the workbook's names and tables; the Data tab has one sort button"
     dimension: [function]
     priority: P2
     status: has
     commands: [cell.insert, cell.delete, cell.mergeCenter, name.define]
     paths: [web/src/keys.ts, web/src/SheetDialogs.tsx, web/src/ribbon/HomeTab.tsx, web/src/FormulaBar.tsx, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/rows-cols.mjs]
     target: "WPS Office"
-    gap: "Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. In Focus, Escape after a click on a cell still goes to the engine until the document changes (the fix moved Escape away from a closing Find window in WebKit, so it was cut). Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do."
-    cases: [regressions/issue-insert-asks, regressions/issue-merge-asks, regressions/issue-name-box-defines, regressions/issue-borders-in-the-row]
+    gap: "Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do."
+    cases: [regressions/issue-insert-asks, regressions/issue-merge-asks, regressions/issue-name-box-defines]
     since: "2026-11-28"
   - id: sheet.editor.edge-scroll
     title: "Scrolling at the grid's edge during a drag: past the bottom or the right edge (or the top and left while the view can go back) the view scrolls every frame with the pointer still, faster the further past (2.3 rows a second at 13 px, 5 at 43 px; 40 columns a second at 68 px), and the selection, the fill handle's cells, the block being moved and the reference pointed at for a formula reach the cells that come into view; on the grid nothing scrolls; a column or row being resized does not scroll back towards its start; a drag from the scrolled rows or columns into the frozen ones scrolls back, one that began in them selects the frozen cells and does not scroll, and frozen panes that fill the canvas scroll nothing"

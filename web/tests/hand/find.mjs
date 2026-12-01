@@ -178,8 +178,6 @@ const list = [
     await e.click('A1')
     await e.kit.getByTestId('ribbon-tab-home').click()
     await e.wait(250)
-    const trigger = e.kit.getByRole('button', { name: /Find & Select/ }).first()
-    if (!(await trigger.isVisible().catch(() => false))) await e.kit.getByTestId('kui-line-more-Editing').click()
     await e.kit.getByRole('button', { name: /Find & Select/ }).first().click()
     await e.kit.getByRole('menuitem').filter({ hasText: /^Replace/ }).first().click()
     await waitShown(e)

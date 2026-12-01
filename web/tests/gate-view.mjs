@@ -238,14 +238,6 @@ const reopenPage = async () => {
   await kit.getByTestId('sheet-strip').waitFor()
   await settle(800)
 }
-const openWithFocus = async () => {
-  const url = new URL(page.url())
-  url.searchParams.set('modes', 'classic,focus')
-  await page.goto(url.toString())
-  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
-  await kit.getByTestId('sheet-strip').waitFor()
-  await settle(800)
-}
 const sink = () => kit.locator('.kui-text-sink').evaluate((element) => element.focus())
 /** Whether the freeze line (grey) is at canvas point (`x`, `y`). */
 const lineAt = async (y, x) => {
@@ -922,23 +914,8 @@ try {
     step('GRID-C22 150%、50% 下网格线可见，取消后隐藏；缩放不改勾选状态', seen.every((s) => s.shown && s.hidden && s.checked), JSON.stringify(seen))
   })
 
-  await section('GRID-C25 与全屏（专注）联动', async () => {
-    await openEditor('')
-    await openWithFocus()
-    await setGridlines(false)
-    await sink()
-    await page.keyboard.press('ControlOrMeta+Backslash')
-    const app = kit.locator('.kui-app')
-    await until(async () => (await app.getAttribute('data-mode')) === 'focus')
-    const inFocus = !(await details()).gridlines
-    await page.keyboard.press('Escape')
-    await until(async () => (await app.getAttribute('data-mode')) === 'classic')
-    await viewTab()
-    step('GRID-C25 全屏下网格线保持隐藏，退出后仍隐藏、勾选状态未变', inFocus && !(await gridBox().isChecked()) && !(await details()).gridlines)
-    await openEditor('')
-  })
-
   await section('GRID-C27/C28/C29 状态记忆（保存后重开）', async () => {
+    await openEditor('')
     await table()
     await setGridlines(false)
     await saveAndReopen('Grid.xlsx')
@@ -1262,28 +1239,8 @@ try {
     await setFocus(false)
   })
 
-  await section('HL-C37 与全屏（专注）联动', async () => {
-    await openWithFocus()
-    await table()
-    await setFocus(true, PALETTE[6])
-    await sink()
-    await page.keyboard.press('ControlOrMeta+Backslash')
-    const app = kit.locator('.kui-app')
-    await until(async () => (await app.getAttribute('data-mode')) === 'focus')
-    await settle(500)
-    await sink()
-    await page.keyboard.press('ArrowDown')
-    await until(async () => (await details()).active === 'C7')
-    const inFocus = (await focusOn()) && (await details()).focusColor === PALETTE[6]
-    await page.keyboard.press('Escape')
-    await until(async () => (await app.getAttribute('data-mode')) === 'classic')
-    await viewTab()
-    step('HL-C37 全屏下高亮随光标、颜色不变；退出后按钮仍激活', inFocus && (await focusButton().getAttribute('aria-pressed')) === 'true' && near(await at(8, 6), shown(PALETTE[6])))
-    await setFocus(false)
-    await openEditor('')
-  })
-
   await section('HL-C38/C39/C40 两处入口', async () => {
+    await openEditor('')
     await table()
     await clickFocus()
     const synced = (await statusFocus().getAttribute('aria-pressed')) === 'true'

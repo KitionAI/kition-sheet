@@ -1,7 +1,6 @@
 // Rows, columns and entry points: with only cells selected, Cmd+Shift+= and Cmd+- ask what to insert or delete (right,
 // down, a whole row or column; left, up…); Merge & Center on cells that hold more than one value
-// asks first; a new name typed in the Name Box names the selection and its list shows the names;
-// Borders is in Home's single row.
+// asks first; a new name typed in the Name Box names the selection and its list shows the names.
 // A person's keys and clicks; the engine's state read back.
 // node tests/hand/rows-cols.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
@@ -75,11 +74,6 @@ const list = [
     await press(e, 'Enter', 400)
     await e.until(async () => (await e.details()).active === 'D5', 30)
     assert.equal((await e.details()).active, 'D5')
-  }],
-  ['borders-in-the-row', async (e) => {
-    await e.kit.getByTestId('ribbon-tab-home').click()
-    await e.wait(200)
-    assert.equal(await e.kit.locator('.kui-line-inline').getByTestId('sheet-borders').count(), 1, 'Borders is in the single row')
   }],
 ]
 

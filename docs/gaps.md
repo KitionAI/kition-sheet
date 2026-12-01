@@ -83,7 +83,7 @@ land work, then this list. The comparison with the target application is in
 - `sheet.formulas.names`: Save and reopen as .xlsx is proven by command for defining a name and using it in a formula; the feature's other commands are covered by engine tests only.
 - `sheet.review.host-comments`: An empty cell below or right of everything the sheet holds has no row or column object, so rows or columns inserted between the data's end and it do not move its anchor.
 - `sheet.view.window`: Save and reopen as .xlsx is proven by command for freezing panes and hiding gridlines; the feature's other commands are covered by engine tests only.
-- `sheet.editor.rows-and-entries`: Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. In Focus, Escape after a click on a cell still goes to the engine until the document changes (the fix moved Escape away from a closing Find window in WebKit, so it was cut). Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do.
+- `sheet.editor.rows-and-entries`: Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do.
 
 ## Interaction still missing
 
@@ -101,7 +101,6 @@ The editor cannot do these yet:
 - Scrolling: by pixels, not whole rows; a hidden column cannot be dragged out at its place.
 - Merging cells with several values asks before keeping the top-left one; joining their contents is not offered.
 - Formulas: Tab on a function suggestion writes only the opening bracket (the other form writes both; the gate cases FX-C5 and FX-C7 pin this form).
-- Ribbon: in Single line, the Format Painter waits behind Clipboard's More (one more button no longer fits Home's row in a 1024-pixel window).
 - Keys: Cmd+= still zooms in (the gate cases UI-C22 and UI-C62 press it); Windows and Linux keys beyond "Ctrl where a Mac has Cmd".
 - Speed: a click sends the engine 5 messages (the target is 4); the editor's top component renders again on each answer of the engine tool; typing repaints the whole view.
 

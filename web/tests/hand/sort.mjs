@@ -27,8 +27,6 @@ const opened = async (e) => {
 const fromHome = async (e) => {
   await e.kit.getByTestId('ribbon-tab-home').click()
   await e.wait(250)
-  const arrow = e.kit.locator('.kui-line-inline').getByTestId('sheet-sort')
-  if (!(await arrow.isVisible().catch(() => false))) await e.kit.getByTestId('kui-line-more-Editing').click()
   await e.kit.getByTestId('sheet-sort').first().click()
   await e.kit.getByTestId('sheet-sort-custom').click()
 }

@@ -55,15 +55,10 @@ const rowHeading = async (e, row) => {
   const box = await e.surface()
   return { x: box.x + ((pins?.left ?? 40) / 2) * view.zoom, y: at.y }
 }
-/** Opens a ribbon tab and clicks `testId` in its row, or behind the group's More when it waits there. */
-async function ribbon(e, tab, testId, group) {
+/** Opens a ribbon tab and clicks `testId` in its ribbon. */
+async function ribbon(e, tab, testId) {
   await e.kit.getByTestId(`ribbon-tab-${tab}`).click()
   await e.wait(250)
-  const inline = e.kit.locator('.kui-line-inline').getByTestId(testId)
-  if (!(await inline.isVisible().catch(() => false)) && group) {
-    await e.kit.getByTestId(`kui-line-more-${group}`).click()
-    await e.wait(250)
-  }
   await e.kit.getByTestId(testId).first().click()
   await e.wait(300)
 }
@@ -502,13 +497,12 @@ const list = [
     await e.kit.getByTestId('fc-cancel').click()
   }],
   // S25. The format painter: one click paints once; Escape puts it down.
-  // Single line keeps it behind Clipboard's More (one more click than the full ribbon's Home tab).
   ['s25-painter', async (e) => {
     await fresh(e)
     await set(e, { N25: 'src', N27: 'dst' })
     await e.agent([{ command: 'select.set', params: { range: 'N25' } }, { command: 'format.bold', params: {} }])
     await e.click('N25')
-    await ribbon(e, 'home', 'sheet-format-painter', 'Clipboard')
+    await ribbon(e, 'home', 'sheet-format-painter')
     await e.until(async () => (await e.details()).formatPainter === 'once', 30)
     await e.click('N27')
     await e.until(async () => (await style(e, 'N27')).font?.bold === true, 30)
