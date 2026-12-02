@@ -78,6 +78,7 @@ export type DialogAsk = { seq: number; name: string; params: Record<string, unkn
 /** What the editor reads from the engine's `inspect()`. */
 export type SheetInfo = {
   sheets: string[]
+  commentsKey?: string
   tabs: SheetTab[]
   sheet: string
   /** The active cell (`B3`) and the selection (`B3:D7`). */
@@ -159,6 +160,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
   const inspected = info.inspected as Partial<SheetInfo> & { table?: string | null; shape?: string | null; chart?: string | null }
   return {
     sheets: inspected.sheets ?? [],
+    commentsKey: inspected.commentsKey,
     tabs: Array.isArray(inspected.tabs) ? inspected.tabs : [],
     sheet: inspected.sheet ?? '',
     active: inspected.active ?? 'A1',

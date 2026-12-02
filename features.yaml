@@ -748,7 +748,7 @@ features:
     paths: [web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/App.tsx, web/src/keys.ts, web/src/strings.ts, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/tests/find_replace.rs, web/tests/hand/find.mjs]
     target: "WPS Office"
     gap: "Find looks through the whole sheet (or workbook), not only a selection of several cells (no Options narrow it). No history list of earlier searches, no Special menu, no Format matching, no Go To Special or list of names in the Go To tab (Home › Find & Select › Go To Special keeps its parameter form). Replace takes a match in the cell's text as typed (its formula, not its value), and a wildcard (* ?) matches but is replaced only as itself. The window's place is kept for the session, not saved."
-    cases: [regressions/issue-find-keys, regressions/issue-replace-dialog, regressions/issue-replace-counts-changes, regressions/issue-go-to]
+    cases: [regressions/issue-find-keys, regressions/issue-replace-dialog, regressions/issue-replace-counts-changes, regressions/issue-workbook-replace-options, regressions/issue-go-to]
     since: "2026-11-28"
   - id: sheet.editor.sort-dialog
     title: "Custom Sort (自定义排序): Data › Sort…, Home › Sort › Custom Sort and the cell menu's Sort ▸ Custom Sort open the kit's dialog with the range round the active cell and whether its first row is headers (the engine's), one row per level with a column named by its header and an order, levels added, deleted and moved up and down, case sensitivity; OK sorts in one undo step with the header row in place, Escape and Cancel sort nothing"

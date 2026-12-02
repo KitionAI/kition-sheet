@@ -89,6 +89,21 @@ fn find_answers_the_matches_and_the_one_shown() {
 }
 
 #[test]
+fn replace_uses_the_shared_bars_workbook_options() {
+    let mut doc = book();
+    run(&mut doc, "cell.set", json!({ "cell": "Second!A2", "input": "North" }));
+    run(&mut doc, "select.set", json!({ "sheet": "Sheet1", "range": "A2" }));
+    let params = json!({
+        "text": "North", "replacement": "East", "within": "workbook", "lookIn": "values",
+        "wholeCell": true, "byColumns": true, "matchCase": true, "wholeWord": false
+    });
+    let one = run(&mut doc, "edit.replace", params);
+    assert_eq!(one["replaced"], 1, "only the active sheet's cell is replaced");
+    assert_eq!((one["sheet"].as_u64(), one["cell"].as_str()), (Some(1), Some("A2")));
+    assert_eq!(run(&mut doc, "cell.get", json!({ "cell": "Second!A2" }))["value"], "North");
+}
+
+#[test]
 fn zoom_commands_step_by_tens() {
     let mut doc = book();
     run(&mut doc, "view.zoom", json!({ "percent": 125 }));

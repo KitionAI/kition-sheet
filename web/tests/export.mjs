@@ -83,6 +83,20 @@ try {
   await until(async () => (await toasts('success')).includes('Sample 2.pdf'))
   step('a second export is the new file the host names', again === 'Sample 2.pdf' && (await toasts('success')).includes('Sample 2.pdf'), `${again} ${await toasts('success')}`)
 
+  // The typed stem follows a format change. CSV's byte-order mark must stay out of the template command.
+  await kit.getByTestId('sheet-export').click()
+  await dialog('format-csv').click()
+  await dialog('field-bom').check()
+  await dialog('file-name').fill('Quarterly review')
+  await dialog('format-xltx').click()
+  step('changing format keeps the typed stem', await dialog('file-name').inputValue() === 'Quarterly review')
+  const requests = await page.evaluate(() => window.devHost.exportNames.length)
+  await dialog('export').click()
+  await until(async () => (await names()).includes('Quarterly review.xltx'))
+  const requested = await page.evaluate((start) => window.devHost.exportNames.slice(start), requests)
+  step('the host receives the typed name with the template extension', requested.length === 1 && requested[0] === 'Quarterly review.xltx', JSON.stringify(requested))
+  step('the named template is written', (await text('Quarterly review.xltx'))?.startsWith('PK') === true)
+
   // The host refuses the write: the dialog shows its error, keeps its values and claims nothing.
   await page.evaluate(() => {
     window.devHost.files.set = () => {

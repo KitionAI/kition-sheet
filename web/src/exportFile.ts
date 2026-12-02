@@ -56,16 +56,3 @@ export async function saveTemplate(execute: (id: string, params: Record<string, 
   const { path, name: own } = host.init.document
   return host.exportFile(templatePath(path, own, name), decodeBase64(answer.data))
 }
-
-/**
- * File › Save a Copy… (KitCommon `file.saveCopy`): the workbook in its own format (.xlsx), written
- * by the host as a new file beside it, named after it (the host never replaces a file, so a second
- * copy is `Name 2.xlsx`); the open workbook keeps its file and its unsaved state. Answers the path
- * the host wrote.
- */
-export async function saveCopy(execute: (id: string, params: Record<string, unknown>) => Promise<string>, host: TemplateHost): Promise<string> {
-  const answer = JSON.parse(await execute('file.saveCopy', {})) as Partial<ExportAnswer> | null
-  if (!answer || typeof answer.data !== 'string') throw new Error('the engine answered no workbook')
-  const { path, name } = host.init.document
-  return host.exportFile(templatePath(path, name).replace(/\.xltx$/, '.xlsx'), decodeBase64(answer.data))
-}

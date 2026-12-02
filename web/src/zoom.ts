@@ -78,11 +78,7 @@ export function zoomKeepingCorner(canvas: KitCanvasHandle, zoom: number) {
   if (view) canvas.panTo(Math.max(0, view.x), Math.max(0, view.y))
 }
 
-/**
- * The canvas as kit-editor's frame sees it: its zoom keys and its Fit (which the editor's own keys
- * take first, `keys.ts`) give 100% and 10-point steps within 10%–400%, never the whole document
- * fitted into the window.
- */
+/** The frame zooms in ten-point steps while keeping the top-left cell in place. */
 export function steppedCanvas(canvas: { readonly current: KitCanvasHandle | null }): { readonly current: KitCanvasHandle | null } {
   return {
     get current() {
@@ -90,7 +86,6 @@ export function steppedCanvas(canvas: { readonly current: KitCanvasHandle | null
       if (!inner) return null
       return {
         ...inner,
-        fit: () => zoomKeepingCorner(inner, 1),
         zoomTo: (zoom: number) => zoomKeepingCorner(inner, zoom),
         zoomBy: (factor: number) => {
           const view = inner.view()

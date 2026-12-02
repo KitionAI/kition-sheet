@@ -113,7 +113,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Replace…",
             ["Home", "Editing", "Find & Select"],
             None,
-            "{text, replacement, matchCase?, wholeWord?, wholeCell?, all?: bool, within?: sheet|workbook} → {replaced, count, current}",
+            "{text, replacement, matchCase?, wholeWord?, wholeCell?, lookIn?: formulas|values, byColumns?: bool, all?: bool, within?: sheet|workbook} → {replaced, count, current}",
             has_doc,
             replace
         ),
@@ -1931,7 +1931,7 @@ fn replace(s: &mut Session, p: &Json) -> Result<Json> {
     // The matches, worked out first: with none (nothing matches, or Replace's active cell does
     // not), the workbook and the undo history stay as they were.
     let d = s.doc()?;
-    let sheets: Vec<usize> = if q.workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
+    let sheets: Vec<usize> = if all && q.workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
     let mut planned: Vec<(usize, CellRef, String)> = Vec::new();
     for si in sheets {
         let Some(sh) = d.wb.sheet(si) else { continue };

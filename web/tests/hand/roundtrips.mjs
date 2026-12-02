@@ -70,6 +70,7 @@ async function per(e, events, act) {
   const frames = []
   const sent = []
   const lists = []
+  let commentReads = 0
   for (let i = 0; i < events; i += 1) {
     await count(e)
     await act(i)
@@ -77,6 +78,7 @@ async function per(e, events, act) {
     const got = await read(e)
     frames.push(got.frames)
     sent.push(got.sent.length)
+    commentReads += got.sent.filter(([, what]) => what === 'execute comment.list').length
     lists.push(got.sent.map(([, what]) => what).join(', '))
     if (process.env.ROUNDTRIPS_TIMES && i === events - 1) {
       const t0 = Math.min(...got.sent.map(([t]) => t), ...got.frameAt)
@@ -85,7 +87,7 @@ async function per(e, events, act) {
   }
   const most = (list) => Math.max(...list)
   const mean = (list) => +(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2)
-  const result = { frames: { most: most(frames), mean: mean(frames) }, sent: { most: most(sent), mean: mean(sent) } }
+  const result = { commentReads, frames: { most: most(frames), mean: mean(frames) }, sent: { most: most(sent), mean: mean(sent) } }
   if (process.env.ROUNDTRIPS_DETAIL) console.log(JSON.stringify({ ...result, lists: [...new Set(lists)] }, null, 1))
   return result
 }
@@ -107,6 +109,7 @@ const list = [
     })
     console.log(`click: ${JSON.stringify(result)}`)
     assert(result.frames.most <= 3, `a click draws the grid at most 3 times: ${JSON.stringify(result)}`)
+    assert.equal(result.commentReads, 0, 'moving the selection never reads comment.list')
     // The hover, the press, the release, then kit-editor's disabledCommands and toolState after
     // the change: 4 needs kit-editor to skip toolState after the person's own gesture
     // (kition-sdk S5), so this holds what the kit has now.

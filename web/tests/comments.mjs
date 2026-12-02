@@ -58,6 +58,7 @@ try {
   {
     const { page, kit, errors, until, run, host, markers, toasts, select } = await open('role=editor')
     await kit.getByTestId('ribbon-tab-review').click()
+    step('the host keeps the comments panel', (await kit.locator('.kui-frame-top [data-kit-ui-id="command:view.comments"]').count()) === 0)
     step('Review offers New Comment for the host', (await kit.getByTestId('sheet-host-comment').count()) === 1)
     step('and not the file\'s own New Comment', (await kit.getByTestId('sheet-cmd-comment.add').count()) === 0)
     step('the file\'s other comment commands stay', (await kit.getByTestId('sheet-cmd-comment.delete').count()) === 1)
@@ -101,6 +102,14 @@ try {
     step('a range\'s anchor names both corners', cancelled?.anchor?.ids?.length === 5 && /!D6:E8$/.test(cancelled.anchor.label), JSON.stringify(cancelled))
     await page.waitForTimeout(300)
     step('cancelling makes no thread and shows no error', (await markers.count()) === 1 && (await toasts()) === '', await toasts())
+
+    await select('B4')
+    await page.evaluate(() => window.commentHost.cancelNext())
+    await page.keyboard.press('ControlOrMeta+Alt+m')
+    await until(async () => (await host()).created.length === 3)
+    const shortcut = (await host()).created[2]
+    step('the shortcut opens the host composer on B4', /!B4$/.test(shortcut?.anchor?.label ?? '') && shortcut.text === undefined)
+    step('the frame panel stays closed', (await kit.getByTestId('sheet-comments-panel').count()) === 0)
 
     // A resolved thread is not marked.
     await page.evaluate(() => window.commentHost.resolve('thread-1'))

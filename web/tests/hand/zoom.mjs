@@ -59,6 +59,8 @@ const list = [
     await e.kit.getByTestId('kit-zoom-menu-100').click()
     assert.equal(await settled(e, 100), 100, 'the choices\' 100% gives 100% at once')
     await e.kit.getByTestId('kit-zoom-menu').click()
+    assert(await e.kit.getByTestId('kit-zoom-menu-75').isVisible(), 'the zoom menu is open')
+    assert.equal(await e.kit.getByTestId('kit-zoom-menu-fit').count(), 0, 'the open menu has no Fit')
     await e.kit.getByTestId('kit-zoom-menu-75').click()
     assert.equal(await settled(e, 75), 75, 'and 75%')
     assert.equal(await e.kit.locator('.kui-status-bar').getByText(/^Fit$/).count(), 0, 'the status bar has no Fit')

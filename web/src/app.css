@@ -1046,7 +1046,7 @@
   padding: 4px 8px;
 }
 
-/* Go To (GoTo.tsx) and Find Options (FindOptions.tsx): small windows beside the grid. */
+/* Go To uses its own window. Sheet's Find options sit in the frame's find bar. */
 .sheet-find {
   display: flex;
   flex-direction: column;
@@ -1072,6 +1072,11 @@
 
 .sheet-find-options .sheet-dialog-row > span:first-child {
   min-width: 64px;
+}
+
+.sheet-find-options .sheet-find-status,
+.sheet-find-results {
+  grid-column: 1 / -1;
 }
 
 .sheet-find-results {

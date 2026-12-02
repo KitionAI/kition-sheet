@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-workbook-replace-options
+feature: sheet.editor.find-replace
+intent: Replace accepts the find bar's options. In workbook scope it changes the active cell and selects the next match even when another sheet has the same text at the same address.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: Two sheets with matching cells at A2
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: common_commands
+      filter: replace_uses_the_shared_bars_workbook_options
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-02"

@@ -23,7 +23,6 @@ import {
   useKitSession,
   type CommentsOptions,
   type ExportOptions,
-  type FindOptionsOfKit,
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
@@ -49,9 +48,8 @@ import { HomeTab } from './ribbon/HomeTab'
 import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
 import { GoToDialog, openGoTo } from './GoTo'
-import { FindOptionsDialog, openFindOptions } from './FindOptions'
+import { useSheetFind } from './FindOptions'
 import { SaveTemplateDialog, openSaveTemplate } from './SaveTemplate'
-import { saveCopy } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
@@ -101,9 +99,6 @@ const TABS: Array<[string, string]> = [
  * replica (`open_with_replica`), so the sheets, rows, columns and cells keep their object ids and
  * the history goes on (tests/reopen-changed.mjs).
  */
-/** The commands the editor has its own windows for (Find and Replace are the frame's find bar). */
-const SHEET_WINDOWS: Record<string, () => void> = { 'edit.goTo': openGoTo, 'edit.findOptions': openFindOptions }
-
 /** The keys the editor's own code handles that the frame would take otherwise (kit.json `ui.keys`, CM-T4). */
 const OWN_KEYS = kitManifest.ui.keys.map(({ key, platform }) => ({ key, platform: platform === 'mac' ? ('mac' as const) : ('other' as const) }))
 
@@ -138,23 +133,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
     report: (title, error) => toast('error', title, localizeError(phrase, t, error)),
   })
-  // Go To and Find Options are the editor's own windows (Find and Replace are the frame's bar).
-  const register = editor.opens
-  const opens = useCallback((id: string, open: () => void) => register(id, SHEET_WINDOWS[id] ?? open), [register])
-  // File › Save a Copy… writes the workbook's .xlsx beside it through the host, as an export does.
-  const latestDoc = useRef(session.doc)
-  latestDoc.current = session.doc
-  useEffect(
-    () =>
-      register('file.saveCopy', () => {
-        const open = latestDoc.current
-        if (!open) return
-        saveCopy((id, params) => open.execute(id, params), host)
-          .then((written) => toast('success', t('copySaved'), written))
-          .catch((error: unknown) => toast('error', t('copyFailed'), localizeError(phrase, t, error)))
-      }),
-    [register, host, phrase, t],
-  )
+  const { opens, run } = editor
+  useEffect(() => opens('edit.goTo', openGoTo), [opens])
+  useEffect(() => opens('edit.findOptions', () => void run('edit.find')), [opens, run])
   const { doc, change, state } = session
   // Escape cancels first (KitPointer 4.4): the select tool takes Escape only while the engine has
   // something for it to cancel (`escape`: typing in a cell or a shape, a gesture, a shape chosen to
@@ -182,36 +163,11 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       document.removeEventListener('pointerdown', sent, true)
     }
   }, [])
-  // The frame reads the comment threads (`comment.list`) after every change; a click or an arrow
-  // key that only moves the selection leaves them as they were (the engine's `commentsKey`), so the
-  // answer read for them is given again and the engine is not asked (a click sends it at most 5
-  // messages, tests/hand/roundtrips.mjs).
-  const baseQuery = editor.query
-  const threadsRead = useRef<{ doc: unknown; key: unknown; answer: Promise<unknown> } | null>(null)
-  const commentsKey = useRef<unknown>(null)
-  commentsKey.current = (opened.info?.inspected as { commentsKey?: unknown } | undefined)?.commentsKey ?? null
-  const query = useCallback(
-    <R,>(id: string, params?: Record<string, unknown>): Promise<R | null> => {
-      if (id !== 'comment.list' || (params && Object.keys(params).length > 0)) return baseQuery<R>(id, params)
-      const read = threadsRead.current
-      const key = commentsKey.current
-      if (read && key !== null && read.doc === doc && read.key === key) return read.answer as Promise<R | null>
-      const answer = baseQuery<R>(id, params)
-      const kept = { doc, key, answer }
-      threadsRead.current = kept
-      answer.catch(() => {
-        if (threadsRead.current === kept) threadsRead.current = null
-      })
-      return answer
-    },
-    [baseQuery, doc],
-  )
   const tools = useEngineTools(session.tool, doc != null, change, { initial: 'select', hostTools: {}, escapable: () => state?.escape === true || unanswered.current !== null })
   // Overlays that draw what is shown already draw nothing again (steadyOverlays.ts).
   const steadyTools = useSteadyDecoration(tools)
   const canvas = useRef<KitCanvasHandle>(null)
-  // kit-editor's frame zooms through this canvas (its Fit and zoom keys): 100% and 10-point steps
-  // within 10%–400%, never the whole sheet fitted into the window (zoom.ts).
+  // The frame's zoom steps keep the grid's top-left cell in place.
   const frameCanvas = useMemo(() => steppedCanvas(canvas), [])
   // The workbook just opened has the keyboard, once kit-editor's text input is there; a key that still finds the page's body is handed to it (focus.ts).
   useKeyboardFallback()
@@ -243,7 +199,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const reach = useRef({ doc, right: 0, bottom: 0 })
   const scrolled = useRef({ x: 0, y: 0, timer: 0 })
   // Comment threads the host keeps (Kit UI protocol section 7k): created there (CommentMarks.tsx).
-  const comments = useCommentMarks(host, doc, t('commentFailed'))
+  const comments = useCommentMarks(host, doc)
   const views = useMemo(createViewStore, [])
   // Input methods compose in the cell being typed, their candidate window beside it (inputMethod.ts):
   // the text input sits at the caret, else at the active cell's bottom-left, where typing starts.
@@ -667,10 +623,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const askedFor = editor.dialog?.command.id
   useLayoutEffect(() => {
     if (!askedFor) return
-    const open = SHEET_WINDOWS[askedFor]
-    if (open) {
+    if (askedFor === 'edit.goTo' || askedFor === 'edit.findOptions') {
       editor.setDialog(null)
-      open()
+      void editor.run(askedFor)
     } else if (askedFor === 'data.sort') {
       editor.setDialog(null)
       void editor.run('data.sort', {})
@@ -831,7 +786,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   if (comments.creates) {
     ribbons.review = (
       <>
-        <HostCommentGroup onCreate={() => void comments.create()} busy={comments.busy} />
+        <HostCommentGroup busy={comments.busy} />
         <CommandTab menu="Review" omit={['Comments']} />
       </>
     )
@@ -901,31 +856,26 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const myName = host.init.document.comments?.name ?? null
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
   const commentOptions: CommentsOptions = {
+    revisionKey: state?.commentsKey,
+    panel: !comments.marks,
+    markers: comments.marks ? 'kit' : 'panel',
+    onNew: comments.creates ? comments.create : undefined,
     selectionAnchor: comments.anchor,
     markerVariant: () => 'cell',
     canEdit: mine,
     canDelete: mine,
   }
-  // Find (CM-S7): the frame's find bar over edit.find and edit.replace, with the options Find
-  // Options set; closing it gives the grid the keyboard back. Replace All says how many it changed.
-  const findOptions: FindOptionsOfKit = {
-    onOpenChange: (open) => {
-      if (!open) backToGrid()
-    },
-    onMatch: (match) => {
-      if (match?.all === true && typeof match.replaced === 'number') toast('info', match.replaced > 0 ? t('replaceDone', { count: match.replaced }) : t('replaceNone'))
-    },
-  }
+  const findOptions = useSheetFind(editor)
 
   return (
-    <KitEditorProvider editor={{ ...editor, opens, query }} tools={steadyTools}>
+    <KitEditorProvider editor={editor} tools={steadyTools}>
       <EditorFrame
         tabs={tabs}
         tab={activeTab}
         onTab={setTab}
         canvas={frameCanvas}
         zoom={zoom}
-        zoomControl={{ presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}
+        zoomControl={{ fit: false, presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}
         exportOptions={exportOptions}
         commentOptions={commentOptions}
         findOptions={findOptions}
@@ -983,7 +933,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
             {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
             {doc ? (
-              <CommentMarkers marks={comments.marks} run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} onHost={host.activateComment} label={(count) => t('commentThread', { count })} />
+              <CommentMarkers marks={comments.marks} run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
             ) : null}
           </KitDocumentCanvas>
           </div>
@@ -997,7 +947,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}
         <InsertFunctionDialog />
         {state ? <GoToDialog /> : null}
-        {state ? <FindOptionsDialog /> : null}
         <SaveTemplateDialog />
         {state ? <SortDialog /> : null}
         {state ? <PasteSpecialDialog /> : null}
