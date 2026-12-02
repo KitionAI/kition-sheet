@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-viewer-cut
 feature: sheet.editor.viewer
-intent: "In a read-only workbook Cmd+X cuts nothing, marks nothing and says nothing, and Cmd+C still copies: a viewer's Cmd+X used to draw the cut's marching ants."
+intent: "In a read-only workbook Cmd+X cuts nothing, marks nothing and says nothing, and Cmd+C still copies, Escape ending the copy: a viewer's Cmd+X used to draw the cut's marching ants, and Escape left a copy's ants on."
 layer: gate
 dimension: function
 source:

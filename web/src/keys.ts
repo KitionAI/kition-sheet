@@ -180,6 +180,8 @@ export const KEYS: KeyRow[] = [
   // Read-only, Cmd+X cuts nothing and marks nothing (Cmd+C still copies).
   { keys: ['Cmd+X'], act: (c) => (c.readOnly ? undefined : c.clipboard('cut')) },
   { keys: ['Cmd+V'], act: (c) => c.clipboard('paste') },
+  // Read-only, the engine's tool takes no keys: Escape ends the person's copy (its marching ants) here.
+  { keys: ['Escape'], when: (c) => c.readOnly && c.state.copied != null, act: (c) => c.run('edit.clearClipboard', {}) },
 ]
 
 /** The key codes of the characters rows name (the code, not the character Shift makes of it). */

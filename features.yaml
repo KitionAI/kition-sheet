@@ -827,7 +827,7 @@ features:
     cases: [regressions/issue-edge-auto-scroll, regressions/issue-press-in-frozen-pane]
     since: "2026-11-27"
   - id: sheet.editor.viewer
-    title: "A workbook opened read-only (a viewer's, as an embedded viewer or an attachment preview opens it) invites no editing: nothing pops up on opening (the editor makes no replica for it); the formula bar shows the active cell's content or formula as text to read and select, with no field's frame, no caret and no ✕ or ✓; Cmd+X cuts and marks nothing while Cmd+C still copies; the grid's right-click menu, on a cell, a heading or the corner, holds only Copy and Select All; Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow"
+    title: "A workbook opened read-only (a viewer's, as an embedded viewer or an attachment preview opens it) invites no editing: nothing pops up on opening (the editor makes no replica for it); the formula bar shows the active cell's content or formula as text to read and select, with no field's frame, no caret and no ✕ or ✓; Cmd+X cuts and marks nothing while Cmd+C still copies and Escape ends the copy; the grid's right-click menu, on a cell, a heading or the corner, holds only Copy and Select All; Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow"
     dimension: [function]
     priority: P1
     status: partial
