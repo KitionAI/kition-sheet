@@ -109,7 +109,7 @@ impl SheetDocument {
 
     /// The columns (else rows) a resize of `line` sets: the selected whole ones when `line` is
     /// one of them, else `line` alone (`"C:E,G"`, `"3:3"`).
-    fn resize_lines(&self, rows: bool, line: u32) -> String {
+    pub(crate) fn resize_lines(&self, rows: bool, line: u32) -> String {
         let whole = |r: &RangeRef| if rows { r.is_full_rows() } else { r.is_full_cols() };
         let span = |r: &RangeRef| if rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) };
         let selected: Vec<(u32, u32)> =

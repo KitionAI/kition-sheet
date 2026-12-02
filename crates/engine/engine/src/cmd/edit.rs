@@ -974,6 +974,43 @@ enum What {
     ValuesAndNumberFormats,
 }
 
+/// The clipboard footprint used before requesting a grid lease.
+pub fn paste_area(s: &Session, p: &Json, external: bool) -> Result<RangeRef> {
+    let state = s.doc()?;
+    let sel = state.selection.current();
+    let given = cell_param(p, "at");
+    let at = given.unwrap_or(sel.start);
+    let area = |h: u32, w: u32| RangeRef::new(at, at.offset_clamped(i64::from(h.saturating_sub(1)), i64::from(w.saturating_sub(1))));
+    let text = str_param(p, "text");
+    let external = external
+        && text.is_none_or(|text| {
+            s.clipboard.as_ref().is_none_or(|clip| clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n']))
+        });
+    let html = str_param(p, "html").filter(|_| external);
+    let embedded = html.and_then(|html| clip_from_html(html, text.unwrap_or_default()));
+    if external && embedded.is_none() {
+        if let Some(table) = html.and_then(crate::html_table::parse).filter(|t| !t.cells.is_empty()) {
+            let dest = area(table.rows, table.cols);
+            return Ok(if table.widths.iter().any(Option::is_some) { RangeRef::cols(dest.start.col, dest.end.col) } else { dest });
+        }
+        if let Some(text) = text {
+            let rows = parse_tsv(text);
+            return Ok(area(rows.len() as u32, rows.iter().map(Vec::len).max().unwrap_or(0) as u32));
+        }
+    }
+    let clip = embedded.as_ref().or(s.clipboard.as_ref()).ok_or_else(|| bad("edit.paste", "nothing to paste"))?;
+    let src = clip.range;
+    let (h, w) = if bool_param(p, "transpose").unwrap_or(false) { (src.width(), src.height()) } else { (src.height(), src.width()) };
+    let tile =
+        given.is_none() && !sel.is_full_cols() && !sel.is_full_rows() && sel.count() <= 4_000_000 && sel.height() % h == 0 && sel.width() % w == 0;
+    let dest = if tile { sel } else { area(h, w) };
+    Ok(if clip.cut && clip.doc_uid == state.uid && clip.sheet == target_sheet(s, p)? && str_param(p, "what").unwrap_or("all") == "all" {
+        src.union(&dest)
+    } else {
+        dest
+    })
+}
+
 fn paste(s: &mut Session, p: &Json) -> Result<Json> {
     // Entries pasted right under or right of a table make it larger, as typed ones do.
     let r = paste_entries(s, p);

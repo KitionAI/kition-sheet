@@ -157,6 +157,7 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
     let mut used_names = HashSet::new();
     let mut used_ids = HashSet::new();
     for object in objects {
+        crate::axis_moves::repair(tx, &object)?;
         let stored_name = tx.get(&object, "name")?.as_str().unwrap_or_default().to_owned();
         let name = crate::read::unique_name(&stored_name, &used_names);
         used_names.insert(name.to_ascii_lowercase());

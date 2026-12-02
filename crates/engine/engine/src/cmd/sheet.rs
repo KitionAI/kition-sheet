@@ -77,7 +77,7 @@ pub const MAX_INSERT_COLS: u32 = 100;
 /// selection is a block (rows/columns it covers, overlapping areas joined). `count` replaces each
 /// block's own size; `below` (rows) or `right` (columns) inserts after the block instead of before.
 /// With the whole sheet selected there are no rows or columns to insert or delete beside it.
-fn line_blocks(s: &Session, p: &Json, axis: Axis, insert: bool) -> Result<Vec<(u32, u32)>> {
+pub fn line_blocks(s: &Session, p: &Json, axis: Axis, insert: bool) -> Result<Vec<(u32, u32)>> {
     let key = if axis == Axis::Rows { "rows" } else { "cols" };
     let ranges = match str_param(p, key).or_else(|| str_param(p, "range")) {
         // A single row number or column letter (`"3"`, `"B"`) stands for that whole line.

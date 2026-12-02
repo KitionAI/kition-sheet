@@ -530,6 +530,11 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             }
         }
 
+        for entry in edits {
+            if let Some(sheet) = self.sheets.get(entry.sheet) {
+                crate::axis_moves::record(self.tx, &sheet.object, &entry.edit)?;
+            }
+        }
         // Structural edits first, so the content below is keyed by the lines it moved with.
         let mut restructured = vec![false; after.sheets.len()];
         for (j, slot) in restructured.iter_mut().enumerate() {

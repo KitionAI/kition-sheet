@@ -6,14 +6,16 @@ try {
   await e.ask('cell.set', { cell: 'D8', input: 'saved' })
   await e.page.evaluate(async () => {
     const host = window.devHost
+    const initial = await host.connection().live.export()
+    const seq = initial.changes.byteLength ? await host.submitLive(0, null, initial) : 0
+    window.agreed = seq
     await host.connection().save()
     const path = [...host.files.keys()].find(p => p.endsWith('.xlsx'))
     const { snapshot, blobs } = host.history.replica(path)
     const { default: init, SheetDocument } = await import('/engine/kition_sheet_kit.js')
     await init()
     const peer = SheetDocument.openWithReplica(path, new Uint8Array(), new Uint8Array(snapshot), new Uint8Array(blobs))
-    peer.startLive(0n)
-    await host.connection().live.start(0)
+    peer.startLive(BigInt(seq))
     peer.execute('row.insert', JSON.stringify({ rows: '3' }))
     const batch = peer.exportLiveBatch?.() ?? { changes: peer.exportLive() }
     window.peerBatch = { ...batch, changes: batch.changes.buffer, blobs: peer.blobs().buffer }
@@ -40,7 +42,7 @@ try {
   await e.page.evaluate(async () => {
     const scope = JSON.stringify({ cols: [1, 2], rows: [7, 8], sheet: window.peerSheet, type: 'range' })
     window.devHost.setPeers([], [{ scope, holder: { principalId: 'ada', name: 'Ada', color: '#bd4776', self: false } }])
-    await window.devHost.submitLive(0, 'bob', window.peerBatch)
+    await window.devHost.submitLive(window.agreed, 'bob', window.peerBatch)
   })
   assert(await e.until(async () => (await e.details()).active === 'D9'), 'the editing cell follows the insertion')
   const after = await e.details()

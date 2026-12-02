@@ -1,5 +1,5 @@
 import { SheetCollaboration } from './Collaboration'
-import { agentLeaseScope, useLeasedSession } from './leases'
+import { agentLeaseScope, useLeaseMoves, useLeasedSession } from './leases'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
   CommandTab,
@@ -118,7 +118,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
   const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
   const manifest = useMemo(engineManifest, [])
-  const opened = useLeasedSession(host, useKitSession(host, manifest, describe, SESSION))
+  const moves = useLeaseMoves()
+  const opened = useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves }), moves)
   // The canvas repaints what the session's changes taken together owe (`src/repaint.ts`): kit-editor
   // keeps only the last change's area, so a checkbox's press (repaint) and release (nothing more)
   // taken in one render repainted nothing.

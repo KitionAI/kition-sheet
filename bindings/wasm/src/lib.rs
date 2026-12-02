@@ -41,6 +41,9 @@ mod gesture;
 mod icons;
 mod ids;
 mod live;
+mod live_selection;
+#[cfg(target_arch = "wasm32")]
+mod structural_scope;
 
 mod axis_premises;
 mod moving;
@@ -163,6 +166,7 @@ pub struct SheetDocument {
     point: Option<pointing::Pointing>,
     /// The sheet and cell of the formula being typed while another sheet is shown to point at.
     edit_home: Option<(usize, CellRef)>,
+    before_receive: Option<live_selection::GridPlace>,
     /// The function chosen in the function list.
     hint_pick: usize,
     /// How many times View › Zoom set the zoom: the editor zooms the view to it each time.
@@ -583,6 +587,7 @@ impl SheetDocument {
             edge_hover: None,
             point: None,
             edit_home: None,
+            before_receive: None,
             hint_pick: 0,
             zoom_asked: 0,
             dialog_asked: (0, None),
@@ -2514,6 +2519,16 @@ fn format_color(color: kition_sheet_engine::numfmt::FormatColor) -> Rgba {
 }
 
 impl KitDocument for SheetDocument {
+    fn live_axis_moves(bytes: &[u8]) -> Result<Vec<kition_kit::axis::AxisMove>, String> {
+        kdm_model::axis_moves::live_axis_moves(bytes)
+    }
+
+    fn remote_axis_moves(&mut self, moves: &[kition_kit::axis::AxisMove]) {
+        if let Some(before) = self.before_receive.take() {
+            before.apply(self, moves);
+        }
+    }
+
     fn batch_settler(&self) -> Option<kition_kit::BatchSettler> {
         let axes: Vec<_> = self
             .session

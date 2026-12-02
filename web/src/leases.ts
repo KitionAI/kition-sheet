@@ -1,5 +1,6 @@
-import { useEffect, useMemo } from 'react'
-import { kitLeases, withObjectLease, type HostConnection, type KitEngine, type KitSession } from '@kition/sdk/editor'
+import { moveRectangle, type AxisMove } from '@kition/sdk/protocol'
+import { useEffect, useMemo, useRef } from 'react'
+import { kitLeases, type HostConnection, type KitEngine, type KitSession } from '@kition/sdk/editor'
 import type { SheetInfo } from './sheet'
 
 type Session = KitSession<SheetInfo>
@@ -9,7 +10,7 @@ type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer' | 'key' 
 function commandTarget(command: string, params: Params): Target | null {
   if (params.peek === true) return null
   const target = { ...params, command }
-  if (/^(row|column|cell)\.(insert|delete)$|^sheet\.(insert|rename|delete|move|copy)$|^data\.sort/.test(command)) return { ...target, kind: 'sheet' }
+  if (/^sheet\.(insert|rename|delete|move|copy|hide|unhide)$/.test(command)) return { ...target, kind: 'sheet' }
   if (/^(drawing|object|shape|image|chart|arrange|ink)\./.test(command) && !/\.(get|list|inspect|describe|state)$/.test(command)) return { ...target, kind: 'object' }
   if (/^(editor\.(formula|preedit|editText|insertText|validation|acceptFunction|cycleReference)|edit\.beginEdit|command\.runLine|formula\.insertFunction)$/.test(command)) return { ...target, kind: 'edit' }
   if (/^(cell|format|range|edit|paste|fill)\./.test(command) && !/\.(get|inspect|list|copy|find|selectAll|undo|redo|state|stats|goTo)$/.test(command)) return { ...target, kind: 'range' }
@@ -46,7 +47,7 @@ function overlaps(first: string, second: string) {
  * Escape, close or deletion, keeping the host grant across intermediate keystrokes. */
 class EditLease {
   private tail = Promise.resolve()
-  private held: { scope: string; end: () => void; released: Promise<unknown> } | null = null
+  private held: string | null = null
   private closed = false
   private gesture = false
   constructor(private host: HostConnection, private doc: KitEngine) {}
@@ -54,8 +55,20 @@ class EditLease {
   private async release() {
     const held = this.held
     this.held = null
-    held?.end()
-    await held?.released
+    if (held) await kitLeases(this.host).release(held)
+  }
+
+  move(moves: readonly AxisMove[]) {
+    if (!this.held || !this.held.startsWith('{')) return
+    const scope: GridScope = JSON.parse(this.held)
+    if (scope.type !== 'range' || !scope.rows || !scope.cols) return
+    let range = { scope: scope.sheet, rows: scope.rows, cols: scope.cols }
+    for (const move of moves) {
+      const next = moveRectangle(range, move)
+      if (!next) { this.held = null; return }
+      range = next
+    }
+    this.held = JSON.stringify({ ...scope, rows: range.rows, cols: range.cols })
   }
 
   close() {
@@ -69,25 +82,19 @@ class EditLease {
   }
 
   private async acquire(scope: string) {
-    if (this.held?.scope === scope) return true
-    const conflict = kitLeases(this.host).list().find(lease => !lease.holder.self && overlaps(scope, lease.scope))
-    if (conflict) {
-      // The shared helper displays the named holder of the intersecting scope.
-      await withObjectLease(this.host, conflict.scope, () => {})
+    if (this.held === scope) return true
+    const leases = kitLeases(this.host)
+    const outcome = await leases.acquire(scope)
+    if (!outcome.granted) {
+      if (outcome.reason === 'held') this.host.notify({
+        level: 'info', title: outcome.holder ? `${outcome.holder.name} is editing this object` : 'This object is being edited',
+        ...(outcome.holder?.color && { color: outcome.holder.color }),
+      })
       return false
     }
-    let granted!: (ok: boolean) => void
-    const ready = new Promise<boolean>(resolve => { granted = resolve })
-    let end!: () => void
-    const editing = new Promise<void>(resolve => { end = resolve })
-    const released = withObjectLease(this.host, scope, async () => {
-      granted(true)
-      await editing
-    }).then(result => { if (!result.granted) granted(false) }, () => granted(false))
-    if (!await ready) return false
-    if (this.closed) { end(); return false }
+    if (this.closed) { if (outcome.lease) await leases.release(scope); return false }
     await this.release()
-    this.held = { scope, end, released }
+    this.held = outcome.lease ? scope : null
     return true
   }
 
@@ -111,10 +118,29 @@ class EditLease {
   }
 }
 
-export function useLeasedSession(host: HostConnection, session: Session): Session {
+export function useLeaseMoves() {
+  const active = useRef<EditLease | null>(null)
+  return useMemo(() => ({ active, remoteAxisMoves: (moves: readonly AxisMove[]) => active.current?.move(moves) }), [])
+}
+
+export function useLeasedSession(host: HostConnection, session: Session, moves: ReturnType<typeof useLeaseMoves>): Session {
+  // The SDK accepts opaque scope strings. Use the same grid intersection rule
+  // for a person's gesture and an agent step sharing this lease client.
+  useEffect(() => {
+    const leases = kitLeases(host)
+    const acquire = leases.acquire
+    leases.acquire = (scope, options) => {
+      const conflict = scope && leases.list().find(l => !l.holder.self && overlaps(scope, l.scope))
+      return conflict ? Promise.resolve({ granted: false, reason: 'held', holder: conflict.holder }) : acquire(scope, options)
+    }
+    return () => { leases.acquire = acquire }
+  }, [host])
   const doc = session.doc
   const guard = useMemo(() => doc && !host.readOnly && host.init.capabilities.includes('lease') ? new EditLease(host, doc) : null, [host, doc])
-  useEffect(() => () => guard?.close(), [guard])
+  useEffect(() => {
+    moves.active.current = guard
+    return () => { moves.active.current = null; guard?.close() }
+  }, [guard, moves])
   const editing = session.state?.editing || session.state?.shapeEditing
   useEffect(() => {
     if (editing === false) void guard?.afterRefresh()

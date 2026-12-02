@@ -85,7 +85,10 @@ impl SheetDocument {
             Some((self.session.kdm()?.comment_anchor(si, range)?, id))
         });
         let drawing = self.shape_edit.as_ref().and_then(|edit| self.drawing_id(self.session.doc().ok()?.wb.active_sheet, edit.id));
+        let place = crate::live_selection::GridPlace::capture(self);
+        let received = self.session.kdm().map(|k| k.received());
         let damage = self.session.import_changes(bytes).map_err(engine_error)?;
+        self.before_receive = place.filter(|_| received != self.session.kdm().map(|k| k.received()));
         let mut removed = false;
         if let Some((anchor, id)) = editing {
             if let Some((si, range)) = self.session.kdm().and_then(|kdm| kdm.find_comment_anchor(&anchor))

@@ -163,8 +163,14 @@ tokens. Inserting a line before either materialized line changes the displayed a
 preserves the key. Sparse positions can have positional tokens, and an empty cell can have
 no object yet. Cell and multi-cell edits therefore request intersecting rectangles on the same
 sheet, using zero-based, half-open row and column intervals. Drawing edits request the
-sheet and drawing object IDs. Structural operations, including sort and sheet rename, request
-the entire sheet. A gesture with an unknown destination, such as dragging a fill handle,
+sheet and drawing object IDs. Inserting or deleting lines requests just the named rows or columns.
+A sort requests its data rectangle. Renaming, deleting, moving and hiding a sheet request
+that sheet. Frozen panes use a sheet-specific item lease. On an ordered submission the
+engine reports the logical line edits in execution order, including changes to empty lines.
+The host moves the other sessions’ range leases in the same commit as the workbook change
+and broadcasts the resulting table. Each receiving editor keeps its selection, draft, caret
+and composition on the surviving cell. Deleting that cell discards the uncommitted draft
+and shows the author a notice. A gesture with an unknown destination, such as dragging a fill handle,
 holds the sheet for the gesture. A refused edit shows the holder’s name. Sheet releases the
 grant on completion, cancellation or removal of the target.
 

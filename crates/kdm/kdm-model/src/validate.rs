@@ -74,6 +74,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         if cells_only && !changed.contains(sheet) {
             continue;
         }
+        wrote |= crate::axis_moves::repair(tx, sheet)?;
         if lines_known
             && let Some(sid) = view.and_then(|ids| ids.sheets.iter().find(|s| s.object == *sheet))
             && view_lines_and_new(tx, sheet, "rows", &sid.rows, &new_lines)?

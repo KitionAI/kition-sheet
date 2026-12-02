@@ -330,6 +330,9 @@ impl SheetDocument {
         let sid = ids.object.as_str();
         let whole = || Some(json!({"type":"sheet","sheet":sid}).to_string());
         let item = |id: String| json!({"type":"item","sheet":sid,"id":id}).to_string();
+        if let Some(scope) = self.structural_scope(command, params, si, sid) {
+            return Some(scope);
+        }
         if kind == "sheet"
             || kind == "write"
             || matches!(command, "edit.paste" | "edit.pasteSpecial" | "edit.replace" | "drawing.connect" | "drawing.reconnect")
@@ -340,7 +343,7 @@ impl SheetDocument {
         let selected_drawing = self.session.selected_shape;
         if kind == "key" && selected_drawing.is_none() && self.editing.is_none() {
             if key == "Enter" && self.copy_live().is_some() {
-                return whole();
+                return self.structural_scope("edit.paste", &json!({}), si, sid).or_else(whole);
             }
             if !matches!(key, "F2" | "Delete" | "Backspace") {
                 return None;
@@ -364,11 +367,12 @@ impl SheetDocument {
             if let Some(id) = hit.and_then(|id| id.parse().ok()).and_then(|id| self.drawing_id(si, id)) {
                 return Some(item(id));
             }
-            if self.on_fill_handle(x, y, zoom)
-                || self.on_selection_border(x, y, zoom)
-                || self.heading_edge(x, y, zoom).is_some()
-                || self.session.format_painter.is_some()
-            {
+            if let Some((rows, line)) = self.heading_edge(x, y, zoom) {
+                let spans = self.resize_lines(rows, line);
+                let (command, key) = if rows { ("row.setHeight", "rows") } else { ("column.setWidth", "cols") };
+                return self.structural_scope(command, &json!({(key):spans}), si, sid).or_else(whole);
+            }
+            if self.on_fill_handle(x, y, zoom) || self.on_selection_border(x, y, zoom) || self.session.format_painter.is_some() {
                 // The final destination of a move/fill/resize gesture is not known at press.
                 return whole();
             }

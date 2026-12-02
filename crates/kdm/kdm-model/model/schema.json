@@ -56,6 +56,8 @@
         "props": { "kind": "json", "optional": true, "label": "sheet settings", "members": { "defaultColWidth": { "minimum": 0, "maximum": 1800 }, "defaultRowHeight": { "minimum": 0, "maximum": 546 } } },
         "rows": { "kind": "list", "of": "Row" },
         "cols": { "kind": "list", "of": "Col" },
+        "axisChanges": { "kind": "list", "of": "AxisChange", "readOnly": true, "sample": false },
+        "axisHistory": { "kind": "json", "optional": true, "readOnly": true, "sample": false },
         "cells": { "kind": "map", "owns": true, "of": "Cell" },
         "comments": { "kind": "map" },
         "hyperlinks": { "kind": "map" },
@@ -89,6 +91,11 @@
         "hiddenRows": { "premiseOnly": true, "description": "Digest of hidden row positions cleared by filter removal" },
         "sortObjects": { "premiseOnly": true, "description": "Digest of floating object anchors that move with cells" },
         "ink": { "description": "Ink strokes in sheet coordinates, derived from owned strokes and row/column geometry" }
+      }
+    },
+    "AxisChange": {
+      "fields": {
+        "change": { "kind": "json", "optional": true, "readOnly": true, "sample": false }
       }
     },
     "AxisFacts": {

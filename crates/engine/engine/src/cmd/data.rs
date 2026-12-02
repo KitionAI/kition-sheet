@@ -118,7 +118,7 @@ fn col_param(v: Option<&Json>, base: u32) -> Option<u32> {
 
 /// The range a data command works on: the selection when it's a block, else the current
 /// region (trimmed to the used range for whole columns).
-fn data_range(s: &Session, p: &Json) -> Result<RangeRef> {
+pub fn data_range(s: &Session, p: &Json) -> Result<RangeRef> {
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     if p.get("range").is_some() {
