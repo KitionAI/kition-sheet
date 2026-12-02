@@ -30,8 +30,8 @@ try {
       return send.call(this, message, ...rest)
     }
   })
-  const d8 = await e.cellPoint('D8'), d9 = await e.cellPoint('D9')
-  const peerCell = await e.cellPoint('B9', { fx: 0, fy: 0 })
+  const d8 = await e.cellPoint('D8')
+  const oldBottom = await e.cellPoint('D8', { fy: 1 })
   await e.click('D8')
   const sink = e.kit.locator('textarea.kui-text-sink')
   await sink.focus()
@@ -54,7 +54,7 @@ try {
   const before = await e.details()
   assert(await e.until(async () => {
     const box = await sink.boundingBox()
-    return Math.abs(box.y - d8.y) <= d9.y - d8.y
+    return Math.abs(box.y - d8.y) <= 2 * (oldBottom.y - d8.y)
   }), 'the composing input starts on D8')
   const bounds = await sink.boundingBox()
   const pre = await e.page.evaluate(() => window.devHost.presences.at(-1)?.caret?.offset)
@@ -68,6 +68,10 @@ try {
   assert.equal(after.editText, 'draft')
   assert.deepEqual(after.preedit, before.preedit)
   assert.equal(await e.page.evaluate(() => window.devHost.presences.at(-1).caret.offset), pre)
+  // The inserted row inherits row 2's height. Measure D9 in the received
+  // layout, since the old D8 and D9 are separated by a different height.
+  const d9 = await e.cellPoint('D9')
+  const peerCell = await e.cellPoint('B9', { fx: 0, fy: 0 })
   assert(await e.until(async () => Math.abs((await sink.boundingBox()).y - bounds.y - (d9.y - d8.y)) < 2),
     JSON.stringify({ expected: 'the composing input moves down one row', before: bounds, after: await sink.boundingBox(), d8, d9, caretBefore: before.caretRect, caretAfter: after.caretRect, view: await e.canvasState() }))
   const mark = e.kit.locator('[data-mark="lease"]').first()
