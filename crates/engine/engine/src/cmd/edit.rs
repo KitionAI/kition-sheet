@@ -83,9 +83,6 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("edit.clearContents", "Clear Contents", ["Home", "Editing", "Clear"], Some("Delete"), "{range?}", has_doc, |s, p| clear(
             s, p, "contents"
         )),
-        cmd!("edit.clearComments", "Clear Comments and Notes", ["Home", "Editing", "Clear"], None, "{range?}", has_doc, |s, p| clear(
-            s, p, "comments"
-        )),
         cmd!("edit.clearHyperlinks", "Clear Hyperlinks", ["Home", "Editing", "Clear"], None, "{range?}", has_doc, |s, p| clear(s, p, "hyperlinks")),
         cmd!("edit.fillDown", "Fill Down", ["Home", "Editing", "Fill"], Some("Cmd+D"), "{range?}", has_doc, |s, p| fill_dir(s, p, 1, 0)),
         cmd!("edit.fillRight", "Fill Right", ["Home", "Editing", "Fill"], Some("Cmd+R"), "{range?}", has_doc, |s, p| fill_dir(s, p, 0, 1)),
@@ -110,16 +107,17 @@ pub fn specs() -> Vec<CommandSpec> {
             fill_series
         ),
         cmd!("edit.smartFill", "Smart fill", ["Home", "Editing", "Fill"], None, "{range?}", has_doc, smart_fill),
-        cmd!(noundo "edit.find", "Find…", ["Home", "Editing", "Find & Select"], Some("Cmd+F"), "{what, matchCase?, wholeCell?, lookIn?: formulas|values, byColumns?, all?: bool, within?: sheet|workbook, backward?: bool}", has_doc, find),
+        cmd!(noundo "edit.find", "Find…", ["Home", "Editing", "Find & Select"], None, "{text, matchCase?, wholeWord?, wholeCell?, lookIn?: formulas|values, byColumns?, all?: bool, within?: sheet|workbook, backward?: bool} → {count, current, cell, sheet, value}", has_doc, find),
         cmd!(
             "edit.replace",
             "Replace…",
             ["Home", "Editing", "Find & Select"],
-            Some("Ctrl+H"),
-            "{what, with, matchCase?, wholeCell?, all?: true, within?: sheet|workbook}",
+            None,
+            "{text, replacement, matchCase?, wholeWord?, wholeCell?, all?: bool, within?: sheet|workbook} → {replaced, count, current}",
             has_doc,
             replace
         ),
+        cmd!(noundo "edit.findOptions", "Find Options…", ["Home", "Editing", "Find & Select"], None, "{within?: sheet|workbook, lookIn?: formulas|values, byColumns?: bool, wholeCell?: bool} → the options Find and Replace use when a call leaves them out", has_doc, find_options),
         cmd!(
             "edit.formatPainter",
             "Format Painter",
@@ -1666,6 +1664,127 @@ pub fn matches(hay: &str, what: &str, case: bool, whole: bool) -> bool {
     if whole { h == w } else { h.contains(&w) }
 }
 
+/// Whether a character is part of a word (Whole Word: a match has none of them on either side).
+fn word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+/// Where `what` stands as a whole word in `hay` (byte ranges of `hay`), in order.
+fn word_matches(hay: &str, what: &str, case: bool) -> Vec<(usize, usize)> {
+    let (h, w) = if case { (hay.to_string(), what.to_string()) } else { (hay.to_lowercase(), what.to_lowercase()) };
+    // Lower-casing that changes lengths leaves the text as it is (the positions must be the text's).
+    let (h, w) = if h.len() == hay.len() { (h, w) } else { (hay.to_string(), what.to_string()) };
+    let mut out = Vec::new();
+    if w.is_empty() {
+        return out;
+    }
+    let mut from = 0;
+    while let Some(pos) = h.get(from..).and_then(|rest| rest.find(&w)) {
+        let (a, b) = (from + pos, from + pos + w.len());
+        let before = h.get(..a).and_then(|t| t.chars().next_back());
+        let after = h.get(b..).and_then(|t| t.chars().next());
+        if !before.is_some_and(word_char) && !after.is_some_and(word_char) {
+            out.push((a, b));
+        }
+        from = a + w.chars().next().map_or(1, char::len_utf8);
+    }
+    out
+}
+
+/// How a Find or Replace call matches a cell's text: its words, and the options it gives or the
+/// session's (Find Options).
+#[derive(Clone, PartialEq)]
+struct FindQuery {
+    text: String,
+    case: bool,
+    word: bool,
+    cell: bool,
+    values: bool,
+    by_cols: bool,
+    workbook: bool,
+}
+
+impl FindQuery {
+    fn of(s: &Session, p: &Json, cmd: &str) -> Result<FindQuery> {
+        let text = str_param(p, "text").unwrap_or("").to_string();
+        if text.is_empty() {
+            return Err(bad(cmd, "missing `text`"));
+        }
+        let kept = s.last_find.as_ref().and_then(|last| last.get("options")).cloned().unwrap_or(Json::Null);
+        let flag = |key: &str| bool_param(p, key).or_else(|| bool_param(&kept, key)).unwrap_or(false);
+        let named = |key: &str, value: &str| str_param(p, key).or_else(|| str_param(&kept, key)) == Some(value);
+        Ok(FindQuery {
+            text,
+            case: bool_param(p, "matchCase").unwrap_or(false),
+            word: bool_param(p, "wholeWord").unwrap_or(false),
+            cell: flag("wholeCell"),
+            values: named("lookIn", "values"),
+            by_cols: flag("byColumns"),
+            workbook: named("within", "workbook"),
+        })
+    }
+
+    fn hit(&self, text: &str) -> bool {
+        if self.word && !self.cell && !self.text.contains(['*', '?']) {
+            return !word_matches(text, &self.text, self.case).is_empty();
+        }
+        matches(text, &self.text, self.case, self.cell)
+    }
+
+    /// `text` with every match replaced by `with`.
+    fn replaced(&self, text: &str, with: &str) -> String {
+        if self.cell {
+            return with.to_string();
+        }
+        if self.word && !self.text.contains(['*', '?']) {
+            let mut out = String::new();
+            let mut at = 0;
+            for (a, b) in word_matches(text, &self.text, self.case) {
+                out.push_str(text.get(at..a).unwrap_or(""));
+                out.push_str(with);
+                at = b;
+            }
+            out.push_str(text.get(at..).unwrap_or(""));
+            return out;
+        }
+        if self.case { text.replace(&self.text, with) } else { replace_ci(text, &self.text, with) }
+    }
+
+    fn key(&self) -> Json {
+        json!([self.text, self.case, self.word, self.cell, self.values, self.by_cols, self.workbook])
+    }
+
+    /// Every cell that matches, in search order (by rows, or by columns), sheet by sheet.
+    fn hits(&self, d: &crate::DocState) -> Vec<(usize, CellRef, String)> {
+        let sheets: Vec<usize> = if self.workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
+        let mut hits = Vec::new();
+        for si in sheets {
+            let Some(sh) = d.wb.sheet(si) else { continue };
+            let mut cells: Vec<(CellRef, String)> = sh
+                .cells
+                .iter()
+                .filter_map(|(c, cell)| {
+                    let text = if self.values || cell.formula.is_none() || crate::display::formula_hidden(&d.wb, sh, c) {
+                        crate::display::cell_text(&d.wb, sh, c)
+                    } else {
+                        cell.input_text()
+                    };
+                    self.hit(&text).then_some((c, text))
+                })
+                .collect();
+            if self.by_cols {
+                cells.sort_by_key(|(c, _)| (c.col, c.row));
+            }
+            hits.extend(cells.into_iter().map(|(c, t)| (si, c, t)));
+        }
+        hits
+    }
+
+    fn order(&self, si: usize, c: CellRef) -> (usize, u32, u32) {
+        if self.by_cols { (si, c.col, c.row) } else { (si, c.row, c.col) }
+    }
+}
+
 /// `*`/`?` wildcard match with `~` escapes.
 pub(crate) fn wildcard(text: &str, pat: &str) -> bool {
     let t: Vec<char> = text.chars().collect();
@@ -1704,79 +1823,66 @@ pub(crate) fn wildcard(text: &str, pat: &str) -> bool {
     pi == p.len()
 }
 
+/// `edit.find`: the next cell that matches after the active cell, round to the first; `backward`
+/// the one before it, round to the last. A new search starts at the active cell itself, so typing
+/// the text finds the first match from there and Find Next (the same search again, its match still
+/// the active cell) goes on to the next. Answers how many cells match and which of them is shown
+/// (`count`, `current`, from 1; none: `count` 0); `all` lists them instead.
 fn find(s: &mut Session, p: &Json) -> Result<Json> {
-    let what = str_param(p, "what").unwrap_or("").to_string();
-    if what.is_empty() {
-        return Err(bad("edit.find", "missing `what`"));
-    }
-    let case = bool_param(p, "matchCase").unwrap_or(false);
-    let whole = bool_param(p, "wholeCell").unwrap_or(false);
-    let values = str_param(p, "lookIn") == Some("values");
-    let by_cols = bool_param(p, "byColumns").unwrap_or(false);
-    let all = bool_param(p, "all").unwrap_or(false);
-    let workbook = str_param(p, "within") == Some("workbook");
-    s.last_find = Some(p.clone());
+    let q = FindQuery::of(s, p, "edit.find")?;
+    let options = s.last_find.as_ref().and_then(|last| last.get("options")).cloned();
+    let last = s.last_find.as_ref().and_then(|last| Some((last.get("key")?.clone(), last.get("hit")?.clone())));
     let d = s.doc()?;
-    let sheets: Vec<usize> = if workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
-    let mut hits: Vec<(usize, CellRef, String)> = Vec::new();
-    for si in sheets {
-        let Some(sh) = d.wb.sheet(si) else { continue };
-        let mut cells: Vec<(CellRef, String)> = sh
-            .cells
-            .iter()
-            .filter_map(|(c, cell)| {
-                let text = if values || cell.formula.is_none() || crate::display::formula_hidden(&d.wb, sh, c) {
-                    crate::display::cell_text(&d.wb, sh, c)
-                } else {
-                    cell.input_text()
-                };
-                matches(&text, &what, case, whole).then_some((c, text))
-            })
-            .collect();
-        if by_cols {
-            cells.sort_by_key(|(c, _)| (c.col, c.row));
-        }
-        hits.extend(cells.into_iter().map(|(c, t)| (si, c, t)));
-    }
-    if hits.is_empty() {
-        return Err(EngineError::Other(format!("We couldn't find what you were looking for: {what}")));
-    }
+    let hits = q.hits(d);
+    let all = bool_param(p, "all").unwrap_or(false);
     if all {
+        if hits.is_empty() {
+            return Err(EngineError::Other(format!("We couldn't find what you were looking for: {}", q.text)));
+        }
         let list: Vec<Json> =
             hits.iter().map(|(si, c, t)| json!({"sheet": d.wb.sheet(*si).map(|s| s.name.clone()), "cell": c.a1(), "value": t})).collect();
         return Ok(json!({"count": list.len(), "results": list}));
     }
-    // The next hit after the active cell (`backward`: the last one before it, Find Previous),
-    // round to the first (last) past the end.
     let cur = (d.wb.active_sheet, d.selection.active);
-    let key = |si: usize, c: CellRef| if by_cols { (si, c.col, c.row) } else { (si, c.row, c.col) };
+    let here = q.order(cur.0, cur.1);
+    let again = last.is_some_and(|(key, hit)| key == q.key() && hit == json!([cur.0, cur.1.row, cur.1.col]));
     let next = if bool_param(p, "backward").unwrap_or(false) {
-        hits.iter().rev().find(|(si, c, _)| key(*si, *c) < key(cur.0, cur.1)).or_else(|| hits.last()).cloned()
+        hits.iter().rposition(|(si, c, _)| q.order(*si, *c) < here).or_else(|| hits.len().checked_sub(1))
+    } else if again {
+        hits.iter().position(|(si, c, _)| q.order(*si, *c) > here).or_else(|| (!hits.is_empty()).then_some(0))
     } else {
-        hits.iter().find(|(si, c, _)| key(*si, *c) > key(cur.0, cur.1)).or_else(|| hits.first()).cloned()
+        hits.iter().position(|(si, c, _)| q.order(*si, *c) >= here).or_else(|| (!hits.is_empty()).then_some(0))
     };
-    let Some((si, c, t)) = next else { return Err(EngineError::Other("not found".into())) };
+    let count = hits.len();
+    let found = next.and_then(|i| hits.get(i).cloned().map(|hit| (i, hit)));
+    let mut kept = json!({"key": q.key()});
+    if let Some(options) = options {
+        kept["options"] = options;
+    }
+    let Some((index, (si, c, t))) = found else {
+        s.last_find = Some(kept);
+        return Ok(json!({"count": 0, "current": 0}));
+    };
+    kept["hit"] = json!([si, c.row, c.col]);
+    s.last_find = Some(kept);
     let dd = s.doc_mut()?;
     dd.wb_switch_sheet(si);
     dd.selection = crate::Selection::at(c);
-    Ok(json!({"cell": c.a1(), "sheet": si, "value": t, "count": hits.len()}))
+    Ok(json!({"cell": c.a1(), "sheet": si, "value": t, "count": count, "current": index + 1}))
 }
 
+/// `edit.replace`: with `all`, every match in one undo step; else the active cell's match, and
+/// then the next match is found (as Find Next does), so pressing Replace again goes on. Answers
+/// how many cells changed (`replaced`), and the matches left (`count`, `current`).
 fn replace(s: &mut Session, p: &Json) -> Result<Json> {
-    let what = str_param(p, "what").unwrap_or("").to_string();
-    let with = str_param(p, "with").unwrap_or("").to_string();
-    if what.is_empty() {
-        return Err(bad("edit.replace", "missing `what`"));
-    }
-    let case = bool_param(p, "matchCase").unwrap_or(false);
-    let whole = bool_param(p, "wholeCell").unwrap_or(false);
-    let all = bool_param(p, "all").unwrap_or(true);
-    let workbook = str_param(p, "within") == Some("workbook");
+    let q = FindQuery::of(s, p, "edit.replace")?;
+    let with = str_param(p, "replacement").unwrap_or("").to_string();
+    let all = bool_param(p, "all").unwrap_or(false);
     let active = s.doc()?.selection.active;
     // The matches, worked out first: with none (nothing matches, or Replace's active cell does
     // not), the workbook and the undo history stay as they were.
     let d = s.doc()?;
-    let sheets: Vec<usize> = if workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
+    let sheets: Vec<usize> = if q.workbook { (0..d.wb.sheets.len()).collect() } else { vec![d.wb.active_sheet] };
     let mut planned: Vec<(usize, CellRef, String)> = Vec::new();
     for si in sheets {
         let Some(sh) = d.wb.sheet(si) else { continue };
@@ -1785,40 +1891,91 @@ fn replace(s: &mut Session, p: &Json) -> Result<Json> {
                 continue;
             }
             let text = sh.input_text(c);
-            if !matches(&text, &what, case, whole) {
+            if !q.hit(&text) {
                 continue;
             }
-            let new = if whole {
-                with.clone()
-            } else if case {
-                text.replace(&what, &with)
-            } else {
-                replace_ci(&text, &what, &with)
-            };
-            planned.push((si, c, new));
+            planned.push((si, c, q.replaced(&text, &with)));
         }
     }
-    if planned.is_empty() {
-        return Ok(json!({"replaced": 0}));
-    }
-    let n = edit(s, |cx| {
-        let mut n = 0;
-        for (si, c, new) in planned {
-            let cell = input_to_cell(&new, si, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(new.as_str()))));
-            let sh = cx.sheet_mut(si)?;
-            let cell = keep_runs(sh.cells.get(c), cell);
-            match cell {
-                Some(cell) => sh.set_cell(c, cell),
-                None => {
-                    sh.remove_cell(c);
+    let n = if planned.is_empty() {
+        0
+    } else {
+        edit(s, |cx| {
+            let mut n = 0;
+            for (si, c, new) in planned {
+                let cell = input_to_cell(&new, si, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(new.as_str()))));
+                let sh = cx.sheet_mut(si)?;
+                let cell = keep_runs(sh.cells.get(c), cell);
+                match cell {
+                    Some(cell) => sh.set_cell(c, cell),
+                    None => {
+                        sh.remove_cell(c);
+                    }
                 }
+                cx.touch(si, c);
+                n += 1;
             }
-            cx.touch(si, c);
-            n += 1;
+            Ok(n)
+        })?
+    };
+    let mut out = if all {
+        let left = q.hits(s.doc()?).len();
+        json!({"count": left, "current": 0, "all": true})
+    } else {
+        // Replace goes on to the next match, as Find Next does.
+        let mut find = p.clone();
+        if let Some(map) = find.as_object_mut() {
+            map.remove("replacement");
+            map.remove("all");
         }
-        Ok(n)
-    })?;
-    Ok(json!({"replaced": n}))
+        find_from(s, &find)?
+    };
+    out["replaced"] = json!(n);
+    Ok(out)
+}
+
+/// Find Next for Replace: a new search from the cell after the active one.
+fn find_from(s: &mut Session, p: &Json) -> Result<Json> {
+    let q = FindQuery::of(s, p, "edit.replace")?;
+    let d = s.doc()?;
+    let at = (d.wb.active_sheet, d.selection.active);
+    // The search is the last one with its match at the active cell: Find goes on past it.
+    let options = s.last_find.as_ref().and_then(|last| last.get("options")).cloned();
+    let mut kept = json!({"key": q.key(), "hit": [at.0, at.1.row, at.1.col]});
+    if let Some(options) = options {
+        kept["options"] = options;
+    }
+    s.last_find = Some(kept);
+    find(s, p)
+}
+
+/// `edit.findOptions`: where Find and Replace look and how they match when a call does not say
+/// (Within, Search, Look in, Match entire cell contents); answers the options now.
+fn find_options(s: &mut Session, p: &Json) -> Result<Json> {
+    let mut options = s.last_find.as_ref().and_then(|last| last.get("options")).cloned().unwrap_or_else(|| json!({}));
+    for (key, allowed) in [("within", &["sheet", "workbook"][..]), ("lookIn", &["formulas", "values"][..])] {
+        if let Some(value) = p.get(key) {
+            let text = value
+                .as_str()
+                .filter(|text| allowed.contains(text))
+                .ok_or_else(|| bad("edit.findOptions", format!("`{key}` is {}", allowed.join(" or "))))?;
+            options[key] = json!(text);
+        }
+    }
+    for key in ["byColumns", "wholeCell"] {
+        if let Some(value) = p.get(key) {
+            options[key] = json!(value.as_bool().ok_or_else(|| bad("edit.findOptions", format!("`{key}` is true or false")))?);
+        }
+    }
+    let mut last = s.last_find.clone().unwrap_or_else(|| json!({}));
+    last["options"] = options.clone();
+    s.last_find = Some(last);
+    Ok(json!({
+        "within": str_param(&options, "within").unwrap_or("sheet"),
+        "lookIn": str_param(&options, "lookIn").unwrap_or("formulas"),
+        "byColumns": bool_param(&options, "byColumns").unwrap_or(false),
+        "wholeCell": bool_param(&options, "wholeCell").unwrap_or(false),
+    }))
 }
 
 fn replace_ci(text: &str, what: &str, with: &str) -> String {

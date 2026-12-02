@@ -39,12 +39,12 @@ Commands by namespace (the part of the id before the first dot):
 | `checkbox` | 1 | 1 | 1 | `checkbox.insert` |
 | `column` | 7 | 7 | 7 | `column.setWidth`, `column.autofitWidth`, `column.setDefaultWidth` |
 | `command` | 1 | 1 | 1 | `command.runLine` |
-| `comment` | 4 | 4 | 4 | `comment.add`, `comment.reply`, `comment.resolve` |
+| `comment` | 12 | 8 | 12 | `comment.add`, `comment.reply`, `comment.list` |
 | `conditionalFormat` | 3 | 3 | 3 | `conditionalFormat.apply`, `conditionalFormat.clearRules`, `conditionalFormat.manageRules` |
 | `data` | 32 | 28 | 32 | `data.sortAscending`, `data.sortDescending`, `data.sort` |
 | `drawing` | 14 | 13 | 14 | `drawing.ink`, `drawing.erase`, `drawing.describe` |
-| `edit` | 26 | 18 | 26 | `edit.selectAll`, `edit.goTo`, `edit.goToSpecial` |
-| `file` | 13 | 6 | 13 | `file.new`, `file.open`, `file.save` |
+| `edit` | 26 | 17 | 26 | `edit.selectAll`, `edit.goTo`, `edit.goToSpecial` |
+| `file` | 11 | 6 | 11 | `file.new`, `file.open`, `file.save` |
 | `format` | 34 | 34 | 34 | `format.bold`, `format.italic`, `format.underline` |
 | `formula` | 23 | 6 | 23 | `formula.autoSum`, `formula.insertFunction`, `formula.functions` |
 | `history` | 1 | 0 | 1 | `history.list` |
@@ -53,7 +53,6 @@ Commands by namespace (the part of the id before the first dot):
 | `ink` | 10 | 2 | 10 | `ink.pen`, `ink.pencil`, `ink.highlighter` |
 | `link` | 1 | 1 | 1 | `link.insert` |
 | `name` | 4 | 3 | 4 | `name.define`, `name.delete`, `name.manage` |
-| `note` | 2 | 2 | 2 | `note.add`, `note.show` |
 | `object` | 3 | 3 | 3 | `object.delete`, `object.move`, `object.setAnchorMode` |
 | `page` | 12 | 12 | 12 | `page.orientation`, `page.size`, `page.margins` |
 | `pivot` | 21 | 18 | 21 | `pivot.fields`, `pivot.fieldList`, `pivot.list` |
@@ -70,7 +69,7 @@ Commands by namespace (the part of the id before the first dot):
 | `table` | 15 | 15 | 15 | `table.totalRow`, `table.bandedRows`, `table.bandedColumns` |
 | `textBox` | 1 | 1 | 1 | `textBox.insert` |
 | `theme` | 4 | 4 | 4 | `theme.set`, `theme.colors`, `theme.fonts` |
-| `view` | 22 | 9 | 22 | `view.freezePanes`, `view.freezeTopRow`, `view.freezeFirstColumn` |
+| `view` | 27 | 9 | 27 | `view.freezePanes`, `view.freezeTopRow`, `view.freezeFirstColumn` |
 | `window` | 1 | 0 | 1 | `window.activate` |
 | `workbook` | 2 | 1 | 2 | `workbook.protect`, `workbook.statistics` |
 

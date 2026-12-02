@@ -175,9 +175,6 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         "edit.clearFormats" => {
             run(&mut doc, "format.bold", json!({"range":"B2:C3","on":true}));
         }
-        "edit.clearComments" => {
-            run(&mut doc, "comment.add", json!({"cell":"B2","text":"remove me"}));
-        }
         "edit.clearHyperlinks" => {
             run(&mut doc, "link.insert", json!({"cell":"B2","target":"https://example.com"}));
         }
@@ -273,10 +270,10 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
             run(&mut doc, "conditionalFormat.apply", json!({"range":range,"rule":{"type":"blanks"}}));
         }
     }
-    if row.command.starts_with("comment.") || row.command == "note.show" {
-        run(&mut doc, "comment.add", json!({"cell":"B2","text":"original"}));
-        run(&mut doc, "comment.add", json!({"cell":"B3","text":"original"}));
-        run(&mut doc, "comment.add", json!({"cell":"Sheet2!B2","text":"original"}));
+    if row.command.starts_with("comment.") {
+        run(&mut doc, "comment.add", json!({"cell":"B2","body":"original"}));
+        run(&mut doc, "comment.add", json!({"cell":"B3","body":"original"}));
+        run(&mut doc, "comment.add", json!({"cell":"Sheet2!B2","body":"original"}));
     }
     let object_path = row.family == "objects"
         && (row.command.starts_with("chart.")

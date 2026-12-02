@@ -10,9 +10,7 @@ ROW file.open | params={"name":"Book.xlsx","base64":""} | resolves=bytes by name
 ROW file.save | params={"path":"out.xlsx"} | resolves=path else active document path | holds=whole workbook | reads=session.path | writes=external file and saved baseline for xlsx/json | note=file.rs:94; no path queues save dialog
 ROW file.saveAs | params={"path":"out.xlsx"} | resolves=required path else dialog | holds=whole workbook | reads=none | writes=external file and saved baseline for xlsx/json | note=file.rs:116; delegates save
 ROW file.close | params={"force":true} | resolves=active document | holds=none | reads=session.dirty,session.documents | writes=closes document; dirty without force opens dialog | note=file.rs:134
-ROW file.exportCsv | params={"path":"out.csv","sheet":"Sheet1"} | resolves=sheet by name or zero-based index else active; copied workbook active index only | holds=sheet cells/styles/features/geometry/theme and calculated values | reads=part | writes=external CSV only | note=file.rs:147; numeric sheet is an index, never a sheet id
-ROW file.exportHtml | params={"path":"out.html"} | resolves=sheet by name/index else active despite schema summary | holds=sheet cells/styles/features/geometry/theme and calculated values | reads=part | writes=external HTML only | note=file.rs:147
-ROW file.properties | params={"title":"New"} | resolves=workbook property keys; no object lookup | holds=root{props.properties.title} | reads=none | writes=only supplied string properties; returns all properties | note=file.rs:206; return additionally reads every property
+ROW file.properties | params={"set":{"title":"New"}} | resolves=workbook property keys; no object lookup | holds=root{props.properties.title} | reads=none | writes=only supplied string properties; returns all properties | note=file.rs:206; return additionally reads every property
 ROW file.properties | params={} | resolves=workbook | holds=root{props.properties} | reads=none | writes=no properties; returns all properties | note=file.rs:206; read-only parameter branch
 ROW window.activate | params={"index":0} | resolves=index is zero-based session document position | holds=none | reads=session.documents | writes=active document | note=file.rs:225; not sheet position
 ROW view.freezePanes | params={} | resolves=active sheet; missing cell checks current freeze before reading selection.active | holds=sheet{props.freeze,~freezeOrigin};row/column address windows at active cell and top; replaced values: pane counts and effective frozen origin, including explicit top | reads=part,selection | writes=unfreeze if already frozen else freeze counts and view top-left | note=view.rs:172; active cell read only on freeze path; same-field decision
@@ -58,8 +56,7 @@ ROW workbook.protect | params={} | resolves=workbook | holds=root{props.protecte
 ROW spelling.addToDictionary | params={"word":"Kition"} | resolves=session dictionary case-insensitive membership | holds=none | reads=session.prefs.user_dictionary | writes=preference only | note=spelling.rs:159
 ROW spelling.change | params={"cell":"Sheet2!C3","word":"teh","to":"the"} | resolves=cell prefix discarded; reads and writes active sheet C3, ignoring sheet parameter | holds=active C3{input,text,style,array};destination constraints/protection/inherited style;fitted row inputs;translated formula sources if replacement parses formula;C3 address windows | reads=part | writes=cell.set with replaced input, can parse formula or number | note=spelling.rs:167; small local parameter-resolution defect candidate
 ROW spelling.change | params={"word":"teh","to":"the","all":true} | resolves=edit.replace with matchCase=true/all=true and no sheet/range passed; active sheet used range | holds=active used range cell inputs/styles and replacement destinations/constraints/fitted rows;formula sources if parsed | reads=part | writes=all matching active-sheet entries via edit.replace | note=spelling.rs:170; cell parameter ignored on all path
-ROW file.exportPdf | params={} | resolves=active/all sheets and range on active sheet; build_pdf reads all render inputs | holds=whole rendered sheets,print settings,styles,theme,formula values,objects,geometry | reads=part,session.path | writes=external PDF or bytes only | note=print.rs:1431
-ROW file.print | params={} | resolves=same as exportPdf; no workbook mutation | holds=whole rendered sheets,print settings,styles,theme,formula values,objects,geometry | reads=part,session.path | writes=PDF bytes and optional external file | note=print.rs:1442
+ROW file.print | params={} | resolves=the active sheet, or the sheets pages names, and cells on the active sheet; no workbook mutation | holds=whole rendered sheets,print settings,styles,theme,formula values,objects,geometry | reads=part,session.path | writes=PDF bytes and optional external file | note=print.rs:1442
 "##;
 
 #[test]
@@ -627,7 +624,7 @@ mod footprint {
                     "workbook",
                     ["title", "subject", "author", "company", "keywords", "description"]
                         .into_iter()
-                        .filter(|key| params.get(*key).is_some())
+                        .filter(|key| params.get("set").and_then(|set| set.get(*key)).is_some())
                         .map(|key| format!("props.docProps.{key}")),
                     &[],
                 );

@@ -140,9 +140,10 @@ fn main() -> Result<(), String> {
         doc.execute("sheet.activate", json!({ "sheet": sheets.first().cloned().unwrap_or_default() }))?;
         #[allow(clippy::disallowed_methods)] // a native tool
         let t2 = Instant::now();
-        let answer = doc.execute("file.exportPdf", json!({ "sheets": "all" }))?;
+        let all = format!("1-{}", sheets.len().max(1));
+        let answer = doc.execute("file.export", json!({ "format": "pdf", "pages": all }))?;
         pages = answer["pages"].as_u64().unwrap_or(0);
-        let data = answer["base64"].as_str().and_then(kition_sheet_engine::io::base64_decode).ok_or("no PDF")?;
+        let data = answer["data"].as_str().and_then(kition_sheet_engine::io::base64_decode).ok_or("no PDF")?;
         std::fs::write(out.join("book.pdf"), data).map_err(|e| e.to_string())?;
         report.push(json!({ "pdfPages": pages, "pdfMs": t2.elapsed().as_millis() }));
     }

@@ -4,18 +4,18 @@
 
 Each entry is an Excel ribbon or menu command (feature names only). It counts as implemented when Kition Sheet registers a command with the same id. This measures breadth only; the overall assessment (depth, fidelity, effort) is in [target-app-parity.md](target-app-parity.md).
 
-**Overall: 263 / 293 commands implemented (89.8%).**
+**Overall: 263 / 290 commands implemented (90.7%).**
 
 | Tab | Implemented | Total | Parity |
 |---|---|---|---|
-| File | 10 | 11 | 91% |
+| File | 8 | 9 | 89% |
 | Home | 95 | 95 | 100% |
 | Insert | 16 | 25 | 64% |
 | Draw | 4 | 4 | 100% |
 | Page Layout | 23 | 23 | 100% |
 | Formulas | 23 | 23 | 100% |
 | Data | 20 | 28 | 71% |
-| Review | 9 | 18 | 50% |
+| Review | 11 | 17 | 65% |
 | View | 20 | 21 | 95% |
 | Automate | 3 | 3 | 100% |
 | Table Design | 13 | 14 | 93% |
@@ -24,7 +24,7 @@ Each entry is an Excel ribbon or menu command (feature names only). It counts as
 | Pivot Table Analyze | 12 | 13 | 92% |
 | Pivot Table Design | 4 | 4 | 100% |
 
-## File (10 / 11, 91%)
+## File (8 / 9, 89%)
 
 Implemented:
 
@@ -34,9 +34,7 @@ Implemented:
 - `file.saveAs` Save As (File)
 - `file.close` Close (File)
 - `file.print` Print (File)
-- `file.exportPdf` Export to PDF (Export)
-- `file.exportCsv` CSV (Export)
-- `file.exportHtml` Web Page (Export)
+- `file.export` Export to PDF (Export)
 - `file.properties` Properties (Info)
 
 Missing:
@@ -129,7 +127,7 @@ Implemented:
 - `edit.clearAll` Clear All (Editing)
 - `edit.clearFormats` Clear Formats (Editing)
 - `edit.clearContents` Clear Contents (Editing)
-- `edit.clearComments` Clear Comments (Editing)
+- `comment.delete` Clear Comments (Editing)
 - `edit.clearHyperlinks` Clear Hyperlinks (Editing)
 - `data.sortAscending` Sort A to Z (Editing)
 - `data.sortDescending` Sort Z to A (Editing)
@@ -277,7 +275,7 @@ Missing:
 - `data.solver` Solver (Analysis)
 - `data.analysisToolPak` Data Analysis (Analysis)
 
-## Review (9 / 18, 50%)
+## Review (11 / 17, 65%)
 
 Implemented:
 
@@ -285,9 +283,11 @@ Implemented:
 - `spelling.thesaurus` Thesaurus (Proofing)
 - `workbook.statistics` Workbook Statistics (Proofing)
 - `accessibility.check` Check Accessibility (Accessibility)
-- `comment.delete` Delete Comment (Comments)
-- `note.add` New Note (Notes)
-- `note.show` Show/Hide Note (Notes)
+- `comment.previous` Previous Comment (Comments)
+- `comment.next` Next Comment (Comments)
+- `view.comments` Show Comments (Comments)
+- `comment.addNote` New Note (Notes)
+- `comment.showNote` Show/Hide Note (Notes)
 - `sheet.unprotect` Unprotect Sheet (Protect)
 - `workbook.protect` Protect Workbook (Protect)
 
@@ -295,9 +295,6 @@ Missing:
 
 - `review.webLookup` Web Lookup (Insights)
 - `review.translate` Translate (Language)
-- `review.previousComment` Previous Comment (Comments)
-- `review.nextComment` Next Comment (Comments)
-- `review.showComments` Show Comments (Comments)
 - `review.showAllNotes` Show All Notes (Notes)
 - `review.convertToComments` Convert to Comments (Notes)
 - `review.allowEditRanges` Allow Edit Ranges (Protect)

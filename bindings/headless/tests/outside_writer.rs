@@ -439,29 +439,29 @@ async fn conditional_format_numeric_sheet_holds_its_tab_position() {
 #[tokio::test(flavor = "multi_thread")]
 async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
     let mut problems = Vec::new();
-    for command in ["edit.clearAll", "edit.clearFormats", "edit.clearComments", "edit.clearHyperlinks"] {
+    for command in ["edit.clearAll", "edit.clearFormats", "comment.delete", "edit.clearHyperlinks"] {
         for change in ["unrelated", "target-note", "target-link", "target-style", "target-value", "before", "other-note"] {
             let f = Fixture::new();
             f.colleague(&[
-                ("note.add", json!({"cell":"Data!B7","text":"observed"})),
+                ("comment.addNote", json!({"cell":"Data!B7","body":"observed"})),
                 ("link.insert", json!({"cell":"Data!B7","target":"https://example.org","tooltip":"observed"})),
             ]);
             let basis = f.basis().await;
             let colleague = match change {
                 "unrelated" => ("cell.set", json!({"cell":"Data!B12","input":"99"})),
-                "target-note" => ("note.add", json!({"cell":"Data!B7","text":"changed"})),
+                "target-note" => ("comment.addNote", json!({"cell":"Data!B7","body":"changed"})),
                 "target-link" => ("link.insert", json!({"cell":"Data!B7","target":"https://example.org","tooltip":"changed"})),
                 "target-style" => ("format.bold", json!({"range":"Data!B7","on":true})),
                 "target-value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
-                _ => ("note.add", json!({"cell":"Data!A12","text":"unrelated"})),
+                _ => ("comment.addNote", json!({"cell":"Data!A12","body":"unrelated"})),
             };
             f.colleague(&[colleague]);
             let before = f.bytes();
             let result = f.run(basis, command, json!({"range":"Data!A7:B8"})).await;
             let necessary = change == "before"
                 || matches!(command, "edit.clearAll" | "edit.clearFormats") && matches!(change, "target-style" | "target-value")
-                || matches!(command, "edit.clearAll" | "edit.clearComments") && change == "target-note"
+                || matches!(command, "edit.clearAll" | "comment.delete") && change == "target-note"
                 || matches!(command, "edit.clearAll" | "edit.clearHyperlinks") && change == "target-link";
             if necessary {
                 if !result.as_ref().is_err_and(|error| error.to_string().contains("conflict")) {
@@ -796,23 +796,23 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
 #[tokio::test(flavor = "multi_thread")]
 async fn comment_commands_hold_the_target_comment_and_its_address() {
     for (command, params) in [
-        ("note.add", json!({"text":"A note"})),
-        ("comment.add", json!({"text":"A thread"})),
-        ("comment.reply", json!({"text":"A reply"})),
+        ("comment.addNote", json!({"body":"A note"})),
+        ("comment.add", json!({"body":"A thread"})),
+        ("comment.reply", json!({"body":"A reply"})),
         ("comment.resolve", json!({"resolved":true})),
-        ("note.show", json!({})),
+        ("comment.showNote", json!({})),
         ("comment.delete", json!({})),
     ] {
         for change in ["value", "other-note", "after", "before", "target-note"] {
             let f = Fixture::new();
-            f.colleague(&[("comment.add", json!({"sheet":"Data","cell":"B7","text":"Observed"}))]);
+            f.colleague(&[("comment.add", json!({"sheet":"Data","cell":"B7","body":"Observed"}))]);
             let basis = f.basis().await;
             let other = match change {
                 "value" => ("cell.set", json!({"sheet":"Data","cell":"B7","input":"99"})),
-                "other-note" => ("note.add", json!({"sheet":"Data","cell":"Z20","text":"Unrelated"})),
+                "other-note" => ("comment.addNote", json!({"sheet":"Data","cell":"Z20","body":"Unrelated"})),
                 "after" => ("row.insert", json!({"rows":"Data!11:11"})),
                 "before" => ("row.insert", json!({"rows":"Data!2:2"})),
-                _ => ("note.add", json!({"sheet":"Data","cell":"B7","text":"Changed"})),
+                _ => ("comment.addNote", json!({"sheet":"Data","cell":"B7","body":"Changed"})),
             };
             f.colleague(&[other]);
             let before = f.bytes();
@@ -953,7 +953,7 @@ async fn cell_constraints_hold_only_regions_that_cover_the_destination() {
 #[tokio::test(flavor = "multi_thread")]
 async fn workbook_property_writes_hold_only_the_properties_they_read() {
     for (command, write, sibling, changed) in [
-        ("file.properties", json!({"title":"Receipt"}), json!({"author":"Colleague"}), json!({"title":"Colleague"})),
+        ("file.properties", json!({"set":{"title":"Receipt"}}), json!({"set":{"author":"Colleague"}}), json!({"set":{"title":"Colleague"}})),
         ("formula.calculationOptions", json!({"mode":"manual"}), json!({"maxIterations":200}), json!({"mode":"manual"})),
         ("formula.calculationOptions", json!({"iterative":true}), json!({"maxChange":0.01}), json!({"iterative":true})),
     ] {

@@ -134,7 +134,7 @@ fn sparklines_are_drawn_and_inspected() {
 #[test]
 fn notes_and_comments_show_an_indicator() {
     let mut doc = new_doc();
-    run(&mut doc, "note.add", json!({ "cell": "B2", "text": "Check this" }));
+    run(&mut doc, "comment.addNote", json!({ "cell": "B2", "body": "Check this" }));
     let shot = Shot::cells(&doc, 1, 1, 1, 1);
     let corner = shot.at(W - 3, 2);
     assert!(corner[0] > 180 && corner[1] < 90 && corner[2] < 90, "a red mark in the top-right corner: {corner:?}");

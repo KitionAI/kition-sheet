@@ -13,20 +13,27 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "file.saveAs", "Save As…", ["File"], Some("Cmd+Shift+S"), "{path}", has_doc, save_as),
         cmd!(query "file.saveBytes", "Encode Workbook", [], None, "{format?: xlsx|csv|tsv|json|html} → {base64}", has_doc, save_bytes),
         cmd!(noundo "file.close", "Close", ["File"], Some("Cmd+W"), "{force?: bool}", has_doc, close),
-        cmd!(noundo "file.exportCsv", "Export as CSV", ["File", "Export"], None, "{path, sheet?, bom?: bool (UTF-8 with a byte-order mark, CSV UTF-8)}", has_doc, |s, p| export(s, p, "csv")),
-        cmd!(noundo "file.exportHtml", "Save as Web Page", ["File", "Export"], None, "{path}", has_doc, |s, p| export(s, p, "html")),
-        // The editor's Export buttons and the agent's `sheet_export` (kit.json `agent.export`): the
+        // File › Export… and the agent's `sheet_export` (kit.json `exports`, `agent.export`): the
         // file comes back as base64 and the host writes it as a new file, never the engine.
         cmd!(
             query "file.export",
-            "Export",
-            [],
+            "Export…",
+            ["File"],
             None,
-            "{format: pdf|csv|html|xlsx|xltx|png, sheet? (csv, html, png: index or name; the active sheet by default), sheets?: active|all (pdf), range?: \"A1:F40\" (pdf, png: active sheet), fitToPage?: bool (pdf), bom?: bool (csv: UTF-8 with a byte-order mark, CSV UTF-8)} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xlsx is a copy of the workbook, xltx the workbook as a template, png a picture of the sheet's cells (the kit's renderer)",
+            "{format: pdf|csv|html|png|xltx, pages?: \"1-3,5\", cells?: \"A1:F40\", scale?: 1..4, fitToPage?: bool, bom?: bool} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xltx the workbook as a template, png a picture of the sheet's cells (the kit's renderer)",
             has_doc,
             export_file
         ),
-        cmd!("file.properties", "Properties", ["File"], None, "{title?, subject?, author?, company?, keywords?, description?}", has_doc, properties),
+        cmd!(noundo "file.saveCopy", "Save a Copy…", ["File"], None, "{path?} → {path, bytes} | {format, extension, mime, bytes, data (base64)} — the workbook in its own format (.xlsx); the open workbook stays where it is", has_doc, save_copy),
+        cmd!(
+            "file.properties",
+            "Properties",
+            ["File"],
+            None,
+            "{set?: {title?, subject?, author?, company?, keywords?, description?}} → {facts, metadata}",
+            has_doc,
+            properties
+        ),
         cmd!(noundo "window.activate", "Switch Window", ["Window"], None, "{index}", has_doc, activate_window),
     ]
 }
@@ -127,6 +134,27 @@ fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"name": name, "base64": crate::io::base64_encode(&bytes), "bytes": bytes.len()}))
 }
 
+/// `file.saveCopy`: the workbook in the kit's own format, written to `path` (its extension: xlsx or
+/// xlsm) or answered as base64 `data`; the open workbook keeps its file and its unsaved state.
+fn save_copy(s: &mut Session, p: &Json) -> Result<Json> {
+    const MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    match str_param(p, "path").filter(|path| !path.is_empty()) {
+        Some(path) => {
+            let lower = path.to_ascii_lowercase();
+            if !(lower.ends_with(".xlsx") || lower.ends_with(".xlsm")) {
+                return Err(bad("file.saveCopy", format!("a copy is a workbook (.xlsx or .xlsm), not `{path}`")));
+            }
+            let bytes = crate::io::save_bytes(&s.doc()?.wb, path)?;
+            s.write_path(path, &bytes)?;
+            Ok(json!({"path": path, "bytes": bytes.len()}))
+        }
+        None => {
+            let bytes = crate::io::save_bytes(&s.doc()?.wb, "x.xlsx")?;
+            Ok(json!({"format": "xlsx", "extension": "xlsx", "mime": MIME, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)}))
+        }
+    }
+}
+
 fn close(s: &mut Session, p: &Json) -> Result<Json> {
     let force = bool_param(p, "force").unwrap_or(false);
     let d = s.doc()?;
@@ -139,24 +167,25 @@ fn close(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"closed": true}))
 }
 
-fn export(s: &mut Session, p: &Json, ext: &str) -> Result<Json> {
-    let path = str_param(p, "path").ok_or_else(|| bad("file.export", "missing `path`"))?.to_string();
-    let d = s.doc()?;
-    let mut wb = (*d.wb).clone();
-    if p.get("sheet").is_some() {
-        wb.active_sheet = target_sheet(s, p)?;
-    }
-    let target = if path.ends_with(&format!(".{ext}")) { path.clone() } else { format!("{path}.{ext}") };
-    let bytes = with_bom(crate::io::save_bytes(&wb, &target)?, ext == "csv" && bool_param(p, "bom") == Some(true));
-    s.write_path(&target, &bytes)?;
-    Ok(json!({"path": target, "bytes": bytes.len()}))
-}
-
-/// `file.export`: the workbook as PDF (as Print lays it out), or one sheet as CSV or a web page,
-/// answered as base64 (`data`) without writing a file or changing the workbook.
+/// `file.export`: the workbook as PDF (as Print lays it out), one sheet as CSV or a web page, or
+/// the workbook as a template, answered as base64 (`data`) without writing a file or changing the
+/// workbook. `pages` names sheets by position (`1-3,5`); without it the active sheet. A picture
+/// (`png`) is the editor's renderer's, in the kit's binding.
 fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
-    let format =
-        str_param(p, "format").ok_or_else(|| bad("file.export", "missing `format` (pdf, csv, html, xlsx, xltx or png)"))?.to_ascii_lowercase();
+    let format = str_param(p, "format").ok_or_else(|| bad("file.export", "missing `format` (pdf, csv or html, or png, xltx)"))?.to_ascii_lowercase();
+    // A parameter that does not apply to the format is refused, not ignored (KitCommon CM-F3).
+    let applies: &[&str] = match format.as_str() {
+        "pdf" => &["pages", "cells", "fitToPage"],
+        "csv" => &["pages", "bom"],
+        "html" => &["pages"],
+        "png" => &["pages", "cells", "scale"],
+        _ => &[],
+    };
+    for key in ["pages", "cells", "scale", "fitToPage", "bom"] {
+        if p.get(key).is_some() && !applies.contains(&key) {
+            return Err(bad("file.export", format!("`{key}` does not apply to {format}")));
+        }
+    }
     let (bytes, mime, pages) = match format.as_str() {
         "pdf" => {
             let (bytes, pages) = super::print::build_pdf(s, p, "file.export")?;
@@ -165,29 +194,32 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
         "csv" | "html" => {
             let d = s.doc()?;
             let mut wb = (*d.wb).clone();
-            wb.active_sheet = target_sheet(s, p)?;
+            wb.active_sheet = one_sheet(&wb, p)?;
             let mime = if format == "csv" { "text/csv" } else { "text/html" };
             let bytes = with_bom(crate::io::save_bytes(&wb, &format!("x.{format}"))?, format == "csv" && bool_param(p, "bom") == Some(true));
             (bytes, mime, None)
         }
-        // The whole workbook as a copy (an .xls or .csv opened here becomes an Excel workbook),
-        // or as a template (保存为模板, `.xltx`).
-        "xlsx" | "xltx" => {
+        // The whole workbook as a template (保存为模板, `.xltx`).
+        "xltx" => {
             let d = s.doc()?;
-            let mime = if format == "xlsx" {
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            } else {
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.template"
-            };
-            (crate::io::save_bytes(&d.wb, &format!("x.{format}"))?, mime, None)
+            (crate::io::save_bytes(&d.wb, "x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None)
         }
-        other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or xlsx, xltx, png), not `{other}`"))),
+        other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or png, xltx), not `{other}`"))),
     };
     let mut out = json!({"format": format, "extension": format, "mime": mime, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)});
     if let Some(pages) = pages {
         out["pages"] = json!(pages);
     }
     Ok(out)
+}
+
+/// The one sheet a single-sheet format writes: the one `pages` names (`2`), else the active sheet.
+pub fn one_sheet(wb: &kition_sheet_model::Workbook, p: &Json) -> Result<usize> {
+    let Some(pages) = str_param(p, "pages").map(str::trim).filter(|text| !text.is_empty()) else { return Ok(wb.active_sheet) };
+    match super::print::sheet_pages(wb, pages).map_err(|msg| bad("file.export", msg))?.as_slice() {
+        [one] => Ok(*one),
+        _ => Err(bad("file.export", format!("this format holds one sheet: `pages` names one, not `{pages}`"))),
+    }
 }
 
 /// CSV bytes with a UTF-8 byte-order mark in front when `bom` (what spreadsheet apps on Windows
@@ -202,23 +234,68 @@ fn with_bom(bytes: Vec<u8>, bom: bool) -> Vec<u8> {
     out
 }
 
+/// The metadata a person may change, by key, as `file.properties` names them.
+const METADATA: [&str; 6] = ["title", "subject", "author", "company", "keywords", "description"];
+
+/// `file.properties`: the workbook's facts (sheets, cells with data, formulas, when it was made
+/// and changed) and its metadata; with `set` (an object of changed metadata) it changes them.
 fn properties(s: &mut Session, p: &Json) -> Result<Json> {
-    edit(s, |cx| {
-        let pr = &mut cx.wb.props;
-        for (k, slot) in [
-            ("title", &mut pr.title),
-            ("subject", &mut pr.subject),
-            ("author", &mut pr.author),
-            ("company", &mut pr.company),
-            ("keywords", &mut pr.keywords),
-            ("description", &mut pr.description),
-        ] {
-            if let Some(v) = str_param(p, k) {
-                *slot = v.to_string();
+    if let Some(set) = p.get("set") {
+        let set = set.as_object().ok_or_else(|| bad("file.properties", "`set` is an object of metadata such as {\"title\": \"Budget\"}"))?;
+        for (key, value) in set {
+            if !METADATA.contains(&key.as_str()) {
+                return Err(bad("file.properties", format!("`set` takes {}, not `{key}`", METADATA.join(", "))));
+            }
+            if !value.is_string() {
+                return Err(bad("file.properties", format!("`set.{key}` is text")));
             }
         }
-        Ok(serde_json::to_value(&cx.wb.props).unwrap_or_default())
-    })
+        edit(s, |cx| {
+            let pr = &mut cx.wb.props;
+            for (k, slot) in [
+                ("title", &mut pr.title),
+                ("subject", &mut pr.subject),
+                ("author", &mut pr.author),
+                ("company", &mut pr.company),
+                ("keywords", &mut pr.keywords),
+                ("description", &mut pr.description),
+            ] {
+                if let Some(v) = set.get(k).and_then(Json::as_str) {
+                    *slot = v.to_string();
+                }
+            }
+            Ok(())
+        })?;
+    }
+    let d = s.doc()?;
+    let wb = &d.wb;
+    let (mut cells, mut formulas) = (0usize, 0usize);
+    for sheet in &wb.sheets {
+        for (_, cell) in sheet.cells.iter() {
+            cells += usize::from(!cell.value.is_empty() || cell.formula.is_some());
+            formulas += usize::from(cell.formula.is_some());
+        }
+    }
+    let pr = &wb.props;
+    let mut facts = vec![
+        json!({"key": "sheets", "label": "Sheets", "value": wb.sheets.len().to_string()}),
+        json!({"key": "cells", "label": "Cells with data", "value": cells.to_string()}),
+        json!({"key": "formulas", "label": "Formulas", "value": formulas.to_string()}),
+    ];
+    if !pr.created.is_empty() {
+        facts.push(json!({"key": "created", "label": "Created", "value": pr.created}));
+    }
+    if !pr.modified.is_empty() {
+        facts.push(json!({"key": "modified", "label": "Modified", "value": pr.modified}));
+    }
+    if !pr.last_modified_by.is_empty() {
+        facts.push(json!({"key": "lastModifiedBy", "label": "Last modified by", "value": pr.last_modified_by}));
+    }
+    let metadata = json!({
+        "title": pr.title, "subject": pr.subject, "author": pr.author,
+        "company": pr.company, "keywords": pr.keywords, "description": pr.description,
+    });
+    Ok(json!({"facts": facts, "metadata": metadata}))
 }
 
 fn activate_window(s: &mut Session, p: &Json) -> Result<Json> {

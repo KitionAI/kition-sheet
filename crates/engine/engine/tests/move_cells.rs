@@ -74,7 +74,7 @@ fn merged_areas_notes_validation_and_conditional_formats_go_with_the_block() {
     let mut s = session();
     set(&mut s, "A1", "合并");
     run(&mut s, "cell.merge", json!({"range": "A1:B1"}));
-    run(&mut s, "note.add", json!({"cell": "A2", "text": "备注"}));
+    run(&mut s, "comment.addNote", json!({"cell": "A2", "body": "备注"}));
     run(&mut s, "data.validation", json!({"range": "A2", "type": "list", "formula1": "\"是,否\""}));
     run(
         &mut s,

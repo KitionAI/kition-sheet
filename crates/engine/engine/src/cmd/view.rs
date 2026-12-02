@@ -77,6 +77,10 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("view.rightToLeft", "Sheet Right-to-Left", ["Page Layout", "Sheet Options"], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "rtl")),
         cmd!("view.zoom", "Zoom", ["View", "Zoom"], None, "{percent: 10..400}", has_doc, zoom),
         cmd!("view.zoomToSelection", "Zoom to Selection", ["View", "Zoom"], None, "{viewWidth?, viewHeight?}", has_doc, zoom_selection),
+        cmd!(noundo "view.zoomIn", "Zoom In", [], None, "{} → {zoom}: the next multiple of 10% up, at most 400%", has_doc, |s, _| zoom_step(s, 1)),
+        cmd!(noundo "view.zoomOut", "Zoom Out", [], None, "{} → {zoom}: the next multiple of 10% down, at least 10%", has_doc, |s, _| zoom_step(s, -1)),
+        cmd!(noundo "view.zoomToFit", "Fit", [], None, "{} → {zoom}: 100% (a sheet has no page to fit; fitting the whole grid would make it a dot)", has_doc, |s, _| zoom(s, &json!({"percent": 100}))),
+        cmd!(noundo "view.zoomToActual", "Actual Size", [], None, "{} → {zoom}: 100%", has_doc, |s, _| zoom(s, &json!({"percent": 100}))),
         cmd!("page.orientation", "Orientation", ["Page Layout", "Page Setup"], None, "{orientation: portrait|landscape}", has_doc, orientation),
         cmd!("page.size", "Size", ["Page Layout", "Page Setup"], None, "{paper: Letter|Legal|A4|A3|A5|Tabloid|Executive}", has_doc, paper),
         cmd!(
@@ -269,6 +273,13 @@ fn zoom(s: &mut Session, p: &Json) -> Result<Json> {
         d.saved = d.wb.clone();
     }
     Ok(json!({"zoom": z}))
+}
+
+/// Zoom In and Zoom Out: the next multiple of 10% up or down from the active sheet's zoom.
+fn zoom_step(s: &mut Session, direction: i32) -> Result<Json> {
+    let now = i32::from(s.doc()?.wb.active().map_or(100, |sh| sh.zoom));
+    let next = if direction > 0 { (now / 10 + 1) * 10 } else { ((now + 9) / 10 - 1) * 10 };
+    zoom(s, &json!({"percent": next.clamp(10, 400)}))
 }
 
 fn zoom_selection(s: &mut Session, p: &Json) -> Result<Json> {

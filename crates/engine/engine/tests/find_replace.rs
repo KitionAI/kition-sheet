@@ -1,4 +1,4 @@
-//! Find and Replace as the editor's Find and Replace window uses them: Find Next goes on by rows from the active cell
+//! Find and Replace as the editor's find bar uses them: Find Next goes on by rows from the active cell
 //! and round to the first; Find Previous (`backward`) goes back and round to the last; a Replace
 //! that matches nothing leaves no undo step.
 
@@ -35,21 +35,21 @@ fn find_previous_goes_back_and_round_to_the_last() {
     sample(&mut s);
     // Find Next by rows: B2, C3, A5, then round to B2.
     for want in ["B2", "C3", "A5", "B2"] {
-        let r = run(&mut s, "edit.find", json!({"what": "zq"}));
+        let r = run(&mut s, "edit.find", json!({"text": "zq"}));
         assert_eq!(r["cell"], want);
         assert_eq!(active(&s), want);
     }
     // Find Previous from B2: round to the last (A5), then C3, then B2.
     for want in ["A5", "C3", "B2"] {
-        let r = run(&mut s, "edit.find", json!({"what": "zq", "backward": true}));
+        let r = run(&mut s, "edit.find", json!({"text": "zq", "backward": true}));
         assert_eq!(r["cell"], want);
         assert_eq!(r["count"], 3);
     }
     // By columns, backward from B2: A5 comes before it (column A).
-    let r = run(&mut s, "edit.find", json!({"what": "zq", "backward": true, "byColumns": true}));
+    let r = run(&mut s, "edit.find", json!({"text": "zq", "backward": true, "byColumns": true}));
     assert_eq!(r["cell"], "A5");
     // `backward: false` is Find Next.
-    let r = run(&mut s, "edit.find", json!({"what": "zq", "backward": false}));
+    let r = run(&mut s, "edit.find", json!({"text": "zq", "backward": false}));
     assert_eq!(r["cell"], "B2");
 }
 
@@ -60,13 +60,13 @@ fn a_replace_that_matches_nothing_leaves_no_undo_step() {
     let depth = undo_depth(&s);
     let revision = s.doc().unwrap().revision;
     // Nothing matches.
-    assert_eq!(run(&mut s, "edit.replace", json!({"what": "nothere", "with": "x"}))["replaced"], 0);
+    assert_eq!(run(&mut s, "edit.replace", json!({"text": "nothere", "replacement": "x"}))["replaced"], 0);
     // The active cell (A1) does not match: Replace (one) changes nothing.
-    assert_eq!(run(&mut s, "edit.replace", json!({"what": "Zq", "with": "Rq", "all": false}))["replaced"], 0);
+    assert_eq!(run(&mut s, "edit.replace", json!({"text": "Zq", "replacement": "Rq", "all": false}))["replaced"], 0);
     assert_eq!(undo_depth(&s), depth, "no undo step for a replace that changed nothing");
     assert_eq!(s.doc().unwrap().revision, revision);
     // Replace All changes the three cells in one undo step, and counts them.
-    assert_eq!(run(&mut s, "edit.replace", json!({"what": "zq", "with": "Rq"}))["replaced"], 3);
+    assert_eq!(run(&mut s, "edit.replace", json!({"text": "zq", "replacement": "Rq", "all": true}))["replaced"], 3);
     assert_eq!(undo_depth(&s), depth + 1);
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "B2"}))["value"], "Rq1");
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "A5"}))["value"], "Rq3");

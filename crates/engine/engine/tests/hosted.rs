@@ -8,7 +8,7 @@
 //!
 //! The workspace audit (sheet section) found every by-path command (`file.open`,
 //! `data.getData`, `data.fromTextCsv`, `image.insert`, `page.background`, `file.save*`,
-//! `file.exportCsv`, `file.exportHtml`, `file.exportPdf`, `file.print`) reading and writing the
+//! `file.saveCopy`, `file.print`) reading and writing the
 //! file system directly, `script.run` running a workbook's stored steps with no check, and
 //! spelling reading `/usr/share/dict`.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
@@ -65,7 +65,7 @@ fn shown(s: &mut Session) -> String {
     let sheets = s.doc().unwrap().wb.sheets.len();
     (0..sheets)
         .map(|sheet| {
-            let out = s.execute("file.export", json!({ "format": "csv", "sheet": sheet })).unwrap();
+            let out = s.execute("file.export", json!({ "format": "csv", "pages": (sheet + 1).to_string() })).unwrap();
             String::from_utf8_lossy(&kition_sheet_engine::io::base64_decode(out["data"].as_str().unwrap()).unwrap()).into_owned()
         })
         .collect::<Vec<_>>()
@@ -114,9 +114,7 @@ fn a_hosted_session_writes_no_file_by_path() {
         ("file.saveAs", at(&outside, "save-as.xlsx")),
         ("file.saveAs", "../outside/climb.xlsx".to_owned()),
         ("file.saveAs", relative.clone()),
-        ("file.exportCsv", at(&outside, "export")),
-        ("file.exportHtml", at(&outside, "export")),
-        ("file.exportPdf", at(&outside, "export.pdf")),
+        ("file.saveCopy", at(&outside, "copy.xlsx")),
         ("file.print", at(&outside, "print.pdf")),
     ] {
         let answer = s.execute(command, json!({ "path": path }));
@@ -126,9 +124,9 @@ fn a_hosted_session_writes_no_file_by_path() {
     assert_eq!(names(&root.join("workspace")), ["in.csv"], "nothing was written by path into the workspace either");
     assert!(!Path::new(&relative).exists(), "nothing was written into the current folder");
     // What the host writes comes back as bytes, as before.
-    let pdf = s.execute("file.exportPdf", json!({})).unwrap();
-    assert!(pdf["base64"].as_str().is_some_and(|data| !data.is_empty()), "{pdf}");
-    let xlsx = s.execute("file.export", json!({ "format": "xlsx" })).unwrap();
+    let pdf = s.execute("file.export", json!({ "format": "pdf" })).unwrap();
+    assert!(pdf["data"].as_str().is_some_and(|data| !data.is_empty()), "{pdf}");
+    let xlsx = s.execute("file.saveCopy", json!({})).unwrap();
     assert!(xlsx["data"].as_str().is_some_and(|data| !data.is_empty()));
     assert_eq!(text(&mut s, "A1"), json!("kept in memory"));
     host::set_root(None);

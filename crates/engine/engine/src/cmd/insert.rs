@@ -197,12 +197,85 @@ pub fn specs() -> Vec<CommandSpec> {
             crate::cmd::extra::not_on_checkbox,
             insert_link
         ),
-        cmd!("note.add", "New Note", ["Review", "Notes"], None, "{cell?, text, author?}", has_doc, |s, p| comment(s, p, false)),
-        cmd!("comment.add", "New Comment", ["Review", "Comments"], None, "{cell?, text, author?}", has_doc, |s, p| comment(s, p, true)),
-        cmd!("comment.reply", "Reply", [], None, "{cell?, text, author?}", has_doc, reply_comment),
-        cmd!("comment.resolve", "Resolve Thread", [], None, "{cell?, resolved?: true}", has_doc, resolve_comment),
-        cmd!("comment.delete", "Delete Comment", ["Review", "Comments"], None, "{cell?}", has_doc, delete_comment),
-        cmd!("note.show", "Show/Hide Note", ["Review", "Notes"], None, "{cell?}", has_doc, show_note),
+        // Comments (KitCommon 1.0 section 3): a thread is a cell's comment; its id is the cell's
+        // reference with its sheet (`Sheet1!B4`, `'My Sheet'!B4`), which `cell` also takes.
+        cmd!(
+            "comment.addNote",
+            "New Note",
+            ["Review", "Notes"],
+            None,
+            "{body, cell?, anchor?, author?, name?} → {id}: a note (a thread without replies, shown as the cell's note)",
+            has_doc,
+            |s, p| add_comment(s, p, false)
+        ),
+        cmd!(
+            "comment.add",
+            "New Comment",
+            ["Review", "Comments"],
+            None,
+            "{body, anchor?, cell?, author?, name?} → {id} (a cell that has a thread gets the comment as a reply)",
+            has_doc,
+            |s, p| add_comment(s, p, true)
+        ),
+        cmd!(
+            "comment.reply",
+            "Reply",
+            [],
+            None,
+            "{id?, cell?, body, author?, name?} (`cell`: the thread's cell, for `id`; the active cell's by default)",
+            has_doc,
+            reply_comment
+        ),
+        cmd!(
+            "comment.edit",
+            "Edit Comment",
+            [],
+            None,
+            "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body} (`cell`: the thread's cell, for `id`)",
+            has_doc,
+            edit_comment
+        ),
+        cmd!(
+            "comment.resolve",
+            "Resolve Thread",
+            [],
+            None,
+            "{id?, cell?, resolved?: true} (`cell`: the thread's cell, for `id`; the active cell's by default)",
+            has_doc,
+            resolve_comment
+        ),
+        cmd!(
+            "comment.delete",
+            "Delete Comment",
+            ["Review", "Comments"],
+            None,
+            "{id?, comment?, cell?, range?} — the thread `id` (its reply `comment`), else every thread in `cell`, `range` or the selection",
+            has_doc,
+            delete_comment
+        ),
+        cmd!(
+            "comment.move",
+            "Move Comment",
+            [],
+            None,
+            "{id?, cell?, anchor} (`cell`: the thread's cell, for `id`): the thread goes to the anchor's cell (`anchor.label`: \"Sheet1!C5\")",
+            has_doc,
+            move_comment
+        ),
+        cmd!(
+            "comment.showNote",
+            "Show/Hide Note",
+            ["Review", "Notes"],
+            None,
+            "{id?, cell?} (the active cell's by default): shows or hides the note on the grid",
+            has_doc,
+            show_note
+        ),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created}]}]", has_doc, list_comments),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell", has_doc, |s, p| goto_comment(s, p, 0)),
+        cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
+        cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
+        cmd!(noundo "view.comments", "Comments", ["Review", "Comments"], None, "{value?: bool} → {value}: shows or hides the comments panel (without `value`: toggles)", has_doc, show_comments),
         cmd!(
             "symbol.insert",
             "Symbol",
@@ -1626,24 +1699,85 @@ fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-fn comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
-    let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let text = str_param(p, "text").unwrap_or("").to_string();
-    let author = str_param(p, "author").map(str::to_string).unwrap_or_else(|| s.prefs.user_name.clone());
-    edit(s, |cx| {
-        cx.sheet_mut(sheet)?
-            .comments
-            .insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, visible: false });
-        Ok(json!({"cell": at.a1()}))
+// ---------------------------------------------------------------- comments
+
+/// A thread's id: its cell's reference with the sheet (`Sheet1!B4`, `'My Sheet'!B4`).
+pub fn comment_id(wb: &Workbook, sheet: usize, at: CellRef) -> String {
+    let name = wb.sheet(sheet).map(|sh| sh.name.clone()).unwrap_or_default();
+    format!("{}!{}", crate::formula::printer::quote_sheet(&name), at.a1())
+}
+
+/// The call's thread, as `cell` names it: `id` (a thread id is a cell reference) or the anchor's
+/// sheet and cell (`anchor.page`, `anchor.label`) become `cell`.
+fn thread_params(p: &Json, cmd: &str) -> Result<Json> {
+    let mut out = p.clone();
+    let Some(map) = out.as_object_mut() else { return Ok(out) };
+    if let Some(id) = p.get("id") {
+        let id = id.as_str().ok_or_else(|| bad(cmd, "`id` is a thread's id, such as \"Sheet1!B4\""))?;
+        CellRef::parse(split_sheet(id).1).ok_or_else(|| bad(cmd, format!("no thread `{id}`: an id is a cell with its sheet, such as Sheet1!B4")))?;
+        map.insert("cell".into(), json!(id));
+    } else if let Some(anchor) = p.get("anchor").filter(|_| cmd != "comment.move") {
+        map.insert("cell".into(), json!(anchor_cell(anchor, cmd)?));
+    }
+    Ok(out)
+}
+
+/// The cell an anchor names (CM-C3): `label` (`Sheet1!B4`, `B4`, a range's first cell) on the sheet
+/// `page` names.
+fn anchor_cell(anchor: &Json, cmd: &str) -> Result<String> {
+    let label = str_param(anchor, "label")
+        .ok_or_else(|| bad(cmd, "the anchor names its cell in `label`, such as {\"page\": \"Sheet1\", \"label\": \"B4\"}"))?;
+    let (sheet, body) = split_sheet(label);
+    let first = body.split(':').next().unwrap_or(body);
+    CellRef::parse(first).ok_or_else(|| bad(cmd, format!("the anchor's label `{label}` is not a cell")))?;
+    let sheet = sheet.or_else(|| str_param(anchor, "page").map(str::to_string));
+    Ok(match sheet {
+        Some(name) => format!("{}!{first}", crate::formula::printer::quote_sheet(&name)),
+        None => first.to_string(),
     })
 }
 
-fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
+/// The display name a comment is written with: the host's `name`, else `author` (CM-C5).
+fn comment_author(p: &Json) -> String {
+    str_param(p, "name").filter(|name| !name.is_empty()).or_else(|| str_param(p, "author")).unwrap_or("").to_string()
+}
+
+fn comment_text(p: &Json, cmd: &str) -> Result<String> {
+    Ok(str_param(p, "body").ok_or_else(|| bad(cmd, "missing `body`"))?.to_string())
+}
+
+fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
+    let cmd = if threaded { "comment.add" } else { "comment.addNote" };
+    let p = &thread_params(p, cmd)?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let text = str_param(p, "text").unwrap_or("").to_string();
-    let author = str_param(p, "author").map(str::to_string).unwrap_or_else(|| s.prefs.user_name.clone());
+    let text = comment_text(p, cmd)?;
+    let author = comment_author(p);
+    edit(s, |cx| {
+        let comments = &mut cx.sheet_mut(sheet)?.comments;
+        match comments.get_mut(&at) {
+            // A thread on the cell already: the new comment is its reply (a note becomes a thread).
+            Some(c) if threaded => {
+                c.replies.push((author.clone(), text.clone()));
+                c.threaded = true;
+            }
+            _ => {
+                comments
+                    .insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, visible: false });
+            }
+        }
+        Ok(())
+    })?;
+    let id = comment_id(&s.doc()?.wb, sheet, at);
+    Ok(json!({"id": id, "cell": at.a1()}))
+}
+
+fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
+    let p = &thread_params(p, "comment.reply")?;
+    let sheet = target_sheet(s, p)?;
+    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let text = comment_text(p, "comment.reply")?;
+    let author = comment_author(p);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         c.replies.push((author.clone(), text.clone()));
@@ -1651,7 +1785,37 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// Which comment of a thread `comment` names: 0 the first, 1 its first reply, ….
+fn comment_index(p: &Json, cmd: &str) -> Result<Option<usize>> {
+    match p.get("comment") {
+        None => Ok(None),
+        Some(v) => v
+            .as_str()
+            .and_then(|text| text.parse::<usize>().ok())
+            .or_else(|| v.as_u64().map(|n| n as usize))
+            .map(Some)
+            .ok_or_else(|| bad(cmd, "`comment` is a comment's id in its thread: \"0\" the first, \"1\" its first reply")),
+    }
+}
+
+fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
+    let p = &thread_params(p, "comment.edit")?;
+    let sheet = target_sheet(s, p)?;
+    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let text = comment_text(p, "comment.edit")?;
+    let index = comment_index(p, "comment.edit")?.unwrap_or(0);
+    edit(s, |cx| {
+        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        match index {
+            0 => c.text = text.clone(),
+            n => c.replies.get_mut(n - 1).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?.1 = text.clone(),
+        }
+        Ok(Json::Null)
+    })
+}
+
 fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
+    let p = &thread_params(p, "comment.resolve")?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let v = bool_param(p, "resolved").unwrap_or(true);
@@ -1664,6 +1828,29 @@ fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
+    if p.get("id").is_some() {
+        let p = &thread_params(p, "comment.delete")?;
+        let sheet = target_sheet(s, p)?;
+        let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+        let index = comment_index(p, "comment.delete")?;
+        return edit(s, |cx| {
+            let comments = &mut cx.sheet_mut(sheet)?.comments;
+            match index {
+                // A reply alone; the first comment takes its thread with it.
+                Some(n) if n > 0 => {
+                    let c = comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+                    if n > c.replies.len() {
+                        return Err(EngineError::Other(format!("The thread has no comment {n}.")));
+                    }
+                    c.replies.remove(n - 1);
+                }
+                _ => {
+                    comments.remove(&at);
+                }
+            }
+            Ok(Json::Null)
+        });
+    }
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     edit(s, |cx| {
@@ -1672,7 +1859,30 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "comment.move";
+    let p = &thread_params(p, C)?;
+    let sheet = target_sheet(s, p)?;
+    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let to_ref = anchor_cell(p.get("anchor").ok_or_else(|| bad(C, "missing `anchor`"))?, C)?;
+    let to_sheet = target_sheet(s, &json!({ "cell": to_ref }))?;
+    let to = cell_param(&json!({ "cell": to_ref }), "cell").ok_or_else(|| bad(C, "the anchor names no cell"))?;
+    if (to_sheet, to) == (sheet, at) {
+        return Ok(json!({"id": comment_id(&s.doc()?.wb, sheet, at)}));
+    }
+    edit(s, |cx| {
+        if cx.wb.sheet(to_sheet).is_some_and(|sh| sh.comments.contains_key(&to)) {
+            return Err(EngineError::Other(format!("{} has a comment already.", to.a1())));
+        }
+        let c = cx.sheet_mut(sheet)?.comments.remove(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        cx.sheet_mut(to_sheet)?.comments.insert(to, c);
+        Ok(())
+    })?;
+    Ok(json!({"id": comment_id(&s.doc()?.wb, to_sheet, to)}))
+}
+
 fn show_note(s: &mut Session, p: &Json) -> Result<Json> {
+    let p = &thread_params(p, "comment.showNote")?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     edit(s, |cx| {
@@ -1681,6 +1891,94 @@ fn show_note(s: &mut Session, p: &Json) -> Result<Json> {
         }
         Ok(Json::Null)
     })
+}
+
+/// Every thread of the workbook in order: sheet by sheet, by rows.
+fn threads(wb: &Workbook) -> Vec<(usize, CellRef)> {
+    let mut out = Vec::new();
+    for (si, sheet) in wb.sheets.iter().enumerate() {
+        let mut cells: Vec<CellRef> = sheet.comments.keys().copied().collect();
+        cells.sort_by_key(|c| (c.row, c.col));
+        out.extend(cells.into_iter().map(|c| (si, c)));
+    }
+    out
+}
+
+/// `comment.list`: the threads in the shape of KitCommon section 3.1, each anchored on its cell
+/// (`page` the sheet, `label` the cell with its sheet, `quote` what the cell shows).
+fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
+    let d = s.doc()?;
+    let wb = &d.wb;
+    let resolved = bool_param(p, "resolved");
+    let author = str_param(p, "author");
+    let mut out = Vec::new();
+    for (si, at) in threads(wb) {
+        let Some(sheet) = wb.sheet(si) else { continue };
+        let Some(c) = sheet.comments.get(&at) else { continue };
+        if resolved.is_some_and(|wanted| wanted != c.resolved) {
+            continue;
+        }
+        if let Some(who) = author
+            && c.author != who
+            && !c.replies.iter().any(|(name, _)| name == who)
+        {
+            continue;
+        }
+        let id = comment_id(wb, si, at);
+        let quote = crate::display::cell_text(wb, sheet, at);
+        let mut anchor = json!({"page": sheet.name, "label": id});
+        if !quote.is_empty() {
+            anchor["quote"] = json!(quote);
+        }
+        let one = |n: usize, who: &str, body: &str| json!({"id": n.to_string(), "author": who, "name": who, "body": body, "created": ""});
+        let mut comments = vec![one(0, &c.author, &c.text)];
+        comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, body)));
+        out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "note": !c.threaded, "comments": comments}));
+    }
+    Ok(Json::Array(out))
+}
+
+/// `comment.goto` (`step` 0), `comment.next` (1) and `comment.previous` (-1): selects a thread's
+/// cell, on its sheet.
+fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
+    let cmd = match step {
+        0 => "comment.goto",
+        1 => "comment.next",
+        _ => "comment.previous",
+    };
+    let d = s.doc()?;
+    let all = threads(&d.wb);
+    let from = match p.get("id") {
+        Some(_) => {
+            let q = thread_params(p, cmd)?;
+            (target_sheet(s, &q)?, cell_param(&q, "cell").ok_or_else(|| bad(cmd, "`id` names no cell"))?)
+        }
+        None if step == 0 => return Err(bad(cmd, "missing `id`")),
+        None => (d.wb.active_sheet, d.selection.active),
+    };
+    let order = |(si, c): (usize, CellRef)| (si, c.row, c.col);
+    let target = match step {
+        0 => all.iter().copied().find(|t| *t == from).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?,
+        1 => match all.iter().copied().find(|t| order(*t) > order(from)).or_else(|| all.first().copied()) {
+            Some(t) => t,
+            None => return Ok(json!({})),
+        },
+        _ => match all.iter().copied().rev().find(|t| order(*t) < order(from)).or_else(|| all.last().copied()) {
+            Some(t) => t,
+            None => return Ok(json!({})),
+        },
+    };
+    let id = comment_id(&d.wb, target.0, target.1);
+    let dd = s.doc_mut()?;
+    dd.wb_switch_sheet(target.0);
+    dd.selection = crate::Selection::at(target.1);
+    Ok(json!({"id": id}))
+}
+
+/// `view.comments`: the comments panel, which the editor frame holds; agents read and set it here.
+fn show_comments(s: &mut Session, p: &Json) -> Result<Json> {
+    s.prefs.comments_panel = bool_param(p, "value").unwrap_or(!s.prefs.comments_panel);
+    Ok(json!({"value": s.prefs.comments_panel}))
 }
 
 fn insert_symbol(s: &mut Session, p: &Json) -> Result<Json> {

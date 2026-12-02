@@ -5,7 +5,9 @@
 //!
 //! An anchor names its range by the replica's sheet, row and column objects (`kdm-model`'s
 //! `anchors`), so it follows rows and columns inserted or deleted before it and its sheet's
-//! renames and moves. Neither command changes the workbook.
+//! renames and moves. The workbook's own threads (`comment.list`) are anchored on their cell by
+//! its reference (`label`, `Sheet1!B4`), which `editor.commentPlaces` finds as well, for their
+//! markers. Neither command changes the workbook.
 
 use serde_json::{Value as Json, json};
 
@@ -72,9 +74,23 @@ impl SheetDocument {
             .and_then(Json::as_array)
             .filter(|ids| ids.len() <= IDS_LIMIT)
             .and_then(|ids| ids.iter().map(|id| id.as_str().map(str::to_owned)).collect());
-        let found = ids.and_then(|ids| self.session.kdm()?.find_comment_anchor(&ids));
-        let Some((sheet, range)) = found else { return json!({ "found": false }) };
         let Ok(st) = self.doc_state() else { return json!({ "found": false }) };
+        // The workbook's own threads (`comment.list`) name their cell in `label` (`Sheet1!B4`) and
+        // carry no ids; a host's anchors are found by their ids alone.
+        let found = match ids {
+            Some(ids) => self.session.kdm().and_then(|kdm| kdm.find_comment_anchor(&ids)),
+            None if anchor.get("ids").is_none() => anchor.get("label").and_then(Json::as_str).and_then(|label| {
+                let (name, body) =
+                    label.rsplit_once('!').map_or((None, label), |(name, body)| (Some(name.trim_matches('\'').replace("''", "'")), body));
+                let sheet = match name.or_else(|| anchor.get("page").and_then(Json::as_str).map(str::to_owned)) {
+                    Some(name) => st.wb.sheet_index(&name)?,
+                    None => st.wb.active_sheet,
+                };
+                Some((sheet, kition_sheet_engine::core::RangeRef::parse(body)?))
+            }),
+            None => None,
+        };
+        let Some((sheet, range)) = found else { return json!({ "found": false }) };
         let Some(shown) = st.wb.sheets.get(sheet) else { return json!({ "found": false }) };
         let active = sheet == st.wb.active_sheet;
         let mut place = json!({ "found": true, "sheet": shown.name, "range": range.a1(), "active": active });

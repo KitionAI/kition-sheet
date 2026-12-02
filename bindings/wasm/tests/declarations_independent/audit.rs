@@ -54,7 +54,7 @@ const EDITOR: &[Evidence] = &[
         reason: "both delegated defaults are unreachable; restores blind part-only meaning",
     },
     Evidence {
-        commands: "edit.clearAll,edit.clearFormats,edit.clearContents,edit.clearComments,edit.clearHyperlinks",
+        commands: "edit.clearAll,edit.clearFormats,edit.clearContents,edit.clearHyperlinks",
         states: "part,selection",
         file: "edit",
         anchors: &["fn clear(", "let sheet = target_sheet(s, p)?;", "let ranges = target_ranges(s, p)?;"],
@@ -159,13 +159,15 @@ const EDITOR: &[Evidence] = &[
         reason: "implicit anchor selects active cell; insertion chooses active part",
     },
     Evidence {
-        commands: "note.add,comment.reply,comment.resolve,note.show",
+        commands: "comment.addNote,comment.reply,comment.edit,comment.resolve,comment.move,comment.showNote",
         states: "part,selection",
         file: "insert",
         anchors: &[
-            "fn comment",
+            "fn add_comment",
             "fn reply_comment",
+            "fn edit_comment",
             "fn resolve_comment",
+            "fn move_comment",
             "fn show_note",
             "cell_param(p, \"cell\").unwrap_or(s.doc()?.selection.active)",
         ],
@@ -262,7 +264,7 @@ fn every_reviewed_editor_union_has_handler_evidence() {
     for (id, states, _) in super::data_insert::REVIEWED_EDITOR.iter().chain(super::objects::REVIEWED_EDITOR) {
         inventory.insert(id, states.iter().copied().collect());
     }
-    assert_eq!(inventory.len(), 92);
+    assert_eq!(inventory.len(), 93);
     let mut audited = BTreeSet::new();
     for evidence in EDITOR {
         let text = source(evidence.file);

@@ -683,7 +683,7 @@ fn fixed_delegate_parameters_exclude_only_unreachable_selection_defaults() {
         (r#"s.execute("cell.set", json!({"cell":"C3","array":true}))"#, "cell.set"),
         (r#"s.execute("cell.set", json!({"cell":null}))"#, "cell.set"),
         (r#"s.execute("cell.set", json!({"cell":p.get("cell")}))"#, "cell.set"),
-        (r#"s.execute("edit.replace", json!({"all":true,"what":word}))"#, "edit.replace#all"),
+        (r#"s.execute("edit.replace", json!({"all":true,"text":word}))"#, "edit.replace#all"),
         (r#"s.execute("edit.replace", json!({"all":p.get("all")}))"#, "edit.replace"),
         (r#"s.execute("edit.replace", json!({"nested":{"all":true}}))"#, "edit.replace"),
     ] {

@@ -128,7 +128,8 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             cx.shared(&mut out, cx.active, None, false);
         }
         "link.insert" => link(&mut out, params, cx),
-        "note.add" | "comment.add" | "comment.reply" | "comment.resolve" | "comment.delete" | "note.show" => comments(&mut out, command, params, cx),
+        "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.delete" | "comment.move"
+        | "comment.showNote" => comments(&mut out, command, params, cx),
         "symbol.insert" => {
             cx.entry(&mut out, cx.active, RangeRef::cell(cx.active_cell), true);
             cx.source(&mut out, cx.active, RangeRef::cell(cx.active_cell), false);
@@ -421,6 +422,13 @@ fn comments(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     cx.address(out, si, range);
     for at in range.iter() {
         map_entry(out, cx, si, "comments", at);
+    }
+    // A moved thread holds the cell it goes to on the same sheet too.
+    if command == "comment.move"
+        && let Some(to) = params.pointer("/anchor/label").and_then(Value::as_str).and_then(area)
+    {
+        cx.address(out, si, RangeRef::cell(to.start));
+        map_entry(out, cx, si, "comments", to.start);
     }
     cx.shared(out, si, None, false);
 }

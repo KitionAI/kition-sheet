@@ -7,7 +7,7 @@
 //! A workspace audit (sheet section, from reading the code) found that the engine read
 //! and wrote any path the commands that name files are given (`file.open`, `data.getData`,
 //! `data.fromTextCsv`, `image.insert`, `page.background`, `file.save`, `file.saveAs`,
-//! `file.exportCsv`, `file.exportHtml`, `file.exportPdf`, `file.print`), and that
+//! `file.saveCopy`, `file.print`), and that
 //! `script.run`, which the agent is offered, ran a workbook's stored steps with no check:
 //! the headless kit keeps those commands from the agent and checks `model.batch` command steps,
 //! but a script's steps reached them all, and a workbook could carry such a script. Spelling read
@@ -137,7 +137,7 @@ fn hostile_xlsx(root: &Path) -> Vec<u8> {
     for command in ["data.fromTextCsv", "data.getData", "file.open"] {
         steps.extend(reads(root, command).into_iter().map(|path| (command, path)));
     }
-    for command in ["file.saveAs", "file.exportCsv", "file.exportPdf"] {
+    for command in ["file.saveAs", "file.saveCopy", "file.print"] {
         steps.extend(writes(root, command).into_iter().map(|path| (command, path)));
     }
     for (index, (command, path)) in steps.iter().enumerate() {

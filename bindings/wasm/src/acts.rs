@@ -58,13 +58,11 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "drawing.text"
         | "drawing.transform"
         | "drawing.ungroup"
-        | "file.exportCsv"
-        | "file.exportHtml"
         | "file.printPreview"
         | "file.save"
         | "file.saveAs"
         | "file.saveBytes"
-        | "file.exportPdf"
+        | "file.saveCopy"
         | "file.print"
         | "name.manage"
         | "formula.showFormulas"
@@ -104,7 +102,11 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "view.rightToLeft"
         | "view.showZeros"
         | "view.unfreezePanes"
-        | "view.zoom" => PART,
+        | "view.zoom"
+        | "view.zoomIn"
+        | "view.zoomOut"
+        | "view.zoomToFit"
+        | "view.zoomToActual" => PART,
         "cell.formatText"
         | "cell.get"
         | "cell.set"
@@ -137,7 +139,6 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "drawing.insert"
         | "edit.autoFill"
         | "edit.clearAll"
-        | "edit.clearComments"
         | "edit.clearContents"
         | "edit.clearFormats"
         | "edit.clearHyperlinks"
@@ -263,10 +264,15 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "range.setValues"
         | "comment.delete"
         | "comment.add"
-        | "note.add"
+        | "comment.addNote"
         | "comment.reply"
+        | "comment.edit"
         | "comment.resolve"
-        | "note.show"
+        | "comment.move"
+        | "comment.showNote"
+        | "comment.goto"
+        | "comment.next"
+        | "comment.previous"
         | "spelling.check"
         | "select.currentRegion"
         | "select.move"
@@ -344,6 +350,9 @@ pub const NOT_TARGETS: &[(&str, &str)] = &[
     ("pivot.recommended", "`range` is the pivot tables' source"),
     ("conditionalFormat.manageRules", "its offered range does not choose the managed rule"),
     ("table.summarizePivot", "the table is the pivot table's source; destination names where its new report goes"),
+    ("comment.goto", "`id` is a comment thread's id (its cell's reference), not a drawing object"),
+    ("comment.next", "`id` is the comment thread to go on from, not what the command acts on"),
+    ("comment.previous", "`id` is the comment thread to go back from, not what the command acts on"),
 ];
 
 /// The parameter that names what command `id` acts on: drawing objects (`ids`, `id`, `chart`, by
@@ -357,7 +366,9 @@ pub fn targets(id: &str, schema: Option<&serde_json::Value>) -> Option<&'static 
         return None;
     }
     let name = match id {
-        "data.filterBy" | "note.add" | "comment.add" => "cell",
+        "data.filterBy" | "comment.addNote" | "comment.add" => "cell",
+        // A thread's `id` is its cell's reference: what these act on is the cell `cell` names.
+        "comment.reply" | "comment.edit" | "comment.resolve" | "comment.delete" | "comment.move" | "comment.showNote" => "cell",
         "chart.shapeFill" => "chart",
         "data.goalSeek" => "changing",
         _ => ["ids", "id", "chart", "range", "cell"].into_iter().find(|name| schema.get(*name).is_some())?,

@@ -71,7 +71,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("cell.formatText", json!({"cell":"X2","start":0,"end":3,"bold":true})),
             ("edit.fillDown", json!({"range":"X2:Y4"})),
             ("edit.moveCells", json!({"from":"X2:Y3","to":"X5"})),
-            ("edit.replace", json!({"what":"First","with":"Updated","all":true})),
+            ("edit.replace", json!({"text":"First","replacement":"Updated","all":true})),
             ("edit.paste", json!({"at":"X5","text":"Label\tValue\nNew\t30"})),
             ("data.sort", json!({"range":"X1:Y3","header":true,"keys":[{"column":"Y","order":"desc"}]})),
             ("data.filter", json!({"range":"X1:Y3"})),
@@ -81,7 +81,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("data.consolidate", json!({"sources":["X1:Y3"],"destination":"X10","topRow":true,"leftColumn":true})),
             ("data.scenarioAdd", json!({"name":"Receipt scenario","changing":"Y2:Y3","values":[25,30]})),
             ("data.getData", json!({"text":"Item,Amount\nFirst,12\nSecond,24"})),
-            ("file.properties", json!({"title":"Receipt title","author":"Kition"})),
+            ("file.properties", json!({"set":{"title":"Receipt title","author":"Kition"}})),
             ("formula.calculationOptions", json!({"mode":"manual","iterative":true,"maxIterations":200,"maxChange":0.01})),
             ("style.add", json!({"name":"ReceiptStyle","fromCell":"X2"})),
             ("table.newStyle", json!({"name":"ReceiptTableStyle","elements":{"headerRow":{"bold":true}}})),
@@ -108,8 +108,8 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("data.group", json!({"rows":"5:6"})),
             ("sheet.protect", json!({})),
             ("workbook.protect", json!({"on":true})),
-            ("note.add", json!({"cell":"X5","text":"Receipt note","author":"Kition"})),
-            ("comment.add", json!({"cell":"X5","text":"Receipt comment","author":"Kition"})),
+            ("comment.addNote", json!({"cell":"X5","body":"Receipt note","author":"Kition"})),
+            ("comment.add", json!({"cell":"X5","body":"Receipt comment","author":"Kition"})),
             ("link.insert", json!({"cell":"X5","target":"https://kition.ai","text":"Kition"})),
             ("spelling.change", json!({"cell":"X2","word":"First","to":"Updated"})),
             ("page.pageSetup", json!({"printArea":"X1:Y5","gridlines":true,"titleRows":"1:1","header":"&LReceipt"})),
@@ -327,12 +327,12 @@ fn receipt(doc: &mut SheetDocument, command: &str, params: Value) -> Value {
 
 #[test]
 fn sparse_metadata_clear_receipts_match_saved_reopen() {
-    for command in ["edit.clearAll", "edit.clearFormats", "edit.clearComments", "edit.clearHyperlinks"] {
+    for command in ["edit.clearAll", "edit.clearFormats", "comment.delete", "edit.clearHyperlinks"] {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         doc.execute("cell.set", json!({"cell":"A1","input":"kept"})).unwrap();
         doc.execute("cell.set", json!({"cell":"B7","input":"linked"})).unwrap();
         doc.execute("link.insert", json!({"cell":"B7","target":"https://example.org"})).unwrap();
-        doc.execute("note.add", json!({"cell":"Z20","text":"sparse"})).unwrap();
+        doc.execute("comment.addNote", json!({"cell":"Z20","body":"sparse"})).unwrap();
         doc.execute("cell.mergeAcross", json!({"range":"Z20:AA21"})).unwrap();
         let mut doc = SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap();
         let changes = receipt(&mut doc, command, json!({"range":"B7,Z20:AA21"}));

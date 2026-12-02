@@ -29,9 +29,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             cx.fit(&mut out, si, RangeRef::cell(at));
             cx.shared(&mut out, si, Some(RangeRef::cell(at)), false);
         }
-        "edit.clearAll" | "edit.clearFormats" | "edit.clearContents" | "edit.clearComments" | "edit.clearHyperlinks" => {
-            clear(&mut out, command, params, cx, si)
-        }
+        "edit.clearAll" | "edit.clearFormats" | "edit.clearContents" | "edit.clearHyperlinks" => clear(&mut out, command, params, cx, si),
         "edit.fillDown" | "edit.fillRight" | "edit.fillUp" | "edit.fillLeft" => fill(&mut out, command, params, cx, si),
         "format.borders" | "format.drawBorder" => borders(&mut out, params, cx, si),
         "cell.merge" | "cell.mergeAcross" | "cell.mergeCenter" | "cell.unmerge" => merge(&mut out, command, params, cx, si),
@@ -249,8 +247,8 @@ fn merge(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
 
 fn clear(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let range = cx.range(params);
-    if matches!(command, "edit.clearComments" | "edit.clearHyperlinks") {
-        let field = if command == "edit.clearComments" { "comments" } else { "hyperlinks" };
+    if command == "edit.clearHyperlinks" {
+        let field = "hyperlinks";
         for at in range.iter().take(100_000) {
             out.add(
                 &cx.sid(si),
@@ -479,7 +477,7 @@ fn complex(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usi
             out.add("workbook", ["theme", "cellStyles"]);
         }
         "edit.replace" => {
-            let all = params.get("all").and_then(Value::as_bool).unwrap_or(true);
+            let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
             let sheets: Vec<_> =
                 if params.get("within").and_then(Value::as_str) == Some("workbook") { (0..cx.wb.sheets.len()).collect() } else { vec![cx.active] };
             for owner in sheets {
@@ -488,7 +486,7 @@ fn complex(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usi
                         continue;
                     }
                     out.add(&cx.cell(owner, at), ["input"]);
-                    if cell.input_text().contains(params["what"].as_str().unwrap()) {
+                    if cell.input_text().contains(params["text"].as_str().unwrap()) {
                         cx.entry(out, owner, RangeRef::cell(at), true);
                     }
                 }

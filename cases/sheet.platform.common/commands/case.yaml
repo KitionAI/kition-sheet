@@ -1,0 +1,28 @@
+format: 1
+id: sheet.platform.common/commands
+feature: sheet.platform.common
+intent: >-
+  The common commands of KitCommon 1.0 (section 3) as Sheet answers them: file.export takes `pages`
+  (sheets by position from 1, the active sheet without it) and `cells`, and refuses a parameter its
+  format does not take and the workbook's own format; file.saveCopy answers the workbook as .xlsx;
+  file.properties reads the facts and the metadata without changing the workbook and changes the
+  metadata only with `set`; edit.find answers the matches and the one shown, a new search from the
+  active cell, the same one on, `backward` the one before, within the sheet or the workbook as Find
+  Options says; edit.replace replaces the active cell's match and goes on; the zoom commands step by
+  tens; and a comment thread on a cell, its id the cell's reference and its anchor one structure
+  (page, label, quote), is added, listed, replied to, edited, resolved, gone to, moved and deleted.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "KitCommon 1.0 adoption"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: common_commands }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 300
+since: "2026-12-01"

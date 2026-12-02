@@ -355,7 +355,7 @@ fn the_catalog_flags_as_mutating_exactly_what_changes_the_workbook() {
     ] {
         assert!(mutates(id), "{id} changes the workbook");
     }
-    for id in ["select.set", "edit.selectAll", "edit.copy", "sheet.next", "view.zoom", "file.saveBytes", "file.exportPdf", "cell.get"] {
+    for id in ["select.set", "edit.selectAll", "edit.copy", "sheet.next", "view.zoom", "file.saveBytes", "file.export", "cell.get"] {
         assert!(!mutates(id), "{id} does not change the workbook");
     }
 }
@@ -1434,7 +1434,7 @@ fn the_sheet_exports_as_a_picture() {
     assert_eq!(picture.dimensions(), (CW as u32 + 40, RH as u32 + 40));
     assert_eq!(picture.get_pixel(20 + 30, 20 + 10).0, [255, 0, 0, 255], "C3's fill");
     assert_eq!(picture.get_pixel(5, 5).0, [255, 255, 255, 255], "no headings in the margin");
-    assert!(doc.execute("file.export", json!({ "format": "png", "range": "nope" })).is_err());
+    assert!(doc.execute("file.export", json!({ "format": "png", "cells": "nope" })).is_err());
 }
 
 /// A pointer event with modifier keys held.
@@ -1657,8 +1657,8 @@ fn affordances() -> SheetDocument {
     doc.execute("checkbox.insert", json!({ "range": "F2:F4" })).unwrap();
     doc.execute("cell.set", json!({ "cell": "F3", "input": "TRUE" })).unwrap();
     doc.execute("format.fillColor", json!({ "range": "F4", "color": "#C6EFCE" })).unwrap();
-    doc.execute("note.add", json!({ "cell": "B2", "text": "A note" })).unwrap();
-    doc.execute("comment.add", json!({ "cell": "C2", "text": "A comment", "author": "Example" })).unwrap();
+    doc.execute("comment.addNote", json!({ "cell": "B2", "body": "A note" })).unwrap();
+    doc.execute("comment.add", json!({ "cell": "C2", "body": "A comment", "author": "Example" })).unwrap();
     doc.execute("conditionalFormat.apply", json!({ "range": "D2:D5", "rule": { "type": "dataBar", "color": "#5B9BD5" } })).unwrap();
     doc.execute("sparkline.insert", json!({ "range": "B2:D2", "location": "E2", "type": "line", "markers": true })).unwrap();
     doc.execute("data.group", json!({ "rows": "7:8" })).unwrap();

@@ -278,8 +278,7 @@ pub const EDITOR_STATE: &[&str] = &[
 ];
 
 /// `file` commands that only produce bytes or files from the workbook, leaving it as it is.
-const FILE_OUTPUTS: &[&str] =
-    &["file.export", "file.saveBytes", "file.exportCsv", "file.exportHtml", "file.exportPdf", "file.print", "file.printPreview", "file.inspect"];
+const FILE_OUTPUTS: &[&str] = &["file.export", "file.saveBytes", "file.saveCopy", "file.print", "file.printPreview", "file.inspect"];
 
 /// Commands that leave the active sheet or change the workbook's sheets (the sheet tabs').
 const SHEET_TAB_COMMANDS: &[&str] = &[
@@ -528,7 +527,9 @@ impl SheetDocument {
             self.commit_or_drop();
         }
         let result = self.session.execute(command, params).map_err(engine_error);
-        if result.is_ok() && matches!(command, "view.zoom" | "view.zoomToSelection") {
+        if result.is_ok()
+            && matches!(command, "view.zoom" | "view.zoomToSelection" | "view.zoomIn" | "view.zoomOut" | "view.zoomToFit" | "view.zoomToActual")
+        {
             self.zoom_asked += 1;
         }
         // F2 (`edit.beginEdit`) and Insert Function with a function chosen type in the active cell;
@@ -1679,14 +1680,14 @@ impl SheetDocument {
         let st = self.session.active().ok_or("No workbook is open.")?;
         let wb = &st.wb;
         let scale = params.get("scale").and_then(Json::as_f64).filter(|v| v.is_finite()).unwrap_or(1.0).clamp(1.0, 4.0);
-        let given = params.get("range").and_then(Json::as_str).map(str::trim).filter(|r| !r.is_empty());
-        // The sheet the range names (`Notes!A1:B2`), else the active one.
+        let given = params.get("cells").and_then(Json::as_str).map(str::trim).filter(|r| !r.is_empty());
+        // The sheet the cells name (`Notes!A1:B2`), else the one `pages` names, else the active one.
         let si = match given.and_then(|r| r.rsplit_once('!')) {
             Some((name, _)) => {
                 let name = name.trim_matches('\'').replace("''", "'");
                 wb.sheet_index(&name).ok_or_else(|| format!("the workbook has no sheet named `{name}`"))?
             }
-            None => wb.active_sheet,
+            None => kition_sheet_engine::cmd::file::one_sheet(wb, params).map_err(engine_error)?,
         };
         let sheet = wb.sheet(si).ok_or("No workbook is open.")?;
         let range = match given {

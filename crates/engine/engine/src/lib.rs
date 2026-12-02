@@ -207,7 +207,6 @@ pub struct Prefs {
     /// After pressing Enter, move the selection: "down", "right", "up", "left", "none".
     pub enter_direction: String,
     pub autocomplete: bool,
-    pub user_name: String,
     pub default_font: String,
     pub default_font_size: f32,
     pub sheets_in_new_workbook: usize,
@@ -223,6 +222,8 @@ pub struct Prefs {
     /// The generic name of a table column whose header is empty, numbered (`Column1`; `列1` in a
     /// Chinese editor, which says so through `editor.wording`).
     pub column_prefix: String,
+    /// Whether the comments panel shows (`view.comments`): the person's view, not the workbook's.
+    pub comments_panel: bool,
 }
 
 /// The highlight's colour until the person picks another (a light amber).
@@ -233,7 +234,6 @@ impl Default for Prefs {
         Prefs {
             enter_direction: "down".into(),
             autocomplete: true,
-            user_name: "Kition Sheet User".into(),
             default_font: kition_sheet_model::DEFAULT_FONT.into(),
             default_font_size: kition_sheet_model::DEFAULT_FONT_SIZE,
             sheets_in_new_workbook: 1,
@@ -242,6 +242,7 @@ impl Default for Prefs {
             formula_bar: true,
             focus_cell: false,
             column_prefix: "Column".into(),
+            comments_panel: false,
             focus_color: DEFAULT_FOCUS_COLOR.into(),
         }
     }

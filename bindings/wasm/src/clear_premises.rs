@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 
 impl SheetDocument {
     pub(crate) fn clear_premises(&self, command: &str, params: &Value, si: usize) -> Result<Option<Under>, String> {
-        if !matches!(command, "edit.clearAll" | "edit.clearFormats" | "edit.clearComments" | "edit.clearHyperlinks") {
+        if !matches!(command, "edit.clearAll" | "edit.clearFormats" | "edit.clearHyperlinks") {
             return Ok(None);
         }
         let state = self.doc_state()?;
@@ -66,7 +66,7 @@ impl SheetDocument {
             }
             for at in range.iter() {
                 let (Some(row), Some(col)) = (axes.rows.get(at.row as usize), axes.cols.get(at.col as usize)) else { return Ok(None) };
-                if matches!(command, "edit.clearAll" | "edit.clearComments") {
+                if command == "edit.clearAll" {
                     fields.push(format!("comments.row:{row}:col:{col}"));
                 }
                 if matches!(command, "edit.clearAll" | "edit.clearHyperlinks") {

@@ -1,4 +1,4 @@
-//! `file.export`: the File tab's Export buttons and the agent's `sheet_export` take the file's
+//! `file.export`: File › Export… and the agent's `sheet_export` take the file's
 //! bytes from the engine as base64 and hand them to the host, which writes the new file (Kit UI
 //! protocol `host/write` mode `export`, KHP A41). The engine writes nothing and the workbook stays
 //! as it was.
@@ -38,7 +38,7 @@ fn exports_the_workbook_as_pdf_bytes_without_changing_it() {
     assert_eq!(answer["bytes"], pdf.len());
     assert_eq!(answer["pages"], 1);
     assert!(answer.get("path").is_none(), "the host names and writes the file");
-    let all = doc.execute("file.export", json!({ "format": "pdf", "sheets": "all" })).unwrap();
+    let all = doc.execute("file.export", json!({ "format": "pdf", "pages": "1-2" })).unwrap();
     assert_eq!(all["pages"], 2, "every sheet with something on it");
     assert_eq!((doc.revision(), doc.dirty()), (revision, dirty));
     assert_eq!(doc.save(None).unwrap(), saved);
@@ -52,7 +52,7 @@ fn exports_a_sheet_as_csv_and_as_a_web_page() {
     assert_eq!((csv["extension"].as_str(), csv["mime"].as_str()), (Some("csv"), Some("text/csv")));
     let text = String::from_utf8(bytes(&csv)).unwrap();
     assert!(text.starts_with("Region,Sales") && text.contains("North,12") && text.contains("24"), "{text}");
-    let second = String::from_utf8(bytes(&doc.execute("file.export", json!({ "format": "csv", "sheet": "Second" })).unwrap())).unwrap();
+    let second = String::from_utf8(bytes(&doc.execute("file.export", json!({ "format": "csv", "pages": "2" })).unwrap())).unwrap();
     assert!(second.starts_with("second"), "{second}");
     let html = doc.execute("file.export", json!({ "format": "html" })).unwrap();
     assert_eq!((html["extension"].as_str(), html["mime"].as_str()), (Some("html"), Some("text/html")));
@@ -68,7 +68,7 @@ fn refuses_a_format_or_sheet_it_cannot_write() {
     let error = doc.execute("file.export", json!({ "format": "xlsb" })).unwrap_err();
     assert!(error.contains("pdf, csv or html"), "{error}");
     assert!(doc.execute("file.export", json!({})).is_err(), "a format is required");
-    assert!(doc.execute("file.export", json!({ "format": "csv", "sheet": 9 })).is_err());
+    assert!(doc.execute("file.export", json!({ "format": "csv", "pages": "9" })).is_err());
     assert!(doc.execute("file.export", json!({ "format": "pdf", "path": "/tmp/x.pdf" })).is_err(), "no file system");
 }
 

@@ -444,6 +444,7 @@ impl SheetDocument {
 
     pub(crate) fn call_premises(&self, command: &str, given: &Value) -> Result<Option<Under>, String> {
         let mut params = given.clone();
+        thread_cell(command, &mut params);
         let schema = self.command_schema(command);
         let implied = self.take_tool_ids(command, &mut params, schema.as_ref())?;
         let state = self.doc_state()?;
@@ -529,7 +530,7 @@ impl SheetDocument {
             "file.properties" => Some(
                 ["title", "subject", "author", "company", "keywords", "description"]
                     .into_iter()
-                    .filter(|key| params.get(*key).is_some())
+                    .filter(|key| params.get("set").and_then(|set| set.get(*key)).is_some())
                     .map(|key| format!("props.docProps.{key}"))
                     .collect(),
             ),
@@ -674,7 +675,17 @@ impl SheetDocument {
             matches!(command, "sheet.rename" | "sheet.tabColor" | "sheet.hide" | "sheet.unhide" | "sheet.move" | "sheet.insert" | "sheet.delete");
         let drawing = !crate::references::drawing_parameters(command).is_empty();
         let properties = property_fields(command, &params);
-        let comments = matches!(command, "note.add" | "comment.add" | "comment.reply" | "comment.resolve" | "comment.delete" | "note.show");
+        let comments = matches!(
+            command,
+            "comment.addNote"
+                | "comment.add"
+                | "comment.reply"
+                | "comment.edit"
+                | "comment.resolve"
+                | "comment.delete"
+                | "comment.move"
+                | "comment.showNote"
+        );
         let fixed_axes = matches!(command, "row.setHeight" | "column.setWidth" | "row.hide" | "column.hide" | "row.show" | "column.show");
         if !entry
             && !sort
@@ -909,7 +920,7 @@ impl SheetDocument {
         }
 
         if comments {
-            let ranges = if command == "comment.delete" {
+            let ranges = if command == "comment.delete" && params.get("id").is_none() {
                 params
                     .get("range")
                     .or_else(|| params.get("cell"))
@@ -924,7 +935,18 @@ impl SheetDocument {
                     .filter(RangeRef::is_single)
                     .map(|range| range.start)
                     .unwrap_or(state.selection.active);
-                vec![RangeRef::new(at, at)]
+                let mut ranges = vec![RangeRef::new(at, at)];
+                // A thread moved within its sheet holds the cell it goes to as well.
+                if command == "comment.move" {
+                    let split =
+                        |text: &str| text.rsplit_once('!').map_or((None, text.to_owned()), |(sheet, body)| (Some(sheet.to_owned()), body.to_owned()));
+                    let from = params.get("cell").and_then(Value::as_str).map(split).and_then(|(sheet, _)| sheet);
+                    match params.get("to").and_then(Value::as_str).map(split) {
+                        Some((sheet, body)) if sheet.is_none() || sheet == from => ranges.extend(area(&body).filter(RangeRef::is_single)),
+                        _ => return self.document_premises().map(Some),
+                    }
+                }
+                ranges
             };
             if ranges.iter().try_fold(0u64, |count, range| count.checked_add(range.count())).is_none_or(|count| count > 100_000) {
                 return self.document_premises().map(Some);
@@ -1616,5 +1638,33 @@ impl SheetDocument {
         }
         merged(&mut under);
         Ok((!under.premises.is_empty() || !under.objects.is_empty() || !under.within.is_empty()).then_some(under))
+    }
+}
+
+/// A comment command's thread as the premises read it: its `id` (its cell's reference) or its
+/// anchor's cell becomes `cell`, and the cell `comment.move` moves it to becomes `to`.
+fn thread_cell(command: &str, params: &mut Value) {
+    if !command.starts_with("comment.") {
+        return;
+    }
+    let anchor = params.get("anchor").and_then(|anchor| {
+        let label = anchor.get("label")?.as_str()?;
+        let (sheet, body) = label.rsplit_once('!').map_or((None, label), |(sheet, body)| (Some(sheet.to_owned()), body));
+        let first = body.split(':').next().unwrap_or(body).to_owned();
+        let sheet = sheet.or_else(|| anchor.get("page").and_then(Value::as_str).map(|name| kition_sheet_engine::formula::printer::quote_sheet(name)));
+        Some(sheet.map_or(first.clone(), |sheet| format!("{sheet}!{first}")))
+    });
+    let Some(map) = params.as_object_mut() else { return };
+    if let Some(id) = map.get("id").and_then(Value::as_str).map(str::to_owned) {
+        map.insert("cell".into(), Value::String(id));
+    } else if command != "comment.move"
+        && let Some(cell) = anchor.clone()
+    {
+        map.entry("cell").or_insert(Value::String(cell));
+    }
+    if command == "comment.move"
+        && let Some(to) = anchor
+    {
+        map.insert("to".into(), Value::String(to));
     }
 }

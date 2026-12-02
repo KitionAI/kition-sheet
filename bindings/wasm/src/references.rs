@@ -71,6 +71,8 @@ fn types(command: &str) -> &'static [(&'static str, &'static [&'static str])] {
         "arrange.align" | "arrange.group" => &[("ids", ANCHOR)],
         "arrange.bringForward" | "arrange.sendBackward" => &[("id", ANCHOR)],
         id if id.starts_with("chart.") => &[("chart", CHART)],
+        // A comment thread's `id` is its cell's reference, not a drawing object.
+        id if id.starts_with("comment.") => &[],
         _ => &[("ids", DRAWING), ("id", DRAWING)],
     }
 }

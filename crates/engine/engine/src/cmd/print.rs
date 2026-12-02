@@ -19,20 +19,11 @@ use super::*;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
-            noundo "file.exportPdf",
-            "Export as PDF",
-            ["File", "Export"],
-            None,
-            "{path?, sheets?: active|all, range?: \"A1:F40\" (active sheet), fitToPage?: bool} → {pages, bytes, path} or {pages, bytes, base64} when no path. Honours each sheet's Page Setup.",
-            has_doc,
-            export_pdf
-        ),
-        cmd!(
             noundo "file.print",
             "Print…",
             ["File"],
             Some("Cmd+P"),
-            "{path?, sheets?: active|all, range?, fitToPage?: bool} → {pages, bytes, base64} — the PDF the UI hands to the system print dialog",
+            "{path?, pages?: \"1-3,5\" (sheets by position; the active sheet by default), cells?: \"A1:F40\" (active sheet), fitToPage?: bool} → {pages, bytes, base64} — the PDF the UI hands to the system print dialog",
             has_doc,
             print
         ),
@@ -41,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Print Preview",
             ["File"],
             None,
-            "{page? (1-based), sheets?: active|all, range?, fitToPage?} → {pages, pageList: [{page, sheet, range, rows, columns, scale, paper, orientation, width, height}]}",
+            "{page? (1-based), pages?: \"1-3,5\" (sheets by position; the active sheet by default), cells?, fitToPage?} → {pages, pageList: [{page, sheet, range, rows, columns, scale, paper, orientation, width, height}]}",
             has_doc,
             print_preview
         ),
@@ -125,24 +116,51 @@ impl SheetLayout {
 /// Options shared by the print commands.
 #[derive(Clone, Debug, Default)]
 pub struct PrintOptions {
-    pub all_sheets: bool,
+    /// The sheets to print, by index (`pages`); `None`: the active sheet.
+    pub sheets: Option<Vec<usize>>,
+    /// The cells to print on the active sheet (`cells`) instead of its print range.
     pub range: Option<RangeRef>,
     pub fit_to_page: Option<bool>,
 }
 
 impl PrintOptions {
-    fn from_params(p: &Json, cmd: &str) -> Result<PrintOptions> {
-        let all_sheets = match str_param(p, "sheets") {
-            None | Some("active") => false,
-            Some("all") | Some("workbook") => true,
-            Some(other) => return Err(bad(cmd, format!("`sheets` must be active or all, not `{other}`"))),
+    pub(super) fn from_params(wb: &Workbook, p: &Json, cmd: &str) -> Result<PrintOptions> {
+        let sheets = match str_param(p, "pages").map(str::trim).filter(|r| !r.is_empty()) {
+            Some(pages) => Some(sheet_pages(wb, pages).map_err(|msg| bad(cmd, msg))?),
+            None => None,
         };
-        let range = match str_param(p, "range").map(str::trim).filter(|r| !r.is_empty()) {
+        let range = match str_param(p, "cells").map(str::trim).filter(|r| !r.is_empty()) {
             Some(r) => Some(RangeRef::parse(split_sheet(r).1).ok_or_else(|| bad(cmd, format!("not a range: `{r}`")))?),
             None => None,
         };
-        Ok(PrintOptions { all_sheets, range, fit_to_page: bool_param(p, "fitToPage") })
+        Ok(PrintOptions { sheets, range, fit_to_page: bool_param(p, "fitToPage") })
     }
+}
+
+/// The sheets a `pages` range names (`1-3,5`: sheets by their position, from 1), in order, each
+/// once; an error names what is wrong.
+pub fn sheet_pages(wb: &Workbook, pages: &str) -> std::result::Result<Vec<usize>, String> {
+    let count = wb.sheets.len();
+    let mut out: Vec<usize> = Vec::new();
+    for part in pages.split(',').map(str::trim).filter(|part| !part.is_empty()) {
+        let number = |text: &str| text.trim().parse::<usize>().ok().filter(|n| (1..=count).contains(n));
+        let (from, to) = match part.split_once('-') {
+            Some((a, b)) => (number(a), number(b)),
+            None => (number(part), number(part)),
+        };
+        let (Some(from), Some(to)) = (from, to) else {
+            return Err(format!("`pages` takes sheet positions from 1 to {count}, such as 1-3,5, not `{part}`"));
+        };
+        for n in from.min(to)..=from.max(to) {
+            if !out.contains(&(n - 1)) {
+                out.push(n - 1);
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err(format!("`pages` names no sheet: `{pages}`"));
+    }
+    Ok(out)
 }
 
 /// The range a sheet prints: its print area, else the used range grown to cover drawing
@@ -338,17 +356,18 @@ pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_overrid
 pub fn layouts(wb: &Workbook, opts: &PrintOptions) -> Vec<SheetLayout> {
     let mut out = Vec::new();
     let mut pages = 0usize;
-    let sheets: Vec<usize> = if opts.all_sheets {
-        (0..wb.sheets.len()).filter(|i| wb.sheet(*i).is_some_and(|s| s.visibility == Visibility::Visible)).collect()
-    } else {
-        vec![wb.active_sheet]
+    let several = opts.sheets.as_ref().is_some_and(|list| list.len() > 1);
+    let sheets: Vec<usize> = match &opts.sheets {
+        Some(list) if several => list.iter().copied().filter(|i| wb.sheet(*i).is_some_and(|s| s.visibility == Visibility::Visible)).collect(),
+        Some(list) => list.clone(),
+        None => vec![wb.active_sheet],
     };
     for si in sheets {
         if pages >= MAX_PAGES {
             break;
         }
         let ovr = if si == wb.active_sheet { opts.range } else { None };
-        if opts.all_sheets && ovr.is_none() && wb.sheet(si).is_some_and(|s| print_range(s).is_none()) {
+        if several && ovr.is_none() && wb.sheet(si).is_some_and(|s| print_range(s).is_none()) {
             continue;
         }
         if let Some(mut l) = layout_sheet(wb, si, opts, ovr) {
@@ -357,7 +376,7 @@ pub fn layouts(wb: &Workbook, opts: &PrintOptions) -> Vec<SheetLayout> {
             out.push(l);
         }
     }
-    if out.is_empty() && opts.all_sheets {
+    if out.is_empty() && several {
         out.extend(layout_sheet(wb, wb.active_sheet, opts, None));
     }
     out
@@ -1420,22 +1439,11 @@ pub fn render_pdf(wb: &Workbook, layouts: &[SheetLayout], file: &str, path: &str
 // ---------------------------------------------------------------- commands
 
 pub(super) fn build_pdf(s: &Session, p: &Json, cmd: &str) -> Result<(Vec<u8>, usize)> {
-    let opts = PrintOptions::from_params(p, cmd)?;
     let d = s.doc()?;
+    let opts = PrintOptions::from_params(&d.wb, p, cmd)?;
     let lays = layouts(&d.wb, &opts);
     let path = d.path.clone().unwrap_or_default();
     Ok(render_pdf(&d.wb, &lays, &d.display_title(), &path))
-}
-
-fn export_pdf(s: &mut Session, p: &Json) -> Result<Json> {
-    let (bytes, pages) = build_pdf(s, p, "file.exportPdf")?;
-    match str_param(p, "path").filter(|x| !x.is_empty()) {
-        Some(path) => {
-            s.write_path(path, &bytes)?;
-            Ok(json!({"pages": pages, "bytes": bytes.len(), "path": path}))
-        }
-        None => Ok(json!({"pages": pages, "bytes": bytes.len(), "base64": crate::io::base64_encode(&bytes)})),
-    }
 }
 
 fn print(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1449,8 +1457,8 @@ fn print(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn print_preview(s: &mut Session, p: &Json) -> Result<Json> {
-    let opts = PrintOptions::from_params(p, "file.printPreview")?;
     let d = s.doc()?;
+    let opts = PrintOptions::from_params(&d.wb, p, "file.printPreview")?;
     let lays = layouts(&d.wb, &opts);
     let mut list = Vec::new();
     let mut n = 0usize;
@@ -1657,10 +1665,15 @@ mod tests {
         sheet.default_row_height = 20.0;
         sheet.default_col_width = 64.0;
     }
-    fn pdf_of(s: &mut Session, p: Json) -> (Vec<u8>, u64) {
-        let r = s.execute("file.exportPdf", p).unwrap();
-        let bytes = crate::io::base64_decode(r["base64"].as_str().unwrap()).unwrap();
+    fn pdf_of(s: &mut Session, mut p: Json) -> (Vec<u8>, u64) {
+        p["format"] = json!("pdf");
+        let r = s.execute("file.export", p).unwrap();
+        let bytes = crate::io::base64_decode(r["data"].as_str().unwrap()).unwrap();
         (bytes, r["pages"].as_u64().unwrap())
+    }
+    /// Every sheet, as `pages` names them.
+    fn all_pages(s: &Session) -> String {
+        format!("1-{}", s.doc().unwrap().wb.sheets.len())
     }
     fn contains(hay: &[u8], needle: &str) -> bool {
         hay.windows(needle.len()).any(|w| w == needle.as_bytes())
@@ -1770,7 +1783,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kition-sheet-print-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("out.pdf");
-        let r = s.execute("file.exportPdf", json!({"path": path.to_str().unwrap()})).unwrap();
+        let r = s.execute("file.print", json!({"path": path.to_str().unwrap()})).unwrap();
         assert_eq!(r["pages"], 1);
         let bytes = std::fs::read(&path).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
@@ -1791,7 +1804,8 @@ mod tests {
         s.execute("cell.mergeCenter", json!({})).unwrap();
         s.execute("cell.set", json!({"cell": "J5", "input": "Merged"})).unwrap();
         s.execute("format.borders", json!({"range": "J5:K6", "preset": "outside", "style": "thick"})).unwrap_or_default();
-        let (pdf, pages) = pdf_of(&mut s, json!({"sheets": "all"}));
+        let all = all_pages(&s);
+        let (pdf, pages) = pdf_of(&mut s, json!({"pages": all}));
         assert!(pages >= 1);
         assert!(contains(&pdf, "(Merged) Tj"));
         assert!(contains(&pdf, "(A long piece of text that overflows into neighbours) Tj"));
@@ -1923,26 +1937,27 @@ mod tests {
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert!(pv["pages"].as_u64().unwrap() <= MAX_PAGES as u64);
         assert_eq!(pv["pages"].as_u64().unwrap(), MAX_PAGES as u64);
-        let r = s.execute("file.exportPdf", json!({})).unwrap();
+        let r = s.execute("file.export", json!({"format": "pdf"})).unwrap();
         assert_eq!(r["pages"], MAX_PAGES);
         s.execute("page.pageSetup", json!({"fitWidth": 1, "fitHeight": 1, "titleRows": "1:1048576", "titleCols": "A:XFD", "headings": true}))
             .unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert!(pv["pages"].as_u64().unwrap() <= MAX_PAGES as u64);
-        assert!(s.execute("file.exportPdf", json!({"range": "A1:C3"})).is_ok());
-        assert!(s.execute("file.exportPdf", json!({"range": "nope"})).is_err());
-        assert!(s.execute("file.exportPdf", json!({"sheets": "some"})).is_err());
+        assert!(s.execute("file.export", json!({"format": "pdf", "cells": "A1:C3"})).is_ok());
+        assert!(s.execute("file.export", json!({"format": "pdf", "cells": "nope"})).is_err());
+        assert!(s.execute("file.export", json!({"format": "pdf", "pages": "some"})).is_err());
         // Empty workbook still prints one blank page.
         let mut e = Session::new();
         e.new_workbook();
-        let r = e.execute("file.exportPdf", json!({})).unwrap();
+        let r = e.execute("file.export", json!({"format": "pdf"})).unwrap();
         assert_eq!(r["pages"], 1);
-        let r = e.execute("file.exportPdf", json!({"sheets": "all"})).unwrap();
+        let all = all_pages(&e);
+        let r = e.execute("file.export", json!({"format": "pdf", "pages": all})).unwrap();
         assert_eq!(r["pages"], 1);
         // Weird row sizes and huge fonts.
         s.execute("page.pageSetup", json!({"fitToPage": false, "scale": 10, "printArea": "A1:B3", "titleRows": "", "titleCols": ""})).unwrap();
         s.execute("format.fontSize", json!({"range": "A1", "size": 409})).unwrap_or_default();
-        assert!(s.execute("file.exportPdf", json!({})).is_ok());
+        assert!(s.execute("file.export", json!({"format": "pdf"})).is_ok());
     }
 
     #[test]

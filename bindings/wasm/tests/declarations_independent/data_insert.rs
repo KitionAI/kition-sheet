@@ -91,12 +91,14 @@ ROW object.move | params={"kind":"shape","id":7,"at":"Sheet2!C3","width":50} | r
 ROW object.setAnchorMode | params={"kind":"shape","id":7,"mode":"absolute"} | resolves=id on active-sheet kind list | holds=chosen object anchor mode destination/identity; connector consequences | reads=part | writes=anchor.mode | note=insert.rs:1688
 ROW link.insert | params={"cell":"Sheet2!B2","target":"https://example.com","text":"label"} | resolves=target_sheet name/index/prefix; cell body B2; enabled checks ACTIVE cell checkbox independently | holds=active checkbox merge/value/style enabled; target checkbox/value/style; target hyperlink; target input/style/constraints/windows and fitted row; commit | reads=part,active | writes=hyperlink and derived link style; optional text replaces cell | note=insert.rs:1723; extra.rs:962 enabled path
 ROW link.insert | params={"cell":"B2","remove":true} | resolves=target_sheet else active; enabled still active checkbox | holds=active checkbox enabled; addressed hyperlink/window | reads=part,active | writes=removes hyperlink only | note=insert.rs:1726
-ROW note.add | params={"cell":"Sheet2!B2","text":"note","author":"A"} | resolves=target sheet index/name/prefix; cell body | holds=addressed comment destination and row/column windows | reads=none | writes=replaces comment with non-threaded note | note=insert.rs:1762
-ROW comment.add | params={"text":"comment"} | resolves=active sheet/active cell; author preference fallback | holds=addressed comment/window | reads=part,active,prefs.user_name | writes=replaces comment with threaded root and empty replies | note=insert.rs:1762
-ROW comment.reply | params={"cell":"B2","text":"reply"} | resolves=target_sheet else active; cell else active; author preference fallback | holds=addressed comment/replies and row/column windows | reads=part,prefs.user_name | writes=appends reply | note=insert.rs:1775
+ROW comment.addNote | params={"cell":"Sheet2!B2","body":"note","author":"A"} | resolves=target sheet index/name/prefix; cell body | holds=addressed comment destination and row/column windows | reads=none | writes=replaces comment with non-threaded note | note=insert.rs:1762
+ROW comment.add | params={"body":"comment"} | resolves=active sheet/active cell; author from the call | holds=addressed comment/window | reads=part,active | writes=replaces comment with threaded root and empty replies | note=insert.rs:1762
+ROW comment.reply | params={"cell":"B2","body":"reply"} | resolves=target_sheet else active; cell else active; author from the call | holds=addressed comment/replies and row/column windows | reads=part | writes=appends reply | note=insert.rs:1775
+ROW comment.edit | params={"cell":"B2","body":"edited"} | resolves=target_sheet else active; cell else active | holds=addressed comment text and row/column windows | reads=part | writes=the first comment's text | note=insert.rs edit_comment
 ROW comment.resolve | params={"cell":"Sheet2!B2","resolved":true} | resolves=target sheet index/name/prefix; cell else active | holds=addressed comment resolved destination/window | reads=none | writes=resolved flag; no-op if missing | note=insert.rs:1788
 ROW comment.delete | params={} | resolves=active sheet; selection RANGES not active cell despite registry doc cell? | holds=comments intersecting every selected range and absence map/window | reads=part,selection | writes=deletes comments in all selected areas | note=insert.rs:1801
-ROW note.show | params={"cell":"B2"} | resolves=target_sheet else active; cell else active | holds=addressed comment visible flag/windows | reads=part | writes=toggles visible | note=insert.rs:1811
+ROW comment.move | params={"cell":"B2","anchor":{"label":"C3"}} | resolves=target_sheet else active; cell else active; destination the anchor's cell on the same sheet | holds=the comment at both cells and their row/column windows | reads=part | writes=moves the comment | note=insert.rs move_comment
+ROW comment.showNote | params={"cell":"B2"} | resolves=target_sheet else active; cell else active | holds=addressed comment visible flag/windows | reads=part | writes=toggles visible | note=insert.rs:1811
 ROW symbol.insert | params={"char":"x"} | resolves=ACTIVE cell and sheet; current raw input text concatenated then cell.set | holds=active cell input/formula/rich/style; cell.set destination/constraints/formula sources; fitted row | reads=part,active | writes=parsed concatenation as cell entry | note=insert.rs:1825
 ROW conditionalFormat.apply | params={"range":"Sheet2!A1:A3","rule":{"type":"expression","formula":"B1>0"}} | resolves=target_sheet index/name/range prefix; all A1 areas | holds=destination windows; EVERY existing conditional-format priority for increment and exhausted check; rule membership/count; formula is stored unevaluated | reads=none | writes=increments all old priorities and inserts first rule | note=insert.rs:1741,1882
 ROW conditionalFormat.apply | params={} | resolves=active sheet/selection | holds=none beyond addressing | reads=part,selection | writes=dialog only | note=insert.rs:1745
@@ -192,7 +194,7 @@ pub const REVIEWED_EDITOR: &[(&str, &[&str], &str)] = &[
     ("table.convertToRange", &["part", "selection"], "insert.rs:880 table_convert -> find_table:640 defaults to active sheet and selection.active"),
     ("table.totalFunction", &["part", "selection"], "insert.rs:728 table_total_fn -> find_table:640 defaults to active sheet and selection.active"),
     ("shape.insert", &["part", "selection"], "insert.rs:1400 insert_shape defaults at to d.selection.active and inserts on d.wb.active_sheet"),
-    ("note.add", &["part", "selection"], "insert.rs:1586 comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
+    ("comment.addNote", &["part", "selection"], "insert.rs add_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
     (
         "comment.reply",
         &["part", "selection"],
@@ -203,7 +205,9 @@ pub const REVIEWED_EDITOR: &[(&str, &[&str], &str)] = &[
         &["part", "selection"],
         "insert.rs:1611 resolve_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active",
     ),
-    ("note.show", &["part", "selection"], "insert.rs:1632 show_note -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
+    ("comment.edit", &["part", "selection"], "insert.rs edit_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
+    ("comment.move", &["part", "selection"], "insert.rs move_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
+    ("comment.showNote", &["part", "selection"], "insert.rs show_note -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
     (
         "conditionalFormat.clearRules",
         &["part", "selection"],
@@ -453,7 +457,7 @@ fn unrelated_data_cell_holds_only_decrease() {
         "pivot.style",
         "pivot.subtotals",
         "pivot.valueSettings",
-        "note.add",
+        "comment.addNote",
         "comment.resolve",
         "table.summarizePivot",
     ]
@@ -542,10 +546,13 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         "object.move" => (Some("id"), &["at"], &["id"]),
         // Internal link text is stored, not dereferenced as current source-cell contents.
         "link.insert" => (Some("cell"), &["sheet", "cell", "target"], &[]),
-        "note.add" | "comment.add" | "comment.reply" | "comment.resolve" | "note.show" => (Some("cell"), &["sheet", "range", "cell"], &[]),
+        "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.move" | "comment.showNote" => {
+            (Some("cell"), &["sheet", "range", "cell"], &[])
+        }
         // Pinned after helper review: target_ranges resolves cell when supplied; the blind
-        // empty-params branch above recorded only the fallback to selection ranges.
-        "comment.delete" => (Some("cell"), &["cell"], &[]),
+        // empty-params branch above recorded only the fallback to selection ranges. `range` clears
+        // every thread in its cells (what Clear Comments did).
+        "comment.delete" => (Some("cell"), &["cell", "range"], &[]),
         "conditionalFormat.apply" => (Some("range"), &["sheet", "range", "cell"], &[]),
         // Here sheet is the whole-sheet boolean, not a Sheet name or tab index.
         "conditionalFormat.clearRules" => (Some("range"), &["range", "cell"], &[]),
@@ -651,7 +658,7 @@ fn all_data_reference_roles_match_reviewed_handler_resolution_with_decreasing_fl
     // the only LESS commands with no missing reference parameter. Literal-as-place MORE:
     // 4 {conditionalFormat.clearRules,pivot.insert,table.summarizePivot,pivot.grandTotals}; overlap
     // with wrong-target MORE is summarizePivot. Reviewed MORE8 is therefore the union:
-    // {note.add,comment.add,data.filterBy,conditionalFormat.manageRules,table.summarizePivot,
+    // {comment.addNote,comment.add,data.filterBy,conditionalFormat.manageRules,table.summarizePivot,
     // conditionalFormat.clearRules,pivot.insert,pivot.grandTotals}. Source examples: destination/at,
     // refersTo/criteria, column(s)/keys[].row, style/replace, scenario name, rule indexes.
     // Roles are now corrected; these missing/excess floors must remain zero.

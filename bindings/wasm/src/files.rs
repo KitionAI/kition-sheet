@@ -9,13 +9,11 @@ pub const FILES: &[FileParam] = &[
     FileParam::read("file.open", "path", &[]),
     FileParam::write("file.save", "path", &[]),
     FileParam::create("file.saveAs", "path", &[]),
-    FileParam::create("file.exportCsv", "path", &[]),
-    FileParam::create("file.exportHtml", "path", &[]),
+    FileParam::create("file.saveCopy", "path", &["xlsx", "xlsm"]),
     FileParam::read("image.insert", "path", &[]),
     FileParam::read("data.fromTextCsv", "path", &[]),
     FileParam::read("data.getData", "path", &[]),
     FileParam::read("page.background", "path", &[]),
-    FileParam::create("file.exportPdf", "path", &[]),
     FileParam::create("file.print", "path", &[]),
 ];
 

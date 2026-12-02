@@ -157,10 +157,13 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "object.move" => (Some("id"), &["at"], &["id"]),
         // Internal link text is stored, not dereferenced as current source-cell contents.
         "link.insert" => (Some("cell"), &["sheet", "cell", "target"], &[]),
-        "note.add" | "comment.add" | "comment.reply" | "comment.resolve" | "note.show" => (Some("cell"), &["sheet", "range", "cell"], &[]),
+        "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.move" | "comment.showNote" => {
+            (Some("cell"), &["sheet", "range", "cell"], &[])
+        }
         // Pinned after helper review: target_ranges resolves cell when supplied; the blind
-        // empty-params branch above recorded only the fallback to selection ranges.
-        "comment.delete" => (Some("cell"), &["cell"], &[]),
+        // empty-params branch above recorded only the fallback to selection ranges. `range` clears
+        // every thread in its cells (what Clear Comments did).
+        "comment.delete" => (Some("cell"), &["cell", "range"], &[]),
         "conditionalFormat.apply" => (Some("range"), &["sheet", "range", "cell"], &[]),
         // Here sheet is the whole-sheet boolean, not a Sheet name or tab index.
         "conditionalFormat.clearRules" => (Some("range"), &["range", "cell"], &[]),
@@ -350,7 +353,6 @@ drawing.transform|selection,part
 drawing.ungroup|part
 edit.autoFill|selection,part
 edit.clearAll|selection,part
-edit.clearComments|selection,part
 edit.clearContents|selection,part
 edit.clearFormats|selection,part
 edit.clearHyperlinks|selection,part
@@ -498,12 +500,14 @@ range.setValues|selection,part
 spelling.change|part
 comment.delete|selection,part
 comment.add|selection,part
-note.add|selection,part
+comment.addNote|selection,part
+comment.edit|selection,part
+comment.move|selection,part
 sheet.protect|part
 workbook.protect|
 comment.reply|selection,part
 comment.resolve|selection,part
-note.show|selection,part
+comment.showNote|selection,part
 sheet.unprotect|part
 shape.setText|part
 sheet.hide|selection,part
@@ -734,10 +738,10 @@ fn baseline_types(command: &str) -> &'static [(&'static str, &'static [&'static 
 fn all_registered_writes_have_one_gating_metadata_census() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let writes: Vec<_> = doc.commands().into_iter().filter(|command| command.mutates).collect();
-    assert_eq!(writes.len(), 262);
+    assert_eq!(writes.len(), 263);
     let editors = editor_expectations();
     let baseline_editors: BTreeMap<_, _> = BASELINE_EDITOR.lines().filter_map(|line| line.split_once('|')).collect();
-    assert_eq!(baseline_editors.len(), 262);
+    assert_eq!(baseline_editors.len(), 263);
     let (mut before, mut after) = (Census::default(), Census::default());
     for command in &writes {
         let mut wanted = expected_metadata(command);
@@ -907,7 +911,7 @@ fn edit_probe() -> (Set, Set, Set) {
             }
             "edit.clearAll" | "edit.clearContents" => cell(&target, "input"),
             "edit.clearFormats" => cell(&target, "style"),
-            "edit.clearComments" | "edit.clearHyperlinks" => {
+            "edit.clearHyperlinks" => {
                 // Sparse map keys contain opaque axis ids. Address windows remain a
                 // mechanical projection; exact sparse-member behaviour is tested separately.
                 assert!(under.within.iter().any(|window| window.parent == "sheet:1" && window.field == "rows"), "{id}: address window");
@@ -1349,7 +1353,7 @@ fn baseline_premise_witnesses(census: &mut Census) {
         "pivot.style",
         "pivot.subtotals",
         "pivot.valueSettings",
-        "note.add",
+        "comment.addNote",
         "comment.resolve",
         "table.deleteStyle",
         "table.newStyle",
@@ -1563,7 +1567,7 @@ fn all_registered_writes_have_a_gating_lower_bound_census() {
         "pivot.style",
         "pivot.subtotals",
         "pivot.valueSettings",
-        "note.add",
+        "comment.addNote",
         "comment.resolve",
         "table.summarizePivot",
         "edit.paste",

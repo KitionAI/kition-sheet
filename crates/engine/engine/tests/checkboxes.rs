@@ -100,7 +100,7 @@ fn ticking_typing_and_replacing() {
     run(&mut s, "cell.set", json!({"cell": "A1", "input": "false"}));
     assert!(boxed(&s, "A1"));
     assert_eq!(value(&mut s, "A1"), json!(false));
-    run(&mut s, "edit.replace", json!({"what": "false", "with": "true", "all": true}));
+    run(&mut s, "edit.replace", json!({"text": "false", "replacement": "true", "all": true}));
     assert_eq!(value(&mut s, "A1"), json!(true));
     assert!(boxed(&s, "A1"));
     run(&mut s, "format.numberFormat", json!({"range": "A3", "format": "Text"}));

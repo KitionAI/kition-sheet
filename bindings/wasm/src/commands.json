@@ -1753,15 +1753,6 @@
  "edit.clearClipboard": {
   "description": "Cancels the pending copy or cut so a later paste does nothing; changes no cells."
  },
- "edit.clearComments": {
-  "description": "Removes comments and notes from the cells of a range (default: the selection).",
-  "params": {
-   "range": {
-    "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
-    "type": "string"
-   }
-  }
- },
  "edit.clearContents": {
   "description": "Deletes the values and formulas in a range (default: the selection) and keeps its formatting, like the Delete key.",
   "params": {
@@ -1881,12 +1872,24 @@
   }
  },
  "edit.find": {
-  "description": "Finds cells whose formulas or values contain (or equal) a text and answers their addresses; nothing is changed. Use all to list every match.",
+  "description": "Finds the next cell whose formula or value contains (or is) a text and selects it, answering how many cells match and which of them it shows (`count`, `current` from 1; none: `count` 0); `all` lists every match instead. Without `within`, `lookIn`, `byColumns` or `wholeCell` it searches as Find Options last set.",
   "output": {
    "additionalProperties": true,
    "properties": {
+    "cell": {
+     "type": "string"
+    },
     "count": {
      "type": "number"
+    },
+    "current": {
+     "type": "number"
+    },
+    "sheet": {
+     "type": "number"
+    },
+    "value": {
+     "type": "string"
     },
     "results": {
      "items": {
@@ -1911,20 +1914,28 @@
   },
   "params": {
    "backward": {
-    "description": "find the hit before the active cell (Find Previous), the last one past the start",
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Find the match before the active cell (Find Previous), the last one past the start"
    },
    "byColumns": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Search column by column"
    },
    "matchCase": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Match upper and lower case"
    },
-   "what": {
-    "type": "string"
+   "text": {
+    "type": "string",
+    "description": "The text to find; * and ? are wildcards"
+   },
+   "wholeWord": {
+    "type": "boolean",
+    "description": "Only the text as a whole word"
    },
    "wholeCell": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Only cells whose whole content is the text"
    }
   }
  },
@@ -2010,19 +2021,31 @@
   "description": "Redoes steps undone in the caller's own scope; steps sets how many."
  },
  "edit.replace": {
-  "description": "Replaces text in cell contents across the sheet or workbook (all matches by default) and answers how many cells changed.",
+  "description": "Replaces text in cells: with `all` every match on the sheet (or the workbook) in one step, else the active cell's match, and then finds the next one; answers how many cells changed (`replaced`) and the matches left (`count`, `current`).",
   "params": {
    "matchCase": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Match upper and lower case"
    },
-   "what": {
-    "type": "string"
+   "text": {
+    "type": "string",
+    "description": "The text to replace; * and ? are wildcards"
+   },
+   "replacement": {
+    "type": "string",
+    "description": "What replaces it"
+   },
+   "wholeWord": {
+    "type": "boolean",
+    "description": "Only the text as a whole word"
    },
    "wholeCell": {
-    "type": "boolean"
+    "type": "boolean",
+    "description": "Only cells whose whole content is the text"
    },
-   "with": {
-    "type": "string"
+   "all": {
+    "type": "boolean",
+    "description": "Every match, not only the active cell's"
    }
   }
  },
@@ -2044,68 +2067,6 @@
  "file.close": {
   "description": "Closes the workbook; refuses when there are unsaved changes unless force is true."
  },
- "file.exportCsv": {
-  "description": "Writes one sheet (the active one by default) as CSV to a path, leaving the workbook and its path unchanged.",
-  "output": {
-   "additionalProperties": true,
-   "properties": {
-    "bytes": {
-     "type": "number"
-    },
-    "path": {
-     "type": "string"
-    }
-   },
-   "type": "object"
-  },
-  "params": {
-   "sheet": {
-    "oneOf": [
-     {
-      "description": "a sheet position counted from 0",
-      "type": "integer"
-     },
-     {
-      "description": "a sheet name",
-      "type": "string"
-     }
-    ]
-   }
-  }
- },
- "file.exportHtml": {
-  "description": "Writes the workbook as an HTML web page to a path, leaving the workbook and its path unchanged.",
-  "output": {
-   "additionalProperties": true,
-   "properties": {
-    "bytes": {
-     "type": "number"
-    },
-    "path": {
-     "type": "string"
-    }
-   },
-   "type": "object"
-  }
- },
- "file.exportPdf": {
-  "description": "Renders the active sheet, all sheets, or a range to PDF and writes it to a path or answers it as base64, with the page count.",
-  "output": {
-   "additionalProperties": true,
-   "properties": {
-    "base64": {
-     "type": "string"
-    },
-    "bytes": {
-     "type": "number"
-    },
-    "pages": {
-     "type": "number"
-    }
-   },
-   "type": "object"
-  }
- },
  "file.new": {
   "description": "Replaces the open workbook with a new one, empty or built from a sample (budget, sales, grades); use file.open to load an existing file instead."
  },
@@ -2113,7 +2074,7 @@
   "description": "Opens a workbook from a path or from base64 bytes (xlsx, xlsm, xlsb, ods, csv, tsv, txt, json) in place of the current one."
  },
  "file.print": {
-  "description": "Renders what would print (the active sheet, all sheets, or a range) as PDF and answers it as base64 with the page count.",
+  "description": "Renders what would print (the active sheet, the sheets `pages` names, or some cells) as PDF and answers it as base64 with the page count, for the host's print; with `path` it writes the PDF there.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -2130,9 +2091,13 @@
    "type": "object"
   },
   "params": {
-   "range": {
-    "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
-    "type": "string"
+   "pages": {
+    "type": "string",
+    "description": "The sheets to print, by their position from 1, such as 1-3,5; default: the active sheet"
+   },
+   "cells": {
+    "type": "string",
+    "description": "Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range"
    }
   }
  },
@@ -2190,36 +2155,58 @@
    "fitToPage": {
     "type": "boolean"
    },
-   "range": {
-    "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
-    "type": "string"
+   "pages": {
+    "type": "string",
+    "description": "The sheets, by their position from 1, such as 1-3,5; default: the active sheet"
+   },
+   "cells": {
+    "type": "string",
+    "description": "Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range"
    }
   }
  },
  "file.properties": {
-  "description": "Sets the workbook's document properties (title, subject, author, company, keywords, description) that are saved with the file.",
+  "description": "Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "facts": {
+     "type": "array",
+     "items": {
+      "additionalProperties": true,
+      "properties": {
+       "key": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "value": {
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "metadata": {
+     "additionalProperties": true,
+     "type": "object"
+    }
+   },
+   "type": "object"
+  },
   "params": {
-   "author": {
-    "type": "string"
-   },
-   "company": {
-    "type": "string"
-   },
-   "description": {
-    "type": "string"
-   },
-   "keywords": {
-    "type": "string"
-   },
-   "subject": {
-    "type": "string"
+   "set": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "The properties to change, such as {\"title\": \"Budget\"}: title, subject, author, company, keywords, description"
    }
   }
  },
  "file.export": {
-  "description": "Answers the workbook as a PDF laid out as Print lays it out (the active sheet or all sheets, a range, fit to page), or one sheet as CSV or a web page (HTML), as base64 for the host to write as a new file; nothing is written and the workbook does not change.",
+  "description": "Writes the workbook in another format and answers the file as base64 (`data`) for the host to write as a new file; nothing is written and the workbook does not change. PDF lays the sheets out as Print does; CSV and a web page (HTML) hold one sheet; PNG is a picture of one sheet's cells; XLTX is the workbook as a template.",
   "output": {
-   "additionalProperties": false,
+   "additionalProperties": true,
    "properties": {
     "bytes": {
      "type": "number"
@@ -2235,7 +2222,9 @@
      "enum": [
       "pdf",
       "csv",
-      "html"
+      "html",
+      "png",
+      "xltx"
      ],
      "type": "string"
     },
@@ -2245,9 +2234,55 @@
     "pages": {
      "description": "PDF only: pages",
      "type": "number"
+    },
+    "width": {
+     "description": "PNG only: pixels",
+     "type": "number"
+    },
+    "height": {
+     "description": "PNG only: pixels",
+     "type": "number"
+    },
+    "range": {
+     "description": "PNG only: the cells drawn",
+     "type": "string"
     }
    },
    "type": "object"
+  },
+  "params": {
+   "format": {
+    "type": "string",
+    "enum": [
+     "pdf",
+     "csv",
+     "html",
+     "png",
+     "xltx"
+    ],
+    "required": true,
+    "description": "The format to write: one of the manifest's exports"
+   },
+   "pages": {
+    "type": "string",
+    "description": "The sheets to write, by their position from 1, such as 1-3,5 (several only for PDF); default: the active sheet. Formats: pdf, csv, html, png."
+   },
+   "cells": {
+    "type": "string",
+    "description": "Only these cells of the sheet, in A1 notation such as A1:F40 (for PNG it may name its sheet: Notes!A1:B2); default: the print area or the used range. Formats: pdf, png."
+   },
+   "scale": {
+    "type": "number",
+    "description": "The picture's scale from 1 to 4; 1 is the sheet's own size. Formats: png."
+   },
+   "fitToPage": {
+    "type": "boolean",
+    "description": "Fits each sheet on one page. Formats: pdf."
+   },
+   "bom": {
+    "type": "boolean",
+    "description": "Starts the file with a UTF-8 byte-order mark (CSV UTF-8), which spreadsheet apps on Windows need to read UTF-8. Formats: csv."
+   }
   }
  },
  "file.save": {
@@ -4624,35 +4659,49 @@
   }
  },
  "comment.delete": {
-  "description": "Deletes the comment thread or note on a cell.",
+  "description": "Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection.",
   "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   },
    "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "comment": {
+    "type": "string",
+    "description": "Only this reply of the thread: \"1\" its first reply; \"0\" deletes the thread"
+   },
+   "range": {
+    "type": "string",
+    "description": "Every thread in these cells, in A1 notation such as B2:D10; default: the selection"
    }
   }
  },
  "comment.add": {
-  "description": "Starts a threaded comment on a cell; use comment.reply to answer an existing thread.",
+  "description": "Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the thread's id.",
   "params": {
-   "author": {
-    "type": "string"
+   "body": {
+    "type": "string",
+    "description": "The comment's text"
+   },
+   "anchor": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "Where the thread goes (KitCommon CM-C3): `label` names the cell (\"Sheet1!B4\" or \"B4\") and `page` its sheet; default: the active cell"
    },
    "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
-   }
-  }
- },
- "note.add": {
-  "description": "Adds a note (a plain, unthreaded annotation) to a cell.",
-  "params": {
-   "author": {
-    "type": "string"
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
    },
-   "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
+   "author": {
+    "type": "string",
+    "description": "Who writes it (the host's identity)"
+   },
+   "name": {
+    "type": "string",
+    "description": "Their display name, written into the file as the comment's author"
    }
   }
  },
@@ -4697,30 +4746,42 @@
  "comment.reply": {
   "description": "Adds a reply to the comment thread on a cell.",
   "params": {
-   "author": {
-    "type": "string"
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
    },
    "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "body": {
+    "type": "string",
+    "description": "The comment's text"
+   },
+   "author": {
+    "type": "string",
+    "description": "Who writes it (the host's identity)"
+   },
+   "name": {
+    "type": "string",
+    "description": "Their display name, written into the file as the comment's author"
    }
   }
  },
  "comment.resolve": {
   "description": "Marks the comment thread on a cell as resolved, or reopens it.",
   "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   },
    "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
-   }
-  }
- },
- "note.show": {
-  "description": "Shows or hides a cell's note on the sheet.",
-  "params": {
-   "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
-    "type": "string"
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "resolved": {
+    "type": "boolean",
+    "description": "Resolved (the default) or open"
    }
   }
  },
@@ -5631,5 +5692,311 @@
  },
  "window.activate": {
   "description": "Brings the open window with the given index (from view.switchWindows) to the front."
+ },
+ "file.saveCopy": {
+  "description": "Writes a copy of the workbook in its own format (.xlsx) to `path`, or answers it as base64 `data` without one; the open workbook keeps its file and its unsaved state.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "bytes": {
+     "type": "number"
+    },
+    "data": {
+     "description": "The copy's bytes, base64",
+     "type": "string"
+    },
+    "extension": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string"
+    },
+    "mime": {
+     "type": "string"
+    },
+    "path": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "edit.findOptions": {
+  "description": "Sets where Find and Replace look and how they match when a call does not say: within the sheet or the workbook, by rows or by columns, in formulas or values, and whole cells only; answers the options now.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "byColumns": {
+     "type": "boolean"
+    },
+    "lookIn": {
+     "type": "string"
+    },
+    "wholeCell": {
+     "type": "boolean"
+    },
+    "within": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "view.zoomIn": {
+  "description": "Zooms the view in to the next multiple of 10%, at most 400%, and answers the zoom; changes nothing in the workbook.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "zoom": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "view.zoomOut": {
+  "description": "Zooms the view out to the next multiple of 10%, at least 10%, and answers the zoom; changes nothing in the workbook.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "zoom": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "view.zoomToFit": {
+  "description": "Shows the sheet at 100%, which is what fitting a sheet means here (a grid has no page to fit), and answers the zoom.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "zoom": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "view.zoomToActual": {
+  "description": "Shows the sheet at its actual size (100%) and answers the zoom; changes nothing in the workbook.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "zoom": {
+     "type": "number"
+    }
+   },
+   "type": "object"
+  }
+ },
+ "comment.addNote": {
+  "description": "Adds a note to a cell: a comment without replies that the grid shows as the cell's note (written to the file as a note, not a threaded comment). Answers its id.",
+  "params": {
+   "body": {
+    "type": "string",
+    "description": "The comment's text"
+   },
+   "anchor": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "Where the thread goes (KitCommon CM-C3): `label` names the cell (\"Sheet1!B4\" or \"B4\") and `page` its sheet; default: the active cell"
+   },
+   "cell": {
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "author": {
+    "type": "string",
+    "description": "Who writes it (the host's identity)"
+   },
+   "name": {
+    "type": "string",
+    "description": "Their display name, written into the file as the comment's author"
+   }
+  }
+ },
+ "comment.edit": {
+  "description": "Changes the text of one comment of a thread: its first comment, or a reply.",
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   },
+   "cell": {
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "comment": {
+    "type": "string",
+    "description": "Which comment: \"0\" the thread's first, \"1\" its first reply, …; default \"0\""
+   },
+   "body": {
+    "type": "string",
+    "description": "The comment's text"
+   }
+  }
+ },
+ "comment.move": {
+  "description": "Moves a comment thread to another cell, which must have none.",
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   },
+   "cell": {
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   },
+   "anchor": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "The cell the thread goes to: `label` (\"Sheet1!C5\" or \"C5\") and `page` its sheet"
+   }
+  }
+ },
+ "comment.showNote": {
+  "description": "Shows or hides a cell's note on the sheet.",
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   },
+   "cell": {
+    "type": "string",
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+   }
+  }
+ },
+ "comment.list": {
+  "description": "Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments.",
+  "output": {
+   "type": "array",
+   "items": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "anchor": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "resolved": {
+      "type": "boolean"
+     },
+     "note": {
+      "type": "boolean"
+     },
+     "comments": {
+      "type": "array",
+      "items": {
+       "additionalProperties": true,
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "author": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        },
+        "body": {
+         "type": "string"
+        },
+        "created": {
+         "type": "string"
+        }
+       },
+       "type": "object"
+      }
+     }
+    },
+    "type": "object"
+   }
+  },
+  "params": {
+   "resolved": {
+    "type": "boolean",
+    "description": "Only resolved (true) or only open (false) threads"
+   },
+   "author": {
+    "type": "string",
+    "description": "Only threads this author wrote in"
+   }
+  }
+ },
+ "comment.goto": {
+  "description": "Selects the cell of a comment thread, on its sheet, and answers its id.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   }
+  }
+ },
+ "comment.next": {
+  "description": "Selects the next comment thread's cell (after `id`, else after the active cell; round to the first) and answers its id.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   }
+  }
+ },
+ "comment.previous": {
+  "description": "Selects the previous comment thread's cell (before `id`, else before the active cell; round to the last) and answers its id.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "type": "object"
+  },
+  "params": {
+   "id": {
+    "type": "string",
+    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+   }
+  }
+ },
+ "view.comments": {
+  "description": "Shows or hides the comments panel (the person's view; nothing in the workbook changes) and answers whether it shows.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "value": {
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  },
+  "params": {
+   "value": {
+    "type": "boolean",
+    "description": "Shown or hidden; without it the panel toggles"
+   }
+  }
  }
 }

@@ -446,7 +446,6 @@ mod tests {
             ("file.save", &["part"][..]),
             ("file.saveAs", &["part"][..]),
             ("file.saveBytes", &["part"][..]),
-            ("file.exportPdf", &["part"][..]),
             ("file.print", &["part"][..]),
             ("file.export", &["part", "selection"][..]),
         ] {

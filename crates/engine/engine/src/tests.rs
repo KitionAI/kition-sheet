@@ -586,7 +586,7 @@ fn protection_refuses_edits_of_locked_cells() {
     refused(&mut s, "row.insert", json!({"rows": "1:1"}));
     refused(&mut s, "cell.delete", json!({"range": "A1", "shift": "up"}));
     refused(&mut s, "cell.insert", json!({"range": "A1", "shift": "down"}));
-    refused(&mut s, "edit.replace", json!({"what": "2", "with": "5"}));
+    refused(&mut s, "edit.replace", json!({"text": "2", "replacement": "5", "all": true}));
     refused(&mut s, "data.goalSeek", json!({"set": "B1", "to": 50, "changing": "A1"}));
     // Unlocked cells stay editable.
     s.execute("edit.paste", json!({"at": "D2"})).unwrap();
@@ -598,7 +598,7 @@ fn protection_refuses_edits_of_locked_cells() {
     assert_eq!(v(&s, "D3"), Value::Empty);
     s.execute("data.goalSeek", json!({"set": "B1", "to": 50, "changing": "D1"})).unwrap();
     assert!((v(&s, "B1").as_f64().unwrap() - 50.0).abs() < 0.001);
-    s.execute("edit.replace", json!({"what": "49", "with": "48", "wholeCell": true})).unwrap();
+    s.execute("edit.replace", json!({"text": "49", "replacement": "48", "wholeCell": true, "all": true})).unwrap();
     assert_eq!(v(&s, "A1"), Value::Number(1.0));
 }
 
@@ -628,7 +628,7 @@ fn hidden_formulas_stay_hidden_on_protected_sheets() {
         crate::display::cell_text(&d.wb, sh, CellRef::parse(a).unwrap())
     };
     assert_eq!(text(&s, "A1"), "=SEQUENCE(3)*7");
-    assert_eq!(s.execute("edit.find", json!({"what": "SEQUENCE", "all": true})).unwrap()["count"], 1);
+    assert_eq!(s.execute("edit.find", json!({"text": "SEQUENCE", "all": true})).unwrap()["count"], 1);
     s.execute("sheet.protect", json!({})).unwrap();
     assert_eq!(text(&s, "A1"), "7");
     assert_eq!(text(&s, "B1"), "=1+1");
@@ -636,8 +636,8 @@ fn hidden_formulas_stay_hidden_on_protected_sheets() {
     let sh = d.wb.active().unwrap();
     assert!(crate::display::formula_hidden(&d.wb, sh, CellRef::parse("A2").unwrap()));
     assert!(!crate::display::formula_hidden(&d.wb, sh, CellRef::parse("B1").unwrap()));
-    assert!(s.execute("edit.find", json!({"what": "SEQUENCE", "all": true})).is_err());
-    let r = s.execute("edit.find", json!({"what": "7", "all": true})).unwrap();
+    assert!(s.execute("edit.find", json!({"text": "SEQUENCE", "all": true})).is_err());
+    let r = s.execute("edit.find", json!({"text": "7", "all": true})).unwrap();
     assert_eq!(r["results"][0]["value"], "7");
 }
 
@@ -1277,7 +1277,7 @@ fn every_command_survives_empty_params() {
     let mut s = Session::new();
     s.execute("file.new", json!({"sample": "sales"})).unwrap();
     for spec in crate::command_specs() {
-        if matches!(spec.id, "file.close" | "file.open" | "file.save" | "file.saveAs" | "file.exportCsv" | "file.exportHtml" | "image.insert") {
+        if matches!(spec.id, "file.close" | "file.open" | "file.save" | "file.saveAs" | "image.insert") {
             continue;
         }
         let _ = s.execute(spec.id, json!({}));
@@ -1769,14 +1769,14 @@ fn cell_picture_json_save_retains_content_and_pdf_draws_without_error_text() {
     let saved = s.execute("file.saveBytes", json!({"format": "json"})).unwrap();
     s.execute("file.open", json!({"name": "pictures.json", "base64": saved["base64"]})).unwrap();
     assert_eq!(cell_picture(&s, "B2").unwrap().data, original_cell_picture());
-    let pdf = s.execute("file.exportPdf", json!({"range": "A1:C3"})).unwrap();
-    let data = crate::io::base64_decode(pdf["base64"].as_str().unwrap()).unwrap();
+    let pdf = s.execute("file.export", json!({"format": "pdf", "cells": "A1:C3"})).unwrap();
+    let data = crate::io::base64_decode(pdf["data"].as_str().unwrap()).unwrap();
     let pdf_text = String::from_utf8_lossy(&data);
     assert!(pdf_text.contains("/Subtype /Image"));
     assert!(!pdf_text.contains("(#VALUE!) Tj"));
     s.execute("row.hide", json!({"rows": "2:2"})).unwrap();
-    let pdf = s.execute("file.exportPdf", json!({"range": "A1:C3"})).unwrap();
-    let data = crate::io::base64_decode(pdf["base64"].as_str().unwrap()).unwrap();
+    let pdf = s.execute("file.export", json!({"format": "pdf", "cells": "A1:C3"})).unwrap();
+    let data = crate::io::base64_decode(pdf["data"].as_str().unwrap()).unwrap();
     assert!(!String::from_utf8_lossy(&data).contains("/Subtype /Image"));
 }
 
@@ -1888,8 +1888,8 @@ fn autofill_month_pattern_clamps_to_month_end() {
 fn notes_comments_and_links_survive_a_json_save() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "A1", "input": "x"})).unwrap();
-    s.execute("note.add", json!({"cell": "A1", "text": "note", "author": "Example"})).unwrap();
-    s.execute("comment.add", json!({"cell": "B2", "text": "comment", "author": "Example"})).unwrap();
+    s.execute("comment.addNote", json!({"cell": "A1", "body": "note", "author": "Example"})).unwrap();
+    s.execute("comment.add", json!({"cell": "B2", "body": "comment", "author": "Example"})).unwrap();
     s.execute("link.insert", json!({"cell": "C3", "target": "Sheet1!A1", "tooltip": "jump"})).unwrap();
     let wb = &s.doc().unwrap().wb;
     let bytes = crate::io::save_bytes(wb, "book.json").unwrap();
@@ -2006,7 +2006,7 @@ fn editing_a_rich_cell_keeps_its_runs_and_typing_takes_the_run_at_the_caret() {
     assert_eq!(after.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Total ", "due!!", " now"]);
     assert_eq!(after.iter().map(|(_, f)| f).collect::<Vec<_>>(), before.iter().map(|(_, f)| f).collect::<Vec<_>>());
     // Replace keeps the runs of what it does not change.
-    s.execute("edit.replace", json!({"what": "now", "with": "today", "all": true})).unwrap();
+    s.execute("edit.replace", json!({"text": "now", "replacement": "today", "all": true})).unwrap();
     assert_eq!(runs(&s, "A1").last().map(|(t, _)| t.clone()), Some(" today".into()));
     assert_eq!(runs(&s, "A1")[0], before[0]);
     // Undo brings the runs back with the text.

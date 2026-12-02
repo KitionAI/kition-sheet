@@ -173,7 +173,7 @@ fn change(s: &mut Session, p: &Json) -> Result<Json> {
     let word = str_param(p, "word").ok_or_else(|| bad("spelling.change", "missing `word`"))?.to_string();
     let to = str_param(p, "to").ok_or_else(|| bad("spelling.change", "missing `to`"))?.to_string();
     if bool_param(p, "all").unwrap_or(false) {
-        return s.execute("edit.replace", json!({"what": word, "with": to, "matchCase": true, "all": true}));
+        return s.execute("edit.replace", json!({"text": word, "replacement": to, "matchCase": true, "all": true}));
     }
     let c = cell_param(p, "cell").ok_or_else(|| bad("spelling.change", "missing `cell`"))?;
     let text = s.doc()?.wb.active().and_then(|sh| sh.cell(c)).map(|x| x.input_text()).unwrap_or_default();
