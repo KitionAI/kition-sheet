@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-structural-leases
+feature: sheet.collab.live
+intent: Structural edits lease their affected area and each ordered batch carries the moves that preserve a remote cell editor and its held range.
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: web/tests/structural-live.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/structural-live.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-01"

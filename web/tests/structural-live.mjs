@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import test from 'node:test'
+import init, { SheetDocument } from '../public/engine/kition_sheet_kit.js'
+
+await init({ module_or_path: await readFile(new URL('../public/engine/kition_sheet_kit_bg.wasm', import.meta.url)) })
+const name = 'Structure.xlsx'
+const empty = new Uint8Array()
+const run = (doc, command, params) => JSON.parse(doc.execute(command, JSON.stringify(params)))
+const scope = (doc, kind, command, params = {}) => JSON.parse(doc.collaborationScope(JSON.stringify({ kind, command, ...params })))
+function room(t) {
+  const a = SheetDocument.create(name, 800, 600)
+  t.after(() => a.free())
+  run(a, 'cell.set', { cell: 'H16', input: 'boundary' })
+  const b = SheetDocument.openWithReplica(name, empty, a.snapshot(), a.blobs())
+  t.after(() => b.free())
+  for (const doc of [a, b]) doc.startLive(0n)
+  const sheet = scope(a, 'edit', '', {}).sheet
+  const move = (axis, at, count, kind) => ({ scope: sheet, axis, at, count, kind })
+  return { a, b, sheet, move }
+}
+function batch(doc) {
+  // Older engines have a bytes-only export; it makes the missing move visible.
+  return doc.exportLiveBatch?.() ?? { changes: doc.exportLive() }
+}
+function receive(doc, seq, submission) {
+  const saved = doc.editorState()
+  doc.receiveLive(seq, submission.changes)
+  doc.restoreEditorState(saved)
+  if (submission.axisMoves?.length) doc.remoteAxisMoves(JSON.stringify(submission.axisMoves))
+}
+
+test('structural commands lease their destination on the durable sheet', t => {
+  const { a, sheet } = room(t)
+  const rows = [0, 1048576], cols = [0, 16384]
+  const cases = [
+    ['row.insert', { rows: '3:4' }, [2, 4], cols],
+    ['row.delete', { rows: '8', count: 3 }, [7, 10], cols],
+    ['column.insert', { cols: 'B:C', right: true }, rows, [3, 5]],
+    ['column.delete', { cols: 'C' }, rows, [2, 3]],
+    ['data.sort', { range: 'C4:E7' }, [3, 7], [2, 5]],
+    ['cell.merge', { range: 'C4:E7' }, [3, 7], [2, 5]],
+    ['edit.fillDown', { range: 'C4:E7' }, [4, 7], [2, 5]],
+    ['edit.paste', { at: 'E4', text: 'a\tb\nc\td' }, [3, 5], [4, 6]],
+    ['row.setHeight', { rows: '3:4' }, [2, 4], cols],
+    ['column.setWidth', { cols: 'B:C' }, rows, [1, 3]],
+    ['data.group', { cols: 'B:C' }, rows, [1, 3]],
+    ['row.hide', { rows: '3:4' }, [2, 4], cols],
+    ['data.filter', { range: 'C4:E7' }, [3, 7], [2, 5]],
+  ]
+  for (const [command, params, rows, cols] of cases) {
+    assert.deepEqual(scope(a, 'write', command, params), { type: 'range', sheet, rows, cols }, command)
+  }
+  run(a, 'table.insert', { range: 'C4:E7', name: 'Items', header: true })
+  assert.deepEqual(scope(a, 'write', 'table.resize', { table: 'Items', range: 'C4:D9' }),
+    { type: 'range', sheet, rows: [3, 9], cols: [2, 5] })
+  assert.equal(scope(a, 'write', 'view.freezeTopRow').type, 'item')
+  for (const command of ['sheet.rename', 'sheet.hide', 'sheet.move', 'sheet.delete']) {
+    assert.deepEqual(scope(a, 'write', command), { type: 'sheet', sheet }, command)
+  }
+})
+
+test('an export describes each operation and repeats only its unacknowledged suffix', t => {
+  const { a, move } = room(t)
+  run(a, 'row.insert', { rows: '3:4' })
+  run(a, 'column.delete', { cols: 'B' })
+  const prefix = batch(a)
+  const first = [move('rows', 2, 2, 'insert'), move('columns', 1, 1, 'delete')]
+  assert.deepEqual(prefix.axisMoves, first)
+  run(a, 'row.delete', { rows: '5:6' })
+  run(a, 'column.insert', { cols: 'C:D' })
+  const suffix = [move('rows', 4, 2, 'delete'), move('columns', 2, 2, 'insert')]
+  assert.deepEqual(batch(a).axisMoves, [...first, ...suffix])
+  a.acceptLive(1n, prefix.changes)
+  assert.deepEqual(batch(a).axisMoves, suffix)
+  a.acceptLive(2n, batch(a).changes)
+  run(a, 'data.sort', { range: 'A1:H16' })
+  run(a, 'edit.moveCells', { from: 'H16', to: 'F12' })
+  run(a, 'cell.set', { cell: 'K40', input: 'materialize lines' })
+  assert.deepEqual(batch(a).axisMoves ?? [], [])
+})
+
+test('receive rewrites the pending position and eliminates a second deletion of the same row', t => {
+  const { a, b, move } = room(t)
+  run(a, 'row.insert', { rows: '7' })
+  run(b, 'row.insert', { rows: '2:3' })
+  let peer = batch(b)
+  receive(a, 1n, peer)
+  b.acceptLive(1n, peer.changes)
+  const rebased = batch(a)
+  assert.deepEqual(rebased.axisMoves, [move('rows', 8, 1, 'insert')])
+  receive(b, 2n, rebased)
+  a.acceptLive(2n, rebased.changes)
+  for (const doc of [a, b]) run(doc, 'row.delete', { rows: '4' })
+  peer = batch(b)
+  receive(a, 3n, peer)
+  assert.deepEqual(batch(a).axisMoves ?? [], [])
+})
+
+test('a sparse open edit and host lease follow the same batch and checkpoint', async t => {
+  const { a, b, sheet, move } = room(t)
+  run(a, 'select.set', { range: 'D8' })
+  run(a, 'editor.formula', { text: 'draft value', start: 2, end: 5 })
+  run(a, 'editor.preedit', { text: 'ni', cursor: 1 })
+  const before = JSON.parse(a.inspect())
+  const held = scope(a, 'edit', '')
+  assert.deepEqual(held, { type: 'range', sheet, rows: [7, 8], cols: [3, 4] })
+  run(b, 'row.insert', { rows: '3:4' })
+  run(b, 'column.delete', { cols: 'B' })
+  const submission = batch(b)
+  assert.deepEqual(submission.axisMoves, [move('rows', 2, 2, 'insert'), move('columns', 1, 1, 'delete')])
+  const { moveRectangle } = await import('@kition/sdk/protocol')
+  const lease = submission.axisMoves.reduce(moveRectangle, { scope: sheet, rows: held.rows, cols: held.cols })
+  receive(a, 1n, submission)
+  b.acceptLive(1n, submission.changes)
+  const after = JSON.parse(a.inspect())
+  assert.deepEqual([after.active, after.editText, after.preedit], ['C10', 'draft value', before.preedit])
+  const dest = { type: 'range', sheet, rows: [9, 10], cols: [2, 3] }
+  assert.deepEqual(scope(a, 'edit', ''), dest)
+  assert.deepEqual({ ...dest, rows: lease.rows, cols: lease.cols }, dest)
+  assert.deepEqual(scope(b, 'range', 'cell.set', { cell: 'C10' }), dest)
+  assert.deepEqual(a.snapshot(), b.snapshot())
+  const reopened = SheetDocument.openWithReplica(name, b.save(name), b.snapshot(), b.blobs())
+  t.after(() => reopened.free())
+  assert.deepEqual(reopened.snapshot(), b.snapshot())
+  assert.deepEqual(reopened.version(), b.version())
+})
+
+test('edits in the implicit empty tail still travel with their logical rows', t => {
+  const { a, b, move } = room(t)
+  run(a, 'select.set', { range: 'D900000' })
+  run(a, 'editor.formula', { text: 'tail draft', start: 1, end: 1 })
+  run(b, 'row.insert', { rows: '800000:800001' })
+  const submission = batch(b)
+  assert.deepEqual(submission.axisMoves, [move('rows', 799999, 2, 'insert')])
+  receive(a, 1n, submission)
+  assert.equal(JSON.parse(a.inspect()).active, 'D900002')
+  b.acceptLive(1n, submission.changes)
+  run(b, 'row.delete', { rows: '900002' })
+  receive(a, 2n, batch(b))
+  const removed = JSON.parse(a.inspect())
+  assert.equal(removed.editing, false)
+  assert.match(removed.notice.text, /removed|deleted/i)
+  assert.equal(run(a, 'cell.get', { cell: 'D900001' }).value, null)
+})
