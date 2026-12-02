@@ -89,7 +89,8 @@ fn templates_and_workbook_copies_export() {
         ("xltx", "application/vnd.openxmlformats-officedocument.spreadsheetml.template"),
         ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
     ] {
-        let answer = run(&mut s, "file.export", json!({"format": format}));
+        // The template is an export; the workbook's own format is File › Save a Copy (KitCommon 1.0).
+        let answer = if format == "xlsx" { run(&mut s, "file.saveCopy", json!({})) } else { run(&mut s, "file.export", json!({"format": format})) };
         assert_eq!((answer["extension"].as_str(), answer["mime"].as_str()), (Some(format), Some(mime)));
         let bytes = kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap();
         let (back, _) = open_bytes(&format!("x.{format}"), &bytes).unwrap();

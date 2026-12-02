@@ -181,6 +181,30 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       document.removeEventListener('pointerdown', sent, true)
     }
   }, [])
+  // The frame reads the comment threads (`comment.list`) after every change; a click or an arrow
+  // key that only moves the selection leaves them as they were (the engine's `commentsKey`), so the
+  // answer read for them is given again and the engine is not asked (a click sends it at most 5
+  // messages, tests/hand/roundtrips.mjs).
+  const baseQuery = editor.query
+  const threadsRead = useRef<{ doc: unknown; key: unknown; answer: Promise<unknown> } | null>(null)
+  const commentsKey = useRef<unknown>(null)
+  commentsKey.current = (opened.info?.inspected as { commentsKey?: unknown } | undefined)?.commentsKey ?? null
+  const query = useCallback(
+    <R,>(id: string, params?: Record<string, unknown>): Promise<R | null> => {
+      if (id !== 'comment.list' || (params && Object.keys(params).length > 0)) return baseQuery<R>(id, params)
+      const read = threadsRead.current
+      const key = commentsKey.current
+      if (read && key !== null && read.doc === doc && read.key === key) return read.answer as Promise<R | null>
+      const answer = baseQuery<R>(id, params)
+      const kept = { doc, key, answer }
+      threadsRead.current = kept
+      answer.catch(() => {
+        if (threadsRead.current === kept) threadsRead.current = null
+      })
+      return answer
+    },
+    [baseQuery, doc],
+  )
   const tools = useEngineTools(session.tool, doc != null, change, { initial: 'select', hostTools: {}, escapable: () => state?.escape === true || unanswered.current !== null })
   // Overlays that draw what is shown already draw nothing again (steadyOverlays.ts).
   const steadyTools = useSteadyDecoration(tools)
@@ -890,7 +914,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   }
 
   return (
-    <KitEditorProvider editor={{ ...editor, opens }} tools={steadyTools}>
+    <KitEditorProvider editor={{ ...editor, opens, query }} tools={steadyTools}>
       <EditorFrame
         tabs={tabs}
         tab={activeTab}

@@ -292,7 +292,9 @@ fn act(root: &Path) -> Vec<String> {
             }
         }
     }
-    if named < 11 {
+    // Every file parameter the commands have (file.exportCsv, file.exportHtml and file.exportPdf
+    // went with KitCommon 1.0's one file.export, which takes no path; file.saveCopy came).
+    if named < 9 {
         wrong.push(format!("only {named} file parameters were found in the commands' schemas"));
     }
     // Saving with no path: the workbook's own name, never a file of this process's folders.

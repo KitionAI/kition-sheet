@@ -347,7 +347,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
 fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
     let rows = rows();
     // Five replacement branches added under same-field decision.
-    assert_eq!(rows.len(), 430);
+    assert_eq!(rows.len(), 429);
     let mut keys = BTreeSet::new();
     let mut writes = BTreeSet::new();
     let mut invoked = BTreeSet::new();

@@ -279,11 +279,11 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
             {t('filterClear')}
           </Button>
           <span className="sheet-filter-spacer" />
-          <Button variant="secondary" onClick={close} data-testid="sheet-filter-cancel">
-            {t('cancel')}
-          </Button>
           <Button variant="primary" onClick={apply} disabled={!column} data-testid="sheet-filter-ok">
             {t('ok')}
+          </Button>
+          <Button variant="secondary" onClick={close} data-testid="sheet-filter-cancel">
+            {t('cancel')}
           </Button>
         </div>
       </div>
@@ -327,9 +327,6 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
               </div>
             </ModalBody>
             <ModalFooter className="sheet-dialog-actions">
-              <Button variant="secondary" onClick={() => setCustom(null)} data-testid="sheet-filter-custom-cancel">
-                {t('cancel')}
-              </Button>
               <Button
                 variant="primary"
                 disabled={!custom.value.trim()}
@@ -341,6 +338,9 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 data-testid="sheet-filter-custom-ok"
               >
                 {t('ok')}
+              </Button>
+              <Button variant="secondary" onClick={() => setCustom(null)} data-testid="sheet-filter-custom-cancel">
+                {t('cancel')}
               </Button>
             </ModalFooter>
           </ModalContent>
@@ -366,9 +366,6 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
               </div>
             </ModalBody>
             <ModalFooter className="sheet-dialog-actions">
-              <Button variant="secondary" onClick={() => setTop(null)} data-testid="sheet-filter-top-cancel">
-                {t('cancel')}
-              </Button>
               <Button
                 variant="primary"
                 disabled={!Number(top.count)}
@@ -379,6 +376,9 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 data-testid="sheet-filter-top-ok"
               >
                 {t('ok')}
+              </Button>
+              <Button variant="secondary" onClick={() => setTop(null)} data-testid="sheet-filter-top-cancel">
+                {t('cancel')}
               </Button>
             </ModalFooter>
           </ModalContent>

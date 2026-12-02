@@ -337,11 +337,11 @@ export function SymbolDialog() {
           </div>
         </ModalBody>
         <ModalFooter className="sheet-dialog-actions">
-          <Button variant="secondary" onClick={close} data-testid="sheet-symbol-close">
-            {t('symbolClose')}
-          </Button>
           <Button variant="primary" disabled={!chosen} onClick={() => void put(chosen)} data-testid="sheet-symbol-insert">
             {t('symbolInsert')}
+          </Button>
+          <Button variant="secondary" onClick={close} data-testid="sheet-symbol-close">
+            {t('symbolClose')}
           </Button>
         </ModalFooter>
       </ModalContent>

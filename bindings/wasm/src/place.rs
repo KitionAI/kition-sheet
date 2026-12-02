@@ -1651,7 +1651,7 @@ fn thread_cell(command: &str, params: &mut Value) {
         let label = anchor.get("label")?.as_str()?;
         let (sheet, body) = label.rsplit_once('!').map_or((None, label), |(sheet, body)| (Some(sheet.to_owned()), body));
         let first = body.split(':').next().unwrap_or(body).to_owned();
-        let sheet = sheet.or_else(|| anchor.get("page").and_then(Value::as_str).map(|name| kition_sheet_engine::formula::printer::quote_sheet(name)));
+        let sheet = sheet.or_else(|| anchor.get("page").and_then(Value::as_str).map(kition_sheet_engine::formula::printer::quote_sheet));
         Some(sheet.map_or(first.clone(), |sheet| format!("{sheet}!{first}")))
     });
     let Some(map) = params.as_object_mut() else { return };

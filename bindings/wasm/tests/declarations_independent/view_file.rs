@@ -68,7 +68,7 @@ fn blind_view_rows_have_required_sections() {
         }
         count += 1;
     }
-    assert_eq!(count, 55);
+    assert_eq!(count, 52);
 }
 
 /// Projection of the blind rows' explicit stored-property sets. Address facts

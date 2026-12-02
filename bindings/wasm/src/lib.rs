@@ -2877,6 +2877,9 @@ impl KitDocument for SheetDocument {
         out["defaultSize"] = json!([sheet.default_col_width, sheet.default_row_height]);
         out["notice"] = self.notice.1.as_ref().map_or(Json::Null, |text| json!({ "seq": self.notice.0, "text": text }));
         out["checkbox"] = json!(self.shows_checkbox(active));
+        // A fingerprint of every comment thread of the workbook: the editor reads the threads
+        // (`comment.list`) again only when it changes, not on a click that moves the selection.
+        out["commentsKey"] = json!(comments_key(&st.wb));
         // Every sheet with its id, name and position, and its drawing objects by id: the
         // workbook's, whatever sheet is active (the editor's state above is left out for agents).
         out["workbook"] = ids::workbook_json(&st.wb);
@@ -3444,6 +3447,22 @@ fn paint_checkbox(
         canvas.vline(b.x0, b.y0, b.y1, stroke, color);
         canvas.vline(b.x1 - stroke, b.y0, b.y1, stroke, color);
     }
+}
+
+/// A fingerprint of the workbook's comments (their sheets, cells, authors, texts, replies and
+/// flags), as text: it changes whenever a thread does.
+fn comments_key(wb: &kition_sheet_engine::model::Workbook) -> String {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    for sheet in &wb.sheets {
+        sheet.name.hash(&mut hasher);
+        let mut cells: Vec<_> = sheet.comments.iter().collect();
+        cells.sort_by_key(|(at, _)| (at.row, at.col));
+        for (at, comment) in cells {
+            (at.row, at.col, &comment.author, &comment.text, &comment.replies, comment.threaded, comment.resolved, comment.visible).hash(&mut hasher);
+        }
+    }
+    format!("{:x}", hasher.finish())
 }
 
 /// The mark of a cell with a note (a red triangle) or a threaded comment (a purple one) in its

@@ -1824,9 +1824,9 @@ pub(crate) fn wildcard(text: &str, pat: &str) -> bool {
 }
 
 /// `edit.find`: the next cell that matches after the active cell, round to the first; `backward`
-/// the one before it, round to the last. A new search starts at the active cell itself, so typing
-/// the text finds the first match from there and Find Next (the same search again, its match still
-/// the active cell) goes on to the next. Answers how many cells match and which of them is shown
+/// the one before it, round to the last. A search starts at the active cell itself unless the
+/// active cell is the match the last one showed: typing the text finds the first match from there,
+/// and Find Next (its match still the active cell) goes on to the next. Answers how many cells match and which of them is shown
 /// (`count`, `current`, from 1; none: `count` 0); `all` lists them instead.
 fn find(s: &mut Session, p: &Json) -> Result<Json> {
     let q = FindQuery::of(s, p, "edit.find")?;
@@ -1845,7 +1845,11 @@ fn find(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let cur = (d.wb.active_sheet, d.selection.active);
     let here = q.order(cur.0, cur.1);
-    let again = last.is_some_and(|(key, hit)| key == q.key() && hit == json!([cur.0, cur.1.row, cur.1.col]));
+    // Find goes on past the match it showed last while that is the active cell, whatever the options
+    // now (Enter, Shift+Enter, Find Next after Find Previous); a longer text typed after it is the
+    // same search narrowed, which may still match the active cell.
+    let narrowed = |key: &Json| key.get(0).and_then(Json::as_str).is_some_and(|before| q.text.len() > before.len() && q.text.starts_with(before));
+    let again = last.is_some_and(|(key, hit)| !narrowed(&key) && hit == json!([cur.0, cur.1.row, cur.1.col]));
     let next = if bool_param(p, "backward").unwrap_or(false) {
         hits.iter().rposition(|(si, c, _)| q.order(*si, *c) < here).or_else(|| hits.len().checked_sub(1))
     } else if again {

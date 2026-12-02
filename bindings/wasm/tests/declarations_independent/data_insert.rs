@@ -345,7 +345,7 @@ fn blind_data_insert_rows_cover_owned_registry() {
         }
         commands.insert(fields[0].trim_start_matches("ROW "));
     }
-    assert_eq!(commands.len(), 97, "owned registry write count");
+    assert_eq!(commands.len(), 99, "owned registry write count");
     assert!(rows.len() > commands.len(), "branch readings must remain explicit");
 }
 
@@ -639,7 +639,7 @@ fn all_data_reference_roles_match_reviewed_handler_resolution_with_decreasing_fl
             );
         }
     }
-    assert_eq!(compared.len(), 93, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
+    assert_eq!(compared.len(), 95, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
     // Reviewed comparison: 37/93 commands differed, 35 LESS and 8 MORE (6 both).
     // The raw comparison's extra MORE commands omitted Agent sheet-prefix routing and
     // target_ranges' cell-body branch for comment deletion. Blind raw rows remain intact.

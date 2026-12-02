@@ -75,11 +75,11 @@ export function SheetDialogs({ info }: { info: SheetInfo }) {
             <p data-testid="sheet-delete-message">{t('deleteSheetConfirm', { sheet: dialog.sheet })}</p>
           </ModalBody>
           <ModalFooter className="sheet-dialog-actions">
-            <Button variant="secondary" onClick={close} data-testid="sheet-delete-cancel">
-              {t('cancel')}
-            </Button>
             <Button variant="primary" onClick={confirm} data-testid="sheet-delete-confirm">
               {t('deleteSheetOk')}
+            </Button>
+            <Button variant="secondary" onClick={close} data-testid="sheet-delete-cancel">
+              {t('cancel')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -148,11 +148,11 @@ export function SheetDialogs({ info }: { info: SheetInfo }) {
             </form>
           </ModalBody>
           <ModalFooter className="sheet-dialog-actions">
-            <Button variant="secondary" onClick={close} data-testid="sheet-cells-cancel">
-              {t('cancel')}
-            </Button>
             <Button variant="primary" onClick={apply} data-testid="sheet-cells-ok">
               {t('ok')}
+            </Button>
+            <Button variant="secondary" onClick={close} data-testid="sheet-cells-cancel">
+              {t('cancel')}
             </Button>
           </ModalFooter>
         </ModalContent>
@@ -186,11 +186,11 @@ export function SheetDialogs({ info }: { info: SheetInfo }) {
             />
           </ModalBody>
           <ModalFooter className="sheet-dialog-actions">
-            <Button variant="secondary" onClick={close} data-testid="sheet-unhide-cancel">
-              {t('cancel')}
-            </Button>
             <Button variant="primary" disabled={!chosen} onClick={unhide} data-testid="sheet-unhide-ok">
               {t('ok')}
+            </Button>
+            <Button variant="secondary" onClick={close} data-testid="sheet-unhide-cancel">
+              {t('cancel')}
             </Button>
           </ModalFooter>
         </ModalContent>

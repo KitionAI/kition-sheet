@@ -138,11 +138,11 @@ export function InsertFunctionDialog() {
           </div>
         </ModalBody>
         <ModalFooter className="sheet-dialog-actions">
-          <Button variant="secondary" onClick={close} data-testid="sheet-insert-function-cancel">
-            {t('cancel')}
-          </Button>
           <Button variant="primary" disabled={!picked} onClick={() => choose(chosen)} data-testid="sheet-insert-function-ok">
             {t('ok')}
+          </Button>
+          <Button variant="secondary" onClick={close} data-testid="sheet-insert-function-cancel">
+            {t('cancel')}
           </Button>
         </ModalFooter>
       </ModalContent>

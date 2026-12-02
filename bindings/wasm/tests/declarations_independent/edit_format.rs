@@ -70,6 +70,7 @@ ROW edit.copy | params={"range":"B:B","html":true} | resolves=source full line c
 ROW edit.cut | params={"range":"B2:C3"} | resolves=same copy_impl source resolution | holds=source displayed cells/styles and snapshot feature facts | reads=part | writes=session cut clipboard, NO cell deletion yet | note=edit.rs:829 cut true
 ROW edit.clearClipboard | params={} | resolves=session clipboard and painter | holds=none | reads=none | writes=clipboard and painter cleared | note=edit.rs:932 no workbook read
 ROW edit.find | params={"text":"x","lookIn":"values"} | resolves=active sheet or all tabs when within workbook | holds=all searched cell membership/text/computed values/formats/protection-hidden-formula status;next-hit tab order | reads=part,selection | writes=last_find and next-hit active sheet/selection;all true returns list only | note=edit.rs:1616
+ROW edit.findOptions | params={"within":"workbook","lookIn":"values"} | resolves=the session's Find Options; no workbook object | holds=none | reads=none | writes=the options Find and Replace use when a call leaves them out; nothing in the workbook | note=edit.rs find_options
 ROW edit.beginEdit | params={} | resolves=none in handler; queues edit UI request | holds=none | reads=none | writes=UI request only | note=edit.rs:2140 handler does not read cell, later UI does
 # cmd/edit.rs -- paste paths
 ROW edit.paste | params={"sheet":"Data","at":"B2","text":"1\t2"} | resolves=Data; at strips any sheet prefix, no prefix-based sheet selection from at; text differs from clipboard or no clipboard | holds=ADDRESS(Data,B2:C2);ENTRY(Data,B2:C2);FIT(Data,2);HEADERS(Data,B2:C2);adjacent table extents/merges/new headers for auto_expand;CONNECTORS(Data) | reads=clipboard | writes=TSV matrix and selection; grow table; parse failures become text | note=edit.rs:961 external text branch; paste_text 996
@@ -408,7 +409,7 @@ fn independently_read_edit_reference_roles_have_only_decreasing_missing_floor() 
             }
         }
     }
-    assert_eq!(compared.len(), 84, "every registered edit/format/sheet write needs a role projection");
+    assert_eq!(compared.len(), 83, "every registered edit/format/sheet write needs a role projection");
     // These are address-valued parameters, not object-id arrays. This comparison deliberately
     // does not infer excess roles from an explicit-parameter sample that omits a default path.
     let baseline: BTreeSet<&str> = BTreeSet::new();
@@ -643,7 +644,7 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
             more.insert(id);
         }
     }
-    assert_eq!(compared.len(), 84, "all registered family writes must have typed probes");
+    assert_eq!(compared.len(), 83, "all registered family writes must have typed probes");
     let missing_baseline: BTreeSet<&str> = BTreeSet::new();
     let excessive_baseline = BTreeSet::from([
         "edit.paste",

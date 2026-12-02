@@ -72,10 +72,9 @@ fn find_answers_the_matches_and_the_one_shown() {
     let none = run(&mut doc, "edit.find", json!({ "text": "nowhere" }));
     assert_eq!((none["count"].as_u64(), none["current"].as_u64()), (Some(0), Some(0)), "no match is an answer, not an error");
     run(&mut doc, "edit.findOptions", json!({ "within": "workbook" }));
-    let wide = run(&mut doc, "edit.find", json!({ "text": "north" }));
-    assert_eq!(wide["count"], 2, "Find Options' within: workbook");
     let on = run(&mut doc, "edit.find", json!({ "text": "north" }));
-    assert_eq!((on["sheet"].as_u64(), on["cell"].as_str()), (Some(1), Some("A1")), "the same search goes on to the next sheet's match");
+    assert_eq!(on["count"], 2, "Find Options' within: workbook");
+    assert_eq!((on["sheet"].as_u64(), on["cell"].as_str()), (Some(1), Some("A1")), "Find goes on past the match shown, to the next sheet's");
     let back = run(&mut doc, "edit.find", json!({ "text": "north", "backward": true }));
     assert_eq!((back["sheet"].as_u64(), back["cell"].as_str()), (Some(0), Some("A2")));
     run(&mut doc, "edit.findOptions", json!({ "within": "sheet" }));

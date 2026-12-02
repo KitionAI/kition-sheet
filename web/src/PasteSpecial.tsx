@@ -122,11 +122,11 @@ export function PasteSpecialDialog() {
             {t('pasteLink')}
           </Button>
           {/* data-testid="command-dialog-run": the hook INSC-C262 and tests/hand/menus.mjs press OK by. */}
-          <Button variant="secondary" onClick={close} data-testid="sheet-paste-special-cancel">
-            {t('cancel')}
-          </Button>
           <Button variant="primary" onClick={() => void ok()} data-testid="command-dialog-run">
             {t('ok')}
+          </Button>
+          <Button variant="secondary" onClick={close} data-testid="sheet-paste-special-cancel">
+            {t('cancel')}
           </Button>
         </ModalFooter>
       </ModalContent>
