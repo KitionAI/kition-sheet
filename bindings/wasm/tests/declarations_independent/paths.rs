@@ -347,7 +347,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
 fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
     let rows = rows();
     // Five replacement branches added under same-field decision.
-    assert_eq!(rows.len(), 429);
+    assert_eq!(rows.len(), 432);
     let mut keys = BTreeSet::new();
     let mut writes = BTreeSet::new();
     let mut invoked = BTreeSet::new();
@@ -418,7 +418,7 @@ fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
             invoked.insert(row.command);
         }
     }
-    assert_eq!(writes.len(), 261, "binding-only command.runLine is separate from the blind engine rows");
+    assert_eq!(writes.len(), 262, "binding-only command.runLine is separate from the blind engine rows");
     eprintln!("PATH_INVOCATIONS family => [raw, nonwrite, successful write invocation]: {counts:?}");
     eprintln!("PATH_COMMANDS successfully invoked {}/{}, absent={:?}", invoked.len(), writes.len(), writes.difference(&invoked).collect::<Vec<_>>());
     eprintln!("PATH_UNREACHED_KEYS {failures:#?}");

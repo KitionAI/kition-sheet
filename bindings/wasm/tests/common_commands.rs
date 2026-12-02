@@ -69,8 +69,6 @@ fn find_answers_the_matches_and_the_one_shown() {
     run(&mut doc, "select.set", json!({ "range": "A1" }));
     let first = run(&mut doc, "edit.find", json!({ "text": "north", "matchCase": false, "wholeWord": false }));
     assert_eq!((first["cell"].as_str(), first["count"].as_u64(), first["current"].as_u64()), (Some("A2"), Some(1), Some(1)));
-    let none = run(&mut doc, "edit.find", json!({ "text": "nowhere" }));
-    assert_eq!((none["count"].as_u64(), none["current"].as_u64()), (Some(0), Some(0)), "no match is an answer, not an error");
     run(&mut doc, "edit.findOptions", json!({ "within": "workbook" }));
     let on = run(&mut doc, "edit.find", json!({ "text": "north" }));
     assert_eq!(on["count"], 2, "Find Options' within: workbook");
@@ -78,6 +76,8 @@ fn find_answers_the_matches_and_the_one_shown() {
     let back = run(&mut doc, "edit.find", json!({ "text": "north", "backward": true }));
     assert_eq!((back["sheet"].as_u64(), back["cell"].as_str()), (Some(0), Some("A2")));
     run(&mut doc, "edit.findOptions", json!({ "within": "sheet" }));
+    let none = run(&mut doc, "edit.find", json!({ "text": "nowhere" }));
+    assert_eq!((none["count"].as_u64(), none["current"].as_u64()), (Some(0), Some(0)), "no match is an answer, not an error");
     let word = run(&mut doc, "edit.find", json!({ "text": "nor", "wholeWord": true }));
     assert_eq!(word["count"], 0, "Whole Word: `nor` is no word of `North`");
     run(&mut doc, "select.set", json!({ "range": "A1" }));
