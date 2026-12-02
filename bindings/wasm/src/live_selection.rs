@@ -27,7 +27,7 @@ impl GridPlace {
     pub(crate) fn apply(self, doc: &mut SheetDocument, moves: &[AxisMove]) {
         let cell = |scope: &str, c| moved(scope, RangeRef::cell(c), moves).map(|r| r.start);
         let si = |doc: &SheetDocument, scope: &str| doc.session.kdm()?.model().ids().sheets.iter().position(|s| s.object.as_str() == scope);
-        if si(doc, &self.sheet) == Some(doc.active_sheet_index()) {
+        if si(doc, &self.sheet) == doc.session.active().map(|s| s.wb.active_sheet) {
             let active = cell(&self.sheet, self.selection.active).unwrap_or_default();
             let anchor = cell(&self.sheet, self.selection.anchor).unwrap_or(active);
             let mut ranges: Vec<_> = self.selection.ranges.into_iter().filter_map(|r| moved(&self.sheet, r, moves)).collect();
