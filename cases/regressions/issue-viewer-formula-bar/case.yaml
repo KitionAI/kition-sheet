@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-viewer-formula-bar
+feature: sheet.editor.viewer
+intent: "A read-only workbook's formula bar shows the active cell's formula as text to read and select, with no field's frame, no caret and no ✕ or ✓, and typing there changes nothing: a viewer used to see the editor's input field with its accept and cancel buttons."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, formula-bar]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-02"

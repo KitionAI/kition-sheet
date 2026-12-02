@@ -227,9 +227,11 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     return () => window.cancelAnimationFrame(frame)
   }, [doc])
   // The workbook's replica is made once the file is open and drawn, not at the first entry, which
-  // waited 2.6 s for it in a sheet of 100,000 cells.
+  // waited 2.6 s for it in a sheet of 100,000 cells. A workbook opened read-only is never entered
+  // into: it makes no replica here, which its read-only session would take for an edit and refuse
+  // with a "view only" notice before the person did anything.
   useEffect(() => {
-    if (!doc) return
+    if (!doc || host.readOnly) return
     const timer = window.setTimeout(() => void editor.run('editor.prepareReplica', {}).catch(() => undefined), PREPARE_AFTER_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per document opened
@@ -703,7 +705,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const gridMenu = async (event: MouseEvent<HTMLDivElement>) => {
     const surface = event.target instanceof HTMLCanvasElement ? event.target.closest('.kui-canvas')?.querySelector('canvas') : null
     const view = views.get()
-    if (!surface || !view || !doc || host.readOnly) return
+    if (!surface || !view || !doc) return
     event.preventDefault()
     const box = surface.getBoundingClientRect()
     const sx = (event.clientX - box.left) / view.zoom
@@ -720,6 +722,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const keyContext: KeyContext | null = state
     ? {
         state,
+        readOnly: host.readOnly === true,
         run: (command, params = {}) => void editor.run(command, params),
         runWhenEnabled: (command) => void editor.runWhenEnabled(command),
         shortcuts: () => editor.commands,

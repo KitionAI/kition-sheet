@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-viewer-open-notice
+feature: sheet.editor.viewer
+intent: "A workbook opened read-only shows nothing on opening and writes nothing: the editor used to make the workbook's replica 300 ms after it opened, which the read-only session took for an edit and refused with a 'view only' notice before the person did anything."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, open]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-02"

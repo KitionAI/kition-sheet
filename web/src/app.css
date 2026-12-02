@@ -107,6 +107,15 @@
   background: transparent;
 }
 
+/* A viewer's field is text to read and select, not a field to type in: no frame, no fill, no
+   caret, focused or not. */
+.sheet-formula-bar[data-viewer='true'] .sheet-formula-field .sheet-formula {
+  border-color: transparent;
+  background: transparent;
+  caret-color: transparent;
+  cursor: text;
+}
+
 .sheet-formula::selection {
   color: var(--kit-text);
   background: color-mix(in srgb, var(--kit-primary) 24%, var(--kit-surface));

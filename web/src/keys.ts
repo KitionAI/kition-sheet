@@ -14,6 +14,8 @@ import type { SheetInfo } from './sheet'
 /** What a row's action can do: the engine's state, the editor's runs and dialogs. */
 export type KeyContext = {
   state: SheetInfo
+  /** The workbook is open read-only (a viewer): the keys that cut or open an editing window do nothing. */
+  readOnly: boolean
   run: (command: string, params?: Record<string, unknown>) => void
   /** Runs a command as its shortcut does: in the ordered queue, only when it is enabled then. */
   runWhenEnabled: (command: string) => void
@@ -141,9 +143,10 @@ export const KEYS: KeyRow[] = [
   // F5 opens Go To, as Ctrl+G does.
   { keys: ['F5'], act: (c) => c.openGoTo() },
   // Alt+↓ (Option+↓) opens the active cell's list of entries (its data validation's arrow).
-  { keys: ['Alt+ArrowDown'], when: (c) => c.state.validation?.list != null, act: (c) => c.openValidationList() },
-  // Cmd+1 (Ctrl+1) opens Format Cells.
-  { keys: ['Cmd+1'], act: (c) => c.openFormatCells() },
+  // Read-only, the list is not offered (its entries would be typed into the cell).
+  { keys: ['Alt+ArrowDown'], when: (c) => c.state.validation?.list != null && !c.readOnly, act: (c) => c.openValidationList() },
+  // Cmd+1 (Ctrl+1) opens Format Cells; read-only, nothing.
+  { keys: ['Cmd+1'], act: (c) => (c.readOnly ? undefined : c.openFormatCells()) },
   // F4 while a formula is typed in the cell cycles the reference at the caret ($A$1, A$1, $A1, A1).
   { keys: ['F4'], editing: true, when: (c) => c.state.editing && (c.state.editText?.startsWith('=') ?? false), act: (c) => c.run('editor.cycleReference', {}) },
   // Cmd+0 hides the selected columns and Cmd+Shift+0 shows them again, as the menus say (Cmd+9 and Cmd+Shift+9 are the rows', the commands' own shortcuts). They are not
@@ -158,7 +161,8 @@ export const KEYS: KeyRow[] = [
     act: (c, event) => {
       const insert = event.code === 'Equal' || event.key === '=' || event.key === '+'
       if (c.state.lines.wholeRows || c.state.lines.wholeCols) lines(c, insert)
-      else c.askCells(insert)
+      // Read-only, no window asks how to insert or delete cells.
+      else if (!c.readOnly) c.askCells(insert)
     },
   },
   // Cmd+= zooms in 10 points, as the status bar's + does (web/tests/gate-sheet-ui.mjs UI-C22 and
@@ -173,7 +177,8 @@ export const KEYS: KeyRow[] = [
   // The system clipboard: written while the key press is still the person's (WebKit refuses a
   // write once the engine has answered), read from the browser's paste.
   { keys: ['Cmd+C'], act: (c) => c.clipboard('copy') },
-  { keys: ['Cmd+X'], act: (c) => c.clipboard('cut') },
+  // Read-only, Cmd+X cuts nothing and marks nothing (Cmd+C still copies).
+  { keys: ['Cmd+X'], act: (c) => (c.readOnly ? undefined : c.clipboard('cut')) },
   { keys: ['Cmd+V'], act: (c) => c.clipboard('paste') },
 ]
 

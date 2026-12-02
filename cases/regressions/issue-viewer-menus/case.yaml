@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-viewer-menus
+feature: sheet.editor.viewer
+intent: "A read-only workbook's grid menu, on a cell or a row heading, holds only Copy and Select All, with none of the rows that edit, and Cmd+1, Cmd+Shift+= and a cell's list of entries open nothing: a viewer used to get no menu at all, and Format Cells, the insert-cells question and the list arrow."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, context-menu, dialogs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-02"

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-viewer-cut
+feature: sheet.editor.viewer
+intent: "In a read-only workbook Cmd+X cuts nothing, marks nothing and says nothing, and Cmd+C still copies: a viewer's Cmd+X used to draw the cut's marching ants."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/viewer.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/viewer.mjs, chromium, cut]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-02"

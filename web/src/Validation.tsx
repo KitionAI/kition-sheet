@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, Textarea, useKitEditor } from '@kition/sdk/editor'
+import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, Textarea, useKitEditor, useReadOnly } from '@kition/sdk/editor'
 import { ChevronDownIcon as ChevronDown } from '@kition/tessera/icons/react'
 import { Tabs, tabIdOf } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'
@@ -45,6 +45,8 @@ export const openValidationDialog = () => set(dialog, true)
  */
 export function ValidationOverlay({ info, views, pins }: { info: SheetInfo; views: ViewStore; pins: Pins }) {
   const { run, t } = useKitEditor()
+  // A viewer gets no list of entries to type into the cell (the input message still shows).
+  const readOnly = useReadOnly()
   const view = useSyncExternalStore(views.subscribe, views.get)
   const open = useStore(list)
   const panel = useRef<HTMLDivElement>(null)
@@ -85,7 +87,7 @@ export function ValidationOverlay({ info, views, pins }: { info: SheetInfo; view
   }
   return (
     <>
-      {validation.list ? (
+      {validation.list && !readOnly ? (
         <button
           type="button"
           className="sheet-validation-arrow"
@@ -100,7 +102,7 @@ export function ValidationOverlay({ info, views, pins }: { info: SheetInfo; view
           <ChevronDown size={12} aria-hidden="true" />
         </button>
       ) : null}
-      {open && validation.list ? (
+      {open && validation.list && !readOnly ? (
         <div
           ref={panel}
           className="sheet-validation-list"
@@ -118,7 +120,7 @@ export function ValidationOverlay({ info, views, pins }: { info: SheetInfo; view
         </div>
       ) : null}
       {validation.prompt && !open ? (
-        <div className="sheet-validation-prompt" style={{ left: bottomRight.x + (validation.list ? 20 : 4), top: bottomRight.y + 4 }} role="tooltip" data-testid="sheet-validation-prompt">
+        <div className="sheet-validation-prompt" style={{ left: bottomRight.x + (validation.list && !readOnly ? 20 : 4), top: bottomRight.y + 4 }} role="tooltip" data-testid="sheet-validation-prompt">
           {validation.prompt.title ? <strong>{validation.prompt.title}</strong> : null}
           {validation.prompt.message ? <span>{validation.prompt.message}</span> : null}
         </div>

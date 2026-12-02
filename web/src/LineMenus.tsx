@@ -102,7 +102,7 @@ let openMenu: (state: GridMenuState | null) => void = () => undefined
 export const showGridMenu = (state: GridMenuState | null) => openMenu(state)
 
 /**
- * The grid's right-click menus: a cell's (cut, copy, paste, Paste Special; Delete
+ * The grid's right-click menus (read-only, Copy and Select All only): a cell's (cut, copy, paste, Paste Special; Delete
  * and Insert submenus; Clear Contents with all, formats, contents, comments and links; Sort;
  * Merge and Unmerge; Insert Comment, Hyperlink, Format Cells), a row heading's (delete, hide,
  * unhide, rows above and below with their counts, row height) and a column heading's (the same
@@ -110,6 +110,7 @@ export const showGridMenu = (state: GridMenuState | null) => openMenu(state)
  */
 export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: { info: SheetInfo; onClipboard: (action: 'cut' | 'copy' | 'paste') => void; onPasteSpecial: () => void; pasteSpecialOff: boolean }) {
   const { t, enabled, run, ask } = useKitEditor()
+  const readOnly = useReadOnly()
   const [menu, setMenu] = useState<GridMenuState | null>(null)
   useEffect(() => {
     openMenu = setMenu
@@ -153,6 +154,20 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
     const filled = info.stats?.count ?? 0
     if (filled > 1) askConfirm({ title: t('mergeTitle'), message: t('mergeConfirm'), testId: 'sheet-merge-confirm', onOk: () => go('cell.merge') })
     else go('cell.merge')
+  }
+  // A workbook open read-only (a viewer): only what reads, Copy and Select All, on a cell, a
+  // heading or the corner alike; none of the rows that edit, not even greyed.
+  if (readOnly) {
+    return (
+      <ContextMenu at={menu?.at ?? null} onClose={close} label={t('gridMenu')} testId="sheet-grid-menu">
+        {menu ? (
+          <>
+            {clipboardItems({ cut: false, copy: { onSelect: () => onClipboard('copy'), disabled: !enabled('edit.copy') }, paste: false, delete: false })}
+            <CommandItem command="edit.selectAll" />
+          </>
+        ) : null}
+      </ContextMenu>
+    )
   }
   return (
     <ContextMenu at={menu?.at ?? null} onClose={close} label={t('gridMenu')} testId="sheet-grid-menu">
