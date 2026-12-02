@@ -691,10 +691,8 @@ impl Session {
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
             if file_matches(kdm, name, &wb)? {
-                let mut view = kdm.workbook().clone();
-                take_view_state(&wb, &mut view);
-                kdm.record(&Origin::system("view"), &view, &[]).map_err(kdm_error)?;
-                st.wb = Arc::new(view);
+                kdm.restore_file_view(&wb);
+                st.wb = Arc::new(kdm.workbook().clone());
             } else {
                 st.calc.recalc_all(&mut wb);
                 kdm.record(&Origin::system("import"), &wb, &[]).map_err(kdm_error)?;
@@ -722,21 +720,4 @@ fn file_matches(kdm: &SheetSession, name: &str, file: &Workbook) -> Result<bool>
     let saved = crate::io::save_bytes(kdm.workbook(), name)?;
     let (again, _) = crate::io::open_bytes(name, &saved)?;
     Ok(kdm_model::normalize(&again) == kdm_model::normalize(file))
-}
-
-/// Gives `to` the view state `from` has for the sheets both have by name: the active sheet, and
-/// each sheet's zoom, active cell and scroll position.
-fn take_view_state(from: &Workbook, to: &mut Workbook) {
-    for sheet in &from.sheets {
-        if let Some(i) = to.sheet_index(&sheet.name)
-            && let Some(target) = to.sheet_mut(i)
-        {
-            target.zoom = sheet.zoom;
-            target.view_active = sheet.view_active;
-            target.view_top_left = sheet.view_top_left;
-        }
-    }
-    if let Some(i) = from.active().and_then(|sheet| to.sheet_index(&sheet.name)) {
-        to.active_sheet = i;
-    }
 }

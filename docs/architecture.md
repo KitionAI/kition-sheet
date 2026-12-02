@@ -151,6 +151,8 @@ Conservative fallbacks still prevent a complete precision claim.
 ## Live co-editing
 
 When the host offers ordered editing, every editor opens the same replica save point.
+Opening the XLSX with its matching snapshot preserves the version and snapshot bytes. Sheet
+restores the personal view from the file. An outside content edit becomes one system import.
 The host orders submissions. Sheet applies each incoming batch to its workbook and keeps the
 person’s in-progress cell or shape text in editor state. The cell editor keeps its selection
 and input-method composition. If its row, column, sheet or drawing disappears, Sheet closes

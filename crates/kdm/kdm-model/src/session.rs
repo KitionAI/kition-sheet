@@ -106,6 +106,24 @@ impl SheetSession {
         &self.model.workbook
     }
 
+    /// Restore the personal view from a matching file at its agreed replica revision.
+    pub fn restore_file_view(&mut self, file: &Workbook) {
+        let view = &mut self.model.workbook;
+        for sheet in &file.sheets {
+            if let Some(i) = view.sheet_index(&sheet.name)
+                && let Some(target) = view.sheet_mut(i)
+            {
+                target.zoom = sheet.zoom;
+                target.view_active = sheet.view_active;
+                target.view_top_left = sheet.view_top_left;
+            }
+        }
+        if let Some(i) = file.active().and_then(|sheet| view.sheet_index(&sheet.name)) {
+            view.active_sheet = i;
+        }
+        self.model.known.remember(view, &self.model.ids);
+    }
+
     pub fn model(&self) -> &SheetModel {
         &self.model
     }
@@ -164,15 +182,11 @@ impl SheetSession {
         let mut changed = self.replica.take_changed();
         let result = match result {
             Err(_) if !ahead.is_empty() => {
-                let token = self.token.clone();
-                let lines = self.replica.transact(&Origin::system("create"), |tx| create_ahead(tx, &ahead, &token)).map_err(kit_err)?;
-                changed = self.replica.take_changed();
                 let mut ahead_ids = self.model.ids().clone();
-                for (sheet, axis, line) in lines {
-                    if let Some(sid) = ahead_ids.sheets.iter_mut().find(|s| s.object == sheet) {
-                        sid.lines_mut(axis).push(line);
-                    }
-                }
+                self.replica
+                    .transact(&Origin::system("create"), |tx| create_ahead(tx, &ahead, &self.token, &self.model.workbook, &mut ahead_ids))
+                    .map_err(kit_err)?;
+                changed = self.replica.take_changed();
                 let view = self.model.workbook.clone();
                 self.model.adopt_written(&self.replica, view, ahead_ids, &changed);
                 before = self.replica.version();

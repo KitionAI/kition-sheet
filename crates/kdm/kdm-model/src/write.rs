@@ -99,42 +99,71 @@ pub(crate) fn write_changes_logged(
 /// existing sheets (appended to their lists) and `Cell` objects whose key names lines that exist
 /// (or `#n` indexes) and is not taken, each under its own id (`cells::ahead_id`) with `by` (the
 /// creating session's token) and its `key` (see `cells`).
-/// Answers the lines added, by sheet and axis, in order.
-pub(crate) fn create_ahead(tx: &mut Tx<'_>, created: &[Created], by: &str) -> KdmResult<Vec<(ObjectId, Axis, ObjectId)>> {
-    let mut lines = Vec::new();
+/// Positions belong to these objects from creation, so undoing the input keeps them addressable.
+/// `ids` starts at the view before the person's edit and follows each appended padding line.
+pub(crate) fn create_ahead(tx: &mut Tx<'_>, created: &[Created], by: &str, before: &Workbook, ids: &mut Ids) -> KdmResult<()> {
+    let sheet_numbers = before.numbered_sheet_ids();
     // Each list's length, read once (a write may pad thousands of lines).
     let mut lengths: HashMap<(ObjectId, Axis), usize> = HashMap::new();
     for c in created {
         match c {
             Created::Line { sheet, axis, id } => {
-                if !tx.exists(sheet) || tx.exists(id) {
+                let Some(sid) = ids.sheets.iter_mut().find(|s| s.object == *sheet) else { continue };
+                if tx.exists(id) {
                     continue;
                 }
-                tx.create_with_id(axis.ty(), id, [("key".into(), json!(id.as_str()))].into_iter().collect())?;
+                let live = sid.lines_mut(*axis);
+                let fields = [("key".into(), json!(id.as_str())), ("index".into(), json!(live.len()))].into_iter().collect();
+                tx.create_with_id(axis.ty(), id, fields)?;
                 let at = match lengths.get_mut(&(sheet.clone(), *axis)) {
                     Some(len) => len,
                     None => lengths.entry((sheet.clone(), *axis)).or_insert(tx.list_items(sheet, axis.field())?.len()),
                 };
                 tx.list_insert(sheet, axis.field(), *at, id)?;
                 *at += 1;
-                lines.push((sheet.clone(), *axis, id.clone()));
+                live.push(id.clone());
             }
             Created::Cell { sheet, key, id } => {
                 // This session's own object (`cells::ahead_id`).
                 let id = &cells::ahead_id(id, by);
-                let line_ok = |token: &str| token.starts_with('#') || tx.exists(&ObjectId::from_string(token));
-                let resolvable =
-                    key.match_indices(':').any(|(i, _)| matches!((key.get(..i), key.get(i + 1..)), (Some(r), Some(c)) if line_ok(r) && line_ok(c)));
-                if !tx.exists(sheet) || tx.exists(id) || !resolvable || !tx.map_get(sheet, "cells", key)?.is_null() {
+                let Some(i) = ids.sheet_of(sheet) else { continue };
+                let Some((sid, sheet_id)) = ids.sheets.get(i).zip(sheet_numbers.get(i)) else { continue };
+                if tx.exists(id) || !tx.map_get(sheet, "cells", key)?.is_null() {
                     continue;
                 }
-                let fields: Map<String, Value> = [("by".to_owned(), json!(by)), ("key".to_owned(), json!(key))].into_iter().collect();
-                tx.create_with_id(cells::CELL, id, fields)?;
+                let Some(at) = ahead_cell_position(tx, sid, key) else { continue };
+                let address = format!("{sheet_id}!{at}");
+                let fields = [
+                    ("by".into(), json!(by)),
+                    ("key".into(), json!(key)),
+                    ("label".into(), json!(format!("sheet:{address}"))),
+                    ("address".into(), json!(address)),
+                ];
+                tx.create_with_id(cells::CELL, id, fields.into_iter().collect())?;
                 tx.map_set(sheet, "cells", key, json!(id.as_str()))?;
             }
         }
     }
-    Ok(lines)
+    Ok(())
+}
+
+/// Look up the cell on the axes before the person's edit. Older replicas can have a missing
+/// or stale stored index, so verify it against the live lines before using it.
+fn ahead_cell_position(tx: &Tx<'_>, sheet: &SheetIds, key: &str) -> Option<CellRef> {
+    let index = |lines: &[ObjectId], token: &str| -> Option<u32> {
+        if let Some(n) = token.strip_prefix('#') {
+            return n.parse().ok();
+        }
+        let line = ObjectId::from_string(token);
+        let stored = tx.get(&line, "index").ok()?.as_u64().and_then(|n| usize::try_from(n).ok());
+        let at = stored.filter(|&i| lines.get(i) == Some(&line)).or_else(|| lines.iter().position(|id| id == &line))?;
+        u32::try_from(at).ok()
+    };
+    key.match_indices(':').find_map(|(i, _)| {
+        let row = index(&sheet.rows, key.get(..i)?)?;
+        let col = index(&sheet.cols, key.get(i + 1..)?)?;
+        Some(CellRef::new(row, col))
+    })
 }
 
 /// The `styles` key of a style: a hash of its content.

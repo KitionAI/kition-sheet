@@ -171,8 +171,11 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
         }
         let mut axes = [Vec::new(), Vec::new()];
         for axis in Axis::BOTH {
+            // Concurrent padding can list the same line twice. Its first occurrence is
+            // its position in the workbook, as in Lines::new.
+            let mut seen = HashSet::new();
             for id in tx.list_items(&object, axis.field())? {
-                if tx.exists(&id) {
+                if tx.exists(&id) && seen.insert(id.clone()) {
                     if tx.get(&id, "key")?.as_str() != Some(id.as_str()) {
                         tx.set(&id, "key", json!(id.as_str()))?;
                     }
