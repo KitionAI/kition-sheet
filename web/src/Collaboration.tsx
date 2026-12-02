@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { CollaborationOverlay, useHistoryAuthors, useKitEditor, useLeases, usePresence, type CollaborationLocate, type KitEngine, type KitPresence, type PresenceRect } from '@kition/sdk/editor'
-import type { ViewStore } from './HostComments'
+import type { ViewStore } from './CommentMarks'
 
 type Rect = [number, number, number, number]
 type Target = Parameters<CollaborationLocate>[0]

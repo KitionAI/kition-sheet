@@ -354,7 +354,7 @@ try {
       { command: 'data.validation', params: { range: 'D1', type: 'list', formula1: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'E1', input: '3' } },
       { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { type: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: '#00FF00' } } } },
-      { command: 'note.add', params: { cell: 'F1', text: '批注' } },
+      { command: 'comment.addNote', params: { cell: 'F1', body: '批注' } },
       { command: 'row.setHeight', params: { rows: '9', height: 30 } },
     ])
     const before = await exec('file.inspect')
@@ -833,7 +833,7 @@ try {
       { command: 'cell.set', params: { cell: 'B5', input: '旧词' } },
       { command: 'format.fontName', params: { range: 'B5', name: '黑体' } },
     ])
-    await exec('edit.replace', { what: '旧词', with: '新词', all: true })
+    await exec('edit.replace', { text: '旧词', replacement: '新词', all: true })
     step('FONT-C45 替换后内容沿用各自原有字体', (await cellOf('A5')).value === '新词' && (await fontOf('A5')).name === '楷体' && (await fontOf('B5')).name === '黑体')
     await ai([
       { command: 'range.setValues', params: { range: 'G1', values: [['c'], ['a'], ['b']] } },

@@ -1,7 +1,8 @@
-// File › Export in a real browser, through the development host: node tests/export.mjs [chromium|webkit]
-// The engine writes the file's bytes and the host writes them as a new file (`host/write` mode
-// `export`): the editor says it exported only when the host answers, names the file the host wrote,
-// and shows the host's error when it refuses. The agent's export command answers the same bytes.
+// File › Export… in a real browser, through the development host: node tests/export.mjs [chromium|webkit]
+// The editor frame's export dialog (KitCommon CM-F): the engine writes the file's bytes and the host
+// writes them as a new file (`host/write` mode `export`): the editor says it exported only when the
+// host answers, names the file the host wrote, and shows the host's error in the dialog when it
+// refuses. The agent's export command answers the same bytes.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -39,49 +40,61 @@ try {
   const toasts = (level) => kit.locator(`.kui-toast[data-level=${level}]`).allTextContents().then((all) => all.join(' | '))
   await page.waitForTimeout(1000)
   const run = (command, params) => page.evaluate(async ([id, values]) => (await window.devHost.connection().ai.run([{ command: id, params: values }], false)).completed[0].result, [command, params])
-  // The file the next export adds to the workspace.
-  const exported = async (testId, extension) => {
+  // The file the next export adds to the workspace: the export dialog (the top bar's Export
+  // button), its format and scope, then Export.
+  const dialog = (part = '') => kit.getByTestId(`sheet-export-dialog${part ? `-${part}` : ''}`)
+  const exported = async (format, scope = null) => {
     const before = new Set(await names())
-    await kit.getByTestId(testId).click()
+    await kit.getByTestId('sheet-export').click()
+    await until(() => dialog().isVisible())
+    await dialog(`format-${format}`).click()
+    if (scope) await dialog(`scope-${scope}`).click()
+    await dialog('export').click()
     let added = null
     await until(async () => {
-      added = (await names()).find((name) => !before.has(name) && name.endsWith(`.${extension}`)) ?? null
-      return added != null || (await toasts('error')) !== ''
+      added = (await names()).find((name) => !before.has(name) && name.endsWith(`.${format}`)) ?? null
+      return added != null || (await dialog('error').count()) > 0
     })
     return added
   }
 
-  await kit.getByTestId('ribbon-tab-file').click()
-  step('the File tab offers PDF, CSV and web page exports', (await kit.getByTestId('sheet-export-pdf').count()) === 1 && (await kit.getByTestId('sheet-export-csv').count()) === 1 && (await kit.getByTestId('sheet-export-html').count()) === 1)
-  step('no path-writing export command on the File tab', (await kit.locator('[data-testid^="sheet-cmd-file.export"]').count()) === 0)
+  await kit.getByTestId('ribbon-tab-File').click()
+  step('the File tab offers Export…', (await kit.getByTestId('sheet-cmd-file.export').count()) === 1)
+  await kit.getByTestId('sheet-export').click()
+  await until(() => dialog().isVisible())
+  const offered = await Promise.all(['pdf', 'csv', 'html', 'png', 'xltx'].map((format) => dialog(`format-${format}`).count()))
+  step('the export dialog offers PDF, CSV and web page exports', offered.every((count) => count === 1), JSON.stringify(offered))
+  await dialog('cancel').click()
+  await until(async () => (await dialog().count()) === 0)
 
-  const pdf = await exported('sheet-export-pdf', 'pdf')
+  const pdf = await exported('pdf', 'workbook')
   step('Export as PDF writes Sample.pdf through the host', pdf === 'Sample.pdf' && (await text(pdf)).startsWith('%PDF-'), `${pdf} ${await toasts('error')} files ${await names()}`)
   await until(async () => (await toasts('success')).includes('Sample.pdf'))
   step('says it exported, naming the file the host wrote', (await toasts('success')).includes('Sample.pdf'), await toasts('success'))
 
   const a1 = (await run('cell.get', { cell: 'A1' })).input
-  const csv = await exported('sheet-export-csv', 'csv')
+  const csv = await exported('csv')
   step('Export as CSV writes the active sheet through the host', csv?.startsWith('Sample') && (await text(csv))?.startsWith(a1), `${csv}: ${(await text(csv))?.slice(0, 40)} ${await toasts('error')}`)
-  const html = await exported('sheet-export-html', 'html')
+  const html = await exported('html')
   step('Export as Web Page writes the active sheet through the host', html?.startsWith('Sample') && (await text(html))?.includes('<table'), `${html} ${await toasts('error')}`)
 
   // A second PDF: the host never replaces a file, and the editor names the one it chose.
-  const again = await exported('sheet-export-pdf', 'pdf')
+  const again = await exported('pdf', 'workbook')
   await until(async () => (await toasts('success')).includes('Sample 2.pdf'))
   step('a second export is the new file the host names', again === 'Sample 2.pdf' && (await toasts('success')).includes('Sample 2.pdf'), `${again} ${await toasts('success')}`)
 
-  // The host refuses the write: the editor shows its error and claims nothing.
+  // The host refuses the write: the dialog shows its error, keeps its values and claims nothing.
   await page.evaluate(() => {
     window.devHost.files.set = () => {
       throw new Error('the workspace disk is full')
     }
   })
   const before = (await names()).length
-  await kit.getByTestId('sheet-export-csv').click()
-  await until(async () => (await toasts('error')).includes('the workspace disk is full'))
-  step('the host\'s refusal shows as the export\'s error', (await toasts('error')).includes('the workspace disk is full'), await toasts('error'))
+  await exported('csv')
+  await until(async () => ((await dialog('error').count()) > 0 ? await dialog('error').innerText() : '').includes('the workspace disk is full'))
+  step('the host\'s refusal shows as the export\'s error', ((await dialog('error').count()) > 0 ? await dialog('error').innerText() : '').includes('the workspace disk is full'), await toasts('error'))
   step('and no file is written', (await names()).length === before)
+  await dialog('cancel').click()
   await page.evaluate(() => {
     delete window.devHost.files.set
   })

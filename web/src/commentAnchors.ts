@@ -1,15 +1,16 @@
 /**
- * Comment threads the host keeps itself (Kit UI protocol 2.6 section 7k, capability
- * `comment-anchors`; Kition One): a new comment on the selected cells goes to the host as
- * `comment.create` with the engine's anchor (`editor.commentAnchor`), the host's threads come back
- * as `comments/show` and are marked at their range's top-right corner, where the engine finds
- * their anchors now (`editor.commentPlaces`), and a click on a marker sends `comments/activated`.
+ * Where comment threads are marked on the grid (KitCommon CM-C8, a cell's corner): the workbook's
+ * own threads (`comment.list`, anchored on their cell by its reference) and the threads a host
+ * keeps itself (Kit UI protocol 2.6 section 7k, capability `comment-anchors`; Kition One), whose
+ * anchors the engine names by the replica's objects (`editor.commentAnchor`) and finds again after
+ * rows and columns move (`editor.commentPlaces`). A new comment on the selected cells goes to such
+ * a host as `comment.create`; a press on its marker sends `comments/activated`.
  *
  * Coexistence with the workbook's own comments and notes: in such a host, New Comment goes to the
  * host; comments and notes already in the file stay in the file, and the Review tab's other
  * comment and note commands keep acting on them. Elsewhere New Comment writes into the file.
  */
-import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
+import type { KitCommentAnchor } from '@kition/sdk/protocol'
 
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 
@@ -19,12 +20,14 @@ export type CommentPlace = { found: boolean; sheet?: string; range?: string; act
 /** A thread's marker: the document point of its range's top-right corner. */
 export type CommentMarker = { thread: string; x: number; y: number; count: number }
 
+/** A thread as the markers need it: the host's (`comments/show`) or the workbook's own (`comment.list`). */
+export type MarkedThread = { id: string; resolved: boolean; count: number }
+
 /** The canvas view (`KitCanvasView`) and the document's pinned bands, as the canvas maps points. */
 export type MarkerView = { x: number; y: number; zoom: number; width: number; height: number }
 export type Pins = { left: number; top: number }
 
-/** A marker's triangle and its click target, in CSS pixels. */
-export const MARKER_SIZE = 8
+/** A marker's click target, in CSS pixels (Tessera's cell marker sits in its top-right corner). */
 export const MARKER_TARGET = 16
 
 /** The host's comment features this person has: marking the host's threads, and commenting. */
@@ -56,10 +59,22 @@ export async function commentPlaces(run: RunEngine, anchors: readonly KitComment
 }
 
 /**
- * The markers to draw: one per open thread whose anchor is on the active sheet (resolved threads
- * are not marked, as kit-editor's own comment markers leave them out).
+ * Where the workbook's own threads are now: each anchored on its cell by its reference (`label`,
+ * `Sheet1!B4`, and `page` its sheet), which `editor.commentPlaces` finds without ids.
  */
-export function commentMarkers(threads: readonly KitShownThread[], places: readonly CommentPlace[]): CommentMarker[] {
+export async function ownPlaces(run: RunEngine, anchors: readonly KitCommentAnchor[]): Promise<CommentPlace[]> {
+  if (anchors.length === 0) return []
+  const named = anchors.map((anchor) => ({ ...(anchor.label ? { label: anchor.label } : {}), ...(anchor.page !== undefined ? { page: anchor.page } : {}) }))
+  const answer = parse(await run('editor.commentPlaces', { anchors: named })) as { places?: unknown } | null
+  const places = Array.isArray(answer?.places) ? (answer.places as CommentPlace[]) : []
+  return anchors.map((_, index) => places[index] ?? { found: false })
+}
+
+/**
+ * The markers to draw: one per open thread whose anchor is on the active sheet (resolved threads
+ * are not marked unless the person shows them, CM-C8).
+ */
+export function commentMarkers(threads: readonly MarkedThread[], places: readonly CommentPlace[]): CommentMarker[] {
   const markers: CommentMarker[] = []
   threads.forEach((thread, index) => {
     const place = places[index]

@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type RefObject } from 'react'
 import type { KitCanvasHandle } from '@kition/sdk/editor'
 import { Scrollbar } from '@kition/tessera/ui'
-import type { ViewStore } from './HostComments'
+import type { ViewStore } from './CommentMarks'
 
 /**
  * The grid's scrollbars, along its right and bottom edges: each shows where the view

@@ -18,7 +18,7 @@
  */
 import { useEffect, useRef } from 'react'
 import { toScreen } from './commentAnchors'
-import type { ViewStore } from './HostComments'
+import type { ViewStore } from './CommentMarks'
 
 /** The longest composition sent to the engine, in characters. */
 const LONGEST = 1000

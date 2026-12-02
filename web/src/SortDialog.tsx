@@ -214,11 +214,11 @@ export function SortDialog() {
           </div>
         </ModalBody>
         <ModalFooter className="sheet-dialog-actions">
-          <Button variant="primary" disabled={twice || !levels.length || !range.trim()} onClick={() => void ok()} data-testid="sheet-sort-ok">
-            {t('ok')}
-          </Button>
           <Button variant="secondary" onClick={close} data-testid="sheet-sort-cancel">
             {t('cancel')}
+          </Button>
+          <Button variant="primary" disabled={twice || !levels.length || !range.trim()} onClick={() => void ok()} data-testid="sheet-sort-ok">
+            {t('ok')}
           </Button>
         </ModalFooter>
       </ModalContent>

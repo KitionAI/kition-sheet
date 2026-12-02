@@ -7,6 +7,7 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "distribution": "plugin",
+  "common": "1.0",
   "engine": {
     "runtime": "rust-wasm",
     "module": "kition_sheet_kit",
@@ -144,6 +145,9 @@
       "Window"
     ],
     "layout": "canvas",
+    "keys": [
+      { "key": "Cmd+G", "platform": "other", "reason": "Ctrl+G opens Go To, as F5 does (on a Mac, Cmd+G stays Find Next)" }
+    ],
     "brand": {
       "light": "#1a8641",
       "dark": "#4fd17b"

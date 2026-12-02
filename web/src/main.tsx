@@ -18,7 +18,8 @@ const alone = window.setTimeout(() => {
 // Upstream's translations of its English labels and command titles, and this editor's own.
 const UPSTREAM = import.meta.glob('./i18n/upstream/*.rs', { query: '?raw', import: 'default' })
 
-void connectHost({ id: 'kit.sheet', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'history-authors', 'comment-anchors'], brand: manifest.ui.brand, display: manifest.ui.display }).then(async (host) => {
+// The manifest's exports reach the frame's export button and dialog (KitCommon CM-F).
+void connectHost({ id: 'kit.sheet', version: '0.1.0', capabilities: ['ai', 'replica', 'presence', 'history-authors', 'comment-anchors'], brand: manifest.ui.brand, display: manifest.ui.display, exports: manifest.exports, exportData: manifest.agent.export.data }).then(async (host) => {
   window.clearTimeout(alone)
   const phrase = withPhrases(await loadPhrases(UPSTREAM, host.init.locale), PHRASES, host.init.locale)
   // No StrictMode: its doubled effects would open the document twice, in two engine workers.

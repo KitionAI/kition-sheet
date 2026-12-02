@@ -61,18 +61,32 @@ async function openFile(name, bytes, { role = null } = {}) {
   await settle(500)
 }
 
-/** The open workbook's bytes as an Excel workbook (the engine's export, as File › Export writes). */
-const workbookBytes = async (format = 'xlsx') => new Uint8Array(Buffer.from((await exec('file.export', { format })).data, 'base64'))
+/** The open workbook's bytes as an Excel workbook (File › Save a Copy's), or as a template (File › Export's XLTX). */
+const workbookBytes = async (format = 'xlsx') => new Uint8Array(Buffer.from((await exec(format === 'xlsx' ? 'file.saveCopy' : 'file.export', format === 'xlsx' ? {} : { format })).data, 'base64'))
 
-/** Clicks a File-tab button and answers the new workspace file it wrote (`extension`), or null. */
-async function exportVia(testId, extension) {
+/** The export dialog (File › Export…) and its parts. */
+const exportDialog = (part = '') => kit.getByTestId(`sheet-export-dialog${part ? `-${part}` : ''}`)
+
+/**
+ * Exports through File › Export… (the export dialog: its format, then its scope, then Export) and
+ * answers the new workspace file it wrote (`extension`), or null; `xlsx` is File › Save a Copy….
+ */
+async function exportVia(format, extension, scope = null) {
   const before = new Set(await files())
-  await kit.getByTestId('ribbon-tab-file').click()
-  await kit.getByTestId(testId).click()
+  await kit.getByTestId('ribbon-tab-File').click()
+  if (format === 'xlsx') {
+    await kit.getByTestId('sheet-cmd-file.saveCopy').click()
+  } else {
+    await kit.getByTestId('sheet-cmd-file.export').click()
+    await until(() => exportDialog().isVisible(), 60)
+    await exportDialog(`format-${format}`).click()
+    if (scope) await exportDialog(`scope-${scope}`).click()
+    await exportDialog('export').click()
+  }
   let added = null
   await until(async () => {
     added = (await files()).find((name) => !before.has(name) && name.endsWith(`.${extension}`)) ?? null
-    return added != null || (await toasts('error')) !== ''
+    return added != null || (await toasts('error')) !== '' || (await exportDialog('error').count()) > 0
   }, 150)
   return added
 }
@@ -143,7 +157,7 @@ async function buildFeatureBook() {
     { command: 'format.numberFormat', params: { range: 'G4', format: '"¥"#,##0.00' } },
     { command: 'format.numberFormat', params: { range: 'G5', format: '0"件"' } },
     { command: 'cell.set', params: { cell: 'H1', input: '有备注' } },
-    { command: 'note.add', params: { cell: 'H1', text: '备注内容', author: '测试' } },
+    { command: 'comment.addNote', params: { cell: 'H1', body: '备注内容', author: '测试' } },
     { command: 'cell.set', params: { cell: 'A13', input: '红色加粗部分普通部分' } },
     { command: 'cell.formatText', params: { cell: 'A13', start: 0, end: 6, bold: true, color: '#FF0000' } },
     { command: 'range.setValues', params: { range: 'I1', values: [[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4], [5, 5, 5, 5]] } },
@@ -464,7 +478,7 @@ try {
   await section('EXP-C6/C68/C61 导出 PDF：整个工作簿、中文可检索', async () => {
     await openFile('导出检验.xlsx', featureBytes ?? (await workbookBytes()))
     await dismiss()
-    const pdf = await exportVia('sheet-export-pdf', 'pdf')
+    const pdf = await exportVia('pdf', 'pdf', 'workbook')
     const bytes = pdf ? await fileBytes(pdf) : null
     const text = bytes ? latin1(bytes) : ''
     step('EXP-C6 导出 PDF 成功，文件名为工作簿名', pdf === '导出检验.pdf', `${pdf} ${await toasts('error')}`)
@@ -476,7 +490,7 @@ try {
 
   await section('EXP-C9/C71 输出为图片', async () => {
     await dismiss()
-    const png = await exportVia('sheet-export-png', 'png')
+    const png = await exportVia('png', 'png', 'sheet')
     const bytes = png ? await fileBytes(png) : null
     step('EXP-C9 输出 PNG 成功', png != null && bytes != null && bytes[0] === 0x89 && bytes[1] === 0x50, `${png} ${await toasts('error')}`)
     if (bytes) {
@@ -488,12 +502,12 @@ try {
 
   await section('EXP-C5/C10/C11/C20 导出 Excel、CSV 与网页', async () => {
     await dismiss()
-    const xlsx = await exportVia('sheet-export-xlsx', 'xlsx')
+    const xlsx = await exportVia('xlsx', 'xlsx')
     step('EXP-C5 另存为 Excel 工作簿：新文件，名字带序号不覆盖原文件', xlsx === '导出检验 2.xlsx', `${xlsx} ${await toasts('error')}`)
-    const csv = await exportVia('sheet-export-csv', 'csv')
+    const csv = await exportVia('csv', 'csv')
     const csvText = csv ? new TextDecoder().decode(await fileBytes(csv)) : ''
     step('EXP-C10 CSV 为当前工作表，含显示的内容', (csv ?? '').includes('字体格式') && csvText.startsWith('宋体加粗红'), `${csv} ${csvText.slice(0, 40)}`)
-    const html = await exportVia('sheet-export-html', 'html')
+    const html = await exportVia('html', 'html')
     step('EXP-C11 网页为当前工作表的表格', html != null && new TextDecoder().decode(await fileBytes(html)).includes('<table'))
     const book = xlsx ? await fileBytes(xlsx) : null
     step('EXP-C11 Excel 与 CSV 的单元格内容一致', book != null && ((await zipText(book, 'xl/sharedStrings.xml')) ?? '').includes('宋体加粗红'))
@@ -502,36 +516,34 @@ try {
   await section('EXP-C13/C14 导出不改变表格、编辑后立即导出', async () => {
     await dismiss()
     await exec('cell.set', { cell: 'Z1', input: '刚刚输入' })
-    const csv = await exportVia('sheet-export-csv', 'csv')
+    const csv = await exportVia('csv', 'csv')
     step('EXP-C14 编辑后立即导出包含最新内容', new TextDecoder().decode(await fileBytes(csv)).includes('刚刚输入'))
     const before = (await workbook()).undo.length
-    await exportVia('sheet-export-pdf', 'pdf')
+    await exportVia('pdf', 'pdf', 'workbook')
     step('EXP-C13 导出不产生撤销项、不改内容', (await workbook()).undo.length === before && (await cellOf('A1')).value === '宋体加粗红')
   })
 
   await section('EXP-C15 连续两次导出同名文件', async () => {
     await dismiss()
-    const first = await exportVia('sheet-export-pdf', 'pdf')
-    const second = await exportVia('sheet-export-pdf', 'pdf')
+    const first = await exportVia('pdf', 'pdf', 'workbook')
+    const second = await exportVia('pdf', 'pdf', 'workbook')
     step('EXP-C15 第二次落为新文件、不覆盖', first != null && second != null && first !== second, `${first} ${second}`)
   })
 
   await section('EXP-C102 同时发起多个格式的导出', async () => {
     await dismiss()
     const before = new Set(await files())
-    await kit.getByTestId('ribbon-tab-file').click()
-    await kit.getByTestId('sheet-export-csv').click()
-    await kit.getByTestId('sheet-export-html').click().catch(() => undefined)
-    await until(async () => (await files()).some((n) => !before.has(n) && n.endsWith('.csv')), 100)
-    await settle(500)
-    await kit.getByTestId('sheet-export-html').click()
+    // The export dialog is modal: one export after the other, each in its own dialog.
+    await exportVia('csv', 'csv')
+    await exportVia('html', 'html')
     await until(async () => (await files()).some((n) => !before.has(n) && n.endsWith('.html')), 100)
     step('EXP-C102 两个导出各自完成，互不影响', (await files()).some((n) => !before.has(n) && n.endsWith('.csv')) && (await files()).some((n) => !before.has(n) && n.endsWith('.html')))
   })
 
   await section('EXP-C76 导出 PDF 与打印为 PDF 一致', async () => {
-    const exported = await exec('file.export', { format: 'pdf', sheets: 'all' })
-    const printed = await exec('file.print', { sheets: 'all' })
+    const all = `1-${(await workbook()).sheets.length}`
+    const exported = await exec('file.export', { format: 'pdf', pages: all })
+    const printed = await exec('file.print', { pages: all })
     step('EXP-C76 两者页数一致', exported.pages === printed.pages && exported.pages > 0, `${exported.pages} ${printed.pages}`)
   })
 
@@ -557,7 +569,7 @@ try {
     for (let r = 0; r < 2000; r += 1) rows.push([r + 1, `第${r + 1}行`, r * 1.5, `=A${r + 1}*2`])
     await exec('range.setValues', { range: 'A1', values: rows })
     const started = Date.now()
-    const csv = await exportVia('sheet-export-csv', 'csv')
+    const csv = await exportVia('csv', 'csv')
     const elapsed = Date.now() - started
     const lines = new TextDecoder().decode(await fileBytes(csv)).trim().split(/\r?\n/)
     step('EXP-C18 2000 行全部导出，末行完整', lines.length === 2000 && lines[1999].startsWith('2000,第2000行'), `${lines.length} ${lines[1999]}`)
@@ -592,11 +604,17 @@ try {
 
   await section('EXP-C27/C33/C35 文件选项卡的导出入口、键盘与语言', async () => {
     await openFile('入口.xlsx', await workbookBytes())
-    await kit.getByTestId('ribbon-tab-file').click()
-    const labels = await Promise.all(['sheet-export-pdf', 'sheet-export-png', 'sheet-export-xlsx', 'sheet-export-csv', 'sheet-export-html', 'sheet-save-template'].map((id) => kit.getByTestId(id).textContent()))
-    step('EXP-C27/C35 文件选项卡列出 PDF、图片、Excel、CSV、网页与保存为模板，中文文案', JSON.stringify(labels) === JSON.stringify(['导出为 PDF', '输出为图片', '另存为 Excel 工作簿', '导出为 CSV', '导出为网页', '保存为模板']), JSON.stringify(labels))
-    await kit.getByTestId('sheet-export-csv').focus()
+    await kit.getByTestId('ribbon-tab-File').click()
+    const labels = await Promise.all(['sheet-cmd-file.saveCopy', 'sheet-cmd-file.export', 'sheet-control-saveTemplate'].map((id) => kit.getByTestId(id).textContent()))
+    step('EXP-C27/C35 文件选项卡列出保存副本、导出与保存为模板，中文文案', JSON.stringify(labels) === JSON.stringify(['保存副本…', '导出…', '保存为模板…']), JSON.stringify(labels))
+    await kit.getByTestId('sheet-cmd-file.export').focus()
+    await page.keyboard.press('Enter')
+    await until(() => exportDialog().isVisible(), 60)
+    const formats = await Promise.all(['pdf', 'png', 'csv', 'html', 'xltx'].map((format) => exportDialog(`format-${format}`).count()))
+    step('EXP-C27 导出对话框列出 PDF、图片、CSV、网页与模板', formats.every((count) => count === 1), JSON.stringify(formats))
+    await exportDialog('format-csv').click()
     const before = new Set(await files())
+    await exportDialog('export').focus()
     await page.keyboard.press('Enter')
     await until(async () => (await files()).some((n) => !before.has(n) && n.endsWith('.csv')), 100)
     step('EXP-C33 键盘可以触发导出', (await files()).some((n) => !before.has(n) && n.endsWith('.csv')))
@@ -610,11 +628,12 @@ try {
       }
     })
     const before = (await files()).length
-    await kit.getByTestId('ribbon-tab-file').click()
-    await kit.getByTestId('sheet-export-pdf').click()
-    await until(async () => (await toasts('error')).includes('磁盘已满'), 60)
-    step('EXP-C97 写入失败提示原因', (await toasts('error')).includes('磁盘已满'), await toasts('error'))
+    await exportVia('pdf', 'pdf', 'workbook')
+    const error = async () => ((await exportDialog('error').count()) > 0 ? await exportDialog('error').innerText() : '')
+    await until(async () => (await error()).includes('磁盘已满'), 60)
+    step('EXP-C97 写入失败提示原因', (await error()).includes('磁盘已满'), await error())
     step('EXP-C97 不产生文件', (await files()).length === before)
+    await exportDialog('cancel').click()
     await page.evaluate(() => {
       delete window.devHost.files.set
     })
@@ -625,8 +644,8 @@ try {
   await section('TPL-C4/C6 入口与命名弹窗', async () => {
     await openFile('B.xlsx', featureBytes ?? (await workbookBytes()))
     await dismiss()
-    await kit.getByTestId('ribbon-tab-file').click()
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('ribbon-tab-File').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     step('TPL-C4 文件选项卡有「保存为模板」，点击弹出模态命名窗', (await kit.getByTestId('sheet-template-dialog').count()) === 1)
     const field = kit.getByTestId('sheet-template-name')
@@ -640,7 +659,7 @@ try {
     await kit.getByTestId('sheet-template-cancel').click()
     await settle(300)
     step('TPL-C7 弹窗关闭且没有新文件', (await kit.getByTestId('sheet-template-dialog').count()) === 0 && (await files()).length === before.length && !(await toasts('success')).includes('模板'))
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await page.keyboard.press('Escape')
     await settle(300)
@@ -648,7 +667,7 @@ try {
   })
 
   await section('TPL-C8 名称为空或只有空格时不能保存', async () => {
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('   ')
     step('TPL-C8 确定置灰并提示「请输入模板名称」', (await kit.getByTestId('sheet-template-ok').isDisabled()) && ((await kit.getByTestId('sheet-template-required').textContent()) ?? '').includes('请输入模板名称'))
@@ -674,7 +693,7 @@ try {
   await section('TPL-C9/C10 超长名称截断、同名重复保存', async () => {
     await dismiss()
     for (let i = 0; i < 2; i += 1) {
-      await kit.getByTestId('sheet-save-template').click()
+      await kit.getByTestId('sheet-control-saveTemplate').click()
       await kit.getByTestId('sheet-template-dialog').waitFor()
       await kit.getByTestId('sheet-template-name').fill('A')
       await kit.getByTestId('sheet-template-ok').click()
@@ -682,7 +701,7 @@ try {
     }
     const names = (await files()).filter((n) => /^A( \d+)?\.xltx$/.test(n))
     step('TPL-C10 同名再存生成第二份、不覆盖', names.includes('A.xltx') && names.includes('A 2.xltx'), JSON.stringify(names))
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('长'.repeat(120))
     const before = new Set(await files())
@@ -709,8 +728,8 @@ try {
       }
     })
     const before = (await files()).length
-    await kit.getByTestId('ribbon-tab-file').click()
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('ribbon-tab-File').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-ok').click()
     await until(async () => (await toasts('error')).includes('网络中断'), 60)
@@ -720,7 +739,7 @@ try {
       delete window.devHost.files.set
     })
     await dismiss()
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('重试')
     await kit.getByTestId('sheet-template-ok').click()
@@ -784,7 +803,7 @@ try {
     await h.tab('公式').click()
     await until(async () => (await details()).sheet === '公式')
     step('PRV-C51 底部工作表标签可以切换', (await details()).sheet === '公式' && (await cellOf('B1')).value === 6)
-    const percent = () => kit.locator('text=/^\\d+%$/').first().textContent()
+    const percent = () => kit.getByTestId('kit-zoom').inputValue()
     const before = await percent()
     await kit.getByRole('button', { name: '放大' }).first().click()
     await settle(300)
@@ -794,9 +813,9 @@ try {
   })
 
   await section('PRV-C17/C19 预览时可以下载（导出）与另存为模板', async () => {
-    const pdf = await exportVia('sheet-export-pdf', 'pdf')
+    const pdf = await exportVia('pdf', 'pdf', 'workbook')
     step('PRV-C17 只读预览下文件选项卡可用，导出 PDF 成功', pdf != null && (await fileBytes(pdf))?.[0] === 0x25, `${pdf} ${await toasts('error')}`)
-    await kit.getByTestId('sheet-save-template').click()
+    await kit.getByTestId('sheet-control-saveTemplate').click()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('预览模板')
     await kit.getByTestId('sheet-template-ok').click()

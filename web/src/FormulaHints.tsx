@@ -3,7 +3,7 @@ import { useKitEditor } from '@kition/sdk/editor'
 import { SuggestionList } from '@kition/tessera/ui'
 import { functionText } from './strings'
 import { toScreen, type Pins } from './commentAnchors'
-import type { ViewStore } from './HostComments'
+import type { ViewStore } from './CommentMarks'
 
 /** A function the list offers, as the engine describes it. */
 export type FunctionInfo = { name: string; signature: string; description: string }

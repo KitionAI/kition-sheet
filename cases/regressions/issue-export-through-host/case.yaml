@@ -2,11 +2,11 @@ format: 1
 id: regressions/issue-export-through-host
 feature: sheet.file.export-print
 intent: >-
-  File › Export as PDF, Export as CSV and Export as Web Page write a new file beside the workbook
-  through the host (Kit UI protocol `host/write` mode `export`): the engine answers the bytes
-  (`file.export`), the editor says it exported only when the host answers and names the file the
-  host wrote, and shows the host's error when it refuses. Before, the PDF was thrown away and CSV
-  and HTML failed in the desktop app.
+  File › Export… (the editor frame's export dialog) writes PDF, CSV and web page files beside the
+  workbook through the host (Kit UI protocol `host/write` mode `export`), as Save as Template writes
+  a template: the engine answers the bytes (`file.export`), the editor says it exported only when
+  the host answers and names the file the host wrote, and shows the host's error when it refuses.
+  Before, the PDF was thrown away and CSV and HTML failed in the desktop app.
 layer: gate
 dimension: function
 source:

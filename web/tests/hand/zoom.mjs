@@ -1,7 +1,7 @@
 // Zooming: a mouse wheel notch with Ctrl or Cmd adds or takes 15 points about the
 // pointer, the status bar's − and + go 10 points to a multiple of 10, Cmd+= as +, the percentage
-// opens the choices (presets, a typed value, Zoom to Selection), View › Zoom the same, no Fit, and
-// every way stays within 10%–400%. A click after zooming hits the cell under the pointer.
+// takes a typed value and its arrow opens the presets, View › Zoom has the choices (presets, a
+// typed value, Zoom to Selection), the status bar has no Fit, and every way stays within 10%–400%. A click after zooming hits the cell under the pointer.
 // node tests/hand/zoom.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
 import { open, segments } from './harness.mjs'
@@ -20,10 +20,10 @@ async function wheelAt(e, modifier, deltaY) {
   await e.wait(200)
 }
 
-/** Types a zoom into the status bar's choices. */
+/** Types a zoom into the status bar's percentage. */
 async function typeZoom(e, percent) {
   await e.kit.getByTestId('kit-zoom').click()
-  await e.kit.getByTestId('sheet-zoom-menu-field').fill(String(percent))
+  await e.kit.getByTestId('kit-zoom').fill(String(percent))
   await e.page.keyboard.press('Enter')
   await e.wait(200)
 }
@@ -55,11 +55,11 @@ const list = [
     assert.equal(await settled(e, 130), 130, '−: 130%')
     await e.page.keyboard.press('ControlOrMeta+Equal')
     assert.equal(await settled(e, 140), 140, 'Cmd+=: 140%')
-    await e.kit.getByTestId('kit-zoom').click()
-    await e.kit.getByTestId('sheet-zoom-menu-100').click()
+    await e.kit.getByTestId('kit-zoom-menu').click()
+    await e.kit.getByTestId('kit-zoom-menu-100').click()
     assert.equal(await settled(e, 100), 100, 'the choices\' 100% gives 100% at once')
-    await e.kit.getByTestId('kit-zoom').click()
-    await e.kit.getByTestId('sheet-zoom-menu-75').click()
+    await e.kit.getByTestId('kit-zoom-menu').click()
+    await e.kit.getByTestId('kit-zoom-menu-75').click()
     assert.equal(await settled(e, 75), 75, 'and 75%')
     assert.equal(await e.kit.locator('.kui-status-bar').getByText(/^Fit$/).count(), 0, 'the status bar has no Fit')
     await e.page.keyboard.press('ControlOrMeta+0')
@@ -96,8 +96,8 @@ const list = [
     await e.kit.locator('.kui-ribbon-body').getByTestId('sheet-view-zoom').click()
     await e.kit.getByTestId('sheet-view-zoom-menu-150').click()
     assert.equal(await settled(e, 150), 150, 'View › Zoom › 150%')
-    await e.kit.getByTestId('kit-zoom').click()
-    await e.kit.getByTestId('sheet-zoom-menu-100').click()
+    await e.kit.getByTestId('kit-zoom-menu').click()
+    await e.kit.getByTestId('kit-zoom-menu-100').click()
     assert.equal(await settled(e, 100), 100, 'the status bar\'s choices give 100% again')
     await e.kit.getByTestId('ribbon-tab-home').click()
   }],

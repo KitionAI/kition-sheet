@@ -1,6 +1,6 @@
 format: 1
 kit: sheet
-updated: "2026-11-20"
+updated: "2026-12-01"
 gate_budget_s: 600
 protected: []
 features:
@@ -293,10 +293,10 @@ features:
       - web/src/App.tsx
       - web/src/FormulaBar.tsx
       - web/src/SheetTabs.tsx
-      - web/src/HostComments.tsx
+      - web/src/CommentMarks.tsx
       - web/src/sheet.ts
       - web/src/ribbon/HomeTab.tsx
-      - web/src/ribbon/ExportGroup.tsx
+      - web/src/SaveTemplate.tsx
       - web/tests/modes.mjs
     cases: [sheet.editor.display-modes/mode-smoke]
     since: "2026-11-17"
@@ -556,6 +556,15 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
     cases: [sheet.platform.document-identity/no-replica]
     since: "2026-11-20"
+  - id: sheet.platform.common
+    title: "Sheet conforms to KitCommon 1.0: the common commands (file.export with pages and cells, file.saveCopy, file.print, file.properties, edit.find and edit.replace, comment.* and view.comments, view.zoom*), the SDK's export dialog, File menu, find bar, comments panel and cell markers, properties and zoom, and a context menu that starts with Cut, Copy, Paste"
+    dimension: [function, platform]
+    priority: P1
+    status: has
+    commands: [file.export, file.saveCopy, file.print, file.properties, edit.find, edit.replace, edit.findOptions, comment.add, comment.list, comment.move, comment.goto, view.comments, view.zoomIn, view.zoomOut, view.zoomToFit, view.zoomToActual]
+    paths: [kit.json, web/src/App.tsx, web/src/CommentMarks.tsx, web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/SaveTemplate.tsx, web/src/LineMenus.tsx, web/tests/common.mjs, bindings/wasm/tests/common_commands.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/edit.rs]
+    cases: [sheet.platform.common/editor, sheet.platform.common/commands]
+    since: "2026-12-01"
   - id: sheet.platform.file-changed-outside
     title: "A workbook changed outside Kition opens with its stored replica (Kit UI protocol UI-R1): the engine records the file as one import, so the replica, its history and the object ids go on"
     dimension: [platform, data-safety]
@@ -579,7 +588,7 @@ features:
     dimension: [function, conversion, fidelity]
     priority: P1
     status: has
-    commands: [file.export, file.exportPdf, file.open, edit.copy, edit.paste, file.inspect]
+    commands: [file.export, file.open, edit.copy, edit.paste, file.inspect]
     paths:
       - crates/engine/model/src/units.rs
       - crates/engine/model/src/features.rs
@@ -604,7 +613,7 @@ features:
       - bindings/wasm/examples/corpus_render.rs
       - bindings/wasm/examples/corpus_compare.rs
       - web/src/exportFile.ts
-      - web/src/ribbon/ExportGroup.tsx
+      - web/src/SaveTemplate.tsx
       - web/src/App.tsx
       - web/src/strings.ts
       - web/tests/gate-file.mjs
@@ -692,7 +701,7 @@ features:
     dimension: [function]
     priority: P1
     status: has
-    paths: [web/src/focus.ts, web/src/keys.ts, web/src/zoom.ts, web/src/ZoomControl.tsx, web/src/useSheetWheel.ts, web/src/App.tsx, web/src/FormulaBar.tsx, web/src/FontControls.tsx, web/src/ViewControls.tsx, web/src/ribbon/HomeTab.tsx, web/src/ribbon/ViewTab.tsx, web/src/sheet.ts, web/src/strings.ts, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/focus.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs]
+    paths: [web/src/focus.ts, web/src/keys.ts, web/src/zoom.ts, web/src/useSheetWheel.ts, web/src/App.tsx, web/src/FormulaBar.tsx, web/src/FontControls.tsx, web/src/ViewControls.tsx, web/src/ribbon/HomeTab.tsx, web/src/ribbon/ViewTab.tsx, web/src/sheet.ts, web/src/strings.ts, web/src/app.css, web/tests/hand/harness.mjs, web/tests/hand/focus.mjs, web/tests/hand/keys.mjs, web/tests/hand/zoom.mjs, web/tests/hand/menus.mjs]
     target: "WPS Office"
     gap: "Checked in the development host only: whether Kition Desktop gives the editor the keyboard as a file opens is the host's part. Page Down counts a screenful in rows of the sheet's default height. The zoom is the view's: it is not saved and an agent's inspect() reports the sheet's stored zoom. Cmd+= still zooms in (the sheet tab tests zoom with it). A real mouse notch's delta and a trackpad pinch are checked with synthetic wheel events only."
     cases: [regressions/issue-ribbon-menus, regressions/issue-first-key, regressions/issue-name-box-focus, regressions/issue-typing-scrolls-back, regressions/issue-cmd-0-hides-column, regressions/issue-wheel-zoom-step, regressions/issue-view-zoom-choices, regressions/issue-page-keys, regressions/issue-redo-key, regressions/issue-menu-focus-race, regressions/issue-menu-find-opening, regressions/issue-shift-wheel]
@@ -731,12 +740,12 @@ features:
     cases: [regressions/issue-selection-outline, regressions/issue-marching-ants, regressions/issue-enter-pastes, regressions/issue-cmd-drag-copies, sheet.editor.clipboard-marks/tool-outline, sheet.editor.clipboard-marks/tool-copy, sheet.editor.clipboard-marks/tool-border, sheet.editor.clipboard-marks/tool-readout, regressions/issue-menu-paste-blocked]
     since: "2026-11-28"
   - id: sheet.editor.find-replace
-    title: "Find, Replace and Go To: Cmd+F, Ctrl+H and Ctrl+G (and Home › Find & Select, or any entry that asks for edit.find, edit.replace or edit.goTo) open one small window beside the grid that leaves it usable, at the Find, Replace or Go To tab; Enter finds the next match by rows (Shift+Enter the one before), partial and case-blind unless asked, in the sheet or the workbook, in formulas or values, by rows or columns; the cell found becomes the active cell and comes into view; Find All lists the matches; a match not there says so in the window; Replace changes the active cell's match and finds the next, Replace All changes every one in one undo step and says how many; Go To selects a cell, a range or a name and closes, an invalid reference says so; Escape closes the window and gives the grid the keyboard back, the active cell where it was found"
+    title: "Find, Replace and Go To: Cmd+F and Ctrl+H (and Home › Find & Select, or any entry that asks for edit.find or edit.replace) open the editor frame's find bar over the grid, which leaves it usable, Ctrl+H with its Replace row; Ctrl+G and F5 open Go To, a small window beside the grid. The text typed finds the first match from the active cell by rows, Enter the next (Shift+Enter the one before), partial and case-blind unless asked (Match Case, Whole Word); Find Options sets in the sheet or the workbook, in formulas or values, by rows or columns, whole cells, and lists the matches (Find All); the cell found becomes the active cell and comes into view; a match not there says so in the bar; Replace changes the active cell's match and finds the next, Replace All changes every one in one undo step and says how many; Go To selects a cell, a range or a name and closes, an invalid reference says so; Escape closes the bar or the window and gives the grid the keyboard back, the active cell where it was found"
     dimension: [function]
     priority: P1
     status: has
     commands: [edit.find, edit.replace, edit.goTo, select.set]
-    paths: [web/src/FindReplace.tsx, web/src/App.tsx, web/src/keys.ts, web/src/strings.ts, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/tests/find_replace.rs, web/tests/hand/find.mjs]
+    paths: [web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/App.tsx, web/src/keys.ts, web/src/strings.ts, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/tests/find_replace.rs, web/tests/hand/find.mjs]
     target: "WPS Office"
     gap: "Find looks through the whole sheet (or workbook), not only a selection of several cells (no Options narrow it). No history list of earlier searches, no Special menu, no Format matching, no Go To Special or list of names in the Go To tab (Home › Find & Select › Go To Special keeps its parameter form). Replace takes a match in the cell's text as typed (its formula, not its value), and a wildcard (* ?) matches but is replaced only as itself. The window's place is kept for the session, not saved."
     cases: [regressions/issue-find-keys, regressions/issue-replace-dialog, regressions/issue-replace-counts-changes, regressions/issue-go-to]
@@ -906,8 +915,8 @@ features:
     dimension: [conversion, function]
     priority: P1
     status: partial
-    commands: [file.export, file.exportCsv, file.exportHtml, file.exportPdf, file.print, file.printPreview]
-    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/ribbon/ExportGroup.tsx]
+    commands: [file.export, file.saveCopy, file.print, file.printPreview]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/SaveTemplate.tsx, web/src/App.tsx]
     target: "Excel"
     gap: Export as PDF, CSV and web page run in the editor through the host (regressions/issue-export-through-host); Print and Print Preview have no editor case, and no case reopens an exported file.
     cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host]
@@ -950,7 +959,7 @@ features:
     dimension: [function]
     priority: P1
     status: partial
-    commands: [edit.clearAll, edit.clearFormats, edit.clearContents, edit.clearComments, edit.clearHyperlinks, edit.fillDown, edit.fillRight, edit.fillUp, edit.fillLeft, edit.autoFill, edit.fillSeries, edit.smartFill]
+    commands: [edit.clearAll, edit.clearFormats, edit.clearContents, edit.clearHyperlinks, edit.fillDown, edit.fillRight, edit.fillUp, edit.fillLeft, edit.autoFill, edit.fillSeries, edit.smartFill]
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/fill.rs, web/src/ribbon/HomeTab.tsx, bindings/wasm/src/lib.rs, bindings/wasm/src/filling.rs, crates/engine/engine/examples/perf.rs]
     target: "Excel"
     gap: "AutoFill and clearing contents are shown in the editor by the fill handle's browser tests (sheet.editor.fill-handle), Cmd+R fill right by the shortcuts test; fill down, up, left, series and smart fill are run by engine tests only, and no case shows them surviving save and reopen. No right-drag fill menu and no AutoFill Options button (cut)."
@@ -961,7 +970,7 @@ features:
     dimension: [function]
     priority: P1
     status: partial
-    commands: [edit.find, edit.replace]
+    commands: [edit.find, edit.replace, edit.findOptions]
     paths: [crates/engine/engine/src/cmd/edit.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/spelling.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
@@ -1078,7 +1087,7 @@ features:
     dimension: [function, collab]
     priority: P1
     status: partial
-    commands: [note.add, comment.add, comment.reply, comment.resolve, comment.delete, note.show]
+    commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.list, comment.goto, comment.next, comment.previous, view.comments]
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/sample.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
@@ -1094,7 +1103,7 @@ features:
       - bindings/wasm/src/comments.rs
       - bindings/wasm/tests/comment_anchors.rs
       - web/src/commentAnchors.ts
-      - web/src/HostComments.tsx
+      - web/src/CommentMarks.tsx
       - web/src/App.tsx
       - web/tests/comments.mjs
       - web/tests/comments-host.html

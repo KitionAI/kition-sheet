@@ -252,10 +252,10 @@ try {
     await page.keyboard.press('ControlOrMeta+Equal')
     await page.keyboard.press('ControlOrMeta+Equal')
     await page.waitForTimeout(300)
-    const zoomed = await kit.getByTestId('kit-zoom').textContent()
+    const zoomed = await kit.getByTestId('kit-zoom').inputValue()
     await choose('工作表2')
     await page.waitForTimeout(300)
-    step('UI-C22 切换工作表后缩放比例保持，不回落 100%', zoomed !== '100%' && (await kit.getByTestId('kit-zoom').textContent()) === zoomed, `${zoomed} -> ${await kit.getByTestId('kit-zoom').textContent()}`)
+    step('UI-C22 切换工作表后缩放比例保持，不回落 100%', zoomed !== '100%' && (await kit.getByTestId('kit-zoom').inputValue()) === zoomed, `${zoomed} -> ${await kit.getByTestId('kit-zoom').inputValue()}`)
     // A fresh editor for the cases that click cells at 100% from the top-left.
     await openEditor('')
   })
@@ -630,7 +630,7 @@ try {
 
   await section('UI-C59 批注移动后仍跟随原单元格', async () => {
     await build(numbered(2))
-    await exec('note.add', { cell: `${q('工作表1')}!A1`, text: '批注内容' })
+    await exec('comment.addNote', { cell: `${q('工作表1')}!A1`, body: '批注内容' })
     await drag('工作表1', await end())
     await showsTabs(['工作表2', '工作表1'])
     const note1 = await cellOf(`${q('工作表1')}!A1`)
@@ -676,13 +676,13 @@ try {
     await page.mouse.move(box.x + 600, box.y + 300)
     await page.mouse.wheel(300, 0)
     await page.waitForTimeout(500)
-    const zoom = await kit.getByTestId('kit-zoom').textContent()
+    const zoom = await kit.getByTestId('kit-zoom').inputValue()
     const view = await signature()
     await drag('工作表1', await end())
     await showsTabs(['工作表2', '工作表3', '工作表1'])
     await page.waitForTimeout(400)
     step('UI-C62 工作表2 仍为当前，选区仍为 B2:C4', same(await selectedTabs(), ['工作表2']) && (await details()).selection === 'B2:C4', (await details()).selection)
-    step('UI-C62 缩放与横向滚动位置不变，编辑区显示与拖拽前一致', zoom !== '100%' && view !== unscrolled && (await kit.getByTestId('kit-zoom').textContent()) === zoom && (await signature()) === view, zoom)
+    step('UI-C62 缩放与横向滚动位置不变，编辑区显示与拖拽前一致', zoom !== '100%' && view !== unscrolled && (await kit.getByTestId('kit-zoom').inputValue()) === zoom && (await signature()) === view, zoom)
     // A fresh editor (100%, top-left) for the cases after this one.
     await openEditor('')
   })

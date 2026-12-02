@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-go-to
 feature: sheet.editor.find-replace
-intent: "Ctrl+G opens the Find and Replace window at Go To; Enter there selects the cell or range typed, closes the window and gives the grid the keyboard; an invalid reference keeps the window open and says so (Go To was the command's parameters form)."
+intent: "Ctrl+G opens the Go To window; Enter there selects the cell or range typed, closes the window and gives the grid the keyboard; an invalid reference keeps the window open and says so (Go To was the command's parameters form)."
 layer: gate
 dimension: function
 source:

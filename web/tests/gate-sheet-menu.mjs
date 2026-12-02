@@ -484,7 +484,7 @@ try {
     await build(numbered(3), { fill: false })
     await ai([
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [['项', '值'], ['a', 3], ['b', 5]] } },
-      { command: 'note.add', params: { cell: `${q('工作表2')}!E1`, text: '待复核' } },
+      { command: 'comment.addNote', params: { cell: `${q('工作表2')}!E1`, body: '待复核' } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
       { command: 'chart.insert', params: { range: 'A1:B3', type: 'column', at: 'G2' } },
       { command: 'image.insert', params: { base64: PNG, at: 'C8', width: 80, height: 60 } },

@@ -208,16 +208,6 @@ export function describe(info: KitEngineInfo): SheetInfo {
   }
 }
 
-/** File commands the host's own Save, Open, and Close already cover. */
-export const HOST_FILE_COMMANDS = ['file.new', 'file.open', 'file.save', 'file.saveAs', 'file.close', 'file.print', 'file.printPreview', 'file.saveBytes']
-
-/**
- * The engine's export commands, which the File tab's own Export group runs instead: the engine's
- * bytes go to the host, which writes the file (`ribbon/ExportGroup.tsx`). `file.exportPdf`,
- * `file.exportCsv` and `file.exportHtml` write to a path, which only the headless kit can.
- */
-export const EXPORT_COMMANDS = ['file.export', 'file.exportPdf', 'file.exportCsv', 'file.exportHtml']
-
 /**
  * View › 高亮行列's colours, two rows of six: light ones, then deeper ones (Kition Sheet's own).
  * The first is the default (the engine's `DEFAULT_FOCUS_COLOR`).

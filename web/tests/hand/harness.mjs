@@ -117,7 +117,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
   }
   /** A cell's value (`cell.get`). */
   const value = async (ref) => (await ask('cell.get', { cell: ref }))?.value ?? null
-  const zoom = async () => Number((await kit.getByTestId('kit-zoom').textContent()).replace('%', ''))
+  const zoom = async () => Number((await kit.getByTestId('kit-zoom').inputValue()).replace('%', ''))
   const surface = () => kit.getByTestId('kit-canvas-surface').boundingBox()
   /** The canvas's view (document point at its top-left, zoom) and pins (headings and frozen panes), read from the editor's React tree. */
   const canvasState = () =>

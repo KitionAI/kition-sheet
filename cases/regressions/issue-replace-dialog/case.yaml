@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-replace-dialog
 feature: sheet.editor.find-replace
-intent: "Ctrl+H opens the Find and Replace window at Replace; Replace changes the active cell's match and goes on to the next, Replace All changes every match in one undo step and says how many (Replace was the command's parameters form)."
+intent: "Ctrl+H opens the find bar with its Replace row; Replace changes the active cell's match and goes on to the next, Replace All changes every match in one undo step and says how many (Replace was the command's parameters form)."
 layer: gate
 dimension: function
 source:

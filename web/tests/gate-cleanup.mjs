@@ -207,7 +207,7 @@ try {
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '合并' } },
       { command: 'cell.merge', params: { range: 'A1:B1' } },
-      { command: 'note.add', params: { cell: 'A1', text: '备注' } },
+      { command: 'comment.addNote', params: { cell: 'A1', body: '备注' } },
       { command: 'select.set', params: { range: 'A1:B1' } },
     ])
     await h.goTo('A1:B1')
@@ -524,8 +524,13 @@ try {
     await fresh()
     await ai([{ command: 'cell.set', params: { cell: 'A1', input: '中文' } }])
     const before = new Set(await page.evaluate(() => [...window.devHost.files.keys()]))
-    await kit.getByTestId('ribbon-tab-file').click()
-    await kit.getByTestId('sheet-export-csv-bom').click()
+    // File › Export…: CSV with its UTF-8 byte-order mark (the dialog's option for CSV).
+    await kit.getByTestId('ribbon-tab-File').click()
+    await kit.getByTestId('sheet-cmd-file.export').click()
+    await until(() => kit.getByTestId('sheet-export-dialog').isVisible(), 60)
+    await kit.getByTestId('sheet-export-dialog-format-csv').click()
+    await kit.getByTestId('sheet-export-dialog-field-bom').check()
+    await kit.getByTestId('sheet-export-dialog-export').click()
     await until(async () => (await page.evaluate(() => [...window.devHost.files.keys()])).some((n) => !before.has(n) && n.endsWith('.csv')), 100)
     const name = (await page.evaluate(() => [...window.devHost.files.keys()])).find((n) => !before.has(n) && n.endsWith('.csv'))
     const head = name ? await page.evaluate((file) => [...new Uint8Array(window.devHost.files.get(file).bytes).slice(0, 9)], name) : []

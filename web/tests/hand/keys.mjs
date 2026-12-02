@@ -143,12 +143,14 @@ const list = [
   }],
   ['find-keys', async (e) => {
     await e.click('A1')
-    for (const key of ['ControlOrMeta+f', 'Control+h', 'Control+g']) {
+    // Cmd+F and Ctrl+H open the frame's find bar, Ctrl+G the Go To window; Escape closes each.
+    const findBar = (e) => e.kit.getByTestId('sheet-find-bar').isVisible().catch(() => false)
+    for (const [key, open] of [['ControlOrMeta+f', findBar], ['Control+h', findBar], ['Control+g', dialogOpen]]) {
       await press(e, key, 400)
-      await e.until(() => dialogOpen(e), 30)
-      assert(await dialogOpen(e), `${key} opens its dialog`)
+      await e.until(() => open(e), 30)
+      assert(await open(e), `${key} opens its find bar or window`)
       await press(e, 'Escape', 300)
-      await e.until(async () => !(await dialogOpen(e)), 30)
+      await e.until(async () => !(await open(e)), 30)
     }
   }],
 ]

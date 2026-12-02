@@ -722,7 +722,7 @@ try {
     await boxes('A1:B1', [['A1', true]])
     // The person copies A1:B1 (the cell menu's Copy) and pastes it with Paste Special.
     await h.goTo('A1:B1')
-    await cellMenu('A1', null, 'sheet-grid-menu-copy')
+    await cellMenu('A1', null, 'sheet-clipboard-copy')
     await right('A3')
     await kit.getByTestId('sheet-grid-menu-paste-special').click()
     // kit-editor's command dialog keeps the parameters the command does not list up front under
@@ -893,14 +893,14 @@ try {
   await section('INSC-C279/C280/C281 查找替换', async () => {
     await fresh()
     await boxes('A1', [['A1', true]])
-    await exec('edit.replace', { what: 'true', with: 'false', all: true })
+    await exec('edit.replace', { text: 'true', replacement: 'false', all: true })
     await settle(200)
     step('INSC-C279 true 替换为 false：取值未勾选，仍为空心方框', (await isBox('A1')) && (await val('A1')) === false && (await shown('A1')) === 'empty')
-    await exec('edit.replace', { what: 'false', with: 'true', all: true })
+    await exec('edit.replace', { text: 'false', replacement: 'true', all: true })
     await settle(200)
     step('INSC-C280 false 替换为 true：取值勾选，深灰实底白勾', (await isBox('A1')) && (await val('A1')) === true && (await shown('A1')) === 'checked')
     await ai([{ command: 'format.numberFormat', params: { range: 'B1', format: 'Text' } }, { command: 'checkbox.insert', params: { range: 'B1' } }])
-    await exec('edit.replace', { what: 'false', with: 'true', all: true })
+    await exec('edit.replace', { text: 'false', replacement: 'true', all: true })
     await touch()
     await saveAndReopen()
     step('INSC-C281 文本格式下替换后刷新：B1 仍为复选框，已勾选', (await isBox('B1')) && (await val('B1')) === true)

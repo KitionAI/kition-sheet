@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CommandItem, ContextMenu, MenuItem, MenuSeparator, SubMenu, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
+import { clipboardItems, CommandItem, ContextMenu, MenuItem, MenuSeparator, SubMenu, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
 import { MenuCountItem } from '@kition/tessera/ui'
 import { backToGrid, type SheetInfo } from './sheet'
 import { askConfirm } from './SheetDialogs'
@@ -128,13 +128,22 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
     setMenu(null)
     backToGrid()
   }
+  // The shared Cut, Copy and Paste first (KitCommon CM-S4), through the system clipboard the grid
+  // writes and reads itself; Delete is the menu's own (cells, rows or columns, below).
   const clipboard = (
     <>
-      <MenuItem label={t('menuCut')} disabled={!enabled('edit.cut')} onSelect={() => onClipboard('cut')} testId="sheet-grid-menu-cut" />
-      <MenuItem label={t('menuCopy')} disabled={!enabled('edit.copy')} onSelect={() => onClipboard('copy')} testId="sheet-grid-menu-copy" />
-      <MenuItem label={t('menuPaste')} disabled={!enabled('edit.paste')} onSelect={() => onClipboard('paste')} testId="sheet-grid-menu-paste" />
-      {menu?.target === 'cell' || menu?.target === 'all' ? <MenuItem label={t('pasteSpecialItem')} disabled={pasteSpecialOff} onSelect={onPasteSpecial} testId="sheet-grid-menu-paste-special" /> : null}
-      <MenuSeparator />
+      {clipboardItems({
+        cut: { onSelect: () => onClipboard('cut'), disabled: !enabled('edit.cut') },
+        copy: { onSelect: () => onClipboard('copy'), disabled: !enabled('edit.copy') },
+        paste: { onSelect: () => onClipboard('paste'), disabled: !enabled('edit.paste') },
+        delete: false,
+      })}
+      {menu?.target === 'cell' || menu?.target === 'all' ? (
+        <>
+          <MenuItem label={t('pasteSpecialItem')} disabled={pasteSpecialOff} onSelect={onPasteSpecial} testId="sheet-grid-menu-paste-special" />
+          <MenuSeparator />
+        </>
+      ) : null}
     </>
   )
   const rows = menu?.target === 'rows'
@@ -166,7 +175,7 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
             <MenuItem label={t('clearAllItem')} disabled={!enabled('edit.clearAll')} onSelect={() => go('edit.clearAll')} testId="sheet-grid-clear-all" />
             <MenuItem label={t('clearFormatsItem')} disabled={!enabled('edit.clearFormats')} onSelect={() => go('edit.clearFormats')} testId="sheet-grid-clear-formats" />
             <MenuItem label={t('clearContentsItem')} disabled={!enabled('edit.clearContents')} onSelect={() => go('edit.clearContents')} testId="sheet-grid-clear-contents" />
-            <MenuItem label={t('clearCommentsItem')} disabled={!enabled('edit.clearComments')} onSelect={() => go('edit.clearComments')} testId="sheet-grid-clear-comments" />
+            <MenuItem label={t('clearCommentsItem')} disabled={!enabled('comment.delete')} onSelect={() => go('comment.delete')} testId="sheet-grid-clear-comments" />
             <MenuItem label={t('clearLinksItem')} disabled={!enabled('edit.clearHyperlinks')} onSelect={() => go('edit.clearHyperlinks')} testId="sheet-grid-clear-links" />
           </SubMenu>
           <SubMenu label={t('sortMenu')} path="Grid/Sort" testId="sheet-grid-menu-sort">
@@ -178,7 +187,9 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
           <MenuItem label={t('mergeCellsItem')} disabled={!enabled('cell.merge')} onSelect={merge} testId="sheet-grid-menu-merge" />
           <MenuItem label={t('unmergeCellsItem')} disabled={!enabled('cell.unmerge')} onSelect={() => go('cell.unmerge')} testId="sheet-grid-menu-unmerge" />
           <MenuSeparator />
-          <MenuItem label={t('insertNoteItem')} disabled={!enabled('note.add')} onSelect={() => ask('note.add')} testId="sheet-grid-menu-note" />
+          {/* New Comment opens the comments panel's new thread on the selection (the frame's, CM-C7); a note is the cell's own. */}
+          <MenuItem label={t('commonNewComment')} disabled={!enabled('comment.add')} onSelect={() => void run('comment.add')} testId="sheet-grid-menu-comment" />
+          <MenuItem label={t('insertNoteItem')} disabled={!enabled('comment.addNote')} onSelect={() => ask('comment.addNote')} testId="sheet-grid-menu-note" />
           {/* A checkbox cell holds no link (greyed). */}
           <MenuItem label={t('linkItem')} disabled={info.checkbox || !enabled('link.insert')} onSelect={() => go('link.insert')} testId="sheet-grid-menu-link" />
           <CommandItem command="format.cells" label={t('formatCellsItem')} />

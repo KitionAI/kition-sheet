@@ -18,7 +18,7 @@ const watchFocus = (e) =>
     window.__focusTrail = [`start ${name(document.activeElement)}`]
     if (window.__focusWatch) document.removeEventListener('focusin', window.__focusWatch, true)
     window.__focusWatch = (event) => {
-      window.__focusTrail.push(`${Math.round(performance.now() - start)}ms ${name(event.target)}${document.querySelector('[data-testid=sheet-find]') ? ' (find open)' : ''}`)
+      window.__focusTrail.push(`${Math.round(performance.now() - start)}ms ${name(event.target)}${document.querySelector('[data-testid=sheet-goto]') ? ' (go to open)' : ''}`)
     }
     document.addEventListener('focusin', window.__focusWatch, true)
   })
@@ -79,19 +79,19 @@ const list = [
     // and then the grid took the keyboard.
     await e.click('A1')
     await watchFocus(e)
-    await e.page.keyboard.press('ControlOrMeta+f')
-    await e.until(() => e.kit.getByTestId('sheet-find').isVisible(), 40)
+    await e.page.keyboard.press('Control+g')
+    await e.until(() => e.kit.getByTestId('sheet-goto').isVisible(), 40)
     // The person presses Escape in the window once its field has the keyboard (a frame after the
     // window shows): before that, Escape is the grid's and leaves the window open.
-    await e.until(async () => (await focused(e)) === 'sheet-find-what', 40)
-    assert.equal(await focused(e), 'sheet-find-what', `Cmd+F gives the Find field the keyboard (${await focusTrail(e)})`)
+    await e.until(async () => (await focused(e)) === 'sheet-goto-reference', 40)
+    assert.equal(await focused(e), 'sheet-goto-reference', `Ctrl+G gives the Go To field the keyboard (${await focusTrail(e)})`)
     await e.frame().evaluate(() => {
       const field = document.activeElement
       field?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
       document.querySelector('[data-testid=sheet-name-box]')?.focus()
     })
     await e.wait(300)
-    assert.equal(await e.kit.getByTestId('sheet-find').count(), 0, `Escape closed the Find window (${await focusTrail(e)})`)
+    assert.equal(await e.kit.getByTestId('sheet-goto').count(), 0, `Escape closed the Go To window (${await focusTrail(e)})`)
     assert.equal(await focused(e), 'sheet-name-box', `the Name Box keeps the keyboard (${await focusTrail(e)})`)
     await e.page.keyboard.press('ControlOrMeta+a')
     await e.page.keyboard.type('C5')
@@ -109,26 +109,26 @@ const list = [
     await watchFocus(e)
     await e.frame().evaluate(() => {
       const watcher = new MutationObserver(() => {
-        if (!document.querySelector('[data-testid=sheet-find]')) return
+        if (!document.querySelector('[data-testid=sheet-goto]')) return
         watcher.disconnect()
         document.querySelector('[data-testid=sheet-name-box]')?.focus()
       })
       watcher.observe(document.body, { childList: true, subtree: true })
     })
-    await e.page.keyboard.press('ControlOrMeta+f')
-    await e.until(() => e.kit.getByTestId('sheet-find').isVisible(), 40)
+    await e.page.keyboard.press('Control+g')
+    await e.until(() => e.kit.getByTestId('sheet-goto').isVisible(), 40)
     await e.wait(300)
-    assert.equal(await focused(e), 'sheet-name-box', `the Name Box keeps the keyboard while Find opens (${await focusTrail(e)})`)
+    assert.equal(await focused(e), 'sheet-name-box', `the Name Box keeps the keyboard while Go To opens (${await focusTrail(e)})`)
     await e.page.keyboard.press('ControlOrMeta+a')
     await e.page.keyboard.type('D7')
     await e.page.keyboard.press('Enter')
     await e.until(async () => (await e.details()).active === 'D7')
     assert.equal((await e.details()).active, 'D7', `its Enter goes to D7 (${await focusTrail(e)})`)
     // The window is still open; its field takes the keyboard when clicked, and Escape closes it.
-    await e.kit.getByTestId('sheet-find-what').click()
+    await e.kit.getByTestId('sheet-goto-reference').click()
     await e.page.keyboard.press('Escape')
-    await e.until(async () => (await e.kit.getByTestId('sheet-find').count()) === 0, 30)
-    assert.equal(await e.kit.getByTestId('sheet-find').count(), 0, `Escape in its field closes the Find window (${await focusTrail(e)})`)
+    await e.until(async () => (await e.kit.getByTestId('sheet-goto').count()) === 0, 30)
+    assert.equal(await e.kit.getByTestId('sheet-goto').count(), 0, `Escape in its field closes the Go To window (${await focusTrail(e)})`)
   }],
 ]
 

@@ -53,7 +53,7 @@ async function snapshot(e) {
   const details = await e.details()
   const book = await e.ask('file.inspect')
   const cells = await e.ask('sheet.read', { range: 'A1:F12', formulas: true })
-  const windows = await e.frame().evaluate(() => document.querySelectorAll('[role=dialog], [role=alertdialog], [data-testid=sheet-find], [data-testid=sheet-gridmenu]').length)
+  const windows = await e.frame().evaluate(() => document.querySelectorAll('[role=dialog], [role=alertdialog], [data-testid=sheet-find-bar], [data-testid=sheet-goto], [data-testid=sheet-gridmenu]').length)
   const zoom = await e.zoom()
   return JSON.stringify({ details, book, cells, windows, zoom })
 }

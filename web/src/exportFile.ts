@@ -1,50 +1,35 @@
 /**
- * File › Export: the engine writes the file's bytes (`file.export`, answered as base64) and the
- * host writes them as a new file beside the workbook (`host/write` mode `export`, Kit UI protocol).
- * The editor runs in the host's page, where it cannot write files itself; only the host's answer
- * says the file was written, and the path it answers is the one the host chose (it never replaces
- * a file).
+ * File › Save as Template (保存为模板): the engine writes the workbook as an Excel template
+ * (`file.export` with `format: xltx`, answered as base64) and the host writes it as a new file in
+ * the workbook's folder, under the name the person gave (`host/write` mode `export`, Kit UI
+ * protocol). The editor runs in the host's page, where it cannot write files itself; only the
+ * host's answer says the file was written, and the path it answers is the one the host chose (it
+ * never replaces a file). Every other format is File › Export…, the editor frame's export dialog.
  */
 
-export type ExportFormat = 'pdf' | 'csv' | 'html' | 'png' | 'xlsx' | 'xltx'
-
 /** What `file.export` answers. */
-export type ExportAnswer = { format: string; extension: string; mime: string; bytes: number; data: string; pages?: number }
+export type ExportAnswer = { format: string; extension: string; mime: string; bytes: number; data: string }
 
-/** What the export needs of the host connection. */
-export type ExportHost = {
+/** What saving a template needs of the host connection. */
+export type TemplateHost = {
   init: { document: { path: string; name: string } }
   exportFile: (path: string, bytes: Uint8Array) => Promise<string>
 }
 
-/**
- * The engine's `file.export` parameters: the whole workbook as Print lays it out (PDF, as
- * Export to PDF does by default), a copy of the workbook or the workbook as a template (Excel
- * workbook, template), or one sheet (CSV, web page, picture).
- */
-export function exportParams(format: ExportFormat, sheet: string): Record<string, unknown> {
-  if (format === 'pdf') return { format, sheets: 'all' }
-  return format === 'xlsx' || format === 'xltx' || !sheet ? { format } : { format, sheet }
-}
-
-/**
- * The new file's workspace path: in the workbook's folder, named after the workbook; one sheet of
- * a workbook of several says which.
- */
-export function exportPath(documentPath: string, documentName: string, extension: string, sheet: string | null = null, name: string | null = null): string {
-  const folder = documentPath.includes('/') ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1) : ''
-  const own = documentName || documentPath.slice(documentPath.lastIndexOf('/') + 1)
-  const stem = cleanName(name ?? own.replace(/\.[^.]+$/, '')) || 'Book'
-  const part = sheet ? cleanName(sheet) : ''
-  return `${folder}${part ? `${stem} - ${part}` : stem}.${extension}`
-}
-
-/** Longest file name (characters, before the extension) a template or an export gets. */
+/** Longest file name (characters, before the extension) a template gets. */
 export const MAX_NAME = 80
 
 /** A name as a file name: characters files cannot have become `_`, spaces at the ends go, long names are cut. */
 export function cleanName(text: string): string {
   return [...text.replace(/[\\/:*?"<>|]/g, '_').trim()].slice(0, MAX_NAME).join('').trim()
+}
+
+/** The template's workspace path: in the workbook's folder, under the name the person gave (the workbook's by default). */
+export function templatePath(documentPath: string, documentName: string, name: string | null = null): string {
+  const folder = documentPath.includes('/') ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1) : ''
+  const own = documentName || documentPath.slice(documentPath.lastIndexOf('/') + 1)
+  const stem = cleanName(name ?? own.replace(/\.[^.]+$/, '')) || 'Book'
+  return `${folder}${stem}.xltx`
 }
 
 /** The file's bytes from the engine's base64. */
@@ -55,29 +40,32 @@ export function decodeBase64(text: string): Uint8Array {
   return bytes
 }
 
-/** Checks the engine's answer: the format asked for, with its bytes. */
-export function parseAnswer(text: string, format: ExportFormat): ExportAnswer {
+/** Checks the engine's answer: a template, with its bytes. */
+export function parseAnswer(text: string): ExportAnswer {
   const answer = JSON.parse(text) as Partial<ExportAnswer> | null
-  if (!answer || typeof answer.data !== 'string' || answer.extension !== format) throw new Error(`the engine answered no ${format.toUpperCase()} file`)
+  if (!answer || typeof answer.data !== 'string' || answer.extension !== 'xltx') throw new Error('the engine answered no XLTX file')
   return answer as ExportAnswer
 }
 
 /**
- * Exports the workbook: the engine's bytes (`execute`, which throws the engine's error), written
- * by the host (which throws the host's). `sheets` are the workbook's sheets, `sheet` the active
- * one. Answers the path the host wrote.
+ * Saves the workbook as a template named `name`: the engine's bytes (`execute`, which throws the
+ * engine's error), written by the host (which throws the host's). Answers the path the host wrote.
  */
-export async function exportThroughHost(
-  execute: (id: string, params: Record<string, unknown>) => Promise<string>,
-  host: ExportHost,
-  format: ExportFormat,
-  sheet: string,
-  sheets: readonly string[],
-  name: string | null = null,
-  extra: Record<string, unknown> = {},
-): Promise<string> {
-  const answer = parseAnswer(await execute('file.export', { ...exportParams(format, sheet), ...extra }), format)
+export async function saveTemplate(execute: (id: string, params: Record<string, unknown>) => Promise<string>, host: TemplateHost, name: string | null = null): Promise<string> {
+  const answer = parseAnswer(await execute('file.export', { format: 'xltx' }))
   const { path, name: own } = host.init.document
-  const named = (format === 'csv' || format === 'html' || format === 'png') && sheets.length > 1 ? sheet : null
-  return host.exportFile(exportPath(path, own, answer.extension, named, name), decodeBase64(answer.data))
+  return host.exportFile(templatePath(path, own, name), decodeBase64(answer.data))
+}
+
+/**
+ * File › Save a Copy… (KitCommon `file.saveCopy`): the workbook in its own format (.xlsx), written
+ * by the host as a new file beside it, named after it (the host never replaces a file, so a second
+ * copy is `Name 2.xlsx`); the open workbook keeps its file and its unsaved state. Answers the path
+ * the host wrote.
+ */
+export async function saveCopy(execute: (id: string, params: Record<string, unknown>) => Promise<string>, host: TemplateHost): Promise<string> {
+  const answer = JSON.parse(await execute('file.saveCopy', {})) as Partial<ExportAnswer> | null
+  if (!answer || typeof answer.data !== 'string') throw new Error('the engine answered no workbook')
+  const { path, name } = host.init.document
+  return host.exportFile(templatePath(path, name).replace(/\.xltx$/, '.xlsx'), decodeBase64(answer.data))
 }

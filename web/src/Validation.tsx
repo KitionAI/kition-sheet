@@ -3,7 +3,7 @@ import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHea
 import { ChevronDownIcon as ChevronDown } from '@kition/tessera/icons/react'
 import { Tabs, tabIdOf } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'
-import type { ViewStore } from './HostComments'
+import type { ViewStore } from './CommentMarks'
 import { backToGrid, type SheetInfo, type ValidationRule } from './sheet'
 import { localizeError } from './strings'
 
@@ -156,11 +156,11 @@ export function ValidationAlert() {
         <ModalFooter className="sheet-dialog-actions">
           {ask.style === 'stop' ? (
             <>
-              <Button variant="primary" onClick={() => answer('retry')} data-testid="sheet-validation-retry">
-                {t('validationRetry')}
-              </Button>
               <Button variant="secondary" onClick={() => answer('cancel')} data-testid="sheet-validation-cancel">
                 {t('cancel')}
+              </Button>
+              <Button variant="primary" onClick={() => answer('retry')} data-testid="sheet-validation-retry">
+                {t('validationRetry')}
               </Button>
             </>
           ) : ask.style === 'warning' ? (
@@ -177,11 +177,11 @@ export function ValidationAlert() {
             </>
           ) : (
             <>
-              <Button variant="primary" onClick={() => answer('accept')} data-testid="sheet-validation-ok">
-                {t('ok')}
-              </Button>
               <Button variant="secondary" onClick={() => answer('cancel')} data-testid="sheet-validation-cancel">
                 {t('cancel')}
+              </Button>
+              <Button variant="primary" onClick={() => answer('accept')} data-testid="sheet-validation-ok">
+                {t('ok')}
               </Button>
             </>
           )}
@@ -351,11 +351,11 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
             {t('validationClearAll')}
           </Button>
           <span className="sheet-filter-spacer" />
-          <Button variant="primary" onClick={() => void ok()} disabled={rule.type !== 'any' && !rule.formula1.trim()} data-testid="sheet-validation-ok">
-            {t('ok')}
-          </Button>
           <Button variant="secondary" onClick={close} data-testid="sheet-validation-dialog-cancel">
             {t('cancel')}
+          </Button>
+          <Button variant="primary" onClick={() => void ok()} disabled={rule.type !== 'any' && !rule.formula1.trim()} data-testid="sheet-validation-ok">
+            {t('ok')}
           </Button>
         </ModalFooter>
       </ModalContent>

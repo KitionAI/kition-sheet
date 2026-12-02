@@ -217,7 +217,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandItem command="edit.clearAll" label={p('Clear All')} />
             <CommandItem command="edit.clearFormats" label={p('Clear Formats')} />
             <CommandItem command="edit.clearContents" label={p('Clear Contents')} />
-            <CommandItem command="edit.clearComments" label={p('Clear Comments')} />
+            <CommandItem command="comment.delete" label={p('Clear Comments')} />
             <CommandItem command="edit.clearHyperlinks" label={p('Clear Hyperlinks')} />
           </RibbonMenu>
         </RibbonStack>
@@ -233,6 +233,8 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandItem command="edit.replace" ask label={p('Replace')} />
             <CommandItem command="edit.goTo" ask label={p('Go To')} />
             <CommandItem command="edit.goToSpecial" ask label={p('Go To Special')} />
+            {/* Within the sheet or the workbook, by rows or columns, in formulas or values, whole cells (FindOptions.tsx). */}
+            <CommandItem command="edit.findOptions" ask label={t('findOptionsRow')} />
           </RibbonMenu>
         </RibbonStack>
       </RibbonGroup>

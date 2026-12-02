@@ -13,6 +13,7 @@ import {
   KitEditorProvider,
   EditorFrame,
   createKitStrings,
+  fileTab,
   readKitStore,
   RibbonButton,
   toast,
@@ -20,6 +21,9 @@ import {
   useEngineTools,
   useKitEditorState,
   useKitSession,
+  type CommentsOptions,
+  type ExportOptions,
+  type FindOptionsOfKit,
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
@@ -28,11 +32,12 @@ import {
   type RasterPins,
   type RasterView,
 } from '@kition/sdk/editor'
-import { ChartColumnIcon as ChartColumn, ShieldCheckIcon, SquareFunctionIcon as FunctionSquare } from '@kition/tessera/icons/react'
+import { ChartColumnIcon as ChartColumn, MessageSquarePlusIcon as MessageSquarePlus, ShieldCheckIcon, SquareFunctionIcon as FunctionSquare } from '@kition/tessera/icons/react'
+import kitManifest from '../../kit.json'
 import { engineManifest } from './engine'
 import { repaintFor, type Drawn, type Handed } from './repaint'
 import { CATALOGS, localizeError } from './strings'
-import { EXPORT_COMMANDS, HOST_FILE_COMMANDS, describe, type SelectionStats } from './sheet'
+import { describe, type SelectionStats } from './sheet'
 import { FormulaBar } from './FormulaBar'
 import { SheetTabs } from './SheetTabs'
 import { SheetDialogs, askConfirm, askInsertCells, openUnhideSheets, tell } from './SheetDialogs'
@@ -43,12 +48,14 @@ import { TableDesignTab, TableStyleDialogs } from './TableStyles'
 import { HomeTab } from './ribbon/HomeTab'
 import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
-import { FindReplaceDialog, openFind, type FindTab } from './FindReplace'
+import { GoToDialog, openGoTo } from './GoTo'
+import { FindOptionsDialog, openFindOptions } from './FindOptions'
+import { SaveTemplateDialog, openSaveTemplate } from './SaveTemplate'
+import { saveCopy } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
-import { ExportGroup } from './ribbon/ExportGroup'
-import { CommentMarkerTargets, HostCommentGroup, createViewStore, useHostComments } from './HostComments'
+import { CommentMarkers, HostCommentGroup, createViewStore, useCommentMarks } from './CommentMarks'
 import { SheetScrollbars } from './SheetScrollbars'
 import { CellFormulaHints } from './FormulaHints'
 import { GridMenu, showGridMenu } from './LineMenus'
@@ -59,8 +66,8 @@ import { useColorScheme } from './colorScheme'
 import { gridInput, takeKeyboardOnOpen, useKeyboardFallback } from './focus'
 import { pressKey, type KeyContext } from './keys'
 import { useCompositions, useInputAtCaret } from './inputMethod'
-import { steppedCanvas, stepZoom, zoomKeepingCorner } from './zoom'
-import { ZoomControl, type ZoomActions } from './ZoomControl'
+import { MAX_ZOOM, MIN_ZOOM, steppedCanvas, stepZoom, zoomKeepingCorner } from './zoom'
+import { type ZoomActions } from './ribbon/ViewTab'
 import { useSheetWheel } from './useSheetWheel'
 import { edgeScrolling } from './edgeScroll'
 import { bothDecorations, useCaret } from './caret'
@@ -70,7 +77,6 @@ import { useSteadyDecoration } from './steadyOverlays'
 const PREPARE_AFTER_MS = 300
 
 const TABS: Array<[string, string]> = [
-  ['file', 'File'],
   ['home', 'Home'],
   ['insert', 'Insert'],
   ['draw', 'Draw'],
@@ -95,7 +101,14 @@ const TABS: Array<[string, string]> = [
  * replica (`open_with_replica`), so the sheets, rows, columns and cells keep their object ids and
  * the history goes on (tests/reopen-changed.mjs).
  */
-const SHEET_WINDOWS: Record<string, FindTab> = { 'edit.find': 'find', 'edit.replace': 'replace', 'edit.goTo': 'goTo' }
+/** The commands the editor has its own windows for (Find and Replace are the frame's find bar). */
+const SHEET_WINDOWS: Record<string, () => void> = { 'edit.goTo': openGoTo, 'edit.findOptions': openFindOptions }
+
+/** The keys the editor's own code handles that the frame would take otherwise (kit.json `ui.keys`, CM-T4). */
+const OWN_KEYS = kitManifest.ui.keys.map(({ key, platform }) => ({ key, platform: platform === 'mac' ? ('mac' as const) : ('other' as const) }))
+
+/** The status bar's zoom presets (the choices of its percentage's menu). */
+const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
 const SESSION = { agentSkipsUnchangedPaint: true, agentLeaseScope } as const
 
@@ -124,13 +137,23 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
     report: (title, error) => toast('error', title, localizeError(phrase, t, error)),
   })
-  // The frame registers its find commands with the editor. Sheet supplies the
-  // workbook search dialog, including its sheet/workbook scope and Go To tab.
+  // Go To and Find Options are the editor's own windows (Find and Replace are the frame's bar).
   const register = editor.opens
-  const opens = useCallback((id: string, open: () => void) => {
-    const tab = SHEET_WINDOWS[id]
-    return register(id, tab ? () => openFind(tab) : open)
-  }, [register])
+  const opens = useCallback((id: string, open: () => void) => register(id, SHEET_WINDOWS[id] ?? open), [register])
+  // File › Save a Copy… writes the workbook's .xlsx beside it through the host, as an export does.
+  const latestDoc = useRef(session.doc)
+  latestDoc.current = session.doc
+  useEffect(
+    () =>
+      register('file.saveCopy', () => {
+        const open = latestDoc.current
+        if (!open) return
+        saveCopy((id, params) => open.execute(id, params), host)
+          .then((written) => toast('success', t('copySaved'), written))
+          .catch((error: unknown) => toast('error', t('copyFailed'), localizeError(phrase, t, error)))
+      }),
+    [register, host, phrase, t],
+  )
   const { doc, change, state } = session
   // Escape cancels first (KitPointer 4.4): the select tool takes Escape only while the engine has
   // something for it to cancel (`escape`: typing in a cell or a shape, a gesture, a shape chosen to
@@ -192,8 +215,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const [tab, setTab] = useState('home')
   const reach = useRef({ doc, right: 0, bottom: 0 })
   const scrolled = useRef({ x: 0, y: 0, timer: 0 })
-  // Comment threads the host keeps (Kit UI protocol section 7k): marked here, created there.
-  const comments = useHostComments(host, doc, change, state?.sheet, t('commentFailed'))
+  // Comment threads the host keeps (Kit UI protocol section 7k): created there (CommentMarks.tsx).
+  const comments = useCommentMarks(host, doc, t('commentFailed'))
   const views = useMemo(createViewStore, [])
   // Input methods compose in the cell being typed, their candidate window beside it (inputMethod.ts):
   // the text input sits at the caret, else at the active cell's bottom-left, where typing starts.
@@ -201,7 +224,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const active = state?.activeRect
   // The caret of the cell being typed blinks over the rendered grid (caret.ts).
   const caret = useCaret(state?.editing ? state.caretRect : null, state?.caretColor)
-  const gridDecoration = useMemo(() => bothDecorations(comments.decorate, caret), [comments.decorate, caret])
+  const gridDecoration = useMemo(() => bothDecorations(null, caret), [caret])
   useInputAtCaret(state?.caretRect ?? (active ? [active[0], active[1], active[0] + 1, active[3]] : null), views, doc?.pinned ?? null)
   const gridId = useId()
   // The overlays follow what the engine draws them from: the cell being typed, the highlight of the
@@ -617,10 +640,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const askedFor = editor.dialog?.command.id
   useLayoutEffect(() => {
     if (!askedFor) return
-    const tab = SHEET_WINDOWS[askedFor]
-    if (tab) {
+    const open = SHEET_WINDOWS[askedFor]
+    if (open) {
       editor.setDialog(null)
-      openFind(tab)
+      open()
     } else if (askedFor === 'data.sort') {
       editor.setDialog(null)
       void editor.run('data.sort', {})
@@ -680,7 +703,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           const raw = await editor.run(command, params)
           return raw ? (JSON.parse(raw) as Record<string, unknown>) : null
         },
-        openFind,
+        openGoTo,
         openPasteSpecial: pasteSpecial,
         clipboard: (action) => void clipboard(action),
         copyText: (cut) => void copyText(cut),
@@ -718,12 +741,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   }, [])
 
   const ribbons: Record<string, ReactNode> = {
-    file: (
-      <>
-        <CommandTab menu="File" exclude={[...HOST_FILE_COMMANDS, ...EXPORT_COMMANDS]} />
-        <ExportGroup sheet={state?.sheet ?? ''} sheets={state?.sheets ?? []} />
-      </>
-    ),
     home: state ? <HomeTab info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : <CommandTab menu="Home" />,
     view: state ? <ViewTab info={state} formulaBar={formulaBarBox} onFormulaBar={showFormulaBar} zoom={zoomActions} /> : <CommandTab menu="View" />,
     formulas: (
@@ -761,6 +778,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {/* Charts and Text Box are the shared controls'; Symbol is the kit's panel. */}
         <CommandTab menu="Insert" exclude={['chart.insert', 'textBox.insert', 'symbol.insert']} omit={['Illustrations']} />
         <SymbolGroup />
+        {/* New Comment on the selection (CM-C7), as in Review: the comments panel's new thread. */}
+        <RibbonGroup label={t('commonComments')} icon={MessageSquarePlus}>
+          <RibbonButton icon={MessageSquarePlus} label={t('commonNewComment')} size="large" disabled={!editor.enabled('comment.add')} onClick={() => void editor.run('comment.add')} data-testid="sheet-insert-comment" />
+        </RibbonGroup>
       </>
     ),
     data: (
@@ -788,7 +809,21 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     )
   }
   const tabs: FrameTab[] = [
-    // A document opened to view (a preview) keeps File (exporting, a template), Review and View.
+    // File: Save a Copy…, Export…, Print…, the kit's Save as Template… and Options, Properties…
+    // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
+    // keeps File (exporting), Review and View.
+    {
+      ...fileTab(editor, {
+        own: [
+          { label: t('templateRow'), command: 'kit:saveTemplate' },
+          { label: phrase('Options'), command: 'file.options' },
+        ],
+        onKitCommand: (command) => {
+          if (command === 'kit:saveTemplate') openSaveTemplate()
+        },
+      }),
+      view: true,
+    },
     ...TABS.map(([id, menu]) => ({ id, label: phrase(menu), view: id === 'file' || id === 'review' || id === 'view', ribbon: ribbons[id] ?? <CommandTab menu={menu} /> })),
     ...(state?.table ? [{ id: 'tableDesign', label: t('tableTools'), ribbon: <TableDesignTab info={state} /> }] : []),
     ...(state?.shape ? [{ id: 'shapeFormat', label: t('drawingShapeFormat'), ribbon: <DrawingFormatGroup ids={state.shapes.length ? state.shapes : [state.shape]} testId="sheet-drawing" /> }] : []),
@@ -811,6 +846,49 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   ]
   const activeTab = tabs.some((item) => item.id === tab) ? tab : 'home'
 
+  // File › Export… (KitCommon CM-F): the whole workbook (PDF), the active sheet, the selection
+  // (PDF, a picture), or sheets typed as a range (PDF); a one-sheet file of a workbook of several
+  // is named after its sheet too.
+  const sheetIndex = state ? Math.max(0, state.sheets.indexOf(state.sheet)) : 0
+  const sheetCount = state?.sheets.length ?? 1
+  const exportOptions: ExportOptions = {
+    scopes: [
+      { id: 'workbook', label: t('exportWorkbook'), formats: ['pdf'], params: () => ({ pages: `1-${sheetCount}` }) },
+      { id: 'sheet', label: t('exportSheet'), formats: ['pdf', 'csv', 'html', 'png'], params: () => ({ pages: String(sheetIndex + 1) }) },
+      { id: 'selection', label: t('exportSelection'), formats: ['pdf', 'png'], params: () => ({ pages: String(sheetIndex + 1), cells: state?.selection ?? 'A1' }) },
+      { id: 'sheets', label: t('exportSheets'), formats: ['pdf'], range: true },
+    ],
+    defaultScope: 'workbook',
+    baseName: (value) => {
+      const stem = (host.init.document.name || host.init.document.path.slice(host.init.document.path.lastIndexOf('/') + 1)).replace(/\.[^.]+$/, '') || 'Book'
+      const one = ['csv', 'html', 'png'].includes(String(value.format)) && sheetCount > 1 && state
+      return one ? `${stem} - ${state.sheet.replace(/[\\/:*?"<>|]/g, '_')}` : stem
+    },
+  }
+  // Comments (KitCommon CM-C): a thread is on a cell (its corner, CommentMarks.tsx); a new one goes
+  // on the selection, named by the engine's anchor (a host that keeps threads needs its ids). The
+  // person's own comments are theirs to edit and delete: the file keeps an author's name, which is
+  // the host's identity or display name.
+  const me = host.init.document.comments?.me ?? null
+  const myName = host.init.document.comments?.name ?? null
+  const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
+  const commentOptions: CommentsOptions = {
+    selectionAnchor: comments.anchor,
+    markerVariant: () => 'cell',
+    canEdit: mine,
+    canDelete: mine,
+  }
+  // Find (CM-S7): the frame's find bar over edit.find and edit.replace, with the options Find
+  // Options set; closing it gives the grid the keyboard back. Replace All says how many it changed.
+  const findOptions: FindOptionsOfKit = {
+    onOpenChange: (open) => {
+      if (!open) backToGrid()
+    },
+    onMatch: (match) => {
+      if (match?.all === true && typeof match.replaced === 'number') toast('info', match.replaced > 0 ? t('replaceDone', { count: match.replaced }) : t('replaceNone'))
+    },
+  }
+
   return (
     <KitEditorProvider editor={{ ...editor, opens }} tools={steadyTools}>
       <EditorFrame
@@ -818,15 +896,15 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         tab={activeTab}
         onTab={setTab}
         canvas={frameCanvas}
+        zoom={zoom}
+        zoomControl={{ presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}
+        exportOptions={exportOptions}
+        commentOptions={commentOptions}
+        findOptions={findOptions}
+        propertiesOptions={{ factLabels: (key) => (key === 'cells' ? t('sheetFactCells') : key === 'formulas' ? t('sheetFactFormulas') : key === 'lastModifiedBy' ? t('sheetFactLastModifiedBy') : undefined) }}
+        ownKeys={OWN_KEYS}
         onKeyDown={keyDown}
-        statusEnd={
-          state ? (
-            <>
-              <FocusCellButton info={state} place="status" />
-              <ZoomControl {...zoomActions} />
-            </>
-          ) : null
-        }
+        statusEnd={state ? <FocusCellButton info={state} place="status" /> : null}
         status={
           state ? (
             <>
@@ -876,8 +954,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {state && doc ? <FormulaErrorNote info={state} views={views} pins={doc.pinned} /> : null}
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
             {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
-            {comments.marks && doc ? (
-              <CommentMarkerTargets markers={comments.markers} views={views} pins={doc.pinned} onActivate={host.activateComment} label={(count) => t('commentThread', { count })} />
+            {doc ? (
+              <CommentMarkers marks={comments.marks} run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} onHost={host.activateComment} label={(count) => t('commentThread', { count })} />
             ) : null}
           </KitDocumentCanvas>
           </div>
@@ -890,7 +968,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {state ? <SheetDialogs info={state} /> : null}
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}
         <InsertFunctionDialog />
-        {state ? <FindReplaceDialog /> : null}
+        {state ? <GoToDialog /> : null}
+        {state ? <FindOptionsDialog /> : null}
+        <SaveTemplateDialog />
         {state ? <SortDialog /> : null}
         {state ? <PasteSpecialDialog /> : null}
         <ValidationAlert />

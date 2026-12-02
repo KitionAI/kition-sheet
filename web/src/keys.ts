@@ -10,7 +10,6 @@
  * their rows here.
  */
 import type { SheetInfo } from './sheet'
-import type { FindTab } from './FindReplace'
 
 /** What a row's action can do: the engine's state, the editor's runs and dialogs. */
 export type KeyContext = {
@@ -20,8 +19,8 @@ export type KeyContext = {
   runWhenEnabled: (command: string) => void
   /** Runs a command in the editor's ordered queue and answers what it answered. */
   answer: (command: string, params?: Record<string, unknown>) => Promise<Record<string, unknown> | null>
-  /** Opens the Find and Replace window at a tab (FindReplace.tsx). */
-  openFind: (tab: FindTab) => void
+  /** Opens Go To (GoTo.tsx). */
+  openGoTo: () => void
   /** Opens Paste Special when the sheet holds a copy to paste (PasteSpecial.tsx). */
   openPasteSpecial: () => void
   clipboard: (action: 'cut' | 'copy' | 'paste') => void
@@ -140,7 +139,7 @@ export const KEYS: KeyRow[] = [
   // browser, so the editor takes it here; inside Kition the key reaches it).
   { keys: ['Cmd+T'], act: (c) => c.run('table.insert', {}) },
   // F5 opens Go To, as Ctrl+G does.
-  { keys: ['F5'], act: (c) => c.openFind('goTo') },
+  { keys: ['F5'], act: (c) => c.openGoTo() },
   // Alt+↓ (Option+↓) opens the active cell's list of entries (its data validation's arrow).
   { keys: ['Alt+ArrowDown'], when: (c) => c.state.validation?.list != null, act: (c) => c.openValidationList() },
   // Cmd+1 (Ctrl+1) opens Format Cells.
@@ -165,10 +164,9 @@ export const KEYS: KeyRow[] = [
   // Cmd+= zooms in 10 points, as the status bar's + does (web/tests/gate-sheet-ui.mjs UI-C22 and
   // UI-C62 zoom with it).
   { keys: ['Cmd+='], editing: true, act: (c) => c.zoomStep(1) },
-  // Find, Replace and Go To open the Find and Replace window at their tab (Cmd+H is the system's Hide).
-  { keys: ['Cmd+F'], capture: true, act: (c) => c.openFind('find') },
-  { keys: ['Ctrl+H', 'Cmd+Alt+F'], capture: true, act: (c) => c.openFind('replace') },
-  { keys: ['Ctrl+G'], act: (c) => c.openFind('goTo') },
+  // Ctrl+G opens Go To (Find and Replace, Cmd+F and Ctrl+H, are the frame's find bar; off a Mac,
+  // Ctrl+G is Go To's, not Find Next's: kit.json `ui.keys`).
+  { keys: ['Ctrl+G'], act: (c) => c.openGoTo() },
   // ⌃⌘V (Ctrl+Alt+V elsewhere) opens Paste Special; with nothing copied in the sheet it
   // does nothing (and is not a paste).
   { keys: ['Ctrl+Cmd+V', 'Ctrl+Alt+V'], act: (c) => c.openPasteSpecial() },

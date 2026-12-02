@@ -1037,7 +1037,7 @@
   padding: 4px 8px;
 }
 
-/* Find and Replace (FindReplace.tsx): a window beside the grid that leaves it usable. */
+/* Go To (GoTo.tsx) and Find Options (FindOptions.tsx): small windows beside the grid. */
 .sheet-find {
   display: flex;
   flex-direction: column;

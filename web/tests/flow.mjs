@@ -36,7 +36,7 @@ try {
   await page.waitForTimeout(1000)
   const cell = (ref) => page.evaluate(async (ref) => (await window.devHost.connection().ai.run([{ command: 'cell.get', params: { cell: ref } }], false)).completed[0].result, ref)
   step('Chinese tab names', (await kit.getByTestId('ribbon-tab-home').textContent()) === '开始')
-  step('opens at 100%', (await kit.getByTestId('kit-zoom').textContent()) === '100%')
+  step('opens at 100%', (await kit.getByTestId('kit-zoom').inputValue()) === '100%')
   step('the formula bar shows A1', (await kit.getByTestId('sheet-formula').inputValue()) === 'Region')
 
   // Click B2; type 42 and Enter.

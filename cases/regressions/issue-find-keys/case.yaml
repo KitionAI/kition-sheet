@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-find-keys
 feature: sheet.editor.find-replace
-intent: "Cmd+F opens a small window beside the grid with the keyboard in Find what; Enter finds the next match by rows and the cell found becomes the active cell, in view; Escape closes it and typing goes into the cell found (the key opened the command's parameters form)."
+intent: "Cmd+F opens the find bar over the grid with the keyboard in its field; the text typed finds the first match by rows and Enter the next, the cell found becomes the active cell, in view; Escape closes it and typing goes into the cell found (the key opened the command's parameters form)."
 layer: gate
 dimension: function
 source:
