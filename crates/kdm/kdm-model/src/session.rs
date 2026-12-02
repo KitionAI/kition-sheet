@@ -27,6 +27,7 @@ use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document,
 pub struct SheetSession {
     live: bool,
     received: u64,
+    display_moves: Option<Vec<kition_kit::axis::AxisMove>>,
     replica: Replica,
     model: SheetModel,
     blobs: MemoryBlobs,
@@ -84,7 +85,19 @@ impl SheetSession {
         model.note_shapes(&replica, None);
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        Ok(Self { live: false, received: 0, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() })
+        Ok(Self {
+            live: false,
+            received: 0,
+            display_moves: None,
+            replica,
+            model,
+            blobs,
+            index,
+            blob_log: Vec::new(),
+            token,
+            stale: false,
+            positioned: Vec::new(),
+        })
     }
 
     /// Opens a snapshot (or a full change export) of another replica as a new replica of a fresh
@@ -95,8 +108,19 @@ impl SheetSession {
         let model = SheetModel::load(&replica, &blobs)?;
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
-        let mut session =
-            Self { live: false, received: 0, replica, model, blobs, index, blob_log: Vec::new(), token, stale: false, positioned: Vec::new() };
+        let mut session = Self {
+            live: false,
+            received: 0,
+            display_moves: None,
+            replica,
+            model,
+            blobs,
+            index,
+            blob_log: Vec::new(),
+            token,
+            stale: false,
+            positioned: Vec::new(),
+        };
         session.index.collect_garbage(&mut session.blobs);
         Ok(session)
     }
@@ -302,6 +326,11 @@ impl SheetSession {
         self.received
     }
 
+    /// Receiver-local coordinate changes when the grid also displayed pending structure.
+    pub fn display_moves(&self) -> Option<&[kition_kit::axis::AxisMove]> {
+        self.display_moves.as_deref()
+    }
+
     pub fn is_live(&self) -> bool {
         self.live
     }
@@ -345,7 +374,13 @@ impl SheetSession {
         use kition_kit::kdm::live_port::LiveRequest;
         if let Some(request) = LiveRequest::from_import(bytes) {
             let incoming = matches!(&request, LiveRequest::Receive(..));
+            let display = if let LiveRequest::Receive(_, bytes, _) = &request {
+                crate::axis_moves::DisplayAxes::before(&self.replica, bytes).map_err(kit_err)?
+            } else {
+                None
+            };
             request.apply(&mut self.replica, |tx, changed| crate::validate::validate(tx, changed).map(drop)).map_err(kit_err)?;
+            self.display_moves = display.map(|before| before.after(&self.replica));
             self.live = true;
             if incoming {
                 self.received = self.received.saturating_add(1);

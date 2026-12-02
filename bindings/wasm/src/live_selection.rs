@@ -25,6 +25,8 @@ impl GridPlace {
     }
 
     pub(crate) fn apply(self, doc: &mut SheetDocument, moves: &[AxisMove]) {
+        let speculative = doc.session.kdm().and_then(|k| k.display_moves()).map(<[_]>::to_vec);
+        let moves = speculative.as_deref().unwrap_or(moves);
         let cell = |scope: &str, c| moved(scope, RangeRef::cell(c), moves).map(|r| r.start);
         let si = |doc: &SheetDocument, scope: &str| doc.session.kdm()?.model().ids().sheets.iter().position(|s| s.object.as_str() == scope);
         if si(doc, &self.sheet) == doc.session.active().map(|s| s.wb.active_sheet) {

@@ -22,9 +22,21 @@ try {
     window.peerSheet = JSON.parse(peer.collaborationScope('{"kind":"edit"}')).sheet
     peer.free()
   })
+  await e.frame().evaluate(() => {
+    const send = MessagePort.prototype.postMessage
+    window.released = []
+    MessagePort.prototype.postMessage = function (message, ...rest) {
+      if (message?.method === 'host/leaseRelease') window.released.push(message.params.scope)
+      return send.call(this, message, ...rest)
+    }
+  })
   await e.click('D8')
-  await e.page.keyboard.type('draft')
   const sink = e.kit.locator('textarea.kui-text-sink')
+  await sink.focus()
+  await e.page.keyboard.type('draft')
+  assert(await e.until(async () => (await e.details()).editText === 'draft'), 'keyboard input opens D8 and enters the draft')
+  await sink.focus()
+  await e.until(() => e.page.evaluate(() => Boolean(window.devHost.presences.at(-1)?.caret)))
   if (e.which === 'chromium') {
     const cdp = await e.page.context().newCDPSession(e.page)
     await cdp.send('Input.imeSetComposition', { text: 'ni', selectionStart: 1, selectionEnd: 1 })
@@ -35,7 +47,8 @@ try {
       }
     })
   }
-  assert(await e.until(async () => (await e.details()).preedit?.text === 'ni'))
+  assert(await e.until(async () => (await e.details()).preedit?.text === 'ni'),
+    `${e.which} must start the composition on the open draft (focus ${await e.active()}, errors ${e.errors.join(', ')})`)
   const before = await e.details()
   const bounds = await sink.boundingBox()
   const pre = await e.page.evaluate(() => window.devHost.presences.at(-1)?.caret?.offset)
@@ -54,9 +67,17 @@ try {
   const peerCell = await e.cellPoint('B9', { fx: 0, fy: 0 })
   const mark = e.kit.locator('[data-mark="lease"]').first()
   assert(await e.until(async () => Math.abs((await mark.boundingBox()).y - peerCell.y) < 2), 'the painted peer lease is on row 9')
-  await sink.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })))
+  if (e.which === 'chromium') {
+    const cdp = await e.page.context().newCDPSession(e.page)
+    await cdp.send('Input.imeSetComposition', { text: '', selectionStart: 0, selectionEnd: 0 })
+  } else await sink.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' })))
+  assert(await e.until(async () => !(await e.details()).preedit))
   await e.page.keyboard.press('Escape')
   assert(await e.until(async () => !(await e.details()).editing))
+  assert(await e.until(() => e.frame().evaluate(() => window.released.some(raw => {
+    const scope = JSON.parse(raw)
+    return scope.type === 'range' && String(scope.rows) === '8,9' && String(scope.cols) === '3,4'
+  }))), 'ending the moved edit releases D9')
   const held = await e.page.evaluate(() => {
     const lease = { scope: JSON.stringify({ cols: [1, 2], rows: [1, 2], sheet: window.peerSheet, type: 'range' }),
       holder: { principalId: 'ada', name: 'Ada', color: '#bd4776', self: false } }
@@ -65,7 +86,7 @@ try {
   })
   for (const [command, params, refused] of [
     ['row.insert', { rows: '10' }, false], ['row.insert', { rows: '2' }, true],
-    ['data.sort', { range: 'C4:D7' }, false], ['data.sort', { range: 'A1:C4' }, true],
+    ['row.insert', { rows: '1' }, false], ['data.sort', { range: 'C4:D7' }, false], ['data.sort', { range: 'A1:C4' }, true],
     ['sheet.rename', { name: 'Other' }, true],
   ]) {
     const result = await e.page.evaluate(async ([command, params]) => {

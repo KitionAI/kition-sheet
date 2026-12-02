@@ -231,17 +231,27 @@ impl SheetDocument {
         Some(Target { to: place(row, col), copy, insert: None })
     }
 
+    pub(super) fn move_release_params(&self, drag: &MoveDrag, event: &ToolPointer) -> Option<Json> {
+        let moved = (event.x - drag.press.0).abs() > 2.0 || (event.y - drag.press.1).abs() > 2.0;
+        let target = self.move_target(drag, event).or(drag.target)?;
+        moved.then(|| Self::move_params(drag.from, target))
+    }
+
+    fn move_params(from: RangeRef, target: Target) -> Json {
+        json!({
+            "from": from.a1(),
+            "to": target.to.a1(),
+            "copy": target.copy,
+            "insert": target.insert.map(|down| if down { "down" } else { "right" }),
+        })
+    }
+
     /// Drops the block: straight in, or after asking when it would cover cells that hold something.
     fn drop_block(&mut self, from: RangeRef, target: Target) -> Result<(), String> {
         if target.to == from.start && target.insert.is_none() {
             return Ok(());
         }
-        let params = json!({
-            "from": from.a1(),
-            "to": target.to.a1(),
-            "copy": target.copy,
-            "insert": target.insert.map(|down| if down { "down" } else { "right" }),
-        });
+        let params = Self::move_params(from, target);
         if target.insert.is_none() && self.covers_data(from, target) {
             self.dialog_asked = (self.dialog_asked.0 + 1, Some(("moveCells".into(), params, "edit.moveCells".into())));
             self.edits += 1;

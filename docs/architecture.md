@@ -170,8 +170,8 @@ engine reports the logical line edits in execution order, including changes to e
 The host moves the other sessions’ range leases in the same commit as the workbook change
 and broadcasts the resulting table. Each receiving editor keeps its selection, draft, caret
 and composition on the surviving cell. Deleting that cell discards the uncommitted draft
-and shows the author a notice. A gesture with an unknown destination, such as dragging a fill handle,
-holds the sheet for the gesture. A refused edit shows the holder’s name. Sheet releases the
+and shows the author a notice. Fill, paint and cell-move drags acquire their destinations when the pointer is released.
+A cut also leases its source, including when it belongs to another sheet. A refused edit shows the holder’s name. Sheet releases the
 grant on completion, cancellation or removal of the target.
 
 The editor shares its selection, caret, text range and viewport with the host, including when

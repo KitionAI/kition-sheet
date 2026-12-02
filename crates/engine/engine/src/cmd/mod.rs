@@ -204,7 +204,7 @@ pub(crate) fn ok() -> Result<Json> {
 
 /// A range parameter (`"A1:B2"`, `"Sheet2!A1"`, `"B:B"`), defaulting to the current selection's
 /// areas.
-pub(crate) fn target_ranges(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
+pub fn target_ranges(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
     if let Some(r) = str_param(p, "range").or_else(|| str_param(p, "cell")) {
         let (_, body) = split_sheet(r);
         let mut out = Vec::new();

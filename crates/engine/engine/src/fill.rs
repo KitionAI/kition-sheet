@@ -380,6 +380,20 @@ pub fn series(cx: &mut Ctx, sheet: usize, r: RangeRef, rows: bool, kind: &str, s
     Ok(())
 }
 
+/// Rows examined and filled in the output column of a smart fill.
+pub fn smart_fill_rows(sh: &kition_sheet_model::Sheet, at: CellRef) -> (u32, u32) {
+    let src_col = at.col.saturating_sub(1);
+    let mut top = at.row;
+    while top > 0 && !sh.value(CellRef::new(top - 1, src_col)).is_empty() {
+        top -= 1;
+    }
+    let mut bottom = at.row;
+    while bottom + 1 < kition_sheet_core::MAX_ROWS && !sh.value(CellRef::new(bottom + 1, src_col)).is_empty() && bottom - top < 1_000_000 {
+        bottom += 1;
+    }
+    (top, bottom)
+}
+
 /// Smart fill: learns a transformation from the examples typed in the column of `at` (rows
 /// above it with values) from the column(s) to the left, and fills the remaining rows.
 /// Supported transformations: a token (word) of the source by index, concatenations of tokens
@@ -391,14 +405,7 @@ pub fn smart_fill(cx: &mut Ctx, sheet: usize, at: CellRef) -> Result<usize> {
     }
     let src_col = at.col - 1;
     // Rows of the data region in the source column.
-    let mut top = at.row;
-    while top > 0 && !sh.value(CellRef::new(top - 1, src_col)).is_empty() {
-        top -= 1;
-    }
-    let mut bottom = at.row;
-    while bottom + 1 < kition_sheet_core::MAX_ROWS && !sh.value(CellRef::new(bottom + 1, src_col)).is_empty() && bottom - top < 1_000_000 {
-        bottom += 1;
-    }
+    let (top, bottom) = smart_fill_rows(sh, at);
     // Header row: skip a first row whose target is text and source looks like a header? Keep simple.
     let mut examples = Vec::new();
     let mut todo = Vec::new();

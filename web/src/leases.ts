@@ -5,7 +5,7 @@ import type { SheetInfo } from './sheet'
 
 type Session = KitSession<SheetInfo>
 type Params = Record<string, unknown>
-type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer' | 'key' | 'write'; [key: string]: unknown }
+type Target = { kind: 'sheet' | 'edit' | 'range' | 'object' | 'pointer' | 'release' | 'key' | 'write'; [key: string]: unknown }
 
 function commandTarget(command: string, params: Params): Target | null {
   if (params.peek === true) return null
@@ -98,12 +98,19 @@ class EditLease {
     return true
   }
 
-  dispatch<T>(target: Target | null, action: () => Promise<T | null>, gesture: boolean) {
+  dispatch<T>(target: Target | null, action: () => Promise<T | null>, gesture: boolean, cancel?: () => Promise<unknown>) {
     const run = async () => {
       if (this.closed) return null
       if (target) {
         const scope = await scopeOf(this.doc, target)
-        if (scope && !await this.acquire(scope)) return null
+        if (scope && !await this.acquire(scope)) {
+          if (cancel) {
+            this.gesture = false
+            await cancel()
+            await this.afterRefresh()
+          }
+          return null
+        }
       }
       if (target?.kind !== 'write' || gesture) this.gesture = gesture
       try {
@@ -128,12 +135,24 @@ export function useLeasedSession(host: HostConnection, session: Session, moves: 
   // for a person's gesture and an agent step sharing this lease client.
   useEffect(() => {
     const leases = kitLeases(host)
-    const acquire = leases.acquire
-    leases.acquire = (scope, options) => {
-      const conflict = scope && leases.list().find(l => !l.holder.self && overlaps(scope, l.scope))
-      return conflict ? Promise.resolve({ granted: false, reason: 'held', holder: conflict.holder }) : acquire(scope, options)
+    const { acquire, release } = leases
+    const parts = (scope: string): string[] => scope.startsWith('[') ? JSON.parse(scope) : [scope]
+    leases.acquire = async (scope, options) => {
+      if (!scope) return acquire(scope, options)
+      const grants = []
+      for (const part of parts(scope)) {
+        const conflict = leases.list().find(l => !l.holder.self && overlaps(part, l.scope))
+        const outcome = conflict ? { granted: false, reason: 'held', holder: conflict.holder } as const : await acquire(part, options)
+        if (!outcome.granted) {
+          await Promise.all(grants.map(grant => release(grant.scope)))
+          return outcome
+        }
+        if (outcome.lease) grants.push(outcome.lease)
+      }
+      return { granted: true, lease: grants[0] ?? null }
     }
-    return () => { leases.acquire = acquire }
+    leases.release = async scope => { await Promise.all(parts(scope).map(release)) }
+    return () => { leases.acquire = acquire; leases.release = release }
   }, [host])
   const doc = session.doc
   const guard = useMemo(() => doc && !host.readOnly && host.init.capabilities.includes('lease') ? new EditLease(host, doc) : null, [host, doc])
@@ -153,17 +172,22 @@ export function useLeasedSession(host: HostConnection, session: Session, moves: 
     const tool: Session['tool'] = <R,>(name: Parameters<Session['tool']>[0], args: unknown[] = [], settled = false) => {
       let target: Target | null = null
       let gesture = false
+      let cancel: (() => Promise<unknown>) | undefined
       if (name === 'pointer') {
         const p = JSON.parse(String(args[0]))
         if (p.action === 'move') return unguardedTool<R>(name, args, settled)
         gesture = p.action === 'down' || p.action === 'drag'
+        if (p.action === 'up') {
+          target = { ...p, kind: 'release' }
+          cancel = () => unguardedTool('toolKey', ['Escape', '{}', p.zoom], true)
+        }
         if (p.action === 'down' || p.action === 'doubleClick') target = { ...p, kind: p.action === 'doubleClick' || p.clicks >= 2 ? 'edit' : 'pointer' }
       } else if (name === 'toolText' || name === 'toolPreedit' || (name === 'toolKey' && ['F2', 'Backspace', 'Delete', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(String(args[0])))) {
         target = name === 'toolKey' ? { kind: 'key', key: args[0] } : { kind: 'edit' }
       } else if (name !== 'toolKey') {
         return unguardedTool<R>(name, args, settled)
       }
-      return guard.dispatch(target, () => unguardedTool<R>(name, args, settled), gesture)
+      return guard.dispatch(target, () => unguardedTool<R>(name, args, settled), gesture, cancel)
     }
     return { run, tool }
   }, [guard, unguardedRun, unguardedTool])

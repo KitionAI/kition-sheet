@@ -350,6 +350,23 @@ impl SheetDocument {
             }
         }
         let mut cell = editing_cell.map(|(_, at)| at).or_else(|| named_cell.map(|target| target.at)).unwrap_or_else(|| self.active());
+        if kind == "release" {
+            return match &self.drag {
+                Drag::Fill(drag) => match drag.aim {
+                    filling::Aim::Clear(r) => Some(structural_scope::rectangle(sid, r)),
+                    filling::Aim::Fill(target) => {
+                        self.structural_scope("edit.autoFill", &json!({"source":drag.source.a1(),"target":target.a1()}), si, sid)
+                    }
+                    filling::Aim::Stay => None,
+                },
+                Drag::Move(drag) => {
+                    let event = serde_json::from_value(params.clone()).ok()?;
+                    self.structural_scope("edit.moveCells", &self.move_release_params(drag, &event)?, si, sid)
+                }
+                Drag::Select { paint: true } => Some(structural_scope::rectangle(sid, self.session.active()?.selection.current())),
+                _ => None,
+            };
+        }
         if let (Some(x), Some(y)) = (params["x"].as_f64(), params["y"].as_f64()) {
             let zoom = params["zoom"].as_f64().unwrap_or(1.0);
             if !self.session.draw_tool.is_empty() || self.session.draw_shape.is_some() {
@@ -372,9 +389,34 @@ impl SheetDocument {
                 let (command, key) = if rows { ("row.setHeight", "rows") } else { ("column.setWidth", "cols") };
                 return self.structural_scope(command, &json!({(key):spans}), si, sid).or_else(whole);
             }
-            if self.on_fill_handle(x, y, zoom) || self.on_selection_border(x, y, zoom) || self.session.format_painter.is_some() {
-                // The final destination of a move/fill/resize gesture is not known at press.
-                return whole();
+            if self.on_fill_handle(x, y, zoom) {
+                if params["action"] == "doubleClick" {
+                    let src = self.fill_source()?;
+                    let dest = self.fill_beside_target(src)?;
+                    return self.structural_scope("edit.autoFill", &json!({"source":src.a1(),"target":dest.a1()}), si, sid);
+                }
+                return None;
+            }
+            if self.on_selection_border(x, y, zoom) || self.session.format_painter.is_some() {
+                return None;
+            }
+            match self.hit(x, y) {
+                Hit::Group { rows, start, end, hidden } => {
+                    return self.structural_scope(
+                        if hidden { "data.showDetail" } else { "data.hideDetail" },
+                        &Self::outline_range(rows, start, end),
+                        si,
+                        sid,
+                    );
+                }
+                Hit::Level { rows, level } => {
+                    let lines = if rows { &sheet.rows } else { &sheet.cols };
+                    let areas = (1..=outline_levels(lines)).flat_map(|l| {
+                        outline_groups(lines, l).into_iter().filter_map(move |(start, end, hidden)| ((l >= level) != hidden).then_some((start, end)))
+                    });
+                    return structural_scope::line_scopes(sid, rows, areas);
+                }
+                _ => {}
             }
             if kind == "pointer" && self.checkbox_at(x, y).is_none() {
                 return None;

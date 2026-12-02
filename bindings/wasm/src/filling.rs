@@ -23,9 +23,9 @@ const CLEAR_SHADE: [u8; 4] = [96, 96, 96, 72];
 /// A drag of the fill handle under way.
 pub(crate) struct FillDrag {
     /// The selection the handle belongs to.
-    source: RangeRef,
+    pub(super) source: RangeRef,
     /// What the release would do now.
-    aim: Aim,
+    pub(super) aim: Aim,
 }
 
 /// What a fill handle's release does.
@@ -150,11 +150,17 @@ impl SheetDocument {
     /// column left of it (or, with nothing there, right of it), from the row under it; nothing when
     /// the cell beside the first row below is empty.
     fn fill_beside(&mut self, source: RangeRef) -> Result<(), String> {
-        let Some((_, sheet)) = self.sheet() else { return Ok(()) };
+        let Some(target) = self.fill_beside_target(source) else { return Ok(()) };
+        let params = json!({ "source": source.a1(), "target": target.a1(), "mode": "extend" });
+        self.session.execute("edit.autoFill", params).map(|_| ()).map_err(engine_error)
+    }
+
+    pub(super) fn fill_beside_target(&self, source: RangeRef) -> Option<RangeRef> {
+        let (_, sheet) = self.sheet()?;
         let below = source.end.row.saturating_add(1);
         let last_row = sheet.used_range().map_or(0, |used| used.end.row);
         if below >= MAX_ROWS || below > last_row {
-            return Ok(());
+            return None;
         }
         let holds = |row: u32, col: u32| sheet.cell(CellRef::new(row, col)).is_some_and(|c| !c.value.is_empty() || c.formula.is_some());
         let run_end = |col: u32| {
@@ -169,10 +175,8 @@ impl SheetDocument {
         };
         let left = source.start.col.checked_sub(1).and_then(run_end);
         let right = || source.end.col.checked_add(1).filter(|c| *c < MAX_COLS).and_then(run_end);
-        let Some(end) = left.or_else(right) else { return Ok(()) };
-        let target = RangeRef::new(source.start, CellRef::new(end, source.end.col));
-        let params = json!({ "source": source.a1(), "target": target.a1(), "mode": "extend" });
-        self.session.execute("edit.autoFill", params).map(|_| ()).map_err(engine_error)
+        let end = left.or_else(right)?;
+        Some(RangeRef::new(source.start, CellRef::new(end, source.end.col)))
     }
 
     /// The handle at the selection's corner, and during a drag the dashed frame round the cells it

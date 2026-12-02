@@ -54,7 +54,12 @@ test('structural commands lease their destination on the durable sheet', t => {
   run(a, 'table.insert', { range: 'C4:E7', name: 'Items', header: true })
   assert.deepEqual(scope(a, 'write', 'table.resize', { table: 'Items', range: 'C4:D9' }),
     { type: 'range', sheet, rows: [3, 9], cols: [2, 5] })
-  assert.equal(scope(a, 'write', 'view.freezeTopRow').type, 'item')
+  for (const variant of ['freezePanes', 'freezeTopRow', 'freezeFirstColumn', 'freezeRows', 'freezeColumns', 'unfreezePanes']) {
+    assert.deepEqual(scope(a, 'write', 'view.' + variant), { type: 'item', sheet, id: sheet + '/frozen-panes' })
+  }
+  run(a, 'edit.copy', { range: 'C4:D7' })
+  assert.deepEqual(scope(a, 'range', 'edit.pasteSpecial', { at: 'F9', what: 'columnWidths' }),
+    { type: 'range', sheet, rows, cols: [5, 7] })
   for (const command of ['sheet.rename', 'sheet.hide', 'sheet.move', 'sheet.delete']) {
     assert.deepEqual(scope(a, 'write', command), { type: 'sheet', sheet }, command)
   }
@@ -142,4 +147,34 @@ test('edits in the implicit empty tail still travel with their logical rows', t 
   assert.equal(removed.editing, false)
   assert.match(removed.notice.text, /removed|deleted/i)
   assert.equal(run(a, 'cell.get', { cell: 'D900001' }).value, null)
+})
+
+test('a receiver keeps a draft on a locally inserted row across a peer deletion', t => {
+  const { a, b, move } = room(t)
+  run(a, 'row.insert', { rows: '3:4' })
+  run(a, 'select.set', { range: 'D3' })
+  run(a, 'editor.formula', { text: 'mine on a new row', start: 2, end: 4 })
+  run(b, 'row.delete', { rows: '3' })
+  const peer = batch(b)
+  assert.deepEqual(peer.axisMoves, [move('rows', 2, 1, 'delete')])
+  receive(a, 1n, peer)
+  assert.deepEqual([JSON.parse(a.inspect()).active, JSON.parse(a.inspect()).editText], ['D3', 'mine on a new row'])
+  assert.deepEqual(batch(a).axisMoves, [move('rows', 2, 2, 'insert')])
+})
+
+test('undo and redo export inverse structural moves on the same sheet', t => {
+  const { a, b, move } = room(t)
+  run(a, 'row.insert', { rows: '2:3' })
+  const submit = (seq, kind) => {
+    const exported = batch(a)
+    assert.deepEqual(exported.axisMoves, [move('rows', 1, 2, kind)])
+    receive(b, seq, exported)
+    a.acceptLive(seq, exported.changes)
+    assert.deepEqual(a.snapshot(), b.snapshot())
+  }
+  submit(1n, 'insert')
+  a.undo()
+  submit(2n, 'delete')
+  a.redo()
+  submit(3n, 'insert')
 })
