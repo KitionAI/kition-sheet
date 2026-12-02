@@ -66,6 +66,16 @@ const typesText = (event: KeyboardEvent) => event.key.length === 1 && !event.met
  */
 export function useKeyboardFallback() {
   useEffect(() => {
+    // The canvas input normally takes focus on the frame after pointer-up.
+    // While a modal is open, its buttons keep that focus for Enter and Space.
+    const modalFocus = (event: FocusEvent) => {
+      if (event.target !== gridInput()) return
+      const previous = event.relatedTarget
+      if (previous instanceof HTMLElement && previous.closest('[role="dialog"][aria-modal="true"]')) {
+        previous.focus({ preventScroll: true })
+      }
+    }
+    document.addEventListener('focusin', modalFocus, true)
     let pressed = false
     const down = () => {
       pressed = true
@@ -113,6 +123,7 @@ export function useKeyboardFallback() {
       window.removeEventListener('pointerdown', down, true)
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
+      document.removeEventListener('focusin', modalFocus, true)
       document.removeEventListener('keydown', keyDown, true)
       document.removeEventListener('focusout', focusOut)
     }

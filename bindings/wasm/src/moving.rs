@@ -231,6 +231,7 @@ impl SheetDocument {
         Some(Target { to: place(row, col), copy, insert: None })
     }
 
+    #[cfg(target_arch = "wasm32")]
     pub(super) fn move_release_params(&self, drag: &MoveDrag, event: &ToolPointer) -> Option<Json> {
         let moved = (event.x - drag.press.0).abs() > 2.0 || (event.y - drag.press.1).abs() > 2.0;
         let target = self.move_target(drag, event).or(drag.target)?;

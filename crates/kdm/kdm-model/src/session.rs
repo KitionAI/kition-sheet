@@ -190,6 +190,19 @@ impl SheetSession {
         // in a `system` transaction (not an undo step), and the write runs again on top of them.
         // Undoing the person's step then reverts only what they wrote into the objects, never the
         // objects a collaborator may have written into at the same time.
+        // Axis before-images belong to ordered submissions. A standalone file
+        // edit keeps the same object footprint and saved-file receipt as before.
+        let live = self.live;
+        let record_moves = |tx: &mut kition_kit::kdm::Tx<'_>, ids: &Ids| -> crate::KdmResult<()> {
+            if live {
+                for entry in edits {
+                    if let Some(sheet) = ids.sheets.get(entry.sheet) {
+                        crate::axis_moves::record(tx, &sheet.object, &entry.edit)?;
+                    }
+                }
+            }
+            Ok(())
+        };
         let mut ahead = Vec::new();
         let result = self.replica.transact(origin, |tx| {
             let (_, created) = write_changes_logged(tx, &model.workbook, after, edits, &mut ids, blobs)?;
@@ -198,6 +211,7 @@ impl SheetSession {
                 ahead = created;
                 return Err(KdmError::Engine("objects to create ahead".into()));
             }
+            record_moves(tx, &ids)?;
             crate::settle::project_positions(tx, (&model.workbook, model.ids()), after, &ids, positioned)?;
             mark("positions");
             Ok(())
@@ -218,6 +232,7 @@ impl SheetSession {
                 let (model, blobs, positioned) = (&self.model, &mut self.blobs, &self.positioned);
                 let result = self.replica.transact(origin, |tx| {
                     write_changes(tx, &model.workbook, after, edits, &mut ids, blobs)?;
+                    record_moves(tx, &ids)?;
                     crate::settle::project_positions(tx, (&model.workbook, model.ids()), after, &ids, positioned)
                 });
                 changed.extend(self.replica.take_changed());

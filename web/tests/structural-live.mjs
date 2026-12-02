@@ -178,3 +178,16 @@ test('undo and redo export inverse structural moves on the same sheet', t => {
   a.redo()
   submit(3n, 'insert')
 })
+
+test('a cut between sheets guards its source and its destination', t => {
+  const { a, sheet } = room(t)
+  run(a, 'sheet.insert', { name: 'Second' })
+  const second = scope(a, 'edit', '').sheet
+  run(a, 'sheet.activate', { sheet: 0 })
+  run(a, 'edit.cut', { range: 'G15:H16' })
+  run(a, 'sheet.activate', { sheet: 'Second' })
+  const areas = scope(a, 'range', 'edit.paste', { at: 'E7' }).map(raw => JSON.parse(raw))
+  assert.deepEqual(areas.find(r => r.sheet === sheet), { type: 'range', sheet, rows: [14, 16], cols: [6, 8] })
+  assert.deepEqual(areas.find(r => r.sheet === second), { type: 'range', sheet: second, rows: [6, 8], cols: [4, 6] })
+  assert.equal(areas.length, 2)
+})

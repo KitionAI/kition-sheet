@@ -16,7 +16,7 @@
  * keeps them from the tool and the commands, the editor's key table (keys.ts) and the keyboard's
  * safety net (focus.ts) leave them alone.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { toScreen } from './commentAnchors'
 import type { ViewStore } from './CommentMarks'
 
@@ -95,7 +95,7 @@ export function useCompositions(run: Run) {
  * candidate window under the field, so beside the cell.
  */
 export function useInputAtCaret(caret: number[] | null, views: ViewStore, pins: { left: number; top: number } | null) {
-  useEffect(() => {
+  useLayoutEffect(() => {
     const place = () => {
       const view = views.get()
       const field = document.querySelector<HTMLTextAreaElement>('textarea.kui-text-sink')

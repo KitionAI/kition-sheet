@@ -30,6 +30,8 @@ try {
       return send.call(this, message, ...rest)
     }
   })
+  const d8 = await e.cellPoint('D8'), d9 = await e.cellPoint('D9')
+  const peerCell = await e.cellPoint('B9', { fx: 0, fy: 0 })
   await e.click('D8')
   const sink = e.kit.locator('textarea.kui-text-sink')
   await sink.focus()
@@ -50,6 +52,10 @@ try {
   assert(await e.until(async () => (await e.details()).preedit?.text === 'ni'),
     `${e.which} must start the composition on the open draft (focus ${await e.active()}, errors ${e.errors.join(', ')})`)
   const before = await e.details()
+  assert(await e.until(async () => {
+    const box = await sink.boundingBox()
+    return Math.abs(box.y - d8.y) <= d9.y - d8.y
+  }), 'the composing input starts on D8')
   const bounds = await sink.boundingBox()
   const pre = await e.page.evaluate(() => window.devHost.presences.at(-1)?.caret?.offset)
   await e.page.evaluate(async () => {
@@ -62,9 +68,8 @@ try {
   assert.equal(after.editText, 'draft')
   assert.deepEqual(after.preedit, before.preedit)
   assert.equal(await e.page.evaluate(() => window.devHost.presences.at(-1).caret.offset), pre)
-  const d8 = await e.cellPoint('D8'), d9 = await e.cellPoint('D9')
-  assert(await e.until(async () => Math.abs((await sink.boundingBox()).y - bounds.y - (d9.y - d8.y)) < 2), 'the composing input moves down one row')
-  const peerCell = await e.cellPoint('B9', { fx: 0, fy: 0 })
+  assert(await e.until(async () => Math.abs((await sink.boundingBox()).y - bounds.y - (d9.y - d8.y)) < 2),
+    JSON.stringify({ expected: 'the composing input moves down one row', before: bounds, after: await sink.boundingBox(), d8, d9, caretBefore: before.caretRect, caretAfter: after.caretRect, view: await e.canvasState() }))
   const mark = e.kit.locator('[data-mark="lease"]').first()
   assert(await e.until(async () => Math.abs((await mark.boundingBox()).y - peerCell.y) < 2), 'the painted peer lease is on row 9')
   if (e.which === 'chromium') {
