@@ -827,12 +827,12 @@ features:
     cases: [regressions/issue-edge-auto-scroll, regressions/issue-press-in-frozen-pane]
     since: "2026-11-27"
   - id: sheet.editor.viewer
-    title: "A workbook opened read-only (a viewer's, as an embedded viewer or an attachment preview opens it) invites no editing: nothing pops up on opening (the editor makes no replica for it); the formula bar shows the active cell's content or formula as text to read and select, with no field's frame, no caret and no ✕ or ✓; Cmd+X cuts and marks nothing while Cmd+C still copies and Escape ends the copy; the grid's right-click menu, on a cell, a heading or the corner, holds only Copy and Select All; Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow"
+    title: "A read-only workbook opens quietly in an embedded viewer or attachment preview because the editor creates no replica. The formula bar shows selectable cell text or formulas without a field frame, caret, ✕, ✓ or fx. Viewers can switch sheets using the tabs or sheet list. The add-sheet button and active tab's editing menu arrow are absent. Cmd+X cuts and marks nothing. Cmd+C copies and Escape ends the copy. The grid menu offers Copy and Select All on cells, headings and the corner. Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow."
     dimension: [function]
     priority: P1
     status: partial
-    paths: [web/src/App.tsx, web/src/FormulaBar.tsx, web/src/keys.ts, web/src/LineMenus.tsx, web/src/Validation.tsx, web/src/app.css, web/tests/hand/viewer.mjs]
-    gap: "The formula bar keeps a disabled Insert Function (fx) button, the sheet tabs a disabled New Sheet (+) button, and the active tab's arrow a sheet menu of disabled rows (New Sheet, Rename, Move, Create a Copy, Tab Color, Hide, Delete): the viewer cases of tests/gate-formula-bar.mjs (BAR-C34) and tests/gate-sheet-ui.mjs (UI-C69, UI-C78) ask for them disabled, not absent. The sheet list keeps a hidden sheet's Unhide button (tests/gate-sheet-menu.mjs MENU-C275), which does nothing. The selection, its fill handle and a drawing's handles are the engine tool's overlays, which kit-editor does not draw for a viewer, so a viewer's selection shows none. An editing gesture that reaches a command (Delete, Cmd+B, a typed character) is still refused with kit-editor's read-only notice."
+    paths: [web/src/App.tsx, web/src/FormulaBar.tsx, web/src/SheetTabs.tsx, web/src/keys.ts, web/src/LineMenus.tsx, web/src/Validation.tsx, web/src/app.css, web/tests/hand/viewer.mjs]
+    gap: "The sheet list still shows an inert Unhide button for a hidden sheet (MENU-C275). The viewer omits the engine's selection overlay, fill handle and drawing handles. Editing gestures that reach a command, including Delete, Cmd+B and typing, still show a read-only notice."
     cases: [regressions/issue-viewer-open-notice, regressions/issue-viewer-formula-bar, regressions/issue-viewer-cut, regressions/issue-viewer-menus, regressions/issue-viewer-tab-controls]
     since: "2026-12-02"
   - id: sheet.editor.responsiveness

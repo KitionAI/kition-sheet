@@ -176,7 +176,7 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
     style: tab.color ? ({ '--sheet-tab-color': tab.color } as CSSProperties) : undefined,
     data: { color: tab.color ?? undefined },
     action:
-      tab.name === info.sheet ? (
+      !readOnly && tab.name === info.sheet ? (
         <RibbonSplitArrow
           label={t('sheetMenu')}
           onClick={(event) => {
@@ -210,7 +210,7 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
         data-testid="sheet-list-button"
       />
       {/* New Sheet adds a sheet after the last one. */}
-      <IconButton icon={Plus} label={t('addSheet')} disabled={readOnly} onClick={() => void run('sheet.insert', { before: tabs.length })} data-testid="sheet-add" />
+      {!readOnly && <IconButton icon={Plus} label={t('addSheet')} onClick={() => void run('sheet.insert', { before: tabs.length })} data-testid="sheet-add" />}
       <Tabs
         size="2xs"
         label={t('sheetTabs')}
@@ -287,50 +287,40 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
         </div>
       </ContextMenu>
 
-      <ContextMenu at={menu?.at ?? null} onClose={() => setMenu(null)} label={t('sheetMenu')} testId="sheet-menu">
-        {menuSheet ? (
-          <>
-            {readOnly ? (
-              <MenuItem label={t('addSheet')} disabled onSelect={() => undefined} testId="sheet-menu-insert" />
-            ) : (
-              <SubMenu label={t('addSheet')} path="Sheet Tab/New Sheet" testId="sheet-menu-insert">
-                <MenuItem label={t('insertSheetBefore')} onSelect={() => void run('sheet.insert', { before: menuIndex })} testId="sheet-menu-insert-before" />
-                <MenuItem label={t('insertSheetAfter')} onSelect={() => void run('sheet.insert', { before: menuIndex + 1 })} testId="sheet-menu-insert-after" />
-              </SubMenu>
-            )}
-            <MenuItem label={t('renameSheet')} disabled={readOnly} onSelect={() => startRename(menuSheet.name)} testId="sheet-menu-rename" />
-            {readOnly || (!left && !right) ? (
-              <MenuItem label={t('moveSheet')} disabled onSelect={() => undefined} testId="sheet-menu-move" />
-            ) : (
-              <SubMenu label={t('moveSheet')} path="Sheet Tab/Move" testId="sheet-menu-move">
-                {left ? <MenuItem label={t('moveSheetLeft')} onSelect={() => void run('sheet.move', { sheet: menuSheet.name, to: menuIndex - 1 })} testId="sheet-menu-move-left" /> : null}
-                {right ? <MenuItem label={t('moveSheetRight')} onSelect={() => void run('sheet.move', { sheet: menuSheet.name, to: menuIndex + 1 })} testId="sheet-menu-move-right" /> : null}
-              </SubMenu>
-            )}
-            <MenuItem label={t('copySheet')} disabled={readOnly} onSelect={() => void copySheet(menuSheet.name)} testId="sheet-menu-copy" />
-            {readOnly ? (
-              <MenuItem label={t('tabColor')} disabled onSelect={() => undefined} testId="sheet-menu-color" />
-            ) : (
-              // No Fill as a bar on top, then ten columns of five colours; a pick takes effect at once.
-              <SubMenu label={t('tabColor')} path="Sheet Tab/Tab Color" testId="sheet-menu-color">
-                <MenuItem label={t('noTabColor')} onSelect={() => void run('sheet.tabColor', { sheet: menuSheet.name, color: 'none' })} testId="sheet-menu-no-color" />
-                <ColorGrid onPick={(color) => void run('sheet.tabColor', { sheet: menuSheet.name, color })} testId="sheet-menu-colors" />
-              </SubMenu>
-            )}
-            {readOnly || visible.length > 1 ? (
-              <MenuItem label={t('hideSheet')} disabled={readOnly} onSelect={() => void run('sheet.hide', { sheet: menuSheet.name })} testId="sheet-menu-hide" />
-            ) : (
-              // With one sheet showing, Hide is greyed and says why.
-              <span className="sheet-menu-hint" title={t('hideNeedsTwo')} data-testid="sheet-menu-hide-hint">
-                <MenuItem label={t('hideSheet')} disabled onSelect={() => undefined} testId="sheet-menu-hide" />
-              </span>
-            )}
-            <MenuSeparator />
-            {/* Delete asks first; the workbook's only sheet cannot go. */}
-            <MenuItem label={t('deleteSheet')} disabled={readOnly || tabs.length < 2} onSelect={() => askDeleteSheet(menuSheet.name)} testId="sheet-menu-delete" />
-          </>
-        ) : null}
-      </ContextMenu>
+      {!readOnly && menu && menuSheet && (
+        <ContextMenu at={menu.at} onClose={() => setMenu(null)} label={t('sheetMenu')} testId="sheet-menu">
+          <SubMenu label={t('addSheet')} path="Sheet Tab/New Sheet" testId="sheet-menu-insert">
+            <MenuItem label={t('insertSheetBefore')} onSelect={() => void run('sheet.insert', { before: menuIndex })} testId="sheet-menu-insert-before" />
+            <MenuItem label={t('insertSheetAfter')} onSelect={() => void run('sheet.insert', { before: menuIndex + 1 })} testId="sheet-menu-insert-after" />
+          </SubMenu>
+          <MenuItem label={t('renameSheet')} onSelect={() => startRename(menuSheet.name)} testId="sheet-menu-rename" />
+          {!left && !right ? (
+            <MenuItem label={t('moveSheet')} disabled onSelect={() => undefined} testId="sheet-menu-move" />
+          ) : (
+            <SubMenu label={t('moveSheet')} path="Sheet Tab/Move" testId="sheet-menu-move">
+              {left ? <MenuItem label={t('moveSheetLeft')} onSelect={() => void run('sheet.move', { sheet: menuSheet.name, to: menuIndex - 1 })} testId="sheet-menu-move-left" /> : null}
+              {right ? <MenuItem label={t('moveSheetRight')} onSelect={() => void run('sheet.move', { sheet: menuSheet.name, to: menuIndex + 1 })} testId="sheet-menu-move-right" /> : null}
+            </SubMenu>
+          )}
+          <MenuItem label={t('copySheet')} onSelect={() => void copySheet(menuSheet.name)} testId="sheet-menu-copy" />
+          {/* No Fill as a bar on top, then ten columns of five colours; a pick takes effect at once. */}
+          <SubMenu label={t('tabColor')} path="Sheet Tab/Tab Color" testId="sheet-menu-color">
+            <MenuItem label={t('noTabColor')} onSelect={() => void run('sheet.tabColor', { sheet: menuSheet.name, color: 'none' })} testId="sheet-menu-no-color" />
+            <ColorGrid onPick={(color) => void run('sheet.tabColor', { sheet: menuSheet.name, color })} testId="sheet-menu-colors" />
+          </SubMenu>
+          {visible.length > 1 ? (
+            <MenuItem label={t('hideSheet')} onSelect={() => void run('sheet.hide', { sheet: menuSheet.name })} testId="sheet-menu-hide" />
+          ) : (
+            // With one sheet showing, Hide is greyed and says why.
+            <span className="sheet-menu-hint" title={t('hideNeedsTwo')} data-testid="sheet-menu-hide-hint">
+              <MenuItem label={t('hideSheet')} disabled onSelect={() => undefined} testId="sheet-menu-hide" />
+            </span>
+          )}
+          <MenuSeparator />
+          {/* Delete asks first; the workbook's only sheet cannot go. */}
+          <MenuItem label={t('deleteSheet')} disabled={tabs.length < 2} onSelect={() => askDeleteSheet(menuSheet.name)} testId="sheet-menu-delete" />
+        </ContextMenu>
+      )}
     </div>
   )
 }

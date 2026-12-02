@@ -45,7 +45,7 @@ const revealEnd = (target: HTMLTextAreaElement) =>
 export function FormulaBar({ info }: { info: SheetInfo }) {
   const { run, t } = useKitEditor()
   // A viewer can go to cells and read formulas, not enter them: the field shows the active cell's
-  // content as text to read and select (no field's frame, no caret), with no ✕ or ✓.
+  // content as text to read and select (no field's frame, no caret), with no ✕, ✓ or fx.
   const viewer = useReadOnly()
   // A checkbox cell is not typed in: the field shows its TRUE or FALSE and stays shut.
   const readOnly = viewer || (info.checkbox && !info.editing)
@@ -288,14 +288,14 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
           <option key={name} value={name} />
         ))}
       </datalist>
-      {/* These keep the keyboard in the formula field. A viewer enters nothing: no ✕ and ✓. */}
+      {/* The editing buttons keep the keyboard in the formula field. */}
       {viewer ? null : (
         <>
           <IconButton icon={X} label={t('cancel')} disabled={!editing || readOnly} onMouseDown={(event) => event.preventDefault()} onClick={cancel} data-testid="sheet-formula-cancel" />
           <IconButton icon={Check} label={t('enterFormula')} disabled={!editing || readOnly} onMouseDown={(event) => event.preventDefault()} onClick={() => finish('stay')} data-testid="sheet-formula-enter" />
+          <IconButton icon={FunctionSquare} label={t('insertFunction')} disabled={readOnly} onMouseDown={(event) => event.preventDefault()} onClick={insertFunction} data-testid="sheet-formula-fx" />
         </>
       )}
-      <IconButton icon={FunctionSquare} label={t('insertFunction')} disabled={readOnly} onMouseDown={(event) => event.preventDefault()} onClick={insertFunction} data-testid="sheet-formula-fx" />
       <div className="sheet-formula-field" data-colored={references.length > 0}>
         <div className="sheet-formula-colors" aria-hidden="true">
           <span style={{ transform: `translate(${-scroll.left}px, ${-scroll.top}px)` }}>
