@@ -1,4 +1,5 @@
 //! Public SDK environment sampling, traversal and identity-bound replay.
+#![recursion_limit = "256"]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use kition_env::{EnvKit, read_snapshot};
 use kition_kit::{KitDocument, session::model::Exchange};
