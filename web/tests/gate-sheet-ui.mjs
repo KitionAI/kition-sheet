@@ -1178,19 +1178,16 @@ try {
     const seen = []
     for (const name of ['工作表2', '工作表3', '工作表1']) seen.push([name, await choose(name), await shownA1()])
     const switched = seen.every(([name, chosen, a1]) => chosen && a1 === `${name}内容`)
-    step('UI-C69 可正常切换查看各表；编辑类入口不可用', switched && (await kit.getByTestId('sheet-add').isDisabled()), JSON.stringify(seen))
+    step('UI-C69 可正常切换查看各表，不显示新增工作表按钮', switched && (await kit.getByTestId('sheet-add').count()) === 0, JSON.stringify(seen))
 
     await drag('工作表1', await end())
     await page.waitForTimeout(400)
     step('UI-C76 只读下拖拽：标签不位移，顺序不变', same(await tabNames(), numbered(3)) && same(await order(), numbered(3)))
 
-    await arrowMenu()
-    const moveDisabled = await kit.getByTestId('sheet-menu-move').isDisabled()
-    await kit.getByTestId('sheet-menu-move').hover()
-    await page.waitForTimeout(200)
+    const noArrow = (await kit.getByTestId('sheet-menu-arrow').count()) === 0
+    const noMove = (await kit.getByTestId('sheet-menu-move').count()) === 0
     const directions = (await kit.getByTestId('sheet-menu-move-left').count()) + (await kit.getByTestId('sheet-menu-move-right').count())
-    await closeMenus()
-    step('UI-C78 只读下「移动工作表」禁用，方向项不可点，顺序不变', moveDisabled && directions === 0 && same(await order(), numbered(3)))
+    step('UI-C78 只读下不显示标签菜单箭头、「移动工作表」及方向项，顺序不变', noArrow && noMove && directions === 0 && same(await order(), numbered(3)))
 
     await tab('工作表2').click({ button: 'right' })
     await page.waitForTimeout(300)

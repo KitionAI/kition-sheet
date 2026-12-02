@@ -443,8 +443,8 @@ try {
     const off = await toggleBar()
     const on = await toggleBar()
     step('BAR-C34 只读下「视图」可展开，「显示编辑栏」可取消与勾选，即时生效', off && on && (await barShown()) && (await showBox().isChecked()))
-    const locked = (await kit.getByTestId('sheet-add').isDisabled()) && (await kit.getByTestId('sheet-formula-fx').isDisabled()) && (await bar().getAttribute('readonly')) !== null
-    step('BAR-C34 编辑、插入类入口保持不可用，表格数据未被修改', locked && same((await cellOf('A1')).value, a1) && !(await exec('file.inspect')).dirty)
+    const locked = (await kit.getByTestId('sheet-add').count()) === 0 && (await kit.getByTestId('sheet-formula-fx').count()) === 0 && (await bar().getAttribute('readonly')) !== null
+    step('BAR-C34 不显示 fx 和新增工作表按钮，编辑栏只读，表格数据未被修改', locked && same((await cellOf('A1')).value, a1) && !(await exec('file.inspect')).dirty)
   })
 
   await section('BAR-C35 编辑栏开关不写入数据、不产生变更', async () => {

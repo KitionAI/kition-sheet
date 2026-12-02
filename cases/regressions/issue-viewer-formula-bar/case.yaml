@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-viewer-formula-bar
 feature: sheet.editor.viewer
-intent: "A read-only workbook's formula bar shows the active cell's formula as text to read and select, with no field's frame, no caret and no ✕ or ✓, and typing there changes nothing: a viewer used to see the editor's input field with its accept and cancel buttons."
+intent: "A read-only workbook's formula bar shows the active cell's formula as text to read and select. The frame, caret, ✕, ✓ and fx buttons are absent, and typing there leaves the cell as it was."
 layer: gate
 dimension: function
 source:

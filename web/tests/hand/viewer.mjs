@@ -1,6 +1,7 @@
 // A viewer's screen (a workbook opened read-only, as an embedded viewer or an attachment preview
 // opens it): nothing on it invites editing. Nothing pops up on opening; the formula bar shows the
-// active cell's content as text to read and select, with no ✕ or ✓; Cmd+X cuts and marks nothing
+// active cell's content as text to read and select, with no ✕, ✓ or fx. Tabs and the sheet list
+// switch sheets without offering a + button or an editing menu. Cmd+X cuts and marks nothing
 // while Cmd+C still copies; the grid's right-click menu holds only Copy and Select All; Cmd+1 and
 // a cell's list of entries offer nothing to edit. A person's mouse and keys only; the workbook is
 // made beforehand by the agent, saved, and opened again to view.
@@ -54,6 +55,8 @@ async function start(which) {
     { command: 'cell.set', params: { cell: 'B9', input: '5' } },
     { command: 'cell.set', params: { cell: 'B10', input: '=B9*2' } },
     { command: 'data.validation', params: { range: 'D9', type: 'list', formula1: '"Yes,No"' } },
+    { command: 'sheet.insert', params: { name: 'Notes', before: 1 } },
+    { command: 'sheet.activate', params: { sheet: 0 } },
   ])
   const was = await e.page.evaluate(() => window.devHost.files.get('Sample.xlsx')?.version ?? 0)
   await e.kit.getByTestId('sheet-save').click()
@@ -89,6 +92,7 @@ await segments('viewer', [
     assert.ok(await e.until(async () => (await field.inputValue()) === '=B9*2'), 'the bar shows the active cell\'s formula')
     assert.equal(await e.kit.getByTestId('sheet-formula-cancel').count(), 0, 'no ✕')
     assert.equal(await e.kit.getByTestId('sheet-formula-enter').count(), 0, 'no ✓')
+    assert.equal(await e.kit.getByTestId('sheet-formula-fx').count(), 0, 'no fx')
     assert.notEqual(await field.getAttribute('readonly'), null, 'the text cannot be typed in')
     // Text to read: no field's frame, no fill, no caret, focused or not.
     const look = () => field.evaluate((element) => {
@@ -113,6 +117,19 @@ await segments('viewer', [
     assert.equal(await e.value('B10'), 10, 'the cell is as it was')
     await e.page.keyboard.press('Escape')
     assert.equal(await toasts(e).count(), 0, `nothing pops up: ${await toastText(e)}`)
+  }],
+
+  ['sheet-tabs', async (e) => {
+    const first = (await e.details()).sheet
+    assert.equal(await e.kit.getByTestId('sheet-add').count(), 0, 'no + button')
+    assert.equal(await e.kit.getByTestId('sheet-menu-arrow').count(), 0, 'no editing menu on the active tab')
+    await e.kit.getByTestId('sheet-list-button').click()
+    await e.kit.getByTestId('sheet-list-item-Notes').click()
+    assert.ok(await e.until(async () => (await e.details()).sheet === 'Notes'), 'the sheet list switches to Notes')
+    assert.equal(await e.kit.getByTestId('sheet-menu-arrow').count(), 0, 'no arrow on the newly active tab')
+    await e.kit.getByTestId(`sheet-tab-${first}`).click()
+    assert.ok(await e.until(async () => (await e.details()).sheet === first), 'the tab switches back')
+    assert.deepEqual(await written(e), e.opened, 'switching sheets writes nothing')
   }],
 
   ['cut', async (e) => {

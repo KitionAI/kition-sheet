@@ -9,9 +9,9 @@ intent: >-
   Escape, leaving the window or dropping away from the tabs leaving them as they were) and moved
   left or right from the sheet menu, which opens from the active tab's arrow and from a right-click;
   the active sheet stays in view and keeps its tab colour; renaming commits on a click elsewhere and
-  is dropped by Escape; typing left in a cell is entered on its own sheet; a viewer switches sheets
-  and nothing else; the order and the active sheet survive saving and opening again. Each step's
-  label starts with its case id (UI-C5 is the fifth).
+  is dropped by Escape; typing left in a cell is entered on its own sheet. A viewer switches sheets
+  without an add-sheet button or active-tab menu arrow. The order and the active sheet survive
+  saving and opening again. Each step's label starts with its case id (UI-C5 is the fifth).
 layer: gate
 dimension: function
 source:
