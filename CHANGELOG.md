@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Comments are the document's comment threads (`CommentThread`, `Comment`), anchored to their cells.
+  An `.xlsx` carries threaded comments in Office's threaded comments and persons parts, and notes
+  as legacy comments; the Kition comment-state extension is gone.
 - `.ksheet`, Kition Sheet's own file: the workbook's KDM content without history; new workbooks
   are `.ksheet`. File › Save as Kition Sheet and File › Export › Excel Workbook write the other
   format beside the open workbook.

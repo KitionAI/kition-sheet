@@ -456,8 +456,12 @@ impl<'r> Reader<'r> {
             }
             sheet.cells.set(at, read.cell);
         }
-        for (key, v) in replica.map_entries(&object, "comments")? {
-            if let (Some(at), Some(c)) = (self.position(k, &key), crate::comments::read(replica, &v)) {
+        // The first thread on a cell is its comment.
+        for (key, thread) in crate::comments::entries_of(replica, &object) {
+            if let Some(at) = self.position(k, &key)
+                && !sheet.comments.contains_key(&at)
+                && let Some(c) = crate::comments::read(replica, &thread)
+            {
                 sheet.comments.insert(at, c);
             }
         }
@@ -529,12 +533,14 @@ pub(crate) fn sheet_shape(replica: &Replica, object: &ObjectId) -> KdmResult<u64
         }
         0xfeu8.hash(&mut h);
     }
-    for field in ["comments", "hyperlinks"] {
-        for (key, v) in replica.map_entries(object, field)? {
-            (key, v.to_string()).hash(&mut h);
-        }
-        0xffu8.hash(&mut h);
+    for (key, thread) in crate::comments::entries_of(replica, object) {
+        (key, thread.as_str()).hash(&mut h);
     }
+    0xffu8.hash(&mut h);
+    for (key, v) in replica.map_entries(object, "hyperlinks")? {
+        (key, v.to_string()).hash(&mut h);
+    }
+    0xffu8.hash(&mut h);
     for id in replica.list(object, "images")? {
         id.as_str().hash(&mut h);
     }

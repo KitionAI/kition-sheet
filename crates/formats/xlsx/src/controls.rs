@@ -77,6 +77,22 @@ fn inner_text(element: &str, name: &str) -> Option<String> {
 
 /// The form controls of a sheet's legacy drawing, matched with the sheet's `control` elements
 /// (shape id → element) and their properties parts (relationship id → part).
+/// The cells whose notes the legacy drawing shows on the sheet (`x:Visible`).
+pub(crate) fn visible_notes(vml: &str) -> Vec<CellRef> {
+    let mut out = Vec::new();
+    for shape in raw_elements(vml, "shape") {
+        let Some(data) = raw_elements(&shape, "ClientData").into_iter().next() else { continue };
+        if attr(&data, "ObjectType").as_deref() != Some("Note") || raw_elements(&data, "Visible").is_empty() {
+            continue;
+        }
+        let number = |name: &str| inner_text(&data, name).and_then(|n| n.trim().parse::<u32>().ok());
+        if let (Some(row), Some(col)) = (number("Row"), number("Column")) {
+            out.push(CellRef::new(row, col));
+        }
+    }
+    out
+}
+
 pub(crate) fn read(vml: &str, controls: &[String], props: &dyn Fn(&str) -> Option<String>) -> Vec<FormControl> {
     let types = raw_elements(vml, "shapetype");
     let mut out = Vec::new();

@@ -59,7 +59,6 @@
         "axisChanges": { "kind": "list", "of": "AxisChange", "readOnly": true, "sample": false },
         "axisHistory": { "kind": "json", "optional": true, "readOnly": true, "sample": false },
         "cells": { "kind": "map", "owns": true, "of": "Cell" },
-        "comments": { "kind": "map" },
         "hyperlinks": { "kind": "map" },
         "merges": { "kind": "list", "of": "Merge", "readOnly": true, "sample": false },
         "condFormats": { "kind": "list", "of": "CondFormat", "readOnly": true, "sample": false },
@@ -269,24 +268,25 @@
         "props": { "kind": "json", "readOnly": true }
       }
     },
-    "Comment": {
+    "CommentThread": {
       "batchOps": { "*": { "direct": true } },
       "toolId": { "field": "address", "prefix": "comment:" },
       "fields": {
-        "address": { "kind": "string", "optional": true, "readOnly": true, "sample": false },
-        "author": { "kind": "string", "label": "comment author" },
-        "text": { "kind": "text", "label": "comment text" },
-        "replies": { "kind": "list", "of": "Reply" },
-        "threaded": { "kind": "boolean", "label": "threaded", "sample": false },
-        "resolved": { "kind": "boolean", "label": "resolved" },
-        "visible": { "kind": "boolean", "label": "shown" }
+        "anchor": { "kind": "json", "label": "where the thread is" },
+        "resolved": { "kind": "boolean", "optional": true, "label": "resolved" },
+        "comments": { "kind": "list", "of": "Comment" },
+        "kind": { "kind": "enum", "values": ["note", "thread"], "optional": true, "label": "note or thread", "sample": false },
+        "visible": { "kind": "boolean", "optional": true, "label": "shown" },
+        "address": { "kind": "string", "optional": true, "readOnly": true, "sample": false }
       }
     },
-    "Reply": {
+    "Comment": {
       "batchOps": { "*": { "direct": true } },
       "fields": {
-        "author": { "kind": "string", "label": "reply author" },
-        "text": { "kind": "text", "label": "reply text" }
+        "author": { "kind": "string", "label": "author's principal" },
+        "name": { "kind": "string", "optional": true, "label": "author's name" },
+        "body": { "kind": "text", "label": "comment text" },
+        "created": { "kind": "string", "label": "when it was written" }
       }
     },
     "Style": {

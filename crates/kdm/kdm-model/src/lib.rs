@@ -16,12 +16,13 @@
 //!   concurrently are all kept;
 //! - a `Name` has its name, its scope (a `ref` to a `Sheet`), its formula in id form and `props`;
 //! - a `Sheet` has its name and `props` register, its `rows` and `cols` lists of line objects
-//!   (see `lines`: dense from the top, deleted lines kept as tombstones), its `cells`, `comments`
-//!   and `hyperlinks` maps keyed `<rowObject>:<colObject>` (each comment a `Comment` object, see
-//!   `comments`), its feature objects (`Merge`, `CondFormat`, `Validation`, `Table`, `Sparkline`,
+//!   (see `lines`: dense from the top, deleted lines kept as tombstones), its `cells` and
+//!   `hyperlinks` maps keyed `<rowObject>:<colObject>`, its feature objects (`Merge`, `CondFormat`, `Validation`, `Table`, `Sparkline`,
 //!   `Pivot`, each in a list of its own, and the `autofilter` register: see `features`), and its
 //!   `images`, each an `Image` with `props` and an `asset` reference (`kition-asset:<sha256>`,
 //!   see `assets`);
+//! - a cell's comment is a `CommentThread` anchored to the cell (KitModel M23), beside the content:
+//!   nothing in a sheet points at it (see `comments`);
 //! - a cell's entry names its `Cell` object (plan K5; see `cells`): its text
 //!   value in a `text` field (concurrent typing in one cell merges by character; a rich text
 //!   cell's runs are its marks, see `marks`), everything else in an `input` register (a formula in id form, see
@@ -210,6 +211,9 @@ pub struct SheetModel {
     shapes: HashMap<ObjectId, u64>,
     /// Where each sheet's `Cell` objects are, as far as known ([`read::CellIndex`]).
     cell_index: read::CellIndex,
+    /// The comment threads and their comments the view was read with (`None`: not known), so a
+    /// change that only deletes one is told from a cleared cell ([`KitModel::apply`]).
+    threads: Option<HashSet<ObjectId>>,
 }
 
 impl SheetModel {
@@ -218,7 +222,7 @@ impl SheetModel {
     pub fn from_parts(workbook: Workbook, ids: Ids) -> Self {
         let mut known = Known::default();
         known.remember(&workbook, &ids);
-        Self { workbook, ids, known, shapes: HashMap::new(), cell_index: Vec::new() }
+        Self { workbook, ids, known, shapes: HashMap::new(), cell_index: Vec::new(), threads: None }
     }
 
     /// Replaces the view after the caller wrote `workbook` to the replica itself (a diff bridge's
@@ -230,6 +234,14 @@ impl SheetModel {
         // What the write changed is not known here: the next change reads the whole view.
         self.shapes.clear();
         self.cell_index.clear();
+        self.threads = None;
+    }
+
+    /// Notes the comment threads and comments `replica` holds ([`SheetModel::threads`]).
+    pub(crate) fn note_threads(&mut self, replica: &Replica) {
+        let mut threads: HashSet<ObjectId> = replica.objects_of_type(comments::THREAD).into_iter().collect();
+        threads.extend(replica.objects_of_type(comments::COMMENT));
+        self.threads = Some(threads);
     }
 
     /// [`SheetModel::adopt`] for a write whose changed objects are known (`changed`, the
@@ -241,6 +253,7 @@ impl SheetModel {
         self.adopt(workbook, ids);
         self.shapes = shapes;
         self.note_shapes(replica, Some(changed));
+        self.note_threads(replica);
         // The cell index stays for the sheets whose map and lines the write left as they were: a
         // write of only existing cells' objects. Anything else (a line, a sheet added) drops it.
         let same_sheets = sheets_before.iter().eq(self.ids.sheets.iter().map(|s| &s.object));
@@ -301,8 +314,14 @@ impl SheetModel {
         // A deleted object the view holds other than a cell (a line, a name, an image, a sheet: an
         // undo of the step that made it, which may not change what listed it) needs a full read.
         let deleted: HashSet<&ObjectId> = objects.iter().filter(|id| !replica.exists(id)).collect();
+        // A comment thread deleted: its sheet did not change, so a full read finds it gone.
+        let thread_gone = match &self.threads {
+            Some(threads) => deleted.iter().any(|id| threads.contains(*id)),
+            None => self.workbook.sheets.iter().any(|sheet| !sheet.comments.is_empty()),
+        };
         if !deleted.is_empty()
-            && (self.ids.names.iter().any(|name| deleted.contains(name))
+            && (thread_gone
+                || self.ids.names.iter().any(|name| deleted.contains(name))
                 || self.ids.sheets.iter().any(|s| {
                     deleted.contains(&s.object)
                         || s.rows.iter().chain(&s.cols).chain(&s.images).chain(&s.shapes).chain(&s.charts).any(|object| deleted.contains(object))
@@ -353,6 +372,7 @@ impl SheetModel {
         self.workbook = workbook;
         self.ids = ids;
         self.note_shapes(replica, None);
+        self.note_threads(replica);
         self.cell_index.clear();
         Ok(())
     }
@@ -380,6 +400,7 @@ impl KitModel for SheetModel {
         recalc(&mut workbook);
         let mut model = Self::from_parts(workbook, ids);
         model.note_shapes(replica, None);
+        model.note_threads(replica);
         Ok(model)
     }
 

@@ -217,7 +217,7 @@ impl Facts {
         false
     }
 
-    /// A sheet's tables, pivot tables and comments are `Table`, `Pivot` and `Comment` objects
+    /// A sheet's tables, pivot tables and comments are `Table`, `Pivot` and `CommentThread` objects
     /// with tool ids of their own: what a fact holds of a sheet's `tables` or `pivots` (the list, or an item by name and
     /// a path inside it) it holds of those objects too.
     fn feature_objects(&self, cx: &Context) -> Facts {
@@ -226,7 +226,7 @@ impl Facts {
         let mut more: Vec<(String, Vec<String>)> = Vec::new();
         for fact in self.0.iter().filter(|fact| fact.kind == "field") {
             let Some((si, sheet)) = cx.wb.sheets.iter().enumerate().find(|(_, s)| format!("sheet:{}", s.sheet_id) == fact.object) else { continue };
-            // A cell's comment is a `Comment` with a tool id of its own (`comment:<sheetId>!B7`).
+            // A cell's comment is a `CommentThread` with a tool id of its own (`comment:<sheetId>!B7`).
             if let Some((row, col)) = fact.field.strip_prefix("comments.row:").and_then(|key| key.split_once(":col:"))
                 && let Some(axes) = cx.ids.sheets.get(si)
                 && let (Some(r), Some(c)) = (axes.rows.iter().position(|o| o.as_str() == row), axes.cols.iter().position(|o| o.as_str() == col))
@@ -235,7 +235,7 @@ impl Facts {
                 if sheet.comments.contains_key(&at) {
                     more.push((
                         format!("comment:{}!{at}", sheet.sheet_id),
-                        ["author", "text", "replies", "threaded", "resolved", "visible"].map(str::to_owned).to_vec(),
+                        ["anchor", "resolved", "comments", "kind", "visible"].map(str::to_owned).to_vec(),
                     ));
                 }
             }
@@ -434,7 +434,7 @@ impl Context {
         let names = ToolIds::of_replica(&self.replica);
         for ty in self.replica.schema().types.keys() {
             // Parts held without tool ids of their own are held by what holds them.
-            if matches!(ty.as_str(), "Merge" | "CondFormat" | "Validation" | "Sparkline" | "TableColumn" | "Reply") {
+            if matches!(ty.as_str(), "Merge" | "CondFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
                 continue;
             }
             for id in self.replica.objects_of_type(ty) {

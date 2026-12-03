@@ -60,16 +60,22 @@ pub(crate) fn project_positions(
                 }
             }
         }
-        // Each comment's tool address, likewise.
-        for (key, value) in tx.map_entries(&ids.object, "comments")? {
-            let Some(object) = value.as_str().map(ObjectId::from_string).filter(|object| tx.exists(object)) else { continue };
+        // Each comment thread's tool address and its anchor's label, likewise.
+        for (key, object) in crate::comments::entries(tx, &ids.object)? {
             let Some(at) = key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))
             else {
                 continue;
             };
             let address = json!(format!("{}!{at}", sheet.sheet_id));
-            if tx.object_type(&object).ok().as_deref() == Some(crate::comments::COMMENT) && tx.get(&object, "address")? != address {
+            if tx.get(&object, "address")? != address {
                 tx.set(&object, "address", address)?;
+            }
+            let mut anchor = tx.get(&object, "anchor")?;
+            if anchor.get("label") != Some(&json!(at.a1()))
+                && let Some(fields) = anchor.as_object_mut()
+            {
+                fields.insert("label".into(), json!(at.a1()));
+                tx.set(&object, "anchor", anchor)?;
             }
         }
     }

@@ -1110,9 +1110,10 @@ features:
     priority: P1
     status: partial
     commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.list, comment.goto, comment.next, comment.previous, view.comments]
-    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/sample.rs]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/sample.rs, crates/kdm/kdm-model/src/comments.rs, crates/formats/xlsx/src/threaded.rs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    gap: Engine tests run these commands, but no case shows them working in the editor. A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`.
+    cases: [sheet.review.comments/threads, sheet.review.comments/office-parts]
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells in a host that keeps comment threads (Kition One)"

@@ -1,0 +1,120 @@
+//! A cell's comment is a `CommentThread` (KitModel M23, kit-data sheet.md Q3): anchored to the
+//! cell by its sheet, row and column objects, its first `Comment` the comment and the rest its
+//! replies, each with its writer's name and an empty principal when the engine wrote it; `kind`
+//! says note or thread. Nothing in the sheet points at it. Rows inserted above move it with its
+//! cell (its address and label follow), and a thread another writer made through the object model
+//! reads as that cell's comment.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use common::{SharedBlobs, assert_replica_clean, at, edit, first, insert_rows, peer, rich, sync};
+use kition_kit::kdm::Origin;
+use kition_sheet_model::Comment;
+use serde_json::json;
+
+fn thread() -> Comment {
+    Comment {
+        author: "Ann".into(),
+        text: "Check".into(),
+        replies: vec![("Bo".into(), "Done".into())],
+        threaded: true,
+        resolved: true,
+        visible: false,
+    }
+}
+
+#[test]
+fn a_comment_is_a_thread_anchored_to_its_cell_and_moves_with_it() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), thread());
+        vec![]
+    });
+    let replica = a.replica();
+    let sheet = replica.list(&replica.root_id().unwrap(), "sheets").unwrap()[0].clone();
+    assert!(replica.map_entries(&sheet, "comments").is_err(), "the sheet holds no comments");
+    let threads = replica.objects_of_type("CommentThread");
+    assert_eq!(threads.len(), 1);
+    let id = &threads[0];
+    let anchor = replica.get(id, "anchor").unwrap();
+    let ids = a.model().ids().sheets[0].clone();
+    assert_eq!(
+        anchor,
+        json!({ "ids": [ids.object.as_str(), ids.rows[4].as_str(), ids.cols[2].as_str()], "page": ids.object.as_str(), "label": "C5" })
+    );
+    assert_eq!(replica.get(id, "kind").unwrap(), json!("thread"));
+    assert_eq!(replica.get(id, "resolved").unwrap(), json!(true));
+    let comments = replica.list(id, "comments").unwrap();
+    assert_eq!(comments.len(), 2);
+    assert_eq!(replica.get(&comments[0], "author").unwrap(), json!(""), "the engine wrote it: no principal");
+    assert_eq!(replica.get(&comments[0], "name").unwrap(), json!("Ann"));
+    assert_eq!(replica.text(&comments[1], "body").unwrap(), "Done");
+
+    // Two rows inserted above: the thread is the same object, on C7.
+    edit(&mut a, &blobs, |wb| vec![insert_rows(wb, 0, 1, 2)]);
+    assert_eq!(a.model().workbook.sheets[0].comments.get(&at("C7")), Some(&thread()));
+    assert_eq!(a.replica().objects_of_type("CommentThread"), threads);
+    assert_eq!(a.replica().get(id, "anchor").unwrap()["label"], json!("C7"));
+    assert_eq!(a.replica().get(id, "address").unwrap(), json!(format!("{}!C7", a.model().workbook.sheets[0].sheet_id)));
+    assert_replica_clean(a.replica());
+
+    // Deleted from the view: the thread and its comments go.
+    edit(&mut a, &blobs, |wb| {
+        wb.sheet_mut(0).unwrap().comments.clear();
+        vec![]
+    });
+    assert!(a.replica().objects_of_type("CommentThread").is_empty());
+    assert!(a.replica().objects_of_type("Comment").is_empty());
+}
+
+#[test]
+fn a_thread_made_through_the_object_model_reads_as_the_cells_comment() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    let ids = a.model().ids().sheets[0].clone();
+    a.record(&Origin::system("test"), |tx| {
+        let comment = tx.create(
+            "Comment",
+            [("author".to_owned(), json!("principal-7")), ("created".to_owned(), json!("2026-12-03T00:00:00Z"))].into_iter().collect(),
+        )?;
+        tx.text_insert(&comment, "body", 0, "From an agent")?;
+        let anchor = json!({ "ids": [ids.object.as_str(), ids.rows[1].as_str(), ids.cols[3].as_str()], "page": ids.object.as_str() });
+        let thread = tx.create("CommentThread", [("anchor".to_owned(), anchor)].into_iter().collect())?;
+        tx.list_insert(&thread, "comments", 0, &comment)?;
+        Ok(())
+    })
+    .unwrap();
+    let mut b = peer(&a, 2, &blobs);
+    sync(&mut a, &mut b);
+    // A comment made with only a principal shows that.
+    let expected =
+        Comment { author: "principal-7".into(), text: "From an agent".into(), replies: vec![], threaded: true, resolved: false, visible: false };
+    assert_eq!(b.model().workbook.sheets[0].comments.get(&at("D2")), Some(&expected));
+    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
+    assert_eq!(read.sheets[0].comments.get(&at("D2")), Some(&expected));
+}
+
+/// A collaborator deleting a comment changes only its thread: the peer's view loses it too.
+#[test]
+fn a_comment_a_collaborator_deletes_goes_from_the_view() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    let mut b = peer(&a, 2, &blobs);
+    edit(&mut a, &blobs, |wb| {
+        wb.sheet_mut(0).unwrap().comments.insert(at("F9"), thread());
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    assert_eq!(b.model().workbook.sheets[0].comments.get(&at("F9")), Some(&thread()));
+    edit(&mut b, &blobs, |wb| {
+        wb.sheet_mut(0).unwrap().comments.remove(&at("F9"));
+        vec![]
+    });
+    sync(&mut b, &mut a);
+    assert_eq!(a.model().workbook.sheets[0].comments.get(&at("F9")), None);
+}

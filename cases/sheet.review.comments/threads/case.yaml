@@ -1,0 +1,20 @@
+format: 1
+id: sheet.review.comments/threads
+feature: sheet.review.comments
+intent: "A cell's comment is a CommentThread anchored to its sheet, row and column objects (KitModel M23), its comments the comment and its replies, with kind note or thread; nothing in the sheet points at it. Rows inserted above move it with its cell, a thread another writer made through the object model reads as the cell's comment, and a comment a collaborator deletes goes from the peer's view."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q3 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: comment_threads
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

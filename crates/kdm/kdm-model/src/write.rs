@@ -632,11 +632,9 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 self.delete_held(&item)?;
             }
         }
-        for (_, v) in self.tx.map_entries(&sid.object, "comments")? {
-            if let Some(comment) = crate::comments::object_of(self.tx, &v) {
-                crate::comments::delete(self.tx, &comment)?;
-                self.wrote = true;
-            }
+        for (_, thread) in crate::comments::entries(self.tx, &sid.object)? {
+            crate::comments::delete(self.tx, &thread)?;
+            self.wrote = true;
         }
         for object in sid.shapes.iter().chain(&sid.charts) {
             self.delete(object)?;
@@ -1039,7 +1037,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             // The view's comment at a key, by the lines before this write.
             let was = was.map(|(b, sid)| (b, BeforeLines::new(sid)));
             if !fresh {
-                for (key, _) in self.tx.map_entries(&object, "comments")? {
+                for (key, _) in crate::comments::entries(self.tx, &object)? {
                     match new.remove(&key) {
                         Some(c) => {
                             let old = was.as_ref().and_then(|(b, lines)| b.comments.get(&lines.position(&key)?));

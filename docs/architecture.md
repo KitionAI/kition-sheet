@@ -188,6 +188,24 @@ replica made from the workbook when it has none yet). The headless kit answers `
 the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with
 an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 
+## Comments
+
+A cell's comment is a `CommentThread` (KitModel M23) anchored to the cell, `{ids: [sheet, row,
+col], page: sheet, label}` with the line objects `anchors.rs` names cells by
+(`crates/kdm/kdm-model/src/comments.rs`). Its `comments` are the comment and then its replies,
+each a `Comment` with its writer's principal (`author`, empty when the engine or a file wrote it),
+their name, its `body` and `created`; the thread has `resolved`, `kind` (`note`, an Office note;
+`thread`, a threaded comment) and `visible` (a note shown on the sheet). Nothing in the content
+points at a thread: a sheet's comments are the threads anchored on it, and a person who may only
+comment changes only these objects. Rows and columns moving keep the thread's tool id
+(`comment:<sheetId>!B7`) and label current; a comment on a deleted cell goes with it.
+
+An `.xlsx` carries a thread as Office does: the sheet's threaded comments part (its replies with
+`parentId`, `done` when resolved), the people in `xl/persons/person.xml`, and a placeholder in the
+comments part for readers without threaded comments. A note is a legacy comment with its VML
+shape, `x:Visible` when it is shown. Ids in these parts are made from what they name, so the same
+workbook writes the same bytes. No Kition extension keeps comment state.
+
 ## Pictures and parts as host assets
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as

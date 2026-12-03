@@ -85,6 +85,7 @@ impl SheetSession {
         replica.take_changed();
         let mut model = SheetModel::from_parts(workbook.clone(), ids);
         model.note_shapes(&replica, None);
+        model.note_threads(&replica);
         let index = BlobIndex::build(&replica, &|id| may_hold_pictures(&model, true, id));
         let token = token_of(&replica);
         Ok(Self {

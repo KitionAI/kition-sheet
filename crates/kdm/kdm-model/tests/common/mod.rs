@@ -481,10 +481,20 @@ pub fn assert_replica_clean(replica: &Replica) {
             }
         }
         let token = |t: &str, set: &HashSet<String>| t.strip_prefix('#').map_or_else(|| set.contains(t), |n| n.parse::<u32>().is_ok());
-        for field in ["cells", "comments", "hyperlinks"] {
+        for field in ["cells", "hyperlinks"] {
             for (key, _) in replica.map_entries(&sheet, field).unwrap_or_default() {
                 let ok = key.match_indices(':').any(|(i, _)| token(&key[..i], &live[0]) && token(&key[i + 1..], &live[1]));
                 assert!(ok, "sheet {sheet}.{field} holds {key}, keyed by a deleted line");
+            }
+        }
+        // A comment is a thread anchored on a cell (`[sheet, row, col]`).
+        for thread in replica.objects_of_type("CommentThread") {
+            let anchor = replica.get(&thread, "anchor").unwrap_or_default();
+            let ids: Vec<&str> = anchor["ids"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
+            if let [on, row, col] = ids.as_slice()
+                && *on == sheet.as_str()
+            {
+                assert!(token(row, &live[0]) && token(col, &live[1]), "comment thread {thread} is anchored on a deleted line");
             }
         }
     }

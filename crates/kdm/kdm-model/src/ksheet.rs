@@ -111,14 +111,19 @@ fn unnamed_gone_lines(content: &[u8]) -> Result<HashSet<String>> {
     // The objects a file leaves out with the lines: the move record, and what entries keyed by a
     // deleted line hold.
     let mut skipped: HashSet<&str> = gone.clone();
-    for object in objects.values() {
-        if object.get("$type").and_then(Value::as_str) != Some("Sheet") {
-            continue;
-        }
-        skipped.extend(object.get("axisChanges").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
-        for field in ["cells", "comments"] {
-            let entries = object.get(field).and_then(Value::as_object).into_iter().flatten();
-            skipped.extend(entries.filter(|(key, _)| keyed_by_gone(key)).filter_map(|(_, value)| value.as_str()));
+    for (id, object) in objects {
+        match object.get("$type").and_then(Value::as_str) {
+            Some("Sheet") => {
+                skipped.extend(object.get("axisChanges").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+                let entries = object.get("cells").and_then(Value::as_object).into_iter().flatten();
+                skipped.extend(entries.filter(|(key, _)| keyed_by_gone(key)).filter_map(|(_, value)| value.as_str()));
+            }
+            // A comment on a deleted cell goes with it, and so do its comments.
+            Some(crate::comments::THREAD) if on_gone(object, &gone) => {
+                skipped.insert(id.as_str());
+                skipped.extend(object.get("comments").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str));
+            }
+            _ => {}
         }
     }
     let mut named = String::new();
@@ -132,7 +137,7 @@ fn unnamed_gone_lines(content: &[u8]) -> Result<HashSet<String>> {
             if sheet && matches!(field.as_str(), "rows" | "cols" | "axisChanges" | "axisHistory") {
                 continue;
             }
-            if sheet && matches!(field.as_str(), "cells" | "comments" | "hyperlinks") {
+            if sheet && matches!(field.as_str(), "cells" | "hyperlinks") {
                 for (key, entry) in value.as_object().into_iter().flatten() {
                     if !keyed_by_gone(key) {
                         named.push_str(key);
@@ -145,6 +150,14 @@ fn unnamed_gone_lines(content: &[u8]) -> Result<HashSet<String>> {
         }
     }
     Ok(gone.into_iter().filter(|line| !named.contains(line)).map(str::to_owned).collect())
+}
+
+/// Whether a thread (as content JSON) is anchored on a cell of a deleted line.
+fn on_gone(thread: &Value, gone: &HashSet<&str>) -> bool {
+    match thread.pointer("/anchor/ids").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([_, row, col]) => [row, col].iter().any(|line| line.as_str().is_some_and(|line| gone.contains(line))),
+        _ => false,
+    }
 }
 
 /// Leaves the record of row and column moves out, and the deleted rows and columns in
@@ -167,7 +180,7 @@ fn without_history(tx: &mut Tx<'_>, droppable: &HashSet<String>) -> std::result:
             }
         }
         if !dropped.is_empty() {
-            for field in ["cells", "comments", "hyperlinks"] {
+            for field in ["cells", "hyperlinks"] {
                 for (key, value) in tx.map_entries(&sheet, field)? {
                     if !key.split(':').any(|part| dropped.contains(part)) {
                         continue;
@@ -177,12 +190,12 @@ fn without_history(tx: &mut Tx<'_>, droppable: &HashSet<String>) -> std::result:
                     {
                         tx.delete(&cell)?;
                     }
-                    if field == "comments"
-                        && let Some(comment) = crate::comments::object_of(tx, &value)
-                    {
-                        crate::comments::delete(tx, &comment)?;
-                    }
                     tx.map_delete(&sheet, field, &key)?;
+                }
+            }
+            for (key, thread) in crate::comments::entries(tx, &sheet)? {
+                if key.split(':').any(|part| dropped.contains(part)) {
+                    crate::comments::delete(tx, &thread)?;
                 }
             }
         }

@@ -34,6 +34,7 @@ mod sheet_write;
 mod styles;
 mod tables;
 mod theme;
+mod threaded;
 mod write;
 mod xls;
 mod xlsb;

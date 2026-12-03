@@ -1,0 +1,20 @@
+format: 1
+id: sheet.review.comments/office-parts
+feature: sheet.review.comments
+intent: "An .xlsx carries threaded comments in its threaded comments part with replies, writers (xl/persons) and resolved state, plus the placeholder older readers show; notes as legacy comments with VML shapes, shown when visible; no Kition extension holds comment state; read back they are the same and write the same bytes."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q3 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_tests
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

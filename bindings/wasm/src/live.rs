@@ -211,8 +211,8 @@ impl SheetDocument {
             }
             return Some(vec![[x, y, f64::from(frame.width), f64::from(frame.height)]]);
         }
-        // Rule ranges may be disjoint. A table column and a comment reply
-        // belong to the geometry of the table column and comment they appear in.
+        // Rule ranges may be disjoint. A table column and a thread's comment
+        // belong to the geometry of the table column and thread they appear in.
         let (wb, _) = self.sheet()?;
         let kdm = self.session.kdm()?;
         let ids = kdm.model().ids().sheets.get(wb.active_sheet)?;
@@ -243,11 +243,11 @@ impl SheetDocument {
                 let frame = kition_sheet_engine::cmd::drawing::group_object(sheet, key)?.frame;
                 return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.w, frame.h]]);
             }
-            Some("Reply") => {
-                for (_, comment) in kdm.replica().map_entries(&ids.object, "comments").ok()? {
-                    let Some(parent) = comment.as_str() else { continue };
-                    if kdm.replica().list(&ObjectId::from_string(parent), "replies").is_ok_and(|items| items.contains(&object)) {
-                        return self.visible_range(parent).map(|r| vec![rect(r)]);
+            // A thread's comment is drawn where its thread is.
+            Some("Comment") => {
+                for thread in kdm.replica().objects_of_type("CommentThread") {
+                    if kdm.replica().list(&thread, "comments").is_ok_and(|items| items.contains(&object)) {
+                        return self.visible_range(thread.as_str()).map(|r| vec![rect(r)]);
                     }
                 }
             }

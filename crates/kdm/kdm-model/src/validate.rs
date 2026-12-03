@@ -131,23 +131,25 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         let [rows, cols] =
             lines.map(|axis| axis.into_iter().filter(|(_, gone)| !gone).map(|(line, _)| line.as_str().to_owned()).collect::<HashSet<String>>());
         let (rows, cols) = (&rows, &cols);
-        for field in ["cells", "comments", "hyperlinks"] {
+        for field in ["cells", "hyperlinks"] {
             for (key, v) in tx.map_entries(sheet, field)? {
                 if !valid_key(&key, rows, cols) {
-                    // A cell's `Cell` object goes with its entry, a comment's `Comment` too.
+                    // A cell's `Cell` object goes with its entry.
                     if field == "cells"
                         && let Some(cell) = crate::cells::object_of(tx, &v)
                     {
                         tx.delete(&cell)?;
                     }
-                    if field == "comments"
-                        && let Some(comment) = crate::comments::object_of(tx, &v)
-                    {
-                        crate::comments::delete(tx, &comment)?;
-                    }
                     tx.map_delete(sheet, field, &key)?;
                     wrote = true;
                 }
+            }
+        }
+        // A comment goes with its cell.
+        for (key, thread) in crate::comments::entries(tx, sheet)? {
+            if !valid_key(&key, rows, cols) {
+                crate::comments::delete(tx, &thread)?;
+                wrote = true;
             }
         }
     }

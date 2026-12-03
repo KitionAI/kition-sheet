@@ -63,6 +63,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     let filter_extra = if root.child("autoFilter").is_some() { xml::foreign_attrs(&bytes, "autoFilter") } else { vec![] };
     // Form controls' elements, as written (they come back verbatim on save).
     let control_elements = crate::controls::raw_elements(&String::from_utf8_lossy(&bytes), "control");
+    let mut visible_notes = Vec::new();
     drop(bytes);
 
     let mut fit_to_page = false;
@@ -222,6 +223,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                             }
                         }
                         sheet.form_controls = crate::controls::read(&vml, &control_elements, &|rid| parts.get(rid).cloned());
+                        visible_notes = crate::controls::visible_notes(&vml);
                     }
                 }
             }
@@ -232,6 +234,12 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     for rel in rels.iter().filter(|r| r.kind == "comments") {
         if let Some(x) = cx.optional_xml(&rel.target)? {
             read_comments(&x, &mut sheet);
+        }
+    }
+    // The notes the legacy drawing shows.
+    for cell in visible_notes {
+        if let Some(note) = sheet.comments.get_mut(&cell) {
+            note.visible = true;
         }
     }
     for rel in rels.iter().filter(|r| r.kind == "threadedComment") {
@@ -850,20 +858,6 @@ fn read_comments(x: &El, sheet: &mut Sheet) {
             text = rest.strip_prefix('\n').unwrap_or(rest).to_string();
         }
         sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: false, resolved: false, visible: false });
-    }
-    if let Some(state) = x
-        .child("extLst")
-        .into_iter()
-        .flat_map(|list| list.kids("ext"))
-        .find(|extension| extension.attr("uri") == Some("https://kition.ai/sheet/comment-state"))
-        .and_then(|extension| extension.child("commentState"))
-        .and_then(|state| serde_json::from_str::<Vec<(String, Comment)>>(&state.text).ok())
-    {
-        for (address, comment) in state {
-            if let Some(cell) = CellRef::parse(&address) {
-                sheet.comments.insert(cell, comment);
-            }
-        }
     }
 }
 

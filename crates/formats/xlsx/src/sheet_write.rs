@@ -548,8 +548,17 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         out.comments += 1;
         let n = out.comments;
         if !sheet.comments.is_empty() {
-            out.part(&format!("xl/comments{n}.xml"), Some(CT_COMMENTS), comments_xml(sheet)?.into_bytes());
+            out.part(&format!("xl/comments{n}.xml"), Some(CT_COMMENTS), comments_xml(sheet, n).into_bytes());
             rels.add("comments", &format!("../comments{n}.xml"));
+        }
+        // Threaded comments: their own part, with the people who wrote them (`xl/persons`).
+        if sheet.comments.values().any(|c| c.threaded) {
+            out.part(
+                &format!("xl/threadedComments/threadedComment{n}.xml"),
+                Some(crate::threaded::CT_THREADED),
+                crate::threaded::threaded_xml(sheet, n).into_bytes(),
+            );
+            rels.add_uri(crate::threaded::REL_THREADED, &format!("../threadedComments/threadedComment{n}.xml"));
         }
         out.default_type("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing");
         out.part(&format!("xl/drawings/vmlDrawing{n}.vml"), None, vml_xml(sheet, n).into_bytes());
@@ -1053,11 +1062,18 @@ fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, out: &mut Out) -> 
     s
 }
 
-fn comments_xml(sheet: &Sheet) -> Result<String, IoError> {
+/// The comments part: notes as they are, and for each threaded comment the placeholder readers
+/// without threaded comments show (its text, then its replies, each after its writer's name),
+/// whose author names the thread (`tc=<id>`).
+fn comments_xml(sheet: &Sheet, n: u32) -> String {
+    let author_of = |cell: &CellRef, c: &kition_sheet_model::Comment| {
+        if c.threaded { format!("tc={}", crate::threaded::thread_id(n, *cell)) } else { c.author.clone() }
+    };
     let mut authors: Vec<String> = vec![];
-    for c in sheet.comments.values() {
-        if !authors.contains(&c.author) {
-            authors.push(c.author.clone());
+    for (cell, c) in &sheet.comments {
+        let author = author_of(cell, c);
+        if !authors.contains(&author) {
+            authors.push(author);
         }
     }
     let mut s = format!("{XML_DECL}<comments xmlns=\"{NS_MAIN}\"><authors>");
@@ -1066,20 +1082,21 @@ fn comments_xml(sheet: &Sheet) -> Result<String, IoError> {
     }
     s.push_str("</authors><commentList>");
     for (cell, c) in &sheet.comments {
-        let aid = authors.iter().position(|a| *a == c.author).unwrap_or(0);
-        let mut text = c.text.clone();
-        // Threaded replies are kept as text lines.
-        for (who, reply) in &c.replies {
-            let _ = write!(text, "\n{who}: {reply}");
-        }
+        let author = author_of(cell, c);
+        let aid = authors.iter().position(|a| *a == author).unwrap_or(0);
+        let text = if c.threaded {
+            let mut text = format!("[Threaded comment]\n\n{}:\n    {}", c.author, c.text);
+            for (who, reply) in &c.replies {
+                let _ = write!(text, "\n{who}:\n    {reply}");
+            }
+            text
+        } else {
+            c.text.clone()
+        };
         let _ = write!(s, "<comment ref=\"{}\" authorId=\"{aid}\"><text><r>{}</r></text></comment>", cell.a1(), crate::xml::t_el(&text));
     }
-    s.push_str("</commentList><extLst><ext uri=\"https://kition.ai/sheet/comment-state\"><k:commentState xmlns:k=\"https://kition.ai/sheet\">");
-    let comments: Vec<_> = sheet.comments.iter().map(|(cell, comment)| (cell.a1(), comment)).collect();
-    let state = serde_json::to_string(&comments).map_err(|error| IoError::Format(error.to_string()))?;
-    s.push_str(&esc(&state));
-    s.push_str("</k:commentState></ext></extLst></comments>");
-    Ok(s)
+    s.push_str("</commentList></comments>");
+    s
 }
 
 /// Legacy VML shapes readers use to display notes, and the form controls' shapes as the file had

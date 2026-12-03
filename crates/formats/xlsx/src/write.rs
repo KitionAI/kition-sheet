@@ -418,6 +418,11 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     }
     crate::identities::write(wb, &mut out, &mut wb_rels, &sheet_parts, w.as_bytes())?;
     crate::docid::write(wb, &mut out, &mut wb_rels);
+    // The people who wrote threaded comments.
+    if let Some(persons) = crate::threaded::persons_xml(wb) {
+        out.part("xl/persons/person.xml", Some(crate::threaded::CT_PERSON), persons.into_bytes());
+        wb_rels.add_uri(crate::threaded::REL_PERSON, "persons/person.xml");
+    }
     out.part("xl/workbook.xml", Some(main), w.into_bytes());
 
     // Document properties.
