@@ -76,7 +76,7 @@ Every sample is built with Sheet's own commands. [See all of them](https://githu
 
 | Opens | Creates | Exports |
 | --- | --- | --- |
-| `.xlsx`, `.xlsm` (edits and saves them); `.xltx`, `.xltm`, `.xls`, `.xlt`, `.et`, `.ett`, `.xlsb`, `.ods`, `.csv` (to read) | `.xlsx` | `.pdf`, `.csv`, `.html`, `.png`, `.xltx` |
+| `.xlsx` (edits and saves it); `.xlsm` (to read, until its macros are saved with it), `.xltx`, `.xltm`, `.xls`, `.xlt`, `.et`, `.ett`, `.xlsb`, `.ods`, `.csv` (to read) | `.xlsx` | `.pdf`, `.csv`, `.html`, `.png`, `.xltx` |
 
 ## Quick start
 

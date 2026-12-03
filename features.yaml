@@ -914,8 +914,8 @@ features:
     priority: P1
     status: partial
     commands: [file.new, file.open, file.save, file.saveAs, file.saveBytes, file.close, file.properties, window.activate]
-    paths: [crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
-    cases: [regressions/issue-sheet-edit-cost]
+    paths: [kit.json, bindings/headless/tests/formats.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
+    cases: [regressions/issue-sheet-edit-cost, sheet.file.workbooks/xlsm-read-only]
     target: "Excel"
     gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
     since: "2026-11-17"
