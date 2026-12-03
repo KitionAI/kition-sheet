@@ -1,6 +1,6 @@
 //! `file.identity` and `file.fork` (Kit Process Protocol section 5.6, KitModel M7a)
-//! through the real `kition-sheet` process: an `.xlsx` is written from the workbook and embeds no
-//! replica. Its `xl/kition/identities.json` part keeps object ids for the next open, but no
+//! through the real `kition-sheet` process: a `.ksheet` holds the workbook's replica (its content);
+//! an `.xlsx` is written from the workbook and embeds no replica. Its `xl/kition/identities.json` part keeps object ids for the next open, but no
 //! document id and no history, so the file carries no document id and opening it makes a new
 //! replica each time. A host learns that without parsing the file, and a fork of a workbook is the
 //! same bytes, with no id.
@@ -75,4 +75,43 @@ async fn a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_u
     assert_eq!(std::fs::read(dir.join("Taken.xlsx")).unwrap(), b"someone else's file", "the existing file is kept");
     kit.shutdown(Duration::from_secs(5)).await;
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A `.ksheet` holds its workbook's content (kit-data sheet.md Q1): it, and a byte copy, are that
+/// document; a fork is a copy under a new id, and leaves the source as it was.
+#[tokio::test]
+async fn a_ksheet_file_is_its_document_and_forks_under_a_new_id() {
+    let dir = workspace("ksheet");
+    let mut doc = SheetDocument::create("Budget.ksheet", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "Rent" })).unwrap();
+    doc.execute("cell.set", json!({ "cell": "B1", "input": "1200" })).unwrap();
+    let bytes = doc.save(Some("Budget.ksheet")).unwrap();
+    let id = kition_sheet_ksheet_id(&bytes);
+    std::fs::write(dir.join("Budget.ksheet"), &bytes).unwrap();
+    std::fs::copy(dir.join("Budget.ksheet"), dir.join("Copy.ksheet")).unwrap();
+    let kit = launch(&dir).await;
+    for path in ["Budget.ksheet", "Copy.ksheet"] {
+        assert_eq!(kit.identity(path, LIMIT).await.unwrap().doc_id.map(|id| id.to_string()), Some(id.clone()), "{path}");
+    }
+    let fork = kit.fork("Budget.ksheet", "Fork.ksheet", LIMIT).await.unwrap();
+    let fork_id = fork.doc_id.map(|id| id.to_string()).expect("the fork has an id");
+    assert_ne!(fork_id, id);
+    let forked = std::fs::read(dir.join("Fork.ksheet")).unwrap();
+    assert_eq!(kition_sheet_ksheet_id(&forked), fork_id);
+    let mut opened = SheetDocument::open("Fork.ksheet", &forked).unwrap();
+    assert_eq!(opened.execute("cell.get", json!({ "cell": "B1" })).unwrap()["value"], json!(1200.0));
+    assert_eq!(std::fs::read(dir.join("Budget.ksheet")).unwrap(), bytes, "the source is unchanged");
+    kit.shutdown(Duration::from_secs(5)).await;
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The document a `.ksheet` holds.
+fn kition_sheet_ksheet_id(bytes: &[u8]) -> String {
+    kition_sheet_kit::embedded_replica(bytes)
+        .unwrap()
+        .map(|content| {
+            let schema = <kition_sheet_kit::kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
+            kition_kit::kdm::Replica::load(schema, &content, kition_kit::kdm::ActorId::random()).unwrap().doc_id().to_string()
+        })
+        .expect("a .ksheet holds a replica")
 }

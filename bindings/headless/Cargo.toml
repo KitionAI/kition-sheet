@@ -12,11 +12,12 @@ workspace = true
 [dependencies]
 kition-sheet-kit = { path = "../wasm" }
 kition-headless = { workspace = true }
+# `RpcError` and the schema, for the file identity (`SheetFiles`).
+kition-kit-server = { workspace = true }
+kition-kit = { workspace = true, features = ["session"] }
 
 [dev-dependencies]
 kition-env = { workspace = true }
-kition-kit = { workspace = true, features = ["session"] }
-kition-kit-server = { workspace = true }
 serde_json = { workspace = true }
 kition-kits = { workspace = true }
 # file.identity and file.fork through the real process (tests/identity.rs).

@@ -1,0 +1,21 @@
+format: 1
+id: sheet.file.ksheet/identity
+feature: sheet.file.ksheet
+intent: "A .ksheet and a byte copy of it are the same document to the headless kit (file.identity); a fork is a copy under a new document id, and the source is unchanged."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q1 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: identity
+      filter: a_ksheet_file_is_its_document_and_forks_under_a_new_id
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

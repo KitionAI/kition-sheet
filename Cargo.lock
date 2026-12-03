@@ -497,6 +497,7 @@ dependencies = [
  "kition-sheet-calc",
  "kition-sheet-core",
  "kition-sheet-formula",
+ "kition-sheet-ksheet",
  "kition-sheet-model",
  "kition-sheet-xlsx",
  "serde",
@@ -740,9 +741,20 @@ dependencies = [
  "kition-office-core",
  "kition-sheet-chart",
  "kition-sheet-engine",
+ "kition-sheet-ksheet",
  "serde",
  "serde_json",
  "ttf-parser",
+]
+
+[[package]]
+name = "kition-sheet-ksheet"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+ "zip",
 ]
 
 [[package]]

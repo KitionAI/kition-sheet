@@ -714,6 +714,22 @@ impl Session {
         Ok(self.add_document(st))
     }
 
+    /// Opens a `.ksheet` file (Kition Sheet's own, kit-data sheet.md Q1): its content is the
+    /// replica, so the workbook is the same document with the same ids. Opens clean.
+    pub fn open_ksheet(&mut self, bytes: &[u8]) -> Result<usize> {
+        let content = kdm_model::ksheet::content(bytes).map_err(kdm_error)?;
+        let index = self.open_snapshot(&content, MemoryBlobs::default())?;
+        let st = self.doc_mut()?;
+        st.saved = st.wb.clone();
+        Ok(index)
+    }
+
+    /// The active workbook's `.ksheet` file: its replica's content (made now if there is none
+    /// yet), without row and column history (`kdm_model::ksheet::encode`).
+    pub fn ksheet_bytes(&mut self) -> Result<Vec<u8>> {
+        kdm_model::ksheet::encode(self.active_kdm()?.replica()).map_err(kdm_error)
+    }
+
     /// [`Session::open_snapshot`] for a host that keeps a document's replica beside its saved
     /// file `name`. The file is what the person saved: when `file` is not empty and the replica
     /// does not hold its content (id-blind), the file wins, recorded onto the replica as one

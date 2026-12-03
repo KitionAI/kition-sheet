@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `.ksheet`, Kition Sheet's own file: the workbook's KDM content without history; new workbooks
+  are `.ksheet`. File › Save as Kition Sheet and File › Export › Excel Workbook write the other
+  format beside the open workbook.
 - Pictures, pictures in cells, smart graphics' parts and kept parts are `kition-asset:` references
   in the replica; their bytes go through the host's asset store, never with changes. Smart
   graphics and form controls are kept through co-editing.

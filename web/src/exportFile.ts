@@ -56,3 +56,44 @@ export async function saveTemplate(execute: (id: string, params: Record<string, 
   const { path, name: own } = host.init.document
   return host.exportFile(templatePath(path, own, name), decodeBase64(answer.data))
 }
+
+/**
+ * File › Save as Kition Sheet (an Excel workbook open) and File › Export › Excel Workbook (a
+ * `.ksheet` open): the workbook in its other format, written beside it through the host. The
+ * workbook open stays as it is. Each row is a kit command (`kit:`) and the extension it writes.
+ */
+export const COPY_ROWS: ReadonlyMap<string, string> = new Map([
+  ['kit:saveAsKsheet', 'ksheet'],
+  ['kit:exportXlsx', 'xlsx'],
+])
+
+/** The Excel formats a workbook can be opened from and saved as Kition Sheet's own. */
+const EXCEL = ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlsb', 'ods', 'csv']
+
+/** A copy row, labelled by its string's key: a row, or a submenu of rows. */
+export type CopyRow = { label: string; command: string } | { label: string; rows: readonly CopyRow[] }
+
+/** The copy rows for the workbook at `path`, by its extension (labels are string keys). */
+export function copyRows(path: string): CopyRow[] {
+  const ext = path.includes('.') ? path.slice(path.lastIndexOf('.') + 1).toLowerCase() : ''
+  if (EXCEL.includes(ext)) return [{ label: 'saveAsKsheet', command: 'kit:saveAsKsheet' }]
+  if (ext === 'ksheet') return [{ label: 'exportAs', rows: [{ label: 'excelWorkbook', command: 'kit:exportXlsx' }] }]
+  return []
+}
+
+/** The copy's workspace path: in the workbook's folder, under the workbook's name, with `extension`. */
+export function copyPath(documentPath: string, documentName: string, extension: string): string {
+  const folder = documentPath.includes('/') ? documentPath.slice(0, documentPath.lastIndexOf('/') + 1) : ''
+  const own = documentName || documentPath.slice(documentPath.lastIndexOf('/') + 1)
+  const stem = cleanName(own.replace(/\.[^.]+$/, '')) || 'Book'
+  return `${folder}${stem}.${extension}`
+}
+
+/**
+ * Writes the workbook as `extension` beside it: the engine's bytes (`bytesAs`, which throws the
+ * engine's error), written by the host (which throws the host's). Answers the path the host wrote.
+ */
+export async function writeCopy(bytesAs: (name: string) => Promise<Uint8Array>, host: TemplateHost, extension: string): Promise<string> {
+  const { path, name } = host.init.document
+  return host.exportFile(copyPath(path, name, extension), await bytesAs(`Book.${extension}`))
+}

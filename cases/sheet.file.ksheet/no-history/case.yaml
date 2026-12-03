@@ -1,0 +1,25 @@
+format: 1
+id: sheet.file.ksheet/no-history
+feature: sheet.file.ksheet
+intent: "A .ksheet holds the workbook's state and no history: no formula results, no record of row and column moves, and no deleted row or column nothing names; a deleted line a reference still ends on stays, and the same state writes the same bytes."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q1 and Q8 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: ksheet
+      filter: a_ksheet_leaves_the_move_record_and_deleted_lines_out_and_keeps_the_ids
+  - cargo-test:
+      package: kition-sheet-kit
+      test: ksheet
+      filter: a_ksheet_holds_no_formula_results_and_no_deleted_rows
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

@@ -24,6 +24,7 @@ import {
   useKitSession,
   type CommentsOptions,
   type ExportOptions,
+  type FileMenuRow,
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
@@ -51,6 +52,7 @@ import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
 import { GoToDialog, openGoTo } from './GoTo'
 import { useSheetFind } from './FindOptions'
 import { SaveTemplateDialog, openSaveTemplate } from './SaveTemplate'
+import { COPY_ROWS, copyRows, writeCopy, type CopyRow } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
@@ -800,11 +802,22 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     {
       ...fileTab(editor, {
         own: [
+          // The workbook in its other format, beside it: Save as Kition Sheet with an Excel
+          // workbook open, Export › Excel Workbook with a `.ksheet` open.
+          ...copyRows(host.init.document.path).map(function label(row: CopyRow): FileMenuRow {
+            return 'rows' in row ? { label: t(row.label), rows: row.rows.map(label) } : { label: t(row.label), command: row.command }
+          }),
           { label: t('templateRow'), command: 'kit:saveTemplate' },
           { label: phrase('Options'), command: 'file.options' },
         ],
         onKitCommand: (command) => {
           if (command === 'kit:saveTemplate') openSaveTemplate()
+          const extension = COPY_ROWS.get(command)
+          if (extension && doc) {
+            writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension)
+              .then((written) => toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) })))
+              .catch((error: unknown) => toast('error', t('copyFailed'), error instanceof Error ? error.message : String(error)))
+          }
         },
       }),
       view: true,

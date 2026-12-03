@@ -223,6 +223,15 @@ impl SheetDocument {
         Ok(filled)
     }
 
+    /// The workbook as a file named `name` (`.ksheet`: its replica's content, the replica made
+    /// first if there is none yet), for a copy written beside it.
+    pub fn bytes_as(&mut self, name: &str) -> Result<Vec<u8>, String> {
+        if kition_sheet_engine::io::is_ksheet(name, &[]) {
+            return self.session.ksheet_bytes().map_err(engine_error);
+        }
+        kition_kit::KitDocument::save(self, Some(name))
+    }
+
     /// The replicated state, the replica made first if there is none yet.
     fn replicated_state(&mut self) -> Result<Value, String> {
         self.session.version().map_err(engine_error)?;
@@ -381,6 +390,46 @@ impl kition_kit::session::model::ReplicaPort for SheetDocument {
         session.doc_mut().map_err(engine_error)?.title = title;
         Self::from_session(session)
     }
+}
+
+/// The MIME type of an asset's bytes, by their signature (the host keeps it with the bytes).
+fn sniff_mime(bytes: &[u8]) -> &'static str {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'B', b'M', ..] => "image/bmp",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [0x01, 0x00, 0x00, 0x00, ..] => "image/x-emf",
+        [0xD7, 0xCD, 0xC6, 0x9A, ..] => "image/x-wmf",
+        [b'<', ..] => "application/xml",
+        _ => "application/octet-stream",
+    }
+}
+
+/// The replica a file of this kit embeds (`file.identity`, `file.fork`): a `.ksheet` holds it (its
+/// content); an `.xlsx` holds none (it names its document, Q5, but its replica is made when it
+/// opens), nor does an empty file.
+pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    if !kdm_model::ksheet::is_ksheet(file) {
+        return Ok(None);
+    }
+    kdm_model::ksheet::content(file).map(Some).map_err(|error| error.to_string())
+}
+
+/// `file` holding the document `snapshot` (KDM content) instead (`file.fork`): a `.ksheet`'s
+/// content and `meta.json`'s docId are the snapshot's; any other file is the same bytes.
+pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
+    if !kdm_model::ksheet::is_ksheet(file) {
+        return Ok(file.to_vec());
+    }
+    let replica = kition_kit::kdm::Replica::load(
+        <kdm_model::SheetModel as kition_kit::session::KitModel>::schema(),
+        snapshot,
+        kition_kit::kdm::ActorId::random(),
+    )
+    .map_err(|error| error.to_string())?;
+    kdm_model::ksheet::encode(&replica).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -924,20 +973,5 @@ mod tests {
         let rename = json!({ "ops": [{ "op": "set", "target": sheet, "field": "name", "value": "Scripted" }] });
         exchange.batch(&mut doc, &rename, false).unwrap();
         assert_eq!(load(&mut Exchange::new(), &mut doc, &sheet, "name"), "Scripted");
-    }
-}
-
-/// The MIME type of an asset's bytes, by their signature (the host keeps it with the bytes).
-fn sniff_mime(bytes: &[u8]) -> &'static str {
-    match bytes {
-        [0x89, b'P', b'N', b'G', ..] => "image/png",
-        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
-        [b'G', b'I', b'F', b'8', ..] => "image/gif",
-        [b'B', b'M', ..] => "image/bmp",
-        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
-        [0x01, 0x00, 0x00, 0x00, ..] => "image/x-emf",
-        [0xD7, 0xCD, 0xC6, 0x9A, ..] => "image/x-wmf",
-        [b'<', ..] => "application/xml",
-        _ => "application/octet-stream",
     }
 }

@@ -54,6 +54,7 @@ mod constraints;
 mod feature_ids;
 mod features;
 mod ids;
+pub mod ksheet;
 mod lines;
 mod list;
 mod marks;
@@ -133,6 +134,11 @@ fn rename_first_sheet(wb: &mut Workbook, name: &str) {
 pub fn decode(name: &str, bytes: &[u8]) -> Result<Workbook> {
     use kition_sheet_xlsx::Format;
     let ext = ext_of(name);
+    // Kition Sheet's own file: the workbook its content holds (pictures read as empty until the
+    // editor hands their bytes over).
+    if ext == "ksheet" || ksheet::is_ksheet(bytes) {
+        return ksheet::decode(bytes);
+    }
     let sniffed = kition_sheet_xlsx::sniff(bytes);
     match sniffed {
         Format::Encrypted => return Err(kit_err(format!("{name} is password-protected"))),
@@ -182,6 +188,7 @@ pub fn file_doc_id(workbook: &Workbook) -> DocId {
 /// name with no other format), the engine's JSON, or the active sheet as CSV/TSV.
 pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {
     match ext_of(name).as_str() {
+        "ksheet" => Err(kit_err(format!("{name}: a .ksheet file is written from the workbook's replica (ksheet::encode)"))),
         "json" | "scjson" => serde_json::to_vec_pretty(wb).map_err(kit_err),
         "csv" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b',')).unwrap_or_default()),
         "tsv" | "tab" | "txt" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b'\t')).unwrap_or_default()),
@@ -390,6 +397,10 @@ impl KitModel for SheetModel {
     }
 
     fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
+        // A `.ksheet` is the workbook's content: the same document, same ids.
+        if ext_of(name) == "ksheet" || ksheet::is_ksheet(bytes) {
+            return ksheet::open(bytes, actor);
+        }
         let workbook = decode(name, bytes)?;
         let mut ids = Ids::default();
         let (replica, ()) = Replica::create_with(Self::schema(), file_doc_id(&workbook), actor, &Origin::system("import"), |tx| {
@@ -401,6 +412,9 @@ impl KitModel for SheetModel {
     }
 
     fn export(&self, replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
+        if ext_of(name) == "ksheet" {
+            return ksheet::encode(replica);
+        }
         // The file carries the document it is a copy of (Q5).
         let mut workbook = self.workbook.clone();
         workbook.identities.document = Some(replica.doc_id().to_string());

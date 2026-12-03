@@ -28,6 +28,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
+# The `.ksheet` container, for its parts and damaged files (tests/ksheet.rs).
+kition-sheet-ksheet = { workspace = true }
 # The conformance fixture writer (examples/checks.rs) saves its previews.
 image = { workspace = true }
 # kition-convergence's performance mode (its kit adapter and counting allocator), on the same

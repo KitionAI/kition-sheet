@@ -32,6 +32,7 @@ kition-sheet-xlsx = { path = "crates/formats/xlsx" }
 kition-sheet-chart = { path = "crates/engine/chart" }
 kition-sheet-engine = { path = "crates/engine/engine" }
 kition-sheet-pdf = { path = "crates/formats/pdf" }
+kition-sheet-ksheet = { path = "crates/formats/ksheet" }
 kdm-model = { path = "crates/kdm/kdm-model" }
 kurbo = "0.13"
 

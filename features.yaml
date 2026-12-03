@@ -922,6 +922,16 @@ features:
     target: "Excel"
     gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
     since: "2026-11-17"
+  - id: sheet.file.ksheet
+    title: "Kition Sheet's own file (.ksheet): open, save, convert to and from .xlsx"
+    dimension: [function, conversion, data-safety]
+    priority: P1
+    status: has
+    commands: [file.save, file.saveAs]
+    paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
+    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity]
+    target: "Kition"
+    since: "2026-12-03"
   - id: sheet.file.export-print
     title: "Export to CSV, web page and PDF; print and print preview"
     dimension: [conversion, function]

@@ -1,0 +1,21 @@
+format: 1
+id: sheet.file.ksheet/roundtrip
+feature: sheet.file.ksheet
+intent: "A .ksheet opens as the same document with the same object ids, its formulas calculated again (the file holds no results), and saved again unchanged it is the same bytes."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q1 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: ksheet
+      filter: a_ksheet_opens_as_the_same_document_with_its_values_calculated
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

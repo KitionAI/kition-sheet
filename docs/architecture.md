@@ -166,6 +166,28 @@ Conservative fallbacks still prevent a complete precision claim.
 - XLSX reader builds the whole workbook in memory; no streaming.
 - Unmodelled XLSX parts are not carried through a save.
 
+## The `.ksheet` file
+
+Kition Sheet's own format, and new workbooks' (`kit.json` lists it first and `creates` makes
+one). `crates/formats/ksheet` is the container, bytes only: a ZIP whose first entry is a stored
+`mimetype` (`application/vnd.kition.sheet+zip`), then `meta.json` (format, kit, KDM and schema
+versions, the document id) and `content.json`, the `kit.sheet` replica's KDM content; entries it
+does not know are kept when read and refused names (`..`, absolute, drive letters, duplicates),
+encryption, ZIP64 and oversize entries are `damaged`. The container is a copy of the board kit's
+`.kboard` one, to become one parameterised container in kition-sdk.
+
+`kdm_model::ksheet` reads and writes it. The file holds the state and no history: no formula
+results (the workbook is calculated again on open, as from a replica), no picture bytes (asset
+references), no view state, no record of row and column moves (`axisChanges`, `axisHistory`), and
+no deleted row or column nothing names; a deleted line a stored reference still ends on (a print
+area, a range) stays, since that reference resolves through it. The same state writes the same
+bytes. Opening a `.ksheet` opens its content as the replica (`Session::open_ksheet`): the same
+document id and object ids. Saving one writes the replica's content (`Session::ksheet_bytes`, or a
+replica made from the workbook when it has none yet). The headless kit answers `file.identity` and
+`file.fork` from it; an `.xlsx` embeds no replica. The File menu writes the other format beside
+the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with
+an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
+
 ## Pictures and parts as host assets
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as

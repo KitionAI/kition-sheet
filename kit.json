@@ -18,6 +18,14 @@
   },
   "formats": [
     {
+      "id": "ksheet",
+      "extensions": [
+        "ksheet"
+      ],
+      "mime": "application/vnd.kition.sheet+zip",
+      "role": "edit"
+    },
+    {
       "id": "xlsx",
       "extensions": [
         "xlsx"
@@ -81,7 +89,7 @@
   "creates": [
     {
       "id": "sheet",
-      "extension": "xlsx",
+      "extension": "ksheet",
       "baseName": "Untitled sheet",
       "size": {
         "width": 1710,

@@ -1,0 +1,23 @@
+format: 1
+id: sheet.file.ksheet/refuses
+feature: sheet.file.ksheet
+intent: "Bytes that are not a .ksheet are refused by name (not-a-sheet, damaged, newer-version), never panicking: a wrong or missing mimetype, unsafe or duplicate entry names, ZIP64, limits, a meta.json that does not name the content's document."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q1 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-ksheet
+  - cargo-test:
+      package: kition-sheet-kit
+      test: ksheet
+      filter: bytes_that_are_not_a_ksheet_are_refused_by_name
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

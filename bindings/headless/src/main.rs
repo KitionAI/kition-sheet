@@ -2,11 +2,14 @@
 //! (`kition-sheet-kit`), served headless over the Kit Protocol by `kition-headless`, as the kit's
 //! `kit.json` declares it, with the object model
 //! (`model.describe`, `model.batch`) over the document's change exchange, and the identity a file
-//! carries (`file.identity`, `file.fork`): an `.xlsx` is written from the workbook and embeds no
-//! replica (its `xl/kition/identities.json` part holds object ids, no history). It names the
-//! document it is a copy of in a custom XML part (`urn:kition:sheet:1`), which `model.import` makes
-//! its replica under; `file.identity` reports no embedded replica until kition-headless reads such
-//! a document id.
+//! carries (`file.identity`, `file.fork`, [`SheetFiles`]): a `.ksheet` holds the workbook's
+//! replica (its content), so a copy of it is the same document. An `.xlsx` is written from the
+//! workbook and embeds no replica (its `xl/kition/identities.json` part holds object ids, no
+//! history). It names the document it is a copy of in a custom XML part (`urn:kition:sheet:1`),
+//! which `model.import` makes its replica under; `file.identity` reports no embedded replica for it
+//! until kition-headless reads such a document id.
+
+use std::sync::Arc;
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 
@@ -22,6 +25,29 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
-    let backend = Headless::<kition_sheet_kit::SheetDocument>::with_replica_port(kit.clone()).with_file_identity(FileIdentity::NotEmbedded);
+    let backend =
+        Headless::<kition_sheet_kit::SheetDocument>::with_replica_port(kit.clone()).with_file_identity(FileIdentity::Embedded(Arc::new(SheetFiles)));
     kition_headless::serve_backend(&kit, backend)
+}
+
+/// Where a file of this kit keeps its document's identity: a `.ksheet` holds the replica's content
+/// (`kition_sheet_kit::embedded_replica`); any other file holds none and forks unchanged.
+struct SheetFiles;
+
+fn unsupported(error: impl std::fmt::Display) -> kition_kit_server::RpcError {
+    kition_kit_server::RpcError::kit_detail(kition_kit_server::ErrorReason::UnsupportedFormat, error.to_string())
+}
+
+impl kition_headless::EmbeddedReplica for SheetFiles {
+    fn schema(&self) -> Arc<kition_kit::kdm::Schema> {
+        <kition_sheet_kit::kdm_model::SheetModel as kition_kit::session::KitModel>::schema()
+    }
+
+    fn replica(&self, file: &[u8]) -> Result<Option<Vec<u8>>, kition_kit_server::RpcError> {
+        kition_sheet_kit::embedded_replica(file).map_err(unsupported)
+    }
+
+    fn replace(&self, file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, kition_kit_server::RpcError> {
+        kition_sheet_kit::replace_replica(file, snapshot).map_err(unsupported)
+    }
 }

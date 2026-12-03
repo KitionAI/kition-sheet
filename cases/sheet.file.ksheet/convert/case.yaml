@@ -1,0 +1,26 @@
+format: 1
+id: sheet.file.ksheet/convert
+feature: sheet.file.ksheet
+intent: "A workbook goes .xlsx to .ksheet to .xlsx keeping its text, numbers and formulas, and the .xlsx names the document; the File menu offers Save as Kition Sheet with an Excel workbook open and Export > Excel Workbook with a .ksheet open, written beside it through the host."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q1 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: ksheet
+      filter: a_workbook_goes_xlsx_to_ksheet_to_xlsx_keeping_its_cells
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/exportFile.test.mjs]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-03"

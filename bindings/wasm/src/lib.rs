@@ -2549,8 +2549,15 @@ impl KitDocument for SheetDocument {
 
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
-        let (wb, _warnings) = kition_sheet_engine::io::open_bytes(name, bytes).map_err(engine_error)?;
         let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
+        // Kition Sheet's own file: the workbook its content holds, same document, same ids.
+        if kition_sheet_engine::io::is_ksheet(name, bytes) {
+            let mut session = Session::new();
+            session.open_ksheet(bytes).map_err(engine_error)?;
+            session.doc_mut().map_err(engine_error)?.title = title;
+            return Self::from_session(session);
+        }
+        let (wb, _warnings) = kition_sheet_engine::io::open_bytes(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
         session.add_document(DocState::new(wb, None, title));
         Self::from_session(session)
@@ -2992,6 +2999,15 @@ impl KitDocument for SheetDocument {
     /// The workbook as Excel `.xlsx`, or in the format `name`'s extension asks for.
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         let state = self.doc_state()?;
+        // Kition Sheet's own file: the replica's content (every command wrote its edit there);
+        // a workbook that has made no replica yet writes one made from it now.
+        if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
+            let bytes = match state.kdm() {
+                Some(kdm) => kdm_model::ksheet::encode(kdm.replica()),
+                None => kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::encode(kdm.replica())),
+            };
+            return bytes.map_err(|error| error.to_string());
+        }
         let mut wb = (*state.wb).clone();
         if let Some(kdm) = state.kdm() {
             // The document the file is a copy of (Q5).
@@ -3619,7 +3635,9 @@ kition_kit::export_kit_tools!(SheetDocument as "SheetDocument");
 
 /// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese in a
 /// web build, which has no system fonts to fall back on (standard E9). Returns the faces added.
+pub use collab::{embedded_replica, replace_replica};
 pub use describe::NO_OUTPUT;
+pub use kdm_model;
 
 pub fn add_font(bytes: &[u8]) -> usize {
     // The PDF export embeds (a subset of) it for the characters the standard PDF fonts lack.
@@ -3721,6 +3739,14 @@ pub mod web {
         /// with changes, snapshots or checkpoints.
         pub fn blobs(&mut self) -> Result<Vec<u8>, JsError> {
             Ok(Vec::new())
+        }
+
+        /// The workbook as a file named `name`, in that name's format (`.ksheet`, `.xlsx`, ...),
+        /// for a copy the editor writes beside it (File › Save as Kition Sheet, Export › Excel
+        /// Workbook). The workbook stays as it is.
+        #[wasm_bindgen(js_name = bytesAs)]
+        pub fn bytes_as(&mut self, name: &str) -> Result<Vec<u8>, JsError> {
+            self.0.bytes_as(name).map_err(error)
         }
 
         /// The assets the replica references, as JSON `[{hash, mime, have}]` (Q6).
