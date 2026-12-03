@@ -17,6 +17,9 @@ fn every_persistence_identity_field_is_handled() {
         fields,
         [
             "names: Vec<String>",
+            // Q5: the document a file is a copy of; written from the replica's id on save, and
+            // the replica made under it on open (`kdm_model::file_doc_id`, tests/kept_parts.rs).
+            "document: Option<String>",
             "object: String",
             "axes: [Vec<String>; 2]",
             "tombstones: [BTreeMap<usize, String>; 2]",
