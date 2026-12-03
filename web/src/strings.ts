@@ -131,6 +131,11 @@ const FUNCTION_TEXT_ZH: Catalog = {
 
 /** The editor's own strings (`en-US` is required; others fall back to it). */
 const enUS: Catalog = {
+  // An edit refused for a lease (live co-editing).
+  leaseHeld: '{name} is editing this object',
+  leaseHeldUnnamed: 'This object is being edited',
+  leaseUnavailable: 'The other editors cannot be reached: nothing can be changed until the connection is back',
+  leaseUnknown: 'This change cannot be coordinated with the other editors, so it was not made',
   nameBox: 'Name Box',
   formula: 'Formula',
   enterFormula: 'Enter',
@@ -719,6 +724,10 @@ const enUS: Catalog = {
 }
 
 const zhCN: Catalog = {
+  leaseHeld: '{name} 正在编辑这个对象',
+  leaseHeldUnnamed: '有人正在编辑这个对象',
+  leaseUnavailable: '连不上其他编辑者：连接恢复之前不能修改',
+  leaseUnknown: '这项修改无法和其他编辑者协调，没有执行',
   nameBox: '名称框',
   formula: '公式',
   enterFormula: '输入',

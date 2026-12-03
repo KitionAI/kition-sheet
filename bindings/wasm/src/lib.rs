@@ -3665,7 +3665,8 @@ pub mod web {
         pub fn collaboration_scope(&mut self, params: &str) -> Result<Option<String>, JsError> {
             let params = serde_json::from_str(params).map_err(|e| error(e.to_string()))?;
             self.0.session.version().map_err(|e| error(e.to_string()))?;
-            Ok(self.0.lease_target(&params))
+            // `null`: no lease needed; an error: the scope cannot be computed (L4).
+            self.0.lease_target(&params).map_err(error)
         }
 
         pub fn version(&mut self) -> Result<Vec<u8>, JsError> {

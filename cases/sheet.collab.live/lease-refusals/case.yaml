@@ -1,0 +1,19 @@
+format: 1
+id: sheet.collab.live/lease-refusals
+feature: sheet.collab.live
+intent: "An edit is never made unleased while the host coordinates leases: a refusal for another holder, an unreachable host or a scope the engine cannot compute tells the person, and a lease held since a cell edit or drag began is reconfirmed before the edit commits."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: web/src/leaseGuard.test.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/leaseGuard.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-03"

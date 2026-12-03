@@ -1,0 +1,19 @@
+format: 1
+id: sheet.collab.live/lease-scopes
+feature: sheet.collab.live
+intent: "The engine tells a request that needs no lease (a cursor move, a new drawing object) from one whose scope it cannot compute, which is an error and never an unleased edit."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: web/tests/structural-live.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, --test-name-pattern, "a new drawing object takes no lease", tests/structural-live.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-03"

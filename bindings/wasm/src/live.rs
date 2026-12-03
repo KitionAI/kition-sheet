@@ -8,6 +8,20 @@ fn single(cell: CellRef) -> RangeRef {
     RangeRef::new(cell, cell)
 }
 
+/// Commands that only create a drawing object, under a new id (Q11: they take no lease).
+#[cfg(target_arch = "wasm32")]
+const CREATES_OBJECT: &[&str] = &[
+    "drawing.insert",
+    "shape.insert",
+    "chart.insert",
+    "image.insert",
+    "drawing.ink",
+    "insert.equation",
+    "insert.smartGraphic",
+    "insert.screenshot",
+    "insert.signatureLine",
+];
+
 impl SheetDocument {
     pub(super) fn range_id(&self, sheet: usize, range: RangeRef) -> Option<String> {
         let kdm = self.session.kdm()?;
@@ -299,12 +313,22 @@ impl SheetDocument {
         rects
     }
 
-    pub(super) fn lease_target(&self, params: &Json) -> Option<String> {
-        let (wb, _) = self.sheet()?;
-        let kind = params["kind"].as_str()?;
+    /// The lease a request needs: `Ok(None)` when it needs none (a query, a plain move of the
+    /// cell cursor, a new object that nobody else can be editing), `Err` when the scope cannot be
+    /// computed (no replica yet, an unknown sheet or object). The editor refuses an `Err` while
+    /// the host coordinates leases rather than running the edit unleased (L4).
+    pub(super) fn lease_target(&self, params: &Json) -> Result<Option<String>, String> {
+        let unknown = |what: &str| format!("cannot compute the lease scope: {what}");
+        let (wb, _) = self.sheet().ok_or_else(|| unknown("no sheet"))?;
+        let kind = params["kind"].as_str().ok_or_else(|| unknown("no request kind"))?;
         let command = params["command"].as_str().unwrap_or("");
         if kind == "write" && !kition_sheet_engine::find_command(command).is_some_and(|spec| spec.undoable && changes_document(command, true)) {
-            return None;
+            return Ok(None);
+        }
+        // A new drawing object gets a new id: nobody else can be editing it, so it takes no lease
+        // (Q11). Erasing ink changes strokes that exist, and keeps the sheet's lease.
+        if CREATES_OBJECT.contains(&command) {
+            return Ok(None);
         }
         let drawing_key =
             |value: &Json| value.as_u64().and_then(|n| u32::try_from(n).ok()).or_else(|| value.as_str()?.trim_start_matches("drawing:").parse().ok());
@@ -325,55 +349,68 @@ impl SheetDocument {
             .or_else(|| drawing.and_then(|id| ids::drawing_sheet(wb, id).map(|(si, _)| si)))
             .or(named)
             .unwrap_or(wb.active_sheet);
-        let sheet = wb.sheet(si)?;
-        let ids = self.session.kdm()?.model().ids().sheets.get(si)?;
+        let sheet = wb.sheet(si).ok_or_else(|| unknown("no such sheet"))?;
+        let kdm = self.session.kdm().ok_or_else(|| unknown("no replica"))?;
+        let ids = kdm.model().ids().sheets.get(si).ok_or_else(|| unknown("no sheet object"))?;
         let sid = ids.object.as_str();
-        let whole = || Some(json!({"type":"sheet","sheet":sid}).to_string());
+        let whole = || json!({"type":"sheet","sheet":sid}).to_string();
         let item = |id: String| json!({"type":"item","sheet":sid,"id":id}).to_string();
         if let Some(scope) = self.structural_scope(command, params, si, sid) {
-            return Some(scope);
+            return Ok(Some(scope));
         }
         if kind == "sheet"
             || kind == "write"
             || matches!(command, "edit.paste" | "edit.pasteSpecial" | "edit.replace" | "drawing.connect" | "drawing.reconnect")
         {
-            return whole();
+            return Ok(Some(whole()));
         }
         let key = params["key"].as_str().unwrap_or("");
         let selected_drawing = self.session.selected_shape;
         if kind == "key" && selected_drawing.is_none() && self.editing.is_none() {
             if key == "Enter" && self.copy_live().is_some() {
-                return self.structural_scope("edit.paste", &json!({}), si, sid).or_else(whole);
+                return Ok(Some(self.structural_scope("edit.paste", &json!({}), si, sid).unwrap_or_else(whole)));
             }
             if !matches!(key, "F2" | "Delete" | "Backspace") {
-                return None;
+                return Ok(None);
             }
         }
         let mut cell = editing_cell.map(|(_, at)| at).or_else(|| named_cell.map(|target| target.at)).unwrap_or_else(|| self.active());
         if kind == "release" {
             return match &self.drag {
                 Drag::Fill(drag) => match drag.aim {
-                    filling::Aim::Clear(r) => Some(structural_scope::rectangle(sid, r)),
-                    filling::Aim::Fill(target) => {
-                        self.structural_scope("edit.autoFill", &json!({"source":drag.source.a1(),"target":target.a1()}), si, sid)
-                    }
-                    filling::Aim::Stay => None,
+                    filling::Aim::Clear(r) => Ok(Some(structural_scope::rectangle(sid, r))),
+                    filling::Aim::Fill(target) => self
+                        .structural_scope("edit.autoFill", &json!({"source":drag.source.a1(),"target":target.a1()}), si, sid)
+                        .map(Some)
+                        .ok_or_else(|| unknown("fill target")),
+                    filling::Aim::Stay => Ok(None),
                 },
                 Drag::Move(drag) => {
-                    let event = serde_json::from_value(params.clone()).ok()?;
-                    self.structural_scope("edit.moveCells", &self.move_release_params(drag, &event)?, si, sid)
+                    let event = serde_json::from_value(params.clone()).map_err(|e| unknown(&e.to_string()))?;
+                    let moved = self.move_release_params(drag, &event).ok_or_else(|| unknown("move target"))?;
+                    self.structural_scope("edit.moveCells", &moved, si, sid).map(Some).ok_or_else(|| unknown("move target"))
                 }
-                Drag::Select { paint: true } => Some(structural_scope::rectangle(sid, self.session.active()?.selection.current())),
-                _ => None,
+                Drag::Select { paint: true } => {
+                    let selection = self.session.active().ok_or_else(|| unknown("no selection"))?.selection.current();
+                    Ok(Some(structural_scope::rectangle(sid, selection)))
+                }
+                // A drawing's drag ends under the lease its press took; the editor reconfirms
+                // that lease before the release commits (L2).
+                _ => Ok(None),
             };
         }
         if let (Some(x), Some(y)) = (params["x"].as_f64(), params["y"].as_f64()) {
             let zoom = params["zoom"].as_f64().unwrap_or(1.0);
-            if !self.session.draw_tool.is_empty() || self.session.draw_shape.is_some() {
-                return whole();
+            // A pen stroke or a shape being drawn is a new object (Q11); the eraser and the lasso
+            // touch objects that exist.
+            if self.session.draw_shape.is_some() || kition_office_core::ink::InkTool::parse(&self.session.draw_tool).is_some() {
+                return Ok(None);
+            }
+            if !self.session.draw_tool.is_empty() {
+                return Ok(Some(whole()));
             }
             if let Some(id) = self.drawing_handle_at(x, y, zoom) {
-                return self.drawing_id(si, id).map(item);
+                return self.drawing_id(si, id).map(|id| Some(item(id))).ok_or_else(|| unknown("drawing object"));
             }
             let hit = kition_office_core::edit::hit_topmost(
                 &self.drawing_objects(),
@@ -381,54 +418,56 @@ impl SheetDocument {
                 4.0 / zoom.max(0.05),
             )
             .map(|o| o.id.clone());
-            if let Some(id) = hit.and_then(|id| id.parse().ok()).and_then(|id| self.drawing_id(si, id)) {
-                return Some(item(id));
+            if let Some(id) = hit.and_then(|id| id.parse::<u32>().ok()) {
+                return self.drawing_id(si, id).map(|id| Some(item(id))).ok_or_else(|| unknown("drawing object"));
             }
             if let Some((rows, line)) = self.heading_edge(x, y, zoom) {
                 let spans = self.resize_lines(rows, line);
                 let (command, key) = if rows { ("row.setHeight", "rows") } else { ("column.setWidth", "cols") };
-                return self.structural_scope(command, &json!({(key):spans}), si, sid).or_else(whole);
+                return Ok(Some(self.structural_scope(command, &json!({(key):spans}), si, sid).unwrap_or_else(whole)));
             }
             if self.on_fill_handle(x, y, zoom) {
                 if params["action"] == "doubleClick" {
-                    let src = self.fill_source()?;
-                    let dest = self.fill_beside_target(src)?;
-                    return self.structural_scope("edit.autoFill", &json!({"source":src.a1(),"target":dest.a1()}), si, sid);
+                    // No source or nothing beside it: the double-click fills nothing.
+                    let Some(src) = self.fill_source() else { return Ok(None) };
+                    let Some(dest) = self.fill_beside_target(src) else { return Ok(None) };
+                    return self
+                        .structural_scope("edit.autoFill", &json!({"source":src.a1(),"target":dest.a1()}), si, sid)
+                        .map(Some)
+                        .ok_or_else(|| unknown("fill target"));
                 }
-                return None;
+                return Ok(None);
             }
             if self.on_selection_border(x, y, zoom) || self.session.format_painter.is_some() {
-                return None;
+                return Ok(None);
             }
             match self.hit(x, y) {
                 Hit::Group { rows, start, end, hidden } => {
-                    return self.structural_scope(
-                        if hidden { "data.showDetail" } else { "data.hideDetail" },
-                        &Self::outline_range(rows, start, end),
-                        si,
-                        sid,
-                    );
+                    return self
+                        .structural_scope(if hidden { "data.showDetail" } else { "data.hideDetail" }, &Self::outline_range(rows, start, end), si, sid)
+                        .map(Some)
+                        .ok_or_else(|| unknown("outline group"));
                 }
                 Hit::Level { rows, level } => {
                     let lines = if rows { &sheet.rows } else { &sheet.cols };
                     let areas = (1..=outline_levels(lines)).flat_map(|l| {
                         outline_groups(lines, l).into_iter().filter_map(move |(start, end, hidden)| ((l >= level) != hidden).then_some((start, end)))
                     });
-                    return structural_scope::line_scopes(sid, rows, areas);
+                    return Ok(structural_scope::line_scopes(sid, rows, areas));
                 }
                 _ => {}
             }
             if kind == "pointer" && self.checkbox_at(x, y).is_none() {
-                return None;
+                return Ok(None);
             }
             if let Hit::Cell(at) = self.hit(x, y) {
                 cell = at;
             }
         } else if kind == "object" || (selected_drawing.is_some() && (matches!(kind, "edit" | "key") || command.starts_with("format."))) {
             if params["ids"].as_array().is_some_and(|ids| ids.len() > 1) || (drawing.is_none() && !self.also_selected.is_empty()) {
-                return whole();
+                return Ok(Some(whole()));
             }
-            return drawing.or(self.session.selected_shape).and_then(|id| self.drawing_id(si, id)).map(item).or_else(whole);
+            return Ok(Some(drawing.or(self.session.selected_shape).and_then(|id| self.drawing_id(si, id)).map(item).unwrap_or_else(whole)));
         }
         let explicit = params["range"].as_str().or(params["cell"].as_str()).or(params["at"].as_str()).and_then(crate::place::area);
         let selected_range = kind == "range" || (kind == "key" && self.editing.is_none() && matches!(key, "Backspace" | "Delete"));
@@ -446,6 +485,6 @@ impl SheetDocument {
                 range = range.union(merged);
             }
         }
-        Some(json!({"type":"range","sheet":sid,"rows":[range.start.row,range.end.row+1],"cols":[range.start.col,range.end.col+1]}).to_string())
+        Ok(Some(json!({"type":"range","sheet":sid,"rows":[range.start.row,range.end.row+1],"cols":[range.start.col,range.end.col+1]}).to_string()))
     }
 }

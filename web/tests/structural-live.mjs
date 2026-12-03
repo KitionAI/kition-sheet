@@ -191,3 +191,16 @@ test('a cut between sheets guards its source and its destination', t => {
   assert.deepEqual(areas.find(r => r.sheet === second), { type: 'range', sheet: second, rows: [6, 8], cols: [4, 6] })
   assert.equal(areas.length, 2)
 })
+
+test('a new drawing object takes no lease, and an unknown sheet is an error, not an unleased edit', t => {
+  const { a, sheet } = room(t)
+  // Q11: a new object has a new id nobody else can be editing.
+  for (const command of ['drawing.insert', 'shape.insert', 'chart.insert', 'image.insert', 'insert.equation']) {
+    assert.equal(a.collaborationScope(JSON.stringify({ kind: 'object', command })), undefined, command)
+  }
+  // Moving the cell cursor needs no lease; a cell edit leases its cell.
+  assert.equal(a.collaborationScope(JSON.stringify({ kind: 'key', key: 'ArrowDown' })), undefined)
+  assert.deepEqual(scope(a, 'range', 'cell.set', { cell: 'B3' }), { type: 'range', sheet, rows: [2, 3], cols: [1, 2] })
+  // L4: a request whose scope cannot be computed throws; the editor refuses it.
+  assert.throws(() => a.collaborationScope(JSON.stringify({ command: 'cell.set', cell: 'B3' })), /cannot compute the lease scope/)
+})

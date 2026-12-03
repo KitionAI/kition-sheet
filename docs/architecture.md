@@ -174,6 +174,19 @@ and shows the author a notice. Fill, paint and cell-move drags acquire their des
 A cut also leases its source, including when it belongs to another sheet. A refused edit shows the holder’s name. Sheet releases the
 grant on completion, cancellation or removal of the target.
 
+Scopes on different sheets never collide, a whole sheet’s included. A new drawing object
+(a shape, chart, picture, equation or pen stroke) takes no lease: its id is new, so nobody else
+can be editing it; the eraser and the lasso lease the sheet. The engine’s `collaborationScope`
+answers `null` when a request needs no lease and throws when it cannot compute the scope (no
+replica yet, no request kind, a sheet without an object id); the editor refuses such a request
+while the host coordinates leases instead of running it unleased (`web/src/leaseGuard.ts`), and
+an agent’s step gets a scope the lease store always refuses. A refusal always tells the person:
+who holds the scope, or that the other editors cannot be reached (the host answers
+`unavailable`), or that the change cannot be coordinated. A lease taken when a cell edit or a
+drag began is reconfirmed before the edit commits (the key or click that commits it, the
+drag’s release): when it expired while the connection was down and someone else holds it now,
+the cell edit stays open with its draft and the drag is cancelled.
+
 The editor shares its selection, caret, text range and viewport with the host, including when
 the workbook is read-only. The SDK overlay draws peer names, selections, held objects and
 history-author outlines over the canvas. Sheet supplies object and text geometry in canvas
