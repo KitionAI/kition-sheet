@@ -5,6 +5,7 @@ mod chart_format_roundtrip;
 mod checkbox_tests;
 mod csv_tests;
 mod diagram_tests;
+mod doc_id;
 mod drawing_ids;
 mod drawing_tests;
 mod fixtures;

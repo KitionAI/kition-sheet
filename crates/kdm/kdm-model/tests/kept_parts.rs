@@ -52,3 +52,14 @@ fn kept_parts_travel_with_the_replica_and_survive_an_edit() {
     assert_eq!(read.kept, wb.kept);
     assert_eq!(read.sheets[0].kept, wb.sheets[0].kept);
 }
+
+/// Q5: a replica made from a file is of the document the file names; the file it saves names it.
+#[test]
+fn a_replica_made_from_a_file_is_of_the_document_the_file_names() {
+    let mut wb = rich();
+    wb.identities.document = Some("0192f3a4-5b6c-7d8e-9f01-23456789abcd".into());
+    let session = kdm_model::SheetSession::create(&wb).unwrap_or_else(|e| panic!("create: {e}"));
+    assert_eq!(session.doc_id().to_string(), "0192f3a4-5b6c-7d8e-9f01-23456789abcd");
+    let other = kdm_model::SheetSession::create(&rich()).unwrap_or_else(|e| panic!("create: {e}"));
+    assert_ne!(other.doc_id(), session.doc_id());
+}

@@ -72,14 +72,16 @@ fn may_hold_pictures(model: &SheetModel, exact: bool, id: &ObjectId) -> bool {
 
 impl SheetSession {
     /// A new replica holding `workbook`, written in its creating transaction (not an undo step).
-    /// The view is `workbook` itself.
+    /// The view is `workbook` itself. The replica is of the document the file names
+    /// (`identities.document`, Q5), or of a new one.
     pub fn create(workbook: &Workbook) -> Result<Self> {
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();
-        let (mut replica, ()) = Replica::create_with(SheetModel::schema(), DocId::new(), ActorId::random(), &Origin::system("create"), |tx| {
-            write_document(tx, workbook, &mut ids, &mut blobs).map(|_| ())
-        })
-        .map_err(kit_err)?;
+        let (mut replica, ()) =
+            Replica::create_with(SheetModel::schema(), crate::file_doc_id(workbook), ActorId::random(), &Origin::system("create"), |tx| {
+                write_document(tx, workbook, &mut ids, &mut blobs).map(|_| ())
+            })
+            .map_err(kit_err)?;
         replica.take_changed();
         let mut model = SheetModel::from_parts(workbook.clone(), ids);
         model.note_shapes(&replica, None);

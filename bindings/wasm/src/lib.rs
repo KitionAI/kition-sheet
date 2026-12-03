@@ -2994,6 +2994,8 @@ impl KitDocument for SheetDocument {
         let state = self.doc_state()?;
         let mut wb = (*state.wb).clone();
         if let Some(kdm) = state.kdm() {
+            // The document the file is a copy of (Q5).
+            wb.identities.document = Some(kdm.doc_id().to_string());
             wb.identities.names = kdm.model().ids().names.iter().map(ToString::to_string).collect();
             for (sheet, ids) in wb.sheets.iter_mut().zip(&kdm.model().ids().sheets) {
                 let sheet = std::sync::Arc::make_mut(sheet);

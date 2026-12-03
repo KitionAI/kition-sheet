@@ -170,6 +170,12 @@ pub fn decode(name: &str, bytes: &[u8]) -> Result<Workbook> {
     }
 }
 
+/// The document a file names (`identities.document`, from its custom XML part), or a new one: a
+/// file carried to another workspace opens as the same document (kit-data sheet.md Q5).
+pub fn file_doc_id(workbook: &Workbook) -> DocId {
+    workbook.identities.document.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_default()
+}
+
 /// The workbook as file bytes in `name`'s format: an Excel package (`.xlsx`, `.xlsm`…, and any
 /// name with no other format), the engine's JSON, or the active sheet as CSV/TSV.
 pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {
@@ -384,7 +390,7 @@ impl KitModel for SheetModel {
     fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
         let workbook = decode(name, bytes)?;
         let mut ids = Ids::default();
-        let (replica, ()) = Replica::create_with(Self::schema(), DocId::new(), actor, &Origin::system("import"), |tx| {
+        let (replica, ()) = Replica::create_with(Self::schema(), file_doc_id(&workbook), actor, &Origin::system("import"), |tx| {
             write_document(tx, &workbook, &mut ids, blobs)?;
             Ok(())
         })
@@ -392,7 +398,10 @@ impl KitModel for SheetModel {
         Ok(replica)
     }
 
-    fn export(&self, _replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
-        encode(name, &self.workbook)
+    fn export(&self, replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
+        // The file carries the document it is a copy of (Q5).
+        let mut workbook = self.workbook.clone();
+        workbook.identities.document = Some(replica.doc_id().to_string());
+        encode(name, &workbook)
     }
 }

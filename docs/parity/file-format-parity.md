@@ -29,7 +29,9 @@ support comes from `crates/engine/engine/src/io.rs` (`FileKind`), `crates/format
 ## Text and data formats
 
 The XLSX writer includes an optional `xl/kition/identities.json` part for tool identities and
-cell provenance. It contains no replica history. Sheets, axes (including deleted-axis markers),
+cell provenance. It contains no replica history. The document the file is a copy of is named in a custom XML
+part (`customXml/item<N>.xml`, namespace `urn:kition:sheet:1`), which other applications keep and
+do not show. Sheets, axes (including deleted-axis markers),
 cells, drawings, defined names, tables and pivots retain their observed identities after a Kition
 save/reopen. Each sheet's identities carry a fingerprint of the worksheet part they were saved
 beside, and the defined names' one of the workbook part: when another application changed that

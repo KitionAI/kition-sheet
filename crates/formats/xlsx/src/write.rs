@@ -417,6 +417,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         wb_rels.add("sheetMetadata", "metadata.xml");
     }
     crate::identities::write(wb, &mut out, &mut wb_rels, &sheet_parts, w.as_bytes())?;
+    crate::docid::write(wb, &mut out, &mut wb_rels);
     out.part("xl/workbook.xml", Some(main), w.into_bytes());
 
     // Document properties.

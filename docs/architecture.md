@@ -56,6 +56,12 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    other workbooks, slicers, timelines, connections, the data model) are not updated when rows or
    columns move, and opening says so. The kept parts travel with the replica in the workbook's and
    the sheets' `props`.
+   An `.xlsx` names the KDM document it is a copy of in `customXml/item<N>.xml`
+   (`<kition xmlns="urn:kition:sheet:1"><docId>…</docId></kition>`, with its properties part,
+   `crates/formats/xlsx/src/docid.rs`, `WorkbookIdentities::document`), numbered after the custom
+   XML parts it keeps. Opening a file without its replica makes the replica under that id
+   (`kdm_model::file_doc_id`), so a workbook carried to another workspace is the same document;
+   every save writes the replica's id. Object ids stay in `xl/kition/identities.json`.
 
 ## Never crash
 

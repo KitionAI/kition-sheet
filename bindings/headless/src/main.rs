@@ -2,9 +2,11 @@
 //! (`kition-sheet-kit`), served headless over the Kit Protocol by `kition-headless`, as the kit's
 //! `kit.json` declares it, with the object model
 //! (`model.describe`, `model.batch`) over the document's change exchange, and the identity a file
-//! carries (`file.identity`, `file.fork`): an `.xlsx` is written from the workbook and
-//! embeds no replica (its `xl/kition/identities.json` part holds object ids, not a document id or
-//! history), so it carries none.
+//! carries (`file.identity`, `file.fork`): an `.xlsx` is written from the workbook and embeds no
+//! replica (its `xl/kition/identities.json` part holds object ids, no history). It names the
+//! document it is a copy of in a custom XML part (`urn:kition:sheet:1`), which `model.import` makes
+//! its replica under; `file.identity` reports no embedded replica until kition-headless reads such
+//! a document id.
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 

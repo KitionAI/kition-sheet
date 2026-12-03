@@ -17,6 +17,7 @@ mod chartex;
 mod controls;
 mod csv;
 mod custgeom;
+mod docid;
 mod drawing;
 mod fmla;
 mod identities;

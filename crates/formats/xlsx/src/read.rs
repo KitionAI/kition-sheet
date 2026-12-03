@@ -400,6 +400,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
     wb.apply_name_call_case();
     wb.styles = std::mem::take(&mut cx.styles);
     crate::identities::read(&mut wb, &mut cx.pkg, &sheet_parts, &wb_part)?;
+    crate::docid::read(&mut cx, &mut wb, &wb_rels)?;
     // Last: what the reader read decides what is kept as written.
     crate::kept::read(&mut cx, &mut wb, &root_rels, &wb_part, &wb_rels, &sheet_parts)?;
     Ok((wb, cx.report))

@@ -92,6 +92,16 @@ impl DocState {
         self.link.kdm.as_ref()
     }
 
+    /// The workbook as a file of it holds it: naming the document its replica is of, so the file
+    /// opened in another workspace is the same document (kit-data sheet.md Q5).
+    pub fn file_workbook(&self) -> Workbook {
+        let mut wb = (*self.wb).clone();
+        if let Some(kdm) = self.kdm() {
+            wb.identities.document = Some(kdm.doc_id().to_string());
+        }
+        wb
+    }
+
     /// How many times the document left its replica (a write or undo the replica refused).
     pub fn kdm_resets(&self) -> u64 {
         self.link.resets

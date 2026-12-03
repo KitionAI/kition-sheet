@@ -1,0 +1,23 @@
+format: 1
+id: sheet.file.workbooks/doc-id
+feature: sheet.file.workbooks
+intent: "A saved .xlsx names the KDM document it is a copy of in a custom XML part (urn:kition:sheet:1); opened again without its replica it is the same document, and other custom XML parts are kept beside it."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q5 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: doc_id
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: doc_id
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

@@ -61,6 +61,11 @@ impl<'a> Package<'a> {
         self.names.contains_key(&normalize(part))
     }
 
+    /// Counts a part read as not read (one the reader looked at and left to be kept as written).
+    pub(crate) fn forget(&mut self, part: &str) {
+        self.read_names.remove(&normalize(part));
+    }
+
     /// The part's name as the package spells it (without a leading `/`).
     pub fn spelled(&self, part: &str) -> Option<String> {
         let &idx = self.names.get(&normalize(part))?;

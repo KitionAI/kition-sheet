@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A saved `.xlsx` names its document in a custom XML part: opened in another workspace it is the
+  same document.
 - Parts Sheet does not model (VBA project, custom XML, links to other workbooks, connections,
   slicer and timeline caches, the data model, OLE objects, ActiveX controls, printer settings, the
   thumbnail) are written back byte for byte; `.xlsm` workbooks are edited and saved with their macros.
