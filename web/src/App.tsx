@@ -848,7 +848,11 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           const extension = COPY_ROWS.get(command)
           if (extension && doc) {
             writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension)
-              .then((written) => toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) })))
+              .then((written) => {
+                toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
+                // Saved as the kit's own format: the person goes on in the new file, in this tab.
+                if (extension === 'ksheet') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
+              })
               .catch((error: unknown) => toast('error', t('copyFailed'), error instanceof Error ? error.message : String(error)))
           }
         },

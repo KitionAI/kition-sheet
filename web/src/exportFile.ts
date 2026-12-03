@@ -59,8 +59,9 @@ export async function saveTemplate(execute: (id: string, params: Record<string, 
 
 /**
  * File › Save as Kition Sheet (an Excel workbook open) and File › Export › Excel Workbook (a
- * `.ksheet` open): the workbook in its other format, written beside it through the host. The
- * workbook open stays as it is. Each row is a kit command (`kit:`) and the extension it writes.
+ * `.ksheet` open): the workbook in its other format, written beside it through the host. After
+ * Save as Kition Sheet the host opens the `.ksheet` in this tab; after an export the workbook open
+ * stays as it is. Each row is a kit command (`kit:`) and the extension it writes.
  */
 export const COPY_ROWS: ReadonlyMap<string, string> = new Map([
   ['kit:saveAsKsheet', 'ksheet'],
