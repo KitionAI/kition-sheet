@@ -272,6 +272,16 @@ features:
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/tests.rs, web/src/App.tsx, web/tests/formula-viewport.mjs]
     cases: [regressions/issue-grid-viewport-fill]
     since: "2026-11-17"
+  - id: sheet.editor.view-state
+    title: "The person's view kept by the host: the sheet shown, the active cell, where the grid is scrolled and its zoom"
+    dimension: [function]
+    priority: P1
+    status: has
+    commands: [sheet.activate, select.set]
+    paths: [web/src/viewState.ts, web/src/viewStateRules.ts, web/src/App.tsx, bindings/wasm/src/collab.rs]
+    cases: [sheet.editor.view-state/reopen]
+    target: "Kition"
+    since: "2026-12-03"
   - id: sheet.editor.color-scheme
     title: "The grid follows the host's color scheme, live: in dark, cells, gridlines, headings and automatic text and borders are drawn for a dark surface, nothing moving; the workbook's own colours, the saved file, pictures and the agent's preview stay as they are"
     dimension: [function, platform]

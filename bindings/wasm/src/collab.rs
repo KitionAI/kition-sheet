@@ -194,6 +194,15 @@ impl SheetDocument {
         Ok(encode_blobs(&blobs))
     }
 
+    /// The workbook's sheets in tab order, as JSON `[{page, name}]`: `page` is the sheet's tool id
+    /// (`sheet:<sheetId>`, which files keep), the person's view state names the sheet shown by it
+    /// (kit-data sheet.md Q9).
+    pub fn pages_json(&self) -> Result<String, String> {
+        let state = self.doc_state()?;
+        let pages: Vec<Value> = state.wb.sheets.iter().map(|sheet| json!({ "page": crate::ids::sheet_tool_id(sheet), "name": sheet.name })).collect();
+        serde_json::to_string(&pages).map_err(|e| e.to_string())
+    }
+
     /// The assets the replica references (Q6), as JSON `[{hash, mime, have}]`: the editor puts
     /// the ones this session has into the host's asset store and fetches the others.
     pub fn assets_json(&mut self) -> Result<String, String> {

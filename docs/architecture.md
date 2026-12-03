@@ -188,6 +188,17 @@ replica made from the workbook when it has none yet). The headless kit answers `
 the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with
 an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 
+## The person's view
+
+The sheet shown, the active cell and where the grid is scrolled with its zoom are the person's,
+kept by the host per person and device (capability `view-state`, `web/src/viewState.ts`): `{v: 1,
+page, camera: {x, y, zoom}, active}`, the sheet named by its tool id (`sheet:<sheetId>`, the
+engine's `pages`). Read as a workbook opens, before the grid draws: the kept view wins over the one
+an `.xlsx` carries, which the engine restored as it opened the file; a kept sheet that is gone
+leaves the file's view, its camera and cell with it. Written a second after the view rests, at once
+when another sheet is shown and when the page goes away, and after each save. A `.ksheet` and the
+replica hold no view; an `.xlsx` is written with the current person's view, as the format does.
+
 ## Comments
 
 A cell's comment is a `CommentThread` (KitModel M23) anchored to the cell, `{ids: [sheet, row,

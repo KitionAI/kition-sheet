@@ -1,6 +1,7 @@
 import { SheetCollaboration } from './Collaboration'
 import { agentLeaseScope, useLeaseMoves, useLeasedSession } from './leases'
 import { useAssetGuard, useSheetAssets } from './assets'
+import { useSheetViewState, type Camera, type SheetPage, type SheetViewStateKeeper } from './viewState'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
   CommandTab,
@@ -117,7 +118,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
   const manifest = useMemo(engineManifest, [])
   const moves = useLeaseMoves()
-  const opened = useAssetGuard(host, useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves }), moves, t), t)
+  // The person's view (viewState.ts), written after each save too.
+  const keptView = useRef<SheetViewStateKeeper | null>(null)
+  const viewState = useCallback(() => keptView.current?.current(), [])
+  const opened = useAssetGuard(host, useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves, viewState }), moves, t), t)
   useSheetAssets(host, opened)
   // The canvas repaints what the session's changes taken together owe (`src/repaint.ts`): kit-editor
   // keeps only the last change's area, so a checkbox's press (repaint) and release (nothing more)
@@ -196,8 +200,34 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per document opened
   }, [doc])
-  // A sheet opens at its top-left cell at 1:1, as spreadsheets do.
+  // A sheet opens at its top-left cell at 1:1, as spreadsheets do, unless the person's kept view
+  // says where they were (viewState.ts).
   const viewMemory = useRef<RasterView | null>({ x: 0, y: 0, zoom: 1 })
+  const camera = useRef<Camera | null>(null)
+  const [pages, setPages] = useState<SheetPage[] | null>(null)
+  const sheetList = state?.sheets.join('\u0000')
+  useEffect(() => {
+    if (!doc) return
+    let current = true
+    void doc
+      .invoke<string>('pages')
+      .then((text) => current && setPages(JSON.parse(text) as SheetPage[]))
+      .catch(() => current && setPages([]))
+    return () => {
+      current = false
+    }
+  }, [doc, sheetList])
+  const kept = useSheetViewState({
+    host,
+    doc,
+    pages,
+    sheet: state?.sheet ?? null,
+    active: state?.active ?? null,
+    activate: (sheet) => editor.run('sheet.activate', { sheet }),
+    select: (cell) => editor.run('select.set', { range: cell, active: cell }),
+    camera: () => camera.current,
+  })
+  keptView.current = kept
   const [zoom, setZoom] = useState(1)
   const [tab, setTab] = useState('home')
   const reach = useRef({ doc, right: 0, bottom: 0 })
@@ -326,6 +356,17 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // stays as it is. A renamed sheet keeps its place under its new name.
   const sheetViews = useRef(new Map<string, { x: number; y: number }>())
   const shown = useRef<{ sheet: string; sheets: string[] } | null>(null)
+  // The kept camera is where the grid opens: set before the grid is drawn, and as the place of
+  // the sheet it is on, which the workbook may show only once the grid is there.
+  const placedFor = useRef<unknown>(null)
+  if (kept.ready && placedFor.current !== doc) {
+    placedFor.current = doc
+    if (kept.camera) {
+      viewMemory.current = { ...kept.camera }
+      camera.current = { ...kept.camera }
+      if (kept.cameraSheet) sheetViews.current.set(kept.cameraSheet, { x: kept.camera.x, y: kept.camera.y })
+    }
+  }
   useEffect(() => {
     if (!state) return
     const before = shown.current
@@ -913,8 +954,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         <div className="kui-row" onContextMenu={(event) => void gridMenu(event)}>
           <div className="sheet-grid-workspace" data-testid="sheet-grid-workspace">
           <div className="sheet-grid-viewport" id={gridId} ref={gridRegion}>
-          <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} framed={false} tool={gridTool} decorate={gridDecoration} onView={(view) => {
+          {kept.ready ? <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} framed={false} tool={gridTool} decorate={gridDecoration} onView={(view) => {
             views.set(view)
+            camera.current = { x: view.x, y: view.y, zoom: view.zoom }
+            kept.moved()
             setZoom(view.zoom)
             if (shown.current) sheetViews.current.set(shown.current.sheet, { x: view.x, y: view.y })
             if (!doc) return
@@ -950,7 +993,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {doc ? (
               <CommentMarkers marks={comments.marks} run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
             ) : null}
-          </KitDocumentCanvas>
+          </KitDocumentCanvas> : null}
           </div>
           {doc && !session.failure ? <SheetScrollbars views={views} canvas={canvas} width={doc.width} height={doc.height} controls={gridId} vertical={t('verticalScroll')} horizontal={t('horizontalScroll')} /> : null}
           </div>

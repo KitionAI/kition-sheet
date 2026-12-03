@@ -3741,6 +3741,12 @@ pub mod web {
             Ok(Vec::new())
         }
 
+        /// The workbook's sheets in tab order, as JSON `[{page, name}]` (`page`: the sheet's tool id),
+        /// for the person's view state.
+        pub fn pages(&self) -> Result<String, JsError> {
+            self.0.pages_json().map_err(error)
+        }
+
         /// The workbook as a file named `name`, in that name's format (`.ksheet`, `.xlsx`, ...),
         /// for a copy the editor writes beside it (File › Save as Kition Sheet, Export › Excel
         /// Workbook). The workbook stays as it is.

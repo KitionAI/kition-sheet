@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The host keeps each person's view of a workbook (the sheet shown, the active cell, the scroll
+  position and zoom); reopened, the workbook comes back there before the file's own view.
 - Comments are the document's comment threads (`CommentThread`, `Comment`), anchored to their cells.
   An `.xlsx` carries threaded comments in Office's threaded comments and persons parts, and notes
   as legacy comments; the Kition comment-state extension is gone.

@@ -1,0 +1,29 @@
+format: 1
+id: sheet.editor.view-state/reopen
+feature: sheet.editor.view-state
+intent: >-
+  Through the development host with view states kept (`?view-state=1`): the person shows a second
+  sheet, moves to a cell and scrolls; a second after the view rests the host keeps the sheet (its
+  id), the cell and the camera, and the file stays saved. Opened again, the workbook shows that sheet
+  at that cell with the grid where it was, before the file's own view. Another sheet shown is kept
+  at once. A person who may only read keeps a view too. Reading a kept view back, a remembered sheet
+  that is gone, and the view written are checked without a browser too.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q9 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/viewState.test.mjs]
+  - exec:
+      cmd: [node, web/tests/view-state.mjs, chromium]
+  - exec:
+      cmd: [node, web/tests/view-state.mjs, webkit]
+expected:
+  - { actual: "out:exec", compare: exit, value: 0 }
+since: "2026-12-03"
+timeout_s: 300
+requires: [chromium, webkit]
