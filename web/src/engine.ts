@@ -1,4 +1,5 @@
 import type { KitModuleManifest } from '@kition/sdk/editor'
+import kit from '../../kit.json'
 
 /** The engine, from this package's own folder. */
 export function engineManifest(): KitModuleManifest {
@@ -29,5 +30,7 @@ export function engineManifest(): KitModuleManifest {
       // 楷体's open counterpart: a Kai face (kition-fonts has no open Song or FangSong face).
       'MaShanZheng-Regular.ttf',
     ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
+    // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
+    commentCommands: kit.collaboration.comments.commands,
   }
 }

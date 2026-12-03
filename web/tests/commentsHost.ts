@@ -1,17 +1,17 @@
 /**
- * A host that keeps comment threads itself, as Kition One does (Kit UI protocol 2.6 section 7k,
- * `KitEmbed 1.7` EM29 and EM30), for `tests/comments.mjs`: it serves `comment.create` (a new
- * thread, or the person cancelling), shows its threads to the kit (`comments/show`) and hears a
- * marker clicked (`comments/activated`). It keeps the workbook's replica beside the file
- * (capability `replica`), as One's managed documents always have one, so a viewer's and a
- * commenter's editor find the threads an editor anchored.
+ * A host that offers to keep comment threads itself, as Kition One does (Kit UI protocol 2.6
+ * section 7k, `KitEmbed 1.7` EM29 and EM30), for `tests/comments.mjs`: it serves `comment.create`
+ * (a new thread), shows its threads to the kit (`comments/show`) and hears a marker clicked
+ * (`comments/activated`). The Sheet kit takes no part in it: comments are the workbook's own (Q3).
+ * It keeps the workbook's replica beside the file (capability `replica`), as One's managed
+ * documents always have one, and the bytes a save writes.
  *
  * `?role=viewer|commenter` opens the document as that person; `?comments=0` opens it in a host that
- * keeps no comments. `window.commentHostSeed` (set before the page loads) opens a file, replica and
- * threads another page saved (`commentHost.saved()`).
+ * offers no comment threads. `window.commentHostSeed` (set before the page loads) opens a file,
+ * replica and threads another page saved (`commentHost.saved()`).
  */
 import { mountKit, type KitConnection } from '@kition/sdk/host'
-import { KitRpcError, type KitCommentAnchor, type KitShownThread } from '@kition/sdk/protocol'
+import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
 
 type Seed = { file: string; version: string; snapshot: string; blobs: string; threads: KitShownThread[] }
 
@@ -32,7 +32,6 @@ const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt
 const threads: KitShownThread[] = seed?.threads ?? []
 const created: Array<{ anchor: KitCommentAnchor; text?: string }> = []
 const activated: string[] = []
-let cancelNext = false
 let connection: KitConnection | null = null
 let file = seed ? decode(seed.file) : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
@@ -45,14 +44,6 @@ const host = {
   created,
   activated,
   connection: () => connection,
-  cancelNext: () => {
-    cancelNext = true
-  },
-  resolve: (id: string, resolved = true) => {
-    const thread = threads.find((item) => item.id === id)
-    if (thread) thread.resolved = resolved
-    show()
-  },
   show,
   /** The file, its replica and the threads, for another page to open (`commentHostSeed`). */
   saved: (): Seed | null => (replica ? { file: encode(file), version, snapshot: encode(replica.snapshot), blobs: encode(replica.blobs), threads } : null),
@@ -93,10 +84,6 @@ connection = await mountKit(frame, {
           services: {
             'comment.create': ({ anchor, text }) => {
               created.push({ anchor, text })
-              if (cancelNext) {
-                cancelNext = false
-                throw new KitRpcError(-32000, 'the person cancelled', { reason: 'cancelled' })
-              }
               const id = `thread-${threads.length + 1}`
               threads.push({ id, anchor, resolved: false, count: 1 })
               // As One does: the panel posts, then the editor shows the open threads again.

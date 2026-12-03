@@ -57,7 +57,7 @@ import { COPY_ROWS, copyRows, writeCopy, type CopyRow } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
-import { CommentMarkers, HostCommentGroup, createViewStore, useCommentMarks } from './CommentMarks'
+import { CommentMarkers, createViewStore, useCommentMarks } from './CommentMarks'
 import { SheetScrollbars } from './SheetScrollbars'
 import { CellFormulaHints } from './FormulaHints'
 import { GridMenu, showGridMenu } from './LineMenus'
@@ -232,8 +232,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const [tab, setTab] = useState('home')
   const reach = useRef({ doc, right: 0, bottom: 0 })
   const scrolled = useRef({ x: 0, y: 0, timer: 0 })
-  // Comment threads the host keeps (Kit UI protocol section 7k): created there (CommentMarks.tsx).
-  const comments = useCommentMarks(host, doc)
+  // The workbook's comment threads on the grid (CommentMarks.tsx): the document's own on every host (Q3).
+  const comments = useCommentMarks(doc)
   const views = useMemo(createViewStore, [])
   // Input methods compose in the cell being typed, their candidate window beside it (inputMethod.ts):
   // the text input sits at the caret, else at the active cell's bottom-left, where typing starts.
@@ -828,14 +828,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       </>
     ),
   }
-  if (comments.creates) {
-    ribbons.review = (
-      <>
-        <HostCommentGroup busy={comments.busy} />
-        <CommandTab menu="Review" omit={['Comments']} />
-      </>
-    )
-  }
   const tabs: FrameTab[] = [
     // File: Save a Copy…, Export…, Print…, the kit's Save as Template… and Options, Properties…
     // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
@@ -904,8 +896,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       return one ? `${stem} - ${state.sheet.replace(/[\\/:*?"<>|]/g, '_')}` : stem
     },
   }
-  // Comments (KitCommon CM-C): a thread is on a cell (its corner, CommentMarks.tsx); a new one goes
-  // on the selection, named by the engine's anchor (a host that keeps threads needs its ids). The
+  // Comments (KitCommon CM-C): the workbook's own threads on every host (Q3). A thread is on a cell
+  // (its corner, CommentMarks.tsx); a new one goes on the selection, named by the engine's anchor. The
   // person's own comments are theirs to edit and delete: the file keeps an author's name, which is
   // the host's identity or display name.
   const me = host.init.document.comments?.me ?? null
@@ -913,9 +905,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
   const commentOptions: CommentsOptions = {
     revisionKey: state?.commentsKey,
-    panel: !comments.marks,
-    markers: comments.marks ? 'kit' : 'panel',
-    onNew: comments.creates ? comments.create : undefined,
+    markers: 'panel',
     selectionAnchor: comments.anchor,
     markerVariant: () => 'cell',
     canEdit: mine,
@@ -991,7 +981,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
             {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
             {doc ? (
-              <CommentMarkers marks={comments.marks} run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
+              <CommentMarkers run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
             ) : null}
           </KitDocumentCanvas> : null}
           </div>

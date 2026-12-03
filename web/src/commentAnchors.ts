@@ -1,14 +1,9 @@
 /**
- * Where comment threads are marked on the grid (KitCommon CM-C8, a cell's corner): the workbook's
- * own threads (`comment.list`, anchored on their cell by its reference) and the threads a host
- * keeps itself (Kit UI protocol 2.6 section 7k, capability `comment-anchors`; Kition One), whose
- * anchors the engine names by the replica's objects (`editor.commentAnchor`) and finds again after
- * rows and columns move (`editor.commentPlaces`). A new comment on the selected cells goes to such
- * a host as `comment.create`; a press on its marker sends `comments/activated`.
- *
- * Coexistence with the workbook's own comments and notes: in such a host, New Comment goes to the
- * host; comments and notes already in the file stay in the file, and the Review tab's other
- * comment and note commands keep acting on them. Elsewhere New Comment writes into the file.
+ * Where comment threads are marked on the grid (KitCommon CM-C8, a cell's corner). Comments are the
+ * workbook's own threads only, on every host (Q3): `comment.list`, each anchored on its cell by its
+ * reference and found again after rows and columns move (`editor.commentPlaces`). A new thread is
+ * on the selected cells, named by the engine's anchor (`editor.commentAnchor`). The kit does not
+ * hand threads to a host that offers to keep them (it does not list `comment-anchors`).
  */
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
 
@@ -20,7 +15,7 @@ export type CommentPlace = { found: boolean; sheet?: string; range?: string; act
 /** A thread's marker: the document point of its range's top-right corner. */
 export type CommentMarker = { thread: string; x: number; y: number; count: number }
 
-/** A thread as the markers need it: the host's (`comments/show`) or the workbook's own (`comment.list`). */
+/** A thread as the markers need it (the workbook's own, `comment.list`). */
 export type MarkedThread = { id: string; resolved: boolean; count: number }
 
 /** The canvas view (`KitCanvasView`) and the document's pinned bands, as the canvas maps points. */
@@ -29,11 +24,6 @@ export type Pins = { left: number; top: number }
 
 /** A marker's click target, in CSS pixels (Tessera's cell marker sits in its top-right corner). */
 export const MARKER_TARGET = 16
-
-/** The host's comment features this person has: marking the host's threads, and commenting. */
-export function hostCommenting(host: { commentAnchors: boolean; hasService: (service: 'comment.create') => boolean }) {
-  return { marks: host.commentAnchors, creates: host.commentAnchors && host.hasService('comment.create') }
-}
 
 function parse(text: string): unknown {
   try {
@@ -48,14 +38,6 @@ export async function selectionAnchor(run: RunEngine): Promise<KitCommentAnchor>
   const answer = parse(await run('editor.commentAnchor', {})) as { anchor?: KitCommentAnchor } | null
   if (!answer?.anchor || !Array.isArray(answer.anchor.ids) || answer.anchor.ids.length === 0) throw new Error('the selection has no anchor')
   return answer.anchor
-}
-
-/** Where each anchor is now (`found: false` for each when the engine answers nothing usable). */
-export async function commentPlaces(run: RunEngine, anchors: readonly KitCommentAnchor[]): Promise<CommentPlace[]> {
-  if (anchors.length === 0) return []
-  const answer = parse(await run('editor.commentPlaces', { anchors: anchors.map((anchor) => ({ ids: anchor.ids })) })) as { places?: unknown } | null
-  const places = Array.isArray(answer?.places) ? (answer.places as CommentPlace[]) : []
-  return anchors.map((_, index) => places[index] ?? { found: false })
 }
 
 /**
@@ -101,10 +83,4 @@ export function markerTarget(view: MarkerView, pins: Pins, marker: CommentMarker
   const underTop = marker.y >= pins.top && at.y < pins.top * view.zoom
   if (underLeft || underTop || at.x <= 0 || at.y < 0 || at.x > view.width || at.y >= view.height) return null
   return { left: at.x - MARKER_TARGET, top: at.y }
-}
-
-/** Why a host refused a service (`error.data.reason`), if it says. */
-export function refusalReason(error: unknown): string | null {
-  const data = (error as { data?: { reason?: unknown } } | null)?.data
-  return typeof data?.reason === 'string' ? data.reason : null
 }

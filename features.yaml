@@ -1126,7 +1126,7 @@ features:
     cases: [sheet.review.comments/threads, sheet.review.comments/office-parts]
     since: "2026-11-17"
   - id: sheet.review.host-comments
-    title: "Comment on cells in a host that keeps comment threads (Kition One)"
+    title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"
     dimension: [function, collab]
     priority: P1
     status: has
@@ -1141,6 +1141,8 @@ features:
       - web/tests/comments.mjs
       - web/tests/comments-host.html
       - web/tests/commentsHost.ts
+      - web/src/engine.ts
+      - kit.json
     gap: An empty cell below or right of everything the sheet holds has no row or column object, so rows or columns inserted between the data's end and it do not move its anchor.
     cases: [sheet.review.host-comments/anchors-follow-edits, sheet.review.host-comments/editor-and-host]
     since: "2026-11-17"

@@ -1,9 +1,14 @@
-// Comments a host keeps (Kit UI protocol 2.6 section 7k), in a real browser: node tests/comments.mjs [chromium|webkit]
-// A mocked host (tests/comments-host.html, as Kition One serves KitEmbed 1.7): Review › New Comment
-// sends `comment.create` with the selected cells' anchor, the host's thread comes back as a marker
-// at the range's top-right corner that follows inserted rows and columns, and a click on it sends
-// `comments/activated`. A viewer sees and opens threads but makes none; a commenter makes them in a
-// read-only workbook; a host that keeps no comments leaves New Comment to the file.
+// Comments on a host that offers to keep comment threads (Kit UI protocol 2.6 section 7k), in a real
+// browser: node tests/comments.mjs [chromium|webkit]
+// A mocked host (tests/comments-host.html, as Kition One serves KitEmbed 1.7) offers comment anchors
+// and comment.create; the kit does not take them, since comments are the workbook's own threads on
+// every host (Q3). Review › New Comment writes the selected cell's thread into the workbook through
+// the comments panel, its marker sits at the cell's top-right corner and follows inserted rows and
+// columns, a click opens it in the panel, nothing reaches the host's comment.create or
+// comments/activated, the host's own threads are not drawn, and the saved .xlsx holds the comments.
+// A viewer sees and opens the saved threads but makes none; a commenter makes them in a read-only
+// workbook; a host that offers no comment threads behaves the same.
+import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -49,37 +54,74 @@ async function open(query, seed = null) {
     await kit.getByTestId('sheet-name-box').press('Enter')
     await until(async () => (await kit.getByTestId('sheet-name-box').inputValue()) === range)
   }
-  return { page, kit, errors, until, run, host, markers, toasts, select }
+  // The workbook's threads (`comment.list`), and the comments panel's new thread: its text, then Send.
+  const threads = async () => {
+    const list = await run('comment.list', {})
+    return Array.isArray(list) ? list : []
+  }
+  const write = async (text) => {
+    const field = kit.getByTestId('sheet-comments-panel-composer-input')
+    await until(() => field.isVisible())
+    await field.fill(text)
+    await kit.getByTestId('sheet-comments-panel-composer-send').click()
+  }
+  const ids = async () => (await markers.evaluateAll((all) => all.map((marker) => marker.getAttribute('data-thread'))))
+  return { page, kit, errors, until, run, host, markers, toasts, select, threads, write, ids }
+}
+
+/** The entries of a zip archive (stored or deflated) whose names match, as text. */
+function zipEntries(zip, match) {
+  let end = zip.length - 22
+  while (end >= 0 && zip.readUInt32LE(end) !== 0x06054b50) end -= 1
+  if (end < 0) return {}
+  const found = {}
+  let at = zip.readUInt32LE(end + 16)
+  for (let entry = 0, count = zip.readUInt16LE(end + 10); entry < count; entry += 1) {
+    const method = zip.readUInt16LE(at + 10)
+    const size = zip.readUInt32LE(at + 20)
+    const nameLength = zip.readUInt16LE(at + 28)
+    const local = zip.readUInt32LE(at + 42)
+    const name = zip.toString('utf8', at + 46, at + 46 + nameLength)
+    if (match.test(name)) {
+      const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28)
+      const data = zip.subarray(start, start + size)
+      found[name] = (method === 8 ? inflateRawSync(data) : data).toString('utf8')
+    }
+    at += 46 + nameLength + zip.readUInt16LE(at + 30) + zip.readUInt16LE(at + 32)
+  }
+  return found
 }
 
 let seed = null
 try {
-  // The person who edits: New Comment goes to the host.
+  // The person who edits: New Comment writes the workbook's thread.
   {
-    const { page, kit, errors, until, run, host, markers, toasts, select } = await open('role=editor')
+    const { page, kit, errors, until, run, host, markers, toasts, select, threads, write, ids } = await open('role=editor')
     await kit.getByTestId('ribbon-tab-review').click()
-    step('the host keeps the comments panel', (await kit.locator('.kui-frame-top [data-kit-ui-id="command:view.comments"]').count()) === 0)
-    step('Review offers New Comment for the host', (await kit.getByTestId('sheet-host-comment').count()) === 1)
-    step('and not the file\'s own New Comment', (await kit.getByTestId('sheet-cmd-comment.add').count()) === 0)
+    step('the comments panel is the kit\'s', (await kit.locator('.kui-frame-top [data-kit-ui-id="command:view.comments"]').count()) === 1)
+    step('Review offers the file\'s New Comment', (await kit.getByTestId('sheet-cmd-comment.add').count()) === 1)
+    step('and no New Comment for the host', (await kit.getByTestId('sheet-host-comment').count()) === 0)
     step('the file\'s other comment commands stay', (await kit.getByTestId('sheet-cmd-comment.delete').count()) === 1)
-    step('the kit lists comment-anchors', await page.evaluate(() => window.commentHost.connection().capabilities.includes('comment-anchors')))
+    step('the kit does not list comment-anchors', await page.evaluate(() => !window.commentHost.connection().capabilities.includes('comment-anchors')))
 
     await select('B3')
-    await kit.getByTestId('sheet-host-comment').click()
-    await until(async () => (await host()).created.length === 1)
-    const first = (await host()).created[0]
-    step('New Comment sends comment.create with the cell\'s anchor', first?.anchor?.ids?.length === 3 && /!B3$/.test(first.anchor.label), JSON.stringify(first))
+    await kit.getByTestId('sheet-cmd-comment.add').click()
+    await write('Check B3')
+    await until(async () => (await threads()).length === 1)
+    const first = (await threads())[0]
+    step('New Comment writes the thread into the workbook on B3', /!B3$/.test(first?.id ?? '') && JSON.stringify(first).includes('Check B3'), JSON.stringify(await threads()))
+    step('nothing goes to the host\'s comment.create', (await host()).created.length === 0, JSON.stringify((await host()).created))
     await until(async () => (await markers.count()) === 1)
-    step('the host\'s thread shows as a marker', (await markers.count()) === 1)
-    step('the marker names its thread', (await markers.first().getAttribute('data-thread')) === 'thread-1')
+    step('the thread shows as a marker', (await markers.count()) === 1)
+    step('the marker names its thread', (await markers.first().getAttribute('data-thread')) === first?.id, await markers.first().getAttribute('data-thread'))
     const before = await markers.first().boundingBox()
 
     await markers.first().click()
-    await until(async () => (await host()).activated.length === 1)
-    step('clicking the marker opens the thread in the host', JSON.stringify((await host()).activated) === '["thread-1"]', JSON.stringify((await host()).activated))
+    await page.waitForTimeout(300)
+    step('clicking the marker opens the thread in the comments panel', (await kit.getByTestId('sheet-comments-panel').textContent({ timeout: 1000 }).catch(() => ''))?.includes('Check B3') && (await host()).activated.length === 0, JSON.stringify((await host()).activated))
     step('and keeps the selection', (await kit.getByTestId('sheet-status').textContent()).includes('B3'), await kit.getByTestId('sheet-status').textContent())
 
-    // Rows and a column inserted before the cell: the marker and the anchor move with it.
+    // Rows and a column inserted before the cell: the marker and the thread move with it.
     await run('row.insert', { rows: '1:2' })
     await run('column.insert', { cols: 'A:A' })
     await until(async () => {
@@ -88,83 +130,85 @@ try {
     })
     const after = await markers.first().boundingBox()
     step('the marker follows inserted rows and columns', after && before && after.y > before.y + 30 && after.x > before.x + 30, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`)
-    const placed = await run('editor.commentPlaces', { anchors: [{ ids: first.anchor.ids }] })
-    step('the anchor is at C5 now', placed?.places?.[0]?.range === 'C5', JSON.stringify(placed))
-    const located = await page.evaluate(async (ids) => window.commentHost.connection().locateComments([{ ids }, { ids: ['nowhere', 'r', 'c'] }]), first.anchor.ids)
-    step('comments/locate finds it, and not a foreign anchor', JSON.stringify(located) === '[true,false]', JSON.stringify(located))
+    const moved = (await threads())[0]
+    step('the thread is at C5 now', /!C5$/.test(moved?.id ?? ''), JSON.stringify(moved))
+    const located = await page.evaluate(async () => window.commentHost.connection().locateComments([{ ids: ['nowhere', 'r', 'c'], label: 'Sheet1!C5' }]))
+    step('comments/locate finds no host anchor (the kit keeps none)', JSON.stringify(located) === '[false]', JSON.stringify(located))
 
-    // A range, and the person cancelling in the host.
-    await select('D6:E8')
-    await page.evaluate(() => window.commentHost.cancelNext())
-    await kit.getByTestId('sheet-host-comment').click()
-    await until(async () => (await host()).created.length === 2)
-    const cancelled = (await host()).created[1]
-    step('a range\'s anchor names both corners', cancelled?.anchor?.ids?.length === 5 && /!D6:E8$/.test(cancelled.anchor.label), JSON.stringify(cancelled))
-    await page.waitForTimeout(300)
-    step('cancelling makes no thread and shows no error', (await markers.count()) === 1 && (await toasts()) === '', await toasts())
-
+    // The shortcut opens the panel's new thread on the selection.
     await select('B4')
-    await page.evaluate(() => window.commentHost.cancelNext())
     await page.keyboard.press('ControlOrMeta+Alt+m')
-    await until(async () => (await host()).created.length === 3)
-    const shortcut = (await host()).created[2]
-    step('the shortcut opens the host composer on B4', /!B4$/.test(shortcut?.anchor?.label ?? '') && shortcut.text === undefined)
-    step('the frame panel stays closed', (await kit.getByTestId('sheet-comments-panel').count()) === 0)
+    await write('Shortcut on B4')
+    await until(async () => (await threads()).length === 2)
+    step('the shortcut writes a thread on B4', (await threads()).some((thread) => /!B4$/.test(thread.id) && JSON.stringify(thread).includes('Shortcut on B4')), JSON.stringify(await threads()))
+    step('still nothing goes to comment.create, and no error', (await host()).created.length === 0 && (await toasts()) === '', `${JSON.stringify((await host()).created)} ${await toasts()}`)
+    await until(async () => (await markers.count()) === 2)
 
     // A resolved thread is not marked.
-    await page.evaluate(() => window.commentHost.resolve('thread-1'))
-    await until(async () => (await markers.count()) === 0)
-    step('a resolved thread has no marker', (await markers.count()) === 0)
-    await page.evaluate(() => window.commentHost.resolve('thread-1', false))
-    await until(async () => (await markers.count()) === 1)
+    await run('comment.resolve', { id: moved.id })
+    await until(async () => !(await ids()).includes(moved.id))
+    step('a resolved thread has no marker', !(await ids()).includes(moved.id), JSON.stringify(await ids()))
+    await run('comment.resolve', { id: moved.id, resolved: false })
+    await until(async () => (await ids()).includes(moved.id))
 
-    // The cell's row deleted: the anchor goes with it.
+    // The cell's row deleted: the thread goes with it.
     await run('row.delete', { rows: '5:5' })
-    await until(async () => (await markers.count()) === 0)
-    step('a thread whose cell was deleted has no marker', (await markers.count()) === 0)
+    await until(async () => !(await ids()).includes(moved.id))
+    step('a thread whose cell was deleted has no marker', !(await ids()).includes(moved.id) && (await markers.count()) === 1, JSON.stringify(await ids()))
 
-    // A thread that stays, and the workbook saved with its replica (One's documents keep one).
-    await select('B2')
-    await kit.getByTestId('sheet-host-comment').click()
-    await until(async () => (await markers.count()) === 1)
+    // A thread the host shows is not drawn.
+    await page.evaluate(() => {
+      window.commentHost.threads.push({ id: 'thread-host', anchor: { ids: ['nowhere', 'r', 'c'], label: 'Sheet1!B2' }, resolved: false, count: 1 })
+      window.commentHost.show()
+    })
+    await page.waitForTimeout(500)
+    step('a thread the host shows gets no marker', !(await ids()).includes('thread-host') && (await markers.count()) === 1, JSON.stringify(await ids()))
+
+    // Saved, the .xlsx holds the workbook's comment.
     await page.evaluate(() => window.commentHost.connection().save())
     await until(async () => (await page.evaluate(() => window.commentHost.saved())) != null)
     seed = await page.evaluate(() => window.commentHost.saved())
-    step('the workbook is saved with its replica', seed != null && seed.threads.length === 2)
+    step('the workbook is saved with its replica', seed != null)
+    const parts = seed ? zipEntries(Buffer.from(seed.file, 'base64'), /^xl\/(threadedComments\/|comments)[^/]*\.xml$/) : {}
+    step('the saved .xlsx holds the comment', Object.values(parts).some((part) => part.includes('Shortcut on B4')) && !Object.values(parts).some((part) => part.includes('Check B3')), Object.keys(parts).join(' '))
     step('no page errors', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
 
-  // A viewer: sees the host's threads and opens them, makes none.
+  // A viewer: sees the workbook's threads and opens them, makes none.
   {
-    const { page, kit, errors, until, host, markers } = await open('role=viewer', seed)
+    const { page, kit, errors, until, host, markers, threads } = await open('role=viewer', seed)
     await kit.getByTestId('ribbon-tab-review').click()
-    step('a viewer gets no New Comment', (await kit.getByTestId('sheet-host-comment').count()) === 0)
+    const add = kit.getByTestId('sheet-cmd-comment.add')
+    step('a viewer gets no New Comment', ((await add.count()) === 0 || (await add.isDisabled())) && (await kit.getByTestId('sheet-host-comment').count()) === 0)
     await until(async () => (await markers.count()) === 1)
-    step('a viewer sees the editor\'s thread, not the one whose cell was deleted', (await markers.count()) === 1 && (await markers.first().getAttribute('data-thread')) === 'thread-2')
+    const saved = (await threads())[0]
+    step('a viewer sees the saved thread, not the one whose cell was deleted', (await markers.count()) === 1 && (await markers.first().getAttribute('data-thread')) === saved?.id && JSON.stringify(saved).includes('Shortcut on B4'), JSON.stringify(saved))
     await markers.first().click()
-    await until(async () => (await host()).activated.length === 1)
-    step('and clicking it opens the thread', JSON.stringify((await host()).activated) === '["thread-2"]', JSON.stringify((await host()).activated))
+    await page.waitForTimeout(300)
+    step('and clicking it opens the thread in the comments panel', (await kit.getByTestId('sheet-comments-panel').textContent({ timeout: 1000 }).catch(() => ''))?.includes('Shortcut on B4') && (await host()).activated.length === 0, JSON.stringify((await host()).activated))
     step('no page errors (viewer)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
 
-  // A commenter: a read-only workbook, and New Comment goes to the host.
+  // A commenter: a read-only workbook, and New Comment writes the workbook's thread.
   {
-    const { page, kit, errors, until, run, host, markers, toasts, select } = await open('role=commenter', seed)
+    const { page, kit, errors, until, host, markers, toasts, select, threads, write } = await open('role=commenter', seed)
     await kit.getByTestId('ribbon-tab-review').click()
-    step('a commenter gets New Comment', (await kit.getByTestId('sheet-host-comment').count()) === 1)
+    const add = kit.getByTestId('sheet-cmd-comment.add')
+    step('a commenter gets New Comment', (await add.count()) === 1 && !(await add.isDisabled()))
     await select('C4')
-    await kit.getByTestId('sheet-host-comment').click()
-    await until(async () => (await host()).created.length === 1)
-    step('a commenter\'s comment reaches the host', /!C4$/.test((await host()).created[0]?.anchor?.label ?? ''), `${JSON.stringify((await host()).created)} ${await toasts()}`)
+    await add.click()
+    await write('A commenter asks')
+    await until(async () => (await threads()).length === 2)
+    step('a commenter\'s comment is the workbook\'s thread', (await threads()).some((thread) => /!C4$/.test(thread.id) && JSON.stringify(thread).includes('A commenter asks')) && (await host()).created.length === 0, `${JSON.stringify(await threads())} ${JSON.stringify((await host()).created)} ${await toasts()}`)
     await until(async () => (await markers.count()) === 2)
     step('and shows as a marker beside the editor\'s', (await markers.count()) === 2)
     step('no page errors (commenter)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
 
-  // A host that keeps no comments: New Comment writes into the file, as before.
+  // A host that offers no comment threads: the same New Comment.
   {
     const { page, kit, errors } = await open('comments=0')
     await kit.getByTestId('ribbon-tab-review').click()

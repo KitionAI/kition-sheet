@@ -204,7 +204,17 @@
     "schemaVersion": 1
   },
   "collaboration": {
-    "leases": ["range", "item", "sheet"]
+    "leases": ["range", "item", "sheet"],
+    "comments": {
+      "commands": [
+        "comment.add",
+        "comment.reply",
+        "comment.edit",
+        "comment.resolve",
+        "comment.delete",
+        "comment.move"
+      ]
+    }
   },
   "objectModel": {
     "namespace": "Sheet"

@@ -2,12 +2,14 @@ format: 1
 id: sheet.review.host-comments/editor-and-host
 feature: sheet.review.host-comments
 intent: >-
-  In a host that keeps comment threads (KitEmbed 1.7), Review › New Comment sends
-  comment.create with the selected cells' anchor, the host's thread shows as a marker at the
-  range's top-right corner that follows inserted rows and columns, and clicking it sends
-  comments/activated. Cancelling is no error, resolved threads and deleted cells have no marker, a
-  viewer sees and opens threads but makes none, a commenter makes them in a read-only workbook,
-  and without such a host New Comment stays the file's.
+  On a host that offers to keep comment threads (KitEmbed 1.7), the kit does not take the offer
+  (comments are the workbook's own, Q3): Review › New Comment writes the selected cell's thread
+  into the workbook through the comments panel, its marker sits at the cell's top-right corner and
+  follows inserted rows and columns, and clicking it opens the thread in the panel; nothing reaches
+  the host's comment.create or comments/activated, and the host's own threads are not drawn.
+  Resolved threads and deleted cells have no marker, the saved .xlsx holds the comment, a viewer
+  sees and opens the saved threads but makes none, a commenter makes them in a read-only
+  workbook, and a host that offers no comment threads keeps the same New Comment.
 layer: gate
 dimension: function
 source:
