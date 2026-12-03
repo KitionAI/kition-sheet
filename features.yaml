@@ -606,6 +606,8 @@ features:
       - crates/formats/xlsx/src/csv.rs
       - crates/formats/xlsx/src/sheet_read.rs
       - crates/formats/xlsx/src/sheet_write.rs
+      - crates/formats/xlsx/src/kept.rs
+      - crates/engine/model/src/kept.rs
       - crates/formats/pdf/src/truetype.rs
       - crates/formats/pdf/src/lib.rs
       - bindings/wasm/src/lib.rs
@@ -623,6 +625,7 @@ features:
     cases:
       - sheet.editor.workbook-files/gate-file
       - sheet.editor.workbook-files/workbook-files
+      - sheet.editor.workbook-files/unknown-parts
       - regressions/issue-text-too-small
       - regressions/issue-pdf-chinese
       - regressions/issue-column-width-units
@@ -915,7 +918,7 @@ features:
     status: partial
     commands: [file.new, file.open, file.save, file.saveAs, file.saveBytes, file.close, file.properties, window.activate]
     paths: [kit.json, bindings/headless/tests/formats.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
-    cases: [regressions/issue-sheet-edit-cost, sheet.file.workbooks/xlsm-read-only]
+    cases: [regressions/issue-sheet-edit-cost, sheet.file.workbooks/xlsm-macros]
     target: "Excel"
     gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
     since: "2026-11-17"

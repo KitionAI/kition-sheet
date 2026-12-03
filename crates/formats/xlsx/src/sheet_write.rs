@@ -74,6 +74,9 @@ fn table_columns(t: &Table) -> Vec<String> {
 
 pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> Result<(String, Rels), IoError> {
     let mut rels = Rels::default();
+    if let Some(sheet) = wb.sheet(si) {
+        rels.reserve(sheet.kept.rels.iter().map(|r| r.id.as_str()));
+    }
     let Some(sheet) = wb.sheet(si) else { return Ok((String::new(), rels)) };
     let nstyles = wb.styles.len() as u32;
     let char_px = kition_sheet_model::units::workbook_char_px(wb);
@@ -117,8 +120,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     let mut s = format!("{XML_DECL}<worksheet xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_REL}\">");
     // sheetPr
     let fit = sheet.print.fit_to.is_some();
-    if sheet.tab_color.is_some() || fit {
-        s.push_str("<sheetPr>");
+    if sheet.tab_color.is_some() || fit || sheet.kept.code_name.is_some() {
+        s.push_str("<sheetPr");
+        if let Some(code) = &sheet.kept.code_name {
+            let _ = write!(s, " codeName=\"{}\"", esc_attr(code));
+        }
+        s.push('>');
         if let Some(c) = &sheet.tab_color {
             let _ = write!(s, "<tabColor {}/>", color_attrs(c));
         }
@@ -453,7 +460,11 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     if let Some((w, h)) = p.fit_to {
         let _ = write!(s, " fitToWidth=\"{w}\" fitToHeight=\"{h}\"");
     }
-    let _ = write!(s, " orientation=\"{}\"/>", if p.orientation == Orientation::Landscape { "landscape" } else { "portrait" });
+    let _ = write!(s, " orientation=\"{}\"", if p.orientation == Orientation::Landscape { "landscape" } else { "portrait" });
+    if let Some(id) = &sheet.kept.printer_settings {
+        let _ = write!(s, " r:id=\"{}\"", esc_attr(id));
+    }
+    s.push_str("/>");
     if !p.header.is_empty() || !p.footer.is_empty() {
         s.push_str("<headerFooter>");
         if !p.header.is_empty() {
@@ -545,9 +556,11 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         let rid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{n}.vml"));
         let _ = write!(s, "<legacyDrawing r:id=\"{rid}\"/>");
     }
-    // The form controls' elements and properties parts (the newer form).
+    // A background picture and OLE objects, kept as the file had them (`crate::kept`).
+    s.push_str(&sheet.kept.xml.concat());
+    // The form controls' elements and properties parts (the newer form), and ActiveX controls kept.
     let described: Vec<&kition_sheet_model::FormControl> = sheet.form_controls.iter().filter(|c| c.control.is_some()).collect();
-    if !described.is_empty() {
+    if !described.is_empty() || !sheet.kept.controls.is_empty() {
         s.push_str("<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\" xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" Requires=\"x14\"><controls>");
         for c in described {
             let mut element = c.control.clone().unwrap_or_default();
@@ -564,6 +577,9 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
                     element = element.replacen(&format!("r:id=\"{old}\""), &format!("r:id=\"{rid}\""), 1);
                 }
             }
+            let _ = write!(s, "<mc:AlternateContent><mc:Choice Requires=\"x14\">{element}</mc:Choice></mc:AlternateContent>");
+        }
+        for element in &sheet.kept.controls {
             let _ = write!(s, "<mc:AlternateContent><mc:Choice Requires=\"x14\">{element}</mc:Choice></mc:AlternateContent>");
         }
         s.push_str("</controls></mc:Choice></mc:AlternateContent>");

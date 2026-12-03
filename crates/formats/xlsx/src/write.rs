@@ -26,12 +26,38 @@ pub const CT_COMMENTS: &str = "application/vnd.openxmlformats-officedocument.spr
 #[derive(Default)]
 pub struct Rels {
     items: Vec<(String, String, String, bool)>,
+    /// Ids kept relationships will take ([`crate::kept`]): new ids avoid them.
+    reserved: std::collections::HashSet<String>,
 }
 
 impl Rels {
+    /// Keeps `ids` for kept relationships added later ([`Rels::add_kept`]).
+    pub fn reserve<'a>(&mut self, ids: impl IntoIterator<Item = &'a str>) {
+        self.reserved.extend(ids.into_iter().map(str::to_owned));
+    }
+
+    /// A new id: `rId<n>` after the relationships so far, one no other takes or is kept for.
+    fn fresh(&self) -> String {
+        let mut n = self.items.len() + 1;
+        loop {
+            let id = format!("rId{n}");
+            if !self.reserved.contains(&id) && !self.items.iter().any(|(i, ..)| *i == id) {
+                return id;
+            }
+            n += 1;
+        }
+    }
+
+    /// Adds a kept relationship under its own id (see [`crate::kept`]).
+    pub fn add_kept(&mut self, id: &str, ty: &str, target: &str, external: bool) {
+        if !self.items.iter().any(|(i, ..)| i == id) {
+            self.items.push((id.to_owned(), ty.to_owned(), target.to_owned(), external));
+        }
+    }
+
     /// Adds a relationship of type `kind` (last segment, e.g. `worksheet`); returns its id.
     pub fn add(&mut self, kind: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.fresh();
         let ty = match kind {
             "core-properties" => "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties".to_string(),
             k => format!("{NS_REL}/{k}"),
@@ -40,13 +66,13 @@ impl Rels {
         id
     }
     pub fn add_external(&mut self, kind: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.fresh();
         self.items.push((id.clone(), format!("{NS_REL}/{kind}"), target.to_string(), true));
         id
     }
     /// Adds an extension relationship with its complete namespace URI.
     pub fn add_uri(&mut self, ty: &str, target: &str) -> String {
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = self.fresh();
         self.items.push((id.clone(), ty.to_string(), target.to_string(), false));
         id
     }
@@ -144,6 +170,10 @@ impl Out {
     pub(crate) fn part_bytes(&self, name: &str) -> Option<&[u8]> {
         self.parts.iter().find(|(n, _)| n == name).map(|(_, data)| data.as_slice())
     }
+    /// The names of the parts written so far.
+    pub(crate) fn part_names(&self) -> impl Iterator<Item = &str> {
+        self.parts.iter().map(|(n, _)| n.as_str())
+    }
     pub fn part(&mut self, name: &str, content_type: Option<&str>, data: Vec<u8>) {
         if let Some(ct) = content_type {
             self.overrides.push((format!("/{name}"), ct.to_string()));
@@ -171,15 +201,22 @@ pub fn abs_range(r: &RangeRef) -> String {
 }
 
 pub fn write_xlsx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
-    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
+    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", false)
+}
+
+/// The workbook as a macro-enabled workbook (`.xlsm`): with its VBA project, when it keeps one.
+pub fn write_xlsm(wb: &Workbook) -> Result<Vec<u8>, IoError> {
+    write_package(wb, "application/vnd.ms-excel.sheet.macroEnabled.main+xml", true)
 }
 
 /// The workbook as an Excel template (`.xltx`): the same package with the template's main part.
 pub fn write_xltx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
-    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml")
+    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", false)
 }
 
-fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
+/// `macros`: the VBA project the workbook keeps goes into the package (an `.xlsm`); otherwise
+/// it and what only it leads to are left out.
+fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoError> {
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
     }
@@ -217,6 +254,9 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
     };
 
     let mut wb_rels = Rels::default();
+    wb_rels.reserve(wb.kept.workbook.iter().map(|r| r.id.as_str()));
+    // Each sheet's relationships, written once the kept parts have their places.
+    let mut sheet_rels = Vec::with_capacity(wb.sheets.len());
     let mut sheet_parts = Vec::with_capacity(wb.sheets.len());
     let mut pivots = crate::pivot::PivotWriter::default();
     let mut sheets_xml = String::new();
@@ -228,9 +268,7 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
         let name = format!("xl/worksheets/sheet{}.xml", i + 1);
         out.part(&name, Some(CT_WORKSHEET), xml.into_bytes());
         sheet_parts.push(name);
-        if !rels.is_empty() {
-            out.part(&format!("xl/worksheets/_rels/sheet{}.xml.rels", i + 1), None, rels.xml().into_bytes());
-        }
+        sheet_rels.push(rels);
         let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", i + 1));
         let state = match sheet.visibility {
             Visibility::Visible => "",
@@ -305,11 +343,17 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
     if let Some(v) = &wb.file_version {
         w.push_str(&file_version_xml(v));
     }
-    w.push_str(if wb.date_system == kition_sheet_core::DateSystem::D1904 { "<workbookPr date1904=\"1\"/>" } else { "<workbookPr/>" });
+    w.push_str("<workbookPr");
+    if let Some(code) = &wb.kept.code_name {
+        let _ = write!(w, " codeName=\"{}\"", esc_attr(code));
+    }
+    w.push_str(if wb.date_system == kition_sheet_core::DateSystem::D1904 { " date1904=\"1\"/>" } else { "/>" });
     if wb.protected_structure {
         w.push_str("<workbookProtection lockStructure=\"1\"/>");
     }
     let _ = write!(w, "<bookViews>{}</bookViews><sheets>{sheets_xml}</sheets>", workbook_view_xml(wb.view.as_ref(), active, wb.sheets.len()));
+    // Links to other workbooks, kept as written (the relationships they name are kept).
+    w.push_str(&wb.kept.workbook_xml.concat());
     if !names.is_empty() {
         let _ = write!(w, "<definedNames>{names}</definedNames>");
     }
@@ -374,7 +418,6 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
     }
     crate::identities::write(wb, &mut out, &mut wb_rels, &sheet_parts, w.as_bytes())?;
     out.part("xl/workbook.xml", Some(main), w.into_bytes());
-    out.part("xl/_rels/workbook.xml.rels", None, wb_rels.xml().into_bytes());
 
     // Document properties.
     let p = &wb.props;
@@ -419,6 +462,7 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
     app.push_str("</Properties>");
     out.part("docProps/app.xml", Some("application/vnd.openxmlformats-officedocument.extended-properties+xml"), app.into_bytes());
     let mut root = Rels::default();
+    root.reserve(wb.kept.package.iter().map(|r| r.id.as_str()));
     root.add("officeDocument", "xl/workbook.xml");
     root.add("core-properties", "docProps/core.xml");
     root.add("extended-properties", "docProps/app.xml");
@@ -426,7 +470,25 @@ fn write_package(wb: &Workbook, main: &str) -> Result<Vec<u8>, IoError> {
         out.part("docProps/custom.xml", Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"), custom.as_bytes().to_vec());
         root.add("custom-properties", "docProps/custom.xml");
     }
+
+    // The parts kept as the file had them, and every relationship (kept ones under their ids).
+    let place = crate::kept::Placement::new(&wb.kept, &out);
+    let skip = if macros { Default::default() } else { crate::kept::macro_parts(&wb.kept) };
+    let leads_to_skipped = |r: &kition_sheet_model::KeptRel| !r.external && skip.contains(&r.target);
+    for (i, (mut rels, sheet)) in sheet_rels.into_iter().zip(&wb.sheets).enumerate() {
+        let kept: Vec<_> = sheet.kept.rels.iter().filter(|r| !leads_to_skipped(r)).cloned().collect();
+        place.add_rels(&mut rels, "xl/worksheets", &kept);
+        if !rels.is_empty() {
+            out.part(&format!("xl/worksheets/_rels/sheet{}.xml.rels", i + 1), None, rels.xml().into_bytes());
+        }
+    }
+    let kept: Vec<_> = wb.kept.workbook.iter().filter(|r| !leads_to_skipped(r)).cloned().collect();
+    place.add_rels(&mut wb_rels, "xl", &kept);
+    out.part("xl/_rels/workbook.xml.rels", None, wb_rels.xml().into_bytes());
+    let kept: Vec<_> = wb.kept.package.iter().filter(|r| !leads_to_skipped(r)).cloned().collect();
+    place.add_rels(&mut root, "", &kept);
     out.part("_rels/.rels", None, root.xml().into_bytes());
+    place.write_parts(&wb.kept, &mut out, &skip);
 
     // Content types first, then the parts in creation order.
     let mut ct = format!("{XML_DECL}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");

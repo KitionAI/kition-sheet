@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- `.xlsm` workbooks open read-only until their macros are written back with them.
+- Parts Sheet does not model (VBA project, custom XML, links to other workbooks, connections,
+  slicer and timeline caches, the data model, OLE objects, ActiveX controls, printer settings, the
+  thumbnail) are written back byte for byte; `.xlsm` workbooks are edited and saved with their macros.
 - Live co-editing: a lease refused because the other editors cannot be reached, or whose scope
   cannot be computed, refuses the edit and tells the person; a cell edit's or a drag's lease is
   reconfirmed before it commits; new drawing objects take no lease; whole-sheet leases on

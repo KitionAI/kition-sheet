@@ -1,12 +1,11 @@
-//! What the kit saves (`kit.json` `formats`): `.xlsx` is edited and saved; `.xlsm` opens to read
-//! until its macros are written back (kit-data sheet.md Q2), like the other read-only formats.
+//! What the kit saves (`kit.json` `formats`): `.xlsx`, and `.xlsm` with its macros (its VBA
+//! project is written back as it was, kit-data sheet.md Q2 and Q4); the other formats are read.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use kition_headless::KitInfo;
 
 #[test]
-fn xlsx_is_saved_and_xlsm_is_read_only() {
+fn xlsx_and_xlsm_are_saved_and_the_rest_read() {
     let kit = KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_sheet_kit::EDITOR_STATE).unwrap();
-    assert!(kit.saves.iter().any(|id| id == "xlsx"), "{:?}", kit.saves);
-    assert!(!kit.saves.iter().any(|id| id == "xlsm"), "{:?}", kit.saves);
+    assert_eq!(kit.saves, ["xlsx", "xlsm"], "{:?}", kit.saves);
     assert!(kit.formats.iter().any(|(id, extensions)| id == "xlsm" && extensions == &["xlsm"]), "{:?}", kit.formats);
 }

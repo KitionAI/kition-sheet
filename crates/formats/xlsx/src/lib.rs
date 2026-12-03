@@ -20,6 +20,7 @@ mod custgeom;
 mod drawing;
 mod fmla;
 mod identities;
+mod kept;
 mod normalize;
 mod ods;
 mod package;
@@ -86,6 +87,11 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
 /// Writes a workbook as an `.xlsx` package.
 pub fn write_xlsx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
     write::write_xlsx(wb)
+}
+
+/// Writes a workbook as a macro-enabled workbook (`.xlsm`), with the VBA project it keeps.
+pub fn write_xlsm(wb: &Workbook) -> Result<Vec<u8>, IoError> {
+    write::write_xlsm(wb)
 }
 
 /// Writes a workbook as an Excel template (`.xltx`).

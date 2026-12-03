@@ -1,0 +1,25 @@
+format: 1
+id: sheet.file.workbooks/xlsm-macros
+feature: sheet.file.workbooks
+intent: "A macro-enabled workbook (.xlsm) is edited and saved with its VBA project written back byte for byte under the macro-enabled content type; an .xlsx made from it leaves the macros out."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q2 and Q4 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: workbook_files
+      filter: an_xlsm_keeps_its_macros_and_an_xlsx_leaves_them_out
+  - cargo-test:
+      package: kition-sheet
+      test: formats
+      filter: xlsx_and_xlsm_are_saved_and_the_rest_read
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

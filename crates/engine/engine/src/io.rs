@@ -196,11 +196,17 @@ pub fn is_template(path: &str) -> bool {
     std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("xltx") || e.eq_ignore_ascii_case("xltm"))
 }
 
+/// Whether `path` names a macro-enabled workbook (`.xlsm`): it is written with its VBA project.
+pub fn is_macro_enabled(path: &str) -> bool {
+    std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("xlsm"))
+}
+
 /// Encodes a workbook in the format chosen by `path`'s extension.
 pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     let sheet = wb.active_sheet;
     match FileKind::from_path(path).unwrap_or(FileKind::Xlsx) {
         FileKind::Xlsx if is_template(path) => kition_sheet_xlsx::write_xltx(wb).map_err(|e| EngineError::Other(e.to_string())),
+        FileKind::Xlsx if is_macro_enabled(path) => kition_sheet_xlsx::write_xlsm(wb).map_err(|e| EngineError::Other(e.to_string())),
         FileKind::Xlsx => kition_sheet_xlsx::write_xlsx(wb).map_err(|e| EngineError::Other(e.to_string())),
         FileKind::Xlsb => Err(EngineError::Other("XLSB is supported for data import only. Save as .xlsx or another supported export format.".into())),
         FileKind::Xls => Err(EngineError::Other(

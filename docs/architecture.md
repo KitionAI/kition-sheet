@@ -44,6 +44,18 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    primitives.
 5. **Files**: `engine/io.rs` sniffs content (XLSX, XLSB, ODS) before trusting the extension and
    dispatches to `crates/formats/xlsx`; imports that lose data return warnings shown to the user.
+   Parts of an `.xlsx`/`.xlsm` the reader does not model are kept as written
+   (`crates/formats/xlsx/src/kept.rs`, `Workbook::kept`, `Sheet::kept`): every part the reader
+   never read that a relationship of the package, the workbook or a worksheet leads to, with its
+   content type, its own relationships and the relationships' ids, and the markup naming them
+   (`externalReferences`, `oleObjects`, ActiveX `control` elements, a background `picture`, the
+   printer settings' `pageSetup r:id`, the code names, extensions naming kept parts). The writer's
+   own relationship ids avoid the kept ones; a kept part named like one the writer makes moves to
+   `<folder>/kept/`. An `.xlsm` is written with its VBA project and the macro-enabled content
+   type; an `.xlsx` leaves the VBA project out. Kept parts bound to cell positions (links to
+   other workbooks, slicers, timelines, connections, the data model) are not updated when rows or
+   columns move, and opening says so. The kept parts travel with the replica in the workbook's and
+   the sheets' `props`.
 
 ## Never crash
 

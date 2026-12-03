@@ -173,3 +173,37 @@ fn csv_can_carry_a_byte_order_mark() {
     let (wb, _) = kition_sheet_engine::io::open_bytes("back.csv", &[&[0xEF, 0xBB, 0xBF][..], "中文\r\n".as_bytes()].concat()).unwrap();
     assert_eq!(wb.sheet(0).unwrap().value(CellRef::parse("A1").unwrap()).as_text(), Some("中文"));
 }
+
+/// Q4: a workbook keeping a VBA project saves it as an `.xlsm` (with the macro-enabled content
+/// type, byte for byte) and leaves it out of an `.xlsx`.
+#[test]
+fn an_xlsm_keeps_its_macros_and_an_xlsx_leaves_them_out() {
+    use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
+    let vba = vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3];
+    let mut wb = Workbook::new();
+    wb.kept = KeptParts {
+        parts: vec![KeptPart {
+            name: "xl/vbaProject.bin".into(),
+            content_type: "application/vnd.ms-office.vbaProject".into(),
+            data: vba.clone(),
+            rels: vec![],
+        }],
+        workbook: vec![KeptRel {
+            id: "rId42".into(),
+            ty: "http://schemas.microsoft.com/office/2006/relationships/vbaProject".into(),
+            target: "xl/vbaProject.bin".into(),
+            external: false,
+        }],
+        code_name: Some("ThisWorkbook".into()),
+        ..KeptParts::default()
+    };
+    let xlsm = save_bytes(&wb, "Book.xlsm").unwrap();
+    assert!(part(&xlsm, "[Content_Types].xml").contains("application/vnd.ms-excel.sheet.macroEnabled.main+xml"));
+    assert!(part(&xlsm, "xl/_rels/workbook.xml.rels").contains(r#"Id="rId42""#));
+    let (reopened, _) = open_bytes("Book.xlsm", &xlsm).unwrap();
+    assert!(reopened.kept.has_macros());
+    assert_eq!(reopened.kept.parts.iter().find(|p| p.name == "xl/vbaProject.bin").map(|p| &p.data), Some(&vba));
+    let xlsx = save_bytes(&wb, "Book.xlsx").unwrap();
+    assert!(!part(&xlsx, "[Content_Types].xml").contains("macroEnabled"));
+    assert!(!part(&xlsx, "xl/_rels/workbook.xml.rels").contains("vbaProject"));
+}

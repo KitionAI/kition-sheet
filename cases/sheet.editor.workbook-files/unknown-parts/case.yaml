@@ -1,0 +1,23 @@
+format: 1
+id: sheet.editor.workbook-files/unknown-parts
+feature: sheet.editor.workbook-files
+intent: "Parts Sheet does not model (VBA project and signature, custom XML, a link to another workbook, printer settings, a background picture, a thumbnail) come back byte for byte, with their relationships under their own ids and the markup naming them, and travel with the replica; the calculation chain is never kept."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q4 (decision D9, owner 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: unknown_parts
+  - cargo-test:
+      package: kdm-model
+      test: kept_parts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

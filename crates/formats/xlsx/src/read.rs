@@ -396,16 +396,12 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         wb.props.company = x.child("Company").map(|e| e.text.trim().to_string()).unwrap_or_default();
     }
 
-    if wb_rels.iter().any(|r| r.kind == "vbaProject") {
-        cx.warn("macros (VBA project) are not supported and were dropped");
-    }
-    if wb_rels.iter().any(|r| r.kind == "externalLink") {
-        cx.warn("links to external workbooks are not supported");
-    }
     // Calls of LAMBDA names are spelled like the names (the parser upper-cases them).
     wb.apply_name_call_case();
-    wb.styles = cx.styles;
+    wb.styles = std::mem::take(&mut cx.styles);
     crate::identities::read(&mut wb, &mut cx.pkg, &sheet_parts, &wb_part)?;
+    // Last: what the reader read decides what is kept as written.
+    crate::kept::read(&mut cx, &mut wb, &root_rels, &wb_part, &wb_rels, &sheet_parts)?;
     Ok((wb, cx.report))
 }
 

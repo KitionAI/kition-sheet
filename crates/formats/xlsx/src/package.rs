@@ -1,7 +1,7 @@
 //! OPC package access: reading zip parts with decompression limits, relationships and part-name
 //! resolution; writing a zip package deterministically.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read, Write};
 
 use crate::IoError;
@@ -19,6 +19,9 @@ pub struct Package<'a> {
     /// Lower-case normalized part name → zip index.
     names: HashMap<String, usize>,
     total: u64,
+    /// Normalized names of the parts read so far: what the reader understood. Parts it never
+    /// read are kept as written ([`crate::kept`]).
+    pub(crate) read_names: HashSet<String>,
 }
 
 /// A relationship.
@@ -28,6 +31,8 @@ pub struct Rel {
     /// Last path segment of the relationship type (`worksheet`, `styles`, …): the same for the
     /// transitional and strict namespaces.
     pub kind: String,
+    /// The relationship type, a complete URI.
+    pub ty: String,
     /// Resolved part name (no leading `/`), or the raw target for external relationships.
     pub target: String,
     pub external: bool,
@@ -49,11 +54,17 @@ impl<'a> Package<'a> {
                 names.entry(normalize(n)).or_insert(i);
             }
         }
-        Ok(Package { zip, names, total: 0 })
+        Ok(Package { zip, names, total: 0, read_names: HashSet::new() })
     }
 
     pub fn has(&self, part: &str) -> bool {
         self.names.contains_key(&normalize(part))
+    }
+
+    /// The part's name as the package spells it (without a leading `/`).
+    pub fn spelled(&self, part: &str) -> Option<String> {
+        let &idx = self.names.get(&normalize(part))?;
+        Some(self.zip.name_for_index(idx)?.replace('\\', "/").trim_start_matches('/').to_owned())
     }
 
     /// Reads a part's bytes; `Ok(None)` when it doesn't exist.
@@ -83,6 +94,7 @@ impl<'a> Package<'a> {
             }));
         }
         self.total += out.len() as u64;
+        self.read_names.insert(normalize(part));
         Ok(Some(out))
     }
 
@@ -114,7 +126,7 @@ impl<'a> Package<'a> {
                 let target_raw = r.attr("Target")?;
                 let external = r.attr("TargetMode").is_some_and(|m| m.eq_ignore_ascii_case("External"));
                 let target = if external { target_raw.to_string() } else { resolve(dir, target_raw) };
-                Some(Rel { id, kind, target, external })
+                Some(Rel { id, kind, ty: ty.to_owned(), target, external })
             })
             .collect())
     }
@@ -151,6 +163,17 @@ pub fn resolve(dir: &str, target: &str) -> String {
         }
     }
     segs.join("/")
+}
+
+/// The relative target of a relationship from a part in `dir` to the part `to` (both package
+/// names without a leading `/`).
+pub fn relative(dir: &str, to: &str) -> String {
+    let from: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    let target: Vec<&str> = to.split('/').filter(|s| !s.is_empty()).collect();
+    let common = from.iter().zip(&target).take_while(|(a, b)| a == b).count();
+    let mut out: Vec<&str> = std::iter::repeat_n("..", from.len() - common).collect();
+    out.extend(target.iter().skip(common));
+    out.join("/")
 }
 
 // ---------------------------------------------------------------- writing
@@ -191,5 +214,9 @@ mod tests {
         assert_eq!(resolve("a", "../../../x"), "x");
         assert_eq!(split_dir("xl/workbook.xml"), ("xl", "workbook.xml"));
         assert_eq!(split_dir("x.xml"), ("", "x.xml"));
+        assert_eq!(relative("xl", "xl/vbaProject.bin"), "vbaProject.bin");
+        assert_eq!(relative("xl/worksheets", "xl/printerSettings/printerSettings1.bin"), "../printerSettings/printerSettings1.bin");
+        assert_eq!(relative("xl", "customXml/item1.xml"), "../customXml/item1.xml");
+        assert_eq!(relative("", "docProps/thumbnail.jpeg"), "docProps/thumbnail.jpeg");
     }
 }

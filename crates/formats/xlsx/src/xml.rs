@@ -265,6 +265,12 @@ const MAX_EXT_BYTES: usize = 1 << 20;
 
 /// Every extension list of a part ([`ExtList`]).
 pub fn extension_lists(xml: &[u8]) -> Vec<ExtList> {
+    extension_lists_keeping(xml, &|_| false)
+}
+
+/// [`extension_lists`], keeping also the extensions that name relationships when `keep` accepts
+/// the ids they name (relationships to parts written back as they were).
+pub fn extension_lists_keeping(xml: &[u8], keep: &dyn Fn(&[String]) -> bool) -> Vec<ExtList> {
     let data = to_utf8(xml);
     let bytes: &[u8] = data.as_ref();
     let mut reader = Reader::from_reader(bytes);
@@ -298,7 +304,7 @@ pub fn extension_lists(xml: &[u8]) -> Vec<ExtList> {
                 let in_list = list.as_ref().is_some_and(|(depth, _)| *depth == stack.len());
                 if name == "ext" && in_list && ext_start.is_none() {
                     if empty {
-                        take_ext(bytes.get(before..after), &stack, &mut list, &mut kept);
+                        take_ext(bytes.get(before..after), &stack, &mut list, &mut kept, keep);
                     } else {
                         ext_start = Some((before, stack.len()));
                     }
@@ -330,7 +336,7 @@ pub fn extension_lists(xml: &[u8]) -> Vec<ExtList> {
                     && stack.len() == depth
                 {
                     ext_start = None;
-                    take_ext(bytes.get(start..after), &stack, &mut list, &mut kept);
+                    take_ext(bytes.get(start..after), &stack, &mut list, &mut kept, keep);
                 }
                 if list.as_ref().is_some_and(|(depth, _)| stack.len() + 1 == *depth)
                     && let Some((_, l)) = list.take()
@@ -347,7 +353,13 @@ pub fn extension_lists(xml: &[u8]) -> Vec<ExtList> {
 }
 
 /// Adds an `ext` element's markup to the open list, made self-contained.
-fn take_ext(raw: Option<&[u8]>, stack: &[(String, Vec<(String, String)>)], list: &mut Option<(usize, ExtList)>, kept: &mut usize) {
+fn take_ext(
+    raw: Option<&[u8]>,
+    stack: &[(String, Vec<(String, String)>)],
+    list: &mut Option<(usize, ExtList)>,
+    kept: &mut usize,
+    keep: &dyn Fn(&[String]) -> bool,
+) {
     let (Some(raw), Some((_, l))) = (raw, list.as_mut()) else { return };
     let raw = String::from_utf8_lossy(raw);
     if *kept + raw.len() > MAX_EXT_BYTES {
@@ -363,14 +375,20 @@ fn take_ext(raw: Option<&[u8]>, stack: &[(String, Vec<(String, String)>)], list:
         }
     }
     let used = used_prefixes(&raw);
-    // Leave out extensions that name relationships.
+    // Leave out extensions that name relationships, unless `keep` takes the ids they name.
     let declared_inside = |p: &str| raw.contains(&format!("xmlns:{p}="));
+    let mut named = Vec::new();
+    let mut names_relationships = false;
     for p in &used {
         let bound_outside = scope.iter().find(|(q, _)| q == p).map(|(_, u)| *u);
         let bound_inside = NS_RELATIONSHIPS.iter().any(|u| raw.contains(&format!("xmlns:{p}=\"{u}\"")));
         if bound_inside || (!declared_inside(p) && bound_outside.is_some_and(|u| NS_RELATIONSHIPS.contains(&u))) {
-            return;
+            names_relationships = true;
+            named.extend(prefixed_values(&raw, p));
         }
+    }
+    if names_relationships && (named.is_empty() || !keep(&named)) {
+        return;
     }
     let mut decls = String::new();
     for p in &used {
@@ -450,6 +468,27 @@ pub fn foreign_attrs(xml: &[u8], element: &str) -> Vec<kition_sheet_model::Forei
 }
 
 /// Namespace prefixes markup appears to use (`<p:name`, `</p:name`, ` p:attr=`).
+/// The values of the attributes with prefix `p` in `raw` (`r:id="rId3"` → `rId3`).
+pub(crate) fn prefixed_values(raw: &str, p: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let needle = format!("{p}:");
+    let mut at = 0;
+    while let Some(i) = raw.get(at..).and_then(|rest| rest.find(&needle)).map(|i| at + i) {
+        at = i + needle.len();
+        let before = raw.get(..i).and_then(|b| b.chars().last());
+        if !before.is_some_and(char::is_whitespace) {
+            continue;
+        }
+        let rest = raw.get(at..).unwrap_or("");
+        let name_len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).unwrap_or(rest.len());
+        let Some(value) = rest.get(name_len..).and_then(|r| r.strip_prefix("=\"")) else { continue };
+        if let Some(end) = value.find('"') {
+            out.push(unescape(value.get(..end).unwrap_or("")));
+        }
+    }
+    out
+}
+
 fn used_prefixes(raw: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let b = raw.as_bytes();

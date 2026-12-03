@@ -178,6 +178,7 @@ pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {
         "csv" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b',')).unwrap_or_default()),
         "tsv" | "tab" | "txt" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b'\t')).unwrap_or_default()),
         "xlsb" | "ods" => Err(kit_err(format!("{name}: this format is imported only; save as .xlsx"))),
+        "xlsm" => kition_sheet_xlsx::write_xlsm(wb).map_err(kit_err),
         _ => kition_sheet_xlsx::write_xlsx(wb).map_err(kit_err),
     }
 }

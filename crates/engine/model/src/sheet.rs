@@ -95,6 +95,9 @@ pub struct Sheet {
     /// beyond what its grouped rows and columns need; `None`: just what they need.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline_levels: Option<(u8, u8)>,
+    /// What leads from the sheet to parts of the file Sheet does not model (see [`crate::kept`]).
+    #[serde(default, skip_serializing_if = "crate::SheetKept::is_empty")]
+    pub kept: crate::SheetKept,
 }
 
 /// A new sheet's column width and row height, in pixels at 96 dpi
@@ -146,6 +149,7 @@ impl Sheet {
             view_active: CellRef::default(),
             view_top_left: CellRef::default(),
             outline_levels: None,
+            kept: crate::SheetKept::default(),
         }
     }
 

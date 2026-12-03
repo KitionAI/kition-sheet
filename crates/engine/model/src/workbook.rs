@@ -119,6 +119,9 @@ pub struct Workbook {
     /// Extensions of the workbook and style parts Kition does not read, kept as written.
     #[serde(default, skip_serializing_if = "Extensions::is_empty")]
     pub extensions: Extensions,
+    /// Parts of the file Sheet does not model, written back as they were (see [`crate::kept`]).
+    #[serde(default, skip_serializing_if = "crate::KeptParts::is_empty")]
+    pub kept: crate::KeptParts,
 }
 
 /// The table styles of a workbook (SpreadsheetML `tableStyles`): the styles the file defines and
@@ -317,6 +320,7 @@ impl Workbook {
             file_version: None,
             table_styles: TableStyles::default(),
             extensions: Extensions::default(),
+            kept: crate::KeptParts::default(),
         }
     }
     pub fn sheet(&self, i: usize) -> Option<&Sheet> {

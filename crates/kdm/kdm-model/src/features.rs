@@ -82,6 +82,9 @@ pub(crate) fn workbook_props(wb: &Workbook, default_style: Option<&str>) -> KdmR
     if !wb.extensions.is_empty() {
         set(&mut v, "extensions", to_json(&wb.extensions)?);
     }
+    if !wb.kept.is_empty() {
+        set(&mut v, "kept", to_json(&wb.kept)?);
+    }
     if let Some(key) = default_style {
         set(&mut v, "defaultStyle", Json::String(key.to_owned()));
     }
@@ -107,6 +110,7 @@ pub(crate) fn read_workbook_props(v: &Json, wb: &mut Workbook) {
     wb.file_version = field(v, "fileVersion");
     wb.table_styles = field(v, "tableStyles").unwrap_or_default();
     wb.extensions = field(v, "extensions").unwrap_or_default();
+    wb.kept = field(v, "kept").unwrap_or_default();
 }
 
 // ---------------------------------------------------------------- lines
@@ -244,6 +248,9 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
     if let Some(color) = sh.grid_color {
         set(&mut v, "gridColor", json!(color));
     }
+    if !sh.kept.is_empty() {
+        set(&mut v, "kept", to_json(&sh.kept)?);
+    }
     Ok(v)
 }
 
@@ -279,6 +286,7 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
         }
     }
     sh.outline_levels = field(v, "outlineLevels");
+    sh.kept = field(v, "kept").unwrap_or_default();
     sh.grid_color = v.get("gridColor").and_then(Json::as_u64).and_then(|c| u32::try_from(c).ok()).map(|c| c & 0xFF_FFFF);
     sh.protection = v.get("protection").and_then(read_protection);
     if let Some(p) = v.get("print").and_then(|p| read_print(d, s, p)) {

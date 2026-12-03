@@ -418,6 +418,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 || b.file_version != after.file_version
                 || b.table_styles != after.table_styles
                 || b.extensions != after.extensions
+                || b.kept != after.kept
                 || b.styles.get(StyleId::DEFAULT) != after.styles.get(StyleId::DEFAULT)
         });
         if props_changed {
@@ -1317,6 +1318,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 || b.show_zeros != after.show_zeros
                 || b.right_to_left != after.right_to_left
                 || b.outline_levels != after.outline_levels
+                || b.kept != after.kept
                 || b.protection != after.protection
                 || b.print != after.print
                 || b.rows != after.rows

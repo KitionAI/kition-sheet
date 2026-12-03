@@ -19,6 +19,7 @@ mod rich_tests;
 mod richdata_tests;
 mod roundtrip;
 mod smooth_roundtrip;
+mod unknown_parts;
 mod xlsb_tests;
 
 use std::io::Write;

@@ -31,7 +31,7 @@
         "xlsm"
       ],
       "mime": "application/vnd.ms-excel.sheet.macroEnabled.12",
-      "role": "view"
+      "role": "edit"
     },
     {
       "id": "xltx",
