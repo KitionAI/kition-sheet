@@ -166,6 +166,24 @@ Conservative fallbacks still prevent a complete precision claim.
 - XLSX reader builds the whole workbook in memory; no streaming.
 - Unmodelled XLSX parts are not carried through a save.
 
+## Pictures and parts as host assets
+
+The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as
+`kition-asset:<sha256>` references (`crates/kdm/kdm-model/src/assets.rs`): an `Image`'s `asset`
+(`{ref, mime}`), a `Cell`'s `picture` (`{asset, mime, alt}`), and `asset` in place of `data` in
+the parts inside the workbook's and the sheets' `props`. Smart graphics (`diagrams`) and form
+controls (`formControls`) are in the sheets' `props`, so they survive a collaborator's change, a
+merged draft and a reopen from a replica. The engine keeps the bytes it has in its session blob
+store under the same hash (a file's own pictures, a picture just inserted), for drawing and for
+writing files; a reference whose bytes it lacks reads as an empty picture. No bytes travel with
+changes, snapshots or checkpoints: the engine's `blobs` and `blobsSince` answer none. The editor
+(`web/src/assets.ts`) puts what the engine has into the host's asset store (`assets`,
+`assetBytes`, `putAsset`) and fetches what it lacks (`getAsset`, `addAsset`, checked against the
+hash; the view is read again and the canvas repaints). A file opened beside its replica gives its
+own pictures' bytes first. A host that keeps no assets cannot take a picture: `image.insert` is
+refused with a notice. The headless kit has no host asset service yet: it writes a picture whose
+bytes it lacks as an empty one.
+
 ## Live co-editing
 
 When the host offers ordered editing, every editor opens the same replica save point.

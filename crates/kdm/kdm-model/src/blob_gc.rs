@@ -51,24 +51,13 @@ pub(crate) struct BlobIndex {
     pending: HashSet<String>,
 }
 
-/// Every `{"hash": …, "mime": …}` (a blob reference) inside `value`.
+/// Every asset a value references (`kition-asset:<hash>`, [`crate::assets`]).
 fn collect(value: &Value, out: &mut Vec<String>) {
-    match value {
-        Value::Object(map) => {
-            if let (Some(Value::String(hash)), Some(Value::String(_))) = (map.get("hash"), map.get("mime")) {
-                out.push(hash.clone());
-            }
-            for item in map.values() {
-                collect(item, out);
-            }
-        }
-        Value::Array(items) => items.iter().for_each(|item| collect(item, out)),
-        _ => {}
-    }
+    crate::assets::hashes(value, out);
 }
 
-/// The blobs object `id` references (none if it no longer exists): an `Image`'s `blob`, a
-/// `Cell`'s `picture`.
+/// The assets object `id` references (none if it no longer exists): an `Image`'s `asset`, a
+/// `Cell`'s `picture`, the parts in a workbook's or a sheet's `props`.
 fn object_blobs(replica: &Replica, id: &ObjectId) -> Vec<String> {
     let mut out = Vec::new();
     if !replica.exists(id) {
@@ -76,12 +65,18 @@ fn object_blobs(replica: &Replica, id: &ObjectId) -> Vec<String> {
     }
     match replica.object_type(id).as_deref() {
         Ok("Image") => {
-            if let Ok(value) = replica.get(id, "blob") {
+            if let Ok(value) = replica.get(id, "asset") {
                 collect(&value, &mut out);
             }
         }
         Ok("Cell") => {
             if let Ok(value) = replica.get(id, "picture") {
+                collect(&value, &mut out);
+            }
+        }
+        // Parts kept as written and smart graphics' parts, in the props.
+        Ok("Workbook" | "Sheet") => {
+            if let Ok(value) = replica.get(id, "props") {
                 collect(&value, &mut out);
             }
         }
@@ -100,6 +95,7 @@ impl BlobIndex {
     pub fn build(replica: &Replica, cells: &dyn Fn(&ObjectId) -> bool) -> Self {
         let mut index = Self::default();
         let mut all = BTreeSet::new();
+        all.insert(crate::root_id());
         for sheet in replica.list(&crate::root_id(), "sheets").unwrap_or_default() {
             all.extend(replica.list(&sheet, "images").unwrap_or_default());
             if cells(&sheet) {

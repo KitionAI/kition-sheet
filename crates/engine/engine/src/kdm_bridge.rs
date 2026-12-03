@@ -578,6 +578,32 @@ impl Session {
         Ok(())
     }
 
+    /// The assets the active document's replica references, each with whether this session has
+    /// its bytes (kit-data sheet.md Q6: the editor puts what it has into the host's asset store
+    /// and fetches what it lacks).
+    pub fn assets(&mut self) -> Result<Vec<(String, bool)>> {
+        Ok(self.active_kdm()?.assets())
+    }
+
+    /// The bytes of the asset `hash`, if this session has them.
+    pub fn asset(&mut self, hash: &str) -> Result<Option<std::sync::Arc<[u8]>>> {
+        Ok(self.active_kdm()?.asset(hash))
+    }
+
+    /// Adds asset bytes from the host's store; the workbook shows the pictures they fill.
+    pub fn add_assets(&mut self, assets: &MemoryBlobs) -> Result<bool> {
+        let origin = self.origin();
+        let st = self.doc_mut()?;
+        st.ensure_kdm(&origin).ok_or_else(no_replica)?;
+        let place = st.place();
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let filled = kdm.add_assets(assets).map_err(kdm_error)?;
+        if filled {
+            st.follow_kdm(place);
+        }
+        Ok(filled)
+    }
+
     /// The blobs a peer at `since` needs (`Version::empty()`: every blob the current state
     /// references), so a live change ships only its own pictures.
     pub fn blobs_since(&mut self, since: &Version) -> Result<MemoryBlobs> {
@@ -696,6 +722,14 @@ impl Session {
     /// sheet's zoom, active cell and scroll position) is this person's. The document opens clean.
     pub fn open_with_replica(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
+        // The replica holds asset references only (Q6): the file's own pictures and parts give
+        // their bytes, until the host's asset store answers for the rest.
+        let mut blobs = blobs;
+        if let Some(wb) = &loaded {
+            for (hash, bytes) in kdm_model::assets::of_workbook(wb).0 {
+                blobs.0.entry(hash).or_insert(bytes);
+            }
+        }
         let index = self.open_snapshot(snapshot, blobs)?;
         let st = self.doc_mut()?;
         if let Some(mut wb) = loaded {

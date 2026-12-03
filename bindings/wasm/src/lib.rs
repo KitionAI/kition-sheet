@@ -3716,9 +3716,28 @@ pub mod web {
             self.0.execute_as(command, params, &origin).map(|value| value.to_string()).map_err(error)
         }
 
-        /// Every blob the replica references or can still bring back, for a peer's `addBlobs`.
+        /// No bytes: pictures and kept parts travel as asset references (kit-data sheet.md Q6),
+        /// their bytes through the host's asset store (`assets`, `assetBytes`, `addAsset`), never
+        /// with changes, snapshots or checkpoints.
         pub fn blobs(&mut self) -> Result<Vec<u8>, JsError> {
-            self.0.blobs().map_err(error)
+            Ok(Vec::new())
+        }
+
+        /// The assets the replica references, as JSON `[{hash, mime, have}]` (Q6).
+        pub fn assets(&mut self) -> Result<String, JsError> {
+            self.0.assets_json().map_err(error)
+        }
+
+        /// The bytes of the asset `hash`, for the host's asset store (empty when this session lacks them).
+        #[wasm_bindgen(js_name = assetBytes)]
+        pub fn asset_bytes(&mut self, hash: &str) -> Result<Vec<u8>, JsError> {
+            self.0.asset_bytes(hash).map_err(error)
+        }
+
+        /// Adds an asset's bytes from the host's store; answers whether pictures it lacked show now.
+        #[wasm_bindgen(js_name = addAsset)]
+        pub fn add_asset(&mut self, hash: &str, bytes: &[u8]) -> Result<bool, JsError> {
+            self.0.add_asset(hash, bytes).map_err(error)
         }
 
         /// Adds a peer's blobs (from their `blobs()`): kept until the next `importChanges`.
@@ -3727,12 +3746,10 @@ pub mod web {
             self.0.add_blobs(bytes).map_err(error)
         }
 
-        /// The blobs newly needed since `since` (empty bytes: everything the current state
-        /// references), encoded like `blobs()`: for live sync, so a change ships only the blobs
-        /// it needs.
         #[wasm_bindgen(js_name = blobsSince)]
-        pub fn blobs_since(&mut self, since: &[u8]) -> Result<Vec<u8>, JsError> {
-            self.0.blobs_since(since).map_err(error)
+        pub fn blobs_since(&mut self, _since: &[u8]) -> Result<Vec<u8>, JsError> {
+            // No bytes with live changes (Q6): see `blobs`.
+            Ok(Vec::new())
         }
 
         #[wasm_bindgen(js_name = kdmResets)]

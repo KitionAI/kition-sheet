@@ -1,0 +1,21 @@
+format: 1
+id: sheet.collab.live/kept-objects
+feature: sheet.collab.live
+intent: "Smart graphics and form controls are in the replica: after a collaborator's change, and in a fresh read, they are still there, so saving after co-editing keeps them; their parts' bytes are asset references."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q7 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: kept_parts
+      filter: smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_references
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-03"

@@ -1,0 +1,112 @@
+//! Attachments as references (kit-assets standard, kit-data sheet.md Q6): the replica holds
+//! `kition-asset:<sha256>` and never the bytes of a picture, a picture in a cell, a smart graphic's
+//! part or a part kept as the file had it. The bytes live in the host's asset store; this session
+//! keeps the ones it has in its blob store, by the same hash, for the view and for saving files.
+//!
+//! - An `Image`'s `asset`: `{ "ref": "kition-asset:<hash>", "mime": … }`.
+//! - A `Cell`'s `picture`: `{ "asset": "kition-asset:<hash>", "mime": …, "alt": … }`.
+//! - Inside the workbook's and the sheets' `props`, every part with `data` and `content_type`
+//!   (the parts kept as written, a smart graphic's parts) has `asset` in place of `data`.
+//!
+//! A reference whose bytes this session does not have yet reads as no bytes (an empty picture):
+//! the editor asks the host for them and hands them in ([`crate::SheetSession::add_assets`]).
+
+use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs};
+use kition_sheet_model::Workbook;
+use serde_json::{Value, json};
+
+/// What a reference starts with.
+pub const PREFIX: &str = "kition-asset:";
+
+/// The reference of bytes with hash `hash`.
+pub fn reference(hash: &str) -> String {
+    format!("{PREFIX}{hash}")
+}
+
+/// The hash a reference names (64 lower-case hex digits), if it is one.
+pub fn hash_of(reference: &str) -> Option<&str> {
+    let hash = reference.strip_prefix(PREFIX)?;
+    (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then_some(hash)
+}
+
+/// Keeps `data` in `blobs` and answers its reference.
+pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> String {
+    reference(&blobs.put(data, mime).hash)
+}
+
+/// The bytes `reference` names, or none when this session does not have them (yet).
+pub fn bytes(blobs: &dyn BlobSource, reference: Option<&str>) -> Vec<u8> {
+    reference.and_then(hash_of).and_then(|hash| blobs.get(hash)).map(|b| b.to_vec()).unwrap_or_default()
+}
+
+/// Every part in `v` with `data` (base64) and `content_type` gets `asset` in place of `data`.
+pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
+    match v {
+        Value::Object(map) => {
+            if map.get("content_type").is_some_and(Value::is_string)
+                && let Some(Value::String(data)) = map.get("data")
+            {
+                let bytes = kition_sheet_model::b64::decode(data).unwrap_or_default();
+                let mime = map.get("content_type").and_then(Value::as_str).unwrap_or("application/octet-stream").to_owned();
+                map.remove("data");
+                map.insert("asset".into(), json!(put(blobs, &bytes, &mime)));
+            }
+            map.values_mut().for_each(|item| data_to_refs(item, blobs));
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| data_to_refs(item, blobs)),
+        _ => {}
+    }
+}
+
+/// The reverse of [`data_to_refs`]: `data` again, empty when the bytes are not here yet.
+pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
+    match v {
+        Value::Object(map) => {
+            if map.get("content_type").is_some_and(Value::is_string)
+                && let Some(Value::String(reference)) = map.get("asset")
+            {
+                let data = bytes(blobs, Some(reference));
+                map.remove("asset");
+                map.insert("data".into(), json!(kition_sheet_model::b64::encode(&data)));
+            }
+            map.values_mut().for_each(|item| refs_to_data(item, blobs));
+        }
+        Value::Array(items) => items.iter_mut().for_each(|item| refs_to_data(item, blobs)),
+        _ => {}
+    }
+}
+
+/// Every hash a value references.
+pub fn hashes(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(s) => {
+            if let Some(hash) = hash_of(s) {
+                out.push(hash.to_owned());
+            }
+        }
+        Value::Object(map) => map.values().for_each(|item| hashes(item, out)),
+        Value::Array(items) => items.iter().for_each(|item| hashes(item, out)),
+        _ => {}
+    }
+}
+
+/// The bytes of every asset a workbook read from a file holds (its pictures, pictures in cells,
+/// smart graphics' parts, parts kept as written), by hash: what a replica opened beside that file
+/// can show and save before the host's store answers.
+pub fn of_workbook(wb: &Workbook) -> MemoryBlobs {
+    let mut out = MemoryBlobs::default();
+    let mut add = |data: &[u8]| {
+        if !data.is_empty() {
+            out.put(data, "");
+        }
+    };
+    for sheet in &wb.sheets {
+        sheet.images.iter().for_each(|i| add(&i.data));
+        sheet.cell_pictures.values().for_each(|p| add(&p.data));
+        for d in &sheet.diagrams {
+            d.parts.iter().chain(&d.drawing_parts).for_each(|p| add(&p.data));
+        }
+    }
+    wb.kept.parts.iter().for_each(|p| add(&p.data));
+    out
+}

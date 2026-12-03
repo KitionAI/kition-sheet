@@ -308,7 +308,7 @@
       },
       "fields": {
         "props": { "kind": "json", "optional": true },
-        "blob": { "kind": "blob", "optional": true },
+        "asset": { "kind": "json", "optional": true },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
       },
       "toolId": { "field": "key", "prefix": "drawing:" }

@@ -423,7 +423,8 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         });
         if props_changed {
             let own = *after.styles.get(StyleId::DEFAULT) != kition_sheet_model::Style::default();
-            let v = workbook_props(after, self.styles.first().filter(|_| own).map(String::as_str))?;
+            let mut v = workbook_props(after, self.styles.first().filter(|_| own).map(String::as_str))?;
+            crate::assets::data_to_refs(&mut v, self.blobs);
             self.set(&root, "props", v)?;
         }
         if before.is_none_or(|b| b.theme != after.theme) {
@@ -661,8 +662,8 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         if let Some(v) = self.pictures.get(&Arc::as_ptr(p)) {
             return Ok(v.clone());
         }
-        let blob = to_json(&self.blobs.put(&p.data, &p.mime))?;
-        let v = json!({ "blob": blob, "mime": p.mime, "alt": p.alt });
+        let asset = crate::assets::put(self.blobs, &p.data, &p.mime);
+        let v = json!({ "asset": asset, "mime": p.mime, "alt": p.alt });
         self.pictures.insert(Arc::as_ptr(p), v.clone());
         Ok(v)
     }
@@ -1319,6 +1320,8 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 || b.right_to_left != after.right_to_left
                 || b.outline_levels != after.outline_levels
                 || b.kept != after.kept
+                || b.diagrams != after.diagrams
+                || b.form_controls != after.form_controls
                 || b.protection != after.protection
                 || b.print != after.print
                 || b.rows != after.rows
@@ -1326,7 +1329,8 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         });
         if props_changed {
             let [far_rows, far_cols] = &far;
-            let v = sheet_props(self, j, after, [far_rows.as_slice(), far_cols.as_slice()])?;
+            let mut v = sheet_props(self, j, after, [far_rows.as_slice(), far_cols.as_slice()])?;
+            crate::assets::data_to_refs(&mut v, self.blobs);
             self.set(&object, "props", v)?;
         }
         let features_changed = before.is_none_or(|b| {
@@ -1519,16 +1523,16 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     self.set(&existing, "props", props)?;
                     self.set(&existing, "key", drawing_key(img.id))?;
                     if b.data != img.data || b.mime != img.mime {
-                        let blob = to_json(&self.blobs.put(&img.data, &img.mime))?;
-                        self.set(&existing, "blob", blob)?;
+                        let asset = json!({ "ref": crate::assets::put(self.blobs, &img.data, &img.mime), "mime": img.mime });
+                        self.set(&existing, "asset", asset)?;
                     }
                     out.push(existing);
                 }
                 _ => {
-                    let blob = to_json(&self.blobs.put(&img.data, &img.mime))?;
+                    let asset = json!({ "ref": crate::assets::put(self.blobs, &img.data, &img.mime), "mime": img.mime });
                     out.push(self.create_restored(
                         "Image",
-                        vec![("props", props), ("blob", blob), ("key", drawing_key(img.id))],
+                        vec![("props", props), ("asset", asset), ("key", drawing_key(img.id))],
                         after.identities.drawings.get(&img.id),
                     )?);
                 }

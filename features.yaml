@@ -1327,6 +1327,6 @@ features:
     dimension: [collab]
     priority: P1
     status: partial
-    paths: [bindings/wasm/src/collab.rs, bindings/wasm/src/live.rs, web/src/App.tsx, web/src/leases.ts, web/src/leaseGuard.ts]
-    cases: [sheet.collab.live/two-writers, sheet.collab.live/peer-colours, sheet.collab.live/lease-refusals, sheet.collab.live/lease-scopes, regressions/issue-checkpoint-revision, regressions/issue-structural-leases]
+    paths: [bindings/wasm/src/collab.rs, bindings/wasm/src/live.rs, web/src/App.tsx, web/src/leases.ts, web/src/leaseGuard.ts, web/src/assets.ts, crates/kdm/kdm-model/src/assets.rs]
+    cases: [sheet.collab.live/two-writers, sheet.collab.live/peer-colours, sheet.collab.live/lease-refusals, sheet.collab.live/lease-scopes, sheet.collab.live/assets, sheet.collab.live/kept-objects, regressions/issue-checkpoint-revision, regressions/issue-structural-leases]
     since: "2026-12-01"

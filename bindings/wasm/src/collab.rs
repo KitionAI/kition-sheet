@@ -194,6 +194,35 @@ impl SheetDocument {
         Ok(encode_blobs(&blobs))
     }
 
+    /// The assets the replica references (Q6), as JSON `[{hash, mime, have}]`: the editor puts
+    /// the ones this session has into the host's asset store and fetches the others.
+    pub fn assets_json(&mut self) -> Result<String, String> {
+        let assets = self.session.assets().map_err(engine_error)?;
+        let mut out = Vec::with_capacity(assets.len());
+        for (hash, have) in assets {
+            let mime = if have { self.session.asset(&hash).map_err(engine_error)?.map(|b| sniff_mime(&b)) } else { None };
+            out.push(serde_json::json!({ "hash": hash, "mime": mime.unwrap_or("application/octet-stream"), "have": have }));
+        }
+        serde_json::to_string(&out).map_err(|e| e.to_string())
+    }
+
+    /// The bytes of the asset `hash` (empty when this session lacks them).
+    pub fn asset_bytes(&mut self, hash: &str) -> Result<Vec<u8>, String> {
+        Ok(self.session.asset(hash).map_err(engine_error)?.map(|b| b.to_vec()).unwrap_or_default())
+    }
+
+    /// Adds an asset's bytes from the host's store (checked against `hash`): answers whether the
+    /// workbook now shows pictures it lacked.
+    pub fn add_asset(&mut self, hash: &str, bytes: &[u8]) -> Result<bool, String> {
+        let mut blobs = MemoryBlobs::default();
+        blobs.0.insert(hash.to_owned(), std::sync::Arc::from(bytes));
+        let filled = self.session.add_assets(&blobs).map_err(engine_error)?;
+        if filled {
+            self.edits += 1;
+        }
+        Ok(filled)
+    }
+
     /// The replicated state, the replica made first if there is none yet.
     fn replicated_state(&mut self) -> Result<Value, String> {
         self.session.version().map_err(engine_error)?;
@@ -895,5 +924,20 @@ mod tests {
         let rename = json!({ "ops": [{ "op": "set", "target": sheet, "field": "name", "value": "Scripted" }] });
         exchange.batch(&mut doc, &rename, false).unwrap();
         assert_eq!(load(&mut Exchange::new(), &mut doc, &sheet, "name"), "Scripted");
+    }
+}
+
+/// The MIME type of an asset's bytes, by their signature (the host keeps it with the bytes).
+fn sniff_mime(bytes: &[u8]) -> &'static str {
+    match bytes {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'B', b'M', ..] => "image/bmp",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [0x01, 0x00, 0x00, 0x00, ..] => "image/x-emf",
+        [0xD7, 0xCD, 0xC6, 0x9A, ..] => "image/x-wmf",
+        [b'<', ..] => "application/xml",
+        _ => "application/octet-stream",
     }
 }

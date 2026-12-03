@@ -20,15 +20,16 @@
 //!   and `hyperlinks` maps keyed `<rowObject>:<colObject>` (each comment a `Comment` object, see
 //!   `comments`), its feature objects (`Merge`, `CondFormat`, `Validation`, `Table`, `Sparkline`,
 //!   `Pivot`, each in a list of its own, and the `autofilter` register: see `features`), and its
-//!   `images`, each an `Image` with `props` and a content-addressed `blob`;
+//!   `images`, each an `Image` with `props` and an `asset` reference (`kition-asset:<sha256>`,
+//!   see `assets`);
 //! - a cell's entry names its `Cell` object (plan K5; see `cells`): its text
 //!   value in a `text` field (concurrent typing in one cell merges by character; a rich text
 //!   cell's runs are its marks, see `marks`), everything else in an `input` register (a formula in id form, see
 //!   `codec`, or a number, boolean or error: formulas are not merged by character, so an id
-//!   token is never cut), its style's key, a legacy array formula's range, a picture's blob.
+//!   token is never cut), its style's key, a legacy array formula's range, a picture's asset.
 //!   Formula results are never stored: the engine recalculates them.
-//!   No `media` list is needed: image and cell picture bytes are blob fields, which
-//!   are content-addressed (one copy per content), so no `Media` type exists.
+//!   No `media` list is needed: pictures are asset references, content-addressed (one copy per
+//!   content), whose bytes the host keeps, so no `Media` type exists.
 //!
 //! **Formulas (G2)** name sheets, rows and columns by object, so a row insert changes no formula
 //! in the replica. **Structural edits (G3)** come from the engine's log ([`StructuralEdit`]):
@@ -41,6 +42,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 mod anchors;
+pub mod assets;
 pub mod axis_moves;
 mod blob_gc;
 mod cells;

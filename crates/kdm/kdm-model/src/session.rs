@@ -609,6 +609,42 @@ impl SheetSession {
         Ok(true)
     }
 
+    /// The assets the replica references (`kition-asset:<hash>`, [`crate::assets`]), each with
+    /// whether this session has its bytes.
+    pub fn assets(&self) -> Vec<(String, bool)> {
+        let mut hashes = self.index.referenced();
+        hashes.sort();
+        hashes.into_iter().map(|hash| (hash.clone(), self.blobs.0.contains_key(&hash))).collect()
+    }
+
+    /// The bytes of the asset `hash`, if this session has them.
+    pub fn asset(&self, hash: &str) -> Option<Arc<[u8]>> {
+        self.blobs.0.get(hash).cloned()
+    }
+
+    /// Adds asset bytes the host handed in (each checked against its hash). When the replica
+    /// references one this session lacked, the view is read again (its pictures had no bytes):
+    /// answers whether it was.
+    pub fn add_assets(&mut self, assets: &MemoryBlobs) -> Result<bool> {
+        let referenced: BTreeSet<String> = self.index.referenced().into_iter().collect();
+        let mut fills = false;
+        for (hash, bytes) in &assets.0 {
+            if kition_kit::session::sha256_hex(bytes) != *hash {
+                return Err(kit_err(format!("asset {hash}: the bytes have another hash")));
+            }
+            if !self.blobs.0.contains_key(hash) {
+                fills |= referenced.contains(hash);
+                self.blobs.0.insert(hash.clone(), bytes.clone());
+            }
+        }
+        if fills {
+            let blobs: &dyn BlobSource = &self.blobs;
+            self.model.reload(&self.replica, blobs)?;
+            self.stale = false;
+        }
+        Ok(fills)
+    }
+
     /// Adds blobs (from a peer, before importing its changes): kept until the next import.
     pub fn add_blobs(&mut self, blobs: &MemoryBlobs) {
         for (hash, bytes) in &blobs.0 {

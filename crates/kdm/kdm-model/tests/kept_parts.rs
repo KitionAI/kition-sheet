@@ -63,3 +63,105 @@ fn a_replica_made_from_a_file_is_of_the_document_the_file_names() {
     let other = kdm_model::SheetSession::create(&rich()).unwrap_or_else(|e| panic!("create: {e}"));
     assert_ne!(other.doc_id(), session.doc_id());
 }
+
+/// Q7: smart graphics and form controls are in the replica: a peer that takes a change, and a
+/// fresh read, have them, so saving after a co-edit keeps them. Q6: their parts' bytes are not in
+/// the replica, only `kition-asset:` references.
+#[test]
+fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_references() {
+    use kition_sheet_model::{Anchor, Diagram, DiagramPart, FormControl};
+    let blobs = SharedBlobs::default();
+    let mut wb = rich();
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10, 1, 2, 3];
+    if let Some(sheet) = wb.sheet_mut(0) {
+        sheet.diagrams.push(Diagram {
+            id: 900,
+            anchor: Anchor { width: 120.0, height: 80.0, ..Anchor::default() },
+            name: "Process".into(),
+            parts: vec![DiagramPart {
+                role: "data".into(),
+                rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData".into(),
+                content_type: "application/vnd.openxmlformats-officedocument.drawingml.diagramData+xml".into(),
+                ext: "xml".into(),
+                data: b"<dgm:dataModel/>".to_vec(),
+            }],
+            drawing_parts: vec![DiagramPart {
+                role: "rId1".into(),
+                rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image".into(),
+                content_type: "image/png".into(),
+                ext: "png".into(),
+                data: png.clone(),
+            }],
+        });
+        sheet.form_controls.push(FormControl {
+            vml: "<v:shape id=\"_x0000_s1025\"><x:ClientData ObjectType=\"Checkbox\"/></v:shape>".into(),
+            shape_type: String::new(),
+            control: None,
+            props: None,
+            shape_id: 1025,
+            kind: "Checkbox".into(),
+            from: (common::at("B2"), 0.0, 0.0),
+            to: (common::at("C3"), 0.0, 0.0),
+            checked: true,
+            text: "Agree".into(),
+        });
+    }
+    let mut a = first(&wb, &blobs);
+    let mut b = peer(&a, 2, &blobs);
+    edit(&mut a, &blobs, |wb| {
+        if let Some(sheet) = wb.sheet_mut(1) {
+            sheet.name = "Other".into();
+        }
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    for workbook in [&a.model().workbook, &b.model().workbook] {
+        assert_eq!(workbook.sheets[0].diagrams, wb.sheets[0].diagrams);
+        assert_eq!(workbook.sheets[0].form_controls, wb.sheets[0].form_controls);
+    }
+    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    assert_eq!(read.sheets[0].diagrams, wb.sheets[0].diagrams);
+    let sheet = a.replica().list(&a.replica().root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"))[0].clone();
+    let props = a.replica().get(&sheet, "props").unwrap_or_else(|e| panic!("{e}")).to_string();
+    assert!(props.contains("kition-asset:") && !props.contains("\"data\":"), "{props}");
+}
+
+/// Q6: a picture is a `kition-asset:` reference in the replica; a session opened without its bytes
+/// shows it empty and lists it to fetch, and the bytes handed in (checked against the hash) bring
+/// it back.
+#[test]
+fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
+    use kition_sheet_model::{Anchor, Image};
+    let png = vec![0x89, b'P', b'N', b'G', 13, 10, 26, 10, 9, 9, 9];
+    let mut wb = rich();
+    if let Some(sheet) = wb.sheet_mut(0) {
+        sheet.images.push(Image {
+            id: 77,
+            anchor: Anchor { width: 40.0, height: 30.0, ..Anchor::default() },
+            data: png.clone(),
+            mime: "image/png".into(),
+            alt: "Logo".into(),
+            blip_ext: None,
+        });
+    }
+    let session = kdm_model::SheetSession::create(&wb).unwrap_or_else(|e| panic!("create: {e}"));
+    let hash = kition_kit::session::sha256_hex(&png);
+    assert!(session.assets().contains(&(hash.clone(), true)), "{:?}", session.assets());
+    let replica = session.replica();
+    let expected = serde_json::json!({ "ref": format!("kition-asset:{hash}"), "mime": "image/png" });
+    assert!(replica.objects_of_type("Image").iter().any(|image| replica.get(image, "asset").ok() == Some(expected.clone())));
+    let snapshot = session.snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
+    let mut joined =
+        kdm_model::SheetSession::open_snapshot(&snapshot, kition_kit::session::MemoryBlobs::default()).unwrap_or_else(|e| panic!("open: {e}"));
+    let logo = |s: &kdm_model::SheetSession| s.workbook().sheets[0].images.iter().find(|i| i.id == 77).map(|i| i.data.clone());
+    assert_eq!(logo(&joined), Some(vec![]));
+    assert!(joined.assets().contains(&(hash.clone(), false)), "{:?}", joined.assets());
+    let mut wrong = kition_kit::session::MemoryBlobs::default();
+    wrong.0.insert(hash.clone(), std::sync::Arc::from(&b"other bytes"[..]));
+    assert!(joined.add_assets(&wrong).is_err(), "bytes of another hash are refused");
+    let mut right = kition_kit::session::MemoryBlobs::default();
+    right.0.insert(hash.clone(), std::sync::Arc::from(png.as_slice()));
+    assert!(joined.add_assets(&right).unwrap_or_else(|e| panic!("add: {e}")));
+    assert_eq!(logo(&joined), Some(png));
+    assert!(joined.assets().contains(&(hash, true)));
+}

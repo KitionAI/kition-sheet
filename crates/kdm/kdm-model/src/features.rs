@@ -251,6 +251,13 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
     if !sh.kept.is_empty() {
         set(&mut v, "kept", to_json(&sh.kept)?);
     }
+    // Smart graphics and form controls, kept from the file (Q7); their parts as asset references.
+    if !sh.diagrams.is_empty() {
+        set(&mut v, "diagrams", to_json(&sh.diagrams)?);
+    }
+    if !sh.form_controls.is_empty() {
+        set(&mut v, "formControls", to_json(&sh.form_controls)?);
+    }
     Ok(v)
 }
 
@@ -287,6 +294,8 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     }
     sh.outline_levels = field(v, "outlineLevels");
     sh.kept = field(v, "kept").unwrap_or_default();
+    sh.diagrams = field(v, "diagrams").unwrap_or_default();
+    sh.form_controls = field(v, "formControls").unwrap_or_default();
     sh.grid_color = v.get("gridColor").and_then(Json::as_u64).and_then(|c| u32::try_from(c).ok()).map(|c| c & 0xFF_FFFF);
     sh.protection = v.get("protection").and_then(read_protection);
     if let Some(p) = v.get("print").and_then(|p| read_print(d, s, p)) {

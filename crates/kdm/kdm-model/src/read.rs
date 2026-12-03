@@ -10,7 +10,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 use kition_kit::kdm::{KdmError, ObjectId, Replica};
-use kition_kit::session::{BlobRef, BlobSource};
+use kition_kit::session::BlobSource;
 use kition_sheet_core::Value as CellValue;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
 use kition_sheet_model::{Cell, CellPicture, DefinedName, LineInfo, Sheet, StyleId, StyleTable, Visibility, Workbook};
@@ -126,7 +126,9 @@ impl<'r> Reader<'r> {
         let mut r = Reader::new(replica, blobs);
         let mut wb = Workbook::new();
         wb.sheets.clear();
-        read_workbook_props(&replica.get(&root, "props")?, &mut wb);
+        let mut props = replica.get(&root, "props")?;
+        crate::assets::refs_to_data(&mut props, r.blobs);
+        read_workbook_props(&props, &mut wb);
         if let Some(theme) = from_json(replica.get(&root, "theme")?) {
             wb.theme = theme;
         }
@@ -353,25 +355,22 @@ impl<'r> Reader<'r> {
         None
     }
 
-    fn bytes(&self, blob: &Value, what: &str) -> KdmResult<Vec<u8>> {
-        if blob.is_null() {
-            return Ok(Vec::new());
-        }
-        let blob: BlobRef = serde_json::from_value(blob.clone()).map_err(kdm_err)?;
-        let bytes = self.blobs.get(&blob.hash).ok_or_else(|| kdm_err(format!("missing blob {} ({what})", blob.hash)))?;
-        Ok(bytes.to_vec())
+    /// The bytes an asset reference names; none while this session does not have them (the
+    /// editor fetches them from the host, [`crate::assets`]).
+    fn bytes(&self, reference: Option<&str>) -> Vec<u8> {
+        crate::assets::bytes(self.blobs, reference)
     }
 
     fn picture(&mut self, v: &Value) -> KdmResult<Option<Arc<CellPicture>>> {
-        let Some(blob) = v.get("blob") else { return Ok(None) };
-        let hash = blob.get("hash").and_then(Value::as_str).unwrap_or("").to_owned();
+        let Some(reference) = v.get("asset").and_then(Value::as_str) else { return Ok(None) };
+        let hash = crate::assets::hash_of(reference).unwrap_or("").to_owned();
         let mime = v.get("mime").and_then(Value::as_str).unwrap_or("image/png").to_owned();
         let alt = v.get("alt").and_then(Value::as_str).unwrap_or("").to_owned();
         let cache = format!("{hash}\u{0}{mime}\u{0}{alt}");
         if let Some(p) = self.pictures.get(&cache) {
             return Ok(Some(p.clone()));
         }
-        let data = self.bytes(blob, "cell picture")?;
+        let data = self.bytes(Some(reference));
         let p = Arc::new(CellPicture { data, mime, alt });
         self.pictures.insert(cache, p.clone());
         Ok(Some(p))
@@ -417,7 +416,9 @@ impl<'r> Reader<'r> {
         let mut sheet = Sheet::new(name);
         // The sheet's id (its tool id `sheet:<id>`); a replica without one is numbered below.
         sheet.sheet_id = replica.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
-        read_sheet_props(&*self, k, &replica.get(&object, "props")?, &mut sheet);
+        let mut props = replica.get(&object, "props")?;
+        crate::assets::refs_to_data(&mut props, self.blobs);
+        read_sheet_props(&*self, k, &props, &mut sheet);
         let features = read_features(replica, &*self, k, &object, &mut sheet);
 
         // Line info, by the lines' places.
@@ -473,7 +474,8 @@ impl<'r> Reader<'r> {
             if !replica.exists(&image) || !seen.insert(image.clone()) || replica.object_type(&image).ok().as_deref() != Some("Image") {
                 continue;
             }
-            let data = self.bytes(&replica.get(&image, "blob")?, "image")?;
+            let asset = replica.get(&image, "asset")?;
+            let data = self.bytes(asset.get("ref").and_then(Value::as_str));
             sheet.images.push(read_image(&*self, k, &replica.get(&image, "props")?, data));
             images.push(image);
         }

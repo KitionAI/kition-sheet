@@ -194,7 +194,7 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
             }
         }
         for image in tx.list_items(&object, "images")? {
-            if tx.exists(&image) && tx.get(&image, "blob")?.is_null() {
+            if tx.exists(&image) && tx.get(&image, "asset")?.is_null() {
                 return Err(crate::kdm_err("an image requires content bytes"));
             }
         }

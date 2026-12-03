@@ -1,0 +1,23 @@
+format: 1
+id: sheet.collab.live/assets
+feature: sheet.collab.live
+intent: "A picture is a kition-asset reference: no bytes in live batches, snapshots or blob exchanges; a peer lists the asset it lacks and takes the host's bytes, checked against their hash, and then saves them in the file."
+layer: gate
+dimension: collab
+source:
+  kind: synthetic
+  from: kit-data sheet.md Q6 (owner, 2026-12-03)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/assets-engine.mjs]
+  - cargo-test:
+      package: kdm-model
+      test: kept_parts
+      filter: a_picture_is_a_reference_and_its_bytes_come_from_the_host
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-03"

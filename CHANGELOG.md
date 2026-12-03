@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Pictures, pictures in cells, smart graphics' parts and kept parts are `kition-asset:` references
+  in the replica; their bytes go through the host's asset store, never with changes. Smart
+  graphics and form controls are kept through co-editing.
 - A saved `.xlsx` names its document in a custom XML part: opened in another workspace it is the
   same document.
 - Parts Sheet does not model (VBA project, custom XML, links to other workbooks, connections,
