@@ -17,7 +17,7 @@
     "test:ink": "node tests/ink.mjs chromium && node tests/ink.mjs webkit && node tests/ink-tools.mjs chromium && node tests/ink-tools.mjs webkit",
     "test:modes": "node tests/modes.mjs chromium && node tests/modes.mjs webkit && node tests/frame-layout.mjs chromium && node tests/frame-layout.mjs webkit",
     "test:scrollbars": "node tests/scrollbars.mjs chromium && node tests/scrollbars.mjs webkit",
-    "test:clipboard": "node tests/clipboard-keys.mjs chromium && node tests/clipboard-keys.mjs webkit",
+    "test:clipboard": "node tests/clipboard-keys.mjs chromium && node tests/clipboard-keys.mjs webkit && node tests/paste-picture.mjs chromium && node tests/paste-picture.mjs webkit",
     "test:agent-paint": "node tests/agent-paint.mjs chromium && node tests/agent-paint.mjs webkit",
     "test:unit": "node --test src/leaseGuard.test.mjs src/exportFile.test.mjs src/viewState.test.mjs src/commentAnchors.test.mjs src/localizeError.test.mjs src/pendingToggle.test.mjs src/repaint.test.mjs",
     "test:comments": "node tests/comments.mjs chromium && node tests/comments.mjs webkit",

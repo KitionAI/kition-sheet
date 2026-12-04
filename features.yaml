@@ -1079,9 +1079,10 @@ features:
     priority: P1
     status: partial
     commands: [table.insert, chart.insert, chart.recommended, sparkline.insert, image.insert, shape.insert, icon.insert, textBox.insert, artText.insert, shape.setText, object.delete, object.move, object.setAnchorMode, link.insert, symbol.insert, checkbox.insert, pivot.insert, pivot.recommended]
-    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs]
+    paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs, web/src/pastePicture.ts]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [regressions/issue-paste-picture]
     since: "2026-11-17"
   - id: sheet.tables.design
     title: "Table styles, style options, totals, resizing and conversion"

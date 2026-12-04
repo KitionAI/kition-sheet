@@ -1,6 +1,7 @@
 import { SheetCollaboration } from './Collaboration'
 import { agentLeaseScope, useLeaseMoves, useLeasedSession } from './leases'
 import { useAssetGuard, useSheetAssets } from './assets'
+import { pictureIn, pictureInItems, type Picture } from './pastePicture'
 import { useSheetViewState, type Camera, type SheetPage, type SheetViewStateKeeper } from './viewState'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import {
@@ -105,6 +106,9 @@ const TABS: Array<[string, string]> = [
  */
 /** The keys the editor's own code handles that the frame would take otherwise (kit.json `ui.keys`, CM-T4). */
 const OWN_KEYS = kitManifest.ui.keys.map(({ key, platform }) => ({ key, platform: platform === 'mac' ? ('mac' as const) : ('other' as const) }))
+
+/** What a paste carries: the clipboard's text and HTML, or a picture when it has no text. */
+type Pasted = { text: string; html: string; picture: Picture | null }
 
 /** The status bar's zoom presets (the choices of its percentage's menu). */
 const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -286,21 +290,26 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       if (plain) await navigator.clipboard.writeText(plain).catch(() => undefined)
     }
   }
-  const readClipboard = async (): Promise<{ text: string; html: string }> => {
+  const readClipboard = async (): Promise<Pasted> => {
     try {
       const items = await navigator.clipboard.read()
       const read = async (type: string) => {
         const item = items.find((entry) => entry.types.includes(type))
         return item ? (await item.getType(type)).text() : ''
       }
-      return { text: await read('text/plain'), html: await read('text/html') }
+      const text = await read('text/plain')
+      const html = await read('text/html')
+      return { text, html, picture: await pictureInItems(items, text, html) }
     } catch {
-      return { text: await navigator.clipboard.readText(), html: '' }
+      return { text: await navigator.clipboard.readText(), html: '', picture: null }
     }
   }
-  const paste = async (from?: { text: string; html: string }) => {
-    const { text, html } = from ?? (await readClipboard())
-    await editor.run('edit.paste', { ...(text ? { text } : {}), ...(html ? { html } : {}) })
+  // A picture (and no text) on the clipboard goes in at the selected cell, its bytes into the
+  // host's asset store (pastePicture.ts).
+  const paste = async (from?: Pasted) => {
+    const { text, html, picture } = from ?? (await readClipboard())
+    if (picture) await editor.run('image.insert', { base64: picture.base64, mime: picture.mime })
+    else await editor.run('edit.paste', { ...(text ? { text } : {}), ...(html ? { html } : {}) })
   }
   const clipboard = async (action: 'cut' | 'copy' | 'paste') => {
     try {
@@ -340,14 +349,37 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         if (text) void latest.current.pasteText(text)
         return
       }
-      const from = { text: event.clipboardData.getData('text/plain'), html: event.clipboardData.getData('text/html') }
-      latest.current.paste(from).catch((error: unknown) => toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error)))
+      const data = event.clipboardData
+      const text = data.getData('text/plain')
+      const html = data.getData('text/html')
+      pictureIn(data)
+        .then((picture) => latest.current.paste({ text, html, picture }))
+        .catch((error: unknown) => toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error)))
+    }
+    // An image file dropped on the grid goes in at the selected cell, as a pasted one does.
+    const onGrid = (event: DragEvent) => event.target instanceof Element && event.target.closest('.kui-canvas') != null
+    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true
+    const onDragOver = (event: DragEvent) => {
+      if (!onGrid(event) || !hasFiles(event) || !event.dataTransfer) return
+      event.preventDefault()
+      event.dataTransfer.dropEffect = 'copy'
+    }
+    const onDrop = (event: DragEvent) => {
+      if (!onGrid(event) || !hasFiles(event) || !event.dataTransfer) return
+      event.preventDefault()
+      pictureIn(event.dataTransfer)
+        .then((picture) => (picture ? latest.current.paste({ text: '', html: '', picture }) : undefined))
+        .catch((error: unknown) => toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error)))
     }
     window.addEventListener('keydown', onKey, true)
     document.addEventListener('paste', onPaste, true)
+    document.addEventListener('dragover', onDragOver, true)
+    document.addEventListener('drop', onDrop, true)
     return () => {
       window.removeEventListener('keydown', onKey, true)
       document.removeEventListener('paste', onPaste, true)
+      document.removeEventListener('dragover', onDragOver, true)
+      document.removeEventListener('drop', onDrop, true)
     }
   }, [t])
 

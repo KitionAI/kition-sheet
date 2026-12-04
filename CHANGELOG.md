@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A picture pasted with no text (image bytes, a web page's image with a `data:` source, an image
+  on the system clipboard) or an image file dropped on the grid goes in at the selected cell, its
+  bytes in the host's asset store.
 - The Draw tab's pens and eraser are put down by Select, by clicking the tool again, by Escape and
   by Lasso Select, in Classic and in Menus; a pen's click that does not move leaves no dot.
 - The host keeps each person's view of a workbook (the sheet shown, the active cell, the scroll

@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-paste-picture
+feature: sheet.insert.objects
+intent: >-
+  A picture on the clipboard with no text (image bytes such as a screenshot, a web page's <img>
+  with a data: source, or an image on the system clipboard pasted from Home's Paste) and an image
+  file dropped on the grid go in at the selected cell, their bytes in the host's asset store, and
+  they are there after saving and reopening; a host that keeps no assets says the picture cannot be
+  added and adds nothing (Cmd+V with an image ran the sheet's own paste and said "Nothing to paste").
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: web/tests/paste-picture.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/paste-picture.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-03"
