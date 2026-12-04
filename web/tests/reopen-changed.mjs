@@ -92,7 +92,9 @@ try {
   const opened = () => page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
   await opened()
   const kit = page.frameLocator('#kit')
-  await kit.getByTestId('sheet-save').waitFor()
+  // The document's actions are drawn: Save while an edit waits, else the saved state in its place.
+  const actionsShown = () => kit.locator('[data-testid="sheet-save"], [data-testid="sheet-save-state"]').first().waitFor()
+  await actionsShown()
   await page.waitForTimeout(600)
   const path = await page.evaluate(() => [...window.devHost.files.keys()].find((name) => name.endsWith('.xlsx')))
   const exec = async (command, params = {}) => (await page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), [{ command, params }])).completed[0]?.result
@@ -132,7 +134,7 @@ try {
       await window.devHost.reopenChanged(new Uint8Array(bytes).buffer)
     }, bytes)
     await opened()
-    await kit.getByTestId('sheet-save').waitFor()
+    await actionsShown()
     await page.waitForTimeout(600)
   }
   /** Rewrites one shared string, as another program saving the workbook would. */
@@ -156,7 +158,7 @@ try {
   step('the host protocol reports an edit before save', await notifications() > 0)
   await page.evaluate(() => window.devHost.reload())
   await opened()
-  await kit.getByTestId('sheet-save').waitFor()
+  await actionsShown()
   step('the saved workbook reopens at the saved version', (await replicaInfo()).version === at1.version)
   step('opening the saved pair sends no replica/changed', await notifications() === 0)
 
@@ -200,7 +202,7 @@ try {
     await window.devHost.open(path, new Uint8Array(bytes).buffer)
   }, [path, alone])
   await opened()
-  await kit.getByTestId('sheet-save').waitFor()
+  await actionsShown()
   await page.waitForTimeout(600)
   await exec('cell.set', { cell: 'C3', input: '8' })
   const fourth = await save()
