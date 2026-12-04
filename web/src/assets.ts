@@ -22,6 +22,7 @@ export function useSheetAssets(host: HostConnection, session: Session) {
   const put = useRef(new Set<string>())
   const asked = useRef(new Set<string>())
   const { doc, change, run } = session
+  const content = `${doc?.info.dirty}|${doc?.info.replica?.join(',') ?? 'none'}`
   useEffect(() => {
     if (!doc || !hostKeepsAssets(host)) return
     let current = true
@@ -48,7 +49,9 @@ export function useSheetAssets(host: HostConnection, session: Session) {
     return () => {
       current = false
     }
-  }, [host, doc, change, run])
+  // After each change of the document's content (its replica's version: an edit, a peer's batch),
+  // not each selection move, which moves the revision but writes nothing.
+  }, [host, doc, content, run])
 }
 
 /** A host that keeps no assets cannot take a picture: inserting one is refused and said (K4). */
