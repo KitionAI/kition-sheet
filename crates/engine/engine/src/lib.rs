@@ -390,6 +390,9 @@ impl Session {
         for sheet in &mut wb.sheets {
             Arc::make_mut(sheet).identities.object = kdm_model::kition_kit::kdm::ObjectId::new().to_string();
         }
+        // A new workbook is a new document from the start: its first `.xlsx` already names it
+        // (the custom XML docId part), so the file reopens as the same document.
+        wb.identities.document = Some(kdm_model::kition_kit::kdm::DocId::new().to_string());
         self.add_document(DocState::new(wb, None, format!("Book{n}")))
     }
 

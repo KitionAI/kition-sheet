@@ -168,8 +168,11 @@ Conservative fallbacks still prevent a complete precision claim.
 
 ## The `.ksheet` file
 
-Kition Sheet's own format, and new workbooks' (`kit.json` lists it first and `creates` makes
-one). `crates/formats/ksheet` is the container, bytes only: a ZIP whose first entry is a stored
+Kition Sheet's own format, for when a person asks for it (File › Save as Kition Sheet) and for
+Kition One. A new workbook is an `.xlsx` (`kit.json` `creates` lists it first; the second entry
+makes a `.ksheet` for that explicit choice): `Session::new_workbook` gives it a document id, which
+its custom XML part (`urn:kition:sheet:1`) carries, so the file reopens as the same document.
+`crates/formats/ksheet` is the container, bytes only: a ZIP whose first entry is a stored
 `mimetype` (`application/vnd.kition.sheet+zip`), then `meta.json` (format, kit, KDM and schema
 versions, the document id) and `content.json`, the `kit.sheet` replica's KDM content; entries it
 does not know are kept when read and refused names (`..`, absolute, drive letters, duplicates),

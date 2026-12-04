@@ -2665,3 +2665,23 @@ fn a_bad_formula_stays_typed_and_autosum_waits_for_enter() {
     doc.key("Enter", ToolMods::default(), 1.0).unwrap();
     assert_eq!(value(&mut doc, "D5")["value"], json!(3.0));
 }
+
+/// New (Kition Desktop's create menu): a new workbook saves as an `.xlsx` that names its document,
+/// and that file reopens, saves again and becomes a replica as the same document.
+#[test]
+fn a_new_workbook_saves_as_xlsx_and_reopens_as_the_same_document() {
+    let name = "Untitled sheet.xlsx";
+    let first = SheetDocument::create(name, 1710, 2021).unwrap().save(Some(name)).unwrap();
+    assert!(first.starts_with(b"PK"), "a new workbook saves as an Excel package");
+    let doc_id = |bytes: &[u8]| kition_sheet_engine::io::open_bytes(name, bytes).unwrap().0.identities.document;
+    let id = doc_id(&first).unwrap_or_else(|| panic!("a new .xlsx names its document"));
+
+    let mut reopened = SheetDocument::open(name, &first).unwrap();
+    reopened.execute("cell.set", json!({ "cell": "A1", "input": "kept" })).unwrap();
+    let second = reopened.save(Some(name)).unwrap();
+    assert_eq!(doc_id(&second).as_deref(), Some(id.as_str()), "an edit and a save keep the document id");
+    assert_eq!(reopened.doc_id().as_deref(), Some(id.as_str()), "the replica is the file's document");
+
+    let mut again = SheetDocument::open(name, &second).unwrap();
+    assert_eq!(value(&mut again, "A1")["value"], json!("kept"));
+}

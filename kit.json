@@ -89,6 +89,15 @@
   "creates": [
     {
       "id": "sheet",
+      "extension": "xlsx",
+      "baseName": "Untitled sheet",
+      "size": {
+        "width": 1710,
+        "height": 2021
+      }
+    },
+    {
+      "id": "sheet",
       "extension": "ksheet",
       "baseName": "Untitled sheet",
       "size": {
