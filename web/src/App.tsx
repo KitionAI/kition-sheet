@@ -924,6 +924,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         tab={activeTab}
         onTab={setTab}
         canvas={frameCanvas}
+        autosave
         zoom={zoom}
         zoomControl={{ fit: false, presets: ZOOM_PRESETS, min: MIN_ZOOM, max: MAX_ZOOM, step: 'tens', testIds: { out: 'sheet-zoom-out', in: 'sheet-zoom-in' }, commands: 'frame' }}
         exportOptions={exportOptions}

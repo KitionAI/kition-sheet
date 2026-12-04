@@ -5,14 +5,21 @@
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
-/** Starts the host and a browser; `prefix` is the module's case prefix (`UI-`). */
-export async function startGate({ prefix }) {
+/** The page's switch that turns the editor's autosave off (kit-editor's `autosaveSwitch('kit.sheet')`), read as it loads. */
+export const AUTOSAVE_OFF = () => window.localStorage.setItem('kit.sheet.autosave', 'off')
+
+/**
+ * Starts the host and a browser; `prefix` is the module's case prefix (`UI-`). The editor's autosave
+ * is off unless `autosave`: the cases keep their edits unsaved until they save.
+ */
+export async function startGate({ prefix, autosave = false }) {
   const which = process.argv[2] ?? 'chromium'
   const server = await createServer({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`
   const browser = await (which === 'webkit' ? webkit : chromium).launch()
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  if (!autosave) await context.addInitScript(AUTOSAVE_OFF)
   const page = await context.newPage()
   const errors = []
   let failures = 0

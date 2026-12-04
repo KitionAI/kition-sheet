@@ -80,14 +80,22 @@ const MARKS_INIT = () => {
   })
 }
 
-/** Opens dev.html (the sample workbook) in `which` browser at `width` × `height`; Classic unless `query` says otherwise. */
-export async function open({ which = process.argv[2] ?? 'chromium', query = 'locale=en-US', width = 1600, height = 1000 } = {}) {
+/** The page's switch that turns the editor's autosave off (kit-editor's `autosaveSwitch('kit.sheet')`), read as it loads. */
+export const AUTOSAVE_OFF = () => window.localStorage.setItem('kit.sheet.autosave', 'off')
+
+/**
+ * Opens dev.html (the sample workbook) in `which` browser at `width` × `height`; Classic unless
+ * `query` says otherwise. The editor's autosave is off unless `autosave`: the tests keep their edits
+ * unsaved until they save.
+ */
+export async function open({ which = process.argv[2] ?? 'chromium', query = 'locale=en-US', width = 1600, height = 1000, autosave = false } = {}) {
   const server = await createServer({ configFile: new URL('../../vite.config.ts', import.meta.url).pathname, server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' })
   await server.listen()
   const browser = await (which === 'webkit' ? webkit : chromium).launch()
   const context = await browser.newContext({ viewport: { width, height } })
   if (which === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await context.addInitScript(MARKS_INIT)
+  if (!autosave) await context.addInitScript(AUTOSAVE_OFF)
   const page = await context.newPage()
   page.setDefaultTimeout(10_000)
   const errors = []
