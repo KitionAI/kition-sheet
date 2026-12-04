@@ -64,11 +64,18 @@ async function openFile(name, bytes, { role = null } = {}) {
 /** The open workbook's bytes as an Excel workbook (File › Save a Copy's), or as a template (File › Export's XLTX). */
 const workbookBytes = async (format = 'xlsx') => new Uint8Array(Buffer.from((await exec(format === 'xlsx' ? 'file.saveCopy' : 'file.export', format === 'xlsx' ? {} : { format })).data, 'base64'))
 
-/** The export dialog (File › Export…) and its parts. */
+/** File › Save as Template…: File is a menu, opened first when its rows are not shown. */
+async function saveTemplateRow() {
+  const row = kit.getByTestId('sheet-control-saveTemplate')
+  if (!(await row.isVisible())) await kit.getByTestId('ribbon-tab-File').click()
+  await row.click()
+}
+
+/** The export dialog (File › Export › More Export Options…) and its parts. */
 const exportDialog = (part = '') => kit.getByTestId(`sheet-export-dialog${part ? `-${part}` : ''}`)
 
 /**
- * Exports through File › Export… (the export dialog: its format, then its scope, then Export) and
+ * Exports through File › Export › More Export Options… (the export dialog: its format, then its scope, then Export) and
  * answers the new workspace file it wrote (`extension`), or null; `xlsx` is File › Save a Copy….
  */
 async function exportVia(format, extension, scope = null) {
@@ -77,7 +84,8 @@ async function exportVia(format, extension, scope = null) {
   if (format === 'xlsx') {
     await kit.getByTestId('sheet-cmd-file.saveCopy').click()
   } else {
-    await kit.getByTestId('sheet-cmd-file.export').click()
+    await kit.getByTestId('sheet-file-export-menu').hover()
+    await kit.getByTestId('sheet-file-export-more').click()
     await until(() => exportDialog().isVisible(), 60)
     await exportDialog(`format-${format}`).click()
     if (scope) await exportDialog(`scope-${scope}`).click()
@@ -605,9 +613,12 @@ try {
   await section('EXP-C27/C33/C35 文件选项卡的导出入口、键盘与语言', async () => {
     await openFile('入口.xlsx', await workbookBytes())
     await kit.getByTestId('ribbon-tab-File').click()
-    const labels = await Promise.all(['sheet-cmd-file.saveCopy', 'sheet-cmd-file.export', 'sheet-control-saveTemplate'].map((id) => kit.getByTestId(id).textContent()))
-    step('EXP-C27/C35 文件选项卡列出保存副本、导出与保存为模板，中文文案', JSON.stringify(labels) === JSON.stringify(['保存副本…', '导出…', '保存为模板…']), JSON.stringify(labels))
-    await kit.getByTestId('sheet-cmd-file.export').focus()
+    // Export is the File menu's Export › submenu (a row per format, then More Export Options…).
+    const labels = await Promise.all(['sheet-cmd-file.saveCopy', 'sheet-file-export-menu', 'sheet-control-saveTemplate'].map((id) => kit.getByTestId(id).textContent()))
+    step('EXP-C27/C35 文件选项卡列出保存副本、导出与保存为模板，中文文案', JSON.stringify(labels) === JSON.stringify(['保存副本…', '导出', '保存为模板…']), JSON.stringify(labels))
+    await kit.getByTestId('sheet-file-export-menu').focus()
+    await page.keyboard.press('Enter')
+    await kit.getByTestId('sheet-file-export-more').focus()
     await page.keyboard.press('Enter')
     await until(() => exportDialog().isVisible(), 60)
     const formats = await Promise.all(['pdf', 'png', 'csv', 'html', 'xltx'].map((format) => exportDialog(`format-${format}`).count()))
@@ -645,7 +656,7 @@ try {
     await openFile('B.xlsx', featureBytes ?? (await workbookBytes()))
     await dismiss()
     await kit.getByTestId('ribbon-tab-File').click()
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     step('TPL-C4 文件选项卡有「保存为模板」，点击弹出模态命名窗', (await kit.getByTestId('sheet-template-dialog').count()) === 1)
     const field = kit.getByTestId('sheet-template-name')
@@ -659,7 +670,7 @@ try {
     await kit.getByTestId('sheet-template-cancel').click()
     await settle(300)
     step('TPL-C7 弹窗关闭且没有新文件', (await kit.getByTestId('sheet-template-dialog').count()) === 0 && (await files()).length === before.length && !(await toasts('success')).includes('模板'))
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await page.keyboard.press('Escape')
     await settle(300)
@@ -667,7 +678,7 @@ try {
   })
 
   await section('TPL-C8 名称为空或只有空格时不能保存', async () => {
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('   ')
     step('TPL-C8 确定置灰并提示「请输入模板名称」', (await kit.getByTestId('sheet-template-ok').isDisabled()) && ((await kit.getByTestId('sheet-template-required').textContent()) ?? '').includes('请输入模板名称'))
@@ -693,7 +704,7 @@ try {
   await section('TPL-C9/C10 超长名称截断、同名重复保存', async () => {
     await dismiss()
     for (let i = 0; i < 2; i += 1) {
-      await kit.getByTestId('sheet-control-saveTemplate').click()
+      await saveTemplateRow()
       await kit.getByTestId('sheet-template-dialog').waitFor()
       await kit.getByTestId('sheet-template-name').fill('A')
       await kit.getByTestId('sheet-template-ok').click()
@@ -701,7 +712,7 @@ try {
     }
     const names = (await files()).filter((n) => /^A( \d+)?\.xltx$/.test(n))
     step('TPL-C10 同名再存生成第二份、不覆盖', names.includes('A.xltx') && names.includes('A 2.xltx'), JSON.stringify(names))
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('长'.repeat(120))
     const before = new Set(await files())
@@ -729,7 +740,7 @@ try {
     })
     const before = (await files()).length
     await kit.getByTestId('ribbon-tab-File').click()
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-ok').click()
     await until(async () => (await toasts('error')).includes('网络中断'), 60)
@@ -739,7 +750,7 @@ try {
       delete window.devHost.files.set
     })
     await dismiss()
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('重试')
     await kit.getByTestId('sheet-template-ok').click()
@@ -815,7 +826,7 @@ try {
   await section('PRV-C17/C19 预览时可以下载（导出）与另存为模板', async () => {
     const pdf = await exportVia('pdf', 'pdf', 'workbook')
     step('PRV-C17 只读预览下文件选项卡可用，导出 PDF 成功', pdf != null && (await fileBytes(pdf))?.[0] === 0x25, `${pdf} ${await toasts('error')}`)
-    await kit.getByTestId('sheet-control-saveTemplate').click()
+    await saveTemplateRow()
     await kit.getByTestId('sheet-template-dialog').waitFor()
     await kit.getByTestId('sheet-template-name').fill('预览模板')
     await kit.getByTestId('sheet-template-ok').click()

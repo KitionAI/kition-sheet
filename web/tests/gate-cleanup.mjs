@@ -524,9 +524,10 @@ try {
     await fresh()
     await ai([{ command: 'cell.set', params: { cell: 'A1', input: '中文' } }])
     const before = new Set(await page.evaluate(() => [...window.devHost.files.keys()]))
-    // File › Export…: CSV with its UTF-8 byte-order mark (the dialog's option for CSV).
+    // File › Export › More Export Options…: CSV with its UTF-8 byte-order mark (the dialog's option for CSV).
     await kit.getByTestId('ribbon-tab-File').click()
-    await kit.getByTestId('sheet-cmd-file.export').click()
+    await kit.getByTestId('sheet-file-export-menu').hover()
+    await kit.getByTestId('sheet-file-export-more').click()
     await until(() => kit.getByTestId('sheet-export-dialog').isVisible(), 60)
     await kit.getByTestId('sheet-export-dialog-format-csv').click()
     await kit.getByTestId('sheet-export-dialog-field-bom').check()

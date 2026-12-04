@@ -1,4 +1,4 @@
-// File › Export… in a real browser, through the development host: node tests/export.mjs [chromium|webkit]
+// File › Export › in a real browser, through the development host: node tests/export.mjs [chromium|webkit]
 // The editor frame's export dialog (KitCommon CM-F): the engine writes the file's bytes and the host
 // writes them as a new file (`host/write` mode `export`): the editor says it exported only when the
 // host answers, names the file the host wrote, and shows the host's error in the dialog when it
@@ -40,12 +40,17 @@ try {
   const toasts = (level) => kit.locator(`.kui-toast[data-level=${level}]`).allTextContents().then((all) => all.join(' | '))
   await page.waitForTimeout(1000)
   const run = (command, params) => page.evaluate(async ([id, values]) => (await window.devHost.connection().ai.run([{ command: id, params: values }], false)).completed[0].result, [command, params])
-  // The file the next export adds to the workspace: the export dialog (the top bar's Export
-  // button), its format and scope, then Export.
+  // The file the next export adds to the workspace: the export dialog (File › Export › More Export
+  // Options…), its format and scope, then Export.
   const dialog = (part = '') => kit.getByTestId(`sheet-export-dialog${part ? `-${part}` : ''}`)
+  const openExport = async () => {
+    if (!(await kit.getByTestId('sheet-file-export-menu').isVisible())) await kit.getByTestId('ribbon-tab-File').click()
+    await kit.getByTestId('sheet-file-export-menu').hover()
+    await kit.getByTestId('sheet-file-export-more').click()
+  }
   const exported = async (format, scope = null) => {
     const before = new Set(await names())
-    await kit.getByTestId('sheet-export').click()
+    await openExport()
     await until(() => dialog().isVisible())
     await dialog(`format-${format}`).click()
     if (scope) await dialog(`scope-${scope}`).click()
@@ -59,8 +64,8 @@ try {
   }
 
   await kit.getByTestId('ribbon-tab-File').click()
-  step('the File tab offers Export…', (await kit.getByTestId('sheet-cmd-file.export').count()) === 1)
-  await kit.getByTestId('sheet-export').click()
+  step('the File menu offers Export ›', (await kit.getByTestId('sheet-file-export-menu').count()) === 1)
+  await openExport()
   await until(() => dialog().isVisible())
   const offered = await Promise.all(['pdf', 'csv', 'html', 'png', 'xltx'].map((format) => dialog(`format-${format}`).count()))
   step('the export dialog offers PDF, CSV and web page exports', offered.every((count) => count === 1), JSON.stringify(offered))
@@ -84,7 +89,7 @@ try {
   step('a second export is the new file the host names', again === 'Sample 2.pdf' && (await toasts('success')).includes('Sample 2.pdf'), `${again} ${await toasts('success')}`)
 
   // The typed stem follows a format change. CSV's byte-order mark must stay out of the template command.
-  await kit.getByTestId('sheet-export').click()
+  await openExport()
   await dialog('format-csv').click()
   await dialog('field-bom').check()
   await dialog('file-name').fill('Quarterly review')
