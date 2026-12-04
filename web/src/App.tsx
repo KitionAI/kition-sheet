@@ -337,10 +337,27 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     const onKey = (event: globalThis.KeyboardEvent) => {
       const command = event.metaKey || event.ctrlKey
       // ⌃⌘V is Paste Special's (keys.ts), not a paste. Typing in a cell, the paste is the text's.
-      if (command && !(event.metaKey && event.ctrlKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'v' && inSink(event.target)) event.stopPropagation()
+      if (!command || (event.metaKey && event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'v') return
+      if (inSink(event.target)) {
+        event.stopPropagation()
+        return
+      }
+      // Focus elsewhere in the grid (a canvas, a button just clicked): the paste goes to the
+      // grid's text sink, so the browser's own paste event carries the clipboard (a picture too)
+      // instead of the engine pasting its own empty copy.
+      const sink = document.querySelector<HTMLTextAreaElement>('textarea.kui-text-sink')
+      if (sink && !(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || (event.target instanceof HTMLElement && event.target.isContentEditable))) {
+        sink.focus({ preventScroll: true })
+        event.stopPropagation()
+      }
     }
+    // A field of the editor's own (a dialog, the Name Box, the formula bar) keeps its paste; any
+    // other target is the grid's. Kition Desktop's Edit > Paste (Cmd+V) is the system menu's:
+    // the paste reaches whatever element has focus, which is not always the grid's text sink.
+    const ownField = (target: EventTarget | null) =>
+      target instanceof HTMLElement && !inSink(target) && (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)
     const onPaste = (event: ClipboardEvent) => {
-      if (!inSink(event.target) || !event.clipboardData) return
+      if (ownField(event.target) || !event.clipboardData) return
       event.preventDefault()
       // Typing in a cell: the clipboard's text goes in at the caret.
       if (latest.current.editing) {

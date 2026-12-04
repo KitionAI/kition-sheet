@@ -80,9 +80,11 @@ const send = (kind, data) =>
       transfer.items.add(new File([bytes], 'image.png', { type: 'image/png' }))
     }
     if (data.html) transfer.setData('text/html', data.html)
-    if (kind === 'paste') {
-      const sink = document.querySelector('.kui-text-sink')
-      sink.focus()
+    if (kind === 'paste' || kind === 'pasteOnBody') {
+      // pasteOnBody: Kition Desktop's Edit > Paste goes to whatever has focus, not always the sink.
+      const sink = kind === 'paste' ? document.querySelector('.kui-text-sink') : document.body
+      if (kind === 'paste') sink.focus()
+      else document.activeElement?.blur?.()
       const event = new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: transfer })
       if (!event.clipboardData) Object.defineProperty(event, 'clipboardData', { value: transfer })
       sink.dispatchEvent(event)
@@ -121,6 +123,17 @@ try {
   await until(async () => (await pictures()) === before + 3, 'a dropped image file goes in')
   console.log('PASS an image file dropped on the grid goes in')
 
+  // Focus not in the grid's text sink (Desktop's menu paste reaches the focused element).
+  await select('J20')
+  await send('pasteOnBody', { png: data })
+  await until(async () => (await pictures()) === before + 4, 'an image pasted while the grid sink has no focus goes in')
+  console.log('PASS an image pasted with the focus outside the grid sink goes in')
+  // Cmd/Ctrl+V on a focused button sends the paste to the grid sink.
+  await kit.getByTestId('ribbon-tab-home').focus()
+  await page.keyboard.press('ControlOrMeta+V')
+  assert.ok(await kit.locator('body').evaluate(() => document.activeElement?.classList.contains('kui-text-sink') === true), 'Cmd+V on a button moves the focus to the grid sink')
+  console.log('PASS Cmd+V outside the grid pastes into the grid')
+
   // The system clipboard's image, pasted from the Home tab's Paste (Chromium lets a test write it).
   if (which === 'chromium') {
     await select('H18')
@@ -131,14 +144,14 @@ try {
     await kit.getByTestId('ribbon-tab-home').click()
     await kit.getByTestId('sheet-paste').click()
     await kit.getByTestId('sheet-paste-text').click()
-    await until(async () => (await pictures()) === before + 4, 'the clipboard image pasted from Home goes in')
+    await until(async () => (await pictures()) === before + 5, 'the clipboard image pasted from Home goes in')
     console.log('PASS an image on the system clipboard pasted from Home goes in')
   }
 
   const count = await pictures()
   const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
   const cells = anchors(base64)
-  for (const cell of which === 'chromium' ? ['B12', 'D14', 'F16', 'H18'] : ['B12', 'D14', 'F16']) assert.ok(cells.includes(cell), `a picture at ${cell}, the cell selected: ${cells}`)
+  for (const cell of which === 'chromium' ? ['B12', 'D14', 'F16', 'J20', 'H18'] : ['B12', 'D14', 'F16', 'J20']) assert.ok(cells.includes(cell), `a picture at ${cell}, the cell selected: ${cells}`)
   await page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     await window.devHost.open('Pictures.xlsx', bytes.buffer)
