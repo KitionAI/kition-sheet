@@ -546,7 +546,7 @@ try {
     await enter()
     step('MENU-C40 当前工作表为副本，唯一选中，「工作表2」不再选中', same(await selectedTabs(), ['工作表1(2)']) && (await shownA1()) === '工作表1内容')
     const arrows = await kit.getByTestId('sheet-menu-arrow').count()
-    step('MENU-C41 展开箭头仅在副本标签上', arrows === 1 && (await tabItem('工作表1(2)').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C41 展开箭头仅在副本标签上', arrows === 0 && same(await selectedTabs(), ['工作表1(2)']))
   })
 
   await section('MENU-C43/C44 副本的活动单元格、名称框与 fx 栏', async () => {
@@ -620,7 +620,7 @@ try {
     const bar = await band('工作表1')
     step('MENU-C52 点击色块立即生效，无确认框，面板关闭', color === '#FF0000' && !(await menuShown()) && !(await anyDialog()))
     step('MENU-C51 标签底部沿宽度呈该色横条，底色与文字色不变', bar.color === rgb('#FF0000') && bar.height > 0 && bar.height <= 6 && same(await look(), before), JSON.stringify([bar, await look(), before]))
-    step('MENU-C55 当前工作表仍为工作表1，名称框不变，箭头仍在工作表1', same(await selectedTabs(), ['工作表1']) && (await nameBox()) === 'B2' && (await tabItem('工作表1').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C55 当前工作表仍为工作表1，名称框不变，箭头仍在工作表1', same(await selectedTabs(), ['工作表1']) && (await nameBox()) === 'B2' && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     step('MENU-C56 工作表1 内容与工作表数量、名称不变', (await cellOf(`${q('工作表1')}!A1`)).value === '工作表1内容' && same(await order(), numbered(3)))
   })
 
@@ -827,7 +827,7 @@ try {
     const current = await selectedTabs()
     await kit.getByTestId('sheet-menu-rename').click()
     await field().waitFor()
-    step('MENU-C69 输入态下展开箭头在工作表3 上，编辑区为工作表3', (await tabItem('工作表3').getByTestId('sheet-menu-arrow').count()) === 1 && (await activeSheet()) === '工作表3' && (await shownA1()) === '工作表3内容')
+    step('MENU-C69 输入态下展开箭头在工作表3 上，编辑区为工作表3', same(await selectedTabs(), ['工作表3']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0 && (await activeSheet()) === '工作表3' && (await shownA1()) === '工作表3内容')
     await field().fill('三月数据')
     await enter()
     const tabsShown3 = await showsTabs(['工作表1', '工作表2', '三月数据'])
@@ -855,7 +855,7 @@ try {
     await field().fill('一个更长一些的工作表名称')
     await page.waitForTimeout(100)
     step('MENU-C71 标签宽度随输入框自适应', (await field().boundingBox()).width > width + 20, `${width} -> ${(await field().boundingBox()).width}`)
-    step('MENU-C74 编辑区仍为工作表1，A1 不变，当前表与箭头仍在工作表1', (await shownA1()) === '工作表1内容' && same(await selectedTabs(), ['工作表1']) && (await tabItem('工作表1').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C74 编辑区仍为工作表1，A1 不变，当前表与箭头仍在工作表1', (await shownA1()) === '工作表1内容' && same(await selectedTabs(), ['工作表1']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     await field().press('Escape')
   })
 
@@ -1017,7 +1017,7 @@ try {
     await renameTo('工作表1', '三月数据')
     await choose('工作表2')
     await choose('三月数据')
-    step('MENU-C246 编辑区为「三月数据」的内容，箭头在它上面', (await shownA1()) === '工作表1内容' && (await tabItem('三月数据').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C246 编辑区为「三月数据」的内容，箭头在它上面', (await shownA1()) === '工作表1内容' && same(await selectedTabs(), ['三月数据']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
   })
 
   await section('MENU-C296/C297/C304/C305/C339 跨表引用随重命名更新（单引号）', async () => {
@@ -1133,7 +1133,7 @@ try {
     await build(numbered(3))
     await rightClick('工作表3')
     await until(async () => same(await selectedTabs(), ['工作表3']))
-    step('MENU-C91 右键后工作表3 先成为当前表，箭头在工作表3', same(await selectedTabs(), ['工作表3']) && (await tabItem('工作表3').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C91 右键后工作表3 先成为当前表，箭头在工作表3', same(await selectedTabs(), ['工作表3']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     await kit.getByTestId('sheet-menu-delete').click()
     await kit.getByTestId('sheet-delete-dialog').waitFor()
     step('MENU-C91/C100 删除的对象为工作表3：「确认要删除“工作表3”吗？」，当前表已是工作表3', (await kit.getByTestId('sheet-delete-message').textContent()) === '确认要删除“工作表3”吗？' && (await activeSheet()) === '工作表3')
@@ -1180,7 +1180,7 @@ try {
     await closeMenus()
     step('MENU-C101 确认后工作表1 消失，标签栏剩 工作表2、工作表3，列表无工作表1', same(await tabNames(), ['工作表2', '工作表3']) && same(rows.map((row) => row.name), ['工作表2', '工作表3']))
     step('MENU-C102 删除直接生效，无浮层提示', !(await notices()).length)
-    step('MENU-C108 当前表落到右邻的工作表2，箭头在工作表2', same(await selectedTabs(), ['工作表2']) && (await tabItem('工作表2').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C108 当前表落到右邻的工作表2，箭头在工作表2', same(await selectedTabs(), ['工作表2']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     await build(numbered(3))
     await deleteSheet('工作表2')
     const after = await listInfo()
@@ -1194,7 +1194,7 @@ try {
     step('MENU-C103 只删被右键的工作表3；当前表落到工作表2，编辑区为工作表2', same(await tabNames(), ['工作表1', '工作表2']) && same(await selectedTabs(), ['工作表2']) && (await shownA1()) === '工作表2内容')
     await build(numbered(3), { active: '工作表2' })
     await deleteSheet('工作表2')
-    step('MENU-C107 删中间的当前表：落到右邻工作表3，箭头与编辑区随之', same(await tabNames(), ['工作表1', '工作表3']) && same(await selectedTabs(), ['工作表3']) && (await shownA1()) === '工作表3内容' && (await tabItem('工作表3').getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C107 删中间的当前表：落到右邻工作表3，箭头与编辑区随之', same(await tabNames(), ['工作表1', '工作表3']) && same(await selectedTabs(), ['工作表3']) && (await shownA1()) === '工作表3内容' && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     step('MENU-C110 名称框与 fx 随工作表3 呈现', (await formulaBar()) === '工作表3内容' && (await nameBox()) === 'A1')
     await build(numbered(3), { active: '工作表3' })
     await deleteSheet('工作表3')
@@ -1204,7 +1204,7 @@ try {
   await section('MENU-C104/C105/C254/C258 连续删除', async () => {
     await build(numbered(2))
     await deleteSheet('工作表1')
-    step('MENU-C104 只剩 2 张时删工作表1：剩工作表2，为当前表并带箭头', same(await tabNames(), ['工作表2']) && same(await selectedTabs(), ['工作表2']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C104 只剩 2 张时删工作表1：剩工作表2，为当前表并带箭头', same(await tabNames(), ['工作表2']) && same(await selectedTabs(), ['工作表2']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
     await rightClick('工作表2')
     step('MENU-C258 删至 1 张后「删除」不可用', !(await enabledRow('sheet-menu-delete')))
     await closeMenus()
@@ -1217,7 +1217,7 @@ try {
     await deleteSheet('工作表2')
     step('MENU-C254 第一次删除后当前表为工作表3', same(await selectedTabs(), ['工作表3']))
     await deleteSheet('工作表3')
-    step('MENU-C254 第二次删除后仅剩工作表1，当前表与箭头在工作表1', same(await tabNames(), ['工作表1']) && same(await selectedTabs(), ['工作表1']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 1)
+    step('MENU-C254 第二次删除后仅剩工作表1，当前表与箭头在工作表1', same(await tabNames(), ['工作表1']) && same(await selectedTabs(), ['工作表1']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0)
   })
 
   await section('MENU-C106/C317/C318 删除与副本互不影响', async () => {
@@ -1403,7 +1403,7 @@ try {
     await insertAt('Sheet2', 'after')
     const tabsShown12 = await showsTabs(['Sheet1', 'Sheet2', 'Sheet4', 'Sheet3'])
     step('MENU-C164 「在当前工作表后」：Sheet1、Sheet2、Sheet4、Sheet3，新表唯一选中', tabsShown12 && same(await selectedTabs(), ['Sheet4']))
-    step('MENU-C171 编辑区为新表，箭头挂在新表上', (await activeSheet()) === 'Sheet4' && (await tabItem('Sheet4').getByTestId('sheet-menu-arrow').count()) === 1 && (await tabItem('Sheet2').getByTestId('sheet-menu-arrow').count()) === 0)
+    step('MENU-C171 编辑区为新表，箭头挂在新表上', (await activeSheet()) === 'Sheet4' && same(await selectedTabs(), ['Sheet4']) && (await kit.getByTestId('sheet-menu-arrow').count()) === 0 && !(await selectedTabs()).includes('Sheet2'))
     step('MENU-C173 新表为普通标签形态，不进入重命名', !(await renaming()))
     const rows = await listInfo()
     await closeMenus()

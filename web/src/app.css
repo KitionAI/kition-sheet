@@ -5,6 +5,8 @@
  * Colours written out here are content: a cell's fill or text in a thumbnail, a palette swatch.
  */
 
+/* Everything in the bar stays inside its 34 px (the Name Box and the field are 30 px tall): nothing
+   in it reaches up over the ribbon's group labels or down over the column letters. */
 .sheet-formula-bar {
   gap: 4px;
   height: 34px;
@@ -40,8 +42,9 @@
 /* The field and its coloured copy share font, line height, padding and border, line for line. */
 .sheet-formula,
 .sheet-formula-colors {
+  box-sizing: border-box;
   font: 12px/18px var(--kit-font-mono);
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-width: 1px;
 }
 
@@ -55,7 +58,8 @@
   background: var(--kit-surface);
   outline: none;
   width: 100%;
-  height: 28px;
+  /* As tall as the Name Box: one 18 px line, its padding and its border. */
+  height: 30px;
   resize: none;
   overflow: auto;
   scrollbar-width: none;
@@ -71,7 +75,7 @@
 }
 
 .sheet-formula-bar[data-expanded='true'] .sheet-formula {
-  height: 100px;
+  height: 110px;
   overflow-y: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -159,6 +163,11 @@
   gap: 4px;
   user-select: none;
   touch-action: none;
+}
+
+/* The open sheet's tab keeps its surface under the pointer (only the other tabs tint on hover). */
+.sheet-tabs .kui-tabs[data-size] .kui-tabs-tab[aria-selected='true']:hover:not(:disabled) {
+  background: var(--kit-surface);
 }
 
 .sheet-tabs .kui-tabs-rename .kui-rename {

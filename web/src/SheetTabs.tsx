@@ -8,7 +8,7 @@ import {
   PlusIcon as Plus,
 } from '@kition/tessera/icons/react'
 import { ColorGrid, ContextMenu, IconButton, MenuItem, MenuSeparator, SubMenu, toast, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
-import { RibbonSplitArrow, Tabs, type TabItem } from '@kition/tessera/ui'
+import { Tabs, type TabItem } from '@kition/tessera/ui'
 import type { SheetInfo } from './sheet'
 import { askDeleteSheet } from './SheetDialogs'
 import { backToGrid } from './sheet'
@@ -45,9 +45,10 @@ const inRenameField = () => document.activeElement?.closest('.kui-tabs-rename') 
  * the left, then the tabs (Tessera's Tabs), which scroll. A click shows a sheet; a tab is dragged
  * to move its sheet (a copy follows the pointer and a mark shows where it lands, the other tabs
  * staying put; Escape, leaving the window, or a drop away from the tabs leaves it where it was); a
- * double-click or F2 renames it; the active tab's arrow and any tab's right-click open the sheet
- * menu (New Sheet before or after it, Rename, Move Left/Right, Create a Copy, which opens the
- * copy's name to edit, Tab Color, Hide, Delete after asking). The sheet list shows each sheet's
+ * double-click or F2 renames it; a right-click on any tab, or Shift+F10 or the menu key on the
+ * focused one, opens the sheet menu (no tab carries a menu arrow): New Sheet before or after it,
+ * Rename, Move Left/Right, Create a Copy, which opens the copy's name to edit, Tab Color, Hide,
+ * Delete after asking. The sheet list shows each sheet's
  * colour and greys a hidden sheet, with its Unhide button. A viewer chooses sheets and nothing else.
  */
 export function SheetTabs({ info }: { info: SheetInfo }) {
@@ -170,23 +171,12 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
       </>
     ),
     testId: `sheet-tab-${tab.name}`,
-    // Every tab in its own box (`span.kui-tabs-item.sheet-tab`), the open one with its menu arrow;
-    // a tab colour is a band along the tab's foot (app.css), kept while the tab is renamed.
+    // Every tab in its own box (`span.kui-tabs-item.sheet-tab`), with no menu arrow (the sheet menu
+    // is a right-click, Shift+F10 or the menu key); a tab colour is a band along the tab's foot
+    // (app.css), kept while the tab is renamed.
     className: 'sheet-tab',
     style: tab.color ? ({ '--sheet-tab-color': tab.color } as CSSProperties) : undefined,
     data: { color: tab.color ?? undefined },
-    action:
-      !readOnly && tab.name === info.sheet ? (
-        <RibbonSplitArrow
-          label={t('sheetMenu')}
-          onClick={(event) => {
-            event.stopPropagation()
-            const box = event.currentTarget.getBoundingClientRect()
-            openMenu(tab.name, { x: box.left, y: box.top })
-          }}
-          data-testid="sheet-menu-arrow"
-        />
-      ) : undefined,
   }))
 
   const menuSheet = menu ? tabs.find((tab) => tab.name === menu.sheet) ?? null : null

@@ -181,9 +181,13 @@ export async function startGate({ prefix, autosave = false }) {
     return { x: last.x + last.width + 10, y: last.y + last.height / 2 }
   }
 
-  /** Opens the sheet menu from the active tab's arrow, or by right-clicking a tab. */
+  /**
+   * Opens the sheet menu on the active tab (a right-click on it: the tabs carry no menu arrow), or
+   * by right-clicking a tab.
+   */
   const arrowMenu = async () => {
-    await kit.getByTestId('sheet-menu-arrow').click()
+    const [active] = await selectedTabs()
+    await tab(active).click({ button: 'right' })
     await kit.getByTestId('sheet-menu').waitFor()
   }
   const rightClick = async (name) => {
