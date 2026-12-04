@@ -195,7 +195,8 @@ try {
   const ids3 = idsOf(third)
   step('DROPPED: the ids come back from the stored replica', kept(ids2, ids3), JSON.stringify(ids3)?.slice(0, 200))
 
-  // The same file opened alone (no replica): another replica, whose ids are made from positions.
+  // The same file opened alone (no stored replica): a new replica under the docId the file names
+  // (160f1cd, owner approved 2026-12-04), whose object ids are made from positions.
   const alone = [...zip(dropped)]
   await page.evaluate(async ([path, bytes]) => {
     document.getElementById('status').textContent = ''
@@ -207,7 +208,7 @@ try {
   await exec('cell.set', { cell: 'C3', input: '8' })
   const fourth = await save()
   const at4 = await replicaInfo()
-  step('ALONE: another replica (another id)', at4.docId !== at1.docId, `${at4.docId}`)
+  step('ALONE: the docId the file names, in a new replica', at4.docId === at1.docId, `${at4.docId}`)
   step('ALONE: without the replica the ids of the rows after the inserted one are not kept', !kept(ids2, idsOf(fourth)))
   step('no page errors', errors.length === 0, errors.join(' | '))
 } catch (error) {
