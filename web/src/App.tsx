@@ -88,7 +88,6 @@ const TABS: Array<[string, string]> = [
   ['data', 'Data'],
   ['review', 'Review'],
   ['view', 'View'],
-  ['automate', 'Automate'],
 ]
 
 /**

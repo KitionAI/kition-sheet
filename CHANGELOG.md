@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Scripts are for agents only: the editor has no Automate tab, and no menu, palette row or
+  View › Macros shows them.
 - A picture pasted with no text (image bytes, a web page's image with a `data:` source, an image
   on the system clipboard) or an image file dropped on the grid goes in at the selected cell, its
   bytes in the host's asset store.

@@ -1345,7 +1345,8 @@ features:
     commands: [script.record, script.new, script.list, script.run, script.delete, addIn.manage]
     paths: [crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    gap: "Scripts are for agents: the editor has no Automate tab, and no menu, palette row or View › Macros shows them (owner, 2026-12-03). Engine tests run these commands; no case shows them surviving save and reopen."
+    cases: [regressions/issue-no-automate]
     since: "2026-11-17"
   - id: sheet.collab.live
     title: "Ordered co-editing, personal undo, cell and object leases, and peer colours"

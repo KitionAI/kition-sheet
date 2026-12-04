@@ -2746,7 +2746,7 @@
   }
  },
  "addIn.manage": {
-  "description": "Answers that the sheet has no add-ins and points to the agent and scripts instead.",
+  "description": "Answers that the sheet has no add-ins and points to the agent instead.",
   "output": {
    "additionalProperties": true,
    "properties": {

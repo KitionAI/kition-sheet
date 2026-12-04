@@ -1,5 +1,5 @@
 //! More ribbon commands: Chart Design and Format, object arrangement, workbook views, table
-//! tools, Get Data, scripts (Automate), cell checkboxes, theme colours and fonts.
+//! tools, Get Data, scripts (for agents), cell checkboxes, theme colours and fonts.
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
@@ -127,7 +127,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "view.unhideWindow", "Unhide…", ["View", "Window"], None, "{index?}", has_doc, unhide_window),
         cmd!(query "view.switchWindows", "Switch Windows", ["View", "Window"], None, "{} → open windows", always, switch_windows),
         cmd!(noundo "view.ruler", "Ruler", ["View", "Show"], None, "{on?}", has_doc, |_, _| ok()),
-        cmd!(query "view.macros", "Macros", ["View", "Macros"], None, "{} → scripts", has_doc, all_scripts),
+        cmd!(query "view.macros", "Macros", [], None, "{} → scripts", has_doc, all_scripts),
         // Table tools
         cmd!("table.resize", "Resize Table", ["Table Design", "Properties"], None, "{table?, range: \"A1:F20\"}", has_doc, table_resize),
         cmd!("table.removeDuplicates", "Remove Duplicates", ["Table Design", "Tools"], None, "{table?, columns?}", has_doc, table_remove_duplicates),
@@ -160,10 +160,10 @@ pub fn specs() -> Vec<CommandSpec> {
             from_table_range
         ),
         cmd!(query "data.queriesConnections", "Queries & Connections", ["Data", "Queries & Connections"], None, "{} → imported tables", has_doc, queries),
-        // Automate
-        cmd!(noundo "script.record", "Record Actions", ["Automate", "Scripting Tools"], None, "{stop?: bool, name?: script name when stopping}", has_doc, record),
-        cmd!("script.new", "New Script", ["Automate", "Scripting Tools"], None, "{name, commands: [{command, params}] }", has_doc, new_script),
-        cmd!(query "script.list", "All Scripts", ["Automate", "Scripting Tools"], None, "{} → saved scripts", has_doc, all_scripts),
+        // Scripts: for agents only, shown in no tab, menu or palette (owner, 2026-12-03).
+        cmd!(noundo "script.record", "Record Actions", [], None, "{stop?: bool, name?: script name when stopping}", has_doc, record),
+        cmd!("script.new", "New Script", [], None, "{name, commands: [{command, params}] }", has_doc, new_script),
+        cmd!(query "script.list", "All Scripts", [], None, "{} → saved scripts", has_doc, all_scripts),
         cmd!("script.run", "Run Script", [], None, "{name}", has_doc, run_script),
         cmd!("script.delete", "Delete Script", [], None, "{name}", has_doc, delete_script),
         // Cell controls, themes, borders, styles
@@ -207,7 +207,7 @@ pub fn specs() -> Vec<CommandSpec> {
             draw_border
         ),
         cmd!("style.add", "New Cell Style…", ["Home", "Styles"], None, "{name, fromCell?: \"A1\" (default: active cell)}", has_doc, new_cell_style),
-        cmd!(query "addIn.manage", "Add-ins", ["Home", "Add-ins"], None, "{} → Kition Sheet extends through the agent and scripts instead of add-ins", always, |_, _| Ok(json!({"addIns": [], "hint": "Use Kition's agent or Automate › scripts"}))),
+        cmd!(query "addIn.manage", "Add-ins", ["Home", "Add-ins"], None, "{} → Kition Sheet extends through the agent instead of add-ins", always, |_, _| Ok(json!({"addIns": [], "hint": "Use Kition's agent"}))),
         cmd!(query "formula.recentlyUsed", "Recently Used", ["Formulas", "Function Library"], None, "{} → recently used functions in this workbook", has_doc, recently_used),
         cmd!(query "formula.financial", "Financial", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Financial"}))),
         cmd!(query "formula.logical", "Logical", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Logical"}))),

@@ -91,7 +91,7 @@ The editor cannot do these yet:
 
 - Fill: the right-drag fill menu and the AutoFill Options button.
 - Clipboard: the Paste Options button.
-- Ribbon and menus: the formatting mini toolbar over the context menu, Alt key tips, Quick Analysis, the undo history list; the Page Layout, Formulas, Data, Review and Automate tabs are command lists.
+- Ribbon and menus: the formatting mini toolbar over the context menu, Alt key tips, Quick Analysis, the undo history list; the Page Layout, Formulas, Data and Review tabs are command lists.
 - Dialogs: no reference box that takes a range pointed at on the grid (Sort and Paste Special use the selection and typed ranges). Name Manager, conditional formatting rules, Page Setup, Goal Seek, Scenarios and PivotTable fields are the generic parameter forms.
 - Panes and views: no task panes, Page Layout view, real split panes, dragging the freeze line, dragging a formula's reference box to change its range, the function arguments dialog.
 - Sheets and cells: selecting several sheet tabs, dragging cells to another sheet, dropping files, pasting pictures; the filter list's filter by colour.

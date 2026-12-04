@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-no-automate
+feature: sheet.automate.scripts
+intent: >-
+  Scripts are for agents only (owner, 2026-12-03): Classic and Menus show no Automate tab or menu,
+  View shows no Macros, and the command palette finds none of Record Actions, New Script, All
+  Scripts or Macros; an agent still makes, runs, lists and deletes scripts.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: web/tests/no-automate.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/no-automate.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-03"

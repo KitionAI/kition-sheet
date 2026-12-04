@@ -1347,7 +1347,6 @@ export const PHRASES: Record<string, Record<string, string>> = {
     Template: '模板',
     'Save as Template': '保存为模板',
     Draw: '绘图',
-    Automate: '自动化',
     Table: '表格',
     'Table Design': '表设计',
     'Chart Design': '图表设计',
@@ -1592,7 +1591,6 @@ export const PHRASES: Record<string, Record<string, string>> = {
     'Record Actions': '录制操作',
     'New Script': '新建脚本',
     'All Scripts': '所有脚本',
-    'Scripting Tools': '脚本工具',
     // Engine messages the editor shows (a command refused).
     "You can't change part of an array.": '不能更改数组的某一部分。',
     "A checkbox can't be typed in. Clear its contents, then type.": '复选框不可直接编辑，请删除后再插入',
