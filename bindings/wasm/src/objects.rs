@@ -302,12 +302,17 @@ impl SheetDocument {
         self.edits += 1;
     }
 
-    /// The release draws the stroke (`drawing.ink`) or erases along the path (`drawing.erase`).
+    /// The release draws the stroke (`drawing.ink`) or erases along the path (`drawing.erase`). A
+    /// click that did not move draws nothing: no dot is left where the pen was only pressed.
     pub(crate) fn ink_release(&mut self, drag: InkDrag) -> Result<(), String> {
         self.edits += 1;
         match drag {
             InkDrag::Pen { gesture, .. } => {
-                self.session.execute("drawing.ink", json!({ "strokes": [gesture.release()] })).map_err(engine_error)?;
+                let stroke = gesture.release();
+                if stroke.points.len() < 2 {
+                    return Ok(());
+                }
+                self.session.execute("drawing.ink", json!({ "strokes": [stroke] })).map_err(engine_error)?;
             }
             InkDrag::Eraser { gesture } => {
                 let path: Vec<[f64; 2]> = gesture.path().iter().map(|q| [q.x, q.y]).collect();
@@ -353,14 +358,18 @@ impl SheetDocument {
             || self.shape_edit.is_some()
             || self.drag.cancels()
             || self.session.draw_shape.is_some()
+            || !self.session.draw_tool.is_empty()
             || self.selected_object().is_some()
             || self.session.format_painter.is_some()
             || self.copy_live().is_some()
     }
 
     pub(crate) fn object_key(&mut self, key: &str, mods: ToolMods) -> Result<bool, String> {
-        // Escape puts down a shape chosen to draw.
-        if key == "Escape" && self.session.draw_shape.take().is_some() {
+        // Escape puts down a shape chosen to draw, or the Draw tab's pen or eraser: the grid's
+        // select tool is in hand again.
+        if key == "Escape" && (self.session.draw_shape.is_some() || !self.session.draw_tool.is_empty()) {
+            self.session.draw_shape = None;
+            self.session.draw_tool.clear();
             self.edits += 1;
             return Ok(true);
         }

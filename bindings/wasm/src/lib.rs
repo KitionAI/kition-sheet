@@ -2844,9 +2844,9 @@ impl KitDocument for SheetDocument {
             "chart": self.session.selected_shape.filter(|id| sheet.charts.iter().any(|c| c.id == *id)).map(|id| id.to_string()),
             "shapeEditing": self.shape_edit.is_some(),
             // Whether Escape has something to cancel: typing in a cell or a shape, a gesture, a
-            // shape chosen to draw, or a selected object. The editor gives Escape to the select
-            // tool only then, so an Escape with nothing to cancel is left to the host (in Focus it
-            // leaves Focus).
+            // shape chosen to draw, a pen in hand, or a selected object. The editor gives Escape to
+            // the select tool only then, so an Escape with nothing to cancel is left to the host
+            // (in Focus it leaves Focus).
             "escape": self.escape_cancels(),
             // The format painter: up once (one paint), sticky (until put down), or down (null).
             "formatPainter": self.session.format_painter.as_ref().map(|p| if p.3 { "sticky" } else { "once" }),

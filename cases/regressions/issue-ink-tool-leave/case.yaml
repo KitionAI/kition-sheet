@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-ink-tool-leave
+feature: sheet.draw.ink-tools
+intent: >-
+  A pen, the pencil, the highlighter or the eraser picked on the Draw tab is put down again by
+  Select, by clicking it again, by Escape and by Lasso Select, in Classic and in Menus: Select
+  shows pressed and the tool does not, a click on the grid selects a cell and a drag draws no ink
+  (Select kept the pen in hand and pressed, because the grid's only engine tool is its select tool
+  and choosing it never put the pen down). A pen's click that does not move leaves no stroke.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: web/tests/ink-tools.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/ink-tools.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-03"

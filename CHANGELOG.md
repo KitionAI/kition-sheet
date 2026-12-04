@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Draw tab's pens and eraser are put down by Select, by clicking the tool again, by Escape and
+  by Lasso Select, in Classic and in Menus; a pen's click that does not move leaves no dot.
 - The host keeps each person's view of a workbook (the sheet shown, the active cell, the scroll
   position and zoom); reopened, the workbook comes back there before the file's own view.
 - Comments are the document's comment threads (`CommentThread`, `Comment`), anchored to their cells.

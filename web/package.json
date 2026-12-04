@@ -14,7 +14,7 @@
     "test:flow": "node tests/flow.mjs chromium && node tests/flow.mjs webkit",
     "test:drawing": "node tests/drawing.mjs chromium && node tests/drawing.mjs webkit",
     "test:chart": "node tests/chart.mjs chromium && node tests/chart.mjs webkit",
-    "test:ink": "node tests/ink.mjs chromium && node tests/ink.mjs webkit",
+    "test:ink": "node tests/ink.mjs chromium && node tests/ink.mjs webkit && node tests/ink-tools.mjs chromium && node tests/ink-tools.mjs webkit",
     "test:modes": "node tests/modes.mjs chromium && node tests/modes.mjs webkit && node tests/frame-layout.mjs chromium && node tests/frame-layout.mjs webkit",
     "test:scrollbars": "node tests/scrollbars.mjs chromium && node tests/scrollbars.mjs webkit",
     "test:clipboard": "node tests/clipboard-keys.mjs chromium && node tests/clipboard-keys.mjs webkit",
