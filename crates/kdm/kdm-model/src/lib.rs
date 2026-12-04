@@ -185,6 +185,11 @@ pub fn file_doc_id(workbook: &Workbook) -> DocId {
     workbook.identities.document.as_deref().and_then(|id| DocId::parse(id).ok()).unwrap_or_default()
 }
 
+/// The Kition document id an Excel package names (its custom XML part), read without the workbook,
+/// and the package naming another id instead, every other part as it was (`file.identity`,
+/// `file.fork`).
+pub use kition_sheet_xlsx::{doc_id_of as xlsx_doc_id, with_doc_id as xlsx_with_doc_id};
+
 /// The workbook as file bytes in `name`'s format: an Excel package (`.xlsx`, `.xlsm`…, and any
 /// name with no other format), the engine's JSON, or the active sheet as CSV/TSV.
 pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {

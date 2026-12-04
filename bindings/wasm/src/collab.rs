@@ -417,19 +417,27 @@ fn sniff_mime(bytes: &[u8]) -> &'static str {
 }
 
 /// The replica a file of this kit embeds (`file.identity`, `file.fork`): a `.ksheet` holds it (its
-/// content); an `.xlsx` holds none (it names its document, Q5, but its replica is made when it
-/// opens), nor does an empty file.
+/// content). An Excel package that names its document (Kition's custom XML part, Q5) holds no
+/// replica, only that id: its identity is a replica that holds only the id (no content: the file
+/// is the content; the replica is made when it opens). An Excel package naming none (another
+/// program's), an empty file and other files carry none.
 pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    if !kdm_model::ksheet::is_ksheet(file) {
-        return Ok(None);
+    if kdm_model::ksheet::is_ksheet(file) {
+        return kdm_model::ksheet::content(file).map(Some).map_err(|error| error.to_string());
     }
-    kdm_model::ksheet::content(file).map(Some).map_err(|error| error.to_string())
+    let Some(id) = kdm_model::xlsx_doc_id(file) else { return Ok(None) };
+    let doc_id = kition_kit::kdm::DocId::parse(&id).map_err(|error| error.to_string())?;
+    let schema = <kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
+    let replica = kition_kit::kdm::Replica::create(schema, doc_id, kition_kit::kdm::ActorId::random()).map_err(|error| error.to_string())?;
+    replica.content_snapshot().map(Some).map_err(|error| error.to_string())
 }
 
 /// `file` holding the document `snapshot` (KDM content) instead (`file.fork`): a `.ksheet`'s
-/// content and `meta.json`'s docId are the snapshot's; any other file is the same bytes.
+/// content and `meta.json`'s docId are the snapshot's; an Excel package's Kition part names the
+/// snapshot's document id, every other part as it was; any other file is the same bytes.
 pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
-    if !kdm_model::ksheet::is_ksheet(file) {
+    let is_ksheet = kdm_model::ksheet::is_ksheet(file);
+    if !is_ksheet && kdm_model::xlsx_doc_id(file).is_none() {
         return Ok(file.to_vec());
     }
     let replica = kition_kit::kdm::Replica::load(
@@ -438,6 +446,9 @@ pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> 
         kition_kit::kdm::ActorId::random(),
     )
     .map_err(|error| error.to_string())?;
+    if !is_ksheet {
+        return kdm_model::xlsx_with_doc_id(file, &replica.doc_id().to_string()).map_err(|error| error.to_string());
+    }
     kdm_model::ksheet::encode(&replica).map_err(|error| error.to_string())
 }
 

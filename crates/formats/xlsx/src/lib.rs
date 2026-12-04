@@ -47,6 +47,7 @@ use kition_sheet_core::DateSystem;
 use kition_sheet_model::Workbook;
 
 pub use csv::{read_csv, write_csv};
+pub use docid::{doc_id_of, with_doc_id};
 pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, retext_body, shape_text};
 pub use normalize::normalize_file_units;
 pub use ods::read_ods;

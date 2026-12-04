@@ -61,3 +61,35 @@ fn another_programs_custom_xml_is_kept_and_the_id_takes_the_next_number() {
     assert_eq!(back.identities.document.as_deref(), Some(ID));
     assert_eq!(back.kept.parts.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["customXml/item1.xml"]);
 }
+
+/// `file.identity` and `file.fork` of an `.xlsx`: the id is read without the workbook, and a fork
+/// rewrites only Kition's part (another program's custom XML and every other entry as they were).
+#[test]
+fn the_document_id_is_read_and_replaced_without_the_workbook() {
+    const OTHER: &str = "0192f3a4-5b6c-7d8e-9f01-000000000002";
+    let item = r#"<?xml version="1.0"?><data xmlns="urn:example:data"/>"#;
+    let bytes = minimal(
+        "<sheetData/>",
+        &[("customXml/item1.xml", item)],
+        r#"<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml" Target="../customXml/item1.xml"/>"#,
+        "",
+    );
+    assert_eq!(crate::doc_id_of(&bytes), None, "another program's custom XML names no document");
+    assert!(crate::with_doc_id(&bytes, OTHER).is_err(), "a package naming none is its own fork");
+    let (mut wb, _) = read_xlsx(&bytes).unwrap();
+    wb.identities.document = Some(ID.into());
+    let named = write_xlsx(&wb).unwrap();
+    assert_eq!(crate::doc_id_of(&named).as_deref(), Some(ID));
+
+    let forked = crate::with_doc_id(&named, OTHER).unwrap();
+    assert_eq!(crate::doc_id_of(&forked).as_deref(), Some(OTHER));
+    assert_eq!(read_xlsx(&forked).unwrap().0.identities.document.as_deref(), Some(OTHER));
+    assert_eq!(text_of(&forked, "customXml/item1.xml").as_deref(), Some(item));
+    let names = |package: &[u8]| zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap().file_names().map(str::to_owned).collect::<Vec<_>>();
+    assert_eq!(names(&forked), names(&named));
+    for name in names(&named).iter().filter(|name| *name != "customXml/item2.xml") {
+        assert_eq!(text_of(&forked, name), text_of(&named, name), "{name}");
+    }
+    assert!(crate::with_doc_id(&named, "not an id").is_err());
+    assert_eq!(crate::doc_id_of(b"not a package"), None);
+}

@@ -564,7 +564,7 @@ features:
     priority: P1
     status: has
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
-    cases: [sheet.platform.document-identity/no-replica]
+    cases: [sheet.platform.document-identity/no-replica, sheet.platform.document-identity/names-its-document]
     since: "2026-11-20"
   - id: sheet.platform.common
     title: "Sheet conforms to KitCommon 1.0: the common commands (file.export with pages and cells, file.saveCopy, file.print, file.properties, edit.find and edit.replace, comment.* and view.comments, view.zoom*), the SDK's export dialog, File menu, find bar, comments panel and cell markers, properties and zoom, and a context menu that starts with Cut, Copy, Paste"

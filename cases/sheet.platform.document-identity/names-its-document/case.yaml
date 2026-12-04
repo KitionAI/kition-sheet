@@ -1,0 +1,20 @@
+format: 1
+id: sheet.platform.document-identity/names-its-document
+feature: sheet.platform.document-identity
+intent: >-
+  Through the real kition-sheet process: an .xlsx Kition saved carries its document id in its
+  customXml part, so file.identity answers that id for the file and for a byte copy of it, and
+  file.fork writes the copy under a new id with every other part of the package unchanged.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/identity.rs (an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: identity, filter: an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-04"

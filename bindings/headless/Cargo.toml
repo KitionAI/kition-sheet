@@ -22,6 +22,8 @@ serde_json = { workspace = true }
 kition-kits = { workspace = true }
 # file.identity and file.fork through the real process (tests/identity.rs).
 kition-kit-host = { workspace = true }
+# The parts of a forked .xlsx (tests/identity.rs).
+zip = { workspace = true }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tempfile = "3"
 kition-sheet-engine = { workspace = true }
