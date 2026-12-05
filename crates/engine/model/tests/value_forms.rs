@@ -10,6 +10,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use kition_sheet_core::{CellRef, DateSystem, RangeRef};
+use kition_sheet_model::style::Protection;
 use kition_sheet_model::*;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
