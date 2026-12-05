@@ -630,6 +630,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -643,6 +644,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -656,6 +658,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -669,6 +672,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -682,6 +686,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -695,6 +700,7 @@
          "additionalProperties": true,
          "properties": {
           "color": {
+           "additionalProperties": true,
            "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
            "type": "object"
           },
@@ -711,10 +717,12 @@
        "additionalProperties": true,
        "properties": {
         "bg": {
+         "additionalProperties": true,
          "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
          "type": "object"
         },
         "fg": {
+         "additionalProperties": true,
          "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
          "type": "object"
         },
@@ -731,6 +739,7 @@
          "type": "boolean"
         },
         "color": {
+         "additionalProperties": true,
          "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
          "type": "object"
         },
