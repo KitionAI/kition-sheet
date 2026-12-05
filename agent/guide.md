@@ -80,6 +80,10 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   Command parameters take the same units (`page.margins` and `page.pageSetup` margins in points,
   72 to the inch; a print `scale` as a fraction), and `sheet_inspect`'s `rowHeights`,
   `colWidths` and default sizes are points.
+- **Colours** are the shared office colour, in stored values and command parameters alike:
+  `{"rgb": "#C00000"}` or `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`; an automatic colour
+  is left out (`"auto"` in a parameter). A cell's text marks carry `color` the same way.
+- **Document properties** are the workbook's `properties` (`title`, `author`, …, `custom`).
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when
   sheets move: avoid it). A range with a sheet (`Data!B2`) names its sheet too.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,

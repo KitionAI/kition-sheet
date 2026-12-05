@@ -630,7 +630,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -642,7 +643,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -654,7 +656,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -666,7 +669,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -678,7 +682,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -690,7 +695,8 @@
          "additionalProperties": true,
          "properties": {
           "color": {
-           "type": "string"
+           "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+           "type": "object"
           },
           "style": {
            "type": "string"
@@ -705,10 +711,12 @@
        "additionalProperties": true,
        "properties": {
         "bg": {
-         "type": "string"
+         "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+         "type": "object"
         },
         "fg": {
-         "type": "string"
+         "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+         "type": "object"
         },
         "pattern": {
          "type": "string"
@@ -723,7 +731,8 @@
          "type": "boolean"
         },
         "color": {
-         "type": "string"
+         "description": "the shared office colour: {rgb: \"#RRGGBB\"} or {theme: \"accent1\", mods?}; left out when automatic",
+         "type": "object"
         },
         "italic": {
          "type": "boolean"

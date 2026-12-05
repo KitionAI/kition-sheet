@@ -226,11 +226,15 @@ A cell format's colour (`Color`) is stored as the shared office colour
 SpreadsheetML's tint as luminance transforms (`t < 0` is `["lumMod", 1 + t]`, `t > 0` is
 `["lumMod", 1 - t], ["lumOff", t]`, the same arithmetic, so the colour resolves and the `.xlsx`
 writes as before). Automatic is no colour: a member holding it is left out, and where a colour is
-required it is `{"auto": true}`, which the shared type has no member for. A rich text run's colour
-(`RunColor`: `rgb` as the file wrote it, `theme`, `indexed`, the exact `tint`, `auto`) and the
-palette's recent colours keep the kit's form: the shared colour cannot hold an indexed colour,
-automatic or a tint finer than 1/100,000, and the `.xlsx` must write back what it read. The
-palette's indexed colours are `"#RRGGBB"`.
+required it is `{"auto": true}`. In memory the engine keeps its own cell colour (automatic, RGB,
+a theme index with a tint) and theme, and converts at the storage and command boundary: automatic
+and indexed colours are spreadsheet values, and the `.xlsx` output stays identical (owner's
+decision, 2026-12-05). A rich text run's `color` mark is the shared colour too (an index as its
+legacy palette colour); what the `.xlsx` needs to write the run back unchanged and the shared
+colour cannot hold (the index, the `FFRRGGBB` spelling, an unrounded tint) is the kit's own
+`colorKept` mark, written only when it differs from what the shared colour gives back and read
+only while that colour is unchanged. A palette's recently used colours are stored the same way
+(`[{"color", "kept"?}]`); its indexed colours are `"#RRGGBB"`.
 
 The theme is the shared office theme (`kition_office_core::stored::Theme`): what Sheet parses of
 the theme part (its name, the twelve colours, the heading and body fonts' Latin faces) is in the
