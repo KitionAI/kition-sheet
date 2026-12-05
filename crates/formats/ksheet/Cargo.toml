@@ -1,6 +1,6 @@
 [package]
 name = "kition-sheet-ksheet"
-description = "The .ksheet file of Kition Sheet: a ZIP container holding the KDM content (content.json), as bytes; pictures are references to the host's assets."
+description = "The .ksheet file of Kition Sheet: its format's parameters for kition-sdk's kition-container (a ZIP holding the KDM content, as bytes)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -11,7 +11,8 @@ publish = false
 workspace = true
 
 [dependencies]
-serde = { workspace = true }
+kition-container = { workspace = true }
+
+[dev-dependencies]
 serde_json = { workspace = true }
-thiserror = { workspace = true }
 zip = { workspace = true }

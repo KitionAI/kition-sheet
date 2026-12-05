@@ -172,12 +172,13 @@ Kition Sheet's own format, for when a person asks for it (File › Save as Kitio
 Kition One. A new workbook is an `.xlsx` (`kit.json` `creates` lists it first; the second entry
 makes a `.ksheet` for that explicit choice): `Session::new_workbook` gives it a document id, which
 its custom XML part (`urn:kition:sheet:1`) carries, so the file reopens as the same document.
-`crates/formats/ksheet` is the container, bytes only: a ZIP whose first entry is a stored
-`mimetype` (`application/vnd.kition.sheet+zip`), then `meta.json` (format, kit, KDM and schema
-versions, the document id) and `content.json`, the `kit.sheet` replica's KDM content; entries it
-does not know are kept when read and refused names (`..`, absolute, drive letters, duplicates),
-encryption, ZIP64 and oversize entries are `damaged`. The container is a copy of the board kit's
-`.kboard` one, to become one parameterised container in kition-sdk.
+`crates/formats/ksheet` gives the format's parameters (media type `application/vnd.kition.sheet+zip`,
+`kition.sheet`, `kit.sheet`, the error codes `not-a-sheet`, `damaged`, `newer-version`) to
+kition-sdk's `kition-container`, the one reader and writer of the Kition document file (KitModel
+M25 to M27): a ZIP whose first entry is a stored `mimetype`, then `meta.json` (format, kit, KDM and
+schema versions, the document id) and `content.json`, the `kit.sheet` replica's KDM content;
+entries it does not know are kept when read, and refused names, encryption, ZIP64 and oversize
+entries are `damaged`.
 
 `kdm_model::ksheet` reads and writes it. The file holds the state and no history: no formula
 results (the workbook is calculated again on open, as from a replica), no picture bytes (asset

@@ -1,3 +1,5 @@
+use std::io::{Cursor, Write};
+
 use super::*;
 
 fn sample() -> Container {
@@ -75,7 +77,7 @@ fn meta_json() -> Vec<u8> {
 fn refuses_foreign_files_as_not_a_sheet() {
     let meta = meta_json();
     let mime = MIME.as_bytes();
-    let not = |bytes: &[u8]| matches!(read(bytes), Err(ContainerError::NotASheet(_)));
+    let not = |bytes: &[u8]| matches!(read(bytes), Err(ContainerError::NotOurs { code: "not-a-sheet", .. }));
     assert!(not(b""));
     assert!(not(b"not a zip"));
     assert!(not(b"{\"format\":\"kition-sheet\",\"version\":2}"), "a JSON envelope is not a sheet");
@@ -122,6 +124,6 @@ fn refuses_a_newer_format_with_its_version() {
     let newer = serde_json::to_vec(&serde_json::json!({ "format": FORMAT, "formatVersion": 9 })).unwrap();
     assert_eq!(
         read(&zip_of(&[("mimetype", mime, false), ("meta.json", &newer, true), ("content.json", b"s", false)])),
-        Err(ContainerError::TooNew(9))
+        Err(ContainerError::TooNew { code: "newer-version", product: "Kition Sheet", version: 9 })
     );
 }
