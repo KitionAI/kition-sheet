@@ -48,7 +48,7 @@ impl SheetDocument {
         let chosen = kdm_model::cell_style_name_key(name);
         under.premises.push(premise("workbook", [format!("cellStyleDefinitions.{chosen}")]));
         if command == "style.apply" && name == "Title" && !wb.cell_styles.iter().any(|(stored, _)| stored.eq_ignore_ascii_case(name)) {
-            under.premises.push(premise("workbook", ["theme.major_font"]));
+            under.premises.push(premise("workbook", ["theme.fonts.major.latin"]));
         }
         merged(&mut under);
         Ok(Some(under))

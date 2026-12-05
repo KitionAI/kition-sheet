@@ -663,7 +663,7 @@ mod tests {
                     required.push(("drawing:2", "look.line"));
                 }
                 "ink.toShape" => {
-                    required.extend([("drawing:1", "text"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
+                    required.extend([("drawing:1", "look.ink"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
                 }
                 "drawing.ink" => required.push(("sheet:1", "props.protection")),
                 "drawing.text" => required.extend([("drawing:2", "text"), ("drawing:2", "look.textBody"), ("drawing:2", "look.kind")]),
@@ -682,8 +682,8 @@ mod tests {
                 "theme.fonts" => required.extend([
                     ("workbook", "theme.name"),
                     ("workbook", "theme.colors"),
-                    ("workbook", "theme.major_font"),
-                    ("workbook", "theme.minor_font"),
+                    ("workbook", "theme.fonts.major.latin"),
+                    ("workbook", "theme.fonts.minor.latin"),
                 ]),
                 _ => {}
             }

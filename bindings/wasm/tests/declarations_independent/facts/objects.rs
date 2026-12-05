@@ -71,7 +71,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             if command == "theme.fonts" {
                 for key in ["major", "minor"] {
                     if params.get(key).is_some() {
-                        out.add("workbook", [format!("theme.{key}_font")]);
+                        out.add("workbook", [format!("theme.fonts.{key}.latin")]);
                     }
                 }
             }
