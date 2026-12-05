@@ -119,7 +119,7 @@ fn stored_view_property_mismatches_only_decrease() {
             .next()
             .expect("fields")
             .split(',')
-            .map(|f| f.replace("props.properties", "props.docProps"))
+            .map(|f| f.replace("props.properties", "properties"))
             .collect();
         if id.starts_with("sheet:")
             && !command.starts_with("view.")
@@ -501,7 +501,7 @@ mod footprint {
             let fields: Vec<_> = if command == "file.properties" && params.as_object().is_some_and(|p| p.is_empty()) {
                 Vec::new()
             } else {
-                fields.split(',').map(|field| field.replace("props.properties", "props.docProps")).collect()
+                fields.split(',').map(|field| field.replace("props.properties", "properties")).collect()
             };
             facts.add(id, fields, &[]);
         }
@@ -628,7 +628,7 @@ mod footprint {
                     ["title", "subject", "author", "company", "keywords", "description"]
                         .into_iter()
                         .filter(|key| params.get("set").and_then(|set| set.get(*key)).is_some())
-                        .map(|key| format!("props.docProps.{key}")),
+                        .map(|key| format!("properties.{key}")),
                     &[],
                 );
                 return facts;

@@ -472,8 +472,14 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     root.add("officeDocument", "xl/workbook.xml");
     root.add("core-properties", "docProps/core.xml");
     root.add("extended-properties", "docProps/app.xml");
-    if let Some(custom) = p.custom_xml.as_deref().filter(|c| !c.is_empty()) {
-        out.part("docProps/custom.xml", Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"), custom.as_bytes().to_vec());
+    // The part as the file wrote it while the properties still say what it says; else written.
+    let kept = wb.custom_props_xml.as_deref().filter(|c| !c.is_empty() && crate::read::custom_properties(c) == p.custom);
+    let custom = match kept {
+        Some(xml) => Some(xml.to_owned()),
+        None => (!p.custom.is_empty()).then(|| custom_properties_xml(&p.custom)),
+    };
+    if let Some(custom) = custom {
+        out.part("docProps/custom.xml", Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"), custom.into_bytes());
         root.add("custom-properties", "docProps/custom.xml");
     }
 
@@ -584,4 +590,24 @@ fn workbook_view_xml(view: Option<&kition_sheet_model::WorkbookView>, active: us
     }
     s.push_str("/>");
     s
+}
+
+/// A `docProps/custom.xml` part for custom document properties.
+fn custom_properties_xml(props: &BTreeMap<String, kition_sheet_model::PropValue>) -> String {
+    use kition_sheet_model::PropValue;
+    let mut xml = format!(
+        "{XML_DECL}<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/custom-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\">"
+    );
+    for (pid, (name, value)) in (2..).zip(props) {
+        let _ = write!(xml, "<property fmtid=\"{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}\" pid=\"{pid}\" name=\"{}\">", esc_attr(name));
+        let _ = match value {
+            PropValue::Text(text) => write!(xml, "<vt:lpwstr>{}</vt:lpwstr>", esc(text)),
+            PropValue::Number(n) => write!(xml, "<vt:r8>{n}</vt:r8>"),
+            PropValue::Bool(b) => write!(xml, "<vt:bool>{b}</vt:bool>"),
+            PropValue::Date(date) => write!(xml, "<vt:filetime>{}</vt:filetime>", esc(date)),
+        };
+        xml.push_str("</property>");
+    }
+    xml.push_str("</Properties>");
+    xml
 }

@@ -20,7 +20,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         let object = if row.holds.starts_with("root{") { "workbook" } else { &sid };
         let fields = rest.split('}').next().unwrap();
         if row.command != "file.properties" || !params.as_object().unwrap().is_empty() {
-            out.add(object, fields.split(',').map(|field| field.replace("props.properties", "props.docProps")));
+            out.add(object, fields.split(',').map(|field| field.replace("props.properties", "properties")));
         } else {
             out.add(object, Vec::<String>::new());
         }

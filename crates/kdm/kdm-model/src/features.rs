@@ -1,7 +1,8 @@
 //! The `json` registers of the workbook, a sheet, a name and an image: what they hold, with every
 //! position and formula in id form (see `codec`), and back.
 //!
-//! - Workbook `props`: date system, calculation settings, document properties, structure
+//! - Workbook `properties`: the document properties (KitCommon CM-P1, [`properties`]).
+//! - Workbook `props`: date system, calculation settings, structure
 //!   protection, the file's own colours (`palette`), the `styles` key of the file's own Normal
 //!   style (`defaultStyle`: the style unstyled cells take; Kition's default when absent), the
 //!   file's workbook window (`view`), the versions that wrote it (`fileVersion`), and which named
@@ -61,7 +62,6 @@ pub(crate) fn workbook_props(wb: &Workbook, default_style: Option<&str>) -> KdmR
     let mut v = json!({
         "dateSystem": to_json(&wb.date_system)?,
         "calc": to_json(&wb.calc)?,
-        "docProps": to_json(&wb.props)?,
         "protectedStructure": wb.protected_structure,
     });
     // Additive: a reader that does not know it leaves it out.
@@ -99,9 +99,6 @@ pub(crate) fn read_workbook_props(v: &Json, wb: &mut Workbook) {
     if let Some(x) = field(v, "calc") {
         wb.calc = x;
     }
-    if let Some(x) = field(v, "docProps") {
-        wb.props = x;
-    }
     if let Some(x) = field(v, "protectedStructure") {
         wb.protected_structure = x;
     }
@@ -112,6 +109,23 @@ pub(crate) fn read_workbook_props(v: &Json, wb: &mut Workbook) {
     wb.table_styles = field(v, "tableStyles").unwrap_or_default();
     wb.extensions = field(v, "extensions").unwrap_or_default();
     wb.kept = field(v, "kept").unwrap_or_default();
+}
+
+/// The workbook's `properties` register (KitCommon CM-P1): the shared document properties, with
+/// the custom properties part as the file wrote it (`customXml`, the kit's own member) beside them.
+pub(crate) fn properties(wb: &Workbook) -> KdmResult<Json> {
+    let mut v = to_json(&wb.props)?;
+    if let (Some(xml), Some(map)) = (&wb.custom_props_xml, v.as_object_mut()) {
+        map.insert("customXml".into(), Json::String(xml.clone()));
+    }
+    Ok(v)
+}
+
+/// Reads the `properties` register into `wb`.
+pub(crate) fn read_properties(v: &Json, wb: &mut Workbook) {
+    let mut v = v.clone();
+    wb.custom_props_xml = v.as_object_mut().and_then(|map| map.remove("customXml")).and_then(|x| x.as_str().map(str::to_owned));
+    wb.props = from_json(v).unwrap_or_default();
 }
 
 // ---------------------------------------------------------------- lines

@@ -388,7 +388,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         && let Ok(text) = String::from_utf8(b)
         && text.contains("Properties")
     {
-        wb.props.custom_xml = Some(text);
+        wb.props.custom = custom_properties(&text);
+        wb.custom_props_xml = Some(text);
     }
     if let Some(r) = find_rel(&root_rels, "extended-properties").cloned()
         && let Ok(Some(x)) = cx.pkg.read_xml(&r.target)
@@ -492,4 +493,29 @@ fn root_extensions(raw: Option<&[u8]>, root: &str) -> Vec<String> {
         .filter(|l| l.path.len() == 1 && l.path.first().is_some_and(|n| n == root))
         .flat_map(|l| l.exts)
         .collect()
+}
+
+/// The custom document properties of a `docProps/custom.xml` part, by name: text, numbers,
+/// booleans and dates (`vt:filetime`); a value of another type is left out (the part itself is
+/// kept and written back while these still say what it says).
+pub(crate) fn custom_properties(xml: &str) -> std::collections::BTreeMap<String, kition_sheet_model::PropValue> {
+    use kition_sheet_model::PropValue;
+    let mut out = std::collections::BTreeMap::new();
+    let Ok(root) = xml::parse(xml.as_bytes()) else { return out };
+    for p in root.kids("property") {
+        let (Some(name), Some(v)) = (p.attr("name"), p.children.first()) else { continue };
+        let text = v.text.trim();
+        let value = match v.name.as_str() {
+            "lpwstr" | "lpstr" | "bstr" => PropValue::Text(v.text.clone()),
+            "i1" | "i2" | "i4" | "i8" | "int" | "ui1" | "ui2" | "ui4" | "ui8" | "uint" | "r4" | "r8" | "decimal" => match text.parse::<f64>() {
+                Ok(n) if n.is_finite() => PropValue::Number(n),
+                _ => continue,
+            },
+            "bool" => PropValue::Bool(matches!(text, "true" | "1")),
+            "filetime" | "date" => PropValue::Date(text.to_owned()),
+            _ => continue,
+        };
+        out.insert(name.to_owned(), value);
+    }
+    out
 }

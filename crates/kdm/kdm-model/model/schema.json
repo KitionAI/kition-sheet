@@ -21,6 +21,7 @@
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true, "sample": false },
         "props": { "kind": "json", "optional": true },
+        "properties": { "kind": "json", "optional": true, "label": "document properties" },
         "theme": { "kind": "json", "optional": true },
         "customLists": { "kind": "json", "optional": true },
         "cellStyles": { "kind": "json", "optional": true },

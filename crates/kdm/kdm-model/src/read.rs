@@ -129,6 +129,7 @@ impl<'r> Reader<'r> {
         let mut props = replica.get(&root, "props")?;
         crate::assets::refs_to_data(&mut props, r.blobs);
         read_workbook_props(&props, &mut wb);
+        crate::features::read_properties(&replica.get(&root, "properties")?, &mut wb);
         if let Some(theme) = from_json(replica.get(&root, "theme")?) {
             wb.theme = theme;
         }

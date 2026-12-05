@@ -25,8 +25,7 @@ use serde_json::Value;
 /// What keeps its old form until the shared office types replace it, named one by one.
 const OUT_OF_SCOPE: Scope = Scope {
     fields: &[],
-    // `DocProps` in the workbook's `props`.
-    workbook_props: &["docProps"],
+    workbook_props: &[],
     // A shape's fill, outline, effects, geometry, connection, text body and style references
     // (`Gradient`, `Outline`, `ShapeEffects`, …).
     shape_look: &["fill", "line", "fill_alpha", "gradient", "outline", "effects", "preset", "geom", "connection", "text_body", "style_refs"],
@@ -39,7 +38,7 @@ struct Scope {
 }
 
 /// The map fields whose keys are data (ids, hashes, cell keys), not member names.
-const DATA_KEYED: &[&str] = &["styles", "cells", "hyperlinks", "shapes", "charts", "constraints", "cellStyleDefinitions", "cellStyleInfo"];
+const DATA_KEYED: &[&str] = &["styles", "cells", "hyperlinks", "shapes", "charts", "constraints", "cellStyleDefinitions", "cellStyleInfo", "custom"];
 
 /// Members holding text a person or a file wrote (names, formulas, number formats), where any
 /// word may appear.
@@ -307,6 +306,8 @@ fn problems(content: &Value) -> Vec<String> {
 fn every_feature() -> Workbook {
     let mut wb = rich();
     wb.calc.mode = kition_sheet_model::CalcMode::AutomaticExceptTables;
+    wb.props.custom.insert("Project".into(), kition_sheet_model::PropValue::Text("Phase 7".into()));
+    wb.props.custom.insert("Reviewed".into(), kition_sheet_model::PropValue::Bool(true));
     wb.palette = Some(Palette { indexed: vec![0xFF0000], recent: vec![] });
     wb.cell_style_info.insert("Highlight".into(), CellStyleInfo { builtin: Some(3), custom_builtin: true, ..CellStyleInfo::default() });
     wb.view =
@@ -489,6 +490,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     );
     assert_eq!(view["tabRatio"].as_f64(), Some(0.6));
     assert_eq!(workbook["props"]["dateSystem"], "1900");
+    assert_eq!(workbook["properties"], serde_json::json!({ "title": "Rich", "custom": { "Project": "Phase 7", "Reviewed": true } }));
     assert_eq!(workbook["props"]["calc"]["mode"], "automaticExceptTables");
     assert_eq!(workbook["cellStyles"][0]["name"], "Highlight");
     assert!(workbook["props"]["kept"]["parts"][0]["asset"].is_string());

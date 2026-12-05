@@ -531,7 +531,7 @@ impl SheetDocument {
                 ["title", "subject", "author", "company", "keywords", "description"]
                     .into_iter()
                     .filter(|key| params.get("set").and_then(|set| set.get(*key)).is_some())
-                    .map(|key| format!("props.docProps.{key}"))
+                    .map(|key| format!("properties.{key}"))
                     .collect(),
             ),
             "formula.calculationOptions" => {

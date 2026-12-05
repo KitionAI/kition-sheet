@@ -42,8 +42,10 @@ fn sample() -> Workbook {
         last_modified_by: "You".into(),
         created: "2026-01-02T03:04:05Z".into(),
         modified: "2026-02-03T04:05:06Z".into(),
-        custom_xml: Some(CUSTOM_PROPS.into()),
+        custom: [("Project".to_owned(), kition_sheet_model::PropValue::Text("Phase 7".into()))].into_iter().collect(),
+        ..DocProps::default()
     };
+    wb.custom_props_xml = Some(CUSTOM_PROPS.into());
     wb.theme.colors[4] = 0x112233;
     wb.theme.minor_font = "Aptos".into();
 

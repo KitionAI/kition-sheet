@@ -1272,7 +1272,7 @@ fn view_probe() -> (Set, Set, Set) {
         };
         if let Some((prefix, owner)) = owner {
             for field in holds.trim_start_matches(prefix).split('}').next().unwrap().split(',') {
-                let field = field.replace("props.properties", "props.docProps");
+                let field = field.replace("props.properties", "properties");
                 if !field_held(&under, owner, &field) {
                     less.insert(id.into());
                 }

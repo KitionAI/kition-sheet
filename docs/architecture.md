@@ -242,8 +242,15 @@ A chart keeps the kit's own type (`Chart`, `Series`, `ChartAxis`) by these rules
 names and words (`"columnStacked100"`, `dataLabels`), nothing unset, its colours the shared colour,
 line widths in points.
 
-Until the shared office types replace them, these keep their earlier form: the document
-properties (`docProps`), and a shape's fill, outline, effects,
+The document properties are the workbook's `properties` register, the shared office type
+(`kition_office_core::stored::DocProps`, KitCommon CM-P1): `title`, `subject`, `author`,
+`keywords`, `description`, `category`, `company`, `lastModifiedBy`, `created`, `modified`, and the
+custom properties as `custom`, name to text, number, boolean or `{"date": …}`, read from
+`docProps/custom.xml`. The part as the file wrote it is kept beside them (`customXml`, the kit's
+own member) and written back while `custom` still says what it says; otherwise the part is
+written from `custom`.
+
+Until the shared office types replace them, these keep their earlier form: a shape's fill, outline, effects,
 geometry, connection, text body and style references.
 
 ## The person's view

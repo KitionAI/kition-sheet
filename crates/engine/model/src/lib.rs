@@ -32,8 +32,8 @@ pub use style::{
     VAlign, VertAlign,
 };
 pub use workbook::{
-    CalcMode, CalcSettings, CellStyleInfo, DefinedName, DocProps, Extensions, FileVersion, Palette, StyleParts, TableStyleDef, TableStyleElement,
-    TableStyles, Workbook, WorkbookView,
+    CalcMode, CalcSettings, CellStyleInfo, DefinedName, DocProps, Extensions, FileVersion, Palette, PropValue, StyleParts, TableStyleDef,
+    TableStyleElement, TableStyles, Workbook, WorkbookView,
 };
 
 /// Font used for new workbooks. Only a name: renderers substitute an available open font

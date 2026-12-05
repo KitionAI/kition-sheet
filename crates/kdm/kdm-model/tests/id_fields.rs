@@ -165,8 +165,6 @@ const HANDLED: &[&str] = &[
     "style.rs: raw: Option<String>",
     "style.rs: rotation: i16",
     "style.rs: scheme: Option<String>",
-    "workbook.rs: author: String",
-    "workbook.rs: category: String",
     // Kept as the file wrote them (the canonical fidelity round): a link's text and namespace
     // attributes of other applications, a picture's and the workbook's extension markup, the
     // outline levels a sheet reserves, the file's table styles (names, revision id, element
@@ -184,20 +182,13 @@ const HANDLED: &[&str] = &[
     "workbook.rs: uid: Option<String>",
     "workbook.rs: workbook: Vec<String>",
     "workbook.rs: cell_styles: Vec<(String, crate::style::Style)>",
+    // The custom document properties part as the file wrote it, kept beside the shared properties.
+    "workbook.rs: custom_props_xml: Option<String>",
     "workbook.rs: comment: String",
-    "workbook.rs: company: String",
-    "workbook.rs: created: String",
     "workbook.rs: custom_lists: Vec<Vec<String>>",
-    "workbook.rs: custom_xml: Option<String>",
-    "workbook.rs: description: String",
     "workbook.rs: indexed: Vec<u32>",
-    "workbook.rs: keywords: String",
-    "workbook.rs: last_modified_by: String",
     "workbook.rs: max_iterations: u32",
-    "workbook.rs: modified: String",
     "workbook.rs: name: String",
-    "workbook.rs: subject: String",
-    "workbook.rs: title: String",
     // The workbook window (place, size, tab bar share, visibility) and the versions that wrote
     // the file, as the file gave them.
     // Which named cell styles are the format's built-in ones (by name), and their outline level.

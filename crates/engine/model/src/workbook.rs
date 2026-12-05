@@ -61,29 +61,9 @@ pub struct DefinedName {
     pub hidden: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct DocProps {
-    pub title: String,
-    pub subject: String,
-    pub author: String,
-    pub company: String,
-    pub keywords: String,
-    pub description: String,
-    /// `cp:category`.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub category: String,
-    /// `cp:lastModifiedBy`.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub last_modified_by: String,
-    /// Creation and last modification times (W3CDTF, e.g. `2026-01-02T03:04:05Z`).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub created: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub modified: String,
-    /// The custom document properties part (`docProps/custom.xml`), verbatim.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub custom_xml: Option<String>,
-}
+/// The document properties (KitCommon CM-P1): the shared office type, stored in the workbook's
+/// `properties` register.
+pub use kition_office_core::stored::{DocProps, PropValue};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +78,10 @@ pub struct Workbook {
     pub calc: CalcSettings,
     pub active_sheet: usize,
     pub props: DocProps,
+    /// The custom document properties part (`docProps/custom.xml`) as the file wrote it, written
+    /// back while `props.custom` still says what it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_props_xml: Option<String>,
     /// Workbook structure protection.
     pub protected_structure: bool,
     /// Custom fill lists (Options › Custom Lists) beyond the built-in ones.
@@ -325,6 +309,7 @@ impl Workbook {
             calc: CalcSettings::default(),
             active_sheet: 0,
             props: DocProps::default(),
+            custom_props_xml: None,
             protected_structure: false,
             custom_lists: vec![],
             cell_styles: vec![],

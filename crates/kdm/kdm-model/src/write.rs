@@ -410,7 +410,6 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         let props_changed = before.is_none_or(|b| {
             b.date_system != after.date_system
                 || b.calc != after.calc
-                || b.props != after.props
                 || b.protected_structure != after.protected_structure
                 || b.palette != after.palette
                 || b.view != after.view
@@ -426,6 +425,11 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             let mut v = workbook_props(after, self.styles.first().filter(|_| own).map(String::as_str))?;
             crate::assets::data_to_refs(&mut v, self.blobs);
             self.set(&root, "props", v)?;
+        }
+        // The document properties (KitCommon CM-P1), the custom part as the file wrote it beside them.
+        if before.is_none_or(|b| b.props != after.props || b.custom_props_xml != after.custom_props_xml) {
+            let v = crate::features::properties(after)?;
+            self.set(&root, "properties", v)?;
         }
         if before.is_none_or(|b| b.theme != after.theme) {
             let v = to_json(&after.theme)?;
