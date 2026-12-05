@@ -563,7 +563,7 @@ try {
     await cellMenu('A1', 'clear', 'sheet-grid-clear-formats')
     await touch()
     await saveAndReopen()
-    step('INSC-C267 清除 › 格式后刷新：仍为勾选的复选框（复选框是内容），填充色去掉', (await isBox('A1')) && (await val('A1')) === true && (await shown('A1')) === 'checked' && (await styleOf('A1')).fill?.pattern !== 'Solid')
+    step('INSC-C267 清除 › 格式后刷新：仍为勾选的复选框（复选框是内容），填充色去掉', (await isBox('A1')) && (await val('A1')) === true && (await shown('A1')) === 'checked' && (await styleOf('A1')).fill?.pattern !== 'solid')
   })
 
   await section('INSC-C68 字号与字体属性', async () => {
@@ -598,7 +598,7 @@ try {
     ])
     await settle(250)
     const yellow = (p) => p[0] > 230 && p[1] > 230 && p[2] < 80
-    step('INSC-C69 A1 呈黄色背景与四边细边框，方框水平居中', yellow(await h.pixel(46 + 10, 21 + 10)) && (await styleOf('A1')).borders?.top?.style === 'Thin' && (await shown('A1')) === 'checked', JSON.stringify((await styleOf('A1')).borders?.top))
+    step('INSC-C69 A1 呈黄色背景与四边细边框，方框水平居中', yellow(await h.pixel(46 + 10, 21 + 10)) && (await styleOf('A1')).borders?.top?.style === 'thin' && (await shown('A1')) === 'checked', JSON.stringify((await styleOf('A1')).borders?.top))
     await ai([{ command: 'format.fillColor', params: { range: 'B1', color: '#FFFF00' } }])
     await select('B1')
     await insertCheckbox()
@@ -615,7 +615,7 @@ try {
     await settle(300)
     await kit.getByTestId('ribbon-tab-home').click()
     await settle(200)
-    step('INSC-C71 设为「文本」后工具栏水平对齐呈居中，仍为方形复选框', (await styleOf('A1')).num_fmt === '@' && (await kit.getByTestId('sheet-cmd-format.alignCenter').getAttribute('aria-pressed')) === 'true' && (await isBox('A1')) && (await shown('A1')) === 'empty')
+    step('INSC-C71 设为「文本」后工具栏水平对齐呈居中，仍为方形复选框', (await styleOf('A1')).numFmt === '@' && (await kit.getByTestId('sheet-cmd-format.alignCenter').getAttribute('aria-pressed')) === 'true' && (await isBox('A1')) && (await shown('A1')) === 'empty')
   })
 
   await section('INSC-C251/C252 撤销与切换工作表', async () => {
@@ -746,7 +746,7 @@ try {
     await ai([{ command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } }])
     await ai([{ command: 'select.set', params: { range: 'A1' } }, { command: 'edit.formatPainter', params: {} }, { command: 'edit.formatPainter', params: { apply: 'B1' } }])
     await settle(200)
-    step('INSC-C264 复选框单元格刷到 B1：B1 得到 A1 的格式（黄色），不呈方框', (await styleOf('B1')).fill?.pattern === 'Solid' && !(await isBox('B1')) && (await val('B1')) == null)
+    step('INSC-C264 复选框单元格刷到 B1：B1 得到 A1 的格式（黄色），不呈方框', (await styleOf('B1')).fill?.pattern === 'solid' && !(await isBox('B1')) && (await val('B1')) == null)
     await ai([
       { command: 'cell.set', params: { cell: 'C1', input: 'x' } },
       { command: 'format.bold', params: { range: 'C1', on: true } },
@@ -757,7 +757,7 @@ try {
       { command: 'edit.formatPainter', params: { apply: 'D1' } },
     ])
     await settle(200)
-    step('INSC-C265 已设样式的单元格刷到复选框：D1 加粗、黄色，仍为复选框，取值不变', (await styleOf('D1')).font?.bold === true && (await styleOf('D1')).fill?.pattern === 'Solid' && (await isBox('D1')) && (await val('D1')) === false)
+    step('INSC-C265 已设样式的单元格刷到复选框：D1 加粗、黄色，仍为复选框，取值不变', (await styleOf('D1')).font?.bold === true && (await styleOf('D1')).fill?.pattern === 'solid' && (await isBox('D1')) && (await val('D1')) === false)
     await ai([
       { command: 'select.set', params: { range: 'E5' } },
       { command: 'edit.formatPainter', params: {} },
@@ -1001,7 +1001,7 @@ try {
     await select('B1')
     await type('abc')
     const font = (await styleOf('B1')).font ?? {}
-    step('FONT-C107/C137/C153/C169 删除图片再输入内容：应用加粗、斜体、下划线、删除线', (await val('B1')) === 'abc' && font.bold && font.italic && font.underline !== 'None' && font.strike)
+    step('FONT-C107/C137/C153/C169 删除图片再输入内容：应用加粗、斜体、下划线、删除线', (await val('B1')) === 'abc' && font.bold && font.italic && font.underline !== 'none' && font.strike)
   })
 
   // ———————————————— Table styles (left over from M7): inserting from the toolbar, pictures in the header row ————————————————

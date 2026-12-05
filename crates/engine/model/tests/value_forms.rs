@@ -1,0 +1,506 @@
+//! The JSON form of each of the model's own value types, pinned (KitModel M28, M29): a
+//! representative value writes exactly the JSON written here by hand (member names in lower camel
+//! case, words in lower camel case, a value of several shapes with its `kind`, nothing unset as
+//! `null`, lengths in points, ratios as fractions) and reads back equal. This JSON is what a
+//! `.ksheet`'s `content.json` and the replica hold, and what commands answer and take.
+//!
+//! Colours (`Color`, `"Auto"`, `{"Rgb": …}`, `{"Theme": […]}`) keep their form until the shared
+//! office types replace them (plan 2026-12-05-office-shared-types, step 3).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use kition_sheet_core::{CellRef, DateSystem, RangeRef};
+use kition_sheet_model::*;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+/// `value` writes `json` (compared as JSON values: member order aside, the same members, words
+/// and numbers, an integer staying an integer) and reads back equal.
+fn pins<T: Serialize + DeserializeOwned + PartialEq + std::fmt::Debug>(value: &T, json: &str) {
+    let expected: Value = serde_json::from_str(json).unwrap_or_else(|e| panic!("the expected JSON does not parse: {e}\n{json}"));
+    let written = serde_json::to_value(value).unwrap();
+    assert_eq!(written, expected, "written:\n{}\nexpected:\n{json}", serde_json::to_string(&written).unwrap());
+    let back: T = serde_json::from_value(expected).unwrap_or_else(|e| panic!("does not read back: {e}\n{json}"));
+    assert_eq!(&back, value, "read back");
+}
+
+fn range(a1: &str) -> RangeRef {
+    RangeRef::parse(a1).unwrap()
+}
+
+/// `Style::default()` as written.
+const DEFAULT_STYLE: &str = r#"{"font":{"name":"Calibri","size":11.0,"bold":false,"italic":false,"underline":"none","strike":false,"color":"Auto","vert":"baseline"},"fill":{"pattern":"none","fg":"Auto","bg":"Auto"},"borders":{"left":{"style":"none","color":"Auto"},"right":{"style":"none","color":"Auto"},"top":{"style":"none","color":"Auto"},"bottom":{"style":"none","color":"Auto"},"diagDown":{"style":"none","color":"Auto"},"diagUp":{"style":"none","color":"Auto"}},"align":{"h":"general","v":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
+
+#[test]
+fn a_cell_style_and_its_parts() {
+    pins(&Style::default(), DEFAULT_STYLE);
+    let style = Style {
+        font: Font {
+            name: "Arial".into(),
+            size: 12.5,
+            bold: true,
+            italic: false,
+            underline: Underline::SingleAccounting,
+            strike: false,
+            color: Color::Auto,
+            vert: VertAlign::Superscript,
+            charset: Some(134),
+            scheme: None,
+        },
+        fill: Fill { pattern: PatternType::DarkUp, fg: Color::Rgb(0xFF0000), bg: Color::Auto },
+        borders: Borders {
+            left: BorderLine { style: BorderStyle::MediumDashDot, color: Color::Auto },
+            top: BorderLine::thin(),
+            bottom: BorderLine { style: BorderStyle::Double, color: Color::Theme(4, -250) },
+            horizontal: BorderLine { style: BorderStyle::Hair, color: Color::Auto },
+            ..Borders::default()
+        },
+        align: Alignment { h: HAlign::CenterAcross, v: VAlign::Top, wrap: true, shrink: false, indent: 2, rotation: 45 },
+        num_fmt: NumFmt::new("0.0%"),
+        protection: Protection { locked: false, hidden: true },
+        checkbox: true,
+    };
+    pins(
+        &style,
+        r#"{"font":{"name":"Arial","size":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strike":false,"color":"Auto","vert":"superscript","charset":134},
+            "fill":{"pattern":"darkUp","fg":{"Rgb":16711680},"bg":"Auto"},
+            "borders":{"left":{"style":"mediumDashDot","color":"Auto"},"right":{"style":"none","color":"Auto"},"top":{"style":"thin","color":"Auto"},
+                       "bottom":{"style":"double","color":{"Theme":[4,-250]}},"diagDown":{"style":"none","color":"Auto"},"diagUp":{"style":"none","color":"Auto"},
+                       "horizontal":{"style":"hair","color":"Auto"}},
+            "align":{"h":"centerAcross","v":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
+            "numFmt":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"#,
+    );
+    pins(&PatternType::Gray0625, r#""gray0625""#);
+    pins(&BorderStyle::SlantDashDot, r#""slantDashDot""#);
+    pins(&VAlign::Distributed, r#""distributed""#);
+}
+
+#[test]
+fn a_rich_text_run() {
+    let run = TextRun::new(
+        "Hi",
+        RunFont {
+            bold: Some(true),
+            underline: Some(Underline::DoubleAccounting),
+            vert: Some(VertAlign::Subscript),
+            size: Some(10.5),
+            ..RunFont::default()
+        },
+    );
+    pins(&run, r#"{"text":"Hi","font":{"size":10.5,"bold":true,"underline":"doubleAccounting","vert":"subscript"}}"#);
+}
+
+#[test]
+fn a_hyperlink_leaves_out_what_it_does_not_set() {
+    pins(&Hyperlink::new("https://example.com".into(), None), r#"{"target":"https://example.com"}"#);
+    let link = Hyperlink { target: "docs/report.xlsx".into(), tooltip: Some("site".into()), display: Some("Report".into()), external: true };
+    pins(&link, r#"{"target":"docs/report.xlsx","tooltip":"site","display":"Report","external":true}"#);
+}
+
+#[test]
+fn an_anchor_is_in_points() {
+    // Kept in pixels at 96 dpi (4 px, 8 px, 100 px by 20 px), written in points.
+    let anchor = Anchor { cell: CellRef::new(2, 3), dx: 4.0, dy: 8.0, width: 100.0, height: 20.0, mode: AnchorMode::MoveOnly, one_cell: true };
+    pins(&anchor, r#"{"cell":{"row":2,"col":3},"dx":3.0,"dy":6.0,"width":75.0,"height":15.0,"mode":"moveOnly","oneCell":true}"#);
+    pins(&AnchorMode::MoveAndSize, r#""moveAndSize""#);
+    pins(&AnchorMode::Absolute, r#""absolute""#);
+}
+
+#[test]
+fn a_shape_writes_its_kind_and_turn_in_degrees() {
+    let shape = Shape {
+        id: 5,
+        kind: ShapeKind::RoundedRectangle,
+        anchor: Anchor { cell: CellRef::new(0, 1), dx: 0.0, dy: 0.0, width: 40.0, height: 4.0, mode: AnchorMode::MoveAndSize, one_cell: false },
+        groups: vec![2],
+        rot: 5_400_000,
+        flip_h: true,
+        ..Shape::default()
+    };
+    pins(
+        &shape,
+        r#"{"id":5,"kind":"roundedRectangle","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
+            "fill":"Auto","line":"Auto","text":"","groups":[2],"rot":90.0,"flipH":true}"#,
+    );
+    pins(&ShapeKind::TextBox, r#""textBox""#);
+}
+
+#[test]
+fn an_image_and_a_smart_graphic() {
+    let image = Image {
+        id: 6,
+        anchor: Anchor::default(),
+        data: vec![1, 2, 3],
+        mime: "image/png".into(),
+        alt: "logo".into(),
+        blip_ext: Some("<a:ext/>".into()),
+    };
+    pins(
+        &image,
+        r#"{"id":6,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},"data":"AQID","mime":"image/png","alt":"logo","blipExt":"<a:ext/>"}"#,
+    );
+    let diagram = Diagram {
+        id: 7,
+        anchor: Anchor::default(),
+        name: "Diagram 1".into(),
+        parts: vec![DiagramPart {
+            role: "data".into(),
+            rel_type: "http://example.com/rel".into(),
+            content_type: "application/xml".into(),
+            ext: "xml".into(),
+            data: vec![1, 2, 3],
+        }],
+        drawing_parts: vec![],
+    };
+    pins(
+        &diagram,
+        r#"{"id":7,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},"name":"Diagram 1",
+            "parts":[{"role":"data","relType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}]}"#,
+    );
+}
+
+#[test]
+fn a_form_control_writes_its_corners_in_points_and_its_kind_as_a_word() {
+    let control = FormControl {
+        vml: "<v:shape/>".into(),
+        shape_type: String::new(),
+        control: None,
+        props: Some("<formControlPr/>".into()),
+        shape_id: 1025,
+        kind: "GBox".into(),
+        from: (CellRef::new(1, 2), 3.0, 6.0),
+        to: (CellRef::new(4, 5), 0.0, 12.0),
+        checked: true,
+        text: "Group".into(),
+    };
+    pins(
+        &control,
+        r#"{"vml":"<v:shape/>","props":"<formControlPr/>","shapeId":1025,"kind":"gBox",
+            "from":{"cell":{"row":1,"col":2},"dx":2.25,"dy":4.5},"to":{"cell":{"row":4,"col":5},"dx":0.0,"dy":9.0},"checked":true,"text":"Group"}"#,
+    );
+}
+
+#[test]
+fn a_comment_writes_its_replies_as_objects() {
+    let comment = Comment {
+        author: "Ann".into(),
+        text: "fresh".into(),
+        replies: vec![("Bo".into(), "yes".into())],
+        threaded: true,
+        resolved: false,
+        visible: false,
+    };
+    pins(&comment, r#"{"author":"Ann","text":"fresh","replies":[{"author":"Bo","text":"yes"}],"threaded":true,"resolved":false,"visible":false}"#);
+}
+
+#[test]
+fn a_table_its_columns_and_its_filter() {
+    let table = Table {
+        id: 3,
+        name: "Fruit".into(),
+        range: range("H1:I4"),
+        header_row: true,
+        totals_row: true,
+        columns: vec![
+            TableColumn { name: "Name".into(), totals: TotalsFn::None, totals_label: Some("Total".into()), formula: None },
+            TableColumn { name: "Qty".into(), totals: TotalsFn::CountNums, totals_label: None, formula: Some("[@Name]".into()) },
+        ],
+        style: "TableStyleMedium2".into(),
+        banded_rows: true,
+        banded_cols: false,
+        first_col: false,
+        last_col: true,
+        filter_button: true,
+        criteria: vec![(1, FilterCriterion::Values { values: vec!["a".into()], blanks: true })],
+    };
+    pins(
+        &table,
+        r#"{"id":3,"name":"Fruit","range":{"start":{"row":0,"col":7},"end":{"row":3,"col":8}},"headerRow":true,"totalsRow":true,
+            "columns":[{"name":"Name","totals":"none","totalsLabel":"Total"},{"name":"Qty","totals":"countNums","formula":"[@Name]"}],
+            "style":"TableStyleMedium2","bandedRows":true,"bandedCols":false,"firstCol":false,"lastCol":true,"filterButton":true,
+            "criteria":[{"column":1,"criterion":{"kind":"values","values":["a"],"blanks":true}}]}"#,
+    );
+    pins(&TotalsFn::StdDev, r#""stdDev""#);
+}
+
+#[test]
+fn a_filter_criterion_names_its_kind() {
+    pins(
+        &FilterCriterion::Custom { a: (">=".into(), "5".into()), b: Some(("<".into(), "9".into())), and: true },
+        r#"{"kind":"custom","op":">=","value":"5","op2":"<","value2":"9","and":true}"#,
+    );
+    pins(
+        &FilterCriterion::Custom { a: ("=".into(), "*abc*".into()), b: None, and: false },
+        r#"{"kind":"custom","op":"=","value":"*abc*","and":false}"#,
+    );
+    pins(&FilterCriterion::Top10 { bottom: true, percent: false, count: 3 }, r#"{"kind":"top","bottom":true,"percent":false,"count":3}"#);
+    pins(&FilterCriterion::AboveAverage(false), r#"{"kind":"average","above":false}"#);
+    pins(&FilterCriterion::FillColor(Color::Rgb(255)), r#"{"kind":"fillColor","color":{"Rgb":255}}"#);
+    pins(&FilterCriterion::FontColor(Color::Auto), r#"{"kind":"fontColor","color":"Auto"}"#);
+    let filter = AutoFilter {
+        range: range("A1:C5"),
+        criteria: vec![(0, FilterCriterion::AboveAverage(true))],
+        extra: vec![ForeignAttr { name: "x14:a".into(), ns: "urn:x".into(), value: "1".into() }],
+    };
+    pins(
+        &filter,
+        r#"{"range":{"start":{"row":0,"col":0},"end":{"row":4,"col":2}},"criteria":[{"column":0,"criterion":{"kind":"average","above":true}}],
+            "extra":[{"name":"x14:a","ns":"urn:x","value":"1"}]}"#,
+    );
+}
+
+#[test]
+fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
+    let cf = CondFormat {
+        ranges: vec![range("B2:B5")],
+        rule: CfRule::CellIs { op: CfOperator::GreaterOrEqual, a: "$B$3".into(), b: None, style: Box::default() },
+        priority: 1,
+        stop_if_true: true,
+    };
+    pins(
+        &cf,
+        &format!(
+            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","op":"greaterOrEqual","a":"$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
+        ),
+    );
+    pins(
+        &CfRule::ColorScale {
+            stops: vec![(CfValueKind::Min, Color::Rgb(1)), (CfValueKind::Percentile(50.0), Color::Auto), (CfValueKind::Max, Color::Rgb(2))],
+        },
+        r#"{"kind":"colorScale","stops":[{"threshold":{"kind":"min"},"color":{"Rgb":1}},{"threshold":{"kind":"percentile","value":50.0},"color":"Auto"},{"threshold":{"kind":"max"},"color":{"Rgb":2}}]}"#,
+    );
+    pins(
+        &CfRule::DataBar {
+            min: CfValueKind::Formula("$B$2".into()),
+            max: CfValueKind::Number(10.5),
+            color: Color::Rgb(3),
+            gradient: true,
+            show_value: false,
+        },
+        r#"{"kind":"dataBar","min":{"kind":"formula","value":"$B$2"},"max":{"kind":"number","value":10.5},"color":{"Rgb":3},"gradient":true,"showValue":false}"#,
+    );
+    pins(
+        &CfRule::IconSet {
+            set: "3Arrows".into(),
+            thresholds: vec![CfValueKind::Percent(0.0), CfValueKind::Percent(33.0)],
+            reverse: false,
+            show_value: true,
+        },
+        r#"{"kind":"iconSet","set":"3Arrows","thresholds":[{"kind":"percent","value":0.0},{"kind":"percent","value":33.0}],"reverse":false,"showValue":true}"#,
+    );
+    pins(
+        &CfRule::AboveAverage { below: true, equal: false, std_dev: 2, style: Box::default() },
+        &format!(r#"{{"kind":"aboveAverage","below":true,"equal":false,"stdDev":2,"style":{DEFAULT_STYLE}}}"#),
+    );
+    pins(&CfRule::NoBlanks { style: Box::default() }, &format!(r#"{{"kind":"noBlanks","style":{DEFAULT_STYLE}}}"#));
+    pins(
+        &CfRule::Top10 { bottom: false, percent: true, rank: 10, style: Box::default() },
+        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"rank":10,"style":{DEFAULT_STYLE}}}"#),
+    );
+}
+
+#[test]
+fn a_data_validation_uses_the_names_of_its_command() {
+    let rule = Validation {
+        ranges: vec![range("D2:D5")],
+        kind: ValidationKind::Decimal,
+        op: CfOperator::GreaterOrEqual,
+        f1: "1".into(),
+        f2: Some("9".into()),
+        allow_blank: false,
+        in_cell_dropdown: true,
+        input_title: "In".into(),
+        input_message: "msg".into(),
+        show_input: true,
+        error_title: "Err".into(),
+        error_message: "bad".into(),
+        error_style: ErrorStyle::Warning,
+        show_error: false,
+    };
+    pins(
+        &rule,
+        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"type":"decimal","operator":"greaterOrEqual","formula1":"1","formula2":"9",
+            "ignoreBlank":false,"dropdown":true,"inputTitle":"In","inputMessage":"msg","showInput":true,"errorTitle":"Err","errorMessage":"bad",
+            "errorStyle":"warning","showError":false}"#,
+    );
+    pins(&ValidationKind::TextLength, r#""textLength""#);
+}
+
+#[test]
+fn a_sparkline() {
+    let sparkline =
+        Sparkline { cell: CellRef::new(1, 6), source: "Data!B2:B5".into(), kind: SparklineKind::WinLoss, color: Color::Auto, markers: true };
+    pins(&sparkline, r#"{"cell":{"row":1,"col":6},"source":"Data!B2:B5","kind":"winLoss","color":"Auto","markers":true}"#);
+}
+
+#[test]
+fn a_pivot_table() {
+    let pivot = PivotTable {
+        id: 1,
+        name: "Pivot1".into(),
+        source: "Data!$A$1:$B$5".into(),
+        anchor: CellRef::new(1, 12),
+        rows: vec![PivotField {
+            source_col: "Region".into(),
+            sort: PivotSort::Desc,
+            date_group: PivotDateGroup::Quarters,
+            collapsed_items: vec!["East".into()],
+        }],
+        values: vec![PivotValue {
+            source_col: "Sales".into(),
+            func: PivotFunc::StdDevP,
+            name: "Sum of Sales".into(),
+            show_as: PivotShowAs::PercentOfGrandTotal,
+            number_format: None,
+        }],
+        filters: vec![PivotFilter { source_col: "Year".into(), selected: None }],
+        layout: PivotLayout::Tabular,
+        ..PivotTable::default()
+    };
+    pins(
+        &pivot,
+        r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","anchor":{"row":1,"col":12},
+            "rows":[{"sourceCol":"Region","sort":"desc","dateGroup":"quarters","collapsedItems":["East"]}],"columns":[],
+            "values":[{"sourceCol":"Sales","func":"stdDevP","name":"Sum of Sales","showAs":"percentOfGrandTotal"}],
+            "filters":[{"sourceCol":"Year"}],"layout":"tabular","grandTotalsRows":true,"grandTotalsCols":true,"subtotals":true,"subtotalsTop":true,
+            "style":"PivotStyleLight16","showHeaders":true}"#,
+    );
+}
+
+#[test]
+fn a_defined_name() {
+    let name = DefinedName { name: "Local".into(), scope: Some(1), formula: "Summary!$B$1".into(), comment: String::new(), hidden: true };
+    pins(&name, r#"{"name":"Local","scope":1,"formula":"Summary!$B$1","comment":"","hidden":true}"#);
+    let name = DefinedName { name: "Prices".into(), scope: None, formula: "Data!$B$2:$B$5".into(), comment: "the prices".into(), hidden: false };
+    pins(&name, r#"{"name":"Prices","formula":"Data!$B$2:$B$5","comment":"the prices","hidden":false}"#);
+}
+
+#[test]
+fn print_settings_are_in_points_and_fractions() {
+    let print = PrintSettings {
+        orientation: Orientation::Landscape,
+        margins: [1.0, 0.5, 0.25, 2.0, 0.0, 0.125],
+        print_area: Some(range("A1:B2")),
+        title_rows: Some((0, 1)),
+        scale: 85,
+        fit_to: Some((1, 0)),
+        gridlines: true,
+        center_h: true,
+        header: "&CData".into(),
+        row_breaks: vec![9],
+        ..PrintSettings::default()
+    };
+    pins(
+        &print,
+        r#"{"orientation":"landscape","paper":"A4","margins":[72.0,36.0,18.0,144.0,0.0,9.0],"printArea":{"start":{"row":0,"col":0},"end":{"row":1,"col":1}},
+            "titleRows":[0,1],"scale":0.85,"fitTo":[1,0],"gridlines":true,"headings":false,"centerH":true,"centerV":false,"header":"&CData","footer":"",
+            "rowBreaks":[9],"colBreaks":[]}"#,
+    );
+}
+
+#[test]
+fn sheet_protection_and_line_info() {
+    let protection = SheetProtection { password_hash: Some(42), select_locked: true, ..SheetProtection::default() };
+    pins(
+        &protection,
+        r#"{"passwordHash":42,"selectLocked":true,"selectUnlocked":false,"formatCells":false,"formatColumns":false,"formatRows":false,"insertColumns":false,
+            "insertRows":false,"deleteColumns":false,"deleteRows":false,"sort":false,"autofilter":false}"#,
+    );
+    // A size kept in pixels (24 px) is written in points.
+    let info = LineInfo { size: Some(24.0), hidden: true, outline: 2, collapsed: true, style: Some(StyleId(3)), custom: true };
+    pins(&info, r#"{"size":18.0,"hidden":true,"outline":2,"collapsed":true,"style":3,"custom":true}"#);
+    pins(&LineInfo::default(), r#"{"hidden":false,"outline":0,"collapsed":false,"custom":false}"#);
+    pins(&Visibility::VeryHidden, r#""veryHidden""#);
+}
+
+#[test]
+fn workbook_settings() {
+    let calc = CalcSettings {
+        mode: CalcMode::AutomaticExceptTables,
+        iterative: true,
+        max_iterations: 50,
+        max_change: 0.01,
+        precision_as_displayed: false,
+        full_calc_on_load: true,
+    };
+    pins(
+        &calc,
+        r#"{"mode":"automaticExceptTables","iterative":true,"maxIterations":50,"maxChange":0.01,"precisionAsDisplayed":false,"fullCalcOnLoad":true}"#,
+    );
+    pins(&DateSystem::D1904, r#""d1904""#);
+    let info = CellStyleInfo {
+        builtin: Some(3),
+        custom_builtin: true,
+        excludes: StyleParts { number_format: true, ..StyleParts::default() },
+        ..CellStyleInfo::default()
+    };
+    pins(&info, r#"{"builtin":3,"customBuiltin":true,"excludes":{"numberFormat":true}}"#);
+    // Twips and thousandths, written as points and a fraction.
+    let view = WorkbookView {
+        x: Some(240),
+        y: Some(-20),
+        width: Some(28800),
+        height: Some(15),
+        tab_ratio: Some(600),
+        first_sheet: Some(1),
+        visibility: Some("hidden".into()),
+        show_horizontal_scroll: Some(false),
+        ..WorkbookView::default()
+    };
+    pins(
+        &view,
+        r#"{"x":12.0,"y":-1.0,"width":1440.0,"height":0.75,"tabRatio":0.6,"firstSheet":1,"visibility":"hidden","showHorizontalScroll":false}"#,
+    );
+    let version = FileVersion { app_name: "xl".into(), last_edited: "7".into(), rup_build: "27328".into(), ..FileVersion::default() };
+    pins(&version, r#"{"appName":"xl","lastEdited":"7","rupBuild":"27328"}"#);
+}
+
+#[test]
+fn table_styles_and_named_cell_styles() {
+    let styles = TableStyles {
+        default_table: Some("TableStyleMedium9".into()),
+        default_pivot: None,
+        styles: vec![TableStyleDef {
+            name: "Mine".into(),
+            table: Some(true),
+            pivot: None,
+            uid: None,
+            elements: vec![TableStyleElement { kind: "wholeTable".into(), size: Some(2), style: Style::default() }],
+        }],
+    };
+    pins(
+        &styles,
+        &format!(
+            r#"{{"defaultTable":"TableStyleMedium9","styles":[{{"name":"Mine","table":true,"elements":[{{"kind":"wholeTable","size":2,"style":{DEFAULT_STYLE}}}]}}]}}"#
+        ),
+    );
+    let named = vec![("Highlight".to_owned(), Style::default())];
+    let written = kition_sheet_model::forms::named_styles::serialize(&named, serde_json::value::Serializer).unwrap();
+    let expected: Value = serde_json::from_str(&format!(r#"[{{"name":"Highlight","style":{DEFAULT_STYLE}}}]"#)).unwrap();
+    assert_eq!(written, expected);
+    assert_eq!(kition_sheet_model::forms::named_styles::deserialize(expected).unwrap(), named);
+}
+
+#[test]
+fn parts_kept_as_written() {
+    let kept = KeptParts {
+        parts: vec![KeptPart {
+            name: "xl/vbaProject.bin".into(),
+            content_type: "application/vnd.ms-office.vbaProject".into(),
+            data: vec![1, 2, 3],
+            rels: vec![],
+        }],
+        package: vec![],
+        workbook: vec![KeptRel { id: "rId9".into(), ty: "http://example.com/vbaProject".into(), target: "vbaProject.bin".into(), external: false }],
+        workbook_xml: vec!["<x/>".into()],
+        code_name: Some("ThisWorkbook".into()),
+    };
+    pins(
+        &kept,
+        r#"{"parts":[{"name":"xl/vbaProject.bin","contentType":"application/vnd.ms-office.vbaProject","data":"AQID"}],
+            "workbook":[{"id":"rId9","ty":"http://example.com/vbaProject","target":"vbaProject.bin"}],"workbookXml":["<x/>"],"codeName":"ThisWorkbook"}"#,
+    );
+    let sheet = SheetKept { printer_settings: Some("rId3".into()), code_name: Some("Sheet1".into()), ..SheetKept::default() };
+    pins(&sheet, r#"{"printerSettings":"rId3","codeName":"Sheet1"}"#);
+}

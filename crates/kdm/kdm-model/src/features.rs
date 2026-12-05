@@ -34,6 +34,7 @@ use crate::codec::{
 use crate::ids::FeatureIds;
 use crate::lines::{Axis, Use, span};
 use crate::{KdmResult, kdm_err};
+use kition_sheet_model::forms::{pt_to_px, px_to_pt};
 
 pub(crate) fn to_json(v: &impl Serialize) -> KdmResult<Json> {
     serde_json::to_value(v).map_err(kdm_err)
@@ -115,15 +116,15 @@ pub(crate) fn read_workbook_props(v: &Json, wb: &mut Workbook) {
 
 // ---------------------------------------------------------------- lines
 
-/// A row's or column's info, its style as a `styles` key.
+/// A row's or column's info (its size in points), its style as a `styles` key.
 pub(crate) fn line_info<E: Encode + ?Sized>(e: &E, info: &LineInfo) -> KdmResult<Json> {
     let mut v = to_json(info)?;
-    if info.size.is_none()
-        && let Some(fields) = v.as_object_mut()
-    {
-        fields.remove("size");
+    if let Some(fields) = v.as_object_mut() {
+        fields.remove("style");
+        if let Some(key) = info.style.and_then(|s| e.style_key(s)) {
+            fields.insert("style".to_owned(), Json::String(key));
+        }
     }
-    set(&mut v, "style", info.style.and_then(|s| e.style_key(s)).map_or(Json::Null, Json::String));
     Ok(v)
 }
 
@@ -133,7 +134,9 @@ pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, v: &Json) -> Option<Line
     }
     let style = v.get("style").and_then(Json::as_str).map(|k| d.style_id(k));
     let mut v = v.clone();
-    set(&mut v, "style", Json::Null);
+    if let Some(fields) = v.as_object_mut() {
+        fields.remove("style");
+    }
     let mut info: LineInfo = from_json(v)?;
     info.style = style;
     Some(info)
@@ -144,7 +147,7 @@ pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, v: &Json) -> Option<Line
 fn protection_value(p: &SheetProtection) -> KdmResult<Json> {
     let mut v = to_json(p)?;
     if let Some(hash) = p.password_hash {
-        set(&mut v, "password_hash", Json::String(hash.to_string()));
+        set(&mut v, "passwordHash", Json::String(hash.to_string()));
     }
     Ok(v)
 }
@@ -153,29 +156,36 @@ fn read_protection(v: &Json) -> Option<SheetProtection> {
     if !v.is_object() {
         return None;
     }
-    let hash = v.get("password_hash").and_then(Json::as_str).and_then(|s| s.parse::<u64>().ok());
+    let hash = v.get("passwordHash").and_then(Json::as_str).and_then(|s| s.parse::<u64>().ok());
     let mut v = v.clone();
-    set(&mut v, "password_hash", Json::Null);
+    if let Some(fields) = v.as_object_mut() {
+        fields.remove("passwordHash");
+    }
     let mut p: SheetProtection = from_json(v)?;
     p.password_hash = hash;
     Some(p)
 }
 
+/// Removes `key` from an object.
+fn unset(v: &mut Json, key: &str) {
+    if let Some(map) = v.as_object_mut() {
+        map.remove(key);
+    }
+}
+
 fn print_value<E: Encode + ?Sized>(e: &mut E, s: usize, p: &PrintSettings) -> KdmResult<Json> {
     let mut v = to_json(p)?;
-    let area = match p.print_area {
-        Some(r) => Json::String(encode_range(e, s, r, Use::Ref)?),
-        None => Json::Null,
-    };
-    set(&mut v, "print_area", area);
-    for (key, titles, axis) in [("title_rows", p.title_rows, Axis::Rows), ("title_cols", p.title_cols, Axis::Cols)] {
-        let t = match titles {
-            Some((a, b)) => json!([e.line(s, axis, a, Use::Ref)?, e.line(s, axis, b, Use::Ref)?]),
-            None => Json::Null,
-        };
-        set(&mut v, key, t);
+    match p.print_area {
+        Some(r) => set(&mut v, "printArea", Json::String(encode_range(e, s, r, Use::Ref)?)),
+        None => unset(&mut v, "printArea"),
     }
-    for (key, breaks, axis) in [("row_breaks", &p.row_breaks, Axis::Rows), ("col_breaks", &p.col_breaks, Axis::Cols)] {
+    for (key, titles, axis) in [("titleRows", p.title_rows, Axis::Rows), ("titleCols", p.title_cols, Axis::Cols)] {
+        match titles {
+            Some((a, b)) => set(&mut v, key, json!([e.line(s, axis, a, Use::Ref)?, e.line(s, axis, b, Use::Ref)?])),
+            None => unset(&mut v, key),
+        }
+    }
+    for (key, breaks, axis) in [("rowBreaks", &p.row_breaks, Axis::Rows), ("colBreaks", &p.col_breaks, Axis::Cols)] {
         let tokens = breaks.iter().map(|b| e.line(s, axis, *b, Use::Ref)).collect::<KdmResult<Vec<String>>>()?;
         set(&mut v, key, json!(tokens));
     }
@@ -187,20 +197,20 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
         return None;
     }
     let mut v = v.clone();
-    let area = v.get("print_area").and_then(Json::as_str).and_then(|t| decode_range(d, s, t));
-    set(&mut v, "print_area", Json::Null);
+    let area = v.get("printArea").and_then(Json::as_str).and_then(|t| decode_range(d, s, t));
+    unset(&mut v, "printArea");
     let mut titles = [None, None];
-    for (k, (key, axis)) in [("title_rows", Axis::Rows), ("title_cols", Axis::Cols)].into_iter().enumerate() {
+    for (k, (key, axis)) in [("titleRows", Axis::Rows), ("titleCols", Axis::Cols)].into_iter().enumerate() {
         let pair = v.get(key).and_then(Json::as_array).and_then(|a| Some((a.first()?.as_str()?.to_owned(), a.get(1)?.as_str()?.to_owned())));
         if let Some((a, b)) = pair
             && let Some(slot) = titles.get_mut(k)
         {
             *slot = span(d.line_at(s, axis, &a), d.line_at(s, axis, &b), axis.max());
         }
-        set(&mut v, key, Json::Null);
+        unset(&mut v, key);
     }
     let mut breaks: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
-    for (k, (key, axis)) in [("row_breaks", Axis::Rows), ("col_breaks", Axis::Cols)].into_iter().enumerate() {
+    for (k, (key, axis)) in [("rowBreaks", Axis::Rows), ("colBreaks", Axis::Cols)].into_iter().enumerate() {
         if let (Some(items), Some(slot)) = (v.get(key).and_then(Json::as_array), breaks.get_mut(k)) {
             *slot = items.iter().filter_map(Json::as_str).filter_map(|t| decode_line(d, s, axis, t)).collect();
         }
@@ -217,30 +227,33 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
     Some(p)
 }
 
-/// A sheet's `props` register. `far` are the infos of the rows and of the columns kept by index.
+/// A sheet's `props` register (its default column width and row height in points). `far` are
+/// the infos of the rows and of the columns kept by index, each `{"index", "info"}`.
 pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, far: [&[(u32, Json)]; 2]) -> KdmResult<Json> {
-    let protection = match &sh.protection {
-        Some(p) => protection_value(p)?,
-        None => Json::Null,
-    };
     let print = print_value(e, s, &sh.print)?;
     let [far_rows, far_cols] = far;
     let mut v = json!({
-        "defaultColWidth": sh.default_col_width,
-        "defaultRowHeight": sh.default_row_height,
-        "freeze": to_json(&sh.freeze)?,
-        "tabColor": to_json(&sh.tab_color)?,
+        "defaultColWidth": px_to_pt(sh.default_col_width),
+        "defaultRowHeight": px_to_pt(sh.default_row_height),
         "visibility": to_json(&sh.visibility)?,
         "showGridlines": sh.show_gridlines,
         "showHeadings": sh.show_headings,
         "showFormulas": sh.show_formulas,
         "showZeros": sh.show_zeros,
         "rightToLeft": sh.right_to_left,
-        "protection": protection,
         "print": print,
-        "farRows": far_rows.iter().map(|(i, v)| json!([i, v])).collect::<Vec<_>>(),
-        "farCols": far_cols.iter().map(|(i, v)| json!([i, v])).collect::<Vec<_>>(),
+        "farRows": far_rows.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
+        "farCols": far_cols.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
     });
+    if let Some(freeze) = sh.freeze {
+        set(&mut v, "freeze", to_json(&freeze)?);
+    }
+    if let Some(color) = &sh.tab_color {
+        set(&mut v, "tabColor", to_json(color)?);
+    }
+    if let Some(p) = &sh.protection {
+        set(&mut v, "protection", protection_value(p)?);
+    }
     // Additive: a reader that does not know it leaves it out.
     if let Some(levels) = sh.outline_levels {
         set(&mut v, "outlineLevels", json!([levels.0, levels.1]));
@@ -266,11 +279,11 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     if !v.is_object() {
         return;
     }
-    if let Some(x) = field(v, "defaultColWidth") {
-        sh.default_col_width = x;
+    if let Some(x) = v.get("defaultColWidth").and_then(Json::as_f64) {
+        sh.default_col_width = pt_to_px(x);
     }
-    if let Some(x) = field(v, "defaultRowHeight") {
-        sh.default_row_height = x;
+    if let Some(x) = v.get("defaultRowHeight").and_then(Json::as_f64) {
+        sh.default_row_height = pt_to_px(x);
     }
     if let Some(x) = field(v, "freeze") {
         sh.freeze = x;
@@ -304,8 +317,8 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     for (key, axis) in [("farRows", Axis::Rows), ("farCols", Axis::Cols)] {
         let Some(items) = v.get(key).and_then(Json::as_array) else { continue };
         for item in items {
-            let Some(i) = item.get(0).and_then(Json::as_u64).and_then(|i| u32::try_from(i).ok()).filter(|i| *i < axis.max()) else { continue };
-            let Some(info) = item.get(1).and_then(|v| read_line_info(d, v)) else { continue };
+            let Some(i) = item.get("index").and_then(Json::as_u64).and_then(|i| u32::try_from(i).ok()).filter(|i| *i < axis.max()) else { continue };
+            let Some(info) = item.get("info").and_then(|v| read_line_info(d, v)) else { continue };
             match axis {
                 Axis::Rows => sh.rows.insert(i, info),
                 Axis::Cols => sh.cols.insert(i, info),
@@ -590,11 +603,12 @@ pub(crate) fn table_column_fields<E: Encode + ?Sized>(e: &mut E, s: usize, c: &T
 /// A pivot table's `Pivot` fields: its key, name, anchor cell and last range (position tokens),
 /// its source in id form, and the rest of it as its `props`.
 pub(crate) fn pivot_fields<E: Encode + ?Sized>(e: &mut E, s: usize, sheet_id: u32, p: &PivotTable) -> KdmResult<Map<String, Json>> {
+    // A register set to null is unset (left out of the content).
     let last = match p.last_range {
         Some(r) => Json::String(encode_range(e, s, r, Use::Ref)?),
         None => Json::Null,
     };
-    let props = members(to_json(p)?, &["id", "name", "source", "anchor", "last_range"]);
+    let props = members(to_json(p)?, &["id", "name", "source", "anchor", "lastRange"]);
     Ok(object_of(vec![
         ("key", Json::String(feature_key(sheet_id, p.id))),
         ("name", Json::String(p.name.clone())),
@@ -702,7 +716,9 @@ fn read_pivot<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize,
     set(&mut v, "name", Json::String(text_of(store, id, "name").unwrap_or_default()));
     set(&mut v, "anchor", to_json(&anchor).ok()?);
     set(&mut v, "source", Json::String(decode_text(d, &text_of(store, id, "source").unwrap_or_default(), Some(s))));
-    set(&mut v, "last_range", to_json(&last).ok()?);
+    if let Some(last) = last {
+        set(&mut v, "lastRange", to_json(&last).ok()?);
+    }
     from_json(v)
 }
 

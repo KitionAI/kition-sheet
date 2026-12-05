@@ -223,7 +223,7 @@ try {
     await openFile('兼容性检验.xlsx', featureBytes)
     const book = await workbook()
     step('IMP-C50/EXP-C39 工作表数量、名称与顺序一致（含隐藏表）', JSON.stringify(book.sheets.map((s) => s.name)) === JSON.stringify(['字体格式', '公式', '对象', '隐藏表']), JSON.stringify(book.sheets.map((s) => s.name)))
-    step('EXP-C53 隐藏工作表仍为隐藏', book.sheets[3].visibility === 'Hidden')
+    step('EXP-C53 隐藏工作表仍为隐藏', book.sheets[3].visibility === 'hidden')
     step('IMP-C50 打开后无报错、标签栏显示可见的三张表', (await failure()) == null && (await h.tabNames()).length === 3, JSON.stringify(await h.tabNames()))
   })
 
@@ -238,15 +238,15 @@ try {
     step('IMP-C28 自动换行保留，行按换行撑高', (await cellOf('B2')).style.align.wrap === true && Number((await sheetOf('字体格式')).rowHeights['2'] ?? 0) > 30, JSON.stringify((await sheetOf('字体格式')).rowHeights))
     const b3 = (await cellOf('B3')).style.align
     const b4 = (await cellOf('B4')).style.align
-    step('IMP-C28 水平与垂直对齐逐格一致', b3.h === 'Center' && b3.v === 'Center' && b4.h === 'Right' && b4.v === 'Top', JSON.stringify([b3, b4]))
+    step('IMP-C28 水平与垂直对齐逐格一致', b3.h === 'center' && b3.v === 'center' && b4.h === 'right' && b4.v === 'top', JSON.stringify([b3, b4]))
   })
 
   await section('IMP-C29/EXP-C40/C45 边框与合并单元格', async () => {
     const sheet = await sheetOf('字体格式')
     step('IMP-C29 合并范围一致', sheet.merges.includes('C1:D2'), JSON.stringify(sheet.merges))
     const c4 = (await cellOf('C4')).style.borders
-    step('IMP-C29 边框线型、粗细与颜色一致', c4.top.style === 'Thick' && hex(c4.top.color) === '#FF0000' && c4.left.style === 'Thick', JSON.stringify(c4.top))
-    step('IMP-C29 虚线下框保留', (await cellOf('C5')).style.borders.bottom.style === 'Dashed')
+    step('IMP-C29 边框线型、粗细与颜色一致', c4.top.style === 'thick' && hex(c4.top.color) === '#FF0000' && c4.left.style === 'thick', JSON.stringify(c4.top))
+    step('IMP-C29 虚线下框保留', (await cellOf('C5')).style.borders.bottom.style === 'dashed')
   })
 
   await section('IMP-C30/EXP-C47 行高与列宽', async () => {

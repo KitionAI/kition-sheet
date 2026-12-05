@@ -411,7 +411,7 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B3`, input: '2026/9/29' } },
       { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, format: 'yyyy/m/d' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!D1`, input: '格式' } },
-      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: '#FF0000' }, fill: '#FFFF00', align: { h: 'Center' }, borders: { top: { style: 'Thin', color: 'Auto' }, bottom: { style: 'Thin', color: 'Auto' }, left: { style: 'Thin', color: 'Auto' }, right: { style: 'Thin', color: 'Auto' } } } } },
+      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: '#FF0000' }, fill: '#FFFF00', align: { h: 'center' }, borders: { top: { style: 'thin', color: 'Auto' }, bottom: { style: 'thin', color: 'Auto' }, left: { style: 'thin', color: 'Auto' }, right: { style: 'thin', color: 'Auto' } } } } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!F1`, input: '合并' } },
       { command: 'cell.merge', params: { range: `${q('工作表2')}!F1:H1` } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
@@ -425,7 +425,7 @@ try {
     const texts = pairs.slice(0, 3).map(([, copy]) => copy.text)
     step('MENU-C26 副本 B1:B3 显示为 25.00%、3.14、2026/9/29，格式与源表一致', same(texts, ['25.00%', '3.14', '2026/9/29']) && pairs.slice(0, 3).every(([a, b]) => same(a.style, b.style)), JSON.stringify(texts))
     const [d1, d1copy] = pairs[3]
-    step('MENU-C27 副本 D1 的加粗、字色、底色、居中、边框与源表一致', same(d1.style, d1copy.style) && d1copy.style?.font?.bold === true && JSON.stringify(d1copy.style?.borders ?? {}).includes('Thin'), JSON.stringify(d1copy.style).slice(0, 200))
+    step('MENU-C27 副本 D1 的加粗、字色、底色、居中、边框与源表一致', same(d1.style, d1copy.style) && d1copy.style?.font?.bold === true && JSON.stringify(d1copy.style?.borders ?? {}).includes('thin'), JSON.stringify(d1copy.style).slice(0, 200))
     const [source, copy] = [await sheetModel('工作表2'), await sheetModel('工作表2(2)')]
     step('MENU-C28 副本合并区域、第 1 行行高与 F 列列宽与源表一致', same(source.merges, copy.merges) && same(source.rows, copy.rows) && same(source.cols, copy.cols) && JSON.stringify(copy.merges).length > 2, JSON.stringify([copy.merges, copy.rows, copy.cols]).slice(0, 200))
   })

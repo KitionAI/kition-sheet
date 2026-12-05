@@ -174,7 +174,7 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
                 fields.push("props.print.scale".to_owned());
             }
             if scale || params.get("width").is_some() || params.get("height").is_some() {
-                fields.push("props.print.fit_to".to_owned());
+                fields.push("props.print.fitTo".to_owned());
             }
             return Some(fields);
         }
@@ -536,7 +536,7 @@ impl SheetDocument {
             ),
             "formula.calculationOptions" => {
                 let mut fields = vec!["props.calc.mode".to_owned()];
-                for (parameter, field) in [("iterative", "iterative"), ("maxIterations", "max_iterations"), ("maxChange", "max_change")] {
+                for (parameter, field) in [("iterative", "iterative"), ("maxIterations", "maxIterations"), ("maxChange", "maxChange")] {
                     if params.get(parameter).is_some() {
                         fields.push(format!("props.calc.{field}"));
                     }

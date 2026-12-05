@@ -45,7 +45,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
   const { font = {}, align = {} } = info.style
   const key = shortcutKey()
   const pasteAs = (params: Record<string, unknown>) => void run('edit.pasteSpecial', params).finally(backToGrid)
-  const formats = info.style.num_fmt && !NUMBER_FORMATS.includes(info.style.num_fmt) ? [...NUMBER_FORMATS, info.style.num_fmt] : NUMBER_FORMATS
+  const formats = info.style.numFmt && !NUMBER_FORMATS.includes(info.style.numFmt) ? [...NUMBER_FORMATS, info.style.numFmt] : NUMBER_FORMATS
 
   return (
     <>
@@ -82,7 +82,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
           <RibbonRow>
             <CommandButton command="format.bold" primary icon={Bold} size="icon" pressed={font.bold} label={p('Bold')} title={t('boldTip', { key })} />
             <CommandButton command="format.italic" primary icon={Italic} size="icon" pressed={font.italic} label={p('Italic')} title={t('italicTip', { key })} />
-            <CommandButton command="format.underline" icon={Underline} size="icon" pressed={font.underline != null && font.underline !== 'None'} label={p('Underline')} title={t('underlineTip', { key })} />
+            <CommandButton command="format.underline" icon={Underline} size="icon" pressed={font.underline != null && font.underline !== 'none'} label={p('Underline')} title={t('underlineTip', { key })} />
             <CommandButton command="format.strikethrough" icon={Strikethrough} size="icon" pressed={font.strike} label={p('Strikethrough')} title={t('strikeTip', { key })} />
             {/* In the single row; Underline (Cmd+U) gives it
                 its place, so the row still fits a 1024-pixel window (tests/modes.mjs). */}
@@ -100,9 +100,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
       <RibbonGroup label={p('Alignment')} icon={AlignLeft}>
         <RibbonStack>
           <RibbonRow>
-            <CommandButton command="format.alignTop" icon={AlignVerticalJustifyStart} size="icon" pressed={align.v === 'Top'} label={p('Top Align')} title={p('Top Align')} />
-            <CommandButton command="format.alignMiddle" icon={AlignVerticalJustifyCenter} size="icon" pressed={align.v === 'Center'} label={p('Middle Align')} title={p('Middle Align')} />
-            <CommandButton command="format.alignBottom" icon={AlignVerticalJustifyEnd} size="icon" pressed={align.v === 'Bottom'} label={p('Bottom Align')} title={p('Bottom Align')} />
+            <CommandButton command="format.alignTop" icon={AlignVerticalJustifyStart} size="icon" pressed={align.v === 'top'} label={p('Top Align')} title={p('Top Align')} />
+            <CommandButton command="format.alignMiddle" icon={AlignVerticalJustifyCenter} size="icon" pressed={align.v === 'center'} label={p('Middle Align')} title={p('Middle Align')} />
+            <CommandButton command="format.alignBottom" icon={AlignVerticalJustifyEnd} size="icon" pressed={align.v === 'bottom'} label={p('Bottom Align')} title={p('Bottom Align')} />
             <RibbonMenu icon={RotateCcw} label={p('Orientation')} size="icon">
               <CommandItem command="format.orientation" params={{ angle: 'counterclockwise' }} label={p('Angle Counterclockwise')} />
               <CommandItem command="format.orientation" params={{ angle: 'clockwise' }} label={p('Angle Clockwise')} />
@@ -113,9 +113,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.wrapText" icon={WrapText} pressed={align.wrap} label={p('Wrap Text')} />
           </RibbonRow>
           <RibbonRow>
-            <CommandButton command="format.alignLeft" icon={AlignLeft} size="icon" pressed={align.h === 'Left'} label={p('Align Left')} title={p('Align Left')} />
-            <CommandButton command="format.alignCenter" primary icon={AlignCenter} size="icon" pressed={align.h === 'Center'} label={p('Center')} title={p('Center')} />
-            <CommandButton command="format.alignRight" icon={AlignRight} size="icon" pressed={align.h === 'Right'} label={p('Align Right')} title={p('Align Right')} />
+            <CommandButton command="format.alignLeft" icon={AlignLeft} size="icon" pressed={align.h === 'left'} label={p('Align Left')} title={p('Align Left')} />
+            <CommandButton command="format.alignCenter" primary icon={AlignCenter} size="icon" pressed={align.h === 'center'} label={p('Center')} title={p('Center')} />
+            <CommandButton command="format.alignRight" icon={AlignRight} size="icon" pressed={align.h === 'right'} label={p('Align Right')} title={p('Align Right')} />
             <CommandButton command="format.decreaseIndent" icon={IndentDecrease} size="icon" label={p('Decrease Indent')} title={p('Decrease Indent')} />
             <CommandButton command="format.increaseIndent" icon={IndentIncrease} size="icon" label={p('Increase Indent')} title={p('Increase Indent')} />
             <RibbonMenu icon={TableCellsMerge} label={p('Merge & Center')} testId="sheet-merge">
@@ -133,7 +133,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
         <RibbonStack>
           <RibbonRow>
             <RibbonItem primary>
-              <Select size="2xs" width={104} value={info.style.num_fmt ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', { format: event.target.value })} data-testid="sheet-number-format">
+              <Select size="2xs" width={104} value={info.style.numFmt ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', { format: event.target.value })} data-testid="sheet-number-format">
                 {formats.map((format) => (
                   <option key={format} value={format}>
                     {p(format)}

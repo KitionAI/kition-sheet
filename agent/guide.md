@@ -71,6 +71,14 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   that UID; redefining a cell style preserves its id. Commands that apply or modify existing
   styles take those named tool ids. Cell styles have no rename command. Named-style keys follow
   the engine's ASCII case comparison, so distinct non-ASCII names remain independent.
+- **Values** (a cell's `style`, a rule, print settings, the objects' `props`) are written the
+  way the file stores them: member names in lower camel case (`numFmt`, `diagDown`), words in
+  lower camel case (`"center"`, `"thin"`, `"moveAndSize"`), a value of several shapes with its
+  `kind` (`{"kind": "cellIs", …}`, `{"kind": "values", …}`), nothing unset written as `null`, and
+  lengths in points (an object's anchor, a row's or column's `info.size`, page margins) with
+  ratios as fractions (a print scale of 100% is `1`). `format.cells` takes a style in that form.
+  Command parameters keep their documented units (`page.margins` in inches, `scale` in percent),
+  and `sheet_inspect`'s `rowHeights` and `colWidths` are pixels.
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when
   sheets move: avoid it). A range with a sheet (`Data!B2`) names its sheet too.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,

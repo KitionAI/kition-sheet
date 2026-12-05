@@ -139,6 +139,7 @@ impl Default for Theme {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Underline {
     #[default]
     None,
@@ -149,6 +150,7 @@ pub enum Underline {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum VertAlign {
     #[default]
     Baseline,
@@ -157,6 +159,7 @@ pub enum VertAlign {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Font {
     pub name: String,
     pub size: f32,
@@ -212,6 +215,7 @@ impl Default for Font {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PatternType {
     #[default]
     None,
@@ -236,6 +240,7 @@ pub enum PatternType {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Fill {
     pub pattern: PatternType,
     /// Pattern foreground (the solid colour for `Solid`).
@@ -250,6 +255,7 @@ impl Fill {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum BorderStyle {
     #[default]
     None,
@@ -284,6 +290,7 @@ impl BorderStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BorderLine {
     pub style: BorderStyle,
     pub color: Color,
@@ -299,6 +306,7 @@ impl BorderLine {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Borders {
     pub left: BorderLine,
     pub right: BorderLine,
@@ -315,6 +323,7 @@ pub struct Borders {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum HAlign {
     #[default]
     General,
@@ -328,6 +337,7 @@ pub enum HAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum VAlign {
     Top,
     Center,
@@ -338,6 +348,7 @@ pub enum VAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Alignment {
     pub h: HAlign,
     pub v: VAlign,
@@ -349,6 +360,7 @@ pub struct Alignment {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Protection {
     pub locked: bool,
     pub hidden: bool,
@@ -361,6 +373,7 @@ impl Default for Protection {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Style {
     pub font: Font,
     pub fill: Fill,

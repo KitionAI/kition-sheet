@@ -9,6 +9,7 @@ use crate::style::{Color, Style};
 // ---------------------------------------------------------------- tables
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum TotalsFn {
     #[default]
     None,
@@ -41,16 +42,20 @@ impl TotalsFn {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TableColumn {
     pub name: String,
     pub totals: TotalsFn,
     /// Totals row label (first column) or custom formula.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub totals_label: Option<String>,
     /// Calculated column formula.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Table {
     pub id: u32,
     pub name: String,
@@ -66,7 +71,7 @@ pub struct Table {
     pub last_col: bool,
     pub filter_button: bool,
     /// The table's own filter (its header's buttons): column offset within `range` → criterion.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "crate::forms::column_criteria")]
     pub criteria: Vec<(u32, FilterCriterion)>,
 }
 
@@ -93,6 +98,7 @@ impl Table {
 // ---------------------------------------------------------------- conditional formatting
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum CfOperator {
     Between,
     NotBetween,
@@ -104,7 +110,11 @@ pub enum CfOperator {
     LessOrEqual,
 }
 
+/// A threshold of a colour scale, a data bar or an icon set. Written `{"kind": "min"}`,
+/// `{"kind": "number", "value": 5}` (also `percent` and `percentile`, their value 0 to 100 as the
+/// rule names it) or `{"kind": "formula", "value": "$B$2"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(into = "crate::forms::CfValueForm", from = "crate::forms::CfValueForm")]
 pub enum CfValueKind {
     Min,
     Max,
@@ -114,12 +124,15 @@ pub enum CfValueKind {
     Formula(String),
 }
 
+/// A conditional format's rule, written with its `kind` (`cellIs`, `colorScale`…).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CfRule {
     /// Cell value compared with one or two formulas.
     CellIs {
         op: CfOperator,
         a: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         b: Option<String>,
         style: Box<Style>,
     },
@@ -181,6 +194,7 @@ pub enum CfRule {
         style: Box<Style>,
     },
     ColorScale {
+        #[serde(with = "crate::forms::scale_stops")]
         stops: Vec<(CfValueKind, Color)>,
     },
     DataBar {
@@ -200,6 +214,7 @@ pub enum CfRule {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CondFormat {
     pub ranges: Vec<RangeRef>,
     pub rule: CfRule,
@@ -210,6 +225,7 @@ pub struct CondFormat {
 // ---------------------------------------------------------------- data validation
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ValidationKind {
     #[default]
     Any,
@@ -223,6 +239,7 @@ pub enum ValidationKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ErrorStyle {
     #[default]
     Stop,
@@ -231,14 +248,23 @@ pub enum ErrorStyle {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Validation {
     pub ranges: Vec<RangeRef>,
+    /// Written as `type`, `operator`, `formula1`, `formula2`, `ignoreBlank` and `dropdown`, the
+    /// names `data.validation` and `inspect` give them.
+    #[serde(rename = "type")]
     pub kind: ValidationKind,
+    #[serde(rename = "operator")]
     pub op: CfOperator,
     /// Formula 1 (list source: `"a,b,c"` literal list or `=$A$1:$A$5`).
+    #[serde(rename = "formula1")]
     pub f1: String,
+    #[serde(rename = "formula2", default, skip_serializing_if = "Option::is_none")]
     pub f2: Option<String>,
+    #[serde(rename = "ignoreBlank")]
     pub allow_blank: bool,
+    #[serde(rename = "dropdown")]
     pub in_cell_dropdown: bool,
     pub input_title: String,
     pub input_message: String,
@@ -276,6 +302,7 @@ impl Default for Validation {
 /// and combo boxes, spin buttons, scroll bars, labels, group boxes), kept as the file had it so
 /// that saving gives it back, and drawn where it sits. Kition Sheet does not run or edit them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FormControl {
     /// Its legacy drawing (VML) shape and the shape type that shape uses, verbatim.
     pub vml: String,
@@ -290,9 +317,14 @@ pub struct FormControl {
     /// The shape's id (the number in `_x0000_s1025`).
     pub shape_id: u32,
     /// `Checkbox`, `Button`, `Radio`, `Drop`, `List`, `Spin`, `Scroll`, `Label`, `GBox`, `Edit`…
+    /// (written in lower camel case: `checkbox`, `gBox`).
+    #[serde(with = "crate::forms::file_word")]
     pub kind: String,
-    /// Where it sits: the cells its corners are in and the corners' offsets in them (px).
+    /// Where it sits: the cells its corners are in and the corners' offsets in them (px; written
+    /// `{"cell": {"row", "col"}, "dx", "dy"}` in points).
+    #[serde(with = "crate::forms::control_corner")]
     pub from: (CellRef, f32, f32),
+    #[serde(with = "crate::forms::control_corner")]
     pub to: (CellRef, f32, f32),
     pub checked: bool,
     /// Its caption (a check box's or a button's text).
@@ -303,6 +335,7 @@ pub struct FormControl {
 /// ready-made drawing the file keeps with it (`kition_office_core::smartart`). Kition Sheet moves and
 /// sizes it but does not edit it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Diagram {
     pub id: u32,
     pub anchor: Anchor,
@@ -318,6 +351,7 @@ pub struct Diagram {
 
 /// One part of a [`Diagram`], verbatim.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DiagramPart {
     /// Which part: `data`, `layout`, `quickStyle`, `colors` or `drawing`; for a drawing's own
     /// part, the relationship id the drawing names it by.
@@ -342,10 +376,12 @@ impl Diagram {
 
 /// A note (classic comment) or a threaded comment.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Comment {
     pub author: String,
     pub text: String,
-    /// Replies of a threaded comment (author, text).
+    /// Replies of a threaded comment (author, text); written `[{"author", "text"}]`.
+    #[serde(with = "crate::forms::comment_replies")]
     pub replies: Vec<(String, String)>,
     pub threaded: bool,
     pub resolved: bool,
@@ -356,6 +392,7 @@ pub struct Comment {
 pub struct Hyperlink {
     /// URL, `mailto:`, or an in-workbook location like `Sheet2!A1`.
     pub target: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tooltip: Option<String>,
     /// The link's text as the file gives it (`display`); `None`: the cell's text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -392,6 +429,7 @@ impl Hyperlink {
 /// Format ▸ Size and Properties ▸ Properties, stored in the file as the anchor's `editAs`:
 /// `twoCell` (absent `editAs`), `oneCell` and `absolute`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum AnchorMode {
     /// Move and size with cells (the default; `<xdr:twoCellAnchor>`).
     #[default]
@@ -402,13 +440,19 @@ pub enum AnchorMode {
     Absolute,
 }
 
-/// Position of a floating object: top-left cell plus offset, size in points.
+/// Position of a floating object: top-left cell plus offset, and size, in pixels at 96 dpi
+/// (written in points).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Anchor {
     pub cell: CellRef,
+    #[serde(with = "crate::forms::px_pt")]
     pub dx: f32,
+    #[serde(with = "crate::forms::px_pt")]
     pub dy: f32,
+    #[serde(with = "crate::forms::px_pt")]
     pub width: f32,
+    #[serde(with = "crate::forms::px_pt")]
     pub height: f32,
     /// How the object follows its anchor cell when rows/columns move (sort, insert, delete).
     #[serde(default)]
@@ -576,6 +620,7 @@ pub struct Chart {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Image {
     pub id: u32,
     pub anchor: Anchor,
@@ -591,6 +636,7 @@ pub struct Image {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ShapeKind {
     #[default]
     Rectangle,
@@ -628,13 +674,13 @@ pub struct Shape {
     /// Custom geometry (`a:custGeom`), drawn instead of `kind`'s outline.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geom: Option<CustomGeom>,
-    /// Rotation clockwise in 60,000ths of a degree (`a:xfrm@rot`) and mirroring (`flipH`,
-    /// `flipV`) about the shape's centre.
-    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    /// Rotation clockwise in 60,000ths of a degree (`a:xfrm@rot`; written in degrees) and
+    /// mirroring (`flipH`, `flipV`) about the shape's centre.
+    #[serde(default, skip_serializing_if = "is_zero_i32", with = "crate::forms::rot_deg")]
     pub rot: i32,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "is_false", rename = "flipH")]
     pub flip_h: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
+    #[serde(default, skip_serializing_if = "is_false", rename = "flipV")]
     pub flip_v: bool,
     /// Opacity of the solid fill in 1,000ths of a percent (`a:alpha`: 100000 is opaque), as the
     /// file gives it.
@@ -829,6 +875,7 @@ impl Outline {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum SparklineKind {
     #[default]
     Line,
@@ -837,6 +884,7 @@ pub enum SparklineKind {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Sparkline {
     pub cell: CellRef,
     pub source: String,
@@ -847,7 +895,12 @@ pub struct Sparkline {
 
 // ---------------------------------------------------------------- filter & sort
 
+/// A filter's criterion for one column, written with its `kind`: `{"kind": "values", "values",
+/// "blanks"}`, `{"kind": "custom", "op", "value", "op2"?, "value2"?, "and"}`, `{"kind": "top",
+/// "bottom", "percent", "count"}`, `{"kind": "average", "above"}`, `{"kind": "fillColor",
+/// "color"}`, `{"kind": "fontColor", "color"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(into = "crate::forms::CriterionForm", from = "crate::forms::CriterionForm")]
 pub enum FilterCriterion {
     /// Show rows whose display text is one of these (case-insensitive); `blanks` includes empty.
     Values {
@@ -871,9 +924,11 @@ pub enum FilterCriterion {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AutoFilter {
     pub range: RangeRef,
-    /// Column offset within `range` → criterion.
+    /// Column offset within `range` → criterion; written `[{"column", "criterion"}]`.
+    #[serde(with = "crate::forms::column_criteria")]
     pub criteria: Vec<(u32, FilterCriterion)>,
     /// Attributes another application gave the filter (its own namespace), kept as written.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -890,6 +945,7 @@ pub struct ForeignAttr {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Orientation {
     #[default]
     Portrait,
@@ -897,17 +953,24 @@ pub enum Orientation {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PrintSettings {
     pub orientation: Orientation,
     /// Paper size name (`Letter`, `A4`, `Legal`…).
     pub paper: String,
-    /// Margins in inches: left, right, top, bottom, header, footer.
+    /// Margins in inches: left, right, top, bottom, header, footer (written in points).
+    #[serde(with = "crate::forms::inch_pt")]
     pub margins: [f32; 6],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_area: Option<RangeRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_rows: Option<(u32, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_cols: Option<(u32, u32)>,
-    /// Percent scale, or fit to pages (wide, tall).
+    /// Percent scale (written as a fraction, 1 being 100%), or fit to pages (wide, tall).
+    #[serde(with = "crate::forms::percent_fraction")]
     pub scale: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit_to: Option<(u16, u16)>,
     pub gridlines: bool,
     pub headings: bool,
@@ -944,8 +1007,10 @@ impl Default for PrintSettings {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SheetProtection {
     /// Hash of the password (our own salted FNV; never the password itself).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password_hash: Option<u64>,
     pub select_locked: bool,
     pub select_unlocked: bool,
@@ -973,12 +1038,15 @@ pub fn password_hash(pw: &str) -> u64 {
 
 /// Outline grouping info for a row or column.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineInfo {
-    /// Size in points; `None` = default (rows auto-fit to content).
+    /// Size in pixels at 96 dpi (written in points); `None` = default (rows auto-fit to content).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_px_pt")]
     pub size: Option<f32>,
     pub hidden: bool,
     pub outline: u8,
     pub collapsed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::style::StyleId>,
     /// The size was set by the user (rows): automatic heights follow the content.
     #[serde(default)]
@@ -989,6 +1057,7 @@ pub struct LineInfo {
 
 /// How a pivot table lays out its row fields.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PivotLayout {
     /// All row fields in one column, inner items indented ("Row Labels" header).
     #[default]
@@ -1000,6 +1069,7 @@ pub enum PivotLayout {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PivotSort {
     #[default]
     Asc,
@@ -1010,6 +1080,7 @@ pub enum PivotSort {
 
 /// Grouping of a date field (values are date serials).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PivotDateGroup {
     #[default]
     None,
@@ -1022,6 +1093,7 @@ pub enum PivotDateGroup {
 /// A field placed in the Rows or Columns area.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PivotField {
     /// Source column header name.
     pub source_col: String,
@@ -1033,6 +1105,7 @@ pub struct PivotField {
 
 /// Summarize-values-by function.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PivotFunc {
     #[default]
     Sum,
@@ -1050,6 +1123,7 @@ pub enum PivotFunc {
 
 /// Show-values-as transform.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum PivotShowAs {
     #[default]
     Normal,
@@ -1065,21 +1139,25 @@ pub enum PivotShowAs {
 /// A field in the Values area.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PivotValue {
     pub source_col: String,
     pub func: PivotFunc,
     /// Caption, e.g. "Sum of Sales".
     pub name: String,
     pub show_as: PivotShowAs,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub number_format: Option<String>,
 }
 
 /// A report filter (or, for a field also in Rows/Columns, its hidden-items filter).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PivotFilter {
     pub source_col: String,
     /// Item labels shown; `None` = all.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub selected: Option<Vec<String>>,
 }
 
@@ -1087,6 +1165,7 @@ pub struct PivotFilter {
 /// static cell values and styles on the sheet, rewritten on every refresh.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct PivotTable {
     pub id: u32,
     pub name: String,
@@ -1109,6 +1188,7 @@ pub struct PivotTable {
     pub style: String,
     pub show_headers: bool,
     /// Area written by the last refresh.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_range: Option<RangeRef>,
 }
 

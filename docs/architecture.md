@@ -191,6 +191,36 @@ replica made from the workbook when it has none yet). The headless kit answers `
 the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with
 an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 
+### Stored values
+
+Every value inside a register, a map entry or a mark of the replica, and so of `content.json`,
+follows KitModel's value rules (M28, M29), and commands answer and take the same JSON (`cell.get`'s
+`style`, `format.cells`, a rule in `format.manageConditional`, `page.pageSetup`'s answer):
+
+- Member names are lower camel case (`numFmt`, `diagDown`, `headerRow`, `printArea`); a word of a
+  fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`, `"d1900"`);
+  a value of several shapes is an object with its `kind` (a conditional format's rule
+  `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 50}`, a filter's criterion
+  `{"kind": "values", …}`); a pair of a name and a value is an object (`cellStyles`
+  `[{"name", "style"}]`, a comment's `replies` `[{"author", "text"}]`, a filter's `criteria`
+  `[{"column", "criterion"}]`, a sheet's `farRows` `[{"index", "info"}]`).
+- Nothing unset is written: an absent member is unset, never `null`.
+- Lengths are points: an object's anchor (`dx`, `dy`, `width`, `height`), a row's height and a
+  column's width (`info.size`, `defaultRowHeight`, `defaultColWidth`), a form control's corner
+  offsets, page margins and the workbook window. A shape's turn is degrees, clockwise. The print
+  scale and the window's tab share are fractions (1 is 100%). The engine keeps pixels at 96 dpi,
+  inches, 60,000ths of a degree, percent and twips in memory and converts exactly where it writes
+  and reads (`kition_sheet_model::forms`).
+- Kept in the spreadsheet's own units, as the format defines them: a column's width is a length,
+  not a count of characters (the character unit depends on the workbook's default font); a cell's
+  indent is a level; its text rotation is degrees from -90 to 90, or 255 for stacked text; a
+  conditional format's percent and percentile thresholds are 0 to 100, as the rule names them.
+
+Until the shared office types replace them, these keep their earlier form: colours (`Color`:
+`"Auto"`, `{"Rgb": …}`, `{"Theme": [slot, tint]}`, with a tint in thousandths; `RunColor`;
+`Palette`), the theme, the document properties (`docProps`), a chart's members, and a shape's fill,
+outline, effects, geometry, connection, text body and style references.
+
 ## The person's view
 
 The sheet shown, the active cell and where the grid is scrolled with its zoom are the person's,

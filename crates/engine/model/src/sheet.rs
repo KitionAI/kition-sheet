@@ -13,6 +13,7 @@ use crate::store::CellStore;
 use crate::style::{Color, StyleId};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Visibility {
     #[default]
     Visible,
@@ -21,6 +22,7 @@ pub enum Visibility {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Sheet {
     pub name: String,
     /// The workbook's own number for the sheet (`sheetId` in an `.xlsx`): unique in the workbook,
@@ -47,12 +49,16 @@ pub struct Sheet {
     pub circular: BTreeSet<CellRef>,
     pub cols: BTreeMap<u32, LineInfo>,
     pub rows: BTreeMap<u32, LineInfo>,
-    /// Default column width and row height in points.
+    /// Default column width and row height in pixels at 96 dpi (written in points).
+    #[serde(with = "crate::forms::px_pt")]
     pub default_col_width: f32,
+    #[serde(with = "crate::forms::px_pt")]
     pub default_row_height: f32,
     pub merges: Vec<RangeRef>,
     /// Frozen rows and columns (top/left).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub freeze: Option<(u32, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tab_color: Option<Color>,
     pub visibility: Visibility,
     pub show_gridlines: bool,
@@ -68,6 +74,7 @@ pub struct Sheet {
     pub cond_formats: Vec<CondFormat>,
     pub validations: Vec<Validation>,
     pub tables: Vec<Table>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autofilter: Option<AutoFilter>,
     #[serde(with = "crate::cellmap")]
     pub comments: BTreeMap<CellRef, Comment>,
@@ -86,6 +93,7 @@ pub struct Sheet {
     /// Pivot tables whose output lives on this sheet.
     #[serde(default)]
     pub pivots: Vec<PivotTable>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protection: Option<SheetProtection>,
     pub print: PrintSettings,
     /// Last selection and scroll position, saved with the file.

@@ -835,13 +835,9 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
     } else {
         "text"
     };
-    let criterion = selected.map(|c| match c {
-        FilterCriterion::Values { values, blanks } => json!({ "type": "values", "values": values, "blanks": blanks }),
-        FilterCriterion::Custom { a, b, and } => json!({ "type": "custom", "op": a.0, "value": a.1, "op2": b.as_ref().map(|b| b.0.clone()), "value2": b.as_ref().map(|b| b.1.clone()), "and": and }),
-        FilterCriterion::Top10 { bottom, percent, count } => json!({ "type": "top", "bottom": bottom, "percent": percent, "count": count }),
-        FilterCriterion::AboveAverage(above) => json!({ "type": "average", "above": above }),
-        FilterCriterion::FillColor(_) | FilterCriterion::FontColor(_) => json!({ "type": "color" }),
-    });
+    // The criterion as the sheet stores it (`kind`: values, custom, top, average, fillColor,
+    // fontColor).
+    let criterion = selected.map(|c| json!(c));
     let header = sh.value(CellRef::new(scope.range.start.row, col));
     json!({
         "range": scope.range.a1(),
@@ -1215,7 +1211,7 @@ fn validate_cmd(s: &mut Session, p: &Json) -> Result<Json> {
     let input = str_param(p, "input").unwrap_or("");
     match check_validation(&d.wb, d.wb.active_sheet, at, input) {
         None => Ok(json!({"ok": true})),
-        Some((dv, msg)) => Ok(json!({"ok": false, "message": msg, "title": dv.error_title, "style": format!("{:?}", dv.error_style)})),
+        Some((dv, msg)) => Ok(json!({"ok": false, "message": msg, "title": dv.error_title, "style": dv.error_style})),
     }
 }
 

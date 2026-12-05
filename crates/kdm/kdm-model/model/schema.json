@@ -53,7 +53,7 @@
       "pathName": "name",
       "fields": {
         "name": { "kind": "string", "label": "sheet name" },
-        "props": { "kind": "json", "optional": true, "label": "sheet settings", "members": { "defaultColWidth": { "minimum": 0, "maximum": 1800 }, "defaultRowHeight": { "minimum": 0, "maximum": 546 } } },
+        "props": { "kind": "json", "optional": true, "label": "sheet settings", "members": { "defaultColWidth": { "minimum": 0, "maximum": 1350 }, "defaultRowHeight": { "minimum": 0, "maximum": 409.5 } } },
         "rows": { "kind": "list", "of": "Row" },
         "cols": { "kind": "list", "of": "Col" },
         "axisChanges": { "kind": "list", "of": "AxisChange", "readOnly": true, "sample": false },
@@ -162,7 +162,7 @@
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true },
         "index": { "kind": "integer", "optional": true, "readOnly": true, "position": true },
-        "info": { "kind": "json", "optional": true, "label": "row settings", "members": { "size": { "minimum": 0, "maximum": 546 } } },
+        "info": { "kind": "json", "optional": true, "label": "row settings", "members": { "size": { "minimum": 0, "maximum": 409.5 } } },
         "gone": { "kind": "boolean", "optional": true, "position": true }
       }
     },
@@ -181,7 +181,7 @@
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true },
         "index": { "kind": "integer", "optional": true, "readOnly": true, "position": true },
-        "info": { "kind": "json", "optional": true, "label": "column settings", "members": { "size": { "minimum": 0, "maximum": 1800 } } },
+        "info": { "kind": "json", "optional": true, "label": "column settings", "members": { "size": { "minimum": 0, "maximum": 1350 } } },
         "gone": { "kind": "boolean", "optional": true, "position": true }
       }
     },

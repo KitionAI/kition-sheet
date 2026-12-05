@@ -5,7 +5,7 @@
 //!
 //! - An `Image`'s `asset`: `{ "ref": "kition-asset:<hash>", "mime": … }`.
 //! - A `Cell`'s `picture`: `{ "asset": "kition-asset:<hash>", "mime": …, "alt": … }`.
-//! - Inside the workbook's and the sheets' `props`, every part with `data` and `content_type`
+//! - Inside the workbook's and the sheets' `props`, every part with `data` and `contentType`
 //!   (the parts kept as written, a smart graphic's parts) has `asset` in place of `data`.
 //!
 //! A reference whose bytes this session does not have yet reads as no bytes (an empty picture):
@@ -39,15 +39,15 @@ pub fn bytes(blobs: &dyn BlobSource, reference: Option<&str>) -> Vec<u8> {
     reference.and_then(hash_of).and_then(|hash| blobs.get(hash)).map(|b| b.to_vec()).unwrap_or_default()
 }
 
-/// Every part in `v` with `data` (base64) and `content_type` gets `asset` in place of `data`.
+/// Every part in `v` with `data` (base64) and `contentType` gets `asset` in place of `data`.
 pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
     match v {
         Value::Object(map) => {
-            if map.get("content_type").is_some_and(Value::is_string)
+            if map.get("contentType").is_some_and(Value::is_string)
                 && let Some(Value::String(data)) = map.get("data")
             {
                 let bytes = kition_sheet_model::b64::decode(data).unwrap_or_default();
-                let mime = map.get("content_type").and_then(Value::as_str).unwrap_or("application/octet-stream").to_owned();
+                let mime = map.get("contentType").and_then(Value::as_str).unwrap_or("application/octet-stream").to_owned();
                 map.remove("data");
                 map.insert("asset".into(), json!(put(blobs, &bytes, &mime)));
             }
@@ -62,7 +62,7 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
 pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
     match v {
         Value::Object(map) => {
-            if map.get("content_type").is_some_and(Value::is_string)
+            if map.get("contentType").is_some_and(Value::is_string)
                 && let Some(Value::String(reference)) = map.get("asset")
             {
                 let data = bytes(blobs, Some(reference));

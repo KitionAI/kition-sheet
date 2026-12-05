@@ -652,15 +652,9 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
         Ok(())
     }
     let mut patch = patch.clone();
-    // `numFmt` (as the parameter is documented) is the style's `num_fmt`.
-    if let Json::Object(map) = &mut patch
-        && let Some(code) = map.remove("numFmt")
-    {
-        map.insert("num_fmt".into(), code);
-    }
     if let Some(fill) = patch.get_mut("fill") {
         match fill.as_str() {
-            Some(none) if none.eq_ignore_ascii_case("none") || none.eq_ignore_ascii_case("auto") => *fill = json!({ "pattern": "None" }),
+            Some(none) if none.eq_ignore_ascii_case("none") || none.eq_ignore_ascii_case("auto") => *fill = json!({ "pattern": "none" }),
             Some(_) => *fill = json!({ "fg": fill.clone() }),
             None => {}
         }
@@ -668,7 +662,7 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
             && f.contains_key("fg")
             && !f.contains_key("pattern")
         {
-            f.insert("pattern".into(), json!("Solid"));
+            f.insert("pattern".into(), json!("solid"));
         }
     }
     colours(command, &mut patch)?;

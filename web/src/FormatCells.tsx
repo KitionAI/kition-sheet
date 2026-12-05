@@ -12,7 +12,7 @@ type Full = {
   fill?: { pattern?: string; fg?: Color; bg?: Color }
   borders?: Record<string, Line>
   align?: { h?: string; v?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number }
-  num_fmt?: string
+  numFmt?: string
   protection?: { locked?: boolean; hidden?: boolean }
 }
 
@@ -55,9 +55,12 @@ function categoryOf(code: string): Category {
 const decimalsOf = (code: string) => /\.(0+)/.exec(code)?.[1].length ?? 0
 const zeros = (n: number) => (n > 0 ? `.${'0'.repeat(n)}` : '')
 
-const H_ALIGN = ['General', 'Left', 'Center', 'Right', 'Fill', 'Justify', 'CenterAcross', 'Distributed']
-const V_ALIGN = ['Top', 'Center', 'Bottom', 'Justify', 'Distributed']
-const UNDERLINES = ['None', 'Single', 'Double', 'SingleAccounting', 'DoubleAccounting']
+// The engine's words (`cell.get`, `format.cells`); their labels are the strings `fcH:General`, ….
+const H_ALIGN = ['general', 'left', 'center', 'right', 'fill', 'justify', 'centerAcross', 'distributed']
+const V_ALIGN = ['top', 'center', 'bottom', 'justify', 'distributed']
+const UNDERLINES = ['none', 'single', 'double', 'singleAccounting', 'doubleAccounting']
+/** The label key of an engine word: `centerAcross` is `CenterAcross`. */
+const labelOf = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
 const LINES = ['thin', 'medium', 'thick', 'dashed', 'dotted', 'double', 'hair']
 const EDGES = ['top', 'bottom', 'left', 'right', 'insideHorizontal', 'insideVertical', 'diagonalDown', 'diagonalUp'] as const
 type Edge = (typeof EDGES)[number]
@@ -86,8 +89,8 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
   const [custom, setCustom] = useState('General')
   const [sample, setSample] = useState('')
   // Alignment.
-  const [h, setH] = useState('General')
-  const [v, setV] = useState('Bottom')
+  const [h, setH] = useState('general')
+  const [v, setV] = useState('bottom')
   const [indent, setIndent] = useState(0)
   const [rotation, setRotation] = useState(0)
   const [wrap, setWrap] = useState(false)
@@ -98,10 +101,10 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
   const [bold, setBold] = useState(false)
   const [italic, setItalic] = useState(false)
   const [size, setSize] = useState(11)
-  const [underline, setUnderline] = useState('None')
+  const [underline, setUnderline] = useState('none')
   const [fontColor, setFontColor] = useState<string | undefined>()
   const [strike, setStrike] = useState(false)
-  const [vert, setVert] = useState('Baseline')
+  const [vert, setVert] = useState('baseline')
   // Border.
   const [line, setLine] = useState('thin')
   const [lineColor, setLineColor] = useState('#000000')
@@ -128,7 +131,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     void query<{ style?: Full }>('cell.get', { cell: info.active }).then((cell) => {
       const st = cell?.style ?? {}
       setStart(st)
-      const code = st.num_fmt ?? 'General'
+      const code = st.numFmt ?? 'General'
       const cat = categoryOf(code)
       setCategory(cat)
       setDecimals(cat === 'general' ? 2 : decimalsOf(code))
@@ -138,8 +141,8 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       if (cat === 'currency' || cat === 'accounting') setSymbol(SYMBOLS.find((sign) => sign && code.includes(sign)) ?? '')
       setListed(code)
       setCustom(code)
-      setH(st.align?.h ?? 'General')
-      setV(st.align?.v ?? 'Bottom')
+      setH(st.align?.h ?? 'general')
+      setV(st.align?.v ?? 'bottom')
       setIndent(st.align?.indent ?? 0)
       setRotation(st.align?.rotation === 255 ? 0 : (st.align?.rotation ?? 0))
       setWrap(st.align?.wrap === true)
@@ -149,10 +152,10 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setBold(st.font?.bold === true)
       setItalic(st.font?.italic === true)
       setSize(st.font?.size ?? 11)
-      setUnderline(st.font?.underline ?? 'None')
+      setUnderline(st.font?.underline ?? 'none')
       setFontColor(hexOf(st.font?.color))
       setStrike(st.font?.strike === true)
-      setVert(st.font?.vert ?? 'Baseline')
+      setVert(st.font?.vert ?? 'baseline')
       setEdges([])
       setDrawn(Object.fromEntries(EDGES.map((edge) => [edge, false])))
       setFill(undefined)
@@ -203,10 +206,10 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
   }
   const ok = async () => {
     const style: Record<string, unknown> = {}
-    if (code !== (start.num_fmt ?? 'General')) style.num_fmt = code
+    if (code !== (start.numFmt ?? 'General')) style.numFmt = code
     const align: Record<string, unknown> = {}
-    if (h !== (start.align?.h ?? 'General')) align.h = h
-    if (v !== (start.align?.v ?? 'Bottom')) align.v = v
+    if (h !== (start.align?.h ?? 'general')) align.h = h
+    if (v !== (start.align?.v ?? 'bottom')) align.v = v
     if (indent !== (start.align?.indent ?? 0)) align.indent = indent
     if (rotation !== (start.align?.rotation === 255 ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
     if (wrap !== (start.align?.wrap === true)) align.wrap = wrap
@@ -217,10 +220,10 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (bold !== (start.font?.bold === true)) f.bold = bold
     if (italic !== (start.font?.italic === true)) f.italic = italic
     if (size !== (start.font?.size ?? 11)) f.size = size
-    if (underline !== (start.font?.underline ?? 'None')) f.underline = underline
+    if (underline !== (start.font?.underline ?? 'none')) f.underline = underline
     if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ?? 'auto'
     if (strike !== (start.font?.strike === true)) f.strike = strike
-    if (vert !== (start.font?.vert ?? 'Baseline')) f.vert = vert
+    if (vert !== (start.font?.vert ?? 'baseline')) f.vert = vert
     if (Object.keys(f).length) style.font = f
     if (fill !== undefined) style.fill = fill ?? 'none'
     if (locked !== (start.protection?.locked !== false) || hidden !== (start.protection?.hidden === true)) style.protection = { locked, hidden }
@@ -345,7 +348,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                   <Select value={h} onChange={(event) => setH(event.target.value)} data-testid="fc-h">
                     {H_ALIGN.map((item) => (
                       <option key={item} value={item}>
-                        {t(`fcH:${item}`)}
+                        {t(`fcH:${labelOf(item)}`)}
                       </option>
                     ))}
                   </Select>
@@ -355,7 +358,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                   <Select value={v} onChange={(event) => setV(event.target.value)} data-testid="fc-v">
                     {V_ALIGN.map((item) => (
                       <option key={item} value={item}>
-                        {t(`fcV:${item}`)}
+                        {t(`fcV:${labelOf(item)}`)}
                       </option>
                     ))}
                   </Select>
@@ -415,7 +418,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                   <Select value={underline} onChange={(event) => setUnderline(event.target.value)} data-testid="fc-underline">
                     {UNDERLINES.map((item) => (
                       <option key={item} value={item}>
-                        {t(`fcU:${item}`)}
+                        {t(`fcU:${labelOf(item)}`)}
                       </option>
                     ))}
                   </Select>
@@ -425,8 +428,8 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                   <DialogColor value={fontColor} onChange={setFontColor} none={t('colorAutomatic')} testId="fc-font-color" />
                 </div>
                 <Checkbox label={t('fcStrike')} checked={strike} onChange={setStrike} testId="fc-strike" />
-                <Checkbox label={t('fcSuper')} checked={vert === 'Superscript'} onChange={(checked) => setVert(checked ? 'Superscript' : 'Baseline')} testId="fc-super" />
-                <Checkbox label={t('fcSub')} checked={vert === 'Subscript'} onChange={(checked) => setVert(checked ? 'Subscript' : 'Baseline')} testId="fc-sub" />
+                <Checkbox label={t('fcSuper')} checked={vert === 'superscript'} onChange={(checked) => setVert(checked ? 'superscript' : 'baseline')} testId="fc-super" />
+                <Checkbox label={t('fcSub')} checked={vert === 'subscript'} onChange={(checked) => setVert(checked ? 'subscript' : 'baseline')} testId="fc-sub" />
                 <div
                   className="sheet-fc-preview"
                   data-testid="fc-preview"
@@ -436,7 +439,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                     fontStyle: italic ? 'italic' : 'normal',
                     fontSize: Math.min(36, size * 1.33),
                     color: fontColor ?? undefined,
-                    textDecoration: `${underline !== 'None' ? 'underline' : ''} ${strike ? 'line-through' : ''}`.trim() || 'none',
+                    textDecoration: `${underline !== 'none' ? 'underline' : ''} ${strike ? 'line-through' : ''}`.trim() || 'none',
                   }}
                 >
                   {t('fcPreviewText')}

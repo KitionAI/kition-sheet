@@ -18,7 +18,7 @@ type FilterColumn = {
   kind: 'text' | 'number' | 'date'
   values: Array<{ text: string; count: number; checked: boolean }>
   blanks: { count: number; checked: boolean } | null
-  criterion: { type: string; op?: string; value?: string; op2?: string | null; value2?: string | null; and?: boolean } | null
+  criterion: { kind: string; op?: string; value?: string; op2?: string; value2?: string; and?: boolean } | null
 }
 
 /** A comparison of the text, number or date conditions (`data.filterBy`'s `custom` operators). */

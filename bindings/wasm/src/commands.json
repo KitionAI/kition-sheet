@@ -638,7 +638,7 @@
          },
          "type": "object"
         },
-        "diag_down": {
+        "diagDown": {
          "additionalProperties": true,
          "properties": {
           "color": {
@@ -650,7 +650,7 @@
          },
          "type": "object"
         },
-        "diag_up": {
+        "diagUp": {
          "additionalProperties": true,
          "properties": {
           "color": {
@@ -746,7 +746,7 @@
        },
        "type": "object"
       },
-      "num_fmt": {
+      "numFmt": {
        "type": "string"
       },
       "protection": {
@@ -3060,7 +3060,7 @@
      },
      "style": {
       "type": "json",
-      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strike, underline}, borders: {top|bottom|left|right: {style: Thin, color: \"#RRGGBB\"}}}"
+      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strike, underline}, borders: {top|bottom|left|right: {style: thin, color: \"#RRGGBB\"}}}"
      },
      "preset": {
       "type": "string",
@@ -3286,7 +3286,7 @@
   "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are hex (\"#C00000\"), \"auto\" or {theme, tint}; fill: \"#RRGGBB\" is a solid fill. Run from a menu without any of them, it opens the dialog.",
   "params": {
    "style": {
-    "description": "a partial Style, such as {font: {bold: true, color: \"#1F3864\"}, fill: \"#DDEBF7\", borders: {bottom: {style: Thin, color: \"#808080\"}}, numFmt: \"0.0%\"}",
+    "description": "a partial Style, such as {font: {bold: true, color: \"#1F3864\"}, fill: \"#DDEBF7\", borders: {bottom: {style: thin, color: \"#808080\"}}, numFmt: \"0.0%\"} (words in lower camel case: align {h: center}, underline: double)",
     "type": "json"
    },
    "range": {

@@ -1910,13 +1910,14 @@ mod tests {
             )
             .unwrap();
         assert_eq!(r["paper"], "A4");
-        assert_eq!(r["orientation"], "Landscape");
-        assert_eq!(r["margins"][0], 1.0);
-        assert_eq!(r["margins"][1], 0.25);
-        assert_eq!(r["margins"][2], 0.5);
-        assert_eq!(r["center_h"], true);
-        assert_eq!(r["title_rows"], json!([0, 1]));
-        assert_eq!(r["col_breaks"], json!([2]));
+        // The print settings as stored: margins in points.
+        assert_eq!(r["orientation"], "landscape");
+        assert_eq!(r["margins"][0], 72.0);
+        assert_eq!(r["margins"][1], 18.0);
+        assert_eq!(r["margins"][2], 36.0);
+        assert_eq!(r["centerH"], true);
+        assert_eq!(r["titleRows"], json!([0, 1]));
+        assert_eq!(r["colBreaks"], json!([2]));
         let sh = s.doc().unwrap().wb.active().unwrap().print.clone();
         assert_eq!(sh.print_area, RangeRef::parse("A1:D20"));
         s.execute("page.pageSetup", json!({"printArea": ""})).unwrap();

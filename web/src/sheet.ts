@@ -8,7 +8,7 @@ export type CellStyle = {
   font?: { name?: string; size?: number; bold?: boolean; italic?: boolean; strike?: boolean; underline?: string; color?: Color }
   fill?: { pattern?: string; fg?: Color }
   align?: { h?: string; v?: string; wrap?: boolean }
-  num_fmt?: string
+  numFmt?: string
 }
 
 /** A sheet as its tab shows it (`inspect().tabs`, in tab order). */
@@ -48,7 +48,7 @@ export type ValidationRule = {
   type: 'any' | 'whole' | 'decimal' | 'list' | 'date' | 'time' | 'textLength' | 'custom'
   operator: string
   formula1: string
-  formula2: string | null
+  formula2?: string | null
   ignoreBlank: boolean
   dropdown: boolean
   showInput: boolean

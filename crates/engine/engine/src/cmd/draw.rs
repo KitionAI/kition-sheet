@@ -245,6 +245,6 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
         if kind == ShapeKind::Line && pts.first().zip(pts.last()).is_some_and(|(a, b)| a[1] > b[1]) {
             // Lines are drawn top-left to bottom-right; keep the stroke direction simple.
         }
-        Ok(json!({"kind": format!("{kind:?}")}))
+        Ok(json!({"kind": kind}))
     })
 }

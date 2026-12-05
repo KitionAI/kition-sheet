@@ -17,6 +17,7 @@ pub struct Formula {
     pub expr: Option<Arc<Expr>>,
     /// Legacy array formula (Ctrl+Shift+Enter) covering this range; the formula lives in the
     /// top-left cell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub array: Option<RangeRef>,
 }
 
@@ -57,6 +58,7 @@ pub struct CellPicture {
 pub struct Cell {
     /// Constant value, or the cached result of the formula.
     pub value: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub formula: Option<Arc<Formula>>,
     pub style: StyleId,
     /// Rich text runs of a text value (see [`RichText`]): only read while the cell holds no

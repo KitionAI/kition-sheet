@@ -74,7 +74,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": "#FFEB9C", "font": {"color": "#9C5700", "bold": true}, "borders": {"bottom": {"style": "Thin", "color": "#C00000"}}}}}),
+        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": "#FFEB9C", "font": {"color": "#9C5700", "bold": true}, "borders": {"bottom": {"style": "thin", "color": "#C00000"}}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -95,7 +95,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"Rgb": 255}, "pattern": "Solid"}}}}),
+        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"Rgb": 255}, "pattern": "solid"}}}}),
     )
     .unwrap();
     assert_eq!(look(&s, "A1").unwrap().style.unwrap().fill.fg, Color::Rgb(255));

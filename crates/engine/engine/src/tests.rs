@@ -56,7 +56,7 @@ fn entering_empty_cells_preserves_whole_sheet_formatting() {
 fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
     let mut s = s();
     s.execute("format.bold", json!({"range": "B:B", "on": true})).unwrap();
-    s.execute("format.cells", json!({"range": "3:3", "style": {"num_fmt": "@", "font": {"italic": true}}})).unwrap();
+    s.execute("format.cells", json!({"range": "3:3", "style": {"numFmt": "@", "font": {"italic": true}}})).unwrap();
     s.execute("format.color", json!({"range": "B3", "color": "#FF0000"})).unwrap();
     let expected = {
         let d = s.doc().unwrap();
@@ -263,7 +263,7 @@ fn no_border_handles_sheet_corners_without_creating_out_of_bounds_cells() {
         s.execute("format.borders", json!({"range": range, "preset": "all"})).unwrap();
         s.execute("format.borders", json!({"range": corner, "preset": "none"})).unwrap();
         for (neighbor, edge) in neighbors {
-            assert_eq!(s.execute("cell.get", json!({"cell": neighbor})).unwrap()["style"]["borders"][edge]["style"], "None");
+            assert_eq!(s.execute("cell.get", json!({"cell": neighbor})).unwrap()["style"]["borders"][edge]["style"], "none");
         }
         let sh = s.doc().unwrap().wb.active().unwrap();
         assert!(sh.cells.iter().all(|(c, _)| c.is_valid()));
@@ -286,7 +286,7 @@ fn borders_respect_sheet_formatting_protection() {
     }
     s.execute("sheet.protect", json!({"formatCells": true})).unwrap();
     s.execute("format.borders", json!({"range": "A1", "preset": "none"})).unwrap();
-    assert_eq!(s.execute("cell.get", json!({"cell": "B1"})).unwrap()["style"]["borders"]["left"]["style"], "None");
+    assert_eq!(s.execute("cell.get", json!({"cell": "B1"})).unwrap()["style"]["borders"]["left"]["style"], "none");
 }
 
 #[test]
@@ -1441,10 +1441,10 @@ fn ink_strokes_and_ink_to_shape() {
     assert_eq!(sh.shapes.len(), 1);
     assert_eq!(sh.shapes[0].kind, kition_sheet_model::ShapeKind::Ink);
     let r = s.execute("ink.toShape", json!({})).unwrap();
-    assert_eq!(r["kind"], "Rectangle");
+    assert_eq!(r["kind"], "rectangle");
     // An open stroke becomes a line.
     s.execute("ink.stroke", json!({"points": [[0.0, 0.0], [50.0, 10.0], [120.0, 30.0]]})).unwrap();
-    assert_eq!(s.execute("ink.toShape", json!({})).unwrap()["kind"], "Line");
+    assert_eq!(s.execute("ink.toShape", json!({})).unwrap()["kind"], "line");
     assert!(s.execute("ink.stroke", json!({"points": [[1.0, 1.0]]})).is_err());
 }
 

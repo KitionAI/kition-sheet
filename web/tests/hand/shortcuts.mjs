@@ -109,14 +109,14 @@ const list = [
   ['cmd-e-centres-cmd-r-fills-right', async (e) => {
     await reset(e)
     await e.page.keyboard.press(playwrightKey('Cmd+E'))
-    await e.until(async () => (await e.details()).style?.align?.h === 'Center', 30)
+    await e.until(async () => (await e.details()).style?.align?.h === 'center', 30)
     assert.equal((await e.details()).style?.align?.h, 'Center', 'Cmd+E centres')
     await e.page.keyboard.press(playwrightKey('Cmd+R'))
     await e.until(async () => (await e.value('C2')) === 12.5, 30)
     assert.equal(await e.value('C2'), 12.5, 'Cmd+R fills right')
   }],
   ['number-format-keys', async (e) => {
-    const format = async () => (await e.details()).style?.num_fmt
+    const format = async () => (await e.details()).style?.numFmt
     for (const [key, check] of [
       ['Control+Shift+Digit1', (code) => code === '#,##0.00'],
       ['Control+Shift+Digit4', (code) => /[$¥€£]/.test(code ?? '')],
@@ -135,7 +135,7 @@ const list = [
     await reset(e)
     await e.agent([{ command: 'cell.set', params: { cell: 'B5', input: '$8' } }])
     await e.click('B5')
-    const code = (await e.details()).style?.num_fmt
+    const code = (await e.details()).style?.numFmt
     assert.match(code ?? '', /\$/, `a dollar format (${code})`)
     await e.page.keyboard.press(playwrightKey('Cmd+1'))
     await e.until(() => e.kit.getByTestId('fc-ok').isVisible(), 40)
@@ -151,7 +151,7 @@ const list = [
     assert.equal(layout.scrolls, false, 'the categories show without scrolling')
     await e.kit.getByTestId('fc-ok').click()
     await e.wait(400)
-    assert.equal((await e.details()).style?.num_fmt, code, 'OK changed nothing')
+    assert.equal((await e.details()).style?.numFmt, code, 'OK changed nothing')
   }],
 ]
 

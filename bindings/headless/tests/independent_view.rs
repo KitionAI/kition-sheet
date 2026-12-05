@@ -66,8 +66,8 @@ async fn qualified_print_area_holds_the_sheet_selected_by_agent_dispatch() {
             let mut saved = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
             let active = saved.execute("page.pageSetup", json!({"sheet":"Sheet1"})).unwrap();
             let other = saved.execute("page.pageSetup", json!({"sheet":"Sheet2"})).unwrap();
-            assert_eq!(active["print_area"], json!({"start":{"row":0,"col":0},"end":{"row":1,"col":1}}));
-            assert_eq!(other["print_area"], json!({"start":{"row":2,"col":2},"end":{"row":3,"col":3}}));
+            assert_eq!(active["printArea"], json!({"start":{"row":0,"col":0},"end":{"row":1,"col":1}}));
+            assert_eq!(other["printArea"], json!({"start":{"row":2,"col":2},"end":{"row":3,"col":3}}));
         }
         f.shutdown().await;
     }
@@ -100,7 +100,7 @@ async fn view_coordinate_parsing_holds_only_the_positions_the_handler_uses() {
             assert_eq!(saved.inspect().unwrap()["freeze"], json!([4, 0]));
         } else {
             let print = saved.execute("page.pageSetup", json!({"sheet":"Sheet2"})).unwrap();
-            assert!(print["title_rows"].is_null());
+            assert!(print["titleRows"].is_null());
         }
         f.shutdown().await;
     }
@@ -231,8 +231,8 @@ async fn fit_width_holds_fit_settings_without_holding_preserved_scale() {
             answer.expect("changing preserved scale is unrelated to setting fit width");
             let reopened = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
             let workbook: serde_json::Value = serde_json::from_slice(&reopened.save(Some("view.json")).unwrap()).unwrap();
-            assert_eq!(workbook["sheets"][0]["print"]["scale"], 90);
-            assert_eq!(workbook["sheets"][0]["print"]["fit_to"], json!([2, 0]));
+            assert_eq!(workbook["sheets"][0]["print"]["scale"], 0.9);
+            assert_eq!(workbook["sheets"][0]["print"]["fitTo"], json!([2, 0]));
         }
         f.shutdown().await;
     }

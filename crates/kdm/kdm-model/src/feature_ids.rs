@@ -89,7 +89,7 @@ pub(crate) fn styles(tx: &mut Tx<'_>) -> KdmResult<bool> {
             (key.clone(), [("key".into(), json!(key)), ("value".into(), value.get("style").cloned().unwrap_or(Value::Null))].into_iter().collect())
         })
         .collect();
-    let cell_styles: Vec<(String, Style)> = crate::features::from_json(tx.get(&root, "cellStyles")?).unwrap_or_default();
+    let cell_styles: Vec<(String, Style)> = kition_sheet_model::forms::named_styles::deserialize(tx.get(&root, "cellStyles")?).unwrap_or_default();
     let table_styles: TableStyles = crate::features::from_json(tx.get(&root, "props")?["tableStyles"].clone()).unwrap_or_default();
     for (name, style) in &cell_styles {
         let key = format!("cell:{}", crate::write::style_key(&json!(name.to_ascii_lowercase())));

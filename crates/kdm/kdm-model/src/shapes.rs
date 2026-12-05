@@ -5,7 +5,8 @@
 //! A shape names its sheet (`sheet`); readers order those references by `z` (ties by object
 //! id). The sheet also maintains a `shapes` ownership map for SDK traversal and receipts.
 //!
-//! - `frame`: the anchor (its cell a position token), rotation and mirroring;
+//! - `frame`: the anchor (its cell a position token; offsets and size in points), rotation
+//!   (degrees, clockwise) and mirroring;
 //! - `text`: the shape's text, merged character by character;
 //! - `look`: everything else of the shape (kind, colours, geometry, outline, kept XML), one map
 //!   entry per member, so two people changing two different ones of the same shape at once both
@@ -14,6 +15,7 @@
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
 use kition_sheet_model::Shape;
+use kition_sheet_model::forms::rot_deg;
 use serde_json::{Map, Value as Json, json};
 
 use crate::KdmResult;
@@ -24,10 +26,10 @@ use crate::features::{anchor_value, from_json, read_anchor, to_json};
 pub(crate) const SHAPE: &str = "Shape";
 
 /// The members of a serialized [`Shape`] that are fields of their own.
-const OWN: [&str; 5] = ["anchor", "rot", "flip_h", "flip_v", "text"];
+const OWN: [&str; 5] = ["anchor", "rot", "flipH", "flipV", "text"];
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": sh.rot, "flipH": sh.flip_h, "flipV": sh.flip_v }))
+    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": rot_deg::degrees(sh.rot), "flipH": sh.flip_h, "flipV": sh.flip_v }))
 }
 
 pub(crate) fn props(sh: &Shape) -> KdmResult<Json> {
@@ -69,8 +71,8 @@ pub(crate) fn read<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, props: &Js
     let anchor = frame.get("anchor").and_then(|a| read_anchor(d, s, a)).unwrap_or_default();
     v.insert("anchor".into(), to_json(&anchor).ok()?);
     v.insert("rot".into(), frame.get("rot").cloned().unwrap_or(json!(0)));
-    v.insert("flip_h".into(), frame.get("flipH").cloned().unwrap_or(json!(false)));
-    v.insert("flip_v".into(), frame.get("flipV").cloned().unwrap_or(json!(false)));
+    v.insert("flipH".into(), frame.get("flipH").cloned().unwrap_or(json!(false)));
+    v.insert("flipV".into(), frame.get("flipV").cloned().unwrap_or(json!(false)));
     v.insert("text".into(), Json::String(text));
     from_json(Json::Object(v))
 }

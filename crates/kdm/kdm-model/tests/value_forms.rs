@@ -1,0 +1,527 @@
+//! What a `.ksheet` stores follows the value rules (KitModel M28, M29): in the `content.json` of a
+//! workbook using every feature, every member name is lower camel case, no word is one of the
+//! model's old upper camel case spellings, nothing is `null`, and lengths are points, turns
+//! degrees and ratios fractions.
+//!
+//! The types the shared office types replace next (plan 2026-12-05-office-shared-types, step 3)
+//! keep their form for now and are named here, so that step shrinks the list:
+//! [`OUT_OF_SCOPE`].
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{SharedBlobs, at, new_replica, range, rich};
+use kdm_model::ksheet;
+use kition_sheet_model::{
+    Anchor, CellStyleInfo, CfRule, CfValueKind, Color, CondFormat, Diagram, DiagramPart, Extensions, FileVersion, FilterCriterion, FormControl,
+    KeptPart, KeptParts, KeptRel, Orientation, Palette, PivotField, PivotFilter, PivotSort, PivotValue, SheetKept, SparklineKind, Style,
+    TableStyleDef, TableStyleElement, TableStyles, TotalsFn, ValidationKind, Workbook, WorkbookView,
+};
+use serde_json::Value;
+
+/// What keeps its old form until the shared office types replace it, named one by one.
+const OUT_OF_SCOPE: Scope = Scope {
+    // `Theme` (the workbook's `theme`) and the charts' members (`Chart`, `Series`, `ChartAxis`).
+    fields: &[("Workbook", "theme"), ("Chart", "parts")],
+    // `DocProps` and `Palette` in the workbook's `props`.
+    workbook_props: &["docProps", "palette"],
+    // A shape's fill, outline, effects, geometry, connection, text body and style references
+    // (`Gradient`, `Outline`, `ShapeEffects`, …).
+    shape_look: &["fill", "line", "fill_alpha", "gradient", "outline", "effects", "preset", "geom", "connection", "text_body", "style_refs"],
+};
+
+struct Scope {
+    fields: &'static [(&'static str, &'static str)],
+    workbook_props: &'static [&'static str],
+    shape_look: &'static [&'static str],
+}
+
+/// A colour (`Color`, also out of scope): `"Auto"`, `{"Rgb": n}` or `{"Theme": [slot, tint]}`.
+fn is_colour(v: &Value) -> bool {
+    match v {
+        Value::String(s) => s == "Auto",
+        Value::Object(map) => map.len() == 1 && (map.get("Rgb").is_some_and(Value::is_number) || map.get("Theme").is_some_and(Value::is_array)),
+        _ => false,
+    }
+}
+
+/// The map fields whose keys are data (ids, hashes, cell keys), not member names.
+const DATA_KEYED: &[&str] = &["styles", "cells", "hyperlinks", "shapes", "charts", "constraints", "cellStyleDefinitions", "cellStyleInfo"];
+
+/// Members holding text a person or a file wrote (names, formulas, number formats), where any
+/// word may appear.
+const FREE_TEXT: &[&str] = &[
+    "name",
+    "numFmt",
+    "text",
+    "insert",
+    "input",
+    "formula",
+    "formula1",
+    "formula2",
+    "label",
+    "address",
+    "comment",
+    "title",
+    "header",
+    "footer",
+    "paper",
+    "style",
+    "source",
+    "sourceCol",
+    "target",
+    "written",
+    "tooltip",
+    "display",
+    "author",
+    "body",
+    "alt",
+    "mime",
+    "vml",
+    "values",
+    "customLists",
+    "a",
+    "b",
+];
+
+/// The model's words as they were written before the value rules (upper camel case).
+const OLD_WORDS: &[&str] = &[
+    // Cell style.
+    "None",
+    "Single",
+    "Double",
+    "SingleAccounting",
+    "DoubleAccounting",
+    "Baseline",
+    "Superscript",
+    "Subscript",
+    "Solid",
+    "Gray50",
+    "Gray75",
+    "Gray25",
+    "Gray125",
+    "Gray0625",
+    "DarkHorizontal",
+    "DarkVertical",
+    "DarkDown",
+    "DarkUp",
+    "DarkGrid",
+    "DarkTrellis",
+    "LightHorizontal",
+    "LightVertical",
+    "LightDown",
+    "LightUp",
+    "LightGrid",
+    "LightTrellis",
+    "Thin",
+    "Medium",
+    "Thick",
+    "Dashed",
+    "Dotted",
+    "Hair",
+    "MediumDashed",
+    "DashDot",
+    "MediumDashDot",
+    "DashDotDot",
+    "MediumDashDotDot",
+    "SlantDashDot",
+    "General",
+    "Left",
+    "Center",
+    "Right",
+    "Fill",
+    "Justify",
+    "CenterAcross",
+    "Distributed",
+    "Top",
+    "Bottom",
+    // Tables, conditional formats, validation, filters.
+    "Average",
+    "Count",
+    "CountNums",
+    "Max",
+    "Min",
+    "Sum",
+    "StdDev",
+    "Var",
+    "Custom",
+    "Between",
+    "NotBetween",
+    "Equal",
+    "NotEqual",
+    "Greater",
+    "Less",
+    "GreaterOrEqual",
+    "LessOrEqual",
+    "Number",
+    "Percent",
+    "Percentile",
+    "Formula",
+    "CellIs",
+    "Expression",
+    "ContainsText",
+    "NotContainsText",
+    "BeginsWith",
+    "EndsWith",
+    "Blanks",
+    "NoBlanks",
+    "Errors",
+    "NoErrors",
+    "Duplicate",
+    "Unique",
+    "Top10",
+    "AboveAverage",
+    "TimePeriod",
+    "ColorScale",
+    "DataBar",
+    "IconSet",
+    "Any",
+    "Whole",
+    "Decimal",
+    "List",
+    "Date",
+    "Time",
+    "TextLength",
+    "Stop",
+    "Warning",
+    "Information",
+    "Values",
+    "FillColor",
+    "FontColor",
+    // Drawing objects, sparklines, sheets, printing, pivots, calculation.
+    "MoveAndSize",
+    "MoveOnly",
+    "Absolute",
+    "Rectangle",
+    "RoundedRectangle",
+    "Ellipse",
+    "Triangle",
+    "Line",
+    "Arrow",
+    "TextBox",
+    "Icon",
+    "Ink",
+    "Column",
+    "WinLoss",
+    "Visible",
+    "Hidden",
+    "VeryHidden",
+    "Portrait",
+    "Landscape",
+    "Compact",
+    "Outline",
+    "Tabular",
+    "Asc",
+    "Desc",
+    "Years",
+    "Quarters",
+    "Months",
+    "Days",
+    "Product",
+    "CountNumbers",
+    "StdDevP",
+    "VarP",
+    "Normal",
+    "PercentOfGrandTotal",
+    "PercentOfColumnTotal",
+    "PercentOfRowTotal",
+    "RunningTotal",
+    "Rank",
+    "Automatic",
+    "AutomaticExceptTables",
+    "Manual",
+    "D1900",
+    "D1904",
+];
+
+fn camel(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(|c| c.is_ascii_lowercase()) && chars.all(|c| c.is_ascii_alphanumeric())
+}
+
+/// Checks `v`, the value of member `key`, at `path`; problems go to `out`.
+fn walk(v: &Value, key: &str, path: &str, out: &mut Vec<String>) {
+    match v {
+        Value::Null => out.push(format!("{path}: null")),
+        Value::String(s) if !FREE_TEXT.contains(&key) && OLD_WORDS.contains(&s.as_str()) => out.push(format!("{path}: the old word {s:?}")),
+        Value::Array(items) => items.iter().enumerate().for_each(|(i, item)| walk(item, key, &format!("{path}[{i}]"), out)),
+        Value::Object(_) if is_colour(v) => {}
+        Value::Object(map) => {
+            let data = DATA_KEYED.contains(&key);
+            for (k, item) in map {
+                if !data && !camel(k) {
+                    out.push(format!("{path}: member {k:?}"));
+                }
+                // An entry of a data-keyed map is a value like any other.
+                walk(item, if data { "*" } else { k.as_str() }, &format!("{path}.{k}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The problems of a `content.json`.
+fn problems(content: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    for (k, v) in content.as_object().unwrap() {
+        if !camel(k) {
+            out.push(format!("header member {k:?}"));
+        }
+        if k != "objects" {
+            walk(v, k, k, &mut out);
+        }
+    }
+    for (id, object) in content["objects"].as_object().unwrap() {
+        let ty = object["$type"].as_str().unwrap();
+        for (field, value) in object.as_object().unwrap() {
+            if field == "$type" || OUT_OF_SCOPE.fields.contains(&(ty, field.as_str())) {
+                continue;
+            }
+            let path = format!("{ty} {id}.{field}");
+            if !camel(field) {
+                out.push(format!("{path}: field name"));
+            }
+            match (ty, field.as_str()) {
+                ("Shape", "look") => {
+                    for (member, item) in value.as_object().unwrap() {
+                        if OUT_OF_SCOPE.shape_look.contains(&member.as_str()) {
+                            continue;
+                        }
+                        if !camel(member) {
+                            out.push(format!("{path}: member {member:?}"));
+                        }
+                        walk(item, member, &format!("{path}.{member}"), &mut out);
+                    }
+                }
+                ("Workbook", "props") => {
+                    let mut props = value.clone();
+                    for member in OUT_OF_SCOPE.workbook_props {
+                        props.as_object_mut().unwrap().remove(*member);
+                    }
+                    walk(&props, field, &path, &mut out);
+                }
+                _ => walk(value, field, &path, &mut out),
+            }
+        }
+    }
+    out
+}
+
+/// `rich()` with every other kind of stored value: form controls, smart graphics, kept parts,
+/// table styles, named-style info, the workbook window, filters and rules of every kind, a turned
+/// and mirrored shape, print settings, protection and outline levels.
+fn every_feature() -> Workbook {
+    let mut wb = rich();
+    wb.calc.mode = kition_sheet_model::CalcMode::AutomaticExceptTables;
+    wb.palette = Some(Palette { indexed: vec![0xFF0000], recent: vec![] });
+    wb.cell_style_info.insert("Highlight".into(), CellStyleInfo { builtin: Some(3), custom_builtin: true, ..CellStyleInfo::default() });
+    wb.view =
+        Some(WorkbookView { x: Some(240), y: Some(-20), width: Some(28800), height: Some(15), tab_ratio: Some(600), ..WorkbookView::default() });
+    wb.file_version = Some(FileVersion { app_name: "xl".into(), last_edited: "7".into(), ..FileVersion::default() });
+    wb.table_styles = TableStyles {
+        default_table: Some("Mine".into()),
+        default_pivot: None,
+        styles: vec![TableStyleDef {
+            name: "Mine".into(),
+            table: Some(true),
+            pivot: None,
+            uid: Some("{00000000-0000-0000-0000-000000000001}".into()),
+            elements: vec![TableStyleElement { kind: "wholeTable".into(), size: Some(2), style: Style::default() }],
+        }],
+    };
+    wb.extensions = Extensions { workbook: vec!["<ext uri=\"urn:x\"/>".into()], styles: vec![] };
+    wb.kept = KeptParts {
+        parts: vec![KeptPart {
+            name: "xl/vbaProject.bin".into(),
+            content_type: "application/vnd.ms-office.vbaProject".into(),
+            data: vec![1, 2, 3],
+            rels: vec![],
+        }],
+        package: vec![],
+        workbook: vec![KeptRel { id: "rId9".into(), ty: "http://example.com/vbaProject".into(), target: "vbaProject.bin".into(), external: false }],
+        workbook_xml: vec![],
+        code_name: Some("ThisWorkbook".into()),
+    };
+    let d = wb.sheet_mut(0).unwrap();
+    d.form_controls = vec![FormControl {
+        vml: "<v:shape/>".into(),
+        shape_type: "<v:shapetype/>".into(),
+        control: None,
+        props: Some("<formControlPr/>".into()),
+        shape_id: 1025,
+        kind: "Checkbox".into(),
+        from: (at("B20"), 3.0, 6.0),
+        to: (at("C21"), 0.0, 12.0),
+        checked: true,
+        text: "Check 1".into(),
+    }];
+    d.diagrams = vec![Diagram {
+        id: 20,
+        anchor: Anchor { cell: at("P2"), dx: 0.0, dy: 0.0, width: 40.0, height: 40.0, mode: Default::default(), one_cell: false },
+        name: "Diagram 1".into(),
+        parts: vec![DiagramPart {
+            role: "data".into(),
+            rel_type: "http://example.com/diagramData".into(),
+            content_type: "application/vnd.ms-office.drawingml.diagramData+xml".into(),
+            ext: "xml".into(),
+            data: b"<dgm:dataModel/>".to_vec(),
+        }],
+        drawing_parts: vec![],
+    }];
+    d.kept = SheetKept { code_name: Some("Sheet1".into()), ..SheetKept::default() };
+    d.outline_levels = Some((2, 1));
+    d.grid_color = Some(0x00FF00);
+    d.print.orientation = Orientation::Landscape;
+    d.print.margins = [0.5, 0.5, 1.0, 1.0, 0.25, 0.25];
+    d.print.scale = 85;
+    d.print.fit_to = Some((1, 0));
+    d.print.title_cols = Some((0, 1));
+    if let Some(table) = d.tables.first_mut() {
+        table.columns[1].totals = TotalsFn::Sum;
+        table.criteria = vec![(0, FilterCriterion::Custom { a: (">=".into(), "5".into()), b: None, and: true })];
+    }
+    if let Some(filter) = d.autofilter.as_mut() {
+        filter.criteria = vec![
+            (0, FilterCriterion::Values { values: vec!["Apples".into()], blanks: false }),
+            (1, FilterCriterion::Top10 { bottom: false, percent: true, count: 10 }),
+            (2, FilterCriterion::FillColor(Color::Rgb(0xFFFF00))),
+        ];
+    }
+    d.cond_formats.push(CondFormat {
+        ranges: vec![range("D2:D5")],
+        rule: CfRule::ColorScale {
+            stops: vec![(CfValueKind::Min, Color::Rgb(1)), (CfValueKind::Percentile(50.0), Color::Auto), (CfValueKind::Max, Color::Rgb(2))],
+        },
+        priority: 4,
+        stop_if_true: false,
+    });
+    d.cond_formats.push(CondFormat {
+        ranges: vec![range("E2:E5")],
+        rule: CfRule::IconSet {
+            set: "3Arrows".into(),
+            thresholds: vec![CfValueKind::Percent(0.0), CfValueKind::Percent(33.0)],
+            reverse: false,
+            show_value: true,
+        },
+        priority: 5,
+        stop_if_true: false,
+    });
+    if let Some(v) = d.validations.first_mut() {
+        v.kind = ValidationKind::Decimal;
+        v.f1 = "1".into();
+        v.f2 = Some("9".into());
+    }
+    if let Some(sp) = d.sparklines.first_mut() {
+        sp.kind = SparklineKind::WinLoss;
+    }
+    if let Some(p) = d.pivots.first_mut() {
+        p.rows = vec![PivotField { source_col: "Item".into(), sort: PivotSort::Desc, ..PivotField::default() }];
+        p.values = vec![PivotValue { source_col: "Amount".into(), name: "Sum of Amount".into(), ..PivotValue::default() }];
+        p.filters = vec![PivotFilter { source_col: "Share".into(), selected: None }];
+    }
+    if let Some(shape) = d.shapes.first_mut() {
+        shape.rot = 5_400_000;
+        shape.flip_h = true;
+        shape.groups = vec![30];
+    }
+    wb
+}
+
+fn content_of(wb: &Workbook) -> Value {
+    let blobs = SharedBlobs::default();
+    let (replica, _) = new_replica(wb, &blobs);
+    let bytes = ksheet::encode(&replica).unwrap();
+    let container = kition_sheet_ksheet::read(&bytes).unwrap();
+    serde_json::from_slice(&container.content).unwrap()
+}
+
+/// The objects of type `ty`.
+fn objects<'a>(content: &'a Value, ty: &str) -> Vec<&'a Value> {
+    content["objects"].as_object().unwrap().values().filter(|o| o["$type"] == ty).collect()
+}
+
+#[test]
+fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
+    let content = content_of(&every_feature());
+    let found = problems(&content);
+    assert!(found.is_empty(), "content.json departs from the value rules:\n{}", found.join("\n"));
+
+    // Every kind of object is there (the scan above saw them all).
+    let kinds: BTreeMap<&str, usize> = content["objects"].as_object().unwrap().values().fold(BTreeMap::new(), |mut m, o| {
+        *m.entry(o["$type"].as_str().unwrap()).or_default() += 1;
+        m
+    });
+    for ty in ["Workbook", "Sheet", "Row", "Col", "Cell", "Name", "Merge", "CondFormat", "Validation", "Table", "TableColumn", "Sparkline", "Pivot"] {
+        assert!(kinds.contains_key(ty), "no {ty} in {kinds:?}");
+    }
+    for ty in ["Shape", "Chart", "Image", "CommentThread", "Comment", "Style", "Group"] {
+        assert!(kinds.contains_key(ty), "no {ty} in {kinds:?}");
+    }
+
+    // Units: a shape's anchor in points and its turn in degrees, sizes and margins in points,
+    // the print scale and the window's tab share as fractions, the window in points.
+    let shape = objects(&content, "Shape")[0];
+    assert_eq!(shape["frame"]["rot"].as_f64(), Some(90.0), "{}", shape["frame"]);
+    assert_eq!(shape["frame"]["flipH"], Value::Bool(true));
+    assert_eq!(shape["frame"]["anchor"]["width"].as_f64(), Some(60.0), "80 px is 60 pt");
+    assert_eq!(shape["frame"]["anchor"]["height"].as_f64(), Some(30.0), "40 px is 30 pt");
+    assert_eq!(shape["frame"]["anchor"]["mode"], "moveAndSize");
+    assert_eq!(shape["look"]["kind"], "textBox");
+    let image = objects(&content, "Image")[0];
+    assert_eq!(image["props"]["anchor"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
+    let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
+    let props = &sheet["props"];
+    assert_eq!(props["defaultColWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
+    assert_eq!(props["defaultRowHeight"].as_f64(), Some(14.25), "a new sheet's row is 14.25 pt");
+    assert_eq!(props["print"]["margins"], serde_json::json!([36, 36, 72, 72, 18, 18]));
+    assert_eq!(props["print"]["scale"].as_f64(), Some(0.85));
+    assert_eq!(props["print"]["orientation"], "landscape");
+    assert!(props["print"]["titleCols"].is_array() && props["print"].get("titleRows").is_some() && props["print"].get("printArea").is_some());
+    assert!(props["protection"]["passwordHash"].is_string(), "the hash is a string: it does not fit a JSON number");
+    let far = &props["farRows"][0];
+    assert_eq!(far["index"], 500_000);
+    assert_eq!(far["info"]["size"].as_f64(), Some(7.125), "9.5 px is 7.125 pt");
+    let control = &props["formControls"][0];
+    assert_eq!(control["kind"], "checkbox");
+    assert_eq!((control["from"]["dx"].as_f64(), control["from"]["dy"].as_f64()), (Some(2.25), Some(4.5)));
+    assert!(props["diagrams"][0]["parts"][0]["asset"].as_str().is_some_and(|a| a.starts_with("kition-asset:")), "{}", props["diagrams"]);
+    let row = objects(&content, "Row").into_iter().find(|r| r["info"]["custom"] == Value::Bool(true)).unwrap();
+    assert_eq!(row["info"]["size"].as_f64(), Some(21.0), "28 px is 21 pt");
+    let workbook = objects(&content, "Workbook")[0];
+    let view = &workbook["props"]["view"];
+    assert_eq!(
+        (view["x"].as_f64(), view["y"].as_f64(), view["width"].as_f64(), view["height"].as_f64()),
+        (Some(12.0), Some(-1.0), Some(1440.0), Some(0.75))
+    );
+    assert_eq!(view["tabRatio"].as_f64(), Some(0.6));
+    assert_eq!(workbook["props"]["dateSystem"], "d1900");
+    assert_eq!(workbook["props"]["calc"]["mode"], "automaticExceptTables");
+    assert_eq!(workbook["cellStyles"][0]["name"], "Highlight");
+    assert!(workbook["props"]["kept"]["parts"][0]["asset"].is_string());
+
+    // Rules and filters name their kind.
+    let rules: Vec<&Value> = objects(&content, "CondFormat").into_iter().map(|c| &c["rule"]).collect();
+    for kind in ["cellIs", "expression", "dataBar", "colorScale", "iconSet"] {
+        assert!(rules.iter().any(|r| r["kind"] == kind), "no {kind} rule in {rules:?}");
+    }
+    let validation = objects(&content, "Validation")[0];
+    assert_eq!((&validation["rule"]["type"], &validation["rule"]["formula2"]), (&Value::from("decimal"), &Value::from("9")));
+    let filter = &sheet["autofilter"]["criteria"];
+    assert_eq!(filter[1]["criterion"]["kind"], "top");
+    assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
+}
+
+#[test]
+fn the_scan_finds_what_breaks_the_rules() {
+    let bad = serde_json::json!({ "kdm": 1, "objects": { "a": { "$type": "Sheet", "props": {
+        "print_area": "A1", "orientation": "Landscape", "freeze": null, "tabColor": { "Rgb": 1 }
+    } } } });
+    let found = problems(&bad);
+    assert_eq!(found.len(), 3, "{found:?}");
+    assert!(
+        found.iter().any(|p| p.contains("print_area")) && found.iter().any(|p| p.contains("Landscape")) && found.iter().any(|p| p.contains("null"))
+    );
+}

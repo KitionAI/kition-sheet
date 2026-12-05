@@ -127,43 +127,43 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
   ],
   "style": {
     "align": {
-      "h": "General",
+      "h": "general",
       "indent": 0,
       "rotation": 0,
       "shrink": false,
-      "v": "Bottom",
+      "v": "bottom",
       "wrap": false
     },
     "borders": {
       "bottom": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       },
-      "diag_down": {
+      "diagDown": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       },
-      "diag_up": {
+      "diagUp": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       },
       "left": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       },
       "right": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       },
       "top": {
         "color": "Auto",
-        "style": "None"
+        "style": "none"
       }
     },
     "fill": {
       "bg": "Auto",
       "fg": "Auto",
-      "pattern": "None"
+      "pattern": "none"
     },
     "font": {
       "bold": false,
@@ -172,10 +172,10 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
       "name": "Calibri",
       "size": 11,
       "strike": false,
-      "underline": "None",
-      "vert": "Baseline"
+      "underline": "none",
+      "vert": "baseline"
     },
-    "num_fmt": "General",
+    "numFmt": "General",
     "protection": {
       "hidden": false,
       "locked": true

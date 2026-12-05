@@ -589,7 +589,7 @@ pub(super) fn area(text: &str) -> Option<RangeRef> {
 fn field_comparison_respects_path_boundaries() {
     assert!(path_covers("parts.series", "parts.series.0.color"));
     assert!(!path_covers("parts.series", "parts.seriesOther"));
-    assert!(!path_covers("props.print.fit_to", "props.print.scale"));
+    assert!(!path_covers("props.print.fitTo", "props.print.scale"));
 }
 
 #[test]

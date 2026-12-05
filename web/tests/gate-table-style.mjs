@@ -34,7 +34,7 @@ const style = async (ref) => (await cellOf(ref)).style ?? {}
 const hex = (color) => (color && typeof color === 'object' && 'Rgb' in color ? `#${color.Rgb.toString(16).padStart(6, '0').toUpperCase()}` : null)
 const ownFill = async (ref) => {
   const fill = (await style(ref)).fill
-  return fill?.pattern && fill.pattern !== 'None' ? (hex(fill.fg) ?? 'theme') : null
+  return fill?.pattern && fill.pattern !== 'none' ? (hex(fill.fg) ?? 'theme') : null
 }
 const value = async (ref) => (await cellOf(ref)).value
 /** The active sheet's tables, as file.inspect lists them. */
@@ -792,20 +792,20 @@ try {
     step('FC-X2 数值、2 位小数、千位分隔符：示例 1,234.50', (await kit.getByTestId('fc-sample').textContent()) === '1,234.50', await kit.getByTestId('fc-sample').textContent())
     await kit.getByTestId('fc-ok').click()
     await settle(250)
-    step('FC-X2 确定后格式为 #,##0.00', (await style('B2')).num_fmt === '#,##0.00', (await style('B2')).num_fmt)
+    step('FC-X2 确定后格式为 #,##0.00', (await style('B2')).numFmt === '#,##0.00', (await style('B2')).numFmt)
     await openFC('shortcut')
     step('FC-X2 再次打开回显「数值」', (await kit.getByTestId('fc-cat-number').getAttribute('aria-selected')) === 'true' && (await kit.getByTestId('fc-thousands').isChecked()))
     await kit.getByTestId('fc-cat-percent').click()
     await kit.getByTestId('fc-decimals').fill('1')
     await kit.getByTestId('fc-ok').click()
     await settle(250)
-    step('FC-X2 百分比 1 位：0.0%', (await style('B2')).num_fmt === '0.0%')
+    step('FC-X2 百分比 1 位：0.0%', (await style('B2')).numFmt === '0.0%')
     await openFC('shortcut')
     await kit.getByTestId('fc-cat-custom').click()
     await kit.getByTestId('fc-code').fill('0.000')
     await kit.getByTestId('fc-ok').click()
     await settle(250)
-    step('FC-X2 自定义格式代码', (await style('B2')).num_fmt === '0.000')
+    step('FC-X2 自定义格式代码', (await style('B2')).numFmt === '0.000')
   })
 
   await section('FC-X3 对齐', async () => {
@@ -816,18 +816,18 @@ try {
     await page.keyboard.up('Shift')
     await openFC('shortcut')
     await kit.getByTestId('fc-tab-alignment').click()
-    await kit.getByTestId('fc-h').selectOption('Center')
-    await kit.getByTestId('fc-v').selectOption('Top')
+    await kit.getByTestId('fc-h').selectOption('center')
+    await kit.getByTestId('fc-v').selectOption('top')
     await kit.getByTestId('fc-wrap').check()
     await kit.getByTestId('fc-merge').check()
     await kit.getByTestId('fc-ok').click()
     await settle(300)
     const sheet = (await workbook()).sheets.find((s) => s.name === '工作表1')
-    step('FC-X3 水平居中、靠上、自动换行、合并单元格', (await style('B2')).align?.h === 'Center' && (await style('B2')).align?.v === 'Top' && (await style('B2')).align?.wrap === true && JSON.stringify(sheet.merges ?? []).includes('B2:C3'), JSON.stringify(sheet.merges))
+    step('FC-X3 水平居中、靠上、自动换行、合并单元格', (await style('B2')).align?.h === 'center' && (await style('B2')).align?.v === 'top' && (await style('B2')).align?.wrap === true && JSON.stringify(sheet.merges ?? []).includes('B2:C3'), JSON.stringify(sheet.merges))
     await kit.getByTestId('sheet-undo').click()
     await settle(250)
     const back = (await workbook()).sheets.find((s) => s.name === '工作表1')
-    step('FC-X3 一次撤销撤回整个对话框的设置', (await style('B2')).align?.h !== 'Center' && !JSON.stringify(back.merges ?? []).includes('B2:C3'))
+    step('FC-X3 一次撤销撤回整个对话框的设置', (await style('B2')).align?.h !== 'center' && !JSON.stringify(back.merges ?? []).includes('B2:C3'))
   })
 
   await section('FC-X4 字体', async () => {
@@ -838,7 +838,7 @@ try {
     await kit.getByTestId('fc-font').selectOption('楷体')
     await kit.getByTestId('fc-font-style').selectOption('bi')
     await kit.getByTestId('fc-size').fill('14')
-    await kit.getByTestId('fc-underline').selectOption('Double')
+    await kit.getByTestId('fc-underline').selectOption('double')
     await kit.getByTestId('fc-font-color').click()
     await kit.getByTestId('fc-font-color-hex').fill('#C00000')
     await kit.getByTestId('fc-font-color-hex-ok').click()
@@ -847,7 +847,7 @@ try {
     await kit.getByTestId('fc-ok').click()
     await settle(250)
     const f = (await style('B2')).font
-    step('FC-X4 楷体、加粗倾斜、14、双下划线、红色、删除线', f.name === '楷体' && f.bold && f.italic && f.size === 14 && f.underline === 'Double' && hex(f.color) === '#C00000' && f.strike, JSON.stringify(f))
+    step('FC-X4 楷体、加粗倾斜、14、双下划线、红色、删除线', f.name === '楷体' && f.bold && f.italic && f.size === 14 && f.underline === 'double' && hex(f.color) === '#C00000' && f.strike, JSON.stringify(f))
   })
 
   await section('FC-X5 边框', async () => {
@@ -866,13 +866,13 @@ try {
     await kit.getByTestId('fc-ok').click()
     await settle(250)
     const b = (await style('B2')).borders
-    step('FC-X5 外边框中粗、内部细线', b.top?.style === 'Medium' && b.left?.style === 'Medium' && b.right?.style === 'Thin' && b.bottom?.style === 'Thin', JSON.stringify(b))
+    step('FC-X5 外边框中粗、内部细线', b.top?.style === 'medium' && b.left?.style === 'medium' && b.right?.style === 'thin' && b.bottom?.style === 'thin', JSON.stringify(b))
     await openFC('shortcut')
     await kit.getByTestId('fc-tab-border').click()
     await kit.getByTestId('fc-border-none').click()
     await kit.getByTestId('fc-ok').click()
     await settle(250)
-    step('FC-X5 「无」清除边框', (await style('B2')).borders?.top?.style === 'None')
+    step('FC-X5 「无」清除边框', (await style('B2')).borders?.top?.style === 'none')
   })
 
   await section('FC-X6/FC-X7/FC-X8 图案、保护与取消', async () => {

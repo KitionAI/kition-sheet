@@ -1,0 +1,23 @@
+format: 1
+id: sheet.file.ksheet/value-forms
+feature: sheet.file.ksheet
+intent: "Every value a .ksheet stores follows the value rules (KitModel M28, M29): member names and words in lower camel case, a value of several shapes named by its kind, nothing unset written as null, lengths in points, turns in degrees and ratios as fractions; each of the kit's own value types writes exactly its pinned JSON and reads back equal. The types the shared office types replace next are named in the test."
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-05-office-shared-types.md step 3 (value rules N1-N3)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: value_forms
+  - cargo-test:
+      package: kition-sheet-model
+      test: value_forms
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-05"

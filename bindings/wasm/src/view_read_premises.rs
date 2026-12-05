@@ -395,7 +395,7 @@ impl SheetDocument {
                 }
             }
             "page.printArea" => {
-                fields.push("props.print.print_area".into());
+                fields.push("props.print.printArea".into());
                 if params.get("clear").and_then(Value::as_bool) != Some(true) {
                     let r = params
                         .get("range")
@@ -409,7 +409,7 @@ impl SheetDocument {
                 }
             }
             "page.printTitles" => {
-                fields.extend(["props.print.title_rows", "props.print.title_cols"].map(str::to_owned));
+                fields.extend(["props.print.titleRows", "props.print.titleCols"].map(str::to_owned));
                 if let Some(r) = params.get("rows").and_then(Value::as_str).and_then(RangeRef::parse) {
                     spans.push((Some((r.start.row, r.end.row)), None));
                 }
@@ -418,7 +418,7 @@ impl SheetDocument {
                 }
             }
             "page.breaks" => {
-                fields.extend(["props.print.row_breaks", "props.print.col_breaks"].map(str::to_owned));
+                fields.extend(["props.print.rowBreaks", "props.print.colBreaks"].map(str::to_owned));
                 if params.get("reset").and_then(Value::as_bool) != Some(true) {
                     spans.push(rectangle(RangeRef::cell(point("cell").unwrap_or(state.selection.active))));
                 }
@@ -428,24 +428,24 @@ impl SheetDocument {
                     ("orientation", "orientation"),
                     ("paper", "paper"),
                     ("scale", "scale"),
-                    ("centerH", "center_h"),
-                    ("centerV", "center_v"),
+                    ("centerH", "centerH"),
+                    ("centerV", "centerV"),
                     ("gridlines", "gridlines"),
                     ("headings", "headings"),
                     ("header", "header"),
                     ("footer", "footer"),
-                    ("printArea", "print_area"),
-                    ("titleRows", "title_rows"),
-                    ("titleCols", "title_cols"),
-                    ("rowBreaks", "row_breaks"),
-                    ("colBreaks", "col_breaks"),
+                    ("printArea", "printArea"),
+                    ("titleRows", "titleRows"),
+                    ("titleCols", "titleCols"),
+                    ("rowBreaks", "rowBreaks"),
+                    ("colBreaks", "colBreaks"),
                 ] {
                     if params.get(parameter).is_some() {
                         fields.push(format!("props.print.{field}"));
                     }
                 }
                 if ["scale", "fitWidth", "fitHeight", "fitToPage"].iter().any(|key| params.get(*key).is_some()) {
-                    fields.push("props.print.fit_to".into());
+                    fields.push("props.print.fitTo".into());
                 }
                 if params.get("margins").is_some()
                     || ["left", "right", "top", "bottom", "header", "footer"].iter().any(|key| params.get(*key).is_some_and(Value::is_number))

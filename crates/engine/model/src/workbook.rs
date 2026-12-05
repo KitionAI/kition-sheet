@@ -12,6 +12,7 @@ use crate::sheet::Sheet;
 use crate::style::{StyleTable, Theme};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum CalcMode {
     #[default]
     Automatic,
@@ -20,6 +21,7 @@ pub enum CalcMode {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CalcSettings {
     pub mode: CalcMode,
     pub iterative: bool,
@@ -47,9 +49,11 @@ impl Default for CalcSettings {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct DefinedName {
     pub name: String,
     /// `None` = workbook scope; otherwise the sheet index.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<usize>,
     /// Formula text without `=` (`Sheet1!$A$1:$A$10`, `0.07`, `LAMBDA(x,x*2)`).
     pub formula: String,
@@ -82,6 +86,7 @@ pub struct DocProps {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Workbook {
     pub sheets: Vec<Arc<Sheet>>,
     pub names: Vec<DefinedName>,
@@ -97,7 +102,8 @@ pub struct Workbook {
     pub protected_structure: bool,
     /// Custom fill lists (Options › Custom Lists) beyond the built-in ones.
     pub custom_lists: Vec<Vec<String>>,
-    /// Named cell styles (Cell Styles gallery): name → style.
+    /// Named cell styles (Cell Styles gallery): name → style; written `[{"name", "style"}]`.
+    #[serde(with = "crate::forms::named_styles")]
     pub cell_styles: Vec<(String, crate::style::Style)>,
     /// The colours a file's style part lists of its own (`styles.xml` `<colors>`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -127,6 +133,7 @@ pub struct Workbook {
 /// The table styles of a workbook (SpreadsheetML `tableStyles`): the styles the file defines and
 /// the defaults it names for new tables and pivot tables.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TableStyles {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_table: Option<String>,
@@ -145,6 +152,7 @@ impl TableStyles {
 /// A table or pivot table style a file defines (`tableStyle`), as written: its name, whether it is
 /// offered for tables and for pivot tables (absent: both), its revision id, and its elements.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TableStyleDef {
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -161,6 +169,7 @@ pub struct TableStyleDef {
 /// A part of a table and how a table style formats it (`tableStyleElement`): the part
 /// (`wholeTable`, `headerRow`, `firstRowStripe`, …), the stripe size, and the format.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TableStyleElement {
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -191,6 +200,7 @@ impl Extensions {
 /// its format was changed from the built-in one (`customBuiltin`), and whether the gallery hides
 /// it (`hidden`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CellStyleInfo {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub builtin: Option<u32>,
@@ -208,6 +218,7 @@ pub struct CellStyleInfo {
 
 /// A set of the parts of a cell format.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StyleParts {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub number_format: bool,
@@ -229,21 +240,23 @@ impl StyleParts {
     }
 }
 
-/// The workbook window (SpreadsheetML `workbookView`): its place and size on screen (twips), the
-/// share of the window the sheet tabs take, the first tab shown, and its switches. Every field is
-/// optional: absent means the application's default.
+/// The workbook window (SpreadsheetML `workbookView`): its place and size on screen (twips;
+/// written in points), the share of the window the sheet tabs take (thousandths; written as a
+/// fraction), the first tab shown, and its switches. Every field is optional: absent means the
+/// application's default.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct WorkbookView {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_twips_pt_i32")]
     pub x: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_twips_pt_i32")]
     pub y: Option<i32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_twips_pt_u32")]
     pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_twips_pt_u32")]
     pub height: Option<u32>,
     /// Tab bar width, per mille of the window width (`tabRatio`, default 600).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_per_mille_fraction")]
     pub tab_ratio: Option<u32>,
     /// The first sheet tab shown in the tab bar (`firstSheet`, a sheet index).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -265,6 +278,7 @@ pub struct WorkbookView {
 
 /// The versions of the applications that wrote a file (SpreadsheetML `fileVersion`), as written.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct FileVersion {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub app_name: String,

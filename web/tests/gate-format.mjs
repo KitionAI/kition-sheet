@@ -61,7 +61,7 @@ const fillOf = async (ref) => hex((await style(ref)).fill?.fg)
 const look = async (ref) => {
   const s = await style(ref)
   const f = s.font ?? {}
-  return JSON.stringify([f.name, f.size, f.bold, f.italic, f.underline, f.strike, hex(f.color), hex(s.fill?.fg), s.num_fmt, s.align ?? null, s.borders ?? null])
+  return JSON.stringify([f.name, f.size, f.bold, f.italic, f.underline, f.strike, hex(f.color), hex(s.fill?.fg), s.numFmt, s.align ?? null, s.borders ?? null])
 }
 const runsOf = async (ref) => (await cellOf(ref)).runs ?? null
 
@@ -332,7 +332,7 @@ try {
     await click('D1')
     await settle(200)
     const [a, d] = [await style('A1'), await style('D1')]
-    step('FP-C19 字体、字号、BIUS、字体颜色、背景色、边框、对齐、换行均复制', (await look('D1')) === (await look('A1')) && d.font?.name === '楷体' && d.font?.bold && d.font?.italic && d.font?.strike && d.font?.underline === 'Single' && d.align?.wrap === true, JSON.stringify({ a, d }))
+    step('FP-C19 字体、字号、BIUS、字体颜色、背景色、边框、对齐、换行均复制', (await look('D1')) === (await look('A1')) && d.font?.name === '楷体' && d.font?.bold && d.font?.italic && d.font?.strike && d.font?.underline === 'single' && d.align?.wrap === true, JSON.stringify({ a, d }))
     step('FP-C22 覆盖后 D1 与 A1 一致、无蓝底残留，原内容不变', (await fillOf('D1')) === '#FFFF00' && (await cellOf('D1')).value === '原内容')
     step('FP-C19/C22 画面：D1 红字黄底', (await cellHas('D1', RED_TEXT)) && (await cellHas('D1', YELLOW_FILL)))
     // Merged A3:B3 painted onto D5: merged as the source.
@@ -369,8 +369,8 @@ try {
     step('FP-C26 公式单元格应用样式，公式与结果不变', (await look('B1')) === (await look('A1')) && b1.formula === '=SUM(A1:A1)' && b1.value === 0.5)
     await click('B1')
     step('FP-C26 编辑栏仍显示公式', (await h.formulaBar()) === '=SUM(A1:A1)')
-    step('FP-C28 自定义数字格式一并复制，数值不变（50.00%）', (await style('B1')).num_fmt === '0.00%' && (await cellOf('B1')).text === '50.00%', (await cellOf('B1')).text)
-    step('FP-C30 链接应用源样式的下划线与颜色，链接保留', (await fontOf('C1')).underline === 'Single' && hex((await fontOf('C1')).color) === '#FF0000' && (await cellOf('C1')).hyperlink?.target === 'https://example.com', JSON.stringify((await cellOf('C1')).hyperlink))
+    step('FP-C28 自定义数字格式一并复制，数值不变（50.00%）', (await style('B1')).numFmt === '0.00%' && (await cellOf('B1')).text === '50.00%', (await cellOf('B1')).text)
+    step('FP-C30 链接应用源样式的下划线与颜色，链接保留', (await fontOf('C1')).underline === 'single' && hex((await fontOf('C1')).color) === '#FF0000' && (await cellOf('C1')).hyperlink?.target === 'https://example.com', JSON.stringify((await cellOf('C1')).hyperlink))
     step('FP-C32 数据验证规则不被覆盖', JSON.stringify(after.sheets?.[0]?.validationRanges ?? before.sheets?.[0]?.validationRanges) === JSON.stringify(before.sheets?.[0]?.validationRanges) && (await look('D1')) === (await look('A1')))
     step('FP-C33 条件格式规则不被复制或破坏', JSON.stringify(after.sheets?.[0]?.conditionalFormatRanges) === JSON.stringify(before.sheets?.[0]?.conditionalFormatRanges))
     await ai([{ command: 'cell.set', params: { cell: 'E1', input: '9' } }])
@@ -660,7 +660,7 @@ try {
     step('FONT-C134/C150/C166 整列倾斜、下划线、删除线：对应单元格按钮为选中态', (await pressed('sheet-cmd-format.italic')) && (await pressed('sheet-cmd-format.underline')) && (await pressed('sheet-cmd-format.strikethrough')))
     await type('列内')
     const f = await fontOf('F20')
-    step('FONT-C134/C150/C166 输入内容为斜体、下划线、删除线', f.italic && f.underline === 'Single' && f.strike)
+    step('FONT-C134/C150/C166 输入内容为斜体、下划线、删除线', f.italic && f.underline === 'single' && f.strike)
   })
 
   await section('FONT-C29/C106/C136/C152/C168 多个不连续区域', async () => {
@@ -681,7 +681,7 @@ try {
     await settle(250)
     const all = await Promise.all(['A1', 'C3', 'E6'].map(fontOf))
     step('FONT-C29 各非连续选区字体均应用，未选中区域不变', all.every((f) => f.name === '黑体') && (await fontOf('B2')).name === 'Calibri' && (await fontBox().inputValue()) === '黑体')
-    step('FONT-C106/C136/C152/C168 加粗、倾斜、下划线、删除线都应用到各区域', all.every((f) => f.bold && f.italic && f.underline === 'Single' && f.strike) && !(await fontOf('B2')).bold)
+    step('FONT-C106/C136/C152/C168 加粗、倾斜、下划线、删除线都应用到各区域', all.every((f) => f.bold && f.italic && f.underline === 'single' && f.strike) && !(await fontOf('B2')).bold)
   })
 
   await section('FONT-C33/C34/C35 富文本', async () => {
@@ -711,7 +711,7 @@ try {
     await settle(250)
     const runs = await runsOf('A1')
     const styled = runs?.find((run) => run.text === '样式')?.font ?? {}
-    step('FONT-C33/C35 同一单元格内不同字符字体不同，字体与 BIUS、字号互不覆盖', styled.name === '楷体' && styled.bold && styled.italic && styled.underline === 'Single' && styled.strike && styled.size === 18 && (await fontOf('A1')).name === 'Calibri', JSON.stringify(runs))
+    step('FONT-C33/C35 同一单元格内不同字符字体不同，字体与 BIUS、字号互不覆盖', styled.name === '楷体' && styled.bold && styled.italic && styled.underline === 'single' && styled.strike && styled.size === 18 && (await fontOf('A1')).name === 'Calibri', JSON.stringify(runs))
     await click('A1')
     step('FONT-C35 回车后选中单元格：工具栏按单元格显示（非全量加粗时 B 不选中）', !(await pressed('sheet-cmd-format.bold')))
     await page.keyboard.press('F2')
@@ -825,7 +825,7 @@ try {
     await ai([{ command: 'format.fontName', params: { range: 'A1', name: '宋体' } }])
     step('FONT-C41 数据源字体变化不影响引用结果字体', (await fontOf('B1')).name === 'Calibri')
     step('FONT-C42 公式单元格显示对应字体，计算不受影响', (await fontOf('C1')).name === '黑体' && (await cellOf('C1')).value === 2)
-    step('FONT-C43 先设字体再插链接：保留字体，有下划线与链接', (await fontOf('D1')).name === '仿宋' && (await fontOf('D1')).underline === 'Single' && (await cellOf('D1')).hyperlink?.target === 'https://example.com')
+    step('FONT-C43 先设字体再插链接：保留字体，有下划线与链接', (await fontOf('D1')).name === '仿宋' && (await fontOf('D1')).underline === 'single' && (await cellOf('D1')).hyperlink?.target === 'https://example.com')
     step('FONT-C44 先插链接再设字体：链接属性不受影响', (await fontOf('E1')).name === '微软雅黑' && (await cellOf('E1')).hyperlink?.target === 'https://example.org')
     await ai([
       { command: 'cell.set', params: { cell: 'A5', input: '旧词' } },
@@ -1018,7 +1018,7 @@ try {
     await settle(250)
     const after = await exec('file.inspect')
     const fonts = await Promise.all(['A1', 'B1', 'C1', 'D1', 'E1', 'F1'].map(fontOf))
-    step('FONT-C108/C138/C154/C170 边框单元格：BIUS 设置成功，边框不变', fonts[0].bold && fonts[0].italic && fonts[0].strike && JSON.stringify((await style('A1')).borders).includes('Thin'))
+    step('FONT-C108/C138/C154/C170 边框单元格：BIUS 设置成功，边框不变', fonts[0].bold && fonts[0].italic && fonts[0].strike && JSON.stringify((await style('A1')).borders).includes('thin'))
     step('FONT-C109/C139/C155/C171 底色单元格：底色与字体颜色不变', (await fillOf('B1')) === '#FFFF00' && hex(fonts[1].color) === '#FF0000' && fonts[1].bold)
     step('FONT-C110/C140/C156/C172 公式、链接、验证、条件格式单元格：样式应用且功能正常', fonts.every((f) => f.bold && f.italic) && (await cellOf('C1')).value === 3 && JSON.stringify(after.sheets?.[0]?.validationRanges) === JSON.stringify(before.sheets?.[0]?.validationRanges) && (await cellOf('D1')).hyperlink?.target === 'https://example.com' && (await cellHas('F1', 'g > 200 && r < 80 && b < 80')), JSON.stringify([after.sheets?.[0]?.validationRanges, before.sheets?.[0]?.validationRanges, await sample('F1')]))
   })
@@ -1145,7 +1145,7 @@ try {
     const toggles = [
       ['bold', 'A1', 'b', (f) => f.bold, 'FONT-C97/C103/C113', 'FONT-C99'],
       ['italic', 'B1', 'i', (f) => f.italic, 'FONT-C129/C133/C141', 'FONT-C131'],
-      ['underline', 'C1', 'u', (f) => f.underline === 'Single', 'FONT-C146/C149/C157', 'FONT-C146'],
+      ['underline', 'C1', 'u', (f) => f.underline === 'single', 'FONT-C146/C149/C157', 'FONT-C146'],
       ['strikethrough', 'D1', '5', (f) => f.strike, 'FONT-C162/C165/C173', 'FONT-C174'],
     ]
     for (const [id, ref, key, test, ids, keyIds] of toggles) {
@@ -1178,7 +1178,7 @@ try {
     const cases = [
       ['bold', 'B2', (f) => f.bold, 'FONT-C101'],
       ['italic', 'C2', (f) => f.italic, 'FONT-C132'],
-      ['underline', 'D2', (f) => f.underline === 'Single', 'FONT-C148'],
+      ['underline', 'D2', (f) => f.underline === 'single', 'FONT-C148'],
       ['strikethrough', 'E2', (f) => f.strike, 'FONT-C164'],
     ]
     for (const [id, ref, test, cid] of cases) {
@@ -1224,7 +1224,7 @@ try {
     await settle(200)
     await click('C3')
     const f = await fontOf('C3')
-    step('FONT-C105/C135/C151/C167 区域设置成功，对应单元格按钮选中，区域外不变', f.bold && f.italic && f.underline === 'Single' && f.strike && (await pressed('sheet-cmd-format.bold')) && !(await fontOf('E4')).bold)
+    step('FONT-C105/C135/C151/C167 区域设置成功，对应单元格按钮选中，区域外不变', f.bold && f.italic && f.underline === 'single' && f.strike && (await pressed('sheet-cmd-format.bold')) && !(await fontOf('E4')).bold)
     await type('区域')
     step('FONT-C105 输入内容加粗显示', (await fontOf('C3')).bold)
   })

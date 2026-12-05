@@ -535,6 +535,6 @@ fn calc_options(s: &mut Session, p: &Json) -> Result<Json> {
         if mode == Some(CalcMode::Automatic) {
             cx.structural = true;
         }
-        Ok(json!({"mode": format!("{:?}", cx.wb.calc.mode)}))
+        Ok(json!({"mode": cx.wb.calc.mode}))
     })
 }

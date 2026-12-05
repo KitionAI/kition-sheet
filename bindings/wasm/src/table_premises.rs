@@ -152,7 +152,7 @@ impl SheetDocument {
             under.premises.push(premise("workbook", ["~tableNames", "names"]));
         }
         if params.get("style").and_then(Value::as_str).is_none_or(|style| style.trim().is_empty()) {
-            under.premises.push(premise("workbook", ["props.tableStyles.default_table"]));
+            under.premises.push(premise("workbook", ["props.tableStyles.defaultTable"]));
         }
         merged(&mut under);
         Ok(Some(under))

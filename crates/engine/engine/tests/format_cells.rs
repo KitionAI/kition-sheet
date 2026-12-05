@@ -21,7 +21,7 @@ fn format_cells_applies_formats_borders_and_merge_in_one_step() {
     s.execute(
         "format.cells",
         json!({
-            "style": {"numFmt": "#,##0.00", "font": {"bold": true, "color": "#C00000"}, "align": {"h": "Center"}, "fill": "#FFF2CC"},
+            "style": {"numFmt": "#,##0.00", "font": {"bold": true, "color": "#C00000"}, "align": {"h": "center"}, "fill": "#FFF2CC"},
             "edges": [{"preset": "outside", "style": "medium", "color": "#1F4E79"}, {"preset": "inside", "style": "thin"}],
         }),
     )

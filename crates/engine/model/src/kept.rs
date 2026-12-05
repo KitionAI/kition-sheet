@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 
 /// A relationship to a kept part (or an external target), as the file had it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KeptRel {
     /// The relationship's id in its source part (`rId7`): markup names the part by it.
     pub id: String,
@@ -26,6 +27,7 @@ pub struct KeptRel {
 
 /// One part kept as written: its name, content type, bytes and own relationships.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KeptPart {
     /// The part's name in the package, without a leading `/` (`xl/vbaProject.bin`).
     pub name: String,
@@ -39,6 +41,7 @@ pub struct KeptPart {
 
 /// The workbook's kept parts and what leads to them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct KeptParts {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<KeptPart>,
@@ -70,6 +73,7 @@ impl KeptParts {
 
 /// A sheet's relationships to kept parts and the elements of its part that name them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SheetKept {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rels: Vec<KeptRel>,

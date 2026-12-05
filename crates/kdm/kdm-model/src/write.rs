@@ -436,7 +436,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             self.set(&root, "customLists", v)?;
         }
         if before.is_none_or(|b| b.cell_styles != after.cell_styles) {
-            let v = to_json(&after.cell_styles)?;
+            let v = kition_sheet_model::forms::named_styles::serialize(&after.cell_styles, serde_json::value::Serializer).map_err(crate::kdm_err)?;
             self.set(&root, "cellStyles", v)?;
         }
 

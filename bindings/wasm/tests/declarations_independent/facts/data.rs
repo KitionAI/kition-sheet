@@ -151,7 +151,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         }
         "formula.calculateNow" | "formula.calculateSheet" => calculation(&mut out, cx),
         "formula.calculationOptions" => {
-            for (key, field) in [("mode", "mode"), ("iterative", "iterative"), ("maxIterations", "max_iterations"), ("maxChange", "max_change")] {
+            for (key, field) in [("mode", "mode"), ("iterative", "iterative"), ("maxIterations", "maxIterations"), ("maxChange", "maxChange")] {
                 if params.get(key).is_some() || key == "mode" {
                     out.add("workbook", [format!("props.calc.{field}")]);
                 }
@@ -246,7 +246,7 @@ fn filter(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
 fn table(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     if matches!(command, "table.newStyle" | "table.deleteStyle" | "table.setDefaultStyle") {
         let name = params.get("replace").or_else(|| params.get("name")).and_then(Value::as_str).unwrap();
-        out.add("workbook", [format!("props.tableStyles.custom[name={} ]", json!(name)), "props.tableStyles.default_table".into()]);
+        out.add("workbook", [format!("props.tableStyles.custom[name={} ]", json!(name)), "props.tableStyles.defaultTable".into()]);
         if command != "table.setDefaultStyle" {
             // insert.rs::new/delete_table_style only touch sheets using the
             // replaced style; structural edits still synchronize headers.
@@ -373,7 +373,7 @@ fn insert_table(out: &mut Facts, _command: &str, params: &Value, cx: &Context) {
         out.add("workbook", ["~tableNames", "names"]);
     }
     if params.get("style").is_none() {
-        out.add("workbook", ["props.tableStyles.default_table"]);
+        out.add("workbook", ["props.tableStyles.defaultTable"]);
     }
     if params.get("mode").and_then(Value::as_str) == Some("format") {
         cx.source(out, si, range, true);

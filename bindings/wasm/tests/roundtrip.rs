@@ -105,13 +105,13 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     let font = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["font"].clone();
     assert_eq!(font(&mut doc, "A1")["bold"], json!(true));
     assert_eq!(font(&mut doc, "B1")["italic"], json!(true));
-    assert_ne!(font(&mut doc, "C1")["underline"], json!("None"));
+    assert_ne!(font(&mut doc, "C1")["underline"], json!("none"));
     assert_eq!(font(&mut doc, "D1")["strike"], json!(true));
     assert_eq!(font(&mut doc, "E1")["name"], json!("Georgia"));
     assert_eq!(font(&mut doc, "F1")["size"], json!(18.0));
     assert_ne!(font(&mut doc, "G1")["color"], json!("Auto"));
-    assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["pattern"], json!("Solid"));
-    assert_ne!(cell(&mut doc, "I1")["style"]["borders"]["top"]["style"], json!("None"));
+    assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["pattern"], json!("solid"));
+    assert_ne!(cell(&mut doc, "I1")["style"]["borders"]["top"]["style"], json!("none"));
     assert_survives_save_and_reopen(&mut doc);
 }
 
@@ -131,8 +131,8 @@ fn alignment_and_merges_survive_save_and_reopen() {
     exec(&mut doc, "format.orientation", json!({ "range": "B3", "angle": 45 }));
     let align = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["align"].clone();
     assert!(cell(&mut doc, "A1")["merge"].is_string() || cell(&mut doc, "A1")["merge"].is_object(), "{}", cell(&mut doc, "A1"));
-    assert_eq!(align(&mut doc, "A2")["h"], json!("Right"));
-    assert_eq!(align(&mut doc, "B2")["v"], json!("Top"));
+    assert_eq!(align(&mut doc, "A2")["h"], json!("right"));
+    assert_eq!(align(&mut doc, "B2")["v"], json!("top"));
     assert_eq!(align(&mut doc, "C2")["wrap"], json!(true));
     assert_eq!(align(&mut doc, "A3")["indent"], json!(1));
     assert_eq!(align(&mut doc, "B3")["rotation"], json!(45));
@@ -187,7 +187,7 @@ fn sheet_management_survives_save_and_reopen() {
     let sheets: Vec<(Value, Value)> =
         inspect["sheets"].as_array().unwrap().iter().map(|sheet| (sheet["name"].clone(), sheet["visibility"].clone())).collect();
     assert_eq!(sheets.iter().map(|(name, _)| name.clone()).collect::<Vec<_>>(), [json!("Archive"), json!("Summary"), json!("Data")], "{inspect}");
-    assert_ne!(sheets[0].1, json!("Visible"), "{inspect}");
+    assert_ne!(sheets[0].1, json!("visible"), "{inspect}");
     assert!(inspect["sheets"][2]["tabColor"].is_string() || inspect["sheets"][2]["tabColor"].is_object(), "{inspect}");
     assert_survives_save_and_reopen(&mut doc);
 }

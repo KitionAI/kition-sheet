@@ -135,7 +135,7 @@ impl<'r> Reader<'r> {
         if let Some(lists) = from_json(replica.get(&root, "customLists")?) {
             wb.custom_lists = lists;
         }
-        if let Some(styles) = from_json(replica.get(&root, "cellStyles")?) {
+        if let Ok(styles) = kition_sheet_model::forms::named_styles::deserialize(replica.get(&root, "cellStyles")?) {
             wb.cell_styles = styles;
         }
         let (table, keys) = r.read_styles()?;
