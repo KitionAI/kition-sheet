@@ -24,8 +24,7 @@ use serde_json::Value;
 
 /// What keeps its old form until the shared office types replace it, named one by one.
 const OUT_OF_SCOPE: Scope = Scope {
-    // The charts' members (`Chart`, `Series`, `ChartAxis`).
-    fields: &[("Chart", "parts")],
+    fields: &[],
     // `DocProps` in the workbook's `props`.
     workbook_props: &["docProps"],
     // A shape's fill, outline, effects, geometry, connection, text body and style references

@@ -552,3 +552,41 @@ fn the_theme_is_the_shared_theme() {
     assert!(written.get("name").is_none(), "an empty name is left out");
     assert_eq!(serde_json::from_value::<Theme>(written).unwrap(), kept);
 }
+
+/// A chart keeps the kit's own type, by the value rules: camel case names and words, nothing
+/// unset, colours shared, line widths in points.
+#[test]
+fn a_chart_by_the_value_rules() {
+    let chart = Chart {
+        id: 4,
+        kind: ChartKind::ColumnStacked100,
+        anchor: Anchor::default(),
+        title: Some("Totals".into()),
+        series: vec![Series {
+            values: "Data!$B$2:$B$5".into(),
+            color: Some(Color::Rgb(0xFF0000)),
+            line_width: Some(1.5),
+            kind: Some(ChartKind::LineMarkers),
+            ..Series::default()
+        }],
+        legend: LegendPos::Right,
+        data_labels: true,
+        gridlines: false,
+        style: 2,
+        x_title: None,
+        y_title: None,
+        source: None,
+        by_rows: true,
+        x_axis: ChartAxis::default(),
+        y_axis: ChartAxis { number_format: Some("0%".into()), ..ChartAxis::default() },
+        label_position: None,
+        totals: vec![],
+        point_colors: vec![],
+    };
+    pins(
+        &chart,
+        r##"{"id":4,"kind":"columnStacked100","anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},
+            "title":"Totals","series":[{"values":"Data!$B$2:$B$5","color":{"rgb":"#FF0000"},"secondary":false,"kind":"lineMarkers","smooth":false,"lineWidth":1.5}],
+            "legend":"right","dataLabels":true,"gridlines":false,"style":2,"byRows":true,"yAxis":{"numberFormat":"0%"}}"##,
+    );
+}

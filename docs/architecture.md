@@ -238,8 +238,12 @@ part (the format scheme, East Asian, complex-script and per-script fonts, the co
 system colours) stays only in the part kept as the file wrote it, the kit's `raw` member beside
 them, which the `.xlsx` writer writes back while the parsed members still say what it says.
 
+A chart keeps the kit's own type (`Chart`, `Series`, `ChartAxis`) by these rules: camel case
+names and words (`"columnStacked100"`, `dataLabels`), nothing unset, its colours the shared colour,
+line widths in points.
+
 Until the shared office types replace them, these keep their earlier form: the document
-properties (`docProps`), a chart's members, and a shape's fill, outline, effects,
+properties (`docProps`), and a shape's fill, outline, effects,
 geometry, connection, text body and style references.
 
 ## The person's view

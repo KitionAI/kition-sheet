@@ -195,8 +195,8 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
     }
     let fields: Vec<String> = match command {
         "chart.addElement" => match params["element"].as_str().unwrap_or("title") {
-            "axisTitles" => vec!["parts.x_title", "parts.y_title"],
-            "dataLabels" => vec!["parts.data_labels"],
+            "axisTitles" => vec!["parts.xTitle", "parts.yTitle"],
+            "dataLabels" => vec!["parts.dataLabels"],
             "smooth" => vec!["parts.series"],
             "title" => vec!["parts.title"],
             "legend" => vec!["parts.legend"],
@@ -206,16 +206,16 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
         .into_iter()
         .map(str::to_owned)
         .collect(),
-        "chart.quickLayout" => ["parts.legend", "parts.data_labels", "parts.gridlines", "parts.x_title", "parts.y_title"].map(str::to_owned).to_vec(),
+        "chart.quickLayout" => ["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"].map(str::to_owned).to_vec(),
         "chart.formatSelection" | "chart.shapeFill" => vec!["parts.series".into()],
         "chart.changeColors" => {
             let mut fields = vec!["parts.kind".into(), "parts.series".into()];
             if matches!(chart.kind, kition_sheet_engine::model::ChartKind::Pie | kition_sheet_engine::model::ChartKind::Doughnut) {
-                fields.push("parts.point_colors".into());
+                fields.push("parts.pointColors".into());
             }
             fields
         }
-        "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series".into(), "parts.source".into(), "parts.by_rows".into()],
+        "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series".into(), "parts.source".into(), "parts.byRows".into()],
         "chart.move" => Vec::new(),
         "chart.delete" => vec!["*".into()],
         "chart.set" | "chart.changeType" => {
@@ -224,11 +224,11 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
                 ("totals", "totals"),
                 ("title", "title"),
                 ("legend", "legend"),
-                ("dataLabels", "data_labels"),
+                ("dataLabels", "dataLabels"),
                 ("gridlines", "gridlines"),
                 ("style", "style"),
-                ("xTitle", "x_title"),
-                ("yTitle", "y_title"),
+                ("xTitle", "xTitle"),
+                ("yTitle", "yTitle"),
             ]
             .into_iter()
             .filter(|(parameter, _)| params.get(*parameter).is_some())

@@ -127,12 +127,12 @@ pub const REVIEWED_EDITOR: &[(&str, &[&str], &str)] = &[
 pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     ("chart.addElement", r#"{"chart":1,"element":"title"}"#, &["parts.title"], "title preserves an existing nonempty title when on; off replaces it"),
     ("chart.addElement", r#"{"chart":1,"element":"legend","on":false}"#, &["parts.legend"], "same-field decision: replaces the observed legend"),
-    ("chart.addElement", r#"{"chart":1,"element":"dataLabels"}"#, &["parts.data_labels"], "same-field decision: replaces data_labels"),
+    ("chart.addElement", r#"{"chart":1,"element":"dataLabels"}"#, &["parts.dataLabels"], "same-field decision: replaces data_labels"),
     ("chart.addElement", r#"{"chart":1,"element":"gridlines"}"#, &["parts.gridlines"], "same-field decision: replaces gridlines"),
     (
         "chart.addElement",
         r#"{"chart":1,"element":"axisTitles"}"#,
-        &["parts.x_title", "parts.y_title"],
+        &["parts.xTitle", "parts.yTitle"],
         "on preserves existing axis titles or defaults each separately",
     ),
     (
@@ -144,7 +144,7 @@ pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     (
         "chart.quickLayout",
         r#"{"chart":1,"layout":2}"#,
-        &["parts.legend", "parts.data_labels", "parts.gridlines", "parts.x_title", "parts.y_title"],
+        &["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
         "same-field decision: holds all five layout destinations",
     ),
     ("chart.changeType", r#"{"chart":1,"type":"line"}"#, &["parts.kind"], "same-field decision: explicit type replaces kind"),
@@ -164,13 +164,13 @@ pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     (
         "chart.selectData",
         r#"{"chart":1,"range":"A1:C4"}"#,
-        &["parts.series", "parts.source", "parts.by_rows"],
+        &["parts.series", "parts.source", "parts.byRows"],
         "same-field decision: replaces series/source/by_rows",
     ),
     (
         "chart.switchRowColumn",
         r#"{"chart":1}"#,
-        &["parts.series", "parts.source", "parts.by_rows"],
+        &["parts.series", "parts.source", "parts.byRows"],
         "source/by_rows else series_block; source sheet name, values, numfmt, date system and used-range clipping",
     ),
     ("chart.set", r#"{"chart":1,"title":"Updated"}"#, &["parts.title"], "same-field decision: assigns the observed title"),
@@ -639,7 +639,7 @@ mod tests {
                     required.push(("drawing:4", "parts.title"));
                 }
                 "chart.quickLayout" if params.get("layout").and_then(Value::as_u64).is_some_and(|n| n >= 5) => {
-                    required.push(("drawing:4", "parts.x_title"));
+                    required.push(("drawing:4", "parts.xTitle"));
                 }
                 "chart.changeColors" | "chart.formatSelection" => required.push(("drawing:4", "parts.series")),
                 "chart.selectData" => required.extend([("cell:2!B2", "input"), ("cell:2!A2", "style")]),

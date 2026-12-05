@@ -36,23 +36,23 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
         "chart.addElement" => match params.get("element").and_then(Value::as_str).unwrap_or("title") {
             "title" => vec!["parts.title"],
             "legend" => vec!["parts.legend"],
-            "dataLabels" => vec!["parts.data_labels"],
+            "dataLabels" => vec!["parts.dataLabels"],
             "gridlines" => vec!["parts.gridlines"],
-            "axisTitles" => vec!["parts.x_title", "parts.y_title"],
+            "axisTitles" => vec!["parts.xTitle", "parts.yTitle"],
             "smooth" => vec!["parts.series"],
             _ => return None,
         },
-        "chart.quickLayout" => vec!["parts.legend", "parts.data_labels", "parts.gridlines", "parts.x_title", "parts.y_title"],
+        "chart.quickLayout" => vec!["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
         "chart.formatSelection" => vec!["parts.series"],
         "chart.shapeFill" if params.get("kind").and_then(Value::as_str) != Some("shape") => vec!["parts.series"],
         "chart.changeColors" => {
             let mut fields = vec!["parts.kind", "parts.series"];
             if matches!(chart.kind, ChartKind::Pie | ChartKind::Doughnut) {
-                fields.push("parts.point_colors");
+                fields.push("parts.pointColors");
             }
             fields
         }
-        "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series", "parts.source", "parts.by_rows"],
+        "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series", "parts.source", "parts.byRows"],
         "chart.set" | "chart.changeType" => {
             let mut fields = Vec::new();
             for (parameter, field) in [
@@ -60,11 +60,11 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
                 ("totals", "parts.totals"),
                 ("title", "parts.title"),
                 ("legend", "parts.legend"),
-                ("dataLabels", "parts.data_labels"),
+                ("dataLabels", "parts.dataLabels"),
                 ("gridlines", "parts.gridlines"),
                 ("style", "parts.style"),
-                ("xTitle", "parts.x_title"),
-                ("yTitle", "parts.y_title"),
+                ("xTitle", "parts.xTitle"),
+                ("yTitle", "parts.yTitle"),
             ] {
                 if params.get(parameter).is_some() {
                     fields.push(field);

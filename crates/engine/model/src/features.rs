@@ -465,6 +465,7 @@ pub struct Anchor {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum ChartKind {
     #[default]
     ColumnClustered,
@@ -495,6 +496,7 @@ pub enum ChartKind {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum LegendPos {
     None,
     #[default]
@@ -505,16 +507,22 @@ pub enum LegendPos {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Series {
     /// Formula text for the series name (`Sheet1!$B$1`) or a literal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub categories: Option<String>,
     pub values: String,
     /// X values for scatter / bubble sizes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bubble_sizes: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<Color>,
     /// Combo charts: this series drawn as a line on the secondary axis.
     pub secondary: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<ChartKind>,
     /// Draw line segments as a smoothed (spline) curve.
     #[serde(default)]
@@ -538,6 +546,7 @@ pub struct Series {
 /// `c:majorUnit`, `c:numFmt`, `c:delete`); members left `None` are automatic.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct ChartAxis {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
@@ -564,6 +573,7 @@ impl ChartAxis {
 /// polynomial's order, a moving average's period, and how far it runs past the data.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct SeriesTrend {
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -580,6 +590,7 @@ pub struct SeriesTrend {
 /// value.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "camelCase")]
 pub struct SeriesErrors {
     pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -587,19 +598,24 @@ pub struct SeriesErrors {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Chart {
     pub id: u32,
     pub kind: ChartKind,
     pub anchor: Anchor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     pub series: Vec<Series>,
     pub legend: LegendPos,
     pub data_labels: bool,
     pub gridlines: bool,
     pub style: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub y_title: Option<String>,
     /// Source range when created from a selection (for Switch Row/Column).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
     pub by_rows: bool,
     /// The category (or a scatter chart's X) axis.
