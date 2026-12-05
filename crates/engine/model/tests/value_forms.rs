@@ -4,8 +4,8 @@
 //! `null`, lengths in points, ratios as fractions) and reads back equal. This JSON is what a
 //! `.ksheet`'s `content.json` and the replica hold, and what commands answer and take.
 //!
-//! Colours (`Color`, `"Auto"`, `{"Rgb": …}`, `{"Theme": […]}`) keep their form until the shared
-//! office types replace them (plan 2026-12-05-office-shared-types, step 3).
+//! A colour is the shared office colour (`kition_office_core::stored::Color`): `{"rgb": "#C00000"}`
+//! or a theme slot by name with a tint as luminance transforms; automatic is left out.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -31,7 +31,7 @@ fn range(a1: &str) -> RangeRef {
 }
 
 /// `Style::default()` as written.
-const DEFAULT_STYLE: &str = r#"{"font":{"name":"Calibri","size":11.0,"bold":false,"italic":false,"underline":"none","strike":false,"color":"Auto","vert":"baseline"},"fill":{"pattern":"none","fg":"Auto","bg":"Auto"},"borders":{"left":{"style":"none","color":"Auto"},"right":{"style":"none","color":"Auto"},"top":{"style":"none","color":"Auto"},"bottom":{"style":"none","color":"Auto"},"diagDown":{"style":"none","color":"Auto"},"diagUp":{"style":"none","color":"Auto"}},"align":{"h":"general","v":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
+const DEFAULT_STYLE: &str = r#"{"font":{"name":"Calibri","size":11.0,"bold":false,"italic":false,"underline":"none","strike":false,"vert":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagDown":{"style":"none"},"diagUp":{"style":"none"}},"align":{"h":"general","v":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
 
 #[test]
 fn a_cell_style_and_its_parts() {
@@ -64,13 +64,13 @@ fn a_cell_style_and_its_parts() {
     };
     pins(
         &style,
-        r#"{"font":{"name":"Arial","size":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strike":false,"color":"Auto","vert":"superscript","charset":134},
-            "fill":{"pattern":"darkUp","fg":{"Rgb":16711680},"bg":"Auto"},
-            "borders":{"left":{"style":"mediumDashDot","color":"Auto"},"right":{"style":"none","color":"Auto"},"top":{"style":"thin","color":"Auto"},
-                       "bottom":{"style":"double","color":{"Theme":[4,-250]}},"diagDown":{"style":"none","color":"Auto"},"diagUp":{"style":"none","color":"Auto"},
-                       "horizontal":{"style":"hair","color":"Auto"}},
+        r##"{"font":{"name":"Arial","size":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strike":false,"vert":"superscript","charset":134},
+            "fill":{"pattern":"darkUp","fg":{"rgb":"#FF0000"}},
+            "borders":{"left":{"style":"mediumDashDot"},"right":{"style":"none"},"top":{"style":"thin"},
+                       "bottom":{"style":"double","color":{"theme":"accent1","mods":[["lumMod",0.75]]}},"diagDown":{"style":"none"},"diagUp":{"style":"none"},
+                       "horizontal":{"style":"hair"}},
             "align":{"h":"centerAcross","v":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
-            "numFmt":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"#,
+            "numFmt":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
     );
     pins(&PatternType::Gray0625, r#""gray0625""#);
     pins(&BorderStyle::SlantDashDot, r#""slantDashDot""#);
@@ -122,7 +122,7 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
     pins(
         &shape,
         r#"{"id":5,"kind":"roundedRectangle","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
-            "fill":"Auto","line":"Auto","text":"","groups":[2],"rot":90.0,"flipH":true}"#,
+            "text":"","groups":[2],"rot":90.0,"flipH":true}"#,
     );
     pins(&ShapeKind::TextBox, r#""textBox""#);
 }
@@ -237,8 +237,8 @@ fn a_filter_criterion_names_its_kind() {
     );
     pins(&FilterCriterion::Top10 { bottom: true, percent: false, count: 3 }, r#"{"kind":"top","bottom":true,"percent":false,"count":3}"#);
     pins(&FilterCriterion::AboveAverage(false), r#"{"kind":"average","above":false}"#);
-    pins(&FilterCriterion::FillColor(Color::Rgb(255)), r#"{"kind":"fillColor","color":{"Rgb":255}}"#);
-    pins(&FilterCriterion::FontColor(Color::Auto), r#"{"kind":"fontColor","color":"Auto"}"#);
+    pins(&FilterCriterion::FillColor(Color::Rgb(255)), r##"{"kind":"fillColor","color":{"rgb":"#0000FF"}}"##);
+    pins(&FilterCriterion::FontColor(Color::Auto), r#"{"kind":"fontColor"}"#);
     let filter = AutoFilter {
         range: range("A1:C5"),
         criteria: vec![(0, FilterCriterion::AboveAverage(true))],
@@ -269,7 +269,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
         &CfRule::ColorScale {
             stops: vec![(CfValueKind::Min, Color::Rgb(1)), (CfValueKind::Percentile(50.0), Color::Auto), (CfValueKind::Max, Color::Rgb(2))],
         },
-        r#"{"kind":"colorScale","stops":[{"threshold":{"kind":"min"},"color":{"Rgb":1}},{"threshold":{"kind":"percentile","value":50.0},"color":"Auto"},{"threshold":{"kind":"max"},"color":{"Rgb":2}}]}"#,
+        r##"{"kind":"colorScale","stops":[{"threshold":{"kind":"min"},"color":{"rgb":"#000001"}},{"threshold":{"kind":"percentile","value":50.0}},{"threshold":{"kind":"max"},"color":{"rgb":"#000002"}}]}"##,
     );
     pins(
         &CfRule::DataBar {
@@ -279,7 +279,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
             gradient: true,
             show_value: false,
         },
-        r#"{"kind":"dataBar","min":{"kind":"formula","value":"$B$2"},"max":{"kind":"number","value":10.5},"color":{"Rgb":3},"gradient":true,"showValue":false}"#,
+        r##"{"kind":"dataBar","min":{"kind":"formula","value":"$B$2"},"max":{"kind":"number","value":10.5},"color":{"rgb":"#000003"},"gradient":true,"showValue":false}"##,
     );
     pins(
         &CfRule::IconSet {
@@ -332,7 +332,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
 fn a_sparkline() {
     let sparkline =
         Sparkline { cell: CellRef::new(1, 6), source: "Data!B2:B5".into(), kind: SparklineKind::WinLoss, color: Color::Auto, markers: true };
-    pins(&sparkline, r#"{"cell":{"row":1,"col":6},"source":"Data!B2:B5","kind":"winLoss","color":"Auto","markers":true}"#);
+    pins(&sparkline, r#"{"cell":{"row":1,"col":6},"source":"Data!B2:B5","kind":"winLoss","markers":true}"#);
 }
 
 #[test]
@@ -505,4 +505,33 @@ fn parts_kept_as_written() {
     );
     let sheet = SheetKept { printer_settings: Some("rId3".into()), code_name: Some("Sheet1".into()), ..SheetKept::default() };
     pins(&sheet, r#"{"printerSettings":"rId3","codeName":"Sheet1"}"#);
+}
+
+/// A cell colour's theme tint is SpreadsheetML's: the colour's HSL luminance `l` becomes
+/// `l * (1 + t)` for a negative tint and `l * (1 - t) + t` for a positive one. DrawingML's
+/// `lumMod` multiplies the luminance and `lumOff` adds to it, so a tint `t` is exactly
+/// `["lumMod", 1 + t]` (darker) or `["lumMod", 1 - t], ["lumOff", t]` (lighter): the colour
+/// resolves as before and the `.xlsx` writes the same `tint` back. Every tint of every slot reads
+/// back as itself.
+#[test]
+fn a_theme_tint_is_lum_mod_and_lum_off() {
+    pins(&Color::Theme(1, 400), r#"{"theme":"dk1","mods":[["lumMod",0.6],["lumOff",0.4]]}"#);
+    pins(&Color::Theme(11, -1000), r#"{"theme":"folHlink","mods":[["lumMod",0.0]]}"#);
+    pins(&Color::Theme(0, 0), r#"{"theme":"lt1"}"#);
+    for slot in 0..12u8 {
+        for tint in -1000..=1000i16 {
+            let c = Color::Theme(slot, tint);
+            let stored = c.stored().unwrap();
+            let lum_mod = stored.mods.iter().find_map(|m| if let kition_office_core::stored::ColorMod::LumMod(v) = m { Some(*v) } else { None });
+            let lum_off = stored.mods.iter().find_map(|m| if let kition_office_core::stored::ColorMod::LumOff(v) = m { Some(*v) } else { None });
+            match tint.cmp(&0) {
+                std::cmp::Ordering::Less => assert_eq!((lum_mod, lum_off), (Some((1000 + i32::from(tint)) * 100), None)),
+                std::cmp::Ordering::Equal => assert_eq!((lum_mod, lum_off), (None, None)),
+                std::cmp::Ordering::Greater => assert_eq!((lum_mod, lum_off), (Some((1000 - i32::from(tint)) * 100), Some(i32::from(tint) * 100))),
+            }
+            assert_eq!(Color::from_stored(&stored), Some(c), "slot {slot}, tint {tint}");
+        }
+    }
+    // Automatic is no colour: left out as a member, `{"auto": true}` where one is required.
+    pins(&Color::Auto, r#"{"auto":true}"#);
 }

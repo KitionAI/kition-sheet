@@ -259,7 +259,7 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
         set(&mut v, "outlineLevels", json!([levels.0, levels.1]));
     }
     if let Some(color) = sh.grid_color {
-        set(&mut v, "gridColor", json!(color));
+        set(&mut v, "gridColor", to_json(&kition_sheet_model::Color::Rgb(color))?);
     }
     if !sh.kept.is_empty() {
         set(&mut v, "kept", to_json(&sh.kept)?);
@@ -309,7 +309,10 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     sh.kept = field(v, "kept").unwrap_or_default();
     sh.diagrams = field(v, "diagrams").unwrap_or_default();
     sh.form_controls = field(v, "formControls").unwrap_or_default();
-    sh.grid_color = v.get("gridColor").and_then(Json::as_u64).and_then(|c| u32::try_from(c).ok()).map(|c| c & 0xFF_FFFF);
+    sh.grid_color = match field::<kition_sheet_model::Color>(v, "gridColor") {
+        Some(kition_sheet_model::Color::Rgb(c)) => Some(c & 0xFF_FFFF),
+        _ => None,
+    };
     sh.protection = v.get("protection").and_then(read_protection);
     if let Some(p) = v.get("print").and_then(|p| read_print(d, s, p)) {
         sh.print = p;

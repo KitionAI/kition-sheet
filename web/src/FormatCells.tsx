@@ -4,7 +4,7 @@ import { ListBox, Tabs, tabIdOf } from '@kition/tessera/ui'
 import { FONTS, SIZES, backToGrid, type SheetInfo } from './sheet'
 import { DialogColor } from './FontControls'
 
-type Color = 'Auto' | { Rgb: number } | { Theme: unknown } | null | undefined
+type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } | null | undefined
 type Line = { style?: string; color?: Color }
 /** The active cell's whole format, as `cell.get` answers it. */
 type Full = {
@@ -24,7 +24,7 @@ export const openFormatCells = () => {
   for (const listener of listeners) listener(opened)
 }
 
-const hexOf = (color: Color) => (color && typeof color === 'object' && 'Rgb' in color ? `#${color.Rgb.toString(16).padStart(6, '0').toUpperCase()}` : undefined)
+const hexOf = (color: Color) => color?.rgb?.toUpperCase()
 
 const TABS = ['number', 'alignment', 'font', 'border', 'fill', 'protection'] as const
 type Tab = (typeof TABS)[number]

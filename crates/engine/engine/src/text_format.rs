@@ -91,7 +91,9 @@ fn changes(runs: Option<&RichText>, text: &str, base: &Font, from: usize, to: us
         out.push(Change::Name(name.to_owned()));
     }
     if let Some(v) = p.get("color") {
-        out.push(Change::Color(color_param(Some(v)).ok_or_else(|| bad("`color` is \"#RRGGBB\", {theme, tint} or \"auto\""))?));
+        out.push(Change::Color(
+            color_param(Some(v)).ok_or_else(|| bad("`color` is \"#RRGGBB\", a stored colour ({\"theme\": \"accent1\", …}) or \"auto\""))?,
+        ));
     }
     if out.is_empty() {
         return Err(bad(format!("nothing to format: give one of {}", FORMAT_KEYS.join(", "))));
@@ -181,7 +183,7 @@ mod tests {
         // `auto` hands the colour back to the cell.
         let back = format_runs(r.as_ref(), "abc", &base, 0, 3, &json!({"color": "auto"})).unwrap();
         assert!(runs(&back).iter().all(|(_, f)| f.color.is_none()));
-        let theme = format_runs(None, "abc", &base, 0, 1, &json!({"color": {"theme": 4, "tint": -0.25}})).unwrap();
+        let theme = format_runs(None, "abc", &base, 0, 1, &json!({"color": {"theme": "accent1", "mods": [["lumMod", 0.75]]}})).unwrap();
         assert_eq!(runs(&theme)[0].1.color, Some(RunColor { theme: Some(4), tint: Some(-0.25), ..RunColor::default() }));
     }
 

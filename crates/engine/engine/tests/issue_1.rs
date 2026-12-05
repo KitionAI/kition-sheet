@@ -95,7 +95,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"Rgb": 255}, "pattern": "solid"}}}}),
+        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"rgb": "#0000FF"}, "pattern": "solid"}}}}),
     )
     .unwrap();
     assert_eq!(look(&s, "A1").unwrap().style.unwrap().fill.fg, Color::Rgb(255));

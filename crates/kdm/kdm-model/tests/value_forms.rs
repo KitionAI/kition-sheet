@@ -26,8 +26,8 @@ use serde_json::Value;
 const OUT_OF_SCOPE: Scope = Scope {
     // `Theme` (the workbook's `theme`) and the charts' members (`Chart`, `Series`, `ChartAxis`).
     fields: &[("Workbook", "theme"), ("Chart", "parts")],
-    // `DocProps` and `Palette` in the workbook's `props`.
-    workbook_props: &["docProps", "palette"],
+    // `DocProps` in the workbook's `props`.
+    workbook_props: &["docProps"],
     // A shape's fill, outline, effects, geometry, connection, text body and style references
     // (`Gradient`, `Outline`, `ShapeEffects`, …).
     shape_look: &["fill", "line", "fill_alpha", "gradient", "outline", "effects", "preset", "geom", "connection", "text_body", "style_refs"],
@@ -37,15 +37,6 @@ struct Scope {
     fields: &'static [(&'static str, &'static str)],
     workbook_props: &'static [&'static str],
     shape_look: &'static [&'static str],
-}
-
-/// A colour (`Color`, also out of scope): `"Auto"`, `{"Rgb": n}` or `{"Theme": [slot, tint]}`.
-fn is_colour(v: &Value) -> bool {
-    match v {
-        Value::String(s) => s == "Auto",
-        Value::Object(map) => map.len() == 1 && (map.get("Rgb").is_some_and(Value::is_number) || map.get("Theme").is_some_and(Value::is_array)),
-        _ => false,
-    }
 }
 
 /// The map fields whose keys are data (ids, hashes, cell keys), not member names.
@@ -235,6 +226,8 @@ const OLD_WORDS: &[&str] = &[
     "Manual",
     "D1900",
     "D1904",
+    // Colours.
+    "Auto",
 ];
 
 fn camel(name: &str) -> bool {
@@ -248,7 +241,6 @@ fn walk(v: &Value, key: &str, path: &str, out: &mut Vec<String>) {
         Value::Null => out.push(format!("{path}: null")),
         Value::String(s) if !FREE_TEXT.contains(&key) && OLD_WORDS.contains(&s.as_str()) => out.push(format!("{path}: the old word {s:?}")),
         Value::Array(items) => items.iter().enumerate().for_each(|(i, item)| walk(item, key, &format!("{path}[{i}]"), out)),
-        Value::Object(_) if is_colour(v) => {}
         Value::Object(map) => {
             let data = DATA_KEYED.contains(&key);
             for (k, item) in map {
@@ -520,7 +512,8 @@ fn the_scan_finds_what_breaks_the_rules() {
         "print_area": "A1", "orientation": "Landscape", "freeze": null, "tabColor": { "Rgb": 1 }
     } } } });
     let found = problems(&bad);
-    assert_eq!(found.len(), 3, "{found:?}");
+    assert_eq!(found.len(), 4, "{found:?}");
+    assert!(found.iter().any(|p| p.contains("\"Rgb\"")), "a colour in its old form: {found:?}");
     assert!(
         found.iter().any(|p| p.contains("print_area")) && found.iter().any(|p| p.contains("Landscape")) && found.iter().any(|p| p.contains("null"))
     );

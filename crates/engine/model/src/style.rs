@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use kition_office_core::stored::{self, ColorBase, ColorMod, SchemeSlot};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -14,8 +15,16 @@ impl StyleId {
     pub const DEFAULT: StyleId = StyleId(0);
 }
 
-/// A colour: explicit RGB, a theme slot with tint, or automatic (black text / no fill).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+/// A cell format's colour: explicit RGB, a theme slot with tint, or automatic (black text / no
+/// fill), what SpreadsheetML's `color` element holds.
+///
+/// Stored and answered as the shared office colour (`kition_office_core::stored::Color`):
+/// `{"rgb": "#C00000"}`, or a theme slot by name with the tint as luminance transforms, the same
+/// arithmetic as SpreadsheetML's tint (a negative tint `t` is `["lumMod", 1 + t]`, a positive one
+/// `["lumMod", 1 - t], ["lumOff", t]`): `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`.
+/// Automatic is no colour: a member holding it is left out. Where a colour is required (a list of
+/// colours) automatic is written `{"auto": true}`, which the shared type has no member for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Color {
     #[default]
     Auto,
@@ -51,6 +60,115 @@ impl Color {
     }
     pub fn hex(&self, theme: &Theme) -> Option<String> {
         self.resolve(theme).map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+    }
+    /// Whether it is automatic (a member holding it is left out).
+    pub fn is_auto(&self) -> bool {
+        matches!(self, Color::Auto)
+    }
+
+    /// The shared stored colour; `None` for automatic.
+    pub fn stored(&self) -> Option<stored::Color> {
+        match *self {
+            Color::Auto => None,
+            Color::Rgb(v) => Some(stored::Color::rgb(stored::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))),
+            Color::Theme(i, tint) => {
+                let slot = THEME_SLOTS.get(usize::from(i)).copied().unwrap_or(SchemeSlot::Lt1);
+                let t = i32::from(tint.clamp(-1000, 1000));
+                // Thousandths of the tint as 1/100,000 of the transforms' amounts.
+                let c = stored::Color::theme(slot);
+                Some(match t.cmp(&0) {
+                    std::cmp::Ordering::Less => c.with(ColorMod::LumMod((1000 + t) * 100)),
+                    std::cmp::Ordering::Equal => c,
+                    std::cmp::Ordering::Greater => c.with(ColorMod::LumMod((1000 - t) * 100)).with(ColorMod::LumOff(t * 100)),
+                })
+            }
+        }
+    }
+
+    /// The cell colour a stored colour is: an RGB value (a preset or system colour as its
+    /// value), or a theme slot with no transform, `lumMod` alone (darker) or `lumMod` and
+    /// `lumOff` adding to 1 (lighter). `None` for what a cell format cannot hold (opacity, other
+    /// transforms).
+    pub fn from_stored(c: &stored::Color) -> Option<Color> {
+        if c.alpha.is_some_and(|a| a < 1.0) {
+            return None;
+        }
+        let rgb = |r: stored::Rgb| Color::rgb(r.0, r.1, r.2);
+        match &c.base {
+            ColorBase::Rgb(r) if c.mods.is_empty() => Some(rgb(*r)),
+            ColorBase::Preset(name) if c.mods.is_empty() => stored::preset_rgb(name).map(rgb),
+            ColorBase::System { last, .. } if c.mods.is_empty() => Some(rgb(*last)),
+            ColorBase::Theme(slot) => {
+                let slot = match slot {
+                    SchemeSlot::Bg1 => SchemeSlot::Lt1,
+                    SchemeSlot::Tx1 => SchemeSlot::Dk1,
+                    SchemeSlot::Bg2 => SchemeSlot::Lt2,
+                    SchemeSlot::Tx2 => SchemeSlot::Dk2,
+                    other => *other,
+                };
+                let index = THEME_SLOTS.iter().position(|s| *s == slot)?;
+                let thousandths = |units: i32| (f64::from(units) / 100.0).round() as i32;
+                let tint = match c.mods.as_slice() {
+                    [] => 0,
+                    [ColorMod::LumMod(m)] if (0..=100_000).contains(m) => thousandths(*m) - 1000,
+                    [ColorMod::LumMod(m), ColorMod::LumOff(o)] if m + o == 100_000 && (0..=100_000).contains(o) => thousandths(*o),
+                    _ => return None,
+                };
+                Some(Color::Theme(u8::try_from(index).ok()?, i16::try_from(tint.clamp(-1000, 1000)).ok()?))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The theme slots by a cell format's theme index (SpreadsheetML's order: `lt1`, `dk1`, `lt2`,
+/// `dk2`, the six accents, the two link colours).
+pub const THEME_SLOTS: [SchemeSlot; 12] = [
+    SchemeSlot::Lt1,
+    SchemeSlot::Dk1,
+    SchemeSlot::Lt2,
+    SchemeSlot::Dk2,
+    SchemeSlot::Accent1,
+    SchemeSlot::Accent2,
+    SchemeSlot::Accent3,
+    SchemeSlot::Accent4,
+    SchemeSlot::Accent5,
+    SchemeSlot::Accent6,
+    SchemeSlot::Hlink,
+    SchemeSlot::FolHlink,
+];
+
+/// Automatic, where a colour is required: `{"auto": true}`.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AutoColor {
+    auto: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ColorForm {
+    Auto(AutoColor),
+    Stored(stored::Color),
+}
+
+impl Serialize for Color {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        match self.stored() {
+            Some(c) => c.serialize(s),
+            None => AutoColor { auto: true }.serialize(s),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Color {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        match ColorForm::deserialize(d)? {
+            ColorForm::Auto(_) => Ok(Color::Auto),
+            ColorForm::Stored(c) => Color::from_stored(&c).ok_or_else(|| {
+                serde::de::Error::custom("a cell colour is an RGB value or a theme slot with at most a lumMod and lumOff, without opacity")
+            }),
+        }
     }
 }
 
@@ -167,6 +285,7 @@ pub struct Font {
     pub italic: bool,
     pub underline: Underline,
     pub strike: bool,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
     pub vert: VertAlign,
     /// `charset`: the character set a file names for the face (fonts are substituted by it).
@@ -244,7 +363,9 @@ pub enum PatternType {
 pub struct Fill {
     pub pattern: PatternType,
     /// Pattern foreground (the solid colour for `Solid`).
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub fg: Color,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub bg: Color,
 }
 
@@ -293,6 +414,7 @@ impl BorderStyle {
 #[serde(rename_all = "camelCase")]
 pub struct BorderLine {
     pub style: BorderStyle,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
 }
 

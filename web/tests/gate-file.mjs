@@ -38,8 +38,8 @@ const fileBytes = async (name) => {
   }, name)
   return data == null ? null : new Uint8Array(Buffer.from(data, 'base64'))
 }
-/** A colour the engine answers (`{Rgb: 0xRRGGBB}`) as `#RRGGBB`. */
-const hex = (color) => (color && typeof color.Rgb === 'number' ? `#${color.Rgb.toString(16).padStart(6, '0').toUpperCase()}` : JSON.stringify(color))
+/** A colour the engine answers (`{rgb: '#RRGGBB'}`) as `#RRGGBB`. */
+const hex = (color) => (color && typeof color.rgb === 'string' ? color.rgb.toUpperCase() : JSON.stringify(color))
 const failure = async () => ((await kit.locator('.kui-canvas-region .kui-message').count()) ? (await kit.locator('.kui-canvas-region .kui-message').textContent()) : null)
 
 /**

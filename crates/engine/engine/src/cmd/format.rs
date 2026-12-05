@@ -65,7 +65,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font Color",
             ["Home", "Font"],
             None,
-            "{range?, color: \"#C00000\" | \"auto\" | {theme: 4, tint: -0.25}}",
+            "{range?, color: \"#C00000\" | \"auto\" | {theme: \"accent1\", mods: [[\"lumMod\", 0.75]]}}",
             has_doc,
             font_color
         ),
@@ -388,11 +388,8 @@ pub(crate) fn color_param(v: Option<&Json>) -> Option<Color> {
             Some(Color::Auto)
         }
         Json::String(s) => Color::from_hex(s),
-        Json::Object(o) => {
-            let theme = o.get("theme")?.as_u64()? as u8;
-            let tint = o.get("tint").and_then(Json::as_f64).unwrap_or(0.0);
-            Some(Color::Theme(theme.min(11), (tint.clamp(-1.0, 1.0) * 1000.0) as i16))
-        }
+        // A colour as the sheet stores it: `{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": …}`.
+        v @ Json::Object(_) => serde_json::from_value(v.clone()).ok(),
         _ => None,
     }
 }
@@ -629,8 +626,9 @@ fn set_borders(b: &mut Borders, preset: &str, base: BorderStyle, color: Color, (
 }
 
 /// A partial Style patch as commands take it: colours (`color`, `fg`, `bg`) may be hex
-/// (`"#RRGGBB"`), `"auto"` or `{theme, tint}` besides the engine's own form, and `fill` may be a
-/// colour alone (a solid fill); a fill given its colour without a pattern is solid.
+/// (`"#RRGGBB"`) or `"auto"` besides the stored form (`{"rgb": …}`, `{"theme": "accent1", …}`),
+/// and `fill` may be a colour alone (a solid fill); a fill given its colour without a pattern is
+/// solid.
 pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
     fn colours(command: &str, v: &mut Json) -> Result<()> {
         let Json::Object(map) = v else { return Ok(()) };
@@ -641,9 +639,8 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
                         .ok_or_else(|| bad(command, format!("`{key}`: not a colour: {text} (a hex colour such as \"#C00000\", or \"auto\")")))?;
                     *value = serde_json::to_value(c).map_err(|e| EngineError::Other(e.to_string()))?;
                 }
-                Json::Object(o) if matches!(key.as_str(), "color" | "fg" | "bg") && o.contains_key("theme") => {
-                    let c = color_param(Some(value)).ok_or_else(|| bad(command, format!("`{key}`: not a theme colour")))?;
-                    *value = serde_json::to_value(c).map_err(|e| EngineError::Other(e.to_string()))?;
+                Json::Object(o) if matches!(key.as_str(), "color" | "fg" | "bg") && (o.contains_key("theme") || o.contains_key("rgb")) => {
+                    color_param(Some(value)).ok_or_else(|| bad(command, format!("`{key}`: not a cell colour (an rgb or a theme slot)")))?;
                 }
                 Json::Object(_) => colours(command, value)?,
                 _ => {}
@@ -733,6 +730,11 @@ pub(crate) fn merge_json(mut base: Json, patch: &Json) -> Json {
     match (&mut base, patch) {
         (Json::Object(b), Json::Object(p)) => {
             for (k, v) in p {
+                // A colour is one value: a patch's colour replaces the style's, never merges into it.
+                if matches!(k.as_str(), "color" | "fg" | "bg") {
+                    b.insert(k.clone(), v.clone());
+                    continue;
+                }
                 let cur = b.remove(k).unwrap_or(Json::Null);
                 b.insert(k.clone(), merge_json(cur, v));
             }

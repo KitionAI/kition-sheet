@@ -136,38 +136,29 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
     },
     "borders": {
       "bottom": {
-        "color": "Auto",
         "style": "none"
       },
       "diagDown": {
-        "color": "Auto",
         "style": "none"
       },
       "diagUp": {
-        "color": "Auto",
         "style": "none"
       },
       "left": {
-        "color": "Auto",
         "style": "none"
       },
       "right": {
-        "color": "Auto",
         "style": "none"
       },
       "top": {
-        "color": "Auto",
         "style": "none"
       }
     },
     "fill": {
-      "bg": "Auto",
-      "fg": "Auto",
       "pattern": "none"
     },
     "font": {
       "bold": false,
-      "color": "Auto",
       "italic": false,
       "name": "Calibri",
       "size": 11,

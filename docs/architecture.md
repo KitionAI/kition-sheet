@@ -220,10 +220,20 @@ widths (points)):
   are 0 to 100, not fractions: they are the operand the rule is written with, in the file and in
   `conditionalFormat.apply`, a spreadsheet value rather than a ratio of the object.
 
-Until the shared office types replace them, these keep their earlier form: colours (`Color`:
-`"Auto"`, `{"Rgb": …}`, `{"Theme": [slot, tint]}`, with a tint in thousandths; `RunColor`;
-`Palette`), the theme, the document properties (`docProps`), a chart's members, and a shape's fill,
-outline, effects, geometry, connection, text body and style references.
+A cell format's colour (`Color`) is stored as the shared office colour
+(`kition_office_core::stored::Color`): `{"rgb": "#C00000"}`, or a theme slot by name with
+SpreadsheetML's tint as luminance transforms (`t < 0` is `["lumMod", 1 + t]`, `t > 0` is
+`["lumMod", 1 - t], ["lumOff", t]`, the same arithmetic, so the colour resolves and the `.xlsx`
+writes as before). Automatic is no colour: a member holding it is left out, and where a colour is
+required it is `{"auto": true}`, which the shared type has no member for. A rich text run's colour
+(`RunColor`: `rgb` as the file wrote it, `theme`, `indexed`, the exact `tint`, `auto`) and the
+palette's recent colours keep the kit's form: the shared colour cannot hold an indexed colour,
+automatic or a tint finer than 1/100,000, and the `.xlsx` must write back what it read. The
+palette's indexed colours are `"#RRGGBB"`.
+
+Until the shared office types replace them, these keep their earlier form: the theme, the
+document properties (`docProps`), a chart's members, and a shape's fill, outline, effects,
+geometry, connection, text body and style references.
 
 ## The person's view
 

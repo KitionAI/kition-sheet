@@ -102,8 +102,8 @@ try {
   step('bolds the cell', (await kit.getByTestId('sheet-cmd-format.bold').getAttribute('aria-pressed')) === 'true')
   await kit.getByTestId('sheet-fill').click()
   await kit.getByTestId('sheet-fill-colors').locator('button').nth(43).click()
-  await until(async () => JSON.stringify((await cell('D4')).style?.fill ?? {}).includes('Rgb'))
-  step('fills the cell', JSON.stringify((await cell('D4')).style?.fill ?? {}).includes('Rgb'))
+  await until(async () => JSON.stringify((await cell('D4')).style?.fill ?? {}).includes('rgb'))
+  step('fills the cell', JSON.stringify((await cell('D4')).style?.fill ?? {}).includes('rgb'))
 
   // Sheet tabs: add one, rename it, go back.
   await kit.getByTestId('sheet-add').click()

@@ -31,7 +31,8 @@ const type = async (text) => {
 
 // ———— reading the sheet ————
 const style = async (ref) => (await cellOf(ref)).style ?? {}
-const hex = (color) => (color && typeof color === 'object' && 'Rgb' in color ? `#${color.Rgb.toString(16).padStart(6, '0').toUpperCase()}` : null)
+/** A colour the engine answers (`{rgb: '#RRGGBB'}`) as `#RRGGBB`. */
+const hex = (color) => (color && typeof color.rgb === 'string' ? color.rgb.toUpperCase() : null)
 const ownFill = async (ref) => {
   const fill = (await style(ref)).fill
   return fill?.pattern && fill.pattern !== 'none' ? (hex(fill.fg) ?? 'theme') : null

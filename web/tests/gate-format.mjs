@@ -54,7 +54,8 @@ const type = async (text) => {
 
 // ———— cell formats ————
 const style = async (ref) => (await cellOf(ref)).style ?? {}
-const hex = (color) => (color && typeof color === 'object' && 'Rgb' in color ? `#${color.Rgb.toString(16).padStart(6, '0').toUpperCase()}` : null)
+/** A colour the engine answers (`{rgb: '#RRGGBB'}`) as `#RRGGBB`. */
+const hex = (color) => (color && typeof color.rgb === 'string' ? color.rgb.toUpperCase() : null)
 const fontOf = async (ref) => (await style(ref)).font ?? {}
 const fillOf = async (ref) => hex((await style(ref)).fill?.fg)
 /** The font name, colour, bold, fill and number format of a cell: what painting copies. */

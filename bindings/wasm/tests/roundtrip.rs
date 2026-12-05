@@ -109,7 +109,7 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     assert_eq!(font(&mut doc, "D1")["strike"], json!(true));
     assert_eq!(font(&mut doc, "E1")["name"], json!("Georgia"));
     assert_eq!(font(&mut doc, "F1")["size"], json!(18.0));
-    assert_ne!(font(&mut doc, "G1")["color"], json!("Auto"));
+    assert!(font(&mut doc, "G1").get("color").is_some(), "an automatic colour is left out; G1 has one of its own");
     assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["pattern"], json!("solid"));
     assert_ne!(cell(&mut doc, "I1")["style"]["borders"]["top"]["style"], json!("none"));
     assert_survives_save_and_reopen(&mut doc);

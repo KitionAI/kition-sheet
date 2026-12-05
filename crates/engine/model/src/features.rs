@@ -200,6 +200,7 @@ pub enum CfRule {
     DataBar {
         min: CfValueKind,
         max: CfValueKind,
+        #[serde(default, skip_serializing_if = "Color::is_auto")]
         color: Color,
         gradient: bool,
         show_value: bool,
@@ -658,7 +659,9 @@ pub struct Shape {
     pub id: u32,
     pub kind: ShapeKind,
     pub anchor: Anchor,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub fill: Color,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub line: Color,
     pub text: String,
     // Additive fields (a reader that does not know them reads the shape without them).
@@ -772,6 +775,7 @@ pub struct CustomGeom {
 #[serde(default)]
 pub struct GradientStop {
     pub pos: u32,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub alpha: Option<u32>,
@@ -824,6 +828,7 @@ pub struct ShapeEffects {
 /// `blur` points, cast `distance` points in direction `angle` (degrees clockwise from right).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShapeShadow {
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alpha: Option<u32>,
@@ -835,6 +840,7 @@ pub struct ShapeShadow {
 /// A glow `size` points wide around the outline, in `color` (opacity `alpha`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ShapeGlow {
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alpha: Option<u32>,
@@ -889,6 +895,7 @@ pub struct Sparkline {
     pub cell: CellRef,
     pub source: String,
     pub kind: SparklineKind,
+    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
     pub markers: bool,
 }

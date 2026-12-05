@@ -232,12 +232,18 @@ pub(crate) mod scale_stops {
     #[derive(Serialize)]
     struct StopRef<'a> {
         threshold: &'a CfValueKind,
+        #[serde(skip_serializing_if = "is_auto")]
         color: &'a Color,
+    }
+
+    fn is_auto(c: &&Color) -> bool {
+        c.is_auto()
     }
 
     #[derive(Deserialize)]
     struct Stop {
         threshold: CfValueKind,
+        #[serde(default, skip_serializing_if = "Color::is_auto")]
         color: Color,
     }
 
@@ -355,9 +361,11 @@ pub(crate) enum CriterionForm {
         above: bool,
     },
     FillColor {
+        #[serde(default, skip_serializing_if = "Color::is_auto")]
         color: Color,
     },
     FontColor {
+        #[serde(default, skip_serializing_if = "Color::is_auto")]
         color: Color,
     },
 }
@@ -420,5 +428,19 @@ pub mod named_styles {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<(String, Style)>, D::Error> {
         Ok(Vec::<Named>::deserialize(d)?.into_iter().map(|n| (n.name, n.style)).collect())
+    }
+}
+
+/// Colours kept as `0xRRGGBB`, written as the shared type's `"#RRGGBB"`.
+pub mod rgb_list {
+    use kition_office_core::stored::Rgb;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(colors: &[u32], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(colors.iter().map(|v| Rgb((v >> 16) as u8, (v >> 8) as u8, *v as u8)))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u32>, D::Error> {
+        Ok(Vec::<Rgb>::deserialize(d)?.into_iter().map(|c| (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2)).collect())
     }
 }

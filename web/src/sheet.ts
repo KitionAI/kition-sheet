@@ -1,7 +1,8 @@
 import type { KitEngineInfo } from '@kition/sdk/editor'
 import type { FormulaHint } from './FormulaHints'
 
-type Color = 'Auto' | { Rgb: number } | { Theme: unknown } | null
+/** A colour as the engine stores it: `{rgb: '#RRGGBB'}` or a theme slot; automatic is left out. */
+type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } | null
 
 /** The active cell's formatting, as the engine's `inspect().style` gives it. */
 export type CellStyle = {
