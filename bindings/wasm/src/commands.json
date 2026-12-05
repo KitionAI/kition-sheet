@@ -1466,7 +1466,7 @@
   }
  },
  "ink.toShape": {
-  "description": "Converts an ink stroke (default: the last one) into the rectangle, ellipse, triangle or line it resembles."
+  "description": "Converts an ink stroke (default: the last one) into a shape whose geometry is the preset it resembles (rect, ellipse, triangle or line), drawn with the stroke's pen; answers {kind: shape, preset}."
  },
  "ink.lasso": {
   "description": "Selects the lasso tool for picking ink strokes in the editor."
@@ -1568,7 +1568,7 @@
   }
  },
  "ink.stroke": {
-  "description": "Adds one ink stroke through points given in sheet points, with a colour and width.",
+  "description": "Adds one ink stroke through points given in sheet points, with a colour (#RRGGBB, a theme slot or a colour object such as {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}), a width in points and a tool (pen, pencil, highlighter); left out, the pen in hand's.",
   "params": {
    "points": {
     "description": "[x, y] points in sheet points",
@@ -1670,7 +1670,7 @@
   "description": "Deletes drawing objects by their ids from drawing.describe."
  },
  "drawing.describe": {
-  "description": "Answers the sheet's drawing objects (shapes, text boxes, charts, ink, groups) with ids, geometry, fill, stroke and text; default: the selected object or every shape.",
+  "description": "Answers the sheet's drawing objects (shapes, text boxes, charts, ink, groups) with ids, geometry, fill, stroke, effects and text; default: the selected object or every shape. A shape's members are what the sheet stores for it, in the shared drawing types' JSON (colour transform amounts as fractions, lengths in points, angles in degrees).",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -1690,7 +1690,7 @@
   }
  },
  "drawing.format": {
-  "description": "Changes the fill, stroke or geometry of drawing objects by id."
+  "description": "Changes the fill, stroke, effects or geometry of drawing objects by id; colours take transforms with fractional amounts ([\"lumMod\", 0.75])."
  },
  "drawing.group": {
   "description": "Groups two or more top-level drawing objects into one group."

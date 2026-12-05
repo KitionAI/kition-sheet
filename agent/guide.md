@@ -84,6 +84,13 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   `{"rgb": "#C00000"}` or `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`; an automatic colour
   is left out (`"auto"` in a parameter). A cell's text marks carry `color` the same way.
 - **Document properties** are the workbook's `properties` (`title`, `author`, …, `custom`).
+- **Shapes** are the shared drawing object: `drawing.describe` answers, member for member, what
+  the sheet stores (`kind` `shape`, `textBox` or `ink`; the outline is `geometry`'s preset name or
+  custom paths, not a kind; `fill`, `stroke` and `effects` with widths and blurs in points, angles
+  in degrees, colour transform amounts as fractions). `drawing.format` and `drawing.insert` take the
+  same JSON; an ink stroke's points are `[x, y, pressure]` in sheet coordinates. Pictures carry
+  their `crop` (`[left, top, right, bottom]`, fractions cut off) and `adjust` (brightness,
+  contrast, …) in their `props`.
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when
   sheets move: avoid it). A range with a sheet (`Data!B2`) names its sheet too.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,

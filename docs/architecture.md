@@ -210,10 +210,10 @@ widths (points)):
 - Nothing unset is written: an absent member is unset, never `null`.
 - Lengths are points: an object's anchor (`dx`, `dy`, `width`, `height`), a row's height and a
   column's width (`info.size`, `defaultRowHeight`, `defaultColWidth`), a form control's corner
-  offsets, page margins and the workbook window. A shape's turn is degrees, clockwise. The print
-  scale and the window's tab share are fractions (1 is 100%). The engine keeps pixels at 96 dpi,
-  inches, 60,000ths of a degree, percent and twips in memory and converts exactly where it writes
-  and reads (`kition_sheet_model::forms`).
+  offsets, page margins and the workbook window, a shape's pen width and effects. A shape's turn
+  is degrees, clockwise. The print scale and the window's tab share are fractions (1 is 100%).
+  The engine keeps pixels at 96 dpi, inches, percent and twips in memory and converts exactly
+  where it writes and reads (`kition_sheet_model::forms`).
 - Kept in the spreadsheet's own units, as the format defines them: a column's width is a length,
   not a count of characters (the character unit depends on the workbook's default font); a cell's
   indent is a level; its text rotation is degrees from -90 to 90, or 255 for stacked text; a
@@ -257,12 +257,37 @@ written from `custom`.
 
 A floating picture has the shared office picture's `crop` (`[left, top, right, bottom]` as
 fractions) and `adjust` (brightness, contrast, recolouring) in its `props`, left out when they
-change nothing; its bytes are an asset reference (`asset`, KitModel M30), as are a picture in a
-cell's (with its `alt` beside it) and the kept and smart-graphic parts' (`asset` and `mime` in
-place of `data` and `contentType`).
+change nothing; the `.xlsx` reader takes them from the picture's `a:srcRect` and its `a:blip`
+effects (`a:lum`, `a:grayscl`, `a:biLevel`, `a:duotone`, `a:clrChange`, `a:alphaModFix`) and the
+writer writes them back. Its bytes are an asset reference (`asset`, KitModel M30), as are a
+picture in a cell's (with its `alt` beside it) and the kept and smart-graphic parts' (`asset` and
+`mime` in place of `data` and `contentType`).
 
-Until the shared office types replace them, these keep their earlier form: a shape's fill, outline, effects,
-geometry, connection, text body and style references.
+A drawing shape (`Shape`, `crates/engine/model/src/features.rs`) is the shared drawing object
+(`kition_office_core::stored`, KitDrawing DR-S1) beside the kit's own cell anchor, in memory and
+stored alike: `geom` (a DrawingML preset with `adjust` values by guide name, or custom paths with
+the file's `a:custGeom` kept as `source`; left out for a plain rectangle), `fill`, `line` (its
+width in points) and `effects`, all in their shared JSON, its rotation `rot` in degrees and
+`flipH`/`flipV` (the frame's members; its size is the anchor's `width` and `height`, which every
+floating object shares). Its `kind` is a word `drawing.describe` reports (`shape`, `textBox`,
+`ink`; `icon` is the kit's own): a rectangle, an ellipse or an arrow is a `shape` whose geometry is
+`rect`, `ellipse` or `line` with a tail arrowhead. An ink shape holds its strokes in `ink` as
+`kition_office_core::ink::InkStroke` (points in points from the shape's corner). `connection`,
+`textBody` and `styleRefs` stay the kit's own members. In the replica, `frame` holds the anchor,
+`rot` and the flips, and `look` one entry per other member, named as stored.
+
+What the `.xlsx` needs to write a shape back as it read it and the shared value cannot hold is in
+kit-own members ending in `Kept`, written only when they differ from what the shared value would
+write, used only by the `.xlsx` writer while the value still says what it said, dropped when the
+value is edited, and never read by an editor or an agent: `adjustKept` (the preset's `a:gd`
+guides in the file's order with formulas other than `val N`), `gradientKept` and
+`lineGradientKept` (a gradient that left out `rotWithShape` or `a:lin@scaled`, which the writer
+otherwise writes). `drawing.describe` gives a shape through the shared conversions from
+`stored` to `model` (`TryFrom`/`From`), so what it answers is a subset of what is stored, member
+for member; `drawing.format` and `drawing.insert` convert back the same way and put the values on
+the file's grid. The DrawingML reader and writer (`crates/formats/xlsx/src/dml.rs`) are the one
+place the file's units are converted: EMU to points, 1/60,000 degree to degrees, 1/100,000 to
+fractions.
 
 ## The person's view
 
