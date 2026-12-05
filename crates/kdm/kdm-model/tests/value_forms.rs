@@ -580,6 +580,7 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
             ..Shape::default()
         },
     ];
+    // A whole number is written as an integer in `content.json` (KDM content encoding).
     let content = content_of(&wb);
     assert!(problems(&content).is_empty(), "{:?}", problems(&content));
     assert_eq!(
@@ -589,10 +590,10 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
             "kind": "shape",
             "fill": { "gradient": {
                 "stops": [
-                    { "pos": 0.0, "color": { "rgb": "#4472C4" } },
-                    { "pos": 1.0, "color": { "theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]] } }
+                    { "pos": 0, "color": { "rgb": "#4472C4" } },
+                    { "pos": 1, "color": { "theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]] } }
                 ],
-                "angle": 90.0
+                "angle": 90
             } },
             "line": {
                 "color": { "rgb": "#C00000" },
@@ -603,9 +604,9 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
             },
             "effects": { "shadow": {
                 "color": { "rgb": "#000000", "alpha": 0.4 },
-                "blur": 4.0,
-                "distance": 3.0,
-                "angle": 45.0,
+                "blur": 4,
+                "distance": 3,
+                "angle": 45,
                 "align": "ctr",
                 "rotateWithShape": false
             } }
@@ -613,7 +614,7 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
     );
     assert_eq!(
         look_of(&content, 42),
-        serde_json::json!({ "id": 42, "kind": "shape", "geom": { "preset": "roundRect", "adjust": { "adj": 16667.0 } }, "fill": { "color": { "theme": "accent2" } } })
+        serde_json::json!({ "id": 42, "kind": "shape", "geom": { "preset": "roundRect", "adjust": { "adj": 16667 } }, "fill": { "color": { "theme": "accent2" } } })
     );
     assert_eq!(
         look_of(&content, 43),
@@ -621,8 +622,8 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
             "id": 43,
             "kind": "shape",
             "geom": { "paths": [
-                { "w": 200.0, "h": 100.0, "d": "M 0 100 L 100 0 L 200 100 Z", "filled": true, "stroked": true },
-                { "w": 200.0, "h": 100.0, "d": "M 0 0 L 200 100", "filled": false, "stroked": true }
+                { "w": 200, "h": 100, "d": "M 0 100 L 100 0 L 200 100 Z", "filled": true, "stroked": true },
+                { "w": 200, "h": 100, "d": "M 0 0 L 200 100", "filled": false, "stroked": true }
             ] },
             "line": { "none": true }
         })
@@ -632,7 +633,7 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
         serde_json::json!({
             "id": 44,
             "kind": "ink",
-            "ink": [{ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 1.5, "points": [[0.0, 0.0, 0.5], [7.5, 3.75, 0.5]] }]
+            "ink": [{ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 1.5, "points": [[0, 0, 0.5], [7.5, 3.75, 0.5]] }]
         })
     );
     // And they read back as they were.
