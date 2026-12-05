@@ -194,11 +194,13 @@ an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 ### Stored values
 
 Every value inside a register, a map entry or a mark of the replica, and so of `content.json`,
-follows KitModel's value rules (M28, M29), and commands answer and take the same JSON (`cell.get`'s
-`style`, `format.cells`, a rule in `format.manageConditional`, `page.pageSetup`'s answer):
+follows KitModel's value rules (M28, M29), and commands answer and take the same JSON and units
+(`cell.get`'s `style`, `format.cells`, a rule in `format.manageConditional`, `page.pageSetup` and
+`page.margins` (margins in points, the scale a fraction), `file.inspect`'s row heights and column
+widths (points)):
 
 - Member names are lower camel case (`numFmt`, `diagDown`, `headerRow`, `printArea`); a word of a
-  fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`, `"d1900"`);
+  fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`; the date system is `"1900"` or `"1904"`);
   a value of several shapes is an object with its `kind` (a conditional format's rule
   `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 50}`, a filter's criterion
   `{"kind": "values", …}`); a pair of a name and a value is an object (`cellStyles`
@@ -214,7 +216,9 @@ follows KitModel's value rules (M28, M29), and commands answer and take the same
 - Kept in the spreadsheet's own units, as the format defines them: a column's width is a length,
   not a count of characters (the character unit depends on the workbook's default font); a cell's
   indent is a level; its text rotation is degrees from -90 to 90, or 255 for stacked text; a
-  conditional format's percent and percentile thresholds are 0 to 100, as the rule names them.
+  conditional format's percent and percentile thresholds (`{"kind": "percent", "value": 50}`)
+  are 0 to 100, not fractions: they are the operand the rule is written with, in the file and in
+  `conditionalFormat.apply`, a spreadsheet value rather than a ratio of the object.
 
 Until the shared office types replace them, these keep their earlier form: colours (`Color`:
 `"Auto"`, `{"Rgb": …}`, `{"Theme": [slot, tint]}`, with a tint in thousandths; `RunColor`;

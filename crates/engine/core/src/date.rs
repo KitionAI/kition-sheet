@@ -6,11 +6,13 @@
 
 use serde::{Deserialize, Serialize};
 
+/// Which day serial 0 is; written `"1900"` and `"1904"`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub enum DateSystem {
     #[default]
+    #[serde(rename = "1900")]
     D1900,
+    #[serde(rename = "1904")]
     D1904,
 }
 

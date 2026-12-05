@@ -77,8 +77,9 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   `kind` (`{"kind": "cellIs", …}`, `{"kind": "values", …}`), nothing unset written as `null`, and
   lengths in points (an object's anchor, a row's or column's `info.size`, page margins) with
   ratios as fractions (a print scale of 100% is `1`). `format.cells` takes a style in that form.
-  Command parameters keep their documented units (`page.margins` in inches, `scale` in percent),
-  and `sheet_inspect`'s `rowHeights` and `colWidths` are pixels.
+  Command parameters take the same units (`page.margins` and `page.pageSetup` margins in points,
+  72 to the inch; a print `scale` as a fraction), and `sheet_inspect`'s `rowHeights`,
+  `colWidths` and default sizes are points.
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when
   sheets move: avoid it). A range with a sheet (`Data!B2`) names its sheet too.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,

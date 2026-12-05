@@ -497,7 +497,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
         (Some(12.0), Some(-1.0), Some(1440.0), Some(0.75))
     );
     assert_eq!(view["tabRatio"].as_f64(), Some(0.6));
-    assert_eq!(workbook["props"]["dateSystem"], "d1900");
+    assert_eq!(workbook["props"]["dateSystem"], "1900");
     assert_eq!(workbook["props"]["calc"]["mode"], "automaticExceptTables");
     assert_eq!(workbook["cellStyles"][0]["name"], "Highlight");
     assert!(workbook["props"]["kept"]["parts"][0]["asset"].is_string());

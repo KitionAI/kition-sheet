@@ -429,7 +429,8 @@ fn workbook_settings() {
         &calc,
         r#"{"mode":"automaticExceptTables","iterative":true,"maxIterations":50,"maxChange":0.01,"precisionAsDisplayed":false,"fullCalcOnLoad":true}"#,
     );
-    pins(&DateSystem::D1904, r#""d1904""#);
+    pins(&DateSystem::D1904, r#""1904""#);
+    pins(&DateSystem::D1900, r#""1900""#);
     let info = CellStyleInfo {
         builtin: Some(3),
         custom_builtin: true,
@@ -500,7 +501,7 @@ fn parts_kept_as_written() {
     pins(
         &kept,
         r#"{"parts":[{"name":"xl/vbaProject.bin","contentType":"application/vnd.ms-office.vbaProject","data":"AQID"}],
-            "workbook":[{"id":"rId9","ty":"http://example.com/vbaProject","target":"vbaProject.bin"}],"workbookXml":["<x/>"],"codeName":"ThisWorkbook"}"#,
+            "workbook":[{"id":"rId9","type":"http://example.com/vbaProject","target":"vbaProject.bin"}],"workbookXml":["<x/>"],"codeName":"ThisWorkbook"}"#,
     );
     let sheet = SheetKept { printer_settings: Some("rId3".into()), code_name: Some("Sheet1".into()), ..SheetKept::default() };
     pins(&sheet, r#"{"printerSettings":"rId3","codeName":"Sheet1"}"#);

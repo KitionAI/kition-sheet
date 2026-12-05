@@ -235,7 +235,7 @@ try {
 
   await section('IMP-C28/EXP-C44/C46 背景色、换行与对齐', async () => {
     step('IMP-C28 填充色一致', hex((await cellOf('B1')).style.fill.fg) === '#FFFF00', JSON.stringify((await cellOf('B1')).style.fill))
-    step('IMP-C28 自动换行保留，行按换行撑高', (await cellOf('B2')).style.align.wrap === true && Number((await sheetOf('字体格式')).rowHeights['2'] ?? 0) > 30, JSON.stringify((await sheetOf('字体格式')).rowHeights))
+    step('IMP-C28 自动换行保留，行按换行撑高', (await cellOf('B2')).style.align.wrap === true && Number((await sheetOf('字体格式')).rowHeights['2'] ?? 0) > 22.5, JSON.stringify((await sheetOf('字体格式')).rowHeights))
     const b3 = (await cellOf('B3')).style.align
     const b4 = (await cellOf('B4')).style.align
     step('IMP-C28 水平与垂直对齐逐格一致', b3.h === 'center' && b3.v === 'center' && b4.h === 'right' && b4.v === 'top', JSON.stringify([b3, b4]))
@@ -251,8 +251,8 @@ try {
 
   await section('IMP-C30/EXP-C47 行高与列宽', async () => {
     const sheet = await sheetOf('字体格式')
-    step('IMP-C30 手动行高一致', Math.abs(Number(sheet.rowHeights['7']) - 40) < 0.01, JSON.stringify(sheet.rowHeights['7']))
-    step('IMP-C30 列宽一致', Math.abs(Number(sheet.colWidths.E) - 120) < 0.05, JSON.stringify(sheet.colWidths))
+    step('IMP-C30 手动行高一致', Math.abs(Number(sheet.rowHeights['7']) - 30) < 0.0075, JSON.stringify(sheet.rowHeights['7']))
+    step('IMP-C30 列宽一致', Math.abs(Number(sheet.colWidths.E) - 90) < 0.0375, JSON.stringify(sheet.colWidths))
   })
 
   await section('IMP-C31/EXP-C52 隐藏行与隐藏列', async () => {
@@ -394,7 +394,7 @@ try {
     step('IMP-C60 .xls 打开，工作表名与内容一致', (await failure()) == null && (await details()).sheet === '数据' && (await cellOf('A2')).value === '苹果' && (await cellOf('B3')).value === 5, await failure())
     step('IMP-C60 公式、合并、加粗与填充保留', (await cellOf('B4')).formula === '=SUM(B2:B3)' && (await cellOf('B4')).value === 8 && (await sheetOf('数据')).merges.includes('A1:B1') && (await cellOf('A1')).style.font.bold === true)
     // 20 characters of `宋体` (SimSun) 11 (5.2 pt each): 104 pt, 138.67 px.
-    step('IMP-C60 冻结与列宽保留', JSON.stringify((await sheetOf('数据')).freeze) === JSON.stringify([1, 0]) && Math.abs(Number((await sheetOf('数据')).colWidths.A) - 138.67) < 0.1, JSON.stringify([(await sheetOf('数据')).freeze, (await sheetOf('数据')).colWidths]))
+    step('IMP-C60 冻结与列宽保留', JSON.stringify((await sheetOf('数据')).freeze) === JSON.stringify([1, 0]) && Math.abs(Number((await sheetOf('数据')).colWidths.A) - 104.0025) < 0.075, JSON.stringify([(await sheetOf('数据')).freeze, (await sheetOf('数据')).colWidths]))
     for (const name of ['模板.xlt', 'WPS表格.et', 'WPS模板.ett']) {
       await openFile(name, biffWorkbook({ sheet: '数据' }))
       step(`IMP-C65 ${name.split('.').pop()} 同样可以打开`, (await failure()) == null && (await cellOf('A2')).value === '苹果', await failure())
@@ -893,8 +893,8 @@ try {
     const sheet = (await workbook()).sheets[0]
     step('IMP-X2 样章 5 秒内打开', opened < 5000 && (await failure()) == null, `${opened} ms`)
     // 16 characters of column width are 102.4 pt (136.5 px).
-    step('IMP-X2 列宽按字符宽度（A 列 16 字符 ≈ 136.5 px）', Math.abs(Number(sheet.colWidths.A) - 136.53) < 0.5, JSON.stringify(sheet.colWidths.A))
-    step('IMP-X2 行高为整磅（37.15 → 37 pt）', Math.abs(Number(sheet.rowHeights['4']) - (37 * 4) / 3) < 0.01, JSON.stringify(sheet.rowHeights['4']))
+    step('IMP-X2 列宽按字符宽度（A 列 16 字符 ≈ 102.4 pt）', Math.abs(Number(sheet.colWidths.A) - 102.3975) < 0.375, JSON.stringify(sheet.colWidths.A))
+    step('IMP-X2 行高为整磅（37.15 → 37 pt）', Math.abs(Number(sheet.rowHeights['4']) - 37) < 0.0075, JSON.stringify(sheet.rowHeights['4']))
   })
 
   if (errors.length) step('no page errors', false, errors.slice(0, 3).join(' | '))

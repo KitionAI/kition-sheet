@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Page Setup…",
             ["Page Layout", "Page Setup"],
             None,
-            "{sheet?, orientation?: portrait|landscape, paper?: Letter|Legal|A4|A3|A5|Tabloid|Executive|Ledger|B5, margins?: {left,right,top,bottom,header,footer} (inches; also accepted as top-level keys), scale?: 10..400, fitWidth?, fitHeight? (pages; 0 = automatic), fitToPage?: bool, centerH?, centerV?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: \"1:2\", titleCols?: \"A:A\", rowBreaks?: [46, 91], colBreaks?: [\"K\"]} → the sheet's print settings",
+            "{sheet?, orientation?: portrait|landscape, paper?: Letter|Legal|A4|A3|A5|Tabloid|Executive|Ledger|B5, margins?: {left,right,top,bottom,header,footer} (points, 72 to the inch; also accepted as top-level keys), scale?: 0.1..4 (a fraction, 1 is 100%), fitWidth?, fitHeight? (pages; 0 = automatic), fitToPage?: bool, centerH?, centerV?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: \"1:2\", titleCols?: \"A:A\", rowBreaks?: [46, 91], colBreaks?: [\"K\"]} → the sheet's print settings",
             has_doc,
             page_setup
         ),
@@ -1474,7 +1474,7 @@ fn print_preview(s: &mut Session, p: &Json) -> Result<Json> {
                 "range": r.a1(),
                 "rows": format!("{}:{}", rb.0 + 1, rb.1 + 1),
                 "columns": format!("{}:{}", kition_sheet_core::col_to_letters(cb.0), kition_sheet_core::col_to_letters(cb.1)),
-                "scale": (lay.scale * 1000.0).round() / 10.0,
+                "scale": (f64::from(lay.scale) * 1000.0).round() / 1000.0,
                 "paper": lay.settings.paper,
                 "orientation": if lay.settings.orientation == Orientation::Landscape { "landscape" } else { "portrait" },
                 "width": lay.page_w,
@@ -1511,9 +1511,10 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     for (i, key) in ["left", "right", "top", "bottom", "header", "footer"].iter().enumerate() {
         if let Some(v) = f64_param(margin_src, key).or_else(|| f64_param(p, key)) {
             if !v.is_finite() || v < 0.0 {
-                return Err(bad(CMD, format!("margin `{key}` must be a non-negative number of inches")));
+                return Err(bad(CMD, format!("margin `{key}` must be a non-negative number of points")));
             }
-            margins[i] = Some(v.min(20.0) as f32);
+            // Points, as stored; the engine keeps inches (the file's unit).
+            margins[i] = Some((v.min(1440.0) / 72.0) as f32);
         }
     }
     let parse_rows = |key: &str| -> Result<Option<Option<(u32, u32)>>> {
@@ -1576,7 +1577,8 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         v.dedup();
         v
     });
-    let scale = f64_param(p, "scale").filter(|v| v.is_finite()).map(|v| v.clamp(10.0, 400.0).round() as u16);
+    // A fraction, as stored; the engine keeps percent (the file's unit).
+    let scale = f64_param(p, "scale").filter(|v| v.is_finite()).map(|v| (v * 100.0).clamp(10.0, 400.0).round() as u16);
     let fit_w = p.get("fitWidth").map(|v| v.as_u64().unwrap_or(0).min(32767) as u16);
     let fit_h = p.get("fitHeight").map(|v| v.as_u64().unwrap_or(0).min(32767) as u16);
     let fit_page = bool_param(p, "fitToPage");
@@ -1706,7 +1708,7 @@ mod tests {
         s.execute("page.pageSetup", json!({"fitWidth": 1, "fitHeight": 2, "orientation": "portrait"})).unwrap();
         assert_eq!(pdf_of(&mut s, json!({})).1, 2);
         // Manual break and repeated title rows.
-        s.execute("page.pageSetup", json!({"scale": 100, "rowBreaks": [11], "titleRows": "1:1"})).unwrap();
+        s.execute("page.pageSetup", json!({"scale": 1, "rowBreaks": [11], "titleRows": "1:1"})).unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert_eq!(pv["pageList"][0]["rows"], "1:10");
         // Title row takes one line on later pages: 44 body rows.
@@ -1906,7 +1908,7 @@ mod tests {
         let r = s
             .execute(
                 "page.pageSetup",
-                json!({"paper": "A4", "orientation": "landscape", "margins": {"left": 1, "top": 0.5}, "right": 0.25, "centerH": true, "printArea": "A1:D20", "titleRows": "1:2", "titleCols": "A:A", "colBreaks": ["C"]}),
+                json!({"paper": "A4", "orientation": "landscape", "margins": {"left": 72, "top": 36}, "right": 18, "centerH": true, "printArea": "A1:D20", "titleRows": "1:2", "titleCols": "A:A", "colBreaks": ["C"]}),
             )
             .unwrap();
         assert_eq!(r["paper"], "A4");
@@ -1934,7 +1936,7 @@ mod tests {
         let mut s = s();
         s.execute("cell.set", json!({"cell": "XFD1048576", "input": "far"})).unwrap();
         s.execute("cell.set", json!({"cell": "A1", "input": "near"})).unwrap();
-        s.execute("page.pageSetup", json!({"scale": 400, "margins": {"left": 20, "right": 20, "top": 20, "bottom": 20}})).unwrap();
+        s.execute("page.pageSetup", json!({"scale": 4, "margins": {"left": 1440, "right": 1440, "top": 1440, "bottom": 1440}})).unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert!(pv["pages"].as_u64().unwrap() <= MAX_PAGES as u64);
         assert_eq!(pv["pages"].as_u64().unwrap(), MAX_PAGES as u64);
@@ -1956,7 +1958,7 @@ mod tests {
         let r = e.execute("file.export", json!({"format": "pdf", "pages": all})).unwrap();
         assert_eq!(r["pages"], 1);
         // Weird row sizes and huge fonts.
-        s.execute("page.pageSetup", json!({"fitToPage": false, "scale": 10, "printArea": "A1:B3", "titleRows": "", "titleCols": ""})).unwrap();
+        s.execute("page.pageSetup", json!({"fitToPage": false, "scale": 0.1, "printArea": "A1:B3", "titleRows": "", "titleCols": ""})).unwrap();
         s.execute("format.fontSize", json!({"range": "A1", "size": 409})).unwrap_or_default();
         assert!(s.execute("file.export", json!({"format": "pdf"})).is_ok());
     }

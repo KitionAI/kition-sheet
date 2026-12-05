@@ -220,7 +220,7 @@ async fn fit_width_holds_fit_settings_without_holding_preserved_scale() {
         if related {
             f.colleague(&[("page.scaleToFit", json!({"width":3}))]);
         } else {
-            f.colleague(&[("page.pageSetup", json!({"scale":90}))]);
+            f.colleague(&[("page.pageSetup", json!({"scale":0.9}))]);
         }
         let before = f.bytes();
         let answer = f.run(basis, "page.scaleToFit", json!({"width":2})).await;

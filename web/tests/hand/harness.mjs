@@ -142,11 +142,16 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
       }
       return { view, pins }
     })
-  /** The active sheet's layout as the engine keeps it: sizes of its own (px), hidden lines, defaults. */
+  /**
+   * The active sheet's layout on the page: sizes of its own, hidden lines, defaults, in CSS pixels
+   * (`file.inspect` answers sizes in points; 4 px are 3 pt).
+   */
   const layout = async () => {
     const shown = await details()
-    const sheet = (await ask('file.inspect')).sheets.find((item) => item.name === shown.sheet)
-    return { sheet, defaultSize: shown.defaultSize ?? [sheet.defaultColWidth, sheet.defaultRowHeight] }
+    const found = (await ask('file.inspect')).sheets.find((item) => item.name === shown.sheet)
+    const px = (sizes) => Object.fromEntries(Object.entries(sizes ?? {}).map(([key, pt]) => [key, (pt * 4) / 3]))
+    const sheet = { ...found, colWidths: px(found.colWidths), rowHeights: px(found.rowHeights) }
+    return { sheet, defaultSize: shown.defaultSize ?? [(found.defaultColWidth * 4) / 3, (found.defaultRowHeight * 4) / 3] }
   }
   /**
    * The point on the page of a cell (`D10`), `fx`, `fy` across it (0.5 the middle): from the

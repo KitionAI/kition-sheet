@@ -3781,14 +3781,14 @@
   "description": "Sets the printed header and footer using codes such as &C&P (page number, centred) and &N (page count)."
  },
  "page.margins": {
-  "description": "Sets the active sheet's page margins from a preset or in inches per side, including header and footer distance.",
+  "description": "Sets the active sheet's page margins from a preset or in points per side (72 to the inch), including header and footer distance.",
   "params": {
    "footer": {
-    "description": "inches",
+    "description": "points (72 to the inch)",
     "type": "number"
    },
    "header": {
-    "description": "inches",
+    "description": "points (72 to the inch)",
     "type": "number"
    }
   }
@@ -3865,7 +3865,7 @@
   "description": "Sets rows (such as 1:1) and columns (such as A:A) that repeat on every printed page."
  },
  "page.scaleToFit": {
-  "description": "Scales printing by a percentage, or fits the sheet to a number of pages wide and tall.",
+  "description": "Scales printing by a fraction (1 is 100%), or fits the sheet to a number of pages wide and tall.",
   "params": {
    "height": {
     "description": "pages tall",

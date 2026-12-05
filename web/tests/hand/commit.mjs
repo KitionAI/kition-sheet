@@ -62,7 +62,8 @@ const list = [
   }],
   ['date-widens-column', async (e) => {
     await e.click('R2')
-    const before = (await sheetOf(e)).colWidths?.R ?? (await e.details()).defaultSize[0]
+    // `file.inspect` answers points; the editor's default size is pixels (4 px are 3 pt).
+    const before = (await sheetOf(e)).colWidths?.R ?? ((await e.details()).defaultSize[0] * 3) / 4
     await e.page.keyboard.type('2026-11-27')
     await press(e, 'Enter', 400)
     await e.until(async () => (await sheetOf(e)).colWidths?.R > before)

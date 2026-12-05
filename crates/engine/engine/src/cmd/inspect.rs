@@ -1,6 +1,7 @@
 //! Read-only commands for agents: inspect the workbook, read ranges, cell details.
 
 use kition_sheet_core::{CellRef, RangeRef, Value};
+use kition_sheet_model::forms::px_to_pt;
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -77,11 +78,12 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "pivots": sh.pivots.len(),
                 // Form controls kept from the file: their kind and caption.
                 "formControls": sh.form_controls.iter().take(1000).map(|c| json!({"kind": c.kind, "text": c.text, "checked": c.checked})).collect::<Vec<_>>(),
-                // Rows and columns with a size of their own (px; the first 1000 of each), and the defaults.
-                "rowHeights": sh.rows.iter().filter_map(|(r, i)| i.size.map(|h| ((r + 1).to_string(), json!(h)))).take(1000).collect::<serde_json::Map<String, Json>>(),
-                "colWidths": sh.cols.iter().filter_map(|(c, i)| i.size.map(|w| (kition_sheet_core::col_to_letters(*c), json!(w)))).take(1000).collect::<serde_json::Map<String, Json>>(),
-                "defaultRowHeight": sh.default_row_height,
-                "defaultColWidth": sh.default_col_width,
+                // Rows and columns with a size of their own (points, as stored; the first 1000 of
+                // each), and the defaults.
+                "rowHeights": sh.rows.iter().filter_map(|(r, i)| i.size.map(|h| ((r + 1).to_string(), json!(px_to_pt(h))))).take(1000).collect::<serde_json::Map<String, Json>>(),
+                "colWidths": sh.cols.iter().filter_map(|(c, i)| i.size.map(|w| (kition_sheet_core::col_to_letters(*c), json!(px_to_pt(w))))).take(1000).collect::<serde_json::Map<String, Json>>(),
+                "defaultRowHeight": px_to_pt(sh.default_row_height),
+                "defaultColWidth": px_to_pt(sh.default_col_width),
             })
         })
         .collect();

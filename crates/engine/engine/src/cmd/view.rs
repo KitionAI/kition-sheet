@@ -88,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Margins",
             ["Page Layout", "Page Setup"],
             None,
-            "{preset?: normal|wide|narrow, left?, right?, top?, bottom?, header?, footer? (inches)}",
+            "{preset?: normal|wide|narrow, left?, right?, top?, bottom?, header?, footer? (points; 72 is an inch)}",
             has_doc,
             margins
         ),
@@ -99,7 +99,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Scale to Fit",
             ["Page Layout", "Scale to Fit"],
             None,
-            "{scale?: 100, width?: pages, height?: pages}",
+            "{scale?: 1 (a fraction: 0.1 to 4, 1 is 100%), width?: pages, height?: pages}",
             has_doc,
             scale_fit
         ),
@@ -325,11 +325,12 @@ fn margins(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(pr) = preset {
             *m = pr;
         }
+        // Points, as the sheet stores margins (kept in inches: the file's unit).
         for (i, k) in ["left", "right", "top", "bottom", "header", "footer"].iter().enumerate() {
             if let Some(v) = f64_param(p, k)
                 && let Some(slot) = m.get_mut(i)
             {
-                *slot = v.clamp(0.0, 20.0) as f32;
+                *slot = (v.clamp(0.0, 1440.0) / 72.0) as f32;
             }
         }
         Ok(Json::Null)
@@ -362,8 +363,9 @@ fn scale_fit(s: &mut Session, p: &Json) -> Result<Json> {
     edit(s, |cx| {
         let si = cx.sheet_index();
         let pr = &mut cx.sheet_mut(si)?.print;
-        if let Some(sc) = f64_param(p, "scale") {
-            pr.scale = sc.clamp(10.0, 400.0) as u16;
+        // A fraction, as the sheet stores it (kept in percent: the file's unit).
+        if let Some(sc) = f64_param(p, "scale").filter(|v| v.is_finite()) {
+            pr.scale = (sc * 100.0).clamp(10.0, 400.0).round() as u16;
             pr.fit_to = None;
         }
         if p.get("width").is_some() || p.get("height").is_some() {

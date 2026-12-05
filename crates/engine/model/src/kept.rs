@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 pub struct KeptRel {
     /// The relationship's id in its source part (`rId7`): markup names the part by it.
     pub id: String,
-    /// The relationship type, a complete URI.
+    /// The relationship type, a complete URI (written `type`).
+    #[serde(rename = "type")]
     pub ty: String,
     /// The part's name in the package (`xl/vbaProject.bin`), or the external target as written.
     pub target: String,
