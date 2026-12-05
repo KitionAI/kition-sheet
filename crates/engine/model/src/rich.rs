@@ -43,6 +43,25 @@ impl RunColor {
         let index = usize::try_from(self.indexed?).ok()?;
         INDEXED.get(index).map(|v| crate::Color::Rgb(*v))
     }
+
+    /// The colour as the shared office colour says it (what an editor and an agent read):
+    /// automatic, or [`RunColor::to_color`].
+    pub fn shared(&self) -> Option<crate::Color> {
+        if self.auto == Some(true) { Some(crate::Color::Auto) } else { self.to_color() }
+    }
+
+    /// The run colour a shared colour writes back: `FFRRGGBB`, a theme slot with its tint, or
+    /// automatic. A file's own spelling that differs (an index, an unrounded tint) is kept beside
+    /// the shared colour only when `RunColor::from_shared(c.shared()) != c`.
+    pub fn from_shared(c: crate::Color) -> RunColor {
+        match c {
+            crate::Color::Auto => RunColor { auto: Some(true), ..RunColor::default() },
+            crate::Color::Rgb(v) => RunColor { rgb: Some(format!("FF{v:06X}")), ..RunColor::default() },
+            crate::Color::Theme(slot, tint) => {
+                RunColor { theme: Some(u32::from(slot)), tint: (tint != 0).then(|| f64::from(tint) / 1000.0), ..RunColor::default() }
+            }
+        }
+    }
 }
 
 /// The legacy 64-colour palette of `indexed` colours (ECMA-376 Part 1, 18.8.27). Index 64 is the

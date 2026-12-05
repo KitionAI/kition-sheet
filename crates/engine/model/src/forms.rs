@@ -449,3 +449,41 @@ pub mod rgb_list {
 pub fn is_no_crop(crop: &kition_office_core::stored::Crop) -> bool {
     *crop == kition_office_core::stored::NO_CROP
 }
+
+/// Run colours (a palette's recently used ones) as the shared colour, with the file's own
+/// spelling kept beside it only when the shared colour does not give it back:
+/// `[{"color": {"rgb": "#C00000"}}, {"color": …, "kept": {"indexed": 10}}]`.
+pub mod recent_colors {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use crate::rich::RunColor;
+    use crate::style::Color;
+
+    #[derive(Serialize, Deserialize)]
+    struct Entry {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<Color>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        kept: Option<RunColor>,
+    }
+
+    pub fn serialize<S: Serializer>(colors: &[RunColor], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(colors.iter().map(|c| {
+            let color = c.shared();
+            let kept = (color.map(RunColor::from_shared).as_ref() != Some(c)).then(|| c.clone());
+            Entry { color, kept }
+        }))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<RunColor>, D::Error> {
+        Ok(Vec::<Entry>::deserialize(d)?
+            .into_iter()
+            .filter_map(|e| match (e.kept, e.color) {
+                (Some(kept), Some(color)) if kept.shared() == Some(color) => Some(kept),
+                (Some(kept), None) => Some(kept),
+                (_, Some(color)) => Some(RunColor::from_shared(color)),
+                (None, None) => None,
+            })
+            .collect())
+    }
+}

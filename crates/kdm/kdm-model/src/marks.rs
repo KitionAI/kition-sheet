@@ -3,8 +3,11 @@
 //! Each property a run sets is one mark key (schema `Cell.text.marks`), so two people formatting
 //! different properties or different characters of one cell both keep theirs:
 //! `bold`, `italic`, `strike` (booleans), `underline` (`single`, `double`, `singleAccounting`,
-//! `doubleAccounting`, `none`), `font` (the face name), `size` (points), `color` (`{rgb?, theme?,
-//! indexed?, tint?, auto?}` as the file names it), `vertAlign` (`superscript`, `subscript`,
+//! `doubleAccounting`, `none`), `font` (the face name), `size` (points), `color` (the shared office
+//! colour: `{"rgb": "#C00000"}`, a theme slot with `lumMod`/`lumOff`, or `{"auto": true}`), with
+//! `colorKept` beside it only when the file's own spelling differs from what that colour writes
+//! back (a legacy palette index, `FFC00000`, an unrounded tint: `{rgb?, theme?, indexed?, tint?,
+//! auto?}` as the file names it), `vertAlign` (`superscript`, `subscript`,
 //! `baseline`), `family` and `charset` (numbers), `scheme` (`major`, `minor`), and `extra` for
 //! the rest (`{outline?, shadow?, condense?, extend?}`). Every key expands `after`: typing at the
 //! end of a run continues it, as typing at a caret does.
@@ -17,7 +20,7 @@
 use std::collections::BTreeMap;
 
 use kition_kit::session::TextRun as Marked;
-use kition_sheet_model::{Cell, RichText, RunColor, RunFont, TextRun, Underline, VertAlign};
+use kition_sheet_model::{Cell, Color, RichText, RunColor, RunFont, TextRun, Underline, VertAlign};
 use serde_json::{Map, Value, json};
 
 /// The marks a run's font sets.
@@ -34,7 +37,14 @@ pub(crate) fn font_marks(f: &RunFont) -> BTreeMap<String, Value> {
     put("underline", f.underline.map(|u| json!(underline_name(u))));
     put("font", f.name.clone().map(Value::String));
     put("size", f.size.filter(|s| s.is_finite()).map(|s| json!(s)));
-    put("color", f.color.as_ref().map(color_value).filter(|c| c.as_object().is_some_and(|m| !m.is_empty())));
+    if let Some(c) = &f.color {
+        let shared = c.shared();
+        put("color", shared.and_then(|s| serde_json::to_value(s).ok()));
+        // What the file wrote that the shared colour does not give back.
+        if shared.map(RunColor::from_shared).as_ref() != Some(c) {
+            put("colorKept", Some(color_value(c)).filter(|v| v.as_object().is_some_and(|m| !m.is_empty())));
+        }
+    }
     put("vertAlign", f.vert.map(|v| json!(vert_name(v))));
     put("family", f.family.map(|v| json!(v)));
     put("charset", f.charset.map(|v| json!(v)));
@@ -64,7 +74,7 @@ pub(crate) fn marks_font(marks: &BTreeMap<String, Value>) -> RunFont {
         italic: flag("italic"),
         underline: marks.get("underline").and_then(Value::as_str).and_then(underline_of),
         strike: flag("strike"),
-        color: marks.get("color").and_then(color_of),
+        color: run_color(marks),
         vert: marks.get("vertAlign").and_then(Value::as_str).and_then(vert_of),
         family: number("family"),
         charset: number("charset"),
@@ -112,6 +122,19 @@ fn vert_of(s: &str) -> Option<VertAlign> {
         "subscript" => VertAlign::Subscript,
         _ => return None,
     })
+}
+
+/// A run's colour from its marks: the kept spelling while it still is the shared colour (or no
+/// shared colour can say it), else the shared colour (edited since).
+fn run_color(marks: &BTreeMap<String, Value>) -> Option<RunColor> {
+    let kept = marks.get("colorKept").and_then(color_of);
+    let shared = marks.get("color").and_then(|v| serde_json::from_value::<Color>(v.clone()).ok());
+    match (kept, shared) {
+        (Some(kept), Some(shared)) if kept.shared() == Some(shared) => Some(kept),
+        (Some(kept), None) if kept.shared().is_none() => Some(kept),
+        (_, Some(shared)) => Some(RunColor::from_shared(shared)),
+        (_, None) => None,
+    }
 }
 
 fn color_value(c: &RunColor) -> Value {
@@ -185,7 +208,10 @@ mod tests {
             extend: Some(true),
         };
         let marks = font_marks(&f);
-        assert_eq!(marks.len(), 12, "{marks:?}");
+        assert_eq!(marks.len(), 13, "{marks:?}");
+        // The shared colour, and the file's unrounded tint kept beside it.
+        assert_eq!(marks.get("color"), Some(&json!({ "theme": "accent1", "mods": [["lumMod", 0.75]] })));
+        assert_eq!(marks.get("colorKept"), Some(&json!({ "theme": 4, "tint": -0.249977111117893 })));
         assert_eq!(marks.get("extra"), Some(&json!({ "outline": true, "shadow": false, "extend": true })));
         assert_eq!(marks_font(&marks), f);
         assert!(font_marks(&RunFont::default()).is_empty());
@@ -193,5 +219,20 @@ mod tests {
         let odd: BTreeMap<String, Value> =
             [("bold".to_owned(), json!("yes")), ("underline".to_owned(), json!("wavy")), ("italic".to_owned(), json!(true))].into_iter().collect();
         assert_eq!(marks_font(&odd), RunFont { italic: Some(true), ..RunFont::default() });
+    }
+
+    #[test]
+    fn a_run_colour_is_the_shared_colour_and_its_spelling_is_kept_only_when_needed() {
+        let red = RunFont { color: Some(RunColor { rgb: Some("FFC00000".into()), ..RunColor::default() }), ..RunFont::default() };
+        let marks = font_marks(&red);
+        assert_eq!(marks.get("color"), Some(&json!({ "rgb": "#C00000" })));
+        assert!(!marks.contains_key("colorKept"), "FFC00000 is what the shared colour writes back");
+        assert_eq!(marks_font(&marks), red);
+        // An edited colour drops the kept spelling.
+        let mut edited = font_marks(&RunFont { color: Some(RunColor { indexed: Some(10), ..RunColor::default() }), ..RunFont::default() });
+        assert_eq!(edited.get("color"), Some(&json!({ "rgb": "#FF0000" })), "an index is its legacy palette's colour");
+        assert_eq!(edited.get("colorKept"), Some(&json!({ "indexed": 10 })));
+        edited.insert("color".into(), json!({ "rgb": "#00FF00" }));
+        assert_eq!(marks_font(&edited).color, Some(RunColor { rgb: Some("FF00FF00".into()), ..RunColor::default() }));
     }
 }

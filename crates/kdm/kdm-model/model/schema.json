@@ -131,6 +131,7 @@
             "font": { "expand": "after" },
             "size": { "expand": "after" },
             "color": { "expand": "after" },
+            "colorKept": { "expand": "after" },
             "vertAlign": { "expand": "after" },
             "family": { "expand": "after" },
             "charset": { "expand": "after" },

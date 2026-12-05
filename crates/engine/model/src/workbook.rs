@@ -283,8 +283,9 @@ pub struct Palette {
     /// The indexed colours, `0xRRGGBB` each, replacing the built-in 64 (empty: the built-in ones).
     #[serde(default, skip_serializing_if = "Vec::is_empty", with = "crate::forms::rgb_list")]
     pub indexed: Vec<u32>,
-    /// The recently used colours, as written.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// The recently used colours, as written; stored as `[{"color", "kept"?}]` (the shared colour,
+    /// and the file's spelling only when it differs from what that colour writes back).
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "crate::forms::recent_colors")]
     pub recent: Vec<crate::rich::RunColor>,
 }
 
