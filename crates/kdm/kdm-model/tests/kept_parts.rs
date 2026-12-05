@@ -150,7 +150,7 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
     let hash = kition_kit::session::sha256_hex(&png);
     assert!(session.assets().contains(&(hash.clone(), true)), "{:?}", session.assets());
     let replica = session.replica();
-    let expected = serde_json::json!({ "asset": format!("kition-asset:{hash}"), "mime": "image/png" });
+    let expected = serde_json::json!({ "asset": format!("kition-asset:{hash}"), "mime": "image/png", "size": png.len() });
     assert!(replica.objects_of_type("Image").iter().any(|image| replica.get(image, "asset").ok() == Some(expected.clone())));
     let snapshot = session.snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
     let mut joined =

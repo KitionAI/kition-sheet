@@ -19,9 +19,10 @@ use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs};
 use kition_sheet_model::Workbook;
 use serde_json::{Value, json};
 
-/// Keeps `data` in `blobs` and answers its reference.
+/// Keeps `data` in `blobs` and answers its reference (with its size in bytes).
 pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> AssetRef {
-    AssetRef::new(&blobs.put(data, mime).hash, mime)
+    let blob = blobs.put(data, mime);
+    AssetRef { size: Some(blob.size), ..AssetRef::new(&blob.hash, mime) }
 }
 
 /// An asset reference as stored.
@@ -49,6 +50,9 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
                 map.remove("contentType");
                 map.insert("asset".into(), json!(reference.asset));
                 map.insert("mime".into(), json!(reference.mime));
+                if let Some(size) = reference.size {
+                    map.insert("size".into(), json!(size));
+                }
             }
             map.values_mut().for_each(|item| data_to_refs(item, blobs));
         }
@@ -69,6 +73,7 @@ pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
                 let data = bytes(blobs, Some(reference));
                 let mime = map.remove("mime").unwrap_or(Value::Null);
                 map.remove("asset");
+                map.remove("size");
                 map.insert("data".into(), json!(kition_sheet_model::b64::encode(&data)));
                 map.insert("contentType".into(), mime);
             }
