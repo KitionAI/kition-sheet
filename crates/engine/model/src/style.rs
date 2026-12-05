@@ -164,7 +164,8 @@ impl Serialize for Color {
 impl<'de> Deserialize<'de> for Color {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         match ColorForm::deserialize(d)? {
-            ColorForm::Auto(_) => Ok(Color::Auto),
+            ColorForm::Auto(AutoColor { auto: true }) => Ok(Color::Auto),
+            ColorForm::Auto(AutoColor { auto: false }) => Err(serde::de::Error::custom("an automatic colour is `{\"auto\": true}`")),
             ColorForm::Stored(c) => Color::from_stored(&c).ok_or_else(|| {
                 serde::de::Error::custom("a cell colour is an RGB value or a theme slot with at most a lumMod and lumOff, without opacity")
             }),
