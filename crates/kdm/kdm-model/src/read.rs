@@ -363,7 +363,7 @@ impl<'r> Reader<'r> {
 
     fn picture(&mut self, v: &Value) -> KdmResult<Option<Arc<CellPicture>>> {
         let Some(reference) = v.get("asset").and_then(Value::as_str) else { return Ok(None) };
-        let hash = crate::assets::hash_of(reference).unwrap_or("").to_owned();
+        let hash = kition_kit::kdm::asset::asset_hash_of(reference).unwrap_or("").to_owned();
         let mime = v.get("mime").and_then(Value::as_str).unwrap_or("image/png").to_owned();
         let alt = v.get("alt").and_then(Value::as_str).unwrap_or("").to_owned();
         let cache = format!("{hash}\u{0}{mime}\u{0}{alt}");
@@ -479,7 +479,7 @@ impl<'r> Reader<'r> {
                 continue;
             }
             let asset = replica.get(&image, "asset")?;
-            let data = self.bytes(asset.get("ref").and_then(Value::as_str));
+            let data = self.bytes(asset.get("asset").and_then(Value::as_str));
             sheet.images.push(read_image(&*self, k, &replica.get(&image, "props")?, data));
             images.push(image);
         }

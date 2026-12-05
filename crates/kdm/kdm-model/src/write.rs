@@ -660,8 +660,11 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         if let Some(v) = self.pictures.get(&Arc::as_ptr(p)) {
             return Ok(v.clone());
         }
-        let asset = crate::assets::put(self.blobs, &p.data, &p.mime);
-        let v = json!({ "asset": asset, "mime": p.mime, "alt": p.alt });
+        // An asset reference (M30), the picture's own `alt` beside it.
+        let mut v = crate::assets::value(&crate::assets::put(self.blobs, &p.data, &p.mime));
+        if let Some(map) = v.as_object_mut() {
+            map.insert("alt".into(), json!(p.alt));
+        }
         self.pictures.insert(Arc::as_ptr(p), v.clone());
         Ok(v)
     }
@@ -1521,13 +1524,13 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     self.set(&existing, "props", props)?;
                     self.set(&existing, "key", drawing_key(img.id))?;
                     if b.data != img.data || b.mime != img.mime {
-                        let asset = json!({ "ref": crate::assets::put(self.blobs, &img.data, &img.mime), "mime": img.mime });
+                        let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
                         self.set(&existing, "asset", asset)?;
                     }
                     out.push(existing);
                 }
                 _ => {
-                    let asset = json!({ "ref": crate::assets::put(self.blobs, &img.data, &img.mime), "mime": img.mime });
+                    let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
                     out.push(self.create_restored(
                         "Image",
                         vec![("props", props), ("asset", asset), ("key", drawing_key(img.id))],

@@ -1,45 +1,41 @@
-//! Attachments as references (kit-assets standard, kit-data sheet.md Q6): the replica holds
-//! `kition-asset:<sha256>` and never the bytes of a picture, a picture in a cell, a smart graphic's
-//! part or a part kept as the file had it. The bytes live in the host's asset store; this session
-//! keeps the ones it has in its blob store, by the same hash, for the view and for saving files.
+//! Attachments as references (kit-assets standard, KitModel M30): the replica holds an asset
+//! reference (`kition_kdm::asset::AssetRef`, `{"asset": "kition-asset:<sha256>", "mime": …}`)
+//! and never the bytes of a picture, a picture in a cell, a smart graphic's part or a part kept
+//! as the file had it. The bytes live in the host's asset store; this session keeps the ones it
+//! has in its blob store, by the same hash, for the view and for saving files.
 //!
-//! - An `Image`'s `asset`: `{ "ref": "kition-asset:<hash>", "mime": … }`.
-//! - A `Cell`'s `picture`: `{ "asset": "kition-asset:<hash>", "mime": …, "alt": … }`.
+//! - An `Image`'s `asset`: an asset reference, `{ "asset", "mime" }`.
+//! - A `Cell`'s `picture`: an asset reference with the picture's own `alt` beside it.
 //! - Inside the workbook's and the sheets' `props`, every part with `data` and `contentType`
-//!   (the parts kept as written, a smart graphic's parts) has `asset` in place of `data`.
+//!   (the parts kept as written, a smart graphic's parts) is an asset reference: `asset` in place
+//!   of `data`, `mime` in place of `contentType`, its other members (`name`, `role`, `relType`,
+//!   `ext`, `rels`) beside them.
 //!
 //! A reference whose bytes this session does not have yet reads as no bytes (an empty picture):
 //! the editor asks the host for them and hands them in ([`crate::SheetSession::add_assets`]).
 
+use kition_kit::kdm::asset::{AssetRef, asset_hash_of};
 use kition_kit::session::{BlobSink, BlobSource, MemoryBlobs};
 use kition_sheet_model::Workbook;
 use serde_json::{Value, json};
 
-/// What a reference starts with.
-pub const PREFIX: &str = "kition-asset:";
-
-/// The reference of bytes with hash `hash`.
-pub fn reference(hash: &str) -> String {
-    format!("{PREFIX}{hash}")
-}
-
-/// The hash a reference names (64 lower-case hex digits), if it is one.
-pub fn hash_of(reference: &str) -> Option<&str> {
-    let hash = reference.strip_prefix(PREFIX)?;
-    (hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))).then_some(hash)
-}
-
 /// Keeps `data` in `blobs` and answers its reference.
-pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> String {
-    reference(&blobs.put(data, mime).hash)
+pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> AssetRef {
+    AssetRef::new(&blobs.put(data, mime).hash, mime)
+}
+
+/// An asset reference as stored.
+pub fn value(reference: &AssetRef) -> Value {
+    serde_json::to_value(reference).unwrap_or(Value::Null)
 }
 
 /// The bytes `reference` names, or none when this session does not have them (yet).
 pub fn bytes(blobs: &dyn BlobSource, reference: Option<&str>) -> Vec<u8> {
-    reference.and_then(hash_of).and_then(|hash| blobs.get(hash)).map(|b| b.to_vec()).unwrap_or_default()
+    reference.and_then(asset_hash_of).and_then(|hash| blobs.get(hash)).map(|b| b.to_vec()).unwrap_or_default()
 }
 
-/// Every part in `v` with `data` (base64) and `contentType` gets `asset` in place of `data`.
+/// Every part in `v` with `data` (base64) and `contentType` becomes an asset reference: `asset`
+/// in place of `data`, `mime` in place of `contentType`.
 pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
     match v {
         Value::Object(map) => {
@@ -48,8 +44,11 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
             {
                 let bytes = kition_sheet_model::b64::decode(data).unwrap_or_default();
                 let mime = map.get("contentType").and_then(Value::as_str).unwrap_or("application/octet-stream").to_owned();
+                let reference = put(blobs, &bytes, &mime);
                 map.remove("data");
-                map.insert("asset".into(), json!(put(blobs, &bytes, &mime)));
+                map.remove("contentType");
+                map.insert("asset".into(), json!(reference.asset));
+                map.insert("mime".into(), json!(reference.mime));
             }
             map.values_mut().for_each(|item| data_to_refs(item, blobs));
         }
@@ -58,16 +57,20 @@ pub fn data_to_refs(v: &mut Value, blobs: &mut dyn BlobSink) {
     }
 }
 
-/// The reverse of [`data_to_refs`]: `data` again, empty when the bytes are not here yet.
+/// The reverse of [`data_to_refs`]: `data` and `contentType` again, the data empty when the
+/// bytes are not here yet.
 pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
     match v {
         Value::Object(map) => {
-            if map.get("contentType").is_some_and(Value::is_string)
+            if map.get("mime").is_some_and(Value::is_string)
                 && let Some(Value::String(reference)) = map.get("asset")
+                && asset_hash_of(reference).is_some()
             {
                 let data = bytes(blobs, Some(reference));
+                let mime = map.remove("mime").unwrap_or(Value::Null);
                 map.remove("asset");
                 map.insert("data".into(), json!(kition_sheet_model::b64::encode(&data)));
+                map.insert("contentType".into(), mime);
             }
             map.values_mut().for_each(|item| refs_to_data(item, blobs));
         }
@@ -80,7 +83,7 @@ pub fn refs_to_data(v: &mut Value, blobs: &dyn BlobSource) {
 pub fn hashes(value: &Value, out: &mut Vec<String>) {
     match value {
         Value::String(s) => {
-            if let Some(hash) = hash_of(s) {
+            if let Some(hash) = asset_hash_of(s) {
                 out.push(hash.to_owned());
             }
         }
