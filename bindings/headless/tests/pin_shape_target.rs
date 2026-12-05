@@ -30,8 +30,19 @@ async fn shape_fill_on_changes_the_named_shape_or_refuses_without_writing() {
             Ok(_) => {
                 let (book, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &f.bytes()).unwrap();
                 let shapes = &book.sheets[0].shapes;
-                assert_eq!(shapes[0].fill.hex(&book.theme).as_deref(), Some("#ABCDEF"), "on must never edit the fallback shape");
-                assert_eq!(shapes[1].fill.hex(&book.theme).as_deref(), Some("#445566"));
+                assert_eq!(
+                    shapes[0].fill,
+                    kition_sheet_engine::model::stored::Fill::Solid(kition_sheet_engine::model::stored::Color::rgb(
+                        kition_sheet_engine::model::stored::Rgb(0xAB, 0xCD, 0xEF)
+                    )),
+                    "on must never edit the fallback shape"
+                );
+                assert_eq!(
+                    shapes[1].fill,
+                    kition_sheet_engine::model::stored::Fill::Solid(kition_sheet_engine::model::stored::Color::rgb(
+                        kition_sheet_engine::model::stored::Rgb(0x44, 0x55, 0x66)
+                    ))
+                );
                 let mut saved = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
                 assert_eq!(saved.execute("cell.get", json!({"cell":"Z20"})).unwrap()["value"], "outside");
             }

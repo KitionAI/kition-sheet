@@ -104,8 +104,13 @@ async fn shape_colors_replace_the_previous_color_but_still_name_the_observed_sha
                 } else {
                     let (book, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
                     let shape = book.sheet(0).unwrap().shapes.iter().find(|shape| shape.id == 2).unwrap();
-                    let color = if command == "chart.shapeFill" { shape.fill } else { shape.line };
-                    assert_eq!(color, kition_sheet_engine::model::Color::rgb(0xAB, 0xCD, 0xEF));
+                    let paint = if command == "chart.shapeFill" { Some(shape.fill.clone()) } else { shape.line.fill.clone() };
+                    assert_eq!(
+                        paint,
+                        Some(kition_sheet_engine::model::stored::Fill::Solid(kition_sheet_engine::model::stored::Color::rgb(
+                            kition_sheet_engine::model::stored::Rgb(0xAB, 0xCD, 0xEF)
+                        )))
+                    );
                 }
                 fixture.shutdown().await;
             }

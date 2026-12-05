@@ -21,8 +21,8 @@ use serde_json::{Value, json};
 
 /// Keeps `data` in `blobs` and answers its reference (with its size in bytes).
 pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> AssetRef {
-    let blob = blobs.put(data, mime);
-    AssetRef { size: Some(blob.size), ..AssetRef::new(&blob.hash, mime) }
+    let reference = blobs.put(data, mime);
+    if reference.size.is_some() { reference } else { reference.with_size(data.len() as u64) }
 }
 
 /// An asset reference as stored.

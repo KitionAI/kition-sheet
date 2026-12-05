@@ -144,7 +144,7 @@ async fn direct_ink_holds_anchor_geometry_and_id_allocation_but_keeps_unrelated_
         } else if answer.is_ok() {
             let (saved, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
             let shape = saved.sheet(0).unwrap().shapes.last().unwrap();
-            assert_eq!(shape.line, kition_sheet_engine::model::Color::rgb(0x33, 0x66, 0x99), "direct stroke keeps the current pen color");
+            assert_eq!(serde_json::to_value(&shape.ink[0].color).unwrap(), json!({"rgb": "#336699"}), "direct stroke keeps the current pen color");
             assert_eq!(kition_sheet_engine::cmd::draw::ink_width(shape), 7.0, "direct stroke keeps the current pen width");
             assert_eq!(kition_sheet_engine::cmd::draw::ink_tool(shape), "highlighter");
             if change == "distant row" {
@@ -183,7 +183,7 @@ fn primitive_defaults_follow_the_restored_editor_state_in_the_direct_binding() {
         assert_eq!(sheet.value(kition_sheet_engine::core::CellRef::parse(cell).unwrap()).display(), "FALSE");
     }
     let shape = sheet.shapes.last().unwrap();
-    assert_eq!(shape.line, kition_sheet_engine::model::Color::rgb(0x33, 0x66, 0x99));
+    assert_eq!(serde_json::to_value(&shape.ink[0].color).unwrap(), json!({"rgb": "#336699"}));
     assert_eq!(kition_sheet_engine::cmd::draw::ink_width(shape), 7.0);
     assert_eq!(kition_sheet_engine::cmd::draw::ink_tool(shape), "highlighter");
 }
