@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_shape_centres_its_plain_text() {
-        let sh = Shape { kind: ShapeKind::Rectangle, text: "ab".into(), ..Default::default() };
+        let sh = Shape { kind: ShapeKind::Shape, text: "ab".into(), ..Default::default() };
         let text = shape_text(&sh);
         let pieces = layout(&text, 200.0, 100.0, &fixed);
         let width = 2.0 * 11.0 * PX_PER_PT * 0.5;

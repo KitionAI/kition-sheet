@@ -276,19 +276,23 @@ fn sample() -> Workbook {
     });
     s.shapes.push(Shape {
         id: 11,
-        kind: ShapeKind::Ellipse,
+        kind: ShapeKind::Shape,
         anchor: Anchor { cell: at("E10"), dx: 0.0, dy: 0.0, width: 64.0, height: 40.0, mode: AnchorMode::Absolute, one_cell: false },
-        fill: Color::Rgb(0x4472C4),
-        line: Color::Rgb(0x000000),
+        geom: kition_sheet_model::stored::Geom::preset("ellipse"),
+        fill: kition_sheet_model::stored::Fill::Solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0x44, 0x72, 0xC4))),
+        line: kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0, 0, 0)), 0.75),
         text: "Hi\nthere".into(),
         ..Default::default()
     });
     s.shapes.push(Shape {
         id: 12,
-        kind: ShapeKind::Arrow,
+        kind: ShapeKind::Shape,
         anchor: Anchor { cell: at("E14"), dx: 0.0, dy: 0.0, width: 64.0, height: 0.0, ..Default::default() },
-        fill: Color::Auto,
-        line: Color::Rgb(0xFF0000),
+        geom: kition_sheet_model::stored::Geom::preset("line"),
+        line: kition_sheet_model::stored::Line {
+            tail: Some(kition_sheet_model::stored::LineEnd { kind: kition_sheet_model::stored::LineEndKind::Triangle, ..Default::default() }),
+            ..kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0)), 0.75)
+        },
         text: String::new(),
         ..Default::default()
     });
@@ -296,8 +300,6 @@ fn sample() -> Workbook {
         id: 13,
         kind: ShapeKind::TextBox,
         anchor: Anchor { cell: at("E16"), dx: 0.0, dy: 0.0, width: 64.0, height: 40.0, ..Default::default() },
-        fill: Color::Auto,
-        line: Color::Auto,
         text: "box".into(),
         ..Default::default()
     });
@@ -464,7 +466,7 @@ fn full_roundtrip() {
     assert_eq!(b.shapes[1].anchor.mode, AnchorMode::MoveAndSize, "default anchor mode");
     assert_eq!(b.shapes.len(), 3);
     for (x, y) in a.shapes.iter().zip(&b.shapes) {
-        assert_eq!((x.kind, &x.text, x.fill, x.line), (y.kind, &y.text, y.fill, y.line));
+        assert_eq!((x.kind, &x.text, &x.geom, &x.fill, &x.line), (y.kind, &y.text, &y.geom, &y.fill, &y.line));
     }
     assert_eq!(b.charts.len(), a.charts.len());
     for (x, y) in a.charts.iter().zip(&b.charts) {

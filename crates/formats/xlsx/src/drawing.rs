@@ -3,13 +3,16 @@
 
 use std::fmt::Write as _;
 
+use std::collections::BTreeMap;
+
+use kition_office_core::stored::{Fill, Geom, Line, quant};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
 use kition_sheet_model::{
-    Anchor, AnchorMode, Color, ConnectionEnd, CustomGeom, DiagramPart, Gradient, GradientStop, Image, Outline, PresetGeom, Shape, ShapeConnection,
-    ShapeEffects, ShapeGlow, ShapeKind, ShapeShadow, Sheet, Theme,
+    Anchor, AnchorMode, Color, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet, Theme,
 };
 
 use crate::IoError;
+use crate::dml;
 use crate::read::Ctx;
 use crate::tables::EMU_PER_PX;
 use crate::xml::{El, esc, esc_attr};
@@ -478,16 +481,9 @@ fn read_object(
             let alt = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("descr")).unwrap_or("").to_string();
             let id = cx.object_id(obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr_u32("id")));
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
-            sheet.images.push(Image {
-                id,
-                anchor,
-                data,
-                mime: mime_for(&target).to_string(),
-                alt,
-                blip_ext,
-                crop: Default::default(),
-                adjust: Default::default(),
-            });
+            // Its crop and corrections, as the shared picture's.
+            let (crop, adjust) = obj.child("blipFill").map(dml::read_picture).unwrap_or_default();
+            sheet.images.push(Image { id, anchor, data, mime: mime_for(&target).to_string(), alt, blip_ext, crop, adjust });
         }
         "graphicFrame" => {
             let Some(gd) = obj.path(&["graphic", "graphicData"]) else { return Ok(()) };
@@ -541,7 +537,7 @@ fn read_object(
                     s.connection = Some(ShapeConnection { start, end: stop });
                 }
                 s.groups = groups.to_vec();
-                s.rot = rot;
+                s.rot = quant::angle(f64::from(rot) / 60_000.0);
                 s.flip_h = flip_h;
                 s.flip_v = flip_v;
                 sheet.shapes.push(s);
@@ -602,209 +598,145 @@ pub fn dml_color_alpha(e: &El) -> Option<(Color, Option<u32>)> {
     Some((color, alpha))
 }
 
-fn read_gradient(g: &El) -> Gradient {
-    let stops = g
-        .child("gsLst")
-        .map(|l| {
-            l.kids("gs")
-                .take(64)
-                .filter_map(|gs| {
-                    let (color, alpha) = dml_color_alpha(gs)?;
-                    Some(GradientStop { pos: gs.attr_u32("pos").unwrap_or(0).min(100_000), color, alpha })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let lin = g.child("lin");
-    Gradient {
-        stops,
-        angle: lin.and_then(|l| l.attr_i64("ang")).unwrap_or(0).rem_euclid(21_600_000) as i32,
-        scaled: lin.and_then(|l| l.attr_bool("scaled")),
-        path: g.child("path").and_then(|p| p.attr("path")).map(str::to_string),
-        rot_with_shape: g.attr_bool("rotWithShape"),
-    }
-}
-
-const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
-
 /// The plain text of a text body: its paragraphs' runs, one line per paragraph.
 fn body_text(tb: &El) -> String {
     tb.kids("p").map(|p| p.kids("r").filter_map(|r| r.child("t")).map(|t| t.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
 }
 
-/// The preset outline the writer gives each kind.
-fn kind_preset(kind: ShapeKind) -> &'static str {
-    match kind {
-        ShapeKind::RoundedRectangle => "roundRect",
-        ShapeKind::Ellipse => "ellipse",
-        ShapeKind::Triangle => "triangle",
-        ShapeKind::Line | ShapeKind::Arrow => "line",
-        _ => "rect",
-    }
+/// The `val N` guides of a preset's adjust list as its adjust values by guide name.
+fn adjust_of(guides: &[GuideKept]) -> BTreeMap<String, f64> {
+    guides.iter().filter_map(|g| Some((g.name.clone(), g.fmla.strip_prefix("val ")?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?))).collect()
+}
+
+/// The guides adjust values are written as: `val N`, by guide name.
+fn guides_of(adjust: &BTreeMap<String, f64>) -> Vec<GuideKept> {
+    adjust.iter().map(|(name, v)| GuideKept { name: name.clone(), fmla: format!("val {}", v.round() as i64) }).collect()
+}
+
+/// A preset outline (`a:prstGeom`) with its adjust values, and the file's guides when the
+/// values do not write them back as they were (another formula than `val N`, another order).
+fn preset_of(g: &El) -> (Geom, Vec<GuideKept>) {
+    let guides: Vec<GuideKept> = g
+        .child("avLst")
+        .map(|l| {
+            l.kids("gd")
+                .take(64)
+                .filter_map(|gd| Some(GuideKept { name: gd.attr("name")?.to_string(), fmla: gd.attr("fmla")?.to_string() }))
+                .collect()
+        })
+        .unwrap_or_default();
+    let adjust = adjust_of(&guides);
+    let kept = if guides_of(&adjust) == guides { Vec::new() } else { guides };
+    (Geom::Preset { preset: g.attr("prst").unwrap_or("rect").to_string(), adjust }, kept)
 }
 
 fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
     let sp = obj.child("spPr")?;
-    let prst_el = sp.child("prstGeom");
-    let prst = prst_el.and_then(|g| g.attr("prst")).unwrap_or("rect");
     let tx_box = obj.path(&["nvSpPr", "cNvSpPr"]).is_some_and(|c| c.flag("txBox", false));
-    let ln = sp.child("ln");
-    let end = |n: &str| ln.and_then(|l| l.child(n)).and_then(|t| t.attr("type")).map(str::to_string);
-    let (head, tail) = (end("headEnd"), end("tailEnd"));
-    let arrow = [&head, &tail].iter().any(|t| t.as_deref().is_some_and(|v| v != "none"));
-    let kind = match prst {
-        _ if tx_box => ShapeKind::TextBox,
-        "roundRect" => ShapeKind::RoundedRectangle,
-        "ellipse" => ShapeKind::Ellipse,
-        "triangle" => ShapeKind::Triangle,
-        "line" | "straightConnector1" if arrow => ShapeKind::Arrow,
-        "line" | "straightConnector1" => ShapeKind::Line,
-        "rightArrow" => ShapeKind::Arrow,
-        _ => ShapeKind::Rectangle,
-    };
     let style = obj.child("style");
-    let style_color = |n: &str| style.and_then(|s| s.child(n)).filter(|r| r.attr_u32("idx").unwrap_or(0) > 0).and_then(dml_color_alpha);
+    let style_color = |n: &str| style.and_then(|s| s.child(n)).filter(|r| r.attr_u32("idx").unwrap_or(0) > 0).and_then(dml::read_color);
+    let has_fill = |e: &El| e.children.iter().any(|c| dml::FILLS.contains(&c.name.as_str()));
     // Fill: the shape's own, else its style's (inserted shapes often hold only a reference).
-    let (mut fill, mut fill_alpha, mut gradient) = (Color::Auto, None, None);
-    if let Some(f) = sp.child("solidFill") {
-        if let Some((c, a)) = dml_color_alpha(f) {
-            (fill, fill_alpha) = (c, a);
+    let (fill, gradient_kept) = match dml::read_fill(sp) {
+        Some(f) => f,
+        None if !has_fill(sp) => (style_color("fillRef").map_or(Fill::None, Fill::Solid), None),
+        None => (Fill::None, None),
+    };
+    // The pen: its own paint, else its style's.
+    let (line, line_gradient_kept) = match sp.child("ln") {
+        Some(l) => {
+            let (mut line, kept) = dml::read_line(l);
+            if !has_fill(l) {
+                line.fill = style_color("lnRef").map(Fill::Solid);
+            }
+            (line, kept)
         }
-    } else if let Some(g) = sp.child("gradFill") {
-        let gr = read_gradient(g);
-        fill = gr.stops.first().map(|s| s.color).unwrap_or_default();
-        gradient = Some(gr);
-    } else if !FILLS.iter().any(|n| sp.child(n).is_some())
-        && let Some((c, a)) = style_color("fillRef")
-    {
-        (fill, fill_alpha) = (c, a);
-    }
-    let mut outline = Outline::default();
-    let mut line = Color::Auto;
-    if let Some(l) = ln {
-        if let Some((c, a)) = l.child("solidFill").and_then(dml_color_alpha) {
-            (line, outline.alpha) = (c, a);
-        } else if !FILLS.iter().any(|n| l.child(n).is_some())
-            && let Some((c, a)) = style_color("lnRef")
-        {
-            (line, outline.alpha) = (c, a);
-        }
-        outline.width = l.attr_u32("w");
-        outline.cap = l.attr("cap").map(str::to_string);
-        outline.dash = l.child("prstDash").and_then(|d| d.attr("val")).map(str::to_string);
-        if l.child("round").is_some() {
-            outline.join = Some("round".into());
-        } else if l.child("bevel").is_some() {
-            outline.join = Some("bevel".into());
-        } else if let Some(m) = l.child("miter") {
-            outline.join = Some("miter".into());
-            outline.miter_limit = m.attr_u32("lim");
-        }
-        // The tail the writer gives an arrow is not kept twice.
-        let line_arrow = kind == ShapeKind::Arrow && matches!(prst, "line" | "straightConnector1") && sp.child("custGeom").is_none();
-        if !(line_arrow && head.is_none() && tail.as_deref() == Some("triangle")) {
-            outline.head = head;
-            outline.tail = tail;
-        }
-    } else if let Some((c, a)) = style_color("lnRef") {
-        (line, outline.alpha) = (c, a);
-    }
-    // The outline the shape's kind is drawn with, else the file's preset or custom geometry.
-    let adj: Vec<(String, String)> = prst_el
-        .and_then(|g| g.child("avLst"))
-        .map(|l| l.kids("gd").take(64).filter_map(|gd| Some((gd.attr("name")?.to_string(), gd.attr("fmla")?.to_string()))).collect())
-        .unwrap_or_default();
-    let preset = (prst_el.is_some() && (prst != kind_preset(kind) || !adj.is_empty())).then(|| PresetGeom { name: prst.to_string(), adj });
+        None => (Line { fill: style_color("lnRef").map(Fill::Solid), ..Line::default() }, None),
+    };
+    // The outline: custom geometry, else the preset (a rectangle when the file names none).
     let (w_emu, h_emu) = (f64::from(anchor.width) * EMU_PER_PX, f64::from(anchor.height) * EMU_PER_PX);
-    let geom = sp.child("custGeom").map(|cg| CustomGeom {
-        paths: crate::custgeom::read_cust_geom(cg, w_emu, h_emu),
-        source: crate::custgeom::has_more_than_paths(cg).then(|| crate::xml::dml_xml(cg, "a:custGeom")),
-    });
-    // Shadow and glow (EMU lengths, 60,000ths of a degree).
-    let emu_pt = |v: Option<i64>| v.map_or(0.0, |e| (e.clamp(0, 50_000_000) as f32) / 12_700.0);
-    let effects = sp.child("effectLst").map(|fx| ShapeEffects {
-        shadow: fx.child("outerShdw").and_then(|o| {
-            let (color, alpha) = dml_color_alpha(o)?;
-            Some(ShapeShadow {
-                color,
-                alpha,
-                blur: emu_pt(o.attr_i64("blurRad")),
-                distance: emu_pt(o.attr_i64("dist")),
-                angle: o.attr_i64("dir").map_or(0.0, |d| (d as f32 / 60_000.0).rem_euclid(360.0)),
-            })
-        }),
-        glow: fx.child("glow").and_then(|g| {
-            let (color, alpha) = dml_color_alpha(g)?;
-            Some(ShapeGlow { color, alpha, size: emu_pt(g.attr_i64("rad")) })
-        }),
-    });
-    let effects = effects.filter(|e| e.shadow.is_some() || e.glow.is_some());
+    let (geom, adjust_kept) = match (sp.child("custGeom"), sp.child("prstGeom")) {
+        (Some(cg), _) => (
+            Geom::Custom {
+                paths: crate::custgeom::read_cust_geom(cg, w_emu, h_emu),
+                source: crate::custgeom::has_more_than_paths(cg).then(|| crate::xml::dml_xml(cg, "a:custGeom")),
+            },
+            Vec::new(),
+        ),
+        (None, Some(g)) => preset_of(g),
+        (None, None) => (Geom::default(), Vec::new()),
+    };
     let tb = obj.child("txBody");
     let text = tb.map(body_text).unwrap_or_default();
     // The body as written, unless it is what the writer makes of the plain text.
     let text_body = tb.map(|tb| crate::xml::dml_xml(tb, "xdr:txBody")).filter(|src| *src != plain_body(&text, None));
     Some(Shape {
         id: 0,
-        kind,
+        kind: if tx_box { ShapeKind::TextBox } else { ShapeKind::Shape },
         anchor,
+        geom,
         fill,
         line,
+        effects: dml::read_effects(sp),
         text,
-        preset,
-        geom,
-        fill_alpha,
-        gradient,
-        outline,
-        effects,
         text_body,
         style_refs: style.map(|s| crate::xml::dml_xml(s, "xdr:style")),
+        adjust_kept,
+        gradient_kept,
+        line_gradient_kept,
         ..Default::default()
     })
     .map(|sh| as_ink(obj, sh))
 }
 
-/// An ink stroke's points (shape-local, in the anchor's units), as its text holds them.
-fn ink_points(text: &str) -> Vec<[f64; 2]> {
-    text.split(';')
-        .take(100_000)
-        .filter_map(|p| {
-            let (x, y) = p.split_once(',')?;
-            let (x, y) = (x.trim().parse::<f64>().ok()?, y.trim().parse::<f64>().ok()?);
-            (x.is_finite() && y.is_finite()).then_some([x, y])
-        })
-        .collect()
-}
-
 /// The prefix of the name an ink stroke is written under, which reading takes it back by.
 const INK_NAME: &str = "Ink ";
 
+/// Points per pixel (96 dpi): an anchor's lengths are pixels, an ink stroke's points.
+const PT_PER_PX: f64 = 0.75;
+
 /// A shape read as an ink stroke when it is one Kition wrote: named [`INK_NAME`]…, without text,
-/// and drawn by one open custom path. Its points go back into its text, in the anchor's units.
+/// and drawn by one open custom path. Its points become its stroke's (points from the anchor's
+/// corner), its pen's colour, width and opacity the stroke's colour, width and tool.
 fn as_ink(obj: &El, mut sh: Shape) -> Shape {
     let named = obj.path(&["nvSpPr", "cNvPr"]).and_then(|c| c.attr("name")).is_some_and(|n| n.starts_with(INK_NAME));
     let path = match &sh.geom {
-        Some(g) if named && sh.text.is_empty() && g.paths.len() == 1 => g.paths.first().cloned(),
+        Geom::Custom { paths, .. } if named && sh.text.is_empty() && paths.len() == 1 => paths.first().cloned(),
         _ => None,
     };
     let Some(p) = path.filter(|p| !p.d.contains('Z') && !p.d.contains('z')) else { return sh };
     let (sx, sy) = (if p.w > 0.0 { f64::from(sh.anchor.width) / p.w } else { 1.0 }, if p.h > 0.0 { f64::from(sh.anchor.height) / p.h } else { 1.0 });
-    let nums: Vec<f64> = p.d.split(|c: char| c.is_whitespace() || c == ',').filter_map(|t| t.parse::<f64>().ok()).collect();
-    let text = nums.as_chunks::<2>().0.iter().map(|[x, y]| format!("{:.1},{:.1}", x * sx, y * sy)).collect::<Vec<_>>().join(";");
+    let nums: Vec<f64> = p.d.split(|c: char| c.is_whitespace() || c == ',').filter_map(|t| t.parse::<f64>().ok()).filter(|v| v.is_finite()).collect();
+    let points: Vec<[f64; 3]> = nums.as_chunks::<2>().0.iter().take(100_000).map(|[x, y]| [x * sx * PT_PER_PX, y * sy * PT_PER_PX, 0.5]).collect();
+    // The pen's opacity names the tool that drew it.
+    let paint = match &sh.line.fill {
+        Some(Fill::Solid(c)) => Some(c.clone()),
+        _ => None,
+    };
+    let tool = match paint.as_ref().and_then(|c| c.alpha) {
+        Some(a) if a <= 0.6 => InkTool::Highlighter,
+        Some(a) if a < 1.0 => InkTool::Pencil,
+        _ => InkTool::Pen,
+    };
+    let color = paint.and_then(|c| kition_office_core::model::Color::try_from(&kition_office_core::stored::Color { alpha: None, ..c }).ok());
+    let width = sh.line.width.unwrap_or(2.0);
+    sh.ink = vec![InkStroke { tool, color, width, points }];
     sh.kind = ShapeKind::Ink;
-    sh.text = text;
-    sh.geom = None;
-    sh.preset = None;
+    sh.geom = Geom::default();
+    sh.fill = Fill::None;
+    sh.line = Line::default();
     sh.text_body = None;
-    // Older readers keep a rounded width in the fill's red channel.
-    let w = sh.outline.width.map_or(2.0, |e| f64::from(e) / 12_700.0);
-    sh.fill = Color::Rgb((w.round().clamp(1.0, 255.0) as u32) << 16);
+    sh.adjust_kept = Vec::new();
+    sh.gradient_kept = None;
+    sh.line_gradient_kept = None;
     sh.anchor.mode = AnchorMode::Absolute;
     sh
 }
 
 /// An ink stroke: an open custom path through its points, its pen's colour, width and opacity on
 /// the outline, no fill and no text (other apps show it as drawn; Kition reads it back as ink).
-fn write_ink(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
+/// An ink shape holds one stroke (`ink.stroke` makes one per stroke); a second is not written.
+fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
     let (w_emu, h_emu) = (emu(bx.2.max(0.0)), emu(bx.3.max(0.0)));
     let _ = write!(
         s,
@@ -813,23 +745,25 @@ fn write_ink(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u32), bx:
         emu(bx.0),
         emu(bx.1),
     );
-    // Hundredths of the anchor's unit: the path's own coordinate space.
+    // Hundredths of the anchor's unit (pixels): the path's own coordinate space.
     let (pw, ph) = ((f64::from(sh.anchor.width) * 100.0).round().max(1.0), (f64::from(sh.anchor.height) * 100.0).round().max(1.0));
     let _ = write!(
         s,
         "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"{pw}\" h=\"{ph}\" fill=\"none\">"
     );
-    for (i, [x, y]) in ink_points(&sh.text).into_iter().enumerate() {
+    let stroke = sh.ink.first();
+    for (i, p) in stroke.map(|st| st.points.as_slice()).unwrap_or_default().iter().enumerate() {
         let tag = if i == 0 { "a:moveTo" } else { "a:lnTo" };
-        let _ = write!(s, "<{tag}><a:pt x=\"{}\" y=\"{}\"/></{tag}>", (x * 100.0).round() as i64, (y * 100.0).round() as i64);
+        let at = |v: f64| (v / PT_PER_PX * 100.0).round().clamp(-2.0e9, 2.0e9) as i64;
+        let _ = write!(s, "<{tag}><a:pt x=\"{}\" y=\"{}\"/></{tag}>", at(p[0]), at(p[1]));
     }
     s.push_str("</a:path></a:pathLst></a:custGeom><a:noFill/>");
-    let width = sh.outline.width.unwrap_or_else(|| match sh.fill {
-        Color::Rgb(v) => ((v >> 16) & 0xFF).max(1) * 12_700,
-        _ => 25_400,
-    });
+    let width = stroke.map_or(25_400, |st| quant::length_units(st.width).max(0));
     let _ = write!(s, "<a:ln w=\"{width}\" cap=\"rnd\">");
-    if let Some(c) = dml_color_xml(&sh.line, sh.outline.alpha, theme) {
+    let color = stroke
+        .and_then(|st| Some((kition_office_core::stored::Color::try_from(st.color.as_ref()?).ok()?, st.tool)))
+        .and_then(|(c, tool)| dml::color_xml(&c.with_alpha(tool.alpha())));
+    if let Some(c) = color {
         let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");
     }
     s.push_str("<a:round/></a:ln></xdr:spPr></xdr:sp>");
@@ -940,7 +874,7 @@ fn bounds(sheet: &Sheet, shapes: &[&Shape]) -> (f64, f64, f64, f64) {
 
 /// A group (`xdr:grpSp`) of the members at nesting `depth`, its child space the sheet's (EMU), so
 /// each member keeps its place; members of a group inside it are written as that group.
-fn write_group(s: &mut String, sheet: &Sheet, theme: &Theme, members: &[&Shape], depth: usize, next: &mut u32, ids: &mut PartIds) {
+fn write_group(s: &mut String, sheet: &Sheet, members: &[&Shape], depth: usize, next: &mut u32, ids: &mut PartIds) {
     *next += 1;
     // The group's key is its id (unique in the workbook, as a shape's is).
     let id = ids.take(members.first().and_then(|m| m.groups.get(depth)).copied().unwrap_or(0));
@@ -965,45 +899,16 @@ fn write_group(s: &mut String, sheet: &Sheet, theme: &Theme, members: &[&Shape],
             Some(&key) if depth < 32 => {
                 if inner.insert(key) {
                     let sub: Vec<&Shape> = members.iter().copied().filter(|m| m.groups.get(depth + 1) == Some(&key)).collect();
-                    write_group(s, sheet, theme, &sub, depth + 1, next, ids);
+                    write_group(s, sheet, &sub, depth + 1, next, ids);
                 }
             }
             _ => {
                 *next += 1;
-                write_shape(s, sh, theme, (ids.take(sh.id), *next - 1), anchor_box(sheet, &sh.anchor));
+                write_shape(s, sh, (ids.take(sh.id), *next - 1), anchor_box(sheet, &sh.anchor));
             }
         }
     }
     s.push_str("</xdr:grpSp>");
-}
-
-/// The scheme colour names a theme index is written with.
-const SCHEME_NAMES: [&str; 12] = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-
-/// A DrawingML colour element for a model colour: theme colours stay theme colours (their tint as
-/// the luminance change files hold), with the opacity when one is given. `None` for automatic.
-fn dml_color_xml(c: &Color, alpha: Option<u32>, theme: &Theme) -> Option<String> {
-    let alpha = alpha.map(|a| format!("<a:alpha val=\"{}\"/>", a.min(100_000))).unwrap_or_default();
-    match *c {
-        Color::Auto => None,
-        Color::Theme(i, tint) if usize::from(i) < SCHEME_NAMES.len() => {
-            let t = i32::from(tint.clamp(-1000, 1000)) * 100;
-            let lum = match t {
-                t if t > 0 => format!("<a:lumMod val=\"{}\"/><a:lumOff val=\"{t}\"/>", 100_000 - t),
-                t if t < 0 => format!("<a:lumMod val=\"{}\"/>", 100_000 + t),
-                _ => String::new(),
-            };
-            Some(format!("<a:schemeClr val=\"{}\">{lum}{alpha}</a:schemeClr>", SCHEME_NAMES[usize::from(i)]))
-        }
-        _ => {
-            let [r, g, b] = c.resolve(theme)?;
-            Some(if alpha.is_empty() {
-                format!("<a:srgbClr val=\"{r:02X}{g:02X}{b:02X}\"/>")
-            } else {
-                format!("<a:srgbClr val=\"{r:02X}{g:02X}{b:02X}\">{alpha}</a:srgbClr>")
-            })
-        }
-    }
 }
 
 /// The text body the writer makes of plain text, one paragraph per line; `like` is the file's
@@ -1155,10 +1060,10 @@ fn fill_connection_ids(x: String, ids: &std::collections::HashMap<u32, u32>) -> 
 
 /// A shape whose box on the sheet is `bx` (pixels): a `xdr:sp`, or a `xdr:cxnSp` for a connector.
 /// `id` is its drawing id (`cNvPr id`), `n` the number in its name (`Shape n`).
-fn write_shape(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
+fn write_shape(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
     DRAWING_IDS.with(|m| m.borrow_mut().insert(sh.id, id));
     let start = s.len();
-    write_shape_as_sp(s, sh, theme, (id, n), bx);
+    write_shape_as_sp(s, sh, (id, n), bx);
     // A connector is a `xdr:cxnSp`: its non-visual properties name its ends, and it has no text.
     if let Some(c) = &sh.connection {
         let mut part = s.split_off(start);
@@ -1183,9 +1088,9 @@ fn write_shape(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u32), b
 }
 
 /// One `xdr:sp` whose box on the sheet is `bx` (pixels).
-fn write_shape_as_sp(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
+fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
     if sh.kind == ShapeKind::Ink {
-        write_ink(s, sh, theme, (id, n), bx);
+        write_ink(s, sh, (id, n), bx);
         return;
     }
     let tx = sh.kind == ShapeKind::TextBox;
@@ -1195,8 +1100,9 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u
         n,
         if tx { " txBox=\"1\"" } else { "" },
     );
-    if sh.rot.rem_euclid(21_600_000) != 0 {
-        let _ = write!(s, " rot=\"{}\"", sh.rot.rem_euclid(21_600_000));
+    let rot = quant::angle_units(sh.rot);
+    if rot != 0 {
+        let _ = write!(s, " rot=\"{rot}\"");
     }
     if sh.flip_h {
         s.push_str(" flipH=\"1\"");
@@ -1207,60 +1113,24 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u
     let (w_emu, h_emu) = (emu(bx.2.max(0.0)), emu(bx.3.max(0.0)));
     let _ = write!(s, "><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{w_emu}\" cy=\"{h_emu}\"/></a:xfrm>", emu(bx.0), emu(bx.1));
     match &sh.geom {
-        Some(g) => match g.source.as_deref().and_then(|src| crate::custgeom::source_if_current(src, &g.paths, w_emu as f64, h_emu as f64)) {
-            Some(src) => s.push_str(src),
-            None => crate::custgeom::write_cust_geom(s, &g.paths),
-        },
-        None => {
-            let (name, adj) = match &sh.preset {
-                Some(p) if !p.name.is_empty() => (p.name.as_str(), p.adj.as_slice()),
-                Some(p) => (kind_preset(sh.kind), p.adj.as_slice()),
-                None => (kind_preset(sh.kind), &[][..]),
-            };
+        Geom::Custom { paths, source } => {
+            match source.as_deref().and_then(|src| crate::custgeom::source_if_current(src, paths, w_emu as f64, h_emu as f64)) {
+                Some(src) => s.push_str(src),
+                None => crate::custgeom::write_cust_geom(s, paths),
+            }
+        }
+        Geom::Preset { preset, adjust } => {
+            let name = if preset.is_empty() { "rect" } else { preset.as_str() };
+            // The guides as the file wrote them while the adjust values are still theirs.
+            let guides = if !sh.adjust_kept.is_empty() && adjust_of(&sh.adjust_kept) == *adjust { sh.adjust_kept.clone() } else { guides_of(adjust) };
             let _ = write!(s, "<a:prstGeom prst=\"{}\"><a:avLst>", esc_attr(name));
-            for (n, f) in adj {
-                let _ = write!(s, "<a:gd name=\"{}\" fmla=\"{}\"/>", esc_attr(n), esc_attr(f));
+            for g in &guides {
+                let _ = write!(s, "<a:gd name=\"{}\" fmla=\"{}\"/>", esc_attr(&g.name), esc_attr(&g.fmla));
             }
             s.push_str("</a:avLst></a:prstGeom>");
         }
     }
-    match &sh.gradient {
-        Some(g) if !g.stops.is_empty() => {
-            s.push_str("<a:gradFill");
-            if let Some(r) = g.rot_with_shape {
-                let _ = write!(s, " rotWithShape=\"{}\"", u8::from(r));
-            }
-            s.push_str("><a:gsLst>");
-            for stop in &g.stops {
-                let c = dml_color_xml(&stop.color, stop.alpha, theme).unwrap_or_else(|| "<a:srgbClr val=\"FFFFFF\"/>".into());
-                let _ = write!(s, "<a:gs pos=\"{}\">{c}</a:gs>", stop.pos.min(100_000));
-            }
-            s.push_str("</a:gsLst>");
-            match &g.path {
-                Some(p) => {
-                    let _ = write!(s, "<a:path path=\"{}\"/>", esc_attr(p));
-                }
-                None => {
-                    let _ = write!(s, "<a:lin ang=\"{}\"", g.angle.rem_euclid(21_600_000));
-                    if let Some(k) = g.scaled {
-                        let _ = write!(s, " scaled=\"{}\"", u8::from(k));
-                    }
-                    s.push_str("/>");
-                }
-            }
-            s.push_str("</a:gradFill>");
-        }
-        _ => match dml_color_xml(&sh.fill, sh.fill_alpha, theme) {
-            Some(c) => {
-                let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");
-            }
-            None => s.push_str("<a:noFill/>"),
-        },
-    }
-    let o = &sh.outline;
-    let line_c = dml_color_xml(&sh.line, o.alpha, theme);
-    // A line arrow is drawn with a pen and an arrowhead even when it names neither.
-    let arrow = sh.kind == ShapeKind::Arrow && sh.preset.is_none() && sh.geom.is_none();
+    s.push_str(&dml::fill_xml(&sh.fill, sh.gradient_kept.as_ref()));
     // A style that gives a pen (`a:lnRef` past 0) would draw one where the shape has none.
     let styled_pen = sh
         .style_refs
@@ -1268,67 +1138,10 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, theme: &Theme, (id, n): (u32, u
         .and_then(|src| crate::xml::parse(src.as_bytes()).ok())
         .and_then(|st| st.child("lnRef").and_then(|r| r.attr_u32("idx")))
         .is_some_and(|idx| idx > 0);
-    if line_c.is_some() || arrow || !o.is_empty() || styled_pen {
-        s.push_str("<a:ln");
-        if let Some(w) = o.width {
-            let _ = write!(s, " w=\"{w}\"");
-        }
-        if let Some(c) = &o.cap {
-            let _ = write!(s, " cap=\"{}\"", esc_attr(c));
-        }
-        s.push('>');
-        match line_c {
-            Some(c) => {
-                let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");
-            }
-            None if arrow => s.push_str("<a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill>"),
-            None => s.push_str("<a:noFill/>"),
-        }
-        if let Some(d) = &o.dash {
-            let _ = write!(s, "<a:prstDash val=\"{}\"/>", esc_attr(d));
-        }
-        match o.join.as_deref() {
-            Some("round") => s.push_str("<a:round/>"),
-            Some("bevel") => s.push_str("<a:bevel/>"),
-            Some("miter") => match o.miter_limit {
-                Some(l) => {
-                    let _ = write!(s, "<a:miter lim=\"{l}\"/>");
-                }
-                None => s.push_str("<a:miter/>"),
-            },
-            _ => {}
-        }
-        if let Some(h) = &o.head {
-            let _ = write!(s, "<a:headEnd type=\"{}\"/>", esc_attr(h));
-        }
-        match &o.tail {
-            Some(t) => {
-                let _ = write!(s, "<a:tailEnd type=\"{}\"/>", esc_attr(t));
-            }
-            None if arrow && o.head.is_none() => s.push_str("<a:tailEnd type=\"triangle\"/>"),
-            None => {}
-        }
-        s.push_str("</a:ln>");
+    if !sh.line.is_empty() || styled_pen {
+        s.push_str(&dml::line_xml(&sh.line, sh.line_gradient_kept.as_ref()));
     }
-    if let Some(fx) = sh.effects.as_ref().filter(|e| e.shadow.is_some() || e.glow.is_some()) {
-        let emu = |pt: f32| ((pt.clamp(0.0, 3000.0)) * 12_700.0).round() as i64;
-        s.push_str("<a:effectLst>");
-        if let Some(g) = &fx.glow {
-            let c = dml_color_xml(&g.color, g.alpha, theme).unwrap_or_else(|| "<a:srgbClr val=\"000000\"/>".into());
-            let _ = write!(s, "<a:glow rad=\"{}\">{c}</a:glow>", emu(g.size));
-        }
-        if let Some(sh) = &fx.shadow {
-            let c = dml_color_xml(&sh.color, sh.alpha, theme).unwrap_or_else(|| "<a:srgbClr val=\"000000\"/>".into());
-            let _ = write!(
-                s,
-                "<a:outerShdw blurRad=\"{}\" dist=\"{}\" dir=\"{}\" algn=\"ctr\" rotWithShape=\"0\">{c}</a:outerShdw>",
-                emu(sh.blur),
-                emu(sh.distance),
-                (sh.angle.rem_euclid(360.0) * 60_000.0).round() as i64
-            );
-        }
-        s.push_str("</a:effectLst>");
-    }
+    s.push_str(&dml::effects_xml(&sh.effects));
     s.push_str("</xdr:spPr>");
     if let Some(st) = &sh.style_refs {
         s.push_str(st);
@@ -1379,7 +1192,7 @@ impl PartIds {
 }
 
 /// The drawing part for a sheet's objects (relationship ids already assigned).
-pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
+pub fn write_drawing(sheet: &Sheet, objs: &[Obj<'_>]) -> String {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">",
     );
@@ -1405,7 +1218,7 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
                 let bx = bounds(sheet, &members);
                 let (open, close) = anchor_open(sheet, &anchor_at(sheet, bx, &sh.anchor));
                 s.push_str(&open);
-                write_group(&mut s, sheet, theme, &members, 0, &mut next, &mut ids);
+                write_group(&mut s, sheet, &members, 0, &mut next, &mut ids);
                 s.push_str("<xdr:clientData/>");
                 s.push_str(close);
             }
@@ -1427,13 +1240,16 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
                 s.push_str(&open);
                 let _ = write!(
                     s,
-                    "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" name=\"Picture {}\" descr=\"{}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{rid}\"{}><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>",
+                    "<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{id}\" name=\"Picture {}\" descr=\"{}\"/><xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{rid}\"{}>{}<a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic>",
                     n,
                     esc_attr(&img.alt),
-                    match &img.blip_ext {
-                        Some(ext) => format!("><a:extLst>{ext}</a:extLst></a:blip"),
-                        None => "/".to_owned(),
+                    {
+                        // Its corrections, then its extensions as written.
+                        let inner = dml::picture_adjust_xml(&img.adjust)
+                            + &img.blip_ext.as_ref().map(|ext| format!("<a:extLst>{ext}</a:extLst>")).unwrap_or_default();
+                        if inner.is_empty() { "/".to_owned() } else { format!(">{inner}</a:blip") }
                     },
+                    dml::src_rect_xml(&img.crop),
                     xfrm(&img.anchor, "a:xfrm")
                 );
             }
@@ -1466,7 +1282,7 @@ pub fn write_drawing(sheet: &Sheet, theme: &Theme, objs: &[Obj<'_>]) -> String {
                 let (open, close) = anchor_open(sheet, &sh.anchor);
                 close_tag = close;
                 s.push_str(&open);
-                write_shape(&mut s, sh, theme, (id, n), anchor_box(sheet, &sh.anchor));
+                write_shape(&mut s, sh, (id, n), anchor_box(sheet, &sh.anchor));
             }
             Obj::Diagram(d, ids) => {
                 let (open, close) = anchor_open(sheet, &d.anchor);

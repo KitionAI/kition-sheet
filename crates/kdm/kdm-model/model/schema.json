@@ -323,8 +323,14 @@
       "fields": {
         "sheet": { "kind": "ref", "of": "Sheet", "position": true },
         "z": { "kind": "number", "optional": true, "position": true, "sample": false },
-        "frame": { "kind": "json", "optional": true, "position": true, "label": "drawing anchor", "sample": false },
-        "look": { "kind": "map" },
+        "frame": { "kind": "json", "optional": true, "position": true, "label": "drawing anchor", "sample": false, "members": { "rot": { "unit": "deg", "minimum": 0, "maximum": 360, "description": "Turn clockwise about the centre" } } },
+        "look": { "kind": "map", "entries": {
+          "kind": { "values": ["shape", "textBox", "icon", "ink"], "optional": true, "default": "shape" },
+          "geom": { "type": "office.Geom", "optional": true, "description": "Its outline; left out: a plain rectangle" },
+          "fill": { "type": "office.Fill", "optional": true, "description": "Left out: not filled" },
+          "line": { "type": "office.Line", "optional": true },
+          "effects": { "type": "office.Effects", "optional": true }
+        } },
         "text": { "kind": "text" },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
       },

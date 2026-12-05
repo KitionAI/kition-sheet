@@ -1,7 +1,7 @@
 format: 1
 id: sheet.file.ksheet/value-forms
 feature: sheet.file.ksheet
-intent: "Every value a .ksheet stores follows the value rules (KitModel M28, M29): member names and words in lower camel case, a value of several shapes named by its kind, nothing unset written as null, lengths in points, turns in degrees and ratios as fractions; each of the kit's own value types writes exactly its pinned JSON and reads back equal. The types the shared office types replace next are named in the test."
+intent: "Every value a .ksheet stores follows the value rules (KitModel M28, M29): member names and words in lower camel case, a value of several shapes named by its kind, nothing unset written as null, lengths in points, turns in degrees and ratios as fractions; each of the kit's own value types writes exactly its pinned JSON and reads back equal. Nothing keeps an older form: a drawing shape's look is the shared drawing object's JSON, pinned for a gradient fill, a dashed pen with arrowheads, a shadow, a preset with an adjust value, custom paths and an ink stroke."
 layer: gate
 dimension: data-safety
 source:

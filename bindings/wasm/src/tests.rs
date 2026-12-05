@@ -518,7 +518,8 @@ fn clicks_and_drags_in_the_cell_being_typed_place_the_caret_and_select() {
 #[test]
 fn draws_shapes_with_their_transparency_geometry_and_text() {
     use kition_kit::KitDocument;
-    use kition_sheet_engine::model::{Anchor, Color, CustomGeom, CustomPath, PathFill, Shape, ShapeKind};
+    use kition_sheet_engine::model::stored::{Color, CustomPath, Fill, Geom, Rgb};
+    use kition_sheet_engine::model::{Anchor, Shape, ShapeKind};
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let blank = doc.render(0.0, 0.0, 1.0, 600, 300).unwrap();
     let d = doc.session.doc_mut().unwrap();
@@ -527,19 +528,18 @@ fn draws_shapes_with_their_transparency_geometry_and_text() {
     sheet.shapes.push(Shape {
         id: 1,
         anchor: Anchor { cell: kition_sheet_engine::core::CellRef::new(2, 2), width: 128.0, height: 60.0, ..Default::default() },
-        fill: Color::Rgb(0xFF0000),
-        fill_alpha: Some(50_000),
+        fill: Fill::Solid(Color::rgb(Rgb(0xFF, 0, 0)).with_alpha(0.5)),
         ..Default::default()
     });
     sheet.shapes.push(Shape {
         id: 2,
         anchor: Anchor { cell: kition_sheet_engine::core::CellRef::new(2, 6), width: 100.0, height: 100.0, ..Default::default() },
-        fill: Color::Rgb(0x00FF00),
+        fill: Fill::Solid(Color::rgb(Rgb(0, 0xFF, 0))),
         groups: vec![1],
-        geom: Some(CustomGeom {
-            paths: vec![CustomPath { w: 2.0, h: 2.0, d: "M 0 2 L 1 0 L 2 2 Z".into(), fill: PathFill::Norm, stroke: true }],
+        geom: Geom::Custom {
+            paths: vec![CustomPath { w: 2.0, h: 2.0, d: "M 0 2 L 1 0 L 2 2 Z".into(), filled: true, stroked: true, shade: None }],
             source: None,
-        }),
+        },
         ..Default::default()
     });
     sheet.shapes.push(Shape {

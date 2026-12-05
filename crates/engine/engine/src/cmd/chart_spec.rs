@@ -13,7 +13,7 @@ use kition_sheet_core::CellRef;
 use kition_sheet_model::{Anchor, Chart, ChartKind, LegendPos, Sheet, Workbook};
 use serde_json::json;
 
-use super::drawing::{color_back, color_of};
+use super::drawing::{cell_color, cell_color_back};
 
 /// The shared type of a Sheet chart type; the types the description does not edit are named by
 /// their DrawingML element (`c:` for the classic ones, the `cx:` layout for the 2016 ones).
@@ -144,7 +144,7 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
                 SeriesSpec {
                     name: d.name.clone(),
                     values,
-                    color: s.color.map(|c| color_of(c, None)),
+                    color: s.color.and_then(cell_color),
                     kind: s.kind.filter(|k| c.kind == ChartKind::Combo && kind_of(*k) != kind).map(kind_of),
                     smooth: s.smooth,
                     trendline: s.trendline.as_ref().map(|t| kition_office_core::chart::Trendline {
@@ -339,7 +339,7 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
             s.error_bars = a.error_bars.as_ref().map(|e| kition_sheet_model::SeriesErrors { kind: e.kind.clone(), value: e.value });
         }
         if a.color != b.color {
-            s.color = a.color.as_ref().map(|col| color_back(col).map(|(c, _)| c)).transpose()?;
+            s.color = a.color.as_ref().map(cell_color_back).transpose()?;
         }
     }
     c.title.clone_from(&now.title);

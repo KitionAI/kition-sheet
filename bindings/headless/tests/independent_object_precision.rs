@@ -42,7 +42,9 @@ async fn ink_conversion_holds_the_chosen_stroke_and_last_ink_default() {
             let basis = fixture.basis().await;
             match change {
                 "points" => fixture.colleague_rewrite(|workbook| {
-                    workbook.sheet_mut(0).unwrap().shapes.first_mut().unwrap().text = "0,0;40,0;40,40;0,40;0,0".into();
+                    // Its points (points from its corner): a closed box instead of a stroke.
+                    let shape = workbook.sheet_mut(0).unwrap().shapes.first_mut().unwrap();
+                    shape.ink[0].points = vec![[0.0, 0.0, 0.5], [30.0, 0.0, 0.5], [30.0, 30.0, 0.5], [0.0, 30.0, 0.5], [0.0, 0.0, 0.5]];
                 }),
                 "lastInk" => fixture.colleague(&[("ink.stroke", json!({"points":[[100,100],[140,140]]}))]),
                 _ => fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]),
@@ -80,7 +82,11 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
             fixture.colleague_rewrite(|workbook| {
                 let shape = workbook.sheet_mut(0).unwrap().shapes.first_mut().unwrap();
                 shape.kind = kition_sheet_engine::model::ShapeKind::Ink;
-                shape.text = "0,0;80,40".into();
+                shape.ink = vec![kition_sheet_engine::model::InkStroke {
+                    width: 2.0,
+                    points: vec![[0.0, 0.0, 0.5], [60.0, 30.0, 0.5]],
+                    ..Default::default()
+                }];
             });
             let (workbook, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
             assert_eq!(

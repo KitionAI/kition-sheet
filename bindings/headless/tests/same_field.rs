@@ -182,14 +182,13 @@ async fn ink_conversion_holds_the_fill_it_replaces() {
         let fixture = Fixture::new();
         fixture.colleague(&[("ink.stroke", json!({"points":[[20,20],[60,60]],"color":"#654321"}))]);
         let basis = fixture.basis().await;
-        // XLSX ink stores its rounded pen width in fill's red channel on reopen.
-        // A color-only fill edit does not survive that format, so change the width.
+        // The stroke the conversion takes its pen from: an outside change of its width.
         let (observed, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
-        fixture.colleague_rewrite(|workbook| workbook.sheet_mut(0).unwrap().shapes[0].outline.width = Some(7 * 12_700));
+        fixture.colleague_rewrite(|workbook| workbook.sheet_mut(0).unwrap().shapes[0].ink[0].width = 7.0);
         let (outside, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
         assert_ne!(
-            outside.sheet(0).unwrap().shapes[0].fill,
-            observed.sheet(0).unwrap().shapes[0].fill,
+            outside.sheet(0).unwrap().shapes[0].ink,
+            observed.sheet(0).unwrap().shapes[0].ink,
             "the outside field must actually change in the saved file"
         );
         let before = fixture.bytes();

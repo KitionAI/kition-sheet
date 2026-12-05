@@ -9,7 +9,8 @@ use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::fmt::Write as _;
 
-use kition_sheet_model::{CustomPath, PathFill as FillMode};
+use kition_office_core::preset::FillMode;
+use kition_sheet_model::stored::CustomPath;
 
 use crate::xml::El;
 
@@ -234,7 +235,7 @@ pub fn read_cust_geom(cg: &El, w_emu: f64, h_emu: f64) -> Vec<CustomPath> {
             _ => FillMode::Norm,
         };
         let (ow, oh) = if pw > 0.0 || ph > 0.0 { (pw, ph) } else { (w_emu.max(1.0), h_emu.max(1.0)) };
-        out.push(CustomPath { w: ow, h: oh, d: d.trim_end().to_string(), fill, stroke: p.attr_bool("stroke").unwrap_or(true) });
+        out.push(CustomPath::with_fill_mode(ow, oh, d.trim_end(), fill, p.attr_bool("stroke").unwrap_or(true)));
     }
     out
 }
@@ -374,7 +375,7 @@ pub fn write_cust_geom(s: &mut String, paths: &[CustomPath]) {
         let integral = [pw, ph].into_iter().chain(parse_path(&p.d).into_iter().flat_map(|(_, v)| v)).all(|v| v.fract() == 0.0);
         let k = if m > 0.0 && m < 20_000.0 && !integral { 100_000.0 / m } else { 1.0 };
         let r = |v: f64| (finite(v) * k).round().clamp(-2.0e9, 2.0e9) as i64;
-        let fill = match p.fill {
+        let fill = match p.fill_mode() {
             FillMode::Norm => "",
             FillMode::None => " fill=\"none\"",
             FillMode::Lighten => " fill=\"lighten\"",
@@ -382,7 +383,7 @@ pub fn write_cust_geom(s: &mut String, paths: &[CustomPath]) {
             FillMode::Darken => " fill=\"darken\"",
             FillMode::DarkenLess => " fill=\"darkenLess\"",
         };
-        let stroke = if p.stroke { "" } else { " stroke=\"0\"" };
+        let stroke = if p.stroked { "" } else { " stroke=\"0\"" };
         let _ = write!(s, "<a:path w=\"{}\" h=\"{}\"{fill}{stroke}>", r(pw).max(0), r(ph).max(0));
         for (c, v) in parse_path(&p.d) {
             let tag = match c {
@@ -458,14 +459,14 @@ mod tests {
         assert!(paths[0].d.ends_with('Z'));
         // The quarter arc from (100,100) with centre (50,100) ends at (50,150).
         assert!(paths[0].d.contains("50 150"), "{}", paths[0].d);
-        assert_eq!(paths[1].fill, FillMode::None);
-        assert!(!paths[1].stroke);
+        assert_eq!(paths[1].fill_mode(), FillMode::None);
+        assert!(!paths[1].stroked);
         assert_eq!(paths[1].d, "M 1 1 Q 2 2 3 1");
     }
 
     #[test]
     fn write_then_read_path() {
-        let p = CustomPath { w: 100.0, h: 50.0, d: "M 0 0 L 100 0 C 100 10 90 50 50 50 Q 0 50 0 0 Z".into(), fill: FillMode::Norm, stroke: true };
+        let p = CustomPath::with_fill_mode(100.0, 50.0, "M 0 0 L 100 0 C 100 10 90 50 50 50 Q 0 50 0 0 Z", FillMode::Norm, true);
         let mut w = String::new();
         write_cust_geom(&mut w, std::slice::from_ref(&p));
         let d = parse(w.as_bytes()).unwrap();

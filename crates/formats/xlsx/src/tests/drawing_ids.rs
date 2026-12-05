@@ -13,7 +13,7 @@ use crate::{read_xlsx, write_xlsx};
 fn shape(id: u32, at: &str) -> Shape {
     Shape {
         id,
-        kind: ShapeKind::Rectangle,
+        kind: ShapeKind::Shape,
         anchor: kition_sheet_model::Anchor { cell: CellRef::parse(at).unwrap(), width: 90.0, height: 30.0, ..Default::default() },
         ..Default::default()
     }

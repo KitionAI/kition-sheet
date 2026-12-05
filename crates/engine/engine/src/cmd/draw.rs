@@ -40,7 +40,15 @@ pub fn specs() -> Vec<CommandSpec> {
             s.draw_tool = String::new();
             ok()
         }),
-        cmd!("ink.stroke", "Ink Stroke", [], None, "{points: [[x,y],…] in sheet points, color?: hex, width?: 2}", has_doc, stroke),
+        cmd!(
+            "ink.stroke",
+            "Ink Stroke",
+            [],
+            None,
+            "{points: [[x,y],…] in sheet points, color?: hex | colour, width?: 2, tool?: pen|pencil|highlighter}",
+            has_doc,
+            stroke
+        ),
         cmd!(
             "ink.toShape",
             "Ink to Shape",
@@ -108,10 +116,6 @@ pub fn draw_state(s: &Session) -> Json {
     json!({ "tool": tool, "color": color, "width": width })
 }
 
-fn parse_points(t: &str) -> Vec<[f32; 2]> {
-    t.split(';').filter_map(|pt| pt.split_once(',').and_then(|(x, y)| Some([x.parse().ok()?, y.parse().ok()?]))).collect()
-}
-
 fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let pts: Vec<[f64; 2]> = p
         .get("points")
@@ -131,16 +135,17 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let miny = pts.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min).max(0.0);
     let maxx = pts.iter().map(|q| q[0]).fold(f64::NEG_INFINITY, f64::max);
     let maxy = pts.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max);
-    let color =
-        str_param(p, "color").map(str::to_string).unwrap_or_else(|| if s.draw_color.is_empty() { "#1F5FC9".into() } else { s.draw_color.clone() });
-    let width = f64_param(p, "width").map(|w| w as f32).unwrap_or(if s.draw_width <= 0.0 { 2.0 } else { s.draw_width }).clamp(0.25, 72.0);
-    // A pencil's and a highlighter's ink is translucent; the alpha names the pen on reading.
+    // The pen's colour: given (`#RRGGBB`, a theme slot, a colour object), else the pen in hand's.
+    let pen_color = if s.draw_color.is_empty() { "#1F5FC9".to_string() } else { s.draw_color.clone() };
+    let color = p
+        .get("color")
+        .and_then(kition_office_core::model::Color::from_value)
+        .or_else(|| kition_office_core::model::Color::from_value(&json!(pen_color)))
+        .unwrap_or_else(|| kition_office_core::model::Color::rgb(kition_office_core::model::Rgb(0x1F, 0x5F, 0xC9)));
+    let width = f64_param(p, "width").unwrap_or(if s.draw_width <= 0.0 { 2.0 } else { f64::from(s.draw_width) }).clamp(0.25, 72.0);
+    // A pencil's and a highlighter's ink is translucent (the tool's opacity).
     let tool = str_param(p, "tool").unwrap_or(if s.draw_tool.is_empty() || s.draw_tool == "eraser" { "pen" } else { s.draw_tool.as_str() });
-    let alpha = match tool {
-        "highlighter" => Some(50_000),
-        "pencil" => Some(85_000),
-        _ => None,
-    };
+    let tool = InkTool::parse(tool).unwrap_or_default();
     let d = s.doc()?;
     let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
@@ -150,7 +155,8 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let cell = CellRef::new(sh.row_at(miny), sh.col_at(minx));
     let dx = (minx - sh.col_left(cell.col)) as f32;
     let dy = (miny - sh.row_top(cell.row)) as f32;
-    let text = pts.iter().map(|q| format!("{:.1},{:.1}", q[0] - minx, q[1] - miny)).collect::<Vec<_>>().join(";");
+    // Its points in points from the shape's corner.
+    let points = pts.iter().map(|q| [(q[0] - minx) * super::ink::PT_PER_PX, (q[1] - miny) * super::ink::PT_PER_PX, 0.5]).collect();
     let id = next_object_id(&d.wb)?;
     let shape = Shape {
         id,
@@ -165,11 +171,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
             mode: kition_sheet_model::AnchorMode::Absolute,
             one_cell: false,
         },
-        fill: Color::from_hex(&format!("#{:02X}0000", width.round().clamp(0.0, 255.0) as u8)).unwrap_or_default(),
-        line: Color::from_hex(&color).unwrap_or(Color::rgb(0x1F, 0x5F, 0xC9)),
-        // The width exactly (the fill's red channel keeps a rounded one for older readers).
-        outline: Outline { width: Some((width * 12_700.0).round() as u32), alpha, cap: Some("rnd".into()), ..Default::default() },
-        text,
+        ink: vec![InkStroke { tool, color: Some(color), width, points }],
         ..Default::default()
     };
     edit(s, |cx| {
@@ -178,29 +180,18 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-/// An ink stroke's width: its outline's (strokes drawn since `KitDrawing 1.2`), else the red
-/// channel of its `fill` where earlier ones kept it rounded.
+/// An ink stroke's width, points.
 pub fn ink_width(sh: &Shape) -> f32 {
-    if let Some(w) = sh.outline.width {
-        return w as f32 / 12_700.0;
-    }
-    match sh.fill {
-        Color::Rgb(v) => ((v >> 16) & 0xFF).max(1) as f32,
-        _ => 2.0,
-    }
+    sh.ink.first().map_or(2.0, |st| st.width as f32)
 }
 
-/// The pen that drew an ink stroke, from its outline's alpha.
+/// The pen that drew an ink stroke.
 pub fn ink_tool(sh: &Shape) -> &'static str {
-    match sh.outline.alpha {
-        Some(a) if a <= 60_000 => "highlighter",
-        Some(a) if a < 100_000 => "pencil",
+    match sh.ink.first().map(|st| st.tool) {
+        Some(InkTool::Highlighter) => "highlighter",
+        Some(InkTool::Pencil) => "pencil",
         _ => "pen",
     }
-}
-
-pub fn ink_points(sh: &Shape) -> Vec<[f32; 2]> {
-    parse_points(&sh.text)
 }
 
 fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
@@ -217,34 +208,42 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
         }
         .ok_or_else(|| bad("ink.toShape", "no ink stroke to convert"))?;
         let ink = sh.shapes.get_mut(idx).ok_or_else(|| bad("ink.toShape", "gone"))?;
-        let pts = parse_points(&ink.text);
+        let stroke = ink.ink.first().cloned().unwrap_or_default();
+        // Its points in the shape's box (pixels).
+        let pts: Vec<[f32; 2]> =
+            stroke.points.iter().map(|q| [(q[0] / super::ink::PT_PER_PX) as f32, (q[1] / super::ink::PT_PER_PX) as f32]).collect();
         let (w, h) = (ink.anchor.width.max(1.0), ink.anchor.height.max(1.0));
         let closed = match (pts.first(), pts.last()) {
             (Some(a), Some(b)) => ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt() < 0.25 * w.max(h),
             _ => false,
         };
-        let kind = if !closed {
-            ShapeKind::Line
+        let preset = if !closed {
+            "line"
         } else {
             // Corners hugging the bounding box mean a rectangle; one apex at the top a triangle.
             let near = |cx: f32, cy: f32| pts.iter().any(|q| ((q[0] - cx).powi(2) + (q[1] - cy).powi(2)).sqrt() < 0.15 * w.min(h).max(8.0));
             let corners = [near(0.0, 0.0), near(w, 0.0), near(0.0, h), near(w, h)].iter().filter(|b| **b).count();
             let apex = near(w / 2.0, 0.0);
             if corners >= 3 {
-                ShapeKind::Rectangle
+                "rect"
             } else if apex && near(0.0, h) && near(w, h) {
-                ShapeKind::Triangle
+                "triangle"
             } else {
-                ShapeKind::Ellipse
+                "ellipse"
             }
         };
-        let color = ink.line;
-        ink.kind = kind;
-        ink.fill = if kind == ShapeKind::Line { color } else { Color::Auto };
-        ink.text = String::new();
-        if kind == ShapeKind::Line && pts.first().zip(pts.last()).is_some_and(|(a, b)| a[1] > b[1]) {
-            // Lines are drawn top-left to bottom-right; keep the stroke direction simple.
-        }
-        Ok(json!({"kind": kind}))
+        // Drawn with the stroke's pen: its colour at its tool's opacity, its width, round ends.
+        let pen = stroke.color.as_ref().and_then(|c| stored::Color::try_from(c).ok()).map(|c| c.with_alpha(stroke.tool.alpha()));
+        ink.kind = ShapeKind::Shape;
+        ink.geom = stored::Geom::preset(preset);
+        ink.fill = stored::Fill::None;
+        ink.line = stored::Line {
+            fill: pen.map(stored::Fill::Solid),
+            width: Some(stored::quant::extent(stroke.width)),
+            cap: Some(stored::LineCap::Round),
+            ..Default::default()
+        };
+        ink.ink.clear();
+        Ok(json!({"kind": "shape", "preset": preset}))
     })
 }

@@ -1,11 +1,11 @@
 //! `drawing.ink` and `drawing.erase`: the Kit Harness Protocol's `KitDrawing 1.2` ink over the
-//! active sheet's ink strokes (an `Ink` shape per stroke, `draw.rs`), through the ink contract
-//! Kition's kits share (`kition_office_core::ink`). Points are sheet points; each command is one undo
-//! step.
+//! active sheet's ink strokes (an `Ink` shape per stroke, `draw.rs`, holding it as the shared
+//! `kition_office_core::ink::InkStroke`), through the ink contract Kition's kits share. Points are
+//! sheet points; each command is one undo step.
 
 use kition_office_core::ink::{self, InkStroke, InkTool};
 use kition_office_core::model as dm;
-use kition_sheet_model::{Color, Shape, ShapeKind, Sheet};
+use kition_sheet_model::{Shape, ShapeKind, Sheet};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -41,19 +41,22 @@ fn tool_name(t: InkTool) -> &'static str {
     }
 }
 
-/// An ink stroke shape of `sheet`, as a shared stroke in sheet points.
-pub fn stroke_of(sheet: &Sheet, sh: &Shape) -> InkStroke {
+/// Points per sheet unit: an ink shape keeps its points in points from its corner, its anchor
+/// and the sheet's coordinates are pixels at 96 dpi.
+pub(crate) const PT_PER_PX: f64 = 0.75;
+
+/// An ink shape's strokes as they are stored, moved into the sheet's coordinates.
+pub fn strokes_of(sheet: &Sheet, sh: &Shape) -> Vec<InkStroke> {
     let (x, y) = (sheet.col_left(sh.anchor.cell.col) + f64::from(sh.anchor.dx), sheet.row_top(sh.anchor.cell.row) + f64::from(sh.anchor.dy));
-    let color = match sh.line {
-        Color::Rgb(v) => Some(dm::Color::rgb(dm::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))),
-        _ => None,
-    };
-    InkStroke {
-        tool: InkTool::parse(super::draw::ink_tool(sh)).unwrap_or_default(),
-        color,
-        width: f64::from(super::draw::ink_width(sh)),
-        points: super::draw::ink_points(sh).into_iter().map(|[px, py]| [x + f64::from(px), y + f64::from(py), 0.5]).collect(),
-    }
+    sh.ink
+        .iter()
+        .map(|st| InkStroke { points: st.points.iter().map(|p| [x + p[0] / PT_PER_PX, y + p[1] / PT_PER_PX, p[2]]).collect(), ..st.clone() })
+        .collect()
+}
+
+/// An ink stroke shape of `sheet` (one stroke), as a shared stroke in sheet coordinates.
+pub fn stroke_of(sheet: &Sheet, sh: &Shape) -> InkStroke {
+    strokes_of(sheet, sh).into_iter().next().unwrap_or_default()
 }
 
 fn current_pen(s: &Session) -> InkStroke {
@@ -74,12 +77,10 @@ fn add(s: &mut Session, p: &Json) -> Result<Json> {
     let strokes = ink::parse_strokes(p, &current_pen(s)).map_err(|e| fail("drawing.ink", e))?;
     let mut calls = Vec::with_capacity(strokes.len());
     for st in &strokes {
-        let color = match st.color.as_ref().map(|c| &c.base) {
-            Some(dm::ColorBase::Rgb { rgb }) => format!("#{:02X}{:02X}{:02X}", rgb.0, rgb.1, rgb.2),
-            Some(dm::ColorBase::Theme { .. }) => {
-                return Err(fail("drawing.ink", kition_office_core::ops::DrawingError::unsupported("color", "ink takes an RGB colour")));
-            }
-            None => super::draw::draw_state(s)["color"].as_str().unwrap_or("#1F5FC9").to_string(),
+        // Any colour: the stroke keeps the shared colour as it was given.
+        let color = match &st.color {
+            Some(c) => json!(c),
+            None => super::draw::draw_state(s)["color"].clone(),
         };
         // A dot is a stroke too: two points at one place.
         let mut points: Vec<Json> = st.points.iter().map(|q| json!([q[0], q[1]])).collect();

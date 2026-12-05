@@ -8,14 +8,15 @@
 //! - `frame`: the anchor (its cell a position token; offsets and size in points), rotation
 //!   (degrees, clockwise) and mirroring;
 //! - `text`: the shape's text, merged character by character;
-//! - `look`: everything else of the shape (kind, colours, geometry, outline, kept XML), one map
-//!   entry per member, so two people changing two different ones of the same shape at once both
-//!   keep theirs;
+//! - `look`: everything else of the shape, one map entry per member, so two people changing two
+//!   different ones of the same shape at once both keep theirs: its `kind`, the shared drawing
+//!   object's `geom`, `fill`, `line` and `effects` (`kition_office_core::stored`), an ink shape's
+//!   `ink` strokes, its `groups`, a connector's `connection`, the kept `textBody` and `styleRefs`
+//!   XML and the kit's own `…Kept` members;
 //! - `z`: its place in the sheet's stacking order.
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
 use kition_sheet_model::Shape;
-use kition_sheet_model::forms::rot_deg;
 use serde_json::{Map, Value as Json, json};
 
 use crate::KdmResult;
@@ -29,7 +30,7 @@ pub(crate) const SHAPE: &str = "Shape";
 const OWN: [&str; 5] = ["anchor", "rot", "flipH", "flipV", "text"];
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": rot_deg::degrees(sh.rot), "flipH": sh.flip_h, "flipV": sh.flip_v }))
+    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": sh.rot, "flipH": sh.flip_h, "flipV": sh.flip_v }))
 }
 
 pub(crate) fn props(sh: &Shape) -> KdmResult<Json> {

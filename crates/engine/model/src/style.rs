@@ -23,7 +23,7 @@ impl StyleId {
 /// arithmetic as SpreadsheetML's tint (a negative tint `t` is `["lumMod", 1 + t]`, a positive one
 /// `["lumMod", 1 - t], ["lumOff", t]`): `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`.
 /// Automatic is no colour: a member holding it is left out. Where a colour is required (a list of
-/// colours) automatic is written `{"auto": true}`, which the shared type has no member for.
+/// colours) automatic is written `{"auto": true}`, the shared type's automatic colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum Color {
     #[default]

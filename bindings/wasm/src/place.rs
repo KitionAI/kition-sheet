@@ -1102,27 +1102,27 @@ impl SheetDocument {
                 for member in members {
                     let tool = format!("drawing:{member}");
                     let mut p = match command {
-                        "drawing.text" => premise(tool, ["text", "look.text_body", "look.kind"]),
+                        "drawing.text" => premise(tool, ["text", "look.textBody", "look.kind"]),
                         "shape.setText" => premise(tool, ["text", "look.kind"]),
                         "object.setAnchorMode" => premise(tool, ["~anchorMode"]).positions(["sheet"]),
                         "drawing.transform" | "object.move" => premise(tool, ["look.groups", "look.connection"]).positions(["frame", "sheet"]),
                         "drawing.format" => {
                             let mut fields = vec!["look.kind"];
                             if params.get("fill").is_some() {
-                                fields.extend(["look.fill", "look.fill_alpha", "look.gradient"]);
+                                fields.extend(["look.fill", "look.gradientKept"]);
                             }
                             if params.get("stroke").is_some() {
-                                fields.extend(["look.line", "look.outline"]);
+                                fields.extend(["look.line", "look.lineGradientKept"]);
                             }
                             if params.get("geometry").is_some() {
-                                fields.extend(["look.preset", "look.geom"]);
+                                fields.extend(["look.geom", "look.adjustKept"]);
                             }
                             if params.get("effects").is_some() {
                                 fields.push("look.effects");
                             }
                             premise(tool, fields)
                         }
-                        "drawing.connect" => premise(tool, ["look.kind", "look.preset", "look.geom"]).positions(["frame", "sheet"]),
+                        "drawing.connect" => premise(tool, ["look.kind", "look.geom"]).positions(["frame", "sheet"]),
                         "chart.shapeOutline" => premise(tool, ["look.line"]),
                         "arrange.rotate" | "arrange.align" | "arrange.group" => {
                             if sheet.images.iter().any(|image| image.id == member) {
@@ -1187,12 +1187,10 @@ impl SheetDocument {
                 && !matches!(command, "drawing.delete" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "drawing.describe")
             {
                 for shape in sheet.shapes.iter().filter(|shape| shape.connection.is_some()) {
-                    under.premises.push(
-                        premise(format!("drawing:{}", shape.id), ["look.connection", "look.geom", "look.preset"]).positions(["frame", "sheet"]),
-                    );
+                    under.premises.push(premise(format!("drawing:{}", shape.id), ["look.connection", "look.geom"]).positions(["frame", "sheet"]));
                     if let Some(connection) = &shape.connection {
                         for end in [connection.start.as_ref(), connection.end.as_ref()].into_iter().flatten() {
-                            under.premises.push(premise(format!("drawing:{}", end.id), ["look.geom", "look.preset"]).positions(["frame", "sheet"]));
+                            under.premises.push(premise(format!("drawing:{}", end.id), ["look.geom"]).positions(["frame", "sheet"]));
                         }
                     }
                 }

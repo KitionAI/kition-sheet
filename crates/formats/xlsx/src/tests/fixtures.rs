@@ -346,7 +346,7 @@ fn drawing_with_picture_and_chart() {
     assert_eq!(ch.x_title.as_deref(), Some("Region"));
     // A twoCellAnchor with editAs="absolute" is "Don't move or size with cells".
     let sp = &s.shapes[0];
-    assert_eq!(sp.kind, kition_sheet_model::ShapeKind::Ellipse);
+    assert_eq!((sp.kind, sp.preset()), (kition_sheet_model::ShapeKind::Shape, Some("ellipse")));
     assert_eq!(sp.anchor.mode, kition_sheet_model::AnchorMode::Absolute);
 }
 

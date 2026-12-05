@@ -7,11 +7,12 @@
 //! Charts (`KitDrawing 1.1`) are drawing objects too, described and changed through `chart_spec`:
 //! they share the sheet's object numbering with shapes, so an id names one or the other.
 
+use kition_office_core::Xfrm;
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
-use kition_office_core::{Xfrm, pt_to_emu};
+use kition_office_core::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{Anchor, AnchorMode, Color, CustomGeom, CustomPath, PathFill, PresetGeom, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{Anchor, AnchorMode, Color, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -236,10 +237,13 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
     let text_box = o.kind == dm::ObjectKind::TextBox;
     let mut shape = Shape {
         id,
-        kind: if text_box { ShapeKind::TextBox } else { ShapeKind::Rectangle },
+        kind: if text_box { ShapeKind::TextBox } else { ShapeKind::Shape },
         // A text box is white with a grey pen, a shape the theme's accent, as `shape.insert` makes them.
-        fill: if text_box { Color::rgb(255, 255, 255) } else { Color::Theme(4, 0) },
-        line: if text_box { Color::rgb(0x80, 0x80, 0x80) } else { Color::Theme(4, -250) },
+        fill: Fill::Solid(if text_box { stored::Color::rgb(stored::Rgb(255, 255, 255)) } else { stored::Color::theme(SchemeSlot::Accent1) }),
+        line: Line {
+            fill: Some(Fill::Solid(if text_box { stored::Color::rgb(stored::Rgb(0x80, 0x80, 0x80)) } else { accent_pen() })),
+            ..Line::default()
+        },
         // A shape's text is white, as in a newly inserted shape.
         style_refs: (!text_box).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
         ..Default::default()
@@ -445,7 +449,12 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
     let ((from, a), (to, b)) = (end_of(&c.from)?, end_of(&c.to)?);
     let (i, j, p0, p1) = c.sites(&a, &b).map_err(|e| fail(CMD, e))?;
     let id = next_object_id(&d.wb)?;
-    let mut shape = Shape { id, kind: ShapeKind::Line, line: Color::Theme(4, 0), ..Default::default() };
+    let mut shape = Shape {
+        id,
+        geom: Geom::preset("line"),
+        line: Line { fill: Some(Fill::Solid(stored::Color::theme(SchemeSlot::Accent1))), ..Line::default() },
+        ..Default::default()
+    };
     let base = to_drawing(sheet, &shape);
     let after = DrawingObject { frame: kition_office_core::connect::line_frame(p0, p1), geometry: dm::Geometry::preset(&c.preset), ..base.clone() };
     write_back(sheet, &mut shape, &base, &after).map_err(|e| fail(CMD, e))?;
@@ -577,86 +586,60 @@ fn arrange(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({}))
 }
 
-/// A Sheet shape, described: its frame in sheet points from its anchor.
-pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
-    if sh.kind == ShapeKind::Ink {
-        let a = &sh.anchor;
-        let frame = Xfrm::new(
-            sheet.col_left(a.cell.col) + f64::from(a.dx),
-            sheet.row_top(a.cell.row) + f64::from(a.dy),
-            f64::from(a.width.max(0.0)),
-            f64::from(a.height.max(0.0)),
-        );
-        let mut placement = dm::Placement { kind: dm::PlacementKind::Cell, ..Default::default() };
-        placement.extra.insert("mode".into(), json!(mode_name(a.mode)));
-        placement.extra.insert("cell".into(), json!(a.cell.to_string()));
-        return DrawingObject {
-            id: sh.id.to_string(),
-            kind: dm::ObjectKind::Ink,
-            frame,
-            placement,
-            ink: Some(vec![super::ink::stroke_of(sheet, sh)]),
-            ..Default::default()
-        };
+/// A shape colour a command gives: `"#RRGGBB"` or a cell colour's forms, `"auto"` or `"none"` for
+/// no colour (`Some(None)`), or a colour object (`{"theme": "accent1", "mods": [["lumMod", 0.75]]}`).
+/// `None` when it is missing or does not read.
+pub(crate) fn paint_param(v: Option<&Json>) -> Option<Option<stored::Color>> {
+    match v? {
+        o @ Json::Object(_) => serde_json::from_value::<stored::Color>(o.clone()).ok().map(|c| (!c.is_auto()).then_some(c)),
+        other => super::format::color_param(Some(other)).map(|c| c.stored()),
     }
+}
+
+/// A new shape's pen: the theme's first accent, a quarter darker.
+pub(crate) fn accent_pen() -> stored::Color {
+    stored::Color::theme(SchemeSlot::Accent1).with(ColorMod::LumMod(75_000))
+}
+
+/// A Sheet shape, described (`KitDrawing` DR1): its frame in sheet points from its anchor, and
+/// its stored geometry, fill, pen and effects as the shared conversions describe them, so the
+/// description is a subset of what is stored, member for member.
+pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
     let a = &sh.anchor;
-    let frame = Xfrm {
-        x: sheet.col_left(a.cell.col) + f64::from(a.dx),
-        y: sheet.row_top(a.cell.row) + f64::from(a.dy),
-        w: f64::from(a.width.max(0.0)),
-        h: f64::from(a.height.max(0.0)),
-        rot: (f64::from(sh.rot) / 60_000.0).rem_euclid(360.0),
-        flip_h: sh.flip_h,
-        flip_v: sh.flip_v,
-    };
+    let (x, y, w, h) = (
+        sheet.col_left(a.cell.col) + f64::from(a.dx),
+        sheet.row_top(a.cell.row) + f64::from(a.dy),
+        f64::from(a.width.max(0.0)),
+        f64::from(a.height.max(0.0)),
+    );
     let mut placement = dm::Placement { kind: dm::PlacementKind::Cell, ..Default::default() };
     placement.extra.insert("mode".into(), json!(mode_name(a.mode)));
     placement.extra.insert("cell".into(), json!(a.cell.to_string()));
+    if sh.kind == ShapeKind::Ink {
+        return DrawingObject {
+            id: sh.id.to_string(),
+            kind: dm::ObjectKind::Ink,
+            frame: Xfrm::new(x, y, w, h),
+            placement,
+            ink: Some(super::ink::strokes_of(sheet, sh)),
+            ..Default::default()
+        };
+    }
+    let frame = Xfrm { x, y, w, h, rot: sh.rot.rem_euclid(360.0), flip_h: sh.flip_h, flip_v: sh.flip_v };
     let text_box = sh.kind == ShapeKind::TextBox;
     DrawingObject {
         id: sh.id.to_string(),
         kind: if text_box { dm::ObjectKind::TextBox } else { dm::ObjectKind::Shape },
         frame,
         placement,
-        geometry: geometry_of(sh),
-        fill: Some(match (&sh.gradient, sh.fill) {
-            (Some(g), _) => dm::Fill::Gradient(dm::Gradient {
-                stops: g
-                    .stops
-                    .iter()
-                    .map(|st| dm::GradientStop { pos: f64::from(st.pos.min(100_000)) / 100_000.0, color: color_of(st.color, st.alpha) })
-                    .collect(),
-                angle: f64::from(g.angle) / 60_000.0,
-                path: g.path.clone(),
-            }),
-            (None, Color::Auto) => dm::Fill::None,
-            (None, c) => dm::Fill::Solid(color_of(c, sh.fill_alpha)),
-        }),
-        stroke: Some(match sh.line {
-            Color::Auto => dm::Stroke { none: true, ..Default::default() },
-            c => dm::Stroke {
-                none: false,
-                color: Some(color_of(c, sh.outline.alpha)),
-                width: Some(sh.outline.width.map_or(0.75, |e| f64::from(e) / 12_700.0)),
-                dash: sh.outline.dash.clone(),
-            },
-        }),
+        geometry: dm::Geometry::from(&sh.geom),
+        fill: dm::Fill::try_from(&sh.fill).ok(),
+        stroke: if sh.line.is_empty() { None } else { dm::Stroke::try_from(&sh.line).ok() },
         text: Some(dm::TextBody { anchor: if text_box { dm::TextAnchor::Top } else { dm::TextAnchor::Middle }, ..rich_text(sh) }),
         chart: None,
         ink: None,
         members: None,
-        effects: sh.effects.as_ref().and_then(|e| {
-            let out = dm::Effects {
-                shadow: e.shadow.as_ref().map(|s| dm::Shadow {
-                    color: color_of(s.color, s.alpha),
-                    blur: f64::from(s.blur),
-                    distance: f64::from(s.distance),
-                    angle: f64::from(s.angle),
-                }),
-                glow: e.glow.as_ref().map(|g| dm::Glow { color: color_of(g.color, g.alpha), size: f64::from(g.size) }),
-            };
-            (!out.is_empty()).then_some(out)
-        }),
+        effects: dm::Effects::try_from(&sh.effects).ok().filter(|e| !e.is_empty()),
         connection: sh.connection.as_ref().map(|c| kition_office_core::connect::Connection {
             start: c.start.map(|e| kition_office_core::connect::End { id: e.id.to_string(), site: e.site as usize }),
             end: c.end.map(|e| kition_office_core::connect::End { id: e.id.to_string(), site: e.site as usize }),
@@ -724,7 +707,7 @@ fn rich_text(sh: &Shape) -> dm::TextBody {
                     bold: r.bold.then_some(true),
                     italic: r.italic.then_some(true),
                     underline: r.underline.then_some(true),
-                    color: (r.color != Color::Rgb(0) || r.alpha.is_some()).then(|| color_of(r.color, r.alpha)),
+                    color: if r.color != Color::Rgb(0) || r.alpha.is_some() { run_color(r.color, r.alpha) } else { None },
                 })
                 .collect(),
         })
@@ -737,24 +720,20 @@ fn esc(t: &str) -> String {
     t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
 
-/// A DrawingML colour element for a sheet colour.
-fn color_xml(c: Color, alpha: Option<u32>) -> String {
-    let alpha = alpha.map(|a| format!("<a:alpha val=\"{a}\"/>")).unwrap_or_default();
-    match c {
-        Color::Theme(i, tint) => {
-            let k = i32::from(tint.clamp(-1000, 1000));
-            let mods = if k < 0 {
-                format!("<a:lumMod val=\"{}\"/>", (1000 + k) * 100)
-            } else if k > 0 {
-                format!("<a:lumMod val=\"{}\"/><a:lumOff val=\"{}\"/>", (1000 - k) * 100, k * 100)
-            } else {
-                String::new()
-            };
-            format!("<a:schemeClr val=\"{}\">{mods}{alpha}</a:schemeClr>", SLOTS.get(usize::from(i)).copied().unwrap_or("tx1"))
-        }
-        Color::Rgb(v) => format!("<a:srgbClr val=\"{:06X}\">{alpha}</a:srgbClr>", v & 0xFF_FFFF),
-        _ => format!("<a:srgbClr val=\"000000\">{alpha}</a:srgbClr>"),
-    }
+/// A text run's colour (the cell colour the text body reads, with its opacity in 1,000ths of a
+/// percent), described.
+fn run_color(c: Color, alpha: Option<u32>) -> Option<dm::Color> {
+    let c = c.stored()?;
+    let c = match alpha {
+        Some(a) => c.with_alpha(f64::from(a.min(100_000)) / 100_000.0),
+        None => c,
+    };
+    dm::Color::try_from(&c).ok()
+}
+
+/// A failed conversion from the description, as a command's error on `property`.
+fn unsupported(property: &str) -> impl Fn(ConvertError) -> DrawingError + '_ {
+    move |e| DrawingError::unsupported(property, e.0)
 }
 
 /// The text body (`xdr:txBody`) of the shared description's text: a paragraph per paragraph, a
@@ -807,8 +786,10 @@ fn text_body_xml(t: &dm::TextBody, text_box: bool) -> std::result::Result<String
             }
             let mut inner = String::new();
             if let Some(c) = &r.color {
-                let (c, alpha) = color_back(c)?;
-                inner.push_str(&format!("<a:solidFill>{}</a:solidFill>", color_xml(c, alpha)));
+                let c = stored::Color::try_from(c).map_err(unsupported("color"))?;
+                if let Some(xml) = kition_sheet_xlsx::dml_color_xml(&c) {
+                    inner.push_str(&format!("<a:solidFill>{xml}</a:solidFill>"));
+                }
             }
             if let Some(f) = &r.font {
                 inner.push_str(&format!("<a:latin typeface=\"{}\"/>", esc(f)));
@@ -838,97 +819,18 @@ pub(super) fn anchor_mode(name: &str) -> Option<AnchorMode> {
     }
 }
 
-/// The preset a shape's kind draws.
-fn kind_preset(kind: ShapeKind) -> &'static str {
-    match kind {
-        ShapeKind::RoundedRectangle => "roundRect",
-        ShapeKind::Ellipse => "ellipse",
-        ShapeKind::Triangle => "triangle",
-        ShapeKind::Line | ShapeKind::Arrow => "line",
-        _ => "rect",
-    }
+/// A cell colour (a chart series', a pie slice's) described: `None` for automatic.
+pub(super) fn cell_color(c: Color) -> Option<dm::Color> {
+    dm::Color::try_from(&c.stored()?).ok()
 }
 
-fn geometry_of(sh: &Shape) -> dm::Geometry {
-    if let Some(g) = sh.geom.as_ref().filter(|g| !g.paths.is_empty()) {
-        return dm::Geometry::Custom {
-            paths: g
-                .paths
-                .iter()
-                .map(|p| dm::CustomPath { w: p.w, h: p.h, d: p.d.clone(), filled: p.fill != PathFill::None, stroked: p.stroke })
-                .collect(),
-        };
-    }
-    match &sh.preset {
-        Some(p) => dm::Geometry::Preset {
-            preset: p.name.clone(),
-            adjust: p
-                .adj
-                .iter()
-                .filter_map(|(name, formula)| {
-                    Some((name.clone(), formula.strip_prefix("val ")?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?))
-                })
-                .collect(),
-        },
-        None => dm::Geometry::preset(kind_preset(sh.kind)),
-    }
-}
-
-/// Theme indexes as Sheet keeps them, by DrawingML slot.
-const SLOTS: [&str; 12] = ["bg1", "tx1", "bg2", "tx2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
-
-pub(super) fn color_of(c: Color, alpha: Option<u32>) -> dm::Color {
-    let mut out = match c {
-        Color::Rgb(v) => dm::Color::rgb(dm::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)),
-        Color::Theme(i, tint) => {
-            let mut t = dm::Color::theme(SLOTS.get(usize::from(i)).copied().unwrap_or("tx1"));
-            // A tint in thousandths: darker is a luminance factor, lighter a factor and an offset.
-            let k = i32::from(tint.clamp(-1000, 1000));
-            if k < 0 {
-                t.mods.push(("lumMod".into(), (1000 + k) * 100));
-            } else if k > 0 {
-                t.mods.push(("lumMod".into(), (1000 - k) * 100));
-                t.mods.push(("lumOff".into(), k * 100));
-            }
-            t
-        }
-        Color::Auto => dm::Color::theme("tx1"),
-    };
-    out.alpha = alpha.filter(|a| *a < 100_000).map(|a| f64::from(a) / 100_000.0);
-    out
-}
-
-pub(super) fn color_back(c: &dm::Color) -> std::result::Result<(Color, Option<u32>), DrawingError> {
-    let color = match &c.base {
-        dm::ColorBase::Rgb { rgb } => {
-            if !c.mods.is_empty() {
-                return Err(DrawingError::unsupported("color.mods", "a sheet colour given as RGB takes no transforms"));
-            }
-            Color::rgb(rgb.0, rgb.1, rgb.2)
-        }
-        dm::ColorBase::Theme { theme } => {
-            let slot = match theme.as_str() {
-                "lt1" => "bg1",
-                "dk1" => "tx1",
-                "lt2" => "bg2",
-                "dk2" => "tx2",
-                other => other,
-            };
-            let i = SLOTS.iter().position(|s| *s == slot).ok_or_else(|| DrawingError::invalid(format!("unknown theme color `{theme}`")))?;
-            let modv = |n: &str| c.mods.iter().find(|(m, _)| m == n).map(|(_, v)| *v);
-            if c.mods.iter().any(|(m, _)| m != "lumMod" && m != "lumOff") {
-                return Err(DrawingError::unsupported("color.mods", "a sheet theme colour takes a tint (lumMod, lumOff) only"));
-            }
-            let tint = match (modv("lumMod"), modv("lumOff")) {
-                (None, None) => 0,
-                (Some(m), None) => (m / 100 - 1000).clamp(-1000, 0),
-                (Some(_), Some(o)) | (None, Some(o)) => (o / 100).clamp(0, 1000),
-            };
-            Color::Theme(u8::try_from(i).unwrap_or(1), i16::try_from(tint).unwrap_or(0))
-        }
-    };
-    let alpha = c.alpha.map(|a| (a.clamp(0.0, 1.0) * 100_000.0).round() as u32).filter(|a| *a < 100_000);
-    Ok((color, alpha))
+/// A described colour as a cell colour (a chart's own colours are cell colours): an RGB value or
+/// a theme slot with no transform, `lumMod`, or `lumMod` and `lumOff` making a tint, opaque.
+pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<Color, DrawingError> {
+    let stored = stored::Color::try_from(c).map_err(unsupported("color"))?;
+    Color::from_stored(&stored).ok_or_else(|| {
+        DrawingError::unsupported("color.mods", "a chart colour is opaque RGB, or a theme colour with at most a tint (lumMod, lumOff)")
+    })
 }
 
 /// Writes the members that differ between `before` and `after` into `sh`.
@@ -974,7 +876,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
             height: f.h as f32,
             ..sh.anchor
         };
-        sh.rot = (f.rot.rem_euclid(360.0) * 60_000.0).round() as i32;
+        sh.rot = quant::angle(f.rot);
         sh.flip_h = f.flip_h;
         sh.flip_v = f.flip_v;
     }
@@ -984,110 +886,54 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
         sh.anchor.mode = anchor_mode(mode).ok_or_else(|| DrawingError::invalid("mode is moveAndSize, moveOnly or absolute"))?;
     }
     if after.geometry != before.geometry {
-        match &after.geometry {
-            dm::Geometry::Preset { preset, adjust } => {
-                sh.geom = None;
-                let own = kind_preset(sh.kind) == preset && adjust.is_empty() && sh.kind != ShapeKind::Arrow;
-                sh.preset = (!own).then(|| PresetGeom {
-                    name: preset.clone(),
-                    adj: adjust.iter().map(|(n, v)| (n.clone(), format!("val {}", v.round() as i64))).collect(),
-                });
-            }
-            dm::Geometry::Custom { paths } => {
-                sh.preset = None;
-                sh.geom = Some(CustomGeom {
-                    paths: paths
-                        .iter()
-                        .map(|p| CustomPath {
-                            w: p.w,
-                            h: p.h,
-                            d: p.d.clone(),
-                            fill: if p.filled { PathFill::Norm } else { PathFill::None },
-                            stroke: p.stroked,
-                        })
-                        .collect(),
-                    source: None,
-                });
-            }
-        }
+        sh.geom = Geom::from(&after.geometry);
+        sh.adjust_kept.clear();
     }
     if after.effects != before.effects {
-        let e = after.effects.clone().unwrap_or_default();
-        let shadow = e
-            .shadow
-            .map(|s| {
-                let (color, alpha) = color_back(&s.color)?;
-                Ok::<_, DrawingError>(kition_sheet_model::ShapeShadow {
-                    color,
-                    alpha,
-                    blur: s.blur as f32,
-                    distance: s.distance as f32,
-                    angle: s.angle as f32,
-                })
-            })
-            .transpose()?;
-        let glow = e
-            .glow
-            .map(|g| {
-                let (color, alpha) = color_back(&g.color)?;
-                Ok::<_, DrawingError>(kition_sheet_model::ShapeGlow { color, alpha, size: g.size as f32 })
-            })
-            .transpose()?;
-        sh.effects = (shadow.is_some() || glow.is_some()).then_some(kition_sheet_model::ShapeEffects { shadow, glow });
+        let e = stored::Effects::try_from(&after.effects.clone().unwrap_or_default()).map_err(unsupported("effects"))?;
+        // On the file's grid; what the description does not hold of a shadow (its scale, skew,
+        // alignment) stays, and a new one is centred and does not turn with the shape.
+        sh.effects.shadow = e.shadow.map(|new| {
+            let like =
+                sh.effects.shadow.clone().unwrap_or_else(|| stored::Shadow { align: Some(RectAlign::Ctr), rotate_with_shape: false, ..new.clone() });
+            stored::Shadow {
+                color: new.color,
+                blur: quant::extent(new.blur),
+                distance: quant::extent(new.distance),
+                angle: quant::angle(new.angle),
+                ..like
+            }
+        });
+        sh.effects.glow = e.glow.map(|g| stored::Glow { size: quant::extent(g.size), ..g });
     }
     if after.fill != before.fill {
-        match &after.fill {
-            Some(dm::Fill::None) | None => {
-                sh.fill = Color::Auto;
-                sh.fill_alpha = None;
-                sh.gradient = None;
-            }
-            Some(dm::Fill::Solid(c)) => {
-                (sh.fill, sh.fill_alpha) = color_back(c)?;
-                sh.gradient = None;
-            }
-            Some(dm::Fill::Gradient(g)) => {
-                let stops = g
-                    .stops
-                    .iter()
-                    .map(|st| {
-                        let (color, alpha) = color_back(&st.color)?;
-                        Ok(kition_sheet_model::GradientStop { pos: (st.pos * 100_000.0).round() as u32, color, alpha })
-                    })
-                    .collect::<std::result::Result<Vec<_>, DrawingError>>()?;
-                // The first colour stands in for readers that do not know gradients.
-                if let Some(first) = stops.first() {
-                    (sh.fill, sh.fill_alpha) = (first.color, first.alpha);
-                }
-                sh.gradient = Some(kition_sheet_model::Gradient {
-                    stops,
-                    angle: (g.angle * 60_000.0).round() as i32,
-                    path: g.path.clone(),
-                    rot_with_shape: Some(true),
-                    ..Default::default()
-                });
-            }
-            Some(dm::Fill::Other(kind)) => return Err(DrawingError::unsupported("fill", format!("a {kind} fill is not set by command"))),
-        }
+        sh.fill = match &after.fill {
+            None => Fill::None,
+            Some(f) => on_grid(Fill::try_from(f).map_err(unsupported("fill"))?),
+        };
+        sh.gradient_kept = None;
     }
     if after.stroke != before.stroke
         && let Some(st) = &after.stroke
     {
+        let pen = Line::try_from(st).map_err(unsupported("stroke"))?;
         if st.none {
-            sh.line = Color::Auto;
+            sh.line.fill = Some(Fill::None);
         } else {
-            if let Some(c) = &st.color {
-                (sh.line, sh.outline.alpha) = color_back(c)?;
-            } else if sh.line == Color::Auto {
-                sh.line = Color::Theme(4, -250);
+            match pen.fill {
+                Some(f) => sh.line.fill = Some(f),
+                // A pen without a colour on a shape without one takes a new shape's.
+                None if sh.line.fill.as_ref().is_none_or(Fill::is_none) => sh.line.fill = Some(Fill::Solid(accent_pen())),
+                None => {}
             }
-            if let Some(w) = st.width {
-                sh.outline.width = u32::try_from(pt_to_emu(w)).ok();
+            if let Some(w) = pen.width {
+                sh.line.width = Some(quant::extent(w));
             }
-            if st.dash.is_some() {
-                sh.outline.dash.clone_from(&st.dash);
+            if pen.dash.is_some() {
+                sh.line.dash = pen.dash;
             }
         }
+        sh.line_gradient_kept = None;
     }
     if after.text != before.text
         && let Some(t) = &after.text
@@ -1128,6 +974,21 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
         sh.text = text;
     }
     Ok(())
+}
+
+/// A fill given by a command on the file's grid: a gradient's stops at whole 1/100,000 of its
+/// length and its angle at whole 1/60,000 degree.
+fn on_grid(f: Fill) -> Fill {
+    match f {
+        Fill::Gradient(mut g) => {
+            for stop in &mut g.stops {
+                stop.pos = quant::fraction(stop.pos);
+            }
+            g.angle = quant::angle(g.angle);
+            Fill::Gradient(g)
+        }
+        other => other,
+    }
 }
 
 #[cfg(test)]
@@ -1183,14 +1044,14 @@ mod tests {
         s.execute("drawing.transform", json!({ "ids": [id], "dx": 30, "dy": 10, "rotateBy": 45 })).unwrap();
         s.execute(
             "drawing.format",
-            json!({ "ids": [id], "fill": { "color": { "theme": "accent1", "mods": [["lumMod", 75000]] } }, "geometry": { "preset": "star5" } }),
+            json!({ "ids": [id], "fill": { "color": { "theme": "accent1", "mods": [["lumMod", 0.75]] } }, "geometry": { "preset": "star5" } }),
         )
         .unwrap();
         s.execute("drawing.text", json!({ "id": id, "text": "Q4" })).unwrap();
         let o = obj(&mut s, &id);
         assert!((o.frame.x - 130.0).abs() < 1e-3 && (o.frame.y - 60.0).abs() < 1e-3 && (o.frame.rot - 45.0).abs() < 1e-9, "{:?}", o.frame);
         assert_eq!(o.geometry, dm::Geometry::preset("star5"));
-        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color { mods: vec![("lumMod".into(), 75000)], ..dm::Color::theme("accent1") })));
+        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color { mods: vec![ColorMod::LumMod(75_000)], ..dm::Color::theme("accent1") })));
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).text.unwrap().text(), "Q3");
         s.execute("edit.redo", json!({})).unwrap();
@@ -1782,16 +1643,17 @@ mod tests {
         let mut s = session();
         let id = s.execute("drawing.insert", json!({})).unwrap()["id"].as_str().unwrap().to_string();
         let before = s.doc().unwrap().wb.clone();
+        // A transform's amount in the file's unit (5 for 5%) is refused.
         let e = s.execute("drawing.format", json!({ "ids": [id], "fill": { "color": { "rgb": "#000000", "mods": [["tint", 5]] } } })).unwrap_err();
-        assert!(e.to_string().contains("unsupported (color.mods)"), "{e}");
+        assert!(e.to_string().contains("invalid"), "{e}");
         let e = s.execute("drawing.transform", json!({ "ids": [id, "4242"], "dx": 1 })).unwrap_err();
         assert!(e.to_string().contains("not-found"), "{e}");
         assert_eq!(*s.doc().unwrap().wb, *before);
-        // A run colour a sheet cannot hold fails the text, which stays.
+        // A run colour that does not read fails the text, which stays.
         let e = s
             .execute("drawing.text", json!({ "id": id, "paragraphs": [{ "runs": [{ "text": "x", "bold": true, "color": { "rgb": "#000000", "mods": [["tint", 5]] } }] }] }))
             .unwrap_err();
-        assert!(e.to_string().contains("unsupported (color.mods)"), "{e}");
+        assert!(e.to_string().contains("invalid"), "{e}");
         assert_eq!(*s.doc().unwrap().wb, *before);
         s.execute("drawing.delete", json!({ "ids": [id] })).unwrap();
         assert!(s.doc().unwrap().wb.active().unwrap().shapes.is_empty());
@@ -1800,8 +1662,8 @@ mod tests {
     #[test]
     fn theme_tints_round_trip() {
         for tint in [-500i16, 0, 250, 600] {
-            let c = color_of(Color::Theme(5, tint), None);
-            assert_eq!(color_back(&c).unwrap(), (Color::Theme(5, tint), None), "tint {tint}");
+            let c = cell_color(Color::Theme(5, tint)).unwrap();
+            assert_eq!(cell_color_back(&c).unwrap(), Color::Theme(5, tint), "tint {tint}");
         }
     }
 }

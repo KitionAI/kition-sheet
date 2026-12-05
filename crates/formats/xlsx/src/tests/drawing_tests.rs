@@ -5,7 +5,10 @@
 use std::io::Read;
 
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{AnchorMode, Color, PathFill, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::stored::{
+    Color as Paint, ColorMod, Dash, DashPreset, Fill, Geom, Line, LineCap, LineEnd, LineEndKind, LineJoin, Rgb, SchemeSlot,
+};
+use kition_sheet_model::{AnchorMode, Color, Shape, ShapeKind, Sheet, Workbook};
 
 use super::minimal;
 use crate::{read_xlsx, write_xlsx};
@@ -159,7 +162,7 @@ fn a_turned_and_mirrored_group_turns_its_members() {
     assert_eq!((sh.anchor.width, sh.anchor.height), (100.0, 50.0));
     // Mirrored by the group: the member is mirrored too (up-down after the turn).
     assert!(sh.flip_v && !sh.flip_h);
-    assert!(sh.rot == 5_400_000 || sh.rot == 16_200_000, "{}", sh.rot);
+    assert!(sh.rot == 90.0 || sh.rot == 270.0, "{}", sh.rot);
     assert!(sh.anchor.one_cell);
 }
 
@@ -173,12 +176,13 @@ fn custom_geometry_is_kept_with_its_guides_and_redrawn_when_edited() {
         <a:noFill/><a:ln w="9525"><a:solidFill><a:srgbClr val="B4C6E7"/></a:solidFill><a:miter lim="800000"/></a:ln></xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"#;
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let sh = &sheet(&wb).shapes[0];
-    let g = sh.geom.as_ref().unwrap();
-    assert_eq!(g.paths.len(), 2);
-    assert_eq!(g.paths[0].d, "M 0 100 L 100 0 L 200 100 Z");
-    assert_eq!((g.paths[1].fill, g.paths[1].stroke), (PathFill::None, false));
-    assert!(g.source.as_deref().is_some_and(|s| s.contains("fmla=\"*/ w 1 2\"")));
-    assert_eq!((sh.outline.join.as_deref(), sh.outline.miter_limit, sh.outline.width), (Some("miter"), Some(800_000), Some(9525)));
+    let Geom::Custom { paths, source } = &sh.geom else { panic!("{:?}", sh.geom) };
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths[0].d, "M 0 100 L 100 0 L 200 100 Z");
+    assert_eq!((paths[1].filled, paths[1].stroked), (false, false));
+    assert!(source.as_deref().is_some_and(|s| s.contains("fmla=\"*/ w 1 2\"")));
+    // The pen in points, its miter limit a multiple of its width.
+    assert_eq!((sh.line.join, sh.line.miter_limit, sh.line.width), (Some(LineJoin::Miter), Some(8.0), Some(0.75)));
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(xml.contains(r#"<a:gd name="mid" fmla="*/ w 1 2"/>"#), "the guides are written back: {xml}");
     assert!(!xml.contains("prstGeom"), "{xml}");
@@ -186,12 +190,15 @@ fn custom_geometry_is_kept_with_its_guides_and_redrawn_when_edited() {
 
     // Edited paths are written as plain paths (the guides no longer describe them).
     let mut wb = wb;
-    wb.sheet_mut(0).unwrap().shapes[0].geom.as_mut().unwrap().paths[0].d = "M 0 0 L 200 0 L 200 100 Z".into();
+    if let Geom::Custom { paths, .. } = &mut wb.sheet_mut(0).unwrap().shapes[0].geom {
+        paths[0].d = "M 0 0 L 200 0 L 200 100 Z".into();
+    }
     let saved = write_xlsx(&wb).unwrap();
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(!xml.contains("fmla") && xml.contains(r#"<a:pt x="200" y="0"/>"#), "{xml}");
     let (back, _) = read_xlsx(&saved).unwrap();
-    assert_eq!(sheet(&back).shapes[0].geom.as_ref().unwrap().paths[0].d, "M 0 0 L 200 0 L 200 100 Z");
+    let Geom::Custom { paths, .. } = &sheet(&back).shapes[0].geom else { panic!() };
+    assert_eq!(paths[0].d, "M 0 0 L 200 0 L 200 100 Z");
 }
 
 #[test]
@@ -207,14 +214,19 @@ fn transparency_gradients_and_pens_are_kept() {
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let s = sheet(&wb);
     let a = &s.shapes[0];
-    assert_eq!((a.kind, a.fill, a.fill_alpha), (ShapeKind::Ellipse, Color::Theme(5, 400), Some(35_000)));
-    assert_eq!((a.line, a.outline.alpha, a.outline.width), (Color::Rgb(0xC00000), Some(50_000), Some(28_575)));
-    assert_eq!((a.outline.cap.as_deref(), a.outline.dash.as_deref(), a.outline.join.as_deref()), (Some("rnd"), Some("sysDash"), Some("round")));
-    assert_eq!((a.outline.head.as_deref(), a.outline.tail.as_deref()), (Some("oval"), Some("stealth")));
-    let g = s.shapes[1].gradient.as_ref().unwrap();
-    assert_eq!((g.angle, g.scaled, g.rot_with_shape, g.stops.len()), (5_400_000, Some(true), Some(true), 2));
-    assert_eq!((g.stops[1].pos, g.stops[1].alpha), (100_000, Some(0)));
-    assert_eq!(s.shapes[1].fill, Color::Rgb(0x4472C4), "readers without gradients see the first colour");
+    assert_eq!((a.kind, a.preset()), (ShapeKind::Shape, Some("ellipse")));
+    let lighter = Paint::theme(SchemeSlot::Accent2).with(ColorMod::LumMod(60_000)).with(ColorMod::LumOff(40_000)).with_alpha(0.35);
+    assert_eq!(a.fill, Fill::Solid(lighter));
+    assert_eq!((a.line.fill.clone(), a.line.width), (Some(Fill::Solid(Paint::rgb(Rgb(0xC0, 0, 0)).with_alpha(0.5))), Some(2.25)));
+    assert_eq!(
+        (a.line.cap, a.line.dash.clone(), a.line.join),
+        (Some(LineCap::Round), Some(Dash::Preset(DashPreset::SysDash)), Some(LineJoin::Round))
+    );
+    assert_eq!((a.line.head.map(|e| e.kind), a.line.tail.map(|e| e.kind)), (Some(LineEndKind::Oval), Some(LineEndKind::Stealth)));
+    let Fill::Gradient(g) = &s.shapes[1].fill else { panic!("{:?}", s.shapes[1].fill) };
+    assert_eq!((g.angle, g.scaled, g.rotate_with_shape, g.stops.len()), (90.0, true, true, 2));
+    assert_eq!((g.stops[1].pos, g.stops[1].color.alpha), (1.0, Some(0.0)));
+    assert_eq!(s.shapes[1].gradient_kept, None, "both attributes were written");
     // A theme colour stays a theme colour, its lighter variant as the format stores it.
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(
@@ -269,9 +281,10 @@ fn style_references_give_the_colours_and_are_written_back() {
       </xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#;
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let sh = &sheet(&wb).shapes[0];
-    assert_eq!((sh.fill, sh.line), (Color::Theme(4, 0), Color::Theme(4, -500)));
-    let p = sh.preset.as_ref().unwrap();
-    assert_eq!((p.name.as_str(), p.adj.as_slice()), ("star5", &[("adj".to_string(), "val 19098".to_string())][..]));
+    assert_eq!(sh.fill, Fill::Solid(Paint::theme(SchemeSlot::Accent1)));
+    assert_eq!(sh.line.fill, Some(Fill::Solid(Paint::theme(SchemeSlot::Accent1).with(ColorMod::Shade(50_000)))));
+    assert_eq!(sh.geom, Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() });
+    assert!(sh.adjust_kept.is_empty(), "a `val` guide is the adjust value itself");
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(xml.contains(r#"<a:prstGeom prst="star5"><a:avLst><a:gd name="adj" fmla="val 19098"/></a:avLst></a:prstGeom>"#), "{xml}");
     assert!(xml.contains(r#"<xdr:style><a:lnRef idx="2">"#), "{xml}");
@@ -282,13 +295,22 @@ fn shapes_made_in_kition_round_trip_unchanged() {
     let mut wb = Workbook::new();
     let s = wb.sheet_mut(0).unwrap();
     let at = |a: &str| CellRef::parse(a).unwrap();
-    for (i, kind) in [ShapeKind::Rectangle, ShapeKind::Arrow, ShapeKind::TextBox, ShapeKind::Line].into_iter().enumerate() {
+    // A rectangle, an arrow, a text box and a line.
+    let kinds =
+        [(ShapeKind::Shape, "rect", false), (ShapeKind::Shape, "line", true), (ShapeKind::TextBox, "rect", false), (ShapeKind::Shape, "line", false)];
+    for (i, (kind, preset, arrow)) in kinds.into_iter().enumerate() {
+        let pen = if arrow { Paint::rgb(Rgb(0, 0, 0)) } else { Paint::theme(SchemeSlot::Accent1).with(ColorMod::LumMod(75_000)) };
         s.shapes.push(Shape {
             id: i as u32 + 1,
             kind,
             anchor: kition_sheet_model::Anchor { cell: at("B2"), dx: 3.0, dy: 2.0, width: 90.0, height: 30.0, ..Default::default() },
-            fill: if kind == ShapeKind::Rectangle { Color::Theme(4, 0) } else { Color::Auto },
-            line: if kind == ShapeKind::Arrow { Color::Rgb(0) } else { Color::Theme(4, -250) },
+            geom: Geom::preset(preset),
+            fill: if i == 0 { Fill::Solid(Paint::theme(SchemeSlot::Accent1)) } else { Fill::None },
+            line: Line {
+                fill: Some(Fill::Solid(pen)),
+                tail: arrow.then_some(LineEnd { kind: LineEndKind::Triangle, ..Default::default() }),
+                ..Default::default()
+            },
             text: if kind == ShapeKind::TextBox { "a\n\nb".into() } else { String::new() },
             ..Default::default()
         });

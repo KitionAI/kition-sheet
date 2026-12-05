@@ -4,7 +4,7 @@
 //! `null` (KitModel M28), and lengths in points, ratios as fractions (M29).
 //!
 //! The engine keeps some values in its own units (lengths in pixels at 96 dpi, margins in inches,
-//! rotations in 60,000ths of a degree, a scale in percent, a window in twips); the modules here
+//! a scale in percent, a window in twips); the modules here
 //! convert them where they are written and read, exactly: a value read back is the value written.
 //! The spreadsheet's own units stay as they are: row heights and column widths are lengths (in
 //! points), cell indents are levels, a cell's text rotation is the format's degrees (or 255 for
@@ -131,29 +131,6 @@ pub mod opt_twips_pt_u32 {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
         Option::<f64>::deserialize(d).map(|f| f.map(|f| (f * 20.0).round().clamp(0.0, f64::from(u32::MAX)) as u32))
-    }
-}
-
-/// A rotation the engine keeps in 60,000ths of a degree, written as degrees (clockwise).
-pub mod rot_deg {
-    use super::*;
-
-    /// Degrees of a rotation in 60,000ths of a degree.
-    pub fn degrees(rot: i32) -> f64 {
-        f64::from(rot) / 60_000.0
-    }
-
-    /// The 60,000ths of a degree of a rotation in degrees (the inverse of [`degrees`]).
-    pub fn of_degrees(deg: f64) -> i32 {
-        if deg.is_finite() { (deg * 60_000.0).round().clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32 } else { 0 }
-    }
-
-    pub fn serialize<S: Serializer>(rot: &i32, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_f64(degrees(*rot))
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<i32, D::Error> {
-        f64::deserialize(d).map(of_degrees)
     }
 }
 

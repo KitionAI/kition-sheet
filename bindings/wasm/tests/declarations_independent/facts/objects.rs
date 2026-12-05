@@ -358,14 +358,14 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
         furthest.row = furthest.row.max(shape.anchor.cell.row);
         furthest.col = furthest.col.max(shape.anchor.cell.col);
         let fields: Vec<&str> = match command {
-            "drawing.text" => vec!["text", "look.text_body", "look.kind"],
+            "drawing.text" => vec!["text", "look.textBody", "look.kind"],
             "drawing.format" => {
                 let mut fields = vec!["look.kind"];
                 if params.get("fill").is_some() {
-                    fields.extend(["look.fill", "look.fill_alpha", "look.gradient"]);
+                    fields.extend(["look.fill", "look.gradientKept"]);
                 }
                 if params.get("stroke").is_some() {
-                    fields.extend(["look.line", "look.outline"]);
+                    fields.extend(["look.line", "look.lineGradientKept"]);
                 }
                 if params.get("effects").is_some() {
                     fields.push("look.effects");
@@ -373,11 +373,11 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
                 fields
             }
             "drawing.transform" => vec!["look.groups", "look.connection"],
-            "drawing.connect" => vec!["look.kind", "look.preset", "look.geom"],
-            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["look.kind", "look.preset", "look.geom"],
+            "drawing.connect" => vec!["look.kind", "look.geom"],
+            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["look.kind", "look.geom"],
             "drawing.reconnect" => vec!["look.kind", "look.connection"],
             "drawing.group" | "drawing.ungroup" => vec!["look.kind", "look.groups"],
-            "ink.toShape" => vec!["look.kind", "look.fill", "look.line", "text"],
+            "ink.toShape" => vec!["look.kind", "look.ink", "look.geom", "look.fill", "look.line"],
             "arrange.rotate" | "arrange.align" | "arrange.group" | "arrange.bringForward" | "arrange.sendBackward" | "drawing.arrange" => Vec::new(),
             "drawing.delete" => vec!["*"],
             _ => panic!("unprojected drawing {command}"),

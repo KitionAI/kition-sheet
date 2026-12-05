@@ -3,9 +3,9 @@
 //! model's old upper camel case spellings, nothing is `null`, and lengths are points, turns
 //! degrees and ratios fractions.
 //!
-//! The types the shared office types replace next (plan 2026-12-05-office-shared-types, step 3)
-//! keep their form for now and are named here, so that step shrinks the list:
-//! [`OUT_OF_SCOPE`].
+//! Nothing keeps an older form ([`OUT_OF_SCOPE`] is empty): a shape's look is the shared drawing
+//! object's JSON (`kition_office_core::stored`), pinned member for member by
+//! `a_shapes_look_is_the_shared_drawing_objects_json`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -22,14 +22,8 @@ use kition_sheet_model::{
 };
 use serde_json::Value;
 
-/// What keeps its old form until the shared office types replace it, named one by one.
-const OUT_OF_SCOPE: Scope = Scope {
-    fields: &[],
-    workbook_props: &[],
-    // A shape's fill, outline, effects, geometry, connection, text body and style references
-    // (`Gradient`, `Outline`, `ShapeEffects`, …).
-    shape_look: &["fill", "line", "fill_alpha", "gradient", "outline", "effects", "preset", "geom", "connection", "text_body", "style_refs"],
-};
+/// What keeps an older form, named one by one: nothing.
+const OUT_OF_SCOPE: Scope = Scope { fields: &[], workbook_props: &[], shape_look: &[] };
 
 struct Scope {
     fields: &'static [(&'static str, &'static str)],
@@ -415,7 +409,7 @@ fn every_feature() -> Workbook {
         p.filters = vec![PivotFilter { source_col: "Share".into(), selected: None }];
     }
     if let Some(shape) = d.shapes.first_mut() {
-        shape.rot = 5_400_000;
+        shape.rot = 90.0;
         shape.flip_h = true;
         shape.groups = vec![30];
     }
@@ -505,6 +499,146 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     let filter = &sheet["autofilter"]["criteria"];
     assert_eq!(filter[1]["criterion"]["kind"], "top");
     assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
+}
+
+/// A shape's `look` in `content.json`, by its id.
+fn look_of(content: &Value, id: u64) -> Value {
+    let shape = objects(content, "Shape").into_iter().find(|s| s["look"]["id"] == id).unwrap_or_else(|| panic!("no shape {id}"));
+    shape["look"].clone()
+}
+
+#[test]
+fn a_shapes_look_is_the_shared_drawing_objects_json() {
+    use kition_sheet_model::stored::{
+        Color as Paint, ColorMod, CustomPath, Dash, DashPreset, Effects, Fill, Geom, Gradient, GradientStop, Line, LineEnd, LineEndKind, LineEndSize,
+        RectAlign, Rgb, SchemeSlot, Shadow,
+    };
+    use kition_sheet_model::{InkStroke, InkTool, Shape, ShapeKind};
+    let red = Paint::rgb(Rgb(0xC0, 0, 0));
+    let mut wb = Workbook::new();
+    wb.sheet_mut(0).unwrap().shapes = vec![
+        // A gradient fill, a dashed pen with arrowheads, a shadow.
+        Shape {
+            id: 41,
+            fill: Fill::Gradient(Gradient::linear(
+                vec![
+                    GradientStop { pos: 0.0, color: Paint::rgb(Rgb(0x44, 0x72, 0xC4)) },
+                    GradientStop { pos: 1.0, color: Paint::theme(SchemeSlot::Accent1).with(ColorMod::LumMod(75_000)).with_alpha(0.5) },
+                ],
+                90.0,
+            )),
+            line: Line {
+                width: Some(2.25),
+                dash: Some(Dash::Preset(DashPreset::Dash)),
+                head: Some(LineEnd { kind: LineEndKind::Oval, ..LineEnd::default() }),
+                tail: Some(LineEnd { kind: LineEndKind::Triangle, w: LineEndSize::Lg, len: LineEndSize::Sm }),
+                ..Line::solid(red.clone(), 2.25)
+            },
+            effects: Effects {
+                shadow: Some(Shadow {
+                    blur: 4.0,
+                    distance: 3.0,
+                    angle: 45.0,
+                    align: Some(RectAlign::Ctr),
+                    rotate_with_shape: false,
+                    ..Shadow::new(Paint::rgb(Rgb(0, 0, 0)).with_alpha(0.4))
+                }),
+                ..Effects::default()
+            },
+            ..Shape::default()
+        },
+        // A preset with an adjust value.
+        Shape {
+            id: 42,
+            geom: Geom::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 16667.0)].into() },
+            fill: Fill::Solid(Paint::theme(SchemeSlot::Accent2)),
+            ..Shape::default()
+        },
+        // Custom paths, without a pen.
+        Shape {
+            id: 43,
+            geom: Geom::Custom {
+                paths: vec![
+                    CustomPath { w: 200.0, h: 100.0, d: "M 0 100 L 100 0 L 200 100 Z".into(), filled: true, stroked: true, shade: None },
+                    CustomPath { w: 200.0, h: 100.0, d: "M 0 0 L 200 100".into(), filled: false, stroked: true, shade: None },
+                ],
+                source: None,
+            },
+            line: Line::none(),
+            ..Shape::default()
+        },
+        // An ink stroke: its points in points from the shape's corner.
+        Shape {
+            id: 44,
+            kind: ShapeKind::Ink,
+            ink: vec![InkStroke {
+                tool: InkTool::Pen,
+                color: Some(serde_json::from_value(serde_json::json!({ "rgb": "#C00000" })).unwrap()),
+                width: 1.5,
+                points: vec![[0.0, 0.0, 0.5], [7.5, 3.75, 0.5]],
+            }],
+            ..Shape::default()
+        },
+    ];
+    let content = content_of(&wb);
+    assert!(problems(&content).is_empty(), "{:?}", problems(&content));
+    assert_eq!(
+        look_of(&content, 41),
+        serde_json::json!({
+            "id": 41,
+            "kind": "shape",
+            "fill": { "gradient": {
+                "stops": [
+                    { "pos": 0.0, "color": { "rgb": "#4472C4" } },
+                    { "pos": 1.0, "color": { "theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]] } }
+                ],
+                "angle": 90.0
+            } },
+            "line": {
+                "color": { "rgb": "#C00000" },
+                "width": 2.25,
+                "dash": "dash",
+                "head": { "kind": "oval" },
+                "tail": { "kind": "triangle", "w": "lg", "len": "sm" }
+            },
+            "effects": { "shadow": {
+                "color": { "rgb": "#000000", "alpha": 0.4 },
+                "blur": 4.0,
+                "distance": 3.0,
+                "angle": 45.0,
+                "align": "ctr",
+                "rotateWithShape": false
+            } }
+        })
+    );
+    assert_eq!(
+        look_of(&content, 42),
+        serde_json::json!({ "id": 42, "kind": "shape", "geom": { "preset": "roundRect", "adjust": { "adj": 16667.0 } }, "fill": { "color": { "theme": "accent2" } } })
+    );
+    assert_eq!(
+        look_of(&content, 43),
+        serde_json::json!({
+            "id": 43,
+            "kind": "shape",
+            "geom": { "paths": [
+                { "w": 200.0, "h": 100.0, "d": "M 0 100 L 100 0 L 200 100 Z", "filled": true, "stroked": true },
+                { "w": 200.0, "h": 100.0, "d": "M 0 0 L 200 100", "filled": false, "stroked": true }
+            ] },
+            "line": { "none": true }
+        })
+    );
+    assert_eq!(
+        look_of(&content, 44),
+        serde_json::json!({
+            "id": 44,
+            "kind": "ink",
+            "ink": [{ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 1.5, "points": [[0.0, 0.0, 0.5], [7.5, 3.75, 0.5]] }]
+        })
+    );
+    // And they read back as they were.
+    let blobs = SharedBlobs::default();
+    let session = common::first(&wb, &blobs);
+    assert_eq!(session.model().workbook.sheet(0).unwrap().shapes, wb.sheet(0).unwrap().shapes);
 }
 
 #[test]

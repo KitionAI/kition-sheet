@@ -423,15 +423,21 @@ fn format_series(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn shape_fill(s: &mut Session, p: &Json) -> Result<Json> {
     if str_param(p, "kind") == Some("shape") {
-        let color = str_param(p, "color").and_then(Color::from_hex).unwrap_or_default();
+        // A colour that does not read is no fill.
+        let color = str_param(p, "color").and_then(Color::from_hex).and_then(|c| c.stored()).map_or(stored::Fill::None, stored::Fill::Solid);
         return with_shape(s, p, |sh| sh.fill = color);
     }
     format_series(s, p)
 }
 
+/// The pen `line` painted in `color` (no colour: no pen), its other members kept.
+fn colored(line: &stored::Line, color: Option<stored::Color>) -> stored::Line {
+    stored::Line { fill: Some(color.map_or(stored::Fill::None, stored::Fill::Solid)), ..line.clone() }
+}
+
 fn shape_outline(s: &mut Session, p: &Json) -> Result<Json> {
-    let color = str_param(p, "color").and_then(Color::from_hex).unwrap_or_default();
-    with_shape(s, p, |sh| sh.line = color)
+    let color = str_param(p, "color").and_then(Color::from_hex).and_then(|c| c.stored());
+    with_shape(s, p, |sh| sh.line = colored(&sh.line, color))
 }
 
 fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<Json> {
@@ -445,6 +451,7 @@ fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<J
         }
         .ok_or_else(|| bad("shape", "no such shape"))?;
         f(sh);
+        sh.drop_stale_kept();
         Ok(Json::Null)
     })
 }

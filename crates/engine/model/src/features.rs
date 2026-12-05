@@ -4,6 +4,9 @@
 use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
+use kition_office_core::ink::InkStroke;
+use kition_office_core::stored;
+
 use crate::style::{Color, Style};
 
 // ---------------------------------------------------------------- tables
@@ -661,69 +664,74 @@ pub struct Image {
     pub adjust: kition_office_core::stored::PictureAdjust,
 }
 
+/// What a drawing shape is, in the words `drawing.describe` reports (`KitDrawing` DR3); which
+/// outline it has is its geometry (`Shape::geom`, a preset by name or custom paths), not its kind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ShapeKind {
+    /// A shape: its outline is its geometry.
     #[default]
-    Rectangle,
-    RoundedRectangle,
-    Ellipse,
-    Triangle,
-    Line,
-    Arrow,
+    Shape,
+    /// A text box (`xdr:cNvSpPr txBox`): no fill or outline of its own unless given one, its text
+    /// at its top.
     TextBox,
-    /// An icon from Kition Sheet's own icon set; `Shape::text` holds the icon name.
+    /// An icon from Kition Sheet's own icon set (the kit's own word, not a drawing object);
+    /// `Shape::text` holds the icon name, its fill its colour.
     Icon,
-    /// A freehand ink stroke; `Shape::text` holds the points as `x,y;x,y;…` relative to the
-    /// anchor (sheet points), `Shape::line` the ink colour and `fill` unused.
+    /// Ink (`KitDrawing` 1.2): its strokes are `Shape::ink`.
     Ink,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+/// A drawing shape on a sheet: the shared drawing object's members (`kition_office_core::stored`:
+/// `fill`, `line`, `effects`, `geom`, and the frame's rotation in degrees and flips) beside the
+/// kit's own cell anchor (`anchor`, which also holds its size), its text, its groups, a connector's
+/// glued ends and the text body and style references kept as the file wrote them.
+///
+/// Members ending in `Kept` hold what the `.xlsx` needs to write the shape back as it was read
+/// and the shared value cannot say; each is written only when it differs from what the shared
+/// value would write, used only for writing the file back while that value is unchanged, dropped
+/// when the value is edited, and never read by an editor or an agent.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Shape {
     pub id: u32,
+    #[serde(default)]
     pub kind: ShapeKind,
     pub anchor: Anchor,
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
-    pub fill: Color,
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
-    pub line: Color,
+    /// Its outline: a DrawingML preset with its adjust values by guide name, or custom paths
+    /// (with the file's `a:custGeom` kept as `source`); left out: a plain rectangle.
+    #[serde(default, skip_serializing_if = "is_plain_rect")]
+    pub geom: stored::Geom,
+    /// How its outline is filled; left out: not filled.
+    #[serde(default = "no_fill", skip_serializing_if = "stored::Fill::is_none")]
+    pub fill: stored::Fill,
+    /// Its pen (`a:ln`): paint, width in points, dash, cap, join, arrowheads; left out: none set.
+    #[serde(default, skip_serializing_if = "stored::Line::is_empty")]
+    pub line: stored::Line,
+    /// Shadows, glow, soft edges, kept 3-D settings; left out: none.
+    #[serde(default, skip_serializing_if = "no_effects")]
+    pub effects: stored::Effects,
+    /// Its plain text (an icon's name).
+    #[serde(default)]
     pub text: String,
-    // Additive fields (a reader that does not know them reads the shape without them).
+    /// An ink shape's strokes (`KitDrawing` 1.2, `kition_office_core::ink::InkStroke`): points in
+    /// points from the shape's top-left corner, pressure 0 to 1, width in points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ink: Vec<InkStroke>,
     /// The groups (`xdr:grpSp`) the shape is a member of, outermost first: each a key the
     /// members of one group share on their sheet. A member keeps its own place (`anchor`) on the
     /// sheet; the group is written around its members.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub groups: Vec<u32>,
-    /// The preset outline (`a:prstGeom@prst`) when `kind` does not name it (a star, a chevron…),
-    /// with its adjust values (`a:avLst`), written back as it was; drawn as `kind`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset: Option<PresetGeom>,
-    /// Custom geometry (`a:custGeom`), drawn instead of `kind`'s outline.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub geom: Option<CustomGeom>,
-    /// Rotation clockwise in 60,000ths of a degree (`a:xfrm@rot`; written in degrees) and
-    /// mirroring (`flipH`, `flipV`) about the shape's centre.
-    #[serde(default, skip_serializing_if = "is_zero_i32", with = "crate::forms::rot_deg")]
-    pub rot: i32,
-    #[serde(default, skip_serializing_if = "is_false", rename = "flipH")]
+    /// Rotation clockwise in degrees, 0 to 360 (the shared frame's `rot`), about the centre.
+    #[serde(default, skip_serializing_if = "is_zero_f64")]
+    pub rot: f64,
+    /// Mirrored left to right (the shared frame's `flipH`).
+    #[serde(default, skip_serializing_if = "is_false")]
     pub flip_h: bool,
-    #[serde(default, skip_serializing_if = "is_false", rename = "flipV")]
+    /// Mirrored top to bottom (the shared frame's `flipV`).
+    #[serde(default, skip_serializing_if = "is_false")]
     pub flip_v: bool,
-    /// Opacity of the solid fill in 1,000ths of a percent (`a:alpha`: 100000 is opaque), as the
-    /// file gives it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub fill_alpha: Option<u32>,
-    /// A gradient fill (`a:gradFill`), drawn instead of `fill` (which holds its first colour for
-    /// readers that do not know gradients).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gradient: Option<Gradient>,
-    /// The outline's pen (`a:ln`): width, dash, cap, join, opacity; its colour is `line`.
-    #[serde(default, skip_serializing_if = "Outline::is_empty")]
-    pub outline: Outline,
-    /// Shadow and glow (`a:effectLst`: `a:outerShdw`, `a:glow`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub effects: Option<ShapeEffects>,
     /// A connector's glued ends (`xdr:cxnSp`: `a:stCxn`, `a:endCxn`): the shapes' ids and their
     /// connection sites; the connector follows them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -735,93 +743,122 @@ pub struct Shape {
     /// The shape's style references (`xdr:style`: theme line, fill, effect and font), as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_refs: Option<String>,
+    /// The preset's adjust guides as the file wrote them (`a:prstGeom/a:avLst`), in its order and
+    /// with formulas other than `val N`, when `geom`'s `adjust` does not write them back so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub adjust_kept: Vec<GuideKept>,
+    /// How the file wrote the fill's gradient where the shared gradient has one state for two
+    /// spellings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient_kept: Option<GradientKept>,
+    /// The same for a gradient painting the pen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_gradient_kept: Option<GradientKept>,
 }
 
-fn is_zero_i32(v: &i32) -> bool {
-    *v == 0
+impl Default for Shape {
+    fn default() -> Self {
+        Shape {
+            id: 0,
+            kind: ShapeKind::Shape,
+            anchor: Anchor::default(),
+            geom: stored::Geom::default(),
+            fill: stored::Fill::None,
+            line: stored::Line::default(),
+            effects: stored::Effects::default(),
+            text: String::new(),
+            ink: Vec::new(),
+            groups: Vec::new(),
+            rot: 0.0,
+            flip_h: false,
+            flip_v: false,
+            connection: None,
+            text_body: None,
+            style_refs: None,
+            adjust_kept: Vec::new(),
+            gradient_kept: None,
+            line_gradient_kept: None,
+        }
+    }
+}
+
+impl Shape {
+    /// The preset outline's name; `None` for custom geometry.
+    pub fn preset(&self) -> Option<&str> {
+        self.geom.preset_name()
+    }
+
+    /// Whether its outline is a line (`line`, a straight, bent or curved connector).
+    pub fn is_line(&self) -> bool {
+        self.preset().is_some_and(kition_office_core::connect::is_line_preset)
+    }
+
+    /// Drops the kept members whose value is gone (a gradient's spelling once the fill is no
+    /// longer a gradient, the file's guides once the outline is no longer a preset), after an
+    /// edit that replaced the value.
+    pub fn drop_stale_kept(&mut self) {
+        if !matches!(self.fill, stored::Fill::Gradient(_)) {
+            self.gradient_kept = None;
+        }
+        if !matches!(self.line.fill, Some(stored::Fill::Gradient(_))) {
+            self.line_gradient_kept = None;
+        }
+        if !matches!(self.geom, stored::Geom::Preset { .. }) {
+            self.adjust_kept.clear();
+        }
+    }
+}
+
+fn no_fill() -> stored::Fill {
+    stored::Fill::None
+}
+
+fn is_plain_rect(g: &stored::Geom) -> bool {
+    *g == stored::Geom::default()
+}
+
+fn no_effects(e: &stored::Effects) -> bool {
+    *e == stored::Effects::default()
+}
+
+fn is_zero_f64(v: &f64) -> bool {
+    *v == 0.0
 }
 
 fn is_false(v: &bool) -> bool {
     !*v
 }
 
-/// A preset outline by name, with its adjust values (`a:gd` name and formula).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PresetGeom {
+/// One adjust guide as a file wrote it (`a:gd`): its name and formula.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GuideKept {
     pub name: String,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub adj: Vec<(String, String)>,
+    pub fmla: String,
 }
 
-/// How a custom sub-path is filled (`a:path@fill`).
+/// How a file wrote a gradient's two attributes whose absence the shared gradient does not keep:
+/// the `.xlsx` writer writes `rotWithShape` and a linear gradient's `scaled` always, so these say
+/// where the file left them out. Each is used only while the gradient still holds the value the
+/// absent attribute means (`rotateWithShape` true, `scaled` false).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum PathFill {
-    #[default]
-    Norm,
-    None,
-    Lighten,
-    LightenLess,
-    Darken,
-    DarkenLess,
+#[serde(rename_all = "camelCase")]
+pub struct GradientKept {
+    /// The file left `rotWithShape` out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub rot_with_shape_absent: bool,
+    /// The file left `a:lin@scaled` out.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub scaled_absent: bool,
 }
 
-/// One sub-path of a custom geometry, in its own coordinate space `w` × `h` stretched over the
-/// shape: `M x y`, `L x y`, `C x1 y1 x2 y2 x y`, `Q x1 y1 x y`, `Z`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CustomPath {
-    pub w: f64,
-    pub h: f64,
-    pub d: String,
-    pub fill: PathFill,
-    pub stroke: bool,
-}
-
-impl Default for CustomPath {
-    fn default() -> Self {
-        CustomPath { w: 0.0, h: 0.0, d: String::new(), fill: PathFill::Norm, stroke: true }
+impl GradientKept {
+    /// `None` when nothing is kept.
+    pub fn some(self) -> Option<GradientKept> {
+        (self != GradientKept::default()).then_some(self)
     }
 }
 
-/// Custom geometry: its paths as evaluated, and the file's `a:custGeom` element (guides, adjust
-/// handles, connection sites, text box), written back as it was while `paths` are still what it
-/// evaluates to.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CustomGeom {
-    pub paths: Vec<CustomPath>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-}
-
-/// One colour stop of a gradient: position and opacity in 1,000ths of a percent.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct GradientStop {
-    pub pos: u32,
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
-    pub color: Color,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alpha: Option<u32>,
-}
-
-/// A gradient fill (`a:gradFill`): its stops, and either a linear direction (`a:lin@ang`, 60,000ths
-/// of a degree clockwise from left to right) or a path shape (`circle`, `rect`, `shape`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Gradient {
-    pub stops: Vec<GradientStop>,
-    pub angle: i32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub scaled: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub path: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub rot_with_shape: Option<bool>,
-}
-
-/// An outline's pen beyond its colour (`a:ln`).
 /// A connector's glued ends.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -837,72 +874,6 @@ pub struct ShapeConnection {
 pub struct ConnectionEnd {
     pub id: u32,
     pub site: u32,
-}
-
-/// A shape's shadow and glow.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ShapeEffects {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub shadow: Option<ShapeShadow>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub glow: Option<ShapeGlow>,
-}
-
-/// An outer shadow: the silhouette in `color` (opacity `alpha`, 1,000ths of a percent), blurred
-/// `blur` points, cast `distance` points in direction `angle` (degrees clockwise from right).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ShapeShadow {
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
-    pub color: Color,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alpha: Option<u32>,
-    pub blur: f32,
-    pub distance: f32,
-    pub angle: f32,
-}
-
-/// A glow `size` points wide around the outline, in `color` (opacity `alpha`).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ShapeGlow {
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
-    pub color: Color,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alpha: Option<u32>,
-    pub size: f32,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Outline {
-    /// Width in EMU (12700 per point).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub width: Option<u32>,
-    /// Preset dash (`solid`, `dash`, `sysDot`…).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub dash: Option<String>,
-    /// Line cap (`flat`, `rnd`, `sq`).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cap: Option<String>,
-    /// Line join (`round`, `bevel`, `miter`) and the miter limit (1,000ths of a percent).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub join: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub miter_limit: Option<u32>,
-    /// Opacity of the outline's colour, as [`Shape::fill_alpha`].
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub alpha: Option<u32>,
-    /// Arrowheads at the start and end (`a:headEnd@type`, `a:tailEnd@type`) other than `kind`'s.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub head: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub tail: Option<String>,
-}
-
-impl Outline {
-    pub fn is_empty(&self) -> bool {
-        *self == Outline::default()
-    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

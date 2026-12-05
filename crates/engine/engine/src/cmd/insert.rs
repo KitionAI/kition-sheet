@@ -1516,25 +1516,30 @@ fn validate_cell_picture(data: &[u8]) -> Result<&'static str> {
 }
 
 fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
-    let kind = match str_param(p, "kind").unwrap_or("rectangle") {
-        "roundedRectangle" => ShapeKind::RoundedRectangle,
-        "ellipse" | "oval" => ShapeKind::Ellipse,
-        "triangle" => ShapeKind::Triangle,
-        "line" => ShapeKind::Line,
-        "arrow" => ShapeKind::Arrow,
-        "textBox" => ShapeKind::TextBox,
-        _ => ShapeKind::Rectangle,
+    // The command's words for the outline: a preset, an arrow being a line with an arrowhead.
+    let (kind, preset, arrow) = match str_param(p, "kind").unwrap_or("rectangle") {
+        "roundedRectangle" => (ShapeKind::Shape, "roundRect", false),
+        "ellipse" | "oval" => (ShapeKind::Shape, "ellipse", false),
+        "triangle" => (ShapeKind::Shape, "triangle", false),
+        "line" => (ShapeKind::Shape, "line", false),
+        "arrow" => (ShapeKind::Shape, "line", true),
+        "textBox" => (ShapeKind::TextBox, "rect", false),
+        _ => (ShapeKind::Shape, "rect", false),
     };
+    let (text_box, line) = (kind == ShapeKind::TextBox, preset == "line" && !arrow);
     let d = s.doc()?;
     let id = next_object_id(&d.wb)?;
     let at = cell_param(p, "at").unwrap_or(d.selection.active);
-    let fill =
-        super::format::color_param(p.get("fill")).unwrap_or(if kind == ShapeKind::TextBox { Color::rgb(255, 255, 255) } else { Color::Theme(4, 0) });
-    let line = super::format::color_param(p.get("line")).unwrap_or(if kind == ShapeKind::TextBox {
-        Color::rgb(0x80, 0x80, 0x80)
+    let fill = super::drawing::paint_param(p.get("fill")).unwrap_or(Some(if text_box {
+        stored::Color::rgb(stored::Rgb(255, 255, 255))
     } else {
-        Color::Theme(4, -250)
-    });
+        stored::Color::theme(stored::SchemeSlot::Accent1)
+    }));
+    let pen = super::drawing::paint_param(p.get("line")).unwrap_or(Some(if text_box {
+        stored::Color::rgb(stored::Rgb(0x80, 0x80, 0x80))
+    } else {
+        super::drawing::accent_pen()
+    }));
     let shape = Shape {
         id,
         kind,
@@ -1543,15 +1548,20 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             dx: 0.0,
             dy: 0.0,
             width: f64_param(p, "width").unwrap_or(144.0) as f32,
-            height: f64_param(p, "height").unwrap_or(if kind == ShapeKind::Line { 0.0 } else { 96.0 }) as f32,
+            height: f64_param(p, "height").unwrap_or(if preset == "line" { 0.0 } else { 96.0 }) as f32,
             mode: anchor_mode_param(p).unwrap_or_default(),
             one_cell: false,
         },
-        fill,
-        line,
+        geom: stored::Geom::preset(preset),
+        fill: fill.map_or(stored::Fill::None, stored::Fill::Solid),
+        line: stored::Line {
+            fill: Some(pen.map_or(stored::Fill::None, stored::Fill::Solid)),
+            tail: arrow.then_some(stored::LineEnd { kind: stored::LineEndKind::Triangle, ..Default::default() }),
+            ..Default::default()
+        },
         text: str_param(p, "text").unwrap_or("").into(),
         // A shape's text is white, as in a newly inserted shape.
-        style_refs: (!matches!(kind, ShapeKind::TextBox | ShapeKind::Line)).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
+        style_refs: (!(text_box || line)).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
         ..Default::default()
     };
     let sheet = d.wb.active_sheet;
@@ -2295,8 +2305,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
         id,
         kind: ShapeKind::Icon,
         anchor: Anchor { cell: at, dx: 4.0, dy: 4.0, width: size, height: size, mode: anchor_mode_param(p).unwrap_or_default(), one_cell: false },
-        fill: color,
-        line: Color::Auto,
+        fill: color.stored().map_or(stored::Fill::None, stored::Fill::Solid),
         text: name,
         ..Default::default()
     };

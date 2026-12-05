@@ -1861,7 +1861,7 @@ mod tests {
             id,
             kind: ShapeKind::TextBox,
             anchor: Anchor { cell: CellRef::new(2, col), width: 120.0, height: 60.0, ..Default::default() },
-            fill: Color::Rgb(0xFF0000),
+            fill: kition_sheet_model::stored::Fill::Solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0))),
             text: "Big".into(),
             text_body: Some("<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz=\"1800\"/><a:t>Big</a:t></a:r></a:p></xdr:txBody>".into()),
             ..Default::default()
@@ -1872,7 +1872,9 @@ mod tests {
         assert!(!contains(&pdf, "/Subtype /Image"), "an opaque shape is drawn as vectors");
         assert!(contains(&pdf, "(Big) Tj") && contains(&pdf, " 18 Tf"));
         let d = s.doc_mut().unwrap();
-        std::sync::Arc::make_mut(&mut d.wb).sheet_mut(0).unwrap().shapes[0].fill_alpha = Some(40_000);
+        std::sync::Arc::make_mut(&mut d.wb).sheet_mut(0).unwrap().shapes[0].fill = kition_sheet_model::stored::Fill::Solid(
+            kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0)).with_alpha(0.4),
+        );
         let (pdf, _) = pdf_of(&mut s, json!({}));
         assert!(contains(&pdf, "/Subtype /Image") && contains(&pdf, "/SMask"), "a see-through shape keeps its transparency");
     }

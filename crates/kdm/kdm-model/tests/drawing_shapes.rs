@@ -7,9 +7,12 @@
 mod common;
 
 use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, peer, sync};
-use kition_sheet_model::{
-    Anchor, AnchorMode, Color, CustomGeom, CustomPath, Gradient, GradientStop, Outline, PathFill, PresetGeom, Shape, ShapeKind, Workbook,
-};
+use kition_sheet_model::stored::{Color, ColorMod, CustomPath, Dash, DashPreset, Fill, Geom, Gradient, GradientStop, Line, LineCap, Rgb, SchemeSlot};
+use kition_sheet_model::{Anchor, AnchorMode, GradientKept, Shape, ShapeKind, Workbook};
+
+fn rgb(v: u32) -> Color {
+    Color::rgb(Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
 
 fn shapes() -> Vec<Shape> {
     let anchor = |a1: &str| Anchor { cell: at(a1), dx: 2.0, dy: 3.0, width: 80.0, height: 40.0, mode: AnchorMode::MoveOnly, one_cell: true };
@@ -18,12 +21,16 @@ fn shapes() -> Vec<Shape> {
             id: 10,
             kind: ShapeKind::TextBox,
             anchor: anchor("C3"),
-            fill: Color::Theme(4, 400),
-            line: Color::Rgb(0xB4C6E7),
+            fill: Fill::Solid(Color::theme(SchemeSlot::Accent1).with(ColorMod::LumMod(60_000)).with(ColorMod::LumOff(40_000)).with_alpha(0.35)),
+            line: Line {
+                fill: Some(Fill::Solid(rgb(0xB4C6E7).with_alpha(0.8))),
+                width: Some(0.75),
+                dash: Some(Dash::Preset(DashPreset::Solid)),
+                cap: Some(LineCap::Flat),
+                ..Line::default()
+            },
             text: "Title".into(),
             groups: vec![1],
-            fill_alpha: Some(35_000),
-            outline: Outline { width: Some(9525), dash: Some("solid".into()), cap: Some("flat".into()), alpha: Some(80_000), ..Default::default() },
             text_body: Some(
                 "<xdr:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:r><a:rPr sz=\"1400\" b=\"1\"/><a:t>Title</a:t></a:r></a:p></xdr:txBody>"
                     .into(),
@@ -32,33 +39,32 @@ fn shapes() -> Vec<Shape> {
         },
         Shape {
             id: 11,
-            kind: ShapeKind::Rectangle,
             anchor: anchor("E3"),
-            line: Color::Rgb(0),
+            line: Line { fill: Some(Fill::Solid(rgb(0))), ..Line::default() },
             groups: vec![1, 2],
-            rot: 5_400_000,
+            rot: 90.0,
             flip_v: true,
-            geom: Some(CustomGeom {
-                paths: vec![CustomPath { w: 200.0, h: 100.0, d: "M 0 100 L 100 0 L 200 100 Z".into(), fill: PathFill::None, stroke: true }],
+            geom: Geom::Custom {
+                paths: vec![CustomPath { w: 200.0, h: 100.0, d: "M 0 100 L 100 0 L 200 100 Z".into(), filled: false, stroked: true, shade: None }],
                 source: Some("<a:custGeom><a:avLst/><a:gdLst><a:gd name=\"mid\" fmla=\"*/ w 1 2\"/></a:gdLst></a:custGeom>".into()),
-            }),
+            },
             ..Default::default()
         },
         Shape {
             id: 12,
-            kind: ShapeKind::Rectangle,
             anchor: anchor("E8"),
-            fill: Color::Rgb(0x4472C4),
-            preset: Some(PresetGeom { name: "star5".into(), adj: vec![("adj".into(), "val 19098".into())] }),
-            gradient: Some(Gradient {
-                stops: vec![
-                    GradientStop { pos: 0, color: Color::Rgb(0x4472C4), alpha: None },
-                    GradientStop { pos: 100_000, color: Color::Theme(1, 0), alpha: Some(0) },
-                ],
-                angle: 5_400_000,
-                scaled: Some(true),
-                ..Default::default()
+            geom: Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() },
+            fill: Fill::Gradient(Gradient {
+                scaled: true,
+                ..Gradient::linear(
+                    vec![
+                        GradientStop { pos: 0.0, color: rgb(0x4472C4) },
+                        GradientStop { pos: 1.0, color: Color::theme(SchemeSlot::Dk1).with_alpha(0.0) },
+                    ],
+                    90.0,
+                )
             }),
+            gradient_kept: Some(GradientKept { rot_with_shape_absent: true, scaled_absent: false }),
             style_refs: Some("<xdr:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"/></a:lnRef></xdr:style>".into()),
             ..Default::default()
         },
@@ -90,15 +96,16 @@ fn a_shapes_groups_geometry_transparency_and_text_body_reach_the_peer_and_later_
     // Two edits of the new fields, one after the other.
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
-            s.shapes[0].fill_alpha = Some(10_000);
+            s.shapes[0].fill = Fill::Solid(rgb(0x112233).with_alpha(0.1));
             s.shapes[1].groups = vec![1];
         }
         vec![]
     });
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
-            s.shapes[2].gradient = None;
-            s.shapes[0].outline.width = Some(28_575);
+            s.shapes[2].fill = Fill::Solid(rgb(0x4472C4));
+            s.shapes[2].gradient_kept = None;
+            s.shapes[0].line.width = Some(2.25);
         }
         vec![]
     });
@@ -109,8 +116,8 @@ fn a_shapes_groups_geometry_transparency_and_text_body_reach_the_peer_and_later_
     // Changes to different shapes both stay, and so do changes to two members of one shape
     // (each its own entry of the shape's `look`).
     assert_eq!(after[1].groups, vec![1], "the change of shape 11 stays");
-    assert!(after[2].gradient.is_none(), "the change of shape 12 stays");
-    assert_eq!((after[0].fill_alpha, after[0].outline.width), (Some(10_000), Some(28_575)), "{:?}", after[0]);
+    assert_eq!((after[2].fill.clone(), after[2].gradient_kept), (Fill::Solid(rgb(0x4472C4)), None), "the change of shape 12 stays");
+    assert_eq!((after[0].fill.clone(), after[0].line.width), (Fill::Solid(rgb(0x112233).with_alpha(0.1)), Some(2.25)), "{:?}", after[0]);
 
     // An undo reaches the peer too.
     a.undo().unwrap_or_else(|e| panic!("undo: {e}"));
@@ -139,8 +146,8 @@ fn an_art_text_warp_a_connector_end_and_a_move_all_stay() {
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
             s.shapes[0].anchor.dx = 55.0;
-            s.shapes[0].fill = Color::Rgb(0x112233);
-            s.shapes[1].line = Color::Rgb(0x00AA00);
+            s.shapes[0].fill = Fill::Solid(rgb(0x112233));
+            s.shapes[1].line.fill = Some(Fill::Solid(rgb(0x00AA00)));
         }
         vec![]
     });
@@ -149,6 +156,9 @@ fn an_art_text_warp_a_connector_end_and_a_move_all_stay() {
     let after = b.model().workbook.sheet(0).map(|s| s.shapes.clone()).unwrap_or_default();
     // The warp (in the text body), then a move and fill of that shape; the glued end, then a pen
     // on the connector: each member is its own entry, so all stay.
-    assert_eq!((after[0].text_body.as_deref(), after[0].anchor.dx, after[0].fill), (Some(warped), 55.0, Color::Rgb(0x112233)));
-    assert_eq!((after[1].connection.as_ref().and_then(|c| c.start).map(|e| e.id), after[1].line), (Some(12), Color::Rgb(0x00AA00)));
+    assert_eq!((after[0].text_body.as_deref(), after[0].anchor.dx, after[0].fill.clone()), (Some(warped), 55.0, Fill::Solid(rgb(0x112233))));
+    assert_eq!(
+        (after[1].connection.as_ref().and_then(|c| c.start).map(|e| e.id), after[1].line.fill.clone()),
+        (Some(12), Some(Fill::Solid(rgb(0x00AA00))))
+    );
 }

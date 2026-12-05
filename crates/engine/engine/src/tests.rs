@@ -1441,10 +1441,10 @@ fn ink_strokes_and_ink_to_shape() {
     assert_eq!(sh.shapes.len(), 1);
     assert_eq!(sh.shapes[0].kind, kition_sheet_model::ShapeKind::Ink);
     let r = s.execute("ink.toShape", json!({})).unwrap();
-    assert_eq!(r["kind"], "rectangle");
+    assert_eq!((&r["kind"], &r["preset"]), (&json!("shape"), &json!("rect")));
     // An open stroke becomes a line.
     s.execute("ink.stroke", json!({"points": [[0.0, 0.0], [50.0, 10.0], [120.0, 30.0]]})).unwrap();
-    assert_eq!(s.execute("ink.toShape", json!({})).unwrap()["kind"], "line");
+    assert_eq!(s.execute("ink.toShape", json!({})).unwrap()["preset"], "line");
     assert!(s.execute("ink.stroke", json!({"points": [[1.0, 1.0]]})).is_err());
 }
 

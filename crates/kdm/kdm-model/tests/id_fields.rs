@@ -234,23 +234,10 @@ const HANDLED: &[&str] = &[
     "features.rs: kind: String",
     "features.rs: order: Option<u32>",
     "features.rs: period: Option<u32>",
-    // A shape's geometry, turn, opacity, gradient and pen as the file gave them (DrawingML
-    // units), its custom paths, and its text body and style references kept as written.
-    "features.rs: adj: Vec<(String, String)>",
-    "features.rs: d: String",
-    "features.rs: rot: i32",
-    "features.rs: fill_alpha: Option<u32>",
-    "features.rs: alpha: Option<u32>",
-    "features.rs: angle: i32",
-    "features.rs: pos: u32",
-    "features.rs: path: Option<String>",
-    "features.rs: width: Option<u32>",
-    "features.rs: dash: Option<String>",
-    "features.rs: cap: Option<String>",
-    "features.rs: join: Option<String>",
-    "features.rs: miter_limit: Option<u32>",
-    "features.rs: head: Option<String>",
-    "features.rs: tail: Option<String>",
+    // A shape's text body and style references kept as written, and its preset's adjust guides'
+    // formulas as the file wrote them (its geometry, fill, pen and effects are the shared office
+    // types, which hold no position, id or formula).
+    "features.rs: fmla: String",
     "features.rs: text_body: Option<String>",
     "features.rs: style_refs: Option<String>",
     "features.rs: marker: Option<String>",

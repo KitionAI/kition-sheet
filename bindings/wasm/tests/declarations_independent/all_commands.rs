@@ -1159,14 +1159,14 @@ fn object_probe() -> (Set, Set, Set) {
                 required.extend([("drawing:1", "text"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
             }
             "drawing.ink" => required.push(("sheet:1", "props.protection")),
-            "drawing.text" => required.extend([("drawing:2", "text"), ("drawing:2", "look.text_body"), ("drawing:2", "look.kind")]),
+            "drawing.text" => required.extend([("drawing:2", "text"), ("drawing:2", "look.textBody"), ("drawing:2", "look.kind")]),
             "drawing.format" => required.push(("drawing:2", "look.kind")),
             "drawing.connect" => {
-                required.extend([("drawing:2", "look.preset"), ("drawing:3", "look.geom"), ("workbook", "~nextObjectId")]);
+                required.extend([("drawing:2", "look.geom"), ("drawing:3", "look.geom"), ("workbook", "~nextObjectId")]);
             }
             "drawing.group" => required.push(("workbook", "~nextObjectId")),
             "drawing.reconnect" if params.get("to").is_some() => {
-                required.extend([(reconnect_target_tool.as_str(), "look.preset"), (reconnect_target_tool.as_str(), "look.geom")]);
+                required.push((reconnect_target_tool.as_str(), "look.geom"));
             }
             "drawing.chart" => required.extend([("drawing:4", "parts.series"), ("cell:1!B2", "input")]),
             "style.add" => required.push(("cell:1!B2", "style")),

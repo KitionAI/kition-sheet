@@ -267,8 +267,6 @@ pub fn rich() -> Workbook {
             id: 5,
             kind: ShapeKind::TextBox,
             anchor: Anchor { cell: at("K2"), dx: 0.0, dy: 0.0, width: 80.0, height: 40.0, mode: Default::default(), one_cell: false },
-            fill: kition_sheet_model::Color::Auto,
-            line: kition_sheet_model::Color::Auto,
             text: "Note".into(),
             ..Default::default()
         }];
