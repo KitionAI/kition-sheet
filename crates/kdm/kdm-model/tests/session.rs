@@ -250,6 +250,8 @@ fn an_image_whose_row_moves_or_goes_reads_where_the_view_has_it() {
         mime: "image/png".into(),
         alt: "logo".into(),
         blip_ext: None,
+        crop: Default::default(),
+        adjust: Default::default(),
     }];
     let mut a = SheetSession::create(&wb).unwrap();
     let mut b = peer(&a);

@@ -478,7 +478,16 @@ fn read_object(
             let alt = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("descr")).unwrap_or("").to_string();
             let id = cx.object_id(obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr_u32("id")));
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
-            sheet.images.push(Image { id, anchor, data, mime: mime_for(&target).to_string(), alt, blip_ext });
+            sheet.images.push(Image {
+                id,
+                anchor,
+                data,
+                mime: mime_for(&target).to_string(),
+                alt,
+                blip_ext,
+                crop: Default::default(),
+                adjust: Default::default(),
+            });
         }
         "graphicFrame" => {
             let Some(gd) = obj.path(&["graphic", "graphicData"]) else { return Ok(()) };

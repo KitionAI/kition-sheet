@@ -271,6 +271,8 @@ fn sample() -> Workbook {
         mime: "image/png".into(),
         alt: "Logo \"x\"".into(),
         blip_ext: None,
+        crop: Default::default(),
+        adjust: Default::default(),
     });
     s.shapes.push(Shape {
         id: 11,

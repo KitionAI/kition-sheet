@@ -1537,6 +1537,8 @@ fn add_image(s: &mut Session, cell: &str, mode: kition_sheet_model::AnchorMode) 
         mime: "image/png".into(),
         alt: String::new(),
         blip_ext: None,
+        crop: Default::default(),
+        adjust: Default::default(),
     });
     id
 }

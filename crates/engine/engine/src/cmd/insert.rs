@@ -1478,6 +1478,8 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         mime,
         alt: str_param(p, "alt").unwrap_or("").into(),
         blip_ext: None,
+        crop: Default::default(),
+        adjust: Default::default(),
     };
     let sheet = d.wb.active_sheet;
     edit(s, |cx| {

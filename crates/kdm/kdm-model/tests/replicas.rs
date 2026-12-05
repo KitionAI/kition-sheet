@@ -293,6 +293,8 @@ fn what_a_file_keeps_of_its_links_styles_extensions_and_outline_reaches_the_peer
                 mime: "image/png".into(),
                 alt: String::new(),
                 blip_ext: Some("<a:ext uri=\"{2}\"/>".into()),
+                crop: Default::default(),
+                adjust: Default::default(),
             });
         }
         vec![]

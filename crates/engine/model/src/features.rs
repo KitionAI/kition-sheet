@@ -650,6 +650,15 @@ pub struct Image {
     /// compress it), written back.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blip_ext: Option<String>,
+    /// The part of the picture shown, `[left, top, right, bottom]` as fractions cut from each
+    /// edge (the shared office picture's crop, `kition_office_core::stored::Crop`); none cut is
+    /// left out.
+    #[serde(default, skip_serializing_if = "crate::forms::is_no_crop")]
+    pub crop: kition_office_core::stored::Crop,
+    /// Brightness, contrast, recolouring (`kition_office_core::stored::PictureAdjust`); none is left
+    /// out.
+    #[serde(default, skip_serializing_if = "kition_office_core::stored::PictureAdjust::is_identity")]
+    pub adjust: kition_office_core::stored::PictureAdjust,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

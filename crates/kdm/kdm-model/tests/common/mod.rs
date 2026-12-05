@@ -279,6 +279,8 @@ pub fn rich() -> Workbook {
             mime: "image/png".into(),
             alt: "logo".into(),
             blip_ext: None,
+            crop: Default::default(),
+            adjust: Default::default(),
         }];
         d.sparklines = vec![Sparkline {
             cell: at("G2"),

@@ -142,6 +142,8 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
             mime: "image/png".into(),
             alt: "Logo".into(),
             blip_ext: None,
+            crop: Default::default(),
+            adjust: Default::default(),
         });
     }
     let session = kdm_model::SheetSession::create(&wb).unwrap_or_else(|e| panic!("create: {e}"));

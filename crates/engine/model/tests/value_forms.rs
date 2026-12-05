@@ -136,6 +136,8 @@ fn an_image_and_a_smart_graphic() {
         mime: "image/png".into(),
         alt: "logo".into(),
         blip_ext: Some("<a:ext/>".into()),
+        crop: Default::default(),
+        adjust: Default::default(),
     };
     pins(
         &image,

@@ -444,3 +444,8 @@ pub mod rgb_list {
         Ok(Vec::<Rgb>::deserialize(d)?.into_iter().map(|c| (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2)).collect())
     }
 }
+
+/// Whether a crop cuts nothing.
+pub fn is_no_crop(crop: &kition_office_core::stored::Crop) -> bool {
+    *crop == kition_office_core::stored::NO_CROP
+}

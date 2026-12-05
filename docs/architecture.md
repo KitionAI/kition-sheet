@@ -250,6 +250,12 @@ custom properties as `custom`, name to text, number, boolean or `{"date": …}`,
 own member) and written back while `custom` still says what it says; otherwise the part is
 written from `custom`.
 
+A floating picture has the shared office picture's `crop` (`[left, top, right, bottom]` as
+fractions) and `adjust` (brightness, contrast, recolouring) in its `props`, left out when they
+change nothing; its bytes are an asset reference (`asset`, KitModel M30), as are a picture in a
+cell's (with its `alt` beside it) and the kept and smart-graphic parts' (`asset` and `mime` in
+place of `data` and `contentType`).
+
 Until the shared office types replace them, these keep their earlier form: a shape's fill, outline, effects,
 geometry, connection, text body and style references.
 

@@ -836,6 +836,13 @@ pub(crate) fn image_props<E: Encode + ?Sized>(e: &mut E, s: usize, img: &Image) 
     if let Some(ext) = &img.blip_ext {
         set(&mut v, "blipExt", Json::String(ext.clone()));
     }
+    // The shared picture members, left out when they change nothing.
+    if !kition_sheet_model::forms::is_no_crop(&img.crop) {
+        set(&mut v, "crop", to_json(&img.crop)?);
+    }
+    if !img.adjust.is_identity() {
+        set(&mut v, "adjust", to_json(&img.adjust)?);
+    }
     Ok(v)
 }
 
@@ -847,6 +854,8 @@ pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, data: Ve
         mime: field(v, "mime").unwrap_or_else(|| "image/png".to_owned()),
         alt: field(v, "alt").unwrap_or_default(),
         blip_ext: field(v, "blipExt"),
+        crop: field(v, "crop").unwrap_or_default(),
+        adjust: field(v, "adjust").unwrap_or_default(),
     }
 }
 
