@@ -535,3 +535,20 @@ fn a_theme_tint_is_lum_mod_and_lum_off() {
     // Automatic is no colour: left out as a member, `{"auto": true}` where one is required.
     pins(&Color::Auto, r#"{"auto":true}"#);
 }
+
+/// The theme is the shared office theme: colours by slot name, the fonts' Latin faces, the part
+/// as the file wrote it beside them.
+#[test]
+fn the_theme_is_the_shared_theme() {
+    pins(
+        &Theme::default(),
+        r##"{"name":"Classic","colors":{"dk1":"#000000","lt1":"#FFFFFF","dk2":"#0E2841","lt2":"#E8E8E8","accent1":"#156082","accent2":"#E97132",
+            "accent3":"#196B24","accent4":"#0F9ED5","accent5":"#A02B93","accent6":"#4EA72E","hlink":"#467886","folHlink":"#96607D"},
+            "fonts":{"major":{"latin":"Calibri"},"minor":{"latin":"Calibri"}}}"##,
+    );
+    let kept = Theme { raw: Some("<a:theme/>".into()), name: String::new(), ..Theme::default() };
+    let written = serde_json::to_value(&kept).unwrap();
+    assert_eq!(written["raw"], "<a:theme/>");
+    assert!(written.get("name").is_none(), "an empty name is left out");
+    assert_eq!(serde_json::from_value::<Theme>(written).unwrap(), kept);
+}

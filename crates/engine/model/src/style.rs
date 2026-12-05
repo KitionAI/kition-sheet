@@ -230,7 +230,12 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [u8; 3] {
 }
 
 /// Workbook theme: 12 colours and the heading/body fonts.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+///
+/// Stored as the shared office theme (`kition_office_core::stored::Theme`): its name, the twelve
+/// colours by slot name (`dk1` … `folHlink`) and the heading and body fonts' Latin faces
+/// (`fonts.major.latin`, `fonts.minor.latin`), with the theme part as the file wrote it (`raw`,
+/// the kit's own member) beside them.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub name: String,
     /// lt1, dk1, lt2, dk2, accent1..6, hlink, folHlink (0xRRGGBB).
@@ -239,8 +244,40 @@ pub struct Theme {
     pub minor_font: String,
     /// The theme part a file had, verbatim (its fills, effects and per-script fonts), written back
     /// while the fields above still say what it says.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
+}
+
+/// [`Theme`] as stored: the shared theme, the kept part beside it.
+#[derive(Serialize, Deserialize)]
+struct ThemeForm {
+    #[serde(flatten)]
+    theme: stored::Theme,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    raw: Option<String>,
+}
+
+impl Serialize for Theme {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let mut theme = stored::Theme { name: self.name.clone(), ..stored::Theme::default() };
+        for (slot, value) in THEME_SLOTS.iter().zip(self.colors) {
+            theme.colors.set(*slot, stored::Rgb((value >> 16) as u8, (value >> 8) as u8, value as u8));
+        }
+        theme.fonts.major.latin.clone_from(&self.major_font);
+        theme.fonts.minor.latin.clone_from(&self.minor_font);
+        ThemeForm { theme, raw: self.raw.clone() }.serialize(s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Theme {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let form = ThemeForm::deserialize(d)?;
+        let mut colors = [0u32; 12];
+        for (out, slot) in colors.iter_mut().zip(THEME_SLOTS) {
+            let c = form.theme.colors.get(slot).unwrap_or_default();
+            *out = (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2);
+        }
+        Ok(Theme { name: form.theme.name, colors, major_font: form.theme.fonts.major.latin, minor_font: form.theme.fonts.minor.latin, raw: form.raw })
+    }
 }
 
 impl Default for Theme {

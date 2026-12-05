@@ -344,7 +344,7 @@ fn theme_projection_holds_inputs_and_replaced_fields() {
         // same-field decision: both theme delegates assign name/colors.
         ("theme.colors", json!({}), vec!["theme.colors", "theme.name"]),
         ("theme.colors", json!({"name":"Classic"}), vec!["theme.colors", "theme.name"]),
-        ("theme.fonts", json!({"major":"Kition Mono"}), vec!["theme.colors", "theme.name", "theme.major_font"]),
+        ("theme.fonts", json!({"major":"Kition Mono"}), vec!["theme.colors", "theme.name", "theme.fonts.major.latin"]),
     ] {
         let under = doc.under(command, &params).unwrap().unwrap();
         let fields: BTreeSet<_> = under

@@ -231,8 +231,15 @@ palette's recent colours keep the kit's form: the shared colour cannot hold an i
 automatic or a tint finer than 1/100,000, and the `.xlsx` must write back what it read. The
 palette's indexed colours are `"#RRGGBB"`.
 
-Until the shared office types replace them, these keep their earlier form: the theme, the
-document properties (`docProps`), a chart's members, and a shape's fill, outline, effects,
+The theme is the shared office theme (`kition_office_core::stored::Theme`): what Sheet parses of
+the theme part (its name, the twelve colours, the heading and body fonts' Latin faces) is in the
+shared members (`colors` by slot name, `fonts.major.latin`, `fonts.minor.latin`); the rest of the
+part (the format scheme, East Asian, complex-script and per-script fonts, the colour scheme's name,
+system colours) stays only in the part kept as the file wrote it, the kit's `raw` member beside
+them, which the `.xlsx` writer writes back while the parsed members still say what it says.
+
+Until the shared office types replace them, these keep their earlier form: the document
+properties (`docProps`), a chart's members, and a shape's fill, outline, effects,
 geometry, connection, text body and style references.
 
 ## The person's view

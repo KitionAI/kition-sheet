@@ -280,10 +280,10 @@ impl SheetDocument {
             let mut fields = vec!["theme.name", "theme.colors"];
             if command == "theme.fonts" {
                 if params.get("major").is_some_and(Value::is_string) {
-                    fields.push("theme.major_font");
+                    fields.push("theme.fonts.major.latin");
                 }
                 if params.get("minor").is_some_and(Value::is_string) {
-                    fields.push("theme.minor_font");
+                    fields.push("theme.fonts.minor.latin");
                 }
             }
             under.premises.push(premise("workbook", fields));

@@ -585,7 +585,7 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
             "style.apply" => {
                 cell(&target, "style");
                 if params["name"] == "Title" {
-                    required.push(("workbook".into(), "theme.major_font"));
+                    required.push(("workbook".into(), "theme.fonts.major.latin"));
                 }
             }
             "row.setHeight"
