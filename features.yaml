@@ -939,7 +939,7 @@ features:
     status: has
     commands: [file.save, file.saveAs]
     paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
-    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms]
+    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values]
     target: "Kition"
     since: "2026-12-03"
   - id: sheet.file.export-print

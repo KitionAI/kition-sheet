@@ -10,7 +10,7 @@
 //! - `text`: the characters of the shape's text (`kition_office_core::stored::TextBody`), its
 //!   paragraphs separated by `\n` and a line break `U+000B`, merged character by character. Each
 //!   run property is a mark of the field under its shared name and value
-//!   (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from `RunMark::definition`);
+//!   (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from `RunMark::complete_definition`);
 //!   a field run (`a:fld`) also has the kit's `field` mark, its type;
 //! - `look`: everything else of the shape, one map entry per member, so two people changing two
 //!   different ones of the same shape at once both keep theirs: its `kind`, the shared drawing
@@ -219,10 +219,12 @@ mod tests {
     fn the_shape_text_declares_every_shared_run_mark_and_the_field_mark() {
         let schema: Json = serde_json::from_str(crate::SCHEMA).unwrap_or_default();
         let marks = &schema["types"]["Shape"]["fields"]["text"]["marks"];
+        // Every mark says what its value is (KitModel M31): the shared definition with the kind of
+        // a boolean or string mark.
         for m in RUN_MARKS {
-            assert_eq!(marks[m.name], m.definition(), "mark {}", m.name);
+            assert_eq!(marks[m.name], m.complete_definition(), "mark {}", m.name);
         }
-        assert_eq!(marks[FIELD], json!({ "expand": "none" }));
+        assert_eq!(marks[FIELD], json!({ "expand": "none", "kind": "string" }));
         assert_eq!(marks.as_object().map(Map::len), Some(RUN_MARKS.len() + 1));
     }
 

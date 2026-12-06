@@ -20,13 +20,765 @@
       },
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true, "sample": false },
-        "props": { "kind": "json", "optional": true },
-        "properties": { "kind": "json", "optional": true, "label": "document properties" },
-        "theme": { "kind": "json", "optional": true },
+        "props": {
+          "kind": "json",
+          "optional": true,
+          "members": {
+            "dateSystem": { "values": ["1900", "1904"], "description": "The date system: days counted from 1900 or from 1904." },
+            "calc": {
+              "members": {
+                "mode": { "values": ["automatic", "automaticExceptTables", "manual"] },
+                "iterative": { "kind": "boolean", "description": "Circular references are iterated." },
+                "maxIterations": { "kind": "integer", "minimum": 0 },
+                "maxChange": { "kind": "number", "minimum": 0 },
+                "precisionAsDisplayed": { "kind": "boolean" },
+                "fullCalcOnLoad": { "kind": "boolean", "description": "The file asked for every formula to be recalculated when it is opened.", "optional": true }
+              }
+            },
+            "protectedStructure": { "kind": "boolean", "description": "Sheets cannot be added, moved or deleted." },
+            "palette": {
+              "members": {
+                "indexed": { "items": { "format": "rgb" }, "description": "The legacy indexed colours replacing the built-in ones.", "optional": true },
+                "recent": {
+                  "items": {
+                    "members": {
+                      "color": { "type": "office.Color", "optional": true },
+                      "kept": {
+                        "members": {
+                          "auto": { "kind": "boolean", "optional": true },
+                          "rgb": { "kind": "string", "description": "`AARRGGBB` or `RRGGBB` hexadecimal, as written.", "optional": true },
+                          "theme": { "kind": "integer", "minimum": 0, "description": "A theme colour index.", "optional": true },
+                          "indexed": { "kind": "integer", "minimum": 0, "description": "A legacy palette index.", "optional": true },
+                          "tint": {
+                            "kind": "number",
+                            "unit": "ratio",
+                            "minimum": -1,
+                            "maximum": 1,
+                            "description": "Lighter (above 0) or darker (below 0), -1 to 1.",
+                            "optional": true
+                          }
+                        },
+                        "description": "The file's own spelling, only where `color` does not give it back.",
+                        "optional": true
+                      }
+                    }
+                  },
+                  "description": "Recently used colours.",
+                  "optional": true
+                }
+              },
+              "description": "The file's own colours.",
+              "optional": true
+            },
+            "cellStyleInfo": {
+              "members": {
+                "*": {
+                  "members": {
+                    "builtin": { "kind": "integer", "minimum": 0, "description": "The built-in style it is (`builtinId`).", "optional": true },
+                    "level": { "kind": "integer", "minimum": 0, "description": "The outline level of a row or column level style.", "optional": true },
+                    "customBuiltin": { "kind": "boolean", "optional": true },
+                    "hidden": { "kind": "boolean", "optional": true },
+                    "excludes": {
+                      "members": {
+                        "numberFormat": { "kind": "boolean", "optional": true },
+                        "font": { "kind": "boolean", "optional": true },
+                        "fill": { "kind": "boolean", "optional": true },
+                        "border": { "kind": "boolean", "optional": true },
+                        "alignment": { "kind": "boolean", "optional": true },
+                        "protection": { "kind": "boolean", "optional": true }
+                      },
+                      "optional": true,
+                      "description": "The parts of a format the style leaves out."
+                    }
+                  }
+                }
+              },
+              "description": "What the file says of each named cell style, by name.",
+              "optional": true
+            },
+            "view": {
+              "members": {
+                "x": { "kind": "number", "unit": "pt", "optional": true },
+                "y": { "kind": "number", "unit": "pt", "optional": true },
+                "width": { "kind": "number", "unit": "pt", "minimum": 0, "optional": true },
+                "height": { "kind": "number", "unit": "pt", "minimum": 0, "optional": true },
+                "tabRatio": {
+                  "kind": "number",
+                  "unit": "ratio",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "The share of the window the sheet tabs take.",
+                  "optional": true
+                },
+                "firstSheet": { "kind": "integer", "minimum": 0, "description": "The first sheet tab shown.", "optional": true },
+                "visibility": { "values": ["visible", "hidden", "veryHidden"], "optional": true },
+                "minimized": { "kind": "boolean", "optional": true },
+                "showHorizontalScroll": { "kind": "boolean", "optional": true },
+                "showVerticalScroll": { "kind": "boolean", "optional": true },
+                "showSheetTabs": { "kind": "boolean", "optional": true },
+                "autoFilterDateGrouping": { "kind": "boolean", "optional": true }
+              },
+              "description": "The workbook window as the file gave it.",
+              "optional": true
+            },
+            "fileVersion": {
+              "members": {
+                "appName": { "kind": "string", "optional": true },
+                "lastEdited": { "kind": "string", "optional": true },
+                "lowestEdited": { "kind": "string", "optional": true },
+                "rupBuild": { "kind": "string", "optional": true },
+                "codeName": { "kind": "string", "optional": true }
+              },
+              "description": "The versions of the application that wrote the file, as written.",
+              "optional": true
+            },
+            "tableStyles": {
+              "members": {
+                "defaultTable": { "kind": "string", "optional": true },
+                "defaultPivot": { "kind": "string", "optional": true },
+                "styles": {
+                  "items": {
+                    "members": {
+                      "name": { "kind": "string" },
+                      "table": { "kind": "boolean", "optional": true },
+                      "pivot": { "kind": "boolean", "optional": true },
+                      "uid": { "kind": "string", "optional": true },
+                      "elements": {
+                        "items": {
+                          "members": {
+                            "kind": { "kind": "string", "description": "The part of a table it formats (`wholeTable`, `headerRow`, ...)." },
+                            "size": { "kind": "integer", "minimum": 0, "description": "The stripe size.", "optional": true },
+                            "style": {
+                              "members": {
+                                "font": {
+                                  "members": {
+                                    "name": { "kind": "string", "description": "The typeface." },
+                                    "size": { "kind": "number", "unit": "pt", "minimum": 0, "description": "The size." },
+                                    "bold": { "kind": "boolean" },
+                                    "italic": { "kind": "boolean" },
+                                    "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
+                                    "strike": { "kind": "boolean" },
+                                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+                                    "vert": { "values": ["baseline", "superscript", "subscript"] },
+                                    "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
+                                    "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+                                  }
+                                },
+                                "fill": {
+                                  "members": {
+                                    "pattern": {
+                                      "values": [
+                                        "none",
+                                        "solid",
+                                        "gray50",
+                                        "gray75",
+                                        "gray25",
+                                        "gray125",
+                                        "gray0625",
+                                        "darkHorizontal",
+                                        "darkVertical",
+                                        "darkDown",
+                                        "darkUp",
+                                        "darkGrid",
+                                        "darkTrellis",
+                                        "lightHorizontal",
+                                        "lightVertical",
+                                        "lightDown",
+                                        "lightUp",
+                                        "lightGrid",
+                                        "lightTrellis"
+                                      ]
+                                    },
+                                    "fg": {
+                                      "type": "office.Color",
+                                      "optional": true,
+                                      "description": "The pattern's colour (a solid fill's colour); left out: automatic."
+                                    },
+                                    "bg": { "type": "office.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
+                                  }
+                                },
+                                "borders": {
+                                  "members": {
+                                    "left": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "right": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "top": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "bottom": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "diagDown": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "diagUp": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      }
+                                    },
+                                    "vertical": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      },
+                                      "optional": true,
+                                      "description": "Between the cells of a range (a table style's or a conditional format's); left out: none."
+                                    },
+                                    "horizontal": {
+                                      "members": {
+                                        "style": {
+                                          "values": [
+                                            "none",
+                                            "thin",
+                                            "medium",
+                                            "thick",
+                                            "dashed",
+                                            "dotted",
+                                            "double",
+                                            "hair",
+                                            "mediumDashed",
+                                            "dashDot",
+                                            "mediumDashDot",
+                                            "dashDotDot",
+                                            "mediumDashDotDot",
+                                            "slantDashDot"
+                                          ]
+                                        },
+                                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                                      },
+                                      "optional": true,
+                                      "description": "Between the cells of a range; left out: none."
+                                    }
+                                  }
+                                },
+                                "align": {
+                                  "members": {
+                                    "h": { "values": ["general", "left", "center", "right", "fill", "justify", "centerAcross", "distributed"] },
+                                    "v": { "values": ["top", "center", "bottom", "justify", "distributed"] },
+                                    "wrap": { "kind": "boolean" },
+                                    "shrink": { "kind": "boolean" },
+                                    "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+                                    "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+                                  }
+                                },
+                                "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
+                                "protection": {
+                                  "members": {
+                                    "locked": { "kind": "boolean" },
+                                    "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." }
+                                  }
+                                },
+                                "checkbox": { "kind": "boolean", "description": "The cell shows a check box.", "optional": true }
+                              },
+                              "description": "A cell format."
+                            }
+                          }
+                        },
+                        "optional": true
+                      }
+                    }
+                  },
+                  "optional": true
+                }
+              },
+              "description": "The table and pivot table styles the file defines.",
+              "optional": true
+            },
+            "extensions": {
+              "members": { "workbook": { "items": { "kind": "string" }, "optional": true }, "styles": { "items": { "kind": "string" }, "optional": true } },
+              "description": "Extension elements kept as written (XML).",
+              "optional": true
+            },
+            "kept": {
+              "members": {
+                "parts": {
+                  "items": {
+                    "type": "kdm.AssetRef",
+                    "members": {
+                      "rels": {
+                        "items": {
+                          "members": {
+                            "id": { "kind": "string", "description": "The relationship id." },
+                            "type": { "kind": "string", "description": "The relationship type." },
+                            "target": { "kind": "string", "description": "The target part or address." },
+                            "external": { "kind": "boolean", "description": "The target is outside the package.", "optional": true }
+                          }
+                        },
+                        "description": "The part's own relationships.",
+                        "optional": true
+                      }
+                    },
+                    "description": "A package part kept as the file had it: its bytes as an asset reference, its part name in `name`."
+                  },
+                  "optional": true
+                },
+                "package": {
+                  "items": {
+                    "members": {
+                      "id": { "kind": "string", "description": "The relationship id." },
+                      "type": { "kind": "string", "description": "The relationship type." },
+                      "target": { "kind": "string", "description": "The target part or address." },
+                      "external": { "kind": "boolean", "description": "The target is outside the package.", "optional": true }
+                    }
+                  },
+                  "optional": true
+                },
+                "workbook": {
+                  "items": {
+                    "members": {
+                      "id": { "kind": "string", "description": "The relationship id." },
+                      "type": { "kind": "string", "description": "The relationship type." },
+                      "target": { "kind": "string", "description": "The target part or address." },
+                      "external": { "kind": "boolean", "description": "The target is outside the package.", "optional": true }
+                    }
+                  },
+                  "optional": true
+                },
+                "workbookXml": { "items": { "kind": "string" }, "optional": true },
+                "codeName": { "kind": "string", "optional": true }
+              },
+              "description": "Parts of the file the kit does not model, written back as they were.",
+              "optional": true
+            },
+            "defaultStyle": { "kind": "string", "description": "The `styles` key of the file's own Normal style; left out: the kit's default.", "optional": true }
+          }
+        },
+        "properties": {
+          "kind": "json",
+          "optional": true,
+          "label": "document properties",
+          "type": "office.DocProps",
+          "members": {
+            "customXml": {
+              "kind": "string",
+              "description": "The custom properties part as the file wrote it, kept while `custom` still says what it says.",
+              "optional": true
+            }
+          }
+        },
+        "theme": {
+          "kind": "json",
+          "optional": true,
+          "type": "office.Theme",
+          "members": { "raw": { "kind": "string", "description": "The theme part as the file wrote it.", "optional": true } }
+        },
         "customLists": { "kind": "json", "optional": true },
         "cellStyles": { "kind": "json", "optional": true },
-        "cellStyleDefinitions": { "kind": "map", "readOnly": true, "sample": false },
-        "styles": { "kind": "map" },
+        "cellStyleDefinitions": {
+          "kind": "map",
+          "readOnly": true,
+          "sample": false,
+          "members": {
+            "*": {
+              "kind": "string",
+              "description": "A SHA-256 of the named style's definition, keyed by the SHA-256 of its lower-case name: a digest the kit compares, never read as a style."
+            }
+          }
+        },
+        "styles": {
+          "kind": "map",
+          "members": {
+            "*": {
+              "members": {
+                "order": { "kind": "integer", "minimum": 0, "description": "Its place in the style table." },
+                "style": {
+                  "members": {
+                    "font": {
+                      "members": {
+                        "name": { "kind": "string", "description": "The typeface." },
+                        "size": { "kind": "number", "unit": "pt", "minimum": 0, "description": "The size." },
+                        "bold": { "kind": "boolean" },
+                        "italic": { "kind": "boolean" },
+                        "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
+                        "strike": { "kind": "boolean" },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+                        "vert": { "values": ["baseline", "superscript", "subscript"] },
+                        "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
+                        "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+                      }
+                    },
+                    "fill": {
+                      "members": {
+                        "pattern": {
+                          "values": [
+                            "none",
+                            "solid",
+                            "gray50",
+                            "gray75",
+                            "gray25",
+                            "gray125",
+                            "gray0625",
+                            "darkHorizontal",
+                            "darkVertical",
+                            "darkDown",
+                            "darkUp",
+                            "darkGrid",
+                            "darkTrellis",
+                            "lightHorizontal",
+                            "lightVertical",
+                            "lightDown",
+                            "lightUp",
+                            "lightGrid",
+                            "lightTrellis"
+                          ]
+                        },
+                        "fg": { "type": "office.Color", "optional": true, "description": "The pattern's colour (a solid fill's colour); left out: automatic." },
+                        "bg": { "type": "office.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
+                      }
+                    },
+                    "borders": {
+                      "members": {
+                        "left": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "right": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "top": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "bottom": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "diagDown": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "diagUp": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          }
+                        },
+                        "vertical": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          },
+                          "optional": true,
+                          "description": "Between the cells of a range (a table style's or a conditional format's); left out: none."
+                        },
+                        "horizontal": {
+                          "members": {
+                            "style": {
+                              "values": [
+                                "none",
+                                "thin",
+                                "medium",
+                                "thick",
+                                "dashed",
+                                "dotted",
+                                "double",
+                                "hair",
+                                "mediumDashed",
+                                "dashDot",
+                                "mediumDashDot",
+                                "dashDotDot",
+                                "mediumDashDotDot",
+                                "slantDashDot"
+                              ]
+                            },
+                            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                          },
+                          "optional": true,
+                          "description": "Between the cells of a range; left out: none."
+                        }
+                      }
+                    },
+                    "align": {
+                      "members": {
+                        "h": { "values": ["general", "left", "center", "right", "fill", "justify", "centerAcross", "distributed"] },
+                        "v": { "values": ["top", "center", "bottom", "justify", "distributed"] },
+                        "wrap": { "kind": "boolean" },
+                        "shrink": { "kind": "boolean" },
+                        "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+                        "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+                      }
+                    },
+                    "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
+                    "protection": {
+                      "members": { "locked": { "kind": "boolean" }, "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." } }
+                    },
+                    "checkbox": { "kind": "boolean", "description": "The cell shows a check box.", "optional": true }
+                  },
+                  "description": "A cell format."
+                }
+              },
+              "description": "A cell format, keyed by a hash of its content."
+            }
+          }
+        },
         "styleObjects": { "kind": "list", "of": "Style", "readOnly": true, "sample": false },
         "names": { "kind": "list", "of": "Name" },
         "sheets": { "kind": "list", "of": "Sheet" },
@@ -37,15 +789,13 @@
       "batchOps": { "*": { "direct": true } },
       "toolId": { "field": "key", "prefix": "name:" },
       "label": "name",
-      "derived": {
-        "lookupName": { "premiseOnly": true, "description": "Digest of the case-insensitive defined name used by explicit table-name uniqueness checks" }
-      },
+      "derived": { "lookupName": { "premiseOnly": true, "description": "Digest of the case-insensitive defined name used by explicit table-name uniqueness checks" } },
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true, "sample": false },
         "name": { "kind": "string", "label": "defined name" },
         "scope": { "kind": "ref", "of": "Sheet", "optional": true },
         "formula": { "kind": "string", "label": "formula", "sample": false },
-        "props": { "kind": "json", "optional": true }
+        "props": { "kind": "json", "optional": true, "members": { "comment": { "kind": "string" }, "hidden": { "kind": "boolean" } } }
       }
     },
     "Sheet": {
@@ -54,25 +804,366 @@
       "pathName": "name",
       "fields": {
         "name": { "kind": "string", "label": "sheet name" },
-        "props": { "kind": "json", "optional": true, "label": "sheet settings", "members": { "defaultColWidth": { "minimum": 0, "maximum": 1350 }, "defaultRowHeight": { "minimum": 0, "maximum": 409.5 } } },
+        "props": {
+          "kind": "json",
+          "optional": true,
+          "label": "sheet settings",
+          "members": {
+            "defaultColWidth": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The width of a column without its own." },
+            "defaultRowHeight": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The height of a row without its own." },
+            "visibility": { "values": ["visible", "hidden", "veryHidden"] },
+            "showGridlines": { "kind": "boolean" },
+            "showHeadings": { "kind": "boolean" },
+            "showFormulas": { "kind": "boolean" },
+            "showZeros": { "kind": "boolean" },
+            "rightToLeft": { "kind": "boolean" },
+            "print": {
+              "members": {
+                "orientation": { "values": ["portrait", "landscape"] },
+                "paper": { "kind": "string", "description": "The paper size." },
+                "margins": {
+                  "tuple": [
+                    { "kind": "number", "unit": "pt" },
+                    { "kind": "number", "unit": "pt" },
+                    { "kind": "number", "unit": "pt" },
+                    { "kind": "number", "unit": "pt" },
+                    { "kind": "number", "unit": "pt" },
+                    { "kind": "number", "unit": "pt" }
+                  ],
+                  "description": "`[left, right, top, bottom, header, footer]`."
+                },
+                "printArea": { "kind": "string", "description": "A range token.", "optional": true },
+                "titleRows": {
+                  "tuple": [
+                    { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
+                    { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." }
+                  ],
+                  "optional": true,
+                  "description": "The rows repeated on every page, first and last."
+                },
+                "titleCols": {
+                  "tuple": [
+                    { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
+                    { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." }
+                  ],
+                  "optional": true,
+                  "description": "The columns repeated on every page, first and last."
+                },
+                "scale": { "kind": "number", "unit": "ratio", "minimum": 0, "description": "The print scale." },
+                "fitTo": {
+                  "tuple": [{ "kind": "integer", "minimum": 0 }, { "kind": "integer", "minimum": 0 }],
+                  "optional": true,
+                  "description": "Fit to `[width, height]` pages."
+                },
+                "gridlines": { "kind": "boolean" },
+                "headings": { "kind": "boolean" },
+                "centerH": { "kind": "boolean" },
+                "centerV": { "kind": "boolean" },
+                "header": { "kind": "string" },
+                "footer": { "kind": "string" },
+                "rowBreaks": {
+                  "items": { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
+                  "description": "Page breaks before these rows."
+                },
+                "colBreaks": {
+                  "items": { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
+                  "description": "Page breaks before these columns."
+                }
+              }
+            },
+            "farRows": {
+              "items": {
+                "members": {
+                  "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
+                  "info": {
+                    "members": {
+                      "size": {
+                        "kind": "number",
+                        "unit": "pt",
+                        "minimum": 0,
+                        "maximum": 409.5,
+                        "description": "The height of a row or width of a column; left out: the sheet's default.",
+                        "optional": true
+                      },
+                      "hidden": { "kind": "boolean" },
+                      "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
+                      "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
+                      "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
+                      "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
+                    }
+                  }
+                }
+              },
+              "optional": true,
+              "description": "The lines below the stored ones that have settings, by index."
+            },
+            "farCols": {
+              "items": {
+                "members": {
+                  "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
+                  "info": {
+                    "members": {
+                      "size": {
+                        "kind": "number",
+                        "unit": "pt",
+                        "minimum": 0,
+                        "maximum": 1350,
+                        "description": "The height of a row or width of a column; left out: the sheet's default.",
+                        "optional": true
+                      },
+                      "hidden": { "kind": "boolean" },
+                      "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
+                      "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
+                      "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
+                      "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
+                    }
+                  }
+                }
+              },
+              "optional": true,
+              "description": "The lines below the stored ones that have settings, by index."
+            },
+            "freeze": {
+              "tuple": [{ "kind": "integer", "minimum": 0, "description": "Frozen rows." }, { "kind": "integer", "minimum": 0, "description": "Frozen columns." }],
+              "optional": true,
+              "description": "Frozen panes, `[rows, columns]`."
+            },
+            "tabColor": { "type": "office.Color", "optional": true, "description": "Left out: none." },
+            "protection": {
+              "members": {
+                "passwordHash": { "kind": "string", "description": "The password's hash, as a decimal string.", "optional": true },
+                "selectLocked": { "kind": "boolean" },
+                "selectUnlocked": { "kind": "boolean" },
+                "formatCells": { "kind": "boolean" },
+                "formatColumns": { "kind": "boolean" },
+                "formatRows": { "kind": "boolean" },
+                "insertColumns": { "kind": "boolean" },
+                "insertRows": { "kind": "boolean" },
+                "deleteColumns": { "kind": "boolean" },
+                "deleteRows": { "kind": "boolean" },
+                "sort": { "kind": "boolean" },
+                "autofilter": { "kind": "boolean" }
+              },
+              "description": "Sheet protection: what stays allowed.",
+              "optional": true
+            },
+            "outlineLevels": {
+              "tuple": [{ "kind": "integer", "minimum": 0 }, { "kind": "integer", "minimum": 0 }],
+              "optional": true,
+              "description": "The outline levels shown, `[rows, columns]`."
+            },
+            "gridColor": { "type": "office.Color", "optional": true, "description": "Left out: the default." },
+            "kept": {
+              "members": {
+                "rels": {
+                  "items": {
+                    "members": {
+                      "id": { "kind": "string", "description": "The relationship id." },
+                      "type": { "kind": "string", "description": "The relationship type." },
+                      "target": { "kind": "string", "description": "The target part or address." },
+                      "external": { "kind": "boolean", "description": "The target is outside the package.", "optional": true }
+                    }
+                  },
+                  "optional": true
+                },
+                "xml": { "items": { "kind": "string" }, "optional": true },
+                "controls": { "items": { "kind": "string" }, "optional": true },
+                "printerSettings": { "kind": "string", "optional": true },
+                "codeName": { "kind": "string", "optional": true }
+              },
+              "description": "The sheet part's elements the kit does not model, kept as written.",
+              "optional": true
+            },
+            "diagrams": {
+              "items": {
+                "members": {
+                  "id": { "kind": "integer", "minimum": 0 },
+                  "anchor": {
+                    "members": {
+                      "cell": {
+                        "members": {
+                          "row": { "kind": "integer", "minimum": 0, "description": "Row index from 0." },
+                          "col": { "kind": "integer", "minimum": 0, "description": "Column index from 0." }
+                        }
+                      },
+                      "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+                      "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." },
+                      "width": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Width." },
+                      "height": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Height." },
+                      "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
+                      "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
+                    },
+                    "description": "Where the object sits, its cell by index."
+                  },
+                  "name": { "kind": "string", "optional": true },
+                  "parts": {
+                    "items": {
+                      "type": "kdm.AssetRef",
+                      "members": {
+                        "role": { "kind": "string", "description": "What the part is to the graphic (`data`, `layout`, `quickStyle`, `colors`, `drawing`)." },
+                        "relType": { "kind": "string", "description": "Its relationship type." },
+                        "ext": { "kind": "string", "description": "Its file extension." }
+                      },
+                      "description": "One part of a smart graphic, its bytes as an asset reference."
+                    }
+                  },
+                  "drawingParts": {
+                    "items": {
+                      "type": "kdm.AssetRef",
+                      "members": {
+                        "role": { "kind": "string", "description": "What the part is to the graphic (`data`, `layout`, `quickStyle`, `colors`, `drawing`)." },
+                        "relType": { "kind": "string", "description": "Its relationship type." },
+                        "ext": { "kind": "string", "description": "Its file extension." }
+                      },
+                      "description": "One part of a smart graphic, its bytes as an asset reference."
+                    },
+                    "optional": true
+                  }
+                },
+                "description": "A smart graphic kept from the file."
+              },
+              "optional": true
+            },
+            "formControls": {
+              "items": {
+                "members": {
+                  "vml": { "kind": "string", "description": "Its VML shape, as written." },
+                  "shapeType": { "kind": "string", "optional": true },
+                  "control": { "kind": "string", "optional": true },
+                  "props": { "kind": "string", "optional": true },
+                  "shapeId": { "kind": "integer", "minimum": 0 },
+                  "kind": { "kind": "string", "description": "The control's type in lower camel case (`checkbox`, `gBox`)." },
+                  "from": {
+                    "members": {
+                      "cell": {
+                        "members": {
+                          "row": { "kind": "integer", "minimum": 0, "description": "Row index from 0." },
+                          "col": { "kind": "integer", "minimum": 0, "description": "Column index from 0." }
+                        }
+                      },
+                      "dx": { "kind": "number", "unit": "pt" },
+                      "dy": { "kind": "number", "unit": "pt" }
+                    }
+                  },
+                  "to": {
+                    "members": {
+                      "cell": {
+                        "members": {
+                          "row": { "kind": "integer", "minimum": 0, "description": "Row index from 0." },
+                          "col": { "kind": "integer", "minimum": 0, "description": "Column index from 0." }
+                        }
+                      },
+                      "dx": { "kind": "number", "unit": "pt" },
+                      "dy": { "kind": "number", "unit": "pt" }
+                    }
+                  },
+                  "checked": { "kind": "boolean" },
+                  "text": { "kind": "string" }
+                },
+                "description": "A form control kept from the file."
+              },
+              "optional": true
+            }
+          }
+        },
         "rows": { "kind": "list", "of": "Row" },
         "cols": { "kind": "list", "of": "Col" },
         "axisChanges": { "kind": "list", "of": "AxisChange", "readOnly": true, "sample": false },
         "axisHistory": { "kind": "json", "optional": true, "readOnly": true, "sample": false },
-        "cells": { "kind": "map", "owns": true, "of": "Cell" },
-        "hyperlinks": { "kind": "map" },
+        "cells": {
+          "kind": "map",
+          "owns": true,
+          "of": "Cell",
+          "members": { "*": { "kind": "string", "description": "The `Cell` object's id. Keys are `<rowObject>:<columnObject>`." } }
+        },
+        "hyperlinks": {
+          "kind": "map",
+          "members": {
+            "*": {
+              "members": {
+                "target": { "kind": "string", "description": "An address, or a place in the workbook in id form (`#` before it when the file wrote one)." },
+                "tooltip": { "kind": "string", "optional": true },
+                "display": { "kind": "string", "optional": true },
+                "external": { "kind": "boolean", "description": "The target is outside the workbook.", "optional": true },
+                "written": { "kind": "string", "description": "A place in the workbook as written, read when its sheet is gone.", "optional": true }
+              }
+            }
+          }
+        },
         "merges": { "kind": "list", "of": "Merge", "readOnly": true, "sample": false },
         "condFormats": { "kind": "list", "of": "CondFormat", "readOnly": true, "sample": false },
         "validations": { "kind": "list", "of": "Validation", "readOnly": true, "sample": false },
         "tables": { "kind": "list", "of": "Table", "readOnly": true, "sample": false },
-        "autofilter": { "kind": "json", "optional": true, "readOnly": true, "sample": false },
+        "autofilter": {
+          "kind": "json",
+          "optional": true,
+          "readOnly": true,
+          "sample": false,
+          "members": {
+            "range": { "kind": "string", "description": "A range token." },
+            "criteria": {
+              "items": {
+                "members": {
+                  "column": { "kind": "integer", "minimum": 0, "description": "The column's offset in the range." },
+                  "criterion": {
+                    "tag": "kind",
+                    "variants": {
+                      "values": { "members": { "values": { "items": { "kind": "string" } }, "blanks": { "kind": "boolean" } } },
+                      "custom": {
+                        "members": {
+                          "op": { "kind": "string" },
+                          "value": { "kind": "string" },
+                          "op2": { "kind": "string", "optional": true },
+                          "value2": { "kind": "string", "optional": true },
+                          "and": { "kind": "boolean" }
+                        }
+                      },
+                      "top": { "members": { "bottom": { "kind": "boolean" }, "percent": { "kind": "boolean" }, "count": { "kind": "integer", "minimum": 0 } } },
+                      "average": { "members": { "above": { "kind": "boolean" } } },
+                      "fillColor": { "members": { "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." } } },
+                      "fontColor": { "members": { "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." } } }
+                    }
+                  }
+                }
+              },
+              "description": "The filter's criteria by column."
+            },
+            "extra": {
+              "items": { "members": { "name": { "kind": "string" }, "ns": { "kind": "string" }, "value": { "kind": "string" } } },
+              "optional": true,
+              "description": "Attributes of other namespaces, kept as written."
+            }
+          }
+        },
         "sparklines": { "kind": "list", "of": "Sparkline", "readOnly": true, "sample": false },
         "pivots": { "kind": "list", "of": "Pivot", "readOnly": true, "sample": false },
-        "constraints": { "kind": "map", "readOnly": true, "sample": false },
+        "constraints": {
+          "kind": "map",
+          "readOnly": true,
+          "sample": false,
+          "members": {
+            "*": {
+              "kind": "string",
+              "description": "A SHA-256 of the merges, tables and validations covering the block of cells its key names: what concurrent edits are checked against, never read as content."
+            }
+          }
+        },
         "groups": { "kind": "list", "of": "Group", "readOnly": true, "sample": false },
         "images": { "kind": "list", "of": "Image", "sample": false },
-        "shapes": { "kind": "map", "owns": true, "readOnly": true, "sample": false },
-        "charts": { "kind": "map", "owns": true, "readOnly": true, "sample": false },
+        "shapes": {
+          "kind": "map",
+          "owns": true,
+          "readOnly": true,
+          "sample": false,
+          "members": { "*": { "kind": "string", "description": "The `Shape` object's id. Keys are `drawing:<id>`." } }
+        },
+        "charts": {
+          "kind": "map",
+          "owns": true,
+          "readOnly": true,
+          "sample": false,
+          "members": { "*": { "kind": "string", "description": "The `Chart` object's id. Keys are `drawing:<id>`." } }
+        },
         "sheetId": { "kind": "integer", "optional": true, "readOnly": true }
       },
       "toolId": { "field": "sheetId", "prefix": "sheet:" },
@@ -95,7 +1186,28 @@
     },
     "AxisChange": {
       "fields": {
-        "change": { "kind": "json", "optional": true, "readOnly": true, "sample": false }
+        "change": {
+          "kind": "json",
+          "optional": true,
+          "readOnly": true,
+          "sample": false,
+          "members": {
+            "id": { "kind": "string", "description": "The `AxisChange` object's id." },
+            "axis": { "values": ["rows", "columns"] },
+            "count": { "kind": "integer", "minimum": 0 },
+            "kind": { "values": ["insert", "delete"] },
+            "spans": {
+              "items": {
+                "members": {
+                  "source": { "kind": "string", "description": "The original axis (empty) or the insertion that made the lines, by id." },
+                  "start": { "kind": "integer", "minimum": 0 },
+                  "end": { "kind": "integer", "minimum": 0 }
+                }
+              },
+              "description": "The lines it inserted before or deleted."
+            }
+          }
+        }
       }
     },
     "AxisFacts": {
@@ -105,15 +1217,10 @@
         "contents": { "premiseOnly": true, "description": "Axis settings and derived reads, including normalized implicit empty defaults" },
         "conditionalRanges": { "premiseOnly": true, "description": "Conditional clear coverage by sheet, independent of stored sheet edits" }
       },
-      "fields": {
-        "key": { "kind": "string", "readOnly": true, "sample": false }
-      }
+      "fields": { "key": { "kind": "string", "readOnly": true, "sample": false } }
     },
     "Cell": {
-      "batchOps": {
-        "set.input": { "command": "cell.set", "params": { "cell": "target", "input": "value" } },
-        "*": { "direct": true }
-      },
+      "batchOps": { "set.input": { "command": "cell.set", "params": { "cell": "target", "input": "value" } }, "*": { "direct": true } },
       "toolId": { "field": "address", "prefix": "cell:" },
       "label": "label",
       "fields": {
@@ -124,26 +1231,77 @@
           "kind": "text",
           "label": "cell text",
           "marks": {
-            "bold": { "expand": "after" },
-            "italic": { "expand": "after" },
-            "underline": { "expand": "after" },
-            "underlineStyle": { "expand": "after" },
-            "underlineAccounting": { "expand": "after" },
-            "strike": { "expand": "after" },
-            "font": { "expand": "after" },
-            "size": { "expand": "after" },
+            "bold": { "expand": "after", "kind": "boolean" },
+            "italic": { "expand": "after", "kind": "boolean" },
+            "underline": { "expand": "after", "kind": "boolean" },
+            "underlineStyle": {
+              "expand": "after",
+              "values": [
+                "words",
+                "dbl",
+                "heavy",
+                "dotted",
+                "dottedHeavy",
+                "dash",
+                "dashHeavy",
+                "dashLong",
+                "dashLongHeavy",
+                "dotDash",
+                "dotDashHeavy",
+                "dotDotDash",
+                "dotDotDashHeavy",
+                "wavy",
+                "wavyHeavy",
+                "wavyDbl"
+              ]
+            },
+            "underlineAccounting": { "expand": "after", "kind": "boolean", "description": "The underline is an accounting one, under the whole cell." },
+            "strike": { "expand": "after", "values": ["none", "single", "double"] },
+            "font": { "expand": "after", "kind": "string" },
+            "size": { "expand": "after", "unit": "pt" },
             "color": { "expand": "after", "type": "office.Color" },
-            "colorKept": { "expand": "after" },
-            "baseline": { "expand": "after" },
-            "family": { "expand": "after" },
-            "charset": { "expand": "after" },
-            "scheme": { "expand": "after" },
-            "extra": { "expand": "after" }
+            "colorKept": {
+              "expand": "after",
+              "members": {
+                "auto": { "kind": "boolean", "optional": true },
+                "rgb": { "kind": "string", "description": "`AARRGGBB` or `RRGGBB` hexadecimal, as written.", "optional": true },
+                "theme": { "kind": "integer", "minimum": 0, "description": "A theme colour index.", "optional": true },
+                "indexed": { "kind": "integer", "minimum": 0, "description": "A legacy palette index.", "optional": true },
+                "tint": {
+                  "kind": "number",
+                  "unit": "ratio",
+                  "minimum": -1,
+                  "maximum": 1,
+                  "description": "Lighter (above 0) or darker (below 0), -1 to 1.",
+                  "optional": true
+                }
+              },
+              "description": "The file's spelling of `color`, only where `color` does not give it back."
+            },
+            "baseline": { "expand": "after", "unit": "ratio" },
+            "family": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font family number, as the file gives it." },
+            "charset": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it." },
+            "scheme": { "expand": "after", "kind": "string", "description": "The theme font it follows (`major`, `minor`)." },
+            "extra": {
+              "expand": "after",
+              "members": {
+                "outline": { "kind": "boolean", "optional": true },
+                "shadow": { "kind": "boolean", "optional": true },
+                "condense": { "kind": "boolean", "optional": true },
+                "extend": { "kind": "boolean", "optional": true }
+              },
+              "description": "The run's other font switches."
+            }
           }
         },
         "style": { "kind": "string", "optional": true },
         "array": { "kind": "string", "optional": true },
-        "picture": { "kind": "json", "optional": true },
+        "picture": {
+          "kind": "json",
+          "optional": true,
+          "type": "kdm.AssetRef",
+          "members": { "alt": { "kind": "string", "description": "The picture's alternative text." } }
+        },
         "by": { "kind": "string", "optional": true, "readOnly": true },
         "key": { "kind": "string", "optional": true, "readOnly": true }
       }
@@ -153,7 +1311,10 @@
       "toolId": { "field": "key", "prefix": "row:" },
       "derived": {
         "conditionalAreas": { "premiseOnly": true, "description": "Numeric rule ranges by persistent start row, held by clears under the same-field decision" },
-        "spellingInputs": { "premiseOnly": true, "description": "Bounded nonnumeric row inputs searched by spelling, indexed by column; numeric literals use the existing cell input journal" },
+        "spellingInputs": {
+          "premiseOnly": true,
+          "description": "Bounded nonnumeric row inputs searched by spelling, indexed by column; numeric literals use the existing cell input journal"
+        },
         "spellingHeader": { "premiseOnly": true, "description": "Header table membership and names for this stable row" },
         "layout": { "premiseOnly": true, "description": "Digest of this row's cells, effective styles, merge coverage and widths used by automatic row fitting" },
         "fit": { "premiseOnly": true, "description": "Digest of non-default height contributions from base fonts, wrapping and line breaks" },
@@ -166,7 +1327,26 @@
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true },
         "index": { "kind": "integer", "optional": true, "readOnly": true, "position": true },
-        "info": { "kind": "json", "optional": true, "label": "row settings", "members": { "size": { "minimum": 0, "maximum": 409.5 } } },
+        "info": {
+          "kind": "json",
+          "optional": true,
+          "label": "row settings",
+          "members": {
+            "size": {
+              "kind": "number",
+              "unit": "pt",
+              "minimum": 0,
+              "maximum": 409.5,
+              "description": "The height of a row or width of a column; left out: the sheet's default.",
+              "optional": true
+            },
+            "hidden": { "kind": "boolean" },
+            "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
+            "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
+            "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
+            "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
+          }
+        },
         "gone": { "kind": "boolean", "optional": true, "position": true }
       }
     },
@@ -185,7 +1365,26 @@
       "fields": {
         "key": { "kind": "string", "optional": true, "readOnly": true },
         "index": { "kind": "integer", "optional": true, "readOnly": true, "position": true },
-        "info": { "kind": "json", "optional": true, "label": "column settings", "members": { "size": { "minimum": 0, "maximum": 1350 } } },
+        "info": {
+          "kind": "json",
+          "optional": true,
+          "label": "column settings",
+          "members": {
+            "size": {
+              "kind": "number",
+              "unit": "pt",
+              "minimum": 0,
+              "maximum": 1350,
+              "description": "The height of a row or width of a column; left out: the sheet's default.",
+              "optional": true
+            },
+            "hidden": { "kind": "boolean" },
+            "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
+            "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
+            "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
+            "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
+          }
+        },
         "gone": { "kind": "boolean", "optional": true, "position": true }
       }
     },
@@ -213,7 +1412,48 @@
         "name": { "kind": "string", "readOnly": true },
         "range": { "kind": "string", "readOnly": true },
         "columns": { "kind": "list", "of": "TableColumn", "readOnly": true },
-        "props": { "kind": "json", "readOnly": true }
+        "props": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "headerRow": { "kind": "boolean" },
+            "totalsRow": { "kind": "boolean" },
+            "style": { "kind": "string", "description": "The table style's name." },
+            "bandedRows": { "kind": "boolean" },
+            "bandedCols": { "kind": "boolean" },
+            "firstCol": { "kind": "boolean" },
+            "lastCol": { "kind": "boolean" },
+            "filterButton": { "kind": "boolean" },
+            "criteria": {
+              "items": {
+                "members": {
+                  "column": { "kind": "integer", "minimum": 0, "description": "The column's offset in the range." },
+                  "criterion": {
+                    "tag": "kind",
+                    "variants": {
+                      "values": { "members": { "values": { "items": { "kind": "string" } }, "blanks": { "kind": "boolean" } } },
+                      "custom": {
+                        "members": {
+                          "op": { "kind": "string" },
+                          "value": { "kind": "string" },
+                          "op2": { "kind": "string", "optional": true },
+                          "value2": { "kind": "string", "optional": true },
+                          "and": { "kind": "boolean" }
+                        }
+                      },
+                      "top": { "members": { "bottom": { "kind": "boolean" }, "percent": { "kind": "boolean" }, "count": { "kind": "integer", "minimum": 0 } } },
+                      "average": { "members": { "above": { "kind": "boolean" } } },
+                      "fillColor": { "members": { "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." } } },
+                      "fontColor": { "members": { "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." } } }
+                    }
+                  }
+                }
+              },
+              "description": "The filter's criteria by column.",
+              "optional": true
+            }
+          }
+        }
       }
     },
     "TableColumn": {
@@ -221,7 +1461,15 @@
       "label": "name",
       "fields": {
         "name": { "kind": "string", "label": "column name", "sample": false },
-        "props": { "kind": "json", "readOnly": true }
+        "props": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "totals": { "values": ["none", "average", "count", "countNums", "max", "min", "sum", "stdDev", "var", "custom"] },
+            "totalsLabel": { "kind": "string", "description": "The totals row's label, or its formula in id form for `custom`.", "optional": true },
+            "formula": { "kind": "string", "description": "The calculated column's formula in id form.", "optional": true }
+          }
+        }
       }
     },
     "Pivot": {
@@ -235,22 +1483,429 @@
         "anchor": { "kind": "string", "readOnly": true },
         "source": { "kind": "string", "readOnly": true },
         "lastRange": { "kind": "string", "optional": true, "readOnly": true },
-        "props": { "kind": "json", "readOnly": true }
+        "props": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "rows": {
+              "items": {
+                "members": {
+                  "sourceCol": { "kind": "string", "description": "The source column's header." },
+                  "sort": { "values": ["asc", "desc", "none"] },
+                  "dateGroup": { "values": ["none", "years", "quarters", "months", "days"] },
+                  "collapsedItems": { "items": { "kind": "string" } }
+                }
+              }
+            },
+            "columns": {
+              "items": {
+                "members": {
+                  "sourceCol": { "kind": "string", "description": "The source column's header." },
+                  "sort": { "values": ["asc", "desc", "none"] },
+                  "dateGroup": { "values": ["none", "years", "quarters", "months", "days"] },
+                  "collapsedItems": { "items": { "kind": "string" } }
+                }
+              }
+            },
+            "values": {
+              "items": {
+                "members": {
+                  "sourceCol": { "kind": "string" },
+                  "func": { "values": ["sum", "count", "average", "max", "min", "product", "countNumbers", "stdDev", "stdDevP", "var", "varP"] },
+                  "name": { "kind": "string" },
+                  "showAs": { "values": ["normal", "percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal", "runningTotal", "rank"] },
+                  "numberFormat": { "kind": "string", "optional": true }
+                }
+              }
+            },
+            "filters": {
+              "items": {
+                "members": {
+                  "sourceCol": { "kind": "string" },
+                  "selected": { "items": { "kind": "string" }, "optional": true, "description": "The items shown; left out: all." }
+                }
+              }
+            },
+            "layout": { "values": ["compact", "outline", "tabular"] },
+            "grandTotalsRows": { "kind": "boolean" },
+            "grandTotalsCols": { "kind": "boolean" },
+            "subtotals": { "kind": "boolean" },
+            "subtotalsTop": { "kind": "boolean" },
+            "style": { "kind": "string" },
+            "showHeaders": { "kind": "boolean" }
+          }
+        }
       }
     },
-    "Merge": {
-      "batchOps": { "*": { "direct": true } },
-      "readOnly": true,
-      "fields": {
-        "range": { "kind": "string", "readOnly": true }
-      }
-    },
+    "Merge": { "batchOps": { "*": { "direct": true } }, "readOnly": true, "fields": { "range": { "kind": "string", "readOnly": true } } },
     "CondFormat": {
       "batchOps": { "*": { "direct": true } },
       "readOnly": true,
       "fields": {
         "ranges": { "kind": "json", "readOnly": true },
-        "rule": { "kind": "json", "readOnly": true },
+        "rule": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "kind": {
+              "values": [
+                "cellIs",
+                "expression",
+                "containsText",
+                "notContainsText",
+                "beginsWith",
+                "endsWith",
+                "blanks",
+                "noBlanks",
+                "errors",
+                "noErrors",
+                "duplicate",
+                "unique",
+                "top10",
+                "aboveAverage",
+                "timePeriod",
+                "colorScale",
+                "dataBar",
+                "iconSet"
+              ],
+              "description": "The rule's kind; the other members are those of that kind."
+            },
+            "op": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"], "optional": true },
+            "a": { "kind": "string", "description": "The first value, a formula in id form.", "optional": true },
+            "b": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
+            "style": {
+              "members": {
+                "font": {
+                  "members": {
+                    "name": { "kind": "string", "description": "The typeface." },
+                    "size": { "kind": "number", "unit": "pt", "minimum": 0, "description": "The size." },
+                    "bold": { "kind": "boolean" },
+                    "italic": { "kind": "boolean" },
+                    "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
+                    "strike": { "kind": "boolean" },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+                    "vert": { "values": ["baseline", "superscript", "subscript"] },
+                    "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
+                    "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+                  }
+                },
+                "fill": {
+                  "members": {
+                    "pattern": {
+                      "values": [
+                        "none",
+                        "solid",
+                        "gray50",
+                        "gray75",
+                        "gray25",
+                        "gray125",
+                        "gray0625",
+                        "darkHorizontal",
+                        "darkVertical",
+                        "darkDown",
+                        "darkUp",
+                        "darkGrid",
+                        "darkTrellis",
+                        "lightHorizontal",
+                        "lightVertical",
+                        "lightDown",
+                        "lightUp",
+                        "lightGrid",
+                        "lightTrellis"
+                      ]
+                    },
+                    "fg": { "type": "office.Color", "optional": true, "description": "The pattern's colour (a solid fill's colour); left out: automatic." },
+                    "bg": { "type": "office.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
+                  }
+                },
+                "borders": {
+                  "members": {
+                    "left": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "right": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "top": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "bottom": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "diagDown": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "diagUp": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      }
+                    },
+                    "vertical": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      },
+                      "optional": true,
+                      "description": "Between the cells of a range (a table style's or a conditional format's); left out: none."
+                    },
+                    "horizontal": {
+                      "members": {
+                        "style": {
+                          "values": [
+                            "none",
+                            "thin",
+                            "medium",
+                            "thick",
+                            "dashed",
+                            "dotted",
+                            "double",
+                            "hair",
+                            "mediumDashed",
+                            "dashDot",
+                            "mediumDashDot",
+                            "dashDotDot",
+                            "mediumDashDotDot",
+                            "slantDashDot"
+                          ]
+                        },
+                        "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                      },
+                      "optional": true,
+                      "description": "Between the cells of a range; left out: none."
+                    }
+                  }
+                },
+                "align": {
+                  "members": {
+                    "h": { "values": ["general", "left", "center", "right", "fill", "justify", "centerAcross", "distributed"] },
+                    "v": { "values": ["top", "center", "bottom", "justify", "distributed"] },
+                    "wrap": { "kind": "boolean" },
+                    "shrink": { "kind": "boolean" },
+                    "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+                    "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+                  }
+                },
+                "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
+                "protection": {
+                  "members": { "locked": { "kind": "boolean" }, "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." } }
+                },
+                "checkbox": { "kind": "boolean", "description": "The cell shows a check box.", "optional": true }
+              },
+              "description": "The format the rule applies.",
+              "optional": true
+            },
+            "formula": { "kind": "string", "description": "A formula in id form.", "optional": true },
+            "text": { "kind": "string", "optional": true },
+            "bottom": { "kind": "boolean", "optional": true },
+            "percent": { "kind": "boolean", "optional": true },
+            "rank": { "kind": "integer", "minimum": 0, "optional": true },
+            "below": { "kind": "boolean", "optional": true },
+            "equal": { "kind": "boolean", "optional": true },
+            "stdDev": { "kind": "integer", "minimum": 0, "description": "Standard deviations from the average; 0: none.", "optional": true },
+            "period": { "kind": "string", "description": "`today`, `lastWeek`, ... as the format names them.", "optional": true },
+            "stops": {
+              "items": {
+                "members": {
+                  "threshold": {
+                    "tag": "kind",
+                    "variants": {
+                      "min": { "kind": "object" },
+                      "max": { "kind": "object" },
+                      "number": { "members": { "value": { "kind": "number" } } },
+                      "percent": { "members": { "value": { "kind": "number", "description": "Percent, 0 to 100." } } },
+                      "percentile": { "members": { "value": { "kind": "number", "description": "Percentile, 0 to 100." } } },
+                      "formula": { "members": { "value": { "kind": "string", "description": "A formula in id form." } } }
+                    },
+                    "description": "A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula."
+                  },
+                  "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                }
+              },
+              "optional": true
+            },
+            "min": {
+              "tag": "kind",
+              "variants": {
+                "min": { "kind": "object" },
+                "max": { "kind": "object" },
+                "number": { "members": { "value": { "kind": "number" } } },
+                "percent": { "members": { "value": { "kind": "number", "description": "Percent, 0 to 100." } } },
+                "percentile": { "members": { "value": { "kind": "number", "description": "Percentile, 0 to 100." } } },
+                "formula": { "members": { "value": { "kind": "string", "description": "A formula in id form." } } }
+              },
+              "description": "A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula.",
+              "optional": true
+            },
+            "max": {
+              "tag": "kind",
+              "variants": {
+                "min": { "kind": "object" },
+                "max": { "kind": "object" },
+                "number": { "members": { "value": { "kind": "number" } } },
+                "percent": { "members": { "value": { "kind": "number", "description": "Percent, 0 to 100." } } },
+                "percentile": { "members": { "value": { "kind": "number", "description": "Percentile, 0 to 100." } } },
+                "formula": { "members": { "value": { "kind": "string", "description": "A formula in id form." } } }
+              },
+              "description": "A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula.",
+              "optional": true
+            },
+            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+            "gradient": { "kind": "boolean", "optional": true },
+            "showValue": { "kind": "boolean", "optional": true },
+            "set": { "kind": "string", "description": "The icon set's name (`3Arrows`).", "optional": true },
+            "thresholds": {
+              "items": {
+                "tag": "kind",
+                "variants": {
+                  "min": { "kind": "object" },
+                  "max": { "kind": "object" },
+                  "number": { "members": { "value": { "kind": "number" } } },
+                  "percent": { "members": { "value": { "kind": "number", "description": "Percent, 0 to 100." } } },
+                  "percentile": { "members": { "value": { "kind": "number", "description": "Percentile, 0 to 100." } } },
+                  "formula": { "members": { "value": { "kind": "string", "description": "A formula in id form." } } }
+                },
+                "description": "A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula."
+              },
+              "optional": true
+            },
+            "reverse": { "kind": "boolean", "optional": true }
+          }
+        },
         "priority": { "kind": "integer", "readOnly": true },
         "stopIfTrue": { "kind": "boolean", "readOnly": true }
       }
@@ -260,7 +1915,25 @@
       "readOnly": true,
       "fields": {
         "ranges": { "kind": "json", "readOnly": true },
-        "rule": { "kind": "json", "readOnly": true }
+        "rule": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "type": { "values": ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"] },
+            "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"] },
+            "formula1": { "kind": "string", "description": "In id form." },
+            "formula2": { "kind": "string", "description": "In id form.", "optional": true },
+            "ignoreBlank": { "kind": "boolean" },
+            "dropdown": { "kind": "boolean" },
+            "inputTitle": { "kind": "string" },
+            "inputMessage": { "kind": "string" },
+            "showInput": { "kind": "boolean" },
+            "errorTitle": { "kind": "string" },
+            "errorMessage": { "kind": "string" },
+            "errorStyle": { "values": ["stop", "warning", "information"] },
+            "showError": { "kind": "boolean" }
+          }
+        }
       }
     },
     "Sparkline": {
@@ -269,14 +1942,22 @@
       "fields": {
         "cell": { "kind": "string", "readOnly": true },
         "source": { "kind": "string", "readOnly": true },
-        "props": { "kind": "json", "readOnly": true }
+        "props": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "kind": { "values": ["line", "column", "winLoss"] },
+            "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+            "markers": { "kind": "boolean" }
+          }
+        }
       }
     },
     "CommentThread": {
       "batchOps": { "*": { "direct": true } },
       "toolId": { "field": "address", "prefix": "comment:" },
       "fields": {
-        "anchor": { "kind": "json", "label": "where the thread is" },
+        "anchor": { "kind": "json", "label": "where the thread is", "type": "kdm.CommentAnchor" },
         "resolved": { "kind": "boolean", "optional": true, "label": "resolved" },
         "comments": { "kind": "list", "of": "Comment" },
         "kind": { "kind": "enum", "values": ["note", "thread"], "optional": true, "label": "note or thread", "sample": false },
@@ -302,69 +1983,721 @@
         "key": { "kind": "string", "readOnly": true },
         "name": { "kind": "string", "optional": true, "readOnly": true },
         "kind": { "kind": "string", "optional": true, "readOnly": true },
-        "value": { "kind": "json", "readOnly": true }
+        "value": {
+          "kind": "json",
+          "readOnly": true,
+          "members": {
+            "font": {
+              "members": {
+                "name": { "kind": "string", "description": "The typeface." },
+                "size": { "kind": "number", "unit": "pt", "minimum": 0, "description": "The size." },
+                "bold": { "kind": "boolean" },
+                "italic": { "kind": "boolean" },
+                "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
+                "strike": { "kind": "boolean" },
+                "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+                "vert": { "values": ["baseline", "superscript", "subscript"] },
+                "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
+                "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+              },
+              "optional": true,
+              "description": "A cell format's (the object's `kind` is left out or `cell`)."
+            },
+            "fill": {
+              "members": {
+                "pattern": {
+                  "values": [
+                    "none",
+                    "solid",
+                    "gray50",
+                    "gray75",
+                    "gray25",
+                    "gray125",
+                    "gray0625",
+                    "darkHorizontal",
+                    "darkVertical",
+                    "darkDown",
+                    "darkUp",
+                    "darkGrid",
+                    "darkTrellis",
+                    "lightHorizontal",
+                    "lightVertical",
+                    "lightDown",
+                    "lightUp",
+                    "lightGrid",
+                    "lightTrellis"
+                  ]
+                },
+                "fg": { "type": "office.Color", "optional": true, "description": "The pattern's colour (a solid fill's colour); left out: automatic." },
+                "bg": { "type": "office.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
+              },
+              "optional": true,
+              "description": "A cell format's (the object's `kind` is left out or `cell`)."
+            },
+            "borders": {
+              "members": {
+                "left": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "right": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "top": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "bottom": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "diagDown": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "diagUp": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  }
+                },
+                "vertical": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  },
+                  "optional": true,
+                  "description": "Between the cells of a range (a table style's or a conditional format's); left out: none."
+                },
+                "horizontal": {
+                  "members": {
+                    "style": {
+                      "values": [
+                        "none",
+                        "thin",
+                        "medium",
+                        "thick",
+                        "dashed",
+                        "dotted",
+                        "double",
+                        "hair",
+                        "mediumDashed",
+                        "dashDot",
+                        "mediumDashDot",
+                        "dashDotDot",
+                        "mediumDashDotDot",
+                        "slantDashDot"
+                      ]
+                    },
+                    "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                  },
+                  "optional": true,
+                  "description": "Between the cells of a range; left out: none."
+                }
+              },
+              "optional": true,
+              "description": "A cell format's (the object's `kind` is left out or `cell`)."
+            },
+            "align": {
+              "members": {
+                "h": { "values": ["general", "left", "center", "right", "fill", "justify", "centerAcross", "distributed"] },
+                "v": { "values": ["top", "center", "bottom", "justify", "distributed"] },
+                "wrap": { "kind": "boolean" },
+                "shrink": { "kind": "boolean" },
+                "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+                "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+              },
+              "optional": true,
+              "description": "A cell format's (the object's `kind` is left out or `cell`)."
+            },
+            "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`).", "optional": true },
+            "protection": {
+              "members": { "locked": { "kind": "boolean" }, "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." } },
+              "optional": true,
+              "description": "A cell format's (the object's `kind` is left out or `cell`)."
+            },
+            "checkbox": { "kind": "boolean", "description": "The cell shows a check box.", "optional": true },
+            "name": { "kind": "string", "description": "A table style's name.", "optional": true },
+            "table": { "kind": "boolean", "optional": true, "description": "A table style's (the object's `kind` is `table`)." },
+            "pivot": { "kind": "boolean", "optional": true, "description": "A table style's (the object's `kind` is `table`)." },
+            "uid": { "kind": "string", "optional": true, "description": "A table style's (the object's `kind` is `table`)." },
+            "elements": {
+              "items": {
+                "members": {
+                  "kind": { "kind": "string" },
+                  "size": { "kind": "integer", "minimum": 0, "optional": true },
+                  "style": {
+                    "members": {
+                      "font": {
+                        "members": {
+                          "name": { "kind": "string", "description": "The typeface." },
+                          "size": { "kind": "number", "unit": "pt", "minimum": 0, "description": "The size." },
+                          "bold": { "kind": "boolean" },
+                          "italic": { "kind": "boolean" },
+                          "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
+                          "strike": { "kind": "boolean" },
+                          "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." },
+                          "vert": { "values": ["baseline", "superscript", "subscript"] },
+                          "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
+                          "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+                        }
+                      },
+                      "fill": {
+                        "members": {
+                          "pattern": {
+                            "values": [
+                              "none",
+                              "solid",
+                              "gray50",
+                              "gray75",
+                              "gray25",
+                              "gray125",
+                              "gray0625",
+                              "darkHorizontal",
+                              "darkVertical",
+                              "darkDown",
+                              "darkUp",
+                              "darkGrid",
+                              "darkTrellis",
+                              "lightHorizontal",
+                              "lightVertical",
+                              "lightDown",
+                              "lightUp",
+                              "lightGrid",
+                              "lightTrellis"
+                            ]
+                          },
+                          "fg": { "type": "office.Color", "optional": true, "description": "The pattern's colour (a solid fill's colour); left out: automatic." },
+                          "bg": { "type": "office.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
+                        }
+                      },
+                      "borders": {
+                        "members": {
+                          "left": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "right": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "top": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "bottom": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "diagDown": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "diagUp": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            }
+                          },
+                          "vertical": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            },
+                            "optional": true,
+                            "description": "Between the cells of a range (a table style's or a conditional format's); left out: none."
+                          },
+                          "horizontal": {
+                            "members": {
+                              "style": {
+                                "values": [
+                                  "none",
+                                  "thin",
+                                  "medium",
+                                  "thick",
+                                  "dashed",
+                                  "dotted",
+                                  "double",
+                                  "hair",
+                                  "mediumDashed",
+                                  "dashDot",
+                                  "mediumDashDot",
+                                  "dashDotDot",
+                                  "mediumDashDotDot",
+                                  "slantDashDot"
+                                ]
+                              },
+                              "color": { "type": "office.Color", "optional": true, "description": "Left out: automatic." }
+                            },
+                            "optional": true,
+                            "description": "Between the cells of a range; left out: none."
+                          }
+                        }
+                      },
+                      "align": {
+                        "members": {
+                          "h": { "values": ["general", "left", "center", "right", "fill", "justify", "centerAcross", "distributed"] },
+                          "v": { "values": ["top", "center", "bottom", "justify", "distributed"] },
+                          "wrap": { "kind": "boolean" },
+                          "shrink": { "kind": "boolean" },
+                          "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+                          "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+                        }
+                      },
+                      "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
+                      "protection": {
+                        "members": {
+                          "locked": { "kind": "boolean" },
+                          "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." }
+                        }
+                      },
+                      "checkbox": { "kind": "boolean", "description": "The cell shows a check box.", "optional": true }
+                    },
+                    "description": "A cell format."
+                  }
+                }
+              },
+              "optional": true,
+              "description": "A table style's (the object's `kind` is `table`)."
+            }
+          }
+        }
       }
     },
     "Image": {
       "batchOps": { "*": { "direct": true } },
-      "derived": {
-        "anchorMode": { "premiseOnly": true, "description": "Anchor mode held as replacement content without holding geometry" }
-      },
+      "derived": { "anchorMode": { "premiseOnly": true, "description": "Anchor mode held as replacement content without holding geometry" } },
       "fields": {
-        "props": { "kind": "json", "optional": true },
-        "asset": { "kind": "json", "optional": true },
+        "props": {
+          "kind": "json",
+          "optional": true,
+          "members": {
+            "id": { "kind": "integer", "minimum": 0, "description": "The drawing id." },
+            "anchor": {
+              "members": {
+                "cell": {
+                  "tuple": [{ "kind": "string", "description": "The row's line token." }, { "kind": "string", "description": "The column's line token." }],
+                  "description": "The anchor cell as `[row, column]` line tokens."
+                },
+                "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+                "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." },
+                "width": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Width." },
+                "height": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Height." },
+                "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
+                "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
+              },
+              "description": "Where the object sits: its top-left cell and offset, its size."
+            },
+            "mime": { "kind": "string" },
+            "alt": { "kind": "string" },
+            "blipExt": { "kind": "string", "description": "The picture's extension elements, kept as written.", "optional": true },
+            "crop": { "type": "office.Crop", "optional": true },
+            "adjust": { "type": "office.PictureAdjust", "optional": true }
+          }
+        },
+        "asset": { "kind": "json", "optional": true, "type": "kdm.AssetRef" },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
       },
       "toolId": { "field": "key", "prefix": "drawing:" }
     },
     "Shape": {
       "batchOps": { "*": { "direct": true } },
-      "derived": {
-        "anchorMode": { "premiseOnly": true, "description": "Anchor mode held as replacement content without holding geometry" }
-      },
+      "derived": { "anchorMode": { "premiseOnly": true, "description": "Anchor mode held as replacement content without holding geometry" } },
       "fields": {
         "sheet": { "kind": "ref", "of": "Sheet", "position": true },
         "z": { "kind": "number", "optional": true, "position": true, "sample": false },
-        "frame": { "kind": "json", "optional": true, "position": true, "label": "drawing anchor", "sample": false, "members": { "rot": { "unit": "deg", "minimum": 0, "maximum": 360, "description": "Turn clockwise about the centre" } } },
-        "look": { "kind": "map", "entries": {
-          "kind": { "values": ["shape", "textBox", "icon", "ink"], "optional": true, "default": "shape" },
-          "geom": { "type": "office.Geom", "optional": true, "description": "Its outline; left out: a plain rectangle" },
-          "fill": { "type": "office.Fill", "optional": true, "description": "Left out: not filled" },
-          "line": { "type": "office.Line", "optional": true },
-          "effects": { "type": "office.Effects", "optional": true },
-          "textFrame": { "type": "office.TextBody", "optional": true, "description": "The text's frame (TextBody without paragraphs); left out: none set" },
-          "paragraphs": { "optional": true, "description": "Each paragraph's properties (office.Paragraph without runs), in order; left out: none set" }
-        } },
+        "frame": {
+          "kind": "json",
+          "optional": true,
+          "position": true,
+          "label": "drawing anchor",
+          "sample": false,
+          "members": {
+            "anchor": {
+              "members": {
+                "cell": {
+                  "tuple": [{ "kind": "string", "description": "The row's line token." }, { "kind": "string", "description": "The column's line token." }],
+                  "description": "The anchor cell as `[row, column]` line tokens."
+                },
+                "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+                "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." },
+                "width": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Width." },
+                "height": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Height." },
+                "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
+                "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
+              },
+              "description": "Where the object sits: its top-left cell and offset, its size."
+            },
+            "rot": { "unit": "deg", "minimum": 0, "maximum": 360, "description": "Turn clockwise about the centre" },
+            "flipH": { "kind": "boolean", "description": "Mirrored left to right." },
+            "flipV": { "kind": "boolean", "description": "Mirrored top to bottom." }
+          }
+        },
+        "look": {
+          "kind": "map",
+          "entries": {
+            "kind": { "values": ["shape", "textBox", "icon", "ink"], "optional": true, "default": "shape" },
+            "id": { "kind": "integer", "description": "The drawing id." },
+            "geom": { "type": "office.Geom", "optional": true, "description": "Its outline; left out: a plain rectangle" },
+            "fill": { "type": "office.Fill", "optional": true, "description": "Left out: not filled" },
+            "line": { "type": "office.Line", "optional": true },
+            "effects": { "type": "office.Effects", "optional": true },
+            "ink": { "items": { "type": "office.InkStroke" }, "optional": true, "description": "An ink shape's strokes." },
+            "groups": { "items": { "kind": "integer", "minimum": 0 }, "optional": true, "description": "The groups it is in, innermost first, by drawing id." },
+            "connection": {
+              "members": {
+                "start": {
+                  "members": {
+                    "id": { "kind": "integer", "minimum": 0, "description": "The shape's drawing id." },
+                    "site": { "kind": "integer", "minimum": 0, "description": "Its connection site." }
+                  },
+                  "optional": true
+                },
+                "end": {
+                  "members": {
+                    "id": { "kind": "integer", "minimum": 0, "description": "The shape's drawing id." },
+                    "site": { "kind": "integer", "minimum": 0, "description": "Its connection site." }
+                  },
+                  "optional": true
+                }
+              },
+              "optional": true,
+              "description": "The shapes a connector joins."
+            },
+            "textKept": { "kind": "string", "description": "The file's text body XML, kept while it still reads as the text.", "optional": true },
+            "styleRefs": { "kind": "string", "description": "The shape's style references XML, as written.", "optional": true },
+            "adjustKept": {
+              "items": { "members": { "name": { "kind": "string" }, "fmla": { "kind": "string" } } },
+              "optional": true,
+              "description": "Geometry guides as the file wrote them."
+            },
+            "gradientKept": {
+              "members": { "rotWithShapeAbsent": { "kind": "boolean", "optional": true }, "scaledAbsent": { "kind": "boolean", "optional": true } },
+              "optional": true,
+              "description": "Which gradient attributes the file left out, so it is written back the same."
+            },
+            "lineGradientKept": {
+              "members": { "rotWithShapeAbsent": { "kind": "boolean", "optional": true }, "scaledAbsent": { "kind": "boolean", "optional": true } },
+              "optional": true,
+              "description": "Which gradient attributes the file left out, so it is written back the same."
+            },
+            "textFrame": { "type": "office.TextBody", "optional": true, "description": "The text's frame (TextBody without paragraphs); left out: none set" },
+            "paragraphs": {
+              "items": { "type": "office.Paragraph" },
+              "optional": true,
+              "description": "Each paragraph's properties (office.Paragraph without runs), in order; left out: none set"
+            }
+          }
+        },
         "text": {
           "kind": "text",
           "marks": {
-            "font": { "expand": "after" },
-            "fontEa": { "expand": "after" },
-            "fontCs": { "expand": "after" },
-            "fontSym": { "expand": "after" },
-            "size": { "expand": "after" },
-            "bold": { "expand": "after" },
-            "italic": { "expand": "after" },
-            "underline": { "expand": "after" },
-            "underlineStyle": { "expand": "after" },
+            "font": { "expand": "after", "kind": "string" },
+            "fontEa": { "expand": "after", "kind": "string" },
+            "fontCs": { "expand": "after", "kind": "string" },
+            "fontSym": { "expand": "after", "kind": "string" },
+            "size": { "expand": "after", "unit": "pt" },
+            "bold": { "expand": "after", "kind": "boolean" },
+            "italic": { "expand": "after", "kind": "boolean" },
+            "underline": { "expand": "after", "kind": "boolean" },
+            "underlineStyle": {
+              "expand": "after",
+              "values": [
+                "words",
+                "dbl",
+                "heavy",
+                "dotted",
+                "dottedHeavy",
+                "dash",
+                "dashHeavy",
+                "dashLong",
+                "dashLongHeavy",
+                "dotDash",
+                "dotDashHeavy",
+                "dotDotDash",
+                "dotDotDashHeavy",
+                "wavy",
+                "wavyHeavy",
+                "wavyDbl"
+              ]
+            },
             "underlineColor": { "expand": "after", "type": "office.Color" },
-            "strike": { "expand": "after" },
-            "baseline": { "expand": "after" },
-            "caps": { "expand": "after" },
-            "spacing": { "expand": "after" },
-            "kern": { "expand": "after" },
+            "strike": { "expand": "after", "values": ["none", "single", "double"] },
+            "baseline": { "expand": "after", "unit": "ratio" },
+            "caps": { "expand": "after", "values": ["none", "small", "all"] },
+            "spacing": { "expand": "after", "unit": "pt" },
+            "kern": { "expand": "after", "unit": "pt" },
             "color": { "expand": "after", "type": "office.Color" },
             "fill": { "expand": "after", "type": "office.Fill" },
             "outline": { "expand": "after", "type": "office.Line" },
             "highlight": { "expand": "after", "type": "office.Color" },
             "link": { "expand": "none", "type": "office.Hyperlink" },
-            "lang": { "expand": "after" },
-            "altLang": { "expand": "after" },
+            "lang": { "expand": "after", "kind": "string" },
+            "altLang": { "expand": "after", "kind": "string" },
             "effects": { "expand": "after", "type": "office.Effects" },
-            "noProof": { "expand": "after" },
-            "dirty": { "expand": "after" },
-            "smtClean": { "expand": "after" },
-            "field": { "expand": "none" }
+            "noProof": { "expand": "after", "kind": "boolean" },
+            "dirty": { "expand": "after", "kind": "boolean" },
+            "smtClean": { "expand": "after", "kind": "boolean" },
+            "field": { "expand": "none", "kind": "string" }
           }
         },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
@@ -380,58 +2713,85 @@
       "fields": {
         "sheet": { "kind": "ref", "of": "Sheet", "position": true },
         "z": { "kind": "number", "optional": true, "position": true, "sample": false },
-        "frame": { "kind": "json", "optional": true, "position": true, "label": "chart anchor", "sample": false },
-        "parts": { "kind": "map", "entries": {
-          "id": { "description": "The chart's object id on its sheet (the kit's placement)" },
-          "kind": { "description": "The chart's type: a KitDrawing DR15 type, or {\"other\": element}" },
-          "title": { "optional": true },
-          "categories": { "description": "Inline categories; a sheet chart's are references in its series" },
-          "series": { "description": "The series (office.Chart series): name, values, categories, xValues and sizes as {\"ref\": formula} or inline" },
-          "legend": { "values": ["top", "bottom", "left", "right", "topRight"], "optional": true, "description": "Left out: no legend" },
-          "dataLabels": {},
-          "gridlines": {},
-          "xTitle": { "optional": true },
-          "yTitle": { "optional": true },
-          "xAxis": { "optional": true },
-          "yAxis": { "optional": true },
-          "dataLabelPosition": { "values": ["bestFit", "b", "ctr", "inBase", "inEnd", "l", "outEnd", "r", "t"], "optional": true },
-          "labels": { "optional": true },
-          "titleFormat": { "optional": true },
-          "legendFormat": { "optional": true },
-          "legendDeleted": { "optional": true },
-          "axes": { "optional": true },
-          "style": { "optional": true, "description": "Chart style 1 to 48" },
-          "palette": { "optional": true },
-          "varyColors": { "optional": true },
-          "gapWidth": { "unit": "ratio", "optional": true },
-          "overlap": { "unit": "ratio", "optional": true },
-          "holeSize": { "unit": "ratio", "optional": true },
-          "firstSliceAngle": { "unit": "deg", "optional": true },
-          "bubbleScale": { "unit": "ratio", "optional": true },
-          "scatterStyle": { "values": ["marker", "lineMarker", "line", "smooth", "smoothMarker", "none"], "optional": true },
-          "radarStyle": { "values": ["standard", "marker", "filled"], "optional": true },
-          "ofPie": { "values": ["pie", "bar"], "optional": true },
-          "secondPieSize": { "unit": "ratio", "optional": true },
-          "splitType": { "values": ["auto", "cust", "percent", "pos", "val"], "optional": true },
-          "splitPos": { "optional": true },
-          "blanksAs": { "values": ["gap", "span", "zero"], "optional": true },
-          "threeD": { "optional": true },
-          "view3d": { "optional": true },
-          "categoryFormat": { "optional": true },
-          "text": { "type": "office.RunProps", "optional": true, "description": "Every text's defaults (with rotation and vertical)" },
-          "chartArea": { "optional": true },
-          "plotArea": { "optional": true },
-          "roundedCorners": { "optional": true },
-          "colorScheme": { "optional": true },
-          "dropLines": { "type": "office.Line", "optional": true },
-          "hiLowLines": { "type": "office.Line", "optional": true },
-          "seriesLines": { "type": "office.Line", "optional": true },
-          "upDownBars": { "optional": true },
-          "dataTable": { "optional": true },
-          "source": { "optional": true, "description": "{\"ref\": formula}: the range the chart was made from" },
-          "byRows": { "optional": true },
-          "kept": { "optional": true, "description": "The chart part as read; never read by an editor or an agent" }
-        } },
+        "frame": {
+          "kind": "json",
+          "optional": true,
+          "position": true,
+          "label": "chart anchor",
+          "sample": false,
+          "members": {
+            "anchor": {
+              "members": {
+                "cell": {
+                  "tuple": [{ "kind": "string", "description": "The row's line token." }, { "kind": "string", "description": "The column's line token." }],
+                  "description": "The anchor cell as `[row, column]` line tokens."
+                },
+                "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+                "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." },
+                "width": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Width." },
+                "height": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Height." },
+                "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
+                "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
+              },
+              "description": "Where the object sits: its top-left cell and offset, its size."
+            }
+          }
+        },
+        "parts": {
+          "kind": "map",
+          "entries": {
+            "id": { "kind": "integer", "description": "The chart's drawing id on its sheet." },
+            "axes": { "description": "Every axis, in full, when the file gives them.", "items": { "type": "office.Chart.Axis" }, "optional": true },
+            "blanksAs": { "description": "How missing points are drawn: `gap`, `span` or `zero`.", "kind": "string", "optional": true },
+            "bubbleScale": { "kind": "number", "optional": true, "unit": "ratio" },
+            "byRows": { "default": false, "description": "Its series are the source's rows.", "kind": "boolean" },
+            "categories": { "default": [], "description": "The categories of a chart with inline data; always written.", "items": { "kind": "string" } },
+            "categoryFormat": { "description": "The number format of numeric categories.", "kind": "string", "optional": true },
+            "chartArea": { "optional": true, "type": "office.Chart.Area" },
+            "colorScheme": { "description": "The colours a theme override gives the chart.", "optional": true, "type": "office.Theme.ColorScheme" },
+            "dataLabelPosition": { "optional": true, "values": ["bestFit", "b", "ctr", "inBase", "inEnd", "l", "outEnd", "r", "t"] },
+            "dataLabels": { "default": false, "description": "The data labels show the values; always written.", "kind": "boolean" },
+            "dataTable": { "optional": true, "type": "office.Chart.DataTable" },
+            "dropLines": { "optional": true, "type": "office.Line" },
+            "firstSliceAngle": { "default": 0, "description": "Where a pie starts.", "kind": "number", "unit": "deg" },
+            "gapWidth": { "description": "The gap between bars, a fraction of a bar's width.", "kind": "number", "optional": true, "unit": "ratio" },
+            "gridlines": { "default": false, "description": "The value axis has major gridlines; always written.", "kind": "boolean" },
+            "hiLowLines": { "optional": true, "type": "office.Line" },
+            "holeSize": { "description": "A doughnut's hole.", "kind": "number", "optional": true, "unit": "ratio" },
+            "kept": { "description": "The chart part as read; an editor or an agent never reads it.", "optional": true, "type": "office.Chart.Kept" },
+            "kind": { "default": "column", "description": "The chart's type; always written.", "type": "office.Chart.Kind" },
+            "labels": { "optional": true, "type": "office.Chart.LabelFormat" },
+            "legend": { "description": "Where the legend is; left out: no legend.", "optional": true, "values": ["top", "bottom", "left", "right", "topRight"] },
+            "legendDeleted": { "description": "Legend entries deleted, by index.", "items": { "kind": "integer", "minimum": 0 }, "optional": true },
+            "legendFormat": { "optional": true, "type": "office.Chart.ElementFormat" },
+            "ofPie": { "description": "`pie` or `bar`: a pie of a pie or a bar of a pie.", "kind": "string", "optional": true },
+            "overlap": { "description": "Bar overlap, a fraction of a bar's width.", "kind": "number", "optional": true, "unit": "ratio" },
+            "palette": { "description": "The colour palette (`colorful1`).", "kind": "string", "optional": true },
+            "percentStacked": { "default": false, "description": "Its stacked line and stacked area plots are stacked to 100%.", "kind": "boolean" },
+            "plotArea": { "optional": true, "type": "office.Chart.Area" },
+            "radarStyle": { "description": "`standard`, `marker` or `filled`.", "kind": "string", "optional": true },
+            "roundedCorners": { "default": false, "description": "The chart area has rounded corners.", "kind": "boolean" },
+            "scatterStyle": { "description": "`marker`, `lineMarker`, `line`, `smooth`, `smoothMarker` or `none`.", "kind": "string", "optional": true },
+            "secondPieSize": { "kind": "number", "optional": true, "unit": "ratio" },
+            "series": { "default": [], "description": "The series, in order; always written.", "items": { "type": "office.Chart.Series" } },
+            "seriesLines": { "optional": true, "type": "office.Line" },
+            "source": { "description": "The range a chart made from cells came from.", "optional": true, "type": "office.Chart.CellRef" },
+            "splitPos": { "kind": "number", "optional": true },
+            "splitType": { "description": "`auto`, `cust`, `percent`, `pos` or `val`.", "kind": "string", "optional": true },
+            "text": { "description": "Every text's defaults.", "optional": true, "type": "office.Chart.Text" },
+            "threeD": { "default": false, "description": "Drawn in 3-D.", "kind": "boolean" },
+            "title": { "description": "The title's text.", "kind": "string", "optional": true },
+            "titleFormat": { "optional": true, "type": "office.Chart.ElementFormat" },
+            "upDownBars": { "optional": true, "type": "office.Chart.UpDownBars" },
+            "varyColors": { "default": false, "description": "Each point of a one-series chart takes its own colour.", "kind": "boolean" },
+            "view3d": { "optional": true, "type": "office.Chart.View3d" },
+            "xAxis": { "optional": true, "type": "office.Chart.AxisScale" },
+            "xTitle": { "description": "The category axis title.", "kind": "string", "optional": true },
+            "yAxis": { "optional": true, "type": "office.Chart.AxisScale" },
+            "yTitle": { "description": "The value axis title.", "kind": "string", "optional": true }
+          },
+          "members": { "style": { "description": "The chart style, 1 to 48.", "kind": "integer", "maximum": 4294967295, "minimum": 0, "optional": true } }
+        },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
       },
       "toolId": { "field": "key", "prefix": "drawing:" }
