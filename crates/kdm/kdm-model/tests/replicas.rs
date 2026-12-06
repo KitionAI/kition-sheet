@@ -199,7 +199,8 @@ fn the_workbook_window_file_version_and_built_in_styles_reach_the_peer_and_a_0_4
     let _: Props04 = serde_json::from_value(props).unwrap_or_else(|e| panic!("a 0.4.x reader reads the props: {e}"));
     // The document properties are the shared DocProps in their own `properties` register.
     let properties = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
-    let doc_props: kition_sheet_model::DocProps = serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
+    let doc_props: kition_sheet_model::DocProps =
+        serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
     assert_eq!(doc_props, wb.props);
 }
 
@@ -326,6 +327,7 @@ fn what_a_file_keeps_of_its_links_styles_extensions_and_outline_reaches_the_peer
     let _: Props04 = serde_json::from_value(props).unwrap_or_else(|e| panic!("a 0.4.x reader reads the props: {e}"));
     // The document properties are the shared DocProps in their own `properties` register.
     let properties = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
-    let doc_props: kition_sheet_model::DocProps = serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
+    let doc_props: kition_sheet_model::DocProps =
+        serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
     assert_eq!(doc_props, wb.props);
 }

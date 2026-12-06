@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use kition_sheet_core::{CellRef, Value};
 use kition_office_core::chart::{AxisSpec, LegendPos};
 use kition_office_core::stored::{self, LabelPos, NumberData, SeriesName};
+use kition_sheet_core::{CellRef, Value};
 use kition_sheet_model::{Anchor, Chart, Plot, SparklineKind, Style, Workbook};
 
 use crate::*;
@@ -221,11 +221,7 @@ fn resolve_from_workbook() {
             categories: Some(stored::CellRef::new("Sales!$A$2:$A$4")),
             ..ser("Sales!$B$2:$B$4")
         },
-        stored::Series {
-            fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(1, 2, 3)))),
-            secondary: true,
-            ..ser("=Sales!$C$2:$C$4")
-        },
+        stored::Series { fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(1, 2, 3)))), secondary: true, ..ser("=Sales!$C$2:$C$4") },
         stored::Series::inline("Literal", vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
     ];
     let d = resolve(&wb, 0, &c);
@@ -253,10 +249,8 @@ fn resolve_from_workbook() {
 
     // Combo kinds and scatter X values.
     let mut c = chart(Plot::Column);
-    c.series = vec![
-        ser("Sales!B2:B4"),
-        stored::Series { secondary: true, kind: Some(kition_office_core::chart::ChartKind::Line), ..ser("Sales!B2:B4") },
-    ];
+    c.series =
+        vec![ser("Sales!B2:B4"), stored::Series { secondary: true, kind: Some(kition_office_core::chart::ChartKind::Line), ..ser("Sales!B2:B4") }];
     let d = resolve(&wb, 0, &c);
     assert_eq!(d.plot, Plot::Combo);
     assert_eq!(d.series[0].kind, Plot::Column);
@@ -391,7 +385,12 @@ fn pie_starts_at_twelve_clockwise() {
 #[test]
 fn negative_values_put_axis_below_zero() {
     let c = chart(Plot::Column);
-    let d = ChartData { plot: Plot::Column, points: vec![], categories: vec![], series: vec![series("N", &[-5.0, 3.0, -2.0], [1, 2, 3, 255], Plot::Column)] };
+    let d = ChartData {
+        plot: Plot::Column,
+        points: vec![],
+        categories: vec![],
+        series: vec![series("N", &[-5.0, 3.0, -2.0], [1, 2, 3, 255], Plot::Column)],
+    };
     let prims = render(&c, &d, 400.0, 300.0, &ApproxMeasure);
     let t = texts(&prims);
     assert!(t.iter().any(|s| s.starts_with('-') || s.starts_with("($") || s.starts_with("-$")), "{t:?}");
@@ -632,7 +631,8 @@ fn treemap_and_histogram_shapes() {
     assert!((rects[0] / rects[3] - 2.0).abs() < 0.05, "{rects:?}");
 
     let vals: Vec<f64> = (0..100).map(|i| i as f64).collect();
-    let d = ChartData { plot: Plot::Histogram, points: vec![], categories: vec![], series: vec![series("h", &vals, [10, 20, 30, 255], Plot::Histogram)] };
+    let d =
+        ChartData { plot: Plot::Histogram, points: vec![], categories: vec![], series: vec![series("h", &vals, [10, 20, 30, 255], Plot::Histogram)] };
     let prims = render(&chart(Plot::Histogram), &d, 600.0, 400.0, &ApproxMeasure);
     let bins = prims.iter().filter(|p| matches!(p, Prim::Rect { fill: Some([10, 20, 30, 255]), .. })).count();
     assert_eq!(bins, 10);
@@ -642,13 +642,7 @@ fn treemap_and_histogram_shapes() {
 fn a_value_axis_takes_the_bounds_unit_and_format_set() {
     let mut c = chart(Plot::Line);
     c.data_labels = false;
-    c.y_axis = AxisSpec {
-        min: Some(-10000.0),
-        max: Some(70000.0),
-        major: Some(20000.0),
-        number_format: Some("0.0".into()),
-        hidden: false,
-    };
+    c.y_axis = AxisSpec { min: Some(-10000.0), max: Some(70000.0), major: Some(20000.0), number_format: Some("0.0".into()), hidden: false };
     let prims = render(&c, &sample(Plot::Line), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     // Ticks count from the minimum set, in the format set.

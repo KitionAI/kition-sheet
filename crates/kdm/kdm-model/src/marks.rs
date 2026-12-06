@@ -230,7 +230,9 @@ mod tests {
         // A mark of the shared list a cell reads with its own words: every underline style other
         // than a double one is a single underline, a double strike a strike.
         let wavy: BTreeMap<String, Value> =
-            [("underline".to_owned(), json!(true)), ("underlineStyle".to_owned(), json!("wavy")), ("strike".to_owned(), json!("double"))].into_iter().collect();
+            [("underline".to_owned(), json!(true)), ("underlineStyle".to_owned(), json!("wavy")), ("strike".to_owned(), json!("double"))]
+                .into_iter()
+                .collect();
         assert_eq!(marks_font(&wavy), RunFont { underline: Some(Underline::Single), strike: Some(true), ..RunFont::default() });
         assert_eq!(marks_font(&odd), RunFont { italic: Some(true), ..RunFont::default() });
     }

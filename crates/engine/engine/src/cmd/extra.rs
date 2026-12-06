@@ -363,7 +363,9 @@ fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
                     first.points = points
                         .iter()
                         .enumerate()
-                        .filter_map(|(index, p)| p.stored().map(|c| stored::DataPoint { index, fill: Some(stored::Fill::Solid(c)), ..Default::default() }))
+                        .filter_map(|(index, p)| {
+                            p.stored().map(|c| stored::DataPoint { index, fill: Some(stored::Fill::Solid(c)), ..Default::default() })
+                        })
                         .collect();
                 }
             }

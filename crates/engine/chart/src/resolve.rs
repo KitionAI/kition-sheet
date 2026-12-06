@@ -1,8 +1,8 @@
 //! Pulls chart data (names, categories, values, formats, colours) out of a workbook.
 
+use kition_office_core::stored::{BarType, Cells, Fill, NumberData, SeriesName};
 use kition_sheet_calc::evaluate;
 use kition_sheet_core::{CellRef, RangeRef, Value, number_to_text};
-use kition_office_core::stored::{BarType, Cells, Fill, NumberData, SeriesName};
 use kition_sheet_model::{Chart, Plot, Theme, Workbook, style::apply_tint};
 use kition_sheet_numfmt::{NumberFormat, format_value};
 
