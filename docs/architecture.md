@@ -296,9 +296,30 @@ width in points) and `effects`, all in their shared JSON, its rotation `rot` in 
 floating object shares). Its `kind` is a word `drawing.describe` reports (`shape`, `textBox`,
 `ink`; `icon` is the kit's own): a rectangle, an ellipse or an arrow is a `shape` whose geometry is
 `rect`, `ellipse` or `line` with a tail arrowhead. An ink shape holds its strokes in `ink` as
-`kition_office_core::ink::InkStroke` (points in points from the shape's corner). `connection`,
-`textBody` and `styleRefs` stay the kit's own members. In the replica, `frame` holds the anchor,
-`rot` and the flips, and `look` one entry per other member, named as stored.
+`kition_office_core::ink::InkStroke` (points in points from the shape's corner). Its `text` is
+the shared text (`kition_office_core::stored::TextBody`: the frame's anchor, insets, wrap,
+autofit, warp, list style; paragraphs with their properties; runs with theirs, a run's colour a
+shared colour; line breaks and fields), its runs in one form (adjacent runs alike are one, none
+empty: `kition_sheet_model::shape_text::normalize`); an icon's name is one plain paragraph. A
+frame member the text leaves out is drawn with the kit's default: 11 points, insets 0.1 inch
+across and 0.05 inch down, wrapped, a text box's text at its top left and another shape's in its
+middle, in the colour its style's font reference gives. Plain text put into a shape (typing,
+`shape.setText`, `drawing.text` with `text`) keeps the looks of the characters it keeps
+(`shape_text::retext`). `connection` and `styleRefs` stay the kit's own members. In the replica,
+`frame` holds the anchor, `rot` and the flips, and `look` one entry per other member, named as
+stored.
+
+A shape's text is one KDM `text` field so two people can type in one shape: its characters, the
+paragraphs separated by `\n` and a line break `U+000B`, each run property a mark under its shared
+name and value (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from
+`RunMark::definition`), a field run (`a:fld`) also the kit's `field` mark. The frame is the `look`
+entry `textFrame` (`TextBody::frame`) and the paragraphs' properties the entry `paragraphs` (each
+`Paragraph::without_runs`, in order), each left out when nothing is set. kition-slide makes each
+paragraph an object of its own with its own text field and properties; a sheet shape keeps one
+field and one list. What that costs: two people changing paragraph properties of one shape at once
+(one centring the first paragraph, the other indenting the second) keep one person's list, not
+both; and a paragraph another person starts concurrently has no properties of its own until it is
+written again. Characters and run formatting merge as in a cell.
 
 What the `.xlsx` needs to write a shape back as it read it and the shared value cannot hold is in
 kit-own members ending in `Kept`, written only when they differ from what the shared value would
@@ -306,12 +327,15 @@ write, used only by the `.xlsx` writer while the value still says what it said, 
 value is edited, and never read by an editor or an agent: `adjustKept` (the preset's `a:gd`
 guides in the file's order with formulas other than `val N`), `gradientKept` and
 `lineGradientKept` (a gradient that left out `rotWithShape` or `a:lin@scaled`, which the writer
-otherwise writes). `drawing.describe` gives a shape through the shared conversions from
+otherwise writes), and `textKept` (the `xdr:txBody` as the file wrote it, when the writer would
+write the text otherwise: another attribute order, `vertOverflow`, `horzOverflow`, hyperlinks,
+picture bullets, a paragraph's `a:defRPr`), written back while reading it still gives `text`. `drawing.describe` gives a shape through the shared conversions from
 `stored` to `model` (`TryFrom`/`From`), so what it answers is a subset of what is stored, member
 for member; `drawing.format` and `drawing.insert` convert back the same way and put the values on
 the file's grid. The DrawingML reader and writer (`crates/formats/xlsx/src/dml.rs`) are the one
 place the file's units are converted: EMU to points, 1/60,000 degree to degrees, 1/100,000 to
-fractions.
+fractions, 1/100 point (a run's size, spacing and kerning, a paragraph's spacing in points) to
+points; it reads and writes a shape's `xdr:txBody` as the shared text.
 
 ## The person's view
 

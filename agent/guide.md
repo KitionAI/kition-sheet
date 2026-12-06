@@ -88,7 +88,11 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   the sheet stores (`kind` `shape`, `textBox` or `ink`; the outline is `geometry`'s preset name or
   custom paths, not a kind; `fill`, `stroke` and `effects` with widths and blurs in points, angles
   in degrees, colour transform amounts as fractions). `drawing.format` and `drawing.insert` take the
-  same JSON; an ink stroke's points are `[x, y, pressure]` in sheet coordinates. Pictures carry
+  same JSON; an ink stroke's points are `[x, y, pressure]` in sheet coordinates. A shape's `text`
+  is the shared text (`paragraphs` with `align` and `runs` with `font`, `size`, `bold`, `italic`,
+  `underline`, `color`; `anchor`, `insets`, `wrap`, `autofit`, `warp`): `drawing.text` with plain
+  `text` keeps the looks of the characters it keeps, with `paragraphs` it sets the alignment and
+  run properties given. Pictures carry
   their `crop` (`[left, top, right, bottom]`, fractions cut off) and `adjust` (brightness,
   contrast, …) in their `props`.
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when
