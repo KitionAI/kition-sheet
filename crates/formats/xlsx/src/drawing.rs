@@ -1238,10 +1238,11 @@ pub struct ShapeText {
 /// the theme's first accent, its text in the theme's body font, white (lt1).
 pub const DEFAULT_SHAPE_STYLE: &str = "<xdr:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"50000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></xdr:style>";
 
-/// How a shape's text is drawn, from its stored text: what the text leaves out is the kit's
-/// default, 11 points, the insets 0.1 inch across and 0.05 inch down, wrapped, a text box's text at
-/// its top left and another shape's in its middle, in the colour its style's font reference gives
-/// (`xdr:style/a:fontRef`), else black. A paragraph's and its runs' unset properties come from the
+/// How a shape's text is drawn, from its stored text: what the text leaves out is DrawingML's
+/// default, 11 points, the insets 0.1 inch across and 0.05 inch down, wrapped, at the top, each
+/// paragraph to the left (a shape made in Kition stores its middle and centre:
+/// `Shape::kit_text`), in the colour its style's font reference gives (`xdr:style/a:fontRef`),
+/// else black. A paragraph's and its runs' unset properties come from the
 /// body's list style at its level.
 pub fn shape_text(sh: &Shape) -> ShapeText {
     use kition_office_core::stored::{Align, Anchor as TextAnchor, RunKind, Spacing, Strike, Underline};
@@ -1256,13 +1257,10 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
         .and_then(|src| crate::xml::parse(src.as_bytes()).ok())
         .and_then(|st| st.child("fontRef").and_then(dml::read_color))
         .unwrap_or_else(|| kition_office_core::stored::Color::rgb(kition_office_core::stored::Rgb(0, 0, 0)));
-    let middle = sh.kind != ShapeKind::TextBox;
-    let default_place = if middle { TextPlace::Middle } else { TextPlace::Start };
     let anchor = match body.anchor {
-        None => default_place,
         Some(TextAnchor::Middle) => TextPlace::Middle,
         Some(TextAnchor::Bottom) => TextPlace::End,
-        Some(_) => TextPlace::Start,
+        _ => TextPlace::Start,
     };
     let insets = body.resolved_insets().map(|v| v.clamp(0.0, 4000.0) as f32);
     let warp = body
@@ -1279,10 +1277,9 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
             run_defaults.inherit(&level.run);
         }
         let align = match props.align {
-            None => default_place,
             Some(Align::Center) => TextPlace::Middle,
             Some(Align::Right) => TextPlace::End,
-            Some(_) => TextPlace::Start,
+            _ => TextPlace::Start,
         };
         let (line_multiple, line_points) = match props.line_spacing {
             Some(Spacing::Lines { value }) => (value.clamp(0.1, 10.0) as f32, None),

@@ -339,3 +339,26 @@ fn shape_text_takes_its_colour_from_the_style_unless_a_run_sets_one() {
     sh.text_kept = None;
     assert_eq!(crate::shape_text(&sh).paras[0].runs[0].color, Paint::theme(SchemeSlot::Lt1));
 }
+
+#[test]
+fn a_file_shapes_text_without_its_place_is_drawn_top_left_and_written_back_unchanged() {
+    // An empty `a:bodyPr` and paragraphs without `a:pPr`: DrawingML's top and left.
+    let body = r#"<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Hi</a:t></a:r></a:p><a:p><a:r><a:t>there</a:t></a:r></a:p></xdr:txBody>"#;
+    let shape = format!(
+        r#"<xdr:twoCellAnchor><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>4</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>
+      <xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="s"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>{body}</xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#
+    );
+    let (wb, _, saved) = round_trip(&with_drawing(&shape));
+    let sh = &sheet(&wb).shapes[0];
+    assert_eq!((sh.kind, sh.text.anchor, sh.text.paragraphs[0].props.align), (ShapeKind::Shape, None, None), "left unset as the file gives it");
+    assert_eq!(sh.text_kept, None, "the writer writes it as it was");
+    let drawn = crate::shape_text(sh);
+    assert_eq!(
+        (drawn.anchor, drawn.paras[0].align, drawn.paras[1].align),
+        (crate::TextPlace::Start, crate::TextPlace::Start, crate::TextPlace::Start)
+    );
+    assert_eq!(drawn.insets, [7.2, 3.6, 7.2, 3.6]);
+    assert!(drawn.wrap);
+    let xml = part(&saved, "xl/drawings/drawing1.xml");
+    assert!(xml.contains(body), "{xml}");
+}

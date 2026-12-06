@@ -300,11 +300,14 @@ floating object shares). Its `kind` is a word `drawing.describe` reports (`shape
 the shared text (`kition_office_core::stored::TextBody`: the frame's anchor, insets, wrap,
 autofit, warp, list style; paragraphs with their properties; runs with theirs, a run's colour a
 shared colour; line breaks and fields), its runs in one form (adjacent runs alike are one, none
-empty: `kition_sheet_model::shape_text::normalize`); an icon's name is one plain paragraph. A
-frame member the text leaves out is drawn with the kit's default: 11 points, insets 0.1 inch
-across and 0.05 inch down, wrapped, a text box's text at its top left and another shape's in its
-middle, in the colour its style's font reference gives. Plain text put into a shape (typing,
-`shape.setText`, `drawing.text` with `text`) keeps the looks of the characters it keeps
+empty: `kition_sheet_model::shape_text::normalize`); an icon's name is one plain paragraph. What
+the text leaves out is drawn by DrawingML's defaults, as a file made elsewhere means it: 11
+points, insets 0.1 inch across and 0.05 inch down, wrapped, at the top, each paragraph to the left,
+in the colour its style's font reference gives; `drawing.describe` reports that anchor and
+alignment. A shape made in Kition (not a text box) stores the kit's look when it gets its first
+text (`Shape::kit_text`: anchor `middle`, paragraphs `align: center`), so what is stored, and the
+`.xlsx` written (`anchor="ctr"`, `algn="ctr"`), says how it is drawn. Plain text put into a shape
+(typing, `shape.setText`, `drawing.text` with `text`) keeps the looks of the characters it keeps
 (`shape_text::retext`). `connection` and `styleRefs` stay the kit's own members. In the replica,
 `frame` holds the anchor, `rot` and the flips, and `look` one entry per other member, named as
 stored.

@@ -867,10 +867,31 @@ impl Shape {
         self.preset().is_some_and(kition_office_core::connect::is_line_preset)
     }
 
-    /// Puts plain `text` into the shape (`crate::shape_text::retext`: kept characters keep their
-    /// looks) and drops the file's text body.
+    /// The text new text of this shape starts from: its own, or, for a shape (not a text box)
+    /// without text, the kit's look for a shape's text, stored so that it says how it is drawn
+    /// (and the `.xlsx` says it too): in the middle of the box, each paragraph centred. A shape's
+    /// text that leaves its anchor or alignment out is drawn by DrawingML's defaults (top, left).
+    pub fn kit_text(&self) -> stored::TextBody {
+        if self.kind != ShapeKind::Shape || self.text != stored::TextBody::default() {
+            return self.text.clone();
+        }
+        stored::TextBody {
+            paragraphs: vec![stored::Paragraph {
+                props: stored::ParaProps { align: Some(stored::Align::Center), ..stored::ParaProps::default() },
+                ..stored::Paragraph::default()
+            }],
+            anchor: Some(stored::Anchor::Middle),
+            ..stored::TextBody::default()
+        }
+    }
+
+    /// Puts plain `text` into the shape (`crate::shape_text::retext` of [`Shape::kit_text`]: kept
+    /// characters keep their looks) and drops the file's text body.
     pub fn set_text(&mut self, text: &str) {
-        self.text = crate::shape_text::retext(&self.text, text);
+        if text.is_empty() && self.text == stored::TextBody::default() {
+            return;
+        }
+        self.text = crate::shape_text::retext(&self.kit_text(), text);
         self.text_kept = None;
     }
 

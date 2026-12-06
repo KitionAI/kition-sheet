@@ -679,13 +679,14 @@ pub fn reroute_connectors(sheet: &mut Sheet) {
 }
 
 /// A shape's text as the shared description's (DR8), through the shared conversion from the
-/// stored text (`stored::TextBody` to `model::TextBody`): its anchor, when the text leaves it out,
-/// is the one it is drawn with (a text box's top, another shape's middle); a warp that draws
-/// nothing (`textNoShape`, `textPlain`) is left out.
+/// stored text (`stored::TextBody` to `model::TextBody`): an anchor or a paragraph's alignment the
+/// text leaves out is described as the one it is drawn with, DrawingML's top and left; a warp that
+/// draws nothing (`textNoShape`, `textPlain`) is left out.
 fn rich_text(sh: &Shape) -> dm::TextBody {
     let mut body = sh.text.clone();
-    if body.anchor.is_none() {
-        body.anchor = Some(if sh.kind == ShapeKind::TextBox { stored::Anchor::Top } else { stored::Anchor::Middle });
+    body.anchor = body.anchor.or(Some(stored::Anchor::Top));
+    for p in &mut body.paragraphs {
+        p.props.align = p.props.align.or(Some(stored::Align::Left));
     }
     body.warp = body.warp.filter(|w| kition_office_core::warp::is_warp(&w.preset) && w.preset != "textPlain");
     dm::TextBody::try_from(&body).unwrap_or_else(|_| dm::TextBody { warp: body.warp.clone(), ..dm::TextBody::plain(&body.text()) })
@@ -843,7 +844,8 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
         if t.text().chars().nth(MAX_TEXT).is_some() {
             return Err(DrawingError::invalid("text is longer than 32,767 characters"));
         }
-        let text = text_back(&sh.text, before.text.as_ref(), t)?;
+        // A shape without text starts from the kit's look (`Shape::kit_text`).
+        let text = text_back(&sh.kit_text(), before.text.as_ref(), t)?;
         if text != sh.text {
             sh.text = text;
             sh.text_kept = None;
@@ -979,6 +981,35 @@ mod tests {
         let shapes = &back.doc().unwrap().wb.sheet(0).unwrap().shapes;
         let colors: Vec<stored::Color> = shapes.iter().map(|sh| crate::shape_text::shape_text(sh).paras[0].runs[0].color.clone()).collect();
         assert_eq!(colors, [stored::Color::theme(SchemeSlot::Lt1), stored::Color::rgb(stored::Rgb(0, 0, 0))]);
+    }
+
+    #[test]
+    fn a_shape_made_by_command_stores_its_middle_and_centre_and_keeps_them_reopened() {
+        let mut s = session();
+        let id: u32 = s.execute("drawing.insert", json!({ "text": "Mid" })).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let box_id: u32 = s.execute("drawing.insert", json!({ "kind": "textBox", "text": "Top" })).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let check = |s: &Session| {
+            let shapes = &s.doc().unwrap().wb.sheet(0).unwrap().shapes;
+            let shape = shapes.iter().find(|sh| sh.id == id).unwrap();
+            assert_eq!((shape.text.anchor, shape.text.paragraphs[0].props.align), (Some(stored::Anchor::Middle), Some(stored::Align::Center)));
+            let drawn = crate::shape_text::shape_text(shape);
+            assert_eq!((drawn.anchor, drawn.paras[0].align), (crate::shape_text::TextPlace::Middle, crate::shape_text::TextPlace::Middle));
+            // A text box stores none: DrawingML's top left.
+            let text_box = shapes.iter().find(|sh| sh.id == box_id).unwrap();
+            assert_eq!((text_box.text.anchor, text_box.text.paragraphs[0].props.align), (None, None));
+            let drawn = crate::shape_text::shape_text(text_box);
+            assert_eq!((drawn.anchor, drawn.paras[0].align), (crate::shape_text::TextPlace::Start, crate::shape_text::TextPlace::Start));
+        };
+        check(&s);
+        let o = obj(&mut s, &id.to_string());
+        let t = o.text.unwrap();
+        assert_eq!((t.anchor, t.paragraphs[0].align), (dm::TextAnchor::Middle, Some(dm::Align::Center)));
+        let t = obj(&mut s, &box_id.to_string()).text.unwrap();
+        assert_eq!((t.anchor, t.paragraphs[0].align), (dm::TextAnchor::Top, Some(dm::Align::Left)), "described as drawn");
+        let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();
+        let mut back = Session::new();
+        back.execute("file.open", json!({"name": "m.xlsx", "base64": b64})).unwrap();
+        check(&back);
     }
 
     #[test]

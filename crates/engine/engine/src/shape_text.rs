@@ -258,8 +258,18 @@ mod tests {
     }
 
     #[test]
-    fn a_shape_centres_its_plain_text() {
+    fn a_shape_whose_text_leaves_its_place_out_is_drawn_at_the_top_left() {
         let sh = Shape { kind: ShapeKind::Shape, text: kition_sheet_model::stored::TextBody::plain("ab"), ..Default::default() };
+        let text = shape_text(&sh);
+        assert_eq!((text.anchor, text.paras[0].align), (TextPlace::Start, TextPlace::Start));
+        let pieces = layout(&text, 200.0, 100.0, &fixed);
+        assert!((pieces[0].x - 9.6).abs() < 1e-3 && pieces[0].baseline < 30.0, "{pieces:?}");
+    }
+
+    #[test]
+    fn a_shape_centres_its_plain_text() {
+        let mut sh = Shape { kind: ShapeKind::Shape, ..Default::default() };
+        sh.set_text("ab");
         let text = shape_text(&sh);
         let pieces = layout(&text, 200.0, 100.0, &fixed);
         let width = 2.0 * 11.0 * PX_PER_PT * 0.5;

@@ -1608,7 +1608,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     } else {
         super::drawing::accent_pen()
     }));
-    let shape = Shape {
+    let mut shape = Shape {
         id,
         kind,
         anchor: Anchor {
@@ -1627,11 +1627,12 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             tail: arrow.then_some(stored::LineEnd { kind: stored::LineEndKind::Triangle, ..Default::default() }),
             ..Default::default()
         },
-        text: str_param(p, "text").filter(|t| !t.is_empty()).map(stored::TextBody::plain).unwrap_or_default(),
         // A shape's text is white, as in a newly inserted shape.
         style_refs: (!(text_box || line)).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
         ..Default::default()
     };
+    // Its text in the kit's look (a shape's in its middle, centred: `Shape::kit_text`).
+    shape.set_text(str_param(p, "text").unwrap_or(""));
     let sheet = d.wb.active_sheet;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
