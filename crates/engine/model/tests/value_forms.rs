@@ -411,6 +411,17 @@ fn print_settings_are_in_points_and_fractions() {
 }
 
 #[test]
+fn margins_are_points_a_file_holds() {
+    // The default margins (0.7, 0.75 and 0.3 inches) are not exact in an `f32`; their points are
+    // whole EMU (M29), and read back they are the same margins.
+    pins(
+        &PrintSettings::default(),
+        r#"{"orientation":"portrait","paper":"A4","margins":[50.4,50.4,54.0,54.0,21.6,21.6],"scale":1.0,"gridlines":false,"headings":false,
+            "centerH":false,"centerV":false,"header":"","footer":"","rowBreaks":[],"colBreaks":[]}"#,
+    );
+}
+
+#[test]
 fn sheet_protection_and_line_info() {
     let protection = SheetProtection { password_hash: Some(42), select_locked: true, ..SheetProtection::default() };
     pins(

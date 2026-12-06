@@ -60,12 +60,15 @@ pub mod opt_px_pt {
 }
 
 /// Page margins the engine keeps in inches, written as points (`[left, right, top, bottom,
-/// header, footer]`).
+/// header, footer]`) on the grid of whole EMU (M29): an `f32` inch is not an exact decimal
+/// (0.7 is 0.699999988…), so its points are rounded to what a file holds (50.4, not
+/// 50.399999141693115); read back, they are the same `f32`.
 pub mod inch_pt {
     use super::*;
+    use kition_office_core::stored::quant;
 
     pub fn serialize<S: Serializer>(inches: &[f32; 6], s: S) -> Result<S::Ok, S::Error> {
-        inches.map(|i| f64::from(i) * 72.0).serialize(s)
+        inches.map(|i| quant::length(f64::from(i) * 72.0)).serialize(s)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<[f32; 6], D::Error> {
