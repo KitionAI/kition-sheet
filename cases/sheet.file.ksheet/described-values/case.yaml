@@ -1,7 +1,7 @@
 format: 1
 id: sheet.file.ksheet/described-values
 feature: sheet.file.ksheet
-intent: "The schema describes every value the kit stores (KitModel M31), and what the kit stores has the described shape: a workbook using every feature the replica stores, the same workbook after rows are inserted and deleted, and every committed .xlsx opened, each pass kition_kdm::testing::conformance with no violation and no unresolved type, leaving undescribed only the json fields whose whole value is an array, which the description language cannot say. docs/format.md is generated from the schema."
+intent: "The schema describes every value the kit stores (KitModel M31), and what the kit stores has the described shape: a workbook using every feature the replica stores, the same workbook after rows are inserted and deleted, every committed .xlsx opened, and the minimal file docs/format.md shows each pass kition_kdm::testing::conformance with a clean report (nothing undescribed, no violation, no unresolved type); that minimal file is literally what the kit stores for a new workbook with 42 in A1, its minted ids aside. docs/format.md is generated from the schema."
 layer: gate
 dimension: data-safety
 source:

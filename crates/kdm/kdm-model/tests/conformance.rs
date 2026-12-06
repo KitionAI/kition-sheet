@@ -2,8 +2,7 @@
 //! replica stores, the same workbook after rows are inserted and deleted (its axis history), and
 //! every `.xlsx` the repository commits, opened, each checked with
 //! `kition_kdm::testing::conformance`: every object's type and field is declared, every value has
-//! the described shape, and the schema leaves undescribed only what the description language
-//! cannot say.
+//! the described shape, and the schema leaves nothing undescribed.
 
 mod common;
 
@@ -24,18 +23,11 @@ use kition_sheet_model::{
     Underline, VAlign, Validation, ValidationKind, Workbook, WorkbookView,
 };
 
-/// The values the description language cannot say (M31): a `json` field whose whole value is an
-/// array, where a field's own description lists an object's members by path only.
-const INEXPRESSIBLE: [&str; 6] =
-    ["CondFormat.ranges", "Group.members", "Sheet.axisHistory", "Validation.ranges", "Workbook.cellStyles", "Workbook.customLists"];
-
-/// Asserts that `replica`'s content conforms: no violation, no unresolved type, and nothing
-/// undescribed but [`INEXPRESSIBLE`].
+/// Asserts that `replica`'s content conforms: the schema describes every value, every type it
+/// names resolves, and the content holds what it describes.
 fn assert_conforms(what: &str, replica: &Replica) {
     let report = conformance(replica).unwrap_or_else(|error| panic!("{what}: {error}"));
-    let mut undescribed = report.undescribed.clone();
-    undescribed.sort();
-    assert!(report.violations.is_empty() && report.unresolved.is_empty() && undescribed == INEXPRESSIBLE, "{what}:\n{report}");
+    assert!(report.is_clean(), "{what}:\n{report}");
 }
 
 fn rgb(v: u32) -> st::Color {
@@ -165,6 +157,7 @@ fn every_feature() -> Workbook {
         recent: vec![RunColor { rgb: Some("FFC00000".into()), ..RunColor::default() }, RunColor { indexed: Some(10), ..RunColor::default() }],
     });
     wb.cell_styles.push(("Fancy".into(), fancy.clone()));
+    wb.custom_lists.push(vec!["Low".into(), "Medium".into(), "High".into()]);
     wb.cell_style_info.insert(
         "Fancy".into(),
         CellStyleInfo {
@@ -392,4 +385,65 @@ fn every_committed_workbook_opens_as_content_that_conforms_to_the_schema() {
         let replica = SheetModel::import(&name, &bytes, &mut blobs, actor(1)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         assert_conforms(&path.display().to_string(), &replica);
     }
+}
+
+/// The JSON block of `docs/format.md`'s "A minimal file" section.
+fn minimal_file_on_the_format_page() -> serde_json::Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../docs/format.md");
+    let page = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+    let section = page.split_once("## A minimal file").map_or("", |(_, rest)| rest);
+    let block = section.split_once("```json\n").and_then(|(_, rest)| rest.split_once("\n```")).map(|(block, _)| block);
+    let block = block.unwrap_or_else(|| panic!("docs/format.md: no ```json block under \"A minimal file\""));
+    serde_json::from_str(block).unwrap_or_else(|error| panic!("docs/format.md: the minimal file is not JSON: {error}"))
+}
+
+/// Whether `id` is a minted document id (a UUID in lowercase hyphenated form).
+fn is_minted(id: &str) -> bool {
+    id.len() == 36
+        && id
+            .bytes()
+            .enumerate()
+            .all(|(i, b)| if [8, 13, 18, 23].contains(&i) { b == b'-' } else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) })
+}
+
+/// The ids of `content`'s objects by type, for the types that have exactly one object.
+fn ids_by_type(content: &serde_json::Value) -> std::collections::BTreeMap<String, Option<String>> {
+    let mut out = std::collections::BTreeMap::new();
+    for (id, object) in content.get("objects").and_then(serde_json::Value::as_object).into_iter().flatten() {
+        let ty = object.get("$type").and_then(serde_json::Value::as_str).unwrap_or_default().to_owned();
+        out.entry(ty).and_modify(|seen| *seen = None).or_insert_with(|| Some(id.clone()));
+    }
+    out
+}
+
+#[test]
+fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
+    let mut wb = Workbook::new();
+    common::put(&mut wb, 0, "A1", "42");
+    let blobs = SharedBlobs::default();
+    let (replica, _) = new_replica(&wb, &blobs);
+    let file = kdm_model::ksheet::encode(&replica).unwrap_or_else(|error| panic!("encode: {error}"));
+    let content = kdm_model::ksheet::content(&file).unwrap_or_else(|error| panic!("content: {error}"));
+    let stored: serde_json::Value = serde_json::from_slice(&content).unwrap_or_else(|error| panic!("content.json: {error}"));
+    let page = minimal_file_on_the_format_page();
+    // The kit mints new ids for every workbook: the page's stand for them, matched by type (each
+    // type has one object here) and the document id by its member.
+    let mut text = stored.to_string();
+    let theirs = ids_by_type(&page);
+    for (ty, ours) in ids_by_type(&stored) {
+        if let (Some(ours), Some(Some(theirs))) = (ours, theirs.get(&ty))
+            && ours != *theirs
+        {
+            text = text.replace(&ours, theirs);
+        }
+    }
+    for (member, value) in stored.as_object().into_iter().flatten() {
+        if let (Some(ours), Some(theirs)) = (value.as_str().filter(|v| is_minted(v)), page.get(member).and_then(serde_json::Value::as_str)) {
+            text = text.replace(ours, theirs);
+        }
+    }
+    let stored: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}"));
+    let pretty = serde_json::to_string_pretty(&stored).unwrap_or_default();
+    assert!(stored == page, "docs/format.md's minimal file is not what the kit stores; the kit stores:\n{pretty}");
+    assert_conforms("the minimal file", &replica);
 }

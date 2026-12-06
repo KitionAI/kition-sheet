@@ -29,8 +29,9 @@ order collaborators' changes), and no deleted row or column that nothing names.
 
 ## The kit's own value types
 
-Every value the kit stores beside the shared types is described under its field below. The forms
-that recur:
+Every value the kit stores beside the shared types is described under its field below, and the
+shapes that recur are defined once under Definitions (`CellFormat`, `Anchor`, `LineInfo`,
+`Threshold`, ...). What those tables do not say:
 
 - **Line tokens and positions.** A row or column is a `Row` or `Col` object; a position names lines
   by object id: `r,c` a cell, `r;r,c;c` a range (`*` for a whole axis), `r` a line, with `#n` for
@@ -42,15 +43,11 @@ that recur:
   and every line by object id, so inserting rows changes no stored formula. A cell's `input` is one
   string: `=` and a formula, a number, `TRUE`/`FALSE`, an error, or text behind a `'`.
 - **Cell keys.** A sheet's `cells` and `hyperlinks` maps are keyed `<rowObject>:<columnObject>`;
-  its `shapes` and `charts` maps `drawing:<id>`.
-- **A cell format** (`Workbook.styles`): `{"font", "fill", "borders", "align", "numFmt",
-  "protection", "checkbox"?}`, for example
-  `{"font": {"name": "Calibri", "size": 11, "bold": true, "italic": false, "underline": "none",
-  "strike": false, "vert": "baseline"}, "fill": {"pattern": "solid", "fg": {"rgb": "#C8DCFF"}},
-  ...}`. Cells, rows and columns name their format by its key in `styles`.
-- **Unions as objects with `kind`.** A conditional format's rule (`{"kind": "cellIs", "op":
-  "greater", "a": "...", "style": {...}}`), a threshold (`{"kind": "percent", "value": 50}`), a
-  filter criterion (`{"kind": "values", "values": ["Apples"], "blanks": false}`).
+  its `shapes` and `charts` maps `drawing:<id>`. The workbook's `styles` are keyed by a hash of the
+  format; cells, rows and columns name their format by that key.
+- **A style's value.** A `Style` object's `value` is a `TableStyle` when it holds `name` (the
+  object's `kind` is `table`), and a `CellFormat` otherwise (`kind` left out or `cell`).
+- **A cell format**: the minimal file below holds the default one, in the workbook's `styles`.
 
 ## Units
 
@@ -119,12 +116,12 @@ tool id `` + `key`.
 | --- | --- | --- | --- |
 | `axisFacts` | ref | `AxisFacts` | optional, read-only, owns |
 | `cellStyleDefinitions` | map | members `*` | read-only |
-| `cellStyles` | json | **not described** | optional |
-| `customLists` | json | **not described** | optional |
+| `cellStyles` | json | array of object: `name`, `style` | optional, The named cell styles, in the file's order. |
+| `customLists` | json | array of array of string | optional, The custom sort and fill lists, each a list of its words in order. |
 | `key` | string |  | optional, read-only |
 | `names` | list | `Name` |  |
 | `properties` | json | [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops); members `customXml` | optional, "document properties" |
-| `props` | json | members `dateSystem`, `calc`, `protectedStructure`, `palette`, `cellStyleInfo`, `view`, `fileVersion`, `tableStyles` and 3 more | optional |
+| `props` | json | members `dateSystem`, `calc`, `protectedStructure`, `palette`, `cellStyleInfo`, `view`, `fileVersion`, `tableStyles` and 3 more | optional, The workbook's settings and what the file keeps. |
 | `sheets` | list | `Sheet` |  |
 | `styleObjects` | list | `Style` | read-only |
 | `styles` | map | members `*` |  |
@@ -174,17 +171,7 @@ tool id `` + `key`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `change` | json | members `id`, `axis`, `count`, `kind`, `spans` | optional, read-only |
-
-`AxisChange.change` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `id` | string |  | required | The `AxisChange` object's id. |
-| `axis` | one of `rows`, `columns` |  | required |  |
-| `count` | integer (≥ 0) |  | required |  |
-| `kind` | one of `insert`, `delete` |  | required |  |
-| `spans` | array of object: `source`, `start`, `end` |  | required | The lines it inserted before or deleted. |
+| `change` | json | [`LineChange`](#linechange) | optional, read-only |
 
 ### `AxisFacts`
 
@@ -224,7 +211,7 @@ tool id `cell:` + `address`.
 | `bold` | after | boolean |  |
 | `charset` | after | integer (≥ 0) |  |
 | `color` | after | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |
-| `colorKept` | after | object: `auto`, `rgb`, `theme`, `indexed`, `tint` |  |
+| `colorKept` | after | [`RunColor`](#runcolor) |  |
 | `extra` | after | object: `outline`, `shadow`, `condense`, `extend` |  |
 | `family` | after | integer (≥ 0) |  |
 | `font` | after | string |  |
@@ -244,7 +231,7 @@ tool id `drawing:` + `key`.
 | --- | --- | --- | --- |
 | `frame` | json | members `anchor` | optional, position, "chart anchor" |
 | `key` | integer |  | optional, read-only |
-| `parts` | map | entries `id`, `axes`, `blanksAs`, `bubbleScale`, `byRows`, `categories`, `categoryFormat`, `chartArea` and 41 more; members `style` |  |
+| `parts` | map | entries are the members of [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart); entries `id` | The chart, one entry per member of the shared chart, and its drawing id. |
 | `sheet` | ref | `Sheet` | position |
 | `z` | number |  | optional, position |
 
@@ -252,62 +239,13 @@ tool id `drawing:` + `key`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `anchor` | object: `cell`, `dx`, `dy`, `width`, `height`, `mode`, `oneCell` |  | required | Where the object sits: its top-left cell and offset, its size. |
+| `anchor` | [`Anchor`](#anchor) |  | required |  |
 
 `Chart.parts` entries:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `id` | integer |  | required | The chart's drawing id on its sheet. |
-| `axes` | array of [`office.Chart.Axis`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxis) |  |  | Every axis, in full, when the file gives them. |
-| `blanksAs` | string |  |  | How missing points are drawn: `gap`, `span` or `zero`. |
-| `bubbleScale` | number | fraction |  |  |
-| `byRows` | boolean |  | `false` | Its series are the source's rows. |
-| `categories` | array of string |  | `[]` | The categories of a chart with inline data; always written. |
-| `categoryFormat` | string |  |  | The number format of numeric categories. |
-| `chartArea` | [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea) |  |  |  |
-| `colorScheme` | [`office.Theme.ColorScheme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officethemecolorscheme) |  |  | The colours a theme override gives the chart. |
-| `dataLabelPosition` | one of `bestFit`, `b`, `ctr`, `inBase`, `inEnd`, `l`, `outEnd`, `r`, `t` |  |  |  |
-| `dataLabels` | boolean |  | `false` | The data labels show the values; always written. |
-| `dataTable` | [`office.Chart.DataTable`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartdatatable) |  |  |  |
-| `dropLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `firstSliceAngle` | number | degrees | `0` | Where a pie starts. |
-| `gapWidth` | number | fraction |  | The gap between bars, a fraction of a bar's width. |
-| `gridlines` | boolean |  | `false` | The value axis has major gridlines; always written. |
-| `hiLowLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `holeSize` | number | fraction |  | A doughnut's hole. |
-| `kept` | [`office.Chart.Kept`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkept) |  |  | The chart part as read; an editor or an agent never reads it. |
-| `kind` | [`office.Chart.Kind`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkind) |  | `"column"` | The chart's type; always written. |
-| `labels` | [`office.Chart.LabelFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartlabelformat) |  |  |  |
-| `legend` | one of `top`, `bottom`, `left`, `right`, `topRight` |  |  | Where the legend is; left out: no legend. |
-| `legendDeleted` | array of integer (≥ 0) |  |  | Legend entries deleted, by index. |
-| `legendFormat` | [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat) |  |  |  |
-| `ofPie` | string |  |  | `pie` or `bar`: a pie of a pie or a bar of a pie. |
-| `overlap` | number | fraction |  | Bar overlap, a fraction of a bar's width. |
-| `palette` | string |  |  | The colour palette (`colorful1`). |
-| `percentStacked` | boolean |  | `false` | Its stacked line and stacked area plots are stacked to 100%. |
-| `plotArea` | [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea) |  |  |  |
-| `radarStyle` | string |  |  | `standard`, `marker` or `filled`. |
-| `roundedCorners` | boolean |  | `false` | The chart area has rounded corners. |
-| `scatterStyle` | string |  |  | `marker`, `lineMarker`, `line`, `smooth`, `smoothMarker` or `none`. |
-| `secondPieSize` | number | fraction |  |  |
-| `series` | array of [`office.Chart.Series`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartseries) |  | `[]` | The series, in order; always written. |
-| `seriesLines` | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |  |  |
-| `source` | [`office.Chart.CellRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartcellref) |  |  | The range a chart made from cells came from. |
-| `splitPos` | number |  |  |  |
-| `splitType` | string |  |  | `auto`, `cust`, `percent`, `pos` or `val`. |
-| `text` | [`office.Chart.Text`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecharttext) |  |  | Every text's defaults. |
-| `threeD` | boolean |  | `false` | Drawn in 3-D. |
-| `title` | string |  |  | The title's text. |
-| `titleFormat` | [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat) |  |  |  |
-| `upDownBars` | [`office.Chart.UpDownBars`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartupdownbars) |  |  |  |
-| `varyColors` | boolean |  | `false` | Each point of a one-series chart takes its own colour. |
-| `view3d` | [`office.Chart.View3d`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartview3d) |  |  |  |
-| `xAxis` | [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale) |  |  |  |
-| `xTitle` | string |  |  | The category axis title. |
-| `yAxis` | [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale) |  |  |  |
-| `yTitle` | string |  |  | The value axis title. |
-| `style` | integer (≥ 0, ≤ 4294967295) |  |  | The chart style, 1 to 48. |
 
 ### `Col`
 
@@ -317,19 +255,14 @@ tool id `col:` + `key`.
 | --- | --- | --- | --- |
 | `gone` | boolean |  | optional, position |
 | `index` | integer |  | optional, read-only, position |
-| `info` | json | members `size`, `hidden`, `outline`, `collapsed`, `style`, `custom` | optional, "column settings" |
+| `info` | json | [`LineInfo`](#lineinfo); members `size` | optional, "column settings" |
 | `key` | string |  | optional, read-only |
 
 `Col.info` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `size` | number (≥ 0, ≤ 1350) | points |  | The height of a row or width of a column; left out: the sheet's default. |
-| `hidden` | boolean |  | required |  |
-| `outline` | integer (≥ 0, ≤ 7) |  | required | Outline level, 0 to 7. |
-| `collapsed` | boolean |  | required | Its outline group is collapsed. |
-| `style` | string |  |  | The line's style, a key of the workbook's `styles`. |
-| `custom` | boolean |  | required | The size was set, not fitted to the content. |
+| `size` | number (≥ 0, ≤ 1350) | points |  |  |
 
 ### `Comment`
 
@@ -360,37 +293,32 @@ read-only (kept as read).
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `priority` | integer |  | read-only |
-| `ranges` | json | **not described** | read-only |
-| `rule` | json | members `kind`, `op`, `a`, `b`, `style`, `formula`, `text`, `bottom` and 15 more | read-only |
+| `ranges` | json | array of [`RangeToken`](#rangetoken) | read-only, The ranges the format applies to. |
+| `rule` | json | object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more | read-only, The rule, told by `kind`; its formulas in id form. |
 | `stopIfTrue` | boolean |  | read-only |
 
-`CondFormat.rule` members:
+`CondFormat.rule` variants:
 
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `kind` | one of `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more |  | required | The rule's kind; the other members are those of that kind. |
-| `op` | one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual` |  |  |  |
-| `a` | string |  |  | The first value, a formula in id form. |
-| `b` | string |  |  | The second value of `between` and `notBetween`. |
-| `style` | object: `font`, `fill`, `borders`, `align`, `numFmt`, `protection`, `checkbox` |  |  | The format the rule applies. |
-| `formula` | string |  |  | A formula in id form. |
-| `text` | string |  |  |  |
-| `bottom` | boolean |  |  |  |
-| `percent` | boolean |  |  |  |
-| `rank` | integer (≥ 0) |  |  |  |
-| `below` | boolean |  |  |  |
-| `equal` | boolean |  |  |  |
-| `stdDev` | integer (≥ 0) |  |  | Standard deviations from the average; 0: none. |
-| `period` | string |  |  | `today`, `lastWeek`, ... as the format names them. |
-| `stops` | array of object: `threshold`, `color` |  |  |  |
-| `min` | object tagged by `kind`: `min`, `max`, `number`, `percent`, `percentile`, `formula` |  |  | A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula. |
-| `max` | object tagged by `kind`: `min`, `max`, `number`, `percent`, `percentile`, `formula` |  |  | A threshold: the lowest or highest value, a number, a percent, a percentile, or a formula. |
-| `color` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | Left out: automatic. |
-| `gradient` | boolean |  |  |  |
-| `showValue` | boolean |  |  |  |
-| `set` | string |  |  | The icon set's name (`3Arrows`). |
-| `thresholds` | array of object tagged by `kind`: `min`, `max`, `number`, `percent`, `percentile`, `formula` |  |  |  |
-| `reverse` | boolean |  |  |  |
+Value: object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more.
+Told apart by `kind`:
+- `cellIs`: `op`: one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual`; `a`: string; `b`: string (optional); `style`: [`CellFormat`](#cellformat)
+- `expression`: `formula`: string; `style`: [`CellFormat`](#cellformat)
+- `containsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
+- `notContainsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
+- `beginsWith`: `text`: string; `style`: [`CellFormat`](#cellformat)
+- `endsWith`: `text`: string; `style`: [`CellFormat`](#cellformat)
+- `blanks`: `style`: [`CellFormat`](#cellformat)
+- `noBlanks`: `style`: [`CellFormat`](#cellformat)
+- `errors`: `style`: [`CellFormat`](#cellformat)
+- `noErrors`: `style`: [`CellFormat`](#cellformat)
+- `duplicate`: `style`: [`CellFormat`](#cellformat)
+- `unique`: `style`: [`CellFormat`](#cellformat)
+- `top10`: `bottom`: boolean; `percent`: boolean; `rank`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `aboveAverage`: `below`: boolean; `equal`: boolean; `stdDev`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `timePeriod`: `period`: string; `style`: [`CellFormat`](#cellformat)
+- `colorScale`: `stops`: array of object: `threshold`, `color`
+- `dataBar`: `min`: [`Threshold`](#threshold); `max`: [`Threshold`](#threshold); `color`: [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) (optional); `gradient`: boolean; `showValue`: boolean
+- `iconSet`: `set`: string; `thresholds`: array of [`Threshold`](#threshold); `reverse`: boolean; `showValue`: boolean
 
 ### `Group`
 
@@ -399,7 +327,7 @@ read-only (kept as read); tool id `drawing:` + `key`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `key` | integer |  | read-only |
-| `members` | json | **not described** | read-only |
+| `members` | json | array of string | read-only, The drawings the group holds. |
 | `sheet` | ref | `Sheet` | read-only, position |
 
 ### `Image`
@@ -417,7 +345,7 @@ tool id `drawing:` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `id` | integer (≥ 0) |  | required | The drawing id. |
-| `anchor` | object: `cell`, `dx`, `dy`, `width`, `height`, `mode`, `oneCell` |  | required | Where the object sits: its top-left cell and offset, its size. |
+| `anchor` | [`Anchor`](#anchor) |  | required |  |
 | `mime` | string |  | required |  |
 | `alt` | string |  | required |  |
 | `blipExt` | string |  |  | The picture's extension elements, kept as written. |
@@ -468,8 +396,8 @@ read-only (kept as read); tool id `pivot:` + `key`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `rows` | array of object: `sourceCol`, `sort`, `dateGroup`, `collapsedItems` |  | required |  |
-| `columns` | array of object: `sourceCol`, `sort`, `dateGroup`, `collapsedItems` |  | required |  |
+| `rows` | array of [`PivotField`](#pivotfield) |  | required |  |
+| `columns` | array of [`PivotField`](#pivotfield) |  | required |  |
 | `values` | array of object: `sourceCol`, `func`, `name`, `showAs`, `numberFormat` |  | required |  |
 | `filters` | array of object: `sourceCol`, `selected` |  | required |  |
 | `layout` | one of `compact`, `outline`, `tabular` |  | required |  |
@@ -488,19 +416,14 @@ tool id `row:` + `key`.
 | --- | --- | --- | --- |
 | `gone` | boolean |  | optional, position |
 | `index` | integer |  | optional, read-only, position |
-| `info` | json | members `size`, `hidden`, `outline`, `collapsed`, `style`, `custom` | optional, "row settings" |
+| `info` | json | [`LineInfo`](#lineinfo); members `size` | optional, "row settings" |
 | `key` | string |  | optional, read-only |
 
 `Row.info` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `size` | number (≥ 0, ≤ 409.5) | points |  | The height of a row or width of a column; left out: the sheet's default. |
-| `hidden` | boolean |  | required |  |
-| `outline` | integer (≥ 0, ≤ 7) |  | required | Outline level, 0 to 7. |
-| `collapsed` | boolean |  | required | Its outline group is collapsed. |
-| `style` | string |  |  | The line's style, a key of the workbook's `styles`. |
-| `custom` | boolean |  | required | The size was set, not fitted to the content. |
+| `size` | number (≥ 0, ≤ 409.5) | points |  |  |
 
 ### `Shape`
 
@@ -519,7 +442,7 @@ tool id `drawing:` + `key`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `anchor` | object: `cell`, `dx`, `dy`, `width`, `height`, `mode`, `oneCell` |  | required | Where the object sits: its top-left cell and offset, its size. |
+| `anchor` | [`Anchor`](#anchor) |  | required |  |
 | `rot` | number (≥ 0, ≤ 360) | degrees | required | Turn clockwise about the centre |
 | `flipH` | boolean |  | required | Mirrored left to right. |
 | `flipV` | boolean |  | required | Mirrored top to bottom. |
@@ -540,8 +463,8 @@ tool id `drawing:` + `key`.
 | `textKept` | string |  |  | The file's text body XML, kept while it still reads as the text. |
 | `styleRefs` | string |  |  | The shape's style references XML, as written. |
 | `adjustKept` | array of object: `name`, `fmla` |  |  | Geometry guides as the file wrote them. |
-| `gradientKept` | object: `rotWithShapeAbsent`, `scaledAbsent` |  |  | Which gradient attributes the file left out, so it is written back the same. |
-| `lineGradientKept` | object: `rotWithShapeAbsent`, `scaledAbsent` |  |  | Which gradient attributes the file left out, so it is written back the same. |
+| `gradientKept` | [`GradientKept`](#gradientkept) |  |  |  |
+| `lineGradientKept` | [`GradientKept`](#gradientkept) |  |  |  |
 | `textFrame` | [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody) |  |  | The text's frame (TextBody without paragraphs); left out: none set |
 | `paragraphs` | array of [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph) |  |  | Each paragraph's properties (office.Paragraph without runs), in order; left out: none set |
 
@@ -585,7 +508,7 @@ tool id `sheet:` + `sheetId`.
 | --- | --- | --- | --- |
 | `autofilter` | json | members `range`, `criteria`, `extra` | optional, read-only |
 | `axisChanges` | list | `AxisChange` | read-only |
-| `axisHistory` | json | **not described** | optional, read-only |
+| `axisHistory` | json | array of [`LineChange`](#linechange) | optional, read-only, Every row and column insert and delete, in order, as the `AxisChange` objects of `axisChanges` hold them. |
 | `cells` | map | members `*`; entries name `Cell` objects | owns |
 | `charts` | map | members `*` | read-only, owns |
 | `cols` | list | `Col` |  |
@@ -597,7 +520,7 @@ tool id `sheet:` + `sheetId`.
 | `merges` | list | `Merge` | read-only |
 | `name` | string |  | "sheet name" |
 | `pivots` | list | `Pivot` | read-only |
-| `props` | json | members `defaultColWidth`, `defaultRowHeight`, `visibility`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros`, `rightToLeft` and 11 more | optional, "sheet settings" |
+| `props` | json | members `defaultColWidth`, `defaultRowHeight`, `visibility`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros`, `rightToLeft` and 11 more | optional, "sheet settings", The sheet's settings and what the file keeps. |
 | `rows` | list | `Row` |  |
 | `shapes` | map | members `*` | read-only, owns |
 | `sheetId` | integer |  | optional, read-only |
@@ -609,8 +532,8 @@ tool id `sheet:` + `sheetId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `range` | string |  | required | A range token. |
-| `criteria` | array of object: `column`, `criterion` |  | required | The filter's criteria by column. |
+| `range` | [`RangeToken`](#rangetoken) |  | required |  |
+| `criteria` | array of [`FilterColumn`](#filtercolumn) |  | required | The filter's criteria by column. |
 | `extra` | array of object: `name`, `ns`, `value` |  |  | Attributes of other namespaces, kept as written. |
 
 `Sheet.cells` entries:
@@ -650,8 +573,8 @@ tool id `sheet:` + `sheetId`.
 | `showZeros` | boolean |  | required |  |
 | `rightToLeft` | boolean |  | required |  |
 | `print` | object: `orientation`, `paper`, `margins`, `printArea`, `titleRows`, `titleCols`, `scale`, `fitTo` and 8 more |  | required |  |
-| `farRows` | array of object: `index`, `info` |  |  | The lines below the stored ones that have settings, by index. |
-| `farCols` | array of object: `index`, `info` |  |  | The lines below the stored ones that have settings, by index. |
+| `farRows` | array of object: `index`, `info` |  |  | The rows below the stored ones that have settings, by index. |
+| `farCols` | array of object: `index`, `info` |  |  | The columns below the stored ones that have settings, by index. |
 | `freeze` | [integer (≥ 0), integer (≥ 0)] |  |  | Frozen panes, `[rows, columns]`. |
 | `tabColor` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | Left out: none. |
 | `protection` | object: `passwordHash`, `selectLocked`, `selectUnlocked`, `formatCells`, `formatColumns`, `formatRows`, `insertColumns`, `insertRows` and 4 more |  |  | Sheet protection: what stays allowed. |
@@ -694,24 +617,14 @@ read-only (kept as read); tool id `style:` + `key`.
 | `key` | string |  | read-only |
 | `kind` | string |  | optional, read-only |
 | `name` | string |  | optional, read-only |
-| `value` | json | members `font`, `fill`, `borders`, `align`, `numFmt`, `protection`, `checkbox`, `name` and 4 more | read-only |
+| `value` | json | object that is one of `name` | read-only, The style's definition: a table style, which holds its `name`, or a cell format. |
 
-`Style.value` members:
+`Style.value` variants:
 
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `font` | object: `name`, `size`, `bold`, `italic`, `underline`, `strike`, `color`, `vert` and 2 more |  |  | A cell format's (the object's `kind` is left out or `cell`). |
-| `fill` | object: `pattern`, `fg`, `bg` |  |  | A cell format's (the object's `kind` is left out or `cell`). |
-| `borders` | object: `left`, `right`, `top`, `bottom`, `diagDown`, `diagUp`, `vertical`, `horizontal` |  |  | A cell format's (the object's `kind` is left out or `cell`). |
-| `align` | object: `h`, `v`, `wrap`, `shrink`, `indent`, `rotation` |  |  | A cell format's (the object's `kind` is left out or `cell`). |
-| `numFmt` | string |  |  | The number format code (`0.0%`, `General`). |
-| `protection` | object: `locked`, `hidden` |  |  | A cell format's (the object's `kind` is left out or `cell`). |
-| `checkbox` | boolean |  |  | The cell shows a check box. |
-| `name` | string |  |  | A table style's name. |
-| `table` | boolean |  |  | A table style's (the object's `kind` is `table`). |
-| `pivot` | boolean |  |  | A table style's (the object's `kind` is `table`). |
-| `uid` | string |  |  | A table style's (the object's `kind` is `table`). |
-| `elements` | array of object: `kind`, `size`, `style` |  |  | A table style's (the object's `kind` is `table`). |
+Value: object that is one of `name`.
+Told apart by the one member it holds:
+- `name`: no further members
+- none of them: no further members
 
 ### `Table`
 
@@ -737,7 +650,7 @@ read-only (kept as read); tool id `table:` + `key`.
 | `firstCol` | boolean |  | required |  |
 | `lastCol` | boolean |  | required |  |
 | `filterButton` | boolean |  | required |  |
-| `criteria` | array of object: `column`, `criterion` |  |  | The filter's criteria by column. |
+| `criteria` | array of [`FilterColumn`](#filtercolumn) |  |  | The table's filter criteria by column. |
 
 ### `TableColumn`
 
@@ -760,7 +673,7 @@ read-only (kept as read).
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `ranges` | json | **not described** | read-only |
+| `ranges` | json | array of [`RangeToken`](#rangetoken) | read-only, The ranges the validation applies to. |
 | `rule` | json | members `type`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more | read-only |
 
 `Validation.rule` members:
@@ -781,25 +694,284 @@ read-only (kept as read).
 | `errorStyle` | one of `stop`, `warning`, `information` |  | required |  |
 | `showError` | boolean |  | required |  |
 
+## Definitions
+
+The value shapes the schema defines once and names by `type` (KitModel M31):
+
+### `Alignment`
+
+A cell format's alignment.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `h` | one of `general`, `left`, `center`, `right`, `fill`, `justify`, `centerAcross`, `distributed` |  | required |  |
+| `v` | one of `top`, `center`, `bottom`, `justify`, `distributed` |  | required |  |
+| `wrap` | boolean |  | required |  |
+| `shrink` | boolean |  | required |  |
+| `indent` | integer (≥ 0) |  | required | Indent levels. |
+| `rotation` | integer |  | required | Text rotation in degrees, -90 to 90, or 255 for stacked text. |
+
+### `Anchor`
+
+Where an object sits: its top-left cell by line tokens, its offset and size.
+
+Also has every member of [`Placement`](#placement).
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `cell` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  | required | The top-left cell as `[row, column]` line tokens. |
+
+### `BorderLine`
+
+One edge of a cell's border.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `style` | one of `none`, `thin`, `medium`, `thick`, `dashed`, `dotted`, `double`, `hair`, `mediumDashed`, `dashDot`, `mediumDashDot`, `dashDotDot` and 2 more |  | required |  |
+| `color` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | Left out: automatic. |
+
+### `Borders`
+
+A cell format's borders.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `left` | [`BorderLine`](#borderline) |  | required |  |
+| `right` | [`BorderLine`](#borderline) |  | required |  |
+| `top` | [`BorderLine`](#borderline) |  | required |  |
+| `bottom` | [`BorderLine`](#borderline) |  | required |  |
+| `diagDown` | [`BorderLine`](#borderline) |  | required |  |
+| `diagUp` | [`BorderLine`](#borderline) |  | required |  |
+| `vertical` | [`BorderLine`](#borderline) |  |  | Between the cells of a range (a table style's or a conditional format's); left out: none. |
+| `horizontal` | [`BorderLine`](#borderline) |  |  | Between the cells of a range; left out: none. |
+
+### `CellAnchor`
+
+Where an object sits, its cell by index.
+
+Also has every member of [`Placement`](#placement).
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `cell` | [`CellRef`](#cellref) |  | required | The top-left cell. |
+
+### `CellFill`
+
+A cell format's fill: a pattern in two colours.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `pattern` | one of `none`, `solid`, `gray50`, `gray75`, `gray25`, `gray125`, `gray0625`, `darkHorizontal`, `darkVertical`, `darkDown`, `darkUp`, `darkGrid` and 7 more |  | required |  |
+| `fg` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | The pattern's colour (a solid fill's colour); left out: automatic. |
+| `bg` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | The colour behind the pattern; left out: automatic. |
+
+### `CellFormat`
+
+A cell format: font, fill, borders, alignment, number format and protection. Cells, rows and columns name one by its key in the workbook's `styles`.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `font` | [`Font`](#font) |  | required |  |
+| `fill` | [`CellFill`](#cellfill) |  | required |  |
+| `borders` | [`Borders`](#borders) |  | required |  |
+| `align` | [`Alignment`](#alignment) |  | required |  |
+| `numFmt` | string |  | required | The number format code (`0.0%`, `General`). |
+| `protection` | object: `locked`, `hidden` |  | required |  |
+| `checkbox` | boolean |  |  | The cell shows a check box. |
+
+### `CellRef`
+
+A cell by index.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `row` | integer (≥ 0) |  | required | Row index from 0. |
+| `col` | integer (≥ 0) |  | required | Column index from 0. |
+
+### `ConnectionEnd`
+
+One end of a connector.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | integer (≥ 0) |  | required | The shape's drawing id. |
+| `site` | integer (≥ 0) |  | required | Its connection site. |
+
+### `DiagramPart`
+
+One part of a smart graphic, its bytes as an asset reference.
+
+Also has every member of [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref).
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `role` | string |  | required | What the part is to the graphic (`data`, `layout`, `quickStyle`, `colors`, `drawing`). |
+| `relType` | string |  | required | Its relationship type. |
+| `ext` | string |  | required | Its file extension. |
+
+### `FilterColumn`
+
+One column's filter criterion.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `column` | integer (≥ 0) |  | required | The column's offset in the range. |
+| `criterion` | object tagged by `kind`: `values`, `custom`, `top`, `average`, `fillColor`, `fontColor` |  | required | What the column's filter shows, told by `kind`. |
+
+### `Font`
+
+A cell format's font.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required | The typeface. |
+| `size` | number (≥ 0) | points | required | The size. |
+| `bold` | boolean |  | required |  |
+| `italic` | boolean |  | required |  |
+| `underline` | one of `none`, `single`, `double`, `singleAccounting`, `doubleAccounting` |  | required |  |
+| `strike` | boolean |  | required |  |
+| `color` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | Left out: automatic. |
+| `vert` | one of `baseline`, `superscript`, `subscript` |  | required |  |
+| `charset` | integer (≥ 0) |  |  | The font's character set, as the file gives it. |
+| `scheme` | string |  |  | The theme font it follows (`major`, `minor`); left out: none. |
+
+### `GradientKept`
+
+Which gradient attributes the file left out, so it is written back the same.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `rotWithShapeAbsent` | boolean |  |  |  |
+| `scaledAbsent` | boolean |  |  |  |
+
+### `KeptPart`
+
+A package part kept as the file had it: its bytes as an asset reference, its part name in `name`.
+
+Also has every member of [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref).
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `rels` | array of [`KeptRel`](#keptrel) |  |  | The part's own relationships. |
+
+### `KeptRel`
+
+A package relationship kept as the file had it.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | string |  | required | The relationship id. |
+| `type` | string |  | required | The relationship type. |
+| `target` | string |  | required | The target part or address. |
+| `external` | boolean |  |  | The target is outside the package. |
+
+### `LineChange`
+
+One row or column insert or delete.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | string |  | required | The `AxisChange` object's id. |
+| `axis` | one of `rows`, `columns` |  | required |  |
+| `count` | integer (≥ 0) |  | required |  |
+| `kind` | one of `insert`, `delete` |  | required |  |
+| `spans` | array of object: `source`, `start`, `end` |  | required | The lines it inserted before or deleted. |
+
+### `LineInfo`
+
+A row's or column's settings.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `size` | number (≥ 0) | points |  | The height of a row (up to 409.5) or width of a column (up to 1350); left out: the sheet's default. |
+| `hidden` | boolean |  | required |  |
+| `outline` | integer (≥ 0, ≤ 7) |  | required | Outline level, 0 to 7. |
+| `collapsed` | boolean |  | required | Its outline group is collapsed. |
+| `style` | string |  |  | The line's style, a key of the workbook's `styles`. |
+| `custom` | boolean |  | required | The size was set, not fitted to the content. |
+
+### `LineToken`
+
+A row or column token: the line's object id, or `#` and an index below the stored lines.
+
+Value: string.
+
+### `PivotField`
+
+A pivot table's row or column field.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `sourceCol` | string |  | required | The source column's header. |
+| `sort` | one of `asc`, `desc`, `none` |  | required |  |
+| `dateGroup` | one of `none`, `years`, `quarters`, `months`, `days` |  | required |  |
+| `collapsedItems` | array of string |  | required |  |
+
+### `Placement`
+
+An object's offset from its top-left cell, its size and how it follows the cells; `Anchor` and `CellAnchor` add the cell.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `dx` | number | points | required | Offset from the cell's left edge. |
+| `dy` | number | points | required | Offset from the cell's top edge. |
+| `width` | number (≥ 0) | points | required | Width. |
+| `height` | number (≥ 0) | points | required | Height. |
+| `mode` | one of `moveAndSize`, `moveOnly`, `absolute` |  | required | How the object follows the cells under it. |
+| `oneCell` | boolean |  |  | Anchored to one cell (`oneCellAnchor`); left out: two cells. |
+
+### `RangeToken`
+
+A range token: `r;r,c;c` by line tokens (`*` for a whole axis), or `r,c` for one cell.
+
+Value: string.
+
+### `RunColor`
+
+A colour as the file spells it.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `auto` | boolean |  |  |  |
+| `rgb` | string |  |  | `AARRGGBB` or `RRGGBB` hexadecimal, as written. |
+| `theme` | integer (≥ 0) |  |  | A theme colour index. |
+| `indexed` | integer (≥ 0) |  |  | A legacy palette index. |
+| `tint` | number (≥ -1, ≤ 1) | fraction |  | Lighter (above 0) or darker (below 0), -1 to 1. |
+
+### `TableStyle`
+
+A table or pivot table style the file defines: the format of each part of a table.
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required | The style's name. |
+| `table` | boolean |  |  | It can format a table. |
+| `pivot` | boolean |  |  | It can format a pivot table. |
+| `uid` | string |  |  |  |
+| `elements` | array of object: `kind`, `size`, `style` |  |  |  |
+
+### `Threshold`
+
+A conditional format's threshold: the lowest or highest value, a number, a percent, a percentile, or a formula.
+
+Value: object tagged by `kind`: `min`, `max`, `number`, `percent`, `percentile`, `formula`.
+
+Told apart by `kind`:
+
+- `min`: no further members
+- `max`: no further members
+- `number`: `value`: number
+- `percent`: `value`: number
+- `percentile`: `value`: number
+- `formula`: `value`: string
+
 ## Shared types
 
 The shared types this format stores, defined in kition-sdk:
 
 - [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref)
 - [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor)
-- [`office.Chart.Area`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartarea)
-- [`office.Chart.Axis`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxis)
-- [`office.Chart.AxisScale`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartaxisscale)
-- [`office.Chart.CellRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartcellref)
-- [`office.Chart.DataTable`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartdatatable)
-- [`office.Chart.ElementFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartelementformat)
-- [`office.Chart.Kept`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkept)
-- [`office.Chart.Kind`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartkind)
-- [`office.Chart.LabelFormat`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartlabelformat)
-- [`office.Chart.Series`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartseries)
-- [`office.Chart.Text`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecharttext)
-- [`office.Chart.UpDownBars`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartupdownbars)
-- [`office.Chart.View3d`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechartview3d)
+- [`office.Chart`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officechart)
 - [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor)
 - [`office.Crop`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecrop)
 - [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops)
@@ -813,41 +985,167 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme)
-- [`office.Theme.ColorScheme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officethemecolorscheme)
 
 ## Not yet described
 
-The schema does not yet describe 6 values (KitModel M31); their shape is the kit's code:
-
-- `CondFormat.ranges`
-- `Group.members`
-- `Sheet.axisHistory`
-- `Validation.ranges`
-- `Workbook.cellStyles`
-- `Workbook.customLists`
+The schema describes every value.
 
 <!-- kition-format:end -->
 
 ## A minimal file
 
-`content.json` of a workbook with one sheet and the number 42 in A1 (object ids shortened; the kit
-mints its own):
+`content.json` of a new workbook with the number 42 in A1, as the kit stores it; the kit mints new
+ids for every workbook (a test checks that this is what it stores, its ids aside):
 
-```text
-{"kdm":1,"kit":"kit.sheet","docId":"0193a5c4-0000-7000-8000-000000000001","schemaVersion":1,"objects":{
-"axis-facts":{"$type":"AxisFacts","key":"all"},
-"c1":{"$type":"Col","index":0,"key":"c1"},
-"cell1":{"$type":"Cell","input":"42"},
-"r1":{"$type":"Row","index":0,"key":"r1"},
-"sheet:1":{"$type":"Sheet","cells":{"r1:c1":"cell1"},"cols":["c1"],"name":"Sheet1","props":{"defaultColWidth":51.75,"defaultRowHeight":14.25,"farCols":[],"farRows":[],"print":{...},"rightToLeft":false,"showFormulas":false,"showGridlines":true,"showHeadings":true,"showZeros":true,"visibility":"visible"},"rows":["r1"],"sheetId":1},
-"workbook":{"$type":"Workbook","axisFacts":"axis-facts","key":"workbook","props":{"calc":{...},"dateSystem":"1900","protectedStructure":false},"sheets":["sheet:1"],"styles":{"<key>":{"order":0,"style":{...}}},"theme":{...}}
-}}
+```json
+{
+  "docId": "01a24ac7-430f-77b7-bae4-f54c434ba4ef",
+  "kdm": 1,
+  "kit": "kit.sheet",
+  "objects": {
+    "01a24ac7-4311-744f-a524-f1bcddfa752f": {
+      "$type": "Style",
+      "key": "1b77a9291603957e2a4a4d96",
+      "value": {
+        "align": {"h": "general", "indent": 0, "rotation": 0, "shrink": false, "v": "bottom", "wrap": false},
+        "borders": {
+          "bottom": {"style": "none"},
+          "diagDown": {"style": "none"},
+          "diagUp": {"style": "none"},
+          "left": {"style": "none"},
+          "right": {"style": "none"},
+          "top": {"style": "none"}
+        },
+        "fill": {"pattern": "none"},
+        "font": {
+          "bold": false,
+          "italic": false,
+          "name": "Calibri",
+          "size": 11,
+          "strike": false,
+          "underline": "none",
+          "vert": "baseline"
+        },
+        "numFmt": "General",
+        "protection": {"hidden": false, "locked": true}
+      }
+    },
+    "axis-facts": {"$type": "AxisFacts", "key": "all"},
+    "c04dCdXfSlBQeYB9tZ": {"$type": "Cell", "address": "1!A1", "input": "42.0", "label": "sheet:1!A1"},
+    "p03229cc8a280b9c698e30570563f10f3": {"$type": "Col", "index": 0, "key": "p03229cc8a280b9c698e30570563f10f3"},
+    "pf8269bf6b732f75b598ea5f3c0b5c7d7": {"$type": "Row", "index": 0, "key": "pf8269bf6b732f75b598ea5f3c0b5c7d7"},
+    "sheet:1": {
+      "$type": "Sheet",
+      "cells": {"pf8269bf6b732f75b598ea5f3c0b5c7d7:p03229cc8a280b9c698e30570563f10f3": "c04dCdXfSlBQeYB9tZ"},
+      "cols": ["p03229cc8a280b9c698e30570563f10f3"],
+      "name": "Sheet1",
+      "props": {
+        "defaultColWidth": 51.75,
+        "defaultRowHeight": 14.25,
+        "farCols": [],
+        "farRows": [],
+        "print": {
+          "centerH": false,
+          "centerV": false,
+          "colBreaks": [],
+          "footer": "",
+          "gridlines": false,
+          "header": "",
+          "headings": false,
+          "margins": [50.4, 50.4, 54, 54, 21.6, 21.6],
+          "orientation": "portrait",
+          "paper": "A4",
+          "rowBreaks": [],
+          "scale": 1
+        },
+        "rightToLeft": false,
+        "showFormulas": false,
+        "showGridlines": true,
+        "showHeadings": true,
+        "showZeros": true,
+        "visibility": "visible"
+      },
+      "rows": ["pf8269bf6b732f75b598ea5f3c0b5c7d7"],
+      "sheetId": 1
+    },
+    "workbook": {
+      "$type": "Workbook",
+      "axisFacts": "axis-facts",
+      "cellStyles": [],
+      "customLists": [],
+      "key": "workbook",
+      "properties": {},
+      "props": {
+        "calc": {
+          "iterative": false,
+          "maxChange": 0.001,
+          "maxIterations": 100,
+          "mode": "automatic",
+          "precisionAsDisplayed": false
+        },
+        "dateSystem": "1900",
+        "protectedStructure": false
+      },
+      "sheets": ["sheet:1"],
+      "styleObjects": ["01a24ac7-4311-744f-a524-f1bcddfa752f"],
+      "styles": {
+        "1b77a9291603957e2a4a4d96": {
+          "order": 0,
+          "style": {
+            "align": {"h": "general", "indent": 0, "rotation": 0, "shrink": false, "v": "bottom", "wrap": false},
+            "borders": {
+              "bottom": {"style": "none"},
+              "diagDown": {"style": "none"},
+              "diagUp": {"style": "none"},
+              "left": {"style": "none"},
+              "right": {"style": "none"},
+              "top": {"style": "none"}
+            },
+            "fill": {"pattern": "none"},
+            "font": {
+              "bold": false,
+              "italic": false,
+              "name": "Calibri",
+              "size": 11,
+              "strike": false,
+              "underline": "none",
+              "vert": "baseline"
+            },
+            "numFmt": "General",
+            "protection": {"hidden": false, "locked": true}
+          }
+        }
+      },
+      "theme": {
+        "colors": {
+          "accent1": "#156082",
+          "accent2": "#E97132",
+          "accent3": "#196B24",
+          "accent4": "#0F9ED5",
+          "accent5": "#A02B93",
+          "accent6": "#4EA72E",
+          "dk1": "#000000",
+          "dk2": "#0E2841",
+          "folHlink": "#96607D",
+          "hlink": "#467886",
+          "lt1": "#FFFFFF",
+          "lt2": "#E8E8E8"
+        },
+        "fonts": {"major": {"latin": "Calibri"}, "minor": {"latin": "Calibri"}},
+        "name": "Classic"
+      }
+    }
+  },
+  "schemaVersion": 1
+}
 ```
 
-- `workbook` is the root: its sheets in order, its registers (`props`, `theme`), and every cell
-  format in `styles`.
+- `workbook` is the root: its sheets in order, its settings (`props`), the theme, and every cell
+  format in `styles`, keyed by a hash of the format. `styleObjects` lists the `Style` objects that
+  give each format a tool id (`style:<key>`); they repeat the format and are derived from `styles`.
 - `axis-facts` is the kit's holder of derived row and column facts; it holds no content.
-- `sheet:1` lists its rows and columns, maps the cell at row `r1` and column `c1` to its `Cell`
-  object, and holds its settings in `props` (`{...}`: members left out here).
-- `cell1` holds the input `42`; a text value would be its `text` field, a formula `"=..."` in id
-  form.
+- `sheet:1` lists its rows and columns, maps the cell at its row and column objects to the `Cell`
+  object, and holds its settings in `props`.
+- The `Cell` holds the input `42.0` (a number in its shortest exact form); a text value would be
+  its `text` field, a formula `=` and the formula in id form. `address` gives the cell its tool
+  id (`cell:1!A1`) and `label` the name it is shown by.
