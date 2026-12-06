@@ -133,6 +133,13 @@ tool id `` + `key`.
 | --- | --- | --- | --- | --- |
 | `*` | string |  | required | A SHA-256 of the named style's definition, keyed by the SHA-256 of its lower-case name: a digest the kit compares, never read as a style. |
 
+`Workbook.cellStyles[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required | The style's name. |
+| `style` | [`CellFormat`](#cellformat) |  | required |  |
+
 `Workbook.properties` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -155,11 +162,94 @@ tool id `` + `key`.
 | `kept` | object: `parts`, `package`, `workbook`, `workbookXml`, `codeName` |  |  | Parts of the file the kit does not model, written back as they were. |
 | `defaultStyle` | string |  |  | The `styles` key of the file's own Normal style; left out: the kit's default. |
 
+`Workbook.props.calc` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `mode` | one of `automatic`, `automaticExceptTables`, `manual` |  | required |  |
+| `iterative` | boolean |  | required | Circular references are iterated. |
+| `maxIterations` | integer (≥ 0) |  | required |  |
+| `maxChange` | number (≥ 0) |  | required |  |
+| `precisionAsDisplayed` | boolean |  | required |  |
+| `fullCalcOnLoad` | boolean |  |  | The file asked for every formula to be recalculated when it is opened. |
+
+`Workbook.props.palette` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `indexed` | array of `#RRGGBB` |  |  | The legacy indexed colours replacing the built-in ones. |
+| `recent` | array of object: `color`, `kept` |  |  | Recently used colours. |
+
+`Workbook.props.cellStyleInfo` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `*` | object: `builtin`, `level`, `customBuiltin`, `hidden`, `excludes` |  | required |  |
+
+`Workbook.props.view` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `x` | number | points |  |  |
+| `y` | number | points |  |  |
+| `width` | number (≥ 0) | points |  |  |
+| `height` | number (≥ 0) | points |  |  |
+| `tabRatio` | number (≥ 0, ≤ 1) | fraction |  | The share of the window the sheet tabs take. |
+| `firstSheet` | integer (≥ 0) |  |  | The first sheet tab shown. |
+| `visibility` | one of `visible`, `hidden`, `veryHidden` |  |  |  |
+| `minimized` | boolean |  |  |  |
+| `showHorizontalScroll` | boolean |  |  |  |
+| `showVerticalScroll` | boolean |  |  |  |
+| `showSheetTabs` | boolean |  |  |  |
+| `autoFilterDateGrouping` | boolean |  |  |  |
+
+`Workbook.props.fileVersion` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `appName` | string |  |  |  |
+| `lastEdited` | string |  |  |  |
+| `lowestEdited` | string |  |  |  |
+| `rupBuild` | string |  |  |  |
+| `codeName` | string |  |  |  |
+
+`Workbook.props.tableStyles` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `defaultTable` | string |  |  |  |
+| `defaultPivot` | string |  |  |  |
+| `styles` | array of [`TableStyle`](#tablestyle) |  |  |  |
+
+`Workbook.props.extensions` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `workbook` | array of string |  |  |  |
+| `styles` | array of string |  |  |  |
+
+`Workbook.props.kept` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `parts` | array of [`KeptPart`](#keptpart) |  |  |  |
+| `package` | array of [`KeptRel`](#keptrel) |  |  |  |
+| `workbook` | array of [`KeptRel`](#keptrel) |  |  |  |
+| `workbookXml` | array of string |  |  |  |
+| `codeName` | string |  |  |  |
+
 `Workbook.styles` entries:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `*` | object: `order`, `style` |  | required | A cell format, keyed by a hash of its content. |
+
+`Workbook.styles.*` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `order` | integer (≥ 0) |  | required | Its place in the style table. |
+| `style` | [`CellFormat`](#cellformat) |  | required |  |
 
 `Workbook.theme` members:
 
@@ -299,7 +389,6 @@ read-only (kept as read).
 
 `CondFormat.rule` variants:
 
-Value: object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more.
 Told apart by `kind`:
 - `cellIs`: `op`: one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual`; `a`: string; `b`: string (optional); `style`: [`CellFormat`](#cellformat)
 - `expression`: `formula`: string; `style`: [`CellFormat`](#cellformat)
@@ -319,6 +408,13 @@ Told apart by `kind`:
 - `colorScale`: `stops`: array of object: `threshold`, `color`
 - `dataBar`: `min`: [`Threshold`](#threshold); `max`: [`Threshold`](#threshold); `color`: [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) (optional); `gradient`: boolean; `showValue`: boolean
 - `iconSet`: `set`: string; `thresholds`: array of [`Threshold`](#threshold); `reverse`: boolean; `showValue`: boolean
+
+`CondFormat.rule.stops[]` members (variant `colorScale`):
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `threshold` | [`Threshold`](#threshold) |  | required |  |
+| `color` | [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) |  |  | Left out: automatic. |
 
 ### `Group`
 
@@ -408,6 +504,23 @@ read-only (kept as read); tool id `pivot:` + `key`.
 | `style` | string |  | required |  |
 | `showHeaders` | boolean |  | required |  |
 
+`Pivot.props.values[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `sourceCol` | string |  | required |  |
+| `func` | one of `sum`, `count`, `average`, `max`, `min`, `product`, `countNumbers`, `stdDev`, `stdDevP`, `var`, `varP` |  | required |  |
+| `name` | string |  | required |  |
+| `showAs` | one of `normal`, `percentOfGrandTotal`, `percentOfColumnTotal`, `percentOfRowTotal`, `runningTotal`, `rank` |  | required |  |
+| `numberFormat` | string |  |  |  |
+
+`Pivot.props.filters[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `sourceCol` | string |  | required |  |
+| `selected` | array of string |  |  | The items shown; left out: all. |
+
 ### `Row`
 
 tool id `row:` + `key`.
@@ -467,6 +580,20 @@ tool id `drawing:` + `key`.
 | `lineGradientKept` | [`GradientKept`](#gradientkept) |  |  |  |
 | `textFrame` | [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody) |  |  | The text's frame (TextBody without paragraphs); left out: none set |
 | `paragraphs` | array of [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph) |  |  | Each paragraph's properties (office.Paragraph without runs), in order; left out: none set |
+
+`Shape.look.connection` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `start` | [`ConnectionEnd`](#connectionend) |  |  |  |
+| `end` | [`ConnectionEnd`](#connectionend) |  |  |  |
+
+`Shape.look.adjustKept[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required |  |
+| `fmla` | string |  | required |  |
 
 `Shape.text` marks:
 
@@ -536,6 +663,14 @@ tool id `sheet:` + `sheetId`.
 | `criteria` | array of [`FilterColumn`](#filtercolumn) |  | required | The filter's criteria by column. |
 | `extra` | array of object: `name`, `ns`, `value` |  |  | Attributes of other namespaces, kept as written. |
 
+`Sheet.autofilter.extra[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `name` | string |  | required |  |
+| `ns` | string |  | required |  |
+| `value` | string |  | required |  |
+
 `Sheet.cells` entries:
 
 | Member | Value | Unit | Default | Meaning |
@@ -560,6 +695,16 @@ tool id `sheet:` + `sheetId`.
 | --- | --- | --- | --- | --- |
 | `*` | object: `target`, `tooltip`, `display`, `external`, `written` |  | required |  |
 
+`Sheet.hyperlinks.*` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `target` | string |  | required | An address, or a place in the workbook in id form (`#` before it when the file wrote one). |
+| `tooltip` | string |  |  |  |
+| `display` | string |  |  |  |
+| `external` | boolean |  |  | The target is outside the workbook. |
+| `written` | string |  |  | A place in the workbook as written, read when its sheet is gone. |
+
 `Sheet.props` members:
 
 | Member | Value | Unit | Default | Meaning |
@@ -583,6 +728,93 @@ tool id `sheet:` + `sheetId`.
 | `kept` | object: `rels`, `xml`, `controls`, `printerSettings`, `codeName` |  |  | The sheet part's elements the kit does not model, kept as written. |
 | `diagrams` | array of object: `id`, `anchor`, `name`, `parts`, `drawingParts` |  |  |  |
 | `formControls` | array of object: `vml`, `shapeType`, `control`, `props`, `shapeId`, `kind`, `from`, `to` and 2 more |  |  |  |
+
+`Sheet.props.print` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `orientation` | one of `portrait`, `landscape` |  | required |  |
+| `paper` | string |  | required | The paper size. |
+| `margins` | [number, number, number, number, number, number] |  | required | `[left, right, top, bottom, header, footer]`. |
+| `printArea` | [`RangeToken`](#rangetoken) |  |  |  |
+| `titleRows` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  |  | The rows repeated on every page, first and last. |
+| `titleCols` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  |  | The columns repeated on every page, first and last. |
+| `scale` | number (≥ 0) | fraction | required | The print scale. |
+| `fitTo` | [integer (≥ 0), integer (≥ 0)] |  |  | Fit to `[width, height]` pages. |
+| `gridlines` | boolean |  | required |  |
+| `headings` | boolean |  | required |  |
+| `centerH` | boolean |  | required |  |
+| `centerV` | boolean |  | required |  |
+| `header` | string |  | required |  |
+| `footer` | string |  | required |  |
+| `rowBreaks` | array of [`LineToken`](#linetoken) |  | required | Page breaks before these rows. |
+| `colBreaks` | array of [`LineToken`](#linetoken) |  | required | Page breaks before these columns. |
+
+`Sheet.props.farRows[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `index` | integer (≥ 0) |  | required | The line's index. |
+| `info` | [`LineInfo`](#lineinfo) object: `size` with `size` |  | required |  |
+
+`Sheet.props.farCols[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `index` | integer (≥ 0) |  | required | The line's index. |
+| `info` | [`LineInfo`](#lineinfo) object: `size` with `size` |  | required |  |
+
+`Sheet.props.protection` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `passwordHash` | string |  |  | The password's hash, as a decimal string. |
+| `selectLocked` | boolean |  | required |  |
+| `selectUnlocked` | boolean |  | required |  |
+| `formatCells` | boolean |  | required |  |
+| `formatColumns` | boolean |  | required |  |
+| `formatRows` | boolean |  | required |  |
+| `insertColumns` | boolean |  | required |  |
+| `insertRows` | boolean |  | required |  |
+| `deleteColumns` | boolean |  | required |  |
+| `deleteRows` | boolean |  | required |  |
+| `sort` | boolean |  | required |  |
+| `autofilter` | boolean |  | required |  |
+
+`Sheet.props.kept` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `rels` | array of [`KeptRel`](#keptrel) |  |  |  |
+| `xml` | array of string |  |  |  |
+| `controls` | array of string |  |  |  |
+| `printerSettings` | string |  |  |  |
+| `codeName` | string |  |  |  |
+
+`Sheet.props.diagrams[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `id` | integer (≥ 0) |  | required |  |
+| `anchor` | [`CellAnchor`](#cellanchor) |  | required |  |
+| `name` | string |  |  |  |
+| `parts` | array of [`DiagramPart`](#diagrampart) |  | required |  |
+| `drawingParts` | array of [`DiagramPart`](#diagrampart) |  |  |  |
+
+`Sheet.props.formControls[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `vml` | string |  | required | Its VML shape, as written. |
+| `shapeType` | string |  |  |  |
+| `control` | string |  |  |  |
+| `props` | string |  |  |  |
+| `shapeId` | integer (≥ 0) |  | required |  |
+| `kind` | string |  | required | The control's type in lower camel case (`checkbox`, `gBox`). |
+| `from` | object: `cell`, `dx`, `dy` |  | required |  |
+| `to` | object: `cell`, `dx`, `dy` |  | required |  |
+| `checked` | boolean |  | required |  |
+| `text` | string |  | required |  |
 
 `Sheet.shapes` entries:
 
@@ -621,10 +853,9 @@ read-only (kept as read); tool id `style:` + `key`.
 
 `Style.value` variants:
 
-Value: object that is one of `name`.
 Told apart by the one member it holds:
-- `name`: no further members
-- none of them: no further members
+- `name`: [`TableStyle`](#tablestyle)
+- none of them: [`CellFormat`](#cellformat)
 
 ### `Table`
 
@@ -779,6 +1010,13 @@ A cell format: font, fill, borders, alignment, number format and protection. Cel
 | `protection` | object: `locked`, `hidden` |  | required |  |
 | `checkbox` | boolean |  |  | The cell shows a check box. |
 
+`CellFormat.protection` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `locked` | boolean |  | required |  |
+| `hidden` | boolean |  | required | The formula is hidden when the sheet is protected. |
+
 ### `CellRef`
 
 A cell by index.
@@ -817,6 +1055,16 @@ One column's filter criterion.
 | --- | --- | --- | --- | --- |
 | `column` | integer (≥ 0) |  | required | The column's offset in the range. |
 | `criterion` | object tagged by `kind`: `values`, `custom`, `top`, `average`, `fillColor`, `fontColor` |  | required | What the column's filter shows, told by `kind`. |
+
+`FilterColumn.criterion` variants:
+
+Told apart by `kind`:
+- `values`: `values`: array of string; `blanks`: boolean
+- `custom`: `op`: string; `value`: string; `op2`: string (optional); `value2`: string (optional); `and`: boolean
+- `top`: `bottom`: boolean; `percent`: boolean; `count`: integer (≥ 0)
+- `average`: `above`: boolean
+- `fillColor`: `color`: [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) (optional)
+- `fontColor`: `color`: [`office.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecolor) (optional)
 
 ### `Font`
 
@@ -876,6 +1124,14 @@ One row or column insert or delete.
 | `count` | integer (≥ 0) |  | required |  |
 | `kind` | one of `insert`, `delete` |  | required |  |
 | `spans` | array of object: `source`, `start`, `end` |  | required | The lines it inserted before or deleted. |
+
+`LineChange.spans[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `source` | string |  | required | The original axis (empty) or the insertion that made the lines, by id. |
+| `start` | integer (≥ 0) |  | required |  |
+| `end` | integer (≥ 0) |  | required |  |
 
 ### `LineInfo`
 
@@ -950,6 +1206,14 @@ A table or pivot table style the file defines: the format of each part of a tabl
 | `uid` | string |  |  |  |
 | `elements` | array of object: `kind`, `size`, `style` |  |  |  |
 
+`TableStyle.elements[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `kind` | string |  | required | The part of a table it formats (`wholeTable`, `headerRow`, ...). |
+| `size` | integer (≥ 0) |  |  | The stripe size. |
+| `style` | [`CellFormat`](#cellformat) |  | required |  |
+
 ### `Threshold`
 
 A conditional format's threshold: the lowest or highest value, a number, a percent, a percentile, or a formula.
@@ -958,8 +1222,8 @@ Value: object tagged by `kind`: `min`, `max`, `number`, `percent`, `percentile`,
 
 Told apart by `kind`:
 
-- `min`: no further members
-- `max`: no further members
+- `min`: object
+- `max`: object
 - `number`: `value`: number
 - `percent`: `value`: number
 - `percentile`: `value`: number
