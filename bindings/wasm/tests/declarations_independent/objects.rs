@@ -147,7 +147,12 @@ pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
         &["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
         "same-field decision: holds all five layout destinations",
     ),
-    ("chart.changeType", r#"{"chart":1,"type":"line"}"#, &["parts.kind"], "same-field decision: explicit type replaces kind"),
+    (
+        "chart.changeType",
+        r#"{"chart":1,"type":"line"}"#,
+        &["parts.kind", "parts.scatterStyle", "parts.series"],
+        "same-field decision: explicit type replaces kind and scatter style, and its series' own types and where their labels sit (categories or X values)",
+    ),
     (
         "chart.formatSelection",
         r##"{"chart":1,"series":0,"color":"#123456"}"##,

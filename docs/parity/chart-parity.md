@@ -3,7 +3,7 @@
 Excel's chart types and chart elements against Kition Sheet. Part of
 [target-app-parity.md](target-app-parity.md). **Breadth ~50%, ready ~30%** (estimated).
 
-Sources: `crates/engine/model/src/features.rs` (`ChartKind`, `Chart`, `Series`), `crates/engine/chart/src`
+Sources: `crates/engine/model/src/features.rs` (`Chart`, `Plot`; the stored chart is `kition_office_core::stored::Chart`), `crates/engine/chart/src`
 (layout and rendering), `crates/formats/xlsx/src/chart.rs` (DrawingML chart parts) and
 `crates/formats/xlsx/src/chartex.rs` (chartex parts).
 

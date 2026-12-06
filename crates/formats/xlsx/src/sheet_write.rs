@@ -508,7 +508,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         let mut chart_objs: Vec<Obj<'_>> = vec![];
         for ch in &sheet.charts {
             out.charts += 1;
-            let rid = if crate::chartex::is_chartex(ch.kind) {
+            let rid = if crate::chartex::is_chartex(kition_sheet_model::Plot::of(ch)) {
                 let n = out.charts;
                 let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
                 out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());

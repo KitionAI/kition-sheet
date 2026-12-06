@@ -5,7 +5,7 @@ use crate::{
 };
 use kition_kit::{DerivedValues, Premise, Under};
 use kition_office_core::{ink::InkStroke, ops::DrawingOp};
-use kition_sheet_engine::model::{Chart, ChartKind, ShapeKind};
+use kition_sheet_engine::model::{Chart, ShapeKind};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
@@ -25,7 +25,7 @@ fn stored_json(workbook: &kition_sheet_engine::model::Workbook, key: &str) -> Va
         .unwrap_or_else(|| json!({}))
 }
 
-pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, chart: &Chart) -> Option<Premise> {
+pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, _chart: &Chart) -> Option<Premise> {
     // same-field decision: hold the observed value each assignment replaces.
     let mut positions = vec!["sheet"];
     let fields = match command {
@@ -45,19 +45,18 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
         "chart.quickLayout" => vec!["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
         "chart.formatSelection" => vec!["parts.series"],
         "chart.shapeFill" if params.get("kind").and_then(Value::as_str) != Some("shape") => vec!["parts.series"],
-        "chart.changeColors" => {
-            let mut fields = vec!["parts.kind", "parts.series"];
-            if matches!(chart.kind, ChartKind::Pie | ChartKind::Doughnut) {
-                fields.push("parts.pointColors");
-            }
-            fields
-        }
+        // A pie's slice colours are its first series' points.
+        "chart.changeColors" => vec!["parts.kind", "parts.series"],
         "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series", "parts.source", "parts.byRows"],
         "chart.set" | "chart.changeType" => {
             let mut fields = Vec::new();
             for (parameter, field) in [
                 ("type", "parts.kind"),
-                ("totals", "parts.totals"),
+                // A type sets the scatter style and its series' own types and data members.
+                ("type", "parts.scatterStyle"),
+                ("type", "parts.series"),
+                // A waterfall's totals are its first series'.
+                ("totals", "parts.series"),
                 ("title", "parts.title"),
                 ("legend", "parts.legend"),
                 ("dataLabels", "parts.dataLabels"),
@@ -66,7 +65,7 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
                 ("xTitle", "parts.xTitle"),
                 ("yTitle", "parts.yTitle"),
             ] {
-                if params.get(parameter).is_some() {
+                if params.get(parameter).is_some() && !fields.contains(&field) {
                     fields.push(field);
                 }
             }

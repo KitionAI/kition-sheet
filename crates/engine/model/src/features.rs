@@ -4,6 +4,7 @@
 use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
+use kition_office_core::chart::ChartKind;
 use kition_office_core::ink::InkStroke;
 use kition_office_core::stored;
 
@@ -467,24 +468,97 @@ pub struct Anchor {
     pub one_cell: bool,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// A chart on a sheet: the shared stored chart (`kition_office_core::stored::Chart`, its data as
+/// references into the workbook, `{"ref": "Sheet1!$B$2:$B$5"}`) beside the kit's own placement,
+/// its object id and cell anchor, as a shape's shared members sit beside its anchor.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub enum ChartKind {
+pub struct Chart {
+    pub id: u32,
+    pub anchor: Anchor,
+    #[serde(flatten)]
+    pub chart: stored::Chart,
+}
+
+impl std::ops::Deref for Chart {
+    type Target = stored::Chart;
+    fn deref(&self) -> &stored::Chart {
+        &self.chart
+    }
+}
+
+impl std::ops::DerefMut for Chart {
+    fn deref_mut(&mut self) -> &mut stored::Chart {
+        &mut self.chart
+    }
+}
+
+impl Chart {
+    /// Every reference its series' data hold: names, values, categories, X values, sizes and
+    /// custom error amounts (not the chart's `source`).
+    pub fn series_refs_mut(&mut self) -> Vec<&mut String> {
+        series_refs(&mut self.chart.series)
+    }
+
+    /// Every reference it holds: its series' data and its `source`.
+    pub fn refs_mut(&mut self) -> Vec<&mut String> {
+        let stored::Chart { series, source, .. } = &mut self.chart;
+        let mut out = series_refs(series);
+        out.extend(source.as_mut().map(|r| &mut r.formula));
+        out
+    }
+}
+
+fn series_refs(series: &mut [stored::Series]) -> Vec<&mut String> {
+    let mut out = Vec::new();
+    for s in series {
+        let stored::Series { name, values, categories, x_values, sizes, error_bars, x_error_bars, .. } = s;
+        if let stored::SeriesName::Ref(r) = name {
+            out.push(&mut r.formula);
+        }
+        for d in [Some(values), x_values.as_mut(), sizes.as_mut()].into_iter().flatten() {
+            if let stored::NumberData::Ref(r) = d {
+                out.push(&mut r.formula);
+            }
+        }
+        if let Some(r) = categories {
+            out.push(&mut r.formula);
+        }
+        for e in [error_bars.as_mut(), x_error_bars.as_mut()].into_iter().flatten() {
+            for d in [e.plus.as_mut(), e.minus.as_mut()].into_iter().flatten() {
+                if let stored::NumberData::Ref(r) = d {
+                    out.push(&mut r.formula);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What a chart, or one of its series, is drawn and written as: the shared chart type
+/// (`kition_office_core::chart::ChartKind`) with a scatter chart's lines (its `scatterStyle`)
+/// and the types the description names by their element (`{"other": "bubbleChart"}`) told
+/// apart, and a combination (a series of another type, or on the secondary axis). Worked out from
+/// the stored chart; never stored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Plot {
     #[default]
-    ColumnClustered,
-    ColumnStacked,
-    ColumnStacked100,
-    BarClustered,
-    BarStacked,
-    BarStacked100,
+    Column,
+    StackedColumn,
+    PercentColumn,
+    Bar,
+    StackedBar,
+    PercentBar,
     Line,
     LineMarkers,
-    LineStacked,
+    StackedLine,
+    Area,
+    StackedArea,
     Pie,
     Doughnut,
-    Area,
-    AreaStacked,
+    /// Markers only.
     Scatter,
+    /// Points joined by lines (`scatterStyle` `lineMarker`, `line`, `smooth`, `smoothMarker`).
     ScatterLines,
     Bubble,
     Radar,
@@ -495,148 +569,145 @@ pub enum ChartKind {
     Sunburst,
     BoxWhisker,
     Stock,
+    /// Series of several types, or some on the secondary value axis.
     Combo,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LegendPos {
-    None,
-    #[default]
-    Bottom,
-    Top,
-    Left,
-    Right,
-}
+/// The scatter styles that join the points.
+const SCATTER_LINES: [&str; 4] = ["lineMarker", "line", "smooth", "smoothMarker"];
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Series {
-    /// Formula text for the series name (`Sheet1!$B$1`) or a literal.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub categories: Option<String>,
-    pub values: String,
-    /// X values for scatter / bubble sizes.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bubble_sizes: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color: Option<Color>,
-    /// Combo charts: this series drawn as a line on the secondary axis.
-    pub secondary: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<ChartKind>,
-    /// Draw line segments as a smoothed (spline) curve.
-    #[serde(default)]
-    pub smooth: bool,
-    /// Its trendline (`c:trendline`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub trendline: Option<SeriesTrend>,
-    /// Its error bars on its values (`c:errBars`), both ways.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error_bars: Option<SeriesErrors>,
-    /// Its line's (or its bars' outline's) width in points (`c:spPr/a:ln@w`); `None`: the
-    /// chart's style.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_width: Option<f32>,
-    /// Its marker symbol (`c:marker/c:symbol`: `none`, `circle`, `square`…); `None`: the type's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub marker: Option<String>,
-}
+impl Plot {
+    /// Every plot.
+    pub const ALL: [Plot; 25] = [
+        Plot::Column,
+        Plot::StackedColumn,
+        Plot::PercentColumn,
+        Plot::Bar,
+        Plot::StackedBar,
+        Plot::PercentBar,
+        Plot::Line,
+        Plot::LineMarkers,
+        Plot::StackedLine,
+        Plot::Pie,
+        Plot::Doughnut,
+        Plot::Area,
+        Plot::StackedArea,
+        Plot::Scatter,
+        Plot::ScatterLines,
+        Plot::Bubble,
+        Plot::Radar,
+        Plot::Histogram,
+        Plot::Waterfall,
+        Plot::Funnel,
+        Plot::Treemap,
+        Plot::Sunburst,
+        Plot::BoxWhisker,
+        Plot::Stock,
+        Plot::Combo,
+    ];
 
-/// An axis's scale and labels as a file or a person set them (`c:scaling` `c:min` and `c:max`,
-/// `c:majorUnit`, `c:numFmt`, `c:delete`); members left `None` are automatic.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[serde(rename_all = "camelCase")]
-pub struct ChartAxis {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub min: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<f64>,
-    /// The distance between major tick marks and gridlines.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub major: Option<f64>,
-    /// The labels' number format; `None`: the data's.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub number_format: Option<String>,
-    /// The axis (its line and labels) is not shown.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub hidden: bool,
-}
+    /// The plot of a shared type, a scatter chart's lines told by its scatter style. An element
+    /// the kit does not draw is drawn as columns.
+    pub fn of_kind(kind: &ChartKind, scatter_style: Option<&str>) -> Plot {
+        match kind {
+            ChartKind::Column => Plot::Column,
+            ChartKind::StackedColumn => Plot::StackedColumn,
+            ChartKind::PercentColumn => Plot::PercentColumn,
+            ChartKind::Bar => Plot::Bar,
+            ChartKind::StackedBar => Plot::StackedBar,
+            ChartKind::PercentBar => Plot::PercentBar,
+            ChartKind::Line => Plot::Line,
+            ChartKind::LineMarkers => Plot::LineMarkers,
+            ChartKind::StackedLine => Plot::StackedLine,
+            ChartKind::Area => Plot::Area,
+            ChartKind::StackedArea => Plot::StackedArea,
+            ChartKind::Pie => Plot::Pie,
+            ChartKind::Doughnut => Plot::Doughnut,
+            ChartKind::Scatter if scatter_style.is_some_and(|s| SCATTER_LINES.contains(&s)) => Plot::ScatterLines,
+            ChartKind::Scatter => Plot::Scatter,
+            ChartKind::Radar => Plot::Radar,
+            ChartKind::Other(element) => match element.as_str() {
+                "bubbleChart" => Plot::Bubble,
+                "stockChart" => Plot::Stock,
+                "clusteredColumn" | "paretoLine" => Plot::Histogram,
+                "waterfall" => Plot::Waterfall,
+                "funnel" => Plot::Funnel,
+                "treemap" => Plot::Treemap,
+                "sunburst" => Plot::Sunburst,
+                "boxWhisker" => Plot::BoxWhisker,
+                _ => Plot::Column,
+            },
+        }
+    }
 
-impl ChartAxis {
-    pub fn is_default(&self) -> bool {
-        *self == ChartAxis::default()
+    /// The chart's plot: a combination when a series has a type of its own or sits on the
+    /// secondary axis, else its type's.
+    pub fn of(chart: &stored::Chart) -> Plot {
+        if is_combination(chart) { Plot::Combo } else { Plot::of_kind(&chart.kind, chart.scatter_style.as_deref()) }
+    }
+
+    /// Series `s`'s plot: its own type, else the chart's.
+    pub fn of_series(chart: &stored::Chart, s: &stored::Series) -> Plot {
+        Plot::of_kind(s.kind.as_ref().unwrap_or(&chart.kind), chart.scatter_style.as_deref())
+    }
+
+    /// The shared type it is stored as (a combination: columns, its series' own types beside).
+    pub fn kind(self) -> ChartKind {
+        let other = |e: &str| ChartKind::Other(e.into());
+        match self {
+            Plot::Column | Plot::Combo => ChartKind::Column,
+            Plot::StackedColumn => ChartKind::StackedColumn,
+            Plot::PercentColumn => ChartKind::PercentColumn,
+            Plot::Bar => ChartKind::Bar,
+            Plot::StackedBar => ChartKind::StackedBar,
+            Plot::PercentBar => ChartKind::PercentBar,
+            Plot::Line => ChartKind::Line,
+            Plot::LineMarkers => ChartKind::LineMarkers,
+            Plot::StackedLine => ChartKind::StackedLine,
+            Plot::Area => ChartKind::Area,
+            Plot::StackedArea => ChartKind::StackedArea,
+            Plot::Pie => ChartKind::Pie,
+            Plot::Doughnut => ChartKind::Doughnut,
+            Plot::Scatter | Plot::ScatterLines => ChartKind::Scatter,
+            Plot::Radar => ChartKind::Radar,
+            Plot::Bubble => other("bubbleChart"),
+            Plot::Stock => other("stockChart"),
+            Plot::Histogram => other("clusteredColumn"),
+            Plot::Waterfall => other("waterfall"),
+            Plot::Funnel => other("funnel"),
+            Plot::Treemap => other("treemap"),
+            Plot::Sunburst => other("sunburst"),
+            Plot::BoxWhisker => other("boxWhisker"),
+        }
+    }
+
+    /// The scatter style it is stored with: lines joining a scatter chart's points.
+    pub fn scatter_style(self) -> Option<&'static str> {
+        (self == Plot::ScatterLines).then_some("lineMarker")
+    }
+
+    /// Sets `chart`'s type to this plot (its type and scatter style; a combination keeps its
+    /// series' own types).
+    pub fn set(self, chart: &mut stored::Chart) {
+        chart.kind = self.kind();
+        chart.scatter_style = self.scatter_style().map(str::to_string);
+    }
+
+    /// A pie or a doughnut.
+    pub fn is_pie(self) -> bool {
+        matches!(self, Plot::Pie | Plot::Doughnut)
+    }
+
+    /// Its points on numeric X values (scatter, bubble).
+    pub fn is_xy(self) -> bool {
+        matches!(self, Plot::Scatter | Plot::ScatterLines | Plot::Bubble)
     }
 }
 
-/// A series' trendline: its type (`linear`, `exp`, `log`, `poly`, `power`, `movingAvg`), a
-/// polynomial's order, a moving average's period, and how far it runs past the data.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[serde(rename_all = "camelCase")]
-pub struct SeriesTrend {
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub order: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub period: Option<u32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub forward: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub backward: Option<f64>,
-}
-
-/// A series' error bars: the amount's type (`fixedVal`, `percentage`, `stdDev`, `stdErr`) and
-/// value.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-#[serde(rename_all = "camelCase")]
-pub struct SeriesErrors {
-    pub kind: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<f64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Chart {
-    pub id: u32,
-    pub kind: ChartKind,
-    pub anchor: Anchor,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    pub series: Vec<Series>,
-    pub legend: LegendPos,
-    pub data_labels: bool,
-    pub gridlines: bool,
-    pub style: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub x_title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub y_title: Option<String>,
-    /// Source range when created from a selection (for Switch Row/Column).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    pub by_rows: bool,
-    /// The category (or a scatter chart's X) axis.
-    #[serde(default, skip_serializing_if = "ChartAxis::is_default")]
-    pub x_axis: ChartAxis,
-    /// The (primary) value axis.
-    #[serde(default, skip_serializing_if = "ChartAxis::is_default")]
-    pub y_axis: ChartAxis,
-    /// Where data labels sit (`c:dLblPos`: `outEnd`, `ctr`, `t`…); `None`: the type's.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label_position: Option<String>,
-    /// A waterfall's points set as totals (`cx:subtotals`), from 0: their bars stand on the
-    /// axis and show the point's own value.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub totals: Vec<u32>,
-    /// A pie's or doughnut's slice colours (`c:dPt`), in point order; empty: the theme's accents.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub point_colors: Vec<Color>,
+/// Whether a chart is a combination: a series has a type other than the chart's, or sits on the
+/// secondary value axis.
+pub fn is_combination(chart: &stored::Chart) -> bool {
+    chart.series.iter().any(|s| s.secondary || s.kind.as_ref().is_some_and(|k| *k != chart.kind))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

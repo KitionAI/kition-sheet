@@ -819,14 +819,8 @@ fn mapped_refs(text: &str, f: impl Fn(kition_sheet_formula::Expr) -> kition_shee
 /// formulas.
 pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) {
     for ch in sh.charts.iter_mut() {
-        for se in ch.series.iter_mut() {
-            f(&mut se.values);
-            if let Some(t) = se.categories.as_mut() {
-                f(t);
-            }
-            if let Some(t) = se.name.as_mut() {
-                f(t);
-            }
+        for t in ch.series_refs_mut() {
+            f(t);
         }
     }
     for cf in sh.cond_formats.iter_mut() {

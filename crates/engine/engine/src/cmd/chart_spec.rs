@@ -6,67 +6,18 @@
 //! are edited, or the chart given other ranges (Select Data).
 
 use kition_office_core::Xfrm;
-use kition_office_core::chart::{AxisSpec, ChartKind as Kind, ChartSpec, LegendPos as Legend, SeriesSpec};
+use kition_office_core::chart::{ChartKind as Kind, ChartSpec};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
+use kition_office_core::stored;
+use kition_sheet_chart::WorkbookCells;
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{Anchor, Chart, ChartKind, LegendPos, Sheet, Workbook};
+use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook};
 use serde_json::json;
 
-use super::drawing::{cell_color, cell_color_back};
-
-/// The shared type of a Sheet chart type; the types the description does not edit are named by
-/// their DrawingML element (`c:` for the classic ones, the `cx:` layout for the 2016 ones).
-pub fn kind_of(k: ChartKind) -> Kind {
-    match k {
-        ChartKind::ColumnClustered => Kind::Column,
-        ChartKind::ColumnStacked => Kind::StackedColumn,
-        ChartKind::ColumnStacked100 => Kind::PercentColumn,
-        ChartKind::BarClustered => Kind::Bar,
-        ChartKind::BarStacked => Kind::StackedBar,
-        ChartKind::BarStacked100 => Kind::PercentBar,
-        ChartKind::Line => Kind::Line,
-        ChartKind::LineMarkers => Kind::LineMarkers,
-        ChartKind::LineStacked => Kind::StackedLine,
-        ChartKind::Pie => Kind::Pie,
-        ChartKind::Doughnut => Kind::Doughnut,
-        ChartKind::Area => Kind::Area,
-        ChartKind::AreaStacked => Kind::StackedArea,
-        ChartKind::Scatter | ChartKind::ScatterLines => Kind::Scatter,
-        ChartKind::Radar => Kind::Radar,
-        ChartKind::Bubble => Kind::Other("bubbleChart".into()),
-        ChartKind::Stock => Kind::Other("stockChart".into()),
-        ChartKind::Histogram => Kind::Other("clusteredColumn".into()),
-        ChartKind::Waterfall => Kind::Other("waterfall".into()),
-        ChartKind::Funnel => Kind::Other("funnel".into()),
-        ChartKind::Treemap => Kind::Other("treemap".into()),
-        ChartKind::Sunburst => Kind::Other("sunburst".into()),
-        ChartKind::BoxWhisker => Kind::Other("boxWhisker".into()),
-        // Described by its first series' type, with each series' own.
-        ChartKind::Combo => Kind::Column,
-    }
-}
-
-/// The Sheet type of a shared type the description edits.
-pub(crate) fn type_of(k: &Kind) -> Option<ChartKind> {
-    Some(match k {
-        Kind::Column => ChartKind::ColumnClustered,
-        Kind::StackedColumn => ChartKind::ColumnStacked,
-        Kind::PercentColumn => ChartKind::ColumnStacked100,
-        Kind::Bar => ChartKind::BarClustered,
-        Kind::StackedBar => ChartKind::BarStacked,
-        Kind::PercentBar => ChartKind::BarStacked100,
-        Kind::Line => ChartKind::Line,
-        Kind::LineMarkers => ChartKind::LineMarkers,
-        Kind::StackedLine => ChartKind::LineStacked,
-        Kind::Area => ChartKind::Area,
-        Kind::StackedArea => ChartKind::AreaStacked,
-        Kind::Pie => ChartKind::Pie,
-        Kind::Doughnut => ChartKind::Doughnut,
-        Kind::Scatter => ChartKind::Scatter,
-        Kind::Radar => ChartKind::Radar,
-        Kind::Other(_) => return None,
-    })
+/// The plot of a shared type the description edits (not one named by its element).
+pub(crate) fn type_of(k: &Kind) -> Option<Plot> {
+    (!matches!(k, Kind::Other(_))).then(|| Plot::of_kind(k, None))
 }
 
 /// `chart.insert`'s `type` and `subtype` for a shared type.
@@ -91,97 +42,41 @@ pub fn insert_type(k: &Kind) -> Option<(&'static str, &'static str)> {
     })
 }
 
-fn legend_of(l: LegendPos) -> Option<Legend> {
-    match l {
-        LegendPos::None => None,
-        LegendPos::Bottom => Some(Legend::Bottom),
-        LegendPos::Top => Some(Legend::Top),
-        LegendPos::Left => Some(Legend::Left),
-        LegendPos::Right => Some(Legend::Right),
-    }
-}
-
-fn legend_back(l: Option<Legend>) -> LegendPos {
-    match l {
-        None => LegendPos::None,
-        Some(Legend::Top) => LegendPos::Top,
-        Some(Legend::Left) => LegendPos::Left,
-        Some(Legend::Right | Legend::TopRight) => LegendPos::Right,
-        Some(Legend::Bottom) => LegendPos::Bottom,
-    }
-}
-
 fn number_text(v: f64) -> String {
     if v.fract() == 0.0 && v.abs() < 1e15 { format!("{}", v as i64) } else { v.to_string() }
 }
 
-/// Chart `c` of sheet `si`, described with what its ranges hold now.
+/// Chart `c` of sheet `si`, described with what its references hold now (`stored::Chart::resolved`
+/// over the workbook's cells, then the shared description), with its series named and its
+/// categories as it is drawn: a series without a name is "Series n", a chart without categories
+/// numbers its points, and a scatter chart's categories are its first series' X values.
 pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
+    let mut r = c.chart.resolved(&mut WorkbookCells { wb, sheet: si });
     let data = kition_sheet_chart::resolve(wb, si, c);
-    let main = match c.kind {
-        ChartKind::Combo => c.series.first().and_then(|s| s.kind).unwrap_or(ChartKind::ColumnClustered),
-        k => k,
-    };
-    let kind = kind_of(main);
     let mut categories = data.categories.clone();
-    if kind == Kind::Scatter
+    if Plot::of_kind(&c.kind, None) == Plot::Scatter
         && let Some(x) = data.series.first().and_then(|s| s.x.as_ref())
     {
         categories = x.iter().map(|v| v.map(number_text).unwrap_or_default()).collect();
     }
     let n = categories.len().max(data.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
     categories.extend((categories.len()..n).map(|i| (i + 1).to_string()));
-    ChartSpec {
-        kind: kind.clone(),
-        title: c.title.clone(),
-        series: data
-            .series
-            .iter()
-            .zip(&c.series)
-            .map(|(d, s)| {
-                let mut values = d.values.clone();
-                values.resize(n, None);
-                SeriesSpec {
-                    name: d.name.clone(),
-                    values,
-                    color: s.color.and_then(cell_color),
-                    kind: s.kind.filter(|k| c.kind == ChartKind::Combo && kind_of(*k) != kind).map(kind_of),
-                    smooth: s.smooth,
-                    trendline: s.trendline.as_ref().map(|t| kition_office_core::chart::Trendline {
-                        kind: t.kind.clone(),
-                        order: t.order,
-                        period: t.period,
-                        forward: t.forward,
-                        backward: t.backward,
-                    }),
-                    error_bars: s.error_bars.as_ref().map(|e| kition_office_core::chart::ErrorBars { kind: e.kind.clone(), value: e.value }),
-                    secondary: s.secondary,
-                    // In hundredths of a point (no f32 noise).
-                    line_width: s.line_width.map(|w| (f64::from(w) * 100.0).round() / 100.0),
-                    marker: s.marker.clone(),
-                }
-            })
-            .collect(),
-        categories,
-        legend: legend_of(c.legend),
-        data_labels: c.data_labels,
-        gridlines: c.gridlines,
-        x_title: c.x_title.clone(),
-        y_title: c.y_title.clone(),
-        x_axis: axis_spec(&c.x_axis),
-        y_axis: axis_spec(&c.y_axis),
-        data_label_position: c.label_position.clone(),
+    r.categories = categories;
+    for (s, d) in r.series.iter_mut().zip(&data.series) {
+        s.name = stored::SeriesName::Text(d.name.clone());
+        if let stored::NumberData::Values(v) = &mut s.values {
+            v.clone_from(&d.values);
+            v.resize(n, None);
+        }
     }
-}
-
-/// An axis's settings, described.
-fn axis_spec(a: &kition_sheet_model::ChartAxis) -> AxisSpec {
-    AxisSpec { min: a.min, max: a.max, major: a.major, number_format: a.number_format.clone(), hidden: a.hidden }
-}
-
-/// An axis's settings from its description.
-fn axis_back(a: &AxisSpec) -> kition_sheet_model::ChartAxis {
-    kition_sheet_model::ChartAxis { min: a.min, max: a.max, major: a.major, number_format: a.number_format.clone(), hidden: a.hidden }
+    let mut spec = ChartSpec::try_from(&r).unwrap_or_default();
+    // A series is described with a type of its own only where it differs from the chart's.
+    for s in &mut spec.series {
+        if s.kind.as_ref() == Some(&spec.kind) {
+            s.kind = None;
+        }
+    }
+    spec
 }
 
 /// Where a type's data labels may sit (and the positions a file can store for it).
@@ -262,7 +157,7 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         if now.kind.is_pie() && c.series.len() > 1 {
             return Err(DrawingError::invalid("a pie or doughnut chart shows one series: give it one range"));
         }
-        c.kind = k;
+        k.set(c);
         // As Insert › Chart sets them up for the type.
         if now.kind.is_pie() {
             c.gridlines = false;
@@ -274,10 +169,10 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         if now.kind != Kind::Scatter && (x.min.is_some() || x.max.is_some() || x.major.is_some()) {
             return Err(DrawingError::unsupported("chart.xAxis", "a category axis has no bounds or unit: set its number format or hide it"));
         }
-        c.x_axis = axis_back(x);
+        c.x_axis = x.clone();
     }
     if now.y_axis != was.y_axis {
-        c.y_axis = axis_back(&now.y_axis);
+        c.y_axis = now.y_axis.clone();
     }
     if now.data_label_position != was.data_label_position || now.kind != was.kind {
         match now.data_label_position.as_deref() {
@@ -286,9 +181,9 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
                     return Err(DrawingError::invalid(format!("this chart type's data labels do not sit at `{p}`")));
                 }
                 // A new type that does not take the position goes back to its own.
-                c.label_position = None;
+                c.data_label_position = None;
             }
-            p => c.label_position = p.map(str::to_string),
+            p => c.data_label_position = p.and_then(stored::LabelPos::parse),
         }
     }
     // A series' own type: a combination (each series keeps its type), or one type again.
@@ -302,23 +197,23 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
                 if k.is_pie() || k == Kind::Radar {
                     return Err(DrawingError::unsupported("chart.series.kind", "a combination mixes column, bar, line, area and scatter series"));
                 }
-                kinds.push(type_of(&k).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?);
+                type_of(&k).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
+                kinds.push(k);
             }
-            c.kind = ChartKind::Combo;
+            type_of(&now.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
             for (s, k) in c.series.iter_mut().zip(kinds) {
                 s.kind = Some(k);
             }
-        } else if c.kind == ChartKind::Combo {
-            c.kind = type_of(&now.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
+        } else {
             for s in &mut c.series {
                 s.kind = None;
             }
         }
     }
-    for (s, (a, b)) in c.series.iter_mut().zip(now.series.iter().zip(&was.series)) {
+    for (s, (a, b)) in c.chart.series.iter_mut().zip(now.series.iter().zip(&was.series)) {
         s.smooth = a.smooth;
         if a.line_width != b.line_width {
-            s.line_width = a.line_width.map(|w| w as f32);
+            s.line.width = a.line_width;
         }
         if a.marker != b.marker {
             s.marker.clone_from(&a.marker);
@@ -327,23 +222,31 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
             s.secondary = a.secondary;
         }
         if a.trendline != b.trendline {
-            s.trendline = a.trendline.as_ref().map(|t| kition_sheet_model::SeriesTrend {
+            // The described members change; the trendline's own name, line and intercept stay.
+            s.trendline = a.trendline.as_ref().map(|t| stored::Trendline {
                 kind: t.kind.clone(),
                 order: t.order,
                 period: t.period,
                 forward: t.forward,
                 backward: t.backward,
+                ..s.trendline.clone().unwrap_or_default()
             });
         }
         if a.error_bars != b.error_bars {
-            s.error_bars = a.error_bars.as_ref().map(|e| kition_sheet_model::SeriesErrors { kind: e.kind.clone(), value: e.value });
+            // Both ways along the values by the amount described; their pen stays.
+            let line = s.error_bars.as_ref().map(|e| e.line.clone()).unwrap_or_default();
+            s.error_bars = a.error_bars.as_ref().map(|e| stored::ErrorBars { kind: e.kind.clone(), value: e.value, line, ..Default::default() });
         }
         if a.color != b.color {
-            s.color = a.color.as_ref().map(cell_color_back).transpose()?;
+            s.fill = a
+                .color
+                .as_ref()
+                .map(|c| stored::Color::try_from(c).map(stored::Fill::Solid).map_err(|e| DrawingError::invalid(format!("color: {}", e.0))))
+                .transpose()?;
         }
     }
     c.title.clone_from(&now.title);
-    c.legend = legend_back(now.legend);
+    c.legend = now.legend;
     c.data_labels = now.data_labels;
     if now.gridlines != was.gridlines {
         c.gridlines = now.gridlines;

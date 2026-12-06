@@ -305,69 +305,75 @@ fn sample() -> Workbook {
     });
     let base_chart = Chart {
         id: 20,
-        kind: ChartKind::ColumnClustered,
         anchor: Anchor { cell: at("J5"), dx: 0.0, dy: 0.0, width: 480.0, height: 288.0, ..Default::default() },
-        title: Some("Sales".into()),
-        series: vec![Series {
-            name: Some("'Data & Stuff'!$B$1".into()),
-            categories: Some("'Data & Stuff'!$A$2:$A$3".into()),
-            values: "'Data & Stuff'!$B$2:$B$3".into(),
-            bubble_sizes: None,
-            color: Some(Color::Rgb(0xFF0000)),
-            secondary: false,
-            kind: None,
-            smooth: false,
-            trendline: Some(kition_sheet_model::SeriesTrend { kind: "poly".into(), order: Some(3), forward: Some(1.0), ..Default::default() }),
-            error_bars: Some(kition_sheet_model::SeriesErrors { kind: "percentage".into(), value: Some(10.0) }),
-            line_width: None,
-            marker: None,
-        }],
-        legend: LegendPos::Bottom,
-        data_labels: true,
-        gridlines: true,
-        style: 2,
-        x_title: Some("Region".into()),
-        y_title: Some("Amount".into()),
-        source: None,
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
+        chart: stored::Chart {
+            title: Some("Sales".into()),
+            series: vec![stored::Series {
+                name: stored::SeriesName::Ref(stored::CellRef::new("'Data & Stuff'!$B$1")),
+                categories: Some(stored::CellRef::new("'Data & Stuff'!$A$2:$A$3")),
+                values: stored::NumberData::Ref(stored::CellRef::new("'Data & Stuff'!$B$2:$B$3")),
+                fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xFF, 0, 0)))),
+                trendline: Some(stored::Trendline { kind: "poly".into(), order: Some(3), forward: Some(1.0), ..Default::default() }),
+                error_bars: Some(stored::ErrorBars { kind: "percentage".into(), value: Some(10.0), ..Default::default() }),
+                ..stored::Series::default()
+            }],
+            legend: Some(kition_office_core::chart::LegendPos::Bottom),
+            data_labels: true,
+            gridlines: true,
+            style: Some(2),
+            x_title: Some("Region".into()),
+            y_title: Some("Amount".into()),
+            ..stored::Chart::default()
+        },
+    };
+    let of_plot = |plot: Plot| {
+        let mut c = base_chart.clone();
+        plot.set(&mut c.chart);
+        // A scatter or bubble chart's series have X values where the others have categories.
+        if plot.is_xy() {
+            for s in &mut c.chart.series {
+                s.x_values = s.categories.take().map(stored::NumberData::Ref);
+            }
+        }
+        c
     };
     for kind in [
-        ChartKind::ColumnClustered,
-        ChartKind::ColumnStacked,
-        ChartKind::ColumnStacked100,
-        ChartKind::BarClustered,
-        ChartKind::BarStacked,
-        ChartKind::BarStacked100,
-        ChartKind::Line,
-        ChartKind::LineMarkers,
-        ChartKind::LineStacked,
-        ChartKind::Pie,
-        ChartKind::Doughnut,
-        ChartKind::Area,
-        ChartKind::AreaStacked,
-        ChartKind::Scatter,
-        ChartKind::ScatterLines,
-        ChartKind::Bubble,
-        ChartKind::Radar,
+        Plot::Column,
+        Plot::StackedColumn,
+        Plot::PercentColumn,
+        Plot::Bar,
+        Plot::StackedBar,
+        Plot::PercentBar,
+        Plot::Line,
+        Plot::LineMarkers,
+        Plot::StackedLine,
+        Plot::Pie,
+        Plot::Doughnut,
+        Plot::Area,
+        Plot::StackedArea,
+        Plot::Scatter,
+        Plot::ScatterLines,
+        Plot::Bubble,
+        Plot::Radar,
     ] {
-        s.charts.push(Chart { kind, ..base_chart.clone() });
+        s.charts.push(of_plot(kind));
     }
-    let mut combo = Chart { kind: ChartKind::Combo, legend: LegendPos::Right, ..base_chart.clone() };
-    combo.series.push(Series {
-        name: Some("Literal".into()),
-        kind: Some(ChartKind::Line),
+    let mut combo = of_plot(Plot::Column);
+    combo.legend = Some(kition_office_core::chart::LegendPos::Right);
+    let first = combo.series[0].clone();
+    combo.series.push(stored::Series {
+        name: stored::SeriesName::Text("Literal".into()),
+        kind: Some(kition_office_core::chart::ChartKind::Line),
         secondary: true,
-        color: None,
+        fill: None,
         smooth: false,
-        ..base_chart.series[0].clone()
+        ..first
     });
     s.charts.push(combo);
-    s.charts.push(Chart { kind: ChartKind::Waterfall, legend: LegendPos::None, title: None, ..base_chart.clone() });
+    let mut waterfall = of_plot(Plot::Waterfall);
+    waterfall.legend = None;
+    waterfall.title = None;
+    s.charts.push(waterfall);
 
     wb.sheets = vec![Arc::new(s)];
     let mut s2 = Sheet::new("Hidden");
@@ -470,11 +476,11 @@ fn full_roundtrip() {
     }
     assert_eq!(b.charts.len(), a.charts.len());
     for (x, y) in a.charts.iter().zip(&b.charts) {
-        assert_eq!(y.kind, x.kind, "chart kind");
+        assert_eq!(Plot::of(y), Plot::of(x), "chart kind");
         assert_eq!(y.title, x.title);
         assert_eq!(y.legend, x.legend);
         assert_eq!(y.data_labels, x.data_labels);
-        if !matches!(x.kind, ChartKind::Pie | ChartKind::Doughnut) {
+        if !Plot::of(x).is_pie() {
             assert_eq!(y.gridlines, x.gridlines);
             assert_eq!((&y.x_title, &y.y_title), (&x.x_title, &x.y_title));
         }
@@ -482,8 +488,9 @@ fn full_roundtrip() {
         for (sx, sy) in x.series.iter().zip(&y.series) {
             assert_eq!(sy.name, sx.name);
             assert_eq!(sy.categories, sx.categories);
+            assert_eq!(sy.x_values, sx.x_values);
             assert_eq!(sy.values, sx.values);
-            assert_eq!(sy.color, sx.color);
+            assert_eq!(sy.fill, sx.fill);
             assert_eq!(sy.secondary, sx.secondary);
         }
         assert!(close(y.anchor.width, x.anchor.width) && close(y.anchor.height, x.anchor.height));

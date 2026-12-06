@@ -2,6 +2,15 @@ use kition_sheet_core::{CellRef, Value};
 use serde_json::json;
 
 use crate::Session;
+use kition_sheet_model::stored;
+
+/// A chart series' data's reference (inline data has none).
+fn reference(d: &stored::NumberData) -> &str {
+    match d {
+        stored::NumberData::Ref(r) => &r.formula,
+        stored::NumberData::Values(_) => "",
+    }
+}
 
 fn s() -> Session {
     let mut s = Session::new();
@@ -513,7 +522,7 @@ fn insert_delete_cells_adjust() {
     assert_eq!(s.doc().unwrap().wb.names[0].formula, "Sheet1!$A$5");
     assert_eq!(sh.cond_formats[0].ranges[0].a1(), "A5:A6");
     assert_eq!(sh.validations[0].ranges[0].a1(), "A6");
-    assert_eq!(sh.charts[0].series[0].values, "Sheet1!$A$1:$A$6");
+    assert_eq!(reference(&sh.charts[0].series[0].values), "Sheet1!$A$1:$A$6");
     // Delete A5 (the 4) shifting up: references to it become #REF!, those below move up.
     s.execute("cell.delete", json!({"range": "A5", "shift": "up"})).unwrap();
     assert_eq!(formula(&mut s, "C1"), "=SUM(A1:A5)");
@@ -523,7 +532,7 @@ fn insert_delete_cells_adjust() {
     let sh = s.doc().unwrap().wb.active().unwrap().clone();
     assert_eq!(sh.cond_formats[0].ranges[0].a1(), "A5");
     assert_eq!(sh.validations[0].ranges[0].a1(), "A5");
-    assert_eq!(sh.charts[0].series[0].values, "Sheet1!$A$1:$A$5");
+    assert_eq!(reference(&sh.charts[0].series[0].values), "Sheet1!$A$1:$A$5");
     // Shifting right and left.
     s.execute("range.setValues", json!({"range": "E1", "values": [[1, 2, 3]]})).unwrap();
     s.execute("cell.set", json!({"cell": "E3", "input": "=G1+SUM(E1:G1)"})).unwrap();
@@ -1302,36 +1311,36 @@ fn chart_data(s: &mut Session) {
 
 #[test]
 fn every_chart_kind_survives_xlsx() {
-    use kition_sheet_model::ChartKind;
+    use kition_sheet_model::Plot;
     let kinds = [
-        ("combo", ChartKind::Combo),
-        ("stock", ChartKind::Stock),
-        ("histogram", ChartKind::Histogram),
-        ("boxWhisker", ChartKind::BoxWhisker),
-        ("waterfall", ChartKind::Waterfall),
-        ("funnel", ChartKind::Funnel),
-        ("treemap", ChartKind::Treemap),
-        ("sunburst", ChartKind::Sunburst),
-        ("column", ChartKind::ColumnClustered),
-        ("line", ChartKind::Line),
-        ("scatter", ChartKind::Scatter),
+        ("combo", Plot::Combo),
+        ("stock", Plot::Stock),
+        ("histogram", Plot::Histogram),
+        ("boxWhisker", Plot::BoxWhisker),
+        ("waterfall", Plot::Waterfall),
+        ("funnel", Plot::Funnel),
+        ("treemap", Plot::Treemap),
+        ("sunburst", Plot::Sunburst),
+        ("column", Plot::Column),
+        ("line", Plot::Line),
+        ("scatter", Plot::Scatter),
     ];
     for (t, kind) in kinds {
         let mut s = s();
         chart_data(&mut s);
         s.execute("chart.insert", json!({"type": t, "range": "A1:E7", "title": "Week"})).unwrap();
         let before = s.doc().unwrap().wb.active().unwrap().charts[0].clone();
-        assert_eq!(before.kind, kind);
+        assert_eq!(Plot::of(&before), kind);
         reopen(&mut s);
         assert!(s.doc().unwrap().wb.names.is_empty(), "{t}");
         let after = &s.doc().unwrap().wb.active().unwrap().charts[0];
-        assert_eq!(after.kind, kind, "{t}");
+        assert_eq!(Plot::of(after), kind, "{t}");
         assert_eq!(after.title.as_deref(), Some("Week"), "{t}");
         assert_eq!(after.series.len(), before.series.len(), "{t}");
         for (a, b) in after.series.iter().zip(&before.series) {
-            assert_eq!((&a.name, &a.values, &a.color), (&b.name, &b.values, &b.color), "{t}");
+            assert_eq!((&a.name, &a.values, &a.fill), (&b.name, &b.values, &b.fill), "{t}");
             // A histogram bins its values; it has no categories in the file.
-            if kind != ChartKind::Histogram {
+            if kind != Plot::Histogram {
                 assert_eq!(a.categories, b.categories, "{t}");
             }
         }
@@ -1380,22 +1389,22 @@ fn switch_row_column_on_a_chart_read_from_a_file() {
     s.execute("file.open", json!({"name": "x.xlsx", "base64": b64})).unwrap();
     let chart = |s: &Session| s.doc().unwrap().wb.active().unwrap().charts[0].clone();
     // Kition's own file keeps the source range in a chart extension.
-    assert_eq!((chart(&s).source, chart(&s).series.len()), (Some("Sheet1!A1:E7".into()), 4));
+    assert_eq!((chart(&s).source.clone(), chart(&s).series.len()), (Some(stored::CellRef::new("Sheet1!A1:E7")), 4));
     // A file without such an extension: the chart has only its series.
     {
         let c = &mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().charts[0];
         c.source = None;
         c.by_rows = false;
     }
-    assert_eq!((chart(&s).source, chart(&s).series.len()), (None, 4));
+    assert_eq!((chart(&s).source.clone(), chart(&s).series.len()), (None, 4));
     s.execute("chart.switchRowColumn", json!({})).unwrap();
     let c = chart(&s);
     assert!(c.by_rows);
-    assert_eq!(c.source.as_deref(), Some("Sheet1!A1:E7"));
+    assert_eq!(c.source.as_ref().map(|r| r.formula.as_str()), Some("Sheet1!A1:E7"));
     assert_eq!(c.series.len(), 6);
-    assert_eq!(c.series[0].name.as_deref(), Some("Sheet1!$A$2"));
-    assert_eq!(c.series[0].categories.as_deref(), Some("Sheet1!$B$1:$E$1"));
-    assert_eq!(c.series[0].values, "Sheet1!$B$2:$E$2");
+    assert_eq!(c.series[0].name, stored::SeriesName::Ref(stored::CellRef::new("Sheet1!$A$2")));
+    assert_eq!(c.series[0].categories.as_ref().map(|r| r.formula.as_str()), Some("Sheet1!$B$1:$E$1"));
+    assert_eq!(reference(&c.series[0].values), "Sheet1!$B$2:$E$2");
     s.execute("chart.switchRowColumn", json!({})).unwrap();
     assert_eq!(chart(&s).series.len(), 4);
 }
@@ -1413,9 +1422,9 @@ fn switch_row_column_with_whole_column_refs_is_bounded() {
         c.by_rows = false;
         c.series.truncate(2);
         for (i, col) in ["B", "C"].iter().enumerate() {
-            c.series[i].name = None;
-            c.series[i].categories = Some("Sheet1!$A:$A".into());
-            c.series[i].values = format!("Sheet1!${col}:${col}");
+            c.series[i].name = stored::SeriesName::default();
+            c.series[i].categories = Some(stored::CellRef::new("Sheet1!$A:$A"));
+            c.series[i].values = stored::NumberData::Ref(stored::CellRef::new(&format!("Sheet1!${col}:${col}")));
         }
     };
     whole(&mut s);
@@ -2208,8 +2217,9 @@ fn a_copied_sheet_refers_to_itself_and_keeps_other_references() {
         other => panic!("{other:?}"),
     }
     assert_eq!(copy.validations[0].f1, "'Data(2)'!$A$2:$A$3");
-    assert!(copy.charts[0].series[0].values.contains("'Data(2)'!"), "{}", copy.charts[0].series[0].values);
-    let theirs = &source.charts[0].series[0].values;
+    let ours = reference(&copy.charts[0].series[0].values);
+    assert!(ours.contains("'Data(2)'!"), "{ours}");
+    let theirs = reference(&source.charts[0].series[0].values);
     assert!(theirs.contains("Data!") && !theirs.contains("Data(2)"), "{theirs}");
     let mut ids: Vec<u32> = wb
         .sheets

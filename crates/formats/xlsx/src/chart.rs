@@ -1,18 +1,21 @@
 //! DrawingML charts (`xl/charts/chartN.xml`): reading the common 2-D/3-D chart groups into the
-//! model, and writing model charts (with cached series values) from scratch.
+//! shared stored chart (`kition_office_core::stored::Chart`, its data as references into the
+//! workbook), and writing a sheet's charts (with cached series values) from scratch.
 
 use std::fmt::Write as _;
 
+use kition_office_core::chart::{AxisSpec, LegendPos};
+use kition_office_core::stored::{self, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline};
 use kition_sheet_core::Value;
 use kition_sheet_formula::{Expr, SheetSel};
-use kition_sheet_model::{Chart, ChartAxis, ChartKind, Color, LegendPos, Series, SeriesErrors, SeriesTrend, Workbook};
+use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
-use crate::drawing::{dml_color, srgb};
+use crate::dml::{color_xml, read_color, read_line};
 use crate::xml::{El, esc, num};
 
 // ---------------------------------------------------------------- reading
 
-fn group_kind(g: &El) -> Option<ChartKind> {
+fn group_kind(g: &El) -> Option<Plot> {
     let grouping = g.child_val("grouping").unwrap_or("standard");
     let stacked = grouping == "stacked";
     let pct = grouping == "percentStacked";
@@ -20,138 +23,202 @@ fn group_kind(g: &El) -> Option<ChartKind> {
         "barChart" | "bar3DChart" => {
             let bar = g.child_val("barDir") == Some("bar");
             match (bar, stacked, pct) {
-                (false, true, _) => ChartKind::ColumnStacked,
-                (false, _, true) => ChartKind::ColumnStacked100,
-                (false, _, _) => ChartKind::ColumnClustered,
-                (true, true, _) => ChartKind::BarStacked,
-                (true, _, true) => ChartKind::BarStacked100,
-                (true, _, _) => ChartKind::BarClustered,
+                (false, true, _) => Plot::StackedColumn,
+                (false, _, true) => Plot::PercentColumn,
+                (false, _, _) => Plot::Column,
+                (true, true, _) => Plot::StackedBar,
+                (true, _, true) => Plot::PercentBar,
+                (true, _, _) => Plot::Bar,
             }
         }
         "lineChart" | "line3DChart" => {
             if stacked || pct {
-                ChartKind::LineStacked
+                Plot::StackedLine
             } else {
                 let group_markers = g.child_val("marker").is_none_or(|v| v == "1" || v == "true");
                 // A line chart's series have no markers; one with a marker of its own stays a line
                 // chart while any other has none.
                 let any_none = g.kids("ser").any(|s| s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")) == Some("none"));
-                if !group_markers || any_none { ChartKind::Line } else { ChartKind::LineMarkers }
+                if !group_markers || any_none { Plot::Line } else { Plot::LineMarkers }
             }
         }
-        "pieChart" | "pie3DChart" | "ofPieChart" => ChartKind::Pie,
-        "doughnutChart" => ChartKind::Doughnut,
+        "pieChart" | "pie3DChart" | "ofPieChart" => Plot::Pie,
+        "doughnutChart" => Plot::Doughnut,
         "areaChart" | "area3DChart" => {
             if stacked || pct {
-                ChartKind::AreaStacked
+                Plot::StackedArea
             } else {
-                ChartKind::Area
+                Plot::Area
             }
         }
         "scatterChart" => {
             let no_lines = g.kids("ser").all(|s| s.path(&["spPr", "ln"]).is_some_and(|l| l.child("noFill").is_some()));
             if g.child_val("scatterStyle") == Some("marker") || (no_lines && g.kids("ser").next().is_some()) {
-                ChartKind::Scatter
+                Plot::Scatter
             } else {
-                ChartKind::ScatterLines
+                Plot::ScatterLines
             }
         }
-        "bubbleChart" => ChartKind::Bubble,
-        "radarChart" => ChartKind::Radar,
-        "stockChart" => ChartKind::Stock,
+        "bubbleChart" => Plot::Bubble,
+        "radarChart" => Plot::Radar,
+        "stockChart" => Plot::Stock,
         _ => return None,
     })
 }
 
-fn data_ref(e: Option<&El>) -> Option<String> {
-    let e = e?;
-    for k in ["numRef", "strRef", "multiLvlStrRef"] {
-        if let Some(f) = e.child(k).and_then(|r| r.child("f")) {
-            let t = f.text.trim();
-            return Some(t.strip_prefix('=').unwrap_or(t).to_string());
-        }
-    }
-    // Literal values become an array constant.
-    for k in ["numLit", "strLit"] {
-        if let Some(l) = e.child(k) {
-            let pts: Vec<String> = l
-                .kids("pt")
-                .filter_map(|p| p.child("v"))
-                .map(|v| if k == "numLit" { v.text.trim().to_string() } else { format!("\"{}\"", v.text.replace('"', "\"\"")) })
-                .collect();
-            return Some(format!("{{{}}}", pts.join(",")));
-        }
-    }
-    None
+/// A reference's formula as the file writes it, without its `=`.
+fn formula(f: &El) -> String {
+    let t = f.text.trim();
+    t.strip_prefix('=').unwrap_or(t).to_string()
 }
 
-fn read_series(s: &El) -> Series {
+/// A data source's reference (`c:numRef`, `c:strRef`, `c:multiLvlStrRef`).
+fn data_ref(e: &El) -> Option<CellRef> {
+    ["numRef", "strRef", "multiLvlStrRef"].iter().find_map(|k| e.child(k).and_then(|r| r.child("f"))).map(|f| CellRef { formula: formula(f) })
+}
+
+/// A literal's points (`c:numLit`, `c:strLit`) by index, `ptCount` long.
+fn literal_points(l: &El) -> Vec<Option<String>> {
+    let count = l.child_val("ptCount").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0);
+    let mut out: Vec<Option<String>> = Vec::new();
+    for (i, p) in l.kids("pt").enumerate().take(MAX_CACHE as usize) {
+        let Some(v) = p.child("v") else { continue };
+        let idx = p.attr("idx").and_then(|v| v.parse::<usize>().ok()).filter(|i| *i < MAX_CACHE as usize).unwrap_or(i);
+        if out.len() <= idx {
+            out.resize(idx + 1, None);
+        }
+        if let Some(slot) = out.get_mut(idx) {
+            *slot = Some(v.text.clone());
+        }
+    }
+    if out.len() < count.min(MAX_CACHE as usize) {
+        out.resize(count.min(MAX_CACHE as usize), None);
+    }
+    out
+}
+
+/// Numbers (`c:val`, `c:yVal`, `c:xVal`, `c:bubbleSize`, `c:plus`, `c:minus`): a reference, or
+/// inline values from a `c:numLit`.
+fn number_data(e: Option<&El>) -> Option<NumberData> {
+    let e = e?;
+    if let Some(r) = data_ref(e) {
+        return Some(NumberData::Ref(r));
+    }
+    let l = e.child("numLit")?;
+    Some(NumberData::Values(literal_points(l).into_iter().map(|v| v.and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())).collect()))
+}
+
+/// Texts of a `c:strLit` or `c:numLit` (categories given inline).
+fn literal_texts(e: &El) -> Option<Vec<String>> {
+    let l = e.child("strLit").or_else(|| e.child("numLit"))?;
+    Some(literal_points(l).into_iter().map(Option::unwrap_or_default).collect())
+}
+
+fn number_attr(e: Option<&El>) -> Option<f64> {
+    e.and_then(|e| e.attr("val")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite())
+}
+
+fn read_trendline(t: &El) -> Trendline {
+    let num = |k: &str| number_attr(t.child(k));
+    Trendline {
+        kind: t.child("trendlineType").and_then(|e| e.attr("val")).unwrap_or("linear").to_string(),
+        order: num("order").map(|v| v as u32),
+        period: num("period").map(|v| v as u32),
+        forward: num("forward").filter(|v| *v > 0.0),
+        backward: num("backward").filter(|v| *v > 0.0),
+        intercept: num("intercept"),
+        name: t.child("name").map(|n| n.text.clone()),
+        line: t.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
+    }
+}
+
+fn read_error_bars(e: &El) -> ErrorBars {
+    ErrorBars {
+        kind: e.child("errValType").and_then(|v| v.attr("val")).unwrap_or("fixedVal").to_string(),
+        value: number_attr(e.child("val")),
+        bar_type: match e.child_val("errBarType") {
+            Some("plus") => BarType::Plus,
+            Some("minus") => BarType::Minus,
+            _ => BarType::Both,
+        },
+        no_end_cap: e.child_val("noEndCap").is_some_and(|v| v == "1" || v == "true"),
+        line: e.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
+        plus: number_data(e.child("plus")),
+        minus: number_data(e.child("minus")),
+    }
+}
+
+/// A solid paint's colour inside `e`, as a series' or a point's one colour.
+fn solid(e: Option<&El>) -> Option<Fill> {
+    e.and_then(read_color).filter(|c| !c.is_auto()).map(Fill::Solid)
+}
+
+/// A series, and the categories it gives inline (a `c:strLit`), which the chart holds.
+fn read_series(s: &El) -> (stored::Series, Option<Vec<String>>) {
     let name = s.child("tx").and_then(|tx| {
         if let Some(f) = tx.path(&["strRef", "f"]) {
-            let t = f.text.trim();
-            Some(t.strip_prefix('=').unwrap_or(t).to_string())
+            Some(SeriesName::Ref(CellRef { formula: formula(f) }))
         } else {
-            tx.child("v").map(|v| v.text.clone())
+            tx.child("v").map(|v| SeriesName::Text(v.text.clone()))
         }
     });
     let sp = s.child("spPr");
-    let color = sp
-        .and_then(|p| p.child("solidFill"))
-        .and_then(dml_color)
-        .or_else(|| sp.and_then(|p| p.path(&["ln", "solidFill"])).and_then(dml_color))
-        .or_else(|| s.path(&["marker", "spPr", "solidFill"]).and_then(dml_color));
-    Series {
-        name,
-        categories: data_ref(s.child("cat")).or_else(|| data_ref(s.child("xVal"))),
-        values: data_ref(s.child("val")).or_else(|| data_ref(s.child("yVal"))).unwrap_or_default(),
-        bubble_sizes: data_ref(s.child("bubbleSize")),
-        color,
-        secondary: false,
-        kind: None,
-        smooth: s.child("smooth").and_then(|e| e.attr("val")).and_then(|v| v.parse::<u8>().ok()).is_some_and(|v| v != 0),
-        trendline: s.child("trendline").map(|t| {
-            let num = |k: &str| t.child(k).and_then(|e| e.attr("val")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
-            SeriesTrend {
-                kind: t.child("trendlineType").and_then(|e| e.attr("val")).unwrap_or("linear").to_string(),
-                order: num("order").map(|v| v as u32),
-                period: num("period").map(|v| v as u32),
-                forward: num("forward").filter(|v| *v > 0.0),
-                backward: num("backward").filter(|v| *v > 0.0),
-            }
-        }),
-        error_bars: s
-            .kids("errBars")
-            .find(|e| e.child("errDir").and_then(|d| d.attr("val")).is_none_or(|d| d == "y"))
-            .filter(|e| e.child("errBarType").and_then(|d| d.attr("val")).is_none_or(|t| t == "both"))
-            .map(|e| SeriesErrors {
-                kind: e.child("errValType").and_then(|v| v.attr("val")).unwrap_or("fixedVal").to_string(),
-                value: e.child("val").and_then(|v| v.attr("val")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite()),
-            }),
-        line_width: sp
-            .and_then(|p| p.child("ln"))
-            .and_then(|l| l.attr("w"))
-            .and_then(|w| w.trim().parse::<f64>().ok())
-            .filter(|w| w.is_finite() && *w >= 0.0)
-            .map(|w| (w / 12_700.0).min(1584.0) as f32),
-        marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|v| MARKERS.contains(v)).map(str::to_string),
+    let fill = solid(sp.and_then(|p| p.child("solidFill")))
+        .or_else(|| solid(sp.and_then(|p| p.path(&["ln", "solidFill"]))))
+        .or_else(|| solid(s.path(&["marker", "spPr", "solidFill"])));
+    let (categories, inline) = match s.child("cat") {
+        Some(c) => (data_ref(c), literal_texts(c)),
+        None => (None, None),
+    };
+    // A scatter or bubble series' X values; text given inline names its points.
+    let (x_values, inline) = match s.child("xVal") {
+        Some(x) if x.child("strLit").is_some() => (None, inline.or_else(|| literal_texts(x))),
+        x => (number_data(x), inline),
+    };
+    let mut trendlines = s.kids("trendline").take(16).map(read_trendline);
+    let trendline = trendlines.next();
+    let mut error_bars = None;
+    let mut x_error_bars = None;
+    for e in s.kids("errBars") {
+        let slot = if e.child_val("errDir") == Some("x") { &mut x_error_bars } else { &mut error_bars };
+        if slot.is_none() {
+            *slot = Some(read_error_bars(e));
+        }
     }
-}
-
-/// The colours a series' points (`c:dPt`) are filled with, in point order; points without one
-/// are automatic. Empty when none has one.
-fn slice_colors(s: &El) -> Vec<Color> {
-    let mut colors = Vec::new();
+    let mut points: Vec<DataPoint> = Vec::new();
     for pt in s.kids("dPt") {
-        let Some(idx) = pt.child_val("idx").and_then(|v| v.parse::<usize>().ok()).filter(|i| *i < 10_000) else { continue };
-        let Some(color) = pt.path(&["spPr", "solidFill"]).and_then(dml_color) else { continue };
-        if colors.len() <= idx {
-            colors.resize(idx + 1, Color::Auto);
-        }
-        if let Some(slot) = colors.get_mut(idx) {
-            *slot = color;
+        let Some(index) = pt.child_val("idx").and_then(|v| v.parse::<usize>().ok()).filter(|i| *i < 10_000) else { continue };
+        let Some(fill) = solid(pt.path(&["spPr", "solidFill"])) else { continue };
+        if !points.iter().any(|p| p.index == index) {
+            points.push(DataPoint { index, fill: Some(fill), ..DataPoint::default() });
         }
     }
-    colors
+    let series = stored::Series {
+        name: name.unwrap_or_default(),
+        values: number_data(s.child("val").or_else(|| s.child("yVal"))).unwrap_or_default(),
+        categories,
+        x_values,
+        sizes: number_data(s.child("bubbleSize")),
+        fill,
+        line: stored::Line {
+            width: sp
+                .and_then(|p| p.child("ln"))
+                .and_then(|l| l.attr("w"))
+                .and_then(|w| w.trim().parse::<f64>().ok())
+                .filter(|w| w.is_finite() && *w >= 0.0)
+                .map(|w| (w / 12_700.0).min(1584.0)),
+            ..stored::Line::default()
+        },
+        smooth: s.child("smooth").and_then(|e| e.attr("val")).and_then(|v| v.parse::<u8>().ok()).is_some_and(|v| v != 0),
+        trendline,
+        more_trendlines: trendlines.collect(),
+        error_bars,
+        x_error_bars,
+        marker: s.path(&["marker", "symbol"]).and_then(|m| m.attr("val")).filter(|v| MARKERS.contains(v)).map(str::to_string),
+        points,
+        ..stored::Series::default()
+    };
+    (series, inline)
 }
 
 fn rich_title(t: &El) -> Option<String> {
@@ -175,19 +242,27 @@ fn axis_ids(g: &El) -> Vec<String> {
     g.kids("axId").filter_map(|a| a.attr("val")).map(str::to_string).collect()
 }
 
+/// A percentage the file writes (`gapWidth`, `overlap`, `holeSize`) as a fraction, left out when
+/// it is the one the writer writes.
+fn percent(g: Option<&El>, name: &str, written: Option<f64>) -> Option<f64> {
+    let v = number_attr(g?.child(name))?;
+    (Some(v) != written).then_some(v / 100.0)
+}
+
 pub fn read_chart(root: &El) -> Option<Chart> {
     let chart = root.child("chart")?;
     let plot = chart.child("plotArea")?;
-    let groups: Vec<(&El, ChartKind)> = plot.children.iter().filter_map(|g| group_kind(g).map(|k| (g, k))).collect();
+    let groups: Vec<(&El, Plot)> = plot.children.iter().filter_map(|g| group_kind(g).map(|k| (g, k))).collect();
     let (first, first_kind) = *groups.first()?;
     let first_axes = axis_ids(first);
-    let mut series = vec![];
+    let mut out = stored::Chart::default();
+    first_kind.set(&mut out);
     for (g, k) in &groups {
         for s in g.kids("ser") {
-            let mut ser = read_series(s);
+            let (mut ser, inline) = read_series(s);
             // A marker is the series' own where it is not its type's.
             let default = match k {
-                ChartKind::Line | ChartKind::LineStacked | ChartKind::ScatterLines => "none",
+                Plot::Line | Plot::StackedLine | Plot::ScatterLines => "none",
                 _ => "auto",
             };
             if ser.marker.as_deref() == Some(default) {
@@ -195,79 +270,65 @@ pub fn read_chart(root: &El) -> Option<Chart> {
             }
             // In a combination every series has its group's type.
             if groups.len() > 1 {
-                ser.kind = Some(*k);
+                ser.kind = Some(k.kind());
                 ser.secondary = axis_ids(g) != first_axes;
             }
-            series.push(ser);
+            if out.categories.is_empty()
+                && let Some(c) = inline
+            {
+                out.categories = c;
+            }
+            out.series.push(ser);
         }
     }
-    let kind = if groups.len() > 1 { ChartKind::Combo } else { first_kind };
     let show_val = |e: &El| e.child("dLbls").and_then(|d| d.child_val("showVal")).is_some_and(|v| v == "1" || v == "true");
-    let data_labels = groups.iter().any(|(g, _)| show_val(g) || g.kids("ser").any(show_val));
     let val_axes: Vec<&El> = plot.kids("valAx").collect();
     let cat_ax = plot.child("catAx").or_else(|| plot.child("dateAx"));
-    let scatter = matches!(first_kind, ChartKind::Scatter | ChartKind::ScatterLines | ChartKind::Bubble);
-    let (x_ax, y_ax) = if scatter {
+    let (x_ax, y_ax) = if first_kind.is_xy() {
         let x = val_axes.iter().find(|a| matches!(a.child_val("axPos"), Some("b") | Some("t"))).copied();
         let y = val_axes.iter().find(|a| matches!(a.child_val("axPos"), Some("l") | Some("r"))).copied();
         (x, y)
     } else {
         (cat_ax, val_axes.first().copied())
     };
-    // A pie's or doughnut's slice colours (its first series' `c:dPt`).
-    let point_colors = match first_kind {
-        ChartKind::Pie | ChartKind::Doughnut => first.kids("ser").next().map(slice_colors).unwrap_or_default(),
-        _ => vec![],
-    };
-    let legend = match chart.child("legend") {
-        None => LegendPos::None,
-        Some(l) => match l.child_val("legendPos").unwrap_or("r") {
-            "b" => LegendPos::Bottom,
-            "t" => LegendPos::Top,
-            "l" => LegendPos::Left,
-            _ => LegendPos::Right,
-        },
-    };
-    Some(Chart {
-        id: 0,
-        kind,
-        anchor: Default::default(),
-        title: chart.child("title").and_then(rich_title),
-        series,
-        legend,
-        data_labels,
-        gridlines: val_axes.iter().any(|a| a.child("majorGridlines").is_some()),
-        style: root.child_val("style").and_then(|v| v.parse().ok()).unwrap_or(2),
-        x_title: x_ax.and_then(|a| a.child("title")).and_then(rich_title),
-        y_title: y_ax.and_then(|a| a.child("title")).and_then(rich_title),
-        source: root.path(&["extLst", "ext", "source"]).and_then(|source| source.attr("range")).map(str::to_owned),
-        by_rows: root.path(&["extLst", "ext", "source"]).and_then(|source| source.attr("byRows")) == Some("1"),
-        x_axis: x_ax.map(axis_of).unwrap_or_default(),
-        y_axis: y_ax.map(axis_of).unwrap_or_default(),
-        label_position: groups
-            .iter()
-            .flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser")))
-            .find_map(|e| e.path(&["dLbls", "dLblPos"]).and_then(|p| p.attr("val")))
-            .filter(|v| LABEL_POSITIONS.contains(v))
-            .map(str::to_string),
-        totals: vec![],
-        point_colors,
-    })
+    let group = |names: &[&str]| groups.iter().map(|(g, _)| *g).find(|g| names.contains(&g.name.as_str()));
+    let bars = group(&["barChart", "bar3DChart"]);
+    let stacked = bars.and_then(|b| b.child_val("grouping")).is_some_and(|g| g == "stacked" || g == "percentStacked");
+    let pie = group(&["pieChart", "pie3DChart", "ofPieChart", "doughnutChart"]);
+    out.title = chart.child("title").and_then(rich_title);
+    out.legend = chart.child("legend").map(|l| LegendPos::from_ooxml(l.child_val("legendPos").unwrap_or("r")));
+    out.data_labels = groups.iter().any(|(g, _)| show_val(g) || g.kids("ser").any(show_val));
+    out.gridlines = val_axes.iter().any(|a| a.child("majorGridlines").is_some());
+    out.style = root.child_val("style").and_then(|v| v.parse().ok());
+    out.x_title = x_ax.and_then(|a| a.child("title")).and_then(rich_title);
+    out.y_title = y_ax.and_then(|a| a.child("title")).and_then(rich_title);
+    out.x_axis = x_ax.map(axis_of).unwrap_or_default();
+    out.y_axis = y_ax.map(axis_of).unwrap_or_default();
+    out.data_label_position = groups
+        .iter()
+        .flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser")))
+        .find_map(|e| e.path(&["dLbls", "dLblPos"]).and_then(|p| p.attr("val")))
+        .and_then(LabelPos::parse);
+    out.gap_width = percent(bars, "gapWidth", Some(150.0));
+    out.overlap = percent(bars, "overlap", stacked.then_some(100.0));
+    out.hole_size = percent(group(&["doughnutChart"]), "holeSize", Some(50.0));
+    out.first_slice_angle = number_attr(pie.and_then(|p| p.child("firstSliceAng"))).filter(|a| (0.0..=360.0).contains(a)).unwrap_or(0.0);
+    let source = root.path(&["extLst", "ext", "source"]);
+    out.source = source.and_then(|s| s.attr("range")).map(CellRef::new);
+    out.by_rows = source.and_then(|s| s.attr("byRows")) == Some("1");
+    Some(Chart { id: 0, anchor: Anchor::default(), chart: out })
 }
 
 /// Marker symbols (DrawingML `ST_MarkerStyle`).
 const MARKERS: [&str; 11] = ["none", "auto", "circle", "dash", "diamond", "dot", "plus", "square", "star", "triangle", "x"];
-/// Data label positions (DrawingML `ST_DLblPos`).
-const LABEL_POSITIONS: [&str; 9] = ["bestFit", "b", "ctr", "inBase", "inEnd", "l", "outEnd", "r", "t"];
 
 /// An axis's scale and labels as the file sets them: bounds, major unit, its own number format,
 /// and whether it is deleted.
-fn axis_of(a: &El) -> ChartAxis {
-    let num = |e: Option<&El>| e.and_then(|e| e.attr("val")).and_then(|v| v.trim().parse::<f64>().ok()).filter(|v| v.is_finite());
-    ChartAxis {
-        min: num(a.path(&["scaling", "min"])),
-        max: num(a.path(&["scaling", "max"])),
-        major: num(a.child("majorUnit")).filter(|v| *v > 0.0),
+fn axis_of(a: &El) -> AxisSpec {
+    AxisSpec {
+        min: number_attr(a.path(&["scaling", "min"])),
+        max: number_attr(a.path(&["scaling", "max"])),
+        major: number_attr(a.child("majorUnit")).filter(|v| *v > 0.0),
         number_format: a
             .child("numFmt")
             .filter(|f| f.attr("sourceLinked").is_some_and(|v| v == "0" || v == "false"))
@@ -293,25 +354,25 @@ enum G {
     Stock,
 }
 
-fn group_for(k: ChartKind) -> G {
+fn group_for(k: Plot) -> G {
     match k {
-        ChartKind::ColumnStacked => G::Bar { bar: false, grouping: "stacked" },
-        ChartKind::ColumnStacked100 => G::Bar { bar: false, grouping: "percentStacked" },
-        ChartKind::BarClustered => G::Bar { bar: true, grouping: "clustered" },
-        ChartKind::BarStacked => G::Bar { bar: true, grouping: "stacked" },
-        ChartKind::BarStacked100 => G::Bar { bar: true, grouping: "percentStacked" },
-        ChartKind::Line => G::Line { stacked: false, markers: false },
-        ChartKind::LineMarkers => G::Line { stacked: false, markers: true },
-        ChartKind::LineStacked => G::Line { stacked: true, markers: false },
-        ChartKind::Pie => G::Pie,
-        ChartKind::Doughnut => G::Doughnut,
-        ChartKind::Area => G::Area { stacked: false },
-        ChartKind::AreaStacked => G::Area { stacked: true },
-        ChartKind::Scatter => G::Scatter { lines: false },
-        ChartKind::ScatterLines => G::Scatter { lines: true },
-        ChartKind::Bubble => G::Bubble,
-        ChartKind::Radar => G::Radar,
-        ChartKind::Stock => G::Stock,
+        Plot::StackedColumn => G::Bar { bar: false, grouping: "stacked" },
+        Plot::PercentColumn => G::Bar { bar: false, grouping: "percentStacked" },
+        Plot::Bar => G::Bar { bar: true, grouping: "clustered" },
+        Plot::StackedBar => G::Bar { bar: true, grouping: "stacked" },
+        Plot::PercentBar => G::Bar { bar: true, grouping: "percentStacked" },
+        Plot::Line => G::Line { stacked: false, markers: false },
+        Plot::LineMarkers => G::Line { stacked: false, markers: true },
+        Plot::StackedLine => G::Line { stacked: true, markers: false },
+        Plot::Pie => G::Pie,
+        Plot::Doughnut => G::Doughnut,
+        Plot::Area => G::Area { stacked: false },
+        Plot::StackedArea => G::Area { stacked: true },
+        Plot::Scatter => G::Scatter { lines: false },
+        Plot::ScatterLines => G::Scatter { lines: true },
+        Plot::Bubble => G::Bubble,
+        Plot::Radar => G::Radar,
+        Plot::Stock => G::Stock,
         // Combo charts start from clustered columns; chartex kinds have their own part.
         _ => G::Bar { bar: false, grouping: "clustered" },
     }
@@ -340,25 +401,38 @@ pub(crate) fn ref_values(wb: &Workbook, sheet_idx: usize, f: &str) -> Option<Vec
     Some(range.iter().map(|c| sheet.value(c)).collect())
 }
 
-fn is_ref(f: &str) -> bool {
-    matches!(kition_sheet_formula::parse(f), Ok(Expr::Ref(_)))
+/// Numbers as `c:{tag}`: a reference with its cached values, or inline values.
+fn number_xml(tag: &str, d: &NumberData, wb: &Workbook, si: usize) -> String {
+    match d {
+        NumberData::Ref(r) => num_data(tag, Some(&r.formula), wb, si),
+        NumberData::Values(v) if v.is_empty() => format!("<c:{tag}><c:numLit><c:ptCount val=\"0\"/></c:numLit></c:{tag}>"),
+        NumberData::Values(v) => {
+            let mut s = format!("<c:{tag}><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"{}\"/>", v.len());
+            for (i, n) in v.iter().enumerate().take(MAX_CACHE as usize) {
+                if let Some(n) = n {
+                    let _ = write!(s, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", num(*n));
+                }
+            }
+            let _ = write!(s, "</c:numLit></c:{tag}>");
+            s
+        }
+    }
+}
+
+/// Texts given inline as `c:{tag}` (a `c:strLit`).
+fn text_literal(tag: &str, texts: &[String]) -> String {
+    let mut s = format!("<c:{tag}><c:strLit><c:ptCount val=\"{}\"/>", texts.len());
+    for (i, v) in texts.iter().enumerate().take(MAX_CACHE as usize) {
+        let _ = write!(s, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", esc(v));
+    }
+    let _ = write!(s, "</c:strLit></c:{tag}>");
+    s
 }
 
 fn num_data(tag: &str, f: Option<&str>, wb: &Workbook, si: usize) -> String {
     let f = f.unwrap_or("").trim();
     if f.is_empty() {
         return format!("<c:{tag}><c:numLit><c:ptCount val=\"0\"/></c:numLit></c:{tag}>");
-    }
-    if f.starts_with('{') {
-        let vals: Vec<&str> = f.trim_matches(|c| c == '{' || c == '}').split([',', ';']).collect();
-        let mut s = format!("<c:{tag}><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"{}\"/>", vals.len());
-        for (i, v) in vals.iter().enumerate() {
-            if let Ok(n) = v.trim().parse::<f64>() {
-                let _ = write!(s, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", num(n));
-            }
-        }
-        let _ = write!(s, "</c:numLit></c:{tag}>");
-        return s;
     }
     let mut s = format!("<c:{tag}><c:numRef><c:f>{}</c:f>", esc(&crate::fmla::text_to_file(f)));
     if let Some(vals) = ref_values(wb, si, f) {
@@ -376,15 +450,6 @@ fn num_data(tag: &str, f: Option<&str>, wb: &Workbook, si: usize) -> String {
 
 fn str_data(tag: &str, f: &str, wb: &Workbook, si: usize) -> String {
     let f = f.trim();
-    if f.starts_with('{') {
-        let vals: Vec<String> = f.trim_matches(|c| c == '{' || c == '}').split([',', ';']).map(|v| v.trim().trim_matches('"').to_string()).collect();
-        let mut s = format!("<c:{tag}><c:strLit><c:ptCount val=\"{}\"/>", vals.len());
-        for (i, v) in vals.iter().enumerate() {
-            let _ = write!(s, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", esc(v));
-        }
-        let _ = write!(s, "</c:strLit></c:{tag}>");
-        return s;
-    }
     let mut s = format!("<c:{tag}><c:strRef><c:f>{}</c:f>", esc(&crate::fmla::text_to_file(f)));
     if let Some(vals) = ref_values(wb, si, f) {
         let _ = write!(s, "<c:strCache><c:ptCount val=\"{}\"/>", vals.len());
@@ -399,19 +464,81 @@ fn str_data(tag: &str, f: &str, wb: &Workbook, si: usize) -> String {
     s
 }
 
-fn series_xml(s: &Series, idx: usize, g: G, wb: &Workbook, si: usize, points: &[Color]) -> String {
-    let mut x = format!("<c:ser><c:idx val=\"{idx}\"/><c:order val=\"{idx}\"/>");
-    if let Some(n) = &s.name {
-        if is_ref(n) {
-            x.push_str(&str_data("tx", n, wb, si));
-        } else {
-            let lit = n.trim().strip_prefix('"').and_then(|t| t.strip_suffix('"')).unwrap_or(n);
-            let _ = write!(x, "<c:tx><c:v>{}</c:v></c:tx>", esc(lit));
+/// A paint's one colour as a colour element (`None`: not one colour, or automatic).
+fn solid_xml(f: Option<&Fill>) -> Option<String> {
+    match f {
+        Some(Fill::Solid(c)) => color_xml(c),
+        _ => None,
+    }
+}
+
+fn trendline_xml(x: &mut String, t: &Trendline) {
+    x.push_str("<c:trendline>");
+    if let Some(n) = &t.name {
+        let _ = write!(x, "<c:name>{}</c:name>", esc(n));
+    }
+    if !t.line.is_empty() {
+        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&t.line, None));
+    }
+    let _ = write!(x, "<c:trendlineType val=\"{}\"/>", t.kind);
+    if t.kind == "poly" {
+        let _ = write!(x, "<c:order val=\"{}\"/>", t.order.unwrap_or(2).clamp(2, 6));
+    }
+    if t.kind == "movingAvg" {
+        let _ = write!(x, "<c:period val=\"{}\"/>", t.period.unwrap_or(2).clamp(2, 255));
+    } else {
+        if let Some(f) = t.forward.filter(|v| v.is_finite() && *v > 0.0) {
+            let _ = write!(x, "<c:forward val=\"{f}\"/>");
+        }
+        if let Some(b) = t.backward.filter(|v| v.is_finite() && *v > 0.0) {
+            let _ = write!(x, "<c:backward val=\"{b}\"/>");
         }
     }
-    let color = s.color.as_ref().and_then(|c: &Color| srgb(c, &wb.theme));
+    if let Some(i) = t.intercept.filter(|v| v.is_finite()) {
+        let _ = write!(x, "<c:intercept val=\"{i}\"/>");
+    }
+    x.push_str("<c:dispRSqr val=\"0\"/><c:dispEq val=\"0\"/></c:trendline>");
+}
+
+fn error_bars_xml(x: &mut String, e: &ErrorBars, dir: Option<&str>, wb: &Workbook, si: usize) {
+    x.push_str("<c:errBars>");
+    if let Some(d) = dir {
+        let _ = write!(x, "<c:errDir val=\"{d}\"/>");
+    }
+    let bar_type = match e.bar_type {
+        BarType::Both => "both",
+        BarType::Plus => "plus",
+        BarType::Minus => "minus",
+    };
+    let _ = write!(x, "<c:errBarType val=\"{bar_type}\"/><c:errValType val=\"{}\"/><c:noEndCap val=\"{}\"/>", e.kind, u8::from(e.no_end_cap));
+    if e.kind == "cust" {
+        for (tag, d) in [("plus", &e.plus), ("minus", &e.minus)] {
+            if let Some(d) = d {
+                x.push_str(&number_xml(tag, d, wb, si));
+            }
+        }
+    } else if e.kind != "stdErr" {
+        let v = e.value.filter(|v| v.is_finite()).unwrap_or(if e.kind == "percentage" { 5.0 } else { 1.0 });
+        let _ = write!(x, "<c:val val=\"{v}\"/>");
+    }
+    if !e.line.is_empty() {
+        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&e.line, None));
+    }
+    x.push_str("</c:errBars>");
+}
+
+fn series_xml(s: &stored::Series, idx: usize, g: G, ch: &Chart, wb: &Workbook, si: usize) -> String {
+    let mut x = format!("<c:ser><c:idx val=\"{idx}\"/><c:order val=\"{idx}\"/>");
+    match &s.name {
+        SeriesName::Ref(r) => x.push_str(&str_data("tx", &r.formula, wb, si)),
+        SeriesName::Text(t) if !t.is_empty() => {
+            let _ = write!(x, "<c:tx><c:v>{}</c:v></c:tx>", esc(t));
+        }
+        SeriesName::Text(_) => {}
+    }
+    let color = solid_xml(s.fill.as_ref());
     let line_like = matches!(g, G::Line { .. } | G::Radar | G::Scatter { lines: true });
-    let width = s.line_width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (f64::from(w.min(1584.0)) * 12_700.0).round() as i64);
+    let width = s.line.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (w.min(1584.0) * 12_700.0).round() as i64);
     match (&color, line_like) {
         (Some(c), true) => {
             let _ = write!(x, "<c:spPr><a:ln w=\"{}\" cap=\"rnd\"><a:solidFill>{c}</a:solidFill><a:round/></a:ln></c:spPr>", width.unwrap_or(28575));
@@ -455,63 +582,49 @@ fn series_xml(s: &Series, idx: usize, g: G, wb: &Workbook, si: usize, points: &[
         G::Bubble => x.push_str("<c:invertIfNegative val=\"0\"/>"),
         _ => {}
     }
-    // Trendline and error bars, where the chart type takes them.
-    if matches!(g, G::Bar { .. } | G::Line { .. } | G::Area { .. } | G::Scatter { .. }) {
-        let word = |v: &str| v.chars().all(|c| c.is_ascii_alphanumeric());
-        if let Some(t) = s.trendline.as_ref().filter(|t| word(&t.kind)) {
-            let _ = write!(x, "<c:trendline><c:trendlineType val=\"{}\"/>", t.kind);
-            if t.kind == "poly" {
-                let _ = write!(x, "<c:order val=\"{}\"/>", t.order.unwrap_or(2).clamp(2, 6));
-            }
-            if t.kind == "movingAvg" {
-                let _ = write!(x, "<c:period val=\"{}\"/>", t.period.unwrap_or(2).clamp(2, 255));
-            } else {
-                if let Some(f) = t.forward.filter(|v| v.is_finite() && *v > 0.0) {
-                    let _ = write!(x, "<c:forward val=\"{f}\"/>");
-                }
-                if let Some(b) = t.backward.filter(|v| v.is_finite() && *v > 0.0) {
-                    let _ = write!(x, "<c:backward val=\"{b}\"/>");
-                }
-            }
-            x.push_str("<c:dispRSqr val=\"0\"/><c:dispEq val=\"0\"/></c:trendline>");
-        }
-        if let Some(e) = s.error_bars.as_ref().filter(|e| word(&e.kind)) {
-            x.push_str("<c:errBars>");
-            if matches!(g, G::Scatter { .. }) {
-                x.push_str("<c:errDir val=\"y\"/>");
-            }
-            let _ = write!(x, "<c:errBarType val=\"both\"/><c:errValType val=\"{}\"/><c:noEndCap val=\"0\"/>", e.kind);
-            if e.kind != "stdErr" {
-                let v = e.value.filter(|v| v.is_finite()).unwrap_or(if e.kind == "percentage" { 5.0 } else { 1.0 });
-                let _ = write!(x, "<c:val val=\"{v}\"/>");
-            }
-            x.push_str("</c:errBars>");
+    // Points with their own colour.
+    for p in s.points.iter().take(10_000) {
+        if let Some(c) = solid_xml(p.fill.as_ref()) {
+            let _ = write!(x, "<c:dPt><c:idx val=\"{}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill>{c}</a:solidFill></c:spPr></c:dPt>", p.index);
         }
     }
-    // A pie's or doughnut's slice colours.
-    for (j, c) in points.iter().enumerate().take(10_000) {
-        if let Some(c) = srgb(c, &wb.theme) {
-            let _ = write!(x, "<c:dPt><c:idx val=\"{j}\"/><c:bubble3D val=\"0\"/><c:spPr><a:solidFill>{c}</a:solidFill></c:spPr></c:dPt>");
+    // Trendlines and error bars, where the chart type takes them.
+    if matches!(g, G::Bar { .. } | G::Line { .. } | G::Area { .. } | G::Scatter { .. }) {
+        let word = |v: &str| v.chars().all(|c| c.is_ascii_alphanumeric());
+        for t in s.trendline.iter().chain(&s.more_trendlines).filter(|t| word(&t.kind)) {
+            trendline_xml(&mut x, t);
+        }
+        let scatter = matches!(g, G::Scatter { .. });
+        if let Some(e) = s.error_bars.as_ref().filter(|e| word(&e.kind)) {
+            error_bars_xml(&mut x, e, scatter.then_some("y"), wb, si);
+        }
+        if let Some(e) = s.x_error_bars.as_ref().filter(|e| scatter && word(&e.kind)) {
+            error_bars_xml(&mut x, e, Some("x"), wb, si);
         }
     }
     match g {
         G::Scatter { .. } | G::Bubble => {
-            if let Some(c) = &s.categories {
-                x.push_str(&num_data("xVal", Some(c), wb, si));
+            match (&s.x_values, &s.categories) {
+                (Some(d), _) => x.push_str(&number_xml("xVal", d, wb, si)),
+                (None, Some(r)) => x.push_str(&num_data("xVal", Some(&r.formula), wb, si)),
+                (None, None) if !ch.categories.is_empty() => x.push_str(&text_literal("xVal", &ch.categories)),
+                _ => {}
             }
-            x.push_str(&num_data("yVal", Some(&s.values), wb, si));
+            x.push_str(&number_xml("yVal", &s.values, wb, si));
             if g == G::Bubble {
-                x.push_str(&num_data("bubbleSize", s.bubble_sizes.as_deref().or(Some(&s.values)), wb, si));
+                x.push_str(&number_xml("bubbleSize", s.sizes.as_ref().unwrap_or(&s.values), wb, si));
                 x.push_str("<c:bubble3D val=\"0\"/>");
             } else {
                 let _ = write!(x, "<c:smooth val=\"{}\"/>", s.smooth as u8);
             }
         }
         _ => {
-            if let Some(c) = &s.categories {
-                x.push_str(&str_data("cat", c, wb, si));
+            match &s.categories {
+                Some(r) => x.push_str(&str_data("cat", &r.formula, wb, si)),
+                None if !ch.categories.is_empty() => x.push_str(&text_literal("cat", &ch.categories)),
+                None => {}
             }
-            x.push_str(&num_data("val", Some(&s.values), wb, si));
+            x.push_str(&number_xml("val", &s.values, wb, si));
             if matches!(g, G::Line { .. }) {
                 let _ = write!(x, "<c:smooth val=\"{}\"/>", s.smooth as u8);
             }
@@ -541,16 +654,27 @@ fn positions_for(g: G) -> &'static [&'static str] {
     }
 }
 
-fn group_xml(g: G, series: &[(usize, &Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
-    let points = |i: usize| if matches!(g, G::Pie | G::Doughnut) && i == 0 { ch.point_colors.as_slice() } else { &[] };
-    let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, wb, si, points(*i))).collect();
-    let dl = dlbls(ch.data_labels, ch.label_position.as_deref().filter(|p| ch.data_labels && positions_for(g).contains(p)));
+/// A fraction as the whole percentage the file writes.
+fn pct(v: f64) -> i64 {
+    (v * 100.0).round() as i64
+}
+
+fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
+    let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, ch, wb, si)).collect();
+    let position = ch.data_label_position.map(LabelPos::name);
+    let dl = dlbls(ch.data_labels, position.filter(|p| ch.data_labels && positions_for(g).contains(p)));
     let ax = format!("<c:axId val=\"{}\"/><c:axId val=\"{}\"/>", axes.0, axes.1);
+    let first_slice = if (0.0..=360.0).contains(&ch.first_slice_angle) { ch.first_slice_angle.round() as i64 } else { 0 };
     match g {
         G::Bar { bar, grouping } => {
-            let overlap = if grouping == "clustered" { String::new() } else { "<c:overlap val=\"100\"/>".into() };
+            let overlap = match ch.overlap.filter(|v| v.is_finite()) {
+                Some(v) => format!("<c:overlap val=\"{}\"/>", pct(v).clamp(-100, 100)),
+                None if grouping == "clustered" => String::new(),
+                None => "<c:overlap val=\"100\"/>".into(),
+            };
+            let gap = ch.gap_width.filter(|v| v.is_finite()).map_or(150, |v| pct(v).clamp(0, 500));
             format!(
-                "<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:gapWidth val=\"150\"/>{overlap}{ax}</c:barChart>",
+                "<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:gapWidth val=\"{gap}\"/>{overlap}{ax}</c:barChart>",
                 if bar { "bar" } else { "col" }
             )
         }
@@ -558,9 +682,12 @@ fn group_xml(g: G, series: &[(usize, &Series)], ch: &Chart, axes: (u32, u32), wb
             "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"1\"/>{ax}</c:lineChart>",
             if stacked { "stacked" } else { "standard" }
         ),
-        G::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"0\"/></c:pieChart>"),
+        G::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/></c:pieChart>"),
         G::Doughnut => {
-            format!("<c:doughnutChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"50\"/></c:doughnutChart>")
+            let hole = ch.hole_size.filter(|v| v.is_finite()).map_or(50, |v| pct(v).clamp(10, 90));
+            format!(
+                "<c:doughnutChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/><c:holeSize val=\"{hole}\"/></c:doughnutChart>"
+            )
         }
         G::Area { stacked } => format!(
             "<c:areaChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}{ax}</c:areaChart>",
@@ -594,7 +721,7 @@ struct Ax<'a> {
     title: Option<&'a str>,
     crosses_max: bool,
     /// Its scale and labels as set (bounds and major unit only on a value axis).
-    spec: Option<&'a ChartAxis>,
+    spec: Option<&'a AxisSpec>,
 }
 
 fn axis_xml(a: &Ax<'_>) -> String {
@@ -646,13 +773,13 @@ fn axis_xml(a: &Ax<'_>) -> String {
     s
 }
 
-/// Chart part XML for a model chart on sheet `si`.
+/// Chart part XML for a sheet chart on sheet `si`.
 pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
     let mut s = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><c:roundedCorners val=\"0\"/>",
     );
-    if (1..=48).contains(&ch.style) {
-        let _ = write!(s, "<c:style val=\"{}\"/>", ch.style);
+    if let Some(style) = ch.style.filter(|v| (1..=48).contains(v)) {
+        let _ = write!(s, "<c:style val=\"{style}\"/>");
     }
     s.push_str("<c:chart>");
     match &ch.title {
@@ -663,16 +790,17 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         _ => s.push_str("<c:autoTitleDeleted val=\"1\"/>"),
     }
     s.push_str("<c:plotArea><c:layout/>");
-    let all: Vec<(usize, &Series)> = ch.series.iter().enumerate().collect();
+    let all: Vec<(usize, &stored::Series)> = ch.series.iter().enumerate().collect();
     let primary_g;
     let mut secondary: Option<G> = None;
-    if ch.kind == ChartKind::Combo {
-        // Series without a kind of their own: the first is a column, the others lines (as drawn).
-        let kind = |i: usize, x: &Series| x.kind.filter(|k| *k != ChartKind::Combo).or((i > 0).then_some(ChartKind::Line));
-        let is_line = |k: Option<ChartKind>| matches!(k.map(group_for), Some(G::Line { .. } | G::Area { .. } | G::Radar | G::Scatter { .. }));
-        let bars: Vec<(usize, &Series)> = all.iter().filter(|(i, x)| !x.secondary && !is_line(kind(*i, x))).copied().collect();
-        let lines: Vec<(usize, &Series)> = all.iter().filter(|(i, x)| !x.secondary && is_line(kind(*i, x))).copied().collect();
-        let sec: Vec<(usize, &Series)> = all.iter().filter(|(_, x)| x.secondary).copied().collect();
+    let plot = Plot::of(ch);
+    if plot == Plot::Combo {
+        // Each series' own type, else the chart's.
+        let kind = |x: &stored::Series| Plot::of_series(ch, x);
+        let is_line = |k: Plot| matches!(group_for(k), G::Line { .. } | G::Area { .. } | G::Radar | G::Scatter { .. });
+        let bars: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| !x.secondary && !is_line(kind(x))).copied().collect();
+        let lines: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| !x.secondary && is_line(kind(x))).copied().collect();
+        let sec: Vec<(usize, &stored::Series)> = all.iter().filter(|(_, x)| x.secondary).copied().collect();
         primary_g = G::Bar { bar: false, grouping: "clustered" };
         if !bars.is_empty() || (lines.is_empty() && sec.is_empty()) {
             s.push_str(&group_xml(primary_g, &bars, ch, (1, 2), wb, si));
@@ -681,7 +809,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             s.push_str(&group_xml(G::Line { stacked: false, markers: false }, &lines, ch, (1, 2), wb, si));
         }
         if !sec.is_empty() {
-            let g = match sec.first().and_then(|(_, x)| x.kind).map(group_for) {
+            let g = match sec.first().map(|(_, x)| group_for(kind(x))) {
                 Some(b @ G::Bar { .. }) => b,
                 _ => G::Line { stacked: false, markers: false },
             };
@@ -689,86 +817,48 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             secondary = Some(g);
         }
     } else {
-        primary_g = match group_for(ch.kind) {
+        primary_g = match group_for(plot) {
             // A stock chart has 3 or 4 series (high-low-close, open-high-low-close).
             G::Stock if !(3..=4).contains(&ch.series.len()) => G::Line { stacked: false, markers: false },
             g => g,
         };
         s.push_str(&group_xml(primary_g, &all, ch, (1, 2), wb, si));
     }
+    let x_axis = |cat: bool, pos: &'static str| Ax {
+        cat,
+        id: 1,
+        cross: 2,
+        pos,
+        delete: false,
+        grid: false,
+        title: ch.x_title.as_deref(),
+        crosses_max: false,
+        spec: Some(&ch.x_axis),
+    };
+    let y_axis = |pos: &'static str| Ax {
+        cat: false,
+        id: 2,
+        cross: 1,
+        pos,
+        delete: false,
+        grid: ch.gridlines,
+        title: ch.y_title.as_deref(),
+        crosses_max: false,
+        spec: Some(&ch.y_axis),
+    };
     match primary_g {
         G::Pie | G::Doughnut => {}
         G::Scatter { .. } | G::Bubble => {
-            s.push_str(&axis_xml(&Ax {
-                cat: false,
-                id: 1,
-                cross: 2,
-                pos: "b",
-                delete: false,
-                grid: false,
-                title: ch.x_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.x_axis),
-            }));
-            s.push_str(&axis_xml(&Ax {
-                cat: false,
-                id: 2,
-                cross: 1,
-                pos: "l",
-                delete: false,
-                grid: ch.gridlines,
-                title: ch.y_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.y_axis),
-            }));
+            s.push_str(&axis_xml(&x_axis(false, "b")));
+            s.push_str(&axis_xml(&y_axis("l")));
         }
         G::Bar { bar: true, .. } => {
-            s.push_str(&axis_xml(&Ax {
-                cat: true,
-                id: 1,
-                cross: 2,
-                pos: "l",
-                delete: false,
-                grid: false,
-                title: ch.x_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.x_axis),
-            }));
-            s.push_str(&axis_xml(&Ax {
-                cat: false,
-                id: 2,
-                cross: 1,
-                pos: "b",
-                delete: false,
-                grid: ch.gridlines,
-                title: ch.y_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.y_axis),
-            }));
+            s.push_str(&axis_xml(&x_axis(true, "l")));
+            s.push_str(&axis_xml(&y_axis("b")));
         }
         _ => {
-            s.push_str(&axis_xml(&Ax {
-                cat: true,
-                id: 1,
-                cross: 2,
-                pos: "b",
-                delete: false,
-                grid: false,
-                title: ch.x_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.x_axis),
-            }));
-            s.push_str(&axis_xml(&Ax {
-                cat: false,
-                id: 2,
-                cross: 1,
-                pos: "l",
-                delete: false,
-                grid: ch.gridlines,
-                title: ch.y_title.as_deref(),
-                crosses_max: false,
-                spec: Some(&ch.y_axis),
-            }));
+            s.push_str(&axis_xml(&x_axis(true, "b")));
+            s.push_str(&axis_xml(&y_axis("l")));
         }
     }
     if secondary.is_some() {
@@ -776,22 +866,15 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, grid: false, title: None, crosses_max: true, spec: None }));
     }
     s.push_str("</c:plotArea>");
-    let pos = match ch.legend {
-        LegendPos::None => None,
-        LegendPos::Bottom => Some("b"),
-        LegendPos::Top => Some("t"),
-        LegendPos::Left => Some("l"),
-        LegendPos::Right => Some("r"),
-    };
-    if let Some(p) = pos {
-        let _ = write!(s, "<c:legend><c:legendPos val=\"{p}\"/><c:overlay val=\"0\"/></c:legend>");
+    if let Some(p) = ch.legend {
+        let _ = write!(s, "<c:legend><c:legendPos val=\"{}\"/><c:overlay val=\"0\"/></c:legend>", p.ooxml());
     }
     s.push_str("<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>");
     if let Some(source) = &ch.source {
         let _ = write!(
             s,
             "<c:extLst><c:ext uri=\"https://kition.ai/sheet/chart-source\"><k:source xmlns:k=\"https://kition.ai/sheet\" range=\"{}\" byRows=\"{}\"/></c:ext></c:extLst>",
-            esc(source),
+            esc(&source.formula),
             u8::from(ch.by_rows)
         );
     }

@@ -208,20 +208,19 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
         .collect(),
         "chart.quickLayout" => ["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"].map(str::to_owned).to_vec(),
         "chart.formatSelection" | "chart.shapeFill" => vec!["parts.series".into()],
-        "chart.changeColors" => {
-            let mut fields = vec!["parts.kind".into(), "parts.series".into()];
-            if matches!(chart.kind, kition_sheet_engine::model::ChartKind::Pie | kition_sheet_engine::model::ChartKind::Doughnut) {
-                fields.push("parts.pointColors".into());
-            }
-            fields
-        }
+        // A pie's slice colours are its first series' points.
+        "chart.changeColors" => vec!["parts.kind".into(), "parts.series".into()],
         "chart.selectData" | "chart.switchRowColumn" => vec!["parts.series".into(), "parts.source".into(), "parts.byRows".into()],
         "chart.move" => Vec::new(),
         "chart.delete" => vec!["*".into()],
         "chart.set" | "chart.changeType" => {
             let mut fields: Vec<_> = [
                 ("type", "kind"),
-                ("totals", "totals"),
+                // A type sets the scatter style and its series' own types and data members.
+                ("type", "scatterStyle"),
+                ("type", "series"),
+                // A waterfall's totals are its first series'.
+                ("totals", "series"),
                 ("title", "title"),
                 ("legend", "legend"),
                 ("dataLabels", "dataLabels"),
@@ -234,6 +233,7 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
             .filter(|(parameter, _)| params.get(*parameter).is_some())
             .map(|(_, field)| format!("parts.{field}"))
             .collect();
+            fields.dedup();
             if params.get("totals").is_some() && params.get("type").is_none() {
                 fields.push("parts.kind".into());
             }
@@ -267,7 +267,7 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
         cx.shared(out, destination, None, false);
     }
     if matches!(command, "chart.selectData" | "chart.switchRowColumn") {
-        let text = params.get("range").and_then(Value::as_str).or(chart.source.as_deref()).unwrap();
+        let text = params.get("range").and_then(Value::as_str).or(chart.source.as_ref().map(|s| s.formula.as_str())).unwrap();
         chart_source(out, cx, si, text);
     } else if command == "chart.changeColors" && params.get("palette").is_some() {
         chart_values(out, cx, si, chart);
@@ -288,8 +288,13 @@ pub(super) fn chart_source(out: &mut Facts, cx: &Context, si: usize, text: &str)
 }
 
 fn chart_values(out: &mut Facts, cx: &Context, si: usize, chart: &kition_sheet_engine::model::Chart) {
+    use kition_sheet_engine::model::stored::NumberData;
     for series in &chart.series {
-        for text in std::iter::once(&series.values).chain(series.categories.as_ref()) {
+        let values = match &series.values {
+            NumberData::Ref(r) => Some(&r.formula),
+            NumberData::Values(_) => None,
+        };
+        for text in values.into_iter().chain(series.categories.as_ref().map(|c| &c.formula)) {
             if !text.is_empty() {
                 let expr = kition_sheet_engine::formula::parse(text).unwrap();
                 cx.expression(out, si, &expr, 0);

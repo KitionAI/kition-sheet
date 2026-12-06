@@ -819,13 +819,16 @@ pub(super) fn anchor_mode(name: &str) -> Option<AnchorMode> {
     }
 }
 
-/// A cell colour (a chart series', a pie slice's) described: `None` for automatic.
+/// A cell colour described: `None` for automatic. (A chart's colours are the shared stored
+/// colour; this pair stays to check a cell colour's tint reads back through the description.)
+#[cfg(test)]
 pub(super) fn cell_color(c: Color) -> Option<dm::Color> {
     dm::Color::try_from(&c.stored()?).ok()
 }
 
-/// A described colour as a cell colour (a chart's own colours are cell colours): an RGB value or
-/// a theme slot with no transform, `lumMod`, or `lumMod` and `lumOff` making a tint, opaque.
+/// A described colour as a cell colour: an RGB value or a theme slot with no transform, `lumMod`,
+/// or `lumMod` and `lumOff` making a tint, opaque.
+#[cfg(test)]
 pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<Color, DrawingError> {
     let stored = stored::Color::try_from(c).map_err(unsupported("color"))?;
     Color::from_stored(&stored).ok_or_else(|| {
@@ -1507,7 +1510,8 @@ mod tests {
 
     #[test]
     fn a_chart_series_becomes_a_line_on_the_secondary_axis_and_back() {
-        use kition_sheet_model::ChartKind;
+        use kition_office_core::chart::ChartKind;
+        use kition_sheet_model::Plot;
         let mut s = session();
         for (cell, input) in [
             ("A1", "Month"),
@@ -1538,7 +1542,7 @@ mod tests {
             (kition_office_core::chart::ChartKind::Column, Some(kition_office_core::chart::ChartKind::Line), true, false)
         );
         let model = s.doc().unwrap().wb.sheet(0).unwrap().charts[0].clone();
-        assert_eq!((model.kind, model.series[1].kind, model.series[1].secondary), (ChartKind::Combo, Some(ChartKind::Line), true));
+        assert_eq!((Plot::of(&model), model.series[1].kind.clone(), model.series[1].secondary), (Plot::Combo, Some(ChartKind::Line), true));
         // Saved and reopened, it is still a combination on two axes.
         let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();
         let mut back = Session::new();
@@ -1548,7 +1552,7 @@ mod tests {
         // One type again: no longer a combination.
         s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 1, "kind": null, "secondary": false }] })).unwrap();
         let model = s.doc().unwrap().wb.sheet(0).unwrap().charts[0].clone();
-        assert_eq!((model.kind, model.series[1].kind, model.series[1].secondary), (ChartKind::ColumnClustered, None, false));
+        assert_eq!((Plot::of(&model), model.series[1].kind.clone(), model.series[1].secondary), (Plot::Column, None, false));
         assert!(s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 1, "kind": "pie" }] })).is_err());
     }
 

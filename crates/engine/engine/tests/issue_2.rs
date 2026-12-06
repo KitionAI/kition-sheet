@@ -6,7 +6,7 @@
 
 use kition_sheet_chart::{ChartData, Prim, legend_entries, render, resolve, series_color};
 use kition_sheet_engine::Session;
-use kition_sheet_engine::model::{Chart, ChartKind};
+use kition_sheet_engine::model::{Chart, ChartKind, Plot};
 use serde_json::{Value as Json, json};
 
 fn workbook(values: Json) -> Session {
@@ -56,23 +56,23 @@ fn combo_is_columns_and_lines() {
     let mut s = workbook(table.clone());
     s.execute("chart.insert", json!({"range": "A1:D4", "type": "combo"})).unwrap();
     let c = chart(&s);
-    assert_eq!(c.kind, ChartKind::Combo);
-    let kinds: Vec<Option<ChartKind>> = c.series.iter().map(|x| x.kind).collect();
-    assert_eq!(kinds, [Some(ChartKind::ColumnClustered), Some(ChartKind::Line), Some(ChartKind::Line)]);
+    assert_eq!(Plot::of(&c), Plot::Combo);
+    let kinds: Vec<Option<ChartKind>> = c.series.iter().map(|x| x.kind.clone()).collect();
+    assert_eq!(kinds, [Some(ChartKind::Column), Some(ChartKind::Line), Some(ChartKind::Line)]);
 
     // Each series' type, and the secondary axis, as given.
     let mut s = workbook(table);
     s.execute("chart.insert", json!({"range": "A1:D4", "type": "combo", "seriesTypes": ["column", "column", "line"], "secondary": [2]})).unwrap();
     let c = chart(&s);
-    let kinds: Vec<(Option<ChartKind>, bool)> = c.series.iter().map(|x| (x.kind, x.secondary)).collect();
-    assert_eq!(kinds, [(Some(ChartKind::ColumnClustered), false), (Some(ChartKind::ColumnClustered), false), (Some(ChartKind::Line), true)]);
+    let kinds: Vec<(Option<ChartKind>, bool)> = c.series.iter().map(|x| (x.kind.clone(), x.secondary)).collect();
+    assert_eq!(kinds, [(Some(ChartKind::Column), false), (Some(ChartKind::Column), false), (Some(ChartKind::Line), true)]);
     // It stays so through .xlsx.
     let bytes = kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap();
     let (wb, _) = kition_sheet_xlsx::read_xlsx(&bytes).unwrap();
     let back = &wb.sheets[0].charts[0];
     let resolved = resolve(&wb, 0, back);
-    let kinds: Vec<(ChartKind, bool)> = resolved.series.iter().map(|x| (x.kind, x.secondary)).collect();
-    assert_eq!(kinds, [(ChartKind::ColumnClustered, false), (ChartKind::ColumnClustered, false), (ChartKind::Line, true)]);
+    let kinds: Vec<(Plot, bool)> = resolved.series.iter().map(|x| (x.kind, x.secondary)).collect();
+    assert_eq!(kinds, [(Plot::Column, false), (Plot::Column, false), (Plot::Line, true)]);
     assert!(s.execute("chart.insert", json!({"range": "A1:D4", "type": "combo", "seriesTypes": ["column", "pie", "line"]})).is_err());
 }
 
@@ -196,7 +196,7 @@ fn a_waterfall_draws_only_the_totals_it_is_given() {
     let mut s = workbook(table.clone());
     s.execute("chart.insert", json!({"range": "A1:B6", "type": "waterfall", "totals": [0, 4]})).unwrap();
     let c = chart(&s);
-    assert_eq!(c.totals, vec![0, 4]);
+    assert_eq!(c.series[0].totals, vec![0, 4]);
     let d = data(&s);
     assert_eq!(d.categories.len(), 5);
     let legend: Vec<String> = legend_entries(&c, &d).into_iter().map(|e| e.0).collect();
@@ -207,7 +207,7 @@ fn a_waterfall_draws_only_the_totals_it_is_given() {
     let mut s = workbook(table);
     s.execute("chart.insert", json!({"range": "A1:B6", "type": "waterfall"})).unwrap();
     let plain = chart(&s);
-    assert!(plain.totals.is_empty());
+    assert!(plain.series[0].totals.is_empty());
     let prims = render(&plain, &data(&s), 400.0, 300.0, &Approx);
     assert!(!texts(&prims).iter().any(|t| t == "Total"), "{:?}", texts(&prims));
     let legend: Vec<String> = legend_entries(&plain, &data(&s)).into_iter().map(|e| e.0).collect();
@@ -216,8 +216,8 @@ fn a_waterfall_draws_only_the_totals_it_is_given() {
 
     // Totals can be changed and survive .xlsx.
     s.execute("chart.set", json!({"totals": [4]})).unwrap();
-    assert_eq!(chart(&s).totals, vec![4]);
+    assert_eq!(chart(&s).series[0].totals, vec![4]);
     let bytes = kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap();
     let (wb, _) = kition_sheet_xlsx::read_xlsx(&bytes).unwrap();
-    assert_eq!(wb.sheets[0].charts[0].totals, vec![4]);
+    assert_eq!(wb.sheets[0].charts[0].series[0].totals, vec![4]);
 }

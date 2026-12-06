@@ -389,15 +389,11 @@ fn validation_strings(v: &mut Validation, f: &mut dyn FnMut(&mut String) -> KdmR
     Ok(())
 }
 
+/// Applies `f` to the formula of every reference a chart holds (`{"ref": …}`: its series' names,
+/// values, categories, X values, sizes and custom error amounts, and its source range).
 fn chart_strings(c: &mut Chart, f: &mut dyn FnMut(&mut String) -> KdmResult<()>) -> KdmResult<()> {
-    for s in c.series.iter_mut() {
-        f(&mut s.values)?;
-        for slot in [s.name.as_mut(), s.categories.as_mut(), s.bubble_sizes.as_mut()].into_iter().flatten() {
-            f(slot)?;
-        }
-    }
-    if let Some(source) = c.source.as_mut() {
-        f(source)?;
+    for formula in c.refs_mut() {
+        f(formula)?;
     }
     Ok(())
 }

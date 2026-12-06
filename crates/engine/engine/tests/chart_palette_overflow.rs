@@ -29,8 +29,10 @@ fn generated_palette_tints_saturate_before_series_index_arithmetic_overflows() {
         let document = session.doc().unwrap();
         let series = &document.wb.active().unwrap().charts[0].series;
         let first_tint = if palette == "monochrome" { -400 } else { -500 };
-        assert_eq!(series[0].color, Some(Color::Theme(4, first_tint)));
-        assert!(series.iter().skip(7).all(|series| series.color == Some(Color::Theme(4, 800))), "{palette} must retain its upper tint clamp");
+        // The palette's colours are cell colours, stored as the shared colour.
+        let paint = |c: Color| c.stored().map(kition_sheet_engine::model::stored::Fill::Solid);
+        assert_eq!(series[0].fill, paint(Color::Theme(4, first_tint)));
+        assert!(series.iter().skip(7).all(|series| series.fill == paint(Color::Theme(4, 800))), "{palette} must retain its upper tint clamp");
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

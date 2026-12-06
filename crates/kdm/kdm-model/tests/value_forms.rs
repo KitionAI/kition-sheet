@@ -642,6 +642,83 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
     assert_eq!(session.model().workbook.sheet(0).unwrap().shapes, wb.sheet(0).unwrap().shapes);
 }
 
+/// A chart's `parts` in `content.json`: one entry per member of the shared chart
+/// (`kition_office_core::stored::Chart`) and its id, its data as references (`{"ref": …}`) whose
+/// formulas are in the replica's id form (the sheet's and its rows' and columns' object ids, so a
+/// row inserted above the data moves them), and its anchor in its `frame`.
+#[test]
+fn a_charts_parts_are_the_shared_chart_with_references() {
+    use kition_sheet_model::{Chart, ChartKind, LegendPos, stored};
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    sheet.name = "Data".into();
+    sheet.charts = vec![Chart {
+        id: 9,
+        anchor: Anchor { cell: at("E2"), dx: 0.0, dy: 0.0, width: 400.0, height: 240.0, mode: Default::default(), one_cell: false },
+        chart: stored::Chart {
+            kind: ChartKind::Line,
+            title: Some("Revenue".into()),
+            series: vec![stored::Series {
+                name: stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
+                values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
+                categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
+                fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xC0, 0, 0)))),
+                line: stored::Line { width: Some(1.5), ..stored::Line::default() },
+                marker: Some("circle".into()),
+                smooth: true,
+                trendline: Some(stored::Trendline { kind: "linear".into(), forward: Some(1.0), ..stored::Trendline::default() }),
+                ..stored::Series::default()
+            }],
+            legend: Some(LegendPos::Right),
+            gridlines: true,
+            style: Some(2),
+            source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
+            ..stored::Chart::default()
+        },
+    }];
+    let content = content_of(&wb);
+    assert!(problems(&content).is_empty(), "{:?}", problems(&content));
+    // The reference tokens: `⟦@<sheet>|c|$<row>,$<col>⟧` for a cell, `⟦@<sheet>|r|…;…⟧` for a range.
+    let data = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
+    let sheet_id = content["objects"].as_object().unwrap().iter().find(|(_, o)| *o == data).map(|(id, _)| id.clone()).unwrap();
+    let row = |i: usize| data["rows"][i].as_str().unwrap().to_owned();
+    let col = |i: usize| data["cols"][i].as_str().unwrap().to_owned();
+    let cell = |r: usize, c: usize| format!("\u{27E6}@{sheet_id}|c|${},${}\u{27E7}", row(r), col(c));
+    let range = |(r0, c0): (usize, usize), (r1, c1): (usize, usize)| {
+        format!("\u{27E6}@{sheet_id}|r|${},${};${},${}\u{27E7}", row(r0), col(c0), row(r1), col(c1))
+    };
+    let chart = objects(&content, "Chart")[0];
+    assert_eq!(
+        chart["parts"],
+        serde_json::json!({
+            "id": 9,
+            "kind": "line",
+            "title": "Revenue",
+            "categories": [],
+            "series": [{
+                "name": { "ref": cell(0, 1) },
+                "values": { "ref": range((1, 1), (4, 1)) },
+                "categories": { "ref": range((1, 0), (4, 0)) },
+                "color": { "rgb": "#C00000" },
+                "lineWidth": 1.5,
+                "marker": "circle",
+                "smooth": true,
+                "trendline": { "kind": "linear", "forward": 1 }
+            }],
+            "legend": "right",
+            "dataLabels": false,
+            "gridlines": true,
+            "style": 2,
+            "source": { "ref": range((0, 0), (4, 1)) }
+        })
+    );
+    assert_eq!(chart["frame"]["anchor"]["width"].as_f64(), Some(300.0), "400 px is 300 pt");
+    // And it reads back as it was.
+    let blobs = SharedBlobs::default();
+    let session = common::first(&wb, &blobs);
+    assert_eq!(session.model().workbook.sheet(0).unwrap().charts, wb.sheet(0).unwrap().charts);
+}
+
 #[test]
 fn the_scan_finds_what_breaks_the_rules() {
     let bad = serde_json::json!({ "kdm": 1, "objects": { "a": { "$type": "Sheet", "props": {

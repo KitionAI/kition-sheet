@@ -243,9 +243,33 @@ part (the format scheme, East Asian, complex-script and per-script fonts, the co
 system colours) stays only in the part kept as the file wrote it, the kit's `raw` member beside
 them, which the `.xlsx` writer writes back while the parsed members still say what it says.
 
-A chart keeps the kit's own type (`Chart`, `Series`, `ChartAxis`) by these rules: camel case
-names and words (`"columnStacked100"`, `dataLabels`), nothing unset, its colours the shared colour,
-line widths in points.
+A chart is the shared stored chart (`kition_office_core::stored::Chart`, `KitDrawing` 10.9)
+beside the kit's own placement, its object id and cell anchor (`Chart { id, anchor, chart }`): its
+data are references into the workbook, `{"ref": "Sheet1!$B$2:$B$5"}` for a series' `name`,
+`values`, `categories`, `xValues` and `sizes` and the chart's `source`, and inline values only
+where the file gave literals (a series' `values` as numbers, the chart's `categories` as texts).
+Its type is the shared type: a Sheet type the description names by its element is
+`{"other": …}` (`bubbleChart`, `stockChart`, and a 2016 chart's layout: `waterfall`, `funnel`,
+`treemap`, `sunburst`, `boxWhisker`, `clusteredColumn` for a histogram), a scatter chart joining
+its points has `scatterStyle` `lineMarker`, and a combination is a chart whose series have types
+of their own (every series of a combination has one) or sit on the secondary axis. A pie's slice
+colours are its first series' `points[].fill`; a waterfall's totals are its first series'
+`totals`. The renderer and the `.xlsx` writer work from the stored chart through
+`kition_sheet_model::Plot`, which tells these apart and is never stored. `drawing.describe` and the
+`chart.*` commands read a chart through `stored::Chart::resolved` over the workbook's cells
+(`kition_sheet_chart::WorkbookCells`, the shared `Cells`) and the shared conversion to `ChartSpec`.
+In the replica a `Chart` object's `parts` map has one entry per member of the shared chart (and
+the chart's `id`), each reference's formula in the replica's id form, so rows inserted above the
+data move it.
+
+The `.xlsx` chart reader keeps, beyond the description's members: a legend at the top right, the
+chart style only when the file names one, literal names, values and categories inline, X values
+and bubble sizes apart from categories, every series' points with their own colour, all
+trendlines with their name, intercept and pen, error bars of every direction and type (plus,
+minus, custom amounts, no end cap, pen), the bars' gap width and overlap, a doughnut's hole and a
+pie's first slice angle, each left out where it is what the writer writes anyway; colours keep
+their transforms (a theme colour is written as `a:schemeClr`). The chart part is not kept
+(`kept` stays empty): the writer writes every chart from the stored chart.
 
 The document properties are the workbook's `properties` register, the shared office type
 (`kition_office_core::stored::DocProps`, KitCommon CM-P1): `title`, `subject`, `author`,

@@ -358,10 +358,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         };
         for sheet in wb.sheets.iter_mut().filter(|s| !s.charts.is_empty()) {
             for ch in Arc::make_mut(sheet).charts.iter_mut() {
-                for s in ch.series.iter_mut() {
-                    resolve(&mut s.values);
-                    s.categories.iter_mut().for_each(&resolve);
-                    s.name.iter_mut().for_each(&resolve);
+                for f in ch.series_refs_mut() {
+                    resolve(f);
                 }
             }
         }

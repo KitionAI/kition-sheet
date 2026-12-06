@@ -83,7 +83,7 @@ fn a_rich_cell_reads_back_with_every_property() {
     let keys: Vec<&str> = marked[0].attributes.keys().map(String::as_str).collect();
     assert_eq!(
         keys,
-        ["bold", "charset", "color", "colorKept", "extra", "family", "font", "italic", "scheme", "size", "strike", "underline", "vertAlign"],
+        ["baseline", "bold", "charset", "color", "colorKept", "extra", "family", "font", "italic", "scheme", "size", "strike", "underline", "underlineStyle"],
         "every property of the first run"
     );
     assert_eq!(marked[0].attributes.get("extra"), Some(&json!({ "outline": true, "shadow": false, "condense": true, "extend": false })));

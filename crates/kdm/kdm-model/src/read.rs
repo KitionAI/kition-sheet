@@ -917,26 +917,7 @@ mod tests {
     #[test]
     fn repeated_local_ids_get_fresh_ones() {
         let mut wb = Workbook::new();
-        let chart = |id: u32| kition_sheet_model::Chart {
-            id,
-            kind: Default::default(),
-            anchor: Default::default(),
-            title: None,
-            series: vec![],
-            legend: Default::default(),
-            data_labels: false,
-            gridlines: false,
-            style: 0,
-            x_title: None,
-            y_title: None,
-            source: None,
-            by_rows: false,
-            x_axis: Default::default(),
-            y_axis: Default::default(),
-            label_position: None,
-            totals: vec![],
-            point_colors: vec![],
-        };
+        let chart = |id: u32| kition_sheet_model::Chart { id, anchor: Default::default(), chart: Default::default() };
         if let Some(s) = wb.sheet_mut(0) {
             s.charts = vec![chart(5), chart(5), chart(7)];
         }

@@ -1061,30 +1061,23 @@ impl SheetDocument {
                 if let Some(chart) = sheet.charts.iter().find(|chart| chart.id == id) {
                     let reads_series = command.starts_with("drawing.")
                         || command == "chart.switchRowColumn"
-                        || command == "chart.changeColors"
-                            && matches!(chart.kind, kition_sheet_engine::model::ChartKind::Pie | kition_sheet_engine::model::ChartKind::Doughnut);
+                        || command == "chart.changeColors" && kition_sheet_engine::model::Plot::of(chart).is_pie();
                     let mut sources = Vec::new();
                     if command == "chart.selectData" {
                         sources.extend(params.get("range").and_then(Value::as_str).map(str::to_owned));
                     } else if command == "chart.switchRowColumn" {
                         sources.extend(
-                            chart.source.clone().or_else(|| kition_sheet_engine::cmd::insert::series_block(&chart.series).map(|(range, _)| range)),
+                            chart
+                                .source
+                                .as_ref()
+                                .map(|s| s.formula.clone())
+                                .or_else(|| kition_sheet_engine::cmd::insert::series_block(&chart.series).map(|(range, _)| range)),
                         );
                     }
                     if reads_series {
-                        for series in &chart.series {
-                            sources.extend(
-                                [
-                                    Some(&series.values),
-                                    series.name.as_ref().filter(|name| name.trim().starts_with('=') || name.contains('!')),
-                                    series.categories.as_ref(),
-                                    series.bubble_sizes.as_ref(),
-                                ]
-                                .into_iter()
-                                .flatten()
-                                .cloned(),
-                            );
-                        }
+                        // Every reference its series hold (inline data and texts hold none).
+                        let mut chart = chart.clone();
+                        sources.extend(chart.series_refs_mut().into_iter().map(|f| f.clone()));
                     }
                     for source in sources {
                         if let Ok(expr) = kition_sheet_engine::formula::parse(&source) {

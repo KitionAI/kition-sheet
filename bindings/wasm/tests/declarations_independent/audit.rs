@@ -302,7 +302,7 @@ fn every_reviewed_chart_projection_has_branch_evidence() {
             },
             "chart.quickLayout" => ("extra", &["fn quick_layout", "c.x_title = None;", "c.y_title = None;"]),
             "chart.changeType" => {
-                ("insert", &["fn chart_set", "c.kind = chart_kind", "fn totals_param", "None | Some(Json::Null) => return Ok(None)"])
+                ("insert", &["fn chart_set", "retype(c, chart_kind", "fn totals_param", "None | Some(Json::Null) => return Ok(None)"])
             }
             "chart.formatSelection" | "chart.shapeFill" => ("extra", &["fn format_series", "c.series.get_mut(idx)"]),
             "chart.changeColors" => ("extra", &["fn change_colors", "for (i, se) in c.series.iter_mut().enumerate()"]),

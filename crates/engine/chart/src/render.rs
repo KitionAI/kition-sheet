@@ -3,7 +3,8 @@
 use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 
-use kition_sheet_model::{Chart, ChartKind, LegendPos, Theme};
+use kition_office_core::chart::LegendPos;
+use kition_sheet_model::{Chart, Plot, Theme};
 
 use crate::axis::{Fmt, Scale, clean, fixed_scale, nice_scale, with_bounds};
 use crate::resolve::{MAX_POINTS, MAX_SERIES, series_color};
@@ -147,8 +148,13 @@ pub enum Swatch {
 }
 
 /// The kind a series is drawn as (per-series kinds only apply to combo charts).
-fn plot_kind(chart: &Chart, s: &SeriesData) -> ChartKind {
-    if chart.kind == ChartKind::Combo { if s.kind == ChartKind::Combo { ChartKind::Line } else { s.kind } } else { chart.kind }
+fn plot_kind(data: &ChartData, s: &SeriesData) -> Plot {
+    if data.plot == Plot::Combo { if s.kind == Plot::Combo { Plot::Line } else { s.kind } } else { data.plot }
+}
+
+/// Where the chart's data labels sit, as DrawingML names it; `None`: the type's.
+fn label_pos(chart: &Chart) -> Option<&'static str> {
+    chart.data_label_position.map(|p| p.name())
 }
 
 /// Colour of point `j` for charts that colour by point (pie, doughnut, treemap, sunburst).
@@ -170,22 +176,22 @@ fn cat_label(data: &ChartData, j: usize) -> String {
 
 /// Legend entries (text, colour, swatch) `render` draws for this chart; empty when hidden.
 pub fn legend_entries(chart: &Chart, data: &ChartData) -> Vec<(String, Rgba, Swatch)> {
-    if chart.legend == LegendPos::None {
+    if chart.legend.is_none() {
         return vec![];
     }
-    match chart.kind {
-        ChartKind::Pie | ChartKind::Doughnut | ChartKind::Treemap | ChartKind::Sunburst => {
+    match data.plot {
+        Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst => {
             let n = first_len(data).min(MAX_CATS);
             (0..n).map(|j| (cat_label(data, j), point_color(data, j), Swatch::Box)).collect()
         }
-        ChartKind::Histogram | ChartKind::Funnel | ChartKind::Stock => vec![],
-        ChartKind::Waterfall => {
+        Plot::Histogram | Plot::Funnel | Plot::Stock => vec![],
+        Plot::Waterfall => {
             if data.series.is_empty() {
                 return vec![];
             }
             let total = data.series.first().map(|s| s.color).unwrap_or(TEXT);
             let mut entries = vec![("Increase".into(), UP, Swatch::Box), ("Decrease".into(), DOWN, Swatch::Box)];
-            if !chart.totals.is_empty() {
+            if data.series.first().is_some_and(|s| !s.totals.is_empty()) {
                 entries.push(("Total".into(), total, Swatch::Box));
             }
             entries
@@ -195,10 +201,10 @@ pub fn legend_entries(chart: &Chart, data: &ChartData) -> Vec<(String, Rgba, Swa
             .iter()
             .take(MAX_SERIES)
             .map(|s| {
-                let sw = match plot_kind(chart, s) {
-                    ChartKind::Line | ChartKind::LineStacked | ChartKind::Radar | ChartKind::ScatterLines => Swatch::Line,
-                    ChartKind::LineMarkers => Swatch::LineMarker,
-                    ChartKind::Scatter | ChartKind::Bubble => Swatch::Marker,
+                let sw = match plot_kind(data, s) {
+                    Plot::Line | Plot::StackedLine | Plot::Radar | Plot::ScatterLines => Swatch::Line,
+                    Plot::LineMarkers => Swatch::LineMarker,
+                    Plot::Scatter | Plot::Bubble => Swatch::Marker,
                     _ => Swatch::Box,
                 };
                 (s.name.clone(), s.color, sw)
@@ -213,6 +219,7 @@ fn sanitize_vals(v: &[Option<f64>]) -> Vec<Option<f64>> {
 
 fn sanitize(d: &ChartData) -> ChartData {
     ChartData {
+        plot: d.plot,
         points: d.points.iter().take(MAX_POINTS).copied().collect(),
         categories: d.categories.iter().take(MAX_POINTS).cloned().collect(),
         series: d
@@ -233,6 +240,7 @@ fn sanitize(d: &ChartData) -> ChartData {
                 error_bars: s.error_bars.clone(),
                 line_width: s.line_width,
                 marker: s.marker.clone(),
+                totals: s.totals.clone(),
             })
             .collect(),
     }
@@ -271,8 +279,11 @@ pub fn render_in(chart: &Chart, data: &ChartData, w: f32, h: f32, m: &dyn Measur
         area.h -= used;
     }
     let entries = legend_entries(chart, &data);
-    if !entries.is_empty() && area.ok() {
-        area = draw_legend(&mut ctx, &entries, chart.legend, area);
+    if !entries.is_empty()
+        && area.ok()
+        && let Some(pos) = chart.legend
+    {
+        area = draw_legend(&mut ctx, &entries, pos, area);
     }
     if area.ok() && !data.series.is_empty() {
         draw_kind(&mut ctx, chart, &data, area);
@@ -281,8 +292,8 @@ pub fn render_in(chart: &Chart, data: &ChartData, w: f32, h: f32, m: &dyn Measur
 }
 
 fn draw_kind(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
-    use ChartKind::*;
-    match chart.kind {
+    use Plot::*;
+    match data.plot {
         Pie => pie(ctx, chart, data, area, 0.0, false),
         Doughnut => pie(ctx, chart, data, area, 0.5, false),
         Sunburst => pie(ctx, chart, data, area, 0.2, true),
@@ -294,8 +305,8 @@ fn draw_kind(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
             if !area.ok() {
                 return;
             }
-            match chart.kind {
-                BarClustered | BarStacked | BarStacked100 => cartesian(ctx, chart, data, area, true),
+            match data.plot {
+                Bar | StackedBar | PercentBar => cartesian(ctx, chart, data, area, true),
                 Scatter | ScatterLines | Bubble => scatter(ctx, chart, data, area),
                 Histogram => histogram(ctx, chart, data, area),
                 Waterfall => waterfall(ctx, chart, data, area),
@@ -360,8 +371,9 @@ fn draw_legend(ctx: &mut Ctx, entries: &[(String, Rgba, Swatch)], pos: LegendPos
     let gap = 4.0;
     let spacing = size * 1.3;
     let item_w = |ctx: &Ctx, e: &(String, Rgba, Swatch)| swatch_w(e.2, s) + gap + ctx.tw(&e.0, size);
+    // A legend at the top right is drawn on the right.
+    let pos = if pos == LegendPos::TopRight { LegendPos::Right } else { pos };
     match pos {
-        LegendPos::None => area,
         LegendPos::Top | LegendPos::Bottom => {
             let max_rows = ((area.h * 0.3 / row_h).floor() as usize).max(1);
             let mut rows: Vec<Vec<(usize, f32)>> = vec![vec![]];
@@ -400,7 +412,7 @@ fn draw_legend(ctx: &mut Ctx, entries: &[(String, Rgba, Swatch)], pos: LegendPos
             let used = lh + 4.0;
             if pos == LegendPos::Bottom { Bx { h: area.h - used, ..area } } else { Bx { y: area.y + used, h: area.h - used, ..area } }
         }
-        LegendPos::Left | LegendPos::Right => {
+        LegendPos::Left | LegendPos::Right | LegendPos::TopRight => {
             let colw = entries.iter().map(|e| item_w(ctx, e)).fold(0.0f32, f32::max).min(area.w * 0.35);
             let max_rows = ((area.h / row_h).floor() as usize).max(1);
             let n = entries.len().min(max_rows);
@@ -771,15 +783,15 @@ enum Fam {
     AreaStack,
 }
 
-fn family(k: ChartKind) -> Fam {
-    use ChartKind::*;
+fn family(k: Plot) -> Fam {
+    use Plot::*;
     match k {
-        ColumnStacked | BarStacked => Fam::ColStack,
-        ColumnStacked100 | BarStacked100 => Fam::Col100,
+        StackedColumn | StackedBar => Fam::ColStack,
+        PercentColumn | PercentBar => Fam::Col100,
         Line | LineMarkers | Scatter | ScatterLines | Radar | Stock => Fam::Line,
-        LineStacked => Fam::LineStack,
+        StackedLine => Fam::LineStack,
         Area => Fam::Area,
-        AreaStacked => Fam::AreaStack,
+        StackedArea => Fam::AreaStack,
         _ => Fam::Col,
     }
 }
@@ -796,7 +808,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
     if ncat == 0 {
         return;
     }
-    let kinds: Vec<ChartKind> = data.series.iter().map(|s| if horizontal { chart.kind } else { plot_kind(chart, s) }).collect();
+    let kinds: Vec<Plot> = data.series.iter().map(|s| if horizontal { data.plot } else { plot_kind(data, s) }).collect();
     let fams: Vec<Fam> = kinds.iter().map(|k| family(*k)).collect();
     let any_primary = data.series.iter().any(|s| !s.secondary);
     let sec: Vec<bool> = data.series.iter().map(|s| s.secondary && any_primary && !horizontal).collect();
@@ -995,7 +1007,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                         if labels_on && let Some(v) = s.values.get(j).copied().flatten() {
                             let across = if horizontal { c + nslots * bw / 2.0 - (k + 0.5) * bw } else { c - nslots * bw / 2.0 + (k + 0.5) * bw };
                             // A stacked bar's label sits in its middle by default.
-                            let place = chart.label_position.as_deref().unwrap_or(if fam != Fam::Col { "ctr" } else { "outEnd" });
+                            let place = label_pos(chart).unwrap_or(if fam != Fam::Col { "ctr" } else { "outEnd" });
                             bar_label(ctx, place, horizontal, across, (pb, pt), &fmt.format(v, None), s.color);
                         }
                     }
@@ -1005,15 +1017,15 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                     if s.line_width != Some(0.0) {
                         draw_runs(ctx, &pts, s.color, s.line_width.unwrap_or(2.25), s.smooth.then_some(plot));
                     }
-                    let k = kinds.get(i).copied().unwrap_or(ChartKind::Line);
-                    let symbol = s.marker.as_deref().unwrap_or(if k == ChartKind::LineMarkers { "circle" } else { "none" });
+                    let k = kinds.get(i).copied().unwrap_or(Plot::Line);
+                    let symbol = s.marker.as_deref().unwrap_or(if k == Plot::LineMarkers { "circle" } else { "none" });
                     if cw >= 3.0 {
                         draw_markers(ctx, pts.iter().flatten().copied(), 3.5, s.color, symbol);
                     }
                     if labels_on {
                         for (j, p) in pts.iter().enumerate() {
                             if let (Some(p), Some(v)) = (p, s.values.get(j).copied().flatten()) {
-                                point_label(ctx, *p, &fmt.format(v, None), chart.label_position.as_deref());
+                                point_label(ctx, *p, &fmt.format(v, None), label_pos(chart));
                             }
                         }
                     }
@@ -1135,7 +1147,7 @@ fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         return;
     }
     let map = |(x, y): (f64, f64)| [plot.x + xs.frac(x) * plot.w, plot.bottom() - ys.frac(y) * plot.h];
-    let bubble = chart.kind == ChartKind::Bubble;
+    let bubble = data.plot == Plot::Bubble;
     let rmax = plot.w.min(plot.h) * 0.12;
     for (s, pts) in data.series.iter().zip(&all) {
         let px: Vec<Option<[f32; 2]>> = pts.iter().map(|p| p.map(map)).collect();
@@ -1162,7 +1174,7 @@ fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
                 ctx.out.push(Prim::Circle { cx: p[0], cy: p[1], r, fill: Some(fill), stroke: Some((ctx.p.background, 0.75)) });
             }
         } else {
-            let lines = chart.kind == ChartKind::ScatterLines || s.kind == ChartKind::ScatterLines;
+            let lines = data.plot == Plot::ScatterLines || s.kind == Plot::ScatterLines;
             if lines && s.line_width != Some(0.0) {
                 draw_runs(ctx, &px, s.color, s.line_width.unwrap_or(2.0), s.smooth.then_some(plot));
             }
@@ -1179,7 +1191,7 @@ fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         if chart.data_labels && pts.len() <= MAX_LABELS {
             for (p, raw) in px.iter().zip(pts) {
                 if let (Some(p), Some((_, y))) = (p, raw) {
-                    point_label(ctx, *p, &fy.format(*y, None), chart.label_position.as_deref());
+                    point_label(ctx, *p, &fy.format(*y, None), label_pos(chart));
                 }
             }
         }
@@ -1249,7 +1261,7 @@ fn waterfall(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     let mut bars = Vec::with_capacity(ncat);
     let mut cum = 0.0f64;
     for (j, v) in vals.iter().enumerate() {
-        if chart.totals.contains(&(j as u32)) {
+        if s.totals.contains(&j) {
             bars.push((0.0, *v, 0u8));
             cum = *v;
         } else {

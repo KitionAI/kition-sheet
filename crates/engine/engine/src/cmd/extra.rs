@@ -1,6 +1,7 @@
 //! More ribbon commands: Chart Design and Format, object arrangement, workbook views, table
 //! tools, Get Data, scripts (for agents), cell checkboxes, theme colours and fonts.
 
+use kition_office_core::chart::LegendPos;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
@@ -262,14 +263,14 @@ fn add_element(s: &mut Session, p: &Json) -> Result<Json> {
             "title" => c.title = if on { c.title.clone().filter(|t| !t.is_empty()).or(Some("Chart Title".into())) } else { Some(String::new()) },
             "legend" => {
                 c.legend = if !on {
-                    LegendPos::None
+                    None
                 } else {
-                    match pos.as_deref() {
+                    Some(match pos.as_deref() {
                         Some("top") => LegendPos::Top,
                         Some("left") => LegendPos::Left,
                         Some("right") => LegendPos::Right,
                         _ => LegendPos::Bottom,
-                    }
+                    })
                 }
             }
             "dataLabels" => c.data_labels = on,
@@ -293,12 +294,12 @@ fn quick_layout(s: &mut Session, p: &Json) -> Result<Json> {
     let n = u32_param(p, "layout").unwrap_or(1);
     with_chart(s, p, |c| {
         let (legend, labels, grid, axes) = match n {
-            2 => (LegendPos::Top, true, false, false),
-            3 => (LegendPos::Bottom, false, true, false),
-            4 => (LegendPos::Bottom, true, false, false),
-            5 => (LegendPos::None, false, true, true),
-            6 => (LegendPos::Right, false, true, true),
-            _ => (LegendPos::Right, false, true, false),
+            2 => (Some(LegendPos::Top), true, false, false),
+            3 => (Some(LegendPos::Bottom), false, true, false),
+            4 => (Some(LegendPos::Bottom), true, false, false),
+            5 => (None, false, true, true),
+            6 => (Some(LegendPos::Right), false, true, true),
+            _ => (Some(LegendPos::Right), false, true, false),
         };
         c.legend = legend;
         c.data_labels = labels;
@@ -347,19 +348,28 @@ fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
     let points =
         d.wb.sheet(si)
             .and_then(|sh| sh.charts.get(ci))
-            .filter(|c| matches!(c.kind, ChartKind::Pie | ChartKind::Doughnut))
+            .filter(|c| Plot::of(c).is_pie())
             .map(|c| kition_sheet_chart::resolve(&d.wb, si, c).series.first().map(|s| s.values.len()).unwrap_or(0).min(10_000));
     with_chart(s, p, |c| {
         match points {
             Some(n) => {
-                c.point_colors = (0..n).map(&color).collect::<Option<Vec<Color>>>().unwrap_or_default();
+                let points = (0..n).map(&color).collect::<Option<Vec<Color>>>().unwrap_or_default();
                 for se in &mut c.series {
-                    se.color = None;
+                    se.fill = None;
+                    se.points.clear();
+                }
+                // The slices' colours are the first series' points'.
+                if let Some(first) = c.series.first_mut() {
+                    first.points = points
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(index, p)| p.stored().map(|c| stored::DataPoint { index, fill: Some(stored::Fill::Solid(c)), ..Default::default() }))
+                        .collect();
                 }
             }
             None => {
                 for (i, se) in c.series.iter_mut().enumerate() {
-                    se.color = color(i);
+                    se.fill = color(i).and_then(|c| c.stored()).map(stored::Fill::Solid);
                 }
             }
         }
@@ -379,7 +389,7 @@ fn select_data(s: &mut Session, p: &Json) -> Result<Json> {
     let src = d.wb.sheet(src_si).ok_or(EngineError::NoDocument)?;
     let by_rows = bool_param(p, "byRows").unwrap_or(r.width() > r.height() + 1);
     let series = super::insert::series_from_range(&d.wb, src, &[r], by_rows, false);
-    let source = format!("{}!{}", kition_sheet_formula::quote_sheet(&src.name), r.a1());
+    let source = stored::CellRef::new(&format!("{}!{}", kition_sheet_formula::quote_sheet(&src.name), r.a1()));
     with_chart(s, p, move |c| {
         c.series = series;
         c.source = Some(source);
@@ -415,7 +425,7 @@ fn format_series(s: &mut Session, p: &Json) -> Result<Json> {
     let color = str_param(p, "color").and_then(Color::from_hex);
     with_chart(s, p, |c| {
         if let Some(se) = c.series.get_mut(idx) {
-            se.color = color;
+            se.fill = color.and_then(|c| c.stored()).map(stored::Fill::Solid);
         }
         Ok(())
     })

@@ -14,8 +14,8 @@ use kition_kit::session::{BlobSink, BlobSource, KitError, KitModel, KitSession, 
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_formula::adjust::{Axis, Edit, adjust};
 use kition_sheet_model::{
-    Anchor, AutoFilter, Cell, CellPicture, CfOperator, CfRule, CfValueKind, Chart, ChartKind, Comment, CondFormat, DefinedName, Formula, Hyperlink,
-    Image, LineInfo, PivotTable, RichText, RunColor, RunFont, Series, Shape, ShapeKind, Sheet, SheetProtection, Sparkline, Style, StyleId, Table,
+    Anchor, AutoFilter, Cell, CellPicture, CfOperator, CfRule, CfValueKind, Chart, Comment, CondFormat, DefinedName, Formula, Hyperlink,
+    Image, LineInfo, PivotTable, RichText, RunColor, RunFont, Shape, ShapeKind, Sheet, SheetProtection, Sparkline, Style, StyleId, Table,
     TableColumn, TextRun, Validation, ValidationKind, Visibility, Workbook,
 };
 
@@ -95,30 +95,27 @@ pub const PNG: &[u8] = &[
 ];
 
 fn chart(id: u32) -> Chart {
+    use kition_sheet_model::stored;
     Chart {
         id,
-        kind: ChartKind::Line,
         anchor: Anchor { cell: at("F2"), dx: 2.5, dy: 1.0, width: 200.0, height: 120.0, mode: Default::default(), one_cell: false },
-        title: Some("Totals".into()),
-        series: vec![Series {
-            name: Some("Data!$B$1".into()),
-            categories: Some("Data!$A$2:$A$5".into()),
-            values: "Data!$B$2:$B$5".into(),
+        chart: stored::Chart {
+            kind: kition_sheet_model::ChartKind::Line,
+            title: Some("Totals".into()),
+            series: vec![stored::Series {
+                name: stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
+                categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
+                values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
+                ..Default::default()
+            }],
+            legend: Some(kition_sheet_model::LegendPos::Bottom),
+            data_labels: true,
+            gridlines: true,
+            style: Some(2),
+            y_title: Some("Amount".into()),
+            source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
             ..Default::default()
-        }],
-        legend: Default::default(),
-        data_labels: true,
-        gridlines: true,
-        style: 2,
-        x_title: None,
-        y_title: Some("Amount".into()),
-        source: Some("Data!$A$1:$B$5".into()),
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
+        },
     }
 }
 
@@ -701,10 +698,8 @@ pub fn rename_sheet(wb: &mut Workbook, sheet: usize, name: &str) {
     for si in 0..wb.sheets.len() {
         let Some(sh) = wb.sheet_mut(si) else { continue };
         for chart in sh.charts.iter_mut() {
-            for series in chart.series.iter_mut() {
-                series.values = fix(&series.values);
-                series.categories = series.categories.as_deref().map(fix);
-                series.name = series.name.as_deref().map(fix);
+            for f in chart.series_refs_mut() {
+                *f = fix(f);
             }
         }
         for sp in sh.sparklines.iter_mut() {

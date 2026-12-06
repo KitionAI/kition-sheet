@@ -100,19 +100,12 @@ fn sales(s: &mut Session) -> bool {
         if let Some(sh) = wb.sheet_mut(0)
             && let Some(c) = sh.charts.last_mut()
         {
-            c.series = vec![kition_sheet_model::Series {
-                name: Some("Sales!$G$4".into()),
-                categories: Some("Sales!$B$5:$B$10".into()),
-                values: "Sales!$G$5:$G$10".into(),
-                bubble_sizes: None,
-                color: None,
-                secondary: false,
-                kind: None,
-                smooth: false,
-                trendline: None,
-                error_bars: None,
-                line_width: None,
-                marker: None,
+            use kition_sheet_model::stored;
+            c.series = vec![stored::Series {
+                name: stored::SeriesName::Ref(stored::CellRef::new("Sales!$G$4")),
+                categories: Some(stored::CellRef::new("Sales!$B$5:$B$10")),
+                values: stored::NumberData::Ref(stored::CellRef::new("Sales!$G$5:$G$10")),
+                ..stored::Series::default()
             }];
         }
     }

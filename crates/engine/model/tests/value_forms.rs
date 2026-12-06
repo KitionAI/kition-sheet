@@ -557,40 +557,42 @@ fn the_theme_is_the_shared_theme() {
     assert_eq!(serde_json::from_value::<Theme>(written).unwrap(), kept);
 }
 
-/// A chart keeps the kit's own type, by the value rules: camel case names and words, nothing
-/// unset, colours shared, line widths in points.
+/// A chart is the shared stored chart (`kition_office_core::stored::Chart`) beside its id and cell
+/// anchor: its data as references (`{"ref": …}`), a series' colour and line width as the shared
+/// series writes them, a combination's series with their own type.
 #[test]
-fn a_chart_by_the_value_rules() {
+fn a_chart_is_the_shared_chart() {
+    use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
     let chart = Chart {
         id: 4,
-        kind: ChartKind::ColumnStacked100,
         anchor: Anchor::default(),
-        title: Some("Totals".into()),
-        series: vec![Series {
-            values: "Data!$B$2:$B$5".into(),
-            color: Some(Color::Rgb(0xFF0000)),
-            line_width: Some(1.5),
-            kind: Some(ChartKind::LineMarkers),
-            ..Series::default()
-        }],
-        legend: LegendPos::Right,
-        data_labels: true,
-        gridlines: false,
-        style: 2,
-        x_title: None,
-        y_title: None,
-        source: None,
-        by_rows: true,
-        x_axis: ChartAxis::default(),
-        y_axis: ChartAxis { number_format: Some("0%".into()), ..ChartAxis::default() },
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
+        chart: stored::Chart {
+            kind: ChartKind::PercentColumn,
+            title: Some("Totals".into()),
+            series: vec![stored::Series {
+                name: stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
+                values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
+                categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
+                fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xFF, 0, 0)))),
+                line: stored::Line { width: Some(1.5), ..stored::Line::default() },
+                kind: Some(ChartKind::LineMarkers),
+                ..stored::Series::default()
+            }],
+            legend: Some(LegendPos::Right),
+            data_labels: true,
+            gridlines: false,
+            y_axis: AxisSpec { number_format: Some("0%".into()), ..AxisSpec::default() },
+            style: Some(2),
+            source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
+            by_rows: true,
+            ..stored::Chart::default()
+        },
     };
     pins(
         &chart,
-        r##"{"id":4,"kind":"columnStacked100","anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},
-            "title":"Totals","series":[{"values":"Data!$B$2:$B$5","color":{"rgb":"#FF0000"},"secondary":false,"kind":"lineMarkers","smooth":false,"lineWidth":1.5}],
-            "legend":"right","dataLabels":true,"gridlines":false,"style":2,"byRows":true,"yAxis":{"numberFormat":"0%"}}"##,
+        r##"{"id":4,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},
+            "kind":"percentColumn","title":"Totals","categories":[],
+            "series":[{"name":{"ref":"Data!$B$1"},"values":{"ref":"Data!$B$2:$B$5"},"categories":{"ref":"Data!$A$2:$A$5"},"color":{"rgb":"#FF0000"},"kind":"lineMarkers","lineWidth":1.5}],
+            "legend":"right","dataLabels":true,"gridlines":false,"yAxis":{"numberFormat":"0%"},"style":2,"source":{"ref":"Data!$A$1:$B$5"},"byRows":true}"##,
     );
 }

@@ -2,10 +2,11 @@
 
 use kition_sheet_calc::evaluate;
 use kition_sheet_core::{CellRef, RangeRef, Value, number_to_text};
-use kition_sheet_model::{Chart, ChartKind, Theme, Workbook, style::apply_tint};
+use kition_office_core::stored::{BarType, Cells, Fill, NumberData, SeriesName};
+use kition_sheet_model::{Chart, Plot, Theme, Workbook, style::apply_tint};
 use kition_sheet_numfmt::{NumberFormat, format_value};
 
-use crate::{ChartData, Rgba, SeriesData};
+use crate::{ChartData, Rgba, SeriesData, paint_rgba};
 
 /// Cap on points per series (keeps whole-column references from exploding).
 pub(crate) const MAX_POINTS: usize = 100_000;
@@ -110,32 +111,41 @@ fn category_texts(wb: &Workbook, sheet: usize, formula: &str) -> Vec<String> {
         .collect()
 }
 
-/// A series name: a reference/formula is evaluated, a quoted or bare literal is used as is.
-fn series_name(wb: &Workbook, sheet: usize, name: &str) -> String {
-    let t = name.trim();
-    if let Some(q) = t.strip_prefix('"').and_then(|q| q.strip_suffix('"')) {
-        return q.replace("\"\"", "\"");
+/// A series name: a reference's cells' texts (the first eight not empty, joined by spaces), or
+/// the text itself.
+fn series_name(wb: &Workbook, sheet: usize, name: &SeriesName) -> String {
+    match name {
+        SeriesName::Text(t) => t.clone(),
+        SeriesName::Ref(r) => {
+            let vals = eval_list(wb, sheet, &r.formula);
+            let parts: Vec<String> = vals.iter().map(value_text).filter(|s| !s.is_empty()).take(8).collect();
+            parts.join(" ")
+        }
     }
-    if t.starts_with('=') || parse_ref(wb, sheet, t).is_some() && t.contains('!') {
-        let vals = eval_list(wb, sheet, t);
-        let parts: Vec<String> = vals.iter().map(value_text).filter(|s| !s.is_empty()).take(8).collect();
-        return parts.join(" ");
-    }
-    t.to_string()
 }
 
-fn effective_kind(chart_kind: ChartKind, series_kind: Option<ChartKind>, i: usize) -> ChartKind {
-    match (chart_kind, series_kind) {
-        (ChartKind::Combo, Some(k)) if k != ChartKind::Combo => k,
-        (ChartKind::Combo, _) => {
-            if i == 0 {
-                ChartKind::ColumnClustered
-            } else {
-                ChartKind::Line
-            }
-        }
-        (_, Some(k)) if k != ChartKind::Combo => k,
-        (k, _) => k,
+/// A series' numbers: inline, or what its reference holds.
+fn numbers(wb: &Workbook, sheet: usize, d: &NumberData) -> Vec<Option<f64>> {
+    match d {
+        NumberData::Values(v) => v.iter().take(MAX_POINTS).copied().collect(),
+        NumberData::Ref(r) => nums(wb, sheet, &r.formula),
+    }
+}
+
+/// The workbook's cells as a chart reads its references (`stored::Cells`): numbers as the cells
+/// hold them, texts with each cell's number format (dates, currency…).
+pub struct WorkbookCells<'a> {
+    pub wb: &'a Workbook,
+    /// The sheet a reference without a sheet name is on.
+    pub sheet: usize,
+}
+
+impl Cells for WorkbookCells<'_> {
+    fn numbers(&mut self, formula: &str) -> Vec<Option<f64>> {
+        nums(self.wb, self.sheet, formula)
+    }
+    fn texts(&mut self, formula: &str) -> Vec<String> {
+        category_texts(self.wb, self.sheet, formula)
     }
 }
 
@@ -143,29 +153,43 @@ fn effective_kind(chart_kind: ChartKind, series_kind: Option<ChartKind>, i: usiz
 /// values (scatter/bubble), bubble sizes, number formats and colours (explicit, else the
 /// default palette derived from the workbook theme accents).
 pub fn resolve(wb: &Workbook, sheet: usize, chart: &Chart) -> ChartData {
-    let numeric_x = matches!(chart.kind, ChartKind::Scatter | ChartKind::ScatterLines | ChartKind::Bubble);
+    let plot = Plot::of(chart);
+    let numeric_x = plot.is_xy();
     let mut series = Vec::new();
-    let mut categories: Option<Vec<String>> = None;
+    let mut categories: Option<Vec<String>> = (!chart.categories.is_empty()).then(|| chart.categories.iter().take(MAX_POINTS).cloned().collect());
     for (i, s) in chart.series.iter().take(MAX_SERIES).enumerate() {
-        let values = nums(wb, sheet, &s.values);
-        let name = s.name.as_deref().map(|n| series_name(wb, sheet, n)).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Series{}", i + 1));
-        let color =
-            s.color.as_ref().and_then(|c| c.resolve(&wb.theme)).map(|[r, g, b]| [r, g, b, 0xFF]).unwrap_or_else(|| series_color(&wb.theme, i));
-        let kind = effective_kind(chart.kind, s.kind, i);
-        let x = match (&s.categories, numeric_x || matches!(kind, ChartKind::Scatter | ChartKind::ScatterLines | ChartKind::Bubble)) {
+        let values = numbers(wb, sheet, &s.values);
+        let name = Some(series_name(wb, sheet, &s.name)).filter(|n| !n.is_empty()).unwrap_or_else(|| format!("Series{}", i + 1));
+        let color = match &s.fill {
+            Some(Fill::Solid(c)) => paint_rgba(c, &wb.theme),
+            _ => None,
+        }
+        .map(|[r, g, b, _]| [r, g, b, 0xFF])
+        .unwrap_or_else(|| series_color(&wb.theme, i));
+        let kind = Plot::of_series(chart, s);
+        // X values (a series given only categories takes them as its X values).
+        let x_values = s.x_values.clone().or_else(|| s.categories.clone().map(NumberData::Ref));
+        let x = match (&x_values, numeric_x || kind.is_xy()) {
             // X values with text in them (labels) are ignored: the points are numbered 1..n.
-            (Some(f), true) => Some(eval_list(wb, sheet, f)).filter(|xs| !xs.iter().any(Value::is_text)).map(|xs| xs.iter().map(to_num).collect()),
+            (Some(NumberData::Ref(r)), true) => {
+                Some(eval_list(wb, sheet, &r.formula)).filter(|xs| !xs.iter().any(Value::is_text)).map(|xs| xs.iter().map(to_num).collect())
+            }
+            (Some(NumberData::Values(v)), true) => Some(v.iter().take(MAX_POINTS).copied().collect()),
             _ => None,
         };
+        // The categories are the first series' that has them (a scatter chart's: its X values).
         if categories.is_none()
-            && let Some(f) = &s.categories
+            && let Some(f) = s.categories.as_ref().map(|r| r.formula.as_str()).or(match &s.x_values {
+                Some(NumberData::Ref(r)) => Some(r.formula.as_str()),
+                _ => None,
+            })
         {
             let c = category_texts(wb, sheet, f);
             if !c.is_empty() {
                 categories = Some(c);
             }
         }
-        let sizes = s.bubble_sizes.as_deref().map(|f| nums(wb, sheet, f));
+        let sizes = s.sizes.as_ref().map(|d| numbers(wb, sheet, d));
         series.push(SeriesData {
             name,
             values,
@@ -175,7 +199,10 @@ pub fn resolve(wb: &Workbook, sheet: usize, chart: &Chart) -> ChartData {
             kind,
             secondary: s.secondary,
             smooth: s.smooth,
-            number_format: ref_format(wb, sheet, &s.values),
+            number_format: match &s.values {
+                NumberData::Ref(r) => ref_format(wb, sheet, &r.formula),
+                NumberData::Values(_) => "General".into(),
+            },
             trendline: s
                 .trendline
                 .as_ref()
@@ -190,27 +217,36 @@ pub fn resolve(wb: &Workbook, sheet: usize, chart: &Chart) -> ChartData {
             error_bars: s
                 .error_bars
                 .as_ref()
+                .filter(|e| e.bar_type == BarType::Both && e.kind != "cust")
                 .map(|e| kition_office_core::chart::ErrorBars { kind: e.kind.clone(), value: e.value })
                 .filter(|e| e.check().is_ok()),
-            line_width: s.line_width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| w.min(100.0)),
+            line_width: s.line.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| w.min(100.0) as f32),
             marker: s.marker.clone(),
+            totals: s.totals.clone(),
         });
     }
     let n = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
     let categories = categories.unwrap_or_else(|| (1..=n).map(|i| i.to_string()).collect());
-    // Slices take the chart's own colours, else the first one its series' colour and the others
-    // the workbook theme's accents in turn.
-    let points = if matches!(chart.kind, ChartKind::Pie | ChartKind::Doughnut | ChartKind::Treemap | ChartKind::Sunburst) {
+    // Slices take the first series' points' own colours, else the first one its series' colour
+    // and the others the workbook theme's accents in turn.
+    let points = if matches!(plot, Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst) {
         let first = series.first().map(|s| s.values.len()).unwrap_or(0).min(MAX_POINTS);
+        let own = chart.series.first().map(|s| s.points.as_slice()).unwrap_or(&[]);
         (0..first)
-            .map(|j| match chart.point_colors.get(j).and_then(|c| c.resolve(&wb.theme)) {
-                Some([r, g, b]) => [r, g, b, 0xFF],
-                None if j == 0 => series.first().map(|s| s.color).unwrap_or_else(|| series_color(&wb.theme, 0)),
-                None => series_color(&wb.theme, j),
+            .map(|j| {
+                let own = own.iter().find(|p| p.index == j).and_then(|p| match &p.fill {
+                    Some(Fill::Solid(c)) => paint_rgba(c, &wb.theme),
+                    _ => None,
+                });
+                match own {
+                    Some([r, g, b, _]) => [r, g, b, 0xFF],
+                    None if j == 0 => series.first().map(|s| s.color).unwrap_or_else(|| series_color(&wb.theme, 0)),
+                    None => series_color(&wb.theme, j),
+                }
             })
             .collect()
     } else {
         vec![]
     };
-    ChartData { categories, series, points }
+    ChartData { plot, categories, series, points }
 }

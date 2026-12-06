@@ -24,14 +24,14 @@ mod sparkline;
 #[cfg(test)]
 mod tests;
 
-pub use kition_sheet_model::{Chart, ChartKind, LegendPos, SparklineKind};
+pub use kition_sheet_model::{Chart, Plot, SparklineKind};
 use serde::{Deserialize, Serialize};
 
 pub use axis::{Scale, format_number, nice_scale};
 pub use diagram::{DiagramDrawing, render_diagram};
 pub use raster::rasterize;
 pub use render::{ChartPalette, Swatch, legend_entries, render, render_in};
-pub use resolve::{default_palette, resolve, series_color};
+pub use resolve::{WorkbookCells, default_palette, resolve, series_color};
 pub use shape::{paint_rgba, render_shape, shape_rgba};
 pub use sparkline::render_sparkline;
 
@@ -285,6 +285,9 @@ impl Measure for ApproxMeasure {
 /// Resolved data: series names, categories and values pulled from the workbook.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ChartData {
+    /// What the chart is drawn as (its type, a scatter chart's lines, a combination).
+    #[serde(skip)]
+    pub plot: Plot,
     pub categories: Vec<String>,
     pub series: Vec<SeriesData>,
     /// A pie's, doughnut's, treemap's or sunburst's point colours (the chart's own, else the
@@ -303,7 +306,8 @@ pub struct SeriesData {
     pub sizes: Option<Vec<Option<f64>>>,
     pub color: Rgba,
     /// Per-series kind (combo charts).
-    pub kind: ChartKind,
+    #[serde(skip)]
+    pub kind: Plot,
     /// Plotted against the secondary (right) value axis.
     pub secondary: bool,
     /// Draw line segments as a smoothed (spline) curve.
@@ -318,6 +322,9 @@ pub struct SeriesData {
     pub line_width: Option<f32>,
     /// Its marker symbol (`none`, `circle`, `square`…); `None`: the type's.
     pub marker: Option<String>,
+    /// A waterfall's points that are totals (drawn from zero), by index.
+    #[serde(default)]
+    pub totals: Vec<usize>,
 }
 
 impl Default for SeriesData {
@@ -328,7 +335,7 @@ impl Default for SeriesData {
             x: None,
             sizes: None,
             color: [0x15, 0x60, 0x82, 0xFF],
-            kind: ChartKind::ColumnClustered,
+            kind: Plot::Column,
             secondary: false,
             smooth: false,
             number_format: "General".into(),
@@ -336,6 +343,7 @@ impl Default for SeriesData {
             error_bars: None,
             line_width: None,
             marker: None,
+            totals: Vec::new(),
         }
     }
 }

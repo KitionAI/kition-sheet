@@ -58,6 +58,14 @@ fn sheet<'a>(s: &'a Session, sheet: &str) -> &'a kition_sheet_model::Sheet {
     wb.sheet(wb.sheet_index(sheet).unwrap()).unwrap()
 }
 
+/// A chart series' data's reference (inline data has none).
+fn reference(d: &kition_sheet_model::stored::NumberData) -> String {
+    match d {
+        kition_sheet_model::stored::NumberData::Ref(r) => r.formula.clone(),
+        kition_sheet_model::stored::NumberData::Values(_) => String::new(),
+    }
+}
+
 fn name_formula(s: &Session, name: &str) -> String {
     s.doc().unwrap().wb.names.iter().find(|n| n.name == name).map(|n| n.formula.clone()).unwrap_or_default()
 }
@@ -70,7 +78,8 @@ fn features_on_sheet2() -> Session {
         set(&mut s, "Sheet1", &format!("A{}", i + 1), &v.to_string());
     }
     run(&mut s, "chart.insert", json!({"range": "Sheet1!A1:A3", "type": "column"}));
-    sheet_mut(&mut s, "Sheet1").charts[0].series[0].values = "Sheet2!$A$1:$A$3".into();
+    sheet_mut(&mut s, "Sheet1").charts[0].series[0].values =
+        kition_sheet_model::stored::NumberData::Ref(kition_sheet_model::stored::CellRef::new("Sheet2!$A$1:$A$3"));
     run(
         &mut s,
         "conditionalFormat.apply",
@@ -95,13 +104,13 @@ fn deleting_a_sheet_turns_chart_cf_validation_and_name_references_into_ref() {
     assert_eq!(value(&s, "Sheet1", "E1"), num(20.0));
     run(&mut s, "sheet.delete", json!({"sheet": "Sheet2"}));
     let sh = sheet(&s, "Sheet1");
-    assert!(sh.charts[0].series[0].values.contains("#REF!"), "chart series: {}", sh.charts[0].series[0].values);
+    assert!(reference(&sh.charts[0].series[0].values).contains("#REF!"), "chart series: {}", reference(&sh.charts[0].series[0].values));
     assert!(cf_formula(&s, "Sheet1").contains("#REF!"), "conditional format: {}", cf_formula(&s, "Sheet1"));
     assert!(sheet(&s, "Sheet1").validations[0].f1.contains("#REF!"), "validation: {}", sheet(&s, "Sheet1").validations[0].f1);
     assert!(name_formula(&s, "Rate").contains("#REF!"), "name: {}", name_formula(&s, "Rate"));
     assert_eq!(value(&s, "Sheet1", "E1"), Value::Error(CellError::Ref));
     run(&mut s, "edit.undo", json!({}));
-    assert_eq!(sheet(&s, "Sheet1").charts[0].series[0].values, "Sheet2!$A$1:$A$3");
+    assert_eq!(reference(&sheet(&s, "Sheet1").charts[0].series[0].values), "Sheet2!$A$1:$A$3");
     assert_eq!(value(&s, "Sheet1", "E1"), num(20.0));
 }
 
@@ -109,7 +118,7 @@ fn deleting_a_sheet_turns_chart_cf_validation_and_name_references_into_ref() {
 fn renaming_a_sheet_renames_it_in_every_feature_formula() {
     let mut s = features_on_sheet2();
     run(&mut s, "sheet.rename", json!({"sheet": "Sheet2", "name": "数据 表"}));
-    assert_eq!(sheet(&s, "Sheet1").charts[0].series[0].values, "'数据 表'!$A$1:$A$3");
+    assert_eq!(reference(&sheet(&s, "Sheet1").charts[0].series[0].values), "'数据 表'!$A$1:$A$3");
     assert_eq!(cf_formula(&s, "Sheet1"), "'数据 表'!$A1>1");
     assert_eq!(sheet(&s, "Sheet1").validations[0].f1, "'数据 表'!$A$1:$A$3");
     assert_eq!(name_formula(&s, "Rate"), "'数据 表'!$A$2");

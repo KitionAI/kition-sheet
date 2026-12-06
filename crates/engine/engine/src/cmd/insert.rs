@@ -981,33 +981,67 @@ fn table_convert(s: &mut Session, p: &Json) -> Result<Json> {
 
 // ---------------------------------------------------------------- charts
 
-pub fn chart_kind(t: &str, sub: &str) -> ChartKind {
+pub fn chart_kind(t: &str, sub: &str) -> Plot {
     match (t, sub) {
-        ("column", "stacked") => ChartKind::ColumnStacked,
-        ("column", "stacked100") => ChartKind::ColumnStacked100,
-        ("bar", "stacked") => ChartKind::BarStacked,
-        ("bar", "stacked100") => ChartKind::BarStacked100,
-        ("bar", _) => ChartKind::BarClustered,
-        ("line", "markers") => ChartKind::LineMarkers,
-        ("line", "stacked") => ChartKind::LineStacked,
-        ("line", _) => ChartKind::Line,
-        ("pie", _) => ChartKind::Pie,
-        ("doughnut", _) => ChartKind::Doughnut,
-        ("area", "stacked") => ChartKind::AreaStacked,
-        ("area", _) => ChartKind::Area,
-        ("scatter", "lines") => ChartKind::ScatterLines,
-        ("scatter", _) => ChartKind::Scatter,
-        ("bubble", _) => ChartKind::Bubble,
-        ("radar", _) => ChartKind::Radar,
-        ("histogram", _) => ChartKind::Histogram,
-        ("waterfall", _) => ChartKind::Waterfall,
-        ("funnel", _) => ChartKind::Funnel,
-        ("treemap", _) => ChartKind::Treemap,
-        ("sunburst", _) => ChartKind::Sunburst,
-        ("boxWhisker", _) => ChartKind::BoxWhisker,
-        ("stock", _) => ChartKind::Stock,
-        ("combo", _) => ChartKind::Combo,
-        _ => ChartKind::ColumnClustered,
+        ("column", "stacked") => Plot::StackedColumn,
+        ("column", "stacked100") => Plot::PercentColumn,
+        ("bar", "stacked") => Plot::StackedBar,
+        ("bar", "stacked100") => Plot::PercentBar,
+        ("bar", _) => Plot::Bar,
+        ("line", "markers") => Plot::LineMarkers,
+        ("line", "stacked") => Plot::StackedLine,
+        ("line", _) => Plot::Line,
+        ("pie", _) => Plot::Pie,
+        ("doughnut", _) => Plot::Doughnut,
+        ("area", "stacked") => Plot::StackedArea,
+        ("area", _) => Plot::Area,
+        ("scatter", "lines") => Plot::ScatterLines,
+        ("scatter", _) => Plot::Scatter,
+        ("bubble", _) => Plot::Bubble,
+        ("radar", _) => Plot::Radar,
+        ("histogram", _) => Plot::Histogram,
+        ("waterfall", _) => Plot::Waterfall,
+        ("funnel", _) => Plot::Funnel,
+        ("treemap", _) => Plot::Treemap,
+        ("sunburst", _) => Plot::Sunburst,
+        ("boxWhisker", _) => Plot::BoxWhisker,
+        ("stock", _) => Plot::Stock,
+        ("combo", _) => Plot::Combo,
+        _ => Plot::Column,
+    }
+}
+
+/// Gives chart `c` the type `plot`: a combination gives each series a type of its own (the first
+/// columns, the others lines, where they have none); another type is the chart's and its series'
+/// (none keeps a type of its own or the secondary axis). A scatter or bubble chart's series take
+/// their categories as their X values, another type's their X values as categories.
+pub fn retype(c: &mut stored::Chart, plot: Plot) {
+    if plot == Plot::Combo {
+        c.kind = kition_office_core::chart::ChartKind::Column;
+        c.scatter_style = None;
+        for (i, s) in c.series.iter_mut().enumerate() {
+            if s.kind.is_none() {
+                s.kind = Some(if i == 0 { kition_office_core::chart::ChartKind::Column } else { kition_office_core::chart::ChartKind::Line });
+            }
+        }
+    } else {
+        plot.set(c);
+        for s in &mut c.series {
+            s.kind = None;
+            s.secondary = false;
+        }
+    }
+    let kind = c.kind.clone();
+    let xy = Plot::of_kind(&kind, None).is_xy();
+    for s in &mut c.series {
+        if xy && s.x_values.is_none() {
+            s.x_values = s.categories.take().map(stored::NumberData::Ref);
+        } else if !xy && s.categories.is_none()
+            && let Some(stored::NumberData::Ref(r)) = &s.x_values
+        {
+            s.categories = Some(r.clone());
+            s.x_values = None;
+        }
     }
 }
 
@@ -1015,19 +1049,19 @@ pub fn chart_kind(t: &str, sub: &str) -> ChartKind {
 /// the first row holds the series names when its cells after the first are text, and
 /// the first column the categories when it is text, when the corner cell is blank under a row of
 /// names, when it holds dates, or (`scatter`) as the X values.
-pub fn series_from_range(wb: &Workbook, sh: &Sheet, areas: &[RangeRef], by_rows: bool, scatter: bool) -> Vec<Series> {
+pub fn series_from_range(wb: &Workbook, sh: &Sheet, areas: &[RangeRef], by_rows: bool, scatter: bool) -> Vec<stored::Series> {
     let Some(first) = areas.first() else { return vec![] };
     let q = kition_sheet_formula::quote_sheet(&sh.name);
     let abs = |r: RangeRef| {
-        format!(
+        stored::CellRef::new(&format!(
             "{q}!${}${}:${}${}",
             kition_sheet_core::col_to_letters(r.start.col),
             r.start.row + 1,
             kition_sheet_core::col_to_letters(r.end.col),
             r.end.row + 1
-        )
+        ))
     };
-    let abs1 = |c: CellRef| format!("{q}!${}${}", kition_sheet_core::col_to_letters(c.col), c.row + 1);
+    let abs1 = |c: CellRef| stored::CellRef::new(&format!("{q}!${}${}", kition_sheet_core::col_to_letters(c.col), c.row + 1));
     // The block's columns, left to right across its areas (several areas: series in columns).
     let cols: Vec<u32> = areas.iter().flat_map(|a| a.start.col..=a.end.col).take(MAX_CHART_CELLS as usize).collect();
     let (r0, r1) = (first.start.row, first.end.row);
@@ -1045,19 +1079,13 @@ pub fn series_from_range(wb: &Workbook, sh: &Sheet, areas: &[RangeRef], by_rows:
     let corner_blank = header_row && sh.value(CellRef::new(r0, c0)).is_empty();
     let label_col = cols.len() > 1 && (scatter || corner_blank || first_col_dates || (data_r0..=r1).all(|row| is_text(CellRef::new(row, c0))));
     let data_cols: Vec<u32> = cols.iter().skip(label_col as usize).copied().collect();
-    let series = |name: Option<String>, categories: Option<String>, values: String| Series {
-        name,
-        categories,
-        values,
-        bubble_sizes: None,
-        color: None,
-        secondary: false,
-        kind: None,
-        smooth: false,
-        trendline: None,
-        error_bars: None,
-        line_width: None,
-        marker: None,
+    // A scatter chart's first column is its series' X values.
+    let series = |name: Option<stored::CellRef>, categories: Option<stored::CellRef>, values: stored::CellRef| stored::Series {
+        name: name.map(stored::SeriesName::Ref).unwrap_or_default(),
+        x_values: categories.clone().filter(|_| scatter).map(stored::NumberData::Ref),
+        categories: categories.filter(|_| !scatter),
+        values: stored::NumberData::Ref(values),
+        ..stored::Series::default()
     };
     if !by_rows {
         let categories = label_col.then(|| abs(RangeRef::new(CellRef::new(data_r0, c0), CellRef::new(r1, c0))));
@@ -1103,14 +1131,10 @@ fn chart_areas(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
 }
 
 /// Series types a combination chart takes (`seriesTypes`), as `drawing.chart` names them.
-fn combo_series_kind(name: &str) -> Result<ChartKind> {
-    let shared = kition_office_core::chart::ChartKind::parse(name)
-        .filter(|k| !k.is_pie() && *k != kition_office_core::chart::ChartKind::Radar)
-        .and_then(|k| super::chart_spec::type_of(&k))
-        .ok_or_else(|| {
-            bad("chart.insert", format!("a combination's series are column, stackedColumn, bar, line, lineMarkers, area or scatter, not `{name}`"))
-        })?;
-    Ok(shared)
+fn combo_series_kind(name: &str) -> Result<kition_office_core::chart::ChartKind> {
+    kition_office_core::chart::ChartKind::parse(name).filter(|k| !k.is_pie() && *k != kition_office_core::chart::ChartKind::Radar).ok_or_else(|| {
+        bad("chart.insert", format!("a combination's series are column, stackedColumn, bar, line, lineMarkers, area or scatter, not `{name}`"))
+    })
 }
 
 fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1132,7 +1156,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         t = if data_h > 12 && data_w <= 3 { "line".into() } else { "column".into() };
     }
     let kind = chart_kind(&t, str_param(p, "subtype").unwrap_or(""));
-    let scatter = matches!(kind, ChartKind::Scatter | ChartKind::ScatterLines | ChartKind::Bubble);
+    let scatter = kind.is_xy();
     let mut series = series_from_range(&d.wb, sh, &areas, by_rows && !scatter, scatter);
     if series.is_empty() {
         return Err(EngineError::Other("Select data for the chart first.".into()));
@@ -1155,17 +1179,22 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         }
         Some(other) => return Err(bad("chart.insert", format!("`secondary` lists series indexes from 0, got {other}"))),
     };
-    if (types.is_some() || !secondary.is_empty()) && kind != ChartKind::Combo {
+    if (types.is_some() || !secondary.is_empty()) && kind != Plot::Combo {
         return Err(bad("chart.insert", "`seriesTypes` and `secondary` are for type: combo"));
     }
-    if kind == ChartKind::Combo {
+    // The chart's type is its first series'; in a combination each series has its own.
+    let mut chart_type = kind.kind();
+    if kind == Plot::Combo {
         for (i, se) in series.iter_mut().enumerate() {
             se.kind = Some(match types.as_ref().and_then(|t| t.get(i)) {
                 Some(name) => combo_series_kind(name)?,
-                None if i == 0 => ChartKind::ColumnClustered,
-                None => ChartKind::Line,
+                None if i == 0 => kition_office_core::chart::ChartKind::Column,
+                None => kition_office_core::chart::ChartKind::Line,
             });
             se.secondary = secondary.contains(&(i as u64));
+        }
+        if let Some(first) = series.first().and_then(|se| se.kind.clone()) {
+            chart_type = first;
         }
     }
     let totals = totals_param("chart.insert", p, kind)?;
@@ -1173,14 +1202,38 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     let at = cell_param(p, "at").unwrap_or_else(|| CellRef::new(r.start.row, r.end.col + 2));
     let title = str_param(p, "title").map(str::to_string).or_else(|| {
         if series.len() == 1 {
-            series[0].name.as_ref().map(|n| kition_sheet_calc::evaluate(&d.wb, sheet, at, n).display())
+            match &series[0].name {
+                stored::SeriesName::Ref(n) => Some(kition_sheet_calc::evaluate(&d.wb, sheet, at, &n.formula).display()),
+                stored::SeriesName::Text(t) if !t.is_empty() => Some(t.clone()),
+                stored::SeriesName::Text(_) => None,
+            }
         } else {
             Some("Chart Title".into())
         }
     });
+    if let (Some(totals), Some(first)) = (totals, series.first_mut()) {
+        first.totals = totals;
+    }
+    let mut stored_chart = stored::Chart {
+        title,
+        series,
+        legend: Some(if kind.is_pie() { kition_office_core::chart::LegendPos::Right } else { kition_office_core::chart::LegendPos::Bottom }),
+        data_labels: false,
+        gridlines: !matches!(kind, Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst | Plot::Funnel),
+        style: Some(1),
+        source: Some(stored::CellRef::new(
+            &areas.iter().map(|a| format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), a.a1())).collect::<Vec<_>>().join(","),
+        )),
+        by_rows,
+        ..stored::Chart::default()
+    };
+    if kind == Plot::Combo {
+        stored_chart.kind = chart_type;
+    } else {
+        kind.set(&mut stored_chart);
+    }
     let chart = Chart {
         id,
-        kind,
         anchor: Anchor {
             cell: at,
             dx: 0.0,
@@ -1190,21 +1243,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
             mode: anchor_mode_param(p).unwrap_or_default(),
             one_cell: false,
         },
-        title,
-        series,
-        legend: if matches!(kind, ChartKind::Pie | ChartKind::Doughnut) { LegendPos::Right } else { LegendPos::Bottom },
-        data_labels: false,
-        gridlines: !matches!(kind, ChartKind::Pie | ChartKind::Doughnut | ChartKind::Treemap | ChartKind::Sunburst | ChartKind::Funnel),
-        style: 1,
-        x_title: None,
-        y_title: None,
-        source: Some(areas.iter().map(|a| format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), a.a1())).collect::<Vec<_>>().join(",")),
-        by_rows,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: totals.unwrap_or_default(),
-        point_colors: vec![],
+        chart: stored_chart,
     };
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.charts.push(chart);
@@ -1213,18 +1252,23 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// A waterfall's `totals`: the points set as totals, by index from 0.
-fn totals_param(command: &str, p: &Json, kind: ChartKind) -> Result<Option<Vec<u32>>> {
+fn totals_param(command: &str, p: &Json, kind: Plot) -> Result<Option<Vec<usize>>> {
     let list = match p.get("totals") {
         None | Some(Json::Null) => return Ok(None),
         Some(Json::Array(list)) => list,
         Some(other) => return Err(bad(command, format!("`totals` lists the points set as totals, by index from 0, got {other}"))),
     };
-    if kind != ChartKind::Waterfall {
+    if kind != Plot::Waterfall {
         return Err(bad(command, "`totals` is for a waterfall chart"));
     }
-    let mut out: Vec<u32> = list
+    let mut out: Vec<usize> = list
         .iter()
-        .map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()).ok_or_else(|| bad(command, format!("`totals`: not a point index: {v}"))))
+        .map(|v| {
+            v.as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .map(|n| n as usize)
+                .ok_or_else(|| bad(command, format!("`totals`: not a point index: {v}")))
+        })
         .collect::<Result<_>>()?;
     out.sort_unstable();
     out.dedup();
@@ -1251,21 +1295,24 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
         if let Some(t) = str_param(p, "type") {
-            c.kind = chart_kind(t, str_param(p, "subtype").unwrap_or(""));
+            retype(c, chart_kind(t, str_param(p, "subtype").unwrap_or("")));
         }
-        if let Some(totals) = totals_param("chart.set", p, c.kind)? {
-            c.totals = totals;
+        if let Some(totals) = totals_param("chart.set", p, Plot::of(c))?
+            && let Some(first) = c.series.first_mut()
+        {
+            first.totals = totals;
         }
         if let Some(t) = p.get("title") {
             c.title = t.as_str().map(str::to_string);
         }
         if let Some(l) = str_param(p, "legend") {
+            use kition_office_core::chart::LegendPos;
             c.legend = match l {
-                "none" => LegendPos::None,
-                "top" => LegendPos::Top,
-                "left" => LegendPos::Left,
-                "right" => LegendPos::Right,
-                _ => LegendPos::Bottom,
+                "none" => None,
+                "top" => Some(LegendPos::Top),
+                "left" => Some(LegendPos::Left),
+                "right" => Some(LegendPos::Right),
+                _ => Some(LegendPos::Bottom),
             };
         }
         if let Some(v) = bool_param(p, "dataLabels") {
@@ -1275,7 +1322,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
             c.gridlines = v;
         }
         if let Some(v) = u32_param(p, "style") {
-            c.style = v.clamp(1, 16);
+            c.style = Some(v.clamp(1, 16));
         }
         if let Some(t) = p.get("xTitle") {
             c.x_title = t.as_str().map(str::to_string);
@@ -1311,7 +1358,8 @@ fn chart_switch(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let Some(c) = sh.charts.get(ci) else { return Ok(Json::Null) };
         // Charts read from a file have no source range: take the block their series span.
-        let Some((src, by_rows)) = c.source.clone().map(|s| (s, c.by_rows)).or_else(|| series_block(&c.series)) else { return Ok(Json::Null) };
+        let Some((src, by_rows)) = c.source.clone().map(|s| (s.formula, c.by_rows)).or_else(|| series_block(&c.series)) else { return Ok(Json::Null) };
+        let xy = Plot::of(c).is_xy();
         let (sheet_name, body) = split_sheet(&src);
         let src_sheet = sheet_name.and_then(|n| cx.wb.sheet_index(&n)).unwrap_or(si);
         if body.contains(',') {
@@ -1329,9 +1377,15 @@ fn chart_switch(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(bad("chart.switchRowColumn", "range too large for a chart"));
         }
         let by_rows = !by_rows;
-        let series = series_from_range(&cx.wb, ssh, &[r], by_rows, false);
+        let mut series = series_from_range(&cx.wb, ssh, &[r], by_rows, false);
+        // A scatter chart's labels are its X values.
+        if xy {
+            for se in &mut series {
+                se.x_values = se.categories.take().map(stored::NumberData::Ref);
+            }
+        }
         if let Some(c) = cx.sheet_mut(si)?.charts.get_mut(ci) {
-            c.source.get_or_insert(src);
+            c.source.get_or_insert(stored::CellRef::new(&src));
             c.by_rows = by_rows;
             c.series = series;
         }
@@ -1340,14 +1394,25 @@ fn chart_switch(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// The block a chart's series come from, and whether each series is a row of it: the bounding
-/// range of the series names, categories and values, when they're all references to one sheet.
-pub fn series_block(series: &[Series]) -> Option<(String, bool)> {
+/// range of the series names, categories (X values) and values, when they're all references to
+/// one sheet.
+pub fn series_block(series: &[stored::Series]) -> Option<(String, bool)> {
     let mut sheet: Option<String> = None;
     let mut bounds: Option<RangeRef> = None;
     let mut rows = 0;
     for s in series {
-        for (i, f) in [Some(&s.values), s.categories.as_ref(), s.name.as_ref()].into_iter().flatten().enumerate() {
-            let Ok(kition_sheet_formula::Expr::Ref(r)) = kition_sheet_formula::parse(f) else { return None };
+        let stored::NumberData::Ref(values) = &s.values else { return None };
+        let labels = match (&s.categories, &s.x_values) {
+            (Some(c), _) => Some(c),
+            (None, Some(stored::NumberData::Ref(x))) => Some(x),
+            _ => None,
+        };
+        let name = match &s.name {
+            stored::SeriesName::Ref(r) => Some(r),
+            stored::SeriesName::Text(_) => None,
+        };
+        for (i, f) in [Some(values), labels, name].into_iter().flatten().enumerate() {
+            let Ok(kition_sheet_formula::Expr::Ref(r)) = kition_sheet_formula::parse(&f.formula) else { return None };
             let kition_sheet_formula::SheetSel::Named(n) = &r.sheet else { return None };
             if !sheet.get_or_insert_with(|| n.clone()).eq_ignore_ascii_case(n) {
                 return None;

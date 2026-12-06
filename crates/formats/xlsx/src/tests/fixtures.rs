@@ -1,7 +1,7 @@
 //! Hand-written packages exercising specific reader paths.
 
 use kition_sheet_core::{CellError, CellRef, DateSystem, RangeRef, Value};
-use kition_sheet_model::{CalcMode, CfRule, Color, HAlign, PatternType, StyleId, Underline, Visibility};
+use kition_sheet_model::{CalcMode, CfRule, Color, HAlign, PatternType, StyleId, Underline, Visibility, stored};
 
 use super::minimal;
 use crate::read_xlsx;
@@ -329,20 +329,20 @@ fn drawing_with_picture_and_chart() {
     // A plain twoCellAnchor is "Move and size with cells".
     assert_eq!(img.anchor.mode, kition_sheet_model::AnchorMode::MoveAndSize);
     let ch = &s.charts[0];
-    assert_eq!(ch.kind, kition_sheet_model::ChartKind::Combo);
+    assert_eq!((kition_sheet_model::Plot::of(ch), &ch.kind), (kition_sheet_model::Plot::Combo, &kition_office_core::chart::ChartKind::StackedBar));
     assert_eq!(ch.title.as_deref(), Some("Sales"));
     assert_eq!(ch.anchor.width, 480.0);
     // A oneCellAnchor is "Move but don't size with cells".
     assert_eq!(ch.anchor.mode, kition_sheet_model::AnchorMode::MoveOnly);
     assert_eq!(ch.series.len(), 2);
-    assert_eq!(ch.series[0].name.as_deref(), Some("Data!$B$1"));
-    assert_eq!(ch.series[0].categories.as_deref(), Some("Data!$A$2:$A$5"));
-    assert_eq!(ch.series[0].color, Some(Color::Rgb(0xFF0000)));
-    assert_eq!(ch.series[1].name.as_deref(), Some("Lit"));
+    assert_eq!(ch.series[0].name, stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")));
+    assert_eq!(ch.series[0].categories, Some(stored::CellRef::new("Data!$A$2:$A$5")));
+    assert_eq!(ch.series[0].fill, Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xFF, 0, 0)))));
+    assert_eq!(ch.series[1].name, stored::SeriesName::Text("Lit".into()));
     assert!(ch.series[1].secondary);
-    assert_eq!(ch.series[1].kind, Some(kition_sheet_model::ChartKind::LineMarkers));
+    assert_eq!(ch.series[1].kind, Some(kition_office_core::chart::ChartKind::LineMarkers));
     assert!(ch.data_labels && ch.gridlines);
-    assert_eq!(ch.legend, kition_sheet_model::LegendPos::Top);
+    assert_eq!(ch.legend, Some(kition_office_core::chart::LegendPos::Top));
     assert_eq!(ch.x_title.as_deref(), Some("Region"));
     // A twoCellAnchor with editAs="absolute" is "Don't move or size with cells".
     let sp = &s.shapes[0];
@@ -384,47 +384,37 @@ fn drawing_with_chartex_in_alternate_content() {
     assert!(s.shapes.is_empty(), "the fallback isn't read as well");
     assert!(wb.names.is_empty(), "the chart's names aren't workbook names");
     let ch = &s.charts[0];
-    assert_eq!(ch.kind, kition_sheet_model::ChartKind::Waterfall);
+    assert_eq!(kition_sheet_model::Plot::of(ch), kition_sheet_model::Plot::Waterfall);
     assert_eq!(ch.title.as_deref(), Some("Bridge"));
     assert_eq!(ch.anchor.cell, at("E2"));
     assert_eq!(ch.series.len(), 1);
-    assert_eq!(ch.series[0].name.as_deref(), Some("Data!$B$1"));
-    assert_eq!(ch.series[0].categories.as_deref(), Some("Data!$A$2:$A$5"));
-    assert_eq!(ch.series[0].values, "Data!$B$2:$B$5");
+    assert_eq!(ch.series[0].name, stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")));
+    assert_eq!(ch.series[0].categories, Some(stored::CellRef::new("Data!$A$2:$A$5")));
+    assert_eq!(ch.series[0].values, stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")));
     assert!(ch.data_labels && ch.gridlines);
-    assert_eq!(ch.legend, kition_sheet_model::LegendPos::Top);
+    assert_eq!(ch.legend, Some(kition_office_core::chart::LegendPos::Top));
 }
 
 #[test]
 fn chartex_parts_are_written_in_the_xlsx_layout() {
-    use kition_sheet_model::{Chart, ChartKind, LegendPos, Series};
+    use kition_sheet_model::{Chart, Plot};
     let mut wb = kition_sheet_model::Workbook::new();
     let mut sheet = kition_sheet_model::Sheet::new("Data");
-    sheet.charts.push(Chart {
-        id: 1,
-        kind: ChartKind::Waterfall,
-        anchor: Default::default(),
-        title: None,
-        series: vec![Series {
-            name: Some("Data!$B$1".into()),
-            categories: Some("Data!$A$2:$A$5".into()),
-            values: "Data!$B$2:$B$5".into(),
+    let mut chart = stored::Chart {
+        series: vec![stored::Series {
+            name: stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
+            categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
+            values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
             ..Default::default()
         }],
-        legend: LegendPos::Bottom,
+        legend: Some(kition_office_core::chart::LegendPos::Bottom),
         data_labels: false,
         gridlines: true,
-        style: 2,
-        x_title: None,
-        y_title: None,
-        source: None,
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
-    });
+        style: Some(2),
+        ..Default::default()
+    };
+    Plot::Waterfall.set(&mut chart);
+    sheet.charts.push(Chart { id: 1, anchor: Default::default(), chart });
     wb.sheets = vec![std::sync::Arc::new(sheet)];
     let bytes = crate::write_xlsx(&wb).unwrap();
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(bytes.clone())).unwrap();
@@ -451,5 +441,12 @@ fn chartex_parts_are_written_in_the_xlsx_layout() {
     let (back, _) = read_xlsx(&bytes).unwrap();
     assert!(back.names.is_empty());
     let s = &back.sheet(0).unwrap().charts[0].series[0];
-    assert_eq!((s.name.as_deref(), s.categories.as_deref(), s.values.as_str()), (Some("Data!$B$1"), Some("Data!$A$2:$A$5"), "Data!$B$2:$B$5"));
+    assert_eq!(
+        (&s.name, &s.categories, &s.values),
+        (
+            &stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
+            &Some(stored::CellRef::new("Data!$A$2:$A$5")),
+            &stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5"))
+        )
+    );
 }

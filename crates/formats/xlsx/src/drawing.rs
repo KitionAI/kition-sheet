@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use kition_office_core::stored::{Fill, Geom, Line, quant};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
 use kition_sheet_model::{
-    Anchor, AnchorMode, Color, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet, Theme,
+    Anchor, AnchorMode, Color, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet,
 };
 
 use crate::IoError;
@@ -842,11 +842,6 @@ fn xfrm(a: &Anchor, tag: &str) -> String {
     format!("<{tag}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{}\" cy=\"{}\"/></{tag}>", e(a.width), e(a.height))
 }
 
-pub fn srgb(c: &Color, theme: &Theme) -> Option<String> {
-    let [r, g, b] = c.resolve(theme)?;
-    Some(format!("<a:srgbClr val=\"{r:02X}{g:02X}{b:02X}\"/>"))
-}
-
 /// One drawing object to write.
 pub enum Obj<'a> {
     Image(&'a Image, String),
@@ -1253,12 +1248,12 @@ pub fn write_drawing(sheet: &Sheet, objs: &[Obj<'_>]) -> String {
                     xfrm(&img.anchor, "a:xfrm")
                 );
             }
-            Obj::Chart(ch, rid) if crate::chartex::is_chartex(ch.kind) => {
+            Obj::Chart(ch, rid) if crate::chartex::is_chartex(kition_sheet_model::Plot::of(ch)) => {
                 // Chartex frames come with a fallback for readers that don't know them.
                 let (open, close) = anchor_open(sheet, &ch.anchor);
                 close_tag = close;
                 s.push_str(&open);
-                let (prefix, ns) = crate::chartex::requires(ch.kind);
+                let (prefix, ns) = crate::chartex::requires(kition_sheet_model::Plot::of(ch));
                 let _ = write!(
                     s,
                     "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"><mc:Choice xmlns:{prefix}=\"{ns}\" Requires=\"{prefix}\"><xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{id}\" name=\"Chart {}\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>{}<a:graphic><a:graphicData uri=\"http://schemas.microsoft.com/office/drawing/2014/chartex\"><cx:chart xmlns:cx=\"http://schemas.microsoft.com/office/drawing/2014/chartex\" r:id=\"{rid}\"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice><mc:Fallback><xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"0\" name=\"\"/><xdr:cNvSpPr><a:spLocks noTextEdit=\"1\"/></xdr:cNvSpPr></xdr:nvSpPr><xdr:spPr>{}<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr><xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>This chart type can't be shown by this application.</a:t></a:r></a:p></xdr:txBody></xdr:sp></mc:Fallback></mc:AlternateContent>",

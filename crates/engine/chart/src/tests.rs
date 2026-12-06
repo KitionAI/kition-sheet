@@ -1,62 +1,43 @@
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, Value};
-use kition_sheet_model::{Anchor, Chart, ChartKind, Color, LegendPos, Series, SparklineKind, Style, Workbook};
+use kition_office_core::chart::{AxisSpec, LegendPos};
+use kition_office_core::stored::{self, LabelPos, NumberData, SeriesName};
+use kition_sheet_model::{Anchor, Chart, Plot, SparklineKind, Style, Workbook};
 
 use crate::*;
 
-const ALL_KINDS: [ChartKind; 25] = [
-    ChartKind::ColumnClustered,
-    ChartKind::ColumnStacked,
-    ChartKind::ColumnStacked100,
-    ChartKind::BarClustered,
-    ChartKind::BarStacked,
-    ChartKind::BarStacked100,
-    ChartKind::Line,
-    ChartKind::LineMarkers,
-    ChartKind::LineStacked,
-    ChartKind::Pie,
-    ChartKind::Doughnut,
-    ChartKind::Area,
-    ChartKind::AreaStacked,
-    ChartKind::Scatter,
-    ChartKind::ScatterLines,
-    ChartKind::Bubble,
-    ChartKind::Radar,
-    ChartKind::Histogram,
-    ChartKind::Waterfall,
-    ChartKind::Funnel,
-    ChartKind::Treemap,
-    ChartKind::Sunburst,
-    ChartKind::BoxWhisker,
-    ChartKind::Stock,
-    ChartKind::Combo,
-];
+const ALL_KINDS: [Plot; 25] = Plot::ALL;
 
-fn chart(kind: ChartKind) -> Chart {
-    Chart {
+fn chart(kind: Plot) -> Chart {
+    let mut c = Chart {
         id: 1,
-        kind,
         anchor: Anchor::default(),
-        title: Some("Quarterly Sales".into()),
-        series: vec![],
-        legend: LegendPos::Bottom,
-        data_labels: true,
-        gridlines: true,
-        style: 0,
-        x_title: Some("Quarter".into()),
-        y_title: Some("Revenue".into()),
-        source: None,
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
-    }
+        chart: stored::Chart {
+            title: Some("Quarterly Sales".into()),
+            legend: Some(LegendPos::Bottom),
+            data_labels: true,
+            gridlines: true,
+            x_title: Some("Quarter".into()),
+            y_title: Some("Revenue".into()),
+            ..stored::Chart::default()
+        },
+    };
+    kind.set(&mut c.chart);
+    c
 }
 
-fn series(name: &str, values: &[f64], color: Rgba, kind: ChartKind) -> SeriesData {
+/// `d` drawn as `plot`.
+fn as_plot(d: &ChartData, plot: Plot) -> ChartData {
+    ChartData { plot, ..d.clone() }
+}
+
+/// A series of a sheet chart: its values a reference, its other members as given.
+fn ser(values: &str) -> stored::Series {
+    stored::Series { values: NumberData::Ref(stored::CellRef::new(values)), ..stored::Series::default() }
+}
+
+fn series(name: &str, values: &[f64], color: Rgba, kind: Plot) -> SeriesData {
     SeriesData {
         name: name.into(),
         values: values.iter().map(|v| Some(*v)).collect(),
@@ -71,16 +52,18 @@ fn series(name: &str, values: &[f64], color: Rgba, kind: ChartKind) -> SeriesDat
         error_bars: None,
         line_width: None,
         marker: None,
+        totals: vec![],
     }
 }
 
-fn sample(kind: ChartKind) -> ChartData {
+fn sample(kind: Plot) -> ChartData {
     let cats = ["Q1", "Q2", "Q3", "Q4", "Q5", "Q6"];
-    let k2 = if kind == ChartKind::Combo { ChartKind::Line } else { kind };
-    let k1 = if kind == ChartKind::Combo { ChartKind::ColumnClustered } else { kind };
+    let k2 = if kind == Plot::Combo { Plot::Line } else { kind };
+    let k1 = if kind == Plot::Combo { Plot::Column } else { kind };
     let mut b = series("East", &[38000.0, 30000.0, 45000.0, 61870.0, 52000.0, 41000.0], [200, 80, 40, 255], k2);
-    b.secondary = kind == ChartKind::Combo;
+    b.secondary = kind == Plot::Combo;
     ChartData {
+        plot: kind,
         points: vec![],
         categories: cats.iter().map(|s| s.to_string()).collect(),
         series: vec![
@@ -135,7 +118,7 @@ fn every_kind_renders_sanely() {
     for kind in ALL_KINDS {
         for legend in [LegendPos::Bottom, LegendPos::Top, LegendPos::Left, LegendPos::Right] {
             let mut c = chart(kind);
-            c.legend = legend;
+            c.legend = Some(legend);
             let d = sample(kind);
             let (w, h) = (640.0, 400.0);
             let prims = render(&c, &d, w, h, &m);
@@ -155,18 +138,19 @@ fn every_kind_renders_sanely() {
 
 #[test]
 fn legend_counts() {
-    let d = sample(ChartKind::ColumnClustered);
-    assert_eq!(legend_entries(&chart(ChartKind::ColumnClustered), &d).len(), 3);
-    assert_eq!(legend_entries(&chart(ChartKind::Pie), &d).len(), 6);
+    let d = sample(Plot::Column);
+    assert_eq!(legend_entries(&chart(Plot::Column), &d).len(), 3);
+    assert_eq!(legend_entries(&chart(Plot::Pie), &as_plot(&d, Plot::Pie)).len(), 6);
     // A waterfall shows Total only when points are set as totals.
-    assert_eq!(legend_entries(&chart(ChartKind::Waterfall), &d).len(), 2);
-    let mut totals = chart(ChartKind::Waterfall);
-    totals.totals = vec![0];
-    assert_eq!(legend_entries(&totals, &d).len(), 3);
-    assert_eq!(legend_entries(&chart(ChartKind::Histogram), &d).len(), 0);
-    let mut c = chart(ChartKind::Line);
-    c.legend = LegendPos::None;
-    assert!(legend_entries(&c, &d).is_empty());
+    let waterfall = as_plot(&d, Plot::Waterfall);
+    assert_eq!(legend_entries(&chart(Plot::Waterfall), &waterfall).len(), 2);
+    let mut totals = waterfall.clone();
+    totals.series[0].totals = vec![0];
+    assert_eq!(legend_entries(&chart(Plot::Waterfall), &totals).len(), 3);
+    assert_eq!(legend_entries(&chart(Plot::Histogram), &as_plot(&d, Plot::Histogram)).len(), 0);
+    let mut c = chart(Plot::Line);
+    c.legend = None;
+    assert!(legend_entries(&c, &as_plot(&d, Plot::Line)).is_empty());
 }
 
 #[test]
@@ -207,8 +191,8 @@ fn axis_labels_use_number_format() {
     assert_eq!(format_number(40000.0, "$#,##0", Some(10000.0)), "$40,000");
     assert_eq!(format_number(0.30000000000000004, "General", Some(0.1)), "0.3");
     assert_eq!(format_number(1e-17, "General", Some(0.2)), "0");
-    let c = chart(ChartKind::ColumnClustered);
-    let prims = render(&c, &sample(ChartKind::ColumnClustered), 640.0, 400.0, &ApproxMeasure);
+    let c = chart(Plot::Column);
+    let prims = render(&c, &sample(Plot::Column), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     assert!(t.contains(&"$70,000"), "{t:?}");
     assert!(t.contains(&"$40,000"));
@@ -230,50 +214,19 @@ fn resolve_from_workbook() {
         }
         s.set_value(CellRef::new(2, 2), Value::Number(5.0));
     }
-    let mut c = chart(ChartKind::ColumnClustered);
+    let mut c = chart(Plot::Column);
     c.series = vec![
-        Series {
-            name: Some("Sales!$B$1".into()),
-            categories: Some("Sales!$A$2:$A$4".into()),
-            values: "Sales!$B$2:$B$4".into(),
-            bubble_sizes: None,
-            color: None,
-            secondary: false,
-            kind: None,
-            smooth: false,
-            trendline: None,
-            error_bars: None,
-            line_width: None,
-            marker: None,
+        stored::Series {
+            name: SeriesName::Ref(stored::CellRef::new("Sales!$B$1")),
+            categories: Some(stored::CellRef::new("Sales!$A$2:$A$4")),
+            ..ser("Sales!$B$2:$B$4")
         },
-        Series {
-            name: None,
-            categories: None,
-            values: "=Sales!$C$2:$C$4".into(),
-            bubble_sizes: None,
-            color: Some(Color::rgb(1, 2, 3)),
+        stored::Series {
+            fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(1, 2, 3)))),
             secondary: true,
-            kind: None,
-            smooth: false,
-            trendline: None,
-            error_bars: None,
-            line_width: None,
-            marker: None,
+            ..ser("=Sales!$C$2:$C$4")
         },
-        Series {
-            name: Some("Literal".into()),
-            categories: None,
-            values: "{1,2,3,4}".into(),
-            bubble_sizes: None,
-            color: None,
-            secondary: false,
-            kind: None,
-            smooth: false,
-            trendline: None,
-            error_bars: None,
-            line_width: None,
-            marker: None,
-        },
+        stored::Series::inline("Literal", vec![Some(1.0), Some(2.0), Some(3.0), Some(4.0)]),
     ];
     let d = resolve(&wb, 0, &c);
     assert_eq!(d.categories, vec!["Q1", "Q2", "Q3"]);
@@ -299,74 +252,32 @@ fn resolve_from_workbook() {
     assert_eq!(d.categories, vec!["1", "2", "3", "4"]);
 
     // Combo kinds and scatter X values.
-    let mut c = chart(ChartKind::Combo);
+    let mut c = chart(Plot::Column);
     c.series = vec![
-        Series {
-            name: None,
-            categories: None,
-            values: "Sales!B2:B4".into(),
-            bubble_sizes: None,
-            color: None,
-            secondary: false,
-            kind: None,
-            smooth: false,
-            trendline: None,
-            error_bars: None,
-            line_width: None,
-            marker: None,
-        },
-        Series {
-            name: None,
-            categories: None,
-            values: "Sales!B2:B4".into(),
-            bubble_sizes: None,
-            color: None,
-            secondary: true,
-            kind: None,
-            smooth: false,
-            trendline: None,
-            error_bars: None,
-            line_width: None,
-            marker: None,
-        },
+        ser("Sales!B2:B4"),
+        stored::Series { secondary: true, kind: Some(kition_office_core::chart::ChartKind::Line), ..ser("Sales!B2:B4") },
     ];
     let d = resolve(&wb, 0, &c);
-    assert_eq!(d.series[0].kind, ChartKind::ColumnClustered);
-    assert_eq!(d.series[1].kind, ChartKind::Line);
-    let mut c = chart(ChartKind::Bubble);
-    c.series = vec![Series {
-        name: None,
-        categories: Some("Sales!B2:B4".into()),
-        values: "Sales!B2:B4".into(),
-        bubble_sizes: Some("{1,2,3}".into()),
-        color: None,
-        secondary: false,
-        kind: None,
-        smooth: false,
-        trendline: None,
-        error_bars: None,
-        line_width: None,
-        marker: None,
+    assert_eq!(d.plot, Plot::Combo);
+    assert_eq!(d.series[0].kind, Plot::Column);
+    assert_eq!(d.series[1].kind, Plot::Line);
+    let mut c = chart(Plot::Bubble);
+    c.series = vec![stored::Series {
+        x_values: Some(NumberData::Ref(stored::CellRef::new("Sales!B2:B4"))),
+        sizes: Some(NumberData::Values(vec![Some(1.0), Some(2.0), Some(3.0)])),
+        ..ser("Sales!B2:B4")
     }];
     let d = resolve(&wb, 0, &c);
     assert_eq!(d.series[0].x.as_ref().map(|x| x.len()), Some(3));
     assert_eq!(d.series[0].sizes, Some(vec![Some(1.0), Some(2.0), Some(3.0)]));
 
     // Bad formulas never panic.
-    let mut c = chart(ChartKind::Line);
-    c.series = vec![Series {
-        name: Some("=Nope!A1".into()),
-        categories: Some("((".into()),
-        values: "Missing!A1:A3".into(),
-        bubble_sizes: Some("".into()),
-        color: None,
-        secondary: false,
-        kind: None,
-        smooth: false,
-        trendline: None,
-        error_bars: None,
-        line_width: None,
-        marker: None,
+    let mut c = chart(Plot::Line);
+    c.series = vec![stored::Series {
+        name: SeriesName::Ref(stored::CellRef::new("=Nope!A1")),
+        categories: Some(stored::CellRef::new("((")),
+        sizes: Some(NumberData::Ref(stored::CellRef::new(""))),
+        ..ser("Missing!A1:A3")
     }];
     let d = resolve(&wb, 7, &c);
     assert_eq!(d.series.len(), 1);
@@ -391,16 +302,16 @@ fn scatter_with_text_x_values_numbers_the_points() {
         s.set_value(CellRef::new(i as u32, 1), Value::Number(*v));
         s.set_value(CellRef::new(i as u32, 2), Value::Number(i as f64 * 10.0));
     }
-    for kind in [ChartKind::Scatter, ChartKind::ScatterLines, ChartKind::Bubble] {
+    for kind in [Plot::Scatter, Plot::ScatterLines, Plot::Bubble] {
         let mut c = chart(kind);
-        c.series = vec![Series { categories: Some("Sheet1!$A$1:$A$3".into()), values: "Sheet1!$B$1:$B$3".into(), ..Default::default() }];
+        c.series = vec![stored::Series { x_values: Some(NumberData::Ref(stored::CellRef::new("Sheet1!$A$1:$A$3"))), ..ser("Sheet1!$B$1:$B$3") }];
         let d = resolve(&wb, 0, &c);
         assert_eq!(d.series[0].x, None, "{kind:?}");
         let prims = render(&c, &d, 400.0, 300.0, &ApproxMeasure);
-        let empty = render(&c, &ChartData { points: vec![], categories: vec![], series: vec![] }, 400.0, 300.0, &ApproxMeasure);
+        let empty = render(&c, &ChartData { plot: kind, points: vec![], categories: vec![], series: vec![] }, 400.0, 300.0, &ApproxMeasure);
         assert!(prims.len() > empty.len() + 2, "{kind:?} draws its points");
         // Numeric X values are kept.
-        c.series[0].categories = Some("Sheet1!$C$1:$C$3".into());
+        c.series[0].x_values = Some(NumberData::Ref(stored::CellRef::new("Sheet1!$C$1:$C$3")));
         assert_eq!(resolve(&wb, 0, &c).series[0].x, Some(vec![Some(0.0), Some(10.0), Some(20.0)]));
     }
 }
@@ -412,9 +323,9 @@ fn pixel(img: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
 
 #[test]
 fn rasterize_bar_center_has_bar_color() {
-    let mut c = chart(ChartKind::ColumnClustered);
+    let mut c = chart(Plot::Column);
     c.data_labels = false;
-    let d = sample(ChartKind::ColumnClustered);
+    let d = sample(Plot::Column);
     let (w, h) = (640u32, 400u32);
     let prims = render(&c, &d, w as f32, h as f32, &ApproxMeasure);
     let img = rasterize(&prims, w, h, [255, 255, 255, 255]);
@@ -457,8 +368,8 @@ fn rasterize_bar_center_has_bar_color() {
 
 #[test]
 fn pie_starts_at_twelve_clockwise() {
-    let c = chart(ChartKind::Pie);
-    let d = sample(ChartKind::Pie);
+    let c = chart(Plot::Pie);
+    let d = sample(Plot::Pie);
     let prims = render(&c, &d, 400.0, 400.0, &ApproxMeasure);
     let wedges: Vec<_> = prims
         .iter()
@@ -472,16 +383,15 @@ fn pie_starts_at_twelve_clockwise() {
     assert!(wedges.windows(2).all(|w| w[1].0 >= w[0].1 - 1e-4));
     assert!((wedges[5].1 - std::f32::consts::TAU).abs() < 1e-3);
     assert!(wedges.iter().all(|w| w.2 == 0.0 && w.3.map(|s| s.0) == Some([255; 4])));
-    let prims = render(&chart(ChartKind::Doughnut), &d, 400.0, 400.0, &ApproxMeasure);
+    let prims = render(&chart(Plot::Doughnut), &as_plot(&d, Plot::Doughnut), 400.0, 400.0, &ApproxMeasure);
     let ok = prims.iter().any(|p| matches!(p, Prim::Wedge { r_outer, r_inner, .. } if (r_inner / r_outer - 0.5).abs() < 1e-3));
     assert!(ok);
 }
 
 #[test]
 fn negative_values_put_axis_below_zero() {
-    let c = chart(ChartKind::ColumnClustered);
-    let d =
-        ChartData { points: vec![], categories: vec![], series: vec![series("N", &[-5.0, 3.0, -2.0], [1, 2, 3, 255], ChartKind::ColumnClustered)] };
+    let c = chart(Plot::Column);
+    let d = ChartData { plot: Plot::Column, points: vec![], categories: vec![], series: vec![series("N", &[-5.0, 3.0, -2.0], [1, 2, 3, 255], Plot::Column)] };
     let prims = render(&c, &d, 400.0, 300.0, &ApproxMeasure);
     let t = texts(&prims);
     assert!(t.iter().any(|s| s.starts_with('-') || s.starts_with("($") || s.starts_with("-$")), "{t:?}");
@@ -493,11 +403,13 @@ fn edge_cases_never_panic() {
     let m = ApproxMeasure;
     let empty = ChartData::default();
     let zeros = ChartData {
+        plot: Plot::Column,
         points: vec![],
         categories: vec!["a".into(), "b".into()],
-        series: vec![series("z", &[0.0, 0.0], [0, 0, 0, 255], ChartKind::Line)],
+        series: vec![series("z", &[0.0, 0.0], [0, 0, 0, 255], Plot::Line)],
     };
     let weird = ChartData {
+        plot: Plot::Column,
         points: vec![],
         categories: vec![String::new(); 3],
         series: vec![SeriesData {
@@ -511,6 +423,7 @@ fn edge_cases_never_panic() {
     for kind in ALL_KINDS {
         let c = chart(kind);
         for d in [&empty, &zeros, &weird] {
+            let d = &as_plot(d, kind);
             for (w, h) in [(0.0, 0.0), (-5.0, 100.0), (f32::NAN, 10.0), (1.0, 1.0), (20.0, 15.0), (640.0, 400.0), (5000.0, 30.0), (1e6, 1e6)] {
                 let p = render(&c, d, w, h, &m);
                 if !(w > 0.0 && h > 0.0) || w.is_nan() {
@@ -527,9 +440,9 @@ fn edge_cases_never_panic() {
 fn thousands_of_points_are_decimated() {
     let n = 50_000;
     let vals: Vec<f64> = (0..n).map(|i| ((i as f64) * 0.01).sin() * 100.0 + i as f64 * 0.001).collect();
-    let mut c = chart(ChartKind::Line);
+    let mut c = chart(Plot::Line);
     c.data_labels = true;
-    let d = ChartData { points: vec![], categories: vec![], series: vec![series("big", &vals, [9, 9, 9, 255], ChartKind::Line)] };
+    let d = ChartData { plot: Plot::Line, points: vec![], categories: vec![], series: vec![series("big", &vals, [9, 9, 9, 255], Plot::Line)] };
     let prims = render(&c, &d, 800.0, 400.0, &ApproxMeasure);
     let max_line = prims
         .iter()
@@ -541,8 +454,8 @@ fn thousands_of_points_are_decimated() {
         .unwrap_or(0);
     assert!(max_line > 10 && max_line <= 4 * 2000, "{max_line}");
     assert!(prims.len() < 10_000);
-    for kind in [ChartKind::Scatter, ChartKind::Histogram, ChartKind::AreaStacked, ChartKind::BoxWhisker] {
-        let p = render(&chart(kind), &d, 800.0, 400.0, &ApproxMeasure);
+    for kind in [Plot::Scatter, Plot::Histogram, Plot::StackedArea, Plot::BoxWhisker] {
+        let p = render(&chart(kind), &as_plot(&d, kind), 800.0, 400.0, &ApproxMeasure);
         assert_sane(&p, 800.0, 400.0);
     }
 }
@@ -552,10 +465,10 @@ fn smooth_line_adds_interpolated_points_and_keeps_endpoints() {
     let m = ApproxMeasure;
     let cats = ["a", "b", "c", "d"].map(String::from).to_vec();
     let line_pts = |smooth: bool, m: &ApproxMeasure| -> usize {
-        let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], ChartKind::Line);
+        let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], Plot::Line);
         s.smooth = smooth;
-        let d = ChartData { points: vec![], categories: cats.clone(), series: vec![s] };
-        render(&chart(ChartKind::Line), &d, 600.0, 400.0, m)
+        let d = ChartData { plot: Plot::Line, points: vec![], categories: cats.clone(), series: vec![s] };
+        render(&chart(Plot::Line), &d, 600.0, 400.0, m)
             .iter()
             .filter_map(|p| match p {
                 Prim::Line { pts, .. } => Some(pts.len()),
@@ -569,20 +482,20 @@ fn smooth_line_adds_interpolated_points_and_keeps_endpoints() {
     assert_eq!(straight, 4, "straight polyline keeps one point per datum");
     assert!(curved > straight, "smooth line interpolates extra points: {curved} vs {straight}");
     // Rendering either way must stay finite and inside the canvas.
-    let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], ChartKind::Line);
+    let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], Plot::Line);
     s.smooth = true;
-    let d = ChartData { points: vec![], categories: cats, series: vec![s] };
-    assert_sane(&render(&chart(ChartKind::Line), &d, 600.0, 400.0, &m), 600.0, 400.0);
+    let d = ChartData { plot: Plot::Line, points: vec![], categories: cats, series: vec![s] };
+    assert_sane(&render(&chart(Plot::Line), &d, 600.0, 400.0, &m), 600.0, 400.0);
 }
 
 #[test]
 fn smooth_line_splits_at_gaps() {
     let m = ApproxMeasure;
-    let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], ChartKind::Line);
+    let mut s = series("L", &[1.0, 5.0, 2.0, 6.0], [10, 20, 30, 255], Plot::Line);
     s.smooth = true;
     s.values[1] = None; // gap between two data points
-    let d = ChartData { points: vec![], categories: vec!["a".into(), "b".into(), "c".into(), "d".into()], series: vec![s] };
-    let prims = render(&chart(ChartKind::Line), &d, 600.0, 400.0, &m);
+    let d = ChartData { plot: Plot::Line, points: vec![], categories: vec!["a".into(), "b".into(), "c".into(), "d".into()], series: vec![s] };
+    let prims = render(&chart(Plot::Line), &d, 600.0, 400.0, &m);
     // Two separate runs (before/after the gap) → at least two line primitives.
     let lines = prims.iter().filter(|p| matches!(p, Prim::Line { .. })).count();
     assert!(lines >= 2, "a gap must split the smoothed line into runs, got {lines}");
@@ -646,12 +559,13 @@ fn fuzz_random_data_and_sizes() {
                 }),
                 line_width: None,
                 marker: None,
+                totals: vec![],
             })
             .collect();
         let ncat = (r.next() % 50) as usize;
-        let d = ChartData { points: vec![], categories: (0..ncat).map(|i| "c".repeat(i % 7) + &i.to_string()).collect(), series };
+        let d = ChartData { plot: kind, points: vec![], categories: (0..ncat).map(|i| "c".repeat(i % 7) + &i.to_string()).collect(), series };
         let mut c = chart(kind);
-        c.legend = [LegendPos::None, LegendPos::Bottom, LegendPos::Top, LegendPos::Left, LegendPos::Right][(r.next() % 5) as usize];
+        c.legend = [None, Some(LegendPos::Bottom), Some(LegendPos::Top), Some(LegendPos::Left), Some(LegendPos::Right)][(r.next() % 5) as usize];
         c.data_labels = r.next().is_multiple_of(2);
         c.gridlines = r.next().is_multiple_of(2);
         if r.next().is_multiple_of(3) {
@@ -696,13 +610,14 @@ fn sparklines() {
 #[test]
 fn treemap_and_histogram_shapes() {
     let d = ChartData {
+        plot: Plot::Treemap,
         points: vec![],
         categories: vec!["a".into(), "b".into(), "c".into(), "d".into()],
-        series: vec![series("t", &[6.0, 6.0, 4.0, 3.0], [10, 20, 30, 255], ChartKind::Treemap)],
+        series: vec![series("t", &[6.0, 6.0, 4.0, 3.0], [10, 20, 30, 255], Plot::Treemap)],
     };
-    let mut c = chart(ChartKind::Treemap);
+    let mut c = chart(Plot::Treemap);
     c.title = None;
-    c.legend = LegendPos::None;
+    c.legend = None;
     let prims = render(&c, &d, 600.0, 400.0, &ApproxMeasure);
     let rects: Vec<f32> = prims
         .iter()
@@ -717,24 +632,24 @@ fn treemap_and_histogram_shapes() {
     assert!((rects[0] / rects[3] - 2.0).abs() < 0.05, "{rects:?}");
 
     let vals: Vec<f64> = (0..100).map(|i| i as f64).collect();
-    let d = ChartData { points: vec![], categories: vec![], series: vec![series("h", &vals, [10, 20, 30, 255], ChartKind::Histogram)] };
-    let prims = render(&chart(ChartKind::Histogram), &d, 600.0, 400.0, &ApproxMeasure);
+    let d = ChartData { plot: Plot::Histogram, points: vec![], categories: vec![], series: vec![series("h", &vals, [10, 20, 30, 255], Plot::Histogram)] };
+    let prims = render(&chart(Plot::Histogram), &d, 600.0, 400.0, &ApproxMeasure);
     let bins = prims.iter().filter(|p| matches!(p, Prim::Rect { fill: Some([10, 20, 30, 255]), .. })).count();
     assert_eq!(bins, 10);
 }
 
 #[test]
 fn a_value_axis_takes_the_bounds_unit_and_format_set() {
-    let mut c = chart(ChartKind::Line);
+    let mut c = chart(Plot::Line);
     c.data_labels = false;
-    c.y_axis = kition_sheet_model::ChartAxis {
+    c.y_axis = AxisSpec {
         min: Some(-10000.0),
         max: Some(70000.0),
         major: Some(20000.0),
         number_format: Some("0.0".into()),
         hidden: false,
     };
-    let prims = render(&c, &sample(ChartKind::Line), 640.0, 400.0, &ApproxMeasure);
+    let prims = render(&c, &sample(Plot::Line), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     // Ticks count from the minimum set, in the format set.
     for want in ["-10000.0", "10000.0", "30000.0", "50000.0", "70000.0"] {
@@ -744,16 +659,16 @@ fn a_value_axis_takes_the_bounds_unit_and_format_set() {
     // A hidden axis shows no labels, and neither does a hidden category axis.
     c.y_axis.hidden = true;
     c.x_axis.hidden = true;
-    let prims = render(&c, &sample(ChartKind::Line), 640.0, 400.0, &ApproxMeasure);
+    let prims = render(&c, &sample(Plot::Line), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     assert!(!t.iter().any(|l| l.ends_with(".0") || (l.starts_with('Q') && l.len() == 2)), "{t:?}");
 }
 
 #[test]
 fn series_markers_and_line_widths_are_drawn_as_set() {
-    let mut c = chart(ChartKind::Line);
+    let mut c = chart(Plot::Line);
     c.data_labels = false;
-    let mut d = sample(ChartKind::Line);
+    let mut d = sample(Plot::Line);
     d.series[0].marker = Some("square".into());
     d.series[0].line_width = Some(5.0);
     d.series[1].marker = Some("none".into());
@@ -770,9 +685,9 @@ fn series_markers_and_line_widths_are_drawn_as_set() {
 #[test]
 fn data_labels_sit_where_the_position_says() {
     let label_y = |place: Option<&str>| {
-        let mut c = chart(ChartKind::ColumnClustered);
-        c.label_position = place.map(str::to_string);
-        let mut d = sample(ChartKind::ColumnClustered);
+        let mut c = chart(Plot::Column);
+        c.data_label_position = place.and_then(LabelPos::parse);
+        let mut d = sample(Plot::Column);
         d.series.truncate(1);
         let prims = render(&c, &d, 640.0, 400.0, &ApproxMeasure);
         // The label of the first column (12,000) and the column's top.

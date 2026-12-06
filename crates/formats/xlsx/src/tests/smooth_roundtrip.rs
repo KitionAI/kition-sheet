@@ -1,70 +1,42 @@
 //! Test that XLSX smooth line settings round-trip correctly.
 
-use kition_sheet_model::{Anchor, Chart, ChartKind, Color, LegendPos, Series, Sheet, Workbook};
+use kition_office_core::chart::LegendPos;
+use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook, stored};
 use std::sync::Arc;
 
 use crate::{read_xlsx, write_xlsx};
+
+fn chart(id: u32, plot: Plot, at: u32, title: &str, series: stored::Series) -> Chart {
+    let mut chart = stored::Chart {
+        title: Some(title.into()),
+        series: vec![series],
+        legend: Some(LegendPos::Bottom),
+        data_labels: false,
+        gridlines: true,
+        style: Some(2),
+        ..stored::Chart::default()
+    };
+    plot.set(&mut chart);
+    Chart { id, anchor: Anchor { cell: kition_sheet_core::CellRef::new(at, 3), width: 480.0, height: 300.0, ..Anchor::default() }, chart }
+}
 
 #[test]
 fn smooth_line_setting_round_trips() {
     let mut wb = Workbook::default();
     let mut s = Sheet::new("Data");
-    let base_series = Series {
-        name: Some("Data!$A$1".into()),
-        categories: Some("Data!$A$2:$A$5".into()),
-        values: "Data!$B$2:$B$5".into(),
-        bubble_sizes: None,
-        color: Some(Color::Rgb(0x4472C4)),
-        secondary: false,
-        kind: None,
-        smooth: false,
-        trendline: None,
-        error_bars: None,
-        line_width: None,
-        marker: None,
+    let base_series = stored::Series {
+        name: stored::SeriesName::Ref(stored::CellRef::new("Data!$A$1")),
+        categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
+        values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
+        fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0x44, 0x72, 0xC4)))),
+        ..stored::Series::default()
     };
-    s.charts.push(Chart {
-        id: 1,
-        kind: ChartKind::Line,
-        anchor: Anchor { cell: kition_sheet_core::CellRef::new(0, 3), width: 480.0, height: 300.0, ..Anchor::default() },
-        title: Some("Straight Line".into()),
-        series: vec![base_series.clone()],
-        legend: LegendPos::Bottom,
-        data_labels: false,
-        gridlines: true,
-        style: 2,
-        x_title: None,
-        y_title: None,
-        source: None,
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
-    });
+    s.charts.push(chart(1, Plot::Line, 0, "Straight Line", base_series.clone()));
     let mut smooth_series = base_series.clone();
     smooth_series.smooth = true;
-    s.charts.push(Chart {
-        id: 2,
-        kind: ChartKind::ScatterLines,
-        anchor: Anchor { cell: kition_sheet_core::CellRef::new(15, 3), width: 480.0, height: 300.0, ..Anchor::default() },
-        title: Some("Smooth Scatter".into()),
-        series: vec![smooth_series],
-        legend: LegendPos::Bottom,
-        data_labels: false,
-        gridlines: true,
-        style: 2,
-        x_title: None,
-        y_title: None,
-        source: None,
-        by_rows: false,
-        x_axis: Default::default(),
-        y_axis: Default::default(),
-        label_position: None,
-        totals: vec![],
-        point_colors: vec![],
-    });
+    // A scatter chart's X values.
+    smooth_series.x_values = smooth_series.categories.take().map(stored::NumberData::Ref);
+    s.charts.push(chart(2, Plot::ScatterLines, 15, "Smooth Scatter", smooth_series));
     wb.sheets = vec![Arc::new(s)];
     let bytes = write_xlsx(&wb).unwrap();
     let (back, _rep) = read_xlsx(&bytes).unwrap();

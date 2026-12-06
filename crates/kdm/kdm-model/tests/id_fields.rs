@@ -46,8 +46,9 @@ const HANDLED: &[&str] = &[
     "features.rs: style: Option<crate::style::StyleId>",
     // Formulas: id form (`codec::encode_formula`, `encode_text`): a cell's formula, a defined
     // name's, a conditional format's (`CellIs` a/b, `Expression`, `CfValueKind::Formula`), a
-    // table column's calculated formula and custom totals label, a chart series' name, categories,
-    // values and bubble sizes and the chart's source, a sparkline's and a pivot table's source.
+    // table column's calculated formula and custom totals label, a sparkline's and a pivot table's
+    // source. (A chart's references are the shared chart's `{"ref": …}`, which `chart_strings`
+    // encodes; they are not fields of the kit's model.)
     // (A validation's `f1`/`f2` too; their names hold digits, so this scan does not see them.)
     "cell.rs: text: String",
     "workbook.rs: formula: String",
@@ -56,11 +57,6 @@ const HANDLED: &[&str] = &[
     "features.rs: formula: String",
     "features.rs: formula: Option<String>",
     "features.rs: totals_label: Option<String>",
-    "features.rs: values: String",
-    "features.rs: name: Option<String>",
-    "features.rs: categories: Option<String>",
-    "features.rs: bubble_sizes: Option<String>",
-    "features.rs: source: Option<String>",
     "features.rs: source: String",
     // A link's target in the workbook (`Sheet2!A1`), in id form (`features::hyperlink_value`).
     "features.rs: target: String",
@@ -114,8 +110,6 @@ const HANDLED: &[&str] = &[
     "features.rs: b: Option<(String, String)>",
     "features.rs: collapsed_items: Vec<String>",
     "features.rs: count: u32",
-    // A waterfall's total points: indexes into its series, not sheet positions.
-    "features.rs: totals: Vec<u32>",
     "features.rs: criteria: Vec<(u32, FilterCriterion)>",
     "features.rs: data: Vec<u8>",
     "features.rs: error_message: String",
@@ -140,13 +134,9 @@ const HANDLED: &[&str] = &[
     "features.rs: source_col: String",
     "features.rs: std_dev: u8",
     "features.rs: style: String",
-    "features.rs: style: u32",
     "features.rs: text: String",
-    "features.rs: title: Option<String>",
     "features.rs: tooltip: Option<String>",
     "features.rs: values: Vec<String>",
-    "features.rs: x_title: Option<String>",
-    "features.rs: y_title: Option<String>",
     "sheet.rs: lines: Vec<(u32, f64, f64)>",
     "sheet.rs: max: u32",
     "sheet.rs: name: String",
@@ -229,19 +219,14 @@ const HANDLED: &[&str] = &[
     // ends name shapes by those same ids, and their connection sites by index.
     "features.rs: groups: Vec<u32>",
     "features.rs: site: u32",
-    // A chart series' trendline and error bars: their types by name, a polynomial's order and
-    // a moving average's period, values rather than positions.
+    // A form control's kind by name, a value rather than a position.
     "features.rs: kind: String",
-    "features.rs: order: Option<u32>",
-    "features.rs: period: Option<u32>",
     // A shape's text body and style references kept as written, and its preset's adjust guides'
     // formulas as the file wrote them (its geometry, fill, pen and effects are the shared office
     // types, which hold no position, id or formula).
     "features.rs: fmla: String",
     "features.rs: text_body: Option<String>",
     "features.rs: style_refs: Option<String>",
-    "features.rs: marker: Option<String>",
-    "features.rs: label_position: Option<String>",
 ];
 
 const TYPES: &[&str] = &["u8", "u16", "u32", "u64", "usize", "i16", "i32", "i64", "CellRef", "RangeRef", "StyleId", "String"];
