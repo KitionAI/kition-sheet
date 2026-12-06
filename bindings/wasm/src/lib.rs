@@ -1009,7 +1009,9 @@ impl SheetDocument {
             let typed;
             let shape = match self.shape_edit.as_ref().filter(|_| paint.editor) {
                 Some(edit) if edit.id == shape.id => {
-                    typed = kition_sheet_engine::model::Shape { text: edit.text.clone(), text_body: None, ..shape.clone() };
+                    let mut t = shape.clone();
+                    t.set_text(&edit.text);
+                    typed = t;
                     &typed
                 }
                 _ => shape,
@@ -1606,7 +1608,7 @@ impl SheetDocument {
                 .iter()
                 .take(5000)
                 .map(|piece| {
-                    let color = kition_sheet_chart::shape_rgba(piece.run.color, piece.run.alpha, &wb.theme).unwrap_or([0, 0, 0, 255]);
+                    let color = kition_sheet_chart::paint_rgba(&piece.run.color, &wb.theme).unwrap_or([0, 0, 0, 255]);
                     let line = Line { font: &self.faces.sans, size: piece.size, text: &piece.text };
                     (color, line.outline(f64::from(piece.x), f64::from(piece.baseline), piece.run.italic))
                 })
@@ -1628,7 +1630,7 @@ impl SheetDocument {
             Line { font: &self.shape_face(&wb.theme, run).face, size, text: s }.width() as f32
         };
         for piece in kition_sheet_engine::shape_text::layout(&text, w as f32, h as f32, &measure).iter().take(5000) {
-            let color = kition_sheet_chart::shape_rgba(piece.run.color, piece.run.alpha, &wb.theme).unwrap_or([0, 0, 0, 255]);
+            let color = kition_sheet_chart::paint_rgba(&piece.run.color, &wb.theme).unwrap_or([0, 0, 0, 255]);
             let size = piece.size * scale as f32;
             let picked = self.shape_face(&wb.theme, piece.run);
             let line = Line { font: &picked.face, size, text: &piece.text };

@@ -281,7 +281,7 @@ fn sample() -> Workbook {
         geom: kition_sheet_model::stored::Geom::preset("ellipse"),
         fill: kition_sheet_model::stored::Fill::Solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0x44, 0x72, 0xC4))),
         line: kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0, 0, 0)), 0.75),
-        text: "Hi\nthere".into(),
+        text: kition_sheet_model::stored::TextBody::plain("Hi\nthere"),
         ..Default::default()
     });
     s.shapes.push(Shape {
@@ -293,14 +293,13 @@ fn sample() -> Workbook {
             tail: Some(kition_sheet_model::stored::LineEnd { kind: kition_sheet_model::stored::LineEndKind::Triangle, ..Default::default() }),
             ..kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0)), 0.75)
         },
-        text: String::new(),
         ..Default::default()
     });
     s.shapes.push(Shape {
         id: 13,
         kind: ShapeKind::TextBox,
         anchor: Anchor { cell: at("E16"), dx: 0.0, dy: 0.0, width: 64.0, height: 40.0, ..Default::default() },
-        text: "box".into(),
+        text: kition_sheet_model::stored::TextBody::plain("box"),
         ..Default::default()
     });
     let base_chart = Chart {

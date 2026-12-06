@@ -1095,8 +1095,8 @@ impl SheetDocument {
                 for member in members {
                     let tool = format!("drawing:{member}");
                     let mut p = match command {
-                        "drawing.text" => premise(tool, ["text", "look.textBody", "look.kind"]),
-                        "shape.setText" => premise(tool, ["text", "look.kind"]),
+                        "drawing.text" => premise(tool, ["text", "look.textFrame", "look.paragraphs", "look.textKept", "look.kind"]),
+                        "shape.setText" => premise(tool, ["text", "look.paragraphs", "look.textKept", "look.kind"]),
                         "object.setAnchorMode" => premise(tool, ["~anchorMode"]).positions(["sheet"]),
                         "drawing.transform" | "object.move" => premise(tool, ["look.groups", "look.connection"]).positions(["frame", "sheet"]),
                         "drawing.format" => {

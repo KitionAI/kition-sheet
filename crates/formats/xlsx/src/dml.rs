@@ -8,12 +8,14 @@ use std::fmt::Write as _;
 
 use kition_office_core::geom::emu_to_pt;
 use kition_office_core::stored::{
-    Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, Glow, Gradient, GradientPath, GradientStop, Line, LineCap, LineEnd,
-    LineEndKind, LineEndSize, LineJoin, NO_CROP, PatternFill, PenAlign, PictureAdjust, RectAlign, Rgb, SchemeSlot, Shadow, quant,
+    Align, Anchor as TextAnchor, Autofit, Bullet, Caps, Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, Glow, Gradient,
+    GradientPath, GradientStop, LevelStyle, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, ListStyle, NO_CROP, ParaProps, Paragraph,
+    PatternFill, PenAlign, PictureAdjust, RectAlign, Rgb, Run, RunKind, RunProps, SchemeSlot, Shadow, Spacing, Strike, TabAlign, TabStop, TextBody,
+    TextDirection, Underline, Warp, quant,
 };
 use kition_sheet_model::GradientKept;
 
-use crate::xml::{El, dml_xml, esc_attr};
+use crate::xml::{El, dml_xml, esc, esc_attr};
 
 /// The colour elements this reader takes (`a:scrgbClr` and `a:hslClr` are not read).
 const COLORS: [&str; 4] = ["srgbClr", "schemeClr", "prstClr", "sysClr"];
@@ -578,6 +580,539 @@ pub fn picture_adjust_xml(a: &PictureAdjust) -> String {
         s.push_str("/>");
     }
     s
+}
+
+// ---------------------------------------------------------------------------------------------
+// Text: a shape's `xdr:txBody` as the shared text (`kition_office_core::stored::TextBody`)
+
+/// A length attribute (EMU) as points; `None` when it is not written.
+fn pt_attr(e: &El, k: &str) -> Option<f64> {
+    e.attr_i64(k).map(|v| pt(Some(v)))
+}
+
+/// A text size attribute (1/100 point) as points.
+fn text_pt_attr(e: &El, k: &str) -> Option<f64> {
+    e.attr_i64(k).map(|v| v.clamp(-400_000, 400_000) as f64 / 100.0)
+}
+
+fn text_anchor(s: &str) -> Option<TextAnchor> {
+    Some(match s {
+        "t" => TextAnchor::Top,
+        "ctr" => TextAnchor::Middle,
+        "b" => TextAnchor::Bottom,
+        "just" => TextAnchor::Justified,
+        "dist" => TextAnchor::Distributed,
+        _ => return None,
+    })
+}
+
+fn text_anchor_name(a: TextAnchor) -> &'static str {
+    match a {
+        TextAnchor::Top => "t",
+        TextAnchor::Middle => "ctr",
+        TextAnchor::Bottom => "b",
+        TextAnchor::Justified => "just",
+        TextAnchor::Distributed => "dist",
+    }
+}
+
+const DIRECTIONS: [(&str, TextDirection); 7] = [
+    ("horz", TextDirection::Horizontal),
+    ("vert", TextDirection::Vertical),
+    ("vert270", TextDirection::Vertical270),
+    ("wordArtVert", TextDirection::Stacked),
+    ("wordArtVertRtl", TextDirection::StackedRtl),
+    ("eaVert", TextDirection::EaVertical),
+    ("mongolianVert", TextDirection::MongolianVertical),
+];
+
+const ALIGNS: [(&str, Align); 6] = [
+    ("l", Align::Left),
+    ("ctr", Align::Center),
+    ("r", Align::Right),
+    ("just", Align::Justify),
+    ("justLow", Align::JustLow),
+    ("dist", Align::Distributed),
+];
+
+const TAB_ALIGNS: [(&str, TabAlign); 4] = [("l", TabAlign::Left), ("ctr", TabAlign::Center), ("r", TabAlign::Right), ("dec", TabAlign::Decimal)];
+
+fn word<T: Copy + PartialEq>(table: &[(&'static str, T)], name: &str) -> Option<T> {
+    table.iter().find(|(n, _)| *n == name).map(|(_, v)| *v)
+}
+
+fn word_name<T: Copy + PartialEq>(table: &[(&'static str, T)], v: T) -> &'static str {
+    table.iter().find(|(_, w)| *w == v).map_or("", |(n, _)| n)
+}
+
+/// A shape's text body (`xdr:txBody`, `a:txBody`): the body's properties, its list style, its
+/// paragraphs with their properties, runs, breaks, fields and end-of-paragraph properties; DrawingML's
+/// units as points, degrees and fractions. A paragraph's default run properties (`a:pPr/a:defRPr`)
+/// are put into its runs. Not read: hyperlinks (`a:hlinkClick`, which name a relationship), picture
+/// bullets and equations. The runs are in one form (`kition_sheet_model::shape_text::normalize`).
+pub fn read_text_body(tb: &El) -> TextBody {
+    let mut body = tb.child("bodyPr").map(read_body_pr).unwrap_or_default();
+    body.list_style = tb.child("lstStyle").map(read_list_style).unwrap_or_default();
+    body.paragraphs = tb.kids("p").take(100_000).map(read_paragraph).collect();
+    kition_sheet_model::shape_text::normalize(&mut body);
+    body
+}
+
+fn read_body_pr(b: &El) -> TextBody {
+    let mut body = TextBody {
+        rotation: b.attr_i64("rot").map(|v| quant::angle_offset(v as f64 / 60_000.0)),
+        direction: b.attr("vert").and_then(|v| word(&DIRECTIONS, v)),
+        wrap: b.attr("wrap").map(|w| w != "none"),
+        insets: [pt_attr(b, "lIns"), pt_attr(b, "tIns"), pt_attr(b, "rIns"), pt_attr(b, "bIns")],
+        columns: b.attr_u32("numCol").map(|n| n.clamp(1, 16)),
+        column_spacing: pt_attr(b, "spcCol"),
+        rtl_columns: b.attr_bool("rtlCol"),
+        anchor: b.attr("anchor").and_then(text_anchor),
+        anchor_center: b.attr_bool("anchorCtr"),
+        upright: b.attr_bool("upright"),
+        compat_line_spacing: b.attr_bool("compatLnSpc"),
+        ..TextBody::default()
+    };
+    for e in &b.children {
+        match e.name.as_str() {
+            "prstTxWarp" => {
+                body.warp = e.attr("prst").map(|preset| Warp {
+                    preset: preset.to_string(),
+                    adjust: e
+                        .child("avLst")
+                        .map(|av| {
+                            av.kids("gd")
+                                .take(8)
+                                .filter_map(|gd| {
+                                    let v = gd.attr("fmla")?.strip_prefix("val ")?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+                                    Some((gd.attr("name")?.to_string(), v))
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default(),
+                })
+            }
+            "noAutofit" => body.autofit = Some(Autofit::None),
+            "spAutoFit" => body.autofit = Some(Autofit::Resize),
+            "normAutofit" => {
+                body.autofit = Some(Autofit::Shrink {
+                    font_scale: e.attr_i64("fontScale").map_or(1.0, |v| fraction(v.clamp(1_000, 100_000))),
+                    line_reduction: e.attr_i64("lnSpcReduction").map_or(0.0, |v| fraction(v.clamp(0, 100_000))),
+                })
+            }
+            "scene3d" => body.raw_scene3d = Some(dml_xml(e, "a:scene3d")),
+            "sp3d" | "flatTx" => body.raw_text3d = Some(dml_xml(e, &format!("a:{}", e.name))),
+            _ => {}
+        }
+    }
+    body
+}
+
+fn read_spacing(e: &El) -> Option<Spacing> {
+    if let Some(p) = e.child("spcPct") {
+        return Some(Spacing::Lines { value: fraction(p.attr_i64("val").unwrap_or(100_000).clamp(0, 13_200_000)) });
+    }
+    e.child("spcPts").map(|p| Spacing::Points { value: p.attr_i64("val").unwrap_or(0).clamp(0, 158_400) as f64 / 100.0 })
+}
+
+/// `a:pPr`, `a:lvlNpPr`, `a:defPPr`: the outline level, the paragraph's properties and its
+/// default run properties.
+fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
+    let mut pp = ParaProps {
+        margin_left: pt_attr(p, "marL"),
+        margin_right: pt_attr(p, "marR"),
+        indent: pt_attr(p, "indent"),
+        align: p.attr("algn").and_then(|a| word(&ALIGNS, a)),
+        default_tab: pt_attr(p, "defTabSz"),
+        rtl: p.attr_bool("rtl"),
+        east_asian_line_break: p.attr_bool("eaLnBrk"),
+        font_align: p.attr("fontAlgn").map(str::to_string),
+        latin_line_break: p.attr_bool("latinLnBrk"),
+        hanging_punct: p.attr_bool("hangingPunct"),
+        ..ParaProps::default()
+    };
+    let level = p.attr_u32("lvl").map_or(0, |l| l.min(8) as u8);
+    let mut def = None;
+    for e in &p.children {
+        match e.name.as_str() {
+            "lnSpc" => pp.line_spacing = read_spacing(e),
+            "spcBef" => pp.space_before = read_spacing(e),
+            "spcAft" => pp.space_after = read_spacing(e),
+            "buClr" => pp.bullet_color = read_color(e),
+            "buSzPct" => pp.bullet_size = e.attr_i64("val").map(|v| fraction(v.clamp(25_000, 400_000))),
+            "buFont" => pp.bullet_font = e.attr("typeface").map(str::to_string),
+            "buNone" => pp.bullet = Some(Bullet::None),
+            "buChar" => pp.bullet = Some(Bullet::Char { char: e.attr("char").unwrap_or("\u{2022}").chars().take(4).collect() }),
+            "buAutoNum" => {
+                pp.bullet = Some(Bullet::AutoNum {
+                    scheme: e.attr("type").unwrap_or("arabicPeriod").to_string(),
+                    start_at: e.attr_u32("startAt").unwrap_or(1).clamp(1, 32_767),
+                })
+            }
+            "tabLst" => {
+                pp.tabs = Some(
+                    e.kids("tab")
+                        .take(64)
+                        .map(|t| TabStop {
+                            pos: pt_attr(t, "pos").unwrap_or(0.0),
+                            align: t.attr("algn").and_then(|a| word(&TAB_ALIGNS, a)).unwrap_or_default(),
+                        })
+                        .collect(),
+                )
+            }
+            "defRPr" => def = Some(read_rpr(e)),
+            _ => {}
+        }
+    }
+    (level, pp, def)
+}
+
+/// `a:rPr`, `a:defRPr`, `a:endParaRPr`.
+fn read_rpr(r: &El) -> RunProps {
+    let mut p = RunProps {
+        lang: r.attr("lang").map(str::to_string),
+        alt_lang: r.attr("altLang").map(str::to_string),
+        size: r.attr_i64("sz").map(|v| v.clamp(100, 400_000) as f64 / 100.0),
+        bold: r.attr_bool("b"),
+        italic: r.attr_bool("i"),
+        underline: r.attr("u").and_then(Underline::parse),
+        strike: r.attr("strike").map(|s| match s {
+            "sngStrike" => Strike::Single,
+            "dblStrike" => Strike::Double,
+            _ => Strike::None,
+        }),
+        kern: text_pt_attr(r, "kern"),
+        caps: r.attr("cap").map(|c| match c {
+            "small" => Caps::Small,
+            "all" => Caps::All,
+            _ => Caps::None,
+        }),
+        spacing: text_pt_attr(r, "spc"),
+        baseline: r.attr_i64("baseline").map(fraction),
+        no_proof: r.attr_bool("noProof"),
+        dirty: r.attr_bool("dirty"),
+        smt_clean: r.attr_bool("smtClean"),
+        ..RunProps::default()
+    };
+    p.fill = read_fill(r).map(|(f, _)| f);
+    for e in &r.children {
+        match e.name.as_str() {
+            "ln" => p.outline = Some(read_line(e).0),
+            "effectLst" => p.effects = Some(read_effects(r)),
+            "highlight" => p.highlight = read_color(e),
+            "uFill" => p.underline_color = e.child("solidFill").and_then(read_color),
+            "latin" | "ea" | "cs" | "sym" => {
+                let face = e.attr("typeface").filter(|t| !t.is_empty()).map(str::to_string);
+                match e.name.as_str() {
+                    "latin" => p.font = face,
+                    "ea" => p.font_ea = face,
+                    "cs" => p.font_cs = face,
+                    _ => p.font_sym = face,
+                }
+            }
+            _ => {}
+        }
+    }
+    p
+}
+
+fn read_list_style(ls: &El) -> ListStyle {
+    let mut out = ListStyle::default();
+    for e in &ls.children {
+        let (_, para, run) = read_ppr(e);
+        let style = LevelStyle { para, run: run.unwrap_or_default() };
+        if e.name == "defPPr" {
+            out.default_level = Some(Box::new(style));
+        } else if let Some(level) =
+            e.name.strip_prefix("lvl").and_then(|r| r.strip_suffix("pPr")).and_then(|d| d.parse::<u8>().ok()).filter(|l| (1..=9).contains(l))
+        {
+            out.set(level - 1, style);
+        }
+    }
+    out
+}
+
+fn read_paragraph(p: &El) -> Paragraph {
+    let mut para = Paragraph::default();
+    let mut defaults = None;
+    for e in &p.children {
+        let props = || e.child("rPr").map(read_rpr).unwrap_or_default();
+        match e.name.as_str() {
+            "pPr" => {
+                let (level, props, def) = read_ppr(e);
+                para.level = level;
+                para.props = props;
+                defaults = def;
+            }
+            "r" => {
+                let props = props();
+                let text = e.child("t").map(|t| t.text.as_str()).unwrap_or_default();
+                // A line feed or vertical tab inside a run is a line break.
+                for (i, piece) in text.split(['\u{b}', '\n']).enumerate() {
+                    if i > 0 {
+                        para.runs.push(Run { kind: RunKind::Break, props: props.clone(), ..Run::default() });
+                    }
+                    para.runs.push(Run::with(piece, props.clone()));
+                }
+            }
+            "br" => para.runs.push(Run { kind: RunKind::Break, props: props(), ..Run::default() }),
+            "fld" => para.runs.push(Run {
+                text: e.child("t").map(|t| t.text.clone()).unwrap_or_default(),
+                kind: RunKind::Field { field: e.attr("type").unwrap_or_default().to_string() },
+                props: props(),
+            }),
+            "endParaRPr" => para.end_props = read_rpr(e),
+            _ => {}
+        }
+    }
+    if let Some(defaults) = defaults {
+        for run in &mut para.runs {
+            run.props.inherit(&defaults);
+        }
+        para.end_props.inherit(&defaults);
+    }
+    para
+}
+
+/// Attributes written in order, each only when it has a value.
+#[derive(Default)]
+struct Attrs(String);
+
+impl Attrs {
+    fn o(mut self, k: &str, v: Option<impl std::fmt::Display>) -> Attrs {
+        if let Some(v) = v {
+            let _ = write!(self.0, " {k}=\"{}\"", esc_attr(&v.to_string()));
+        }
+        self
+    }
+    fn b(self, k: &str, v: Option<bool>) -> Attrs {
+        self.o(k, v.map(u8::from))
+    }
+}
+
+/// `<tag attrs/>` or `<tag attrs>inner</tag>`.
+fn element(tag: &str, attrs: &Attrs, inner: &str) -> String {
+    if inner.is_empty() { format!("<{tag}{}/>", attrs.0) } else { format!("<{tag}{}>{inner}</{tag}>", attrs.0) }
+}
+
+/// The `xdr:txBody` of a shape's text: what [`read_text_body`] reads back as the same body.
+pub fn text_body_xml(tb: &TextBody) -> String {
+    let mut s = String::from("<xdr:txBody>");
+    s.push_str(&body_pr_xml(tb));
+    s.push_str(&list_style_xml(&tb.list_style));
+    if tb.paragraphs.is_empty() {
+        s.push_str("<a:p/>");
+    }
+    for (pi, p) in tb.paragraphs.iter().enumerate() {
+        s.push_str(&paragraph_xml(p, pi));
+    }
+    s.push_str("</xdr:txBody>");
+    s
+}
+
+fn body_pr_xml(b: &TextBody) -> String {
+    let len = |v: Option<f64>| v.map(quant::length_units);
+    let a = Attrs::default()
+        .o("rot", b.rotation.map(quant::angle_offset_units))
+        .o("vert", b.direction.map(|d| word_name(&DIRECTIONS, d)))
+        .o("wrap", b.wrap.map(|w| if w { "square" } else { "none" }))
+        .o("lIns", len(b.insets[0]))
+        .o("tIns", len(b.insets[1]))
+        .o("rIns", len(b.insets[2]))
+        .o("bIns", len(b.insets[3]))
+        .o("numCol", b.columns.map(|c| c.clamp(1, 16)))
+        .o("spcCol", b.column_spacing.map(|v| quant::length_units(v).max(0)))
+        .b("rtlCol", b.rtl_columns)
+        .o("anchor", b.anchor.map(text_anchor_name))
+        .b("anchorCtr", b.anchor_center)
+        .b("upright", b.upright)
+        .b("compatLnSpc", b.compat_line_spacing);
+    let mut inner = String::new();
+    if let Some(w) = b.warp.as_ref().filter(|w| !w.preset.is_empty()) {
+        let gds: String = w
+            .adjust
+            .iter()
+            .filter(|(_, v)| v.is_finite())
+            .map(|(n, v)| format!("<a:gd name=\"{}\" fmla=\"val {}\"/>", esc_attr(n), v.round() as i64))
+            .collect();
+        let _ = write!(inner, "<a:prstTxWarp prst=\"{}\">{}</a:prstTxWarp>", esc_attr(&w.preset), element("a:avLst", &Attrs::default(), &gds));
+    }
+    match b.autofit {
+        Some(Autofit::None) => inner.push_str("<a:noAutofit/>"),
+        Some(Autofit::Resize) => inner.push_str("<a:spAutoFit/>"),
+        Some(Autofit::Shrink { font_scale, line_reduction }) => {
+            let (fs, lr) = (quant::fraction_units(font_scale), quant::fraction_units(line_reduction));
+            let a = Attrs::default().o("fontScale", (fs != 100_000).then_some(fs)).o("lnSpcReduction", (lr != 0).then_some(lr));
+            inner.push_str(&element("a:normAutofit", &a, ""));
+        }
+        None => {}
+    }
+    for raw in [&b.raw_scene3d, &b.raw_text3d].into_iter().flatten() {
+        inner.push_str(raw);
+    }
+    element("a:bodyPr", &a, &inner)
+}
+
+fn list_style_xml(ls: &ListStyle) -> String {
+    let mut inner = String::new();
+    if let Some(l) = &ls.default_level {
+        inner.push_str(&ppr_xml("a:defPPr", 0, &l.para, Some(&l.run)));
+    }
+    for (i, l) in ls.levels.iter().enumerate().take(9) {
+        if let Some(l) = l {
+            inner.push_str(&ppr_xml(&format!("a:lvl{}pPr", i + 1), 0, &l.para, Some(&l.run)));
+        }
+    }
+    element("a:lstStyle", &Attrs::default(), &inner)
+}
+
+fn spacing_xml(tag: &str, s: &Spacing) -> String {
+    match s {
+        Spacing::Lines { value } => format!("<{tag}><a:spcPct val=\"{}\"/></{tag}>", quant::fraction_units(*value).max(0)),
+        Spacing::Points { value } => format!("<{tag}><a:spcPts val=\"{}\"/></{tag}>", quant::text_points_units(*value).max(0)),
+    }
+}
+
+/// A paragraph's properties as `tag` (`a:pPr`, `a:lvlNpPr`, `a:defPPr`), with default run
+/// properties when `def` sets any.
+fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> String {
+    let len = |v: Option<f64>| v.map(quant::length_units);
+    let a = Attrs::default()
+        .o("marL", len(p.margin_left))
+        .o("marR", len(p.margin_right))
+        .o("lvl", (level > 0).then_some(level.min(8)))
+        .o("indent", len(p.indent))
+        .o("algn", p.align.map(|a| word_name(&ALIGNS, a)))
+        .o("defTabSz", len(p.default_tab))
+        .b("rtl", p.rtl)
+        .b("eaLnBrk", p.east_asian_line_break)
+        .o("fontAlgn", p.font_align.as_deref())
+        .b("latinLnBrk", p.latin_line_break)
+        .b("hangingPunct", p.hanging_punct);
+    let mut inner = String::new();
+    for (tag, s) in [("a:lnSpc", &p.line_spacing), ("a:spcBef", &p.space_before), ("a:spcAft", &p.space_after)] {
+        if let Some(s) = s {
+            inner.push_str(&spacing_xml(tag, s));
+        }
+    }
+    if let Some(x) = p.bullet_color.as_ref().and_then(color_xml) {
+        let _ = write!(inner, "<a:buClr>{x}</a:buClr>");
+    }
+    if let Some(v) = p.bullet_size {
+        let _ = write!(inner, "<a:buSzPct val=\"{}\"/>", quant::fraction_units(v));
+    }
+    if let Some(f) = &p.bullet_font {
+        let _ = write!(inner, "<a:buFont typeface=\"{}\"/>", esc_attr(f));
+    }
+    match &p.bullet {
+        Some(Bullet::None) => inner.push_str("<a:buNone/>"),
+        Some(Bullet::Char { char }) => {
+            let _ = write!(inner, "<a:buChar char=\"{}\"/>", esc_attr(char));
+        }
+        Some(Bullet::AutoNum { scheme, start_at }) => {
+            let a = Attrs::default().o("type", Some(scheme)).o("startAt", (*start_at != 1).then_some(start_at));
+            inner.push_str(&element("a:buAutoNum", &a, ""));
+        }
+        // A picture bullet names a picture this kit does not write: a plain bullet.
+        Some(Bullet::Picture { .. }) => inner.push_str("<a:buChar char=\"\u{2022}\"/>"),
+        None => {}
+    }
+    if let Some(tabs) = &p.tabs {
+        let t: String = tabs
+            .iter()
+            .take(64)
+            .map(|t| {
+                element("a:tab", &Attrs::default().o("pos", Some(quant::length_units(t.pos))).o("algn", Some(word_name(&TAB_ALIGNS, t.align))), "")
+            })
+            .collect();
+        inner.push_str(&element("a:tabLst", &Attrs::default(), &t));
+    }
+    if let Some(d) = def.filter(|d| !d.is_empty()) {
+        inner.push_str(&rpr_xml("a:defRPr", d));
+    }
+    element(tag, &a, &inner)
+}
+
+/// A run's properties as `tag` (`a:rPr`, `a:defRPr`, `a:endParaRPr`).
+fn rpr_xml(tag: &str, r: &RunProps) -> String {
+    let a = Attrs::default()
+        .o("lang", r.lang.as_deref())
+        .o("altLang", r.alt_lang.as_deref())
+        .o("sz", r.size.map(quant::text_points_units))
+        .b("b", r.bold)
+        .b("i", r.italic)
+        .o("u", r.underline.map(Underline::name))
+        .o(
+            "strike",
+            r.strike.map(|s| match s {
+                Strike::None => "noStrike",
+                Strike::Single => "sngStrike",
+                Strike::Double => "dblStrike",
+            }),
+        )
+        .o("kern", r.kern.map(quant::text_points_units))
+        .o(
+            "cap",
+            r.caps.map(|c| match c {
+                Caps::None => "none",
+                Caps::Small => "small",
+                Caps::All => "all",
+            }),
+        )
+        .o("spc", r.spacing.map(quant::text_points_units))
+        .o("baseline", r.baseline.map(quant::fraction_units))
+        .b("noProof", r.no_proof)
+        .b("dirty", r.dirty)
+        .b("smtClean", r.smt_clean);
+    let mut inner = String::new();
+    if let Some(l) = &r.outline {
+        inner.push_str(&line_xml(l, None));
+    }
+    if let Some(f) = &r.fill {
+        inner.push_str(&fill_xml(f, None));
+    }
+    if let Some(e) = &r.effects {
+        let x = effects_xml(&Effects { raw3d: None, ..e.clone() });
+        inner.push_str(if x.is_empty() { "<a:effectLst/>" } else { &x });
+    }
+    if let Some(x) = r.highlight.as_ref().and_then(color_xml) {
+        let _ = write!(inner, "<a:highlight>{x}</a:highlight>");
+    }
+    if let Some(x) = r.underline_color.as_ref().and_then(color_xml) {
+        let _ = write!(inner, "<a:uFill><a:solidFill>{x}</a:solidFill></a:uFill>");
+    }
+    for (slot, face) in [("latin", &r.font), ("ea", &r.font_ea), ("cs", &r.font_cs), ("sym", &r.font_sym)] {
+        if let Some(f) = face {
+            let _ = write!(inner, "<a:{slot} typeface=\"{}\"/>", esc_attr(f));
+        }
+    }
+    element(tag, &a, &inner)
+}
+
+fn paragraph_xml(p: &Paragraph, index: usize) -> String {
+    let mut inner = String::new();
+    if p.level > 0 || !p.props.is_empty() {
+        inner.push_str(&ppr_xml("a:pPr", p.level, &p.props, None));
+    }
+    let props = |r: &RunProps| if r.is_empty() { String::new() } else { rpr_xml("a:rPr", r) };
+    for (ri, r) in p.runs.iter().enumerate() {
+        match &r.kind {
+            RunKind::Break => inner.push_str(&element("a:br", &Attrs::default(), &props(&r.props))),
+            RunKind::Field { field } => {
+                // A field's id is a GUID the file needs; a fixed one for its place does.
+                let id = format!("{{{index:08X}-0000-4000-8000-{ri:012X}}}");
+                let a = Attrs::default().o("id", Some(id)).o("type", Some(field).filter(|f| !f.is_empty()));
+                let _ = write!(inner, "<a:fld{}>{}<a:t>{}</a:t></a:fld>", a.0, props(&r.props), esc(&r.text));
+            }
+            RunKind::Text | RunKind::Math(_) => {
+                let _ = write!(inner, "<a:r>{}<a:t>{}</a:t></a:r>", props(&r.props), esc(&r.text));
+            }
+        }
+    }
+    if !p.end_props.is_empty() {
+        inner.push_str(&rpr_xml("a:endParaRPr", &p.end_props));
+    }
+    element("a:p", &Attrs::default(), &inner)
 }
 
 #[cfg(test)]

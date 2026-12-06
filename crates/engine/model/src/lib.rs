@@ -12,6 +12,7 @@ pub mod forms;
 pub mod identities;
 pub mod kept;
 pub mod rich;
+pub mod shape_text;
 pub mod sheet;
 pub mod store;
 pub mod structure;
@@ -23,12 +24,12 @@ pub use cell::{Cell, CellPicture, Formula};
 pub use features::*;
 pub use identities::{CellIdentity, SheetIdentities, WorkbookIdentities};
 pub use kept::{KeptPart, KeptParts, KeptRel, SheetKept};
-/// The shared office values a drawing shape holds (fill, line, effects, geometry) and its ink.
-pub use kition_office_core::ink::{InkStroke, InkTool};
-pub use kition_office_core::stored;
 /// The shared chart description's types a stored chart holds: its type, its legend's place, a
 /// main axis's scale.
 pub use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
+/// The shared office values a drawing shape holds (fill, line, effects, geometry) and its ink.
+pub use kition_office_core::ink::{InkStroke, InkTool};
+pub use kition_office_core::stored;
 pub use rich::{RichText, RunColor, RunFont, TextRun};
 pub use sheet::{DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, LineIndex, Sheet, Visibility};
 pub use store::CellStore;

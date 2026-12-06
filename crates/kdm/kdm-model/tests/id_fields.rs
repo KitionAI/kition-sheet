@@ -222,10 +222,10 @@ const HANDLED: &[&str] = &[
     // A form control's kind by name, a value rather than a position.
     "features.rs: kind: String",
     // A shape's text body and style references kept as written, and its preset's adjust guides'
-    // formulas as the file wrote them (its geometry, fill, pen and effects are the shared office
-    // types, which hold no position, id or formula).
+    // formulas as the file wrote them (its geometry, fill, pen, effects and text are the shared
+    // office types, which hold no position, id or formula).
     "features.rs: fmla: String",
-    "features.rs: text_body: Option<String>",
+    "features.rs: text_kept: Option<String>",
     "features.rs: style_refs: Option<String>",
 ];
 

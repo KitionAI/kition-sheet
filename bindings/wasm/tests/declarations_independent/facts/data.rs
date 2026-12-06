@@ -100,7 +100,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             let tool = format!("drawing:{id}");
             match command {
                 "shape.setText" => {
-                    out.add(&tool, ["look.kind", "text"]);
+                    out.add(&tool, ["look.kind", "text", "look.paragraphs", "look.textKept"]);
                     out.add(&cx.sid(cx.active), ["props.protection"]);
                 }
                 "object.delete" => {

@@ -492,8 +492,8 @@ impl<'r> Reader<'r> {
             if !replica.exists(&shape) || !seen.insert(shape.clone()) || replica.object_type(&shape).ok().as_deref() != Some(crate::shapes::SHAPE) {
                 continue;
             }
-            let text = replica.text(&shape, "text").unwrap_or_default();
-            if let Some(s) = crate::shapes::read(&*self, k, &replica.get(&shape, "frame")?, &crate::shapes::look_of(replica, &shape)?, text) {
+            let text = replica.text_delta(&shape, "text").unwrap_or_default();
+            if let Some(s) = crate::shapes::read(&*self, k, &replica.get(&shape, "frame")?, &crate::shapes::look_of(replica, &shape)?, &text) {
                 sheet.shapes.push(s);
                 shapes.push(shape);
             }

@@ -51,7 +51,7 @@ pub use csv::{read_csv, write_csv};
 /// A stored office colour as its DrawingML colour element (`a:srgbClr`, `a:schemeClr`…).
 pub use dml::color_xml as dml_color_xml;
 pub use docid::{doc_id_of, with_doc_id};
-pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, retext_body, shape_text};
+pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, shape_text};
 pub use normalize::normalize_file_units;
 pub use ods::read_ods;
 pub use xls::read_xls;

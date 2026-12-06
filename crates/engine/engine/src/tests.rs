@@ -125,9 +125,9 @@ fn shape_text_edit_undo_redo_and_noop() {
     let id = s.execute("textBox.insert", json!({"at": "C4", "width": 210, "height": 90, "text": "Original"})).unwrap()["shape"].clone();
     let original = s.doc().unwrap().wb.active().unwrap().shapes[0].clone();
     let mut changed = original.clone();
-    changed.text = "First line\n\nSecond line & <text>".into();
+    changed.set_text("First line\n\nSecond line & <text>");
     let undo_len = s.doc().unwrap().undo.len();
-    s.execute("shape.setText", json!({"id": id, "text": changed.text})).unwrap();
+    s.execute("shape.setText", json!({"id": id, "text": changed.text.text()})).unwrap();
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0], changed);
     assert_eq!(s.doc().unwrap().undo.len(), undo_len + 1);
     s.execute("edit.undo", json!({})).unwrap();
@@ -144,7 +144,7 @@ fn shape_text_edit_undo_redo_and_noop() {
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0], changed);
 
     s.execute("shape.setText", json!({"id": id, "text": ""})).unwrap();
-    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text, "");
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.text(), "");
     s.execute("edit.undo", json!({})).unwrap();
     assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0], changed);
 }
@@ -173,7 +173,7 @@ fn shape_text_rejects_invalid_targets_and_params() {
     }
     s.execute("sheet.insert", json!({})).unwrap();
     assert!(matches!(s.execute("shape.setText", json!({"id": id, "text": "wrong sheet"})), Err(crate::EngineError::BadParams { .. })));
-    assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().shapes[0].text, "Original");
+    assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().shapes[0].text.text(), "Original");
     assert!(s.doc().unwrap().wb.active().unwrap().shapes.is_empty());
 }
 
@@ -189,7 +189,7 @@ fn shape_text_respects_sheet_protection() {
     assert_eq!(s.doc().unwrap().undo.len(), undo_len);
     s.execute("sheet.unprotect", json!({})).unwrap();
     s.execute("shape.setText", json!({"id": id, "text": "Changed"})).unwrap();
-    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text, "Changed");
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.text(), "Changed");
 }
 
 #[test]
@@ -199,11 +199,11 @@ fn shape_text_is_capped_like_a_cell() {
     // The cap counts characters, not bytes.
     let longest = "é".repeat(32_767);
     s.execute("shape.setText", json!({"id": id, "text": longest})).unwrap();
-    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.chars().count(), 32_767);
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.text().chars().count(), 32_767);
     let undo_len = s.doc().unwrap().undo.len();
     let too_long = "x".repeat(32_768);
     assert!(matches!(s.execute("shape.setText", json!({"id": id, "text": too_long})), Err(crate::EngineError::BadParams { .. })));
-    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.chars().count(), 32_767);
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().shapes[0].text.text().chars().count(), 32_767);
     assert_eq!(s.doc().unwrap().undo.len(), undo_len);
 }
 
@@ -220,7 +220,7 @@ fn shape_text_edit_survives_xlsx_roundtrip() {
     s.execute("file.open", json!({"name": "edited.xlsx", "base64": saved["base64"]})).unwrap();
     let shape = &s.doc().unwrap().wb.active().unwrap().shapes[0];
     assert_eq!(shape.kind, kition_sheet_model::ShapeKind::TextBox);
-    assert_eq!(shape.text, text);
+    assert_eq!(shape.text.text(), text);
 }
 
 #[test]

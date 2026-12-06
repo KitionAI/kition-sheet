@@ -7,11 +7,26 @@
 mod common;
 
 use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, peer, sync};
-use kition_sheet_model::stored::{Color, ColorMod, CustomPath, Dash, DashPreset, Fill, Geom, Gradient, GradientStop, Line, LineCap, Rgb, SchemeSlot};
+use kition_sheet_model::stored::{
+    Anchor as TextAnchor, Color, ColorMod, CustomPath, Dash, DashPreset, Fill, Geom, Gradient, GradientStop, Line, LineCap, Paragraph, Rgb, Run,
+    RunProps, SchemeSlot, TextBody, Warp,
+};
 use kition_sheet_model::{Anchor, AnchorMode, GradientKept, Shape, ShapeKind, Workbook};
 
 fn rgb(v: u32) -> Color {
     Color::rgb(Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// A title in the middle of its box, 14 pt bold.
+fn title() -> TextBody {
+    TextBody {
+        paragraphs: vec![Paragraph {
+            runs: vec![Run::with("Title", RunProps { size: Some(14.0), bold: Some(true), ..RunProps::default() })],
+            ..Paragraph::default()
+        }],
+        anchor: Some(TextAnchor::Middle),
+        ..TextBody::default()
+    }
 }
 
 fn shapes() -> Vec<Shape> {
@@ -29,10 +44,10 @@ fn shapes() -> Vec<Shape> {
                 cap: Some(LineCap::Flat),
                 ..Line::default()
             },
-            text: "Title".into(),
+            text: title(),
             groups: vec![1],
-            text_body: Some(
-                "<xdr:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:r><a:rPr sz=\"1400\" b=\"1\"/><a:t>Title</a:t></a:r></a:p></xdr:txBody>"
+            text_kept: Some(
+                "<xdr:txBody><a:bodyPr anchor=\"ctr\"/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1400\" b=\"1\"/><a:t>Title</a:t></a:r></a:p></xdr:txBody>"
                     .into(),
             ),
             ..Default::default()
@@ -134,10 +149,11 @@ fn an_art_text_warp_a_connector_end_and_a_move_all_stay() {
     }
     let mut a = first(&wb, &blobs);
     let mut b = peer(&a, 2, &blobs);
-    let warped = "<xdr:txBody><a:bodyPr anchor=\"ctr\"><a:prstTxWarp prst=\"textArchUp\"><a:avLst/></a:prstTxWarp></a:bodyPr><a:lstStyle/><a:p><a:r><a:rPr sz=\"1400\" b=\"1\"/><a:t>Title</a:t></a:r></a:p></xdr:txBody>";
+    let warped = TextBody { warp: Some(Warp { preset: "textArchUp".into(), ..Warp::default() }), ..title() };
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
-            s.shapes[0].text_body = Some(warped.into());
+            s.shapes[0].text = warped.clone();
+            s.shapes[0].text_kept = None;
             s.shapes[1].connection =
                 Some(kition_sheet_model::ShapeConnection { start: Some(kition_sheet_model::ConnectionEnd { id: 12, site: 1 }), end: None });
         }
@@ -156,7 +172,10 @@ fn an_art_text_warp_a_connector_end_and_a_move_all_stay() {
     let after = b.model().workbook.sheet(0).map(|s| s.shapes.clone()).unwrap_or_default();
     // The warp (in the text body), then a move and fill of that shape; the glued end, then a pen
     // on the connector: each member is its own entry, so all stay.
-    assert_eq!((after[0].text_body.as_deref(), after[0].anchor.dx, after[0].fill.clone()), (Some(warped), 55.0, Fill::Solid(rgb(0x112233))));
+    assert_eq!(
+        (&after[0].text, after[0].text_kept.as_deref(), after[0].anchor.dx, after[0].fill.clone()),
+        (&warped, None, 55.0, Fill::Solid(rgb(0x112233)))
+    );
     assert_eq!(
         (after[1].connection.as_ref().and_then(|c| c.start).map(|e| e.id), after[1].line.fill.clone()),
         (Some(12), Some(Fill::Solid(rgb(0x00AA00))))

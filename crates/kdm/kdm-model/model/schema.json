@@ -331,9 +331,42 @@
           "geom": { "type": "office.Geom", "optional": true, "description": "Its outline; left out: a plain rectangle" },
           "fill": { "type": "office.Fill", "optional": true, "description": "Left out: not filled" },
           "line": { "type": "office.Line", "optional": true },
-          "effects": { "type": "office.Effects", "optional": true }
+          "effects": { "type": "office.Effects", "optional": true },
+          "textFrame": { "type": "office.TextBody", "optional": true, "description": "The text's frame (TextBody without paragraphs); left out: none set" },
+          "paragraphs": { "optional": true, "description": "Each paragraph's properties (office.Paragraph without runs), in order; left out: none set" }
         } },
-        "text": { "kind": "text" },
+        "text": {
+          "kind": "text",
+          "marks": {
+            "font": { "expand": "after" },
+            "fontEa": { "expand": "after" },
+            "fontCs": { "expand": "after" },
+            "fontSym": { "expand": "after" },
+            "size": { "expand": "after" },
+            "bold": { "expand": "after" },
+            "italic": { "expand": "after" },
+            "underline": { "expand": "after" },
+            "underlineStyle": { "expand": "after" },
+            "underlineColor": { "expand": "after", "type": "office.Color" },
+            "strike": { "expand": "after" },
+            "baseline": { "expand": "after" },
+            "caps": { "expand": "after" },
+            "spacing": { "expand": "after" },
+            "kern": { "expand": "after" },
+            "color": { "expand": "after", "type": "office.Color" },
+            "fill": { "expand": "after", "type": "office.Fill" },
+            "outline": { "expand": "after", "type": "office.Line" },
+            "highlight": { "expand": "after", "type": "office.Color" },
+            "link": { "expand": "none", "type": "office.Hyperlink" },
+            "lang": { "expand": "after" },
+            "altLang": { "expand": "after" },
+            "effects": { "expand": "after", "type": "office.Effects" },
+            "noProof": { "expand": "after" },
+            "dirty": { "expand": "after" },
+            "smtClean": { "expand": "after" },
+            "field": { "expand": "none" }
+          }
+        },
         "key": { "kind": "integer", "optional": true, "readOnly": true }
       },
       "toolId": { "field": "key", "prefix": "drawing:" }

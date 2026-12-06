@@ -1036,7 +1036,8 @@ pub fn retype(c: &mut stored::Chart, plot: Plot) {
     for s in &mut c.series {
         if xy && s.x_values.is_none() {
             s.x_values = s.categories.take().map(stored::NumberData::Ref);
-        } else if !xy && s.categories.is_none()
+        } else if !xy
+            && s.categories.is_none()
             && let Some(stored::NumberData::Ref(r)) = &s.x_values
         {
             s.categories = Some(r.clone());
@@ -1358,7 +1359,9 @@ fn chart_switch(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let Some(c) = sh.charts.get(ci) else { return Ok(Json::Null) };
         // Charts read from a file have no source range: take the block their series span.
-        let Some((src, by_rows)) = c.source.clone().map(|s| (s.formula, c.by_rows)).or_else(|| series_block(&c.series)) else { return Ok(Json::Null) };
+        let Some((src, by_rows)) = c.source.clone().map(|s| (s.formula, c.by_rows)).or_else(|| series_block(&c.series)) else {
+            return Ok(Json::Null);
+        };
         let xy = Plot::of(c).is_xy();
         let (sheet_name, body) = split_sheet(&src);
         let src_sheet = sheet_name.and_then(|n| cx.wb.sheet_index(&n)).unwrap_or(si);
@@ -1624,7 +1627,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             tail: arrow.then_some(stored::LineEnd { kind: stored::LineEndKind::Triangle, ..Default::default() }),
             ..Default::default()
         },
-        text: str_param(p, "text").unwrap_or("").into(),
+        text: str_param(p, "text").filter(|t| !t.is_empty()).map(stored::TextBody::plain).unwrap_or_default(),
         // A shape's text is white, as in a newly inserted shape.
         style_refs: (!(text_box || line)).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
         ..Default::default()
@@ -1657,12 +1660,12 @@ fn shape_set_text(s: &mut Session, p: &Json) -> Result<Json> {
     if sh.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
-    if shape.text == text {
+    if shape.text.text() == text {
         return ok();
     }
     edit(s, |cx| {
         let shape = cx.sheet_mut(sheet)?.shapes.iter_mut().find(|shape| shape.id == id).ok_or_else(|| bad("shape.setText", "no such text box"))?;
-        shape.text = text.into();
+        shape.set_text(text);
         Ok(Json::Null)
     })
 }
@@ -2371,7 +2374,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
         kind: ShapeKind::Icon,
         anchor: Anchor { cell: at, dx: 4.0, dy: 4.0, width: size, height: size, mode: anchor_mode_param(p).unwrap_or_default(), one_cell: false },
         fill: color.stored().map_or(stored::Fill::None, stored::Fill::Solid),
-        text: name,
+        text: stored::TextBody::plain(&name),
         ..Default::default()
     };
     let sheet = d.wb.active_sheet;

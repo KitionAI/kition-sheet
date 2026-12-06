@@ -5,17 +5,17 @@ use std::fmt::Write as _;
 
 use std::collections::BTreeMap;
 
-use kition_office_core::stored::{Fill, Geom, Line, quant};
+use kition_office_core::stored::{Fill, Geom, Line, TextBody, quant};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
 use kition_sheet_model::{
-    Anchor, AnchorMode, Color, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet,
+    Anchor, AnchorMode, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet,
 };
 
 use crate::IoError;
 use crate::dml;
 use crate::read::Ctx;
 use crate::tables::EMU_PER_PX;
-use crate::xml::{El, esc, esc_attr};
+use crate::xml::{El, esc_attr};
 
 // ---------------------------------------------------------------- reading
 
@@ -79,35 +79,6 @@ fn read_anchor(a: &El, sheet: &Sheet) -> Option<Anchor> {
         }
         _ => None,
     }
-}
-
-/// Colour of a DrawingML colour choice inside `e` (e.g. a `solidFill`).
-pub fn dml_color(e: &El) -> Option<Color> {
-    if let Some(c) = e.child("srgbClr").and_then(|c| c.attr("val")) {
-        return Color::from_hex(c);
-    }
-    if let Some(c) = e.child("sysClr").and_then(|c| c.attr("lastClr")) {
-        return Color::from_hex(c);
-    }
-    if let Some(c) = e.child("schemeClr").and_then(|c| c.attr("val")) {
-        let i = match c {
-            "bg1" | "lt1" => 0,
-            "tx1" | "dk1" => 1,
-            "bg2" | "lt2" => 2,
-            "tx2" | "dk2" => 3,
-            "accent1" => 4,
-            "accent2" => 5,
-            "accent3" => 6,
-            "accent4" => 7,
-            "accent5" => 8,
-            "accent6" => 9,
-            "hlink" => 10,
-            "folHlink" => 11,
-            _ => return None,
-        };
-        return Some(Color::Theme(i, 0));
-    }
-    None
 }
 
 fn mime_for(name: &str) -> &'static str {
@@ -572,37 +543,6 @@ fn read_object(
     Ok(())
 }
 
-/// A DrawingML colour inside `e` (a `solidFill`, a gradient stop, a style reference) with its
-/// opacity: `srgbClr`, `sysClr` (its last colour), `schemeClr` with the luminance changes
-/// of its lighter and darker variants (`lumMod`, `lumOff`; `tint`, `shade` as near as a
-/// tint goes).
-pub fn dml_color_alpha(e: &El) -> Option<(Color, Option<u32>)> {
-    let c = e.children.iter().find(|c| matches!(c.name.as_str(), "srgbClr" | "sysClr" | "schemeClr"))?;
-    let alpha = c.child("alpha").and_then(|a| a.attr_u32("val")).map(|v| v.min(100_000));
-    let color = match c.name.as_str() {
-        "srgbClr" => Color::from_hex(c.attr("val")?)?,
-        "sysClr" => Color::from_hex(c.attr("lastClr")?)?,
-        _ => {
-            let Some(Color::Theme(i, _)) = dml_color(e) else { return None };
-            let val = |n: &str| c.child(n).and_then(|x| x.attr_i64("val")).map(|v| v.clamp(0, 100_000));
-            let tint = match (val("lumMod"), val("lumOff"), val("tint"), val("shade")) {
-                (_, Some(off), _, _) if off > 0 => off / 100,
-                (Some(m), _, _, _) if m < 100_000 => -(100_000 - m) / 100,
-                (_, _, Some(t), _) if t < 100_000 => (100_000 - t) / 100,
-                (_, _, _, Some(s)) if s < 100_000 => -(100_000 - s) / 100,
-                _ => 0,
-            };
-            Color::Theme(i, tint.clamp(-1000, 1000) as i16)
-        }
-    };
-    Some((color, alpha))
-}
-
-/// The plain text of a text body: its paragraphs' runs, one line per paragraph.
-fn body_text(tb: &El) -> String {
-    tb.kids("p").map(|p| p.kids("r").filter_map(|r| r.child("t")).map(|t| t.text.as_str()).collect::<String>()).collect::<Vec<_>>().join("\n")
-}
-
 /// The `val N` guides of a preset's adjust list as its adjust values by guide name.
 fn adjust_of(guides: &[GuideKept]) -> BTreeMap<String, f64> {
     guides.iter().filter_map(|g| Some((g.name.clone(), g.fmla.strip_prefix("val ")?.trim().parse::<f64>().ok().filter(|v| v.is_finite())?))).collect()
@@ -667,9 +607,9 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
         (None, None) => (Geom::default(), Vec::new()),
     };
     let tb = obj.child("txBody");
-    let text = tb.map(body_text).unwrap_or_default();
-    // The body as written, unless it is what the writer makes of the plain text.
-    let text_body = tb.map(|tb| crate::xml::dml_xml(tb, "xdr:txBody")).filter(|src| *src != plain_body(&text, None));
+    let text = tb.map(dml::read_text_body).unwrap_or_default();
+    // The body as written, unless it is what the writer makes of the text.
+    let text_kept = tb.map(|tb| crate::xml::dml_xml(tb, "xdr:txBody")).filter(|src| *src != dml::text_body_xml(&text));
     Some(Shape {
         id: 0,
         kind: if tx_box { ShapeKind::TextBox } else { ShapeKind::Shape },
@@ -679,7 +619,7 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
         line,
         effects: dml::read_effects(sp),
         text,
-        text_body,
+        text_kept,
         style_refs: style.map(|s| crate::xml::dml_xml(s, "xdr:style")),
         adjust_kept,
         gradient_kept,
@@ -725,7 +665,7 @@ fn as_ink(obj: &El, mut sh: Shape) -> Shape {
     sh.geom = Geom::default();
     sh.fill = Fill::None;
     sh.line = Line::default();
-    sh.text_body = None;
+    sh.text_kept = None;
     sh.adjust_kept = Vec::new();
     sh.gradient_kept = None;
     sh.line_gradient_kept = None;
@@ -906,109 +846,6 @@ fn write_group(s: &mut String, sheet: &Sheet, members: &[&Shape], depth: usize, 
     s.push_str("</xdr:grpSp>");
 }
 
-/// The text body the writer makes of plain text, one paragraph per line; `like` is the file's
-/// body whose box and first paragraph's and run's formatting the new text takes.
-/// The text body `src` (`xdr:txBody`) holding `text` instead of its own text, keeping every
-/// paragraph's and run's look: the characters the two texts share at their start and end keep
-/// their runs, and the characters typed between them take the look of the character before them
-/// (or after them, at the start). `None` when `src` does not read.
-pub fn retext_body(src: &str, text: &str) -> Option<String> {
-    let tb = crate::xml::parse(src.as_bytes()).ok()?;
-    // Each paragraph's pPr and end-of-paragraph look, and each run's look, by index.
-    let paras: Vec<&El> = tb.kids("p").collect();
-    let mut looks: Vec<String> = Vec::new();
-    // The old text's characters, each with its paragraph and run look; a paragraph's end is '\n'
-    // with no run.
-    let mut chars: Vec<(char, usize, Option<usize>)> = Vec::new();
-    for (pi, p) in paras.iter().enumerate() {
-        if pi > 0 {
-            chars.push(('\n', pi - 1, None));
-        }
-        for r in p.kids("r") {
-            let look = r.child("rPr").map(|e| crate::xml::dml_xml(e, "a:rPr")).unwrap_or_default();
-            looks.push(look);
-            let at = looks.len() - 1;
-            chars.extend(r.child("t").map(|t| t.text.as_str()).unwrap_or_default().chars().map(|c| (c, pi, Some(at))));
-        }
-    }
-    let old: Vec<char> = chars.iter().map(|c| c.0).collect();
-    let new: Vec<char> = text.chars().collect();
-    let start = old.iter().zip(&new).take_while(|(a, b)| a == b).count();
-    let end = old.iter().rev().zip(new.iter().rev()).take(old.len().min(new.len()) - start).take_while(|(a, b)| a == b).count();
-    // The look typed characters take: the character before the edit's, else the one after.
-    let typed = chars[..start].iter().rev().chain(chars[old.len() - end..].iter()).find(|c| c.2.is_some()).map(|c| (c.1, c.2));
-    let mut out: Vec<(char, usize, Option<usize>)> = chars[..start].to_vec();
-    for &c in &new[start..new.len() - end] {
-        let (pi, run) = typed.unwrap_or((paras.len().saturating_sub(1), None));
-        out.push((c, pi, if c == '\n' { None } else { run }));
-    }
-    out.extend_from_slice(&chars[old.len() - end..]);
-    // Written back: the body's own properties, then a paragraph per line, its runs grouped by look.
-    let mut s = String::from("<xdr:txBody>");
-    for e in tb.children.iter().filter(|e| e.name.ends_with("bodyPr") || e.name.ends_with("lstStyle")) {
-        s.push_str(&crate::xml::dml_xml(e, if e.name.ends_with("bodyPr") { "a:bodyPr" } else { "a:lstStyle" }));
-    }
-    let lines: Vec<&[(char, usize, Option<usize>)]> = out.split(|c| c.0 == '\n').collect();
-    // The paragraph each line's look comes from: its first character's, else the paragraph its
-    // line break ended in (the one after it), else the last.
-    let breaks: Vec<usize> = out.iter().filter(|c| c.0 == '\n').map(|c| c.1).collect();
-    for (li, line) in lines.iter().enumerate() {
-        let pi = line
-            .first()
-            .map(|c| c.1)
-            .or_else(|| li.checked_sub(1).and_then(|k| breaks.get(k)).map(|p| (p + 1).min(paras.len().saturating_sub(1))))
-            .unwrap_or(paras.len().saturating_sub(1));
-        let p = paras.get(pi);
-        s.push_str("<a:p>");
-        if let Some(ppr) = p.and_then(|p| p.child("pPr")) {
-            s.push_str(&crate::xml::dml_xml(ppr, "a:pPr"));
-        }
-        let mut k = 0;
-        while k < line.len() {
-            let look = line[k].2;
-            let n = line[k..].iter().take_while(|c| c.2 == look).count();
-            let run: String = line[k..k + n].iter().map(|c| c.0).collect();
-            let r_pr = look.and_then(|i| looks.get(i)).cloned().unwrap_or_default();
-            let _ = write!(s, "<a:r>{r_pr}<a:t>{}</a:t></a:r>", esc(&run));
-            k += n;
-        }
-        if let Some(end) = p.and_then(|p| p.child("endParaRPr")) {
-            s.push_str(&crate::xml::dml_xml(end, "a:endParaRPr"));
-        }
-        s.push_str("</a:p>");
-    }
-    s.push_str("</xdr:txBody>");
-    Some(s)
-}
-
-fn plain_body(text: &str, like: Option<&El>) -> String {
-    let body_pr = like
-        .and_then(|b| b.child("bodyPr"))
-        .map(|e| crate::xml::dml_xml(e, "a:bodyPr"))
-        .unwrap_or_else(|| "<a:bodyPr wrap=\"square\" rtlCol=\"0\" anchor=\"t\"/>".into());
-    let first_p = like.and_then(|b| b.child("p"));
-    let p_pr = first_p.and_then(|p| p.child("pPr")).map(|e| crate::xml::dml_xml(e, "a:pPr")).unwrap_or_default();
-    let r_pr = like
-        .and_then(|b| b.kids("p").flat_map(|p| p.kids("r")).find_map(|r| r.child("rPr")))
-        .map(|e| crate::xml::dml_xml(e, "a:rPr"))
-        .unwrap_or_else(|| "<a:rPr lang=\"en-US\"/>".into());
-    let end_pr = if like.is_some() {
-        r_pr.replacen("<a:rPr", "<a:endParaRPr", 1).replace("</a:rPr>", "</a:endParaRPr>")
-    } else {
-        "<a:endParaRPr lang=\"en-US\"/>".into()
-    };
-    let mut s = format!("<xdr:txBody>{body_pr}<a:lstStyle/>");
-    for line in text.split('\n') {
-        if line.is_empty() {
-            let _ = write!(s, "<a:p>{p_pr}{end_pr}</a:p>");
-        } else {
-            let _ = write!(s, "<a:p>{p_pr}<a:r>{r_pr}<a:t>{}</a:t></a:r></a:p>", esc(line));
-        }
-    }
-    s.push_str("</xdr:txBody>");
-    s
-}
-
 thread_local! {
     /// While a drawing part is written: each shape's object id to its drawing id there, for
     /// connectors' ends ([`write_drawing`] fills them in last).
@@ -1141,11 +978,10 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
     if let Some(st) = &sh.style_refs {
         s.push_str(st);
     }
-    let kept = sh.text_body.as_deref().and_then(|src| crate::xml::parse(src.as_bytes()).ok().map(|tb| (src, tb)));
-    match kept {
-        Some((src, tb)) if body_text(&tb) == sh.text => s.push_str(src),
-        Some((_, tb)) => s.push_str(&plain_body(&sh.text, Some(&tb))),
-        None if !sh.text.is_empty() => s.push_str(&plain_body(&sh.text, None)),
+    // The body as the file wrote it while reading it still gives the shape's text.
+    match sh.text_kept.as_deref().filter(|src| crate::xml::parse(src.as_bytes()).is_ok_and(|tb| dml::read_text_body(&tb) == sh.text)) {
+        Some(src) => s.push_str(src),
+        None if sh.text != TextBody::default() => s.push_str(&dml::text_body_xml(&sh.text)),
         None => {}
     }
     s.push_str("</xdr:sp>");
@@ -1365,13 +1201,12 @@ pub struct ShapeTextRun {
     pub italic: bool,
     pub underline: bool,
     pub strike: bool,
-    pub color: Color,
-    /// Opacity in 1,000ths of a percent.
-    pub alpha: Option<u32>,
+    /// Its paint: the run's colour (a gradient's first stop), else the style's text colour.
+    pub color: kition_office_core::stored::Color,
     pub font: Option<String>,
 }
 
-/// One paragraph of a shape's text.
+/// One paragraph of a shape's text (a line break starts another).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ShapeTextPara {
     pub align: TextPlace,
@@ -1394,8 +1229,8 @@ pub struct ShapeText {
     /// Left, top, right, bottom insets in points.
     pub insets: [f32; 4],
     pub wrap: bool,
-    /// Art text's preset text warp (`a:bodyPr/a:prstTxWarp`, KitDrawing 1.3 DR26): its name and
-    /// adjust values (`a:gd` `val`); the text bends with it.
+    /// Art text's preset text warp (`KitDrawing` 1.3 DR26): its name and adjust values; the text
+    /// bends with it.
     pub warp: Option<(String, Vec<(String, f64)>)>,
 }
 
@@ -1403,111 +1238,95 @@ pub struct ShapeText {
 /// the theme's first accent, its text in the theme's body font, white (lt1).
 pub const DEFAULT_SHAPE_STYLE: &str = "<xdr:style><a:lnRef idx=\"2\"><a:schemeClr val=\"accent1\"><a:shade val=\"50000\"/></a:schemeClr></a:lnRef><a:fillRef idx=\"1\"><a:schemeClr val=\"accent1\"/></a:fillRef><a:effectRef idx=\"0\"><a:schemeClr val=\"accent1\"/></a:effectRef><a:fontRef idx=\"minor\"><a:schemeClr val=\"lt1\"/></a:fontRef></xdr:style>";
 
-/// How a shape's text is drawn: from its kept text body (fonts, sizes, colours, alignment,
-/// spacing) while that is still its text, else its plain text in the default look (11 points,
-/// a text box's at its top left, another shape's in its middle).
+/// How a shape's text is drawn, from its stored text: what the text leaves out is the kit's
+/// default, 11 points, the insets 0.1 inch across and 0.05 inch down, wrapped, a text box's text at
+/// its top left and another shape's in its middle, in the colour its style's font reference gives
+/// (`xdr:style/a:fontRef`), else black. A paragraph's and its runs' unset properties come from the
+/// body's list style at its level.
 pub fn shape_text(sh: &Shape) -> ShapeText {
+    use kition_office_core::stored::{Align, Anchor as TextAnchor, RunKind, Spacing, Strike, Underline};
     // An icon's text names it and an ink stroke's holds its points: neither is shown.
     if matches!(sh.kind, ShapeKind::Icon | ShapeKind::Ink) {
         return ShapeText::default();
     }
-    let body = sh.text_body.as_deref().and_then(|src| crate::xml::parse(src.as_bytes()).ok()).filter(|tb| body_text(tb) == sh.text);
-    // The text colour the shape's style gives (`xdr:style/a:fontRef`: white on the default
-    // shape), for runs that set none.
+    let body = &sh.text;
     let styled = sh
         .style_refs
         .as_deref()
         .and_then(|src| crate::xml::parse(src.as_bytes()).ok())
-        .and_then(|st| st.child("fontRef").and_then(dml_color_alpha))
-        .unwrap_or((Color::Rgb(0), None));
-    let emu_pt = |v: Option<i64>, default: f32| v.map_or(default, |e| (e.clamp(0, 50_000_000) as f32) / 12_700.0);
-    let Some(tb) = body else {
-        let middle = sh.kind != ShapeKind::TextBox;
-        let align = if middle { TextPlace::Middle } else { TextPlace::Start };
-        let paras = sh
-            .text
-            .split('\n')
-            .map(|line| ShapeTextPara {
-                align,
-                runs: if line.is_empty() {
-                    vec![]
-                } else {
-                    vec![ShapeTextRun {
-                        text: line.to_string(),
-                        size: 11.0,
-                        bold: false,
-                        italic: false,
-                        underline: false,
-                        strike: false,
-                        color: styled.0,
-                        alpha: styled.1,
-                        font: None,
-                    }]
-                },
-                size: 11.0,
-                line_multiple: 1.0,
-                ..Default::default()
-            })
-            .collect();
-        return ShapeText { paras, anchor: align, insets: [7.2, 3.6, 7.2, 3.6], wrap: true, warp: None };
+        .and_then(|st| st.child("fontRef").and_then(dml::read_color))
+        .unwrap_or_else(|| kition_office_core::stored::Color::rgb(kition_office_core::stored::Rgb(0, 0, 0)));
+    let middle = sh.kind != ShapeKind::TextBox;
+    let default_place = if middle { TextPlace::Middle } else { TextPlace::Start };
+    let anchor = match body.anchor {
+        None => default_place,
+        Some(TextAnchor::Middle) => TextPlace::Middle,
+        Some(TextAnchor::Bottom) => TextPlace::End,
+        Some(_) => TextPlace::Start,
     };
-    let bp = tb.child("bodyPr");
-    let attr = |n: &str| bp.and_then(|b| b.attr_i64(n));
-    let anchor = match bp.and_then(|b| b.attr("anchor")) {
-        Some("ctr") => TextPlace::Middle,
-        Some("b") => TextPlace::End,
-        _ => TextPlace::Start,
-    };
-    let insets = [emu_pt(attr("lIns"), 7.2), emu_pt(attr("tIns"), 3.6), emu_pt(attr("rIns"), 7.2), emu_pt(attr("bIns"), 3.6)];
-    let wrap = bp.and_then(|b| b.attr("wrap")) != Some("none");
-    let warp = bp.and_then(|b| b.child("prstTxWarp")).and_then(|w| {
-        let name = w.attr("prst").filter(|p| *p != "textNoShape" && *p != "textPlain")?;
-        let adj = w
-            .child("avLst")
-            .map(|av| {
-                av.kids("gd")
-                    .filter_map(|gd| Some((gd.attr("name")?.to_string(), gd.attr("fmla")?.strip_prefix("val ")?.trim().parse::<f64>().ok()?)))
-                    .filter(|(_, v)| v.is_finite())
-                    .take(8)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Some((name.to_string(), adj))
-    });
+    let insets = body.resolved_insets().map(|v| v.clamp(0.0, 4000.0) as f32);
+    let warp = body
+        .warp
+        .as_ref()
+        .filter(|w| w.preset != "textNoShape" && w.preset != "textPlain")
+        .map(|w| (w.preset.clone(), w.adjust.iter().filter(|(_, v)| v.is_finite()).take(8).map(|(k, v)| (k.clone(), *v)).collect()));
     let mut paras = Vec::new();
-    for p in tb.kids("p").take(10_000) {
-        let ppr = p.child("pPr");
-        let align = match ppr.and_then(|x| x.attr("algn")) {
-            Some("ctr") => TextPlace::Middle,
-            Some("r") => TextPlace::End,
-            _ => TextPlace::Start,
+    for p in body.paragraphs.iter().take(10_000) {
+        let mut props = p.props.clone();
+        let mut run_defaults = kition_office_core::stored::RunProps::default();
+        for level in [body.list_style.level(p.level), body.list_style.default_level.as_deref()].into_iter().flatten() {
+            props.inherit(&level.para);
+            run_defaults.inherit(&level.run);
+        }
+        let align = match props.align {
+            None => default_place,
+            Some(Align::Center) => TextPlace::Middle,
+            Some(Align::Right) => TextPlace::End,
+            Some(_) => TextPlace::Start,
         };
-        let spacing = |n: &str| ppr.and_then(|x| x.child(n));
-        let line_multiple =
-            spacing("lnSpc").and_then(|l| l.child("spcPct")).and_then(|v| v.attr_f64("val")).map_or(1.0, |v| (v / 100_000.0).clamp(0.1, 10.0) as f32);
-        let line_points =
-            spacing("lnSpc").and_then(|l| l.child("spcPts")).and_then(|v| v.attr_f64("val")).map(|v| (v / 100.0).clamp(0.0, 2000.0) as f32);
-        let space_before =
-            spacing("spcBef").and_then(|l| l.child("spcPts")).and_then(|v| v.attr_f64("val")).map_or(0.0, |v| (v / 100.0).clamp(0.0, 2000.0) as f32);
-        let indent = emu_pt(ppr.and_then(|x| x.attr_i64("marL")), 0.0);
-        let look = |rpr: Option<&El>, text: String| {
-            let flag = |n: &str| rpr.and_then(|r| r.attr_bool(n)).unwrap_or(false);
-            let (color, alpha) = rpr.and_then(|r| r.child("solidFill")).and_then(dml_color_alpha).unwrap_or(styled);
+        let (line_multiple, line_points) = match props.line_spacing {
+            Some(Spacing::Lines { value }) => (value.clamp(0.1, 10.0) as f32, None),
+            Some(Spacing::Points { value }) => (1.0, Some(value.clamp(0.0, 2000.0) as f32)),
+            None => (1.0, None),
+        };
+        let space_before = match props.space_before {
+            Some(Spacing::Points { value }) => value.clamp(0.0, 2000.0) as f32,
+            _ => 0.0,
+        };
+        let indent = props.margin_left.map_or(0.0, |v| v.clamp(0.0, 4000.0) as f32);
+        let look = |r: &kition_office_core::stored::RunProps, text: String| {
+            let mut r = r.clone();
+            r.inherit(&run_defaults);
+            let color = match &r.fill {
+                Some(Fill::Solid(c)) if !c.is_auto() => c.clone(),
+                Some(Fill::Gradient(g)) => g.stops.first().map_or_else(|| styled.clone(), |s| s.color.clone()),
+                Some(Fill::Pattern(pt)) => pt.fg.clone(),
+                _ => styled.clone(),
+            };
             ShapeTextRun {
                 text,
-                size: rpr.and_then(|r| r.attr_f64("sz")).map_or(11.0, |v| (v / 100.0).clamp(1.0, 4000.0) as f32),
-                bold: flag("b"),
-                italic: flag("i"),
-                underline: rpr.and_then(|r| r.attr("u")).is_some_and(|u| u != "none"),
-                strike: rpr.and_then(|r| r.attr("strike")).is_some_and(|u| u != "noStrike"),
+                size: r.size.map_or(11.0, |v| v.clamp(1.0, 4000.0) as f32),
+                bold: r.bold.unwrap_or(false),
+                italic: r.italic.unwrap_or(false),
+                underline: r.underline.is_some_and(|u| u != Underline::None),
+                strike: r.strike.is_some_and(|s| s != Strike::None),
                 color,
-                alpha,
-                font: rpr.and_then(|r| r.child("latin").or_else(|| r.child("ea"))).and_then(|f| f.attr("typeface")).map(str::to_string),
+                font: r.font.or(r.font_ea),
             }
         };
-        let runs: Vec<ShapeTextRun> = p.kids("r").filter_map(|r| Some(look(r.child("rPr"), r.child("t")?.text.clone()))).collect();
-        let size = runs.first().map(|r| r.size).unwrap_or_else(|| look(p.child("endParaRPr"), String::new()).size);
-        paras.push(ShapeTextPara { align, runs, size, line_multiple, line_points, space_before, indent });
+        let empty_size = look(&p.end_props, String::new()).size;
+        let mut line = ShapeTextPara { align, runs: Vec::new(), size: empty_size, line_multiple, line_points, space_before, indent };
+        for r in &p.runs {
+            if r.kind == RunKind::Break {
+                // A line break: the line so far is a paragraph of its own, without space before.
+                let next = ShapeTextPara { runs: Vec::new(), space_before: 0.0, size: look(&r.props, String::new()).size, ..line.clone() };
+                let done = std::mem::replace(&mut line, next);
+                paras.push(ShapeTextPara { size: done.runs.first().map_or(done.size, |r| r.size), ..done });
+                continue;
+            }
+            line.runs.push(look(&r.props, r.text.clone()));
+        }
+        paras.push(ShapeTextPara { size: line.runs.first().map_or(line.size, |r| r.size), ..line });
     }
-    ShapeText { paras, anchor, insets, wrap, warp }
+    ShapeText { paras, anchor, insets, wrap: body.wrap.unwrap_or(true), warp }
 }

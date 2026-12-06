@@ -620,8 +620,7 @@ impl SheetDocument {
         let edit = self.shape_edit.as_ref()?;
         let (_, sheet) = self.sheet()?;
         let mut shape = sheet.shapes.iter().find(|s| s.id == edit.id)?.clone();
-        shape.text.clone_from(&edit.text);
-        shape.text_body = None;
+        shape.set_text(&edit.text);
         let (w, h) = (shape.anchor.width.max(0.0), shape.anchor.height.max(0.0));
         let at = (
             Self::col_x(sheet, shape.anchor.cell.col) + f64::from(shape.anchor.dx),

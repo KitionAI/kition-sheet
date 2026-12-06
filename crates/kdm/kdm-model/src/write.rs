@@ -1490,7 +1490,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                         after.identities.drawings.get(&shape.id),
                     )?;
                     crate::shapes::write_look(self.tx, &created, None, &props)?;
-                    crate::shapes::write_text(self.tx, &created, "", &shape.text)?;
+                    crate::shapes::write_text(self.tx, &created, &kition_sheet_model::stored::TextBody::default(), &shape.text)?;
                     out.push(created);
                 }
             }

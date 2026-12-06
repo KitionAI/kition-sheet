@@ -642,6 +642,88 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
     assert_eq!(session.model().workbook.sheet(0).unwrap().shapes, wb.sheet(0).unwrap().shapes);
 }
 
+/// A shape's text in `content.json`: its characters in the `text` field (paragraphs separated by
+/// `\n`), each run property a mark under the shared name and value (`RunProps::to_marks`); the
+/// frame (`TextBody::frame`) and the paragraphs' properties (`Paragraph::without_runs`) as `look`
+/// entries, and the file's text body as `textKept`. Plain text is a plain string and no entry.
+#[test]
+fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
+    use kition_sheet_model::stored::{Align, Anchor as TextAnchor, Color as Paint, Fill, ParaProps, Paragraph, Rgb, Run, RunProps, TextBody};
+    use kition_sheet_model::{Shape, ShapeKind};
+    let kept = "<xdr:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Q3 </a:t></a:r><a:r><a:rPr lang=\"en-US\" sz=\"1800\" b=\"1\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:rPr><a:t>up</a:t></a:r></a:p><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>next</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"800\"/></a:p></xdr:txBody>";
+    let mut wb = Workbook::new();
+    wb.sheet_mut(0).unwrap().shapes = vec![
+        Shape {
+            id: 45,
+            kind: ShapeKind::TextBox,
+            text: TextBody {
+                paragraphs: vec![
+                    Paragraph {
+                        props: ParaProps { align: Some(Align::Center), ..ParaProps::default() },
+                        runs: vec![
+                            Run::new("Q3 "),
+                            Run::with(
+                                "up",
+                                RunProps {
+                                    size: Some(18.0),
+                                    bold: Some(true),
+                                    fill: Some(Fill::Solid(Paint::rgb(Rgb(0xC0, 0, 0)))),
+                                    ..RunProps::default()
+                                },
+                            ),
+                        ],
+                        ..Paragraph::default()
+                    },
+                    Paragraph {
+                        runs: vec![Run::new("next")],
+                        end_props: RunProps { size: Some(8.0), ..RunProps::default() },
+                        ..Paragraph::default()
+                    },
+                ],
+                anchor: Some(TextAnchor::Middle),
+                insets: [Some(0.0); 4],
+                wrap: Some(false),
+                ..TextBody::default()
+            },
+            text_kept: Some(kept.into()),
+            ..Shape::default()
+        },
+        Shape { id: 46, text: TextBody::plain("Hello\nworld"), ..Shape::default() },
+        Shape { id: 47, kind: ShapeKind::TextBox, text: TextBody::plain(""), ..Shape::default() },
+    ];
+    let content = content_of(&wb);
+    assert!(problems(&content).is_empty(), "{:?}", problems(&content));
+    let shape = |id: u64| objects(&content, "Shape").into_iter().find(|s| s["look"]["id"] == id).unwrap().clone();
+    let formatted = shape(45);
+    assert_eq!(
+        formatted["text"],
+        serde_json::json!([
+            { "insert": "Q3 " },
+            { "attributes": { "bold": true, "color": { "rgb": "#C00000" }, "size": 18 }, "insert": "up" },
+            { "insert": "\nnext" }
+        ])
+    );
+    assert_eq!(
+        formatted["look"],
+        serde_json::json!({
+            "id": 45,
+            "kind": "textBox",
+            "textFrame": { "anchor": "middle", "insets": [0, 0, 0, 0], "wrap": false },
+            "paragraphs": [{ "align": "center" }, { "endProps": { "size": 8 } }],
+            "textKept": kept
+        })
+    );
+    let plain = shape(46);
+    assert_eq!((&plain["text"], &plain["look"]), (&serde_json::json!("Hello\nworld"), &serde_json::json!({ "id": 46, "kind": "shape" })));
+    // One empty paragraph: no characters, so the paragraphs entry says there is one.
+    let empty = shape(47);
+    assert_eq!((empty.get("text"), &empty["look"]), (None, &serde_json::json!({ "id": 47, "kind": "textBox", "paragraphs": [{}] })));
+    // And they read back as they were.
+    let blobs = SharedBlobs::default();
+    let session = common::first(&wb, &blobs);
+    assert_eq!(session.model().workbook.sheet(0).unwrap().shapes, wb.sheet(0).unwrap().shapes);
+}
+
 /// A chart's `parts` in `content.json`: one entry per member of the shared chart
 /// (`kition_office_core::stored::Chart`) and its id, its data as references (`{"ref": …}`) whose
 /// formulas are in the replica's id form (the sheet's and its rows' and columns' object ids, so a

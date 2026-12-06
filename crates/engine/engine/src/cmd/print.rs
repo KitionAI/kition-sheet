@@ -1158,7 +1158,7 @@ fn draw_shape(pg: &mut Page, wb: &Workbook, shp: &Shape, at: (f32, f32, f32, f32
             .iter()
             .take(5000)
             .map(|piece| {
-                let color = kition_sheet_chart::shape_rgba(piece.run.color, piece.run.alpha, &wb.theme).unwrap_or([0, 0, 0, 255]);
+                let color = kition_sheet_chart::paint_rgba(&piece.run.color, &wb.theme).unwrap_or([0, 0, 0, 255]);
                 (color, crate::shape_text::outline(face, piece.size, &piece.text, f64::from(piece.x), f64::from(piece.baseline), piece.run.italic))
             })
             .collect();
@@ -1178,7 +1178,7 @@ fn draw_shape(pg: &mut Page, wb: &Workbook, shp: &Shape, at: (f32, f32, f32, f32
     };
     let measure = |run: &crate::shape_text::ShapeTextRun, size: f32, s: &str| kition_sheet_pdf::text_width(font_of(run), size, s);
     for piece in crate::shape_text::layout(&text, size.0, size.1, &measure).iter().take(5000) {
-        let color = kition_sheet_chart::shape_rgba(piece.run.color, piece.run.alpha, &wb.theme).map_or([0, 0, 0], blend);
+        let color = kition_sheet_chart::paint_rgba(&piece.run.color, &wb.theme).map_or([0, 0, 0], blend);
         let (px, py, ps) = (x + piece.x * k, y + piece.baseline * k, piece.size * k);
         pg.text(px, py, ps, font_of(piece.run), color, &piece.text);
         let width = kition_sheet_pdf::text_width(font_of(piece.run), ps, &piece.text);
@@ -1862,8 +1862,16 @@ mod tests {
             kind: ShapeKind::TextBox,
             anchor: Anchor { cell: CellRef::new(2, col), width: 120.0, height: 60.0, ..Default::default() },
             fill: kition_sheet_model::stored::Fill::Solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0))),
-            text: "Big".into(),
-            text_body: Some("<xdr:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz=\"1800\"/><a:t>Big</a:t></a:r></a:p></xdr:txBody>".into()),
+            text: kition_sheet_model::stored::TextBody {
+                paragraphs: vec![kition_sheet_model::stored::Paragraph {
+                    runs: vec![kition_sheet_model::stored::Run::with(
+                        "Big",
+                        kition_sheet_model::stored::RunProps { size: Some(18.0), ..Default::default() },
+                    )],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
             ..Default::default()
         };
         let d = s.doc_mut().unwrap();

@@ -1159,7 +1159,13 @@ fn object_probe() -> (Set, Set, Set) {
                 required.extend([("drawing:1", "look.ink"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
             }
             "drawing.ink" => required.push(("sheet:1", "props.protection")),
-            "drawing.text" => required.extend([("drawing:2", "text"), ("drawing:2", "look.textBody"), ("drawing:2", "look.kind")]),
+            "drawing.text" => required.extend([
+                ("drawing:2", "text"),
+                ("drawing:2", "look.textFrame"),
+                ("drawing:2", "look.paragraphs"),
+                ("drawing:2", "look.textKept"),
+                ("drawing:2", "look.kind"),
+            ]),
             "drawing.format" => required.push(("drawing:2", "look.kind")),
             "drawing.connect" => {
                 required.extend([("drawing:2", "look.geom"), ("drawing:3", "look.geom"), ("workbook", "~nextObjectId")]);

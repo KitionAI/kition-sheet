@@ -6,9 +6,9 @@ use std::io::Read;
 
 use kition_sheet_core::CellRef;
 use kition_sheet_model::stored::{
-    Color as Paint, ColorMod, Dash, DashPreset, Fill, Geom, Line, LineCap, LineEnd, LineEndKind, LineJoin, Rgb, SchemeSlot,
+    Color as Paint, ColorMod, Dash, DashPreset, Fill, Geom, Line, LineCap, LineEnd, LineEndKind, LineJoin, Rgb, SchemeSlot, TextBody,
 };
-use kition_sheet_model::{AnchorMode, Color, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{AnchorMode, Shape, ShapeKind, Sheet, Workbook};
 
 use super::minimal;
 use crate::{read_xlsx, write_xlsx};
@@ -244,8 +244,8 @@ fn a_text_body_is_kept_while_its_text_is_and_lends_its_look_to_new_text() {
           <a:p><a:endParaRPr sz="800"/></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:twoCellAnchor>"#;
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let sh = &sheet(&wb).shapes[0];
-    assert_eq!(sh.text, "Title and more\n");
-    let body = sh.text_body.as_deref().unwrap();
+    assert_eq!(sh.text.text(), "Title and more\n");
+    let body = sh.text_kept.as_deref().unwrap();
     assert!(body.starts_with("<xdr:txBody><a:bodyPr vert=\"horz\""), "{body}");
     assert!(!body.contains("hlinkClick"), "relationships are not kept: {body}");
     let xml = part(&saved, "xl/drawings/drawing1.xml");
@@ -255,13 +255,13 @@ fn a_text_body_is_kept_while_its_text_is_and_lends_its_look_to_new_text() {
     assert_eq!(text.anchor, crate::TextPlace::Middle);
     assert_eq!(text.insets, [0.0; 4]);
     let title = &text.paras[0].runs[0];
-    assert_eq!((title.size, title.bold, title.color, title.font.as_deref()), (14.0, true, Color::Rgb(0x1F3864), Some("Arial")));
+    assert_eq!((title.size, title.bold, title.color.clone(), title.font.as_deref()), (14.0, true, Paint::rgb(Rgb(0x1F, 0x38, 0x64)), Some("Arial")));
     assert_eq!((text.paras[0].align, text.paras[0].line_multiple), (crate::TextPlace::Middle, 1.09));
     assert_eq!(text.paras[1].size, 8.0);
 
     // New text takes the box and the first run's look.
     let mut wb = wb;
-    wb.sheet_mut(0).unwrap().shapes[0].text = "New".into();
+    wb.sheet_mut(0).unwrap().shapes[0].set_text("New");
     let saved = write_xlsx(&wb).unwrap();
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(
@@ -269,7 +269,7 @@ fn a_text_body_is_kept_while_its_text_is_and_lends_its_look_to_new_text() {
         "{xml}"
     );
     let (back, _) = read_xlsx(&saved).unwrap();
-    assert_eq!(sheet(&back).shapes[0].text, "New");
+    assert_eq!(sheet(&back).shapes[0].text.text(), "New");
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn shapes_made_in_kition_round_trip_unchanged() {
                 tail: arrow.then_some(LineEnd { kind: LineEndKind::Triangle, ..Default::default() }),
                 ..Default::default()
             },
-            text: if kind == ShapeKind::TextBox { "a\n\nb".into() } else { String::new() },
+            text: if kind == ShapeKind::TextBox { TextBody::plain("a\n\nb") } else { TextBody::default() },
             ..Default::default()
         });
     }
@@ -333,9 +333,9 @@ fn shape_text_takes_its_colour_from_the_style_unless_a_run_sets_one() {
     let (wb, _, _) = round_trip(&with_drawing(shape));
     let mut sh = sheet(&wb).shapes[0].clone();
     let runs = &crate::shape_text(&sh).paras[0].runs;
-    assert_eq!((runs[0].color, runs[1].color), (Color::Theme(0, 0), Color::Rgb(0xFF0000)));
+    assert_eq!((runs[0].color.clone(), runs[1].color.clone()), (Paint::theme(SchemeSlot::Lt1), Paint::rgb(Rgb(0xFF, 0, 0))));
     // Plain text typed into it is white too.
-    sh.text = "Typed".into();
-    sh.text_body = None;
-    assert_eq!(crate::shape_text(&sh).paras[0].runs[0].color, Color::Theme(0, 0));
+    sh.text = TextBody::plain("Typed");
+    sh.text_kept = None;
+    assert_eq!(crate::shape_text(&sh).paras[0].runs[0].color, Paint::theme(SchemeSlot::Lt1));
 }

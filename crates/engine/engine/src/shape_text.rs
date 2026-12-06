@@ -244,7 +244,7 @@ mod tests {
     fn plain_text_wraps_at_spaces_and_between_east_asian_characters() {
         let sh = Shape {
             kind: ShapeKind::TextBox,
-            text: "aaaa bbbb cccc\n\u{4E00}\u{4E01}\u{4E02}\u{4E03}\u{4E04}\u{4E05}\u{4E06}\u{4E07}".into(),
+            text: kition_sheet_model::stored::TextBody::plain("aaaa bbbb cccc\n\u{4E00}\u{4E01}\u{4E02}\u{4E03}\u{4E04}\u{4E05}\u{4E06}\u{4E07}"),
             ..Default::default()
         };
         let text = shape_text(&sh);
@@ -259,7 +259,7 @@ mod tests {
 
     #[test]
     fn a_shape_centres_its_plain_text() {
-        let sh = Shape { kind: ShapeKind::Shape, text: "ab".into(), ..Default::default() };
+        let sh = Shape { kind: ShapeKind::Shape, text: kition_sheet_model::stored::TextBody::plain("ab"), ..Default::default() };
         let text = shape_text(&sh);
         let pieces = layout(&text, 200.0, 100.0, &fixed);
         let width = 2.0 * 11.0 * PX_PER_PT * 0.5;

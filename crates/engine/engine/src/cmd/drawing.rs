@@ -12,7 +12,7 @@ use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_office_core::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{Anchor, AnchorMode, Color, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{Anchor, AnchorMode, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -635,7 +635,7 @@ pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
         geometry: dm::Geometry::from(&sh.geom),
         fill: dm::Fill::try_from(&sh.fill).ok(),
         stroke: if sh.line.is_empty() { None } else { dm::Stroke::try_from(&sh.line).ok() },
-        text: Some(dm::TextBody { anchor: if text_box { dm::TextAnchor::Top } else { dm::TextAnchor::Middle }, ..rich_text(sh) }),
+        text: Some(rich_text(sh)),
         chart: None,
         ink: None,
         members: None,
@@ -678,128 +678,22 @@ pub fn reroute_connectors(sheet: &mut Sheet) {
     }
 }
 
-/// A shape's text as the shared description's (DR8): from its text body when it has one that is
-/// still its text (the runs' looks that differ from the default: 11 pt, regular, black), else
-/// its plain text.
+/// A shape's text as the shared description's (DR8), through the shared conversion from the
+/// stored text (`stored::TextBody` to `model::TextBody`): its anchor, when the text leaves it out,
+/// is the one it is drawn with (a text box's top, another shape's middle); a warp that draws
+/// nothing (`textNoShape`, `textPlain`) is left out.
 fn rich_text(sh: &Shape) -> dm::TextBody {
-    let kept = sh.text_body.is_some() && sh.text.chars().any(|c| !c.is_whitespace());
-    let drawn = crate::shape_text::shape_text(sh);
-    let warp = drawn.warp.as_ref().map(|(preset, adj)| dm::Warp { preset: preset.clone(), adjust: adj.iter().cloned().collect() });
-    if !kept || drawn.paras.iter().flat_map(|p| &p.runs).map(|r| r.text.as_str()).collect::<String>() != sh.text.replace('\n', "") {
-        return dm::TextBody { warp, ..dm::TextBody::plain(&sh.text) };
+    let mut body = sh.text.clone();
+    if body.anchor.is_none() {
+        body.anchor = Some(if sh.kind == ShapeKind::TextBox { stored::Anchor::Top } else { stored::Anchor::Middle });
     }
-    let paragraphs = drawn
-        .paras
-        .iter()
-        .map(|p| dm::Paragraph {
-            align: match p.align {
-                crate::shape_text::TextPlace::Middle => Some(dm::Align::Center),
-                crate::shape_text::TextPlace::End => Some(dm::Align::Right),
-                crate::shape_text::TextPlace::Start => None,
-            },
-            runs: p
-                .runs
-                .iter()
-                .map(|r| dm::Run {
-                    text: r.text.clone(),
-                    font: r.font.clone(),
-                    size: (r.size != 11.0).then_some(f64::from(r.size)),
-                    bold: r.bold.then_some(true),
-                    italic: r.italic.then_some(true),
-                    underline: r.underline.then_some(true),
-                    color: if r.color != Color::Rgb(0) || r.alpha.is_some() { run_color(r.color, r.alpha) } else { None },
-                })
-                .collect(),
-        })
-        .collect();
-    dm::TextBody { paragraphs, warp, ..dm::TextBody::plain("") }
-}
-
-/// Text for XML.
-fn esc(t: &str) -> String {
-    t.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
-/// A text run's colour (the cell colour the text body reads, with its opacity in 1,000ths of a
-/// percent), described.
-fn run_color(c: Color, alpha: Option<u32>) -> Option<dm::Color> {
-    let c = c.stored()?;
-    let c = match alpha {
-        Some(a) => c.with_alpha(f64::from(a.min(100_000)) / 100_000.0),
-        None => c,
-    };
-    dm::Color::try_from(&c).ok()
+    body.warp = body.warp.filter(|w| kition_office_core::warp::is_warp(&w.preset) && w.preset != "textPlain");
+    dm::TextBody::try_from(&body).unwrap_or_else(|_| dm::TextBody { warp: body.warp.clone(), ..dm::TextBody::plain(&body.text()) })
 }
 
 /// A failed conversion from the description, as a command's error on `property`.
 fn unsupported(property: &str) -> impl Fn(ConvertError) -> DrawingError + '_ {
     move |e| DrawingError::unsupported(property, e.0)
-}
-
-/// The text body (`xdr:txBody`) of the shared description's text: a paragraph per paragraph, a
-/// run per run, with their alignment and looks; drawn and saved as the shape's text.
-fn text_body_xml(t: &dm::TextBody, text_box: bool) -> std::result::Result<String, DrawingError> {
-    let anchor = if text_box { "t" } else { "ctr" };
-    let body_pr = format!("vertOverflow=\"clip\" wrap=\"square\" rtlCol=\"0\" anchor=\"{anchor}\"");
-    let mut x = match t.warp.as_ref().filter(|w| w.preset.chars().all(|c| c.is_ascii_alphanumeric())) {
-        Some(w) => {
-            let gds: String = w
-                .adjust
-                .iter()
-                .filter(|(n, v)| n.chars().all(|c| c.is_ascii_alphanumeric()) && v.is_finite())
-                .map(|(n, v)| format!("<a:gd name=\"{n}\" fmla=\"val {}\"/>", v.round() as i64))
-                .collect();
-            format!(
-                "<xdr:txBody><a:bodyPr {body_pr}><a:prstTxWarp prst=\"{}\"><a:avLst>{gds}</a:avLst></a:prstTxWarp></a:bodyPr><a:lstStyle/>",
-                w.preset
-            )
-        }
-        None => format!("<xdr:txBody><a:bodyPr {body_pr}/><a:lstStyle/>"),
-    };
-    for p in &t.paragraphs {
-        x.push_str("<a:p>");
-        if let Some(a) = p.align {
-            let algn = match a {
-                dm::Align::Left => "l",
-                dm::Align::Center => "ctr",
-                dm::Align::Right => "r",
-                dm::Align::Justify => "just",
-            };
-            x.push_str(&format!("<a:pPr algn=\"{algn}\"/>"));
-        }
-        for r in &p.runs {
-            if r.text.is_empty() {
-                continue;
-            }
-            let mut attrs = String::from(" lang=\"en-US\"");
-            if let Some(sz) = r.size {
-                attrs.push_str(&format!(" sz=\"{}\"", (sz.clamp(1.0, 4000.0) * 100.0).round() as i64));
-            }
-            if r.bold == Some(true) {
-                attrs.push_str(" b=\"1\"");
-            }
-            if r.italic == Some(true) {
-                attrs.push_str(" i=\"1\"");
-            }
-            if r.underline == Some(true) {
-                attrs.push_str(" u=\"sng\"");
-            }
-            let mut inner = String::new();
-            if let Some(c) = &r.color {
-                let c = stored::Color::try_from(c).map_err(unsupported("color"))?;
-                if let Some(xml) = kition_sheet_xlsx::dml_color_xml(&c) {
-                    inner.push_str(&format!("<a:solidFill>{xml}</a:solidFill>"));
-                }
-            }
-            if let Some(f) = &r.font {
-                inner.push_str(&format!("<a:latin typeface=\"{}\"/>", esc(f)));
-            }
-            x.push_str(&format!("<a:r><a:rPr{attrs}>{inner}</a:rPr><a:t>{}</a:t></a:r>", esc(&r.text)));
-        }
-        x.push_str("</a:p>");
-    }
-    x.push_str("</xdr:txBody>");
-    Ok(x)
 }
 
 pub(super) fn mode_name(m: AnchorMode) -> &'static str {
@@ -822,16 +716,16 @@ pub(super) fn anchor_mode(name: &str) -> Option<AnchorMode> {
 /// A cell colour described: `None` for automatic. (A chart's colours are the shared stored
 /// colour; this pair stays to check a cell colour's tint reads back through the description.)
 #[cfg(test)]
-pub(super) fn cell_color(c: Color) -> Option<dm::Color> {
+pub(super) fn cell_color(c: kition_sheet_model::Color) -> Option<dm::Color> {
     dm::Color::try_from(&c.stored()?).ok()
 }
 
 /// A described colour as a cell colour: an RGB value or a theme slot with no transform, `lumMod`,
 /// or `lumMod` and `lumOff` making a tint, opaque.
 #[cfg(test)]
-pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<Color, DrawingError> {
+pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<kition_sheet_model::Color, DrawingError> {
     let stored = stored::Color::try_from(c).map_err(unsupported("color"))?;
-    Color::from_stored(&stored).ok_or_else(|| {
+    kition_sheet_model::Color::from_stored(&stored).ok_or_else(|| {
         DrawingError::unsupported("color.mods", "a chart colour is opaque RGB, or a theme colour with at most a tint (lumMod, lumOff)")
     })
 }
@@ -941,42 +835,107 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     if after.text != before.text
         && let Some(t) = &after.text
     {
-        // A sheet shape keeps plain text and, for its looks, a text body that is drawn and saved
-        // while it is still that text: formatted text writes one.
-        // A warp (art text, DR26) lives in the text body too: setting or removing one writes it.
-        let warp_changed = t.warp != before.text.as_ref().and_then(|b| b.warp.clone());
         if let Some(w) = &t.warp
             && !kition_office_core::warp::is_warp(&w.preset)
         {
             return Err(DrawingError::unsupported("warp", format!("no text warp `{}`", w.preset)));
         }
-        let formatted = warp_changed
-            || t.warp.is_some()
-            || t.paragraphs.iter().any(|p| p.align.is_some())
-            || t.paragraphs.iter().flat_map(|p| &p.runs).any(|r| {
-                r.font.is_some()
-                    || r.size.is_some()
-                    || r.bold == Some(true)
-                    || r.italic == Some(true)
-                    || r.underline == Some(true)
-                    || r.color.is_some()
-            });
-        let text = t.text();
-        if text.chars().nth(MAX_TEXT).is_some() {
+        if t.text().chars().nth(MAX_TEXT).is_some() {
             return Err(DrawingError::invalid("text is longer than 32,767 characters"));
         }
-        // Plain text (typed in the shape) keeps the body's looks: the characters it keeps keep
-        // their runs, typed ones take the look where they were typed.
-        if formatted {
-            sh.text_body = Some(text_body_xml(t, sh.kind == ShapeKind::TextBox)?);
-        } else if text != sh.text
-            && let Some(body) = sh.text_body.as_deref().and_then(|b| kition_sheet_xlsx::retext_body(b, &text))
-        {
-            sh.text_body = Some(body);
+        let text = text_back(&sh.text, before.text.as_ref(), t)?;
+        if text != sh.text {
+            sh.text = text;
+            sh.text_kept = None;
         }
-        sh.text = text;
     }
     Ok(())
+}
+
+/// Whether a described text sets no look: no alignment, and runs without properties.
+fn is_plain(t: &dm::TextBody) -> bool {
+    t.paragraphs.iter().all(|p| {
+        p.align.is_none()
+            && p.runs
+                .iter()
+                .all(|r| r.font.is_none() && r.size.is_none() && r.bold.is_none() && r.italic.is_none() && r.underline.is_none() && r.color.is_none())
+    })
+}
+
+/// The stored text after a described text changed from `before` (`None`: the shape had none
+/// described) to `after`, starting from `stored`: only what changed is written, so what the
+/// description does not hold (spacing, bullets, a run's language…) stays.
+/// - its layout (anchor, insets, wrap, autofit) and warp, each when changed;
+/// - plain text (no alignment, no run properties) is put into the stored paragraphs: the
+///   characters kept keep their looks (`shape_text::retext`);
+/// - paragraphs with the same runs as before take the alignment and run properties that changed;
+/// - other paragraphs replace the stored ones, through the shared conversion, sizes on the file's
+///   grid.
+fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &dm::TextBody) -> std::result::Result<stored::TextBody, DrawingError> {
+    let was = before.cloned().unwrap_or_default();
+    let mut body = stored.clone();
+    if (&after.anchor, &after.insets, &after.wrap, &after.autofit) != (&was.anchor, &was.insets, &was.wrap, &was.autofit) {
+        let frame = stored::TextBody::try_from(&dm::TextBody { paragraphs: Vec::new(), ..after.clone() }).map_err(unsupported("text"))?;
+        body.anchor = frame.anchor;
+        body.insets = frame.insets.map(|v| v.map(quant::length));
+        body.wrap = frame.wrap;
+        // A shrink keeps its last scale while it still shrinks.
+        if !(matches!(frame.autofit, Some(stored::Autofit::Shrink { .. })) && matches!(body.autofit, Some(stored::Autofit::Shrink { .. }))) {
+            body.autofit = frame.autofit;
+        }
+    }
+    if after.warp != was.warp {
+        body.warp.clone_from(&after.warp);
+    }
+    if after.paragraphs == was.paragraphs {
+        return Ok(body);
+    }
+    if is_plain(after) {
+        return Ok(kition_sheet_model::shape_text::retext(&body, &after.text()));
+    }
+    let same_runs = |a: &dm::Paragraph, b: &dm::Paragraph| a.runs.len() == b.runs.len() && a.runs.iter().zip(&b.runs).all(|(x, y)| x.text == y.text);
+    let described =
+        stored::TextBody::try_from(&dm::TextBody { paragraphs: after.paragraphs.clone(), ..dm::TextBody::default() }).map_err(unsupported("text"))?;
+    let aligned = after.paragraphs.len() == was.paragraphs.len()
+        && after.paragraphs.len() == body.paragraphs.len()
+        && after.paragraphs.iter().zip(&was.paragraphs).all(|(a, b)| same_runs(a, b))
+        && was.paragraphs.iter().zip(&body.paragraphs).all(|(w, p)| w.runs.len() == p.runs.len());
+    if !aligned {
+        body.paragraphs = described.paragraphs;
+        for r in body.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
+            r.props.size = r.props.size.map(quant::text_points);
+        }
+        kition_sheet_model::shape_text::normalize(&mut body);
+        return Ok(body);
+    }
+    for (((a, w), d), p) in after.paragraphs.iter().zip(&was.paragraphs).zip(&described.paragraphs).zip(body.paragraphs.iter_mut()) {
+        if a.align != w.align {
+            p.props.align = d.props.align;
+        }
+        for (((ar, wr), dr), pr) in a.runs.iter().zip(&w.runs).zip(&d.runs).zip(p.runs.iter_mut()) {
+            let (to, from) = (&mut pr.props, &dr.props);
+            if ar.font != wr.font {
+                to.font.clone_from(&from.font);
+            }
+            if ar.size != wr.size {
+                to.size = from.size.map(quant::text_points);
+            }
+            if ar.bold != wr.bold {
+                to.bold = from.bold;
+            }
+            if ar.italic != wr.italic {
+                to.italic = from.italic;
+            }
+            if ar.underline != wr.underline {
+                to.underline = from.underline;
+            }
+            if ar.color != wr.color {
+                to.fill.clone_from(&from.fill);
+            }
+        }
+    }
+    kition_sheet_model::shape_text::normalize(&mut body);
+    Ok(body)
 }
 
 /// A fill given by a command on the file's grid: a gradient's stops at whole 1/100,000 of its
@@ -1018,8 +977,8 @@ mod tests {
         let mut back = Session::new();
         back.execute("file.open", json!({"name": "d.xlsx", "base64": b64})).unwrap();
         let shapes = &back.doc().unwrap().wb.sheet(0).unwrap().shapes;
-        let colors: Vec<Color> = shapes.iter().map(|sh| crate::shape_text::shape_text(sh).paras[0].runs[0].color).collect();
-        assert_eq!(colors, [Color::Theme(0, 0), Color::Rgb(0)]);
+        let colors: Vec<stored::Color> = shapes.iter().map(|sh| crate::shape_text::shape_text(sh).paras[0].runs[0].color.clone()).collect();
+        assert_eq!(colors, [stored::Color::theme(SchemeSlot::Lt1), stored::Color::rgb(stored::Rgb(0, 0, 0))]);
     }
 
     #[test]
@@ -1666,8 +1625,8 @@ mod tests {
     #[test]
     fn theme_tints_round_trip() {
         for tint in [-500i16, 0, 250, 600] {
-            let c = cell_color(Color::Theme(5, tint)).unwrap();
-            assert_eq!(cell_color_back(&c).unwrap(), Color::Theme(5, tint), "tint {tint}");
+            let c = cell_color(kition_sheet_model::Color::Theme(5, tint)).unwrap();
+            assert_eq!(cell_color_back(&c).unwrap(), kition_sheet_model::Color::Theme(5, tint), "tint {tint}");
         }
     }
 }

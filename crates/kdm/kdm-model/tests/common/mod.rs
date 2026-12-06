@@ -14,9 +14,9 @@ use kition_kit::session::{BlobSink, BlobSource, KitError, KitModel, KitSession, 
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_formula::adjust::{Axis, Edit, adjust};
 use kition_sheet_model::{
-    Anchor, AutoFilter, Cell, CellPicture, CfOperator, CfRule, CfValueKind, Chart, Comment, CondFormat, DefinedName, Formula, Hyperlink,
-    Image, LineInfo, PivotTable, RichText, RunColor, RunFont, Shape, ShapeKind, Sheet, SheetProtection, Sparkline, Style, StyleId, Table,
-    TableColumn, TextRun, Validation, ValidationKind, Visibility, Workbook,
+    Anchor, AutoFilter, Cell, CellPicture, CfOperator, CfRule, CfValueKind, Chart, Comment, CondFormat, DefinedName, Formula, Hyperlink, Image,
+    LineInfo, PivotTable, RichText, RunColor, RunFont, Shape, ShapeKind, Sheet, SheetProtection, Sparkline, Style, StyleId, Table, TableColumn,
+    TextRun, Validation, ValidationKind, Visibility, Workbook,
 };
 
 pub type Session = KitSession<SheetModel>;
@@ -265,7 +265,7 @@ pub fn rich() -> Workbook {
             id: 5,
             kind: ShapeKind::TextBox,
             anchor: Anchor { cell: at("K2"), dx: 0.0, dy: 0.0, width: 80.0, height: 40.0, mode: Default::default(), one_cell: false },
-            text: "Note".into(),
+            text: kition_sheet_model::stored::TextBody::plain("Note"),
             ..Default::default()
         }];
         d.images = vec![Image {

@@ -782,9 +782,11 @@ pub struct Shape {
     /// Shadows, glow, soft edges, kept 3-D settings; left out: none.
     #[serde(default, skip_serializing_if = "no_effects")]
     pub effects: stored::Effects,
-    /// Its plain text (an icon's name).
-    #[serde(default)]
-    pub text: String,
+    /// Its text (`KitDrawing` text, `kition_office_core::stored::TextBody`): the frame, the
+    /// paragraphs and their runs, its runs kept in one form (`crate::shape_text::normalize`). An
+    /// icon's text is its name, one plain paragraph. Left out: no text.
+    #[serde(default, skip_serializing_if = "no_text")]
+    pub text: stored::TextBody,
     /// An ink shape's strokes (`KitDrawing` 1.2, `kition_office_core::ink::InkStroke`): points in
     /// points from the shape's top-left corner, pressure 0 to 1, width in points.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -807,10 +809,11 @@ pub struct Shape {
     /// connection sites; the connector follows them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connection: Option<ShapeConnection>,
-    /// The text body as the file wrote it (`xdr:txBody`: runs' fonts, sizes and colours,
-    /// paragraph alignment and spacing, insets), written back while `text` is still its text.
+    /// The text body as the file wrote it (`xdr:txBody`), when the `.xlsx` writer would write
+    /// `text` otherwise (another attribute order, members the shared text does not hold): written
+    /// back while reading it still gives `text`, dropped when the text is edited.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_body: Option<String>,
+    pub text_kept: Option<String>,
     /// The shape's style references (`xdr:style`: theme line, fill, effect and font), as written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_refs: Option<String>,
@@ -837,14 +840,14 @@ impl Default for Shape {
             fill: stored::Fill::None,
             line: stored::Line::default(),
             effects: stored::Effects::default(),
-            text: String::new(),
+            text: stored::TextBody::default(),
             ink: Vec::new(),
             groups: Vec::new(),
             rot: 0.0,
             flip_h: false,
             flip_v: false,
             connection: None,
-            text_body: None,
+            text_kept: None,
             style_refs: None,
             adjust_kept: Vec::new(),
             gradient_kept: None,
@@ -864,6 +867,13 @@ impl Shape {
         self.preset().is_some_and(kition_office_core::connect::is_line_preset)
     }
 
+    /// Puts plain `text` into the shape (`crate::shape_text::retext`: kept characters keep their
+    /// looks) and drops the file's text body.
+    pub fn set_text(&mut self, text: &str) {
+        self.text = crate::shape_text::retext(&self.text, text);
+        self.text_kept = None;
+    }
+
     /// Drops the kept members whose value is gone (a gradient's spelling once the fill is no
     /// longer a gradient, the file's guides once the outline is no longer a preset), after an
     /// edit that replaced the value.
@@ -878,6 +888,10 @@ impl Shape {
             self.adjust_kept.clear();
         }
     }
+}
+
+fn no_text(t: &stored::TextBody) -> bool {
+    *t == stored::TextBody::default()
 }
 
 fn no_fill() -> stored::Fill {

@@ -4,20 +4,12 @@
 
 use kition_office_core::preset::FillMode;
 use kition_office_core::stored::{self, CustomPath, Fill, Geom, Gradient, LineEndKind, SchemeSlot};
-use kition_sheet_model::{Color, Shape, ShapeKind, Theme};
+use kition_sheet_model::{Shape, ShapeKind, Theme};
 
 use crate::{Paint, Prim, Rgba};
 
 /// Pixels (96 dpi) per point.
 const PX_PER_PT: f64 = 96.0 / 72.0;
-
-/// A cell colour (a shape's text run's) with an opacity in 1,000ths of a percent; `None` for
-/// automatic.
-pub fn shape_rgba(c: Color, alpha: Option<u32>, theme: &Theme) -> Option<Rgba> {
-    let [r, g, b] = c.resolve(theme)?;
-    let a = alpha.map_or(255, |a| ((a.min(100_000) as f32) / 100_000.0 * 255.0).round() as u8);
-    Some([r, g, b, a])
-}
 
 /// The workbook theme's colours by slot, for the shared drawing code's colour resolution.
 struct ThemeColors<'a>(&'a Theme);

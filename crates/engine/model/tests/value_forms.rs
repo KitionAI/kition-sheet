@@ -123,7 +123,13 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
     pins(
         &shape,
         r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
-            "geom":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":"","groups":[2],"rot":90.0,"flipH":true}"#,
+            "geom":{"preset":"roundRect","adjust":{"adj":16667.0}},"groups":[2],"rot":90.0,"flipH":true}"#,
+    );
+    // Its text is the shared text; left out when it has none.
+    pins(
+        &Shape { text: stored::TextBody::plain("Hi"), ..shape.clone() },
+        r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
+            "geom":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]},"groups":[2],"rot":90.0,"flipH":true}"#,
     );
     pins(&ShapeKind::TextBox, r#""textBox""#);
     pins(&ShapeKind::Ink, r#""ink""#);

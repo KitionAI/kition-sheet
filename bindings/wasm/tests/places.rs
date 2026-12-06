@@ -42,7 +42,11 @@ fn drawing_text_holds_text_not_frame_and_transform_holds_frame() {
     doc.execute("drawing.insert", json!({"kind":"textBox","text":"before"})).unwrap();
     let under = doc.under("drawing.text", &json!({"id":"drawing:1","text":"after"})).unwrap().unwrap();
     assert!(
-        under.premises.contains(&Premise::on("drawing:1").fields(["text", "look.textBody", "look.kind"]).positions(Vec::<String>::new())),
+        under.premises.contains(
+            &Premise::on("drawing:1")
+                .fields(["text", "look.textFrame", "look.paragraphs", "look.textKept", "look.kind"])
+                .positions(Vec::<String>::new())
+        ),
         "{under:?}"
     );
     let under = doc.under("drawing.transform", &json!({"ids":[1],"dx":1})).unwrap().unwrap();

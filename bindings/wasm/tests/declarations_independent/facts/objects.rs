@@ -363,7 +363,7 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
         furthest.row = furthest.row.max(shape.anchor.cell.row);
         furthest.col = furthest.col.max(shape.anchor.cell.col);
         let fields: Vec<&str> = match command {
-            "drawing.text" => vec!["text", "look.textBody", "look.kind"],
+            "drawing.text" => vec!["text", "look.textFrame", "look.paragraphs", "look.textKept", "look.kind"],
             "drawing.format" => {
                 let mut fields = vec!["look.kind"];
                 if params.get("fill").is_some() {

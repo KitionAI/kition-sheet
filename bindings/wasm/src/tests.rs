@@ -546,7 +546,7 @@ fn draws_shapes_with_their_transparency_geometry_and_text() {
         id: 3,
         kind: ShapeKind::TextBox,
         anchor: Anchor { cell: kition_sheet_engine::core::CellRef::new(8, 2), width: 200.0, height: 40.0, ..Default::default() },
-        text: "Hello there".into(),
+        text: kition_sheet_engine::model::stored::TextBody::plain("Hello there"),
         ..Default::default()
     });
     let pink = pixels_like(&doc, (0.0, 0.0, 600, 300), [255, 128, 128]);
