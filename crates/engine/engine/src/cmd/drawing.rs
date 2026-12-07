@@ -978,6 +978,42 @@ mod tests {
         serde_json::from_value(d["objects"][0].clone()).unwrap()
     }
 
+    /// A shape as drawing.describe reads it goes back unchanged: its members given to
+    /// drawing.insert make a shape that reads the same, and given back to the shape itself
+    /// (drawing.transform, drawing.format, drawing.text) leave it as it was.
+    #[test]
+    fn a_described_shape_writes_back_as_it_reads() {
+        const MEMBERS: [&str; 7] = ["kind", "frame", "geometry", "fill", "stroke", "effects", "text"];
+        let mut s = session();
+        let describe = |s: &mut Session, id: &str| s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0].clone();
+        let made = s.execute(
+            "drawing.insert",
+            json!({ "geometry": { "preset": "roundRect" }, "frame": { "x": 120, "y": 40, "width": 150, "height": 60 }, "text": "Q4" }),
+        );
+        let id = made.unwrap()["id"].as_str().unwrap().to_string();
+        s.execute("drawing.transform", json!({ "ids": [id], "rotateBy": 30 })).unwrap();
+        s.execute("drawing.format", json!({ "ids": [id], "fill": { "color": { "rgb": "#C00000" } } })).unwrap();
+        let read = describe(&mut s, &id);
+        assert_eq!(read["frame"]["rotation"], json!(30.0), "{read}");
+
+        let mut given = json!({});
+        for member in MEMBERS {
+            if !read[member].is_null() {
+                given[member] = read[member].clone();
+            }
+        }
+        let copy = s.execute("drawing.insert", given).unwrap()["id"].as_str().unwrap().to_string();
+        let again = describe(&mut s, &copy);
+        for member in MEMBERS {
+            assert_eq!(again[member], read[member], "drawing.insert took `{member}` as drawing.describe read it");
+        }
+
+        s.execute("drawing.transform", json!({ "ids": [id], "frame": read["frame"] })).unwrap();
+        s.execute("drawing.format", json!({ "ids": [id], "geometry": read["geometry"], "fill": read["fill"], "stroke": read["stroke"] })).unwrap();
+        s.execute("drawing.text", json!({ "id": id, "text": read["text"] })).unwrap();
+        assert_eq!(describe(&mut s, &id), read, "written back, the shape reads the same");
+    }
+
     #[test]
     fn a_new_shape_has_white_text_and_a_text_box_black() {
         let mut s = session();
