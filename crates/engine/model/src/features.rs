@@ -183,11 +183,13 @@ pub enum CfRule {
     Unique {
         style: Box<Style>,
     },
-    /// Top/bottom N or N percent.
+    /// The highest (or lowest) cells: `rank` of them, or with `percent` the share `rank` of them
+    /// as a ratio, 0 to 1 (0.1 for the top 10%).
     Top10 {
         bottom: bool,
         percent: bool,
-        rank: u32,
+        #[serde(with = "crate::forms::count_or_ratio")]
+        rank: f64,
         style: Box<Style>,
     },
     AboveAverage {

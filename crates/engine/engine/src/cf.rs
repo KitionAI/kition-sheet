@@ -165,7 +165,7 @@ impl CfCache {
                 }
                 CfRule::Top10 { bottom, percent, rank, style } => match v.as_f64() {
                     Some(n) if !st.sorted.is_empty() => {
-                        let k = if *percent { ((st.sorted.len() as f64) * (*rank as f64) / 100.0).floor().max(1.0) as usize } else { *rank as usize };
+                        let k = if *percent { ((st.sorted.len() as f64) * *rank).floor().max(1.0) as usize } else { *rank as usize };
                         let k = k.clamp(1, st.sorted.len());
                         let ok = if *bottom {
                             n <= st.sorted.get(k - 1).copied().unwrap_or(n)

@@ -9,10 +9,10 @@ import type { KitCommentAnchor } from '@kition/sdk/protocol'
 
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 
-/** What `editor.commentPlaces` answers for one anchor (its `frame` in points). */
-export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; frame?: { x: number; y: number; width: number; height: number } }
+/** What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in points). */
+export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: { x: number; y: number; width: number; height: number } }
 
-/** Document pixels in a point: a place's frame is in points, the canvas draws pixels at 96 dpi. */
+/** Document pixels in a point: a place's area is in points, the canvas draws pixels at 96 dpi. */
 const PX_PER_PT = 4 / 3
 
 /** A thread's marker: the document point of its range's top-right corner. */
@@ -63,8 +63,8 @@ export function commentMarkers(threads: readonly MarkedThread[], places: readonl
   const markers: CommentMarker[] = []
   threads.forEach((thread, index) => {
     const place = places[index]
-    if (thread.resolved || !place?.found || !place.active || !place.frame) return
-    const { x, y, width } = place.frame
+    if (thread.resolved || !place?.found || !place.active || !place.area) return
+    const { x, y, width } = place.area
     if (![x, y, width].every(Number.isFinite)) return
     markers.push({ thread: thread.id, x: (x + width) * PX_PER_PT, y: y * PX_PER_PT, count: thread.count })
   })

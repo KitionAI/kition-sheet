@@ -803,6 +803,8 @@ fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
         CfRule::Duplicate { style } => simple("duplicateValues", style, "", String::new(), &mut dxf),
         CfRule::Unique { style } => simple("uniqueValues", style, "", String::new(), &mut dxf),
         CfRule::Top10 { bottom, percent, rank, style } => {
+            // The file's `rank` is a whole count, or with `percent` a whole percent (1 to 100).
+            let rank = if *percent { (rank * 100.0).round() } else { rank.round() }.clamp(0.0, f64::from(u32::MAX)) as u32;
             let extra = format!("{}{} rank=\"{}\"", if *percent { " percent=\"1\"" } else { "" }, if *bottom { " bottom=\"1\"" } else { "" }, rank);
             simple("top10", style, &extra, String::new(), &mut dxf)
         }

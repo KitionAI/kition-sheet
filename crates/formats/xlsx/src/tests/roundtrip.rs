@@ -150,7 +150,7 @@ fn sample() -> Workbook {
         CfRule::NoErrors { style: red_b.clone() },
         CfRule::Duplicate { style: red_b.clone() },
         CfRule::Unique { style: red_b.clone() },
-        CfRule::Top10 { bottom: true, percent: true, rank: 5, style: red_b.clone() },
+        CfRule::Top10 { bottom: true, percent: true, rank: 0.05, style: red_b.clone() },
         CfRule::AboveAverage { below: true, equal: true, std_dev: 1, style: red_b.clone() },
         CfRule::TimePeriod { period: "last7Days".into(), style: red_b.clone() },
         CfRule::ColorScale {

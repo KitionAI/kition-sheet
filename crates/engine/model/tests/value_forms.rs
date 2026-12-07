@@ -103,7 +103,7 @@ fn a_hyperlink_leaves_out_what_it_does_not_set() {
 fn an_anchor_is_in_points() {
     // Kept in pixels at 96 dpi (4 px, 8 px, 100 px by 20 px), written in points.
     let anchor = Anchor { cell: CellRef::new(2, 3), dx: 4.0, dy: 8.0, width: 100.0, height: 20.0, mode: AnchorMode::MoveOnly, one_cell: true };
-    pins(&anchor, r#"{"cell":{"row":2,"col":3},"dx":3.0,"dy":6.0,"width":75.0,"height":15.0,"mode":"moveOnly","oneCell":true}"#);
+    pins(&anchor, r#"{"from":{"cell":{"row":2,"col":3},"dx":3.0,"dy":6.0},"width":75.0,"height":15.0,"mode":"moveOnly","oneCell":true}"#);
     pins(&AnchorMode::MoveAndSize, r#""moveAndSize""#);
     pins(&AnchorMode::Absolute, r#""absolute""#);
 }
@@ -306,8 +306,12 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     );
     pins(&CfRule::NoBlanks { style: Box::default() }, &format!(r#"{{"kind":"noBlanks","style":{DEFAULT_STYLE}}}"#));
     pins(
-        &CfRule::Top10 { bottom: false, percent: true, rank: 10, style: Box::default() },
-        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"rank":10,"style":{DEFAULT_STYLE}}}"#),
+        &CfRule::Top10 { bottom: false, percent: true, rank: 0.1, style: Box::default() },
+        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"rank":0.1,"style":{DEFAULT_STYLE}}}"#),
+    );
+    pins(
+        &CfRule::Top10 { bottom: true, percent: false, rank: 3.0, style: Box::default() },
+        &format!(r#"{{"kind":"top10","bottom":true,"percent":false,"rank":3,"style":{DEFAULT_STYLE}}}"#),
     );
 }
 

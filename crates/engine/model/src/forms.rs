@@ -89,6 +89,20 @@ pub mod percent_fraction {
     }
 }
 
+/// A number that is a count or a ratio (a top/bottom rule's `rank`): a whole number is written
+/// as an integer (`10`), any other as a fraction (`0.25`); either reads back as the same value.
+pub(crate) mod count_or_ratio {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(v: &f64, s: S) -> Result<S::Ok, S::Error> {
+        if v.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(v) { s.serialize_u64(*v as u64) } else { s.serialize_f64(*v) }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
+        f64::deserialize(d)
+    }
+}
+
 /// An optional share the engine keeps in thousandths (`600`), written as a fraction (`0.6`).
 pub mod opt_per_mille_fraction {
     use super::*;

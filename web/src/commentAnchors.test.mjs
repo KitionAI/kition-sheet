@@ -24,11 +24,11 @@ test('finds the workbook\'s threads by their cell, one place per anchor whatever
   let asked = null
   const run = async (command, params) => {
     asked = [command, params]
-    return JSON.stringify({ places: [{ found: true, sheet: 'Sheet1', range: 'B3', active: true, frame: { x: 110, y: 61, width: 64, height: 20 } }] })
+    return JSON.stringify({ places: [{ found: true, sheet: 'Sheet1', range: 'B3', active: true, area: { x: 110, y: 61, width: 64, height: 20 } }] })
   }
   const places = await ownPlaces(run, [{ ids: [], label: 'Sheet1!B3', page: 'Sheet1' }, { ids: [], label: 'Sheet2!A1' }])
   assert.deepEqual(asked, ['editor.commentPlaces', { anchors: [{ label: 'Sheet1!B3', page: 'Sheet1' }, { label: 'Sheet2!A1' }] }], 'by reference, without ids')
-  assert.deepEqual(places, [{ found: true, sheet: 'Sheet1', range: 'B3', active: true, frame: { x: 110, y: 61, width: 64, height: 20 } }, { found: false }])
+  assert.deepEqual(places, [{ found: true, sheet: 'Sheet1', range: 'B3', active: true, area: { x: 110, y: 61, width: 64, height: 20 } }, { found: false }])
   assert.deepEqual(await ownPlaces(async () => 'oops', [{ ids: [], label: 'Sheet1!B3' }]), [{ found: false }])
   assert.deepEqual(await ownPlaces(run, []), [], 'no anchors, no engine call')
 })
@@ -36,8 +36,8 @@ test('finds the workbook\'s threads by their cell, one place per anchor whatever
 test('marks open threads on the active sheet at their range\'s top-right corner', () => {
   const threads = [thread('t1', { count: 3 }), thread('t2', { resolved: true }), thread('t3'), thread('t4'), thread('t5')]
   const places = [
-    { found: true, active: true, frame: { x: 82.5, y: 45.75, width: 48, height: 15 } },
-    { found: true, active: true, frame: { x: 0, y: 0, width: 7.5, height: 7.5 } },
+    { found: true, active: true, area: { x: 82.5, y: 45.75, width: 48, height: 15 } },
+    { found: true, active: true, area: { x: 0, y: 0, width: 7.5, height: 7.5 } },
     { found: true, active: false, sheet: 'Other' },
     { found: false },
   ]

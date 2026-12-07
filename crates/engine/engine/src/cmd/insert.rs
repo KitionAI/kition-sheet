@@ -2287,12 +2287,31 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         "noErrors" => CfRule::NoErrors { style },
         "duplicate" => CfRule::Duplicate { style },
         "unique" => CfRule::Unique { style },
-        "top10" => CfRule::Top10 {
-            bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false),
-            percent: rule.get("percent").and_then(Json::as_bool).unwrap_or(false),
-            rank: rule.get("rank").and_then(Json::as_u64).unwrap_or(10) as u32,
-            style,
-        },
+        "top10" => {
+            let percent = rule.get("percent").and_then(Json::as_bool).unwrap_or(false);
+            // `rank` is how many cells, or with `percent` their share as a ratio, 0 to 1.
+            let rank = match rule.get("rank") {
+                None | Some(Json::Null) => {
+                    if percent {
+                        0.1
+                    } else {
+                        10.0
+                    }
+                }
+                Some(v) => match v.as_f64() {
+                    Some(r) if percent && (0.0..=1.0).contains(&r) => r,
+                    Some(r) if !percent && r >= 0.0 && r.fract() == 0.0 && r <= f64::from(u32::MAX) => r,
+                    _ if percent => {
+                        return Err(bad(
+                            CMD,
+                            format!("a top10 rule's `rank` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}"),
+                        ));
+                    }
+                    _ => return Err(bad(CMD, format!("a top10 rule's `rank` is a whole number of cells (10 for the top 10), got {v}"))),
+                },
+            };
+            CfRule::Top10 { bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false), percent, rank, style }
+        }
         "aboveAverage" => CfRule::AboveAverage { below: rule.get("below").and_then(Json::as_bool).unwrap_or(false), equal: false, std_dev: 0, style },
         "timePeriod" => CfRule::TimePeriod { period: g("period").unwrap_or_else(|| "today".into()), style },
         "colorScale" => {
@@ -2451,6 +2470,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
 
 #[cfg(test)]
 mod independent_read_tests {
+    use kition_sheet_core::CellRef;
     use serde_json::json;
 
     use crate::Session;
@@ -2470,5 +2490,39 @@ mod independent_read_tests {
             let rules = session.execute("conditionalFormat.manageRules", json!({})).unwrap();
             assert_eq!(rules["rules"].as_array().map(Vec::len), Some(1));
         }
+    }
+
+    /// A top rule's share is a ratio: it formats that share of the cells, reads back as written,
+    /// goes back to `conditionalFormat.apply` unchanged, and a percent written as 1 to 100 is
+    /// refused with the ratio's spelling.
+    #[test]
+    fn a_top_share_is_a_ratio_that_reads_back_and_writes_back_unchanged() {
+        let mut session = Session::new();
+        session.new_workbook();
+        session.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3], [4], [5], [6], [7], [8]]})).unwrap();
+        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "rank": 0.25}})).unwrap();
+        let read = session.execute("conditionalFormat.manageRules", json!({})).unwrap()["rules"][0]["rule"].clone();
+        assert_eq!((&read["kind"], &read["percent"], &read["rank"]), (&json!("top10"), &json!(true), &json!(0.25)));
+        // The top quarter of eight cells is the two highest.
+        let formatted = |session: &Session| {
+            let wb = &session.doc().unwrap().wb;
+            let mut looks = crate::cf::CfCache::new();
+            (0..8u32).filter(|row| looks.look(wb, 0, CellRef::new(*row, 0)).is_some()).collect::<Vec<_>>()
+        };
+        assert_eq!(formatted(&session), vec![6, 7]);
+        session.execute("conditionalFormat.manageRules", json!({"delete": 0})).unwrap();
+        let back = json!({"kind": read["kind"], "bottom": read["bottom"], "percent": read["percent"], "rank": read["rank"]});
+        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": back})).unwrap();
+        let again = session.execute("conditionalFormat.manageRules", json!({})).unwrap()["rules"][0]["rule"].clone();
+        assert_eq!(again, read);
+        assert_eq!(formatted(&session), vec![6, 7]);
+        let refused = session
+            .execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "rank": 25}}))
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("`rank`") && refused.contains("ratio from 0 to 1") && refused.contains("25"), "{refused}");
+        let refused =
+            session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "rank": 2.5}})).unwrap_err().to_string();
+        assert!(refused.contains("whole number"), "{refused}");
     }
 }

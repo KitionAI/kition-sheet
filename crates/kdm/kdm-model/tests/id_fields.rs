@@ -126,7 +126,6 @@ const HANDLED: &[&str] = &[
     "features.rs: paper: String",
     "features.rs: period: String",
     "features.rs: priority: u32",
-    "features.rs: rank: u32",
     "features.rs: replies: Vec<(String, String)>",
     "features.rs: scale: u16",
     "features.rs: selected: Option<Vec<String>>",

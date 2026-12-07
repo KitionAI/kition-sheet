@@ -69,20 +69,20 @@ fn an_anchor_names_its_sheet_rows_and_columns_and_says_where_it_is() {
     assert_eq!(place(&mut doc, &cell).as_deref(), Some("Sheet1!B3"));
     assert_eq!(place(&mut doc, &range).as_deref(), Some("Sheet1!B2:D5"));
     let answer = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [cell] }));
-    let frame = &answer["places"][0]["frame"];
+    let area = &answer["places"][0]["area"];
     // Default sizes (a new sheet's, 69 x 19) after the row and column headings (46 x 21).
     let (w, h) = (f64::from(kition_sheet_engine::model::DEFAULT_COL_WIDTH), f64::from(kition_sheet_engine::model::DEFAULT_ROW_HEIGHT));
     // In points: 3/4 of the canvas's pixels.
     assert_eq!(
-        *frame,
+        *area,
         json!({ "x": (46.0 + w) * 0.75, "y": (21.0 + 2.0 * h) * 0.75, "width": w * 0.75, "height": h * 0.75 }),
-        "the cell's frame on the active sheet's canvas"
+        "the cell's area on the active sheet's canvas"
     );
     assert!(!doc.dirty(), "anchoring and finding change nothing");
 }
 
 /// A place read with editor.commentPlaces goes back to it as an anchor as it is (its `range` as
-/// the label, its `sheet` as the page) and reads the same place, frame and all; nothing changes.
+/// the label, its `sheet` as the page) and reads the same place, area and all; nothing changes.
 #[test]
 fn a_place_read_goes_back_as_an_anchor_and_reads_the_same() {
     let mut doc = workbook();
@@ -90,7 +90,7 @@ fn a_place_read_goes_back_as_an_anchor_and_reads_the_same() {
     let range = anchor(&mut doc, "B2:D5");
     run(&mut doc, "sheet.rename", json!({ "sheet": "Sheet1", "name": "Q's plan" }));
     let read = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [cell, range] }))["places"].clone();
-    assert!(read.as_array().unwrap().iter().all(|place| place["found"] == json!(true) && place["frame"].is_object()), "{read}");
+    assert!(read.as_array().unwrap().iter().all(|place| place["found"] == json!(true) && place["area"].is_object()), "{read}");
     let back: Vec<Value> = read.as_array().unwrap().iter().map(|place| json!({ "label": place["range"], "page": place["sheet"] })).collect();
     let again = run(&mut doc, "editor.commentPlaces", json!({ "anchors": back }))["places"].clone();
     assert_eq!(again, read);
@@ -158,7 +158,7 @@ fn anchors_keep_their_sheet_through_renames_moves_and_new_sheets() {
     let found = &answer["places"][0];
     assert_eq!((found["found"].clone(), found["sheet"].clone(), found["range"].clone()), (json!(true), json!("Budget 2026"), json!("B2")));
     assert_eq!(found["active"], json!(false), "the new sheet is the active one");
-    assert!(found.get("frame").is_none(), "a frame only on the active sheet");
+    assert!(found.get("area").is_none(), "an area only on the active sheet");
     run(&mut doc, "sheet.move", json!({ "sheet": "Budget 2026", "to": 0 }));
     run(&mut doc, "sheet.rename", json!({ "sheet": "Budget 2026", "name": "Plan" }));
     assert_eq!(place(&mut doc, &cell).as_deref(), Some("Plan!B2"), "moved and renamed again");

@@ -244,7 +244,7 @@
   }
  },
  "editor.commentPlaces": {
-  "description": "Finds comment anchors that editor.commentAnchor answered: for each, whether it is still in the workbook, its sheet and range now, and on the active sheet its `frame` in document pixels. Changes nothing.",
+  "description": "Finds comment anchors that editor.commentAnchor answered: for each, whether it is still in the workbook, its sheet and range now, and on the active sheet its `area` on the canvas in points (read only). Changes nothing.",
   "params": {
    "anchors": {
     "type": "array",
@@ -266,10 +266,10 @@
        "sheet": { "type": "string" },
        "range": { "type": "string" },
        "active": { "type": "boolean" },
-       "frame": {
+       "area": {
         "type": "object",
         "additionalProperties": false,
-        "description": "the range's place on the active sheet, in the grid's document pixels",
+        "description": "the range's area on the active sheet's canvas (after the row and column headings), in points; read only",
         "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" } }
        }
       }
@@ -3004,8 +3004,8 @@
       "description": "containsText, notContainsText, beginsWith, endsWith: the text (any case)"
      },
      "rank": {
-      "type": "integer",
-      "description": "top10: how many (or what percent with percent: true); default 10"
+      "type": "number",
+      "description": "top10: how many cells (a whole number, default 10), or with percent: true their share as a ratio from 0 to 1 (default 0.1)"
      },
      "bottom": {
       "type": "boolean",
@@ -3013,7 +3013,7 @@
      },
      "percent": {
       "type": "boolean",
-      "description": "top10: rank is a percent"
+      "description": "top10: rank is a share of the cells (a ratio, 0 to 1) instead of a count"
      },
      "below": {
       "type": "boolean",

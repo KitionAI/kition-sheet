@@ -396,7 +396,7 @@ Told apart by `kind`:
 - `noErrors`: `style`: [`CellFormat`](#cellformat)
 - `duplicate`: `style`: [`CellFormat`](#cellformat)
 - `unique`: `style`: [`CellFormat`](#cellformat)
-- `top10`: `bottom`: boolean; `percent`: boolean; `rank`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `top10`: `bottom`: boolean; `percent`: boolean; `rank`: number (≥ 0); `style`: [`CellFormat`](#cellformat)
 - `aboveAverage`: `below`: boolean; `equal`: boolean; `stdDev`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
 - `timePeriod`: `period`: string; `style`: [`CellFormat`](#cellformat)
 - `colorScale`: `stops`: array of object: `threshold`, `color`

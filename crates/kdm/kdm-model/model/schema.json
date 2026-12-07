@@ -753,7 +753,7 @@
               "members": {
                 "bottom": { "kind": "boolean" },
                 "percent": { "kind": "boolean" },
-                "rank": { "kind": "integer", "minimum": 0 },
+                "rank": { "kind": "number", "minimum": 0, "description": "How many cells; with `percent`, their share as a ratio, 0 to 1." },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
             },
