@@ -770,6 +770,34 @@ fn read_pivot<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize,
     from_json(v)
 }
 
+/// Checks that what a write left in sheet `sheet`'s conditional formats, validations and filter
+/// reads as their values (a `set` of `condFormats.0.rule.kind`, of `autofilter.criteria`): one
+/// that does not is refused with the member at fault and the words or form it takes, rather
+/// than dropped when the sheet is read.
+pub(crate) fn check_feature_values<S: Store + ?Sized>(store: &S, sheet: &ObjectId) -> KdmResult<()> {
+    let refuse = |what: String, e: serde_json::Error| kdm_err(format!("{what} does not read: {e}"));
+    for (i, id) in store.items(sheet, "condFormats").iter().enumerate().filter(|(_, o)| store.is(o, COND_FORMAT)) {
+        from_value_checked::<CfRule>(store.field(id, "rule"))
+            .map_err(|e| refuse(format!("condFormats.{i}.rule (as conditionalFormat.manageRules reads it)"), e))?;
+    }
+    for (i, id) in store.items(sheet, "validations").iter().enumerate().filter(|(_, o)| store.is(o, VALIDATION)) {
+        let mut rule = store.field(id, "rule");
+        set(&mut rule, "ranges", json!([]));
+        from_value_checked::<Validation>(rule).map_err(|e| refuse(format!("validations.{i}.rule (as data.validation takes it)"), e))?;
+    }
+    let filter = store.field(sheet, "autofilter");
+    if let Json::Object(_) = filter {
+        let mut filter = filter;
+        set(&mut filter, "range", to_json(&RangeRef::parse("A1:A2").unwrap_or(RangeRef::cell(kition_sheet_core::CellRef::new(0, 0))))?);
+        from_value_checked::<AutoFilter>(filter).map_err(|e| refuse("autofilter (its criteria as data.filterValues reads them)".into(), e))?;
+    }
+    Ok(())
+}
+
+fn from_value_checked<T: DeserializeOwned>(v: Json) -> Result<T, serde_json::Error> {
+    serde_json::from_value(v)
+}
+
 /// Reads sheet `sheet`'s feature objects and its filter into `sh`, in list order, and answers
 /// the objects of what it read. What does not read (or has nothing left on the grid) is skipped,
 /// as is a merged area or a table overlapping one read before it (made concurrently by two

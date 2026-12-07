@@ -372,14 +372,12 @@ tool id `comment:` + `address`.
 
 ### `CondFormat`
 
-read-only (kept as read).
-
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `priority` | integer |  | read-only |
-| `ranges` | json | array of [`RangeToken`](#rangetoken) | read-only, The ranges the format applies to. |
-| `rule` | json | object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more | read-only, The rule, told by `kind`; its formulas in id form. |
-| `stopIfTrue` | boolean |  | read-only |
+| `priority` | integer |  |  |
+| `ranges` | json | array of [`RangeToken`](#rangetoken) | The ranges the format applies to. |
+| `rule` | json | object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more | The rule, told by `kind`; its formulas in id form. |
+| `stopIfTrue` | boolean |  |  |
 
 `CondFormat.rule` variants:
 
@@ -845,15 +843,15 @@ Told apart by the one member it holds:
 
 ### `Table`
 
-read-only (kept as read); tool id `table:` + `key`.
+tool id `table:` + `key`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `columns` | list | `TableColumn` | read-only |
 | `key` | string |  | read-only |
-| `name` | string |  | read-only |
-| `props` | json | members `headerRow`, `totalsRow`, `style`, `bandedRows`, `bandedCols`, `firstCol`, `lastCol`, `filterButton` and 1 more | read-only |
-| `range` | string |  | read-only |
+| `name` | string |  |  |
+| `props` | json | members `headerRow`, `totalsRow`, `style`, `bandedRows`, `bandedCols`, `firstCol`, `lastCol`, `filterButton` and 1 more |  |
+| `range` | string |  |  |
 
 `Table.props` members:
 
@@ -874,7 +872,7 @@ read-only (kept as read); tool id `table:` + `key`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `name` | string |  | "column name" |
-| `props` | json | members `totals`, `totalsLabel`, `formula` | read-only |
+| `props` | json | members `totals`, `totalsLabel`, `formula` |  |
 
 `TableColumn.props` members:
 
@@ -886,12 +884,10 @@ read-only (kept as read); tool id `table:` + `key`.
 
 ### `Validation`
 
-read-only (kept as read).
-
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `ranges` | json | array of [`RangeToken`](#rangetoken) | read-only, The ranges the validation applies to. |
-| `rule` | json | members `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more | read-only |
+| `ranges` | json | array of [`RangeToken`](#rangetoken) | The ranges the validation applies to. |
+| `rule` | json | members `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more |  |
 
 `Validation.rule` members:
 

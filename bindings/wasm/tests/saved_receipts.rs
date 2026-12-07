@@ -411,9 +411,9 @@ fn saved_identity_references_do_not_churn_when_cells_are_omitted() {
 
 /// Each path a receipt names is one `set` writes: the values before, written at those paths,
 /// give back the document as it was, and the values after give the edit again. Checked for a
-/// cell's input and style, a sheet's name and filter, a validation, the order of conditional
-/// formats and a comment's text. (A reply is an item of an owning list, which `set` does not
-/// name by its index yet; it is not covered here.)
+/// cell's input and style, a sheet's name and filter, a validation and a comment's text. (A
+/// reply is an item of an owning list, and a move of conditional formats changes the order of a
+/// list, which `set` does not write as a value; neither is covered here.)
 #[test]
 fn the_paths_a_receipt_names_are_written_by_set() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
@@ -422,7 +422,6 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
     doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
         .unwrap();
-    doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"top10","count":1,"preset":"redBorder"}})).unwrap();
     doc.execute("comment.add", json!({"cell":"B2","body":"First","author":"Ann"})).unwrap();
     let steps = [
         ("cell.set", json!({"cell":"A2","input":"42"})),
@@ -431,7 +430,6 @@ fn the_paths_a_receipt_names_are_written_by_set() {
         ("sheet.rename", json!({"name":"Results"})),
         ("data.filterBy", json!({"column":"A","top":{"count":0.5,"percent":true}})),
         ("data.validation", json!({"range":"C1:C4","kind":"decimal","operator":"lessThan","formula1":"5"})),
-        ("conditionalFormat.manageRules", json!({"moveDown":0})),
         ("comment.edit", json!({"cell":"B2","comment":"0","body":"First, edited"})),
     ];
     let schema = doc.model_schema();
@@ -475,4 +473,35 @@ fn the_paths_a_receipt_names_are_written_by_set() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// `set` writes a sheet's filter, validations and conditional formats, and refuses a value
+/// that does not read as one, naming the member and the words it takes; nothing is written.
+#[test]
+fn set_refuses_a_filter_validation_or_rule_that_does_not_read() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({"range":"A1","values":[["n"],[1],[2],[3]]})).unwrap();
+    doc.execute("data.filter", json!({"range":"A1:A4"})).unwrap();
+    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
+    doc.execute("conditionalFormat.apply", json!({"range":"A2:A4","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
+        .unwrap();
+    let before = state(&mut doc);
+    for (field, value, says) in [
+        ("autofilter.criteria", json!([{"column":0,"criterion":{"kind":"best"}}]), "best"),
+        ("validations.0.rule.operator", json!("greater"), "greaterThan"),
+        ("condFormats.0.rule.kind", json!("highlight"), "cellIs"),
+    ] {
+        let error =
+            Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":field,"value":value}]}), false).expect_err(field);
+        let text = format!("{error:?}");
+        assert!(text.contains(field.split('.').next().unwrap()) && text.contains(says), "{field}: {text}");
+        let difference = diff_read_again(&doc.model_schema(), &before, &state(&mut doc)).to_json();
+        assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}), "{field} wrote");
+    }
+    // A value that reads is written.
+    Exchange::new()
+        .batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":"validations.0.rule.operator","value":"lessThan"}]}), false)
+        .unwrap();
+    doc.execute("cell.set", json!({"cell":"C1","input":"3"})).unwrap();
+    assert_eq!(doc.execute("cell.get", json!({"cell":"C1"})).unwrap()["value"], json!(3.0));
 }

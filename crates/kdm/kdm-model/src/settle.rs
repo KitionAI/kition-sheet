@@ -204,6 +204,7 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
                 return Err(crate::kdm_err("an image requires content bytes"));
             }
         }
+        crate::features::check_feature_values(&*tx, &object)?;
         sheets.push((object, name, axes));
     }
     let mut inputs = Inputs { tx, sheets, reserved: reserved.iter().cloned().collect() };

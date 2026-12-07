@@ -620,7 +620,6 @@
     },
     "Table": {
       "batchOps": { "*": { "direct": true } },
-      "readOnly": true,
       "toolId": { "field": "key", "prefix": "table:" },
       "label": "name",
       "derived": {
@@ -629,12 +628,11 @@
       },
       "fields": {
         "key": { "kind": "string", "readOnly": true },
-        "name": { "kind": "string", "readOnly": true },
-        "range": { "kind": "string", "readOnly": true },
+        "name": { "kind": "string" },
+        "range": { "kind": "string" },
         "columns": { "kind": "list", "of": "TableColumn", "readOnly": true },
         "props": {
           "kind": "json",
-          "readOnly": true,
           "members": {
             "headerRow": { "kind": "boolean" },
             "totalsRow": { "kind": "boolean" },
@@ -656,7 +654,6 @@
         "name": { "kind": "string", "label": "column name", "sample": false },
         "props": {
           "kind": "json",
-          "readOnly": true,
           "members": {
             "totals": { "values": ["none", "average", "count", "countNums", "max", "min", "sum", "stdDev", "var", "custom"] },
             "totalsLabel": { "kind": "string", "description": "The totals row's label, or its formula in id form for `custom`.", "optional": true },
@@ -715,12 +712,10 @@
     "Merge": { "batchOps": { "*": { "direct": true } }, "readOnly": true, "fields": { "range": { "kind": "string", "readOnly": true } } },
     "CondFormat": {
       "batchOps": { "*": { "direct": true } },
-      "readOnly": true,
       "fields": {
-        "ranges": { "kind": "json", "readOnly": true, "items": { "type": "RangeToken" }, "description": "The ranges the format applies to." },
+        "ranges": { "kind": "json", "items": { "type": "RangeToken" }, "description": "The ranges the format applies to." },
         "rule": {
           "kind": "json",
-          "readOnly": true,
           "tag": "kind",
           "variants": {
             "cellIs": {
@@ -798,18 +793,16 @@
           },
           "description": "The rule, told by `kind`; its formulas in id form."
         },
-        "priority": { "kind": "integer", "readOnly": true },
-        "stopIfTrue": { "kind": "boolean", "readOnly": true }
+        "priority": { "kind": "integer" },
+        "stopIfTrue": { "kind": "boolean" }
       }
     },
     "Validation": {
       "batchOps": { "*": { "direct": true } },
-      "readOnly": true,
       "fields": {
-        "ranges": { "kind": "json", "readOnly": true, "items": { "type": "RangeToken" }, "description": "The ranges the validation applies to." },
+        "ranges": { "kind": "json", "items": { "type": "RangeToken" }, "description": "The ranges the validation applies to." },
         "rule": {
           "kind": "json",
-          "readOnly": true,
           "members": {
             "kind": { "values": ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"] },
             "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"] },
