@@ -222,7 +222,7 @@ impl Facts {
     /// a path inside it) it holds of those objects too.
     fn feature_objects(&self, cx: &Context) -> Facts {
         const TABLE: [&str; 5] = ["key", "name", "range", "props", "columns"];
-        const PIVOT: [&str; 6] = ["key", "name", "anchor", "source", "lastRange", "props"];
+        const PIVOT: [&str; 6] = ["key", "name", "at", "source", "lastRange", "props"];
         let mut more: Vec<(String, Vec<String>)> = Vec::new();
         for fact in self.0.iter().filter(|fact| fact.kind == "field") {
             let Some((si, sheet)) = cx.wb.sheets.iter().enumerate().find(|(_, s)| format!("sheet:{}", s.sheet_id) == fact.object) else { continue };

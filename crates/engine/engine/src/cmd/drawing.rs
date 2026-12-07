@@ -284,7 +284,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     let spec = o.chart.clone().unwrap_or_default();
     let (t, sub) = chart_spec::insert_type(&spec.kind)
         .ok_or_else(|| fail("drawing.insert", DrawingError::unsupported("chart.kind", "insert a chart of a type the shared controls offer")))?;
-    let mut params = json!({ "type": t, "subtype": sub });
+    let mut params = json!({ "kind": t, "subtype": sub });
     if let Some(range) = p.get("range") {
         params["range"] = range.clone();
     }

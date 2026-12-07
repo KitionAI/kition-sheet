@@ -118,7 +118,7 @@ Alignment holds source frames and the axis prefixes needed for result-anchor con
 Axis content comparisons use the complete historical value, so newly materialized
 geometry is compared with its implicit defaults.
 Table duplicate removal includes external comparison columns in its source guards.
-Image alignment holds where the stored image sits (its `props`) rather than a shape frame.
+Image alignment holds where the stored image sits, its `frame`, as a shape's and a chart's.
 
 Logical-axis content regions use a private workbook-lifetime fact holder.
 Sheet insertion, deletion and undo do not create or remove that holder. Its

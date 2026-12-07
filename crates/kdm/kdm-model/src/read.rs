@@ -481,7 +481,7 @@ impl<'r> Reader<'r> {
             }
             let asset = replica.get(&image, "asset")?;
             let data = self.bytes(asset.get("asset").and_then(Value::as_str));
-            sheet.images.push(read_image(&*self, k, &replica.get(&image, "props")?, data));
+            sheet.images.push(read_image(&*self, k, &replica.get(&image, "frame")?, &replica.get(&image, "props")?, data));
             images.push(image);
         }
 

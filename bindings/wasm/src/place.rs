@@ -1122,13 +1122,8 @@ impl SheetDocument {
                         }
                         "drawing.connect" => premise(tool, ["kind", "geometry"]).positions(["frame", "sheet"]),
                         "chart.shapeOutline" => premise(tool, ["stroke"]),
-                        "arrange.rotate" | "arrange.align" | "arrange.group" => {
-                            if sheet.images.iter().any(|image| image.id == member) {
-                                premise(tool, ["props.from", "props.width", "props.height", "props.mode", "props.oneCell"]).positions(["sheet"])
-                            } else {
-                                premise(tool, Vec::<String>::new()).positions(["frame", "sheet"])
-                            }
-                        }
+                        // A picture's place is its `frame`, as a shape's and a chart's is.
+                        "arrange.rotate" | "arrange.align" | "arrange.group" => premise(tool, Vec::<String>::new()).positions(["frame", "sheet"]),
                         _ => sheet
                             .charts
                             .iter()

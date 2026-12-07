@@ -225,7 +225,7 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
             }
         }
         crate::feature_ids::sheet(inputs.tx, &object, &constrained)?;
-        for (field, property) in [("shapes", "frame"), ("charts", "frame"), ("images", "props")] {
+        for field in ["shapes", "charts", "images"] {
             let objects: Vec<_> = if field == "images" {
                 inputs.tx.list_items(&object, field)?
             } else {
@@ -241,13 +241,13 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
                 if !inputs.tx.exists(&drawing) {
                     continue;
                 }
-                let mut frame = inputs.tx.get(&drawing, property)?;
+                let frame = inputs.tx.get(&drawing, "frame")?;
                 if let Some(anchor) = crate::features::read_anchor(&inputs, host, &frame) {
                     let canonical = crate::features::anchor_value(&mut inputs, host, &anchor)?;
                     let mut settled = frame.clone();
                     crate::features::put_anchor(&mut settled, canonical);
                     if settled != frame {
-                        inputs.tx.set(&drawing, property, settled)?;
+                        inputs.tx.set(&drawing, "frame", settled)?;
                     }
                 }
             }

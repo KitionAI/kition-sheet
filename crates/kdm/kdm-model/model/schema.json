@@ -893,10 +893,10 @@
       "batchOps": { "*": { "direct": true } },
       "derived": { "anchorMode": { "premiseOnly": true, "description": "Anchor mode held as replacement content without holding geometry" } },
       "fields": {
+        "frame": { "kind": "json", "optional": true, "position": true, "label": "picture anchor", "sample": false, "type": "Anchor" },
         "props": {
           "kind": "json",
           "optional": true,
-          "type": "Anchor",
           "members": {
             "id": { "kind": "integer", "minimum": 0, "description": "The drawing id." },
             "mime": { "kind": "string" },

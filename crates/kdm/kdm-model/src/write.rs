@@ -35,8 +35,9 @@ use serde_json::{Map, Value, json};
 use crate::cells::{self, Stored, ViewText};
 use crate::codec::{Encode, encode_formula, encode_input, encode_range};
 use crate::features::{
-    COND_FORMAT, MERGE, PIVOT, SPARKLINE, TABLE, TABLE_COLUMN, VALIDATION, cond_format_fields, hyperlink_value, image_props, line_info, merge_fields,
-    name_props, pivot_fields, sheet_props, sparkline_fields, table_column_fields, table_fields, to_json, validation_fields, workbook_props,
+    COND_FORMAT, MERGE, PIVOT, SPARKLINE, TABLE, TABLE_COLUMN, VALIDATION, anchor_value, cond_format_fields, hyperlink_value, image_props, line_info,
+    merge_fields, name_props, pivot_fields, sheet_props, sparkline_fields, table_column_fields, table_fields, to_json, validation_fields,
+    workbook_props,
 };
 use crate::ids::{Ids, SheetIds};
 use crate::lines::{Axis, Use, pad_id};
@@ -1505,7 +1506,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
 
     /// Writes sheet `j`'s images. `restructured`: lines moved, so an unchanged image may name
     /// other lines than the view's (its anchor's line deleted, or past the lines it was written
-    /// over): every image's props are encoded again and written where they differ.
+    /// over): every image's frame is encoded again and written where it differs.
     fn write_images(&mut self, j: usize, was: Option<(&Arc<Sheet>, &SheetIds)>, after: &Sheet, restructured: bool) -> KdmResult<Vec<ObjectId>> {
         let Some(object) = self.sheets.get(j).map(|s| s.object.clone()) else { return Ok(Vec::new()) };
         let (b_images, old): (&[kition_sheet_model::Image], &[ObjectId]) = match was {
@@ -1519,12 +1520,14 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         let mut out = Vec::with_capacity(after.images.len());
         for img in &after.images {
             let found = b_images.iter().enumerate().position(|(i, b)| !used.get(i).copied().unwrap_or(true) && b.id == img.id);
-            let props = image_props(self, j, img)?;
+            let frame = anchor_value(self, j, &img.anchor)?;
+            let props = image_props(img)?;
             match found.and_then(|i| Some((i, old.get(i)?.clone(), b_images.get(i)?))) {
                 Some((i, existing, b)) if self.tx.exists(&existing) => {
                     if let Some(u) = used.get_mut(i) {
                         *u = true;
                     }
+                    self.set(&existing, "frame", frame)?;
                     self.set(&existing, "props", props)?;
                     self.set(&existing, "key", drawing_key(img.id))?;
                     if b.data != img.data || b.mime != img.mime {
@@ -1537,7 +1540,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
                     out.push(self.create_restored(
                         "Image",
-                        vec![("props", props), ("asset", asset), ("key", drawing_key(img.id))],
+                        vec![("frame", frame), ("props", props), ("asset", asset), ("key", drawing_key(img.id))],
                         after.identities.drawings.get(&img.id),
                     )?);
                 }

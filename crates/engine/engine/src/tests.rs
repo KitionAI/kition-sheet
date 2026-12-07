@@ -1328,7 +1328,7 @@ fn every_chart_kind_survives_xlsx() {
     for (t, kind) in kinds {
         let mut s = s();
         chart_data(&mut s);
-        s.execute("chart.insert", json!({"type": t, "range": "A1:E7", "title": "Week"})).unwrap();
+        s.execute("chart.insert", json!({"kind": t, "range": "A1:E7", "title": "Week"})).unwrap();
         let before = s.doc().unwrap().wb.active().unwrap().charts[0].clone();
         assert_eq!(Plot::of(&before), kind);
         reopen(&mut s);
@@ -2106,6 +2106,27 @@ fn runs_read_with_cell_get_write_back_unchanged() {
         s.execute("cell.set", json!({"cell": cell, "input": "abcd", "runs": read})).unwrap();
         assert_eq!(s.execute("cell.get", json!({"cell": cell})).unwrap()["runs"], read, "{cell}");
     }
+}
+
+/// A sheet's zoom read with file.inspect (a ratio, 1 is 100%) goes back to view.zoom unchanged:
+/// the workbook stays as it was, and the sheet named by `sheet` (not the active one) takes it.
+#[test]
+fn a_zoom_read_with_inspect_writes_back_unchanged() {
+    let mut s = s();
+    s.execute("sheet.insert", json!({"name": "Two"})).unwrap();
+    s.execute("view.zoom", json!({"zoom": 1.37, "sheet": 0})).unwrap();
+    s.execute("view.zoom", json!({"zoom": 0.6, "sheet": "Two"})).unwrap();
+    let active = s.doc().unwrap().wb.active_sheet;
+    let read = s.execute("file.inspect", json!({})).unwrap()["sheets"].clone();
+    assert_eq!((read[0]["zoom"].clone(), read[1]["zoom"].clone()), (json!(1.37), json!(0.6)), "{read}");
+    let before = s.doc().unwrap().wb.clone();
+    for (i, sheet) in read.as_array().unwrap().iter().enumerate() {
+        let answer = s.execute("view.zoom", json!({"zoom": sheet["zoom"], "sheet": sheet["name"]})).unwrap();
+        assert_eq!(answer["zoom"], sheet["zoom"], "sheet {i}");
+    }
+    assert!(*s.doc().unwrap().wb == *before, "writing back the zoom read changes nothing");
+    assert_eq!(s.doc().unwrap().wb.active_sheet, active);
+    assert_eq!(s.execute("file.inspect", json!({})).unwrap()["sheets"], read);
 }
 
 /// A copy is named `Sheet1(2)` (, then the next number free; a copy of a copy

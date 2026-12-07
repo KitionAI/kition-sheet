@@ -1326,9 +1326,8 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
         if let Some(t) = str_param(p, "kind") {
-            let plot = chart_kind(t, str_param(p, "subtype").unwrap_or(""))
-                .ok_or_else(|| bad("chart.set", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}")))?;
-            retype(c, plot);
+            let unknown = || bad("chart.set", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
+            retype(c, chart_kind(t, str_param(p, "subtype").unwrap_or("")).ok_or_else(unknown)?);
         }
         if let Some(totals) = totals_param("chart.set", p, Plot::of(c))?
             && let Some(first) = c.series.first_mut()

@@ -427,8 +427,9 @@ tool id `drawing:` + `key`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `asset` | json | [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref) | optional |
+| `frame` | json | [`Anchor`](#anchor) | optional, position, "picture anchor" |
 | `key` | integer |  | optional, read-only |
-| `props` | json | [`Anchor`](#anchor); members `id`, `mime`, `alt`, `blipExt`, `crop`, `adjust` | optional |
+| `props` | json | members `id`, `mime`, `alt`, `blipExt`, `crop`, `adjust` | optional |
 
 `Image.props` members:
 

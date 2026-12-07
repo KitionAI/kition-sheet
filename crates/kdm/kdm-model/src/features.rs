@@ -456,7 +456,7 @@ fn ranges<E: Encode + ?Sized>(e: &mut E, s: usize, ranges: &[RangeRef], purpose:
     Ok(Json::Array(ranges.iter().map(|r| encode_range(e, s, *r, purpose).map(Json::String)).collect::<KdmResult<Vec<_>>>()?))
 }
 
-/// Where an object sits, as the members of its `frame` (an image's `props`): `from` (the cell it
+/// Where an object sits, as the members of its `frame`: `from` (the cell it
 /// starts in, `[row, column]` by line references as separate JSON values so SDK reread pairing can
 /// translate each id without interpreting text, and its offset `dx`, `dy` there), `width`,
 /// `height`, `mode` and `oneCell`.
@@ -471,14 +471,14 @@ pub(crate) fn anchor_value<E: Encode + ?Sized>(e: &mut E, s: usize, a: &kition_s
 /// The members [`anchor_value`] writes, which a frame holds beside its own.
 pub(crate) const ANCHOR_MEMBERS: [&str; 5] = ["from", "width", "height", "mode", "oneCell"];
 
-/// Puts an object's anchor members ([`anchor_value`]) into its frame or props `into`.
+/// Puts an object's anchor members ([`anchor_value`]) into its frame `into`.
 pub(crate) fn put_anchor(into: &mut Json, anchor: Json) {
     if let (Some(into), Json::Object(members)) = (into.as_object_mut(), anchor) {
         into.extend(members);
     }
 }
 
-/// An object anchor back from its frame or props; a cell that is gone (a row deleted
+/// An object anchor back from its frame; a cell that is gone (a row deleted
 /// concurrently) is the sheet's corner.
 pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<kition_sheet_model::Anchor> {
     let mut v =
@@ -860,10 +860,10 @@ pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, s: usize, v: Json) -> Op
 
 // ---------------------------------------------------------------- images and names
 
-/// An image's `props`: everything but its bytes (the `blob` field).
-pub(crate) fn image_props<E: Encode + ?Sized>(e: &mut E, s: usize, img: &Image) -> KdmResult<Json> {
+/// An image's `props`: everything but its bytes (the `asset` field) and where it sits (its
+/// `frame`, [`anchor_value`]).
+pub(crate) fn image_props(img: &Image) -> KdmResult<Json> {
     let mut v = json!({ "id": img.id, "mime": img.mime, "alt": img.alt });
-    put_anchor(&mut v, anchor_value(e, s, &img.anchor)?);
     // Additive: a reader that does not know it leaves it out.
     if let Some(ext) = &img.blip_ext {
         set(&mut v, "blipExt", Json::String(ext.clone()));
@@ -878,10 +878,11 @@ pub(crate) fn image_props<E: Encode + ?Sized>(e: &mut E, s: usize, img: &Image) 
     Ok(v)
 }
 
-pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, data: Vec<u8>) -> Image {
+/// An image from its `frame` (where it sits) and its `props` (the rest), and its bytes.
+pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, v: &Json, data: Vec<u8>) -> Image {
     Image {
         id: field(v, "id").unwrap_or(0),
-        anchor: read_anchor(d, s, v).unwrap_or_default(),
+        anchor: read_anchor(d, s, frame).unwrap_or_default(),
         data,
         mime: field(v, "mime").unwrap_or_else(|| "image/png".to_owned()),
         alt: field(v, "alt").unwrap_or_default(),

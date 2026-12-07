@@ -445,7 +445,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert_eq!(shape["frame"]["mode"], "moveAndSize");
     assert_eq!(shape["kind"], "textBox");
     let image = objects(&content, "Image")[0];
-    assert_eq!(image["props"]["from"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
+    assert_eq!(image["frame"]["from"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
     let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
     let props = &sheet["props"];
     assert_eq!(props["defaultColWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");

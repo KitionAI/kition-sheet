@@ -19,7 +19,7 @@
 //!   (see `lines`: dense from the top, deleted lines kept as tombstones), its `cells` and
 //!   `hyperlinks` maps keyed `<rowObject>:<colObject>`, its feature objects (`Merge`, `CondFormat`, `Validation`, `Table`, `Sparkline`,
 //!   `Pivot`, each in a list of its own, and the `autofilter` register: see `features`), and its
-//!   `images`, each an `Image` with `props` and an `asset` reference (`kition-asset:<sha256>`,
+//!   `images`, each an `Image` with its `frame`, `props` and an `asset` reference (`kition-asset:<sha256>`,
 //!   see `assets`);
 //! - a cell's comment is a `CommentThread` anchored to the cell (KitModel M23), beside the content:
 //!   nothing in a sheet points at it (see `comments`);

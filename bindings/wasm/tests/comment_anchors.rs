@@ -81,6 +81,23 @@ fn an_anchor_names_its_sheet_rows_and_columns_and_says_where_it_is() {
     assert!(!doc.dirty(), "anchoring and finding change nothing");
 }
 
+/// A place read with editor.commentPlaces goes back to it as an anchor as it is (its `range` as
+/// the label, its `sheet` as the page) and reads the same place, frame and all; nothing changes.
+#[test]
+fn a_place_read_goes_back_as_an_anchor_and_reads_the_same() {
+    let mut doc = workbook();
+    let cell = anchor(&mut doc, "B3");
+    let range = anchor(&mut doc, "B2:D5");
+    run(&mut doc, "sheet.rename", json!({ "sheet": "Sheet1", "name": "Q's plan" }));
+    let read = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [cell, range] }))["places"].clone();
+    assert!(read.as_array().unwrap().iter().all(|place| place["found"] == json!(true) && place["frame"].is_object()), "{read}");
+    let back: Vec<Value> = read.as_array().unwrap().iter().map(|place| json!({ "label": place["range"], "page": place["sheet"] })).collect();
+    let again = run(&mut doc, "editor.commentPlaces", json!({ "anchors": back }))["places"].clone();
+    assert_eq!(again, read);
+    let reread = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [cell, range] }))["places"].clone();
+    assert_eq!(reread, read);
+}
+
 #[test]
 fn anchors_follow_inserted_rows_and_columns() {
     let mut doc = workbook();

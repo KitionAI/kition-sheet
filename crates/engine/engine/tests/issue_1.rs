@@ -58,14 +58,14 @@ fn cell_is_honours_the_operator() {
 fn a_rule_refuses_what_it_does_not_read() {
     let mut s = workbook(&[1.0]);
     let refused = |s: &mut Session, rule: Json| s.execute("conditionalFormat.apply", json!({"range": "A1", "rule": rule})).unwrap_err().to_string();
-    let message = refused(&mut s, json!({"type": "cellIs", "operator": "smallerThan", "value": 0}));
+    let message = refused(&mut s, json!({"kind": "cellIs", "operator": "smallerThan", "value": 0}));
     assert!(message.contains("lessThan"), "{message}");
-    let message = refused(&mut s, json!({"type": "cellIs", "operator": "between", "values": [1, 2]}));
+    let message = refused(&mut s, json!({"kind": "cellIs", "operator": "between", "values": [1, 2]}));
     assert!(message.contains("values") && message.contains("value2"), "{message}");
-    let message = refused(&mut s, json!({"type": "expression", "formula": "=A1>0", "format": {"bold": true}}));
+    let message = refused(&mut s, json!({"kind": "expression", "formula": "=A1>0", "format": {"bold": true}}));
     assert!(message.contains("format") && message.contains("style"), "{message}");
-    refused(&mut s, json!({"type": "colorScale", "colors": ["#ff0000", "#00ff00"], "preset": "redText"}));
-    refused(&mut s, json!({"type": "iconSet", "set": "3Hearts"}));
+    refused(&mut s, json!({"kind": "colorScale", "colors": ["#ff0000", "#00ff00"], "preset": "redText"}));
+    refused(&mut s, json!({"kind": "iconSet", "set": "3Hearts"}));
     assert!(s.doc().unwrap().wb.active().unwrap().cond_formats.is_empty());
 }
 

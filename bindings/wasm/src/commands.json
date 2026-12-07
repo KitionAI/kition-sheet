@@ -759,8 +759,8 @@
          "type": "string"
         },
         "fontSize": {
-         "type": "number",
-         "unit": "pt"
+         "description": "in points",
+         "type": "number"
         },
         "strikethrough": {
          "enum": [
