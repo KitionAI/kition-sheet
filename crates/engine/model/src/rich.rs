@@ -74,6 +74,46 @@ const INDEXED: [u32; 64] = [
     0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333,
 ];
 
+/// A run's colour as `color` (the shared colour) and `colorKept` (the file's spelling, only where
+/// `color` does not give it back), as a run's marks store it.
+mod run_color_pair {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    use super::RunColor;
+    use crate::style::Color;
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Pair {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color: Option<Color>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        color_kept: Option<RunColor>,
+    }
+
+    pub fn serialize<S: Serializer>(c: &Option<RunColor>, s: S) -> Result<S::Ok, S::Error> {
+        let pair = match c {
+            None => Pair { color: None, color_kept: None },
+            Some(c) => {
+                let color = c.shared();
+                let kept = (color.map(RunColor::from_shared).as_ref() != Some(c)).then(|| c.clone());
+                Pair { color, color_kept: kept }
+            }
+        };
+        pair.serialize(s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RunColor>, D::Error> {
+        let pair = Pair::deserialize(d)?;
+        Ok(match (pair.color_kept, pair.color) {
+            (Some(kept), Some(color)) if kept.shared() == Some(color) => Some(kept),
+            (Some(kept), None) if kept.shared().is_none() => Some(kept),
+            (_, Some(color)) => Some(RunColor::from_shared(color)),
+            (_, None) => None,
+        })
+    }
+}
+
 /// The font properties one run sets (`None`: not set, the cell's style decides).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunFont {
@@ -92,7 +132,9 @@ pub struct RunFont {
     /// `none` or `single`, the shared run mark's words.
     #[serde(default, rename = "strikethrough", with = "crate::style::strike_word::option", skip_serializing_if = "Option::is_none")]
     pub strike: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Read and written as the shared colour (`color`, a `kdm.Color`), with the file's own spelling
+    /// beside it (`colorKept`) only where the shared colour does not give it back.
+    #[serde(flatten, with = "run_color_pair")]
     pub color: Option<RunColor>,
     /// Raised or lowered text: `baseline`, `superscript` or `subscript`.
     #[serde(default, rename = "verticalPosition", skip_serializing_if = "Option::is_none")]

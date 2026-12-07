@@ -265,7 +265,7 @@ fn selection_and_view_changes_write_nothing() {
     run(&mut a, "select.set", json!({"range": "B2:C4"}));
     run(&mut a, "select.move", json!({"dr": 1, "dc": 0}));
     run(&mut a, "sheet.activate", json!({"sheet": 0}));
-    run(&mut a, "view.zoom", json!({"percent": 150}));
+    run(&mut a, "view.zoom", json!({"zoom": 1.5}));
     run(&mut a, "edit.copy", json!({"range": "A1:B2"}));
     assert_eq!(a.version().unwrap(), version, "no transaction");
     assert_eq!(wb(&a).active_sheet, 0);

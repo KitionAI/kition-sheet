@@ -474,7 +474,7 @@ fn selected_characters_of_the_cell_being_typed_take_font_commands() {
     let runs = cell["runs"].as_array().cloned().unwrap_or_default();
     assert_eq!(runs.len(), 2, "{runs:?}");
     assert_eq!((runs[0]["text"].clone(), runs[0]["font"]["bold"].clone()), (json!("Hello"), json!(true)));
-    assert_eq!(runs[0]["font"]["color"]["rgb"], "FFFF0000");
+    assert_eq!(runs[0]["font"]["color"], json!({"rgb": "#FF0000"}));
     assert_eq!(runs[1]["text"], " world!");
     // The cell's style is untouched; with no characters selected, Bold is the cell's.
     assert_eq!(get(&doc, "style")["font"]["bold"], false);
@@ -990,10 +990,10 @@ fn inspect_gives_the_show_settings() {
     doc.execute("view.gridlines", json!({ "on": false })).unwrap();
     assert_eq!((get(&doc, "formulaBar"), get(&doc, "gridlines")), (json!(false), json!(false)));
     // View › Zoom: the editor zooms the view each time it is set, even to the same percentage.
-    assert_eq!((get(&doc, "zoom"), get(&doc, "zoomAsked")), (json!(100), json!(0)));
-    doc.execute("view.zoom", json!({ "percent": 150 })).unwrap();
-    doc.execute("view.zoom", json!({ "percent": 150 })).unwrap();
-    assert_eq!((get(&doc, "zoom"), get(&doc, "zoomAsked")), (json!(150), json!(2)));
+    assert_eq!((get(&doc, "zoom"), get(&doc, "zoomAsked")), (json!(1.0), json!(0)));
+    doc.execute("view.zoom", json!({ "zoom": 1.5 })).unwrap();
+    doc.execute("view.zoom", json!({ "zoom": 1.5 })).unwrap();
+    assert_eq!((get(&doc, "zoom"), get(&doc, "zoomAsked")), (json!(1.5), json!(2)));
 }
 
 /// A right-click on the grid (`editor.contextMenu`): a cell outside the selection is

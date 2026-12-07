@@ -70,7 +70,7 @@ fn it_never_reads_or_moves_the_editor_and_answers_the_same_bytes() {
     // Another active sheet, another selection, a zoom, a viewport and a cell being typed.
     book.execute("sheet.activate", json!({ "sheet": "Data" })).unwrap();
     book.execute("select.set", json!({ "range": "A2:B3" })).unwrap();
-    book.execute("view.zoom", json!({ "percent": 200 })).unwrap();
+    book.execute("view.zoom", json!({ "zoom": 2 })).unwrap();
     book.execute("editor.viewport", json!({ "right": 4000, "bottom": 3000, "x": 300, "y": 200 })).unwrap();
     assert_eq!(render(&mut book, call), first, "the active sheet, the selection, the zoom or the viewport changed the picture");
 }

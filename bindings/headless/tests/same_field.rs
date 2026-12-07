@@ -101,7 +101,7 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         ("conditionalFormat.manageRules", json!({"delete":0}), "conditionalFormat.manageRules", json!({"moveDown":0})),
         ("view.gridlines", json!({"on":true}), "view.gridlines", json!({"on":false})),
         ("view.headings", json!({"on":true}), "view.headings", json!({"on":false})),
-        ("view.zoom", json!({"percent":110}), "view.zoom", json!({"percent":150})),
+        ("view.zoom", json!({"zoom":1.1}), "view.zoom", json!({"zoom":1.5})),
         ("page.orientation", json!({"orientation":"portrait"}), "page.orientation", json!({"orientation":"landscape"})),
         ("page.headerFooter", json!({"header":"Agent"}), "page.headerFooter", json!({"header":"Colleague"})),
         ("page.scaleToFit", json!({"width":2}), "page.scaleToFit", json!({"width":3})),
@@ -135,7 +135,7 @@ async fn custom_view_restore_holds_the_zoom_and_panes_it_replaces() {
         fixture.colleague(&[("view.customViews", json!({"save":"Work"}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[match change {
-            "zoom" => ("view.zoom", json!({"percent":150})),
+            "zoom" => ("view.zoom", json!({"zoom":1.5})),
             "panes" => ("view.freezeRows", json!({"cell":"A5"})),
             _ => ("cell.set", json!({"cell":"Z20","input":"colleague"})),
         }]);

@@ -95,8 +95,10 @@ impl SheetDocument {
         let active = sheet == st.wb.active_sheet;
         let mut place = json!({ "found": true, "sheet": shown.name, "range": range.a1(), "active": active });
         if active {
+            // In points, the sheet's length unit (the grid keeps pixels at 96 dpi).
             let (x0, y0, x1, y1) = Self::cell_rect(shown, range);
-            place["frame"] = json!({ "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0 });
+            let pt = |px: f64| px * 0.75;
+            place["frame"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
         }
         place
     }

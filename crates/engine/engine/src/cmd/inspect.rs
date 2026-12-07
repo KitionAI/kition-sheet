@@ -73,7 +73,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "validationRanges": sh.validations.iter().map(|v| v.ranges.iter().map(|r| r.a1()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>(),
                 "protected": sh.protection.is_some(),
                 "tabColor": sh.tab_color.and_then(|c| c.hex(&wb.theme)),
-                "zoom": sh.zoom,
+                "zoom": f64::from(sh.zoom) / 100.0,
                 "gridlines": sh.show_gridlines,
                 "pivots": sh.pivots.len(),
                 // Form controls kept from the file: their kind and caption.

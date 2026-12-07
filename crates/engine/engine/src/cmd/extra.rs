@@ -617,7 +617,7 @@ fn custom_views(s: &mut Session, p: &Json) -> Result<Json> {
     let mut views = stash_get(&d.wb, VIEWS_NAME);
     if let Some(name) = str_param(p, "save") {
         let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
-        views[name] = json!({"sheet": d.wb.active_sheet, "selection": d.selection.a1(), "zoom": sh.zoom, "freeze": sh.freeze});
+        views[name] = json!({"sheet": d.wb.active_sheet, "selection": d.selection.a1(), "zoom": f64::from(sh.zoom) / 100.0, "freeze": sh.freeze});
         let v = views.clone();
         edit(s, |cx| {
             stash_set(&mut cx.wb, VIEWS_NAME, &v);
@@ -634,8 +634,8 @@ fn custom_views(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(sel) = v["selection"].as_str() {
             s.execute("select.set", json!({"range": sel}))?;
         }
-        if let Some(z) = v["zoom"].as_u64() {
-            s.execute("view.zoom", json!({"percent": z}))?;
+        if let Some(z) = v["zoom"].as_f64() {
+            s.execute("view.zoom", json!({"zoom": z}))?;
         }
         // Pane counts do not change sheet geometry or table headers.
         commit(s.doc_mut()?, |cx| {

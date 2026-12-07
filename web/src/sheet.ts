@@ -125,7 +125,7 @@ export type SheetInfo = {
   activeRect: [number, number, number, number] | null
   /** The sheet's column width and row height where a column or row has no size of its own (document pixels). */
   defaultSize: [number, number]
-  /** The sheet's zoom in percent (View › Zoom), and how many times it was set (the view follows). */
+  /** The sheet's zoom as a ratio, 1 is 100% (View › Zoom), and how many times it was set (the view follows). */
   zoom: number
   zoomAsked: number
   formulaText: string
@@ -190,7 +190,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
     received: inspected.received ?? 0,
     activeRect: Array.isArray(inspected.activeRect) ? inspected.activeRect : null,
     defaultSize: Array.isArray(inspected.defaultSize) && inspected.defaultSize.length === 2 && inspected.defaultSize.every((size) => typeof size === 'number' && size > 0) ? inspected.defaultSize : [69, 19],
-    zoom: typeof inspected.zoom === 'number' ? inspected.zoom : 100,
+    zoom: typeof inspected.zoom === 'number' ? inspected.zoom : 1,
     zoomAsked: typeof inspected.zoomAsked === 'number' ? inspected.zoomAsked : 0,
     formulaText: inspected.formulaText ?? '',
     formulaReferences: inspected.formulaReferences ?? [],

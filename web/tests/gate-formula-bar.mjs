@@ -57,7 +57,7 @@ const table = async () => {
   await ai([{ command: 'range.setValues', params: { range: `${q('工作表1')}!A1`, values } }])
   await setBar(true)
   await setGridlines(true)
-  await exec('view.zoom', { percent: 100 })
+  await exec('view.zoom', { zoom: 1 })
   // Back to the top-left (a sheet of the same name keeps where it was scrolled).
   const box = await region()
   await page.mouse.move(box.x + 300, box.y + 200)
@@ -321,10 +321,10 @@ try {
     await setBar(false)
     await setGridlines(false)
     await exec('view.freezePanes', { cell: 'C6' })
-    await exec('view.zoom', { percent: 150 })
-    await until(async () => (await details()).zoom === 150)
+    await exec('view.zoom', { zoom: 1.5 })
+    await until(async () => (await details()).zoom === 1.5)
     const sheet = (await exec('file.inspect')).sheets[0]
-    step('BAR-C19 冻结至 C6、缩放 150%，编辑栏与网格线保持隐藏', same(sheet.freeze, [5, 2]) && (await details()).zoom === 150 && !(await barShown()) && !(await details()).gridlines, JSON.stringify(sheet.freeze))
+    step('BAR-C19 冻结至 C6、缩放 150%，编辑栏与网格线保持隐藏', same(sheet.freeze, [5, 2]) && (await details()).zoom === 1.5 && !(await barShown()) && !(await details()).gridlines, JSON.stringify(sheet.freeze))
     const box = await region()
     await page.mouse.move(box.x + 400, box.y + 300)
     await page.mouse.wheel(300, 600)
@@ -334,7 +334,7 @@ try {
     await until(async () => (await details()).active === 'C10')
     step('BAR-C19 滚动后移动光标正常，编辑栏不回显', (await details()).active === 'C10' && !(await barShown()))
     await exec('view.unfreezePanes')
-    await exec('view.zoom', { percent: 100 })
+    await exec('view.zoom', { zoom: 1 })
     await setGridlines(true)
   })
 
@@ -378,8 +378,8 @@ try {
     await table()
     const boxes = []
     for (const percent of [150, 50]) {
-      await exec('view.zoom', { percent })
-      await until(async () => (await details()).zoom === percent)
+      await exec('view.zoom', { zoom: percent / 100 })
+      await until(async () => (await details()).zoom === percent / 100)
       await page.waitForTimeout(300)
       boxes.push(await kit.getByTestId('sheet-formula-bar').boundingBox())
     }
@@ -387,10 +387,10 @@ try {
     const before = await region()
     await setBar(false)
     await until(async () => (await region()).y < before.y - 10)
-    await exec('view.zoom', { percent: 150 })
-    await until(async () => (await details()).zoom === 150)
+    await exec('view.zoom', { zoom: 1.5 })
+    await until(async () => (await details()).zoom === 1.5)
     step('BAR-C26 各档位下取消勾选后正常隐藏；调整缩放不改变勾选状态', !(await barShown()) && !(await showBox().isChecked()))
-    await exec('view.zoom', { percent: 100 })
+    await exec('view.zoom', { zoom: 1 })
     await setBar(true)
   })
 

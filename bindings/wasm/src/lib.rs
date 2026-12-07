@@ -2823,7 +2823,7 @@ impl KitDocument for SheetDocument {
             // The active cell's rectangle in document pixels (the editor keeps it in view).
             "activeRect": active_rect,
             // The sheet's zoom (View › Zoom), and how many times it was set: the view follows each time.
-            "zoom": sheet.zoom,
+            "zoom": f64::from(sheet.zoom) / 100.0,
             "zoomAsked": self.zoom_asked,
             // Where the formula being typed goes, when another sheet is shown to point at its cells.
             "editCell": self.edit_home.map(|(sheet, cell)| json!({ "sheet": st.wb.sheet(sheet).map(|s| s.name.clone()), "cell": cell.a1() })),

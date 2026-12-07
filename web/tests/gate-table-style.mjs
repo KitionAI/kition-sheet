@@ -111,7 +111,7 @@ async function dataset() {
   await ai([
     { command: 'range.setValues', params: { range: 'A1', values: rows } },
     { command: 'row.setHeight', params: { rows: '1:40', height: G.rh * 0.75 } },
-    { command: 'view.zoom', params: { percent: 100 } },
+    { command: 'view.zoom', params: { zoom: 1 } },
   ])
   await home()
   const box = await region()

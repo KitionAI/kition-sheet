@@ -181,7 +181,7 @@ fn an_agents_visible_edits_move_the_revision() {
         ("format.fillColor", json!({ "range": "D2:D6", "color": "#FFC000" })),
         ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "kind": "dataBar" } })),
         ("view.freezePanes", json!({ "cell": "B3" })),
-        ("view.zoom", json!({ "percent": 150 })),
+        ("view.zoom", json!({ "zoom": 1.5 })),
         ("editor.scheme", json!({ "scheme": "dark" })),
     ];
     for (command, params) in steps {

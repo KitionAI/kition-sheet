@@ -288,10 +288,10 @@ try {
     await quiet()
     const shown = await signature()
     const start = await renders()
-    await exec('view.zoom', { percent: 150 })
+    await exec('view.zoom', { zoom: 1.5 })
     const redrawn = await until(async () => (await signature()) !== shown && (await renders()) > start, 30)
     step('PAINT-8 the person sees the grid at 150%', redrawn)
-    await exec('view.zoom', { percent: 100 })
+    await exec('view.zoom', { zoom: 1 })
   })
 } catch (error) {
   await h.finish(error)

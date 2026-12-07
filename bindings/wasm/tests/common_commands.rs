@@ -106,11 +106,11 @@ fn replace_uses_the_shared_bars_workbook_options() {
 #[test]
 fn zoom_commands_step_by_tens() {
     let mut doc = book();
-    run(&mut doc, "view.zoom", json!({ "percent": 125 }));
-    assert_eq!(run(&mut doc, "view.zoomIn", json!({}))["zoom"], 130);
-    assert_eq!(run(&mut doc, "view.zoomOut", json!({}))["zoom"], 120);
-    assert_eq!(run(&mut doc, "view.zoomToActual", json!({}))["zoom"], 100);
-    assert_eq!(run(&mut doc, "view.zoomToFit", json!({}))["zoom"], 100);
+    run(&mut doc, "view.zoom", json!({ "zoom": 1.25 }));
+    assert_eq!(run(&mut doc, "view.zoomIn", json!({}))["zoom"], 1.3);
+    assert_eq!(run(&mut doc, "view.zoomOut", json!({}))["zoom"], 1.2);
+    assert_eq!(run(&mut doc, "view.zoomToActual", json!({}))["zoom"], 1.0);
+    assert_eq!(run(&mut doc, "view.zoomToFit", json!({}))["zoom"], 1.0);
 }
 
 #[test]

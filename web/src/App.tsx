@@ -451,7 +451,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   useEffect(() => {
     if (!state || state.zoomAsked === zoomAsked.current) return
     zoomAsked.current = state.zoomAsked
-    if (canvas.current) zoomKeepingCorner(canvas.current, state.zoom / 100)
+    if (canvas.current) zoomKeepingCorner(canvas.current, state.zoom)
     if (!selectionZoom.current || !state.activeRect || !doc) return
     selectionZoom.current = false
     const [x0, y0] = state.activeRect

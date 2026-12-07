@@ -12,7 +12,7 @@
   "edit.find": { "params": { "text": "North", "all": true } },
   "formula.evaluateFormula": { "params": { "formula": "=1+2" } },
   "formula.evaluate": { "params": { "formula": "=SUM(B2:B5)" } },
-  "view.zoom": { "params": { "percent": 120 } },
+  "view.zoom": { "params": { "zoom": 1.2 } },
   "spelling.addToDictionary": { "params": { "word": "Kition" } },
   "pivot.fields": { "setup": [["pivot.insert", { "source": "A1:B5", "rows": ["Region"], "values": [{ "field": "Sales" }] }]], "params": {} },
   "data.filterValues": { "setup": [["data.filter", { "range": "A1:B5" }]], "params": { "cell": "A1" } },

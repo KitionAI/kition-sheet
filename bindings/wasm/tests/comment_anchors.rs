@@ -72,7 +72,12 @@ fn an_anchor_names_its_sheet_rows_and_columns_and_says_where_it_is() {
     let frame = &answer["places"][0]["frame"];
     // Default sizes (a new sheet's, 69 x 19) after the row and column headings (46 x 21).
     let (w, h) = (f64::from(kition_sheet_engine::model::DEFAULT_COL_WIDTH), f64::from(kition_sheet_engine::model::DEFAULT_ROW_HEIGHT));
-    assert_eq!(*frame, json!({ "x": 46.0 + w, "y": 21.0 + 2.0 * h, "width": w, "height": h }), "the cell's frame on the active sheet's canvas");
+    // In points: 3/4 of the canvas's pixels.
+    assert_eq!(
+        *frame,
+        json!({ "x": (46.0 + w) * 0.75, "y": (21.0 + 2.0 * h) * 0.75, "width": w * 0.75, "height": h * 0.75 }),
+        "the cell's frame on the active sheet's canvas"
+    );
     assert!(!doc.dirty(), "anchoring and finding change nothing");
 }
 

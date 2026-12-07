@@ -5700,7 +5700,7 @@
   "description": "Shows a hidden window by index."
  },
  "view.zoom": {
-  "description": "Sets the zoom of the view to a percentage from 10 to 400; changes nothing in the workbook.",
+  "description": "Sets the zoom of a sheet's view (`zoom`, a ratio from 0.1 to 4, 1 is 100%; `sheet`, default the active one) and answers it; changes nothing in the workbook.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5712,7 +5712,7 @@
   }
  },
  "view.zoomToSelection": {
-  "description": "Zooms the view so the selection fills the window and answers the zoom percentage.",
+  "description": "Zooms the view so the selection fills the window and answers the zoom, a ratio (1 is 100%).",
   "output": {
    "additionalProperties": true,
    "properties": {

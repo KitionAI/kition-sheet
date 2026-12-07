@@ -51,7 +51,7 @@ async function table({ rows = 20, at: cell = 'C6' } = {}) {
   await build(numbered(2), { fill: false })
   const values = Array.from({ length: rows }, (_, row) => Array.from({ length: 10 }, (_, col) => `${COLS[col]}${row + 1}`))
   await ai([{ command: 'range.setValues', params: { range: `${q('工作表1')}!A1`, values } }])
-  await exec('view.zoom', { percent: 100 })
+  await exec('view.zoom', { zoom: 1 })
   await setFocus(false)
   await home()
   await top()
@@ -593,8 +593,8 @@ try {
     await freezeBy('rows')
     const lines = []
     for (const percent of [50, 200]) {
-      await exec('view.zoom', { percent })
-      await until(async () => (await details()).zoom === percent)
+      await exec('view.zoom', { zoom: percent / 100 })
+      await until(async () => (await details()).zoom === percent / 100)
       await settle(500)
       const zoom = percent / 100
       const want = (21 + 5 * G.rh) * zoom
@@ -609,8 +609,8 @@ try {
       }
       lines.push({ percent, darkest, where, want })
     }
-    await exec('view.zoom', { percent: 100 })
-    await until(async () => (await details()).zoom === 100)
+    await exec('view.zoom', { zoom: 1 })
+    await until(async () => (await details()).zoom === 1)
     step('FRZ-C69 两种缩放下冻结线紧贴第 5 行下边缘', lines.every((l) => l.darkest < 215 && Math.abs(l.where - l.want) <= 4) && same(await freeze(), [5, 0]), JSON.stringify(lines))
   })
 
@@ -804,8 +804,8 @@ try {
     await setGridlines(false)
     await freezeBy('at')
     await setFocus(true, PALETTE[0])
-    await exec('view.zoom', { percent: 150 })
-    await until(async () => (await details()).zoom === 150)
+    await exec('view.zoom', { zoom: 1.5 })
+    await until(async () => (await details()).zoom === 1.5)
     await settle(500)
     await wheel(0, 900)
     await wheel(1500, 0)
@@ -824,10 +824,10 @@ try {
     const rowBand = await at(9, 1, 1.5)
     const colBand = await at(1, 12, 1.5)
     const off = await at(9, 12, 1.5)
-    const ok = (await details()).zoom === 150 && !(await details()).gridlines && !(await barShown()) && same(await freeze(), [5, 3]) && (await focusOn())
+    const ok = (await details()).zoom === 1.5 && !(await details()).gridlines && !(await barShown()) && same(await freeze(), [5, 3]) && (await focusOn())
     step(`${id} 五项设置同时生效：网格线与编辑栏隐藏、冻结、150%、高亮`, ok)
     step(`${id} 滚动后移到冻结区内 B2：第 2 行（横跨冻结线）与 B 列（冻结列、可滚动行）分段高亮，其余不高亮`, tinted(rowBand) && tinted(colBand) && white(off), JSON.stringify({ rowBand, colBand, off }))
-    await exec('view.zoom', { percent: 100 })
+    await exec('view.zoom', { zoom: 1 })
     await setFocus(false)
     await setBar(true)
     await setGridlines(true)
@@ -896,8 +896,8 @@ try {
     await table()
     const seen = []
     for (const percent of [150, 50]) {
-      await exec('view.zoom', { percent })
-      await until(async () => (await details()).zoom === percent)
+      await exec('view.zoom', { zoom: percent / 100 })
+      await until(async () => (await details()).zoom === percent / 100)
       await settle(500)
       await top()
       const z = percent / 100
@@ -910,7 +910,7 @@ try {
       await setGridlines(true)
       seen.push({ percent, shown: !white(p), hidden: white(hidden), checked: await gridBox().isChecked() })
     }
-    await exec('view.zoom', { percent: 100 })
+    await exec('view.zoom', { zoom: 1 })
     step('GRID-C22 150%、50% 下网格线可见，取消后隐藏；缩放不改勾选状态', seen.every((s) => s.shown && s.hidden && s.checked), JSON.stringify(seen))
   })
 
@@ -1225,8 +1225,8 @@ try {
     await setFocus(true, PALETTE[6])
     const seen = []
     for (const percent of [150, 50, 25, 200, 100]) {
-      await exec('view.zoom', { percent })
-      await until(async () => (await details()).zoom === percent)
+      await exec('view.zoom', { zoom: percent / 100 })
+      await until(async () => (await details()).zoom === percent / 100)
       await settle(500)
       await top()
       const z = percent / 100

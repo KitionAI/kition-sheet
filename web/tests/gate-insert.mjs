@@ -89,7 +89,7 @@ async function fresh(names = numbered(3)) {
   await build(names, { fill: false })
   await ai([
     { command: 'row.setHeight', params: { rows: '1:40', height: G.rh * 0.75 } },
-    { command: 'view.zoom', params: { percent: 100 } },
+    { command: 'view.zoom', params: { zoom: 1 } },
   ])
   const box = await region()
   await page.mouse.move(box.x + 300, box.y + 200)

@@ -46,7 +46,7 @@ async function table(rows = 20, cols = 10, at = 'A1') {
   await build(numbered(2), { fill: false })
   const values = Array.from({ length: rows }, (_, row) => Array.from({ length: cols }, (_, col) => `${letters(col)}${row + 1}`))
   await ai([{ command: 'range.setValues', params: { range: `${q('工作表1')}!A1`, values } }])
-  await exec('view.zoom', { percent: 100 })
+  await exec('view.zoom', { zoom: 1 })
   // Back to the top-left (a sheet of the same name keeps where it was scrolled).
   const box = await region()
   await page.mouse.move(box.x + 300, box.y + 200)

@@ -169,7 +169,7 @@ const YELLOW_FILL = 'r > 200 && g > 200 && b < 80'
 /** A fresh two-sheet workbook at 100%, its top-left in view, A1 active, the Home tab shown. */
 async function fresh() {
   await build(numbered(2), { fill: false })
-  await exec('view.zoom', { percent: 100 })
+  await exec('view.zoom', { zoom: 1 })
   await home()
   const box = await region()
   await page.mouse.move(box.x + 300, box.y + 200)

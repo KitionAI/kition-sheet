@@ -36,8 +36,8 @@ test('finds the workbook\'s threads by their cell, one place per anchor whatever
 test('marks open threads on the active sheet at their range\'s top-right corner', () => {
   const threads = [thread('t1', { count: 3 }), thread('t2', { resolved: true }), thread('t3'), thread('t4'), thread('t5')]
   const places = [
-    { found: true, active: true, frame: { x: 110, y: 61, width: 64, height: 20 } },
-    { found: true, active: true, frame: { x: 0, y: 0, width: 10, height: 10 } },
+    { found: true, active: true, frame: { x: 82.5, y: 45.75, width: 48, height: 15 } },
+    { found: true, active: true, frame: { x: 0, y: 0, width: 7.5, height: 7.5 } },
     { found: true, active: false, sheet: 'Other' },
     { found: false },
   ]

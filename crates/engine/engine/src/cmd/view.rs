@@ -75,12 +75,12 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("view.showZeros", "Show Zeros", [], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "zeros")),
         cmd!("view.rightToLeft", "Sheet Right-to-Left", ["Page Layout", "Sheet Options"], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "rtl")),
-        cmd!("view.zoom", "Zoom", ["View", "Zoom"], None, "{percent: 10..400}", has_doc, zoom),
+        cmd!("view.zoom", "Zoom", ["View", "Zoom"], None, "{zoom: 0.1..4 (a ratio, 1 is 100%), sheet?} → {zoom}", has_doc, zoom),
         cmd!("view.zoomToSelection", "Zoom to Selection", ["View", "Zoom"], None, "{viewWidth?, viewHeight?}", has_doc, zoom_selection),
         cmd!(noundo "view.zoomIn", "Zoom In", [], None, "{} → {zoom}: the next multiple of 10% up, at most 400%", has_doc, |s, _| zoom_step(s, 1)),
         cmd!(noundo "view.zoomOut", "Zoom Out", [], None, "{} → {zoom}: the next multiple of 10% down, at least 10%", has_doc, |s, _| zoom_step(s, -1)),
-        cmd!(noundo "view.zoomToFit", "Fit", [], None, "{} → {zoom}: 100% (a sheet has no page to fit; fitting the whole grid would make it a dot)", has_doc, |s, _| zoom(s, &json!({"percent": 100}))),
-        cmd!(noundo "view.zoomToActual", "Actual Size", [], None, "{} → {zoom}: 100%", has_doc, |s, _| zoom(s, &json!({"percent": 100}))),
+        cmd!(noundo "view.zoomToFit", "Fit", [], None, "{} → {zoom}: 1, 100% (a sheet has no page to fit; fitting the whole grid would make it a dot)", has_doc, |s, _| zoom(s, &json!({"zoom": 1}))),
+        cmd!(noundo "view.zoomToActual", "Actual Size", [], None, "{} → {zoom}: 1, 100%", has_doc, |s, _| zoom(s, &json!({"zoom": 1}))),
         cmd!("page.orientation", "Orientation", ["Page Layout", "Page Setup"], None, "{orientation: portrait|landscape}", has_doc, orientation),
         cmd!("page.size", "Size", ["Page Layout", "Page Setup"], None, "{paper: Letter|Legal|A4|A3|A5|Tabloid|Executive}", has_doc, paper),
         cmd!(
@@ -261,25 +261,32 @@ fn formula_bar(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn zoom(s: &mut Session, p: &Json) -> Result<Json> {
-    let z = f64_param(p, "percent").ok_or_else(|| bad("view.zoom", "missing `percent`"))?.clamp(10.0, 400.0) as u16;
+    let ratio = match p.get("zoom") {
+        None | Some(Json::Null) => return Err(bad("view.zoom", "missing `zoom`: a ratio from 0.1 to 4 (1 is 100%)")),
+        Some(v) => v
+            .as_f64()
+            .filter(|z| (0.1..=4.0).contains(z))
+            .ok_or_else(|| bad("view.zoom", format!("`zoom` is a ratio from 0.1 to 4 (1 is 100%), got {v}")))?,
+    };
+    let si = target_sheet(s, p)?;
+    let z = (ratio * 100.0).round() as u16;
     let d = s.doc_mut()?;
     let dirty = d.is_dirty();
     let wb = std::sync::Arc::make_mut(&mut d.wb);
-    let si = wb.active_sheet;
     if let Some(sh) = wb.sheet_mut(si) {
         sh.zoom = z;
     }
     if !dirty {
         d.saved = d.wb.clone();
     }
-    Ok(json!({"zoom": z}))
+    Ok(json!({"zoom": f64::from(z) / 100.0}))
 }
 
 /// Zoom In and Zoom Out: the next multiple of 10% up or down from the active sheet's zoom.
 fn zoom_step(s: &mut Session, direction: i32) -> Result<Json> {
     let now = i32::from(s.doc()?.wb.active().map_or(100, |sh| sh.zoom));
     let next = if direction > 0 { (now / 10 + 1) * 10 } else { ((now + 9) / 10 - 1) * 10 };
-    zoom(s, &json!({"percent": next.clamp(10, 400)}))
+    zoom(s, &json!({"zoom": f64::from(next.clamp(10, 400)) / 100.0}))
 }
 
 fn zoom_selection(s: &mut Session, p: &Json) -> Result<Json> {
@@ -291,7 +298,7 @@ fn zoom_selection(s: &mut Session, p: &Json) -> Result<Json> {
     let vw = f64_param(p, "viewWidth").unwrap_or(1200.0);
     let vh = f64_param(p, "viewHeight").unwrap_or(700.0);
     let z = ((vw / w).min(vh / h) * 100.0).clamp(10.0, 400.0).floor();
-    zoom(s, &json!({"percent": z}))
+    zoom(s, &json!({"zoom": z / 100.0}))
 }
 
 fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
