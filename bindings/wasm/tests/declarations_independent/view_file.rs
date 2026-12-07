@@ -217,20 +217,22 @@ fn every_view_file_parameter_declaration_matches_reviewed_handler_resolution() {
     for id in registered {
         let command = commands.iter().find(|c| c.id == id).expect("registered");
         let (target, places): (Option<&str>, &[&str]) = match id {
-            "view.freezePanes" | "view.freezeRows" | "view.freezeColumns" => (Some("cell"), &["cell", "top"]),
-            "view.freezeTopRow" | "view.freezeFirstColumn" => (None, &["top"]),
-            "page.printArea" => (Some("range"), &["range"]),
-            "page.breaks" => (Some("cell"), &["cell"]),
+            // A view or page command acts on the sheet `sheet` names (by name), else the active one.
+            "view.freezePanes" | "view.freezeRows" | "view.freezeColumns" => (Some("cell"), &["sheet", "cell", "top"]),
+            "view.freezeTopRow" | "view.freezeFirstColumn" => (None, &["sheet", "top"]),
+            "page.printArea" => (Some("range"), &["sheet", "range"]),
+            "page.breaks" => (Some("cell"), &["sheet", "cell"]),
             // Pinned after review: word is a source-membership predicate on the
             // all-match path, which needs the SDK's place coverage callback.
             "spelling.change" => (Some("cell"), &["cell", "word"]),
-            "page.printTitles" => (None, &["cols", "rows"]),
+            "page.printTitles" => (None, &["sheet", "cols", "rows"]),
             "page.pageSetup" => {
                 // print.rs:1515-1573 interprets these values as coordinates on the
                 // resolved sheet, discarding any prefixes inside the setting values.
                 (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleCols", "rowBreaks", "colBreaks"])
             }
             "sheet.protect" | "sheet.unprotect" => (None, &["sheet"]),
+            id if id.starts_with("view.") || id.starts_with("page.") => (None, &["sheet"]),
             _ => (None, &[]),
         };
         let expected: BTreeSet<_> = places.iter().copied().collect();
@@ -248,7 +250,7 @@ fn every_view_file_parameter_declaration_matches_reviewed_handler_resolution() {
         if !command.objects.is_empty() {
             problems.push(format!("{id} unexpected object-id parameters {:?}", command.objects));
         }
-        let sheet_parameter = matches!(id, "page.pageSetup" | "sheet.protect" | "sheet.unprotect");
+        let sheet_parameter = matches!(id, "sheet.protect" | "sheet.unprotect") || id.starts_with("view.") || id.starts_with("page.");
         let expected_types: &[(&str, &[&str])] = if sheet_parameter { &[("sheet", &["Sheet"])] } else { &[] };
         let actual_types: BTreeSet<_> = command.object_types.iter().map(|(key, types)| (*key, types.to_vec())).collect();
         let wanted_types: BTreeSet<_> = expected_types.iter().map(|(key, types)| (*key, types.to_vec())).collect();

@@ -2166,7 +2166,7 @@ fn sheet_commands_act_on_the_sheet_and_cell_their_parameters_name() {
     assert!(sheet(&s, 0).cell(CellRef::parse("A1").unwrap()).is_none(), "the active cell is left alone");
     // Art text goes where `at` says.
     let id: u32 = s.execute("artText.insert", json!({"at": "D5", "text": "Hi"})).unwrap()["id"].as_str().unwrap().parse().unwrap();
-    let shape = sheet(&s, 0).shapes.into_iter().find(|shape| shape.id == id).unwrap();
+    let shape = sheet(&s, 0).shapes.iter().find(|shape| shape.id == id).unwrap().clone();
     assert_eq!(shape.anchor.cell, CellRef::parse("D5").unwrap());
     // Without `sheet`, the active sheet, as before.
     s.execute("view.gridlines", json!({"on": false})).unwrap();
