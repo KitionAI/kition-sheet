@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Align",
             ["Page Layout", "Arrange"],
             None,
-            "{kind: chart|image|shape, ids: [..], align: left|center|right|top|middle|bottom}",
+            "{kind: chart|image|shape, ids: [..], horizontal?: left|center|right, vertical?: top|center|bottom} (one or both)",
             has_doc,
             align
         ),
@@ -105,7 +105,7 @@ pub fn specs() -> Vec<CommandSpec> {
             None,
             "{kind, ids} (moves objects together: aligns their anchors to the first)",
             has_doc,
-            |s, p| align(s, &super::format::merge_json(p.clone(), &json!({"align": "left"})))
+            |s, p| align(s, &super::format::merge_json(p.clone(), &json!({"horizontal": "left"})))
         ),
         cmd!(
             "arrange.rotate",
@@ -138,7 +138,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "From Text/CSV",
             ["Data", "Import Data"],
             None,
-            "{path | text, delimiter?: \",\", sheet?: new sheet name} → imports into a new sheet as a table",
+            "{path | text, delimiter?: \",\", sheet?: new sheet name} → {id (the new sheet's), sheet, table, tableName, rows, cols}: imports into a new sheet as a table",
             has_doc,
             from_csv
         ),
@@ -156,7 +156,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "From Table/Range",
             ["Data", "Import Data"],
             None,
-            "{range?} → copies the table/range to a new sheet as a table",
+            "{range?} → {id (the new sheet's), sheet, table, tableName, rows, cols}: copies the table/range to a new sheet as a table",
             has_doc,
             from_table_range
         ),
@@ -173,7 +173,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Checkbox",
             ["Insert", "Cell Controls"],
             None,
-            "{range?} (cells hold TRUE/FALSE and draw as checkboxes; Space toggles)",
+            "{range?} → {ids: [\"Sheet1!B2:B9\"]} (cells hold TRUE/FALSE and draw as checkboxes; Space toggles)",
             has_doc,
             checkbox
         ),
@@ -553,18 +553,41 @@ fn anchors_of<'a>(sh: &'a mut Sheet, kind: &str) -> Vec<(u32, &'a mut Anchor)> {
     }
 }
 
+/// Which edges `arrange.align` lines objects up by: `horizontal` (left, center or right) and
+/// `vertical` (top, center or bottom), one or both.
+pub fn alignment(cmd: &str, p: &Json) -> Result<(Option<&'static str>, Option<&'static str>)> {
+    let horizontal = word_param(cmd, p, "horizontal", &[("left", Some("left")), ("center", Some("center")), ("right", Some("right"))], None)?;
+    let vertical = word_param(cmd, p, "vertical", &[("top", Some("top")), ("center", Some("center")), ("bottom", Some("bottom"))], None)?;
+    if horizontal.is_none() && vertical.is_none() {
+        return Err(bad(cmd, "give `horizontal` (left, center or right), `vertical` (top, center or bottom), or both"));
+    }
+    Ok((horizontal, vertical))
+}
+
+/// An object's top-left corner `at` (size `size`) moved to line up with the extent
+/// `(left, top, right, bottom)` of all of them.
+pub fn aligned(at: (f64, f64), size: (f64, f64), extent: (f64, f64, f64, f64), horizontal: Option<&str>, vertical: Option<&str>) -> (f64, f64) {
+    let (left, top, right, bottom) = extent;
+    let x = match horizontal {
+        Some("left") => left,
+        Some("right") => right - size.0,
+        Some(_) => (left + right) / 2.0 - size.0 / 2.0,
+        None => at.0,
+    };
+    let y = match vertical {
+        Some("top") => top,
+        Some("bottom") => bottom - size.1,
+        Some(_) => (top + bottom) / 2.0 - size.1 / 2.0,
+        None => at.1,
+    };
+    (x, y)
+}
+
 fn align(s: &mut Session, p: &Json) -> Result<Json> {
     let kind = word_param("arrange.align", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
     let ids: Vec<u32> =
         p.get("ids").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
-    let how = word_param(
-        "arrange.align",
-        p,
-        "align",
-        &[("left", "left"), ("center", "center"), ("right", "right"), ("top", "top"), ("middle", "middle"), ("bottom", "bottom")],
-        "left",
-    )?
-    .to_string();
+    let (horizontal, vertical) = alignment("arrange.align", p)?;
     let si = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sheet = cx.sheet_mut(si)?;
@@ -586,15 +609,7 @@ fn align(s: &mut Session, p: &Json) -> Result<Json> {
         let shc = sheet.clone();
         for (id, a) in anchors_of(sheet, &kind) {
             let Some(g) = geo.iter().find(|g| g.0 == id) else { continue };
-            let (mut x, mut y) = (g.1, g.2);
-            match how.as_str() {
-                "left" => x = left,
-                "right" => x = right - g.3 as f64,
-                "center" => x = (left + right) / 2.0 - g.3 as f64 / 2.0,
-                "top" => y = top,
-                "bottom" => y = bottom - g.4 as f64,
-                _ => y = (top + bottom) / 2.0 - g.4 as f64 / 2.0,
-            }
+            let (x, y) = aligned((g.1, g.2), (g.3 as f64, g.4 as f64), (left, top, right, bottom), horizontal, vertical);
             let c = CellRef::new(shc.row_at(y), shc.col_at(x));
             a.cell = c;
             a.dx = (x - shc.col_left(c.col)) as f32;
@@ -896,9 +911,11 @@ fn from_csv(s: &mut Session, p: &Json) -> Result<Json> {
     let w = rows.iter().map(Vec::len).max().unwrap_or(1).max(1);
     s.execute("range.setValues", json!({"range": "A1", "values": rows}))?;
     let range = RangeRef::new(CellRef::new(0, 0), CellRef::new(rows.len() as u32 - 1, w as u32 - 1));
-    let _ = s.execute("table.insert", json!({"range": range.a1(), "header": true}));
+    let table = s.execute("table.insert", json!({"range": range.a1(), "header": true})).ok();
     let _ = s.execute("column.autofitWidth", json!({"cols": RangeRef::cols(0, w as u32 - 1).a1()}));
-    Ok(json!({"sheet": r["name"], "rows": rows.len(), "cols": w}))
+    // The new sheet's id, and the table's when one was made.
+    let table = table.unwrap_or_default();
+    Ok(json!({"id": r["id"], "sheet": r["name"], "table": table["id"], "tableName": table["table"], "rows": rows.len(), "cols": w}))
 }
 
 fn from_table_range(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1063,7 +1080,9 @@ fn checkbox(s: &mut Session, p: &Json) -> Result<Json> {
                 cx.touch(si, c);
             }
         }
-        Ok(Json::Null)
+        // Checkboxes are known by their cells.
+        let name = cx.wb.sheet(si).map(|sh| crate::formula::printer::quote_sheet(&sh.name)).unwrap_or_default();
+        Ok(json!({"ids": ranges.iter().map(|r| format!("{name}!{}", r.a1())).collect::<Vec<_>>()}))
     })
 }
 

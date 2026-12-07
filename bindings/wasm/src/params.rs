@@ -111,7 +111,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("cell.mergeAcross", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("cell.merge", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("cell.mergeCenter", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
-    ("format.numberFormat", &[("cell", Kind::String), ("sheet", Kind::IndexOrName), ("code", Kind::String)]),
+    ("format.numberFormat", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.orientation", &[("sheet", Kind::IndexOrName)]),
     ("format.percent", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.shrinkToFit", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),

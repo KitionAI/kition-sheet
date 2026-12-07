@@ -89,7 +89,7 @@ pub mod percent_fraction {
     }
 }
 
-/// A number that is a count or a ratio (a top/bottom rule's `rank`, a top filter's `count`): a whole number is written
+/// A number that is a count or a ratio (a top/bottom rule's or a top filter's `count`): a whole number is written
 /// as an integer (`10`), any other as a fraction (`0.25`); either reads back as the same value.
 pub(crate) mod count_or_ratio {
     use super::*;

@@ -308,12 +308,12 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     );
     pins(&CfRule::NoBlanks { style: Box::default() }, &format!(r#"{{"kind":"noBlanks","style":{DEFAULT_STYLE}}}"#));
     pins(
-        &CfRule::Top10 { bottom: false, percent: true, rank: 0.1, style: Box::default() },
-        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"rank":0.1,"style":{DEFAULT_STYLE}}}"#),
+        &CfRule::Top10 { bottom: false, percent: true, count: 0.1, style: Box::default() },
+        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"count":0.1,"style":{DEFAULT_STYLE}}}"#),
     );
     pins(
-        &CfRule::Top10 { bottom: true, percent: false, rank: 3.0, style: Box::default() },
-        &format!(r#"{{"kind":"top10","bottom":true,"percent":false,"rank":3,"style":{DEFAULT_STYLE}}}"#),
+        &CfRule::Top10 { bottom: true, percent: false, count: 3.0, style: Box::default() },
+        &format!(r#"{{"kind":"top10","bottom":true,"percent":false,"count":3,"style":{DEFAULT_STYLE}}}"#),
     );
 }
 

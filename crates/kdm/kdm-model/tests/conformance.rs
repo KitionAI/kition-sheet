@@ -220,7 +220,7 @@ fn every_feature() -> Workbook {
         CfRule::NoErrors { style: style() },
         CfRule::Duplicate { style: style() },
         CfRule::Unique { style: style() },
-        CfRule::Top10 { bottom: true, percent: false, rank: 3.0, style: style() },
+        CfRule::Top10 { bottom: true, percent: false, count: 3.0, style: style() },
         CfRule::AboveAverage { below: false, equal: true, std_dev: 1, style: style() },
         CfRule::TimePeriod { period: "today".into(), style: style() },
         CfRule::ColorScale {

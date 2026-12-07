@@ -92,3 +92,58 @@ fn a_command_that_makes_something_answers_its_id() {
     let copy = s.execute("sheet.move", json!({"sheet": "Sheet1", "copy": true, "to": 1})).unwrap();
     assert!(copy["id"].is_u64(), "{copy}");
 }
+
+#[test]
+fn a_wrong_form_or_an_old_word_is_refused_too() {
+    let mut s = session();
+    s.execute("chart.insert", json!({"range": "A1:B4"})).unwrap();
+    refused(&mut s, "format.numberFormat", json!({"range": "A2", "preset": "Short Date"}), &["`preset`", "shortDate"]);
+    refused(&mut s, "format.numberFormat", json!({"range": "A2", "preset": "number", "code": "0.0"}), &["not both"]);
+    refused(&mut s, "arrange.align", json!({"ids": [1, 2], "vertical": "middle"}), &["`vertical`", "top, center or bottom"]);
+    refused(&mut s, "arrange.align", json!({"ids": [1, 2]}), &["`horizontal`", "`vertical`"]);
+    refused(&mut s, "chart.insert", json!({"range": "A1:B4", "kind": "pie", "subtype": "stacked"}), &["leave `subtype` out"]);
+    refused(&mut s, "chart.set", json!({"kind": "column", "subtype": "3d"}), &["clustered, stacked, stacked100"]);
+    refused(&mut s, "sheet.tabColor", json!({"color": "teal-ish"}), &["`color`", "#C00000"]);
+    refused(&mut s, "page.printTitles", json!({"rows": "top"}), &["`rows`", "1:2"]);
+    refused(&mut s, "link.insert", json!({"cell": "B", "target": "https://example.org"}), &["`cell`", "B3"]);
+    refused(&mut s, "shape.insert", json!({"at": "here"}), &["`at`", "B3"]);
+    refused(&mut s, "data.group", json!({"rows": "two"}), &["`rows`", "3:5"]);
+    s.execute("pivot.insert", json!({"source": "A1:B4", "rows": ["n"], "values": ["m"]})).unwrap();
+    refused(&mut s, "pivot.sort", json!({"field": "n", "order": "ascending"}), &["asc, desc or none"]);
+    refused(&mut s, "pivot.valueSettings", json!({"field": "Sum of m", "func": "avg"}), &["`func`", "average"]);
+    refused(&mut s, "pivot.addField", json!({"field": "m", "area": "data"}), &["rows, columns, values or filters"]);
+    refused(&mut s, "pivot.grandTotals", json!({"mode": "cols"}), &["off, on, rows or columns"]);
+}
+
+#[test]
+fn makers_answer_what_names_their_object_and_take_the_sheet_they_make_it_on() {
+    let mut s = session();
+    s.execute("sheet.insert", json!({"name": "Two"})).unwrap();
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    let spark = s.execute("sparkline.insert", json!({"range": "Sheet1!A2:B2", "location": "C2", "sheet": "Two"})).unwrap();
+    assert_eq!(spark, json!({"id": "Two!C2", "location": "C2"}));
+    assert_eq!(s.doc().unwrap().wb.sheet(1).unwrap().sparklines.len(), 1, "on the sheet named");
+    let link = s.execute("link.insert", json!({"cell": "Two!D4", "target": "https://example.org"})).unwrap();
+    assert_eq!(link, json!({"id": "Two!D4", "cell": "D4"}));
+    let rule =
+        s.execute("data.validation", json!({"range": "E2:E5", "kind": "whole", "operator": "between", "formula1": "1", "formula2": "9"})).unwrap();
+    assert_eq!(rule, json!({"index": 0, "range": "E2:E5"}));
+    let boxes = s.execute("checkbox.insert", json!({"range": "F2:F3"})).unwrap();
+    assert_eq!(boxes, json!({"ids": ["Sheet1!F2:F3"]}));
+    let group = s.execute("data.group", json!({"rows": "3:5", "sheet": "Two"})).unwrap();
+    assert_eq!(group, json!({"id": "Two!3:5", "rows": "3:5"}));
+    let name = s.execute("name.define", json!({"name": "Rate", "refersTo": "=0.07", "scope": "Two"})).unwrap();
+    assert_eq!(name["id"], json!("Two!Rate"));
+    let imported = s.execute("data.fromTextCsv", json!({"text": "a,b\n1,2", "sheet": "Imported"})).unwrap();
+    assert!(imported["id"].is_u64() && imported["table"].is_u64(), "{imported}");
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    let shape = s.execute("shape.insert", json!({"kind": "ellipse", "at": "B2", "sheet": "Two"})).unwrap();
+    let two_at = |s: &Session| s.doc().unwrap().wb.sheet_index("Two").unwrap();
+    let two = s.doc().unwrap().wb.sheet(two_at(&s)).unwrap().clone();
+    assert!(two.shapes.iter().any(|x| json!(x.id) == shape["id"]), "the shape is on Two: {shape}");
+    let text = s.execute("artText.insert", json!({"at": "Two!C3", "text": "Hi"})).unwrap();
+    assert!(s.doc().unwrap().wb.sheet(two_at(&s)).unwrap().shapes.iter().any(|x| x.id.to_string() == text["id"].as_str().unwrap_or("")), "{text}");
+    s.execute("ink.stroke", json!({"points": [[10, 10], [40, 20]], "sheet": "Two"})).unwrap();
+    assert!(s.doc().unwrap().wb.sheet(two_at(&s)).unwrap().shapes.len() >= 3);
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().name, "Sheet1", "no maker moved to another sheet");
+}

@@ -139,7 +139,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Number Format",
             ["Home", "Number"],
             None,
-            "{range?, format: \"General\"|\"Number\"|\"Currency\"|\"Accounting\"|\"Short Date\"|\"Long Date\"|\"Time\"|\"Percentage\"|\"Fraction\"|\"Scientific\"|\"Text\" | code: \"0.00\"}",
+            "{range?, preset?: general|number|currency|accounting|shortDate|longDate|time|percentage|fraction|scientific|text|comma, code?: \"0.00\" (a format code, instead of preset)}",
             has_doc,
             number_format
         ),
@@ -890,30 +890,34 @@ fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
     ok()
 }
 
-/// Ribbon format names → codes.
-pub fn format_code_for(name: &str) -> &str {
-    match name {
-        "General" => "General",
-        "Number" => "0.00",
-        "Currency" => "\"$\"#,##0.00",
-        "Accounting" => ACCOUNTING,
-        "Short Date" => "m/d/yyyy",
-        "Long Date" => "[$-F800]dddd, mmmm dd, yyyy",
-        "Time" => "[$-F400]h:mm:ss AM/PM",
-        "Percentage" => "0.00%",
-        "Fraction" => "# ?/?",
-        "Scientific" => "0.00E+00",
-        "Text" => "@",
-        "Comma" => COMMA,
-        other => other,
-    }
-}
+/// The number formats `format.numberFormat` takes by name (`preset`), and their codes.
+pub const NUMBER_FORMAT_PRESETS: &[(&str, &str)] = &[
+    ("general", "General"),
+    ("number", "0.00"),
+    ("currency", "\"$\"#,##0.00"),
+    ("accounting", ACCOUNTING),
+    ("shortDate", "m/d/yyyy"),
+    ("longDate", "[$-F800]dddd, mmmm dd, yyyy"),
+    ("time", "[$-F400]h:mm:ss AM/PM"),
+    ("percentage", "0.00%"),
+    ("fraction", "# ?/?"),
+    ("scientific", "0.00E+00"),
+    ("text", "@"),
+    ("comma", COMMA),
+];
 
 fn number_format(s: &mut Session, p: &Json) -> Result<Json> {
-    let code = str_param(p, "code")
-        .map(str::to_string)
-        .or_else(|| str_param(p, "format").map(|f| format_code_for(f).to_string()))
-        .ok_or_else(|| bad("format.numberFormat", "missing `format` or `code`"))?;
+    const CMD: &str = "format.numberFormat";
+    let code = match (p.get("preset"), str_param(p, "code")) {
+        (Some(_), Some(_)) => {
+            return Err(bad(CMD, "give `preset` (a format's name, such as shortDate) or `code` (a format code, such as \"0.00\"), not both"));
+        }
+        (None, Some(code)) => code.to_string(),
+        (Some(_), None) => word_param(CMD, p, "preset", NUMBER_FORMAT_PRESETS, "General")?.to_string(),
+        (None, None) => {
+            return Err(bad(CMD, "give `preset` (a format's name, such as shortDate) or `code` (a format code, such as \"0.00\")"));
+        }
+    };
     set_fmt(s, p, &code)
 }
 

@@ -1105,7 +1105,13 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn tab_color(s: &mut Session, p: &Json) -> Result<Json> {
     let i = target_sheet(s, p)?;
-    let c = super::format::color_param(p.get("color"));
+    // No colour (absent, null or "auto") clears it; one that does not read is refused.
+    let c = match p.get("color") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(super::format::color_param(Some(v)).ok_or_else(|| {
+            bad("sheet.tabColor", format!("`color` is a colour such as \"#C00000\", {{\"theme\": \"accent1\"}} or \"auto\" (none), got {v}"))
+        })?),
+    };
     edit(s, |cx| {
         cx.sheet_mut(i)?.tab_color = c.filter(|c| *c != kition_sheet_model::Color::Auto);
         Ok(Json::Null)

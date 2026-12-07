@@ -163,9 +163,9 @@ impl CfCache {
                 CfRule::Unique { style } => {
                     (!v.is_empty() && st.counts.get(&text.to_lowercase()).copied().unwrap_or(0) == 1).then_some(style.as_ref())
                 }
-                CfRule::Top10 { bottom, percent, rank, style } => match v.as_f64() {
+                CfRule::Top10 { bottom, percent, count, style } => match v.as_f64() {
                     Some(n) if !st.sorted.is_empty() => {
-                        let k = if *percent { ((st.sorted.len() as f64) * *rank).floor().max(1.0) as usize } else { *rank as usize };
+                        let k = if *percent { ((st.sorted.len() as f64) * *count).floor().max(1.0) as usize } else { *count as usize };
                         let k = k.clamp(1, st.sorted.len());
                         let ok = if *bottom {
                             n <= st.sorted.get(k - 1).copied().unwrap_or(n)

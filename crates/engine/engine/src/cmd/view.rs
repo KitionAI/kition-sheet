@@ -441,8 +441,17 @@ fn print_area(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
-    let rows = str_param(p, "rows").and_then(RangeRef::parse).map(|r| (r.start.row, r.end.row));
-    let cols = str_param(p, "cols").and_then(RangeRef::parse).map(|r| (r.start.col, r.end.col));
+    // Left out (or null) is none; a value that is not rows ("1:2") or columns ("A:B") is refused.
+    let lines = |key: &str, example: &str| -> Result<Option<RangeRef>> {
+        match p.get(key) {
+            None | Some(Json::Null) => Ok(None),
+            Some(v) => {
+                v.as_str().and_then(RangeRef::parse).map(Some).ok_or_else(|| bad("page.printTitles", format!("`{key}` is {example}, got {v}")))
+            }
+        }
+    };
+    let rows = lines("rows", "rows such as \"1:2\"")?.map(|r| (r.start.row, r.end.row));
+    let cols = lines("cols", "columns such as \"A:B\"")?.map(|r| (r.start.col, r.end.col));
     edit(s, |cx| {
         let pr = &mut cx.sheet_mut(si)?.print;
         pr.title_rows = rows;

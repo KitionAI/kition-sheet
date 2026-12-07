@@ -135,8 +135,8 @@ export const KEYS: KeyRow[] = [
   // Number formats: Ctrl+Shift+1 two decimals with thousands, Ctrl+Shift+3 a
   // date, Ctrl+Shift+4 currency, Ctrl+Shift+5 percent (the engine's key).
   { keys: ['Ctrl+Shift+1'], act: (c) => c.run('format.numberFormat', { code: '#,##0.00' }) },
-  { keys: ['Ctrl+Shift+3'], act: (c) => c.run('format.numberFormat', { format: 'Short Date' }) },
-  { keys: ['Ctrl+Shift+4'], act: (c) => c.run('format.numberFormat', { format: 'Currency' }) },
+  { keys: ['Ctrl+Shift+3'], act: (c) => c.run('format.numberFormat', { preset: 'shortDate' }) },
+  { keys: ['Ctrl+Shift+4'], act: (c) => c.run('format.numberFormat', { preset: 'currency' }) },
   // Cmd+T makes the selection's data a table (the engine's key: kit-editor keeps Cmd+T for the
   // browser, so the editor takes it here; inside Kition the key reaches it).
   { keys: ['Cmd+T'], act: (c) => c.run('table.insert', {}) },

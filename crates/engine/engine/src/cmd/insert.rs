@@ -118,7 +118,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Sparklines",
             ["Insert", "Sparklines"],
             None,
-            "{range: \"B2:M2\", location: \"N2\", kind?: line|column|winLoss, markers?}",
+            "{range: \"B2:M2\", location: \"N2\", sheet?, kind?: line|column|winLoss, markers?} → {id: \"Sheet1!N2\", location}",
             has_doc,
             insert_sparkline
         ),
@@ -127,7 +127,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Picture",
             ["Insert", "Illustrations"],
             None,
-            "{path? | base64?: \"...\", mime?, at?: \"B2\", width?, height?, alt?, mode?: moveOnly|moveAndSize|absolute, placement?: cell|overCells}",
+            "{path? | base64?: \"...\", mime?, at?: \"B2\", sheet?, width?, height?, alt?, mode?: moveOnly|moveAndSize|absolute, placement?: cell|overCells}",
             has_doc,
             insert_picture
         ),
@@ -136,7 +136,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, width?, height?, text?, fill?, line?}",
+            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, sheet?, width?, height?, text?, fill?, line?}",
             has_doc,
             insert_shape
         ),
@@ -145,11 +145,11 @@ pub fn specs() -> Vec<CommandSpec> {
             "Icons",
             ["Insert", "Illustrations"],
             None,
-            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, size?: 48, color?: hex}",
+            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: hex}",
             has_doc,
             insert_icon
         ),
-        cmd!("textBox.insert", "Text Box", ["Insert", "Text"], None, "{at?, width?, height?, text?}", has_doc, |s, p| insert_shape(
+        cmd!("textBox.insert", "Text Box", ["Insert", "Text"], None, "{at?, sheet?, width?, height?, text?}", has_doc, |s, p| insert_shape(
             s,
             &with(p, "kind", json!("textBox"))
         )),
@@ -160,7 +160,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Art text",
             ["Insert", "Text"],
             None,
-            "{at?: \"C3\" (default the active cell), text?, warp?: preset (textArchUp, textWave1, textInflate…)}",
+            "{at?: \"C3\" (default the active cell), sheet?, text?, warp?: preset (textArchUp, textWave1, textInflate…)}",
             has_doc,
             |s, p| {
                 let text = p.get("text").and_then(Json::as_str).unwrap_or("Your text here");
@@ -173,6 +173,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 if let Some(w) = p.get("warp") {
                     params["warp"] = w.clone();
                 }
+                params["sheet"] = json!(sheet_of(s, p, "at")?);
                 super::drawing::insert_at(s, &params, cell_param(p, "at"))
             }
         ),
@@ -290,7 +291,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
+            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, count?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
             has_doc,
             add_cf
         ),
@@ -998,6 +999,34 @@ pub const CHART_KINDS: &str = "column, bar, line, pie, doughnut, area, scatter, 
 
 /// The plot of chart kind `t` with `subtype` `sub`; a kind `drawing.describe` reads (`stackedColumn`)
 /// names its plot alone. `None`: no such kind.
+/// The subtypes chart kind `t` takes (any kind takes none, `""`).
+fn chart_subtypes(t: &str) -> &'static [&'static str] {
+    match t {
+        "column" | "bar" => &["clustered", "stacked", "stacked100"],
+        "line" => &["markers", "stacked"],
+        "area" => &["stacked"],
+        "scatter" => &["lines"],
+        _ => &[],
+    }
+}
+
+/// `subtype` checked against the kind's: one it does not take is refused with its list.
+fn chart_subtype<'a>(cmd: &str, t: &str, p: &'a Json) -> Result<&'a str> {
+    let sub = str_param(p, "subtype").unwrap_or("");
+    let takes = chart_subtypes(t);
+    if sub.is_empty() || takes.contains(&sub) {
+        return Ok(sub);
+    }
+    Err(bad(
+        cmd,
+        if takes.is_empty() {
+            format!("a {t} chart has no subtype `{sub}`: leave `subtype` out")
+        } else {
+            format!("a {t} chart has no subtype `{sub}`: `subtype` is {}", takes.join(", "))
+        },
+    ))
+}
+
 pub fn chart_kind(t: &str, sub: &str) -> Option<Plot> {
     if !CHART_KIND_WORDS.contains(&t) {
         return kition_office_core::chart::ChartKind::parse(t).map(|kind| Plot::of_kind(&kind, None));
@@ -1197,7 +1226,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     if t == "auto" {
         t = if data_h > 12 && data_w <= 3 { "line".into() } else { "column".into() };
     }
-    let kind = chart_kind(&t, str_param(p, "subtype").unwrap_or(""))
+    let kind = chart_kind(&t, chart_subtype("chart.insert", &t, p)?)
         .ok_or_else(|| bad("chart.insert", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}")))?;
     let scatter = kind.is_xy();
     let mut series = series_from_range(&d.wb, sh, &areas, by_rows && !scatter, scatter);
@@ -1339,7 +1368,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
         if let Some(t) = str_param(p, "kind") {
             let unknown = || bad("chart.set", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
-            retype(c, chart_kind(t, str_param(p, "subtype").unwrap_or("")).ok_or_else(unknown)?);
+            retype(c, chart_kind(t, chart_subtype("chart.set", t, p)?).ok_or_else(unknown)?);
         }
         if let Some(totals) = totals_param("chart.set", p, Plot::of(c))?
             && let Some(first) = c.series.first_mut()
@@ -1492,12 +1521,15 @@ fn insert_sparkline(s: &mut Session, p: &Json) -> Result<Json> {
         Some(other) => return Err(bad("sparkline.insert", format!("unknown sparkline kind `{other}`: `kind` is line, column or winLoss"))),
     };
     let markers = bool_param(p, "markers").unwrap_or(false);
-    let sheet = s.doc()?.wb.active_sheet;
+    // The sheet `sheet` names, else the one `location` names, else the active one (`range`, the
+    // data, may be on another sheet).
+    let sheet = sheet_of(s, p, "location")?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
         sh.sparklines.retain(|x| x.cell != loc);
         sh.sparklines.push(Sparkline { cell: loc, source: src.clone(), kind, color: Color::Theme(4, 0), markers });
-        Ok(Json::Null)
+        // A sparkline is known by its cell.
+        Ok(json!({"id": comment_id(&cx.wb, sheet, loc), "location": loc.a1()}))
     })
 }
 
@@ -1552,10 +1584,11 @@ pub(super) fn insert_picture_at(s: &mut Session, p: &Json, at: CellRef) -> Resul
 
 fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: CellRef) -> Result<Json> {
     let PictureInput { data, cell_mime } = input;
+    // The sheet `sheet` names, else the one `at` names, else the active one.
+    let sheet = sheet_of(s, p, "at")?;
     if let Some(mime) = cell_mime {
         let d = s.doc()?;
-        let sheet = d.wb.active_sheet;
-        let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
+        let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
         let at = sh.merge_at(at).map(|r| r.start).unwrap_or(at);
         let style = sh.style_id(at);
         if sh.is_protected() && d.wb.styles.get(style).protection.locked {
@@ -1594,7 +1627,6 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         crop: Default::default(),
         adjust: Default::default(),
     };
-    let sheet = d.wb.active_sheet;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.images.push(img);
         Ok(json!({"id": id}))
@@ -1685,7 +1717,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     };
     // Its text in the kit's look (a shape's in its middle, centred: `Shape::kit_text`).
     shape.set_text(str_param(p, "text").unwrap_or(""));
-    let sheet = d.wb.active_sheet;
+    let sheet = sheet_of(s, p, "at")?;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
         Ok(json!({"id": id}))
@@ -1834,7 +1866,8 @@ fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
         }
         sh.hyperlinks.insert(at, Hyperlink::new(target.clone(), tooltip.clone()));
         cx.touch(sheet, at);
-        Ok(Json::Null)
+        // A link is known by its cell.
+        Ok(json!({"id": comment_id(&cx.wb, sheet, at), "cell": at.a1()}))
     })
 }
 
@@ -2178,7 +2211,7 @@ fn cf_rule_keys(kind: &str) -> Option<(&'static [&'static str], bool)> {
         "expression" => (&["formula"], true),
         "containsText" | "notContainsText" | "beginsWith" | "endsWith" => (&["text"], true),
         "blanks" | "noBlanks" | "errors" | "noErrors" | "duplicate" | "unique" => (&[], true),
-        "top10" => (&["rank", "bottom", "percent"], true),
+        "top10" => (&["count", "bottom", "percent"], true),
         "aboveAverage" => (&["below", "equal", "stdDev"], true),
         "timePeriod" => (&["period"], true),
         "colorScale" => (&["colors", "stops"], false),
@@ -2310,8 +2343,8 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         "unique" => CfRule::Unique { style },
         "top10" => {
             let percent = rule.get("percent").and_then(Json::as_bool).unwrap_or(false);
-            // `rank` is how many cells, or with `percent` their share as a ratio, 0 to 1.
-            let rank = match rule.get("rank") {
+            // `count` is how many cells, or with `percent` their share as a ratio, 0 to 1.
+            let count = match rule.get("count") {
                 None | Some(Json::Null) => {
                     if percent {
                         0.1
@@ -2325,13 +2358,13 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                     _ if percent => {
                         return Err(bad(
                             CMD,
-                            format!("a top10 rule's `rank` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}"),
+                            format!("a top10 rule's `count` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}"),
                         ));
                     }
-                    _ => return Err(bad(CMD, format!("a top10 rule's `rank` is a whole number of cells (10 for the top 10), got {v}"))),
+                    _ => return Err(bad(CMD, format!("a top10 rule's `count` is a whole number of cells (10 for the top 10), got {v}"))),
                 },
             };
-            CfRule::Top10 { bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false), percent, rank, style }
+            CfRule::Top10 { bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false), percent, count, style }
         }
         "aboveAverage" => {
             // `stdDev`: how many standard deviations above (or below) the average, 0 to 3.
@@ -2546,7 +2579,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
         text: stored::TextBody::plain(&name),
         ..Default::default()
     };
-    let sheet = d.wb.active_sheet;
+    let sheet = sheet_of(s, p, "at")?;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
         Ok(json!({"id": id}))
@@ -2585,9 +2618,9 @@ mod independent_read_tests {
         let mut session = Session::new();
         session.new_workbook();
         session.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3], [4], [5], [6], [7], [8]]})).unwrap();
-        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "rank": 0.25}})).unwrap();
+        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "count": 0.25}})).unwrap();
         let read = session.execute("conditionalFormat.manageRules", json!({})).unwrap()["rules"][0]["rule"].clone();
-        assert_eq!((&read["kind"], &read["percent"], &read["rank"]), (&json!("top10"), &json!(true), &json!(0.25)));
+        assert_eq!((&read["kind"], &read["percent"], &read["count"]), (&json!("top10"), &json!(true), &json!(0.25)));
         // The top quarter of eight cells is the two highest.
         let formatted = |session: &Session| {
             let wb = &session.doc().unwrap().wb;
@@ -2596,18 +2629,18 @@ mod independent_read_tests {
         };
         assert_eq!(formatted(&session), vec![6, 7]);
         session.execute("conditionalFormat.manageRules", json!({"delete": 0})).unwrap();
-        let back = json!({"kind": read["kind"], "bottom": read["bottom"], "percent": read["percent"], "rank": read["rank"]});
+        let back = json!({"kind": read["kind"], "bottom": read["bottom"], "percent": read["percent"], "count": read["count"]});
         session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": back})).unwrap();
         let again = session.execute("conditionalFormat.manageRules", json!({})).unwrap()["rules"][0]["rule"].clone();
         assert_eq!(again, read);
         assert_eq!(formatted(&session), vec![6, 7]);
         let refused = session
-            .execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "rank": 25}}))
+            .execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "count": 25}}))
             .unwrap_err()
             .to_string();
-        assert!(refused.contains("`rank`") && refused.contains("ratio from 0 to 1") && refused.contains("25"), "{refused}");
+        assert!(refused.contains("`count`") && refused.contains("ratio from 0 to 1") && refused.contains("25"), "{refused}");
         let refused =
-            session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "rank": 2.5}})).unwrap_err().to_string();
+            session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "count": 2.5}})).unwrap_err().to_string();
         assert!(refused.contains("whole number"), "{refused}");
     }
 }

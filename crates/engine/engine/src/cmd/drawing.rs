@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, geometry?: {preset, adjust?}, frame?: {x,y,w,h,rot?,flipH?,flipV?} (sheet points), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, title?, legend?, dataLabels?, gridlines?, xTitle?, yTitle?} (a chart of the selected cells, or of `range`), range?}",
+            "{kind?: shape|textBox|chart, sheet?, geometry?: {preset, adjust?}, frame?: {x,y,w,h,rot?,flipH?,flipV?} (sheet points), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, title?, legend?, dataLabels?, gridlines?, xTitle?, yTitle?} (a chart of the selected cells, or of `range`), range?}",
             has_doc,
             insert
         ),
@@ -210,6 +210,13 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
 
 /// [`insert`], placed without a `frame` at the cell `at` (default the active cell).
 pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Result<Json> {
+    // The sheet `sheet` names, else the active one; the object's own parameters are the rest.
+    let sheet_index = if p.get("sheet").is_some() { target_sheet(s, p)? } else { s.doc()?.wb.active_sheet };
+    let mut own = p.clone();
+    if let Some(map) = own.as_object_mut() {
+        map.remove("sheet");
+    }
+    let p = &own;
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -227,8 +234,7 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         return Err(fail("drawing.insert", DrawingError::unsupported("kind", "ink is drawn with drawing.ink")));
     }
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }

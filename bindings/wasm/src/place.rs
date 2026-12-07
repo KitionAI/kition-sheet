@@ -140,18 +140,18 @@ fn alignment_extent(sheet: &Sheet, ids: &[u32], command: &str, params: &Value) -
     let right = geometry.iter().map(|(anchor, x, _)| x + f64::from(anchor.width)).fold(f64::NEG_INFINITY, f64::max);
     let top = geometry.iter().map(|(_, _, y)| *y).fold(f64::INFINITY, f64::min);
     let bottom = geometry.iter().map(|(anchor, _, y)| y + f64::from(anchor.height)).fold(f64::NEG_INFINITY, f64::max);
-    let how = if command == "arrange.group" { "left" } else { params.get("align").and_then(Value::as_str).unwrap_or("left") };
+    let (horizontal, vertical) =
+        if command == "arrange.group" { (Some("left"), None) } else { kition_sheet_engine::cmd::extra::alignment(command, params).ok()? };
     let mut extent = (0, 0);
-    for (anchor, mut x, mut y) in geometry {
+    for (anchor, x, y) in geometry {
         // The handler converts only the result's top-left coordinate back to an anchor.
-        match how {
-            "left" => x = left,
-            "right" => x = right - f64::from(anchor.width),
-            "center" => x = (left + right) / 2.0 - f64::from(anchor.width) / 2.0,
-            "top" => y = top,
-            "bottom" => y = bottom - f64::from(anchor.height),
-            _ => y = (top + bottom) / 2.0 - f64::from(anchor.height) / 2.0,
-        }
+        let (x, y) = kition_sheet_engine::cmd::extra::aligned(
+            (x, y),
+            (f64::from(anchor.width), f64::from(anchor.height)),
+            (left, top, right, bottom),
+            horizontal,
+            vertical,
+        );
         extent.0 = extent.0.max(anchor.cell.row).max(sheet.row_at(y));
         extent.1 = extent.1.max(anchor.cell.col).max(sheet.col_at(x));
     }

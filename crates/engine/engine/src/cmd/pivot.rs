@@ -121,7 +121,7 @@ pub fn specs() -> Vec<CommandSpec> {
             grand_totals
         ),
         cmd!("pivot.subtotals", "Subtotals", ["Pivot Table Design", "Layout"], None, "{pivot?, mode: none|top|bottom}", has_doc, |s, p| {
-            let mode = str_param(p, "mode").unwrap_or("top");
+            let mode = word_param("pivot.subtotals", p, "mode", &[("none", "none"), ("top", "top"), ("bottom", "bottom")], "top")?;
             layout(s, &with(p, "subtotals", json!(mode)))
         }),
         cmd!(
@@ -217,29 +217,29 @@ fn find_pivot(s: &Session, p: &Json) -> Result<(usize, usize)> {
 }
 
 fn area_param(cmd: &str, v: Option<&str>) -> Result<&'static str> {
-    match v.map(|x| x.to_ascii_lowercase()) {
-        Some(a) if a == "rows" || a == "row" => Ok("rows"),
-        Some(a) if a == "columns" || a == "column" || a == "cols" => Ok("columns"),
-        Some(a) if a == "values" || a == "value" || a == "data" => Ok("values"),
-        Some(a) if a == "filters" || a == "filter" => Ok("filters"),
-        Some(a) => Err(bad(cmd, format!("unknown area `{a}` (rows|columns|values|filters)"))),
-        None => Err(bad(cmd, "missing `area` (rows|columns|values|filters)")),
+    match v {
+        Some("rows") => Ok("rows"),
+        Some("columns") => Ok("columns"),
+        Some("values") => Ok("values"),
+        Some("filters") => Ok("filters"),
+        Some(a) => Err(bad(cmd, format!("unknown area `{a}`: `area` is rows, columns, values or filters"))),
+        None => Err(bad(cmd, "missing `area`: rows, columns, values or filters")),
     }
 }
 
 fn func_param(v: Option<&str>) -> Option<PivotFunc> {
-    Some(match v?.to_ascii_lowercase().as_str() {
+    Some(match v? {
         "sum" => PivotFunc::Sum,
-        "count" | "counta" => PivotFunc::Count,
-        "average" | "avg" | "mean" => PivotFunc::Average,
+        "count" => PivotFunc::Count,
+        "average" => PivotFunc::Average,
         "max" => PivotFunc::Max,
         "min" => PivotFunc::Min,
         "product" => PivotFunc::Product,
-        "countnumbers" | "countnums" | "count numbers" => PivotFunc::CountNumbers,
-        "stddev" => PivotFunc::StdDev,
-        "stddevp" => PivotFunc::StdDevP,
+        "countNumbers" => PivotFunc::CountNumbers,
+        "stdDev" => PivotFunc::StdDev,
+        "stdDevP" => PivotFunc::StdDevP,
         "var" => PivotFunc::Var,
-        "varp" => PivotFunc::VarP,
+        "varP" => PivotFunc::VarP,
         _ => return None,
     })
 }
@@ -261,12 +261,12 @@ fn func_name(f: PivotFunc) -> &'static str {
 }
 
 fn show_as_param(v: &str) -> Option<PivotShowAs> {
-    Some(match v.to_ascii_lowercase().as_str() {
-        "normal" | "none" => PivotShowAs::Normal,
-        "percentofgrandtotal" => PivotShowAs::PercentOfGrandTotal,
-        "percentofcolumntotal" => PivotShowAs::PercentOfColumnTotal,
-        "percentofrowtotal" => PivotShowAs::PercentOfRowTotal,
-        "runningtotal" => PivotShowAs::RunningTotal,
+    Some(match v {
+        "normal" => PivotShowAs::Normal,
+        "percentOfGrandTotal" => PivotShowAs::PercentOfGrandTotal,
+        "percentOfColumnTotal" => PivotShowAs::PercentOfColumnTotal,
+        "percentOfRowTotal" => PivotShowAs::PercentOfRowTotal,
+        "runningTotal" => PivotShowAs::RunningTotal,
         "rank" => PivotShowAs::Rank,
         _ => return None,
     })
@@ -584,8 +584,19 @@ fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
                     Json::String(n) => add_to_area("pivot.insert", pt, &src, n, area, None, None, None)?,
                     Json::Object(_) => {
                         let n = str_param(f, "field").ok_or_else(|| bad("pivot.insert", "a field object needs `field`"))?;
-                        add_to_area("pivot.insert", pt, &src, n, area, func_param(str_param(f, "func")), str_param(f, "name"), None)?;
-                        let by = group_param(str_param(f, "group"));
+                        let func = match str_param(f, "func") {
+                            None => None,
+                            Some(name) => Some(func_param(Some(name)).ok_or_else(|| {
+                                bad("pivot.insert", format!("unknown func `{name}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+                            })?),
+                        };
+                        add_to_area("pivot.insert", pt, &src, n, area, func, str_param(f, "name"), None)?;
+                        let by = match str_param(f, "group") {
+                            None => None,
+                            Some(name) => Some(group_param(Some(name)).ok_or_else(|| {
+                                bad("pivot.insert", format!("unknown group `{name}`: `group` is years, quarters, months, days or none"))
+                            })?),
+                        };
                         if let Some(by) = by.filter(|b| *b != PivotDateGroup::None)
                             && matches!(area, "rows" | "columns")
                             && src.col(n).and_then(|c| src.numeric.get(c).copied()).unwrap_or(false)
@@ -979,12 +990,7 @@ fn axis_field<'a>(cmd: &str, pt: &'a mut PivotTable, field: &str) -> Result<&'a 
 fn sort(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "pivot.sort";
     let field = str_param(p, "field").ok_or_else(|| bad(C, "missing `field`"))?.to_string();
-    let order = match str_param(p, "order").unwrap_or("asc").to_ascii_lowercase().as_str() {
-        "asc" | "ascending" | "a-z" => PivotSort::Asc,
-        "desc" | "descending" | "z-a" => PivotSort::Desc,
-        "none" | "manual" | "source" => PivotSort::None,
-        o => return Err(bad(C, format!("unknown order `{o}` (asc|desc|none)"))),
-    };
+    let order = word_param(C, p, "order", &[("asc", PivotSort::Asc), ("desc", PivotSort::Desc), ("none", PivotSort::None)], PivotSort::Asc)?;
     update(s, p, |pt, _, _| {
         axis_field(C, pt, &field)?.sort = order;
         Ok(json!({}))
@@ -992,12 +998,12 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn group_param(v: Option<&str>) -> Option<PivotDateGroup> {
-    Some(match v?.to_ascii_lowercase().as_str() {
-        "years" | "year" => PivotDateGroup::Years,
-        "quarters" | "quarter" => PivotDateGroup::Quarters,
-        "months" | "month" => PivotDateGroup::Months,
-        "days" | "day" => PivotDateGroup::Days,
-        "none" | "ungroup" => PivotDateGroup::None,
+    Some(match v? {
+        "years" => PivotDateGroup::Years,
+        "quarters" => PivotDateGroup::Quarters,
+        "months" => PivotDateGroup::Months,
+        "days" => PivotDateGroup::Days,
+        "none" => PivotDateGroup::None,
         _ => return None,
     })
 }
@@ -1006,7 +1012,7 @@ fn group(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "pivot.group";
     let field = str_param(p, "field").ok_or_else(|| bad(C, "missing `field`"))?.to_string();
     let raw = str_param(p, "by").unwrap_or("months");
-    let by = group_param(Some(raw)).ok_or_else(|| bad(C, format!("unknown grouping `{raw}` (years|quarters|months|days|none)")))?;
+    let by = group_param(Some(raw)).ok_or_else(|| bad(C, format!("unknown grouping `{raw}`: `by` is years, quarters, months, days or none")))?;
     update(s, p, |pt, src, _| {
         if by != PivotDateGroup::None {
             let c = src.col(&field).ok_or_else(|| bad(C, format!("no field `{field}` in the source data")))?;
@@ -1066,11 +1072,11 @@ fn layout(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let subtotals: Option<(bool, Option<bool>)> = match p.get("subtotals") {
         Some(Json::Bool(b)) => Some((*b, None)),
-        Some(Json::String(m)) => match m.to_ascii_lowercase().as_str() {
+        Some(Json::String(m)) => match m.as_str() {
             "top" => Some((true, Some(true))),
             "bottom" => Some((true, Some(false))),
-            "none" | "off" => Some((false, None)),
-            o => return Err(bad(C, format!("unknown subtotals `{o}` (top|bottom|none)"))),
+            "none" => Some((false, None)),
+            o => return Err(bad(C, format!("unknown subtotals `{o}`: `subtotals` is top, bottom, none, or true or false"))),
         },
         _ => None,
     };
@@ -1111,12 +1117,12 @@ fn layout(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn grand_totals(s: &mut Session, p: &Json) -> Result<Json> {
-    let (r, c) = match str_param(p, "mode").map(|m| m.to_ascii_lowercase()) {
-        Some(m) if m == "off" => (Some(false), Some(false)),
-        Some(m) if m == "on" => (Some(true), Some(true)),
-        Some(m) if m == "rows" => (Some(true), Some(false)),
-        Some(m) if m == "columns" || m == "cols" => (Some(false), Some(true)),
-        Some(m) => return Err(bad("pivot.grandTotals", format!("unknown mode `{m}` (off|on|rows|columns)"))),
+    let (r, c) = match str_param(p, "mode") {
+        Some("off") => (Some(false), Some(false)),
+        Some("on") => (Some(true), Some(true)),
+        Some("rows") => (Some(true), Some(false)),
+        Some("columns") => (Some(false), Some(true)),
+        Some(m) => return Err(bad("pivot.grandTotals", format!("unknown mode `{m}`: `mode` is off, on, rows or columns"))),
         None => (bool_param(p, "rows"), bool_param(p, "cols")),
     };
     let mut q = p.as_object().cloned().unwrap_or_default();

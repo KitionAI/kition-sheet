@@ -402,13 +402,12 @@
           }
         },
         "merges": { "kind": "list", "of": "Merge", "readOnly": true, "sample": false },
-        "condFormats": { "kind": "list", "of": "CondFormat", "readOnly": true, "sample": false },
-        "validations": { "kind": "list", "of": "Validation", "readOnly": true, "sample": false },
-        "tables": { "kind": "list", "of": "Table", "readOnly": true, "sample": false },
+        "condFormats": { "kind": "list", "of": "CondFormat", "sample": false },
+        "validations": { "kind": "list", "of": "Validation", "sample": false },
+        "tables": { "kind": "list", "of": "Table", "sample": false },
         "autofilter": {
           "kind": "json",
           "optional": true,
-          "readOnly": true,
           "sample": false,
           "members": {
             "range": { "type": "RangeToken" },
@@ -424,7 +423,6 @@
         "pivots": { "kind": "list", "of": "Pivot", "readOnly": true, "sample": false },
         "constraints": {
           "kind": "map",
-          "readOnly": true,
           "sample": false,
           "members": {
             "*": {
@@ -753,7 +751,7 @@
               "members": {
                 "bottom": { "kind": "boolean" },
                 "percent": { "kind": "boolean" },
-                "rank": { "kind": "number", "minimum": 0, "description": "How many cells; with `percent`, their share as a ratio, 0 to 1." },
+                "count": { "kind": "number", "minimum": 0, "description": "How many cells; with `percent`, their share as a ratio, 0 to 1." },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
             },

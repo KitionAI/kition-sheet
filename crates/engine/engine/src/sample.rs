@@ -152,7 +152,7 @@ fn budget(s: &mut Session) -> bool {
     ok &= run(s, "cell.set", json!({"cell": "F15", "input": "=D15/C15"}));
     ok &= run(s, "style.apply", json!({"range": "B4:F4", "name": "Heading 3"}));
     ok &= run(s, "style.apply", json!({"range": "B15:F15", "name": "Total"}));
-    ok &= run(s, "format.numberFormat", json!({"range": "C5:E15", "format": "Accounting"}));
+    ok &= run(s, "format.numberFormat", json!({"range": "C5:E15", "preset": "accounting"}));
     ok &= run(s, "format.numberFormat", json!({"range": "F5:F15", "code": "0%"}));
     ok &= run(
         s,

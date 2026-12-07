@@ -146,8 +146,8 @@ fn number_formats_survive_save_and_reopen() {
     exec(&mut doc, "format.accounting", json!({ "range": "A1", "symbol": "$" }));
     exec(&mut doc, "format.percent", json!({ "range": "B1" }));
     exec(&mut doc, "format.comma", json!({ "range": "C1" }));
-    exec(&mut doc, "format.numberFormat", json!({ "range": "D1", "format": "0.000" }));
-    exec(&mut doc, "format.numberFormat", json!({ "range": "E1", "format": "yyyy-mm-dd" }));
+    exec(&mut doc, "format.numberFormat", json!({ "range": "D1", "code": "0.000" }));
+    exec(&mut doc, "format.numberFormat", json!({ "range": "E1", "code": "yyyy-mm-dd" }));
     let text = |doc: &mut SheetDocument, at: &str| cell(doc, at)["text"].clone();
     assert_eq!(text(&mut doc, "B1"), json!("26%"));
     assert_eq!(text(&mut doc, "D1"), json!("42.100"));

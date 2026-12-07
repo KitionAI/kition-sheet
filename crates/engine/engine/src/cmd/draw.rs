@@ -45,7 +45,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Ink Stroke",
             [],
             None,
-            "{points: [[x,y],…] in sheet points, color?: hex | colour, width?: 2, tool?: pen|pencil|highlighter}",
+            "{points: [[x,y],…] in sheet points, sheet?, color?: hex | colour, width?: 2, tool?: pen|pencil|highlighter}",
             has_doc,
             stroke
         ),
@@ -151,8 +151,8 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     // A pencil's and a highlighter's ink is translucent (the tool's opacity).
     let tool = str_param(p, "tool").unwrap_or(if s.draw_tool.is_empty() || s.draw_tool == "eraser" { "pen" } else { s.draw_tool.as_str() });
     let tool = InkTool::parse(tool).ok_or_else(|| bad("ink.stroke", format!("unknown tool `{tool}`: `tool` is pen, pencil or highlighter")))?;
+    let si = if p.get("sheet").is_some() { target_sheet(s, p)? } else { s.doc()?.wb.active_sheet };
     let d = s.doc()?;
-    let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     if sh.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));

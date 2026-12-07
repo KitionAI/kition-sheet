@@ -396,7 +396,7 @@ Told apart by `kind`:
 - `noErrors`: `style`: [`CellFormat`](#cellformat)
 - `duplicate`: `style`: [`CellFormat`](#cellformat)
 - `unique`: `style`: [`CellFormat`](#cellformat)
-- `top10`: `bottom`: boolean; `percent`: boolean; `rank`: number (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `top10`: `bottom`: boolean; `percent`: boolean; `count`: number (≥ 0); `style`: [`CellFormat`](#cellformat)
 - `aboveAverage`: `below`: boolean; `equal`: boolean; `stdDev`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
 - `timePeriod`: `period`: string; `style`: [`CellFormat`](#cellformat)
 - `colorScale`: `stops`: array of object: `threshold`, `color`
@@ -620,14 +620,14 @@ tool id `sheet:` + `sheetId`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `autofilter` | json | members `range`, `criteria`, `extra` | optional, read-only |
+| `autofilter` | json | members `range`, `criteria`, `extra` | optional |
 | `axisChanges` | list | `AxisChange` | read-only |
 | `axisHistory` | json | array of [`LineChange`](#linechange) | optional, read-only, Every row and column insert and delete, in order, as the `AxisChange` objects of `axisChanges` hold them. |
 | `cells` | map | members `*`; entries name `Cell` objects | owns |
 | `charts` | map | members `*` | read-only, owns |
 | `cols` | list | `Col` |  |
-| `condFormats` | list | `CondFormat` | read-only |
-| `constraints` | map | members `*` | read-only |
+| `condFormats` | list | `CondFormat` |  |
+| `constraints` | map | members `*` |  |
 | `groups` | list | `Group` | read-only |
 | `hyperlinks` | map | members `*` |  |
 | `images` | list | `Image` |  |
@@ -639,8 +639,8 @@ tool id `sheet:` + `sheetId`.
 | `shapes` | map | members `*` | read-only, owns |
 | `sheetId` | integer |  | optional, read-only |
 | `sparklines` | list | `Sparkline` | read-only |
-| `tables` | list | `Table` | read-only |
-| `validations` | list | `Validation` | read-only |
+| `tables` | list | `Table` |  |
+| `validations` | list | `Validation` |  |
 
 `Sheet.autofilter` members:
 

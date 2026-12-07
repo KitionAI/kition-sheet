@@ -23,7 +23,7 @@ fn alignment_compares_newly_materialized_column_sizes_against_implicit_defaults(
     let mut outside = SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap();
     outside.execute("column.setWidth", json!({"cols":"F","width":30})).unwrap();
     doc.reconcile_reread(&SheetDocument::open("Book.xlsx", &outside.save(None).unwrap()).unwrap()).unwrap();
-    let under = doc.under_step("arrange.align", &json!({"kind":"shape","ids":[1,2],"align":"right"}), &Default::default()).unwrap().unwrap();
+    let under = doc.under_step("arrange.align", &json!({"kind":"shape","ids":[1,2],"horizontal":"right"}), &Default::default()).unwrap().unwrap();
     let changed = under.content.iter().any(|content| {
         content.region["axis"].as_str().is_some_and(|id| id.starts_with("col:"))
             && doc
@@ -70,8 +70,11 @@ async fn alignment_ignores_axes_beyond_anchor_conversions_and_retains_source_geo
                 let (outside, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &before).unwrap();
                 assert_eq!(outside.sheets[0].shapes, observed.sheets[0].shapes, "{change} must preserve the alignment operands");
             }
-            let params =
-                if command == "arrange.group" { json!({"kind":"shape","ids":[1,2]}) } else { json!({"kind":"shape","ids":[1,2],"align":"right"}) };
+            let params = if command == "arrange.group" {
+                json!({"kind":"shape","ids":[1,2]})
+            } else {
+                json!({"kind":"shape","ids":[1,2],"horizontal":"right"})
+            };
             let result = f.run(basis, command, params.clone()).await;
             if matches!(change, "source row" | "source frame") {
                 let error = result.expect_err("changed alignment geometry must refuse");
@@ -117,7 +120,18 @@ async fn alignment_holds_result_anchor_prefixes_beyond_the_source_anchors() {
         let before = f.bytes();
         let (outside, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &before).unwrap();
         assert_eq!(outside.sheets[0].shapes, observed.sheets[0].shapes, "the source frames must stay unchanged");
-        let error = f.run(basis, "arrange.align", json!({"kind":"shape","ids":[1,2],"align":how})).await.expect_err("result geometry must be held");
+        let error = f
+            .run(
+                basis,
+                "arrange.align",
+                if how == "right" {
+                    json!({"kind":"shape","ids":[1,2],"horizontal":how})
+                } else {
+                    json!({"kind":"shape","ids":[1,2],"vertical":how})
+                },
+            )
+            .await
+            .expect_err("result geometry must be held");
         assert_eq!(error["error"]["code"], "conflict", "{how}: {error}");
         assert!(error.to_string().contains("changed"), "{how}: {error}");
         assert_eq!(f.bytes(), before, "refusal must not write");

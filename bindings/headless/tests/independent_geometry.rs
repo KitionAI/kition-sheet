@@ -11,7 +11,7 @@ use serde_json::json;
 async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cells() {
     let mut wrong = Vec::new();
     for (command, params) in [
-        ("arrange.align", json!({"ids":[1,2],"align":"left"})),
+        ("arrange.align", json!({"ids":[1,2],"horizontal":"left"})),
         ("arrange.group", json!({"ids":[1,2]})),
         ("drawing.connect", json!({"from":1,"to":2})),
         ("drawing.transform", json!({"id":1,"dx":20})),

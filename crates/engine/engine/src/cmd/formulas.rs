@@ -32,7 +32,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Define Name…",
             ["Formulas", "Defined Names"],
             None,
-            "{name, refersTo?: \"=Sheet1!$A$1:$A$10\" (default: the selection), scope?: \"Workbook\"|sheet name, comment?}",
+            "{name, refersTo?: \"=Sheet1!$A$1:$A$10\" (default: the selection), scope?: \"Workbook\"|sheet name, comment?} → {id: name or \"Sheet1!name\", name, refersTo}",
             has_doc,
             define_name
         ),
@@ -269,7 +269,12 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
         cx.wb.names.retain(|n| !(n.name.eq_ignore_ascii_case(&name) && n.scope == scope));
         cx.wb.names.push(DefinedName { name: name.clone(), scope, formula: refers.clone(), comment: comment.clone(), hidden: false });
         cx.structural = true;
-        Ok(json!({"name": name, "refersTo": format!("={refers}")}))
+        // A name is known by itself, or by its sheet and itself when the sheet is its scope.
+        let id = match scope.and_then(|i| cx.wb.sheet(i)) {
+            Some(sheet) => format!("{}!{name}", crate::formula::printer::quote_sheet(&sheet.name)),
+            None => name.clone(),
+        };
+        Ok(json!({"id": id, "name": name, "refersTo": format!("={refers}")}))
     })
 }
 

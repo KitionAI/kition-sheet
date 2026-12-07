@@ -136,7 +136,7 @@ async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cel
     let mut problems = Vec::new();
     for (command, params) in [
         ("format.fontName", json!({"range":"Data!A7:B7","fontFamily":"Arial"})),
-        ("format.numberFormat", json!({"range":"Data!A7:B7","format":"Number"})),
+        ("format.numberFormat", json!({"range":"Data!A7:B7","preset":"number"})),
         ("format.fillColor", json!({"range":"Data!A7:B7","color":"#224466"})),
         ("format.increaseIndent", json!({"range":"Data!A7:B7"})),
         ("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true})),
@@ -1216,7 +1216,7 @@ async fn formula_premises_follow_signed_and_text_formatted_entry() {
     for (input, text_format, refuse) in [("+SUM(B2:B9)", false, true), ("-SUM(B2:B9)", false, true), ("=SUM(B2:B9)", true, false)] {
         let f = Fixture::new();
         if text_format {
-            f.colleague(&[("format.numberFormat", json!({"range":"D1","format":"@"}))]);
+            f.colleague(&[("format.numberFormat", json!({"range":"D1","code":"@"}))]);
         }
         let basis = f.basis().await;
         f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);

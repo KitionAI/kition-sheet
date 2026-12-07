@@ -1,7 +1,7 @@
 import { AArrowDownIcon as AArrowDown, AArrowUpIcon as AArrowUp, TextAlignCenterIcon as AlignCenter, TextAlignStartIcon as AlignLeft, TextAlignEndIcon as AlignRight, AlignVerticalJustifyCenterIcon as AlignVerticalJustifyCenter, AlignVerticalJustifyEndIcon as AlignVerticalJustifyEnd, AlignVerticalJustifyStartIcon as AlignVerticalJustifyStart, ArrowDownWideNarrowIcon as ArrowDownWideNarrow, BaselineIcon as Baseline, BoldIcon as Bold, ClipboardPasteIcon as ClipboardPaste, CopyIcon as Copy, DecimalsArrowLeftIcon as DecimalsArrowLeft, DecimalsArrowRightIcon as DecimalsArrowRight, DollarSignIcon as DollarSign, EraserIcon as Eraser, Grid2x2Icon as Grid2x2, ListIndentDecreaseIcon as IndentDecrease, ListIndentIncreaseIcon as IndentIncrease, ItalicIcon as Italic, PaintBucketIcon as PaintBucket, PercentIcon as Percent, Rows3Icon as Rows3, ScissorsIcon as Scissors, SearchIcon as Search, SigmaIcon as Sigma, StrikethroughIcon as Strikethrough, TableCellsMergeIcon as TableCellsMerge, TablePropertiesIcon as TableProperties, UnderlineIcon as Underline, TextWrapIcon as WrapText, ArrowDownToLineIcon as ArrowDownToLine, FunnelIcon as Funnel, PaletteIcon as Palette, SquarePlusIcon as SquarePlus, SquareMinusIcon as SquareMinus, SquareSplitVerticalIcon as SquareSplitVertical, RotateCcwIcon as RotateCcw } from '@kition/tessera/icons/react'
 import { CommandButton, CommandItem, MenuButton, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonRow, RibbonStack, Select, useKitEditor, useReadOnly } from '@kition/sdk/editor'
 import { RibbonSplit, RibbonSplitArrow } from '@kition/tessera/ui'
-import { NUMBER_FORMATS, type SheetInfo } from '../sheet'
+import { NUMBER_FORMAT_PRESETS, NUMBER_FORMATS, type SheetInfo } from '../sheet'
 import { ColorSplit, FontNamePicker, FontSizePicker, FormatPainterButton, shortcutKey } from '../FontControls'
 import { askConfirm, openUnhideSheets } from '../SheetDialogs'
 import { DeleteMenuItems, InsertMenuItems } from '../LineMenus'
@@ -133,7 +133,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
         <RibbonStack>
           <RibbonRow>
             <RibbonItem primary>
-              <Select size="2xs" width={104} value={info.style.numberFormat ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', { format: event.target.value })} data-testid="sheet-number-format">
+              <Select size="2xs" width={104} value={info.style.numberFormat ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', NUMBER_FORMAT_PRESETS[event.target.value] ? { preset: NUMBER_FORMAT_PRESETS[event.target.value] } : { code: event.target.value })} data-testid="sheet-number-format">
                 {formats.map((format) => (
                   <option key={format} value={format}>
                     {p(format)}

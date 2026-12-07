@@ -281,6 +281,21 @@ pub(crate) fn target_sheet(s: &Session, p: &Json) -> Result<usize> {
 }
 
 /// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`).
+/// The sheet a maker puts its object on: the one `sheet` names, else the one the cell parameter
+/// `key` names (`Sheet2!B3`), else the active sheet. Other places (a chart's data) do not choose it.
+pub(crate) fn sheet_of(s: &Session, p: &Json, key: &str) -> Result<usize> {
+    if p.get("sheet").is_some() {
+        return target_sheet(s, p);
+    }
+    let d = s.doc()?;
+    if let Some(text) = str_param(p, key)
+        && let (Some(name), _) = split_sheet(text)
+    {
+        return d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")));
+    }
+    Ok(d.wb.active_sheet)
+}
+
 pub(crate) fn split_sheet(r: &str) -> (Option<String>, &str) {
     match r.rsplit_once('!') {
         Some((sh, body)) => (Some(sh.trim_matches('\'').replace("''", "'")), body),

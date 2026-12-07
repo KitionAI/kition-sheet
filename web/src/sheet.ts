@@ -279,6 +279,21 @@ export function fontMatches(font: FontChoice, query: string): boolean {
 export const SIZES = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72]
 export const NUMBER_FORMATS = ['General', 'Number', 'Currency', 'Accounting', 'Short Date', 'Long Date', 'Time', 'Percentage', 'Fraction', 'Scientific', 'Text']
 
+/** The `preset` of format.numberFormat each of the ribbon's format names sends. */
+export const NUMBER_FORMAT_PRESETS: Record<string, string> = {
+  General: 'general',
+  Number: 'number',
+  Currency: 'currency',
+  Accounting: 'accounting',
+  'Short Date': 'shortDate',
+  'Long Date': 'longDate',
+  Time: 'time',
+  Percentage: 'percentage',
+  Fraction: 'fraction',
+  Scientific: 'scientific',
+  Text: 'text',
+}
+
 /** A field that takes typing (not the grid's text sink). */
 const typingField = (element: Element | null) =>
   element instanceof HTMLElement && !element.classList.contains('kui-text-sink') && (element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || element.isContentEditable)

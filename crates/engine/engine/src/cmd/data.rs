@@ -85,14 +85,22 @@ pub fn specs() -> Vec<CommandSpec> {
             "Data Validation…",
             ["Data", "Data Tools"],
             None,
-            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool}",
+            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool} → {index, range}",
             has_doc,
             validation
         ),
         cmd!(query "data.validate", "Check Value Against Validation", [], None, "{cell?, input} → {ok, message?}", has_doc, validate_cmd),
         cmd!(noundo "data.circleInvalid", "Circle Invalid Data", ["Data", "Data Tools", "Data Validation"], None, "{} → invalid cells", has_doc, circle_invalid),
-        cmd!("data.group", "Group", ["Data", "Outline"], Some("Cmd+Shift+K"), "{rows?: \"2:5\" | cols?: \"B:C\"}", has_doc, |s, p| group(s, p, true)),
-        cmd!("data.ungroup", "Ungroup", ["Data", "Outline"], Some("Cmd+Shift+J"), "{rows? | cols?}", has_doc, |s, p| group(s, p, false)),
+        cmd!(
+            "data.group",
+            "Group",
+            ["Data", "Outline"],
+            Some("Cmd+Shift+K"),
+            "{rows?: \"2:5\" | cols?: \"B:C\", sheet?} → {id: \"Sheet1!2:5\", rows | cols}",
+            has_doc,
+            |s, p| group(s, p, true)
+        ),
+        cmd!("data.ungroup", "Ungroup", ["Data", "Outline"], Some("Cmd+Shift+J"), "{rows? | cols?, sheet?}", has_doc, |s, p| group(s, p, false)),
         cmd!("data.hideDetail", "Hide Detail", ["Data", "Outline"], None, "{rows? | cols?}", has_doc, |s, p| detail(s, p, true)),
         cmd!("data.showDetail", "Show Detail", ["Data", "Outline"], None, "{rows? | cols?}", has_doc, |s, p| detail(s, p, false)),
         cmd!(
@@ -1194,7 +1202,9 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         let sh = cx.sheet_mut(sheet)?;
         remove_validation_cells(&mut sh.validations, &ranges);
         sh.validations.push(dv.clone());
-        Ok(Json::Null)
+        // A validation is known by its cells, as `range` and the active cell's readout name them.
+        let index = sh.validations.len() - 1;
+        Ok(json!({"index": index, "range": ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(",")}))
     })
 }
 
@@ -1307,6 +1317,14 @@ fn circle_invalid(s: &mut Session, _: &Json) -> Result<Json> {
 pub fn outline_lines(s: &Session, p: &Json) -> Result<(bool, u32, u32)> {
     // One row or column may be given alone (`"3"`, `"B"`), as `row.insert` takes it.
     let span = |key: &str| str_param(p, key).map(|t| if t.contains(':') { t.to_string() } else { format!("{t}:{t}") });
+    for (key, example) in [("rows", "\"3:5\" or \"3\""), ("cols", "\"B:D\" or \"B\"")] {
+        let lines = |r: &RangeRef| if key == "rows" { r.is_full_rows() } else { r.is_full_cols() };
+        if let Some(v) = p.get(key)
+            && !span(key).as_deref().and_then(RangeRef::parse).is_some_and(|r| lines(&r))
+        {
+            return Err(bad("data.group", format!("`{key}` is {example}, got {v}")));
+        }
+    }
     if let Some(r) = span("rows").as_deref().and_then(RangeRef::parse) {
         return Ok((true, r.start.row, r.end.row));
     }
@@ -1319,8 +1337,9 @@ pub fn outline_lines(s: &Session, p: &Json) -> Result<(bool, u32, u32)> {
 
 fn group(s: &mut Session, p: &Json, on: bool) -> Result<Json> {
     let (rows, a, b) = outline_lines(s, p)?;
+    let si = target_sheet(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
+        let name = cx.wb.sheet(si).map(|sh| crate::formula::printer::quote_sheet(&sh.name)).unwrap_or_default();
         let sh = cx.sheet_mut(si)?;
         let map = if rows { &mut sh.rows } else { &mut sh.cols };
         for i in a..=b.min(a + 1_048_575) {
@@ -1330,7 +1349,9 @@ fn group(s: &mut Session, p: &Json, on: bool) -> Result<Json> {
                 e.hidden = false;
             }
         }
-        Ok(Json::Null)
+        // A group is known by its lines.
+        let lines = if rows { format!("{}:{}", a + 1, b + 1) } else { RangeRef::cols(a, b).a1() };
+        Ok(json!({"id": format!("{name}!{lines}"), if rows { "rows" } else { "cols" }: lines}))
     })
 }
 

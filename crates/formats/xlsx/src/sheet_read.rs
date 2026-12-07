@@ -611,7 +611,7 @@ fn read_cf(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
                 // keeps that share as a ratio.
                 let percent = r.flag("percent", false);
                 let rank = f64::from(r.attr_u32("rank").unwrap_or(10));
-                CfRule::Top10 { bottom: r.flag("bottom", false), percent, rank: if percent { rank / 100.0 } else { rank }, style }
+                CfRule::Top10 { bottom: r.flag("bottom", false), percent, count: if percent { rank / 100.0 } else { rank }, style }
             }
             "aboveAverage" => CfRule::AboveAverage {
                 below: !r.flag("aboveAverage", true),

@@ -67,7 +67,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("cell.set", json!({"cell":"B7","input":"=SUM(B2:B6)"})),
             ("range.setValues", json!({"range":"X1:Y3","values":[["Item","Amount"],["First",12],["Second",24]]})),
             ("format.bold", json!({"range":"B7","on":true})),
-            ("format.numberFormat", json!({"range":"B7","format":"0.000"})),
+            ("format.numberFormat", json!({"range":"B7","code":"0.000"})),
             ("cell.formatText", json!({"cell":"X2","start":0,"end":3,"bold":true})),
             ("edit.fillDown", json!({"range":"X2:Y4"})),
             ("edit.moveCells", json!({"from":"X2:Y3","to":"X5"})),
@@ -411,9 +411,9 @@ fn saved_identity_references_do_not_churn_when_cells_are_omitted() {
 
 /// Each path a receipt names is one `set` writes: the values before, written at those paths,
 /// give back the document as it was, and the values after give the edit again. Checked for a
-/// cell's input and style, a sheet's name and a comment thread's first comment. (A sheet's
-/// filter, validations and conditional formats are fields `set` does not write, and a reply is
-/// an item of an owning list; their receipts are not covered here.)
+/// cell's input and style, a sheet's name and filter, a validation, the order of conditional
+/// formats and a comment's text. (A reply is an item of an owning list, which `set` does not
+/// name by its index yet; it is not covered here.)
 #[test]
 fn the_paths_a_receipt_names_are_written_by_set() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
@@ -422,12 +422,16 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
     doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
         .unwrap();
+    doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"top10","count":1,"preset":"redBorder"}})).unwrap();
     doc.execute("comment.add", json!({"cell":"B2","body":"First","author":"Ann"})).unwrap();
     let steps = [
         ("cell.set", json!({"cell":"A2","input":"42"})),
         ("format.bold", json!({"range":"A2","on":true})),
         ("format.fillColor", json!({"range":"A3","color":"#C00000"})),
         ("sheet.rename", json!({"name":"Results"})),
+        ("data.filterBy", json!({"column":"A","top":{"count":0.5,"percent":true}})),
+        ("data.validation", json!({"range":"C1:C4","kind":"decimal","operator":"lessThan","formula1":"5"})),
+        ("conditionalFormat.manageRules", json!({"moveDown":0})),
         ("comment.edit", json!({"cell":"B2","comment":"0","body":"First, edited"})),
     ];
     let schema = doc.model_schema();

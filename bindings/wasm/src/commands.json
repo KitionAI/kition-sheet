@@ -455,7 +455,7 @@
   }
  },
  "arrange.align": {
-  "description": "Aligns several objects of one kind by their left, centre, right, top, middle or bottom edges."
+  "description": "Aligns several objects of one kind: `horizontal` by their left or right edges or centres, `vertical` by their top or bottom edges or centres, or both."
  },
  "arrange.bringForward": {
   "description": "Brings a chart, image or shape one step forward, or to the front, in the stacking order."
@@ -3003,7 +3003,7 @@
       "type": "string",
       "description": "containsText, notContainsText, beginsWith, endsWith: the text (any case)"
      },
-     "rank": {
+     "count": {
       "type": "number",
       "description": "top10: how many cells (a whole number, default 10), or with percent: true their share as a ratio from 0 to 1 (default 0.1)"
      },
@@ -3013,7 +3013,7 @@
      },
      "percent": {
       "type": "boolean",
-      "description": "top10: rank is a share of the cells (a ratio, 0 to 1) instead of a count"
+      "description": "top10: count is a share of the cells (a ratio, 0 to 1) instead of how many"
      },
      "below": {
       "type": "boolean",
@@ -3491,9 +3491,27 @@
   "description": "Creates a named cell style from a cell's formatting (default: the active cell) for use with style.apply."
  },
  "format.numberFormat": {
-  "description": "Sets how numbers in a range display: a named format (Currency, Percentage, Short Date, Text…) or a custom format code such as 0.00%.",
+  "description": "Sets how numbers in a range display: a named format (`preset`: currency, percentage, shortDate, text…) or a format code (`code`, such as 0.00%).",
   "params": {
-   "format": {
+   "code": {
+    "description": "a number format code, such as 0.00% or yyyy-mm-dd; instead of preset",
+    "type": "string"
+   },
+   "preset": {
+    "enum": [
+     "general",
+     "number",
+     "currency",
+     "accounting",
+     "shortDate",
+     "longDate",
+     "time",
+     "percentage",
+     "fraction",
+     "scientific",
+     "text",
+     "comma"
+    ],
     "type": "string"
    },
    "range": {
