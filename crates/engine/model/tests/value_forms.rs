@@ -31,7 +31,7 @@ fn range(a1: &str) -> RangeRef {
 }
 
 /// `Style::default()` as written.
-const DEFAULT_STYLE: &str = r#"{"font":{"name":"Calibri","size":11.0,"bold":false,"italic":false,"underline":"none","strike":false,"vert":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagDown":{"style":"none"},"diagUp":{"style":"none"}},"align":{"h":"general","v":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
+const DEFAULT_STYLE: &str = r#"{"font":{"fontFamily":"Calibri","fontSize":11.0,"bold":false,"italic":false,"underline":"none","strikethrough":"none","vert":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagDown":{"style":"none"},"diagUp":{"style":"none"}},"align":{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
 
 #[test]
 fn a_cell_style_and_its_parts() {
@@ -64,12 +64,12 @@ fn a_cell_style_and_its_parts() {
     };
     pins(
         &style,
-        r##"{"font":{"name":"Arial","size":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strike":false,"vert":"superscript","charset":134},
+        r##"{"font":{"fontFamily":"Arial","fontSize":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strikethrough":"none","vert":"superscript","charset":134},
             "fill":{"pattern":"darkUp","fg":{"rgb":"#FF0000"}},
             "borders":{"left":{"style":"mediumDashDot"},"right":{"style":"none"},"top":{"style":"thin"},
                        "bottom":{"style":"double","color":{"theme":"accent1","mods":[["lumMod",0.75]]}},"diagDown":{"style":"none"},"diagUp":{"style":"none"},
                        "horizontal":{"style":"hair"}},
-            "align":{"h":"centerAcross","v":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
+            "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
             "numFmt":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
     );
     pins(&PatternType::Gray0625, r#""gray0625""#);
@@ -89,7 +89,7 @@ fn a_rich_text_run() {
             ..RunFont::default()
         },
     );
-    pins(&run, r#"{"text":"Hi","font":{"size":10.5,"bold":true,"underline":"doubleAccounting","vert":"subscript"}}"#);
+    pins(&run, r#"{"text":"Hi","font":{"fontSize":10.5,"bold":true,"underline":"doubleAccounting","vert":"subscript"}}"#);
 }
 
 #[test]

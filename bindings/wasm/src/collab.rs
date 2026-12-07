@@ -659,7 +659,7 @@ mod tests {
 
         assert_eq!(a.version().unwrap(), b.version().unwrap());
         assert_eq!(cell(&mut b, "B5")["formula"], json!("=SUM(B3:B4)"), "the total still sums the same rows");
-        assert_eq!(cell(&mut b, "D2")["type"], json!("picture"), "the picture's blob came with its change");
+        assert_eq!(cell(&mut b, "D2")["kind"], json!("picture"), "the picture's blob came with its change");
         assert_eq!(
             a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap(),
             b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap(),

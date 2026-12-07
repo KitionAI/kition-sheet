@@ -1971,7 +1971,7 @@ mod tests {
         assert_eq!(r["pages"], 1);
         // Weird row sizes and huge fonts.
         s.execute("page.pageSetup", json!({"fitToPage": false, "scale": 0.1, "printArea": "A1:B3", "titleRows": "", "titleCols": ""})).unwrap();
-        s.execute("format.fontSize", json!({"range": "A1", "size": 409})).unwrap_or_default();
+        s.execute("format.fontSize", json!({"range": "A1", "fontSize": 409})).unwrap_or_default();
         assert!(s.execute("file.export", json!({"format": "pdf"})).is_ok());
     }
 

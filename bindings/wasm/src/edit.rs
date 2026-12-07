@@ -288,14 +288,17 @@ impl Edit {
 /// for a command that is not one.
 pub fn format_params(command: &str, params: &Json) -> Option<Json> {
     let on = params.get("on").and_then(Json::as_bool);
-    let toggle = |name: &str, key: &str| match on {
-        Some(v) => serde_json::json!({ key: v }),
+    let toggle = |name: &str| match on {
+        Some(v) => serde_json::json!({ name: v }),
         None => serde_json::json!({ "toggle": name }),
     };
     Some(match command {
-        "format.bold" => toggle("bold", "bold"),
-        "format.italic" => toggle("italic", "italic"),
-        "format.strikethrough" => toggle("strike", "strike"),
+        "format.bold" => toggle("bold"),
+        "format.italic" => toggle("italic"),
+        "format.strikethrough" => match on {
+            Some(v) => serde_json::json!({ "strikethrough": if v { "single" } else { "none" } }),
+            None => serde_json::json!({ "toggle": "strikethrough" }),
+        },
         "format.underline" => match (on, params.get("style").and_then(Json::as_str)) {
             (Some(false), _) => serde_json::json!({ "underline": "none" }),
             (_, Some(style)) => serde_json::json!({ "underline": style }),
@@ -310,8 +313,8 @@ pub fn format_params(command: &str, params: &Json) -> Option<Json> {
             }
         }
         "format.color" => serde_json::json!({ "color": params.get("color")? }),
-        "format.fontSize" => serde_json::json!({ "size": params.get("size")? }),
-        "format.fontName" => serde_json::json!({ "name": params.get("name")? }),
+        "format.fontSize" => serde_json::json!({ "fontSize": params.get("fontSize")? }),
+        "format.fontName" => serde_json::json!({ "fontFamily": params.get("fontFamily")? }),
         _ => return None,
     })
 }
@@ -407,7 +410,8 @@ mod tests {
         assert_eq!(format_params("format.italic", &json!({"on": false})), Some(json!({"italic": false})));
         assert_eq!(format_params("format.underline", &json!({"style": "double"})), Some(json!({"underline": "double"})));
         assert_eq!(format_params("format.color", &json!({"color": "#FF0000"})), Some(json!({"color": "#FF0000"})));
-        assert_eq!(format_params("format.fontSize", &json!({"size": 14})), Some(json!({"size": 14})));
+        assert_eq!(format_params("format.fontSize", &json!({"fontSize": 14})), Some(json!({"fontSize": 14})));
+        assert_eq!(format_params("format.strikethrough", &json!({"on": true})), Some(json!({"strikethrough": "single"})));
         assert_eq!(format_params("format.fontSize", &json!({})), None);
         assert_eq!(format_params("format.superscript", &json!({"on": true})), Some(json!({"vertAlign": "superscript"})));
         assert_eq!(format_params("format.subscript", &json!({})), Some(json!({"toggle": "subscript"})));

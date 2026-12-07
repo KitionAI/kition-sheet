@@ -8,10 +8,10 @@ type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } 
 type Line = { style?: string; color?: Color }
 /** The active cell's whole format, as `cell.get` answers it. */
 type Full = {
-  font?: { name?: string; size?: number; bold?: boolean; italic?: boolean; underline?: string; strike?: boolean; color?: Color; vert?: string }
+  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; vert?: string }
   fill?: { pattern?: string; fg?: Color; bg?: Color }
   borders?: Record<string, Line>
-  align?: { h?: string; v?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number }
+  align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number }
   numFmt?: string
   protection?: { locked?: boolean; hidden?: boolean }
 }
@@ -141,20 +141,20 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       if (cat === 'currency' || cat === 'accounting') setSymbol(SYMBOLS.find((sign) => sign && code.includes(sign)) ?? '')
       setListed(code)
       setCustom(code)
-      setH(st.align?.h ?? 'general')
-      setV(st.align?.v ?? 'bottom')
+      setH(st.align?.horizontal ?? 'general')
+      setV(st.align?.vertical ?? 'bottom')
       setIndent(st.align?.indent ?? 0)
       setRotation(st.align?.rotation === 255 ? 0 : (st.align?.rotation ?? 0))
       setWrap(st.align?.wrap === true)
       setShrink(st.align?.shrink === true)
       setMerge(false)
-      setFont(st.font?.name ?? '')
+      setFont(st.font?.fontFamily ?? '')
       setBold(st.font?.bold === true)
       setItalic(st.font?.italic === true)
-      setSize(st.font?.size ?? 11)
+      setSize(st.font?.fontSize ?? 11)
       setUnderline(st.font?.underline ?? 'none')
       setFontColor(hexOf(st.font?.color))
-      setStrike(st.font?.strike === true)
+      setStrike(st.font?.strikethrough === 'single')
       setVert(st.font?.vert ?? 'baseline')
       setEdges([])
       setDrawn(Object.fromEntries(EDGES.map((edge) => [edge, false])))
@@ -208,21 +208,21 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     const style: Record<string, unknown> = {}
     if (code !== (start.numFmt ?? 'General')) style.numFmt = code
     const align: Record<string, unknown> = {}
-    if (h !== (start.align?.h ?? 'general')) align.h = h
-    if (v !== (start.align?.v ?? 'bottom')) align.v = v
+    if (h !== (start.align?.horizontal ?? 'general')) align.horizontal = h
+    if (v !== (start.align?.vertical ?? 'bottom')) align.vertical = v
     if (indent !== (start.align?.indent ?? 0)) align.indent = indent
     if (rotation !== (start.align?.rotation === 255 ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
     if (wrap !== (start.align?.wrap === true)) align.wrap = wrap
     if (shrink !== (start.align?.shrink === true)) align.shrink = shrink
     if (Object.keys(align).length) style.align = align
     const f: Record<string, unknown> = {}
-    if (font && font !== start.font?.name) f.name = font
+    if (font && font !== start.font?.fontFamily) f.fontFamily = font
     if (bold !== (start.font?.bold === true)) f.bold = bold
     if (italic !== (start.font?.italic === true)) f.italic = italic
-    if (size !== (start.font?.size ?? 11)) f.size = size
+    if (size !== (start.font?.fontSize ?? 11)) f.fontSize = size
     if (underline !== (start.font?.underline ?? 'none')) f.underline = underline
     if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ?? 'auto'
-    if (strike !== (start.font?.strike === true)) f.strike = strike
+    if (strike !== (start.font?.strikethrough === 'single')) f.strikethrough = strike ? 'single' : 'none'
     if (vert !== (start.font?.vert ?? 'baseline')) f.vert = vert
     if (Object.keys(f).length) style.font = f
     if (fill !== undefined) style.fill = fill ?? 'none'

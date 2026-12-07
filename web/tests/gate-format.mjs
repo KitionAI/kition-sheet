@@ -62,7 +62,7 @@ const fillOf = async (ref) => hex((await style(ref)).fill?.fg)
 const look = async (ref) => {
   const s = await style(ref)
   const f = s.font ?? {}
-  return JSON.stringify([f.name, f.size, f.bold, f.italic, f.underline, f.strike, hex(f.color), hex(s.fill?.fg), s.numFmt, s.align ?? null, s.borders ?? null])
+  return JSON.stringify([f.fontFamily, f.fontSize, f.bold, f.italic, f.underline, f.strikethrough, hex(f.color), hex(s.fill?.fg), s.numFmt, s.align ?? null, s.borders ?? null])
 }
 const runsOf = async (ref) => (await cellOf(ref)).runs ?? null
 
@@ -182,8 +182,8 @@ async function fresh() {
 async function styledA1() {
   await ai([
     { command: 'cell.set', params: { cell: 'A1', input: '0.5' } },
-    { command: 'format.fontName', params: { range: 'A1', name: '楷体' } },
-    { command: 'format.fontSize', params: { range: 'A1', size: 14 } },
+    { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
+    { command: 'format.fontSize', params: { range: 'A1', fontSize: 14 } },
     { command: 'format.bold', params: { range: 'A1', on: true } },
     { command: 'format.italic', params: { range: 'A1', on: true } },
     { command: 'format.underline', params: { range: 'A1', on: true } },
@@ -325,7 +325,7 @@ try {
     await ai([
       { command: 'cell.mergeCenter', params: { range: 'A3:B3' } },
       { command: 'cell.set', params: { cell: 'D1', input: '原内容' } },
-      { command: 'format.fontName', params: { range: 'D1', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'D1', fontFamily: '黑体' } },
       { command: 'format.fillColor', params: { range: 'D1', color: '#0000FF' } },
     ])
     await click('A1')
@@ -333,7 +333,7 @@ try {
     await click('D1')
     await settle(200)
     const [a, d] = [await style('A1'), await style('D1')]
-    step('FP-C19 字体、字号、BIUS、字体颜色、背景色、边框、对齐、换行均复制', (await look('D1')) === (await look('A1')) && d.font?.name === '楷体' && d.font?.bold && d.font?.italic && d.font?.strike && d.font?.underline === 'single' && d.align?.wrap === true, JSON.stringify({ a, d }))
+    step('FP-C19 字体、字号、BIUS、字体颜色、背景色、边框、对齐、换行均复制', (await look('D1')) === (await look('A1')) && d.font?.fontFamily === '楷体' && d.font?.bold && d.font?.italic && d.font?.strikethrough === "single" && d.font?.underline === 'single' && d.align?.wrap === true, JSON.stringify({ a, d }))
     step('FP-C22 覆盖后 D1 与 A1 一致、无蓝底残留，原内容不变', (await fillOf('D1')) === '#FFFF00' && (await cellOf('D1')).value === '原内容')
     step('FP-C19/C22 画面：D1 红字黄底', (await cellHas('D1', RED_TEXT)) && (await cellHas('D1', YELLOW_FILL)))
     // Merged A3:B3 painted onto D5: merged as the source.
@@ -416,7 +416,7 @@ try {
     await click('B2')
     await settle(200)
     const b2 = await style('B2')
-    step('FP-C24 Sheet2 目标单元格应用源样式，数据不变', b2.font?.name === '楷体' && hex(b2.fill?.fg) === '#FFFF00' && (await cellOf('B2')).value === '表二')
+    step('FP-C24 Sheet2 目标单元格应用源样式，数据不变', b2.font?.fontFamily === '楷体' && hex(b2.fill?.fg) === '#FFFF00' && (await cellOf('B2')).value === '表二')
     await kit.getByTestId('sheet-tab-工作表1').click()
     await until(async () => (await details()).sheet === '工作表1', 20)
     step('FP-C24 源表数据不变', (await cellOf('A1')).value === 0.5)
@@ -541,7 +541,7 @@ try {
     const names = rows.map((row) => row.text)
     step('FONT-C6 列表含宋体、黑体、微软雅黑、仿宋、楷体、Arial、Calibri、Courier New、Times New Roman、Verdana', ['宋体', '黑体', '微软雅黑', '仿宋', '楷体', 'Arial', 'Calibri', 'Courier New', 'Times New Roman', 'Verdana'].every((name) => names.includes(name)), names.join(','))
     step('FONT-C6/C11 每个字体项按其自身字体展示', rows.every((row) => row.family.length > 0) && rows.find((row) => row.text === '楷体')?.family.includes('Kai'))
-    step('FONT-C7 面板展开不改变表格数据与格式', (await cellOf('A1')).value === '数据' && (await fontOf('A1')).name === 'Calibri')
+    step('FONT-C7 面板展开不改变表格数据与格式', (await cellOf('A1')).value === '数据' && (await fontOf('A1')).fontFamily === 'Calibri')
     await kit.getByTestId('sheet-font-arrow').click()
     await until(async () => (await kit.getByTestId('sheet-font-panel').count()) === 0, 20)
     step('FONT-C4 再次点击面板收起', (await kit.getByTestId('sheet-font-panel').count()) === 0)
@@ -557,7 +557,7 @@ try {
     await ai([{ command: 'cell.set', params: { cell: 'A1', input: '字体样式测试' } }])
     await click('A1')
     await pickFont('楷体')
-    step('FONT-C23 单元格内容按所选字体（楷体）', (await fontOf('A1')).name === '楷体' && (await fontBox().inputValue()) === '楷体')
+    step('FONT-C23 单元格内容按所选字体（楷体）', (await fontOf('A1')).fontFamily === '楷体' && (await fontBox().inputValue()) === '楷体')
     await openFonts()
     const checked = await kit.getByTestId('sheet-font-item-楷体').getAttribute('aria-selected')
     step('FONT-C23/C11 当前字体前方打勾（选中态）', checked === 'true' && (await kit.getByTestId('sheet-font-item-黑体').getAttribute('aria-selected')) === 'false')
@@ -606,22 +606,22 @@ try {
     await search.fill('kt')
     await search.press('Enter')
     await settle(250)
-    step('FONT-C14 搜索结果可直接选中并应用', (await fontOf('A1')).name === '楷体')
+    step('FONT-C14 搜索结果可直接选中并应用', (await fontOf('A1')).fontFamily === '楷体')
   })
 
   await section('FONT-C25/C10/C26/C28 工具栏显示', async () => {
     await fresh()
     await ai([
-      { command: 'format.fontName', params: { range: 'A1', name: 'Droid Serif' } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: 'Droid Serif' } },
       { command: 'cell.set', params: { cell: 'A1', input: 'serif' } },
-      { command: 'format.fontName', params: { range: 'B1', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'B1', fontFamily: '黑体' } },
     ])
     await click('A1')
     await settle(200)
     await openFonts()
     const anyChecked = await kit.getByTestId('sheet-font-panel').locator('[aria-selected="true"]').count()
     await page.keyboard.press('Escape')
-    step('FONT-C25 清单外字体：工具栏显示其名称，列表中不打勾，不回退默认字体', (await fontBox().inputValue()) === 'Droid Serif' && anyChecked === 0 && (await fontOf('A1')).name === 'Droid Serif')
+    step('FONT-C25 清单外字体：工具栏显示其名称，列表中不打勾，不回退默认字体', (await fontBox().inputValue()) === 'Droid Serif' && anyChecked === 0 && (await fontOf('A1')).fontFamily === 'Droid Serif')
     await goTo('A1:B1')
     step('FONT-C26 区域内多种字体时显示活动单元格的字体', (await fontBox().inputValue()) === 'Droid Serif')
     await sink()
@@ -632,12 +632,12 @@ try {
     step('FONT-C10/C81 未单独设置的单元格显示默认字体与 11 号', (await fontBox().inputValue()) === 'Calibri' && (await sizeBox().inputValue()) === '11')
     await dragCells('C3', 'E6')
     await pickFont('仿宋')
-    step('FONT-C28 拖选区域内字体均应用，区域外不变', (await fontOf('C3')).name === '仿宋' && (await fontOf('E6')).name === '仿宋' && (await fontOf('F6')).name === 'Calibri' && (await fontBox().inputValue()) === '仿宋')
+    step('FONT-C28 拖选区域内字体均应用，区域外不变', (await fontOf('C3')).fontFamily === '仿宋' && (await fontOf('E6')).fontFamily === '仿宋' && (await fontOf('F6')).fontFamily === 'Calibri' && (await fontBox().inputValue()) === '仿宋')
     await fontBox().click()
     await fontBox().fill('Georgia')
     await fontBox().press('Enter')
     await settle(250)
-    step('FONT-X1 字体框可直接输入字体名回车应用', (await fontOf('C3')).name === 'Georgia')
+    step('FONT-X1 字体框可直接输入字体名回车应用', (await fontOf('C3')).fontFamily === 'Georgia')
   })
 
   await section('FONT-C27/C104/C134/C150/C166 整行整列', async () => {
@@ -652,16 +652,16 @@ try {
     await kit.getByTestId('sheet-cmd-format.underline').click()
     await kit.getByTestId('sheet-cmd-format.strikethrough').click()
     await settle(200)
-    step('FONT-C27 整行文本字体统一变更', (await fontOf('C3')).name === '楷体' && (await fontOf('Q3')).name === '楷体' && (await fontOf('C4')).name === 'Calibri')
+    step('FONT-C27 整行文本字体统一变更', (await fontOf('C3')).fontFamily === '楷体' && (await fontOf('Q3')).fontFamily === '楷体' && (await fontOf('C4')).fontFamily === 'Calibri')
     await click('H3')
     step('FONT-C104 整行加粗：对应单元格 B 为选中态', await pressed('sheet-cmd-format.bold'))
     await type('新输入')
-    step('FONT-C27/C104 空白单元格预置字体，输入后自动继承（楷体、加粗）', (await fontOf('H3')).name === '楷体' && (await fontOf('H3')).bold)
+    step('FONT-C27/C104 空白单元格预置字体，输入后自动继承（楷体、加粗）', (await fontOf('H3')).fontFamily === '楷体' && (await fontOf('H3')).bold)
     await click('F20')
     step('FONT-C134/C150/C166 整列倾斜、下划线、删除线：对应单元格按钮为选中态', (await pressed('sheet-cmd-format.italic')) && (await pressed('sheet-cmd-format.underline')) && (await pressed('sheet-cmd-format.strikethrough')))
     await type('列内')
     const f = await fontOf('F20')
-    step('FONT-C134/C150/C166 输入内容为斜体、下划线、删除线', f.italic && f.underline === 'single' && f.strike)
+    step('FONT-C134/C150/C166 输入内容为斜体、下划线、删除线', f.italic && f.underline === 'single' && f.strikethrough === "single")
   })
 
   await section('FONT-C29/C106/C136/C152/C168 多个不连续区域', async () => {
@@ -681,8 +681,8 @@ try {
     await kit.getByTestId('sheet-cmd-format.strikethrough').click()
     await settle(250)
     const all = await Promise.all(['A1', 'C3', 'E6'].map(fontOf))
-    step('FONT-C29 各非连续选区字体均应用，未选中区域不变', all.every((f) => f.name === '黑体') && (await fontOf('B2')).name === 'Calibri' && (await fontBox().inputValue()) === '黑体')
-    step('FONT-C106/C136/C152/C168 加粗、倾斜、下划线、删除线都应用到各区域', all.every((f) => f.bold && f.italic && f.underline === 'single' && f.strike) && !(await fontOf('B2')).bold)
+    step('FONT-C29 各非连续选区字体均应用，未选中区域不变', all.every((f) => f.fontFamily === '黑体') && (await fontOf('B2')).fontFamily === 'Calibri' && (await fontBox().inputValue()) === '黑体')
+    step('FONT-C106/C136/C152/C168 加粗、倾斜、下划线、删除线都应用到各区域', all.every((f) => f.bold && f.italic && f.underline === 'single' && f.strikethrough === "single") && !(await fontOf('B2')).bold)
   })
 
   await section('FONT-C33/C34/C35 富文本', async () => {
@@ -712,7 +712,7 @@ try {
     await settle(250)
     const runs = await runsOf('A1')
     const styled = runs?.find((run) => run.text === '样式')?.font ?? {}
-    step('FONT-C33/C35 同一单元格内不同字符字体不同，字体与 BIUS、字号互不覆盖', styled.name === '楷体' && styled.bold && styled.italic && styled.underline === 'single' && styled.strike && styled.size === 18 && (await fontOf('A1')).name === 'Calibri', JSON.stringify(runs))
+    step('FONT-C33/C35 同一单元格内不同字符字体不同，字体与 BIUS、字号互不覆盖', styled.fontFamily === '楷体' && styled.bold && styled.italic && styled.underline === 'single' && styled.strikethrough === "single" && styled.fontSize === 18 && (await fontOf('A1')).fontFamily === 'Calibri', JSON.stringify(runs))
     await click('A1')
     step('FONT-C35 回车后选中单元格：工具栏按单元格显示（非全量加粗时 B 不选中）', !(await pressed('sheet-cmd-format.bold')))
     await page.keyboard.press('F2')
@@ -744,14 +744,14 @@ try {
     let ok = true
     for (let i = 0; i < 2; i += 1) {
       await undo()
-      ok = ok && (await fontOf('A1')).size === 11
+      ok = ok && (await fontOf('A1')).fontSize === 11
       await undo()
       ok = ok && hex((await fontOf('A1')).color) == null
       await undo()
       ok = ok && !(await fontOf('A1')).bold
       step(`FONT-C114 撤销后取消加粗、B 同步（第 ${i + 1} 轮）`, !(await pressed('sheet-cmd-format.bold')))
       await undo()
-      ok = ok && (await fontOf('A1')).name === 'Calibri'
+      ok = ok && (await fontOf('A1')).fontFamily === 'Calibri'
       for (let j = 0; j < 4; j += 1) await redo()
       ok = ok && JSON.stringify(await fontOf('A1')) === changed
     }
@@ -762,12 +762,12 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'B3', input: '字体' } },
-      { command: 'format.fontName', params: { range: 'B3', name: '楷体' } },
+      { command: 'format.fontName', params: { range: 'B3', fontFamily: '楷体' } },
     ])
     await goTo('B4')
     await exec('row.insert', { rows: '4' })
     await settle(200)
-    step('FONT-C37 插入的行对应单元格继承字体（向上插入取上一行）', (await fontOf('B4')).name === '楷体' && (await cellOf('B3')).value === '字体')
+    step('FONT-C37 插入的行对应单元格继承字体（向上插入取上一行）', (await fontOf('B4')).fontFamily === '楷体' && (await cellOf('B3')).value === '字体')
     await click('B3')
     await pickSize(36)
     await settle(300)
@@ -789,7 +789,7 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '楷体' } },
-      { command: 'format.fontName', params: { range: 'A1', name: '楷体' } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
       { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
       { command: 'format.bold', params: { range: 'A1', on: true } },
       { command: 'range.setValues', params: { range: 'B1', values: [['b', 'c']] } },
@@ -800,7 +800,7 @@ try {
     await click('C1')
     await page.keyboard.press('Escape')
     await settle(200)
-    step('FONT-C39/C74 B1、C1 显示为楷体、文本颜色与 A1 一致，可连续刷', (await fontOf('B1')).name === '楷体' && (await fontOf('C1')).name === '楷体' && hex((await fontOf('B1')).color) === '#FF0000' && (await fontOf('D1')).name === 'Calibri')
+    step('FONT-C39/C74 B1、C1 显示为楷体、文本颜色与 A1 一致，可连续刷', (await fontOf('B1')).fontFamily === '楷体' && (await fontOf('C1')).fontFamily === '楷体' && hex((await fontOf('B1')).color) === '#FF0000' && (await fontOf('D1')).fontFamily === 'Calibri')
     await click('A1')
     await exec('edit.clearFormats', {})
     await settle(200)
@@ -812,65 +812,65 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '源' } },
-      { command: 'format.fontName', params: { range: 'A1', name: '楷体' } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
       { command: 'cell.set', params: { cell: 'B1', input: '=A1' } },
       { command: 'cell.set', params: { cell: 'C1', input: '=1+1' } },
-      { command: 'format.fontName', params: { range: 'C1', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'C1', fontFamily: '黑体' } },
       { command: 'cell.set', params: { cell: 'D1', input: '链接文字' } },
-      { command: 'format.fontName', params: { range: 'D1', name: '仿宋' } },
+      { command: 'format.fontName', params: { range: 'D1', fontFamily: '仿宋' } },
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
       { command: 'link.insert', params: { cell: 'E1', target: 'https://example.org', text: '链接二' } },
-      { command: 'format.fontName', params: { range: 'E1', name: '微软雅黑' } },
+      { command: 'format.fontName', params: { range: 'E1', fontFamily: '微软雅黑' } },
     ])
-    step('FONT-C41 公式引用设置了字体的数据源：结果为默认字体，计算正确', (await fontOf('B1')).name === 'Calibri' && (await cellOf('B1')).value === '源')
-    await ai([{ command: 'format.fontName', params: { range: 'A1', name: '宋体' } }])
-    step('FONT-C41 数据源字体变化不影响引用结果字体', (await fontOf('B1')).name === 'Calibri')
-    step('FONT-C42 公式单元格显示对应字体，计算不受影响', (await fontOf('C1')).name === '黑体' && (await cellOf('C1')).value === 2)
-    step('FONT-C43 先设字体再插链接：保留字体，有下划线与链接', (await fontOf('D1')).name === '仿宋' && (await fontOf('D1')).underline === 'single' && (await cellOf('D1')).hyperlink?.target === 'https://example.com')
-    step('FONT-C44 先插链接再设字体：链接属性不受影响', (await fontOf('E1')).name === '微软雅黑' && (await cellOf('E1')).hyperlink?.target === 'https://example.org')
+    step('FONT-C41 公式引用设置了字体的数据源：结果为默认字体，计算正确', (await fontOf('B1')).fontFamily === 'Calibri' && (await cellOf('B1')).value === '源')
+    await ai([{ command: 'format.fontName', params: { range: 'A1', fontFamily: '宋体' } }])
+    step('FONT-C41 数据源字体变化不影响引用结果字体', (await fontOf('B1')).fontFamily === 'Calibri')
+    step('FONT-C42 公式单元格显示对应字体，计算不受影响', (await fontOf('C1')).fontFamily === '黑体' && (await cellOf('C1')).value === 2)
+    step('FONT-C43 先设字体再插链接：保留字体，有下划线与链接', (await fontOf('D1')).fontFamily === '仿宋' && (await fontOf('D1')).underline === 'single' && (await cellOf('D1')).hyperlink?.target === 'https://example.com')
+    step('FONT-C44 先插链接再设字体：链接属性不受影响', (await fontOf('E1')).fontFamily === '微软雅黑' && (await cellOf('E1')).hyperlink?.target === 'https://example.org')
     await ai([
       { command: 'cell.set', params: { cell: 'A5', input: '旧词' } },
-      { command: 'format.fontName', params: { range: 'A5', name: '楷体' } },
+      { command: 'format.fontName', params: { range: 'A5', fontFamily: '楷体' } },
       { command: 'cell.set', params: { cell: 'B5', input: '旧词' } },
-      { command: 'format.fontName', params: { range: 'B5', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'B5', fontFamily: '黑体' } },
     ])
     await exec('edit.replace', { text: '旧词', replacement: '新词', all: true })
-    step('FONT-C45 替换后内容沿用各自原有字体', (await cellOf('A5')).value === '新词' && (await fontOf('A5')).name === '楷体' && (await fontOf('B5')).name === '黑体')
+    step('FONT-C45 替换后内容沿用各自原有字体', (await cellOf('A5')).value === '新词' && (await fontOf('A5')).fontFamily === '楷体' && (await fontOf('B5')).fontFamily === '黑体')
     await ai([
       { command: 'range.setValues', params: { range: 'G1', values: [['c'], ['a'], ['b']] } },
-      { command: 'format.fontName', params: { range: 'G1', name: '楷体' } },
-      { command: 'format.fontName', params: { range: 'G2', name: '黑体' } },
-      { command: 'format.fontName', params: { range: 'G3', name: '仿宋' } },
+      { command: 'format.fontName', params: { range: 'G1', fontFamily: '楷体' } },
+      { command: 'format.fontName', params: { range: 'G2', fontFamily: '黑体' } },
+      { command: 'format.fontName', params: { range: 'G3', fontFamily: '仿宋' } },
     ])
     await goTo('G1:G3')
     await exec('data.sortAscending', {})
     await settle(200)
-    const sorted = await Promise.all(['G1', 'G2', 'G3'].map(async (ref) => [(await cellOf(ref)).value, (await fontOf(ref)).name]))
+    const sorted = await Promise.all(['G1', 'G2', 'G3'].map(async (ref) => [(await cellOf(ref)).value, (await fontOf(ref)).fontFamily]))
     step('FONT-C49 排序后字体跟着内容走，不错位', same(sorted, [['a', '黑体'], ['b', '仿宋'], ['c', '楷体']]), JSON.stringify(sorted))
-    await ai([{ command: 'cell.formatText', params: { cell: 'A5', start: 0, end: 1, name: '宋体', bold: true } }])
+    await ai([{ command: 'cell.formatText', params: { cell: 'A5', start: 0, end: 1, fontFamily: '宋体', bold: true } }])
     await exec('sheet.move', { sheet: '工作表1', to: 1, copy: true })
     await settle(300)
     const copyName = (await h.order()).find((name) => name.startsWith('工作表1(') || name.startsWith('工作表1 ('))
     const copied = copyName ? await exec('cell.get', { cell: `${q(copyName)}!A5` }) : null
-    step('FONT-C48 sheet 副本内字体与源表一致，富文本字体保留', copied != null && copied.style?.font?.name === '楷体' && JSON.stringify(copied.runs).includes('宋体'), copyName)
+    step('FONT-C48 sheet 副本内字体与源表一致，富文本字体保留', copied != null && copied.style?.font?.fontFamily === '楷体' && JSON.stringify(copied.runs).includes('宋体'), copyName)
   })
 
   await section('FONT-C46/C47 删除重复项与分列', async () => {
     await fresh()
     await ai([
       { command: 'range.setValues', params: { range: 'A1', values: [['甲'], ['甲'], ['乙']] } },
-      { command: 'format.fontName', params: { range: 'A1:A3', name: '楷体' } },
+      { command: 'format.fontName', params: { range: 'A1:A3', fontFamily: '楷体' } },
       { command: 'cell.set', params: { cell: 'C1', input: '一,二,三' } },
-      { command: 'format.fontName', params: { range: 'C1', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'C1', fontFamily: '黑体' } },
     ])
     await goTo('A1:A3')
     await exec('data.removeDuplicates', { range: 'A1:A3', columns: ['A'], header: false })
     await settle(200)
-    step('FONT-C46 去重结果正确，保留单元格的字体不变', (await cellOf('A1')).value === '甲' && (await cellOf('A2')).value === '乙' && (await cellOf('A3')).value == null && (await fontOf('A1')).name === '楷体' && (await fontOf('A2')).name === '楷体')
+    step('FONT-C46 去重结果正确，保留单元格的字体不变', (await cellOf('A1')).value === '甲' && (await cellOf('A2')).value === '乙' && (await cellOf('A3')).value == null && (await fontOf('A1')).fontFamily === '楷体' && (await fontOf('A2')).fontFamily === '楷体')
     await goTo('C1')
     await exec('data.textToColumns', { range: 'C1', delimiters: [','] })
     await settle(200)
-    step('FONT-C47 分列后内容正确拆分，起始单元格字体保持', (await cellOf('C1')).value === '一' && (await cellOf('E1')).value === '三' && (await fontOf('C1')).name === '黑体', JSON.stringify([await cellOf('D1'), await fontOf('D1')]))
+    step('FONT-C47 分列后内容正确拆分，起始单元格字体保持', (await cellOf('C1')).value === '一' && (await cellOf('E1')).value === '三' && (await fontOf('C1')).fontFamily === '黑体', JSON.stringify([await cellOf('D1'), await fontOf('D1')]))
   })
 
   await section('FONT-C30 复制/剪切、粘贴', async () => {
@@ -885,13 +885,13 @@ try {
     // An agent's selection and clipboard last one run (KHP C3b), so its copy and paste go together.
     await ai([{ command: 'edit.copy', params: { range: 'A1:A10' } }, { command: 'select.set', params: { range: 'C1' } }, { command: 'edit.paste', params: {} }])
     const here = await Promise.all(fonts.map((_, i) => fontOf(`C${i + 1}`)))
-    step('FONT-C30 本 sheet 内粘贴：字体样式全部粘贴成功', here.every((f, i) => f.name === fonts[i]))
+    step('FONT-C30 本 sheet 内粘贴：字体样式全部粘贴成功', here.every((f, i) => f.fontFamily === fonts[i]))
     await ai([{ command: 'edit.cut', params: { range: 'A1:A10' } }, { command: 'sheet.activate', params: { sheet: '工作表2' } }, { command: 'select.set', params: { range: 'B2' } }, { command: 'edit.paste', params: {} }])
     await settle(300)
     // The person goes to 工作表2 to look at what the agent pasted there.
     await h.choose('工作表2')
     await click('B6')
-    step('FONT-C30 剪切后跨 sheet 粘贴：字体与文本正确，工具栏一致', (await fontOf('B6')).name === '楷体' && (await cellOf('B6')).value === '楷体' && (await fontBox().inputValue()) === '楷体')
+    step('FONT-C30 剪切后跨 sheet 粘贴：字体与文本正确，工具栏一致', (await fontOf('B6')).fontFamily === '楷体' && (await cellOf('B6')).value === '楷体' && (await fontBox().inputValue()) === '楷体')
     await h.choose('工作表1')
   })
 
@@ -899,10 +899,10 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '字体样式测试' } },
-      { command: 'format.fontName', params: { range: 'A1', name: '微软雅黑' } },
-      { command: 'cell.formatText', params: { cell: 'A1', start: 2, end: 4, name: '楷体', bold: true, color: '#FF0000' } },
-      { command: 'format.fontName', params: { range: 'B1', name: '仿宋' } },
-      { command: 'format.fontSize', params: { range: 'B1', size: 20 } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: '微软雅黑' } },
+      { command: 'cell.formatText', params: { cell: 'A1', start: 2, end: 4, fontFamily: '楷体', bold: true, color: '#FF0000' } },
+      { command: 'format.fontName', params: { range: 'B1', fontFamily: '仿宋' } },
+      { command: 'format.fontSize', params: { range: 'B1', fontSize: 20 } },
       { command: 'cell.set', params: { cell: 'B1', input: '仿宋' } },
     ])
     await saveAndReopen()
@@ -912,7 +912,7 @@ try {
     step('FONT-C57 导出的 .xlsx 中字体名一致', styles.includes('val="微软雅黑"') && styles.includes('val="仿宋"'))
     step('FONT-C57 富文本字体导出后不丢失（sharedStrings 中的 rFont）', (shared + sheet).includes('rFont val="楷体"'))
     const runs = await runsOf('A1')
-    step('FONT-C59/C95 重新导入后字体、字号一致，富文本结构不被压平', (await fontOf('A1')).name === '微软雅黑' && (await fontOf('B1')).size === 20 && runs?.some((run) => run.text === '样式' && run.font?.name === '楷体' && run.font?.bold), JSON.stringify(runs))
+    step('FONT-C59/C95 重新导入后字体、字号一致，富文本结构不被压平', (await fontOf('A1')).fontFamily === '微软雅黑' && (await fontOf('B1')).fontSize === 20 && runs?.some((run) => run.text === '样式' && run.font?.fontFamily === '楷体' && run.font?.bold), JSON.stringify(runs))
     await click('B1')
     step('FONT-C59 工具栏与下拉勾选状态一致', (await fontBox().inputValue()) === '仿宋' && (await sizeBox().inputValue()) === '20')
   })
@@ -944,7 +944,7 @@ try {
     await blue.click()
     await settle(250)
     step('FONT-C64 选择颜色后应用到文本，面板收起，主入口色条更新', hex((await fontOf('A1')).color) === blueHex && (await kit.getByTestId('sheet-font-color-colors').count()) === 0 && (await apply.getAttribute('data-color')) === blueHex)
-    step('FONT-C64 单元格不做其他格式变更', (await fontOf('A1')).bold && (await fontOf('A1')).name === 'Calibri')
+    step('FONT-C64 单元格不做其他格式变更', (await fontOf('A1')).bold && (await fontOf('A1')).fontFamily === 'Calibri')
     await fontColorMenu()
     await kit.getByTestId('sheet-font-color-none').click()
     await settle(250)
@@ -1019,7 +1019,7 @@ try {
     await settle(250)
     const after = await exec('file.inspect')
     const fonts = await Promise.all(['A1', 'B1', 'C1', 'D1', 'E1', 'F1'].map(fontOf))
-    step('FONT-C108/C138/C154/C170 边框单元格：BIUS 设置成功，边框不变', fonts[0].bold && fonts[0].italic && fonts[0].strike && JSON.stringify((await style('A1')).borders).includes('thin'))
+    step('FONT-C108/C138/C154/C170 边框单元格：BIUS 设置成功，边框不变', fonts[0].bold && fonts[0].italic && fonts[0].strikethrough === "single" && JSON.stringify((await style('A1')).borders).includes('thin'))
     step('FONT-C109/C139/C155/C171 底色单元格：底色与字体颜色不变', (await fillOf('B1')) === '#FFFF00' && hex(fonts[1].color) === '#FF0000' && fonts[1].bold)
     step('FONT-C110/C140/C156/C172 公式、链接、验证、条件格式单元格：样式应用且功能正常', fonts.every((f) => f.bold && f.italic) && (await cellOf('C1')).value === 3 && JSON.stringify(after.sheets?.[0]?.validationRanges) === JSON.stringify(before.sheets?.[0]?.validationRanges) && (await cellOf('D1')).hyperlink?.target === 'https://example.com' && (await cellHas('F1', 'g > 200 && r < 80 && b < 80')), JSON.stringify([after.sheets?.[0]?.validationRanges, before.sheets?.[0]?.validationRanges, await sample('F1')]))
   })
@@ -1037,11 +1037,11 @@ try {
     step('FONT-C77 当前字号（11）前方打勾', same(sizes.filter((s) => s.checked).map((s) => s.size), ['11']))
     await kit.getByTestId('sheet-size-item-18').click()
     await settle(250)
-    step('FONT-C77/C80 单击选中并收起，字号框显示 18', (await kit.getByTestId('sheet-size-list').count()) === 0 && (await sizeBox().inputValue()) === '18' && (await fontOf('A1')).size === 18)
+    step('FONT-C77/C80 单击选中并收起，字号框显示 18', (await kit.getByTestId('sheet-size-list').count()) === 0 && (await sizeBox().inputValue()) === '18' && (await fontOf('A1')).fontSize === 18)
     await goTo('A1:B2')
     await typeSize('14')
-    step('FONT-C90 区域字号统一变更，区域外不变', (await fontOf('B2')).size === 14 && (await fontOf('C3')).size === 11)
-    await ai([{ command: 'format.fontSize', params: { range: 'B2', size: 26 } }])
+    step('FONT-C90 区域字号统一变更，区域外不变', (await fontOf('B2')).fontSize === 14 && (await fontOf('C3')).fontSize === 11)
+    await ai([{ command: 'format.fontSize', params: { range: 'B2', fontSize: 26 } }])
     await goTo('A1:B2')
     await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
@@ -1061,10 +1061,10 @@ try {
     const third = (await details()).activeRect
     await goTo('A5')
     const fifth = (await details()).activeRect
-    step('FONT-C91 多行字号设置成功，行高自适应，未选中行字号与行高不变', (await fontOf('A3')).size === 24 && (await fontOf('Z4')).size === 24 && third[3] - third[1] > 20 && fifth[3] - fifth[1] === before[3] - before[1] && (await fontOf('A5')).size === 11)
+    step('FONT-C91 多行字号设置成功，行高自适应，未选中行字号与行高不变', (await fontOf('A3')).fontSize === 24 && (await fontOf('Z4')).fontSize === 24 && third[3] - third[1] > 20 && fifth[3] - fifth[1] === before[3] - before[1] && (await fontOf('A5')).fontSize === 11)
     await goTo('C:D')
     await typeSize('16')
-    step('FONT-C91 多列字号设置成功，未选中列不变', (await fontOf('C9')).size === 16 && (await fontOf('D900')).size === 16 && (await fontOf('E9')).size === 11)
+    step('FONT-C91 多列字号设置成功，未选中列不变', (await fontOf('C9')).fontSize === 16 && (await fontOf('D900')).fontSize === 16 && (await fontOf('E9')).fontSize === 11)
   })
 
   await section('FONT-C82/C83/C84/C85/C88 增大减小字号', async () => {
@@ -1075,32 +1075,32 @@ try {
     const shrink = kit.getByTestId('sheet-cmd-format.decreaseFontSize')
     await grow.click()
     await settle(200)
-    step('FONT-C82 增大字号：11 → 12，字号框同步', (await fontOf('A1')).size === 12 && (await sizeBox().inputValue()) === '12')
+    step('FONT-C82 增大字号：11 → 12，字号框同步', (await fontOf('A1')).fontSize === 12 && (await sizeBox().inputValue()) === '12')
     await shrink.click()
     await settle(200)
-    step('FONT-C84 减小字号：12 → 11', (await fontOf('A1')).size === 11 && (await sizeBox().inputValue()) === '11')
+    step('FONT-C84 减小字号：12 → 11', (await fontOf('A1')).fontSize === 11 && (await sizeBox().inputValue()) === '11')
     await typeSize('20')
     await grow.click()
     await settle(150)
-    const a = (await fontOf('A1')).size
+    const a = (await fontOf('A1')).fontSize
     await grow.click()
     await settle(150)
-    step('FONT-C88 预设范围内按列表顺序：20 → 22 → 24', a === 22 && (await fontOf('A1')).size === 24)
+    step('FONT-C88 预设范围内按列表顺序：20 → 22 → 24', a === 22 && (await fontOf('A1')).fontSize === 24)
     await typeSize('15')
     await grow.click()
     await settle(150)
-    step('FONT-C88 预设外的 15 增大到下一个预设字号 16（用例 15→16→17 与「按列表」矛盾）', (await fontOf('A1')).size === 16)
+    step('FONT-C88 预设外的 15 增大到下一个预设字号 16（用例 15→16→17 与「按列表」矛盾）', (await fontOf('A1')).fontSize === 16)
     await typeSize('48')
     await grow.click()
     await settle(250)
-    step('FONT-C83 到 72 后「增大字号」置灰', (await fontOf('A1')).size === 72 && (await grow.isDisabled()))
+    step('FONT-C83 到 72 后「增大字号」置灰', (await fontOf('A1')).fontSize === 72 && (await grow.isDisabled()))
     await grow.click({ force: true }).catch(() => undefined)
     await settle(150)
-    step('FONT-C83 置灰后点击无响应', (await fontOf('A1')).size === 72)
+    step('FONT-C83 置灰后点击无响应', (await fontOf('A1')).fontSize === 72)
     await typeSize('8')
     await shrink.click()
     await settle(250)
-    step('FONT-C85 到 6 后「减小字号」置灰、点击无响应', (await fontOf('A1')).size === 6 && (await shrink.isDisabled()))
+    step('FONT-C85 到 6 后「减小字号」置灰、点击无响应', (await fontOf('A1')).fontSize === 6 && (await shrink.isDisabled()))
   })
 
   await section('FONT-C86/C87 自定义字号', async () => {
@@ -1111,14 +1111,14 @@ try {
     await kit.getByTestId('sheet-size-arrow').click()
     const checked = await kit.getByTestId('sheet-size-list').locator('[aria-selected="true"]').count()
     await page.keyboard.press('Escape')
-    step('FONT-C86 输入 15 回车：应用，字号框显示 15，列表无勾选（非预设值）', (await fontOf('A1')).size === 15 && (await sizeBox().inputValue()) === '15' && checked === 0)
+    step('FONT-C86 输入 15 回车：应用，字号框显示 15，列表无勾选（非预设值）', (await fontOf('A1')).fontSize === 15 && (await sizeBox().inputValue()) === '15' && checked === 0)
     await typeSize('200')
     const rect = (await details()).activeRect
-    step('FONT-C86 输入 200：应用，行高自适应', (await fontOf('A1')).size === 200 && rect[3] - rect[1] > 200, JSON.stringify(rect))
+    step('FONT-C86 输入 200：应用，行高自适应', (await fontOf('A1')).fontSize === 200 && rect[3] - rect[1] > 200, JSON.stringify(rect))
     for (const bad of ['0', '500', '大号']) {
       await typeSize(bad)
       const toast = await kit.getByText('设置失败，字号必须在 1-409 磅之间').first().isVisible().catch(() => false)
-      step(`FONT-C87 输入 ${bad}：提示「设置失败，字号必须在 1-409 磅之间」，字号不变，输入框回退`, toast && (await fontOf('A1')).size === 200 && (await sizeBox().inputValue()) === '200')
+      step(`FONT-C87 输入 ${bad}：提示「设置失败，字号必须在 1-409 磅之间」，字号不变，输入框回退`, toast && (await fontOf('A1')).fontSize === 200 && (await sizeBox().inputValue()) === '200')
     }
   })
 
@@ -1135,7 +1135,7 @@ try {
     await typeSize('24')
     const after = await Promise.all(['A1', 'C1', 'D1', 'E1'].map(async (ref) => (await cellOf(ref)).text))
     const rect = (await details()).activeRect
-    step('FONT-C92 各格式单元格设置字号成功，显示格式不被破坏，行高撑高', same(texts, after) && (await fontOf('E1')).size === 24 && (await fontOf('F1')).size === 24 && rect[3] - rect[1] > 20, JSON.stringify(after))
+    step('FONT-C92 各格式单元格设置字号成功，显示格式不被破坏，行高撑高', same(texts, after) && (await fontOf('E1')).fontSize === 24 && (await fontOf('F1')).fontSize === 24 && rect[3] - rect[1] > 20, JSON.stringify(after))
   })
 
   // ———————————————— Bold, italic, underline, strikethrough ————————————————
@@ -1147,7 +1147,7 @@ try {
       ['bold', 'A1', 'b', (f) => f.bold, 'FONT-C97/C103/C113', 'FONT-C99'],
       ['italic', 'B1', 'i', (f) => f.italic, 'FONT-C129/C133/C141', 'FONT-C131'],
       ['underline', 'C1', 'u', (f) => f.underline === 'single', 'FONT-C146/C149/C157', 'FONT-C146'],
-      ['strikethrough', 'D1', '5', (f) => f.strike, 'FONT-C162/C165/C173', 'FONT-C174'],
+      ['strikethrough', 'D1', '5', (f) => f.strikethrough === "single", 'FONT-C162/C165/C173', 'FONT-C174'],
     ]
     for (const [id, ref, key, test, ids, keyIds] of toggles) {
       await click(ref)
@@ -1180,7 +1180,7 @@ try {
       ['bold', 'B2', (f) => f.bold, 'FONT-C101'],
       ['italic', 'C2', (f) => f.italic, 'FONT-C132'],
       ['underline', 'D2', (f) => f.underline === 'single', 'FONT-C148'],
-      ['strikethrough', 'E2', (f) => f.strike, 'FONT-C164'],
+      ['strikethrough', 'E2', (f) => f.strikethrough === "single", 'FONT-C164'],
     ]
     for (const [id, ref, test, cid] of cases) {
       await click(ref)
@@ -1225,7 +1225,7 @@ try {
     await settle(200)
     await click('C3')
     const f = await fontOf('C3')
-    step('FONT-C105/C135/C151/C167 区域设置成功，对应单元格按钮选中，区域外不变', f.bold && f.italic && f.underline === 'single' && f.strike && (await pressed('sheet-cmd-format.bold')) && !(await fontOf('E4')).bold)
+    step('FONT-C105/C135/C151/C167 区域设置成功，对应单元格按钮选中，区域外不变', f.bold && f.italic && f.underline === 'single' && f.strikethrough === "single" && (await pressed('sheet-cmd-format.bold')) && !(await fontOf('E4')).bold)
     await type('区域')
     step('FONT-C105 输入内容加粗显示', (await fontOf('C3')).bold)
   })
@@ -1266,8 +1266,8 @@ try {
     step('FONT-C121 可编辑权限：取消加粗生效，无拦截提示', !(await fontOf('A1')).bold)
     await boldButton().click()
     await ai([
-      { command: 'format.fontName', params: { range: 'A1', name: '楷体' } },
-      { command: 'format.fontSize', params: { range: 'A1', size: 16 } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
+      { command: 'format.fontSize', params: { range: 'A1', fontSize: 16 } },
       { command: 'format.italic', params: { range: 'A1', on: true } },
       { command: 'format.underline', params: { range: 'A1', on: true } },
       { command: 'format.strikethrough', params: { range: 'A1', on: true } },
@@ -1290,7 +1290,7 @@ try {
       await click('A1')
       await settle(200)
       step('FONT-C53/C73/C79/C119/C120/C143/C159/C176 只读下没有「开始」选项卡，字体、字号、颜色、BIUS 入口均不可用（kit-editor 的只读规则）', (await kit.getByTestId('ribbon-tab-home').count()) === 0 && (await kit.getByTestId('sheet-font').count()) === 0 && (await kit.getByTestId('sheet-cmd-format.bold').count()) === 0)
-      step('FONT-C53/C79/C26 只读下单元格的字体、字号信息保留可读（document 中为楷体 16）', (await fontOf('A1')).name === '楷体' && (await fontOf('A1')).size === 16)
+      step('FONT-C53/C79/C26 只读下单元格的字体、字号信息保留可读（document 中为楷体 16）', (await fontOf('A1')).fontFamily === '楷体' && (await fontOf('A1')).fontSize === 16)
       await sink()
       await page.keyboard.press(`${mod}+b`)
       await settle(200)
@@ -1309,7 +1309,7 @@ try {
     await kit.getByTestId('sheet-font-color-hex').fill('#FF0000')
     await kit.getByTestId('sheet-font-color-hex-ok').click()
     await settle(300)
-    step(`FONT-C127/C144/C160/C177/C75 ${h.which}：BIUS 与颜色正常应用并按红色绘制`, (await cellHas('A1', RED_TEXT)) && (await fontOf('A1')).strike)
+    step(`FONT-C127/C144/C160/C177/C75 ${h.which}：BIUS 与颜色正常应用并按红色绘制`, (await cellHas('A1', RED_TEXT)) && (await fontOf('A1')).strikethrough === "single")
   })
 
   if (errors.length) step('no page errors', false, errors.slice(0, 3).join(' | '))

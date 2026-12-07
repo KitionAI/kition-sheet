@@ -52,8 +52,8 @@ pub fn specs() -> Vec<CommandSpec> {
             |st| st.font.vert == VertAlign::Subscript,
             |st, v| st.font.vert = if v { VertAlign::Subscript } else { VertAlign::Baseline }
         )),
-        cmd!("format.fontName", "Font", ["Home", "Font"], None, "{range?, name: \"Calibri\"}", has_doc, font_name),
-        cmd!("format.fontSize", "Font Size", ["Home", "Font"], None, "{range?, size: 11}", has_doc, font_size),
+        cmd!("format.fontName", "Font", ["Home", "Font"], None, "{range?, fontFamily: \"Calibri\"}", has_doc, font_name),
+        cmd!("format.fontSize", "Font Size", ["Home", "Font"], None, "{range?, fontSize: 11}", has_doc, font_size),
         cmd!("format.increaseFontSize", "Increase Font Size", ["Home", "Font"], Some("Cmd+Shift+>"), "{range?}", can_grow, |s, p| step_font(
             s, p, true
         )),
@@ -335,12 +335,14 @@ fn underline(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn font_name(s: &mut Session, p: &Json) -> Result<Json> {
-    let Some(name) = str_param(p, "name").map(str::to_string) else { return Err(bad("format.fontName", "missing `name`")) };
+    let Some(name) = str_param(p, "fontFamily").map(str::to_string) else {
+        return Err(bad("format.fontName", "missing `fontFamily`: the face, as a cell's `style.font.fontFamily` reads"));
+    };
     apply_style(s, p, |st| st.font.set_name(name.clone()))
 }
 
 fn font_size(s: &mut Session, p: &Json) -> Result<Json> {
-    let size = f64_param(p, "size").ok_or_else(|| bad("format.fontSize", "missing `size`"))?;
+    let size = f64_param(p, "fontSize").ok_or_else(|| bad("format.fontSize", "missing `fontSize`: points, 1 to 409"))?;
     if !(1.0..=409.0).contains(&size) {
         return Err(EngineError::Other("The number must be between 1 and 409.".into()));
     }
@@ -379,7 +381,7 @@ fn step_font(s: &mut Session, p: &Json, up: bool) -> Result<Json> {
         ));
     };
     apply_style(s, p, |st| st.font.size = next)?;
-    Ok(json!({"size": next}))
+    Ok(json!({"fontSize": next}))
 }
 
 pub(crate) fn color_param(v: Option<&Json>) -> Option<Color> {

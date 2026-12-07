@@ -1192,23 +1192,23 @@ fn the_format_painter_paints_what_is_pressed_and_esc_puts_it_down() {
 fn the_ribbon_shows_the_selected_characters_font() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "A1", "input": "字体样式测试" })).unwrap();
-    doc.execute("cell.formatText", json!({ "cell": "A1", "start": 2, "end": 4, "name": "楷体", "size": 18 })).unwrap();
+    doc.execute("cell.formatText", json!({ "cell": "A1", "start": 2, "end": 4, "fontFamily": "楷体", "fontSize": 18 })).unwrap();
     doc.execute("select.set", json!({ "range": "A1" })).unwrap();
     doc.edit_in_place(CellRef::new(0, 0));
     let font = |doc: &SheetDocument| get(doc, "style")["font"].clone();
     if let Some(edit) = doc.editing.as_mut() {
         edit.move_to(3, false);
     }
-    assert_eq!((font(&doc)["name"].clone(), font(&doc)["size"].clone()), (json!("楷体"), json!(18.0)), "the caret in 样式");
+    assert_eq!((font(&doc)["fontFamily"].clone(), font(&doc)["fontSize"].clone()), (json!("楷体"), json!(18.0)), "the caret in 样式");
     if let Some(edit) = doc.editing.as_mut() {
         edit.move_to(1, false);
     }
-    assert_eq!(font(&doc)["name"], json!("Calibri"), "the caret in plain text: the cell's font");
+    assert_eq!(font(&doc)["fontFamily"], json!("Calibri"), "the caret in plain text: the cell's font");
     if let Some(edit) = doc.editing.as_mut() {
         edit.move_to(0, false);
         edit.move_to(4, true);
     }
-    assert_eq!(font(&doc)["name"], json!(""), "two fonts selected: none shown");
+    assert_eq!(font(&doc)["fontFamily"], json!(""), "two fonts selected: none shown");
 }
 
 /// Frozen panes made in a scrolled view start at its top-left: the rows above
@@ -1367,7 +1367,7 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
     click(&mut doc, (HEADER_W + 360.0, HEADER_H + 80.0), false);
     assert_eq!(get(&doc, "shape"), json!(id));
     doc.execute("format.bold", json!({})).unwrap();
-    doc.execute("format.fontName", json!({ "name": "楷体" })).unwrap();
+    doc.execute("format.fontName", json!({ "fontFamily": "楷体" })).unwrap();
     let runs = |doc: &mut SheetDocument| {
         doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["text"]["paragraphs"][0]["runs"].clone()
     };
@@ -1412,7 +1412,7 @@ fn text_is_drawn_at_its_point_size() {
     add_font(&bytes);
     let mut doc = SheetDocument::create("Size.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "A1", "input": "国" })).unwrap();
-    doc.execute("format.fontSize", json!({ "range": "A1", "size": 72 })).unwrap();
+    doc.execute("format.fontSize", json!({ "range": "A1", "fontSize": 72 })).unwrap();
     let (w, h) = (300u32, 200u32);
     let px = doc.render(HEADER_W, HEADER_H, 1.0, w, h).unwrap();
     let rows: Vec<u32> = (0..h).filter(|y| (0..w).any(|x| px.get(((y * w + x) * 4) as usize).is_some_and(|v| *v < 100))).collect();

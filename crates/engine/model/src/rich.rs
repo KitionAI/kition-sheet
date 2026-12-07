@@ -78,10 +78,10 @@ const INDEXED: [u32; 64] = [
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct RunFont {
     /// `rFont`: the face name.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "fontFamily", skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// `sz`, in points.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, rename = "fontSize", skip_serializing_if = "Option::is_none")]
     pub size: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bold: Option<bool>,
@@ -89,14 +89,15 @@ pub struct RunFont {
     pub italic: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub underline: Option<Underline>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `none` or `single`, the shared run mark's words.
+    #[serde(default, rename = "strikethrough", with = "crate::style::strike_word::option", skip_serializing_if = "Option::is_none")]
     pub strike: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<RunColor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vert: Option<VertAlign>,
-    /// `family`: the font family class (1 roman, 2 swiss, 3 modern, …).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `family`: the font's class (1 roman, 2 swiss, 3 modern, …).
+    #[serde(default, rename = "fontClass", skip_serializing_if = "Option::is_none")]
     pub family: Option<u32>,
     /// `charset`: the character set the face is used for.
     #[serde(default, skip_serializing_if = "Option::is_none")]

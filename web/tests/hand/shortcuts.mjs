@@ -109,8 +109,8 @@ const list = [
   ['cmd-e-centres-cmd-r-fills-right', async (e) => {
     await reset(e)
     await e.page.keyboard.press(playwrightKey('Cmd+E'))
-    await e.until(async () => (await e.details()).style?.align?.h === 'center', 30)
-    assert.equal((await e.details()).style?.align?.h, 'center', 'Cmd+E centres')
+    await e.until(async () => (await e.details()).style?.align?.horizontal === 'center', 30)
+    assert.equal((await e.details()).style?.align?.horizontal, 'center', 'Cmd+E centres')
     await e.page.keyboard.press(playwrightKey('Cmd+R'))
     await e.until(async () => (await e.value('C2')) === 12.5, 30)
     assert.equal(await e.value('C2'), 12.5, 'Cmd+R fills right')

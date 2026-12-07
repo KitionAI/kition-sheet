@@ -575,7 +575,7 @@ try {
       { command: 'format.underline', params: { range: 'A1', on: true } },
       { command: 'format.strikethrough', params: { range: 'A1', on: true } },
       { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
-      { command: 'format.fontSize', params: { range: 'A1', size: 16 } },
+      { command: 'format.fontSize', params: { range: 'A1', fontSize: 16 } },
       { command: 'row.setHeight', params: { rows: '1', height: 22.5 } },
     ])
     await settle(300)
@@ -978,11 +978,11 @@ try {
     await kit.getByTestId('sheet-font').fill('楷体')
     await kit.getByTestId('sheet-font').press('Enter')
     await settle(250)
-    step('FONT-C54 文本框内文字设为楷体，A1 的字体不变', (await runs()).every((r) => r.font === '楷体') && (await styleOf('A1')).font?.name !== '楷体')
+    step('FONT-C54 文本框内文字设为楷体，A1 的字体不变', (await runs()).every((r) => r.fontFamily === '楷体') && (await styleOf('A1')).font?.fontFamily !== '楷体')
     await touch()
     await saveAndReopen()
     const after = ((await exec('drawing.describe', {})).objects ?? []).flatMap((o) => o.text?.paragraphs ?? []).flatMap((p) => p.runs)
-    step('FONT-C54 保存后再次打开，文本框字体与加粗保持', after.length > 0 && after.every((r) => r.bold === true && r.font === '楷体'))
+    step('FONT-C54 保存后再次打开，文本框字体与加粗保持', after.length > 0 && after.every((r) => r.bold === true && r.fontFamily === '楷体'))
   })
 
   await section('FONT-C107/C137/C153/C169 单元格图片', async () => {
@@ -1001,7 +1001,7 @@ try {
     await select('B1')
     await type('abc')
     const font = (await styleOf('B1')).font ?? {}
-    step('FONT-C107/C137/C153/C169 删除图片再输入内容：应用加粗、斜体、下划线、删除线', (await val('B1')) === 'abc' && font.bold && font.italic && font.underline !== 'none' && font.strike)
+    step('FONT-C107/C137/C153/C169 删除图片再输入内容：应用加粗、斜体、下划线、删除线', (await val('B1')) === 'abc' && font.bold && font.italic && font.underline !== 'none' && font.strikethrough === "single")
   })
 
   // ———————————————— Table styles (left over from M7): inserting from the toolbar, pictures in the header row ————————————————

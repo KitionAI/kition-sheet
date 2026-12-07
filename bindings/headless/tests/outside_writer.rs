@@ -135,7 +135,7 @@ async fn formatting_holds_destination_and_fitted_rows_but_allows_other_rows() {
 async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cell() {
     let mut problems = Vec::new();
     for (command, params) in [
-        ("format.fontName", json!({"range":"Data!A7:B7","name":"Arial"})),
+        ("format.fontName", json!({"range":"Data!A7:B7","fontFamily":"Arial"})),
         ("format.numberFormat", json!({"range":"Data!A7:B7","format":"Number"})),
         ("format.fillColor", json!({"range":"Data!A7:B7","color":"#224466"})),
         ("format.increaseIndent", json!({"range":"Data!A7:B7"})),
@@ -180,7 +180,7 @@ async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
                 "value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
                 "style" => ("format.italic", json!({"range":"Data!B7","on":true})),
                 "neighbor" => ("format.italic", json!({"range":"Data!C7","on":true})),
-                "tall-neighbor" => ("format.fontSize", json!({"range":"Data!C7","size":40})),
+                "tall-neighbor" => ("format.fontSize", json!({"range":"Data!C7","fontSize":40})),
                 "unrelated-merge" => ("cell.mergeAcross", json!({"range":"Data!C1:D2"})),
                 _ => ("cell.mergeAcross", json!({"range":"Data!A6:C7"})),
             };

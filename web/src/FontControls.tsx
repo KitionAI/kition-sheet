@@ -98,7 +98,7 @@ function fontRow(font: FontChoice, testId: string, group?: string): ComboInputOp
 export function FontNamePicker({ info }: { info: SheetInfo }) {
   const { run, enabled, t } = useKitEditor()
   const readOnly = useReadOnly()
-  const current = info.style.font?.name ?? ''
+  const current = info.style.font?.fontFamily ?? ''
   // Narrower in Single line's row, so Home fits there.
   const inline = useContext(RibbonPresentationContext) === 'primary'
   const disabled = readOnly || !enabled('format.fontName')
@@ -110,7 +110,7 @@ export function FontNamePicker({ info }: { info: SheetInfo }) {
     const known = FONTS.find((font) => [font.name, ...font.also].some((other) => other.toLowerCase() === clean.toLowerCase()))
     const chosen = known?.name ?? clean
     setRecent(remember('recentFonts', chosen, RECENT_FONTS))
-    void run('format.fontName', { name: chosen }).finally(backToGrid)
+    void run('format.fontName', { fontFamily: chosen }).finally(backToGrid)
   }
   const recentRows = recent.map((name) => fontRow(FONTS.find((font) => font.name === name) ?? { name, also: [], css: `"${name}"` }, 'sheet-font-recent', t('fontRecent')))
   return (
@@ -146,7 +146,7 @@ export function FontNamePicker({ info }: { info: SheetInfo }) {
 export function FontSizePicker({ info }: { info: SheetInfo }) {
   const { run, enabled, t } = useKitEditor()
   const readOnly = useReadOnly()
-  const size = info.style.font?.size ?? 11
+  const size = info.style.font?.fontSize ?? 11
   const inline = useContext(RibbonPresentationContext) === 'primary'
   const disabled = readOnly || !enabled('format.fontSize')
   const apply = (value: string) => {
@@ -155,7 +155,7 @@ export function FontSizePicker({ info }: { info: SheetInfo }) {
       toast('error', t('fontSizeRange'))
       return
     }
-    void run('format.fontSize', { size: number }).finally(backToGrid)
+    void run('format.fontSize', { fontSize: number }).finally(backToGrid)
   }
   return (
     <ComboInput

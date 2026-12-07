@@ -39,7 +39,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
             f.colleague(&[match change {
                 "plain value" => ("cell.set", json!({"cell":"D5","input":"99"})),
                 "neighbor color" => ("format.color", json!({"range":"D5","color":"#CC0000"})),
-                "tall neighbor" => ("format.fontSize", json!({"range":"D5","size":30})),
+                "tall neighbor" => ("format.fontSize", json!({"range":"D5","fontSize":30})),
                 "target style" => ("format.italic", json!({"range":"C5","on":true})),
                 _ => panic!("unknown change"),
             }]);

@@ -57,7 +57,7 @@ fn inserting_replaces_what_cells_hold_and_keeps_true_and_false() {
     assert_eq!([value(&mut s, "A1"), value(&mut s, "A2"), value(&mut s, "A3")], [json!(false), json!(false), json!(true)]);
     assert_eq!(get(&mut s, "A2")["formula"], Json::Null, "the formula goes");
     assert_eq!(get(&mut s, "A4")["picture"], Json::Null, "the picture goes");
-    assert_eq!(get(&mut s, "A1")["style"]["align"]["h"], json!("center"));
+    assert_eq!(get(&mut s, "A1")["style"]["align"]["horizontal"], json!("center"));
     assert!(!boxed(&s, "B1") && !boxed(&s, "A6"), "only the range");
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(value(&mut s, "A1"), json!("已完成"), "one undo step");

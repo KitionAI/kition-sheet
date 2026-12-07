@@ -97,8 +97,8 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     exec(&mut doc, "format.italic", json!({ "range": "B1", "on": true }));
     exec(&mut doc, "format.underline", json!({ "range": "C1", "on": true, "style": "double" }));
     exec(&mut doc, "format.strikethrough", json!({ "range": "D1", "on": true }));
-    exec(&mut doc, "format.fontName", json!({ "range": "E1", "name": "Georgia" }));
-    exec(&mut doc, "format.fontSize", json!({ "range": "F1", "size": 18 }));
+    exec(&mut doc, "format.fontName", json!({ "range": "E1", "fontFamily": "Georgia" }));
+    exec(&mut doc, "format.fontSize", json!({ "range": "F1", "fontSize": 18 }));
     exec(&mut doc, "format.color", json!({ "range": "G1", "color": "#C00000" }));
     exec(&mut doc, "format.fillColor", json!({ "range": "H1", "color": "#FFFF00" }));
     exec(&mut doc, "format.borders", json!({ "range": "I1", "preset": "thickOutside" }));
@@ -106,9 +106,9 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     assert_eq!(font(&mut doc, "A1")["bold"], json!(true));
     assert_eq!(font(&mut doc, "B1")["italic"], json!(true));
     assert_ne!(font(&mut doc, "C1")["underline"], json!("none"));
-    assert_eq!(font(&mut doc, "D1")["strike"], json!(true));
-    assert_eq!(font(&mut doc, "E1")["name"], json!("Georgia"));
-    assert_eq!(font(&mut doc, "F1")["size"], json!(18.0));
+    assert_eq!(font(&mut doc, "D1")["strikethrough"], json!("single"));
+    assert_eq!(font(&mut doc, "E1")["fontFamily"], json!("Georgia"));
+    assert_eq!(font(&mut doc, "F1")["fontSize"], json!(18.0));
     assert!(font(&mut doc, "G1").get("color").is_some(), "an automatic colour is left out; G1 has one of its own");
     assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["pattern"], json!("solid"));
     assert_ne!(cell(&mut doc, "I1")["style"]["borders"]["top"]["style"], json!("none"));
@@ -131,8 +131,8 @@ fn alignment_and_merges_survive_save_and_reopen() {
     exec(&mut doc, "format.orientation", json!({ "range": "B3", "angle": 45 }));
     let align = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["align"].clone();
     assert!(cell(&mut doc, "A1")["merge"].is_string() || cell(&mut doc, "A1")["merge"].is_object(), "{}", cell(&mut doc, "A1"));
-    assert_eq!(align(&mut doc, "A2")["h"], json!("right"));
-    assert_eq!(align(&mut doc, "B2")["v"], json!("top"));
+    assert_eq!(align(&mut doc, "A2")["horizontal"], json!("right"));
+    assert_eq!(align(&mut doc, "B2")["vertical"], json!("top"));
     assert_eq!(align(&mut doc, "C2")["wrap"], json!(true));
     assert_eq!(align(&mut doc, "A3")["indent"], json!(1));
     assert_eq!(align(&mut doc, "B3")["rotation"], json!(45));

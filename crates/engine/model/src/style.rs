@@ -315,13 +315,17 @@ pub enum VertAlign {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Font {
+    #[serde(rename = "fontFamily")]
     pub name: String,
+    #[serde(rename = "fontSize")]
     pub size: f32,
     pub bold: bool,
     pub italic: bool,
     pub underline: Underline,
+    /// Stored and read as the shared word: `none` or `single` (a cell has no double line).
+    #[serde(rename = "strikethrough", with = "strike_word")]
     pub strike: bool,
     #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
@@ -332,6 +336,48 @@ pub struct Font {
     /// `scheme`: `minor` or `major` when the font follows the theme's body or heading font.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheme: Option<String>,
+}
+
+/// A cell's strikethrough as the shared run mark's words: `none` or `single`.
+pub mod strike_word {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(on: &bool, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(word(*on))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+        parse(&String::deserialize(d)?).map_err(D::Error::custom)
+    }
+
+    pub fn word(on: bool) -> &'static str {
+        if on { "single" } else { "none" }
+    }
+
+    /// The word as on or off; anything else names the words a cell takes.
+    pub fn parse(word: &str) -> Result<bool, String> {
+        match word {
+            "none" => Ok(false),
+            "single" => Ok(true),
+            other => Err(format!("`strikethrough` is `none` or `single` (a cell has no double strikethrough), not `{other}`")),
+        }
+    }
+
+    /// The same, for a member that may be left out.
+    pub mod option {
+        use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+        pub fn serialize<S: Serializer>(on: &Option<bool>, s: S) -> Result<S::Ok, S::Error> {
+            match on {
+                Some(on) => s.serialize_str(super::word(*on)),
+                None => s.serialize_none(),
+            }
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+            Option::<String>::deserialize(d)?.map(|w| super::parse(&w)).transpose().map_err(D::Error::custom)
+        }
+    }
 }
 
 impl Font {
@@ -397,7 +443,7 @@ pub enum PatternType {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Fill {
     pub pattern: PatternType,
     /// Pattern foreground (the solid colour for `Solid`).
@@ -449,7 +495,7 @@ impl BorderStyle {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BorderLine {
     pub style: BorderStyle,
     #[serde(default, skip_serializing_if = "Color::is_auto")]
@@ -466,7 +512,7 @@ impl BorderLine {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Borders {
     pub left: BorderLine,
     pub right: BorderLine,
@@ -508,9 +554,11 @@ pub enum VAlign {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Alignment {
+    #[serde(rename = "horizontal")]
     pub h: HAlign,
+    #[serde(rename = "vertical")]
     pub v: VAlign,
     pub wrap: bool,
     pub shrink: bool,
@@ -520,7 +568,7 @@ pub struct Alignment {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Protection {
     pub locked: bool,
     pub hidden: bool,
@@ -533,7 +581,7 @@ impl Default for Protection {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Style {
     pub font: Font,
     pub fill: Fill,

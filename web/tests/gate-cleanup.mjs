@@ -546,8 +546,8 @@ try {
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '永和九年' } },
       { command: 'cell.set', params: { cell: 'C1', input: '永和九年' } },
-      { command: 'format.fontName', params: { range: 'A1', name: '楷体' } },
-      { command: 'format.fontName', params: { range: 'C1', name: '黑体' } },
+      { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
+      { command: 'format.fontName', params: { range: 'C1', fontFamily: '黑体' } },
     ])
     await settle(500)
     const kai = await ink('A1')

@@ -1693,7 +1693,7 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     insert_cell_picture(&mut s, "B2", "Original picture");
     assert_eq!(v(&s, "B2"), Value::Error(kition_sheet_core::CellError::Value));
     let state = s.execute("cell.get", json!({"cell": "B2"})).unwrap();
-    assert_eq!(state["type"], "picture");
+    assert_eq!(state["kind"], "picture");
     assert_eq!(state["text"], "#VALUE!");
     assert_eq!(state["input"], "");
     assert_eq!(state["picture"]["alt"], "Original picture");
@@ -2051,7 +2051,7 @@ fn formatting_characters_of_a_cell_formats_just_them_and_undoes() {
     assert_eq!((answer["start"].clone(), answer["end"].clone()), (json!(10), json!(13)));
     let bold = kition_sheet_model::RunFont { bold: Some(true), ..Default::default() };
     assert_eq!(runs(&s, "A1").last().cloned(), Some(("now".to_owned(), bold.clone())));
-    s.execute("cell.formatText", json!({"cell": "A1", "start": 6, "end": 11, "italic": true, "size": 14})).unwrap();
+    s.execute("cell.formatText", json!({"cell": "A1", "start": 6, "end": 11, "italic": true, "fontSize": 14})).unwrap();
     let texts: Vec<String> = runs(&s, "A1").into_iter().map(|(t, _)| t).collect();
     assert_eq!(texts, ["Total ", "due", " ", "n", "ow"]);
     assert_eq!(runs(&s, "A1")[3].1, kition_sheet_model::RunFont { bold: Some(true), italic: Some(true), size: Some(14.0), ..Default::default() });

@@ -3,15 +3,15 @@
 //! Each property a run sets is one mark key (schema `Cell.text.marks`), so two people formatting
 //! different properties or different characters of one cell both keep theirs. The properties a
 //! drawing's text run has too are its shared marks (`kition_office_core::stored::RUN_MARKS`, under
-//! the same names and values): `bold`, `italic` (booleans), `strike` (`single`, `none`),
-//! `underline` (a boolean) with `underlineStyle` `dbl` for a double underline, `baseline` (0.3
-//! superscript, -0.25 subscript, 0 on the baseline), `font` (the face name), `size` (points) and
+//! the same names and values): `bold`, `italic` (booleans), `strikethrough` (`single`, `none`),
+//! `underline` (a boolean) with `underlineStyle` `double` for a double underline, `baseline` (0.3
+//! superscript, -0.25 subscript, 0 on the baseline), `fontFamily` (the face name), `fontSize` (points) and
 //! `color` (the shared office colour: `{"rgb": "#C00000"}`, a theme slot with `lumMod`/`lumOff`,
 //! or `{"auto": true}`). The spreadsheet's own, which a drawing's text has no equivalent of, are
 //! the kit's marks: `underlineAccounting` (`true`: the underline is an accounting one, under the
 //! whole cell), `colorKept` beside `color` only when the file's own spelling differs from what
 //! that colour writes back (a legacy palette index, `FFC00000`, an unrounded tint: `{rgb?, theme?,
-//! indexed?, tint?, auto?}` as the file names it), `family` and `charset` (numbers), `scheme`
+//! indexed?, tint?, auto?}` as the file names it), `fontClass` (the font's class) and `charset` (numbers), `scheme`
 //! (`major`, `minor`), and `extra` for the rest (`{outline?, shadow?, condense?, extend?}`).
 //! Every key expands `after`: typing at the end of a run continues it, as typing at a caret does.
 
@@ -31,14 +31,14 @@ pub(crate) fn font_marks(f: &RunFont) -> BTreeMap<String, Value> {
     };
     put("bold", f.bold.map(Value::Bool));
     put("italic", f.italic.map(Value::Bool));
-    put("strike", f.strike.map(|s| json!(if s { "single" } else { "none" })));
+    put("strikethrough", f.strike.map(|s| json!(if s { "single" } else { "none" })));
     if let Some(u) = f.underline {
         put("underline", Some(Value::Bool(u != Underline::None)));
-        put("underlineStyle", matches!(u, Underline::Double | Underline::DoubleAccounting).then(|| json!("dbl")));
+        put("underlineStyle", matches!(u, Underline::Double | Underline::DoubleAccounting).then(|| json!("double")));
         put("underlineAccounting", matches!(u, Underline::SingleAccounting | Underline::DoubleAccounting).then_some(Value::Bool(true)));
     }
-    put("font", f.name.clone().map(Value::String));
-    put("size", f.size.filter(|s| s.is_finite()).map(|s| json!(s)));
+    put("fontFamily", f.name.clone().map(Value::String));
+    put("fontSize", f.size.filter(|s| s.is_finite()).map(|s| json!(s)));
     if let Some(c) = &f.color {
         let shared = c.shared();
         put("color", shared.and_then(|s| serde_json::to_value(s).ok()));
@@ -48,7 +48,7 @@ pub(crate) fn font_marks(f: &RunFont) -> BTreeMap<String, Value> {
         }
     }
     put("baseline", f.vert.map(|v| json!(baseline_of(v))));
-    put("family", f.family.map(|v| json!(v)));
+    put("fontClass", f.family.map(|v| json!(v)));
     put("charset", f.charset.map(|v| json!(v)));
     put("scheme", f.scheme.clone().map(Value::String));
     let mut extra = Map::new();
@@ -70,19 +70,19 @@ pub(crate) fn marks_font(marks: &BTreeMap<String, Value>) -> RunFont {
     let number = |key: &str| marks.get(key).and_then(Value::as_u64).and_then(|v| u32::try_from(v).ok());
     let extra = |key: &str| marks.get("extra").and_then(|e| e.get(key)).and_then(Value::as_bool);
     RunFont {
-        name: string("font"),
-        size: marks.get("size").and_then(Value::as_f64).filter(|s| s.is_finite()),
+        name: string("fontFamily"),
+        size: marks.get("fontSize").and_then(Value::as_f64).filter(|s| s.is_finite()),
         bold: flag("bold"),
         italic: flag("italic"),
         underline: underline_of(marks),
-        strike: marks.get("strike").and_then(Value::as_str).and_then(|s| match s {
+        strike: marks.get("strikethrough").and_then(Value::as_str).and_then(|s| match s {
             "none" => Some(false),
             "single" | "double" => Some(true),
             _ => None,
         }),
         color: run_color(marks),
         vert: marks.get("baseline").and_then(Value::as_f64).filter(|b| b.is_finite()).map(vert_of),
-        family: number("family"),
+        family: number("fontClass"),
         charset: number("charset"),
         scheme: string("scheme"),
         outline: extra("outline"),
@@ -92,11 +92,11 @@ pub(crate) fn marks_font(marks: &BTreeMap<String, Value>) -> RunFont {
     }
 }
 
-/// A run's underline from its `underline`, `underlineStyle` (a double one: `dbl`; another style a
+/// A run's underline from its `underline`, `underlineStyle` (a double one: `double`; another style a
 /// cell has none of reads as a single underline) and `underlineAccounting` marks.
 fn underline_of(marks: &BTreeMap<String, Value>) -> Option<Underline> {
     let on = marks.get("underline").and_then(Value::as_bool)?;
-    let double = marks.get("underlineStyle").and_then(Value::as_str) == Some("dbl");
+    let double = marks.get("underlineStyle").and_then(Value::as_str) == Some("double");
     let accounting = marks.get("underlineAccounting").and_then(Value::as_bool) == Some(true);
     Some(match (on, double, accounting) {
         (false, _, _) => Underline::None,
@@ -215,8 +215,14 @@ mod tests {
         assert_eq!(marks.len(), 15, "{marks:?}");
         // The shared marks' names and values.
         assert_eq!(
-            (marks.get("underline"), marks.get("underlineStyle"), marks.get("underlineAccounting"), marks.get("strike"), marks.get("baseline")),
-            (Some(&json!(true)), Some(&json!("dbl")), Some(&json!(true)), Some(&json!("single")), Some(&json!(-0.25)))
+            (
+                marks.get("underline"),
+                marks.get("underlineStyle"),
+                marks.get("underlineAccounting"),
+                marks.get("strikethrough"),
+                marks.get("baseline")
+            ),
+            (Some(&json!(true)), Some(&json!("double")), Some(&json!(true)), Some(&json!("single")), Some(&json!(-0.25)))
         );
         // The shared colour, and the file's unrounded tint kept beside it.
         assert_eq!(marks.get("color"), Some(&json!({ "theme": "accent1", "mods": [["lumMod", 0.75]] })));
@@ -230,7 +236,7 @@ mod tests {
         // A mark of the shared list a cell reads with its own words: every underline style other
         // than a double one is a single underline, a double strike a strike.
         let wavy: BTreeMap<String, Value> =
-            [("underline".to_owned(), json!(true)), ("underlineStyle".to_owned(), json!("wavy")), ("strike".to_owned(), json!("double"))]
+            [("underline".to_owned(), json!(true)), ("underlineStyle".to_owned(), json!("wavy")), ("strikethrough".to_owned(), json!("double"))]
                 .into_iter()
                 .collect();
         assert_eq!(marks_font(&wavy), RunFont { underline: Some(Underline::Single), strike: Some(true), ..RunFont::default() });

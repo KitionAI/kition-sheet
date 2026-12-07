@@ -37,7 +37,7 @@ fn value(s: &mut Session, cell: &str) -> Json {
 /// A1 in 楷体, red, bold, on yellow, with a 0.00% format.
 fn styled_a1(s: &mut Session) {
     run(s, "cell.set", json!({"cell": "A1", "input": "0.5"}));
-    run(s, "format.fontName", json!({"range": "A1", "name": "楷体"}));
+    run(s, "format.fontName", json!({"range": "A1", "fontFamily": "楷体"}));
     run(s, "format.color", json!({"range": "A1", "color": "#FF0000"}));
     run(s, "format.bold", json!({"range": "A1", "on": true}));
     run(s, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
@@ -195,9 +195,9 @@ fn the_painter_crosses_sheets_and_undoes_in_one_step() {
 #[test]
 fn painting_over_rich_text_leaves_no_old_character_formats() {
     let mut s = session();
-    run(&mut s, "format.fontName", json!({"range": "A1", "name": "楷体"}));
+    run(&mut s, "format.fontName", json!({"range": "A1", "fontFamily": "楷体"}));
     run(&mut s, "cell.set", json!({"cell": "B1", "input": "字体样式测试"}));
-    run(&mut s, "cell.formatText", json!({"cell": "B1", "start": 0, "end": 2, "name": "黑体", "underline": true}));
+    run(&mut s, "cell.formatText", json!({"cell": "B1", "start": 0, "end": 2, "fontFamily": "黑体", "underline": true}));
     run(&mut s, "select.set", json!({"range": "A1"}));
     run(&mut s, "edit.formatPainter", json!({}));
     run(&mut s, "edit.formatPainter", json!({"apply": "B1"}));
@@ -210,21 +210,21 @@ fn painting_over_rich_text_leaves_no_old_character_formats() {
 #[test]
 fn font_sizes_step_through_the_size_list_and_stop_at_its_ends() {
     let mut s = session();
-    run(&mut s, "format.fontSize", json!({"range": "A1", "size": 20}));
-    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["size"], json!(22.0), "FONT-C88: 20 → 22");
-    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["size"], json!(24.0), "FONT-C88: 22 → 24");
-    run(&mut s, "format.fontSize", json!({"range": "A1", "size": 15}));
-    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["size"], json!(16.0), "FONT-C88: 15 → the next listed size");
-    run(&mut s, "format.fontSize", json!({"range": "A1", "size": 72}));
+    run(&mut s, "format.fontSize", json!({"range": "A1", "fontSize": 20}));
+    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["fontSize"], json!(22.0), "FONT-C88: 20 → 22");
+    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["fontSize"], json!(24.0), "FONT-C88: 22 → 24");
+    run(&mut s, "format.fontSize", json!({"range": "A1", "fontSize": 15}));
+    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["fontSize"], json!(16.0), "FONT-C88: 15 → the next listed size");
+    run(&mut s, "format.fontSize", json!({"range": "A1", "fontSize": 72}));
     assert!(s.execute("format.increaseFontSize", json!({})).is_err(), "FONT-C83: no larger than 72");
     assert!(disabled(&s, "format.increaseFontSize"), "FONT-C83: greyed at 72");
-    run(&mut s, "format.fontSize", json!({"range": "A1", "size": 6}));
+    run(&mut s, "format.fontSize", json!({"range": "A1", "fontSize": 6}));
     assert!(disabled(&s, "format.decreaseFontSize"), "FONT-C85: greyed at 6");
-    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["size"], json!(8.0));
+    assert_eq!(run(&mut s, "format.increaseFontSize", json!({}))["fontSize"], json!(8.0));
     for bad in [0.0, 410.0, 500.0] {
-        assert!(s.execute("format.fontSize", json!({"range": "A1", "size": bad})).is_err(), "FONT-C87: {bad}");
+        assert!(s.execute("format.fontSize", json!({"range": "A1", "fontSize": bad})).is_err(), "FONT-C87: {bad}");
     }
-    run(&mut s, "format.fontSize", json!({"range": "A1", "size": 200}));
+    run(&mut s, "format.fontSize", json!({"range": "A1", "fontSize": 200}));
     assert_eq!(style(&s, "A1").font.size, 200.0, "FONT-C86: any size from 1 to 409");
 }
 
@@ -233,11 +233,11 @@ fn a_larger_font_on_whole_rows_or_columns_makes_their_rows_taller() {
     let mut s = session();
     run(&mut s, "range.setValues", json!({"range": "A3", "values": [["三"], ["四"], ["五"]]}));
     run(&mut s, "cell.set", json!({"cell": "D7", "input": "列"}));
-    run(&mut s, "format.fontSize", json!({"range": "3:4", "size": 24}));
+    run(&mut s, "format.fontSize", json!({"range": "3:4", "fontSize": 24}));
     let height = |s: &Session, row: u32| s.doc().unwrap().wb.active().unwrap().row_height(row);
     assert!(height(&s, 2) > 20.0 && height(&s, 3) > 20.0, "FONT-C91: rows 3 and 4 grow");
     assert_eq!(height(&s, 4), kition_sheet_engine::model::DEFAULT_ROW_HEIGHT, "FONT-C91: row 5 stays");
-    run(&mut s, "format.fontSize", json!({"range": "D:D", "size": 36}));
+    run(&mut s, "format.fontSize", json!({"range": "D:D", "fontSize": 36}));
     assert!(height(&s, 6) > 30.0, "FONT-C91: a row with a cell in column D grows");
 }
 
@@ -261,8 +261,12 @@ fn formatting_leaves_rows_a_filter_hides_and_formats_rows_hidden_by_hand() {
 fn fonts_and_rich_text_survive_saving() {
     let mut s = session();
     run(&mut s, "cell.set", json!({"cell": "A1", "input": "字体样式测试"}));
-    run(&mut s, "format.fontName", json!({"range": "A1", "name": "微软雅黑"}));
-    run(&mut s, "cell.formatText", json!({"cell": "A1", "start": 2, "end": 4, "name": "楷体", "bold": true, "color": "#FF0000", "strike": true}));
+    run(&mut s, "format.fontName", json!({"range": "A1", "fontFamily": "微软雅黑"}));
+    run(
+        &mut s,
+        "cell.formatText",
+        json!({"cell": "A1", "start": 2, "end": 4, "fontFamily": "楷体", "bold": true, "color": "#FF0000", "strikethrough": "single"}),
+    );
     run(&mut s, "format.underline", json!({"range": "B1", "on": true}));
     let bytes = save_bytes(&s.doc().unwrap().wb, "Book.xlsx").unwrap();
     let wb = open_bytes("Book.xlsx", &bytes).unwrap().0;

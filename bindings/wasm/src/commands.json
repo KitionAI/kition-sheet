@@ -521,7 +521,7 @@
   "description": "Runs a saved script's commands in order, as one undo step."
  },
  "cell.formatText": {
-  "description": "Formats characters inside one text cell (bold, italic, strike, underline, font, size, colour) from start to end, leaving the rest of the cell's text as it was.",
+  "description": "Formats characters inside one text cell (bold, italic, strikethrough, underline, font family, font size, colour) from start to end, leaving the rest of the cell's text as it was.",
   "params": {
    "bold": {
     "type": "boolean"
@@ -545,8 +545,12 @@
      }
     ]
    },
-   "strike": {
-    "type": "boolean"
+   "strikethrough": {
+    "enum": [
+     "none",
+     "single"
+    ],
+    "type": "string"
    },
    "underline": {
     "oneOf": [
@@ -602,7 +606,7 @@
       "align": {
        "additionalProperties": true,
        "properties": {
-        "h": {
+        "horizontal": {
          "type": "string"
         },
         "indent": {
@@ -614,7 +618,7 @@
         "shrink": {
          "type": "boolean"
         },
-        "v": {
+        "vertical": {
          "type": "string"
         },
         "wrap": {
@@ -746,14 +750,19 @@
         "italic": {
          "type": "boolean"
         },
-        "name": {
+        "fontFamily": {
          "type": "string"
         },
-        "size": {
-         "type": "number"
+        "fontSize": {
+         "type": "number",
+         "unit": "pt"
         },
-        "strike": {
-         "type": "boolean"
+        "strikethrough": {
+         "enum": [
+          "none",
+          "single"
+         ],
+         "type": "string"
         },
         "underline": {
          "type": "string"
@@ -785,7 +794,16 @@
     "text": {
      "type": "string"
     },
-    "type": {
+    "kind": {
+     "enum": [
+      "empty",
+      "number",
+      "text",
+      "boolean",
+      "error",
+      "array",
+      "picture"
+     ],
      "type": "string"
     },
     "value": {

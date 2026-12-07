@@ -478,20 +478,20 @@ impl SheetDocument {
             }
             "format.fontName" => {
                 let name = params
-                    .get("name")
+                    .get("fontFamily")
                     .and_then(serde_json::Value::as_str)
                     .map(str::trim)
                     .filter(|n| !n.is_empty())
-                    .ok_or("format.fontName: missing `name`")?
+                    .ok_or("format.fontName: missing `fontFamily` (the face, such as \"Calibri\")")?
                     .to_owned();
                 Box::new(move |r| r.font_family = Some(name.clone()))
             }
             "format.fontSize" => {
                 let size = params
-                    .get("size")
+                    .get("fontSize")
                     .and_then(serde_json::Value::as_f64)
                     .filter(|n| (1.0..=409.0).contains(n))
-                    .ok_or("format.fontSize: `size` is 1 to 409")?;
+                    .ok_or("format.fontSize: `fontSize` is 1 to 409 points")?;
                 Box::new(move |r| r.font_size = Some(size))
             }
             _ => {

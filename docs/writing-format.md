@@ -127,11 +127,11 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
   ],
   "style": {
     "align": {
-      "h": "general",
+      "horizontal": "general",
       "indent": 0,
       "rotation": 0,
       "shrink": false,
-      "v": "bottom",
+      "vertical": "bottom",
       "wrap": false
     },
     "borders": {
@@ -160,9 +160,9 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
     "font": {
       "bold": false,
       "italic": false,
-      "name": "Calibri",
-      "size": 11,
-      "strike": false,
+      "fontFamily": "Calibri",
+      "fontSize": 11,
+      "strikethrough": "none",
       "underline": "none",
       "vert": "baseline"
     },

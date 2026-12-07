@@ -75,7 +75,7 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         ("range.fill", json!({"range":"B2:B3","input":"42"}), "cell.set", json!({"cell":"B3","input":"99"})),
         ("edit.clearContents", json!({"range":"B2"}), "cell.set", json!({"cell":"B2","input":"99"})),
         ("format.bold", json!({"range":"B2","on":false}), "format.bold", json!({"range":"B2","on":true})),
-        ("format.fontSize", json!({"range":"B2","size":14}), "format.fontSize", json!({"range":"B2","size":24})),
+        ("format.fontSize", json!({"range":"B2","fontSize":14}), "format.fontSize", json!({"range":"B2","fontSize":24})),
         ("format.color", json!({"range":"B2","color":"#ABCDEF"}), "format.color", json!({"range":"B2","color":"#123456"})),
         ("format.numberFormat", json!({"range":"B2","code":"0.000"}), "format.numberFormat", json!({"range":"B2","code":"0.0"})),
         ("name.define", json!({"name":"Existing","refersTo":"=42"}), "name.define", json!({"name":"Existing","refersTo":"=99"})),
@@ -110,7 +110,7 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         let fixture = Fixture::new();
         fixture.colleague(&[
             ("name.define", json!({"name":"Existing","refersTo":"=1"})),
-            ("format.fontSize", json!({"range":"C2","size":24})),
+            ("format.fontSize", json!({"range":"C2","fontSize":24})),
             ("style.add", json!({"name":"ExistingStyle","fromCell":"B2"})),
             ("table.newStyle", json!({"name":"ExistingTableStyle","elements":{}})),
             ("table.insert", json!({"range":"A1:C4","name":"Sales","header":true})),

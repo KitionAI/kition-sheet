@@ -54,7 +54,7 @@ async fn constant_fill_holds_source_style_and_other_destination_row_height_input
             let fixture = Fixture::new();
             fixture.colleague(&[
                 ("cell.set", json!({"cell":"B2","input":"copied\ntext"})),
-                ("format.fontSize", json!({"range":"B2","size":20})),
+                ("format.fontSize", json!({"range":"B2","fontSize":20})),
                 ("cell.set", json!({"cell":"H3","input":"height input"})),
             ]);
             let basis = fixture.basis().await;
@@ -65,7 +65,7 @@ async fn constant_fill_holds_source_style_and_other_destination_row_height_input
             } else {
                 "H3"
             };
-            fixture.colleague(&[("format.fontSize", json!({"range":range,"size":40}))]);
+            fixture.colleague(&[("format.fontSize", json!({"range":range,"fontSize":40}))]);
             let before = fixture.bytes();
             let result = fixture.run(basis, "edit.fillDown", json!({"range":"B2:B4"})).await;
             if related {
@@ -79,8 +79,8 @@ async fn constant_fill_holds_source_style_and_other_destination_row_height_input
                 let mut after = SheetDocument::open("Book.xlsx", &fixture.bytes()).unwrap();
                 let copied = after.execute("cell.get", json!({"cell":"B3"})).unwrap();
                 assert_eq!(copied["value"], "copied\ntext");
-                assert_eq!(copied["style"]["font"]["size"], 20.0);
-                assert_eq!(after.execute("cell.get", json!({"cell":"Z20"})).unwrap()["style"]["font"]["size"], 40.0);
+                assert_eq!(copied["style"]["font"]["fontSize"], 20.0);
+                assert_eq!(after.execute("cell.get", json!({"cell":"Z20"})).unwrap()["style"]["font"]["fontSize"], 40.0);
             }
             fixture.shutdown().await;
         }

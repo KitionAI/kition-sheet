@@ -83,7 +83,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.bold" primary icon={Bold} size="icon" pressed={font.bold} label={p('Bold')} title={t('boldTip', { key })} />
             <CommandButton command="format.italic" primary icon={Italic} size="icon" pressed={font.italic} label={p('Italic')} title={t('italicTip', { key })} />
             <CommandButton command="format.underline" icon={Underline} size="icon" pressed={font.underline != null && font.underline !== 'none'} label={p('Underline')} title={t('underlineTip', { key })} />
-            <CommandButton command="format.strikethrough" icon={Strikethrough} size="icon" pressed={font.strike} label={p('Strikethrough')} title={t('strikeTip', { key })} />
+            <CommandButton command="format.strikethrough" icon={Strikethrough} size="icon" pressed={font.strikethrough === 'single'} label={p('Strikethrough')} title={t('strikeTip', { key })} />
             {/* In the single row; Underline (Cmd+U) gives it
                 its place, so the row still fits a 1024-pixel window (tests/modes.mjs). */}
             <RibbonMenu icon={Grid2x2} label={p('Borders')} size="icon" testId="sheet-borders">
@@ -100,9 +100,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
       <RibbonGroup label={p('Alignment')} icon={AlignLeft}>
         <RibbonStack>
           <RibbonRow>
-            <CommandButton command="format.alignTop" icon={AlignVerticalJustifyStart} size="icon" pressed={align.v === 'top'} label={p('Top Align')} title={p('Top Align')} />
-            <CommandButton command="format.alignMiddle" icon={AlignVerticalJustifyCenter} size="icon" pressed={align.v === 'center'} label={p('Middle Align')} title={p('Middle Align')} />
-            <CommandButton command="format.alignBottom" icon={AlignVerticalJustifyEnd} size="icon" pressed={align.v === 'bottom'} label={p('Bottom Align')} title={p('Bottom Align')} />
+            <CommandButton command="format.alignTop" icon={AlignVerticalJustifyStart} size="icon" pressed={align.vertical === 'top'} label={p('Top Align')} title={p('Top Align')} />
+            <CommandButton command="format.alignMiddle" icon={AlignVerticalJustifyCenter} size="icon" pressed={align.vertical === 'center'} label={p('Middle Align')} title={p('Middle Align')} />
+            <CommandButton command="format.alignBottom" icon={AlignVerticalJustifyEnd} size="icon" pressed={align.vertical === 'bottom'} label={p('Bottom Align')} title={p('Bottom Align')} />
             <RibbonMenu icon={RotateCcw} label={p('Orientation')} size="icon">
               <CommandItem command="format.orientation" params={{ angle: 'counterclockwise' }} label={p('Angle Counterclockwise')} />
               <CommandItem command="format.orientation" params={{ angle: 'clockwise' }} label={p('Angle Clockwise')} />
@@ -113,9 +113,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.wrapText" icon={WrapText} pressed={align.wrap} label={p('Wrap Text')} />
           </RibbonRow>
           <RibbonRow>
-            <CommandButton command="format.alignLeft" icon={AlignLeft} size="icon" pressed={align.h === 'left'} label={p('Align Left')} title={p('Align Left')} />
-            <CommandButton command="format.alignCenter" primary icon={AlignCenter} size="icon" pressed={align.h === 'center'} label={p('Center')} title={p('Center')} />
-            <CommandButton command="format.alignRight" icon={AlignRight} size="icon" pressed={align.h === 'right'} label={p('Align Right')} title={p('Align Right')} />
+            <CommandButton command="format.alignLeft" icon={AlignLeft} size="icon" pressed={align.horizontal === 'left'} label={p('Align Left')} title={p('Align Left')} />
+            <CommandButton command="format.alignCenter" primary icon={AlignCenter} size="icon" pressed={align.horizontal === 'center'} label={p('Center')} title={p('Center')} />
+            <CommandButton command="format.alignRight" icon={AlignRight} size="icon" pressed={align.horizontal === 'right'} label={p('Align Right')} title={p('Align Right')} />
             <CommandButton command="format.decreaseIndent" icon={IndentDecrease} size="icon" label={p('Decrease Indent')} title={p('Decrease Indent')} />
             <CommandButton command="format.increaseIndent" icon={IndentIncrease} size="icon" label={p('Increase Indent')} title={p('Increase Indent')} />
             <RibbonMenu icon={TableCellsMerge} label={p('Merge & Center')} testId="sheet-merge">

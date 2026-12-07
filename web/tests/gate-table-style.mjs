@@ -824,11 +824,11 @@ try {
     await kit.getByTestId('fc-ok').click()
     await settle(300)
     const sheet = (await workbook()).sheets.find((s) => s.name === '工作表1')
-    step('FC-X3 水平居中、靠上、自动换行、合并单元格', (await style('B2')).align?.h === 'center' && (await style('B2')).align?.v === 'top' && (await style('B2')).align?.wrap === true && JSON.stringify(sheet.merges ?? []).includes('B2:C3'), JSON.stringify(sheet.merges))
+    step('FC-X3 水平居中、靠上、自动换行、合并单元格', (await style('B2')).align?.horizontal === 'center' && (await style('B2')).align?.vertical === 'top' && (await style('B2')).align?.wrap === true && JSON.stringify(sheet.merges ?? []).includes('B2:C3'), JSON.stringify(sheet.merges))
     await kit.getByTestId('sheet-undo').click()
     await settle(250)
     const back = (await workbook()).sheets.find((s) => s.name === '工作表1')
-    step('FC-X3 一次撤销撤回整个对话框的设置', (await style('B2')).align?.h !== 'center' && !JSON.stringify(back.merges ?? []).includes('B2:C3'))
+    step('FC-X3 一次撤销撤回整个对话框的设置', (await style('B2')).align?.horizontal !== 'center' && !JSON.stringify(back.merges ?? []).includes('B2:C3'))
   })
 
   await section('FC-X4 字体', async () => {
@@ -848,7 +848,7 @@ try {
     await kit.getByTestId('fc-ok').click()
     await settle(250)
     const f = (await style('B2')).font
-    step('FC-X4 楷体、加粗倾斜、14、双下划线、红色、删除线', f.name === '楷体' && f.bold && f.italic && f.size === 14 && f.underline === 'double' && hex(f.color) === '#C00000' && f.strike, JSON.stringify(f))
+    step('FC-X4 楷体、加粗倾斜、14、双下划线、红色、删除线', f.fontFamily === '楷体' && f.bold && f.italic && f.fontSize === 14 && f.underline === 'double' && hex(f.color) === '#C00000' && f.strikethrough === "single", JSON.stringify(f))
   })
 
   await section('FC-X5 边框', async () => {

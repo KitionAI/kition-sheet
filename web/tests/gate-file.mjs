@@ -127,13 +127,13 @@ async function buildFeatureBook() {
   await ai([
     { command: 'sheet.activate', params: { sheet: '字体格式' } },
     { command: 'range.setValues', params: { range: 'A1', values: [['宋体加粗红'], ['黑体'], ['微软雅黑'], ['Arial'], ['Calibri']] } },
-    { command: 'format.fontName', params: { range: 'A1', name: '宋体' } },
+    { command: 'format.fontName', params: { range: 'A1', fontFamily: '宋体' } },
     { command: 'format.bold', params: { range: 'A1' } },
     { command: 'format.color', params: { range: 'A1', color: '#C00000' } },
-    { command: 'format.fontSize', params: { range: 'A1', size: 14 } },
-    { command: 'format.fontName', params: { range: 'A2', name: '黑体' } },
-    { command: 'format.fontName', params: { range: 'A3', name: '微软雅黑' } },
-    { command: 'format.fontName', params: { range: 'A4', name: 'Arial' } },
+    { command: 'format.fontSize', params: { range: 'A1', fontSize: 14 } },
+    { command: 'format.fontName', params: { range: 'A2', fontFamily: '黑体' } },
+    { command: 'format.fontName', params: { range: 'A3', fontFamily: '微软雅黑' } },
+    { command: 'format.fontName', params: { range: 'A4', fontFamily: 'Arial' } },
     { command: 'range.setValues', params: { range: 'B1', values: [['黄底'], [longText], ['居中'], ['右上']] } },
     { command: 'format.fillColor', params: { range: 'B1', color: '#FFFF00' } },
     { command: 'format.wrapText', params: { range: 'B2' } },
@@ -229,8 +229,8 @@ try {
 
   await section('IMP-C27/EXP-C43 字体、字号、加粗、颜色', async () => {
     const a1 = (await cellOf('A1')).style
-    step('IMP-C27 字体名称、字号、加粗、颜色一致', a1.font.name === '宋体' && a1.font.size === 14 && a1.font.bold === true && hex(a1.font.color) === '#C00000', JSON.stringify(a1.font))
-    step('IMP-C27 黑体、微软雅黑、Arial 的字体名称保留', (await cellOf('A2')).style.font.name === '黑体' && (await cellOf('A3')).style.font.name === '微软雅黑' && (await cellOf('A4')).style.font.name === 'Arial')
+    step('IMP-C27 字体名称、字号、加粗、颜色一致', a1.font.fontFamily === '宋体' && a1.font.fontSize === 14 && a1.font.bold === true && hex(a1.font.color) === '#C00000', JSON.stringify(a1.font))
+    step('IMP-C27 黑体、微软雅黑、Arial 的字体名称保留', (await cellOf('A2')).style.font.fontFamily === '黑体' && (await cellOf('A3')).style.font.fontFamily === '微软雅黑' && (await cellOf('A4')).style.font.fontFamily === 'Arial')
   })
 
   await section('IMP-C28/EXP-C44/C46 背景色、换行与对齐', async () => {

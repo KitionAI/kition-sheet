@@ -6,9 +6,9 @@ type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } 
 
 /** The active cell's formatting, as the engine's `inspect().style` gives it. */
 export type CellStyle = {
-  font?: { name?: string; size?: number; bold?: boolean; italic?: boolean; strike?: boolean; underline?: string; color?: Color }
+  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; strikethrough?: 'none' | 'single'; underline?: string; color?: Color }
   fill?: { pattern?: string; fg?: Color }
-  align?: { h?: string; v?: string; wrap?: boolean }
+  align?: { horizontal?: string; vertical?: string; wrap?: boolean }
   numFmt?: string
 }
 

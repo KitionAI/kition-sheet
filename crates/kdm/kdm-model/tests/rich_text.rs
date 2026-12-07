@@ -1,7 +1,7 @@
 //! Rich text cells through the KDM (plan K5): a cell's runs are marks on its `text` field, one key
 //! per run property. A rich cell reads back with every property; two formattings of one run, one
 //! after the other, both reach a peer; replacing the text with plain text unmarks it; and a 0.4.x
-//! replica, whose schema lacks the newer mark keys (`family`, `charset`, `scheme`, `extra`), reads
+//! replica, whose schema lacks the newer mark keys (`fontClass`, `charset`, `scheme`, `extra`), reads
 //! the cell with the marks it knows and its typing leaves the others in place.
 
 mod common;
@@ -90,12 +90,12 @@ fn a_rich_cell_reads_back_with_every_property() {
             "color",
             "colorKept",
             "extra",
-            "family",
-            "font",
+            "fontClass",
+            "fontFamily",
+            "fontSize",
             "italic",
             "scheme",
-            "size",
-            "strike",
+            "strikethrough",
             "underline",
             "underlineStyle"
         ],
@@ -158,12 +158,12 @@ fn plain_text_over_a_rich_cell_unmarks_it_and_new_runs_mark_a_plain_cell() {
     assert_eq!(delta, vec![Marked::new("Total due now")], "no mark left behind");
 }
 
-/// The `Cell` schema of Kition Sheet 0.4.x: no `family`, `charset`, `scheme` or `extra` marks,
+/// The `Cell` schema of Kition Sheet 0.4.x: no `fontClass`, `charset`, `scheme` or `extra` marks,
 /// the same schema version.
 fn schema_0_4() -> Arc<Schema> {
     let mut raw: serde_json::Value = serde_json::from_str(include_str!("../model/schema.json")).unwrap_or_else(|e| panic!("schema: {e}"));
     let marks = raw["types"]["Cell"]["fields"]["text"]["marks"].as_object_mut().unwrap_or_else(|| panic!("marks"));
-    for key in ["family", "charset", "scheme", "extra"] {
+    for key in ["fontClass", "charset", "scheme", "extra"] {
         assert!(marks.remove(key).is_some(), "{key} is declared");
     }
     Arc::new(Schema::parse(&raw.to_string()).unwrap_or_else(|e| panic!("0.4 schema: {e}")))
@@ -181,7 +181,7 @@ fn a_0_4_peer_reads_rich_cells_and_its_typing_keeps_the_newer_marks() {
     let object = object_of(&a, "A1");
     let seen = old.text_delta(&object, "text").unwrap_or_else(|e| panic!("old delta: {e}"));
     assert_eq!(seen.iter().map(|r| r.insert.as_str()).collect::<String>(), "Total due now");
-    assert!(seen[0].attributes.contains_key("bold") && !seen[0].attributes.contains_key("family"), "{seen:?}");
+    assert!(seen[0].attributes.contains_key("bold") && !seen[0].attributes.contains_key("fontClass"), "{seen:?}");
     let (read, _) = kdm_model::read_document(&old, a.blobs()).unwrap_or_else(|e| panic!("old read: {e}"));
     let first = read.sheets[0].cell(at("A1")).and_then(Cell::runs).map(|r| r.runs[0].font.clone()).unwrap_or_default();
     let known = RunFont {

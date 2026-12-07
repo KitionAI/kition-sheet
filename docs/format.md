@@ -303,15 +303,15 @@ tool id `cell:` + `address`.
 | `color` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 | `colorKept` | after | [`RunColor`](#runcolor) |  |
 | `extra` | after | object: `outline`, `shadow`, `condense`, `extend` |  |
-| `family` | after | integer (≥ 0) |  |
-| `font` | after | string |  |
+| `fontClass` | after | integer (≥ 0) |  |
+| `fontFamily` | after | string |  |
+| `fontSize` | after | number | points |
 | `italic` | after | boolean |  |
 | `scheme` | after | string |  |
-| `size` | after | number | points |
-| `strike` | after | one of `none`, `single`, `double` |  |
+| `strikethrough` | after | one of `none`, `single`, `double` |  |
 | `underline` | after | boolean |  |
 | `underlineAccounting` | after | boolean |  |
-| `underlineStyle` | after | one of `words`, `dbl`, `heavy`, `dotted`, `dottedHeavy`, `dash`, `dashHeavy`, `dashLong`, `dashLongHeavy`, `dotDash`, `dotDashHeavy`, `dotDotDash` and 4 more |  |
+| `underlineStyle` | after | one of `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash`, `dotDashThick`, `dotDotDash` and 4 more |  |
 
 ### `Chart`
 
@@ -929,8 +929,8 @@ A cell format's alignment.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `h` | one of `general`, `left`, `center`, `right`, `fill`, `justify`, `centerAcross`, `distributed` |  | required |  |
-| `v` | one of `top`, `center`, `bottom`, `justify`, `distributed` |  | required |  |
+| `horizontal` | one of `general`, `left`, `center`, `right`, `fill`, `justify`, `centerAcross`, `distributed` |  | required |  |
+| `vertical` | one of `top`, `center`, `bottom`, `justify`, `distributed` |  | required |  |
 | `wrap` | boolean |  | required |  |
 | `shrink` | boolean |  | required |  |
 | `indent` | integer (≥ 0) |  | required | Indent levels. |
@@ -1066,12 +1066,12 @@ A cell format's font.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `name` | string |  | required | The typeface. |
-| `size` | number (≥ 0) | points | required | The size. |
+| `fontFamily` | string |  | required | The typeface. |
+| `fontSize` | number (≥ 0) | points | required | The size. |
 | `bold` | boolean |  | required |  |
 | `italic` | boolean |  | required |  |
 | `underline` | one of `none`, `single`, `double`, `singleAccounting`, `doubleAccounting` |  | required |  |
-| `strike` | boolean |  | required |  |
+| `strikethrough` | one of `none`, `single` |  | required |  |
 | `color` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: automatic. |
 | `vert` | one of `baseline`, `superscript`, `subscript` |  | required |  |
 | `charset` | integer (≥ 0) |  |  | The font's character set, as the file gives it. |
@@ -1265,7 +1265,7 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
       "$type": "Style",
       "key": "1b77a9291603957e2a4a4d96",
       "value": {
-        "align": {"h": "general", "indent": 0, "rotation": 0, "shrink": false, "v": "bottom", "wrap": false},
+        "align": {"horizontal": "general", "indent": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
         "borders": {
           "bottom": {"style": "none"},
           "diagDown": {"style": "none"},
@@ -1278,9 +1278,9 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
         "font": {
           "bold": false,
           "italic": false,
-          "name": "Calibri",
-          "size": 11,
-          "strike": false,
+          "fontFamily": "Calibri",
+          "fontSize": 11,
+          "strikethrough": "none",
           "underline": "none",
           "vert": "baseline"
         },
@@ -1350,7 +1350,7 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
         "1b77a9291603957e2a4a4d96": {
           "order": 0,
           "style": {
-            "align": {"h": "general", "indent": 0, "rotation": 0, "shrink": false, "v": "bottom", "wrap": false},
+            "align": {"horizontal": "general", "indent": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
             "borders": {
               "bottom": {"style": "none"},
               "diagDown": {"style": "none"},
@@ -1363,9 +1363,9 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
             "font": {
               "bold": false,
               "italic": false,
-              "name": "Calibri",
-              "size": 11,
-              "strike": false,
+              "fontFamily": "Calibri",
+              "fontSize": 11,
+              "strikethrough": "none",
               "underline": "none",
               "vert": "baseline"
             },
