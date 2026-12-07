@@ -217,7 +217,7 @@ fn sample() -> Workbook {
         criteria: vec![
             (0, FilterCriterion::Values { values: vec!["a".into(), "b".into()], blanks: true }),
             (1, FilterCriterion::Custom { a: (">=".into(), "5".into()), b: Some(("<".into(), "9".into())), and: true }),
-            (2, FilterCriterion::Top10 { bottom: true, percent: false, count: 3 }),
+            (2, FilterCriterion::Top10 { bottom: true, percent: false, count: 3.0 }),
             (3, FilterCriterion::FillColor(Color::Rgb(0xFF0000))),
         ],
         // Another application's attribute, kept as written.
@@ -664,4 +664,23 @@ fn a_files_theme_part_is_written_back_while_the_model_agrees() {
     assert_eq!(again.theme.raw, None, "the theme written from the model holds nothing more");
     // A theme naming other parts is not kept.
     assert_eq!(crate::theme::keepable(Some(br#"<a:theme><a:blip r:embed="rId1"/></a:theme>"#)), None);
+}
+
+/// A top filter's share is a ratio in the model and a percent in the file: 0.07 is written
+/// `val="7"` and read back as 0.07.
+#[test]
+fn a_top_filters_share_is_a_percent_in_the_file_and_a_ratio_in_the_model() {
+    let mut wb = Workbook::new();
+    let s = wb.sheet_mut(0).unwrap();
+    let criteria = vec![
+        (0, FilterCriterion::Top10 { bottom: false, percent: true, count: 0.07 }),
+        (1, FilterCriterion::Top10 { bottom: true, percent: true, count: 0.125 }),
+        (2, FilterCriterion::Top10 { bottom: false, percent: false, count: 4.0 }),
+    ];
+    s.autofilter = Some(AutoFilter { range: rr("A1:C9"), criteria: criteria.clone(), extra: vec![] });
+    let bytes = write_xlsx(&wb).unwrap();
+    let (xml, _) = sheet1_xml(&bytes);
+    assert!(xml.contains("<top10 percent=\"1\" val=\"7\"/>") && xml.contains("val=\"12.5\"") && xml.contains("<top10 val=\"4\"/>"), "{xml}");
+    let (back, _) = read_xlsx(&bytes).unwrap();
+    assert_eq!(back.sheet(0).unwrap().autofilter.as_ref().unwrap().criteria, criteria);
 }

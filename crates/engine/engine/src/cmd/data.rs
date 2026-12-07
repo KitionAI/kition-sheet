@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Filter Column",
             [],
             None,
-            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {operator: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", operator2?, value2?, and?}, top?: {count, bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
+            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {operator: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", operator2?, value2?, and?}, criterion?: the criterion as data.filterValues reads it, top?: {count?: how many values (default 10), or with percent their share as a ratio 0 to 1 (default 0.1), bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
             has_doc,
             filter_by
         ),
@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Data Validation…",
             ["Data", "Data Tools"],
             None,
-            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greater|less|greaterOrEqual|lessOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool}",
+            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool}",
             has_doc,
             validation
         ),
@@ -540,6 +540,15 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
     let off = col - scope.range.start.col;
     let crit = if bool_param(p, "clear").unwrap_or(false) {
         None
+    } else if let Some(c) = p.get("criterion") {
+        // The criterion as `data.filterValues` reads it, written back unchanged.
+        let criterion: FilterCriterion = serde_json::from_value(c.clone()).map_err(|e| {
+            bad("data.filterBy", format!("`criterion` is a column's criterion as data.filterValues reads it ({{\"kind\": \"top\", \"count\": 10, \"bottom\": false, \"percent\": false}}; kind is one of values, custom, top, average, fillColor, fontColor): {e}"))
+        })?;
+        if let FilterCriterion::Top10 { count, percent, .. } = &criterion {
+            top_count(Some(&json!(count)), *percent)?;
+        }
+        Some(criterion)
     } else if let Some(vals) = p.get("values").and_then(Json::as_array) {
         Some(FilterCriterion::Values {
             values: vals.iter().map(super::edit::json_to_input).collect(),
@@ -556,10 +565,15 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
             c.get("operator2").and_then(Json::as_str).map(|o| (o.to_string(), c.get("value2").map(super::edit::json_to_input).unwrap_or_default()));
         Some(FilterCriterion::Custom { a, b, and: c.get("and").and_then(Json::as_bool).unwrap_or(true) })
     } else if let Some(t) = p.get("top") {
+        const TOP: [&str; 3] = ["count", "bottom", "percent"];
+        if let Some(key) = t.as_object().and_then(|m| m.keys().find(|k| !TOP.contains(&k.as_str()))) {
+            return Err(bad("data.filterBy", format!("`top` has no `{key}`: its members are {}", TOP.join(", "))));
+        }
+        let percent = t.get("percent").and_then(Json::as_bool).unwrap_or(false);
         Some(FilterCriterion::Top10 {
             bottom: t.get("bottom").and_then(Json::as_bool).unwrap_or(false),
-            percent: t.get("percent").and_then(Json::as_bool).unwrap_or(false),
-            count: t.get("count").and_then(Json::as_u64).unwrap_or(10).min(u64::from(u32::MAX)) as u32,
+            percent,
+            count: top_count(t.get("count"), percent)?,
         })
     } else {
         bool_param(p, "aboveAverage").map(FilterCriterion::AboveAverage)
@@ -590,6 +604,19 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// Does a value pass a custom comparison (`>`, `=*abc*`, `<>x`…)?
+/// A top filter's `count`: how many values, or with `percent` their share as a ratio, 0 to 1.
+fn top_count(given: Option<&Json>, percent: bool) -> Result<f64> {
+    let Some(v) = given.filter(|v| !v.is_null()) else { return Ok(if percent { 0.1 } else { 10.0 }) };
+    match v.as_f64() {
+        Some(n) if percent && (0.0..=1.0).contains(&n) => Ok(n),
+        Some(n) if !percent && n >= 0.0 && n.fract() == 0.0 && n <= f64::from(u32::MAX) => Ok(n),
+        _ if percent => {
+            Err(bad("data.filterBy", format!("a top filter's `count` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}")))
+        }
+        _ => Err(bad("data.filterBy", format!("a top filter's `count` is a whole number of values (10 for the top 10), got {v}"))),
+    }
+}
+
 fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
     let num = kition_sheet_core::parse::parse_number_text(crit);
     let cmp = match (v.as_f64(), num) {
@@ -665,7 +692,7 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
                     (Some(n), Some((nums, _))) => {
                         let mut sorted = nums.clone();
                         sorted.sort_by(|a, b| if *bottom { a.partial_cmp(b) } else { b.partial_cmp(a) }.unwrap_or(Ordering::Equal));
-                        let k = if *percent { ((sorted.len() as f64) * (*count as f64) / 100.0).ceil() as usize } else { *count as usize };
+                        let k = if *percent { ((sorted.len() as f64) * *count).ceil() as usize } else { *count as usize };
                         let k = k.clamp(1, sorted.len().max(1));
                         let thr = sorted.get(k - 1).copied().unwrap_or(n);
                         if *bottom { n <= thr } else { n >= thr }
@@ -1033,8 +1060,8 @@ fn split_delimited(text: &str, delims: &[char], consecutive: bool, quote: char) 
 
 // ---------------------------------------------------------------- validation
 
-/// A comparison operator: the names files store (`greaterThan`, `lessThanOrEqual`, …)
-/// or the short ones (`greater`, `lessOrEqual`, …); anything else is refused.
+/// A comparison operator, as rules and validations store and read it (`greaterThan`,
+/// `lessThanOrEqual`, …); anything else is refused with the list.
 pub(crate) fn operator_param(command: &str, given: Option<&str>, default: CfOperator) -> Result<CfOperator> {
     Ok(match given {
         None => default,
@@ -1042,10 +1069,10 @@ pub(crate) fn operator_param(command: &str, given: Option<&str>, default: CfOper
         Some("notBetween") => CfOperator::NotBetween,
         Some("equal") => CfOperator::Equal,
         Some("notEqual") => CfOperator::NotEqual,
-        Some("greater" | "greaterThan") => CfOperator::Greater,
-        Some("less" | "lessThan") => CfOperator::Less,
-        Some("greaterOrEqual" | "greaterThanOrEqual") => CfOperator::GreaterOrEqual,
-        Some("lessOrEqual" | "lessThanOrEqual") => CfOperator::LessOrEqual,
+        Some("greaterThan") => CfOperator::Greater,
+        Some("lessThan") => CfOperator::Less,
+        Some("greaterThanOrEqual") => CfOperator::GreaterOrEqual,
+        Some("lessThanOrEqual") => CfOperator::LessOrEqual,
         Some(other) => {
             return Err(bad(
                 command,
@@ -1130,9 +1157,12 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         error_title: str_param(p, "errorTitle").unwrap_or("").into(),
         error_message: str_param(p, "errorMessage").unwrap_or("").into(),
         error_style: match str_param(p, "errorStyle") {
+            None | Some("stop") => ErrorStyle::Stop,
             Some("warning") => ErrorStyle::Warning,
             Some("information") => ErrorStyle::Information,
-            _ => ErrorStyle::Stop,
+            Some(other) => {
+                return Err(bad("data.validation", format!("unknown errorStyle `{other}`: `errorStyle` is stop, warning or information")));
+            }
         },
         show_error: bool_param(p, "showError").unwrap_or(true),
     };
@@ -1409,6 +1439,47 @@ mod tests {
         }
         assert!(ok(&mut s, "B1", "5"));
         assert!(!ok(&mut s, "B1", "150"));
+    }
+
+    /// A top filter's share is a ratio: it shows that share of the rows, `data.filterValues`
+    /// reads it back as written, the read criterion goes back to `data.filterBy` unchanged, and a
+    /// percent written as 1 to 100 is refused with the ratio's spelling.
+    #[test]
+    fn a_top_filters_share_is_a_ratio_that_reads_back_and_writes_back_unchanged() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({"range": "A1", "values": [["n"], [1], [2], [3], [4], [5], [6], [7], [8]]})).unwrap();
+        s.execute("data.filter", json!({"range": "A1:A9"})).unwrap();
+        s.execute("data.filterBy", json!({"column": "A", "top": {"count": 0.25, "percent": true}})).unwrap();
+        let read = |s: &mut Session| s.execute("data.filterValues", json!({"cell": "A1"})).unwrap()["criterion"].clone();
+        let criterion = read(&mut s);
+        assert_eq!(criterion, json!({"kind": "top", "bottom": false, "percent": true, "count": 0.25}));
+        // The top quarter of eight rows is the two highest: 7 and 8 (rows 8 and 9) show.
+        let shown = |s: &Session| {
+            let sh = s.doc().unwrap().wb.sheet(0).unwrap().clone();
+            (1..9u32).filter(|row| !sh.is_row_hidden(*row)).collect::<Vec<_>>()
+        };
+        assert_eq!(shown(&s), vec![7, 8]);
+        s.execute("data.filterBy", json!({"column": "A", "clear": true})).unwrap();
+        assert_eq!(shown(&s).len(), 8);
+        s.execute("data.filterBy", json!({"column": "A", "criterion": criterion})).unwrap();
+        assert_eq!(read(&mut s), criterion);
+        assert_eq!(shown(&s), vec![7, 8]);
+        // A count is a whole number, read back as an integer.
+        s.execute("data.filterBy", json!({"column": "A", "top": {"count": 3, "bottom": true}})).unwrap();
+        assert_eq!(read(&mut s), json!({"kind": "top", "bottom": true, "percent": false, "count": 3}));
+        assert_eq!(shown(&s), vec![1, 2, 3]);
+        let refused = s.execute("data.filterBy", json!({"column": "A", "top": {"count": 25, "percent": true}})).unwrap_err().to_string();
+        assert!(refused.contains("`count`") && refused.contains("ratio from 0 to 1") && refused.contains("25"), "{refused}");
+        let refused = s.execute("data.filterBy", json!({"column": "A", "top": {"count": 2.5}})).unwrap_err().to_string();
+        assert!(refused.contains("whole number"), "{refused}");
+        let refused = s
+            .execute("data.filterBy", json!({"column": "A", "criterion": {"kind": "top", "bottom": false, "percent": true, "count": 25}}))
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("ratio from 0 to 1"), "{refused}");
+        let refused = s.execute("data.filterBy", json!({"column": "A", "criterion": {"kind": "best"}})).unwrap_err().to_string();
+        assert!(refused.contains("values, custom, top, average, fillColor, fontColor"), "{refused}");
     }
 
     #[test]

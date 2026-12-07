@@ -108,9 +108,13 @@ pub enum CfOperator {
     NotBetween,
     Equal,
     NotEqual,
+    #[serde(rename = "greaterThan")]
     Greater,
+    #[serde(rename = "lessThan")]
     Less,
+    #[serde(rename = "greaterThanOrEqual")]
     GreaterOrEqual,
+    #[serde(rename = "lessThanOrEqual")]
     LessOrEqual,
 }
 
@@ -136,11 +140,11 @@ pub enum CfRule {
     CellIs {
         #[serde(rename = "operator")]
         op: CfOperator,
-        /// The first value, a formula.
-        #[serde(rename = "value")]
+        /// The first value, a formula (written as typed into a cell: `5`, `abc`, `=$B$1`).
+        #[serde(rename = "value", with = "crate::forms::operand")]
         a: String,
         /// The second value of `between` and `notBetween`.
-        #[serde(default, rename = "value2", skip_serializing_if = "Option::is_none")]
+        #[serde(default, rename = "value2", skip_serializing_if = "Option::is_none", with = "crate::forms::opt_operand")]
         b: Option<String>,
         style: Box<Style>,
     },
@@ -1024,10 +1028,12 @@ pub enum FilterCriterion {
         b: Option<(String, String)>,
         and: bool,
     },
+    /// The highest (or lowest) values: `count` of them, or with `percent` the share `count` of
+    /// them as a ratio, 0 to 1 (0.1 for the top 10%).
     Top10 {
         bottom: bool,
         percent: bool,
-        count: u32,
+        count: f64,
     },
     AboveAverage(bool),
     FillColor(Color),

@@ -371,7 +371,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 disabled={!Number(top.count)}
                 onClick={() => {
                   setTop(null)
-                  void filterBy({ top: { count: Math.min(500, Number(top.count)), bottom: top.bottom, percent: top.percent } })
+                  void filterBy({ top: { count: top.percent ? Math.min(100, Number(top.count)) / 100 : Math.min(500, Number(top.count)), bottom: top.bottom, percent: top.percent } })
                 }}
                 data-testid="sheet-filter-top-ok"
               >

@@ -290,7 +290,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, period?, colors?: [low, mid?, high], color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFill|redText|yellowFill|greenFill|redBorder|lightRedFillDarkRedText…}} (a rule refuses keys it does not read; newer rules take precedence)",
+            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFill|redText|yellowFill|greenFill|redBorder|lightRedFillDarkRedText…}} (a rule refuses keys it does not read; newer rules take precedence)",
             has_doc,
             add_cf
         ),
@@ -2152,9 +2152,9 @@ fn cf_rule_keys(kind: &str) -> Option<(&'static [&'static str], bool)> {
         "containsText" | "notContainsText" | "beginsWith" | "endsWith" => (&["text"], true),
         "blanks" | "noBlanks" | "errors" | "noErrors" | "duplicate" | "unique" => (&[], true),
         "top10" => (&["rank", "bottom", "percent"], true),
-        "aboveAverage" => (&["below"], true),
+        "aboveAverage" => (&["below", "equal", "stdDev"], true),
         "timePeriod" => (&["period"], true),
-        "colorScale" => (&["colors"], false),
+        "colorScale" => (&["colors", "stops"], false),
         "dataBar" => (&["min", "max", "color", "gradient", "showValue"], false),
         "iconSet" => (&["set", "thresholds", "reverse", "showValue"], false),
         _ => return None,
@@ -2267,13 +2267,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             if matches!(op, CfOperator::Between | CfOperator::NotBetween) && b.is_none() {
                 return Err(bad(CMD, "between and notBetween need `value2` as well as `value`"));
             }
-            let quote = |v: String| {
-                if kition_sheet_core::parse::parse_number_text(&v).is_some() || v.starts_with('=') {
-                    v.trim_start_matches('=').to_string()
-                } else {
-                    format!("\"{}\"", v.replace('"', "\"\""))
-                }
-            };
+            let quote = |v: String| kition_sheet_model::forms::operand::formula(&v);
             CfRule::CellIs { op, a: quote(a), b: b.map(quote), style }
         }
         "expression" => CfRule::Expression { formula: g("formula").unwrap_or_default().trim_start_matches('=').to_string(), style },
@@ -2312,8 +2306,58 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             };
             CfRule::Top10 { bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false), percent, rank, style }
         }
-        "aboveAverage" => CfRule::AboveAverage { below: rule.get("below").and_then(Json::as_bool).unwrap_or(false), equal: false, std_dev: 0, style },
+        "aboveAverage" => {
+            // `stdDev`: how many standard deviations above (or below) the average, 0 to 3.
+            let std_dev = match rule.get("stdDev") {
+                None | Some(Json::Null) => 0,
+                Some(v) => match v.as_u64() {
+                    Some(n @ 0..=3) => n as u8,
+                    _ => {
+                        return Err(bad(
+                            CMD,
+                            format!(
+                                "an aboveAverage rule's `stdDev` is a whole number of standard deviations, 0 to 3 (1 for one above the average), got {v}"
+                            ),
+                        ));
+                    }
+                },
+            };
+            CfRule::AboveAverage {
+                below: rule.get("below").and_then(Json::as_bool).unwrap_or(false),
+                equal: rule.get("equal").and_then(Json::as_bool).unwrap_or(false),
+                std_dev,
+                style,
+            }
+        }
         "timePeriod" => CfRule::TimePeriod { period: g("period").unwrap_or_else(|| "today".into()), style },
+        "colorScale" if rule.get("stops").is_some() => {
+            // The stops as `conditionalFormat.manageRules` reads them: [{threshold, color}].
+            if rule.get("colors").is_some() {
+                return Err(bad(CMD, "a colorScale rule takes `colors` or `stops`, not both"));
+            }
+            let stops = match rule.get("stops") {
+                Some(Json::Array(list)) if (2..=3).contains(&list.len()) => list
+                    .iter()
+                    .map(|stop| {
+                        let threshold = stop.get("threshold").ok_or_else(|| {
+                            bad(CMD, format!("a colorScale stop is {{threshold: {{kind: \"min\"}}, color: \"#F8696B\"}}, got {stop}"))
+                        })?;
+                        let color = match stop.get("color") {
+                            None => Color::Auto,
+                            Some(c) => super::format::color_param(Some(c)).ok_or_else(|| bad(CMD, format!("not a colour: {c}")))?,
+                        };
+                        Ok((value_kind(threshold, "number")?, color))
+                    })
+                    .collect::<Result<Vec<_>>>()?,
+                other => {
+                    return Err(bad(
+                        CMD,
+                        format!("`stops` lists two or three {{threshold, color}}, lowest first, got {}", other.cloned().unwrap_or_default()),
+                    ));
+                }
+            };
+            CfRule::ColorScale { stops }
+        }
         "colorScale" => {
             let cols: Vec<Color> = match rule.get("colors") {
                 Some(Json::Array(a)) => a
@@ -2346,18 +2390,26 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             // Files store one threshold per icon, the first (the lowest icon's) being the floor;
             // a rule takes the boundaries between icons, ascending, by default percent of the
             // span from the lowest value to the highest (0, 33, 67 for three).
-            let cuts: Vec<CfValueKind> = match rule.get("thresholds") {
-                Some(Json::Array(list)) if list.len() + 1 == count => list.iter().map(|v| value_kind(v, "percent")).collect::<Result<_>>()?,
+            // As `conditionalFormat.manageRules` reads them, one per icon with the floor first, the
+            // list goes back unchanged.
+            let thresholds: Vec<CfValueKind> = match rule.get("thresholds") {
+                Some(Json::Array(list)) if list.len() + 1 == count => {
+                    std::iter::once(Ok(CfValueKind::Percent(0.0))).chain(list.iter().map(|v| value_kind(v, "percent"))).collect::<Result<_>>()?
+                }
+                Some(Json::Array(list)) if list.len() == count => list.iter().map(|v| value_kind(v, "percent")).collect::<Result<_>>()?,
                 Some(other) => {
                     return Err(bad(
                         CMD,
-                        format!("{set} has {count} icons, so `thresholds` lists the {} boundaries between them, ascending: got {other}", count - 1),
+                        format!(
+                            "{set} has {count} icons, so `thresholds` lists the {} boundaries between them, ascending (or, as manageRules reads them, {count} with the floor first): got {other}",
+                            count - 1
+                        ),
                     ));
                 }
-                None => (1..count).map(|i| CfValueKind::Percent((100.0 * i as f64 / count as f64).round())).collect(),
+                None => std::iter::once(CfValueKind::Percent(0.0))
+                    .chain((1..count).map(|i| CfValueKind::Percent((100.0 * i as f64 / count as f64).round())))
+                    .collect(),
             };
-            let mut thresholds = vec![CfValueKind::Percent(0.0)];
-            thresholds.extend(cuts);
             CfRule::IconSet {
                 set: (*set).to_string(),
                 thresholds,

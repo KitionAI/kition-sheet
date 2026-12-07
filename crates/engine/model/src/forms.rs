@@ -89,7 +89,7 @@ pub mod percent_fraction {
     }
 }
 
-/// A number that is a count or a ratio (a top/bottom rule's `rank`): a whole number is written
+/// A number that is a count or a ratio (a top/bottom rule's `rank`, a top filter's `count`): a whole number is written
 /// as an integer (`10`), any other as a fraction (`0.25`); either reads back as the same value.
 pub(crate) mod count_or_ratio {
     use super::*;
@@ -100,6 +100,64 @@ pub(crate) mod count_or_ratio {
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<f64, D::Error> {
         f64::deserialize(d)
+    }
+}
+
+/// A cell-value rule's operand, which the engine keeps as formula text (`5`, `"abc"`, `$B$1`),
+/// written as it is typed into a cell (`5`, `abc`, `=$B$1`): what `conditionalFormat.apply`
+/// takes reads back unchanged. A text that would type as a number or a formula keeps its quotes
+/// behind `=` (`="5"`).
+pub mod operand {
+    use super::*;
+
+    /// The formula text a typed operand stands for: a number or `=formula` as it is (without the
+    /// `=`), any other text quoted.
+    pub fn formula(input: &str) -> String {
+        if kition_sheet_core::parse::parse_number_text(input).is_some() || input.starts_with('=') {
+            input.trim_start_matches('=').to_string()
+        } else {
+            format!("\"{}\"", input.replace('"', "\"\""))
+        }
+    }
+
+    /// The typed form of an operand's formula text (the inverse of [`formula`]).
+    pub fn input(formula: &str) -> String {
+        if kition_sheet_core::parse::parse_number_text(formula).is_some() {
+            return formula.to_string();
+        }
+        let literal = formula
+            .strip_prefix('"')
+            .and_then(|rest| rest.strip_suffix('"'))
+            .filter(|inner| !inner.replace("\"\"", "").contains('"'))
+            .map(|inner| inner.replace("\"\"", "\""));
+        match literal {
+            Some(text) if kition_sheet_core::parse::parse_number_text(&text).is_none() && !text.starts_with('=') => text,
+            _ => format!("={formula}"),
+        }
+    }
+
+    pub fn serialize<S: Serializer>(v: &str, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&input(v))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+        String::deserialize(d).map(|v| formula(&v))
+    }
+}
+
+/// An optional [`operand`] (with `skip_serializing_if = "Option::is_none"` and `default`).
+pub mod opt_operand {
+    use super::*;
+
+    pub fn serialize<S: Serializer>(v: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(v) => s.serialize_some(&operand::input(v)),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+        Option::<String>::deserialize(d).map(|v| v.map(|v| operand::formula(&v)))
     }
 }
 
@@ -387,7 +445,8 @@ pub(crate) enum CriterionForm {
     Top {
         bottom: bool,
         percent: bool,
-        count: u32,
+        #[serde(with = "count_or_ratio")]
+        count: f64,
     },
     Average {
         above: bool,

@@ -727,8 +727,8 @@
           "variants": {
             "cellIs": {
               "members": {
-                "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"] },
-                "value": { "kind": "string", "description": "The first value, a formula in id form." },
+                "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"] },
+                "value": { "kind": "string", "description": "The first value as typed into a cell: a number (`5`), a text (`abc`) or a formula in id form after `=`." },
                 "value2": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
@@ -814,7 +814,7 @@
           "readOnly": true,
           "members": {
             "kind": { "values": ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"] },
-            "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"] },
+            "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"] },
             "formula1": { "kind": "string", "description": "In id form." },
             "formula2": { "kind": "string", "description": "In id form.", "optional": true },
             "ignoreBlank": { "kind": "boolean" },
@@ -1186,7 +1186,7 @@
                 "and": { "kind": "boolean" }
               }
             },
-            "top": { "members": { "bottom": { "kind": "boolean" }, "percent": { "kind": "boolean" }, "count": { "kind": "integer", "minimum": 0 } } },
+            "top": { "members": { "bottom": { "kind": "boolean" }, "percent": { "kind": "boolean" }, "count": { "kind": "number", "minimum": 0, "description": "How many values; with `percent`, their share as a ratio, 0 to 1." } } },
             "average": { "members": { "above": { "kind": "boolean" } } },
             "fillColor": { "members": { "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." } } },
             "fontColor": { "members": { "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." } } }

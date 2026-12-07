@@ -245,7 +245,9 @@ fn a_filter_criterion_names_its_kind() {
         &FilterCriterion::Custom { a: ("=".into(), "*abc*".into()), b: None, and: false },
         r#"{"kind":"custom","operator":"=","value":"*abc*","and":false}"#,
     );
-    pins(&FilterCriterion::Top10 { bottom: true, percent: false, count: 3 }, r#"{"kind":"top","bottom":true,"percent":false,"count":3}"#);
+    pins(&FilterCriterion::Top10 { bottom: true, percent: false, count: 3.0 }, r#"{"kind":"top","bottom":true,"percent":false,"count":3}"#);
+    // With `percent`, the share is a ratio, 0 to 1.
+    pins(&FilterCriterion::Top10 { bottom: false, percent: true, count: 0.25 }, r#"{"kind":"top","bottom":false,"percent":true,"count":0.25}"#);
     pins(&FilterCriterion::AboveAverage(false), r#"{"kind":"average","above":false}"#);
     pins(&FilterCriterion::FillColor(Color::Rgb(255)), r##"{"kind":"fillColor","color":{"rgb":"#0000FF"}}"##);
     pins(&FilterCriterion::FontColor(Color::Auto), r#"{"kind":"fontColor"}"#);
@@ -272,7 +274,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     pins(
         &cf,
         &format!(
-            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","operator":"greaterOrEqual","value":"$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
+            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","operator":"greaterThanOrEqual","value":"=$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
         ),
     );
     pins(
@@ -335,7 +337,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
     };
     pins(
         &rule,
-        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterOrEqual","formula1":"1","formula2":"9",
+        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterThanOrEqual","formula1":"1","formula2":"9",
             "ignoreBlank":false,"dropdown":true,"inputTitle":"In","inputMessage":"msg","showInput":true,"errorTitle":"Err","errorMessage":"bad",
             "errorStyle":"warning","showError":false}"#,
     );
@@ -616,4 +618,24 @@ fn a_chart_is_the_shared_chart() {
             "series":[{"name":{"ref":"Data!$B$1"},"values":{"ref":"Data!$B$2:$B$5"},"categories":{"ref":"Data!$A$2:$A$5"},"color":{"rgb":"#FF0000"},"kind":"lineMarkers","lineWidth":1.5}],
             "legend":"right","dataLabels":true,"gridlines":false,"yAxis":{"numberFormat":"0%"},"style":2,"source":{"ref":"Data!$A$1:$B$5"},"byRows":true}"##,
     );
+}
+
+/// A cellIs rule's operands are kept as formula text and written as typed into a cell, so what
+/// `conditionalFormat.apply` takes reads back unchanged; a text that would type as a number or a
+/// formula keeps its quotes behind `=`.
+#[test]
+fn a_rules_operands_are_written_as_typed_into_a_cell() {
+    use kition_sheet_model::forms::operand;
+    for (formula, typed) in [
+        ("5", "5"),
+        ("-1.5", "-1.5"),
+        ("\"abc\"", "abc"),
+        ("\"a\"\"b\"", "a\"b"),
+        ("\"5\"", "=\"5\""),
+        ("\"=x\"", "=\"=x\""),
+        ("$B$3", "=$B$3"),
+        ("\"a\"&\"b\"", "=\"a\"&\"b\""),
+    ] {
+        assert_eq!((operand::input(formula), operand::formula(typed)), (typed.to_string(), formula.to_string()), "{formula}");
+    }
 }

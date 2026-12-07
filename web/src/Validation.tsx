@@ -194,7 +194,7 @@ export function ValidationAlert() {
 }
 
 const KINDS = ['any', 'whole', 'decimal', 'list', 'date', 'time', 'textLength', 'custom'] as const
-const OPERATORS = ['between', 'notBetween', 'equal', 'notEqual', 'greater', 'less', 'greaterOrEqual', 'lessOrEqual'] as const
+const OPERATORS = ['between', 'notBetween', 'equal', 'notEqual', 'greaterThan', 'lessThan', 'greaterThanOrEqual', 'lessThanOrEqual'] as const
 const BLANK_RULE: ValidationRule = {
   range: '',
   kind: 'any',

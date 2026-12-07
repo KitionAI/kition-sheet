@@ -1571,7 +1571,7 @@ fn a_refused_value_waits_for_the_answer_to_the_rules_message() {
     let validation = get(&doc, "validation");
     assert_eq!(validation["list"], json!(["是", "否"]));
     assert_eq!(validation["prompt"]["title"], json!("选择"));
-    assert_eq!(validation["rule"]["type"], json!("list"));
+    assert_eq!(validation["rule"]["kind"], json!("list"));
     // Stop (the default): Retry keeps it, Cancel drops it.
     KitTools::text(&mut doc, "也许", 1.0).unwrap();
     key(&mut doc, "Enter", false);
@@ -1580,6 +1580,33 @@ fn a_refused_value_waits_for_the_answer_to_the_rules_message() {
     assert_eq!(get(&doc, "editing"), json!(true), "a Stop rule never lets it in");
     doc.execute("editor.validation", json!({ "answer": "cancel" })).unwrap();
     assert_eq!((get(&doc, "editing"), value(&mut doc, "A2")["value"].clone()), (json!(false), json!(null)));
+}
+
+/// The active cell's validation rule, as `inspect` reads it, goes back to `data.validation`
+/// unchanged: cleared and written back, it reads the same.
+#[test]
+fn a_validation_rule_read_goes_back_to_data_validation_unchanged() {
+    let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
+    doc.execute(
+        "data.validation",
+        json!({ "range": "B2:B4", "kind": "decimal", "operator": "greaterThanOrEqual", "formula1": "1.5", "errorStyle": "information", "errorTitle": "Low", "errorMessage": "At least 1.5", "inputTitle": "Amount", "inputMessage": "1.5 or more", "dropdown": false, "ignoreBlank": false }),
+    )
+    .unwrap();
+    doc.execute(
+        "data.validation",
+        json!({ "range": "D2", "kind": "textLength", "operator": "between", "formula1": "2", "formula2": "8", "showError": false }),
+    )
+    .unwrap();
+    // B3, then D2.
+    for (col, row) in [(1, 2), (3, 1)] {
+        click(&mut doc, centre(col, row), false);
+        let rule = get(&doc, "validation")["rule"].clone();
+        assert!(rule.is_object(), "{rule}");
+        doc.execute("data.validation", json!({ "range": rule["range"], "clear": true })).unwrap();
+        assert_eq!(get(&doc, "validation"), Json::Null, "cleared");
+        doc.execute("data.validation", rule.clone()).unwrap();
+        assert_eq!(get(&doc, "validation")["rule"], rule);
+    }
 }
 
 /// CLN-X17: a formula typed that makes a new circular reference asks the editor to

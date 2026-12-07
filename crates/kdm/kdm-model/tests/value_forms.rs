@@ -360,7 +360,7 @@ fn every_feature() -> Workbook {
     if let Some(filter) = d.autofilter.as_mut() {
         filter.criteria = vec![
             (0, FilterCriterion::Values { values: vec!["Apples".into()], blanks: false }),
-            (1, FilterCriterion::Top10 { bottom: false, percent: true, count: 10 }),
+            (1, FilterCriterion::Top10 { bottom: false, percent: true, count: 0.1 }),
             (2, FilterCriterion::FillColor(Color::Rgb(0xFFFF00))),
         ];
     }

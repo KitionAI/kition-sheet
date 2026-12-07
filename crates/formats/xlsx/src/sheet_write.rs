@@ -974,6 +974,9 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
                 s.push_str("</customFilters>");
             }
             FilterCriterion::Top10 { bottom, percent, count } => {
+                // The file's `val` is a count, or with `percent` a percent (1 to 100).
+                // Rounded to nine places, so 0.07 is written 7 and not 7.000000000000001.
+                let count = if *percent { (count * 100.0 * 1e9).round() / 1e9 } else { *count };
                 let _ =
                     write!(s, "<top10{}{} val=\"{count}\"/>", if *bottom { " top=\"0\"" } else { "" }, if *percent { " percent=\"1\"" } else { "" });
             }

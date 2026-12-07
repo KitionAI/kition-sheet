@@ -264,7 +264,7 @@ fn every_feature() -> Workbook {
         criteria: vec![
             (0, FilterCriterion::Values { values: vec!["Apples".into()], blanks: true }),
             (1, FilterCriterion::Custom { a: ("greaterThan".into(), "1".into()), b: Some(("lessThan".into(), "9".into())), and: true }),
-            (2, FilterCriterion::Top10 { bottom: false, percent: true, count: 10 }),
+            (2, FilterCriterion::Top10 { bottom: false, percent: true, count: 0.1 }),
             (3, FilterCriterion::AboveAverage(true)),
             (4, FilterCriterion::FillColor(Color::rgb(1, 2, 3))),
             (5, FilterCriterion::FontColor(Color::Theme(1, 0))),

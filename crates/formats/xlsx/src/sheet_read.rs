@@ -768,11 +768,12 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
             let Some(a) = it.next() else { continue };
             FilterCriterion::Custom { a, b: it.next(), and: cf.flag("and", false) }
         } else if let Some(t) = fc.child("top10") {
-            FilterCriterion::Top10 {
-                bottom: !t.flag("top", true),
-                percent: t.flag("percent", false),
-                count: t.attr_f64("val").unwrap_or(10.0).clamp(0.0, 1e9) as u32,
-            }
+            // The file's `val` is a count, or with `percent` a percent (1 to 100); the model
+            // keeps a share as a ratio, 0 to 1.
+            let percent = t.flag("percent", false);
+            let val = t.attr_f64("val").unwrap_or(10.0);
+            let count = if percent { (val / 100.0).clamp(0.0, 1.0) } else { val.round().clamp(0.0, f64::from(u32::MAX)) };
+            FilterCriterion::Top10 { bottom: !t.flag("top", true), percent, count }
         } else if let Some(d) = fc.child("dynamicFilter") {
             match d.attr("type") {
                 Some("aboveAverage") => FilterCriterion::AboveAverage(true),

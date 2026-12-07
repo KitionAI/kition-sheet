@@ -384,7 +384,7 @@ read-only (kept as read).
 `CondFormat.rule` variants:
 
 Told apart by `kind`:
-- `cellIs`: `operator`: one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual`; `value`: string; `value2`: string (optional); `style`: [`CellFormat`](#cellformat)
+- `cellIs`: `operator`: one of `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`; `value`: string; `value2`: string (optional); `style`: [`CellFormat`](#cellformat)
 - `expression`: `formula`: string; `style`: [`CellFormat`](#cellformat)
 - `containsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
 - `notContainsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
@@ -898,7 +898,7 @@ read-only (kept as read).
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `kind` | one of `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` |  | required |  |
-| `operator` | one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual` |  | required |  |
+| `operator` | one of `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual` |  | required |  |
 | `formula1` | string |  | required | In id form. |
 | `formula2` | string |  |  | In id form. |
 | `ignoreBlank` | boolean |  | required |  |
@@ -1063,7 +1063,7 @@ One column's filter criterion.
 Told apart by `kind`:
 - `values`: `values`: array of string; `blanks`: boolean
 - `custom`: `operator`: string; `value`: string; `operator2`: string (optional); `value2`: string (optional); `and`: boolean
-- `top`: `bottom`: boolean; `percent`: boolean; `count`: integer (≥ 0)
+- `top`: `bottom`: boolean; `percent`: boolean; `count`: number (≥ 0)
 - `average`: `above`: boolean
 - `fillColor`: `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional)
 - `fontColor`: `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional)

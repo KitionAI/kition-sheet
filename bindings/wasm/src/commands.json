@@ -3019,6 +3019,16 @@
       "type": "boolean",
       "description": "aboveAverage: below the average instead"
      },
+     "equal": {
+      "type": "boolean",
+      "description": "aboveAverage: the average itself counts too"
+     },
+     "stdDev": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 3,
+      "description": "aboveAverage: how many standard deviations above (or below) the average, 0 to 3; default 0"
+     },
      "period": {
       "type": "string",
       "enum": [
@@ -3041,6 +3051,13 @@
        "type": "string"
       },
       "description": "colorScale: two or three hex colours, lowest to highest (the middle at the 50th percentile)"
+     },
+     "stops": {
+      "type": "array",
+      "items": {
+       "type": "json"
+      },
+      "description": "colorScale, instead of colors: two or three {threshold: {kind: min|max|number|percent|percentile|formula, value?}, color}, lowest first, as conditionalFormat.manageRules reads them"
      },
      "color": {
       "type": "string",
@@ -3089,7 +3106,7 @@
       "items": {
        "type": "json"
       },
-      "description": "iconSet: the boundaries between icons, ascending, one fewer than the icons; each a ratio of the span from the lowest value to the highest (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1). Default: equal shares (0.33 and 0.67 for three icons)"
+      "description": "iconSet: the boundaries between icons, ascending, one fewer than the icons; each a ratio of the span from the lowest value to the highest (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1). Default: equal shares (0.33 and 0.67 for three icons). As conditionalFormat.manageRules reads them (one per icon, the floor first) they go back unchanged"
      },
      "reverse": {
       "type": "boolean",

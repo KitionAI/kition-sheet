@@ -220,26 +220,15 @@ impl SheetDocument {
     }
 }
 
-/// A rule in `data.validation`'s own terms.
+/// A rule in `data.validation`'s own terms: what it answers goes back to `data.validation`
+/// unchanged. `kind`, `operator` and `errorStyle` are the words the stored rule holds.
 fn rule_json(rule: &Validation) -> Json {
-    let kind = match rule.kind {
-        ValidationKind::Any => "any",
-        ValidationKind::Whole => "whole",
-        ValidationKind::Decimal => "decimal",
-        ValidationKind::List => "list",
-        ValidationKind::Date => "date",
-        ValidationKind::Time => "time",
-        ValidationKind::TextLength => "textLength",
-        ValidationKind::Custom => "custom",
-    };
-    let operator = format!("{:?}", rule.op);
-    let operator = {
-        let mut chars = operator.chars();
-        chars.next().map(|c| c.to_ascii_lowercase().to_string() + chars.as_str()).unwrap_or_default()
-    };
+    let word = |value: Json| value.as_str().map(str::to_owned).unwrap_or_default();
+    let kind = word(serde_json::to_value(rule.kind).unwrap_or_default());
+    let operator = word(serde_json::to_value(rule.op).unwrap_or_default());
     let mut v = json!({
         "range": rule.ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(","),
-        "type": kind,
+        "kind": kind,
         "operator": operator,
         "formula1": rule.f1,
         "ignoreBlank": rule.allow_blank,
@@ -248,11 +237,7 @@ fn rule_json(rule: &Validation) -> Json {
         "inputTitle": rule.input_title,
         "inputMessage": rule.input_message,
         "showError": rule.show_error,
-        "errorStyle": match rule.error_style {
-            ErrorStyle::Stop => "stop",
-            ErrorStyle::Warning => "warning",
-            ErrorStyle::Information => "information",
-        },
+        "errorStyle": word(serde_json::to_value(rule.error_style).unwrap_or_default()),
         "errorTitle": rule.error_title,
         "errorMessage": rule.error_message,
     });

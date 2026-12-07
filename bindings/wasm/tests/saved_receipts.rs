@@ -405,3 +405,68 @@ fn saved_identity_references_do_not_churn_when_cells_are_omitted() {
     let difference = diff_read_again(&before.model_schema(), &a, &b).to_json();
     assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}));
 }
+
+/// Each path a receipt names is one `set` writes: the values before, written at those paths,
+/// give back the document as it was, and the values after give the edit again. Checked for a
+/// cell's input and style, a sheet's name and filter, a validation, a conditional format and a
+/// comment thread.
+#[test]
+fn the_paths_a_receipt_names_are_written_by_set() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({"range":"A1","values":[["n"],[1],[2],[3],[4]]})).unwrap();
+    doc.execute("data.filter", json!({"range":"A1:A5"})).unwrap();
+    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
+    doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
+        .unwrap();
+    doc.execute("comment.add", json!({"cell":"B2","body":"First","author":"Ann"})).unwrap();
+    let steps = [
+        ("cell.set", json!({"cell":"A2","input":"42"})),
+        ("format.bold", json!({"range":"A2","on":true})),
+        ("format.fillColor", json!({"range":"A3","color":"#C00000"})),
+        ("sheet.rename", json!({"name":"Results"})),
+        ("data.filterBy", json!({"column":"A","top":{"count":0.5,"percent":true}})),
+        ("data.validation", json!({"range":"C1:C4","kind":"decimal","operator":"lessThan","formula1":"5"})),
+        ("conditionalFormat.manageRules", json!({"moveDown":0})),
+        ("comment.reply", json!({"cell":"B2","body":"Second","author":"Bob"})),
+    ];
+    let schema = doc.model_schema();
+    let mut problems = Vec::new();
+    for (command, params) in steps {
+        let mut exchange = Exchange::new();
+        let version = exchange.replica(&mut doc).unwrap().version();
+        let before = state(&mut doc);
+        doc.execute(command, params.clone()).unwrap();
+        let after = state(&mut doc);
+        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let changed = receipt["changed"].as_array().cloned().unwrap_or_default();
+        if changed.is_empty() {
+            continue;
+        }
+        let writes = |side: &str| -> Value {
+            let ops: Vec<Value> = changed
+                .iter()
+                .flat_map(|object| {
+                    object["edits"]
+                        .as_array()
+                        .cloned()
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(move |edit| json!({"op":"set","target":object["id"],"field":edit["field"],"value":edit[side]}))
+                })
+                .collect();
+            json!({ "ops": ops })
+        };
+        for (side, expected) in [("before", &before), ("after", &after)] {
+            let ops = writes(side);
+            if let Err(e) = exchange.batch(&mut doc, &ops, false) {
+                problems.push(format!("{command}: the {side} values at the receipt's paths are refused: {e:?}\n{ops}"));
+                break;
+            }
+            let difference = diff_read_again(&schema, expected, &state(&mut doc)).to_json();
+            if difference != json!({"created":[],"changed":[],"moved":[],"deleted":[]}) {
+                problems.push(format!("{command}: the {side} values at {ops} leave {difference}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

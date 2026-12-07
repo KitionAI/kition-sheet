@@ -109,7 +109,6 @@ const HANDLED: &[&str] = &[
     "features.rs: author: String",
     "features.rs: b: Option<(String, String)>",
     "features.rs: collapsed_items: Vec<String>",
-    "features.rs: count: u32",
     "features.rs: criteria: Vec<(u32, FilterCriterion)>",
     "features.rs: data: Vec<u8>",
     "features.rs: error_message: String",
