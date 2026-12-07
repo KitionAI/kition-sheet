@@ -255,10 +255,17 @@ impl SheetModel {
         let shapes = std::mem::take(&mut self.shapes);
         let mut index = std::mem::take(&mut self.cell_index);
         let sheets_before: Vec<ObjectId> = self.ids.sheets.iter().map(|s| s.object.clone()).collect();
+        let threads = self.threads.take();
         self.adopt(workbook, ids);
         self.shapes = shapes;
         self.note_shapes(replica, Some(changed));
-        self.note_threads(replica);
+        // A write that made, changed or deleted no thread or comment leaves the set as it was; only
+        // one that did reads every object's type again (rule P1: one cell's edit reads no other).
+        let is_thread = |id: &ObjectId| replica.object_type(id).is_ok_and(|ty| ty == comments::THREAD || ty == comments::COMMENT);
+        match threads {
+            Some(threads) if !changed.iter().any(|id| threads.contains(id) || is_thread(id)) => self.threads = Some(threads),
+            _ => self.note_threads(replica),
+        }
         // The cell index stays for the sheets whose map and lines the write left as they were: a
         // write of only existing cells' objects. Anything else (a line, a sheet added) drops it.
         let same_sheets = sheets_before.iter().eq(self.ids.sheets.iter().map(|s| &s.object));
