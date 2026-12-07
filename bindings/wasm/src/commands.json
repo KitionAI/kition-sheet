@@ -2276,11 +2276,11 @@
      "description": "PDF only: pages",
      "type": "number"
     },
-    "width": {
+    "pixelWidth": {
      "description": "PNG only: pixels",
      "type": "number"
     },
-    "height": {
+    "pixelHeight": {
      "description": "PNG only: pixels",
      "type": "number"
     },
