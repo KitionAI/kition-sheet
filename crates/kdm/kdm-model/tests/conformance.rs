@@ -61,22 +61,22 @@ fn anchor(a1: &str) -> Anchor {
 /// paragraph.
 fn shapes() -> Vec<Shape> {
     let marked = st::RunProps {
-        font: Some("Arial".into()),
-        font_ea: Some("SimSun".into()),
-        font_cs: Some("Arial".into()),
-        font_sym: Some("Symbol".into()),
-        size: Some(12.0),
+        font_family: Some("Arial".into()),
+        font_family_east_asian: Some("SimSun".into()),
+        font_family_complex_script: Some("Arial".into()),
+        font_family_symbol: Some("Symbol".into()),
+        font_size: Some(12.0),
         bold: Some(true),
         italic: Some(false),
         underline: Some(st::Underline::Double),
         underline_color: Some(rgb(0xFF0000)),
-        strike: Some(st::Strike::Single),
+        strikethrough: Some(st::Strikethrough::Single),
         baseline: Some(0.3),
         caps: Some(st::Caps::Small),
         spacing: Some(1.5),
         kern: Some(10.0),
         fill: Some(st::Fill::Solid(rgb(0x445566))),
-        outline: Some(st::Line { width: Some(0.5), ..st::Line::default() }),
+        stroke: Some(st::Line { width: Some(0.5), ..st::Line::default() }),
         highlight: Some(rgb(0xFFFF00)),
         link: Some(st::Hyperlink::url("https://kition.ai")),
         lang: Some("en-US".into()),
@@ -97,7 +97,7 @@ fn shapes() -> Vec<Shape> {
             },
             st::Paragraph { level: 1, runs: vec![st::Run::new("second")], ..st::Paragraph::default() },
         ],
-        anchor: Some(st::Anchor::Middle),
+        vertical_align: Some(st::VerticalAlign::Center),
         ..st::TextBody::default()
     };
     let stroke: InkStroke = serde_json::from_value(serde_json::json!({
@@ -110,9 +110,9 @@ fn shapes() -> Vec<Shape> {
             id: 30,
             kind: ShapeKind::Shape,
             anchor: anchor("K20"),
-            geom: st::Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() },
+            geometry: st::Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() },
             fill: st::Fill::Solid(rgb(0x4472C4).with_alpha(0.5)),
-            line: st::Line {
+            stroke: st::Line {
                 fill: Some(st::Fill::Solid(rgb(0))),
                 width: Some(0.75),
                 dash: Some(st::Dash::Preset(st::DashPreset::Solid)),
@@ -121,12 +121,12 @@ fn shapes() -> Vec<Shape> {
             effects: st::Effects { soft_edge: Some(3.0), ..st::Effects::default() },
             text,
             groups: vec![40],
-            rot: 45.0,
+            rotation: 45.0,
             flip_h: true,
             style_refs: Some("<xdr:style/>".into()),
             adjust_kept: vec![GuideKept { name: "adj".into(), fmla: "val 19098".into() }],
             gradient_kept: kept,
-            line_gradient_kept: kept,
+            stroke_gradient_kept: kept,
             ..Default::default()
         },
         Shape { id: 31, kind: ShapeKind::Ink, anchor: anchor("M20"), ink: vec![stroke], groups: vec![40], ..Default::default() },

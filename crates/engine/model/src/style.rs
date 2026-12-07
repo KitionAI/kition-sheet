@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use kition_office_core::stored::{self, ColorBase, ColorMod, SchemeSlot};
+use crate::stored::{self, ColorBase, ColorMod, SchemeSlot};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -18,7 +18,7 @@ impl StyleId {
 /// A cell format's colour: explicit RGB, a theme slot with tint, or automatic (black text / no
 /// fill), what SpreadsheetML's `color` element holds.
 ///
-/// Stored and answered as the shared office colour (`kition_office_core::stored::Color`):
+/// Stored and answered as the shared office colour (`crate::stored::Color`):
 /// `{"rgb": "#C00000"}`, or a theme slot by name with the tint as luminance transforms, the same
 /// arithmetic as SpreadsheetML's tint (a negative tint `t` is `["lumMod", 1 + t]`, a positive one
 /// `["lumMod", 1 - t], ["lumOff", t]`): `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`.
@@ -72,7 +72,7 @@ impl Color {
             Color::Auto => None,
             Color::Rgb(v) => Some(stored::Color::rgb(stored::Rgb((v >> 16) as u8, (v >> 8) as u8, v as u8))),
             Color::Theme(i, tint) => {
-                let slot = THEME_SLOTS.get(usize::from(i)).copied().unwrap_or(SchemeSlot::Lt1);
+                let slot = THEME_SLOTS.get(usize::from(i)).copied().unwrap_or(SchemeSlot::Light1);
                 let t = i32::from(tint.clamp(-1000, 1000));
                 // Thousandths of the tint as 1/100,000 of the transforms' amounts.
                 let c = stored::Color::theme(slot);
@@ -100,10 +100,10 @@ impl Color {
             ColorBase::System { last, .. } if c.mods.is_empty() => Some(rgb(*last)),
             ColorBase::Theme(slot) => {
                 let slot = match slot {
-                    SchemeSlot::Bg1 => SchemeSlot::Lt1,
-                    SchemeSlot::Tx1 => SchemeSlot::Dk1,
-                    SchemeSlot::Bg2 => SchemeSlot::Lt2,
-                    SchemeSlot::Tx2 => SchemeSlot::Dk2,
+                    SchemeSlot::Background1 => SchemeSlot::Light1,
+                    SchemeSlot::Text1 => SchemeSlot::Dark1,
+                    SchemeSlot::Background2 => SchemeSlot::Light2,
+                    SchemeSlot::Text2 => SchemeSlot::Dark2,
                     other => *other,
                 };
                 let index = THEME_SLOTS.iter().position(|s| *s == slot)?;
@@ -124,18 +124,18 @@ impl Color {
 /// The theme slots by a cell format's theme index (SpreadsheetML's order: `lt1`, `dk1`, `lt2`,
 /// `dk2`, the six accents, the two link colours).
 pub const THEME_SLOTS: [SchemeSlot; 12] = [
-    SchemeSlot::Lt1,
-    SchemeSlot::Dk1,
-    SchemeSlot::Lt2,
-    SchemeSlot::Dk2,
+    SchemeSlot::Light1,
+    SchemeSlot::Dark1,
+    SchemeSlot::Light2,
+    SchemeSlot::Dark2,
     SchemeSlot::Accent1,
     SchemeSlot::Accent2,
     SchemeSlot::Accent3,
     SchemeSlot::Accent4,
     SchemeSlot::Accent5,
     SchemeSlot::Accent6,
-    SchemeSlot::Hlink,
-    SchemeSlot::FolHlink,
+    SchemeSlot::Hyperlink,
+    SchemeSlot::FollowedHyperlink,
 ];
 
 /// Automatic, where a colour is required: `{"auto": true}`.
@@ -232,7 +232,7 @@ fn hsl_to_rgb(h: f64, s: f64, l: f64) -> [u8; 3] {
 
 /// Workbook theme: 12 colours and the heading/body fonts.
 ///
-/// Stored as the shared office theme (`kition_office_core::stored::Theme`): its name, the twelve
+/// Stored as the shared office theme (`crate::stored::Theme`): its name, the twelve
 /// colours by slot name (`dk1` … `folHlink`) and the heading and body fonts' Latin faces
 /// (`fonts.major.latin`, `fonts.minor.latin`), with the theme part as the file wrote it (`raw`,
 /// the kit's own member) beside them.

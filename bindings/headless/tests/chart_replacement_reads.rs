@@ -104,7 +104,7 @@ async fn shape_colors_replace_the_previous_color_but_still_name_the_observed_sha
                 } else {
                     let (book, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
                     let shape = book.sheet(0).unwrap().shapes.iter().find(|shape| shape.id == 2).unwrap();
-                    let paint = if command == "chart.shapeFill" { Some(shape.fill.clone()) } else { shape.line.fill.clone() };
+                    let paint = if command == "chart.shapeFill" { Some(shape.fill.clone()) } else { shape.stroke.fill.clone() };
                     assert_eq!(
                         paint,
                         Some(kition_sheet_engine::model::stored::Fill::Solid(kition_sheet_engine::model::stored::Color::rgb(

@@ -195,7 +195,7 @@ async function styledA1() {
     { command: 'format.wrapText', params: { range: 'A1', on: true } },
     { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
     // A fixed height, so the rows below stay where clickCell finds them.
-    { command: 'row.setHeight', params: { rows: '1', height: 20 } },
+    { command: 'row.setHeight', params: { rows: '1', height: 15 } },
   ])
   await settle(200)
 }
@@ -278,7 +278,7 @@ try {
     const fills = ['#F4CCCC', '#FCE5CD', '#FFF2CC', '#D9EAD3', '#D0E0E3', '#CFE2F3', '#D9D2E9', '#EAD1DC', '#E6B8AF']
     const steps = []
     fills.forEach((color, i) => steps.push({ command: 'format.fillColor', params: { range: `${COLS[i % 3]}${Math.floor(i / 3) + 1}`, color } }))
-    steps.push({ command: 'column.setWidth', params: { cols: 'E', width: 90 } })
+    steps.push({ command: 'column.setWidth', params: { cols: 'E', width: 67.5 } })
     await ai(steps)
     await settle(200)
     const widthE = async () => (await exec('file.inspect')).sheets[0]?.columns?.E ?? null
@@ -356,7 +356,7 @@ try {
       { command: 'cell.set', params: { cell: 'E1', input: '3' } },
       { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { type: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: '#00FF00' } } } },
       { command: 'comment.addNote', params: { cell: 'F1', body: '批注' } },
-      { command: 'row.setHeight', params: { rows: '9', height: 30 } },
+      { command: 'row.setHeight', params: { rows: '9', height: 22.5 } },
     ])
     const before = await exec('file.inspect')
     await click('A1')

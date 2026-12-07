@@ -1866,7 +1866,7 @@ mod tests {
                 paragraphs: vec![kition_sheet_model::stored::Paragraph {
                     runs: vec![kition_sheet_model::stored::Run::with(
                         "Big",
-                        kition_sheet_model::stored::RunProps { size: Some(18.0), ..Default::default() },
+                        kition_sheet_model::stored::RunProps { font_size: Some(18.0), ..Default::default() },
                     )],
                     ..Default::default()
                 }],
@@ -2001,8 +2001,8 @@ mod tests {
         s.execute("format.wrapText", json!({"range": "A1:B1", "on": true})).unwrap();
         s.execute("format.orientation", json!({"range": "A1", "angle": "up"})).unwrap();
         s.execute("format.orientation", json!({"range": "B1", "angle": "down"})).unwrap();
-        s.execute("column.setWidth", json!({"cols": "A:B", "chars": 6})).unwrap();
-        s.execute("row.setHeight", json!({"rows": "1:1", "height": 267})).unwrap();
+        s.execute("column.setWidth", json!({"cols": "A:B", "width": 35.25})).unwrap();
+        s.execute("row.setHeight", json!({"rows": "1:1", "height": 200.25})).unwrap();
         let (pdf, _) = pdf_of(&mut s, json!({}));
         let pdf = String::from_utf8_lossy(&pdf);
         // The page holds only these two cells, so every text block on it is a piece of a header.

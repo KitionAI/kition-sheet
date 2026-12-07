@@ -14,7 +14,7 @@ async fn property_offset_and_group_receipt_sizes() {
         let mut doc = SheetDocument::create("Size.xlsx", 0, 0).unwrap();
         let mut ids = Vec::new();
         for i in 0..children {
-            let result = doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":(i%20)*20,"y":(i/20)*20,"w":10,"h":10}})).unwrap();
+            let result = doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":(i%20)*20,"y":(i/20)*20,"width":10,"height":10}})).unwrap();
             ids.push(result["id"].clone());
         }
         let group = if form == "parent" { Some(doc.execute("drawing.group", json!({"ids":ids})).unwrap()["id"].clone()) } else { None };

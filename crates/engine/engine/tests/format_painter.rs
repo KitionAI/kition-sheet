@@ -89,7 +89,7 @@ fn painting_keeps_values_formulas_and_the_cells_other_features() {
         "conditionalFormat.apply",
         json!({"range": "E1", "rule": {"type": "cellIs", "operator": "greaterThan", "value": "5", "style": {"fill": "#00FF00"}}}),
     );
-    run(&mut s, "row.setHeight", json!({"rows": "1", "height": 30}));
+    run(&mut s, "row.setHeight", json!({"rows": "1", "height": 22.5}));
     run(&mut s, "select.set", json!({"range": "A1"}));
     run(&mut s, "edit.formatPainter", json!({"sticky": true}));
     run(&mut s, "edit.formatPainter", json!({"apply": "B1:E1"}));
@@ -157,7 +157,7 @@ fn whole_rows_and_columns_are_painted_without_resizing_them() {
     run(&mut s, "format.bold", json!({"range": "A1", "on": true}));
     run(&mut s, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
     run(&mut s, "cell.set", json!({"cell": "H5", "input": "x"}));
-    run(&mut s, "column.setWidth", json!({"cols": "H", "width": 120}));
+    run(&mut s, "column.setWidth", json!({"cols": "H", "width": 90}));
     run(&mut s, "select.set", json!({"range": "A1"}));
     run(&mut s, "edit.formatPainter", json!({"sticky": true}));
     run(&mut s, "edit.formatPainter", json!({"apply": "5:5"}));

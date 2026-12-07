@@ -370,7 +370,7 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
                     fields.extend(["look.fill", "look.gradientKept"]);
                 }
                 if params.get("stroke").is_some() {
-                    fields.extend(["look.line", "look.lineGradientKept"]);
+                    fields.extend(["look.line", "look.strokeGradientKept"]);
                 }
                 if params.get("effects").is_some() {
                     fields.push("look.effects");
@@ -378,11 +378,11 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
                 fields
             }
             "drawing.transform" => vec!["look.groups", "look.connection"],
-            "drawing.connect" => vec!["look.kind", "look.geom"],
-            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["look.kind", "look.geom"],
+            "drawing.connect" => vec!["look.kind", "look.geometry"],
+            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["look.kind", "look.geometry"],
             "drawing.reconnect" => vec!["look.kind", "look.connection"],
             "drawing.group" | "drawing.ungroup" => vec!["look.kind", "look.groups"],
-            "ink.toShape" => vec!["look.kind", "look.ink", "look.geom", "look.fill", "look.line"],
+            "ink.toShape" => vec!["look.kind", "look.ink", "look.geometry", "look.fill", "look.line"],
             "arrange.rotate" | "arrange.align" | "arrange.group" | "arrange.bringForward" | "arrange.sendBackward" | "drawing.arrange" => Vec::new(),
             "drawing.delete" => vec!["*"],
             _ => panic!("unprojected drawing {command}"),

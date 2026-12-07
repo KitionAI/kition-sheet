@@ -4,9 +4,9 @@
 use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
+use crate::stored;
 use kition_office_core::chart::ChartKind;
 use kition_office_core::ink::InkStroke;
-use kition_office_core::stored;
 
 use crate::style::{Color, Style};
 
@@ -468,7 +468,7 @@ pub struct Anchor {
     pub one_cell: bool,
 }
 
-/// A chart on a sheet: the shared stored chart (`kition_office_core::stored::Chart`, its data as
+/// A chart on a sheet: the shared stored chart (`crate::stored::Chart`, its data as
 /// references into the workbook, `{"ref": "Sheet1!$B$2:$B$5"}`) beside the kit's own placement,
 /// its object id and cell anchor, as a shape's shared members sit beside its anchor.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -725,14 +725,14 @@ pub struct Image {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blip_ext: Option<String>,
     /// The part of the picture shown, `[left, top, right, bottom]` as fractions cut from each
-    /// edge (the shared office picture's crop, `kition_office_core::stored::Crop`); none cut is
+    /// edge (the shared office picture's crop, `crate::stored::Crop`); none cut is
     /// left out.
     #[serde(default, skip_serializing_if = "crate::forms::is_no_crop")]
-    pub crop: kition_office_core::stored::Crop,
-    /// Brightness, contrast, recolouring (`kition_office_core::stored::PictureAdjust`); none is left
+    pub crop: crate::stored::Crop,
+    /// Brightness, contrast, recolouring (`crate::stored::PictureAdjust`); none is left
     /// out.
-    #[serde(default, skip_serializing_if = "kition_office_core::stored::PictureAdjust::is_identity")]
-    pub adjust: kition_office_core::stored::PictureAdjust,
+    #[serde(default, skip_serializing_if = "crate::stored::PictureAdjust::is_identity")]
+    pub adjust: crate::stored::PictureAdjust,
 }
 
 /// What a drawing shape is, in the words `drawing.describe` reports (`KitDrawing` DR3); which
@@ -753,7 +753,7 @@ pub enum ShapeKind {
     Ink,
 }
 
-/// A drawing shape on a sheet: the shared drawing object's members (`kition_office_core::stored`:
+/// A drawing shape on a sheet: the shared drawing object's members (`crate::stored`:
 /// `fill`, `line`, `effects`, `geom`, and the frame's rotation in degrees and flips) beside the
 /// kit's own cell anchor (`anchor`, which also holds its size), its text, its groups, a connector's
 /// glued ends and the text body and style references kept as the file wrote them.
@@ -772,17 +772,17 @@ pub struct Shape {
     /// Its outline: a DrawingML preset with its adjust values by guide name, or custom paths
     /// (with the file's `a:custGeom` kept as `source`); left out: a plain rectangle.
     #[serde(default, skip_serializing_if = "is_plain_rect")]
-    pub geom: stored::Geom,
+    pub geometry: stored::Geom,
     /// How its outline is filled; left out: not filled.
     #[serde(default = "no_fill", skip_serializing_if = "stored::Fill::is_none")]
     pub fill: stored::Fill,
     /// Its pen (`a:ln`): paint, width in points, dash, cap, join, arrowheads; left out: none set.
     #[serde(default, skip_serializing_if = "stored::Line::is_empty")]
-    pub line: stored::Line,
+    pub stroke: stored::Line,
     /// Shadows, glow, soft edges, kept 3-D settings; left out: none.
     #[serde(default, skip_serializing_if = "no_effects")]
     pub effects: stored::Effects,
-    /// Its text (`KitDrawing` text, `kition_office_core::stored::TextBody`): the frame, the
+    /// Its text (`KitDrawing` text, `crate::stored::TextBody`): the frame, the
     /// paragraphs and their runs, its runs kept in one form (`crate::shape_text::normalize`). An
     /// icon's text is its name, one plain paragraph. Left out: no text.
     #[serde(default, skip_serializing_if = "no_text")]
@@ -798,7 +798,7 @@ pub struct Shape {
     pub groups: Vec<u32>,
     /// Rotation clockwise in degrees, 0 to 360 (the shared frame's `rot`), about the centre.
     #[serde(default, skip_serializing_if = "is_zero_f64")]
-    pub rot: f64,
+    pub rotation: f64,
     /// Mirrored left to right (the shared frame's `flipH`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub flip_h: bool,
@@ -827,7 +827,7 @@ pub struct Shape {
     pub gradient_kept: Option<GradientKept>,
     /// The same for a gradient painting the pen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_gradient_kept: Option<GradientKept>,
+    pub stroke_gradient_kept: Option<GradientKept>,
 }
 
 impl Default for Shape {
@@ -836,14 +836,14 @@ impl Default for Shape {
             id: 0,
             kind: ShapeKind::Shape,
             anchor: Anchor::default(),
-            geom: stored::Geom::default(),
+            geometry: stored::Geom::default(),
             fill: stored::Fill::None,
-            line: stored::Line::default(),
+            stroke: stored::Line::default(),
             effects: stored::Effects::default(),
             text: stored::TextBody::default(),
             ink: Vec::new(),
             groups: Vec::new(),
-            rot: 0.0,
+            rotation: 0.0,
             flip_h: false,
             flip_v: false,
             connection: None,
@@ -851,7 +851,7 @@ impl Default for Shape {
             style_refs: None,
             adjust_kept: Vec::new(),
             gradient_kept: None,
-            line_gradient_kept: None,
+            stroke_gradient_kept: None,
         }
     }
 }
@@ -859,7 +859,7 @@ impl Default for Shape {
 impl Shape {
     /// The preset outline's name; `None` for custom geometry.
     pub fn preset(&self) -> Option<&str> {
-        self.geom.preset_name()
+        self.geometry.preset_name()
     }
 
     /// Whether its outline is a line (`line`, a straight, bent or curved connector).
@@ -880,7 +880,7 @@ impl Shape {
                 props: stored::ParaProps { align: Some(stored::Align::Center), ..stored::ParaProps::default() },
                 ..stored::Paragraph::default()
             }],
-            anchor: Some(stored::Anchor::Middle),
+            vertical_align: Some(stored::VerticalAlign::Center),
             ..stored::TextBody::default()
         }
     }
@@ -902,10 +902,10 @@ impl Shape {
         if !matches!(self.fill, stored::Fill::Gradient(_)) {
             self.gradient_kept = None;
         }
-        if !matches!(self.line.fill, Some(stored::Fill::Gradient(_))) {
-            self.line_gradient_kept = None;
+        if !matches!(self.stroke.fill, Some(stored::Fill::Gradient(_))) {
+            self.stroke_gradient_kept = None;
         }
-        if !matches!(self.geom, stored::Geom::Preset { .. }) {
+        if !matches!(self.geometry, stored::Geom::Preset { .. }) {
             self.adjust_kept.clear();
         }
     }

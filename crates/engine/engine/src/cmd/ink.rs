@@ -159,7 +159,7 @@ mod tests {
             "{:?}",
             st.points
         );
-        assert_eq!(st.color, Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0))));
+        assert_eq!(st.color, Some(dm::Color::rgb(kition_sheet_model::stored::Rgb(0xC0, 0, 0))));
         let hl = objects.iter().find(|o| o.ink.as_ref().unwrap()[0].tool == InkTool::Highlighter).unwrap();
         assert_eq!(hl.ink.as_ref().unwrap()[0].width, 2.0, "the current pen's width for a stroke without its own");
         // Ink moves, but keeps its size and look.
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(reopened.len(), 2, "the strokes reopen as ink, not as shapes holding their points as text");
         let pen = reopened.iter().find(|o| o.ink.as_ref().unwrap()[0].tool == InkTool::Pen).unwrap();
         let st = &pen.ink.as_ref().unwrap()[0];
-        assert_eq!((st.width, st.color.clone()), (1.5, Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+        assert_eq!((st.width, st.color.clone()), (1.5, Some(dm::Color::rgb(kition_sheet_model::stored::Rgb(0xC0, 0, 0)))));
         assert!((st.points[0][0] - 110.0).abs() < 0.5 && (st.points[1][0] - 210.0).abs() < 0.5, "{:?}", st.points);
         assert!(reopened.iter().any(|o| o.ink.as_ref().unwrap()[0].tool == InkTool::Highlighter), "a highlighter stays one");
     }

@@ -63,7 +63,7 @@ pub struct DefinedName {
 
 /// The document properties (KitCommon CM-P1): the shared office type, stored in the workbook's
 /// `properties` register.
-pub use kition_office_core::stored::{DocProps, PropValue};
+pub use crate::stored::{DocProps, PropValue};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

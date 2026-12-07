@@ -90,12 +90,12 @@ ROW drawing.ink | params={"strokes":[{"points":[[10,10],[80,40]],"color":"#12345
 ROW drawing.erase | params={"x":10,"y":10,"radius":4} | resolves=active sheet; hit-tests EVERY ink shape in sheet coordinates with shared eraser algorithm | holds=active sheet protection; all ink geometry potentially entering/leaving gesture incl previously unhit strokes; axis geometry affecting ink positions | reads=part,active | writes=remove hit shapes,clear selected_shape if hit | note=ink.rs:99; hit set empty returns no mutation
 
 # cmd/drawing.rs: ids are numeric strings/numbers resolved in ACTIVE sheet, groups via group keys.
-ROW drawing.insert | params={"kind":"shape","frame":{"x":10,"y":10,"w":80,"h":40},"geometry":{"preset":"rect"}} | resolves=active sheet; frame in sheet points maps through axes; no target object | holds=sheet protection,axis geometry from origin through frame anchor,object id allocator; connector reroute footprint on changed sheet | reads=part | writes=append shape default theme-relative fill/line and optional supplied look/text; selects new id | note=drawing.rs:205 explicit frame; next_object_id scans all sheets
+ROW drawing.insert | params={"kind":"shape","frame":{"x":10,"y":10,"width":80,"height":40},"geometry":{"preset":"rect"}} | resolves=active sheet; frame in sheet points maps through axes; no target object | holds=sheet protection,axis geometry from origin through frame anchor,object id allocator; connector reroute footprint on changed sheet | reads=part | writes=append shape default theme-relative fill/line and optional supplied look/text; selects new id | note=drawing.rs:205 explicit frame; next_object_id scans all sheets
 ROW drawing.insert | params={"kind":"textBox","text":"Note"} | resolves=active sheet and active cell for frame origin; default144x48 (shape144x96) | holds=protection,active-cell address windows,axis geometry through active anchor,object id allocator | reads=part,selection | writes=append text box/shape and select it | note=drawing.rs:228 implicit frame
 ROW drawing.insert | params={"kind":"chart","range":"A1:C5","chart":{"kind":"column"}} | resolves=delegates chart.insert using range; source sheet prefix forwarded; later apply always active sheet; range absent selection/current region | holds=source values,first-column effective number formats,source name/windows,default-title source,object id allocator; requested frame axis geometry and protection | reads=part | writes=insert chart then supplied shared chart fields and optional frame transform; select id | note=drawing.rs:270; missing range adds selection/current-region boundary
 ROW drawing.delete | params={"ids":[1]} | resolves=numeric-string/number ids on active sheet; id may identify shape,chart,or group key | holds=chosen membership/kind/group membership,active sheet protection; matching group descendants; connector geometry during post-edit reroute; replaced values: entire selected shapes/charts/group descendants | reads=part,active | writes=remove named shapes/charts or every group descendant; selected_shape cleared only if named id | note=drawing.rs:318 delete path; removed content is held under the same-field decision; same-field decision
 ROW drawing.transform | params={"ids":[1],"dx":10,"dy":20} | resolves=numeric ids active sheet; group keys select descendant shapes; chart id selects chart | holds=chosen frame/placement and group membership,protection,axis geometry through old/new anchors; connector connections/endpoints/geometry; chart sources evaluated for response frames on chart path | reads=part | writes=relative transform or group proportional member transforms,reroute connectors | note=drawing.rs:318 relative frame path; group rotate/flip refused
-ROW drawing.transform | params={"id":1,"frame":{"x":10,"y":10,"w":80,"h":40}} | resolves=single numeric shape/chart id active sheet; group allowed for move/scale | holds=old frame for change detection and untouched placement/group restrictions; sheet protection; axes mapping new point; grouped members frames; connector dependencies | reads=part | writes=replace supplied absolute frame; preserve anchor mode; chart sizes clamp20..10000 | note=drawing.rs:318 absolute path; old frame can affect no-op and group scale result
+ROW drawing.transform | params={"id":1,"frame":{"x":10,"y":10,"width":80,"height":40}} | resolves=single numeric shape/chart id active sheet; group allowed for move/scale | holds=old frame for change detection and untouched placement/group restrictions; sheet protection; axes mapping new point; grouped members frames; connector dependencies | reads=part | writes=replace supplied absolute frame; preserve anchor mode; chart sizes clamp20..10000 | note=drawing.rs:318 absolute path; old frame can affect no-op and group scale result
 ROW drawing.format | params={"ids":[1],"fill":{"color":"#123456"}} | resolves=active-sheet numeric shape ids; groups and charts reject nontrivial format | holds=chosen shape kind and previous fill/gradient/alpha for equality,protection; connector rerouting dependencies of changed sheet | reads=part | writes=fill and clears gradient where solid; no source cells on ordinary shape path | note=drawing.rs:318 -> shared ops::Format -> write_back:1037
 ROW drawing.format | params={"ids":[1],"stroke":{"color":"#123456"},"effects":{"shadow":null}} | resolves=numeric shape ids active sheet | holds=chosen shape kind,line,outline width/dash/alpha and effects preserving omitted members; sheet protection | reads=part | writes=merge stroke/effects or replace geometry when supplied; unchanged fields preserved | note=drawing.rs:1071 shared merge_stroke/default line/effects merge
 ROW drawing.text | params={"id":1,"text":"New text"} | resolves=numeric id active sheet shape,textbox; chart/ink text changes refused; group nontrivial text refused | holds=shape kind,old text with its run marks,textFrame,paragraphs,textKept; protection | reads=part | writes=plain text retexted keeping run looks; explicit paragraphs set the changed alignment and run properties; textKept dropped | note=drawing.rs:1094 and shared ops::Text
@@ -565,7 +565,7 @@ mod tests {
         doc.execute("range.setValues", json!({"range":"A1","values":[["Name","Value","Other"],["One",1,2],["Two",3,4]]})).unwrap();
         doc.execute("drawing.ink", json!({"strokes":[{"points":[[10,100],[40,100]],"color":"#123456","width":2,"tool":"pen"}]})).unwrap();
         for x in [10, 180] {
-            doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"w":80,"h":40}})).unwrap();
+            doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap();
         }
         doc.execute("chart.insert", json!({"range":"A1:C3","type":"column"})).unwrap();
         doc.execute("table.insert", json!({"range":"A1:C3","name":"Sales","header":true})).unwrap();
@@ -573,7 +573,7 @@ mod tests {
         let mut grouped = Vec::new();
         for x in [400, 600] {
             grouped.push(
-                doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"w":80,"h":40}})).unwrap()["id"]
+                doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap()["id"]
                     .as_str()
                     .unwrap()
                     .parse::<u32>()
@@ -680,11 +680,11 @@ mod tests {
                 ]),
                 "drawing.format" => required.push(("drawing:2", "look.kind")),
                 "drawing.connect" => {
-                    required.extend([("drawing:2", "look.geom"), ("drawing:3", "look.geom"), ("workbook", "~nextObjectId")]);
+                    required.extend([("drawing:2", "look.geometry"), ("drawing:3", "look.geometry"), ("workbook", "~nextObjectId")]);
                 }
                 "drawing.group" => required.push(("workbook", "~nextObjectId")),
                 "drawing.reconnect" if params.get("to").is_some() => {
-                    required.push((reconnect_target_tool.as_str(), "look.geom"));
+                    required.push((reconnect_target_tool.as_str(), "look.geometry"));
                 }
                 "drawing.chart" => required.extend([("drawing:4", "parts.series"), ("cell:1!B2", "input")]),
                 "style.add" => required.push(("cell:1!B2", "style")),

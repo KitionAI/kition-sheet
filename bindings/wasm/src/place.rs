@@ -109,7 +109,10 @@ fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &
         let (b, a) = (before.frame, after.frame);
         for member in members {
             let frame = drawing::to_drawing(sheet, member).frame;
-            points.extend([(frame.x, frame.y), (a.x + (frame.x - b.x) * a.w / b.w.max(1e-6), a.y + (frame.y - b.y) * a.h / b.h.max(1e-6))]);
+            points.extend([
+                (frame.x, frame.y),
+                (a.x + (frame.x - b.x) * a.width / b.width.max(1e-6), a.y + (frame.y - b.y) * a.height / b.height.max(1e-6)),
+            ]);
         }
         for (x, y) in points {
             extent.0 = extent.0.max(sheet.row_at(y.max(0.0)));
@@ -1105,17 +1108,17 @@ impl SheetDocument {
                                 fields.extend(["look.fill", "look.gradientKept"]);
                             }
                             if params.get("stroke").is_some() {
-                                fields.extend(["look.line", "look.lineGradientKept"]);
+                                fields.extend(["look.line", "look.strokeGradientKept"]);
                             }
                             if params.get("geometry").is_some() {
-                                fields.extend(["look.geom", "look.adjustKept"]);
+                                fields.extend(["look.geometry", "look.adjustKept"]);
                             }
                             if params.get("effects").is_some() {
                                 fields.push("look.effects");
                             }
                             premise(tool, fields)
                         }
-                        "drawing.connect" => premise(tool, ["look.kind", "look.geom"]).positions(["frame", "sheet"]),
+                        "drawing.connect" => premise(tool, ["look.kind", "look.geometry"]).positions(["frame", "sheet"]),
                         "chart.shapeOutline" => premise(tool, ["look.line"]),
                         "arrange.rotate" | "arrange.align" | "arrange.group" => {
                             if sheet.images.iter().any(|image| image.id == member) {
@@ -1180,10 +1183,10 @@ impl SheetDocument {
                 && !matches!(command, "drawing.delete" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "drawing.describe")
             {
                 for shape in sheet.shapes.iter().filter(|shape| shape.connection.is_some()) {
-                    under.premises.push(premise(format!("drawing:{}", shape.id), ["look.connection", "look.geom"]).positions(["frame", "sheet"]));
+                    under.premises.push(premise(format!("drawing:{}", shape.id), ["look.connection", "look.geometry"]).positions(["frame", "sheet"]));
                     if let Some(connection) = &shape.connection {
                         for end in [connection.start.as_ref(), connection.end.as_ref()].into_iter().flatten() {
-                            under.premises.push(premise(format!("drawing:{}", end.id), ["look.geom"]).positions(["frame", "sheet"]));
+                            under.premises.push(premise(format!("drawing:{}", end.id), ["look.geometry"]).positions(["frame", "sheet"]));
                         }
                     }
                 }

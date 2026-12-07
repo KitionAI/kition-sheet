@@ -108,8 +108,8 @@ async fn chart_assignment_holds_the_destination_address() {
 async fn conditional_edits_hold_shared_connector_inputs() {
     let fixture = Fixture::new();
     fixture.colleague(&[
-        ("drawing.insert", json!({"kind":"shape","frame":{"x":220,"y":100,"w":80,"h":40}})),
-        ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"w":80,"h":40}})),
+        ("drawing.insert", json!({"kind":"shape","frame":{"x":220,"y":100,"width":80,"height":40}})),
+        ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"width":80,"height":40}})),
         ("drawing.connect", json!({"from":1,"to":2})),
     ]);
     let basis = fixture.basis().await;
@@ -152,7 +152,7 @@ async fn numeric_shape_writes_hold_the_owner_used_to_resolve_them() {
     let mut failures = Vec::new();
     for (command, params) in [("drawing.text", json!({"id":1,"text":"Agent"})), ("drawing.format", json!({"ids":[1],"fill":{"color":"#123456"}}))] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("drawing.insert", json!({"kind":"textBox","text":"Original","frame":{"x":20,"y":20,"w":80,"h":40}}))]);
+        fixture.colleague(&[("drawing.insert", json!({"kind":"textBox","text":"Original","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;
         fixture.colleague_rewrite(|wb| {
             let shape = wb.sheet_mut(0).unwrap().shapes.remove(0);

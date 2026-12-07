@@ -3,9 +3,9 @@
 //! pixels. Pictures are listed apart for the caller to place (it decodes them).
 
 use kition_office_core::kurbo::{BezPath, PathEl, Point};
-use kition_office_core::model::Rgb;
 use kition_office_core::smartart::{Item, Seg, TextAlign};
 use kition_office_core::xml::parse;
+use kition_sheet_model::stored::Rgb;
 use kition_sheet_model::{Diagram, Theme};
 
 use crate::{HAlign, Paint, Prim, Rgba, VAlign};

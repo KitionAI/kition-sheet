@@ -12,7 +12,9 @@ fn fixture() -> Session {
     session.new_workbook();
     session.execute("range.setValues", json!({"range":"A1","values":[["Item","Amount"],["One",1],["Two",2]]})).unwrap();
     for x in [10, 120] {
-        session.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"w":50,"h":30},"geometry":{"preset":"rect"}})).unwrap();
+        session
+            .execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":50,"height":30},"geometry":{"preset":"rect"}}))
+            .unwrap();
     }
     session
 }

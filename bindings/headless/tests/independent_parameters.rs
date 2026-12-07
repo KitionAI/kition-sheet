@@ -11,9 +11,9 @@ use serde_json::json;
 async fn drawing_frames_accept_the_objects_used_by_the_engine() {
     for command in ["drawing.insert", "drawing.transform"] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":20,"w":80,"h":40}}))]);
+        fixture.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":20,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;
-        let mut params = json!({"frame":{"x":120,"y":80,"w":100,"h":60}});
+        let mut params = json!({"frame":{"x":120,"y":80,"width":100,"height":60}});
         if command == "drawing.transform" {
             params["ids"] = json!(["drawing:1"]);
         } else {

@@ -14,14 +14,14 @@ async fn connect_and_group_hold_global_allocation_without_holding_another_sheets
         for related in [true, false] {
             let fixture = Fixture::new();
             fixture.colleague(&[
-                ("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":10,"w":80,"h":40}})),
-                ("drawing.insert", json!({"kind":"shape","frame":{"x":180,"y":20,"w":80,"h":40}})),
+                ("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":10,"width":80,"height":40}})),
+                ("drawing.insert", json!({"kind":"shape","frame":{"x":180,"y":20,"width":80,"height":40}})),
             ]);
             let basis = fixture.basis().await;
             if related {
                 fixture.colleague(&[
                     ("sheet.activate", json!({"sheet":"Sheet2"})),
-                    ("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":10,"w":80,"h":40}})),
+                    ("drawing.insert", json!({"kind":"shape","frame":{"x":10,"y":10,"width":80,"height":40}})),
                     ("sheet.activate", json!({"sheet":"Sheet1"})),
                 ]);
             } else {

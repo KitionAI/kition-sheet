@@ -16,7 +16,7 @@ const TEXT = 'harbour north'
 /** Puts `text` in `cell`, its column wide enough to show it, and leaves the sheet's typing alone. */
 const put = async (e, cell, text) => {
   await e.agent([
-    { command: 'column.setWidth', params: { cols: cell.replace(/\d+$/, ''), chars: 30 } },
+    { command: 'column.setWidth', params: { cols: cell.replace(/\d+$/, ''), width: 161.25 } },
     { command: 'cell.set', params: { cell, input: text } },
   ])
 }

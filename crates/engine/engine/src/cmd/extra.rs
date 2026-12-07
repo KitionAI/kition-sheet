@@ -449,7 +449,7 @@ fn colored(line: &stored::Line, color: Option<stored::Color>) -> stored::Line {
 
 fn shape_outline(s: &mut Session, p: &Json) -> Result<Json> {
     let color = str_param(p, "color").and_then(Color::from_hex).and_then(|c| c.stored());
-    with_shape(s, p, |sh| sh.line = colored(&sh.line, color))
+    with_shape(s, p, |sh| sh.stroke = colored(&sh.stroke, color))
 }
 
 fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<Json> {

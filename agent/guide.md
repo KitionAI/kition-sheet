@@ -77,9 +77,10 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   `kind` (`{"kind": "cellIs", …}`, `{"kind": "values", …}`), nothing unset written as `null`, and
   lengths in points (an object's anchor, a row's or column's `info.size`, page margins) with
   ratios as fractions (a print scale of 100% is `1`). `format.cells` takes a style in that form.
-  Command parameters take the same units (`page.margins` and `page.pageSetup` margins in points,
-  72 to the inch; a print `scale` as a fraction), and `sheet_inspect`'s `rowHeights`,
-  `colWidths` and default sizes are points.
+  Command parameters take the same units (`row.setHeight`'s `height` and `column.setWidth`'s
+  `width` in points, `page.margins` and `page.pageSetup` margins in points, 72 to the inch; a print
+  `scale` as a fraction), and `sheet_inspect`'s `rowHeights`, `colWidths` and default sizes are
+  points: a height read there is the `height` to write back.
 - **Colours** are the shared office colour, in stored values and command parameters alike:
   `{"rgb": "#C00000"}` or `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`; an automatic colour
   is left out (`"auto"` in a parameter). A cell's text marks carry `color` the same way.
@@ -88,9 +89,10 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   the sheet stores (`kind` `shape`, `textBox` or `ink`; the outline is `geometry`'s preset name or
   custom paths, not a kind; `fill`, `stroke` and `effects` with widths and blurs in points, angles
   in degrees, colour transform amounts as fractions). `drawing.format` and `drawing.insert` take the
-  same JSON; an ink stroke's points are `[x, y, pressure]` in sheet coordinates. A shape's `text`
-  is the shared text (`paragraphs` with `align` and `runs` with `font`, `size`, `bold`, `italic`,
-  `underline`, `color`; `anchor`, `insets`, `wrap`, `autofit`, `warp`): `drawing.text` with plain
+  same JSON, and a shape's `frame` (`x`, `y`, `width`, `height`, `rotation`, `flipH`, `flipV`, in
+  points and degrees); an ink stroke's points are `[x, y, pressure]` in sheet coordinates. A shape's `text`
+  is the shared text (`paragraphs` with `align` and `runs` with `fontFamily`, `fontSize`, `bold`,
+  `italic`, `underline`, `color`; `verticalAlign`, `insets`, `wrap`, `autofit`, `warp`): `drawing.text` with plain
   `text` keeps the looks of the characters it keeps, with `paragraphs` it sets the alignment and
   run properties given. Pictures carry
   their `crop` (`[left, top, right, bottom]`, fractions cut off) and `adjust` (brightness,

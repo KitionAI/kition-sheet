@@ -407,7 +407,7 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!C1`, input: '=B2*2' } },
       { command: 'format.bold', params: { range: `${q('工作表2')}!C1` } },
       { command: 'cell.mergeCenter', params: { range: `${q('工作表1')}!D1:E1` } },
-      { command: 'column.setWidth', params: { cols: 'B', width: 120 } },
+      { command: 'column.setWidth', params: { cols: 'B', width: 90 } },
     ])
     const snapshot = async () => [await cellOf(`${q('工作表1')}!A1`), await cellOf(`${q('工作表2')}!C1`), (await workbook()).sheets.map((sheet) => [sheet.name, sheet.merges])]
     const [a, b, merges] = await snapshot()

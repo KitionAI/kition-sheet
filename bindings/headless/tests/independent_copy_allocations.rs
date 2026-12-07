@@ -15,7 +15,7 @@ async fn sheet_copy_holds_global_object_ids_and_table_name_allocations() {
             let fixture = Fixture::new();
             fixture.colleague(&[
                 ("table.insert", json!({"range":"A1:B3","header":true,"name":"Sales"})),
-                ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":10,"y":20,"w":80,"h":40}})),
+                ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":10,"y":20,"width":80,"height":40}})),
             ]);
             let basis = fixture.basis().await;
             if related && allocation == "table" {
@@ -25,7 +25,7 @@ async fn sheet_copy_holds_global_object_ids_and_table_name_allocations() {
             } else if related {
                 fixture.colleague(&[
                     ("sheet.activate", json!({"sheet":"Sheet2"})),
-                    ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":200,"y":20,"w":80,"h":40}})),
+                    ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":200,"y":20,"width":80,"height":40}})),
                     ("sheet.activate", json!({"sheet":"Sheet1"})),
                 ]);
             } else {

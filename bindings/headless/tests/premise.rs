@@ -28,7 +28,7 @@ fn book() -> Vec<u8> {
     book.execute("sheet.rename", json!({ "name": "Data" })).unwrap();
     book.execute("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120], ["South", 80]] })).unwrap();
     book.execute("sheet.insert", json!({ "name": "Notes", "before": 9 })).unwrap();
-    book.execute("drawing.insert", json!({ "kind": "shape", "frame": { "x": 10, "y": 10, "w": 50, "h": 30 } })).unwrap();
+    book.execute("drawing.insert", json!({ "kind": "shape", "frame": { "x": 10, "y": 10, "width": 50, "height": 30 } })).unwrap();
     let (mut wb, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &book.save(None).unwrap()).unwrap();
     wb.active_sheet = 0;
     for sheet in &mut wb.sheets {

@@ -219,8 +219,8 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
         crate::constraints::write(inputs.tx, &object, &constrained)?;
         for (_, value) in inputs.tx.map_entries(&object, "shapes").unwrap_or_default() {
             let Some(shape) = value.as_str().map(ObjectId::from_string).filter(|id| inputs.tx.exists(id)) else { continue };
-            let look = Value::Object(inputs.tx.map_entries(&shape, "look")?.into_iter().collect());
-            if let Some(shape) = crate::shapes::read(&inputs, host, &inputs.tx.get(&shape, "frame")?, &look, &[]) {
+            let members = crate::shapes::members_of(|name| Ok(inputs.tx.get(&shape, name)?))?;
+            if let Some(shape) = crate::shapes::read(&inputs, host, &inputs.tx.get(&shape, "frame")?, &members, &[]) {
                 constrained.shapes.push(shape);
             }
         }

@@ -14,7 +14,7 @@ fn book() -> Vec<u8> {
     let values: Vec<_> = (1..=12).map(|n| json!([format!("row{n}"), n])).collect();
     doc.execute("range.setValues", json!({"range":"A1", "values":values})).unwrap();
     for x in [10, 120] {
-        doc.execute("drawing.insert", json!({"kind":"textBox","text":"before","frame":{"x":x,"y":10,"w":50,"h":30}})).unwrap();
+        doc.execute("drawing.insert", json!({"kind":"textBox","text":"before","frame":{"x":x,"y":10,"width":50,"height":30}})).unwrap();
     }
     doc.execute("drawing.ink", json!({"strokes":[{"points":[[10,100],[90,100]],"width":2}]})).unwrap();
     doc.execute("sheet.insert", json!({"name":"Notes","before":9})).unwrap();
@@ -837,8 +837,8 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
 #[tokio::test(flavor = "multi_thread")]
 async fn fixed_axis_properties_hold_their_fields_and_address_windows() {
     for (command, write, rows, unhide) in [
-        ("row.setHeight", json!({"rows":"Data!7","height":28}), true, false),
-        ("column.setWidth", json!({"cols":"Data!B","width":90}), false, false),
+        ("row.setHeight", json!({"rows":"Data!7","height":21}), true, false),
+        ("column.setWidth", json!({"cols":"Data!B","width":67.5}), false, false),
         ("row.hide", json!({"rows":"Data!7"}), true, false),
         ("column.hide", json!({"cols":"Data!B"}), false, false),
         ("row.show", json!({"rows":"Data!7"}), true, true),
@@ -1078,11 +1078,11 @@ async fn formula_metadata_changes_refuse_stale_meaning_but_allow_unrelated_cells
     for (formula, other, nested) in [
         ("=SUBTOTAL(109,B2:B9)", ("row.hide", json!({"rows":4})), false),
         ("=AGGREGATE(9,1,B2:B9)", ("row.hide", json!({"rows":4})), false),
-        ("=CELL(\"width\",B7)", ("column.setWidth", json!({"cols":"Data!B","width":140})), false),
+        ("=CELL(\"width\",B7)", ("column.setWidth", json!({"cols":"Data!B","width":105})), false),
         ("=CELL(\"sheetname\",B7)", ("sheet.rename", json!({"sheet":"Data","name":"Renamed"})), false),
         ("=SHEET(\"Data\")", ("sheet.move", json!({"sheet":"Data","to":1})), false),
         ("=SHEETS()", ("sheet.insert", json!({"name":"Added"})), false),
-        ("=D4", ("column.setWidth", json!({"cols":"Data!D","width":140})), true),
+        ("=D4", ("column.setWidth", json!({"cols":"Data!D","width":105})), true),
     ] {
         for necessary in [false, true] {
             let f = Fixture::new();

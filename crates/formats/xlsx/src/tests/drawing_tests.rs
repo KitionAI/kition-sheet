@@ -162,7 +162,7 @@ fn a_turned_and_mirrored_group_turns_its_members() {
     assert_eq!((sh.anchor.width, sh.anchor.height), (100.0, 50.0));
     // Mirrored by the group: the member is mirrored too (up-down after the turn).
     assert!(sh.flip_v && !sh.flip_h);
-    assert!(sh.rot == 90.0 || sh.rot == 270.0, "{}", sh.rot);
+    assert!(sh.rotation == 90.0 || sh.rotation == 270.0, "{}", sh.rotation);
     assert!(sh.anchor.one_cell);
 }
 
@@ -176,13 +176,13 @@ fn custom_geometry_is_kept_with_its_guides_and_redrawn_when_edited() {
         <a:noFill/><a:ln w="9525"><a:solidFill><a:srgbClr val="B4C6E7"/></a:solidFill><a:miter lim="800000"/></a:ln></xdr:spPr></xdr:sp><xdr:clientData/></xdr:oneCellAnchor>"#;
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let sh = &sheet(&wb).shapes[0];
-    let Geom::Custom { paths, source } = &sh.geom else { panic!("{:?}", sh.geom) };
+    let Geom::Custom { paths, source } = &sh.geometry else { panic!("{:?}", sh.geometry) };
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[0].d, "M 0 100 L 100 0 L 200 100 Z");
     assert_eq!((paths[1].filled, paths[1].stroked), (false, false));
     assert!(source.as_deref().is_some_and(|s| s.contains("fmla=\"*/ w 1 2\"")));
     // The pen in points, its miter limit a multiple of its width.
-    assert_eq!((sh.line.join, sh.line.miter_limit, sh.line.width), (Some(LineJoin::Miter), Some(8.0), Some(0.75)));
+    assert_eq!((sh.stroke.join, sh.stroke.miter_limit, sh.stroke.width), (Some(LineJoin::Miter), Some(8.0), Some(0.75)));
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(xml.contains(r#"<a:gd name="mid" fmla="*/ w 1 2"/>"#), "the guides are written back: {xml}");
     assert!(!xml.contains("prstGeom"), "{xml}");
@@ -190,14 +190,14 @@ fn custom_geometry_is_kept_with_its_guides_and_redrawn_when_edited() {
 
     // Edited paths are written as plain paths (the guides no longer describe them).
     let mut wb = wb;
-    if let Geom::Custom { paths, .. } = &mut wb.sheet_mut(0).unwrap().shapes[0].geom {
+    if let Geom::Custom { paths, .. } = &mut wb.sheet_mut(0).unwrap().shapes[0].geometry {
         paths[0].d = "M 0 0 L 200 0 L 200 100 Z".into();
     }
     let saved = write_xlsx(&wb).unwrap();
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(!xml.contains("fmla") && xml.contains(r#"<a:pt x="200" y="0"/>"#), "{xml}");
     let (back, _) = read_xlsx(&saved).unwrap();
-    let Geom::Custom { paths, .. } = &sheet(&back).shapes[0].geom else { panic!() };
+    let Geom::Custom { paths, .. } = &sheet(&back).shapes[0].geometry else { panic!() };
     assert_eq!(paths[0].d, "M 0 0 L 200 0 L 200 100 Z");
 }
 
@@ -217,12 +217,12 @@ fn transparency_gradients_and_pens_are_kept() {
     assert_eq!((a.kind, a.preset()), (ShapeKind::Shape, Some("ellipse")));
     let lighter = Paint::theme(SchemeSlot::Accent2).with(ColorMod::LumMod(60_000)).with(ColorMod::LumOff(40_000)).with_alpha(0.35);
     assert_eq!(a.fill, Fill::Solid(lighter));
-    assert_eq!((a.line.fill.clone(), a.line.width), (Some(Fill::Solid(Paint::rgb(Rgb(0xC0, 0, 0)).with_alpha(0.5))), Some(2.25)));
+    assert_eq!((a.stroke.fill.clone(), a.stroke.width), (Some(Fill::Solid(Paint::rgb(Rgb(0xC0, 0, 0)).with_alpha(0.5))), Some(2.25)));
     assert_eq!(
-        (a.line.cap, a.line.dash.clone(), a.line.join),
-        (Some(LineCap::Round), Some(Dash::Preset(DashPreset::SysDash)), Some(LineJoin::Round))
+        (a.stroke.cap, a.stroke.dash.clone(), a.stroke.join),
+        (Some(LineCap::Round), Some(Dash::Preset(DashPreset::ShortDash)), Some(LineJoin::Round))
     );
-    assert_eq!((a.line.head.map(|e| e.kind), a.line.tail.map(|e| e.kind)), (Some(LineEndKind::Oval), Some(LineEndKind::Stealth)));
+    assert_eq!((a.stroke.head.map(|e| e.kind), a.stroke.tail.map(|e| e.kind)), (Some(LineEndKind::Oval), Some(LineEndKind::Stealth)));
     let Fill::Gradient(g) = &s.shapes[1].fill else { panic!("{:?}", s.shapes[1].fill) };
     assert_eq!((g.angle, g.scaled, g.rotate_with_shape, g.stops.len()), (90.0, true, true, 2));
     assert_eq!((g.stops[1].pos, g.stops[1].color.alpha), (1.0, Some(0.0)));
@@ -282,8 +282,8 @@ fn style_references_give_the_colours_and_are_written_back() {
     let (wb, _, saved) = round_trip(&with_drawing(shape));
     let sh = &sheet(&wb).shapes[0];
     assert_eq!(sh.fill, Fill::Solid(Paint::theme(SchemeSlot::Accent1)));
-    assert_eq!(sh.line.fill, Some(Fill::Solid(Paint::theme(SchemeSlot::Accent1).with(ColorMod::Shade(50_000)))));
-    assert_eq!(sh.geom, Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() });
+    assert_eq!(sh.stroke.fill, Some(Fill::Solid(Paint::theme(SchemeSlot::Accent1).with(ColorMod::Shade(50_000)))));
+    assert_eq!(sh.geometry, Geom::Preset { preset: "star5".into(), adjust: [("adj".to_string(), 19098.0)].into() });
     assert!(sh.adjust_kept.is_empty(), "a `val` guide is the adjust value itself");
     let xml = part(&saved, "xl/drawings/drawing1.xml");
     assert!(xml.contains(r#"<a:prstGeom prst="star5"><a:avLst><a:gd name="adj" fmla="val 19098"/></a:avLst></a:prstGeom>"#), "{xml}");
@@ -304,9 +304,9 @@ fn shapes_made_in_kition_round_trip_unchanged() {
             id: i as u32 + 1,
             kind,
             anchor: kition_sheet_model::Anchor { cell: at("B2"), dx: 3.0, dy: 2.0, width: 90.0, height: 30.0, ..Default::default() },
-            geom: Geom::preset(preset),
+            geometry: Geom::preset(preset),
             fill: if i == 0 { Fill::Solid(Paint::theme(SchemeSlot::Accent1)) } else { Fill::None },
-            line: Line {
+            stroke: Line {
                 fill: Some(Fill::Solid(pen)),
                 tail: arrow.then_some(LineEnd { kind: LineEndKind::Triangle, ..Default::default() }),
                 ..Default::default()
@@ -333,11 +333,11 @@ fn shape_text_takes_its_colour_from_the_style_unless_a_run_sets_one() {
     let (wb, _, _) = round_trip(&with_drawing(shape));
     let mut sh = sheet(&wb).shapes[0].clone();
     let runs = &crate::shape_text(&sh).paras[0].runs;
-    assert_eq!((runs[0].color.clone(), runs[1].color.clone()), (Paint::theme(SchemeSlot::Lt1), Paint::rgb(Rgb(0xFF, 0, 0))));
+    assert_eq!((runs[0].color.clone(), runs[1].color.clone()), (Paint::theme(SchemeSlot::Light1), Paint::rgb(Rgb(0xFF, 0, 0))));
     // Plain text typed into it is white too.
     sh.text = TextBody::plain("Typed");
     sh.text_kept = None;
-    assert_eq!(crate::shape_text(&sh).paras[0].runs[0].color, Paint::theme(SchemeSlot::Lt1));
+    assert_eq!(crate::shape_text(&sh).paras[0].runs[0].color, Paint::theme(SchemeSlot::Light1));
 }
 
 #[test]
@@ -350,7 +350,11 @@ fn a_file_shapes_text_without_its_place_is_drawn_top_left_and_written_back_uncha
     );
     let (wb, _, saved) = round_trip(&with_drawing(&shape));
     let sh = &sheet(&wb).shapes[0];
-    assert_eq!((sh.kind, sh.text.anchor, sh.text.paragraphs[0].props.align), (ShapeKind::Shape, None, None), "left unset as the file gives it");
+    assert_eq!(
+        (sh.kind, sh.text.vertical_align, sh.text.paragraphs[0].props.align),
+        (ShapeKind::Shape, None, None),
+        "left unset as the file gives it"
+    );
     assert_eq!(sh.text_kept, None, "the writer writes it as it was");
     let drawn = crate::shape_text(sh);
     assert_eq!(

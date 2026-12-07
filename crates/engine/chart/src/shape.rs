@@ -3,7 +3,7 @@
 //! their centre. Their text is the caller's (it draws glyphs in its own faces).
 
 use kition_office_core::preset::FillMode;
-use kition_office_core::stored::{self, CustomPath, Fill, Geom, Gradient, LineEndKind, SchemeSlot};
+use kition_sheet_model::stored::{self, CustomPath, Fill, Geom, Gradient, LineEndKind, SchemeSlot};
 use kition_sheet_model::{Shape, ShapeKind, Theme};
 
 use crate::{Paint, Prim, Rgba};
@@ -17,10 +17,10 @@ struct ThemeColors<'a>(&'a Theme);
 impl kition_office_core::display::Resources for ThemeColors<'_> {
     fn theme_color(&self, slot: &str) -> Option<stored::Rgb> {
         let slot = match SchemeSlot::parse(slot)? {
-            SchemeSlot::Bg1 => SchemeSlot::Lt1,
-            SchemeSlot::Tx1 => SchemeSlot::Dk1,
-            SchemeSlot::Bg2 => SchemeSlot::Lt2,
-            SchemeSlot::Tx2 => SchemeSlot::Dk2,
+            SchemeSlot::Background1 => SchemeSlot::Light1,
+            SchemeSlot::Text1 => SchemeSlot::Dark1,
+            SchemeSlot::Background2 => SchemeSlot::Light2,
+            SchemeSlot::Text2 => SchemeSlot::Dark2,
             other => other,
         };
         let i = kition_sheet_model::style::THEME_SLOTS.iter().position(|s| *s == slot)?;
@@ -114,9 +114,9 @@ fn preset(geom: &Geom, name: &str, w: f32, h: f32) -> Option<Vec<Sub>> {
 /// The outline of a shape `w` × `h`: its custom paths, else its preset, else (a name the catalog
 /// does not draw) a line for a line preset and its box for any other.
 fn outline(sh: &Shape, w: f32, h: f32) -> Vec<Sub> {
-    match &sh.geom {
+    match &sh.geometry {
         Geom::Custom { paths, .. } if !paths.is_empty() => paths.iter().take(1000).flat_map(|p| custom(p, w, h)).collect(),
-        Geom::Preset { preset: name, .. } => preset(&sh.geom, name, w, h).unwrap_or_else(|| {
+        Geom::Preset { preset: name, .. } => preset(&sh.geometry, name, w, h).unwrap_or_else(|| {
             if sh.is_line() {
                 vec![Sub { pts: vec![[0.0, 0.0], [w, h]], closed: false, fill: None, stroke: true }]
             } else {
@@ -150,8 +150,8 @@ const EMU_PER_PX: f32 = 9525.0;
 
 /// The sub-paths of a custom path, flattened, in the shape's box `w` × `h`.
 fn custom(p: &CustomPath, w: f32, h: f32) -> Vec<Sub> {
-    let sx = if p.w > 0.0 { w / p.w as f32 } else { 1.0 / EMU_PER_PX };
-    let sy = if p.h > 0.0 { h / p.h as f32 } else { 1.0 / EMU_PER_PX };
+    let sx = if p.width > 0.0 { w / p.width as f32 } else { 1.0 / EMU_PER_PX };
+    let sy = if p.height > 0.0 { h / p.height as f32 } else { 1.0 / EMU_PER_PX };
     let at = |x: f32, y: f32| [x * sx, y * sy];
     let mode = p.fill_mode();
     let fill = (mode != FillMode::None).then_some(mode);
@@ -296,7 +296,7 @@ pub fn render_shape(sh: &Shape, theme: &Theme, w: f32, h: f32) -> Vec<Prim> {
     let subs = outline(sh, w, h);
     // Mirroring and rotation about the centre.
     let (cx, cy) = (w / 2.0, h / 2.0);
-    let rad = (sh.rot as f32).to_radians();
+    let rad = (sh.rotation as f32).to_radians();
     let (sin, cos) = rad.sin_cos();
     let turn = |p: [f32; 2]| {
         let x = if sh.flip_h { w - p[0] } else { p[0] } - cx;
@@ -368,7 +368,7 @@ pub fn render_shape(sh: &Shape, theme: &Theme, w: f32, h: f32) -> Vec<Prim> {
             }
         }
     }
-    let line = &sh.line;
+    let line = &sh.stroke;
     // The pen's width in pixels (one pixel when the file gives none).
     let pen = line.width.map_or(1.0, |pt| ((pt * PX_PER_PT) as f32).max(0.5));
     let stroke = line.fill.as_ref().and_then(|f| flat_rgba(f, theme));
@@ -401,7 +401,7 @@ pub fn render_shape(sh: &Shape, theme: &Theme, w: f32, h: f32) -> Vec<Prim> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_office_core::stored::{Color as Paint2, GradientStop, Line, LineEnd, Rgb};
+    use kition_sheet_model::stored::{Color as Paint2, GradientStop, Line, LineEnd, Rgb};
 
     fn theme() -> Theme {
         Theme::default()
@@ -421,7 +421,7 @@ mod tests {
         let sh = Shape {
             fill: Fill::Solid(rgb(0xFF0000).with_alpha(0.5)),
             // Three points: four pixels.
-            line: Line::solid(rgb(0x0000FF).with_alpha(0.25), 3.0),
+            stroke: Line::solid(rgb(0x0000FF).with_alpha(0.25), 3.0),
             ..Default::default()
         };
         let prims = render_shape(&sh, &theme(), 40.0, 20.0);
@@ -464,7 +464,7 @@ mod tests {
             )],
             source: None,
         };
-        let sh = Shape { fill: Fill::Solid(rgb(0x00FF00)), geom, ..Default::default() };
+        let sh = Shape { fill: Fill::Solid(rgb(0x00FF00)), geometry: geom, ..Default::default() };
         let prims = render_shape(&sh, &theme(), 50.0, 50.0);
         let Prim::Path { contours, .. } = &prims[0] else { panic!("{prims:?}") };
         assert_eq!(contours.len(), 2);
@@ -474,19 +474,19 @@ mod tests {
         assert_eq!(pixel(&img, 50, 25, 25)[3], 0, "the hole");
         // An open, unfilled path is only stroked.
         let geom = Geom::Custom { paths: vec![CustomPath::with_fill_mode(10.0, 10.0, "M 0 10 L 0 0", FillMode::None, true)], source: None };
-        let sh = Shape { line: Line::solid(rgb(0), 0.75), fill: Fill::Solid(rgb(0xFF0000)), geom, ..Default::default() };
+        let sh = Shape { stroke: Line::solid(rgb(0), 0.75), fill: Fill::Solid(rgb(0xFF0000)), geometry: geom, ..Default::default() };
         let prims = render_shape(&sh, &theme(), 2.0, 30.0);
         assert!(matches!(prims.as_slice(), [Prim::Line { pts, .. }] if pts == &vec![[0.0, 30.0], [0.0, 0.0]]), "{prims:?}");
     }
 
     #[test]
     fn rotation_and_mirroring_turn_the_outline_about_the_centre() {
-        let line = Shape { geom: Geom::preset("line"), line: Line::solid(rgb(0), 0.75), ..Default::default() };
+        let line = Shape { geometry: Geom::preset("line"), stroke: Line::solid(rgb(0), 0.75), ..Default::default() };
         let sh = Shape { flip_v: true, ..line.clone() };
         let prims = render_shape(&sh, &theme(), 10.0, 10.0);
         let Prim::Line { pts, .. } = &prims[0] else { panic!() };
         assert_eq!(pts, &vec![[0.0, 10.0], [10.0, 0.0]], "a flipped line runs up");
-        let sh = Shape { rot: 90.0, ..line };
+        let sh = Shape { rotation: 90.0, ..line };
         let prims = render_shape(&sh, &theme(), 10.0, 0.0);
         let Prim::Line { pts, .. } = &prims[0] else { panic!() };
         assert!((pts[0][0] - 5.0).abs() < 1e-4 && (pts[0][1] + 5.0).abs() < 1e-4 && (pts[1][1] - 5.0).abs() < 1e-4, "{pts:?}");
@@ -494,13 +494,13 @@ mod tests {
 
     #[test]
     fn presets_by_name_and_arrowheads() {
-        let sh = Shape { fill: Fill::Solid(rgb(0)), geom: Geom::preset("diamond"), ..Default::default() };
+        let sh = Shape { fill: Fill::Solid(rgb(0)), geometry: Geom::preset("diamond"), ..Default::default() };
         let Prim::Path { contours, .. } = &render_shape(&sh, &theme(), 20.0, 10.0)[0] else { panic!() };
         assert_eq!(contours[0], vec![[10.0, 0.0], [20.0, 5.0], [10.0, 10.0], [0.0, 5.0]]);
         // An arrow: a line with a head at its end.
         let arrow = |end: LineEndKind, head: bool| Shape {
-            geom: Geom::preset("line"),
-            line: Line {
+            geometry: Geom::preset("line"),
+            stroke: Line {
                 tail: (!head).then_some(LineEnd { kind: end, ..Default::default() }),
                 head: head.then_some(LineEnd { kind: end, ..Default::default() }),
                 ..Line::solid(rgb(0), 0.75)
@@ -516,11 +516,11 @@ mod tests {
     #[test]
     fn presets_come_from_the_shared_catalog() {
         // A preset this kit never drew itself now draws, as the other kits draw it.
-        let heart = Shape { fill: Fill::Solid(rgb(0xFF0000)), geom: Geom::preset("heart"), ..Default::default() };
+        let heart = Shape { fill: Fill::Solid(rgb(0xFF0000)), geometry: Geom::preset("heart"), ..Default::default() };
         let prims = render_shape(&heart, &Theme::default(), 100.0, 80.0);
         assert!(prims.iter().any(|p| matches!(p, Prim::Path { .. })), "{prims:?}");
         // The outline spans what the shared geometry spans.
-        let subs = preset(&heart.geom, "heart", 100.0, 80.0).unwrap_or_default();
+        let subs = preset(&heart.geometry, "heart", 100.0, 80.0).unwrap_or_default();
         let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
         for p in subs.iter().flat_map(|s| &s.pts) {
             (x0, y0, x1, y1) = (x0.min(p[0]), y0.min(p[1]), x1.max(p[0]), y1.max(p[1]));
@@ -546,7 +546,7 @@ mod tests {
         let [r, g, b] = kition_sheet_model::Color::Theme(4, 0).resolve(&theme()).unwrap();
         assert_eq!(accent, [r, g, b, 255]);
         // A darker variant is the cell colour of the same tint.
-        let darker = Paint2::theme(SchemeSlot::Accent1).with(kition_office_core::stored::ColorMod::LumMod(75_000));
+        let darker = Paint2::theme(SchemeSlot::Accent1).with(kition_sheet_model::stored::ColorMod::LumMod(75_000));
         let [r, g, b] = kition_sheet_model::Color::Theme(4, -250).resolve(&theme()).unwrap();
         let got = paint_rgba(&darker, &theme()).unwrap();
         assert!(got.iter().zip([r, g, b]).all(|(a, b)| a.abs_diff(b) <= 1), "{got:?} vs {:?}", [r, g, b]);

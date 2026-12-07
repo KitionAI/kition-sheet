@@ -5,9 +5,9 @@
 use std::fmt::Write as _;
 
 use kition_office_core::chart::LegendPos;
-use kition_office_core::stored::{self, CellRef, Fill, NumberData, SeriesName};
 use kition_sheet_core::RangeRef;
 use kition_sheet_formula::{Expr, SheetSel};
+use kition_sheet_model::stored::{self, CellRef, Fill, NumberData, SeriesName};
 use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color};

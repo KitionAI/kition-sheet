@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use std::collections::BTreeMap;
 
-use kition_office_core::stored::{Fill, Geom, Line, TextBody, quant};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
+use kition_sheet_model::stored::{Fill, Geom, Line, TextBody, quant};
 use kition_sheet_model::{
     Anchor, AnchorMode, ConnectionEnd, DiagramPart, GuideKept, Image, InkStroke, InkTool, Shape, ShapeConnection, ShapeKind, Sheet,
 };
@@ -508,7 +508,7 @@ fn read_object(
                     s.connection = Some(ShapeConnection { start, end: stop });
                 }
                 s.groups = groups.to_vec();
-                s.rot = quant::angle(f64::from(rot) / 60_000.0);
+                s.rotation = quant::angle(f64::from(rot) / 60_000.0);
                 s.flip_h = flip_h;
                 s.flip_v = flip_v;
                 sheet.shapes.push(s);
@@ -583,7 +583,7 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
         None => (Fill::None, None),
     };
     // The pen: its own paint, else its style's.
-    let (line, line_gradient_kept) = match sp.child("ln") {
+    let (line, stroke_gradient_kept) = match sp.child("ln") {
         Some(l) => {
             let (mut line, kept) = dml::read_line(l);
             if !has_fill(l) {
@@ -614,16 +614,16 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
         id: 0,
         kind: if tx_box { ShapeKind::TextBox } else { ShapeKind::Shape },
         anchor,
-        geom,
+        geometry: geom,
         fill,
-        line,
+        stroke: line,
         effects: dml::read_effects(sp),
         text,
         text_kept,
         style_refs: style.map(|s| crate::xml::dml_xml(s, "xdr:style")),
         adjust_kept,
         gradient_kept,
-        line_gradient_kept,
+        stroke_gradient_kept,
         ..Default::default()
     })
     .map(|sh| as_ink(obj, sh))
@@ -640,16 +640,19 @@ const PT_PER_PX: f64 = 0.75;
 /// corner), its pen's colour, width and opacity the stroke's colour, width and tool.
 fn as_ink(obj: &El, mut sh: Shape) -> Shape {
     let named = obj.path(&["nvSpPr", "cNvPr"]).and_then(|c| c.attr("name")).is_some_and(|n| n.starts_with(INK_NAME));
-    let path = match &sh.geom {
+    let path = match &sh.geometry {
         Geom::Custom { paths, .. } if named && sh.text.is_empty() && paths.len() == 1 => paths.first().cloned(),
         _ => None,
     };
     let Some(p) = path.filter(|p| !p.d.contains('Z') && !p.d.contains('z')) else { return sh };
-    let (sx, sy) = (if p.w > 0.0 { f64::from(sh.anchor.width) / p.w } else { 1.0 }, if p.h > 0.0 { f64::from(sh.anchor.height) / p.h } else { 1.0 });
+    let (sx, sy) = (
+        if p.width > 0.0 { f64::from(sh.anchor.width) / p.width } else { 1.0 },
+        if p.height > 0.0 { f64::from(sh.anchor.height) / p.height } else { 1.0 },
+    );
     let nums: Vec<f64> = p.d.split(|c: char| c.is_whitespace() || c == ',').filter_map(|t| t.parse::<f64>().ok()).filter(|v| v.is_finite()).collect();
     let points: Vec<[f64; 3]> = nums.as_chunks::<2>().0.iter().take(100_000).map(|[x, y]| [x * sx * PT_PER_PX, y * sy * PT_PER_PX, 0.5]).collect();
     // The pen's opacity names the tool that drew it.
-    let paint = match &sh.line.fill {
+    let paint = match &sh.stroke.fill {
         Some(Fill::Solid(c)) => Some(c.clone()),
         _ => None,
     };
@@ -658,17 +661,17 @@ fn as_ink(obj: &El, mut sh: Shape) -> Shape {
         Some(a) if a < 1.0 => InkTool::Pencil,
         _ => InkTool::Pen,
     };
-    let color = paint.and_then(|c| kition_office_core::model::Color::try_from(&kition_office_core::stored::Color { alpha: None, ..c }).ok());
-    let width = sh.line.width.unwrap_or(2.0);
+    let color = paint.and_then(|c| kition_office_core::model::Color::try_from(&kition_sheet_model::stored::Color { alpha: None, ..c }).ok());
+    let width = sh.stroke.width.unwrap_or(2.0);
     sh.ink = vec![InkStroke { tool, color, width, points }];
     sh.kind = ShapeKind::Ink;
-    sh.geom = Geom::default();
+    sh.geometry = Geom::default();
     sh.fill = Fill::None;
-    sh.line = Line::default();
+    sh.stroke = Line::default();
     sh.text_kept = None;
     sh.adjust_kept = Vec::new();
     sh.gradient_kept = None;
-    sh.line_gradient_kept = None;
+    sh.stroke_gradient_kept = None;
     sh.anchor.mode = AnchorMode::Absolute;
     sh
 }
@@ -701,7 +704,7 @@ fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64
     let width = stroke.map_or(25_400, |st| quant::length_units(st.width).max(0));
     let _ = write!(s, "<a:ln w=\"{width}\" cap=\"rnd\">");
     let color = stroke
-        .and_then(|st| Some((kition_office_core::stored::Color::try_from(st.color.as_ref()?).ok()?, st.tool)))
+        .and_then(|st| Some((kition_sheet_model::stored::Color::try_from(st.color.as_ref()?).ok()?, st.tool)))
         .and_then(|(c, tool)| dml::color_xml(&c.with_alpha(tool.alpha())));
     if let Some(c) = color {
         let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");
@@ -932,7 +935,7 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
         n,
         if tx { " txBox=\"1\"" } else { "" },
     );
-    let rot = quant::angle_units(sh.rot);
+    let rot = quant::angle_units(sh.rotation);
     if rot != 0 {
         let _ = write!(s, " rot=\"{rot}\"");
     }
@@ -944,7 +947,7 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
     }
     let (w_emu, h_emu) = (emu(bx.2.max(0.0)), emu(bx.3.max(0.0)));
     let _ = write!(s, "><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{w_emu}\" cy=\"{h_emu}\"/></a:xfrm>", emu(bx.0), emu(bx.1));
-    match &sh.geom {
+    match &sh.geometry {
         Geom::Custom { paths, source } => {
             match source.as_deref().and_then(|src| crate::custgeom::source_if_current(src, paths, w_emu as f64, h_emu as f64)) {
                 Some(src) => s.push_str(src),
@@ -970,8 +973,8 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
         .and_then(|src| crate::xml::parse(src.as_bytes()).ok())
         .and_then(|st| st.child("lnRef").and_then(|r| r.attr_u32("idx")))
         .is_some_and(|idx| idx > 0);
-    if !sh.line.is_empty() || styled_pen {
-        s.push_str(&dml::line_xml(&sh.line, sh.line_gradient_kept.as_ref()));
+    if !sh.stroke.is_empty() || styled_pen {
+        s.push_str(&dml::line_xml(&sh.stroke, sh.stroke_gradient_kept.as_ref()));
     }
     s.push_str(&dml::effects_xml(&sh.effects));
     s.push_str("</xdr:spPr>");
@@ -1202,7 +1205,7 @@ pub struct ShapeTextRun {
     pub underline: bool,
     pub strike: bool,
     /// Its paint: the run's colour (a gradient's first stop), else the style's text colour.
-    pub color: kition_office_core::stored::Color,
+    pub color: kition_sheet_model::stored::Color,
     pub font: Option<String>,
 }
 
@@ -1245,7 +1248,7 @@ pub const DEFAULT_SHAPE_STYLE: &str = "<xdr:style><a:lnRef idx=\"2\"><a:schemeCl
 /// else black. A paragraph's and its runs' unset properties come from the
 /// body's list style at its level.
 pub fn shape_text(sh: &Shape) -> ShapeText {
-    use kition_office_core::stored::{Align, Anchor as TextAnchor, RunKind, Spacing, Strike, Underline};
+    use kition_sheet_model::stored::{Align, RunKind, Spacing, Strikethrough, Underline, VerticalAlign};
     // An icon's text names it and an ink stroke's holds its points: neither is shown.
     if matches!(sh.kind, ShapeKind::Icon | ShapeKind::Ink) {
         return ShapeText::default();
@@ -1256,10 +1259,10 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
         .as_deref()
         .and_then(|src| crate::xml::parse(src.as_bytes()).ok())
         .and_then(|st| st.child("fontRef").and_then(dml::read_color))
-        .unwrap_or_else(|| kition_office_core::stored::Color::rgb(kition_office_core::stored::Rgb(0, 0, 0)));
-    let anchor = match body.anchor {
-        Some(TextAnchor::Middle) => TextPlace::Middle,
-        Some(TextAnchor::Bottom) => TextPlace::End,
+        .unwrap_or_else(|| kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0, 0, 0)));
+    let anchor = match body.vertical_align {
+        Some(VerticalAlign::Center) => TextPlace::Middle,
+        Some(VerticalAlign::Bottom) => TextPlace::End,
         _ => TextPlace::Start,
     };
     let insets = body.resolved_insets().map(|v| v.clamp(0.0, 4000.0) as f32);
@@ -1271,7 +1274,7 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
     let mut paras = Vec::new();
     for p in body.paragraphs.iter().take(10_000) {
         let mut props = p.props.clone();
-        let mut run_defaults = kition_office_core::stored::RunProps::default();
+        let mut run_defaults = kition_sheet_model::stored::RunProps::default();
         for level in [body.list_style.level(p.level), body.list_style.default_level.as_deref()].into_iter().flatten() {
             props.inherit(&level.para);
             run_defaults.inherit(&level.run);
@@ -1291,7 +1294,7 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
             _ => 0.0,
         };
         let indent = props.margin_left.map_or(0.0, |v| v.clamp(0.0, 4000.0) as f32);
-        let look = |r: &kition_office_core::stored::RunProps, text: String| {
+        let look = |r: &kition_sheet_model::stored::RunProps, text: String| {
             let mut r = r.clone();
             r.inherit(&run_defaults);
             let color = match &r.fill {
@@ -1302,13 +1305,13 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
             };
             ShapeTextRun {
                 text,
-                size: r.size.map_or(11.0, |v| v.clamp(1.0, 4000.0) as f32),
+                size: r.font_size.map_or(11.0, |v| v.clamp(1.0, 4000.0) as f32),
                 bold: r.bold.unwrap_or(false),
                 italic: r.italic.unwrap_or(false),
                 underline: r.underline.is_some_and(|u| u != Underline::None),
-                strike: r.strike.is_some_and(|s| s != Strike::None),
+                strike: r.strikethrough.is_some_and(|s| s != Strikethrough::None),
                 color,
-                font: r.font.or(r.font_ea),
+                font: r.font_family.or(r.font_family_east_asian),
             }
         };
         let empty_size = look(&p.end_props, String::new()).size;

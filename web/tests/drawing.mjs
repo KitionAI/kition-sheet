@@ -108,7 +108,7 @@ try {
   // editor state, KHP C3b), sent to the back from Shape Format, in one step. Describing without
   // ids lists every shape bottom to top once nothing is selected.
   const first = (await shapes())[0].id
-  const { id: second } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, w: 60, h: 40 } })
+  const { id: second } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
   const placed = (await run('drawing.describe', { ids: [second] })).objects[0].frame
   const onSecond = await at(placed.x + placed.w / 2, placed.y + placed.h / 2)
   await page.mouse.click(onSecond.x, onSecond.y)
@@ -134,7 +134,7 @@ try {
     await page.mouse.click(away.x, away.y)
     return (await run('drawing.describe')).objects.filter((o) => o.kind !== 'chart')
   }
-  const { id: other } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, w: 60, h: 40 } })
+  const { id: other } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
   const middleOf = async (id) => {
     const f = (await run('drawing.describe', { ids: [id] })).objects[0].frame
     return at(f.x + f.w / 2, f.y + f.h / 2)
@@ -170,7 +170,7 @@ try {
   console.log('PASS group and ungroup from Shape Format, with undo')
 
   // Connect: two shapes selected, Connect joins them with a connector glued to both.
-  const { id: target } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 160, w: 60, h: 40 } })
+  const { id: target } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 160, width: 60, height: 40 } })
   const t1 = await middleOf(target)
   await page.mouse.click(t1.x, t1.y)
   const t2 = await middleOf(first)

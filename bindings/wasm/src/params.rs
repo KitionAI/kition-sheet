@@ -37,10 +37,10 @@ impl Kind {
 /// its notation leaves out, found by reading each handler.
 const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     // KitDrawing's operations (kition-office-core `DrawingOp::parse`) read these too.
-    ("drawing.insert", &[("paragraphs", Kind::Array), ("body", Kind::Json), ("warp", Kind::Json)]),
+    ("drawing.insert", &[("paragraphs", Kind::Array), ("warp", Kind::Json)]),
     ("drawing.transform", &[("id", Kind::Json), ("frame", Kind::Json), ("dx", Kind::Number)]),
     ("drawing.format", &[("id", Kind::Json), ("effects", Kind::Json)]),
-    ("drawing.text", &[("text", Kind::Json), ("paragraphs", Kind::Array), ("body", Kind::Json), ("warp", Kind::Json)]),
+    ("drawing.text", &[("text", Kind::Json), ("paragraphs", Kind::Array), ("warp", Kind::Json)]),
     ("drawing.delete", &[("id", Kind::Json)]),
     ("drawing.erase", &[("x", Kind::Number)]),
     (

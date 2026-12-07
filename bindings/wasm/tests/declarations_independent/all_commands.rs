@@ -1055,7 +1055,7 @@ fn object_probe() -> (Set, Set, Set) {
     doc.execute("range.setValues", json!({"range":"A1","values":[["Name","Value","Other"],["One",1,2],["Two",3,4]]})).unwrap();
     doc.execute("drawing.ink", json!({"strokes":[{"points":[[10,100],[40,100]],"color":"#123456","width":2,"tool":"pen"}]})).unwrap();
     for x in [10, 180] {
-        doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"w":80,"h":40}})).unwrap();
+        doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap();
     }
     doc.execute("chart.insert", json!({"range":"A1:C3","type":"column"})).unwrap();
     doc.execute("table.insert", json!({"range":"A1:C3","name":"Sales","header":true})).unwrap();
@@ -1063,7 +1063,7 @@ fn object_probe() -> (Set, Set, Set) {
     let mut grouped = Vec::new();
     for x in [400, 600] {
         grouped.push(
-            doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"w":80,"h":40}})).unwrap()["id"]
+            doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap()["id"]
                 .as_str()
                 .unwrap()
                 .parse::<u32>()
@@ -1168,11 +1168,11 @@ fn object_probe() -> (Set, Set, Set) {
             ]),
             "drawing.format" => required.push(("drawing:2", "look.kind")),
             "drawing.connect" => {
-                required.extend([("drawing:2", "look.geom"), ("drawing:3", "look.geom"), ("workbook", "~nextObjectId")]);
+                required.extend([("drawing:2", "look.geometry"), ("drawing:3", "look.geometry"), ("workbook", "~nextObjectId")]);
             }
             "drawing.group" => required.push(("workbook", "~nextObjectId")),
             "drawing.reconnect" if params.get("to").is_some() => {
-                required.push((reconnect_target_tool.as_str(), "look.geom"));
+                required.push((reconnect_target_tool.as_str(), "look.geometry"));
             }
             "drawing.chart" => required.extend([("drawing:4", "parts.series"), ("cell:1!B2", "input")]),
             "style.add" => required.push(("cell:1!B2", "style")),

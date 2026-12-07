@@ -166,7 +166,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Row Height…",
             ["Home", "Cells", "Format"],
             None,
-            "{rows?: \"2:5\" | \"Data!2:5\", height: 20 (points on screen), sheet?: name | index}",
+            "{rows?: \"2:5\" | \"Data!2:5\", height: 15 (points), sheet?: name | index}",
             has_doc,
             row_height
         ),
@@ -175,7 +175,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Column Width…",
             ["Home", "Cells", "Format"],
             None,
-            "{cols?: \"B:D\" | \"Data!B:D\", width: 64 (points) | chars: 8.43, sheet?: name | index}",
+            "{cols?: \"B:D\" | \"Data!B:D\", width: 48 (points), sheet?: name | index}",
             has_doc,
             col_width
         ),
@@ -1200,11 +1200,18 @@ fn line_sheet(s: &Session, p: &Json, rows: bool) -> Result<usize> {
     }
 }
 
+/// The most a row's height and a column's width may be, in points.
+const MAX_ROW_HEIGHT: f64 = 409.5;
+const MAX_COL_WIDTH: f64 = 1350.0;
+
+/// `row.setHeight`: `height` in points, the kit's length unit, as `file.inspect` reads it back
+/// (the engine keeps rows in pixels at 96 dpi).
 fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
-    let h = f64_param(p, "height").ok_or_else(|| bad("row.setHeight", "missing `height`"))?;
-    if !(0.0..=546.0).contains(&h) {
-        return Err(EngineError::Other("Row height must be between 0 and 409 points.".into()));
+    let pt = f64_param(p, "height").ok_or_else(|| bad("row.setHeight", "missing `height`"))?;
+    if !(0.0..=MAX_ROW_HEIGHT).contains(&pt) {
+        return Err(EngineError::Other(format!("Row height must be between 0 and {MAX_ROW_HEIGHT} points.")));
     }
+    let h = kition_sheet_model::forms::pt_to_px(pt);
     let si = line_sheet(s, p, true)?;
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
@@ -1212,7 +1219,7 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
         for (a, b) in lines {
             for r in a..=b.min(a.saturating_add(1_048_575)) {
                 let e = sh.rows.entry(r).or_default();
-                e.size = Some(h as f32);
+                e.size = Some(h);
                 e.hidden = h == 0.0;
                 e.custom = true;
             }
@@ -1221,15 +1228,14 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// `column.setWidth`: `width` in points, as `file.inspect` reads it back (the engine keeps
+/// columns in pixels at 96 dpi).
 fn col_width(s: &mut Session, p: &Json) -> Result<Json> {
-    let w = match (f64_param(p, "width"), f64_param(p, "chars")) {
-        (Some(w), _) => w,
-        (None, Some(c)) => chars_to_points(c),
-        _ => return Err(bad("column.setWidth", "missing `width`")),
-    };
-    if !(0.0..=1800.0).contains(&w) {
-        return Err(EngineError::Other("Column width must be between 0 and 255 characters.".into()));
+    let pt = f64_param(p, "width").ok_or_else(|| bad("column.setWidth", "missing `width`"))?;
+    if !(0.0..=MAX_COL_WIDTH).contains(&pt) {
+        return Err(EngineError::Other(format!("Column width must be between 0 and {MAX_COL_WIDTH} points.")));
     }
+    let w = kition_sheet_model::forms::pt_to_px(pt);
     let si = line_sheet(s, p, false)?;
     let lines = line_targets(s, p, false)?;
     edit(s, |cx| {
@@ -1237,7 +1243,7 @@ fn col_width(s: &mut Session, p: &Json) -> Result<Json> {
         for (a, b) in lines {
             for c in a..=b {
                 let e = sh.cols.entry(c).or_default();
-                e.size = Some(w as f32);
+                e.size = Some(w);
                 e.hidden = w == 0.0;
             }
         }
@@ -1245,8 +1251,8 @@ fn col_width(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-/// A column width in characters (of the default font's digit width, 7 px) → points.
-pub fn chars_to_points(c: f64) -> f64 {
+/// A column width in characters (of the default font's digit width, 7 px) → pixels.
+pub fn chars_to_px(c: f64) -> f64 {
     if c <= 0.0 {
         0.0
     } else if c < 1.0 {
@@ -1256,7 +1262,9 @@ pub fn chars_to_points(c: f64) -> f64 {
     }
 }
 
-pub fn points_to_chars(px: f64) -> f64 {
+/// A column width in pixels → characters of the default font's digit width (what the editor shows
+/// beside the width while a column is resized).
+pub fn px_to_chars(px: f64) -> f64 {
     if px <= 12.0 { (px / 12.0 * 100.0).round() / 100.0 } else { ((px - 5.0) / 7.0 * 100.0 + 0.5).trunc() / 100.0 }
 }
 
@@ -1388,7 +1396,7 @@ mod tests {
 
     #[test]
     fn width_units() {
-        assert_eq!(chars_to_points(8.43), 64.0);
-        assert!((points_to_chars(64.0) - 8.43).abs() < 0.01);
+        assert_eq!(chars_to_px(8.43), 64.0);
+        assert!((px_to_chars(64.0) - 8.43).abs() < 0.01);
     }
 }

@@ -65,7 +65,7 @@ pub mod opt_px_pt {
 /// 50.399999141693115); read back, they are the same `f32`.
 pub mod inch_pt {
     use super::*;
-    use kition_office_core::stored::quant;
+    use crate::stored::quant;
 
     pub fn serialize<S: Serializer>(inches: &[f32; 6], s: S) -> Result<S::Ok, S::Error> {
         inches.map(|i| quant::length(f64::from(i) * 72.0)).serialize(s)
@@ -413,7 +413,7 @@ pub mod named_styles {
 
 /// Colours kept as `0xRRGGBB`, written as the shared type's `"#RRGGBB"`.
 pub mod rgb_list {
-    use kition_office_core::stored::Rgb;
+    use crate::stored::Rgb;
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(colors: &[u32], s: S) -> Result<S::Ok, S::Error> {
@@ -426,8 +426,8 @@ pub mod rgb_list {
 }
 
 /// Whether a crop cuts nothing.
-pub fn is_no_crop(crop: &kition_office_core::stored::Crop) -> bool {
-    *crop == kition_office_core::stored::NO_CROP
+pub fn is_no_crop(crop: &crate::stored::Crop) -> bool {
+    *crop == crate::stored::NO_CROP
 }
 
 /// Run colours (a palette's recently used ones) as the shared colour, with the file's own

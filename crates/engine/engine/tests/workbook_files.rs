@@ -65,7 +65,7 @@ fn opened_rows_are_sized_by_their_fonts() {
     let mut s = session();
     run(&mut s, "cell.set", json!({"cell": "A1", "input": "第一行\n第二行\n第三行\n第四行"}));
     run(&mut s, "format.wrapText", json!({"range": "A1"}));
-    run(&mut s, "row.setHeight", json!({"rows": "3", "height": 40}));
+    run(&mut s, "row.setHeight", json!({"rows": "3", "height": 30}));
     let bytes = save_bytes(&s.doc().unwrap().wb, "rows.xlsx").unwrap();
     let (wb, _) = open_bytes("rows.xlsx", &bytes).unwrap();
     let sheet = wb.sheet(0).unwrap();

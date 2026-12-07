@@ -415,8 +415,8 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!F1`, input: '合并' } },
       { command: 'cell.merge', params: { range: `${q('工作表2')}!F1:H1` } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'row.setHeight', params: { rows: '1:1', height: 40 } },
-      { command: 'column.setWidth', params: { cols: 'F:F', chars: 25 } },
+      { command: 'row.setHeight', params: { rows: '1:1', height: 30 } },
+      { command: 'column.setWidth', params: { cols: 'F:F', width: 135 } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')

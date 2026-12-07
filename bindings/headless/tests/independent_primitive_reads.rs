@@ -119,9 +119,9 @@ async fn direct_ink_holds_anchor_geometry_and_id_allocation_but_keeps_unrelated_
         let fixture = Fixture::new();
         let basis = fixture.basis().await;
         match change {
-            "anchor row" => fixture.colleague(&[("row.setHeight", json!({"rows":"1:1","height":44}))]),
+            "anchor row" => fixture.colleague(&[("row.setHeight", json!({"rows":"1:1","height":33}))]),
             "object allocation" => fixture.colleague(&[("shape.insert", json!({"kind":"triangle","at":"Sheet2!B2"}))]),
-            "distant row" => fixture.colleague(&[("row.setHeight", json!({"rows":"50:50","height":44}))]),
+            "distant row" => fixture.colleague(&[("row.setHeight", json!({"rows":"50:50","height":33}))]),
             "same sheet cell" => fixture.colleague(&[("cell.set", json!({"cell":"Z20","input":"colleague"}))]),
             _ => fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"colleague"}))]),
         }

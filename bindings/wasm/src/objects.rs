@@ -484,7 +484,7 @@ impl SheetDocument {
                     .filter(|n| !n.is_empty())
                     .ok_or("format.fontName: missing `name`")?
                     .to_owned();
-                Box::new(move |r| r.font = Some(name.clone()))
+                Box::new(move |r| r.font_family = Some(name.clone()))
             }
             "format.fontSize" => {
                 let size = params
@@ -492,7 +492,7 @@ impl SheetDocument {
                     .and_then(serde_json::Value::as_f64)
                     .filter(|n| (1.0..=409.0).contains(n))
                     .ok_or("format.fontSize: `size` is 1 to 409")?;
-                Box::new(move |r| r.size = Some(size))
+                Box::new(move |r| r.font_size = Some(size))
             }
             _ => {
                 let color = params.get("color").and_then(kition_office_core::model::Color::from_value).ok_or("format.color: missing `color`")?;
@@ -548,7 +548,7 @@ impl SheetDocument {
         let Some(o) = self.selected_object() else { return };
         let quad = |f: &Xfrm| {
             let a = f.affine();
-            let pts = [(0.0, 0.0), (f.w, 0.0), (f.w, f.h), (0.0, f.h)].map(|(x, y)| canvas(a * Point::new(x, y)));
+            let pts = [(0.0, 0.0), (f.width, 0.0), (f.width, f.height), (0.0, f.height)].map(|(x, y)| canvas(a * Point::new(x, y)));
             format!(
                 "M{:.1},{:.1} L{:.1},{:.1} L{:.1},{:.1} L{:.1},{:.1} Z",
                 pts[0][0], pts[0][1], pts[1][0], pts[1][1], pts[2][0], pts[2][1], pts[3][0], pts[3][1]
@@ -677,8 +677,9 @@ mod tests {
 
     fn with_shape() -> (SheetDocument, String) {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        let r =
-            doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "w": 120, "h": 60 } })).unwrap();
+        let r = doc
+            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 120, "height": 60 } }))
+            .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
         doc.session.selected_shape = None;
         (doc, id)
@@ -701,10 +702,10 @@ mod tests {
         let ellipse = doc.session.selected_shape.unwrap().to_string();
         let e = shape(&mut doc, &ellipse);
         assert_eq!(e.geometry, kition_office_core::model::Geometry::preset("ellipse"));
-        assert!((e.frame.x - 100.0).abs() < 1.0 && (e.frame.w - 120.0).abs() < 1.0 && (e.frame.h - 60.0).abs() < 1.0, "{:?}", e.frame);
+        assert!((e.frame.x - 100.0).abs() < 1.0 && (e.frame.width - 120.0).abs() < 1.0 && (e.frame.height - 60.0).abs() < 1.0, "{:?}", e.frame);
         assert_eq!(doc.session.draw_shape, None);
         let rect = doc
-            .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 300, "w": 120, "h": 50 } }))
+            .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 300, "width": 120, "height": 50 } }))
             .unwrap()["id"]
             .as_str()
             .unwrap()
@@ -733,8 +734,9 @@ mod tests {
     fn a_connectors_end_drags_onto_another_shape_in_one_step() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         let ins = |doc: &mut SheetDocument, x: f64, y: f64| -> String {
-            let r =
-                doc.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "w": 80, "h": 40 } })).unwrap();
+            let r = doc
+                .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } }))
+                .unwrap();
             r["id"].as_str().unwrap().to_string()
         };
         let (a, b, c) = (ins(&mut doc, 40.0, 40.0), ins(&mut doc, 300.0, 200.0), ins(&mut doc, 40.0, 300.0));
@@ -821,7 +823,7 @@ mod tests {
     fn a_shapes_adjust_handle_reshapes_it_in_one_step() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         let r = doc
-            .execute("drawing.insert", json!({ "geometry": { "preset": "roundRect" }, "frame": { "x": 100, "y": 60, "w": 200, "h": 100 } }))
+            .execute("drawing.insert", json!({ "geometry": { "preset": "roundRect" }, "frame": { "x": 100, "y": 60, "width": 200, "height": 100 } }))
             .unwrap();
         let id = r["id"].as_str().unwrap().to_string();
         doc.session.selected_shape = None;
@@ -841,7 +843,7 @@ mod tests {
         doc.pointer(&ev(PointerAction::Up, at.x + 25.0, at.y)).unwrap();
         let after = shape(&mut doc, &id);
         let v = after.geometry.adjust_values()[0];
-        assert!((v - (16_667.0 + 25.0 / o.frame.h.min(o.frame.w) * 100_000.0)).abs() <= 1.0, "{:?}", after.geometry);
+        assert!((v - (16_667.0 + 25.0 / o.frame.height.min(o.frame.width) * 100_000.0)).abs() <= 1.0, "{:?}", after.geometry);
         assert_eq!(after.frame, o.frame);
         assert_eq!(undo_steps(&doc), steps + 1);
         // It is saved and reads back.
@@ -883,14 +885,14 @@ mod tests {
         doc.pointer(&ev(PointerAction::Drag, 250.0, 140.0)).unwrap();
         doc.pointer(&ev(PointerAction::Up, 250.0, 140.0)).unwrap();
         let f = shape(&mut doc, &id).frame;
-        assert!((f.w - 150.0).abs() < 0.01 && (f.h - 80.0).abs() < 0.01, "{f:?}");
+        assert!((f.width - 150.0).abs() < 0.01 && (f.height - 80.0).abs() < 0.01, "{f:?}");
         // The rotation handle, 20 pt above the top centre; a drag to the right of the centre turns
         // it a quarter.
-        let (cx, cy) = (f.x + f.w / 2.0, f.y + f.h / 2.0);
+        let (cx, cy) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
         doc.pointer(&ev(PointerAction::Down, cx, f.y - 20.0)).unwrap();
         doc.pointer(&ev(PointerAction::Drag, cx + 100.0, cy)).unwrap();
         doc.pointer(&ev(PointerAction::Up, cx + 100.0, cy)).unwrap();
-        assert!((shape(&mut doc, &id).frame.rot - 90.0).abs() < 0.5);
+        assert!((shape(&mut doc, &id).frame.rotation - 90.0).abs() < 0.5);
         // A move cancelled with Escape changes nothing.
         let before = shape(&mut doc, &id).frame;
         doc.pointer(&ev(PointerAction::Down, cx, cy)).unwrap();
@@ -951,7 +953,7 @@ mod paint_tests {
     #[test]
     fn a_shape_split_across_tiles_paints_the_same() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "w": 180, "h": 120 }, "fill": { "color": "#FF0000" }, "stroke": { "none": true } })).unwrap();
+        doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": "#FF0000" }, "stroke": { "none": true } })).unwrap();
         let (w, h) = (400u32, 300u32);
         let whole = doc.render(0.0, 0.0, 1.0, w, h).unwrap();
         let top = doc.render(0.0, 0.0, 1.0, w, 150).unwrap();

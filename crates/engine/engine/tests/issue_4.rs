@@ -52,21 +52,21 @@ fn col_width(s: &Session, col: u32) -> Option<f32> {
 #[test]
 fn row_height_takes_a_single_row_and_lists() {
     let mut s = workbook();
-    s.execute("row.setHeight", json!({"rows": "9", "height": 30})).unwrap();
+    s.execute("row.setHeight", json!({"rows": "9", "height": 22.5})).unwrap();
     assert_eq!(row_height(&s, 9), Some(30.0));
     assert_eq!(row_height(&s, 8), None);
-    s.execute("row.setHeight", json!({"rows": "2:3,5", "height": 12})).unwrap();
+    s.execute("row.setHeight", json!({"rows": "2:3,5", "height": 9})).unwrap();
     assert_eq!([row_height(&s, 2), row_height(&s, 3), row_height(&s, 4), row_height(&s, 5)], [Some(12.0), Some(12.0), None, Some(12.0)]);
-    s.execute("row.setHeight", json!({"rows": 7, "height": 40})).unwrap();
+    s.execute("row.setHeight", json!({"rows": 7, "height": 30})).unwrap();
     assert_eq!(row_height(&s, 7), Some(40.0));
-    assert!(s.execute("row.setHeight", json!({"rows": "abc", "height": 20})).is_err());
-    assert!(s.execute("column.setWidth", json!({"cols": "12", "width": 20})).is_err());
+    assert!(s.execute("row.setHeight", json!({"rows": "abc", "height": 15})).is_err());
+    assert!(s.execute("column.setWidth", json!({"cols": "12", "width": 15})).is_err());
 }
 
 #[test]
 fn column_width_takes_a_single_column() {
     let mut s = workbook();
-    s.execute("column.setWidth", json!({"cols": "C", "width": 100})).unwrap();
+    s.execute("column.setWidth", json!({"cols": "C", "width": 75})).unwrap();
     assert_eq!(col_width(&s, 2), Some(100.0));
     assert_eq!(col_width(&s, 3), None);
 }

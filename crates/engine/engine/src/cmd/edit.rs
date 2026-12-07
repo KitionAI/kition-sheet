@@ -2522,7 +2522,7 @@ mod tests {
         assert_eq!(width(&s, 4), default, "decimals are shown fewer, not widened");
         s.execute("cell.set", json!({"cell": "F1", "input": "a long piece of text", "widen": true})).unwrap();
         assert_eq!(width(&s, 5), default, "text overflows instead");
-        s.execute("column.setWidth", json!({"cols": "G", "width": 40})).unwrap();
+        s.execute("column.setWidth", json!({"cols": "G", "width": 30})).unwrap();
         let set = width(&s, 6);
         s.execute("cell.set", json!({"cell": "G1", "input": "2026-11-27", "widen": true})).unwrap();
         assert_eq!(width(&s, 6), set, "a width that was set stays");

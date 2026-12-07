@@ -9,9 +9,9 @@ use kition_office_core::Xfrm;
 use kition_office_core::chart::{ChartKind as Kind, ChartSpec};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
-use kition_office_core::stored;
 use kition_sheet_chart::WorkbookCells;
 use kition_sheet_core::CellRef;
+use kition_sheet_model::stored;
 use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook};
 use serde_json::json;
 
@@ -107,8 +107,8 @@ pub fn to_drawing(wb: &Workbook, si: usize, sheet: &Sheet, c: &Chart) -> Drawing
 
 /// Writes what differs between `before` and `after` into chart `c`.
 pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &DrawingObject) -> Result<(), DrawingError> {
-    if (after.frame.rot, after.frame.flip_h, after.frame.flip_v) != (before.frame.rot, before.frame.flip_h, before.frame.flip_v) {
-        return Err(DrawingError::unsupported("frame.rot", "a chart does not turn"));
+    if (after.frame.rotation, after.frame.flip_h, after.frame.flip_v) != (before.frame.rotation, before.frame.flip_h, before.frame.flip_v) {
+        return Err(DrawingError::unsupported("frame.rotation", "a chart does not turn"));
     }
     for (property, changed) in [
         ("fill", after.fill != before.fill),
@@ -129,8 +129,8 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
             cell,
             dx: (x - sheet.col_left(cell.col)) as f32,
             dy: (y - sheet.row_top(cell.row)) as f32,
-            width: (f.w as f32).clamp(20.0, 10_000.0),
-            height: (f.h as f32).clamp(20.0, 10_000.0),
+            width: (f.width as f32).clamp(20.0, 10_000.0),
+            height: (f.height as f32).clamp(20.0, 10_000.0),
             ..c.anchor
         };
     }
@@ -213,7 +213,7 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     for (s, (a, b)) in c.chart.series.iter_mut().zip(now.series.iter().zip(&was.series)) {
         s.smooth = a.smooth;
         if a.line_width != b.line_width {
-            s.line.width = a.line_width;
+            s.stroke.width = a.line_width;
         }
         if a.marker != b.marker {
             s.marker.clone_from(&a.marker);
@@ -234,8 +234,9 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         }
         if a.error_bars != b.error_bars {
             // Both ways along the values by the amount described; their pen stays.
-            let line = s.error_bars.as_ref().map(|e| e.line.clone()).unwrap_or_default();
-            s.error_bars = a.error_bars.as_ref().map(|e| stored::ErrorBars { kind: e.kind.clone(), value: e.value, line, ..Default::default() });
+            let line = s.error_bars.as_ref().map(|e| e.stroke.clone()).unwrap_or_default();
+            s.error_bars =
+                a.error_bars.as_ref().map(|e| stored::ErrorBars { kind: e.kind.clone(), value: e.value, stroke: line, ..Default::default() });
         }
         if a.color != b.color {
             s.fill = a

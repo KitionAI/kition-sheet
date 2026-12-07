@@ -35,7 +35,7 @@ fn in_memory_equals_saved_on_the_conformance_file_and_drawing_fixture() {
         ("format.bold", json!({"range":"B7","on":true})),
         ("sheet.rename", json!({"name":"Renamed"})),
         ("row.insert", json!({"rows":"2:2"})),
-        ("drawing.insert", json!({"kind":"textBox","text":"A note","frame":{"x":12.123456,"y":24.654321,"w":50.123456,"h":30.654321}})),
+        ("drawing.insert", json!({"kind":"textBox","text":"A note","frame":{"x":12.123456,"y":24.654321,"width":50.123456,"height":30.654321}})),
     ] {
         let mut doc = SheetDocument::open("Book.xlsx", basic).unwrap();
         doc.execute(command, params).unwrap();
@@ -95,8 +95,8 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("cell.delete", json!({"range":"X2:Y2","shift":"up"})),
             ("range.fill", json!({"range":"X5:Y6","input":"=B2+1"})),
             ("edit.clearContents", json!({"range":"X1:Y3"})),
-            ("row.setHeight", json!({"rows":"7:7","height":19.123456})),
-            ("column.setWidth", json!({"cols":"B:B","width":14.123456})),
+            ("row.setHeight", json!({"rows":"7:7","height":14.342592})),
+            ("column.setWidth", json!({"cols":"B:B","width":10.592592})),
             ("row.autofitHeight", json!({"rows":"2:3"})),
             ("column.autofitWidth", json!({"cols":"X:Y"})),
             ("row.hide", json!({"rows":"2:3"})),
@@ -127,7 +127,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("table.insert", json!({"range":"X1:Y3","header":true,"name":"ReceiptTable"})),
             ("pivot.insert", json!({"source":"X1:Y3","destination":"X10","rows":["Item"],"values":["Amount"]})),
             ("chart.insert", json!({"range":"X1:Y3","type":"column"})),
-            ("drawing.insert", json!({"kind":"textBox","text":"A note","frame":{"x":12.123456,"y":24.654321,"w":50.123456,"h":30.654321}})),
+            ("drawing.insert", json!({"kind":"textBox","text":"A note","frame":{"x":12.123456,"y":24.654321,"width":50.123456,"height":30.654321}})),
         ] {
             let mut doc = SheetDocument::open("Book.xlsx", &bytes).unwrap();
             doc.execute("range.setValues", json!({"range":"X1:Y3","values":[["Item","Amount"],["First",12],["Second",24]]})).unwrap();
@@ -308,7 +308,7 @@ fn direct_fractional_dimensions_are_quantized_before_the_receipt() {
 fn fixture(count: usize) -> SheetDocument {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     for n in 0..count {
-        doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":n * 60,"y":10,"w":50,"h":30}})).unwrap();
+        doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":n * 60,"y":10,"width":50,"height":30}})).unwrap();
     }
     // Start from precisely what XLSX stores.
     SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap()

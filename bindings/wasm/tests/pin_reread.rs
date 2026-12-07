@@ -24,7 +24,7 @@ fn premise_fork_retains_the_format_painter_snapshot() {
 
 #[test]
 fn axis_content_regions_compare_stored_and_derived_fields() {
-    for (command, params) in [("row.setHeight", json!({"rows":"3","height":40})), ("row.autofitHeight", json!({"rows":"3"}))] {
+    for (command, params) in [("row.setHeight", json!({"rows":"3","height":30})), ("row.autofitHeight", json!({"rows":"3"}))] {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         doc.execute("cell.set", json!({"cell":"B3","input":"before"})).unwrap();
         doc.version().unwrap();
@@ -39,7 +39,7 @@ fn axis_content_regions_compare_stored_and_derived_fields() {
             "targeted and complete axis facts agree"
         );
         if command == "row.setHeight" {
-            doc.execute("row.setHeight", json!({"rows":"3","height":60})).unwrap();
+            doc.execute("row.setHeight", json!({"rows":"3","height":45})).unwrap();
         } else {
             doc.execute("cell.set", json!({"cell":"B3","input":"after\nnew line"})).unwrap();
         }

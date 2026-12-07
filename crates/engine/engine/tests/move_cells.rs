@@ -134,7 +134,7 @@ fn whole_rows_and_columns_move_as_lines() {
     for r in 1..=4 {
         set(&mut s, &format!("A{r}"), &format!("r{r}"));
     }
-    run(&mut s, "row.setHeight", json!({"rows": "2:2", "height": 40}));
+    run(&mut s, "row.setHeight", json!({"rows": "2:2", "height": 30}));
     set(&mut s, "C1", "=A2");
     // Row 2 goes in under row 4.
     let answer = run(&mut s, "edit.moveCells", json!({"from": "2:2", "to": "A5", "insert": "down"}));

@@ -445,7 +445,7 @@ impl SheetDocument {
                 let mut max_row = 0;
                 let mut max_col = 0;
                 for shape in sheet.shapes.iter().filter(|shape| shape.connection.is_some()) {
-                    inputs.push(json!([shape.id, shape.anchor, shape.rot, shape.flip_h, shape.flip_v, shape.connection]));
+                    inputs.push(json!([shape.id, shape.anchor, shape.rotation, shape.flip_h, shape.flip_v, shape.connection]));
                     if let Some(connection) = &shape.connection {
                         for end in [connection.start, connection.end].into_iter().flatten() {
                             endpoints.insert(end.id);

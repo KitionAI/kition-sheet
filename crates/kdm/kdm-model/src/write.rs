@@ -1475,7 +1475,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     self.set(&existing, "frame", frame)?;
                     self.set(&existing, "key", drawing_key(shape.id))?;
                     let was = crate::shapes::props(b)?;
-                    self.wrote |= crate::shapes::write_look(self.tx, &existing, Some(&was), &props)?;
+                    self.wrote |= crate::shapes::write_members(self.tx, &existing, Some(&was), &props)?;
                     if i != place {
                         self.set(&existing, "z", json!(place))?;
                     }
@@ -1489,7 +1489,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                         vec![("sheet", json!(sheet.as_str())), ("z", json!(place)), ("frame", frame), ("key", drawing_key(shape.id))],
                         after.identities.drawings.get(&shape.id),
                     )?;
-                    crate::shapes::write_look(self.tx, &created, None, &props)?;
+                    crate::shapes::write_members(self.tx, &created, None, &props)?;
                     crate::shapes::write_text(self.tx, &created, &kition_sheet_model::stored::TextBody::default(), &shape.text)?;
                     out.push(created);
                 }

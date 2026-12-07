@@ -1,8 +1,8 @@
-//! A drawing shape's text (`kition_office_core::stored::TextBody`): its runs kept in one form
+//! A drawing shape's text (`crate::stored::TextBody`): its runs kept in one form
 //! (adjacent runs that say the same are one, no empty run), and new plain text put into a
 //! body so that the characters it keeps keep their looks.
 
-use kition_office_core::stored::{Paragraph, Run, RunKind, RunProps, TextBody};
+use crate::stored::{Paragraph, Run, RunKind, RunProps, TextBody};
 
 /// The paragraphs' runs in one form: adjacent text runs with the same properties are one run, and
 /// a run without characters is left out. A body read from a file, or edited, is put in this
@@ -120,10 +120,10 @@ fn pieces(piece: &str, source: Option<&Run>, props: RunProps) -> Vec<Run> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_office_core::stored::{Align, ParaProps};
+    use crate::stored::{Align, ParaProps};
 
     fn bold() -> RunProps {
-        RunProps { bold: Some(true), size: Some(14.0), ..RunProps::default() }
+        RunProps { bold: Some(true), font_size: Some(14.0), ..RunProps::default() }
     }
 
     fn body() -> TextBody {
@@ -134,9 +134,9 @@ mod tests {
                     runs: vec![Run::with("Title", bold()), Run::new(" and more")],
                     ..Paragraph::default()
                 },
-                Paragraph { end_props: RunProps { size: Some(8.0), ..RunProps::default() }, ..Paragraph::default() },
+                Paragraph { end_props: RunProps { font_size: Some(8.0), ..RunProps::default() }, ..Paragraph::default() },
             ],
-            anchor: Some(kition_office_core::stored::Anchor::Middle),
+            vertical_align: Some(crate::stored::VerticalAlign::Center),
             ..TextBody::default()
         }
     }
@@ -147,7 +147,10 @@ mod tests {
         assert_eq!(retext(&b, &b.text()), b);
         let t = retext(&b, "Titles and more\n");
         assert_eq!(t.paragraphs[0].runs, vec![Run::with("Titles", bold()), Run::new(" and more")]);
-        assert_eq!((t.anchor, t.paragraphs[0].props.align, t.paragraphs[1].end_props.size), (b.anchor, Some(Align::Center), Some(8.0)));
+        assert_eq!(
+            (t.vertical_align, t.paragraphs[0].props.align, t.paragraphs[1].end_props.font_size),
+            (b.vertical_align, Some(Align::Center), Some(8.0))
+        );
         // At the start, typed characters take the first run's look.
         let t = retext(&b, "New");
         assert_eq!(t.paragraphs.len(), 1);

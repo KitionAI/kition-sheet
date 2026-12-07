@@ -141,7 +141,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
         .get("color")
         .and_then(kition_office_core::model::Color::from_value)
         .or_else(|| kition_office_core::model::Color::from_value(&json!(pen_color)))
-        .unwrap_or_else(|| kition_office_core::model::Color::rgb(kition_office_core::model::Rgb(0x1F, 0x5F, 0xC9)));
+        .unwrap_or_else(|| kition_office_core::model::Color::rgb(kition_sheet_model::stored::Rgb(0x1F, 0x5F, 0xC9)));
     let width = f64_param(p, "width").unwrap_or(if s.draw_width <= 0.0 { 2.0 } else { f64::from(s.draw_width) }).clamp(0.25, 72.0);
     // A pencil's and a highlighter's ink is translucent (the tool's opacity).
     let tool = str_param(p, "tool").unwrap_or(if s.draw_tool.is_empty() || s.draw_tool == "eraser" { "pen" } else { s.draw_tool.as_str() });
@@ -235,9 +235,9 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
         // Drawn with the stroke's pen: its colour at its tool's opacity, its width, round ends.
         let pen = stroke.color.as_ref().and_then(|c| stored::Color::try_from(c).ok()).map(|c| c.with_alpha(stroke.tool.alpha()));
         ink.kind = ShapeKind::Shape;
-        ink.geom = stored::Geom::preset(preset);
+        ink.geometry = stored::Geom::preset(preset);
         ink.fill = stored::Fill::None;
-        ink.line = stored::Line {
+        ink.stroke = stored::Line {
             fill: pen.map(stored::Fill::Solid),
             width: Some(stored::quant::extent(stroke.width)),
             cap: Some(stored::LineCap::Round),

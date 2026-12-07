@@ -30,7 +30,7 @@ fn feature_types_and_objects_have_persistent_tool_ids() {
     doc.execute("pivot.insert", json!({"source":"A1:B3","destination":"D1","rows":["Item"],"values":["Amount"]})).unwrap();
     let mut members = Vec::new();
     for x in [10, 40] {
-        members.push(doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":20,"w":20,"h":20}})).unwrap()["id"].clone());
+        members.push(doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":20,"width":20,"height":20}})).unwrap()["id"].clone());
     }
     let group = doc.execute("drawing.group", json!({"ids":members})).unwrap()["id"].as_str().unwrap().to_owned();
     let schema: Value = serde_json::from_str(include_str!("../../../crates/kdm/kdm-model/model/schema.json")).unwrap();

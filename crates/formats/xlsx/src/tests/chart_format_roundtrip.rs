@@ -16,7 +16,7 @@ fn chart(kind: Plot, series: Vec<stored::Series>) -> Chart {
         style: Some(2),
         x_axis: AxisSpec { number_format: Some("mmm".into()), hidden: true, ..Default::default() },
         y_axis: AxisSpec { min: Some(-10.0), max: Some(250.0), major: Some(50.0), number_format: Some("0.0%".into()), hidden: false },
-        data_label_position: Some(stored::LabelPos::T),
+        data_label_position: Some(stored::LabelPos::Top),
         ..stored::Chart::default()
     };
     kind.set(&mut chart);
@@ -42,7 +42,7 @@ fn series(marker: Option<&str>, width: Option<f64>) -> stored::Series {
         categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
         values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
         fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0x44, 0x72, 0xC4)))),
-        line: stored::Line { width, ..stored::Line::default() },
+        stroke: stored::Line { width, ..stored::Line::default() },
         marker: marker.map(str::to_string),
         ..Default::default()
     }
@@ -55,10 +55,10 @@ fn axes_label_positions_widths_and_markers_round_trip() {
     // A category axis keeps its format and visibility (it has no bounds).
     assert_eq!(back.x_axis, AxisSpec { number_format: Some("mmm".into()), hidden: true, ..Default::default() });
     assert_eq!(back.data_label_position.map(stored::LabelPos::name), Some("t"));
-    assert_eq!((back.series[0].marker.as_deref(), back.series[0].line.width), (Some("diamond"), Some(3.5)));
+    assert_eq!((back.series[0].marker.as_deref(), back.series[0].stroke.width), (Some("diamond"), Some(3.5)));
     // A line chart's series have no marker by default; one without a width is written with the
     // one it is drawn with (2.25 points). One series with a marker leaves it a line chart.
-    assert_eq!((back.series[1].marker.as_deref(), back.series[1].line.width), (None, Some(2.25)));
+    assert_eq!((back.series[1].marker.as_deref(), back.series[1].stroke.width), (None, Some(2.25)));
     assert_eq!(back.kind, ChartKind::Line);
 }
 
@@ -79,10 +79,10 @@ fn a_label_position_the_type_does_not_take_is_not_written() {
     assert_eq!(back.data_label_position, None);
     // A column's own position is.
     let mut c = chart(Plot::Column, vec![series(None, None)]);
-    c.data_label_position = Some(stored::LabelPos::InEnd);
+    c.data_label_position = Some(stored::LabelPos::InsideEnd);
     assert_eq!(round_trip(c).0.data_label_position.map(stored::LabelPos::name), Some("inEnd"));
     // Bars take an outline width; they have no marker.
     let (back, xml) = round_trip(chart(Plot::Column, vec![series(Some("square"), Some(2.0))]));
-    assert_eq!((back.series[0].line.width, back.series[0].marker.as_deref()), (Some(2.0), None));
+    assert_eq!((back.series[0].stroke.width, back.series[0].marker.as_deref()), (Some(2.0), None));
     assert!(!xml.contains("<c:marker>"), "{xml}");
 }

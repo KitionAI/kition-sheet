@@ -3,9 +3,9 @@
 //! model's old upper camel case spellings, nothing is `null`, and lengths are points, turns
 //! degrees and ratios fractions.
 //!
-//! Nothing keeps an older form ([`OUT_OF_SCOPE`] is empty): a shape's look is the shared drawing
-//! object's JSON (`kition_office_core::stored`), pinned member for member by
-//! `a_shapes_look_is_the_shared_drawing_objects_json`.
+//! Nothing keeps an older form ([`OUT_OF_SCOPE`] is empty): a shape's member fields are the
+//! shared drawing object's JSON (`kition_office_core::stored`), pinned member for member by
+//! `a_shapes_members_are_the_shared_drawing_objects_json`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -23,12 +23,11 @@ use kition_sheet_model::{
 use serde_json::Value;
 
 /// What keeps an older form, named one by one: nothing.
-const OUT_OF_SCOPE: Scope = Scope { fields: &[], workbook_props: &[], shape_look: &[] };
+const OUT_OF_SCOPE: Scope = Scope { fields: &[], workbook_props: &[] };
 
 struct Scope {
     fields: &'static [(&'static str, &'static str)],
     workbook_props: &'static [&'static str],
-    shape_look: &'static [&'static str],
 }
 
 /// The map fields whose keys are data (ids, hashes, cell keys), not member names.
@@ -269,17 +268,6 @@ fn problems(content: &Value) -> Vec<String> {
                 out.push(format!("{path}: field name"));
             }
             match (ty, field.as_str()) {
-                ("Shape", "look") => {
-                    for (member, item) in value.as_object().unwrap() {
-                        if OUT_OF_SCOPE.shape_look.contains(&member.as_str()) {
-                            continue;
-                        }
-                        if !camel(member) {
-                            out.push(format!("{path}: member {member:?}"));
-                        }
-                        walk(item, member, &format!("{path}.{member}"), &mut out);
-                    }
-                }
                 ("Workbook", "props") => {
                     let mut props = value.clone();
                     for member in OUT_OF_SCOPE.workbook_props {
@@ -409,7 +397,7 @@ fn every_feature() -> Workbook {
         p.filters = vec![PivotFilter { source_col: "Share".into(), selected: None }];
     }
     if let Some(shape) = d.shapes.first_mut() {
-        shape.rot = 90.0;
+        shape.rotation = 90.0;
         shape.flip_h = true;
         shape.groups = vec![30];
     }
@@ -450,12 +438,12 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     // Units: a shape's anchor in points and its turn in degrees, sizes and margins in points,
     // the print scale and the window's tab share as fractions, the window in points.
     let shape = objects(&content, "Shape")[0];
-    assert_eq!(shape["frame"]["rot"].as_f64(), Some(90.0), "{}", shape["frame"]);
+    assert_eq!(shape["frame"]["rotation"].as_f64(), Some(90.0), "{}", shape["frame"]);
     assert_eq!(shape["frame"]["flipH"], Value::Bool(true));
     assert_eq!(shape["frame"]["anchor"]["width"].as_f64(), Some(60.0), "80 px is 60 pt");
     assert_eq!(shape["frame"]["anchor"]["height"].as_f64(), Some(30.0), "40 px is 30 pt");
     assert_eq!(shape["frame"]["anchor"]["mode"], "moveAndSize");
-    assert_eq!(shape["look"]["kind"], "textBox");
+    assert_eq!(shape["kind"], "textBox");
     let image = objects(&content, "Image")[0];
     assert_eq!(image["props"]["anchor"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
     let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
@@ -501,14 +489,21 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
 }
 
-/// A shape's `look` in `content.json`, by its id.
-fn look_of(content: &Value, id: u64) -> Value {
-    let shape = objects(content, "Shape").into_iter().find(|s| s["look"]["id"] == id).unwrap_or_else(|| panic!("no shape {id}"));
-    shape["look"].clone()
+/// A shape's member fields in `content.json` (all but its sheet, place, frame, text and key), by
+/// its id.
+fn members_of(content: &Value, id: u64) -> Value {
+    let shape = objects(content, "Shape").into_iter().find(|s| s["id"] == id).unwrap_or_else(|| panic!("no shape {id}"));
+    let mut members = shape.clone();
+    if let Some(m) = members.as_object_mut() {
+        for field in ["$type", "sheet", "z", "frame", "text", "key"] {
+            m.remove(field);
+        }
+    }
+    members
 }
 
 #[test]
-fn a_shapes_look_is_the_shared_drawing_objects_json() {
+fn a_shapes_members_are_the_shared_drawing_objects_json() {
     use kition_sheet_model::stored::{
         Color as Paint, ColorMod, CustomPath, Dash, DashPreset, Effects, Fill, Geom, Gradient, GradientStop, Line, LineEnd, LineEndKind, LineEndSize,
         RectAlign, Rgb, SchemeSlot, Shadow,
@@ -527,11 +522,11 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
                 ],
                 90.0,
             )),
-            line: Line {
+            stroke: Line {
                 width: Some(2.25),
                 dash: Some(Dash::Preset(DashPreset::Dash)),
                 head: Some(LineEnd { kind: LineEndKind::Oval, ..LineEnd::default() }),
-                tail: Some(LineEnd { kind: LineEndKind::Triangle, w: LineEndSize::Lg, len: LineEndSize::Sm }),
+                tail: Some(LineEnd { kind: LineEndKind::Triangle, width: LineEndSize::Large, length: LineEndSize::Small }),
                 ..Line::solid(red.clone(), 2.25)
             },
             effects: Effects {
@@ -539,7 +534,7 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
                     blur: 4.0,
                     distance: 3.0,
                     angle: 45.0,
-                    align: Some(RectAlign::Ctr),
+                    align: Some(RectAlign::Center),
                     rotate_with_shape: false,
                     ..Shadow::new(Paint::rgb(Rgb(0, 0, 0)).with_alpha(0.4))
                 }),
@@ -550,21 +545,21 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
         // A preset with an adjust value.
         Shape {
             id: 42,
-            geom: Geom::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 16667.0)].into() },
+            geometry: Geom::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 16667.0)].into() },
             fill: Fill::Solid(Paint::theme(SchemeSlot::Accent2)),
             ..Shape::default()
         },
         // Custom paths, without a pen.
         Shape {
             id: 43,
-            geom: Geom::Custom {
+            geometry: Geom::Custom {
                 paths: vec![
-                    CustomPath { w: 200.0, h: 100.0, d: "M 0 100 L 100 0 L 200 100 Z".into(), filled: true, stroked: true, shade: None },
-                    CustomPath { w: 200.0, h: 100.0, d: "M 0 0 L 200 100".into(), filled: false, stroked: true, shade: None },
+                    CustomPath { width: 200.0, height: 100.0, d: "M 0 100 L 100 0 L 200 100 Z".into(), filled: true, stroked: true, shade: None },
+                    CustomPath { width: 200.0, height: 100.0, d: "M 0 0 L 200 100".into(), filled: false, stroked: true, shade: None },
                 ],
                 source: None,
             },
-            line: Line::none(),
+            stroke: Line::none(),
             ..Shape::default()
         },
         // An ink stroke: its points in points from the shape's corner.
@@ -584,7 +579,7 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
     let content = content_of(&wb);
     assert!(problems(&content).is_empty(), "{:?}", problems(&content));
     assert_eq!(
-        look_of(&content, 41),
+        members_of(&content, 41),
         serde_json::json!({
             "id": 41,
             "kind": "shape",
@@ -595,41 +590,41 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
                 ],
                 "angle": 90
             } },
-            "line": {
+            "stroke": {
                 "color": { "rgb": "#C00000" },
                 "width": 2.25,
                 "dash": "dash",
                 "head": { "kind": "oval" },
-                "tail": { "kind": "triangle", "w": "lg", "len": "sm" }
+                "tail": { "kind": "triangle", "width": "large", "length": "small" }
             },
             "effects": { "shadow": {
                 "color": { "rgb": "#000000", "alpha": 0.4 },
                 "blur": 4,
                 "distance": 3,
                 "angle": 45,
-                "align": "ctr",
+                "align": "center",
                 "rotateWithShape": false
             } }
         })
     );
     assert_eq!(
-        look_of(&content, 42),
-        serde_json::json!({ "id": 42, "kind": "shape", "geom": { "preset": "roundRect", "adjust": { "adj": 16667 } }, "fill": { "color": { "theme": "accent2" } } })
+        members_of(&content, 42),
+        serde_json::json!({ "id": 42, "kind": "shape", "geometry": { "preset": "roundRect", "adjust": { "adj": 16667 } }, "fill": { "color": { "theme": "accent2" } } })
     );
     assert_eq!(
-        look_of(&content, 43),
+        members_of(&content, 43),
         serde_json::json!({
             "id": 43,
             "kind": "shape",
-            "geom": { "paths": [
-                { "w": 200, "h": 100, "d": "M 0 100 L 100 0 L 200 100 Z", "filled": true, "stroked": true },
-                { "w": 200, "h": 100, "d": "M 0 0 L 200 100", "filled": false, "stroked": true }
+            "geometry": { "paths": [
+                { "width": 200, "height": 100, "d": "M 0 100 L 100 0 L 200 100 Z", "filled": true, "stroked": true },
+                { "width": 200, "height": 100, "d": "M 0 0 L 200 100", "filled": false, "stroked": true }
             ] },
-            "line": { "none": true }
+            "stroke": { "none": true }
         })
     );
     assert_eq!(
-        look_of(&content, 44),
+        members_of(&content, 44),
         serde_json::json!({
             "id": 44,
             "kind": "ink",
@@ -644,11 +639,11 @@ fn a_shapes_look_is_the_shared_drawing_objects_json() {
 
 /// A shape's text in `content.json`: its characters in the `text` field (paragraphs separated by
 /// `\n`), each run property a mark under the shared name and value (`RunProps::to_marks`); the
-/// frame (`TextBody::frame`) and the paragraphs' properties (`Paragraph::without_runs`) as `look`
-/// entries, and the file's text body as `textKept`. Plain text is a plain string and no entry.
+/// frame (`TextBody::frame`) and the paragraphs' properties (`Paragraph::without_runs`) as
+/// fields, and the file's text body as `textKept`. Plain text is a plain string and no entry.
 #[test]
 fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
-    use kition_sheet_model::stored::{Align, Anchor as TextAnchor, Color as Paint, Fill, ParaProps, Paragraph, Rgb, Run, RunProps, TextBody};
+    use kition_sheet_model::stored::{Align, Color as Paint, Fill, ParaProps, Paragraph, Rgb, Run, RunProps, TextBody, VerticalAlign};
     use kition_sheet_model::{Shape, ShapeKind};
     let kept = "<xdr:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"/><a:lstStyle/><a:p><a:pPr algn=\"ctr\"/><a:r><a:rPr lang=\"en-US\"/><a:t>Q3 </a:t></a:r><a:r><a:rPr lang=\"en-US\" sz=\"1800\" b=\"1\"><a:solidFill><a:srgbClr val=\"C00000\"/></a:solidFill></a:rPr><a:t>up</a:t></a:r></a:p><a:p><a:r><a:rPr lang=\"en-US\"/><a:t>next</a:t></a:r><a:endParaRPr lang=\"en-US\" sz=\"800\"/></a:p></xdr:txBody>";
     let mut wb = Workbook::new();
@@ -665,7 +660,7 @@ fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
                             Run::with(
                                 "up",
                                 RunProps {
-                                    size: Some(18.0),
+                                    font_size: Some(18.0),
                                     bold: Some(true),
                                     fill: Some(Fill::Solid(Paint::rgb(Rgb(0xC0, 0, 0)))),
                                     ..RunProps::default()
@@ -676,11 +671,11 @@ fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
                     },
                     Paragraph {
                         runs: vec![Run::new("next")],
-                        end_props: RunProps { size: Some(8.0), ..RunProps::default() },
+                        end_props: RunProps { font_size: Some(8.0), ..RunProps::default() },
                         ..Paragraph::default()
                     },
                 ],
-                anchor: Some(TextAnchor::Middle),
+                vertical_align: Some(VerticalAlign::Center),
                 insets: [Some(0.0); 4],
                 wrap: Some(false),
                 ..TextBody::default()
@@ -693,31 +688,31 @@ fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
     ];
     let content = content_of(&wb);
     assert!(problems(&content).is_empty(), "{:?}", problems(&content));
-    let shape = |id: u64| objects(&content, "Shape").into_iter().find(|s| s["look"]["id"] == id).unwrap().clone();
+    let shape = |id: u64| objects(&content, "Shape").into_iter().find(|s| s["id"] == id).unwrap().clone();
     let formatted = shape(45);
     assert_eq!(
         formatted["text"],
         serde_json::json!([
             { "insert": "Q3 " },
-            { "attributes": { "bold": true, "color": { "rgb": "#C00000" }, "size": 18 }, "insert": "up" },
+            { "attributes": { "bold": true, "color": { "rgb": "#C00000" }, "fontSize": 18 }, "insert": "up" },
             { "insert": "\nnext" }
         ])
     );
     assert_eq!(
-        formatted["look"],
+        members_of(&content, 45),
         serde_json::json!({
             "id": 45,
             "kind": "textBox",
-            "textFrame": { "anchor": "middle", "insets": [0, 0, 0, 0], "wrap": false },
-            "paragraphs": [{ "align": "center" }, { "endProps": { "size": 8 } }],
+            "textFrame": { "verticalAlign": "center", "insets": [0, 0, 0, 0], "wrap": false },
+            "paragraphs": [{ "align": "center" }, { "endProps": { "fontSize": 8 } }],
             "textKept": kept
         })
     );
     let plain = shape(46);
-    assert_eq!((&plain["text"], &plain["look"]), (&serde_json::json!("Hello\nworld"), &serde_json::json!({ "id": 46, "kind": "shape" })));
+    assert_eq!((&plain["text"], &members_of(&content, 46)), (&serde_json::json!("Hello\nworld"), &serde_json::json!({ "id": 46, "kind": "shape" })));
     // One empty paragraph: no characters, so the paragraphs entry says there is one.
     let empty = shape(47);
-    assert_eq!((empty.get("text"), &empty["look"]), (None, &serde_json::json!({ "id": 47, "kind": "textBox", "paragraphs": [{}] })));
+    assert_eq!((empty.get("text"), &members_of(&content, 47)), (None, &serde_json::json!({ "id": 47, "kind": "textBox", "paragraphs": [{}] })));
     // And they read back as they were.
     let blobs = SharedBlobs::default();
     let session = common::first(&wb, &blobs);
@@ -745,7 +740,7 @@ fn a_charts_parts_are_the_shared_chart_with_references() {
                 values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
                 categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
                 fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xC0, 0, 0)))),
-                line: stored::Line { width: Some(1.5), ..stored::Line::default() },
+                stroke: stored::Line { width: Some(1.5), ..stored::Line::default() },
                 marker: Some("circle".into()),
                 smooth: true,
                 trendline: Some(stored::Trendline { kind: "linear".into(), forward: Some(1.0), ..stored::Trendline::default() }),

@@ -278,9 +278,9 @@ fn sample() -> Workbook {
         id: 11,
         kind: ShapeKind::Shape,
         anchor: Anchor { cell: at("E10"), dx: 0.0, dy: 0.0, width: 64.0, height: 40.0, mode: AnchorMode::Absolute, one_cell: false },
-        geom: kition_sheet_model::stored::Geom::preset("ellipse"),
+        geometry: kition_sheet_model::stored::Geom::preset("ellipse"),
         fill: kition_sheet_model::stored::Fill::Solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0x44, 0x72, 0xC4))),
-        line: kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0, 0, 0)), 0.75),
+        stroke: kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0, 0, 0)), 0.75),
         text: kition_sheet_model::stored::TextBody::plain("Hi\nthere"),
         ..Default::default()
     });
@@ -288,8 +288,8 @@ fn sample() -> Workbook {
         id: 12,
         kind: ShapeKind::Shape,
         anchor: Anchor { cell: at("E14"), dx: 0.0, dy: 0.0, width: 64.0, height: 0.0, ..Default::default() },
-        geom: kition_sheet_model::stored::Geom::preset("line"),
-        line: kition_sheet_model::stored::Line {
+        geometry: kition_sheet_model::stored::Geom::preset("line"),
+        stroke: kition_sheet_model::stored::Line {
             tail: Some(kition_sheet_model::stored::LineEnd { kind: kition_sheet_model::stored::LineEndKind::Triangle, ..Default::default() }),
             ..kition_sheet_model::stored::Line::solid(kition_sheet_model::stored::Color::rgb(kition_sheet_model::stored::Rgb(0xFF, 0, 0)), 0.75)
         },
@@ -471,7 +471,7 @@ fn full_roundtrip() {
     assert_eq!(b.shapes[1].anchor.mode, AnchorMode::MoveAndSize, "default anchor mode");
     assert_eq!(b.shapes.len(), 3);
     for (x, y) in a.shapes.iter().zip(&b.shapes) {
-        assert_eq!((x.kind, &x.text, &x.geom, &x.fill, &x.line), (y.kind, &y.text, &y.geom, &y.fill, &y.line));
+        assert_eq!((x.kind, &x.text, &x.geometry, &x.fill, &x.stroke), (y.kind, &y.text, &y.geometry, &y.fill, &y.stroke));
     }
     assert_eq!(b.charts.len(), a.charts.len());
     for (x, y) in a.charts.iter().zip(&b.charts) {

@@ -30,9 +30,9 @@ fn col(s: &Session, sheet: usize, col: u32) -> Option<f32> {
 #[test]
 fn row_height_sets_the_rows_of_the_sheet_it_names() {
     let mut s = two_sheets();
-    run(&mut s, "row.setHeight", json!({ "sheet": "Data", "rows": "2", "height": 30 }));
-    assert_eq!((row(&s, 1, 1), row(&s, 0, 1)), (Some(30.0), None), "Data's row 2 is 30 pt; Sheet1's is untouched");
-    run(&mut s, "row.setHeight", json!({ "rows": "Data!4:5", "height": 12 }));
+    run(&mut s, "row.setHeight", json!({ "sheet": "Data", "rows": "2", "height": 22.5 }));
+    assert_eq!((row(&s, 1, 1), row(&s, 0, 1)), (Some(30.0), None), "Data's row 2 is 22.5 pt (30 px in the engine); Sheet1's is untouched");
+    run(&mut s, "row.setHeight", json!({ "rows": "Data!4:5", "height": 9 }));
     assert_eq!((row(&s, 1, 3), row(&s, 1, 4), row(&s, 0, 3)), (Some(12.0), Some(12.0), None));
     assert_eq!(s.doc().unwrap().wb.active_sheet, 0, "the active sheet stays");
 }
@@ -40,17 +40,36 @@ fn row_height_sets_the_rows_of_the_sheet_it_names() {
 #[test]
 fn column_width_sets_the_columns_of_the_sheet_it_names() {
     let mut s = two_sheets();
-    run(&mut s, "column.setWidth", json!({ "sheet": 1, "cols": "C", "width": 90 }));
+    run(&mut s, "column.setWidth", json!({ "sheet": 1, "cols": "C", "width": 67.5 }));
     assert_eq!((col(&s, 1, 2), col(&s, 0, 2)), (Some(90.0), None));
-    run(&mut s, "column.setWidth", json!({ "cols": "'Data'!E:F", "width": 40 }));
+    run(&mut s, "column.setWidth", json!({ "cols": "'Data'!E:F", "width": 30 }));
     assert_eq!((col(&s, 1, 4), col(&s, 1, 5), col(&s, 0, 4)), (Some(40.0), Some(40.0), None));
 }
 
 #[test]
 fn a_sheet_the_workbook_lacks_is_refused() {
     let mut s = two_sheets();
-    let error = s.execute("row.setHeight", json!({ "sheet": "Nowhere", "rows": "2", "height": 30 })).unwrap_err().to_string();
+    let error = s.execute("row.setHeight", json!({ "sheet": "Nowhere", "rows": "2", "height": 22.5 })).unwrap_err().to_string();
     assert!(error.contains("Nowhere"), "{error}");
-    let error = s.execute("column.setWidth", json!({ "cols": "Nowhere!C", "width": 30 })).unwrap_err().to_string();
+    let error = s.execute("column.setWidth", json!({ "cols": "Nowhere!C", "width": 22.5 })).unwrap_err().to_string();
     assert!(error.contains("Nowhere"), "{error}");
+}
+
+/// A row's height and a column's width are points both ways: `file.inspect` reads back the points
+/// `row.setHeight` and `column.setWidth` wrote, and writing that read back changes nothing.
+#[test]
+fn sizes_read_back_in_the_points_they_were_written_in() {
+    let mut s = two_sheets();
+    run(&mut s, "row.setHeight", json!({ "rows": "2", "height": 22.5 }));
+    run(&mut s, "column.setWidth", json!({ "cols": "C", "width": 67.5 }));
+    let read = |s: &mut Session| {
+        let sheet = run(s, "file.inspect", json!({}))["sheets"][0].clone();
+        (sheet["rowHeights"]["2"].clone(), sheet["colWidths"]["C"].clone())
+    };
+    let first = read(&mut s);
+    assert_eq!(first, (json!(22.5), json!(67.5)));
+    run(&mut s, "row.setHeight", json!({ "rows": "2", "height": first.0 }));
+    run(&mut s, "column.setWidth", json!({ "cols": "C", "width": first.1 }));
+    assert_eq!(read(&mut s), first, "writing the read sizes back changes nothing");
+    assert_eq!((row(&s, 0, 1), col(&s, 0, 2)), (Some(30.0), Some(90.0)), "the engine keeps pixels at 96 dpi");
 }

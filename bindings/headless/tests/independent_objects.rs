@@ -17,8 +17,8 @@ fn assert_guard(result: Result<serde_json::Value, serde_json::Value>, related: b
 
 fn shapes() -> Vec<(&'static str, serde_json::Value)> {
     vec![
-        ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":10,"y":10,"w":80,"h":40}})),
-        ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":180,"y":20,"w":80,"h":40}})),
+        ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":10,"y":10,"width":80,"height":40}})),
+        ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":180,"y":20,"width":80,"height":40}})),
     ]
 }
 
@@ -46,7 +46,8 @@ async fn reconnect_holds_the_geometry_that_gives_the_target_site() {
     for related in [true, false] {
         let fixture = Fixture::new();
         fixture.colleague(&shapes());
-        fixture.colleague(&[("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":300,"y":30,"w":80,"h":40}}))]);
+        fixture
+            .colleague(&[("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":300,"y":30,"width":80,"height":40}}))]);
         fixture.colleague(&[("drawing.connect", json!({"from":1,"to":2}))]);
         let basis = fixture.basis().await;
         if related {
@@ -101,7 +102,7 @@ async fn ink_creation_holds_coordinate_geometry_without_holding_cells() {
         let fixture = Fixture::new();
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("column.setWidth", json!({"cols":"A:A","width":30}))]);
+            fixture.colleague(&[("column.setWidth", json!({"cols":"A:A","width":22.5}))]);
         } else {
             fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
         }

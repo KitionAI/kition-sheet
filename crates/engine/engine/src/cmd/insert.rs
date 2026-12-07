@@ -166,7 +166,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 let text = p.get("text").and_then(Json::as_str).unwrap_or("Your text here");
                 let mut params = json!({
                     "kind": "textBox",
-                    "paragraphs": [{ "align": "center", "runs": [{ "text": text, "size": 36, "bold": true, "color": { "rgb": "#156082" } }] }],
+                    "paragraphs": [{ "align": "center", "runs": [{ "text": text, "fontSize": 36, "bold": true, "color": { "rgb": "#156082" } }] }],
                     "fill": { "none": true },
                     "stroke": { "none": true },
                 });
@@ -1620,9 +1620,9 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             mode: anchor_mode_param(p).unwrap_or_default(),
             one_cell: false,
         },
-        geom: stored::Geom::preset(preset),
+        geometry: stored::Geom::preset(preset),
         fill: fill.map_or(stored::Fill::None, stored::Fill::Solid),
-        line: stored::Line {
+        stroke: stored::Line {
             fill: Some(pen.map_or(stored::Fill::None, stored::Fill::Solid)),
             tail: arrow.then_some(stored::LineEnd { kind: stored::LineEndKind::Triangle, ..Default::default() }),
             ..Default::default()

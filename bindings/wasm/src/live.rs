@@ -241,7 +241,7 @@ impl SheetDocument {
             Some("Group") if kdm.replica().get(&object, "sheet").ok()?.as_str() == Some(ids.object.as_str()) => {
                 let key = u32::try_from(kdm.replica().get(&object, "key").ok()?.as_u64()?).ok()?;
                 let frame = kition_sheet_engine::cmd::drawing::group_object(sheet, key)?.frame;
-                return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.w, frame.h]]);
+                return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.width, frame.height]]);
             }
             // A thread's comment is drawn where its thread is.
             Some("Comment") => {

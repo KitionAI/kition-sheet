@@ -1,8 +1,8 @@
 //! Pulls chart data (names, categories, values, formats, colours) out of a workbook.
 
-use kition_office_core::stored::{BarType, Cells, Fill, NumberData, SeriesName};
 use kition_sheet_calc::evaluate;
 use kition_sheet_core::{CellRef, RangeRef, Value, number_to_text};
+use kition_sheet_model::stored::{BarType, Cells, Fill, NumberData, SeriesName};
 use kition_sheet_model::{Chart, Plot, Theme, Workbook, style::apply_tint};
 use kition_sheet_numfmt::{NumberFormat, format_value};
 
@@ -220,7 +220,7 @@ pub fn resolve(wb: &Workbook, sheet: usize, chart: &Chart) -> ChartData {
                 .filter(|e| e.bar_type == BarType::Both && e.kind != "cust")
                 .map(|e| kition_office_core::chart::ErrorBars { kind: e.kind.clone(), value: e.value })
                 .filter(|e| e.check().is_ok()),
-            line_width: s.line.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| w.min(100.0) as f32),
+            line_width: s.stroke.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| w.min(100.0) as f32),
             marker: s.marker.clone(),
             totals: s.totals.clone(),
         });

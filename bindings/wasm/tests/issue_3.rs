@@ -97,7 +97,7 @@ fn strikethrough_is_drawn() {
 fn rotated_text_is_drawn_rotated() {
     let mut doc = new_doc();
     run(&mut doc, "cell.set", json!({ "cell": "B2", "input": "Rotated" }));
-    run(&mut doc, "row.setHeight", json!({ "rows": "2", "height": 80 }));
+    run(&mut doc, "row.setHeight", json!({ "rows": "2", "height": 60 }));
     let flat = Shot::take(&doc, HEADER_W + CELL_W, HEADER_H + CELL_H, W as u32, 80).ink(140);
     run(&mut doc, "format.orientation", json!({ "range": "B2", "angle": "up" }));
     let up = Shot::take(&doc, HEADER_W + CELL_W, HEADER_H + CELL_H, W as u32, 80).ink(140);

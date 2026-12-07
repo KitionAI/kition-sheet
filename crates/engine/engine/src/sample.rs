@@ -85,10 +85,10 @@ fn sales(s: &mut Session) -> bool {
     ok &= run(s, "format.numberFormat", json!({"range": "H5:H11", "code": "0.0%"}));
     ok &= run(s, "conditionalFormat.apply", json!({"range": "G5:G10", "rule": {"type": "dataBar", "color": "#5B9BD5"}}));
     ok &= run(s, "conditionalFormat.apply", json!({"range": "H5:H10", "rule": {"type": "iconSet", "set": "3Arrows"}}));
-    ok &= run(s, "column.setWidth", json!({"cols": "A:A", "width": 20}));
-    ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 132}));
-    ok &= run(s, "column.setWidth", json!({"cols": "C:G", "width": 84}));
-    ok &= run(s, "column.setWidth", json!({"cols": "H:I", "width": 76}));
+    ok &= run(s, "column.setWidth", json!({"cols": "A:A", "width": 15}));
+    ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 99}));
+    ok &= run(s, "column.setWidth", json!({"cols": "C:G", "width": 63}));
+    ok &= run(s, "column.setWidth", json!({"cols": "H:I", "width": 57}));
     ok &= run(s, "select.set", json!({"range": "B4:F10"}));
     ok &= run(s, "chart.insert", json!({"type": "column", "title": "Revenue by Region", "at": "K3", "width": 460, "height": 270}));
     ok &= run(s, "select.set", json!({"range": "B4:B10"}));
@@ -160,8 +160,8 @@ fn budget(s: &mut Session) -> bool {
         json!({"range": "E5:E14", "rule": {"type": "cellIs", "operator": "less", "value": 0, "preset": "lightRedFillDarkRedText"}}),
     );
     ok &= run(s, "conditionalFormat.apply", json!({"range": "F5:F14", "rule": {"type": "colorScale", "colors": ["#63BE7B", "#FFEB84", "#F8696B"]}}));
-    ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 130}));
-    ok &= run(s, "column.setWidth", json!({"cols": "C:E", "width": 90}));
+    ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 97.5}));
+    ok &= run(s, "column.setWidth", json!({"cols": "C:E", "width": 67.5}));
     ok &= run(s, "select.set", json!({"range": "B4:D14"}));
     ok &= run(s, "chart.insert", json!({"type": "bar", "title": "Budget vs Actual", "at": "H3", "width": 440, "height": 300}));
     ok &= run(s, "view.freezePanes", json!({"cell": "A5"}));
@@ -192,7 +192,7 @@ fn grades(s: &mut Session) -> bool {
     }
     ok &= run(s, "format.numberFormat", json!({"range": "F2:F9", "code": "0.0"}));
     ok &= run(s, "table.insert", json!({"range": "A1:G9", "style": "TableStyleLight9", "name": "Grades"}));
-    ok &= run(s, "column.setWidth", json!({"cols": "A:A", "width": 120}));
+    ok &= run(s, "column.setWidth", json!({"cols": "A:A", "width": 90}));
     ok &= run(
         s,
         "conditionalFormat.apply",

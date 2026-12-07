@@ -329,7 +329,7 @@ kit-own members ending in `Kept`, written only when they differ from what the sh
 write, used only by the `.xlsx` writer while the value still says what it said, dropped when the
 value is edited, and never read by an editor or an agent: `adjustKept` (the preset's `a:gd`
 guides in the file's order with formulas other than `val N`), `gradientKept` and
-`lineGradientKept` (a gradient that left out `rotWithShape` or `a:lin@scaled`, which the writer
+`strokeGradientKept` (a gradient that left out `rotWithShape` or `a:lin@scaled`, which the writer
 otherwise writes), and `textKept` (the `xdr:txBody` as the file wrote it, when the writer would
 write the text otherwise: another attribute order, `vertOverflow`, `horzOverflow`, hyperlinks,
 picture bullets, a paragraph's `a:defRPr`), written back while reading it still gives `text`. `drawing.describe` gives a shape through the shared conversions from

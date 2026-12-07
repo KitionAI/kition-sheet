@@ -76,7 +76,8 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
     let mut wrong = Vec::new();
     for related in [true, false] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":100,"y":100,"w":80,"h":40}}))]);
+        fixture
+            .colleague(&[("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":100,"y":100,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;
         if related {
             fixture.colleague_rewrite(|workbook| {

@@ -1,13 +1,13 @@
 //! DrawingML charts (`xl/charts/chartN.xml`): reading the common 2-D/3-D chart groups into the
-//! shared stored chart (`kition_office_core::stored::Chart`, its data as references into the
+//! shared stored chart (`kition_sheet_model::stored::Chart`, its data as references into the
 //! workbook), and writing a sheet's charts (with cached series values) from scratch.
 
 use std::fmt::Write as _;
 
 use kition_office_core::chart::{AxisSpec, LegendPos};
-use kition_office_core::stored::{self, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline};
 use kition_sheet_core::Value;
 use kition_sheet_formula::{Expr, SheetSel};
+use kition_sheet_model::stored::{self, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline};
 use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color, read_line};
@@ -128,7 +128,7 @@ fn read_trendline(t: &El) -> Trendline {
         backward: num("backward").filter(|v| *v > 0.0),
         intercept: num("intercept"),
         name: t.child("name").map(|n| n.text.clone()),
-        line: t.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
+        stroke: t.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
     }
 }
 
@@ -142,7 +142,7 @@ fn read_error_bars(e: &El) -> ErrorBars {
             _ => BarType::Both,
         },
         no_end_cap: e.child_val("noEndCap").is_some_and(|v| v == "1" || v == "true"),
-        line: e.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
+        stroke: e.path(&["spPr", "ln"]).map(|l| read_line(l).0).unwrap_or_default(),
         plus: number_data(e.child("plus")),
         minus: number_data(e.child("minus")),
     }
@@ -200,7 +200,7 @@ fn read_series(s: &El) -> (stored::Series, Option<Vec<String>>) {
         x_values,
         sizes: number_data(s.child("bubbleSize")),
         fill,
-        line: stored::Line {
+        stroke: stored::Line {
             width: sp
                 .and_then(|p| p.child("ln"))
                 .and_then(|l| l.attr("w"))
@@ -477,8 +477,8 @@ fn trendline_xml(x: &mut String, t: &Trendline) {
     if let Some(n) = &t.name {
         let _ = write!(x, "<c:name>{}</c:name>", esc(n));
     }
-    if !t.line.is_empty() {
-        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&t.line, None));
+    if !t.stroke.is_empty() {
+        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&t.stroke, None));
     }
     let _ = write!(x, "<c:trendlineType val=\"{}\"/>", t.kind);
     if t.kind == "poly" {
@@ -521,8 +521,8 @@ fn error_bars_xml(x: &mut String, e: &ErrorBars, dir: Option<&str>, wb: &Workboo
         let v = e.value.filter(|v| v.is_finite()).unwrap_or(if e.kind == "percentage" { 5.0 } else { 1.0 });
         let _ = write!(x, "<c:val val=\"{v}\"/>");
     }
-    if !e.line.is_empty() {
-        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&e.line, None));
+    if !e.stroke.is_empty() {
+        let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&e.stroke, None));
     }
     x.push_str("</c:errBars>");
 }
@@ -538,7 +538,7 @@ fn series_xml(s: &stored::Series, idx: usize, g: G, ch: &Chart, wb: &Workbook, s
     }
     let color = solid_xml(s.fill.as_ref());
     let line_like = matches!(g, G::Line { .. } | G::Radar | G::Scatter { lines: true });
-    let width = s.line.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (w.min(1584.0) * 12_700.0).round() as i64);
+    let width = s.stroke.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| (w.min(1584.0) * 12_700.0).round() as i64);
     match (&color, line_like) {
         (Some(c), true) => {
             let _ = write!(x, "<c:spPr><a:ln w=\"{}\" cap=\"rnd\"><a:solidFill>{c}</a:solidFill><a:round/></a:ln></c:spPr>", width.unwrap_or(28575));

@@ -1,4 +1,4 @@
-//! DrawingML values as the shared stored office types (`kition_office_core::stored`): a shape's
+//! DrawingML values as the shared stored office types (`kition_sheet_model::stored`): a shape's
 //! colours, fills, pen and effects read from its `xdr:spPr` and written back. The file's units are
 //! converted here and only here: EMU to points, 1/60,000 degree to degrees, 1/1000 percent
 //! (1/100,000) to fractions, each value put on the grid the file holds it on, so a value read and
@@ -6,14 +6,15 @@
 
 use std::fmt::Write as _;
 
+use kition_office_core::drawingml::{preset_color_from_ooxml, preset_color_ooxml, scheme_slot_from_ooxml, scheme_slot_ooxml};
 use kition_office_core::geom::emu_to_pt;
-use kition_office_core::stored::{
-    Align, Anchor as TextAnchor, Autofit, Bullet, Caps, Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, Glow, Gradient,
-    GradientPath, GradientStop, LevelStyle, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, ListStyle, NO_CROP, ParaProps, Paragraph,
-    PatternFill, PenAlign, PictureAdjust, RectAlign, Rgb, Run, RunKind, RunProps, SchemeSlot, Shadow, Spacing, Strike, TabAlign, TabStop, TextBody,
-    TextDirection, Underline, Warp, quant,
-};
 use kition_sheet_model::GradientKept;
+use kition_sheet_model::stored::{
+    Align, Autofit, Bullet, Caps, Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, FontAlign, Glow, Gradient,
+    GradientPath, GradientStop, LevelStyle, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, ListStyle, NO_CROP, ParaProps, Paragraph,
+    PatternFill, PenAlign, PictureAdjust, RectAlign, Rgb, Run, RunKind, RunProps, Shadow, Spacing, Strikethrough, TabAlign, TabStop, TextBody,
+    TextDirection, Underline, VerticalAlign, Warp, quant,
+};
 
 use crate::xml::{El, dml_xml, esc, esc_attr};
 
@@ -48,8 +49,8 @@ pub fn read_color(e: &El) -> Option<Color> {
 fn read_color_element(c: &El) -> Option<Color> {
     let base = match c.name.as_str() {
         "srgbClr" => ColorBase::Rgb(Rgb::parse(c.attr("val")?)?),
-        "schemeClr" => ColorBase::Theme(SchemeSlot::parse(c.attr("val")?)?),
-        "prstClr" => ColorBase::Preset(c.attr("val")?.to_string()),
+        "schemeClr" => ColorBase::Theme(scheme_slot_from_ooxml(c.attr("val")?)?),
+        "prstClr" => ColorBase::Preset(preset_color_from_ooxml(c.attr("val")?)),
         _ => ColorBase::System { name: c.attr("val")?.to_string(), last: c.attr("lastClr").and_then(Rgb::parse).unwrap_or(Rgb(0, 0, 0)) },
     };
     let mut alpha = None;
@@ -85,10 +86,21 @@ pub fn color_xml(c: &Color) -> Option<String> {
     let hex = |r: &Rgb| format!("{:02X}{:02X}{:02X}", r.0, r.1, r.2);
     let (tag, attrs) = match &c.base {
         ColorBase::Rgb(rgb) => ("srgbClr", format!(" val=\"{}\"", hex(rgb))),
-        ColorBase::Theme(slot) => ("schemeClr", format!(" val=\"{}\"", slot.name())),
-        ColorBase::Preset(name) => ("prstClr", format!(" val=\"{}\"", esc_attr(name))),
+        ColorBase::Theme(slot) => ("schemeClr", format!(" val=\"{}\"", scheme_slot_ooxml(*slot))),
+        ColorBase::Preset(name) => ("prstClr", format!(" val=\"{}\"", esc_attr(&preset_color_ooxml(name)))),
         ColorBase::System { name, last } => ("sysClr", format!(" val=\"{}\" lastClr=\"{}\"", esc_attr(name), hex(last))),
-        ColorBase::Auto => return None,
+        // A spreadsheet's drawing has no element for these: the nearest sRGB colour.
+        ColorBase::RgbFloat(rgb) => ("srgbClr", format!(" val=\"{}\"", hex(&Rgb::from_float(*rgb)))),
+        ColorBase::Gray(level) => ("srgbClr", format!(" val=\"{}\"", hex(&Rgb::from_float([*level; 3])))),
+        ColorBase::Auto
+        | ColorBase::Cmyk(_)
+        | ColorBase::Lab(_)
+        | ColorBase::Spot { .. }
+        | ColorBase::Index(_)
+        | ColorBase::ByLayer
+        | ColorBase::ByBlock => {
+            return None;
+        }
     };
     Some(if inner.is_empty() { format!("<a:{tag}{attrs}/>") } else { format!("<a:{tag}{attrs}>{inner}</a:{tag}>") })
 }
@@ -171,7 +183,7 @@ fn gradient_xml(g: &Gradient, kept: Option<&GradientKept>) -> String {
     }
     s.push_str("</a:gsLst>");
     match g.path {
-        Some(p) if g.focus == kition_office_core::stored::CENTRE => {
+        Some(p) if g.focus == kition_sheet_model::stored::CENTRE => {
             let _ = write!(s, "<a:path path=\"{}\"/>", p.name());
         }
         Some(p) => {
@@ -222,12 +234,8 @@ fn line_end(e: Option<&El>) -> Option<LineEnd> {
         "arrow" => LineEndKind::Arrow,
         _ => LineEndKind::None,
     };
-    let size = |k: &str| match e.attr(k) {
-        Some("sm") => LineEndSize::Sm,
-        Some("lg") => LineEndSize::Lg,
-        _ => LineEndSize::Med,
-    };
-    Some(LineEnd { kind, w: size("w"), len: size("len") })
+    let size = |k: &str| e.attr(k).and_then(LineEndSize::from_ooxml).unwrap_or(LineEndSize::Medium);
+    Some(LineEnd { kind, width: size("w"), length: size("len") })
 }
 
 /// Its name as DrawingML writes it.
@@ -243,17 +251,12 @@ pub fn line_end_name(k: LineEndKind) -> &'static str {
 }
 
 fn line_end_xml(tag: &str, e: &LineEnd) -> String {
-    let size = |s: LineEndSize| match s {
-        LineEndSize::Sm => "sm",
-        LineEndSize::Med => "med",
-        LineEndSize::Lg => "lg",
-    };
     let mut x = format!("<a:{tag} type=\"{}\"", line_end_name(e.kind));
-    if e.w != LineEndSize::Med {
-        let _ = write!(x, " w=\"{}\"", size(e.w));
+    if e.width != LineEndSize::Medium {
+        let _ = write!(x, " w=\"{}\"", e.width.ooxml());
     }
-    if e.len != LineEndSize::Med {
-        let _ = write!(x, " len=\"{}\"", size(e.len));
+    if e.length != LineEndSize::Medium {
+        let _ = write!(x, " len=\"{}\"", e.length.ooxml());
     }
     x.push_str("/>");
     x
@@ -266,7 +269,7 @@ pub fn read_line(l: &El) -> (Line, Option<GradientKept>) {
         None => (None, None),
     };
     let dash = match (l.child("prstDash"), l.child("custDash")) {
-        (Some(d), _) => d.attr("val").and_then(DashPreset::parse).map(Dash::Preset),
+        (Some(d), _) => d.attr("val").and_then(DashPreset::from_ooxml).map(Dash::Preset),
         (None, Some(c)) => Some(Dash::Custom(
             c.kids("ds").take(64).map(|ds| [fraction(ds.attr_i64("d").unwrap_or(0)), fraction(ds.attr_i64("sp").unwrap_or(0))]).collect(),
         )),
@@ -285,28 +288,12 @@ pub fn read_line(l: &El) -> (Line, Option<GradientKept>) {
         fill,
         width: l.attr_i64("w").map(|w| pt(Some(w.max(0)))),
         dash,
-        cap: match l.attr("cap") {
-            Some("rnd") => Some(LineCap::Round),
-            Some("sq") => Some(LineCap::Square),
-            Some("flat") => Some(LineCap::Flat),
-            _ => None,
-        },
+        cap: l.attr("cap").and_then(LineCap::from_ooxml),
         join,
-        compound: match l.attr("cmpd") {
-            Some("sng") => Some(Compound::Single),
-            Some("dbl") => Some(Compound::Double),
-            Some("thickThin") => Some(Compound::ThickThin),
-            Some("thinThick") => Some(Compound::ThinThick),
-            Some("tri") => Some(Compound::Triple),
-            _ => None,
-        },
+        compound: l.attr("cmpd").and_then(Compound::from_ooxml),
         head: line_end(l.child("headEnd")),
         tail: line_end(l.child("tailEnd")),
-        pen_align: match l.attr("algn") {
-            Some("ctr") => Some(PenAlign::Ctr),
-            Some("in") => Some(PenAlign::In),
-            _ => None,
-        },
+        pen_align: l.attr("algn").and_then(PenAlign::from_ooxml),
         miter_limit,
     };
     (line, kept)
@@ -320,26 +307,13 @@ pub fn line_xml(l: &Line, kept: Option<&GradientKept>) -> String {
         let _ = write!(s, " w=\"{}\"", quant::length_units(w).max(0));
     }
     if let Some(cap) = l.cap {
-        s.push_str(match cap {
-            LineCap::Flat => " cap=\"flat\"",
-            LineCap::Round => " cap=\"rnd\"",
-            LineCap::Square => " cap=\"sq\"",
-        });
+        let _ = write!(s, " cap=\"{}\"", cap.ooxml());
     }
     if let Some(c) = l.compound {
-        s.push_str(match c {
-            Compound::Single => " cmpd=\"sng\"",
-            Compound::Double => " cmpd=\"dbl\"",
-            Compound::ThickThin => " cmpd=\"thickThin\"",
-            Compound::ThinThick => " cmpd=\"thinThick\"",
-            Compound::Triple => " cmpd=\"tri\"",
-        });
+        let _ = write!(s, " cmpd=\"{}\"", c.ooxml());
     }
     if let Some(a) = l.pen_align {
-        s.push_str(match a {
-            PenAlign::Ctr => " algn=\"ctr\"",
-            PenAlign::In => " algn=\"in\"",
-        });
+        let _ = write!(s, " algn=\"{}\"", a.ooxml());
     }
     s.push('>');
     match &l.fill {
@@ -348,7 +322,7 @@ pub fn line_xml(l: &Line, kept: Option<&GradientKept>) -> String {
     }
     match &l.dash {
         Some(Dash::Preset(p)) => {
-            let _ = write!(s, "<a:prstDash val=\"{}\"/>", p.name());
+            let _ = write!(s, "<a:prstDash val=\"{}\"/>", p.ooxml());
         }
         Some(Dash::Custom(parts)) => {
             s.push_str("<a:custDash>");
@@ -380,35 +354,6 @@ pub fn line_xml(l: &Line, kept: Option<&GradientKept>) -> String {
     s
 }
 
-fn rect_align(name: &str) -> Option<RectAlign> {
-    Some(match name {
-        "tl" => RectAlign::Tl,
-        "t" => RectAlign::T,
-        "tr" => RectAlign::Tr,
-        "l" => RectAlign::L,
-        "ctr" => RectAlign::Ctr,
-        "r" => RectAlign::R,
-        "bl" => RectAlign::Bl,
-        "b" => RectAlign::B,
-        "br" => RectAlign::Br,
-        _ => return None,
-    })
-}
-
-fn rect_align_name(a: RectAlign) -> &'static str {
-    match a {
-        RectAlign::Tl => "tl",
-        RectAlign::T => "t",
-        RectAlign::Tr => "tr",
-        RectAlign::L => "l",
-        RectAlign::Ctr => "ctr",
-        RectAlign::R => "r",
-        RectAlign::Bl => "bl",
-        RectAlign::B => "b",
-        RectAlign::Br => "br",
-    }
-}
-
 fn read_shadow(o: &El) -> Option<Shadow> {
     let mut s = Shadow::new(read_color(o)?);
     s.blur = pt(o.attr_i64("blurRad")).max(0.0);
@@ -418,7 +363,7 @@ fn read_shadow(o: &El) -> Option<Shadow> {
     s.sy = o.attr_i64("sy").map_or(1.0, fraction);
     s.kx = o.attr_i64("kx").map_or(0.0, |v| quant::angle_offset(v as f64 / 60_000.0));
     s.ky = o.attr_i64("ky").map_or(0.0, |v| quant::angle_offset(v as f64 / 60_000.0));
-    s.align = o.attr("algn").and_then(rect_align);
+    s.align = o.attr("algn").and_then(RectAlign::from_ooxml);
     s.rotate_with_shape = o.attr_bool("rotWithShape").unwrap_or(true);
     Some(s)
 }
@@ -445,7 +390,7 @@ fn shadow_xml(tag: &str, sd: &Shadow, outer: bool) -> String {
             let _ = write!(s, " ky=\"{}\"", quant::angle_offset_units(sd.ky));
         }
         if let Some(a) = sd.align {
-            let _ = write!(s, " algn=\"{}\"", rect_align_name(a));
+            let _ = write!(s, " algn=\"{}\"", RectAlign::ooxml(a));
         }
         if !sd.rotate_with_shape {
             s.push_str(" rotWithShape=\"0\"");
@@ -510,7 +455,7 @@ pub fn read_picture(blip_fill: &El) -> (Crop, PictureAdjust) {
             }
             "grayscl" => adjust.grayscale = true,
             "biLevel" => adjust.bi_level = Some(fraction(e.attr_i64("thresh").unwrap_or(50_000).clamp(0, 100_000))),
-            "alphaModFix" => adjust.alpha = fraction(e.attr_i64("amt").unwrap_or(100_000).clamp(0, 100_000)),
+            "alphaModFix" => adjust.opacity = fraction(e.attr_i64("amt").unwrap_or(100_000).clamp(0, 100_000)),
             "duotone" => {
                 let colors: Vec<Color> = e.children.iter().filter_map(read_color_element).take(2).collect();
                 if let [dark, light] = colors.as_slice() {
@@ -548,8 +493,8 @@ pub fn src_rect_xml(crop: &Crop) -> String {
 /// A picture's corrections as the effects of its `a:blip`; empty when it has none.
 pub fn picture_adjust_xml(a: &PictureAdjust) -> String {
     let mut s = String::new();
-    if a.alpha != 1.0 {
-        let _ = write!(s, "<a:alphaModFix amt=\"{}\"/>", quant::fraction_units(a.alpha).clamp(0, 100_000));
+    if a.opacity != 1.0 {
+        let _ = write!(s, "<a:alphaModFix amt=\"{}\"/>", quant::fraction_units(a.opacity).clamp(0, 100_000));
     }
     if let Some(t) = a.bi_level {
         let _ = write!(s, "<a:biLevel thresh=\"{}\"/>", quant::fraction_units(t).clamp(0, 100_000));
@@ -583,7 +528,7 @@ pub fn picture_adjust_xml(a: &PictureAdjust) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Text: a shape's `xdr:txBody` as the shared text (`kition_office_core::stored::TextBody`)
+// Text: a shape's `xdr:txBody` as the shared text (`kition_sheet_model::stored::TextBody`)
 
 /// A length attribute (EMU) as points; `None` when it is not written.
 fn pt_attr(e: &El, k: &str) -> Option<f64> {
@@ -594,46 +539,6 @@ fn pt_attr(e: &El, k: &str) -> Option<f64> {
 fn text_pt_attr(e: &El, k: &str) -> Option<f64> {
     e.attr_i64(k).map(|v| v.clamp(-400_000, 400_000) as f64 / 100.0)
 }
-
-fn text_anchor(s: &str) -> Option<TextAnchor> {
-    Some(match s {
-        "t" => TextAnchor::Top,
-        "ctr" => TextAnchor::Middle,
-        "b" => TextAnchor::Bottom,
-        "just" => TextAnchor::Justified,
-        "dist" => TextAnchor::Distributed,
-        _ => return None,
-    })
-}
-
-fn text_anchor_name(a: TextAnchor) -> &'static str {
-    match a {
-        TextAnchor::Top => "t",
-        TextAnchor::Middle => "ctr",
-        TextAnchor::Bottom => "b",
-        TextAnchor::Justified => "just",
-        TextAnchor::Distributed => "dist",
-    }
-}
-
-const DIRECTIONS: [(&str, TextDirection); 7] = [
-    ("horz", TextDirection::Horizontal),
-    ("vert", TextDirection::Vertical),
-    ("vert270", TextDirection::Vertical270),
-    ("wordArtVert", TextDirection::Stacked),
-    ("wordArtVertRtl", TextDirection::StackedRtl),
-    ("eaVert", TextDirection::EaVertical),
-    ("mongolianVert", TextDirection::MongolianVertical),
-];
-
-const ALIGNS: [(&str, Align); 6] = [
-    ("l", Align::Left),
-    ("ctr", Align::Center),
-    ("r", Align::Right),
-    ("just", Align::Justify),
-    ("justLow", Align::JustLow),
-    ("dist", Align::Distributed),
-];
 
 const TAB_ALIGNS: [(&str, TabAlign); 4] = [("l", TabAlign::Left), ("ctr", TabAlign::Center), ("r", TabAlign::Right), ("dec", TabAlign::Decimal)];
 
@@ -661,14 +566,14 @@ pub fn read_text_body(tb: &El) -> TextBody {
 fn read_body_pr(b: &El) -> TextBody {
     let mut body = TextBody {
         rotation: b.attr_i64("rot").map(|v| quant::angle_offset(v as f64 / 60_000.0)),
-        direction: b.attr("vert").and_then(|v| word(&DIRECTIONS, v)),
+        direction: b.attr("vert").and_then(TextDirection::from_ooxml),
         wrap: b.attr("wrap").map(|w| w != "none"),
         insets: [pt_attr(b, "lIns"), pt_attr(b, "tIns"), pt_attr(b, "rIns"), pt_attr(b, "bIns")],
         columns: b.attr_u32("numCol").map(|n| n.clamp(1, 16)),
         column_spacing: pt_attr(b, "spcCol"),
         rtl_columns: b.attr_bool("rtlCol"),
-        anchor: b.attr("anchor").and_then(text_anchor),
-        anchor_center: b.attr_bool("anchorCtr"),
+        vertical_align: b.attr("anchor").and_then(VerticalAlign::from_ooxml),
+        horizontal_center: b.attr_bool("anchorCtr"),
         upright: b.attr_bool("upright"),
         compat_line_spacing: b.attr_bool("compatLnSpc"),
         ..TextBody::default()
@@ -697,7 +602,7 @@ fn read_body_pr(b: &El) -> TextBody {
             "normAutofit" => {
                 body.autofit = Some(Autofit::Shrink {
                     font_scale: e.attr_i64("fontScale").map_or(1.0, |v| fraction(v.clamp(1_000, 100_000))),
-                    line_reduction: e.attr_i64("lnSpcReduction").map_or(0.0, |v| fraction(v.clamp(0, 100_000))),
+                    line_spacing_reduction: e.attr_i64("lnSpcReduction").map_or(0.0, |v| fraction(v.clamp(0, 100_000))),
                 })
             }
             "scene3d" => body.raw_scene3d = Some(dml_xml(e, "a:scene3d")),
@@ -722,11 +627,11 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
         margin_left: pt_attr(p, "marL"),
         margin_right: pt_attr(p, "marR"),
         indent: pt_attr(p, "indent"),
-        align: p.attr("algn").and_then(|a| word(&ALIGNS, a)),
+        align: p.attr("algn").and_then(Align::from_ooxml),
         default_tab: pt_attr(p, "defTabSz"),
         rtl: p.attr_bool("rtl"),
         east_asian_line_break: p.attr_bool("eaLnBrk"),
-        font_align: p.attr("fontAlgn").map(str::to_string),
+        font_align: p.attr("fontAlgn").and_then(FontAlign::from_ooxml),
         latin_line_break: p.attr_bool("latinLnBrk"),
         hanging_punct: p.attr_bool("hangingPunct"),
         ..ParaProps::default()
@@ -740,7 +645,7 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
             "spcAft" => pp.space_after = read_spacing(e),
             "buClr" => pp.bullet_color = read_color(e),
             "buSzPct" => pp.bullet_size = e.attr_i64("val").map(|v| fraction(v.clamp(25_000, 400_000))),
-            "buFont" => pp.bullet_font = e.attr("typeface").map(str::to_string),
+            "buFont" => pp.bullet_font_family = e.attr("typeface").map(str::to_string),
             "buNone" => pp.bullet = Some(Bullet::None),
             "buChar" => pp.bullet = Some(Bullet::Char { char: e.attr("char").unwrap_or("\u{2022}").chars().take(4).collect() }),
             "buAutoNum" => {
@@ -772,15 +677,11 @@ fn read_rpr(r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(str::to_string),
         alt_lang: r.attr("altLang").map(str::to_string),
-        size: r.attr_i64("sz").map(|v| v.clamp(100, 400_000) as f64 / 100.0),
+        font_size: r.attr_i64("sz").map(|v| v.clamp(100, 400_000) as f64 / 100.0),
         bold: r.attr_bool("b"),
         italic: r.attr_bool("i"),
-        underline: r.attr("u").and_then(Underline::parse),
-        strike: r.attr("strike").map(|s| match s {
-            "sngStrike" => Strike::Single,
-            "dblStrike" => Strike::Double,
-            _ => Strike::None,
-        }),
+        underline: r.attr("u").and_then(Underline::from_ooxml),
+        strikethrough: r.attr("strike").map(|s| Strikethrough::from_ooxml(s).unwrap_or(Strikethrough::None)),
         kern: text_pt_attr(r, "kern"),
         caps: r.attr("cap").map(|c| match c {
             "small" => Caps::Small,
@@ -797,17 +698,17 @@ fn read_rpr(r: &El) -> RunProps {
     p.fill = read_fill(r).map(|(f, _)| f);
     for e in &r.children {
         match e.name.as_str() {
-            "ln" => p.outline = Some(read_line(e).0),
+            "ln" => p.stroke = Some(read_line(e).0),
             "effectLst" => p.effects = Some(read_effects(r)),
             "highlight" => p.highlight = read_color(e),
             "uFill" => p.underline_color = e.child("solidFill").and_then(read_color),
             "latin" | "ea" | "cs" | "sym" => {
                 let face = e.attr("typeface").filter(|t| !t.is_empty()).map(str::to_string);
                 match e.name.as_str() {
-                    "latin" => p.font = face,
-                    "ea" => p.font_ea = face,
-                    "cs" => p.font_cs = face,
-                    _ => p.font_sym = face,
+                    "latin" => p.font_family = face,
+                    "ea" => p.font_family_east_asian = face,
+                    "cs" => p.font_family_complex_script = face,
+                    _ => p.font_family_symbol = face,
                 }
             }
             _ => {}
@@ -914,7 +815,7 @@ fn body_pr_xml(b: &TextBody) -> String {
     let len = |v: Option<f64>| v.map(quant::length_units);
     let a = Attrs::default()
         .o("rot", b.rotation.map(quant::angle_offset_units))
-        .o("vert", b.direction.map(|d| word_name(&DIRECTIONS, d)))
+        .o("vert", b.direction.map(TextDirection::ooxml))
         .o("wrap", b.wrap.map(|w| if w { "square" } else { "none" }))
         .o("lIns", len(b.insets[0]))
         .o("tIns", len(b.insets[1]))
@@ -923,8 +824,8 @@ fn body_pr_xml(b: &TextBody) -> String {
         .o("numCol", b.columns.map(|c| c.clamp(1, 16)))
         .o("spcCol", b.column_spacing.map(|v| quant::length_units(v).max(0)))
         .b("rtlCol", b.rtl_columns)
-        .o("anchor", b.anchor.map(text_anchor_name))
-        .b("anchorCtr", b.anchor_center)
+        .o("anchor", b.vertical_align.map(VerticalAlign::ooxml))
+        .b("anchorCtr", b.horizontal_center)
         .b("upright", b.upright)
         .b("compatLnSpc", b.compat_line_spacing);
     let mut inner = String::new();
@@ -940,8 +841,8 @@ fn body_pr_xml(b: &TextBody) -> String {
     match b.autofit {
         Some(Autofit::None) => inner.push_str("<a:noAutofit/>"),
         Some(Autofit::Resize) => inner.push_str("<a:spAutoFit/>"),
-        Some(Autofit::Shrink { font_scale, line_reduction }) => {
-            let (fs, lr) = (quant::fraction_units(font_scale), quant::fraction_units(line_reduction));
+        Some(Autofit::Shrink { font_scale, line_spacing_reduction }) => {
+            let (fs, lr) = (quant::fraction_units(font_scale), quant::fraction_units(line_spacing_reduction));
             let a = Attrs::default().o("fontScale", (fs != 100_000).then_some(fs)).o("lnSpcReduction", (lr != 0).then_some(lr));
             inner.push_str(&element("a:normAutofit", &a, ""));
         }
@@ -982,11 +883,11 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
         .o("marR", len(p.margin_right))
         .o("lvl", (level > 0).then_some(level.min(8)))
         .o("indent", len(p.indent))
-        .o("algn", p.align.map(|a| word_name(&ALIGNS, a)))
+        .o("algn", p.align.map(Align::ooxml))
         .o("defTabSz", len(p.default_tab))
         .b("rtl", p.rtl)
         .b("eaLnBrk", p.east_asian_line_break)
-        .o("fontAlgn", p.font_align.as_deref())
+        .o("fontAlgn", p.font_align.map(FontAlign::ooxml))
         .b("latinLnBrk", p.latin_line_break)
         .b("hangingPunct", p.hanging_punct);
     let mut inner = String::new();
@@ -1001,7 +902,7 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
     if let Some(v) = p.bullet_size {
         let _ = write!(inner, "<a:buSzPct val=\"{}\"/>", quant::fraction_units(v));
     }
-    if let Some(f) = &p.bullet_font {
+    if let Some(f) = &p.bullet_font_family {
         let _ = write!(inner, "<a:buFont typeface=\"{}\"/>", esc_attr(f));
     }
     match &p.bullet {
@@ -1038,18 +939,11 @@ fn rpr_xml(tag: &str, r: &RunProps) -> String {
     let a = Attrs::default()
         .o("lang", r.lang.as_deref())
         .o("altLang", r.alt_lang.as_deref())
-        .o("sz", r.size.map(quant::text_points_units))
+        .o("sz", r.font_size.map(quant::text_points_units))
         .b("b", r.bold)
         .b("i", r.italic)
-        .o("u", r.underline.map(Underline::name))
-        .o(
-            "strike",
-            r.strike.map(|s| match s {
-                Strike::None => "noStrike",
-                Strike::Single => "sngStrike",
-                Strike::Double => "dblStrike",
-            }),
-        )
+        .o("u", r.underline.map(Underline::ooxml))
+        .o("strike", r.strikethrough.map(Strikethrough::ooxml))
         .o("kern", r.kern.map(quant::text_points_units))
         .o(
             "cap",
@@ -1065,7 +959,7 @@ fn rpr_xml(tag: &str, r: &RunProps) -> String {
         .b("dirty", r.dirty)
         .b("smtClean", r.smt_clean);
     let mut inner = String::new();
-    if let Some(l) = &r.outline {
+    if let Some(l) = &r.stroke {
         inner.push_str(&line_xml(l, None));
     }
     if let Some(f) = &r.fill {
@@ -1081,7 +975,9 @@ fn rpr_xml(tag: &str, r: &RunProps) -> String {
     if let Some(x) = r.underline_color.as_ref().and_then(color_xml) {
         let _ = write!(inner, "<a:uFill><a:solidFill>{x}</a:solidFill></a:uFill>");
     }
-    for (slot, face) in [("latin", &r.font), ("ea", &r.font_ea), ("cs", &r.font_cs), ("sym", &r.font_sym)] {
+    for (slot, face) in
+        [("latin", &r.font_family), ("ea", &r.font_family_east_asian), ("cs", &r.font_family_complex_script), ("sym", &r.font_family_symbol)]
+    {
         if let Some(f) = face {
             let _ = write!(inner, "<a:{slot} typeface=\"{}\"/>", esc_attr(f));
         }
@@ -1119,6 +1015,7 @@ fn paragraph_xml(p: &Paragraph, index: usize) -> String {
 mod tests {
     use super::*;
     use crate::xml::parse;
+    use kition_sheet_model::stored::SchemeSlot;
 
     #[test]
     fn colours_keep_their_base_transforms_and_opacity() {
@@ -1145,7 +1042,7 @@ mod tests {
         let x = br#"<a:ln xmlns:a="x" w="28575" cap="rnd" cmpd="dbl"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill><a:prstDash val="sysDash"/><a:miter lim="800000"/><a:headEnd type="oval"/><a:tailEnd type="stealth" w="lg"/></a:ln>"#;
         let (l, kept) = read_line(&parse(x).unwrap());
         assert_eq!((l.width, l.cap, l.compound, l.miter_limit), (Some(2.25), Some(LineCap::Round), Some(Compound::Double), Some(8.0)));
-        assert_eq!(l.tail, Some(LineEnd { kind: LineEndKind::Stealth, w: LineEndSize::Lg, len: LineEndSize::Med }));
+        assert_eq!(l.tail, Some(LineEnd { kind: LineEndKind::Stealth, width: LineEndSize::Large, length: LineEndSize::Medium }));
         assert_eq!(kept, None);
         assert_eq!(line_xml(&l, None), plain(x));
     }
@@ -1182,7 +1079,7 @@ mod tests {
         let sd = e.shadow.clone().unwrap();
         assert_eq!(
             (sd.blur, sd.distance, sd.angle, sd.color.alpha, sd.align, sd.rotate_with_shape),
-            (4.0, 3.0, 45.0, Some(0.4), Some(RectAlign::Ctr), false)
+            (4.0, 3.0, 45.0, Some(0.4), Some(RectAlign::Center), false)
         );
         assert_eq!(e.glow.as_ref().map(|g| g.size), Some(6.0));
         assert_eq!(effects_xml(&e), String::from_utf8_lossy(x).replace("<a:spPr xmlns:a=\"x\">", "").replace("</a:spPr>", ""));

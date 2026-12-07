@@ -29,7 +29,12 @@ pub use kept::{KeptPart, KeptParts, KeptRel, SheetKept};
 pub use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
 /// The shared office values a drawing shape holds (fill, line, effects, geometry) and its ink.
 pub use kition_office_core::ink::{InkStroke, InkTool};
-pub use kition_office_core::stored;
+/// The shared stored values (kition-office-core's `stored`) with the one colour every kit stores
+/// (kition-kdm's `color`), under one path.
+pub mod stored {
+    pub use kition_kdm::color::{Color, ColorBase, ColorMod, Rgb, SchemeSlot, preset_rgb};
+    pub use kition_office_core::stored::*;
+}
 pub use rich::{RichText, RunColor, RunFont, TextRun};
 pub use sheet::{DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT, LineIndex, Sheet, Visibility};
 pub use store::CellStore;

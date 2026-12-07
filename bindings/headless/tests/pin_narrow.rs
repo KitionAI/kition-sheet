@@ -22,7 +22,7 @@ async fn identity_painter_pickup_ignores_deleted_unrelated_objects_but_holds_sou
     let mut failures = Vec::new();
     for necessary in [false, true] {
         let f = Fixture::new();
-        f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"w":80,"h":40}}))]);
+        f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = f.basis().await;
         if necessary {
             f.colleague(&[("format.bold", json!({"range":"C5","on":true}))]);
@@ -51,7 +51,7 @@ async fn position_anchor_mode_ignores_geometry_but_holds_the_assigned_mode() {
     let mut failures = Vec::new();
     for necessary in [false, true] {
         let f = Fixture::new();
-        f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"w":80,"h":40}}))]);
+        f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = f.basis().await;
         f.colleague(&[if necessary {
             ("object.setAnchorMode", json!({"kind":"shape","id":1,"mode":"moveOnly"}))

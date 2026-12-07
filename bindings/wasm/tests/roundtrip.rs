@@ -161,8 +161,8 @@ fn number_formats_survive_save_and_reopen() {
 fn row_and_column_changes_survive_save_and_reopen() {
     let mut doc = new_workbook();
     exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [["a", "b", "c", "d"], [1, 2, 3, 4], [5, 6, 7, 8]] }));
-    exec(&mut doc, "column.setWidth", json!({ "cols": "A:A", "width": 120 }));
-    exec(&mut doc, "row.setHeight", json!({ "rows": "1:1", "height": 32 }));
+    exec(&mut doc, "column.setWidth", json!({ "cols": "A:A", "width": 90 }));
+    exec(&mut doc, "row.setHeight", json!({ "rows": "1:1", "height": 24 }));
     exec(&mut doc, "row.insert", json!({ "rows": "2:2" }));
     exec(&mut doc, "column.insert", json!({ "cols": "B:B" }));
     exec(&mut doc, "column.hide", json!({ "cols": "E:E" }));

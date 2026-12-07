@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use kition_office_core::chart::{AxisSpec, LegendPos};
-use kition_office_core::stored::{self, LabelPos, NumberData, SeriesName};
 use kition_sheet_core::{CellRef, Value};
+use kition_sheet_model::stored::{self, LabelPos, NumberData, SeriesName};
 use kition_sheet_model::{Anchor, Chart, Plot, SparklineKind, Style, Workbook};
 
 use crate::*;

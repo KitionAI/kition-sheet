@@ -13,6 +13,7 @@ workspace = true
 kition-sheet-core = { workspace = true }
 kition-sheet-formula = { workspace = true }
 kition-office-core = { workspace = true }
+kition-kdm = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 

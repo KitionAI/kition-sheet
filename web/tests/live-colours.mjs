@@ -98,7 +98,7 @@ try {
   assert.equal(await e.value('B2'), original)
 
   await e.page.evaluate(() => window.devHost.setPeers([], []))
-  const { id } = await e.ask('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 225, y: 135, w: 90, h: 54 } })
+  const { id } = await e.ask('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 225, y: 135, width: 90, height: 54 } })
   const drawing = async () => (await e.ask('drawing.describe', { ids: [id] })).objects[0].frame
   const frame = await drawing()
   const origin = await e.cellPoint('A1', { fx: 0, fy: 0 })

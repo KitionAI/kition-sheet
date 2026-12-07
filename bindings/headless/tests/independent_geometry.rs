@@ -19,15 +19,15 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
         ("drawing.text", json!({"id":1,"text":"updated"})),
     ] {
         for (size_command, initial, changed) in [
-            ("column.setWidth", json!({"cols":"A:A","width":20}), json!({"cols":"A:A","width":30})),
-            ("row.setHeight", json!({"rows":"1:1","height":24}), json!({"rows":"1:1","height":34})),
+            ("column.setWidth", json!({"cols":"A:A","width":15}), json!({"cols":"A:A","width":22.5})),
+            ("row.setHeight", json!({"rows":"1:1","height":18}), json!({"rows":"1:1","height":25.5})),
         ] {
             for related in [true, false] {
                 let fixture = Fixture::new();
                 fixture.colleague(&[
                     (size_command, initial.clone()),
-                    ("drawing.insert", json!({"kind":"shape","frame":{"x":220,"y":100,"w":80,"h":40}})),
-                    ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"w":80,"h":40}})),
+                    ("drawing.insert", json!({"kind":"shape","frame":{"x":220,"y":100,"width":80,"height":40}})),
+                    ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"width":80,"height":40}})),
                 ]);
                 if matches!(command, "drawing.transform" | "drawing.format" | "drawing.text") {
                     fixture.colleague(&[("drawing.connect", json!({"from":1,"to":2}))]);

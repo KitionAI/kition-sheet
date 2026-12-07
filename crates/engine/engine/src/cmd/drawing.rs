@@ -10,8 +10,8 @@
 use kition_office_core::Xfrm;
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
-use kition_office_core::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
 use kition_sheet_core::CellRef;
+use kition_sheet_model::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
 use kition_sheet_model::{Anchor, AnchorMode, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
@@ -240,7 +240,7 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
         kind: if text_box { ShapeKind::TextBox } else { ShapeKind::Shape },
         // A text box is white with a grey pen, a shape the theme's accent, as `shape.insert` makes them.
         fill: Fill::Solid(if text_box { stored::Color::rgb(stored::Rgb(255, 255, 255)) } else { stored::Color::theme(SchemeSlot::Accent1) }),
-        line: Line {
+        stroke: Line {
             fill: Some(Fill::Solid(if text_box { stored::Color::rgb(stored::Rgb(0x80, 0x80, 0x80)) } else { accent_pen() })),
             ..Line::default()
         },
@@ -292,8 +292,8 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         params["title"] = json!(title);
     }
     if p.get("frame").is_some() {
-        params["width"] = json!(o.frame.w);
-        params["height"] = json!(o.frame.h);
+        params["width"] = json!(o.frame.width);
+        params["height"] = json!(o.frame.height);
     }
     let made = s.execute("chart.insert", params)?;
     let id = made.get("chart").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new chart was not made"))?.to_string();
@@ -312,7 +312,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         apply(
             s,
             "drawing.transform",
-            &json!({ "ids": [id], "frame": { "x": f.get("x").cloned().unwrap_or(json!(0)), "y": f.get("y").cloned().unwrap_or(json!(0)), "w": o.frame.w, "h": o.frame.h } }),
+            &json!({ "ids": [id], "frame": { "x": f.get("x").cloned().unwrap_or(json!(0)), "y": f.get("y").cloned().unwrap_or(json!(0)), "width": o.frame.width, "height": o.frame.height } }),
         )?;
     }
     s.selected_shape = id.parse().ok();
@@ -341,21 +341,21 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             let mut after = before.clone();
             op.apply(&mut after).map_err(|e| fail(cmd, e))?;
             let (b, a) = (before.frame, after.frame);
-            if (a.rot, a.flip_h, a.flip_v) != (b.rot, b.flip_h, b.flip_v) {
-                return Err(fail(cmd, DrawingError::unsupported("frame.rot", "a sheet's group moves and resizes; its members turn one by one")));
+            if (a.rotation, a.flip_h, a.flip_v) != (b.rotation, b.flip_h, b.flip_v) {
+                return Err(fail(cmd, DrawingError::unsupported("frame.rotation", "a sheet's group moves and resizes; its members turn one by one")));
             }
             if (DrawingObject { frame: b, ..after.clone() }) != before {
                 return Err(fail(cmd, DrawingError::unsupported("kind", "a group's members are formatted one by one")));
             }
             kition_office_core::ops::check_frame(&a).map_err(|e| fail(cmd, e))?;
-            let (sx, sy) = (a.w / b.w.max(1e-6), a.h / b.h.max(1e-6));
+            let (sx, sy) = (a.width / b.width.max(1e-6), a.height / b.height.max(1e-6));
             for sh in group_shapes(sheet, *id) {
                 let mb = to_drawing(sheet, sh);
                 let mut ma = mb.clone();
                 ma.frame.x = a.x + (mb.frame.x - b.x) * sx;
                 ma.frame.y = a.y + (mb.frame.y - b.y) * sy;
-                ma.frame.w = (mb.frame.w * sx).max(1.0);
-                ma.frame.h = (mb.frame.h * sy).max(1.0);
+                ma.frame.width = (mb.frame.width * sx).max(1.0);
+                ma.frame.height = (mb.frame.height * sy).max(1.0);
                 let mut shape = sh.clone();
                 write_back(sheet, &mut shape, &mb, &ma).map_err(|e| fail(cmd, e))?;
                 changes.push(shape);
@@ -451,8 +451,8 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
     let id = next_object_id(&d.wb)?;
     let mut shape = Shape {
         id,
-        geom: Geom::preset("line"),
-        line: Line { fill: Some(Fill::Solid(stored::Color::theme(SchemeSlot::Accent1))), ..Line::default() },
+        geometry: Geom::preset("line"),
+        stroke: Line { fill: Some(Fill::Solid(stored::Color::theme(SchemeSlot::Accent1))), ..Line::default() },
         ..Default::default()
     };
     let base = to_drawing(sheet, &shape);
@@ -625,16 +625,16 @@ pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
             ..Default::default()
         };
     }
-    let frame = Xfrm { x, y, w, h, rot: sh.rot.rem_euclid(360.0), flip_h: sh.flip_h, flip_v: sh.flip_v };
+    let frame = Xfrm { x, y, width: w, height: h, rotation: sh.rotation.rem_euclid(360.0), flip_h: sh.flip_h, flip_v: sh.flip_v };
     let text_box = sh.kind == ShapeKind::TextBox;
     DrawingObject {
         id: sh.id.to_string(),
         kind: if text_box { dm::ObjectKind::TextBox } else { dm::ObjectKind::Shape },
         frame,
         placement,
-        geometry: dm::Geometry::from(&sh.geom),
+        geometry: dm::Geometry::from(&sh.geometry),
         fill: dm::Fill::try_from(&sh.fill).ok(),
-        stroke: if sh.line.is_empty() { None } else { dm::Stroke::try_from(&sh.line).ok() },
+        stroke: if sh.stroke.is_empty() { None } else { dm::Stroke::try_from(&sh.stroke).ok() },
         text: Some(rich_text(sh)),
         chart: None,
         ink: None,
@@ -684,7 +684,7 @@ pub fn reroute_connectors(sheet: &mut Sheet) {
 /// draws nothing (`textNoShape`, `textPlain`) is left out.
 fn rich_text(sh: &Shape) -> dm::TextBody {
     let mut body = sh.text.clone();
-    body.anchor = body.anchor.or(Some(stored::Anchor::Top));
+    body.vertical_align = body.vertical_align.or(Some(stored::VerticalAlign::Top));
     for p in &mut body.paragraphs {
         p.props.align = p.props.align.or(Some(stored::Align::Left));
     }
@@ -736,7 +736,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     // Ink moves; its points are its own, so it neither resizes nor turns, and its look is its pen's.
     if sh.kind == ShapeKind::Ink {
         let (a, b) = (&after.frame, &before.frame);
-        if (a.w, a.h, a.rot, a.flip_h, a.flip_v) != (b.w, b.h, b.rot, b.flip_h, b.flip_v) {
+        if (a.width, a.height, a.rotation, a.flip_h, a.flip_v) != (b.width, b.height, b.rotation, b.flip_h, b.flip_v) {
             return Err(DrawingError::unsupported("frame", "ink moves; it does not resize or turn"));
         }
         for (property, changed) in [
@@ -770,11 +770,11 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
             cell,
             dx: (x - sheet.col_left(cell.col)) as f32,
             dy: (y - sheet.row_top(cell.row)) as f32,
-            width: f.w as f32,
-            height: f.h as f32,
+            width: f.width as f32,
+            height: f.height as f32,
             ..sh.anchor
         };
-        sh.rot = quant::angle(f.rot);
+        sh.rotation = quant::angle(f.rotation);
         sh.flip_h = f.flip_h;
         sh.flip_v = f.flip_v;
     }
@@ -784,7 +784,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
         sh.anchor.mode = anchor_mode(mode).ok_or_else(|| DrawingError::invalid("mode is moveAndSize, moveOnly or absolute"))?;
     }
     if after.geometry != before.geometry {
-        sh.geom = Geom::from(&after.geometry);
+        sh.geometry = Geom::from(&after.geometry);
         sh.adjust_kept.clear();
     }
     if after.effects != before.effects {
@@ -792,8 +792,11 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
         // On the file's grid; what the description does not hold of a shadow (its scale, skew,
         // alignment) stays, and a new one is centred and does not turn with the shape.
         sh.effects.shadow = e.shadow.map(|new| {
-            let like =
-                sh.effects.shadow.clone().unwrap_or_else(|| stored::Shadow { align: Some(RectAlign::Ctr), rotate_with_shape: false, ..new.clone() });
+            let like = sh.effects.shadow.clone().unwrap_or_else(|| stored::Shadow {
+                align: Some(RectAlign::Center),
+                rotate_with_shape: false,
+                ..new.clone()
+            });
             stored::Shadow {
                 color: new.color,
                 blur: quant::extent(new.blur),
@@ -816,22 +819,22 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     {
         let pen = Line::try_from(st).map_err(unsupported("stroke"))?;
         if st.none {
-            sh.line.fill = Some(Fill::None);
+            sh.stroke.fill = Some(Fill::None);
         } else {
             match pen.fill {
-                Some(f) => sh.line.fill = Some(f),
+                Some(f) => sh.stroke.fill = Some(f),
                 // A pen without a colour on a shape without one takes a new shape's.
-                None if sh.line.fill.as_ref().is_none_or(Fill::is_none) => sh.line.fill = Some(Fill::Solid(accent_pen())),
+                None if sh.stroke.fill.as_ref().is_none_or(Fill::is_none) => sh.stroke.fill = Some(Fill::Solid(accent_pen())),
                 None => {}
             }
             if let Some(w) = pen.width {
-                sh.line.width = Some(quant::extent(w));
+                sh.stroke.width = Some(quant::extent(w));
             }
             if pen.dash.is_some() {
-                sh.line.dash = pen.dash;
+                sh.stroke.dash = pen.dash;
             }
         }
-        sh.line_gradient_kept = None;
+        sh.stroke_gradient_kept = None;
     }
     if after.text != before.text
         && let Some(t) = &after.text
@@ -858,9 +861,14 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
 fn is_plain(t: &dm::TextBody) -> bool {
     t.paragraphs.iter().all(|p| {
         p.align.is_none()
-            && p.runs
-                .iter()
-                .all(|r| r.font.is_none() && r.size.is_none() && r.bold.is_none() && r.italic.is_none() && r.underline.is_none() && r.color.is_none())
+            && p.runs.iter().all(|r| {
+                r.font_family.is_none()
+                    && r.font_size.is_none()
+                    && r.bold.is_none()
+                    && r.italic.is_none()
+                    && r.underline.is_none()
+                    && r.color.is_none()
+            })
     })
 }
 
@@ -876,9 +884,9 @@ fn is_plain(t: &dm::TextBody) -> bool {
 fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &dm::TextBody) -> std::result::Result<stored::TextBody, DrawingError> {
     let was = before.cloned().unwrap_or_default();
     let mut body = stored.clone();
-    if (&after.anchor, &after.insets, &after.wrap, &after.autofit) != (&was.anchor, &was.insets, &was.wrap, &was.autofit) {
+    if (&after.vertical_align, &after.insets, &after.wrap, &after.autofit) != (&was.vertical_align, &was.insets, &was.wrap, &was.autofit) {
         let frame = stored::TextBody::try_from(&dm::TextBody { paragraphs: Vec::new(), ..after.clone() }).map_err(unsupported("text"))?;
-        body.anchor = frame.anchor;
+        body.vertical_align = frame.vertical_align;
         body.insets = frame.insets.map(|v| v.map(quant::length));
         body.wrap = frame.wrap;
         // A shrink keeps its last scale while it still shrinks.
@@ -905,7 +913,7 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
     if !aligned {
         body.paragraphs = described.paragraphs;
         for r in body.paragraphs.iter_mut().flat_map(|p| p.runs.iter_mut()) {
-            r.props.size = r.props.size.map(quant::text_points);
+            r.props.font_size = r.props.font_size.map(quant::text_points);
         }
         kition_sheet_model::shape_text::normalize(&mut body);
         return Ok(body);
@@ -916,11 +924,11 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
         }
         for (((ar, wr), dr), pr) in a.runs.iter().zip(&w.runs).zip(&d.runs).zip(p.runs.iter_mut()) {
             let (to, from) = (&mut pr.props, &dr.props);
-            if ar.font != wr.font {
-                to.font.clone_from(&from.font);
+            if ar.font_family != wr.font_family {
+                to.font_family.clone_from(&from.font_family);
             }
-            if ar.size != wr.size {
-                to.size = from.size.map(quant::text_points);
+            if ar.font_size != wr.font_size {
+                to.font_size = from.font_size.map(quant::text_points);
             }
             if ar.bold != wr.bold {
                 to.bold = from.bold;
@@ -974,13 +982,13 @@ mod tests {
     fn a_new_shape_has_white_text_and_a_text_box_black() {
         let mut s = session();
         s.execute("drawing.insert", json!({ "text": "Shape" })).unwrap();
-        s.execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 300, "y": 40, "w": 120, "h": 40 } })).unwrap();
+        s.execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 300, "y": 40, "width": 120, "height": 40 } })).unwrap();
         let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();
         let mut back = Session::new();
         back.execute("file.open", json!({"name": "d.xlsx", "base64": b64})).unwrap();
         let shapes = &back.doc().unwrap().wb.sheet(0).unwrap().shapes;
         let colors: Vec<stored::Color> = shapes.iter().map(|sh| crate::shape_text::shape_text(sh).paras[0].runs[0].color.clone()).collect();
-        assert_eq!(colors, [stored::Color::theme(SchemeSlot::Lt1), stored::Color::rgb(stored::Rgb(0, 0, 0))]);
+        assert_eq!(colors, [stored::Color::theme(SchemeSlot::Light1), stored::Color::rgb(stored::Rgb(0, 0, 0))]);
     }
 
     #[test]
@@ -991,21 +999,24 @@ mod tests {
         let check = |s: &Session| {
             let shapes = &s.doc().unwrap().wb.sheet(0).unwrap().shapes;
             let shape = shapes.iter().find(|sh| sh.id == id).unwrap();
-            assert_eq!((shape.text.anchor, shape.text.paragraphs[0].props.align), (Some(stored::Anchor::Middle), Some(stored::Align::Center)));
+            assert_eq!(
+                (shape.text.vertical_align, shape.text.paragraphs[0].props.align),
+                (Some(stored::VerticalAlign::Center), Some(stored::Align::Center))
+            );
             let drawn = crate::shape_text::shape_text(shape);
             assert_eq!((drawn.anchor, drawn.paras[0].align), (crate::shape_text::TextPlace::Middle, crate::shape_text::TextPlace::Middle));
             // A text box stores none: DrawingML's top left.
             let text_box = shapes.iter().find(|sh| sh.id == box_id).unwrap();
-            assert_eq!((text_box.text.anchor, text_box.text.paragraphs[0].props.align), (None, None));
+            assert_eq!((text_box.text.vertical_align, text_box.text.paragraphs[0].props.align), (None, None));
             let drawn = crate::shape_text::shape_text(text_box);
             assert_eq!((drawn.anchor, drawn.paras[0].align), (crate::shape_text::TextPlace::Start, crate::shape_text::TextPlace::Start));
         };
         check(&s);
         let o = obj(&mut s, &id.to_string());
         let t = o.text.unwrap();
-        assert_eq!((t.anchor, t.paragraphs[0].align), (dm::TextAnchor::Middle, Some(dm::Align::Center)));
+        assert_eq!((t.vertical_align, t.paragraphs[0].align), (dm::VerticalAlign::Center, Some(dm::Align::Center)));
         let t = obj(&mut s, &box_id.to_string()).text.unwrap();
-        assert_eq!((t.anchor, t.paragraphs[0].align), (dm::TextAnchor::Top, Some(dm::Align::Left)), "described as drawn");
+        assert_eq!((t.vertical_align, t.paragraphs[0].align), (dm::VerticalAlign::Top, Some(dm::Align::Left)), "described as drawn");
         let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();
         let mut back = Session::new();
         back.execute("file.open", json!({"name": "m.xlsx", "base64": b64})).unwrap();
@@ -1016,16 +1027,16 @@ mod tests {
     fn insert_edit_undo_and_reopen_as_xlsx() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 50, "w": 120, "h": 60 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 2 }, "text": "Q3" }),
+            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 50, "width": 120, "height": 60 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 2 }, "text": "Q3" }),
             )
             .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();
         let o = obj(&mut s, &id);
-        assert_eq!((o.frame.x, o.frame.y, o.frame.w), (100.0, 50.0, 120.0));
+        assert_eq!((o.frame.x, o.frame.y, o.frame.width), (100.0, 50.0, 120.0));
         assert_eq!(o.geometry, dm::Geometry::preset("ellipse"));
-        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::rgb(dm::Rgb(0x56, 0x45, 0xD4)))));
+        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color::rgb(stored::Rgb(0x56, 0x45, 0xD4)))));
         assert_eq!(o.placement.kind, dm::PlacementKind::Cell);
         // Left out, the fill and pen are a new shape's: the theme's accent.
         let plain = s.execute("drawing.insert", json!({})).unwrap()["id"].as_str().unwrap().to_string();
@@ -1042,7 +1053,7 @@ mod tests {
         .unwrap();
         s.execute("drawing.text", json!({ "id": id, "text": "Q4" })).unwrap();
         let o = obj(&mut s, &id);
-        assert!((o.frame.x - 130.0).abs() < 1e-3 && (o.frame.y - 60.0).abs() < 1e-3 && (o.frame.rot - 45.0).abs() < 1e-9, "{:?}", o.frame);
+        assert!((o.frame.x - 130.0).abs() < 1e-3 && (o.frame.y - 60.0).abs() < 1e-3 && (o.frame.rotation - 45.0).abs() < 1e-9, "{:?}", o.frame);
         assert_eq!(o.geometry, dm::Geometry::preset("star5"));
         assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color { mods: vec![ColorMod::LumMod(75_000)], ..dm::Color::theme("accent1") })));
         s.execute("edit.undo", json!({})).unwrap();
@@ -1053,7 +1064,7 @@ mod tests {
         let mut back = Session::new();
         back.execute("file.open", json!({"name": "d.xlsx", "base64": b64})).unwrap();
         let o = obj(&mut back, &id);
-        assert!((o.frame.x - 130.0).abs() < 0.1 && (o.frame.rot - 45.0).abs() < 1e-6, "{:?}", o.frame);
+        assert!((o.frame.x - 130.0).abs() < 0.1 && (o.frame.rotation - 45.0).abs() < 1e-6, "{:?}", o.frame);
         assert_eq!(o.geometry, dm::Geometry::preset("star5"));
         assert_eq!(o.text.unwrap().text(), "Q4");
         back.execute("drawing.format", json!({ "ids": [id], "stroke": { "none": true } })).unwrap();
@@ -1082,13 +1093,13 @@ mod tests {
             s.execute("cell.set", json!({ "cell": cell, "input": input })).unwrap();
         }
         let id = s
-            .execute("drawing.insert", json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "line", "title": "Sales", "legend": "top" }, "frame": { "x": 300, "y": 20, "w": 360, "h": 220 } }))
+            .execute("drawing.insert", json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "line", "title": "Sales", "legend": "top" }, "frame": { "x": 300, "y": 20, "width": 360, "height": 220 } }))
             .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();
         let o = obj(&mut s, &id);
-        assert_eq!((o.kind, o.frame.x, o.frame.w), (dm::ObjectKind::Chart, 300.0, 360.0));
+        assert_eq!((o.kind, o.frame.x, o.frame.width), (dm::ObjectKind::Chart, 300.0, 360.0));
         let c = o.chart.unwrap();
         assert_eq!(
             (c.kind, c.title.as_deref(), c.legend),
@@ -1103,7 +1114,7 @@ mod tests {
         s.execute("drawing.chart", json!({ "id": id, "kind": "column", "dataLabels": true, "yTitle": "USD", "series": [{ "name": "East", "values": [10, 25], "color": "#FF0000" }, { "name": "West", "values": [4, 6] }] })).unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
         assert_eq!((c.kind, c.data_labels, c.y_title.as_deref()), (kition_office_core::chart::ChartKind::Column, true, Some("USD")));
-        assert_eq!(c.series[0].color, Some(dm::Color::rgb(dm::Rgb(255, 0, 0))));
+        assert_eq!(c.series[0].color, Some(dm::Color::rgb(stored::Rgb(255, 0, 0))));
         // Its data are the cells': a change to them is refused, and changes nothing.
         let e = s.execute("drawing.chart", json!({ "id": id, "title": "No", "categories": ["X", "Y"] })).unwrap_err();
         assert!(e.to_string().contains("unsupported") && e.to_string().contains("chart.categories"), "{e}");
@@ -1173,18 +1184,20 @@ mod tests {
     fn shapes_and_charts_move_in_their_stacks_in_one_step_and_reopen() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str, x: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 40, "w": 80, "h": 60 } })).unwrap()["id"]
+            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 40, "width": 80, "height": 60 } })).unwrap()
+                ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
         };
         let (a, b, c) = (ins(&mut s, "rect", 40.0), ins(&mut s, "ellipse", 60.0), ins(&mut s, "triangle", 80.0));
         s.execute("cell.set", json!({ "cell": "A1", "input": "1" })).unwrap();
-        let chart =
-            s.execute("drawing.insert", json!({ "kind": "chart", "range": "A1", "frame": { "x": 300, "y": 40, "w": 200, "h": 120 } })).unwrap()["id"]
-                .as_str()
-                .unwrap()
-                .to_string();
+        let chart = s
+            .execute("drawing.insert", json!({ "kind": "chart", "range": "A1", "frame": { "x": 300, "y": 40, "width": 200, "height": 120 } }))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let order = |s: &mut Session| -> Vec<String> { objects(&s.doc().unwrap().wb).into_iter().map(|o| o.id).collect() };
         assert_eq!(order(&mut s), [a.clone(), b.clone(), c.clone(), chart.clone()]);
         // Bring to Front: over the other shapes, under the chart.
@@ -1212,8 +1225,9 @@ mod tests {
     #[test]
     fn gradient_fills_format_describe_undo_and_reopen() {
         let mut s = session();
-        let id = s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "w": 160, "h": 80 } })).unwrap()
-            ["id"]
+        let id = s
+            .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "width": 160, "height": 80 } }))
+            .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();
@@ -1238,7 +1252,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "w": 160, "h": 80 }, "fill": { "color": "#204080" } }),
+                json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "width": 160, "height": 80 }, "fill": { "color": "#204080" } }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1277,23 +1291,26 @@ mod tests {
     fn shape_text_takes_runs_and_alignment_draws_and_reopens() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "w": 200, "h": 100 }, "text": "x" }))
+            .execute(
+                "drawing.insert",
+                json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "width": 200, "height": 100 }, "text": "x" }),
+            )
             .unwrap()["id"]
             .as_str()
             .unwrap()
             .to_string();
         let paragraphs = json!([
-            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "size": 18, "color": "#C00000" }] },
-            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "font": "Arial" }] }
+            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": "#C00000" }] },
+            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
         ]);
         s.execute("drawing.text", json!({ "id": id, "paragraphs": paragraphs })).unwrap();
         let check = |t: dm::TextBody| {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
             let r = &t.paragraphs[0].runs[1];
-            assert_eq!((r.bold, r.size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(dm::Rgb(0xC0, 0, 0)))));
+            assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(stored::Rgb(0xC0, 0, 0)))));
             let r = &t.paragraphs[1].runs[0];
-            assert_eq!((r.italic, r.underline, r.font.as_deref()), (Some(true), Some(true), Some("Arial")));
+            assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(true), Some("Arial")));
         };
         check(obj(&mut s, &id).text.unwrap());
         // It is drawn so: the bold run at 18 pt, in the middle.
@@ -1318,7 +1335,8 @@ mod tests {
     fn shapes_group_move_and_resize_together_ungroup_and_reopen() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str, x: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 40, "w": 80, "h": 60 } })).unwrap()["id"]
+            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": 40, "width": 80, "height": 60 } })).unwrap()
+                ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1328,7 +1346,7 @@ mod tests {
         let group = obj(&mut s, &g);
         assert_eq!(group.kind, dm::ObjectKind::Group);
         assert_eq!(group.members.as_deref(), Some(&[a.clone(), b.clone()][..]));
-        assert!((group.frame.x - 60.0).abs() < 0.5 && (group.frame.w - 220.0).abs() < 0.5, "{:?}", group.frame);
+        assert!((group.frame.x - 60.0).abs() < 0.5 && (group.frame.width - 220.0).abs() < 0.5, "{:?}", group.frame);
         // The sheet's objects: the group in its members' place, and the triangle.
         let ids: Vec<String> = objects(&s.doc().unwrap().wb).into_iter().map(|o| o.id).collect();
         assert_eq!(ids, [g.clone(), c.clone()]);
@@ -1337,9 +1355,9 @@ mod tests {
         s.execute("drawing.transform", json!({ "ids": [g], "dx": 30 })).unwrap();
         assert!((obj(&mut s, &b).frame.x - 230.0).abs() < 0.5);
         let f = obj(&mut s, &g).frame;
-        s.execute("drawing.transform", json!({ "ids": [g], "frame": { "x": f.x, "y": f.y, "w": f.w * 2.0, "h": f.h } })).unwrap();
+        s.execute("drawing.transform", json!({ "ids": [g], "frame": { "x": f.x, "y": f.y, "width": f.width * 2.0, "height": f.height } })).unwrap();
         let m = obj(&mut s, &b).frame;
-        assert!((m.x - (f.x + 140.0 * 2.0)).abs() < 1.0 && (m.w - 160.0).abs() < 1.0, "{m:?}");
+        assert!((m.x - (f.x + 140.0 * 2.0)).abs() < 1.0 && (m.width - 160.0).abs() < 1.0, "{m:?}");
         // Refusals: a turn, a look, a member moved alone, a member grouped again.
         assert!(s.execute("drawing.transform", json!({ "ids": [g], "rotateBy": 90 })).unwrap_err().to_string().contains("unsupported"));
         assert!(s.execute("drawing.format", json!({ "ids": [g], "fill": { "color": "#FF0000" } })).unwrap_err().to_string().contains("unsupported"));
@@ -1368,7 +1386,8 @@ mod tests {
     fn a_connector_joins_two_shapes_follows_them_and_reopens() {
         let mut s = session();
         let ins = |s: &mut Session, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "w": 100, "h": 50 } })).unwrap()["id"]
+            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 100, "height": 50 } })).unwrap()
+                ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1449,7 +1468,8 @@ mod tests {
     fn connectors_follow_shapes_moved_by_other_edits() {
         let mut s = session();
         let ins = |s: &mut Session, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "w": 80, "h": 40 } })).unwrap()["id"]
+            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } })).unwrap()
+                ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1471,14 +1491,15 @@ mod tests {
         assert_eq!(obj(&mut s, &c).frame, before);
         // Rows inserted between a and b push b down, and the connector's end with it.
         s.execute("row.insert", json!({ "rows": "13:16" })).unwrap();
-        assert!(glued(&mut s) && obj(&mut s, &c).frame.h > before.h, "{:?} {before:?}", obj(&mut s, &c).frame);
+        assert!(glued(&mut s) && obj(&mut s, &c).frame.height > before.height, "{:?} {before:?}", obj(&mut s, &c).frame);
     }
 
     #[test]
     fn a_plain_line_glued_at_both_ends_is_a_connector_that_saves() {
         let mut s = session();
         let ins = |s: &mut Session, preset: &str, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": y, "w": 80, "h": 40 } })).unwrap()["id"]
+            s.execute("drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } })).unwrap()
+                ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
@@ -1519,7 +1540,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "column" }, "frame": { "x": 300, "y": 20, "w": 360, "h": 220 } }),
+                json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "column" }, "frame": { "x": 300, "y": 20, "width": 360, "height": 220 } }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1566,7 +1587,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                json!({ "kind": "chart", "range": "A1:B5", "chart": { "kind": "column" }, "frame": { "x": 300, "y": 20, "w": 360, "h": 220 } }),
+                json!({ "kind": "chart", "range": "A1:B5", "chart": { "kind": "column" }, "frame": { "x": 300, "y": 20, "width": 360, "height": 220 } }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1613,7 +1634,7 @@ mod tests {
         let o = obj(&mut s, &id);
         let t = o.text.clone().unwrap();
         assert_eq!(
-            (o.kind, t.text().as_str(), t.paragraphs[0].runs[0].size, t.warp.unwrap().preset.as_str()),
+            (o.kind, t.text().as_str(), t.paragraphs[0].runs[0].font_size, t.warp.unwrap().preset.as_str()),
             (dm::ObjectKind::TextBox, "Kition", Some(36.0), "textArchUp")
         );
         assert_eq!(o.fill, Some(dm::Fill::None));
@@ -1624,7 +1645,10 @@ mod tests {
     #[test]
     fn a_shape_moves_with_its_rows() {
         let mut s = session();
-        let id = s.execute("drawing.insert", json!({ "frame": { "x": 70, "y": 45, "w": 50, "h": 20 } })).unwrap()["id"].as_str().unwrap().to_string();
+        let id = s.execute("drawing.insert", json!({ "frame": { "x": 70, "y": 45, "width": 50, "height": 20 } })).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
         let before = obj(&mut s, &id).frame;
         s.execute("row.insert", json!({ "rows": "1:2" })).unwrap();
         let after = obj(&mut s, &id).frame;

@@ -9,7 +9,9 @@ fn copied_sheet_connectors_reference_the_copied_shapes() {
     let mut session = Session::new();
     session.new_workbook();
     for x in [10, 180] {
-        session.execute("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":x,"y":20,"w":80,"h":40}})).unwrap();
+        session
+            .execute("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":x,"y":20,"width":80,"height":40}}))
+            .unwrap();
     }
     session.execute("drawing.connect", json!({"from":1,"to":2})).unwrap();
     session.execute("sheet.move", json!({"sheet":"Sheet1","to":1,"copy":true})).unwrap();

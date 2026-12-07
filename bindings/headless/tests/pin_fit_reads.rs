@@ -77,9 +77,9 @@ async fn derived_fit_holds_wrapping_width_multiline_height_and_custom_row_height
         let basis = f.basis().await;
         match change {
             "wrapped text" => f.colleague(&[("cell.set", json!({"cell":"D5","input":"a longer wrapped source with many more words"}))]),
-            "wrapped width" => f.colleague(&[("column.setWidth", json!({"cols":"D","width":40}))]),
+            "wrapped width" => f.colleague(&[("column.setWidth", json!({"cols":"D","width":30}))]),
             "multiline" => f.colleague(&[("cell.set", json!({"cell":"B5","input":"one\ntwo"}))]),
-            "row height" => f.colleague(&[("row.setHeight", json!({"rows":"5","height":60}))]),
+            "row height" => f.colleague(&[("row.setHeight", json!({"rows":"5","height":45}))]),
             "default font" => f.colleague_rewrite(|wb| {
                 let mut style = wb.styles.get(Default::default()).clone();
                 style.font.size = 16.0;

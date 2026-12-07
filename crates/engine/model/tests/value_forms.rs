@@ -4,7 +4,7 @@
 //! `null`, lengths in points, ratios as fractions) and reads back equal. This JSON is what a
 //! `.ksheet`'s `content.json` and the replica hold, and what commands answer and take.
 //!
-//! A colour is the shared office colour (`kition_office_core::stored::Color`): `{"rgb": "#C00000"}`
+//! A colour is the shared office colour (`kition_sheet_model::stored::Color`): `{"rgb": "#C00000"}`
 //! or a theme slot by name with a tint as luminance transforms; automatic is left out.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -114,9 +114,9 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
         id: 5,
         kind: ShapeKind::Shape,
         anchor: Anchor { cell: CellRef::new(0, 1), dx: 0.0, dy: 0.0, width: 40.0, height: 4.0, mode: AnchorMode::MoveAndSize, one_cell: false },
-        geom: stored::Geom::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 16667.0)].into() },
+        geometry: stored::Geom::Preset { preset: "roundRect".into(), adjust: [("adj".to_string(), 16667.0)].into() },
         groups: vec![2],
-        rot: 90.0,
+        rotation: 90.0,
         flip_h: true,
         ..Shape::default()
     };
@@ -543,8 +543,8 @@ fn a_theme_tint_is_lum_mod_and_lum_off() {
         for tint in -1000..=1000i16 {
             let c = Color::Theme(slot, tint);
             let stored = c.stored().unwrap();
-            let lum_mod = stored.mods.iter().find_map(|m| if let kition_office_core::stored::ColorMod::LumMod(v) = m { Some(*v) } else { None });
-            let lum_off = stored.mods.iter().find_map(|m| if let kition_office_core::stored::ColorMod::LumOff(v) = m { Some(*v) } else { None });
+            let lum_mod = stored.mods.iter().find_map(|m| if let kition_sheet_model::stored::ColorMod::LumMod(v) = m { Some(*v) } else { None });
+            let lum_off = stored.mods.iter().find_map(|m| if let kition_sheet_model::stored::ColorMod::LumOff(v) = m { Some(*v) } else { None });
             match tint.cmp(&0) {
                 std::cmp::Ordering::Less => assert_eq!((lum_mod, lum_off), (Some((1000 + i32::from(tint)) * 100), None)),
                 std::cmp::Ordering::Equal => assert_eq!((lum_mod, lum_off), (None, None)),
@@ -574,7 +574,7 @@ fn the_theme_is_the_shared_theme() {
     assert_eq!(serde_json::from_value::<Theme>(written).unwrap(), kept);
 }
 
-/// A chart is the shared stored chart (`kition_office_core::stored::Chart`) beside its id and cell
+/// A chart is the shared stored chart (`kition_sheet_model::stored::Chart`) beside its id and cell
 /// anchor: its data as references (`{"ref": …}`), a series' colour and line width as the shared
 /// series writes them, a combination's series with their own type.
 #[test]
@@ -591,7 +591,7 @@ fn a_chart_is_the_shared_chart() {
                 values: stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")),
                 categories: Some(stored::CellRef::new("Data!$A$2:$A$5")),
                 fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xFF, 0, 0)))),
-                line: stored::Line { width: Some(1.5), ..stored::Line::default() },
+                stroke: stored::Line { width: Some(1.5), ..stored::Line::default() },
                 kind: Some(ChartKind::LineMarkers),
                 ..stored::Series::default()
             }],

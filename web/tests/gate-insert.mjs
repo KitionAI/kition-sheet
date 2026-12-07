@@ -88,7 +88,7 @@ const editing = async () => (await details()).editing === true
 async function fresh(names = numbered(3)) {
   await build(names, { fill: false })
   await ai([
-    { command: 'row.setHeight', params: { rows: '1:40', height: G.rh } },
+    { command: 'row.setHeight', params: { rows: '1:40', height: G.rh * 0.75 } },
     { command: 'view.zoom', params: { percent: 100 } },
   ])
   const box = await region()
@@ -388,7 +388,7 @@ try {
 
   await section('INSC-C93 文本框激活时插入', async () => {
     await fresh()
-    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, w: 120, h: 40 } })).id
+    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, width: 120, height: 40 } })).id
     const box = await region()
     await page.mouse.click(box.x + 46 + 360, box.y + 21 + 80)
     await settle(200)
@@ -576,7 +576,7 @@ try {
       { command: 'format.strikethrough', params: { range: 'A1', on: true } },
       { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
       { command: 'format.fontSize', params: { range: 'A1', size: 16 } },
-      { command: 'row.setHeight', params: { rows: '1', height: 30 } },
+      { command: 'row.setHeight', params: { rows: '1', height: 22.5 } },
     ])
     await settle(300)
     // Row 1 is 30 px now: the box is centred at y = 21 + 15.
@@ -965,7 +965,7 @@ try {
   await section('FONT-C111/C123/C54 文本框内文字', async () => {
     await fresh()
     await ai([{ command: 'cell.set', params: { cell: 'A1', input: 'abc' } }])
-    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, w: 120, h: 40 } })).id
+    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, width: 120, height: 40 } })).id
     const box = await region()
     await page.mouse.click(box.x + 46 + 360, box.y + 21 + 80)
     await settle(200)

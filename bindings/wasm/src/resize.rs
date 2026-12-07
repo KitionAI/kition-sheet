@@ -99,10 +99,12 @@ impl SheetDocument {
             return Ok(());
         }
         let lines = self.resize_lines(resize.rows, resize.line);
+        // The drag measures pixels; the commands take points.
+        let size = resize.size * 0.75;
         let (command, params) = if resize.rows {
-            ("row.setHeight", json!({ "rows": lines, "height": resize.size }))
+            ("row.setHeight", json!({ "rows": lines, "height": size }))
         } else {
-            ("column.setWidth", json!({ "cols": lines, "width": resize.size }))
+            ("column.setWidth", json!({ "cols": lines, "width": size }))
         };
         self.session.execute(command, params).map(|_| ()).map_err(engine_error)
     }
@@ -148,7 +150,7 @@ impl SheetDocument {
         let (x, y, text) = if resize.rows {
             (0.0, at, format!("{:.2} pt ({} px)", resize.size * 0.75, resize.size))
         } else {
-            (at, 0.0, format!("{:.2} ({} px)", kition_sheet_engine::cmd::format::points_to_chars(resize.size), resize.size))
+            (at, 0.0, format!("{:.2} ({} px)", kition_sheet_engine::cmd::format::px_to_chars(resize.size), resize.size))
         };
         out.push(ToolOverlay::Measure { x, y, text });
     }

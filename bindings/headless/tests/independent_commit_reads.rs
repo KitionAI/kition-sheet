@@ -23,8 +23,8 @@ async fn row_resize_holds_connector_endpoints_used_by_shared_rerouting() {
     for related in [true, false] {
         let fixture = Fixture::new();
         fixture.colleague(&[
-            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"w":80,"h":40}})),
-            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"w":80,"h":40}})),
+            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"width":80,"height":40}})),
+            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"width":80,"height":40}})),
             ("drawing.connect", json!({"from":1,"to":2})),
         ]);
         let basis = fixture.basis().await;
@@ -34,7 +34,7 @@ async fn row_resize_holds_connector_endpoints_used_by_shared_rerouting() {
             fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"unrelated"}))]);
         }
         let before = fixture.bytes();
-        let result = fixture.run(basis, "row.setHeight", json!({"rows":"1:1","height":44})).await;
+        let result = fixture.run(basis, "row.setHeight", json!({"rows":"1:1","height":33})).await;
         let refused = result.as_ref().err().map(|error| &error["error"]["code"]) == Some(&json!("conflict"));
         check(result, related, "row resize rerouting", &mut failures);
         if related && refused {
@@ -51,8 +51,8 @@ async fn workbook_protection_only_holds_workbook_state() {
     for related in [true, false] {
         let fixture = Fixture::new();
         fixture.colleague(&[
-            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"w":80,"h":40}})),
-            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"w":80,"h":40}})),
+            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"width":80,"height":40}})),
+            ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"width":80,"height":40}})),
             ("drawing.connect", json!({"from":1,"to":2})),
         ]);
         let basis = fixture.basis().await;

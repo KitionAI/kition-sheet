@@ -12,16 +12,16 @@
 //!   run property is a mark of the field under its shared name and value
 //!   (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from `RunMark::complete_definition`);
 //!   a field run (`a:fld`) also has the kit's `field` mark, its type;
-//! - `look`: everything else of the shape, one map entry per member, so two people changing two
-//!   different ones of the same shape at once both keep theirs: its `kind`, the shared drawing
-//!   object's `geom`, `fill`, `line` and `effects` (`kition_office_core::stored`), an ink shape's
+//! - every other member is a field of its own ([`MEMBERS`]), so two people changing two different
+//!   ones of the same shape at once both keep theirs: its `kind`, the shared drawing object's
+//!   `geometry`, `fill`, `stroke` and `effects` (`kition_office_core::stored`), an ink shape's
 //!   `ink` strokes, its `groups`, a connector's `connection`, `styleRefs` and the kit's own
 //!   `…Kept` members (`textKept` among them); and of the text, `textFrame` (`TextBody::frame`:
-//!   insets, anchor, wrap, autofit, warp, list style…, left out when none is set) and `paragraphs`
-//!   (each paragraph's properties, `Paragraph::without_runs`, in order; left out when every
-//!   paragraph has none and the text is not one empty paragraph). The paragraphs' properties are
-//!   one entry: two people changing paragraph properties of one shape at once keep one person's
-//!   list, and a paragraph typed concurrently by another person has none;
+//!   insets, vertical alignment, wrap, autofit, warp, list style…, left out when none is set) and
+//!   `paragraphs` (each paragraph's properties, `Paragraph::without_runs`, in order; left out when
+//!   every paragraph has none and the text is not one empty paragraph). The paragraphs' properties
+//!   are one field: two people changing paragraph properties of one shape at once keep one
+//!   person's list, and a paragraph typed concurrently by another person has none;
 //! - `z`: its place in the sheet's stacking order.
 
 use std::collections::BTreeMap;
@@ -39,10 +39,30 @@ use crate::features::{anchor_value, from_json, read_anchor, to_json};
 /// The object type.
 pub(crate) const SHAPE: &str = "Shape";
 
-/// The members of a serialized [`Shape`] that are fields of their own.
-const OWN: [&str; 5] = ["anchor", "rot", "flipH", "flipV", "text"];
+/// The members of a serialized [`Shape`] that the `frame` and `text` fields hold.
+const OWN: [&str; 5] = ["anchor", "rotation", "flipH", "flipV", "text"];
 
-/// The `look` entries of the text's frame and of its paragraphs' properties.
+/// The fields that hold the shape's other members, one field each, under the member's name.
+pub(crate) const MEMBERS: [&str; 16] = [
+    "id",
+    "kind",
+    "geometry",
+    "fill",
+    "stroke",
+    "effects",
+    "ink",
+    "groups",
+    "connection",
+    "textKept",
+    "styleRefs",
+    "adjustKept",
+    "gradientKept",
+    "strokeGradientKept",
+    TEXT_FRAME,
+    PARAGRAPHS,
+];
+
+/// The fields of the text's frame and of its paragraphs' properties.
 pub(crate) const TEXT_FRAME: &str = "textFrame";
 pub(crate) const PARAGRAPHS: &str = "paragraphs";
 
@@ -50,7 +70,7 @@ pub(crate) const PARAGRAPHS: &str = "paragraphs";
 pub(crate) const FIELD: &str = "field";
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": sh.rot, "flipH": sh.flip_h, "flipV": sh.flip_v }))
+    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v }))
 }
 
 pub(crate) fn props(sh: &Shape) -> KdmResult<Json> {
@@ -111,11 +131,11 @@ pub(crate) fn text_runs(text: &TextBody) -> Vec<TextRun> {
     merged
 }
 
-/// A shape's text from its `text` field's runs and its `look` entries ([`TEXT_FRAME`],
+/// A shape's text from its `text` field's runs and its member fields ([`TEXT_FRAME`],
 /// [`PARAGRAPHS`]). A paragraph beyond the listed ones has no properties.
-pub(crate) fn text_of(runs: &[TextRun], look: &Map<String, Json>) -> TextBody {
-    let mut body: TextBody = look.get(TEXT_FRAME).and_then(|f| serde_json::from_value(f.clone()).ok()).unwrap_or_default();
-    let listed: Option<Vec<Paragraph>> = look.get(PARAGRAPHS).and_then(|p| serde_json::from_value(p.clone()).ok());
+pub(crate) fn text_of(runs: &[TextRun], members: &Map<String, Json>) -> TextBody {
+    let mut body: TextBody = members.get(TEXT_FRAME).and_then(|f| serde_json::from_value(f.clone()).ok()).unwrap_or_default();
+    let listed: Option<Vec<Paragraph>> = members.get(PARAGRAPHS).and_then(|p| serde_json::from_value(p.clone()).ok());
     let empty = runs.iter().all(|r| r.insert.is_empty());
     let count = if empty && listed.is_none() { 0 } else { runs.iter().map(|r| r.insert.matches('\n').count()).sum::<usize>() + 1 };
     let listed = listed.unwrap_or_default();
@@ -146,27 +166,33 @@ pub(crate) fn text_of(runs: &[TextRun], look: &Map<String, Json>) -> TextBody {
     body
 }
 
-/// Writes a shape's other members into its `look` map: those that changed since `before` (all
-/// of them for a new shape). `true` when it wrote.
-pub(crate) fn write_look(tx: &mut Tx, object: &ObjectId, before: Option<&Json>, after: &Json) -> KdmResult<bool> {
-    let (was, now) = (before.and_then(Json::as_object), after.as_object());
+/// Writes a shape's other members into their fields ([`MEMBERS`]): those that changed since
+/// `before` (all of them for a new shape); a member left out clears its field. `true` when it
+/// wrote.
+pub(crate) fn write_members(tx: &mut Tx, object: &ObjectId, before: Option<&Json>, after: &Json) -> KdmResult<bool> {
     let mut wrote = false;
-    for (k, v) in now.into_iter().flatten() {
-        if was.and_then(|w| w.get(k)) != Some(v) {
-            tx.map_set(object, "look", k, v.clone())?;
+    for name in MEMBERS {
+        let was = before.and_then(|b| b.get(name));
+        let now = after.get(name);
+        if was != now {
+            tx.set(object, name, now.cloned().unwrap_or(Json::Null))?;
             wrote = true;
         }
-    }
-    for k in was.into_iter().flatten().map(|(k, _)| k).filter(|k| now.is_none_or(|n| !n.contains_key(*k))) {
-        tx.map_delete(object, "look", k)?;
-        wrote = true;
     }
     Ok(wrote)
 }
 
-/// A shape's other members: its `look` map's entries.
-pub(crate) fn look_of(replica: &Replica, object: &ObjectId) -> KdmResult<Json> {
-    Ok(Json::Object(replica.map_entries(object, "look")?.into_iter().collect()))
+/// A shape's other members: its member fields that are set, by `get` (a replica's or a
+/// transaction's read of one field).
+pub(crate) fn members_of(get: impl Fn(&str) -> KdmResult<Json>) -> KdmResult<Json> {
+    let mut members = Map::new();
+    for name in MEMBERS {
+        let value = get(name)?;
+        if !value.is_null() {
+            members.insert(name.to_string(), value);
+        }
+    }
+    Ok(Json::Object(members))
 }
 
 /// A shape from its object's fields (its text from the `text` field's runs); `None` when its
@@ -178,7 +204,7 @@ pub(crate) fn read<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, props: &Js
     v.remove(PARAGRAPHS);
     let anchor = frame.get("anchor").and_then(|a| read_anchor(d, s, a)).unwrap_or_default();
     v.insert("anchor".into(), to_json(&anchor).ok()?);
-    v.insert("rot".into(), frame.get("rot").cloned().unwrap_or(json!(0)));
+    v.insert("rotation".into(), frame.get("rotation").cloned().unwrap_or(json!(0)));
     v.insert("flipH".into(), frame.get("flipH").cloned().unwrap_or(json!(false)));
     v.insert("flipV".into(), frame.get("flipV").cloned().unwrap_or(json!(false)));
     let mut shape: Shape = from_json(Json::Object(v))?;

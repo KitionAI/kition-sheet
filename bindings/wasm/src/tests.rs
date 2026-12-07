@@ -297,7 +297,7 @@ fn wraps_text_onto_more_lines() {
     use kition_kit::KitDocument;
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "B2", "input": "one two three four five six seven" })).unwrap();
-    doc.execute("row.setHeight", json!({ "rows": "2:2", "height": 80 })).unwrap();
+    doc.execute("row.setHeight", json!({ "rows": "2:2", "height": 60 })).unwrap();
     let ink = |doc: &SheetDocument, y: f64| {
         let pixels = doc.render(60.0, y, 1.0, 120, 20).unwrap();
         pixels.chunks(4).filter(|px| px[0] < 120).count()
@@ -400,7 +400,7 @@ fn draws_rich_text_runs_in_their_own_colours() {
     // Wrapped onto lines, the run keeps its colour.
     doc.execute("select.set", json!({ "range": "B2" })).unwrap();
     doc.execute("format.wrapText", json!({})).unwrap();
-    doc.execute("row.setHeight", json!({ "rows": "2:2", "height": 80 })).unwrap();
+    doc.execute("row.setHeight", json!({ "rows": "2:2", "height": 60 })).unwrap();
     let wrapped = pixels_like(&doc, (HEADER_W + CW, HEADER_H + RH, CW as u32, 80), red);
     assert!(wrapped > 10, "wrapped, the red run is still red: {wrapped} pixels");
 }
@@ -536,8 +536,8 @@ fn draws_shapes_with_their_transparency_geometry_and_text() {
         anchor: Anchor { cell: kition_sheet_engine::core::CellRef::new(2, 6), width: 100.0, height: 100.0, ..Default::default() },
         fill: Fill::Solid(Color::rgb(Rgb(0, 0xFF, 0))),
         groups: vec![1],
-        geom: Geom::Custom {
-            paths: vec![CustomPath { w: 2.0, h: 2.0, d: "M 0 2 L 1 0 L 2 2 Z".into(), filled: true, stroked: true, shade: None }],
+        geometry: Geom::Custom {
+            paths: vec![CustomPath { width: 2.0, height: 2.0, d: "M 0 2 L 1 0 L 2 2 Z".into(), filled: true, stroked: true, shade: None }],
             source: None,
         },
         ..Default::default()
@@ -564,7 +564,7 @@ fn draws_shapes_with_their_transparency_geometry_and_text() {
 #[test]
 fn art_text_fills_its_box_and_bends() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    let frame = json!({ "x": 100, "y": 100, "w": 300, "h": 120 });
+    let frame = json!({ "x": 100, "y": 100, "width": 300, "height": 120 });
     let id =
         doc.execute("drawing.insert", json!({ "kind": "textBox", "frame": frame, "text": "Art text" })).unwrap()["id"].as_str().unwrap().to_string();
     let d = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
@@ -1358,11 +1358,12 @@ fn symbols_go_in_at_the_caret_or_after_the_text() {
 fn font_commands_and_symbols_reach_a_selected_text_box() {
     let mut doc = SheetDocument::create("Box.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "A1", "input": "cell" })).unwrap();
-    let id =
-        doc.execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 300, "y": 60, "w": 120, "h": 40 } })).unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
+    let id = doc
+        .execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 300, "y": 60, "width": 120, "height": 40 } }))
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     click(&mut doc, (HEADER_W + 360.0, HEADER_H + 80.0), false);
     assert_eq!(get(&doc, "shape"), json!(id));
     doc.execute("format.bold", json!({})).unwrap();
@@ -1605,7 +1606,7 @@ fn a_new_circular_reference_is_warned_about_once() {
 fn the_cell_being_typed_is_centred_in_a_tall_row() {
     use kition_kit::KitDocument;
     let mut doc = SheetDocument::create("Tall.xlsx", 0, 0).unwrap();
-    doc.execute("row.setHeight", json!({ "rows": "1:1", "height": 40 })).unwrap();
+    doc.execute("row.setHeight", json!({ "rows": "1:1", "height": 30 })).unwrap();
     click(&mut doc, centre(0, 0), false);
     KitTools::text(&mut doc, "x", 1.0).unwrap();
     let b = doc.edit_box(0.0, 0.0, 1.0).unwrap();
@@ -2415,7 +2416,7 @@ fn resize_shows_the_new_size_beside_the_line() {
         ToolOverlay::Measure { text, .. } => Some(text.clone()),
         _ => None,
     });
-    let chars = kition_sheet_engine::cmd::format::points_to_chars(width);
+    let chars = kition_sheet_engine::cmd::format::px_to_chars(width);
     assert_eq!(text, Some(format!("{chars:.2} ({width} px)")));
     let done = doc.pointer(&event(PointerAction::Up, edge.0 + 30.0, edge.1, false)).unwrap();
     assert!(!done.overlays.iter().any(|o| matches!(o, ToolOverlay::Measure { .. })), "gone at the release");

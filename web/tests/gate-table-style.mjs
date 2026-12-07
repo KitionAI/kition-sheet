@@ -110,7 +110,7 @@ async function dataset() {
   for (let r = 2; r <= 10; r += 1) rows.push([`n${r}`, r % 2 ? '西' : '东', r * 10, r * 7])
   await ai([
     { command: 'range.setValues', params: { range: 'A1', values: rows } },
-    { command: 'row.setHeight', params: { rows: '1:40', height: G.rh } },
+    { command: 'row.setHeight', params: { rows: '1:40', height: G.rh * 0.75 } },
     { command: 'view.zoom', params: { percent: 100 } },
   ])
   await home()
