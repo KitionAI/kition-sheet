@@ -899,7 +899,7 @@ try {
     await exec('edit.replace', { text: 'false', replacement: 'true', all: true })
     await settle(200)
     step('INSC-C280 false 替换为 true：取值勾选，深灰实底白勾', (await isBox('A1')) && (await val('A1')) === true && (await shown('A1')) === 'checked')
-    await ai([{ command: 'format.numberFormat', params: { range: 'B1', format: 'Text' } }, { command: 'checkbox.insert', params: { range: 'B1' } }])
+    await ai([{ command: 'format.numberFormat', params: { range: 'B1', preset: 'text' } }, { command: 'checkbox.insert', params: { range: 'B1' } }])
     await exec('edit.replace', { text: 'false', replacement: 'true', all: true })
     await touch()
     await saveAndReopen()

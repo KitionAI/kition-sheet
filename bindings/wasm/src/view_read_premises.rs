@@ -423,10 +423,13 @@ impl SheetDocument {
             }
             "page.printTitles" => {
                 fields.extend(["props.print.titleRows", "props.print.titleCols"].map(str::to_owned));
-                if let Some(r) = params.get("rows").and_then(Value::as_str).and_then(RangeRef::parse) {
+                // As the handler reads them: a sheet before the lines (`Sheet2!3:4`) is left aside.
+                let lines =
+                    |key: &str| params.get(key).and_then(Value::as_str).and_then(|t| RangeRef::parse(t.rsplit_once('!').map_or(t, |(_, body)| body)));
+                if let Some(r) = lines("rows") {
                     spans.push((Some((r.start.row, r.end.row)), None));
                 }
-                if let Some(r) = params.get("cols").and_then(Value::as_str).and_then(RangeRef::parse) {
+                if let Some(r) = lines("cols") {
                     spans.push((None, Some((r.start.col, r.end.col))));
                 }
             }

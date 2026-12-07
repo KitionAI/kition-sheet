@@ -92,6 +92,16 @@ async fn view_coordinate_parsing_holds_only_the_positions_the_handler_uses() {
         if command == "view.freezeRows" {
             step["on"] = json!(["Sheet1!C5"]);
         }
+        if command == "page.printTitles" {
+            // The handler reads the rows behind the sheet (`Sheet2!3:4`), so the rows the
+            // colleague's insert moved are held: the run conflicts and writes nothing.
+            let before = f.bytes();
+            let error = f.call("run", json!({"basis":basis,"steps":[step]})).await.expect_err("the title rows moved");
+            assert!(error.to_string().contains("conflict"), "{error}");
+            assert_eq!(f.bytes(), before);
+            f.shutdown().await;
+            continue;
+        }
         f.call("run", json!({"basis":basis,"steps":[step]}))
             .await
             .unwrap_or_else(|error| panic!("{command}: ignored coordinates must not conflict: {error}"));

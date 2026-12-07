@@ -190,7 +190,7 @@ async function styledA1() {
     { command: 'format.strikethrough', params: { range: 'A1', on: true } },
     { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
     { command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } },
-    { command: 'format.numberFormat', params: { range: 'A1', format: '0.00%' } },
+    { command: 'format.numberFormat', params: { range: 'A1', code: '0.00%' } },
     { command: 'format.alignCenter', params: { range: 'A1' } },
     { command: 'format.wrapText', params: { range: 'A1', on: true } },
     { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
@@ -1126,7 +1126,7 @@ try {
     await fresh()
     await ai([
       { command: 'range.setValues', params: { range: 'A1', values: [[1234.5, '文本', '2026-11-10', 0.25, '=A1*2']] } },
-      { command: 'format.numberFormat', params: { range: 'D1', format: '0%' } },
+      { command: 'format.numberFormat', params: { range: 'D1', code: '0%' } },
       { command: 'format.accounting', params: { range: 'A1' } },
       { command: 'cell.mergeCenter', params: { range: 'F1:G1' } },
     ])

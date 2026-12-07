@@ -137,9 +137,9 @@ fn a_copy_pastes_into_another_workbook_with_its_formats() {
 fn csv_exports_what_cells_show() {
     let mut s = session();
     run(&mut s, "range.setValues", json!({"range": "A1", "values": [[46295, 0.125, 1234.5]]}));
-    run(&mut s, "format.numberFormat", json!({"range": "A1", "format": "yyyy-mm-dd"}));
-    run(&mut s, "format.numberFormat", json!({"range": "B1", "format": "0.0%"}));
-    run(&mut s, "format.numberFormat", json!({"range": "C1", "format": "#,##0.00"}));
+    run(&mut s, "format.numberFormat", json!({"range": "A1", "code": "yyyy-mm-dd"}));
+    run(&mut s, "format.numberFormat", json!({"range": "B1", "code": "0.0%"}));
+    run(&mut s, "format.numberFormat", json!({"range": "C1", "code": "#,##0.00"}));
     let answer = run(&mut s, "file.export", json!({"format": "csv"}));
     let csv = String::from_utf8(kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap()).unwrap();
     assert_eq!(csv, "2026-09-30,12.5%,\"1,234.50\"\r\n");

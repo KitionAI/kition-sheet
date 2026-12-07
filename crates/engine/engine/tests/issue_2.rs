@@ -88,7 +88,7 @@ fn a_numeric_first_column_under_a_blank_corner_is_the_categories() {
 #[test]
 fn a_date_first_column_is_the_categories() {
     let mut s = workbook(json!([["Day", "Visits"], [46000, 10], [46001, 12], [46002, 15]]));
-    s.execute("format.numberFormat", json!({"range": "A2:A4", "format": "d mmm"})).unwrap();
+    s.execute("format.numberFormat", json!({"range": "A2:A4", "code": "d mmm"})).unwrap();
     s.execute("chart.insert", json!({"range": "A1:B4", "kind": "line"})).unwrap();
     let d = data(&s);
     assert_eq!(d.series.len(), 1);

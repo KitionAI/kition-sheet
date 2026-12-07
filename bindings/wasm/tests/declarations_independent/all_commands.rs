@@ -125,7 +125,8 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "data.removeDuplicates" => (Some("range"), &["range", "columns"], &[]),
         "data.textToColumns" => (Some("range"), &["sheet", "range", "cell", "destination"], &[]),
         "data.validation" => (Some("range"), &["sheet", "range", "cell"], &[]),
-        "data.group" | "data.ungroup" | "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
+        "data.group" | "data.ungroup" => (None, &["sheet", "rows", "cols"], &[]),
+        "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
         "data.subtotal" => (Some("range"), &["range", "groupBy", "columns"], &[]),
         "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
@@ -150,9 +151,9 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "chart.switchRowColumn" | "chart.delete" => (Some("chart"), &[], &["chart"]),
         // range is stored source text. It remains a natural on target for the selected data;
         // location separately names the sparkline being replaced.
-        "sparkline.insert" => (Some("range"), &["range", "location"], &[]),
-        "image.insert" | "shape.insert" | "icon.insert" | "textBox.insert" => (None, &["at"], &[]),
-        "artText.insert" => (None, &["at"], &[]),
+        "sparkline.insert" => (Some("range"), &["sheet", "range", "location"], &[]),
+        "image.insert" | "shape.insert" | "icon.insert" | "textBox.insert" => (None, &["sheet", "at"], &[]),
+        "artText.insert" => (None, &["sheet", "at"], &[]),
         "symbol.insert" => (Some("cell"), &["sheet", "cell"], &[]),
         "shape.setText" | "object.delete" | "object.setAnchorMode" => (Some("id"), &[], &["id"]),
         "object.move" => (Some("id"), &["at"], &["id"]),
@@ -234,8 +235,8 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
         // The pinned SDK reads top-level place keys literally; the
         // precise point dependencies remain in Under.
         "drawing.ink" => (None, &[], &["strokes"]),
-        "ink.stroke" => (None, &[], &["points"]),
-        "drawing.insert" => (None, &[], &["range", "frame"]),
+        "ink.stroke" => (None, &[], &["sheet", "points"]),
+        "drawing.insert" => (None, &[], &["sheet", "range", "frame"]),
         "cell.toggleCheckbox" => (Some("cell"), &[], &["sheet", "cell"]),
         "checkbox.insert" => (Some("range"), &[], &["sheet", "range", "cell"]),
         "format.drawBorder" => (Some("range"), &[], &["sheet", "range", "cell"]),

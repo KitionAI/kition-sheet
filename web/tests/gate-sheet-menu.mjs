@@ -405,9 +405,9 @@ try {
     await build(numbered(3), { fill: false })
     await ai([
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B1`, input: '0.25' } },
-      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B1`, format: '0.00%' } },
+      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B1`, code: '0.00%' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B2`, input: '3.14159' } },
-      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B2`, format: '0.00' } },
+      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B2`, code: '0.00' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B3`, input: '2026/9/29' } },
       { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, format: 'yyyy/m/d' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!D1`, input: '格式' } },

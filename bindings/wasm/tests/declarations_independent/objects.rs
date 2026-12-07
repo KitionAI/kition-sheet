@@ -229,8 +229,9 @@ mod tests {
                 // The pinned SDK reads top-level place keys literally; the
                 // precise point dependencies remain in Under.
                 "drawing.ink" => (None, &[], &["strokes"]),
-                "ink.stroke" => (None, &[], &["points"]),
-                "drawing.insert" => (None, &[], &["range", "frame"]),
+                // A maker puts its object on the sheet `sheet` names (vocabulary 7.1, rule 6).
+                "ink.stroke" => (None, &[], &["sheet", "points"]),
+                "drawing.insert" => (None, &[], &["sheet", "range", "frame"]),
                 "cell.toggleCheckbox" => (Some("cell"), &[], &["sheet", "cell"]),
                 "checkbox.insert" => (Some("range"), &[], &["sheet", "range", "cell"]),
                 "format.drawBorder" => (Some("range"), &[], &["sheet", "range", "cell"]),

@@ -12,8 +12,13 @@ fn load(doc: &mut SheetDocument, target: &str) -> Value {
 fn feature_identity_types_declare_their_read_only_contract() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let schema: Value = serde_json::from_str(include_str!("../../../crates/kdm/kdm-model/model/schema.json")).unwrap();
-    for ty in ["Group", "Table", "Pivot", "Style"] {
+    for ty in ["Group", "Pivot", "Style"] {
         assert_eq!(schema["types"][ty]["readOnly"], true, "{ty} is written by the kit's commands only; its owning list refuses direct writes");
+    }
+    // Commands change these and receipts name their fields, so `set` writes them; the kit's
+    // input check refuses a value that does not read.
+    for ty in ["Table", "CondFormat", "Validation"] {
+        assert_eq!(schema["types"][ty]["readOnly"], Value::Null, "{ty} is written by `set` as well as by commands");
     }
     let style = load(&mut doc, "workbook")["fields"]["styleObjects"][0].clone();
     let before = doc.save(None).unwrap();

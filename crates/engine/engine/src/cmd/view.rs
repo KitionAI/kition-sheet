@@ -445,9 +445,11 @@ fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
     let lines = |key: &str, example: &str| -> Result<Option<RangeRef>> {
         match p.get(key) {
             None | Some(Json::Null) => Ok(None),
-            Some(v) => {
-                v.as_str().and_then(RangeRef::parse).map(Some).ok_or_else(|| bad("page.printTitles", format!("`{key}` is {example}, got {v}")))
-            }
+            Some(v) => v
+                .as_str()
+                .and_then(|t| RangeRef::parse(split_sheet(t).1))
+                .map(Some)
+                .ok_or_else(|| bad("page.printTitles", format!("`{key}` is {example}, got {v}"))),
         }
     };
     let rows = lines("rows", "rows such as \"1:2\"")?.map(|r| (r.start.row, r.end.row));

@@ -41,7 +41,7 @@ fn styled_a1(s: &mut Session) {
     run(s, "format.color", json!({"range": "A1", "color": "#FF0000"}));
     run(s, "format.bold", json!({"range": "A1", "on": true}));
     run(s, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
-    run(s, "format.numberFormat", json!({"range": "A1", "format": "0.00%"}));
+    run(s, "format.numberFormat", json!({"range": "A1", "code": "0.00%"}));
 }
 
 fn painted_like_a1(s: &Session, cell: &str) -> bool {

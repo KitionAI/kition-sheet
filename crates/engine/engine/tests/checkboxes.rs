@@ -103,7 +103,7 @@ fn ticking_typing_and_replacing() {
     run(&mut s, "edit.replace", json!({"text": "false", "replacement": "true", "all": true}));
     assert_eq!(value(&mut s, "A1"), json!(true));
     assert!(boxed(&s, "A1"));
-    run(&mut s, "format.numberFormat", json!({"range": "A3", "format": "Text"}));
+    run(&mut s, "format.numberFormat", json!({"range": "A3", "preset": "text"}));
     run(&mut s, "cell.set", json!({"cell": "A3", "input": "TRUE"}));
     assert!(boxed(&s, "A3"), "a Text format keeps it a checkbox (INSC-C71, INSC-C281)");
     run(&mut s, "cell.set", json!({"cell": "A3", "input": "已完成"}));
