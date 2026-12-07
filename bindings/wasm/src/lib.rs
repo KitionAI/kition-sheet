@@ -456,9 +456,12 @@ impl SheetDocument {
             self.end_copy();
         }
         // Insert › Symbol in the editor: at the caret of what is typed, else after the active
-        // cell's text with the cell open. An agent's goes straight into the cell.
+        // cell's text with the cell open. An agent's, or one naming its cell or sheet, goes
+        // straight into the cell.
         if command == "symbol.insert"
             && self.session.undo_scope() == kition_sheet_engine::UndoScope::Person
+            && params.get("cell").is_none()
+            && params.get("sheet").is_none()
             && let Some(symbol) = params.get("char").and_then(Json::as_str).filter(|c| !c.is_empty())
         {
             return self.insert_text(symbol, true);
@@ -478,10 +481,12 @@ impl SheetDocument {
             self.freeze_preview = None;
         }
         // A freeze starts at the view's top-left cell: rows scrolled off above and
-        // columns scrolled off left stay out of view while the panes are frozen.
+        // columns scrolled off left stay out of view while the panes are frozen. A freeze of a
+        // sheet named by `sheet` starts at that sheet's first cell unless `top` says otherwise.
         let mut params = params;
         if command.starts_with("view.freeze")
             && params.get("top").is_none()
+            && params.get("sheet").is_none()
             && let Some(top) = self.view_top_cell()
             && top != CellRef::default()
             && let Some(map) = params.as_object_mut()

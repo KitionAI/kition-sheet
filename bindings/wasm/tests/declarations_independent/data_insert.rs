@@ -517,7 +517,7 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         "data.group" | "data.ungroup" | "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
         "data.subtotal" => (Some("range"), &["range", "groupBy", "columns"], &[]),
         "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
-        "data.reapply" | "data.refreshAll" => (None, &[], &[]),
+        "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "table.formatAs" => (Some("range"), &["sheet", "range", "cell", "style"], &[]),
         // New names are literal creation labels. replace resolves an existing custom style.
@@ -541,7 +541,8 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         // location separately names the sparkline being replaced.
         "sparkline.insert" => (Some("range"), &["range", "location"], &[]),
         "image.insert" | "shape.insert" | "icon.insert" | "textBox.insert" => (None, &["at"], &[]),
-        "artText.insert" | "symbol.insert" => (None, &[], &[]),
+        "artText.insert" => (None, &["at"], &[]),
+        "symbol.insert" => (Some("cell"), &["sheet", "cell"], &[]),
         "shape.setText" | "object.delete" | "object.setAnchorMode" => (Some("id"), &[], &["id"]),
         "object.move" => (Some("id"), &["at"], &["id"]),
         // Internal link text is stored, not dereferenced as current source-cell contents.

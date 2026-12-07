@@ -134,7 +134,7 @@ pub(crate) fn declare(commands: &mut [KitCommand]) {
                 "table.formatAs" => places.push("style"),
                 "table.newStyle" => places.push("replace"),
                 "chart.insert" | "chart.recommended" | "chart.set" | "chart.move" | "image.insert" | "shape.insert" | "icon.insert"
-                | "textBox.insert" | "object.move" => places.push("at"),
+                | "textBox.insert" | "artText.insert" | "object.move" => places.push("at"),
                 "sparkline.insert" => places.push("location"),
                 "link.insert" => places.push("target"),
                 "conditionalFormat.manageRules" => places.extend(["delete", "moveUp", "moveDown"]),

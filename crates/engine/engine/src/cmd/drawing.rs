@@ -205,6 +205,11 @@ fn describe(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
+    insert_at(s, p, None)
+}
+
+/// [`insert`], placed without a `frame` at the cell `at` (default the active cell).
+pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Result<Json> {
     let DrawingOp::Insert(o) = DrawingOp::parse("drawing.insert", p).map_err(|e| fail("drawing.insert", e))? else {
         return Err(bad("drawing.insert", "not an insert"));
     };
@@ -228,8 +233,8 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(EngineError::Other(PROTECTED.into()));
     }
     if p.get("frame").is_none() {
-        // At the active cell, the size `shape.insert` gives.
-        let at = d.selection.active;
+        // At the cell `at` (default the active cell), the size `shape.insert` gives.
+        let at = at.unwrap_or(d.selection.active);
         let (w, h) = if o.kind == dm::ObjectKind::TextBox { (144.0, 48.0) } else { (144.0, 96.0) };
         o.frame = Xfrm::new(sheet.col_left(at.col), sheet.row_top(at.row), w, h);
     }

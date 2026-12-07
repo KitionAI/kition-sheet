@@ -20,14 +20,22 @@ impl SheetDocument {
             "formula.insertFunction" => self.function_request_premises(si),
             "shape.insert" | "icon.insert" | "textBox.insert" => self.anchored_creation_premises(params, si),
             "symbol.insert" => {
-                // insert.rs::insert_symbol appends to the active cell's raw
-                // input, then enters the result through cell.set. The composed
-                // text may create new formula dependencies or a fitted height.
+                // insert.rs::insert_symbol appends to the raw input of `cell`
+                // (default the active cell) on sheet `si`, then enters the result
+                // through cell.set. The composed text may create new formula
+                // dependencies or a fitted height.
                 let state = self.doc_state()?;
-                let at = state.selection.active;
-                let current = state.wb.active().and_then(|sheet| sheet.cell(at)).map(|cell| cell.input_text()).unwrap_or_default();
+                let at = params
+                    .get("cell")
+                    .and_then(Value::as_str)
+                    .and_then(|text| CellRef::parse(text.rsplit('!').next().unwrap_or(text)))
+                    .unwrap_or(state.selection.active);
+                let current = state.wb.sheet(si).and_then(|sheet| sheet.cell(at)).map(|cell| cell.input_text()).unwrap_or_default();
                 let symbol = params.get("char").and_then(Value::as_str).unwrap_or_default();
-                let entry = json!({"cell":at.a1(),"input":format!("{current}{symbol}")});
+                let mut entry = json!({"cell":at.a1(),"input":format!("{current}{symbol}")});
+                if si != state.wb.active_sheet {
+                    entry["sheet"] = json!(si);
+                }
                 let under = self.call_premises("cell.set", &entry)?;
                 self.shared_edit_premises("cell.set", &entry, under)
             }

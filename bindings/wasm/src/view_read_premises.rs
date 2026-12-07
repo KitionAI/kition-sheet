@@ -293,7 +293,10 @@ impl SheetDocument {
             return Ok(Some(Under::default()));
         }
         let state = self.doc_state()?;
-        let si = if command.starts_with("view.") { state.wb.active_sheet } else { resolved };
+        // A view command acts on the sheet its `sheet` names, else the active one (a sheet prefix
+        // in its cell or range is not read).
+        let view_sheet = params.get("sheet").and_then(|sheet| self.named_sheet(&serde_json::json!({ "sheet": sheet })));
+        let si = if command.starts_with("view.") { view_sheet.unwrap_or(state.wb.active_sheet) } else { resolved };
         let sheet = state.wb.sheet(si).ok_or("no view sheet")?;
         let sid = crate::ids::sheet_tool_id(sheet);
         let mut under = Under::default();
@@ -373,7 +376,16 @@ impl SheetDocument {
                 let unfreeze =
                     command == "view.unfreezePanes" || command == "view.freezePanes" && sheet.freeze.is_some() && params.get("cell").is_none();
                 if !unfreeze {
-                    let top = if params.get("top").is_some() { point("top") } else { self.view_top_cell() }.unwrap_or_default();
+                    // A named sheet's freeze starts at its first cell unless `top` says otherwise.
+                    let named = params.get("sheet").is_some();
+                    let top = if params.get("top").is_some() {
+                        point("top")
+                    } else if named {
+                        None
+                    } else {
+                        self.view_top_cell()
+                    }
+                    .unwrap_or_default();
                     spans.push(rectangle(RangeRef::cell(top)));
                     if matches!(command, "view.freezePanes" | "view.freezeRows" | "view.freezeColumns") {
                         let at = point("cell").unwrap_or(state.selection.active);
@@ -382,7 +394,7 @@ impl SheetDocument {
                             (command != "view.freezeRows").then_some((at.col, at.col)),
                         ));
                     }
-                    if params.get("top").is_none() && self.view_at != (0.0, 0.0) && sheet.freeze.is_none() {
+                    if params.get("top").is_none() && !named && self.view_at != (0.0, 0.0) && sheet.freeze.is_none() {
                         fields.extend(["props.defaultRowHeight", "props.defaultColWidth"].map(str::to_owned));
                         if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) {
                             for (prefix, ids, end, size) in [("row", &axes.rows, top.row, "info.height"), ("col", &axes.cols, top.col, "info.width")]
@@ -487,7 +499,7 @@ impl SheetDocument {
             }
             _ => return Ok(None),
         }
-        if !command.starts_with("view.") {
+        if !command.starts_with("view.") || view_sheet.is_some() {
             if params.get("sheet").is_some_and(Value::is_string)
                 || ["range", "cell", "rows", "cols"].iter().any(|key| params.get(*key).and_then(Value::as_str).is_some_and(|s| s.contains('!')))
             {

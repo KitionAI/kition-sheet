@@ -1137,7 +1137,7 @@
   }
  },
  "data.reapply": {
-  "description": "Applies the active AutoFilter's criteria again after the data changed."
+  "description": "Applies a sheet's AutoFilter criteria again after the data changed (`sheet`, default the active sheet)."
  },
  "data.refreshAll": {
   "description": "Refreshes every pivot table in the workbook from its source and answers which refreshed and which failed.",
@@ -3443,7 +3443,7 @@
   }
  },
  "conditionalFormat.manageRules": {
-  "description": "Deletes a conditional formatting rule or moves it up or down in priority, by its index in the sheet's rule list."
+  "description": "Deletes a conditional formatting rule or moves it up or down in priority, by its index in the rule list of a sheet (`sheet`, default the active sheet); with none of them, answers the rules."
  },
  "cell.mergeAcross": {
   "description": "Merges each row of a range into one cell per row; only each row's leftmost value is kept.",
@@ -3760,7 +3760,7 @@
   }
  },
  "symbol.insert": {
-  "description": "Appends a character such as € to the end of the active cell's text (in the editor: at the caret of what is being typed, else after the cell's text with the cell left open)."
+  "description": "Appends a character such as € to the end of a cell's text (`cell`, default the active cell; `sheet`, default the active sheet; in the editor: at the caret of what is being typed, else after the cell's text with the cell left open)."
  },
  "table.insert": {
   "description": "Turns a range (default: the current region) into a structured table with a style, a header row and a name.",
@@ -3789,7 +3789,7 @@
   }
  },
  "artText.insert": {
-  "description": "Inserts decorative art text, optionally warped by a preset such as textArchUp.",
+  "description": "Inserts decorative art text at a cell (`at`, default the active cell), optionally warped by a preset such as textArchUp, and answers its id.",
   "params": {
    "warp": {
     "description": "a warp preset such as textArchUp",
@@ -3810,7 +3810,7 @@
   "description": "Sets a picture file as the active sheet's background, or clears it."
  },
  "page.breaks": {
-  "description": "Inserts or removes a manual page break at a cell, or resets all page breaks of the sheet.",
+  "description": "Inserts or removes a manual page break at a cell, or resets all page breaks of the sheet (`sheet`, default the active sheet).",
   "params": {
    "cell": {
     "description": "one cell in A1 notation such as B2; default: the active cell",
@@ -3819,10 +3819,10 @@
   }
  },
  "page.headerFooter": {
-  "description": "Sets the printed header and footer using codes such as &C&P (page number, centred) and &N (page count)."
+  "description": "Sets a sheet's printed header and footer (`sheet`, default the active sheet) using codes such as &C&P (page number, centred) and &N (page count)."
  },
  "page.margins": {
-  "description": "Sets the active sheet's page margins from a preset or in points per side (72 to the inch), including header and footer distance.",
+  "description": "Sets a sheet's page margins (`sheet`, default the active sheet) from a preset or in points per side (72 to the inch), including header and footer distance.",
   "params": {
    "footer": {
     "description": "points (72 to the inch)",
@@ -3835,7 +3835,7 @@
   }
  },
  "page.orientation": {
-  "description": "Sets the active sheet's printed page orientation to portrait or landscape."
+  "description": "Sets a sheet's printed page orientation (`sheet`, default the active sheet) to portrait or landscape."
  },
  "page.pageSetup": {
   "description": "Sets a sheet's page setup in one call: orientation, paper size, margins, scaling and print options.",
@@ -3876,7 +3876,7 @@
   }
  },
  "page.printArea": {
-  "description": "Sets the range that prints for the active sheet (default: the selection), or clears it.",
+  "description": "Sets the range that prints for a sheet (`sheet` or the range's sheet, default the active sheet; the range by default the selection), or clears it.",
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -3885,7 +3885,7 @@
   }
  },
  "page.printGridlines": {
-  "description": "Turns printing of gridlines on or off for the active sheet.",
+  "description": "Turns printing of gridlines on or off for a sheet (`sheet`, default the active sheet).",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -3894,7 +3894,7 @@
   }
  },
  "page.printHeadings": {
-  "description": "Turns printing of row and column headings on or off for the active sheet.",
+  "description": "Turns printing of row and column headings on or off for a sheet (`sheet`, default the active sheet).",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -3903,10 +3903,10 @@
   }
  },
  "page.printTitles": {
-  "description": "Sets rows (such as 1:1) and columns (such as A:A) that repeat on every printed page."
+  "description": "Sets rows (such as 1:1) and columns (such as A:A) that repeat on every printed page of a sheet (`sheet`, default the active sheet)."
  },
  "page.scaleToFit": {
-  "description": "Scales printing by a fraction (1 is 100%), or fits the sheet to a number of pages wide and tall.",
+  "description": "Scales printing of a sheet (`sheet`, default the active sheet) by a fraction (1 is 100%), or fits it to a number of pages wide and tall.",
   "params": {
    "height": {
     "description": "pages tall",
@@ -3919,7 +3919,7 @@
   }
  },
  "page.size": {
-  "description": "Sets the active sheet's paper size (Letter, Legal, A4, A3…)."
+  "description": "Sets a sheet's paper size (`sheet`, default the active sheet; Letter, Legal, A4, A3…)."
  },
  "theme.set": {
   "description": "Applies a document theme (colours and fonts), by name or with custom colours and fonts; styles that use theme colours change with it.",
@@ -5513,13 +5513,13 @@
   }
  },
  "view.freezeRows": {
-  "description": "Freezes the rows above a cell (default: the active cell) and no columns, replacing any frozen panes (Freeze to Row). Fails on the first row."
+  "description": "Freezes the rows above a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) and no columns, replacing any frozen panes (Freeze to Row). Fails on the first row."
  },
  "view.freezeColumns": {
-  "description": "Freezes the columns left of a cell (default: the active cell) and no rows, replacing any frozen panes (Freeze to Column). Fails on the first column."
+  "description": "Freezes the columns left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) and no rows, replacing any frozen panes (Freeze to Column). Fails on the first column."
  },
  "view.gridlineColor": {
-  "description": "Sets the colour of the active sheet's gridlines on screen and on printed pages, or back to the automatic grey with \"auto\". Saved with the sheet.",
+  "description": "Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, or back to the automatic grey with \"auto\". Saved with the sheet.",
   "params": {
    "color": { "description": "#RRGGBB, or auto", "type": "string" }
   },
@@ -5542,16 +5542,16 @@
   }
  },
  "view.freezeFirstColumn": {
-  "description": "Freezes the first column of the active sheet so it stays visible while scrolling."
+  "description": "Freezes the first column of a sheet (`sheet`, default the active sheet) so it stays visible while scrolling."
  },
  "view.freezePanes": {
-  "description": "Freezes the rows above and the columns to the left of a cell (default: the active cell) so they stay visible while scrolling."
+  "description": "Freezes the rows above and the columns to the left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) so they stay visible while scrolling."
  },
  "view.freezeTopRow": {
-  "description": "Freezes the first row of the active sheet so it stays visible while scrolling."
+  "description": "Freezes the first row of a sheet (`sheet`, default the active sheet) so it stays visible while scrolling."
  },
  "view.gridlines": {
-  "description": "Shows or hides the cell gridlines of the active sheet on screen; use page.printGridlines for printing.",
+  "description": "Shows or hides the cell gridlines of a sheet (`sheet`, default the active sheet) on screen; use page.printGridlines for printing.",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -5574,7 +5574,7 @@
   }
  },
  "view.headings": {
-  "description": "Shows or hides the row and column headings of the active sheet.",
+  "description": "Shows or hides the row and column headings of a sheet (`sheet`, default the active sheet).",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -5631,7 +5631,7 @@
   }
  },
  "view.rightToLeft": {
-  "description": "Lays out the active sheet from right to left (column A on the right), or back.",
+  "description": "Lays out a sheet (`sheet`, default the active sheet) from right to left (column A on the right), or back.",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -5649,7 +5649,7 @@
   }
  },
  "view.showZeros": {
-  "description": "Shows zero values as 0 or as empty cells on the active sheet.",
+  "description": "Shows zero values as 0 or as empty cells on a sheet (`sheet`, default the active sheet).",
   "params": {
    "on": {
     "description": "true turns it on, false off; left out, it toggles",
@@ -5694,7 +5694,7 @@
   }
  },
  "view.unfreezePanes": {
-  "description": "Removes frozen panes from the active sheet."
+  "description": "Removes frozen panes from a sheet (`sheet`, default the active sheet)."
  },
  "view.unhideWindow": {
   "description": "Shows a hidden window by index."
@@ -5712,7 +5712,7 @@
   }
  },
  "view.zoomToSelection": {
-  "description": "Zooms the view so the selection fills the window and answers the zoom, a ratio (1 is 100%).",
+  "description": "Zooms a sheet's view (`sheet`, default the active sheet) so a range (`range`, default the selection) fills the window and answers the zoom, a ratio (1 is 100%).",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5784,7 +5784,7 @@
   }
  },
  "view.zoomIn": {
-  "description": "Zooms the view in to the next multiple of 10%, at most 400%, and answers the zoom; changes nothing in the workbook.",
+  "description": "Zooms a sheet's view (`sheet`, default the active sheet) in to the next multiple of 10%, at most 400%, and answers the zoom; changes nothing in the workbook.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5796,7 +5796,7 @@
   }
  },
  "view.zoomOut": {
-  "description": "Zooms the view out to the next multiple of 10%, at least 10%, and answers the zoom; changes nothing in the workbook.",
+  "description": "Zooms a sheet's view (`sheet`, default the active sheet) out to the next multiple of 10%, at least 10%, and answers the zoom; changes nothing in the workbook.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5808,7 +5808,7 @@
   }
  },
  "view.zoomToFit": {
-  "description": "Shows the sheet at 100%, which is what fitting a sheet means here (a grid has no page to fit), and answers the zoom.",
+  "description": "Shows a sheet (`sheet`, default the active sheet) at 100%, which is what fitting a sheet means here (a grid has no page to fit), and answers the zoom.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5820,7 +5820,7 @@
   }
  },
  "view.zoomToActual": {
-  "description": "Shows the sheet at its actual size (100%) and answers the zoom; changes nothing in the workbook.",
+  "description": "Shows a sheet (`sheet`, default the active sheet) at its actual size (100%) and answers the zoom; changes nothing in the workbook.",
   "output": {
    "additionalProperties": true,
    "properties": {

@@ -13,24 +13,24 @@ pub fn specs() -> Vec<CommandSpec> {
             "Freeze Panes",
             ["View", "Window", "Freeze Panes"],
             None,
-            "{cell?: \"B2\" (rows above and columns left of it freeze), top?: \"A11\" (the view's top-left cell: the panes start there, rows above and columns left of it stay out of view, as a scrolled view freezes)}",
+            "{cell?: \"B2\" (rows above and columns left of it freeze), top?: \"A11\" (the view's top-left cell: the panes start there, rows above and columns left of it stay out of view, as a scrolled view freezes), sheet?}",
             has_doc,
             freeze_panes
         ),
-        cmd!("view.freezeTopRow", "Freeze Top Row", ["View", "Window", "Freeze Panes"], None, "{top?: \"A11\"}", has_doc, |s, p| set_freeze_at(
-            s,
-            Some((1, 0)),
-            top_param(p)
-        )),
-        cmd!("view.freezeFirstColumn", "Freeze First Column", ["View", "Window", "Freeze Panes"], None, "{top?: \"D1\"}", has_doc, |s, p| {
-            set_freeze_at(s, Some((0, 1)), top_param(p))
+        cmd!("view.freezeTopRow", "Freeze Top Row", ["View", "Window", "Freeze Panes"], None, "{top?: \"A11\", sheet?}", has_doc, |s, p| {
+            let si = view_sheet(s, p)?;
+            set_freeze_at(s, si, Some((1, 0)), top_param(p))
+        }),
+        cmd!("view.freezeFirstColumn", "Freeze First Column", ["View", "Window", "Freeze Panes"], None, "{top?: \"D1\", sheet?}", has_doc, |s, p| {
+            let si = view_sheet(s, p)?;
+            set_freeze_at(s, si, Some((0, 1)), top_param(p))
         }),
         cmd!(
             "view.freezeRows",
             "Freeze to Current Row",
             ["View", "Window", "Freeze Panes"],
             None,
-            "{cell?: \"C5\", top?: \"A11\"} (the rows above it freeze, no columns; 冻结至第 4 行)",
+            "{cell?: \"C5\", top?: \"A11\", sheet?} (the rows above it freeze, no columns; 冻结至第 4 行)",
             has_doc,
             |s, p| freeze_lines(s, p, true)
         ),
@@ -39,18 +39,21 @@ pub fn specs() -> Vec<CommandSpec> {
             "Freeze to Current Column",
             ["View", "Window", "Freeze Panes"],
             None,
-            "{cell?: \"C5\", top?: \"A11\"} (the columns left of it freeze, no rows; 冻结至第 B 列)",
+            "{cell?: \"C5\", top?: \"A11\", sheet?} (the columns left of it freeze, no rows; 冻结至第 B 列)",
             has_doc,
             |s, p| freeze_lines(s, p, false)
         ),
-        cmd!("view.unfreezePanes", "Unfreeze Panes", ["View", "Window", "Freeze Panes"], None, "{}", has_doc, |s, _| set_freeze(s, None)),
-        cmd!("view.gridlines", "Gridlines", ["View", "Show"], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "gridlines")),
+        cmd!("view.unfreezePanes", "Unfreeze Panes", ["View", "Window", "Freeze Panes"], None, "{sheet?}", has_doc, |s, p| {
+            let si = view_sheet(s, p)?;
+            set_freeze(s, si, None)
+        }),
+        cmd!("view.gridlines", "Gridlines", ["View", "Show"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "gridlines")),
         cmd!(
             "view.gridlineColor",
             "Gridline Color",
             ["View", "Show"],
             None,
-            "{color: \"#RRGGBB\" | \"auto\"} (the active sheet's gridlines; saved with it)",
+            "{color: \"#RRGGBB\" | \"auto\", sheet?} (the sheet's gridlines, default the active sheet's; saved with it)",
             has_doc,
             gridline_color
         ),
@@ -63,7 +66,7 @@ pub fn specs() -> Vec<CommandSpec> {
             always,
             focus_cell
         ),
-        cmd!("view.headings", "Headings", ["View", "Show"], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "headings")),
+        cmd!("view.headings", "Headings", ["View", "Show"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "headings")),
         cmd!(
             noundo "view.formulaBar",
             "Formula Bar",
@@ -73,53 +76,95 @@ pub fn specs() -> Vec<CommandSpec> {
             always,
             formula_bar
         ),
-        cmd!("view.showZeros", "Show Zeros", [], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "zeros")),
-        cmd!("view.rightToLeft", "Sheet Right-to-Left", ["Page Layout", "Sheet Options"], None, "{on?}", has_doc, |s, p| sheet_flag(s, p, "rtl")),
+        cmd!("view.showZeros", "Show Zeros", [], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "zeros")),
+        cmd!("view.rightToLeft", "Sheet Right-to-Left", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
+            s, p, "rtl"
+        )),
         cmd!("view.zoom", "Zoom", ["View", "Zoom"], None, "{zoom: 0.1..4 (a ratio, 1 is 100%), sheet?} → {zoom}", has_doc, zoom),
-        cmd!("view.zoomToSelection", "Zoom to Selection", ["View", "Zoom"], None, "{viewWidth?, viewHeight?}", has_doc, zoom_selection),
-        cmd!(noundo "view.zoomIn", "Zoom In", [], None, "{} → {zoom}: the next multiple of 10% up, at most 400%", has_doc, |s, _| zoom_step(s, 1)),
-        cmd!(noundo "view.zoomOut", "Zoom Out", [], None, "{} → {zoom}: the next multiple of 10% down, at least 10%", has_doc, |s, _| zoom_step(s, -1)),
-        cmd!(noundo "view.zoomToFit", "Fit", [], None, "{} → {zoom}: 1, 100% (a sheet has no page to fit; fitting the whole grid would make it a dot)", has_doc, |s, _| zoom(s, &json!({"zoom": 1}))),
-        cmd!(noundo "view.zoomToActual", "Actual Size", [], None, "{} → {zoom}: 1, 100%", has_doc, |s, _| zoom(s, &json!({"zoom": 1}))),
-        cmd!("page.orientation", "Orientation", ["Page Layout", "Page Setup"], None, "{orientation: portrait|landscape}", has_doc, orientation),
-        cmd!("page.size", "Size", ["Page Layout", "Page Setup"], None, "{paper: Letter|Legal|A4|A3|A5|Tabloid|Executive}", has_doc, paper),
+        cmd!(
+            "view.zoomToSelection",
+            "Zoom to Selection",
+            ["View", "Zoom"],
+            None,
+            "{range?: \"B2:F20\" (default the selection), sheet?, viewWidth?, viewHeight?}",
+            has_doc,
+            zoom_selection
+        ),
+        cmd!(noundo "view.zoomIn", "Zoom In", [], None, "{sheet?} → {zoom}: the next multiple of 10% up, at most 400%", has_doc, |s, p| zoom_step(s, p, 1)),
+        cmd!(noundo "view.zoomOut", "Zoom Out", [], None, "{sheet?} → {zoom}: the next multiple of 10% down, at least 10%", has_doc, |s, p| zoom_step(s, p, -1)),
+        cmd!(noundo "view.zoomToFit", "Fit", [], None, "{sheet?} → {zoom}: 1, 100% (a sheet has no page to fit; fitting the whole grid would make it a dot)", has_doc, |s, p| zoom_to(s, p, 1.0)),
+        cmd!(noundo "view.zoomToActual", "Actual Size", [], None, "{sheet?} → {zoom}: 1, 100%", has_doc, |s, p| zoom_to(s, p, 1.0)),
+        cmd!(
+            "page.orientation",
+            "Orientation",
+            ["Page Layout", "Page Setup"],
+            None,
+            "{orientation: portrait|landscape, sheet?}",
+            has_doc,
+            orientation
+        ),
+        cmd!("page.size", "Size", ["Page Layout", "Page Setup"], None, "{paper: Letter|Legal|A4|A3|A5|Tabloid|Executive, sheet?}", has_doc, paper),
         cmd!(
             "page.margins",
             "Margins",
             ["Page Layout", "Page Setup"],
             None,
-            "{preset?: normal|wide|narrow, left?, right?, top?, bottom?, header?, footer? (points; 72 is an inch)}",
+            "{preset?: normal|wide|narrow, left?, right?, top?, bottom?, header?, footer? (points; 72 is an inch), sheet?}",
             has_doc,
             margins
         ),
-        cmd!("page.printArea", "Set Print Area", ["Page Layout", "Page Setup", "Print Area"], None, "{range?, clear?: bool}", has_doc, print_area),
-        cmd!("page.printTitles", "Print Titles", ["Page Layout", "Page Setup"], None, "{rows?: \"1:1\", cols?: \"A:A\"}", has_doc, print_titles),
+        cmd!(
+            "page.printArea",
+            "Set Print Area",
+            ["Page Layout", "Page Setup", "Print Area"],
+            None,
+            "{range?, clear?: bool, sheet?}",
+            has_doc,
+            print_area
+        ),
+        cmd!(
+            "page.printTitles",
+            "Print Titles",
+            ["Page Layout", "Page Setup"],
+            None,
+            "{rows?: \"1:1\", cols?: \"A:A\", sheet?}",
+            has_doc,
+            print_titles
+        ),
         cmd!(
             "page.scaleToFit",
             "Scale to Fit",
             ["Page Layout", "Scale to Fit"],
             None,
-            "{scale?: 1 (a fraction: 0.1 to 4, 1 is 100%), width?: pages, height?: pages}",
+            "{scale?: 1 (a fraction: 0.1 to 4, 1 is 100%), width?: pages, height?: pages, sheet?}",
             has_doc,
             scale_fit
         ),
-        cmd!("page.printGridlines", "Print Gridlines", ["Page Layout", "Sheet Options"], None, "{on?}", has_doc, |s, p| sheet_flag(
+        cmd!("page.printGridlines", "Print Gridlines", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
             s,
             p,
             "printGridlines"
         )),
-        cmd!("page.printHeadings", "Print Headings", ["Page Layout", "Sheet Options"], None, "{on?}", has_doc, |s, p| sheet_flag(
+        cmd!("page.printHeadings", "Print Headings", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
             s,
             p,
             "printHeadings"
         )),
-        cmd!("page.breaks", "Breaks", ["Page Layout", "Page Setup"], None, "{insert?: bool, remove?: bool, reset?: bool, cell?}", has_doc, breaks),
+        cmd!(
+            "page.breaks",
+            "Breaks",
+            ["Page Layout", "Page Setup"],
+            None,
+            "{insert?: bool, remove?: bool, reset?: bool, cell?, sheet?}",
+            has_doc,
+            breaks
+        ),
         cmd!(
             "page.headerFooter",
             "Header & Footer",
             ["Insert", "Text"],
             None,
-            "{header?: \"&C&P\", footer?: \"&CPage &P of &N\"}",
+            "{header?: \"&C&P\", footer?: \"&CPage &P of &N\", sheet?}",
             has_doc,
             header_footer
         ),
@@ -133,6 +178,15 @@ pub fn specs() -> Vec<CommandSpec> {
             theme
         ),
     ]
+}
+
+/// The sheet a view command acts on: the one `sheet` names, else the active one. Its `cell`,
+/// `range` and `top` are places on that sheet (a sheet prefix in them is not read).
+fn view_sheet(s: &Session, p: &Json) -> Result<usize> {
+    match p.get("sheet") {
+        Some(sheet) => target_sheet(s, &json!({ "sheet": sheet })),
+        None => Ok(s.doc()?.wb.active_sheet),
+    }
 }
 
 /// The view's top-left cell a freeze starts at (`top`), else the sheet's first cell.
@@ -150,20 +204,22 @@ fn counted(at: CellRef, top: CellRef) -> ((u32, u32), CellRef) {
 }
 
 fn freeze_panes(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = view_sheet(s, p)?;
     let d = s.doc()?;
-    let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     if sh.freeze.is_some() && p.get("cell").is_none() {
-        return set_freeze(s, None);
+        return set_freeze(s, si, None);
     }
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
     let ((rows, cols), top) = counted(at, top_param(p));
-    set_freeze_at(s, if rows == 0 && cols == 0 { None } else { Some((rows, cols)) }, top)
+    set_freeze_at(s, si, if rows == 0 && cols == 0 { None } else { Some((rows, cols)) }, top)
 }
 
 /// Freezes the rows above the active cell (or `cell`), or the columns left of it, alone
 /// (冻结至第 4 行 and 冻结至第 B 列 replace any frozen panes).
 fn freeze_lines(s: &mut Session, p: &Json, rows: bool) -> Result<Json> {
     let id = if rows { "view.freezeRows" } else { "view.freezeColumns" };
+    let si = view_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let ((r, c), top) = counted(at, top_param(p));
     let f = if rows { (r, 0) } else { (0, c) };
@@ -173,12 +229,12 @@ fn freeze_lines(s: &mut Session, p: &Json, rows: bool) -> Result<Json> {
             if rows { "there are no rows above the active cell to freeze" } else { "there are no columns left of the active cell to freeze" },
         ));
     }
-    set_freeze_at(s, Some(f), top)
+    set_freeze_at(s, si, Some(f), top)
 }
 
-fn set_freeze(s: &mut Session, f: Option<(u32, u32)>) -> Result<Json> {
+/// Freezes (or with `None` unfreezes) the panes of sheet `si`.
+fn set_freeze(s: &mut Session, si: usize, f: Option<(u32, u32)>) -> Result<Json> {
     edit(s, |cx| {
-        let si = cx.sheet_index();
         cx.sheet_mut(si)?.freeze = f;
         Ok(json!({"freeze": f}))
     })
@@ -186,12 +242,11 @@ fn set_freeze(s: &mut Session, f: Option<(u32, u32)>) -> Result<Json> {
 
 /// Freezes `f` rows and columns from the view's top-left cell `top` (the sheet view's top-left
 /// cell, `topLeftCell` in the file): the rows above it and the columns left of it are out of view
-/// while the panes are frozen.
-fn set_freeze_at(s: &mut Session, f: Option<(u32, u32)>, top: CellRef) -> Result<Json> {
+/// while the panes are frozen. On sheet `si`.
+fn set_freeze_at(s: &mut Session, si: usize, f: Option<(u32, u32)>, top: CellRef) -> Result<Json> {
     let top = CellRef::new(top.row.min(kition_sheet_core::MAX_ROWS - 1), top.col.min(kition_sheet_core::MAX_COLS - 1));
     let f = f.map(|(r, c)| (r.min(kition_sheet_core::MAX_ROWS - 1 - top.row), c.min(kition_sheet_core::MAX_COLS - 1 - top.col)));
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let sh = cx.sheet_mut(si)?;
         sh.freeze = f;
         sh.view_top_left = top;
@@ -200,8 +255,8 @@ fn set_freeze_at(s: &mut Session, f: Option<(u32, u32)>, top: CellRef) -> Result
 }
 
 fn sheet_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
+    let si = view_sheet(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let sh = cx.sheet_mut(si)?;
         let slot = match which {
             "gridlines" => &mut sh.show_gridlines,
@@ -216,7 +271,7 @@ fn sheet_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
     })
 }
 
-/// The active sheet's gridline colour (`auto`: the automatic grey).
+/// A sheet's gridline colour (`auto`: the automatic grey); `sheet`, default the active one.
 fn gridline_color(s: &mut Session, p: &Json) -> Result<Json> {
     let text = str_param(p, "color").ok_or_else(|| bad("view.gridlineColor", "missing `color`"))?;
     let color = if text.eq_ignore_ascii_case("auto") {
@@ -224,8 +279,8 @@ fn gridline_color(s: &mut Session, p: &Json) -> Result<Json> {
     } else {
         Some(hex_color(text).ok_or_else(|| bad("view.gridlineColor", format!("not a colour: `{text}`")))?)
     };
+    let si = view_sheet(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         cx.sheet_mut(si)?.grid_color = color;
         Ok(json!({"color": color.map(|c| format!("#{c:06X}"))}))
     })
@@ -268,7 +323,7 @@ fn zoom(s: &mut Session, p: &Json) -> Result<Json> {
             .filter(|z| (0.1..=4.0).contains(z))
             .ok_or_else(|| bad("view.zoom", format!("`zoom` is a ratio from 0.1 to 4 (1 is 100%), got {v}")))?,
     };
-    let si = target_sheet(s, p)?;
+    let si = view_sheet(s, p)?;
     let z = (ratio * 100.0).round() as u16;
     let d = s.doc_mut()?;
     let dirty = d.is_dirty();
@@ -282,44 +337,55 @@ fn zoom(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"zoom": f64::from(z) / 100.0}))
 }
 
-/// Zoom In and Zoom Out: the next multiple of 10% up or down from the active sheet's zoom.
-fn zoom_step(s: &mut Session, direction: i32) -> Result<Json> {
-    let now = i32::from(s.doc()?.wb.active().map_or(100, |sh| sh.zoom));
+/// Zoom In and Zoom Out: the next multiple of 10% up or down from the sheet's zoom (`sheet`,
+/// default the active one).
+fn zoom_step(s: &mut Session, p: &Json, direction: i32) -> Result<Json> {
+    let si = view_sheet(s, p)?;
+    let now = i32::from(s.doc()?.wb.sheet(si).map_or(100, |sh| sh.zoom));
     let next = if direction > 0 { (now / 10 + 1) * 10 } else { ((now + 9) / 10 - 1) * 10 };
-    zoom(s, &json!({"zoom": f64::from(next.clamp(10, 400)) / 100.0}))
+    zoom(s, &json!({"zoom": f64::from(next.clamp(10, 400)) / 100.0, "sheet": si}))
 }
 
+/// Sets the zoom of the sheet `p` names (default the active one) to `ratio`.
+fn zoom_to(s: &mut Session, p: &Json, ratio: f64) -> Result<Json> {
+    let si = view_sheet(s, p)?;
+    zoom(s, &json!({"zoom": ratio, "sheet": si}))
+}
+
+/// Zooms the sheet so that `range` (default the selection) fills the view.
 fn zoom_selection(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = view_sheet(s, p)?;
+    let r = if p.get("range").is_some() { target_range(s, p)? } else { s.doc()?.selection.current() };
     let d = s.doc()?;
-    let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
-    let r = d.selection.current();
+    let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     let w = (sh.col_left(r.end.col + 1) - sh.col_left(r.start.col)).max(1.0);
     let h = (sh.row_top(r.end.row + 1) - sh.row_top(r.start.row)).max(1.0);
     let vw = f64_param(p, "viewWidth").unwrap_or(1200.0);
     let vh = f64_param(p, "viewHeight").unwrap_or(700.0);
     let z = ((vw / w).min(vh / h) * 100.0).clamp(10.0, 400.0).floor();
-    zoom(s, &json!({"zoom": z / 100.0}))
+    zoom(s, &json!({"zoom": z / 100.0, "sheet": si}))
 }
 
 fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let o = if str_param(p, "orientation") == Some("landscape") { Orientation::Landscape } else { Orientation::Portrait };
     edit(s, |cx| {
-        let si = cx.sheet_index();
         cx.sheet_mut(si)?.print.orientation = o;
         Ok(Json::Null)
     })
 }
 
 fn paper(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let paper = str_param(p, "paper").unwrap_or("A4").to_string();
     edit(s, |cx| {
-        let si = cx.sheet_index();
         cx.sheet_mut(si)?.print.paper = paper.clone();
         Ok(Json::Null)
     })
 }
 
 fn margins(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let preset = match str_param(p, "preset") {
         Some("wide") => Some([1.0, 1.0, 1.0, 1.0, 0.5, 0.5]),
         Some("narrow") => Some([0.25, 0.25, 0.75, 0.75, 0.3, 0.3]),
@@ -327,7 +393,6 @@ fn margins(s: &mut Session, p: &Json) -> Result<Json> {
         _ => None,
     };
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let m = &mut cx.sheet_mut(si)?.print.margins;
         if let Some(pr) = preset {
             *m = pr;
@@ -345,20 +410,20 @@ fn margins(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn print_area(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let clear = bool_param(p, "clear").unwrap_or(false);
     let r = target_range(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         cx.sheet_mut(si)?.print.print_area = if clear { None } else { Some(r) };
         Ok(Json::Null)
     })
 }
 
 fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let rows = str_param(p, "rows").and_then(RangeRef::parse).map(|r| (r.start.row, r.end.row));
     let cols = str_param(p, "cols").and_then(RangeRef::parse).map(|r| (r.start.col, r.end.col));
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let pr = &mut cx.sheet_mut(si)?.print;
         pr.title_rows = rows;
         pr.title_cols = cols;
@@ -367,8 +432,8 @@ fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn scale_fit(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let pr = &mut cx.sheet_mut(si)?.print;
         // A fraction, as the sheet stores it (kept in percent: the file's unit).
         if let Some(sc) = f64_param(p, "scale").filter(|v| v.is_finite()) {
@@ -383,12 +448,12 @@ fn scale_fit(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn breaks(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let insert = bool_param(p, "insert").unwrap_or(false);
     let remove = bool_param(p, "remove").unwrap_or(false);
     let reset = bool_param(p, "reset").unwrap_or(false);
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let pr = &mut cx.sheet_mut(si)?.print;
         if reset {
             pr.row_breaks.clear();
@@ -411,8 +476,8 @@ fn breaks(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn header_footer(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = target_sheet(s, p)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let pr = &mut cx.sheet_mut(si)?.print;
         if let Some(h) = str_param(p, "header") {
             pr.header = h.to_string();

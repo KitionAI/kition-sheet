@@ -128,7 +128,7 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "data.group" | "data.ungroup" | "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
         "data.subtotal" => (Some("range"), &["range", "groupBy", "columns"], &[]),
         "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
-        "data.reapply" | "data.refreshAll" => (None, &[], &[]),
+        "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "table.formatAs" => (Some("range"), &["sheet", "range", "cell", "style"], &[]),
         // New names are literal creation labels. replace resolves an existing custom style.
@@ -152,7 +152,8 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         // location separately names the sparkline being replaced.
         "sparkline.insert" => (Some("range"), &["range", "location"], &[]),
         "image.insert" | "shape.insert" | "icon.insert" | "textBox.insert" => (None, &["at"], &[]),
-        "artText.insert" | "symbol.insert" => (None, &[], &[]),
+        "artText.insert" => (None, &["at"], &[]),
+        "symbol.insert" => (Some("cell"), &["sheet", "cell"], &[]),
         "shape.setText" | "object.delete" | "object.setAnchorMode" => (Some("id"), &[], &["id"]),
         "object.move" => (Some("id"), &["at"], &["id"]),
         // Internal link text is stored, not dereferenced as current source-cell contents.
@@ -263,21 +264,22 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
 
 fn view_roles(id: &str) -> (Option<&'static str>, &'static [&'static str]) {
     match id {
-        "view.freezePanes" | "view.freezeRows" | "view.freezeColumns" => (Some("cell"), &["cell", "top"]),
-        "view.freezeTopRow" | "view.freezeFirstColumn" => (None, &["top"]),
-        "page.printArea" => (Some("range"), &["range"]),
-        "page.breaks" => (Some("cell"), &["cell"]),
+        "view.freezePanes" | "view.freezeRows" | "view.freezeColumns" => (Some("cell"), &["sheet", "cell", "top"]),
+        "view.freezeTopRow" | "view.freezeFirstColumn" => (None, &["sheet", "top"]),
+        "page.printArea" => (Some("range"), &["sheet", "range"]),
+        "page.breaks" => (Some("cell"), &["sheet", "cell"]),
+        "view.zoomToSelection" => (Some("range"), &["sheet", "range"]),
         // Pinned after review: word is a source-membership predicate on the
         // all-match path, which needs the SDK's place coverage callback.
         "spelling.change" => (Some("cell"), &["cell", "word"]),
-        "page.printTitles" => (None, &["cols", "rows"]),
+        "page.printTitles" => (None, &["sheet", "cols", "rows"]),
         "page.pageSetup" => {
             // print.rs:1515-1573 interprets these values as coordinates on the
             // resolved sheet, discarding any prefixes inside the setting values.
             (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleCols", "rowBreaks", "colBreaks"])
         }
-        "sheet.protect" | "sheet.unprotect" => (None, &["sheet"]),
-        _ => (None, &[]),
+        // The other view and page commands take the sheet they act on (`sheet`), where they have one.
+        _ => (None, &["sheet"]),
     }
 }
 

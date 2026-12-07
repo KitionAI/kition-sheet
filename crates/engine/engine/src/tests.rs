@@ -2129,6 +2129,51 @@ fn a_zoom_read_with_inspect_writes_back_unchanged() {
     assert_eq!(s.execute("file.inspect", json!({})).unwrap()["sheets"], read);
 }
 
+/// View, page and other sheet commands act on the sheet `sheet` names (and the cell or range
+/// given), not on the active sheet or the selection; without them they act on the active sheet,
+/// as before.
+#[test]
+fn sheet_commands_act_on_the_sheet_and_cell_their_parameters_name() {
+    use kition_sheet_model::Orientation;
+    let mut s = s();
+    s.execute("sheet.insert", json!({"name": "Two"})).unwrap();
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    s.execute("select.set", json!({"range": "A1"})).unwrap();
+    let sheet = |s: &Session, i: usize| s.doc().unwrap().wb.sheets[i].clone();
+    s.execute("view.freezePanes", json!({"cell": "C4", "sheet": "Two"})).unwrap();
+    assert_eq!((sheet(&s, 0).freeze, sheet(&s, 1).freeze), (None, Some((3, 2))));
+    s.execute("view.unfreezePanes", json!({"sheet": "Two"})).unwrap();
+    assert_eq!(sheet(&s, 1).freeze, None);
+    s.execute("view.freezeTopRow", json!({"sheet": 1})).unwrap();
+    assert_eq!((sheet(&s, 0).freeze, sheet(&s, 1).freeze), (None, Some((1, 0))));
+    s.execute("view.gridlines", json!({"on": false, "sheet": "Two"})).unwrap();
+    assert_eq!((sheet(&s, 0).show_gridlines, sheet(&s, 1).show_gridlines), (true, false));
+    s.execute("page.orientation", json!({"orientation": "landscape", "sheet": "Two"})).unwrap();
+    assert_eq!((sheet(&s, 0).print.orientation, sheet(&s, 1).print.orientation), (Orientation::Portrait, Orientation::Landscape));
+    s.execute("page.printArea", json!({"range": "B2:C3", "sheet": "Two"})).unwrap();
+    assert_eq!((sheet(&s, 0).print.print_area, sheet(&s, 1).print.print_area), (None, kition_sheet_core::RangeRef::parse("B2:C3")));
+    s.execute("view.zoomToActual", json!({"sheet": "Two"})).unwrap();
+    s.execute("view.zoomIn", json!({"sheet": "Two"})).unwrap();
+    assert_eq!((sheet(&s, 0).zoom, sheet(&s, 1).zoom), (100, 110));
+    // Zoom to a range: a wide range zooms out, whatever is selected.
+    let answer = s.execute("view.zoomToSelection", json!({"range": "A1:Z100", "sheet": "Two", "viewWidth": 1200, "viewHeight": 700})).unwrap();
+    assert!(answer["zoom"].as_f64().unwrap() < 1.0, "{answer}");
+    assert_eq!(sheet(&s, 0).zoom, 100);
+    // A symbol goes into the cell named, on the sheet named.
+    s.execute("cell.set", json!({"cell": "B2", "input": "Price", "sheet": "Two"})).unwrap();
+    s.execute("symbol.insert", json!({"char": "€", "cell": "B2", "sheet": "Two"})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell": "Two!B2"})).unwrap()["input"], "Price€");
+    assert!(sheet(&s, 0).cell(CellRef::parse("A1").unwrap()).is_none(), "the active cell is left alone");
+    // Art text goes where `at` says.
+    let id: u32 = s.execute("artText.insert", json!({"at": "D5", "text": "Hi"})).unwrap()["id"].as_str().unwrap().parse().unwrap();
+    let shape = sheet(&s, 0).shapes.into_iter().find(|shape| shape.id == id).unwrap();
+    assert_eq!(shape.anchor.cell, CellRef::parse("D5").unwrap());
+    // Without `sheet`, the active sheet, as before.
+    s.execute("view.gridlines", json!({"on": false})).unwrap();
+    assert!(!sheet(&s, 0).show_gridlines);
+    assert_eq!(s.doc().unwrap().wb.active_sheet, 0, "no command moved to another sheet");
+}
+
 /// A copy is named `Sheet1(2)` (, then the next number free; a copy of a copy
 /// counts on from the original; a long name is cut to keep 31 characters), lands right after its
 /// sheet, becomes the active sheet at A1, and keeps the tab colour.

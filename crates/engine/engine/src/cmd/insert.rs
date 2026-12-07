@@ -160,7 +160,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Art text",
             ["Insert", "Text"],
             None,
-            "{text?, warp?: preset (textArchUp, textWave1, textInflate…)}",
+            "{at?: \"C3\" (default the active cell), text?, warp?: preset (textArchUp, textWave1, textInflate…)}",
             has_doc,
             |s, p| {
                 let text = p.get("text").and_then(Json::as_str).unwrap_or("Your text here");
@@ -173,7 +173,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 if let Some(w) = p.get("warp") {
                     params["warp"] = w.clone();
                 }
-                super::drawing::insert(s, &params)
+                super::drawing::insert_at(s, &params, cell_param(p, "at"))
             }
         ),
         cmd!("shape.setText", "Edit Text Box", [], None, "{id: textBox id, text: string}", has_doc, shape_set_text),
@@ -281,7 +281,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Symbol",
             ["Insert", "Symbols"],
             None,
-            "{char: \"€\"} (inserted at the end of the active cell's text)",
+            "{char: \"€\", cell?: \"B2\" (default the active cell), sheet?} (inserted at the end of the cell's text)",
             has_doc,
             insert_symbol
         ),
@@ -308,7 +308,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Manage Rules…",
             ["Home", "Styles", "Conditional Formatting"],
             None,
-            "{delete?: index, moveUp?: index, moveDown?: index}",
+            "{delete?: index, moveUp?: index, moveDown?: index, sheet?} (none of them: answers the rules)",
             has_doc,
             manage_cf
         ),
@@ -2101,12 +2101,19 @@ fn show_comments(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"value": s.prefs.comments_panel}))
 }
 
+/// Appends `char` to the text of `cell` (default the active cell) on the sheet `sheet` or the
+/// cell's own sheet names (default the active one).
 fn insert_symbol(s: &mut Session, p: &Json) -> Result<Json> {
     let ch = str_param(p, "char").unwrap_or("").to_string();
+    let sheet = target_sheet(s, p)?;
     let d = s.doc()?;
-    let at = d.selection.active;
-    let cur = d.wb.active().and_then(|sh| sh.cell(at)).map(|c| c.input_text()).unwrap_or_default();
-    s.execute("cell.set", json!({"cell": at.a1(), "input": format!("{cur}{ch}")}))
+    let at = cell_param(p, "cell").unwrap_or(d.selection.active);
+    let cur = d.wb.sheet(sheet).and_then(|sh| sh.cell(at)).map(|c| c.input_text()).unwrap_or_default();
+    let mut params = json!({"cell": at.a1(), "input": format!("{cur}{ch}")});
+    if sheet != d.wb.active_sheet {
+        params["sheet"] = json!(sheet);
+    }
+    s.execute("cell.set", params)
 }
 
 // ---------------------------------------------------------------- conditional formatting

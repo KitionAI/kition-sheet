@@ -61,7 +61,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             filter_values_cmd
         ),
-        cmd!("data.reapply", "Reapply", ["Data", "Sort & Filter"], None, "{}", has_doc, reapply),
+        cmd!("data.reapply", "Reapply", ["Data", "Sort & Filter"], None, "{sheet?}", has_doc, reapply),
         cmd!(
             "data.removeDuplicates",
             "Remove Duplicates",
@@ -769,8 +769,9 @@ fn clear_filter(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-fn reapply(s: &mut Session, _: &Json) -> Result<Json> {
-    let sheet = s.doc()?.wb.active_sheet;
+/// Applies the filter of the sheet `sheet` names (default the active one) again.
+fn reapply(s: &mut Session, p: &Json) -> Result<Json> {
+    let sheet = target_sheet(s, p)?;
     edit(s, |cx| {
         apply_filter(&mut cx.wb, sheet);
         cx.structural = true;
