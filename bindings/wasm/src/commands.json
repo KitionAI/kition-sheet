@@ -1731,9 +1731,9 @@
     "properties": {
      "x": { "type": "number" },
      "y": { "type": "number" },
-     "w": { "type": "number" },
-     "h": { "type": "number" },
-     "rot": { "type": "number" },
+     "width": { "type": "number" },
+     "height": { "type": "number" },
+     "rotation": { "type": "number" },
      "flipH": { "type": "boolean" },
      "flipV": { "type": "boolean" }
     }
@@ -2897,7 +2897,7 @@
   }
  },
  "column.setWidth": {
-  "description": "Sets the width of columns given as a column span such as B:D, one column such as C, or a list such as A,C:D (default: the selection's columns), in points or in characters.",
+  "description": "Sets the width of columns given as a column span such as B:D, one column such as C, or a list such as A,C:D (default: the selection's columns), in points.",
   "params": {
    "cols": {
     "description": "columns: a span such as B:D, one column such as C, or a list such as A,C:D; default: the selection's columns",
