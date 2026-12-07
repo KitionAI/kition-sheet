@@ -183,13 +183,13 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
     let id = format!("drawing:{}", chart.id);
     if command == "chart.shapeFill" && params.get("kind").and_then(Value::as_str) == Some("shape") {
         let shape = sheet.shapes.iter().find(|shape| Some(shape.id as u64) == params.get("id").and_then(Value::as_u64)).unwrap();
-        out.add(&format!("drawing:{}", shape.id), ["look.fill"]);
+        out.add(&format!("drawing:{}", shape.id), ["fill"]);
         cx.shared(out, si, None, false);
         return;
     }
     if command == "chart.shapeOutline" {
         let shape = sheet.shapes.iter().find(|shape| Some(shape.id as u64) == params.get("id").and_then(Value::as_u64)).unwrap();
-        out.add(&format!("drawing:{}", shape.id), ["look.line"]);
+        out.add(&format!("drawing:{}", shape.id), ["stroke"]);
         cx.shared(out, si, None, false);
         return;
     }
@@ -363,26 +363,26 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
         furthest.row = furthest.row.max(shape.anchor.cell.row);
         furthest.col = furthest.col.max(shape.anchor.cell.col);
         let fields: Vec<&str> = match command {
-            "drawing.text" => vec!["text", "look.textFrame", "look.paragraphs", "look.textKept", "look.kind"],
+            "drawing.text" => vec!["text", "textFrame", "paragraphs", "textKept", "kind"],
             "drawing.format" => {
-                let mut fields = vec!["look.kind"];
+                let mut fields = vec!["kind"];
                 if params.get("fill").is_some() {
-                    fields.extend(["look.fill", "look.gradientKept"]);
+                    fields.extend(["fill", "gradientKept"]);
                 }
                 if params.get("stroke").is_some() {
-                    fields.extend(["look.line", "look.strokeGradientKept"]);
+                    fields.extend(["stroke", "strokeGradientKept"]);
                 }
                 if params.get("effects").is_some() {
-                    fields.push("look.effects");
+                    fields.push("effects");
                 }
                 fields
             }
-            "drawing.transform" => vec!["look.groups", "look.connection"],
-            "drawing.connect" => vec!["look.kind", "look.geometry"],
-            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["look.kind", "look.geometry"],
-            "drawing.reconnect" => vec!["look.kind", "look.connection"],
-            "drawing.group" | "drawing.ungroup" => vec!["look.kind", "look.groups"],
-            "ink.toShape" => vec!["look.kind", "look.ink", "look.geometry", "look.fill", "look.line"],
+            "drawing.transform" => vec!["groups", "connection"],
+            "drawing.connect" => vec!["kind", "geometry"],
+            "drawing.reconnect" if params.get("to").map(numeric) == Some(id) => vec!["kind", "geometry"],
+            "drawing.reconnect" => vec!["kind", "connection"],
+            "drawing.group" | "drawing.ungroup" => vec!["kind", "groups"],
+            "ink.toShape" => vec!["kind", "ink", "geometry", "fill", "stroke"],
             "arrange.rotate" | "arrange.align" | "arrange.group" | "arrange.bringForward" | "arrange.sendBackward" | "drawing.arrange" => Vec::new(),
             "drawing.delete" => vec!["*"],
             _ => panic!("unprojected drawing {command}"),

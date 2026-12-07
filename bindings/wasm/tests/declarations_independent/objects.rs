@@ -27,8 +27,8 @@ ROW chart.move | params={"chart":1,"sheet":"Sheet2","at":"B2"} | resolves=chart 
 ROW chart.move | params={"chart":1} | resolves=chart id on active sheet else last; no destination sheet means same sheet | holds=source chart membership,source chart stack order | reads=part | writes=remove chart then append it on same sheet | note=extra.rs:403 missing sheet still changes z order
 ROW chart.formatSelection | params={"chart":1,"series":0,"color":"#123456"} | resolves=chart integer id active sheet else last; series is zero-based INDEX not object id; omitted series zero | holds=chosen chart series membership/order; replaced values: chosen series color | reads=part | writes=selected series color; out-of-range series no-op | note=extra.rs:421; same-field decision
 ROW chart.shapeFill | params={"chart":1,"color":"#123456"} | resolves=kind other than shape delegates format_series; chart integer id active sheet else last; series index default 0 | holds=chosen chart series membership/order; replaced values: chosen series color | reads=part | writes=series color | note=extra.rs:432 chart branch; same-field decision
-ROW chart.shapeFill | params={"kind":"shape","id":1,"color":"#123456"} | resolves=id integer shape id ACTIVE sheet; missing id LAST shape including ink/icons | holds=chosen shape membership; replaced values: chosen shape look.fill | reads=part | writes=shape fill color only | note=extra.rs:432 -> with_shape:445; selected_shape ignored; same-field decision
-ROW chart.shapeOutline | params={"id":1,"color":"#123456"} | resolves=id integer shape id active sheet; missing id LAST shape; kind ignored | holds=chosen shape membership; replaced values: chosen shape look.line | reads=part | writes=shape line color only | note=extra.rs:440; selected_shape ignored; same-field decision
+ROW chart.shapeFill | params={"kind":"shape","id":1,"color":"#123456"} | resolves=id integer shape id ACTIVE sheet; missing id LAST shape including ink/icons | holds=chosen shape membership; replaced values: chosen shape fill | reads=part | writes=shape fill color only | note=extra.rs:432 -> with_shape:445; selected_shape ignored; same-field decision
+ROW chart.shapeOutline | params={"id":1,"color":"#123456"} | resolves=id integer shape id active sheet; missing id LAST shape; kind ignored | holds=chosen shape membership; replaced values: chosen shape stroke | reads=part | writes=shape line color only | note=extra.rs:440; selected_shape ignored; same-field decision
 ROW arrange.bringForward | params={"kind":"shape","id":1} | resolves=integer id in active sheet list chosen by kind chart/image/else shape | holds=chosen object's membership and list z order; neighbouring position for one-step move | reads=part | writes=reorder same-kind list one step forward or to end | note=extra.rs:461; toFront OR toBack controls extreme regardless direction
 ROW arrange.sendBackward | params={"kind":"shape","id":1,"toBack":true} | resolves=integer id active sheet list by kind chart/image/else shape | holds=chosen membership and list order; first edge if extreme | reads=part | writes=reorder same-kind list backward or to start | note=extra.rs:461; missing id object is silent no-op
 ROW arrange.align | params={"kind":"shape","ids":[1,2],"align":"right"} | resolves=ids numeric array cast to u32 in active sheet list by kind; strings ignored; align unknown means middle | holds=chosen anchors incl size; row/column geometry from origin through old and resulting anchors; connectors and endpoint geometry rerouted by edit | reads=part | writes=anchors aligned to selected bounding box | note=extra.rs:525 requires at least two matched ids
@@ -660,31 +660,29 @@ mod tests {
                 "chart.shapeFill" if params.get("kind").and_then(Value::as_str) == Some("shape") => {
                     // same-field decision: hold the replaced fill only.
                     let tool = if params.get("id").is_some() { "drawing:2" } else { "drawing:3" };
-                    required.push((tool, "look.fill"));
+                    required.push((tool, "fill"));
                 }
                 "chart.shapeFill" => required.push(("drawing:4", "parts.series")),
                 "chart.shapeOutline" => {
                     // same-field decision: hold the replaced line only.
-                    required.push(("drawing:2", "look.line"));
+                    required.push(("drawing:2", "stroke"));
                 }
-                "ink.toShape" => {
-                    required.extend([("drawing:1", "look.ink"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
-                }
+                "ink.toShape" => required.extend([("drawing:1", "ink"), ("drawing:1", "kind"), ("drawing:1", "stroke"), ("drawing:1", "fill")]),
                 "drawing.ink" => required.push(("sheet:1", "props.protection")),
                 "drawing.text" => required.extend([
                     ("drawing:2", "text"),
-                    ("drawing:2", "look.textFrame"),
-                    ("drawing:2", "look.paragraphs"),
-                    ("drawing:2", "look.textKept"),
-                    ("drawing:2", "look.kind"),
+                    ("drawing:2", "textFrame"),
+                    ("drawing:2", "paragraphs"),
+                    ("drawing:2", "textKept"),
+                    ("drawing:2", "kind"),
                 ]),
-                "drawing.format" => required.push(("drawing:2", "look.kind")),
+                "drawing.format" => required.push(("drawing:2", "kind")),
                 "drawing.connect" => {
-                    required.extend([("drawing:2", "look.geometry"), ("drawing:3", "look.geometry"), ("workbook", "~nextObjectId")]);
+                    required.extend([("drawing:2", "geometry"), ("drawing:3", "geometry"), ("workbook", "~nextObjectId")]);
                 }
                 "drawing.group" => required.push(("workbook", "~nextObjectId")),
                 "drawing.reconnect" if params.get("to").is_some() => {
-                    required.push((reconnect_target_tool.as_str(), "look.geometry"));
+                    required.push((reconnect_target_tool.as_str(), "geometry"));
                 }
                 "drawing.chart" => required.extend([("drawing:4", "parts.series"), ("cell:1!B2", "input")]),
                 "style.add" => required.push(("cell:1!B2", "style")),

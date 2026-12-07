@@ -1098,28 +1098,28 @@ impl SheetDocument {
                 for member in members {
                     let tool = format!("drawing:{member}");
                     let mut p = match command {
-                        "drawing.text" => premise(tool, ["text", "look.textFrame", "look.paragraphs", "look.textKept", "look.kind"]),
-                        "shape.setText" => premise(tool, ["text", "look.paragraphs", "look.textKept", "look.kind"]),
+                        "drawing.text" => premise(tool, ["text", "textFrame", "paragraphs", "textKept", "kind"]),
+                        "shape.setText" => premise(tool, ["text", "paragraphs", "textKept", "kind"]),
                         "object.setAnchorMode" => premise(tool, ["~anchorMode"]).positions(["sheet"]),
-                        "drawing.transform" | "object.move" => premise(tool, ["look.groups", "look.connection"]).positions(["frame", "sheet"]),
+                        "drawing.transform" | "object.move" => premise(tool, ["groups", "connection"]).positions(["frame", "sheet"]),
                         "drawing.format" => {
-                            let mut fields = vec!["look.kind"];
+                            let mut fields = vec!["kind"];
                             if params.get("fill").is_some() {
-                                fields.extend(["look.fill", "look.gradientKept"]);
+                                fields.extend(["fill", "gradientKept"]);
                             }
                             if params.get("stroke").is_some() {
-                                fields.extend(["look.line", "look.strokeGradientKept"]);
+                                fields.extend(["stroke", "strokeGradientKept"]);
                             }
                             if params.get("geometry").is_some() {
-                                fields.extend(["look.geometry", "look.adjustKept"]);
+                                fields.extend(["geometry", "adjustKept"]);
                             }
                             if params.get("effects").is_some() {
-                                fields.push("look.effects");
+                                fields.push("effects");
                             }
                             premise(tool, fields)
                         }
-                        "drawing.connect" => premise(tool, ["look.kind", "look.geometry"]).positions(["frame", "sheet"]),
-                        "chart.shapeOutline" => premise(tool, ["look.line"]),
+                        "drawing.connect" => premise(tool, ["kind", "geometry"]).positions(["frame", "sheet"]),
+                        "chart.shapeOutline" => premise(tool, ["stroke"]),
                         "arrange.rotate" | "arrange.align" | "arrange.group" => {
                             if sheet.images.iter().any(|image| image.id == member) {
                                 premise(tool, ["props.anchor"]).positions(["sheet"])
@@ -1138,7 +1138,7 @@ impl SheetDocument {
                         p = p.positions(["sheet"]);
                     }
                     if command == "drawing.reconnect" {
-                        p = p.fields(["look.connection", "look.kind"]).positions(["frame", "sheet"]);
+                        p = p.fields(["connection", "kind"]).positions(["frame", "sheet"]);
                     }
                     under.premises.push(p);
                     if member != id {
@@ -1183,10 +1183,10 @@ impl SheetDocument {
                 && !matches!(command, "drawing.delete" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "drawing.describe")
             {
                 for shape in sheet.shapes.iter().filter(|shape| shape.connection.is_some()) {
-                    under.premises.push(premise(format!("drawing:{}", shape.id), ["look.connection", "look.geometry"]).positions(["frame", "sheet"]));
+                    under.premises.push(premise(format!("drawing:{}", shape.id), ["connection", "geometry"]).positions(["frame", "sheet"]));
                     if let Some(connection) = &shape.connection {
                         for end in [connection.start.as_ref(), connection.end.as_ref()].into_iter().flatten() {
-                            under.premises.push(premise(format!("drawing:{}", end.id), ["look.geometry"]).positions(["frame", "sheet"]));
+                            under.premises.push(premise(format!("drawing:{}", end.id), ["geometry"]).positions(["frame", "sheet"]));
                         }
                     }
                 }

@@ -717,18 +717,18 @@ fn draw_markers(ctx: &mut Ctx, pts: impl Iterator<Item = [f32; 2]>, r: f32, colo
 }
 
 /// A data label on a bar running from `base` to `end` (positions along the value axis), `across`
-/// its middle the other way, placed as `place` says: past its end (`outEnd`, the default), inside
-/// its end (`inEnd`), in its middle (`ctr`), or inside its base (`inBase`).
+/// its middle the other way, placed as `place` says: past its end (`outsideEnd`, the default), inside
+/// its end (`insideEnd`), in its middle (`center`), or inside its base (`insideBase`).
 fn bar_label(ctx: &mut Ctx, place: &str, horizontal: bool, across: f32, (base, end): (f32, f32), text: &str, fill: Rgba) {
     // The way the bar grows on the page, and where the label starts and which way it runs.
     let grows = if end >= base { 1.0 } else { -1.0 };
     let (at, runs) = match place {
-        "inEnd" => (end - grows * 3.0, -grows),
-        "inBase" => (base + grows * 3.0, grows),
-        "ctr" => ((base + end) / 2.0, 0.0),
+        "insideEnd" => (end - grows * 3.0, -grows),
+        "insideBase" => (base + grows * 3.0, grows),
+        "center" => ((base + end) / 2.0, 0.0),
         _ => (end + grows * 3.0, grows),
     };
-    let color = if matches!(place, "inEnd" | "inBase" | "ctr") { on(fill) } else { ctx.p.text };
+    let color = if matches!(place, "insideEnd" | "insideBase" | "center") { on(fill) } else { ctx.p.text };
     if horizontal {
         let align = if runs > 0.0 {
             HAlign::Left
@@ -754,11 +754,11 @@ fn bar_label(ctx: &mut Ctx, place: &str, horizontal: bool, across: f32, (base, e
 /// default).
 fn point_label(ctx: &mut Ctx, p: [f32; 2], text: &str, position: Option<&str>) {
     let [x, y] = p;
-    match position.unwrap_or("t") {
-        "b" => ctx.text(x, y + 5.0, text, LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Top),
-        "l" => ctx.text(x - 6.0, y, text, LABEL_SIZE, ctx.p.text, HAlign::Right, VAlign::Middle),
-        "r" => ctx.text(x + 6.0, y, text, LABEL_SIZE, ctx.p.text, HAlign::Left, VAlign::Middle),
-        "ctr" => ctx.text(x, y, text, LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Middle),
+    match position.unwrap_or("top") {
+        "bottom" => ctx.text(x, y + 5.0, text, LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Top),
+        "left" => ctx.text(x - 6.0, y, text, LABEL_SIZE, ctx.p.text, HAlign::Right, VAlign::Middle),
+        "right" => ctx.text(x + 6.0, y, text, LABEL_SIZE, ctx.p.text, HAlign::Left, VAlign::Middle),
+        "center" => ctx.text(x, y, text, LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Middle),
         _ => ctx.text(x, y - 5.0, text, LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Bottom),
     }
 }
@@ -1007,7 +1007,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
                         if labels_on && let Some(v) = s.values.get(j).copied().flatten() {
                             let across = if horizontal { c + nslots * bw / 2.0 - (k + 0.5) * bw } else { c - nslots * bw / 2.0 + (k + 0.5) * bw };
                             // A stacked bar's label sits in its middle by default.
-                            let place = label_pos(chart).unwrap_or(if fam != Fam::Col { "ctr" } else { "outEnd" });
+                            let place = label_pos(chart).unwrap_or(if fam != Fam::Col { "center" } else { "outsideEnd" });
                             bar_label(ctx, place, horizontal, across, (pb, pt), &fmt.format(v, None), s.color);
                         }
                     }

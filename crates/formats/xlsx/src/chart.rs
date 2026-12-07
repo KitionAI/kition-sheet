@@ -308,7 +308,7 @@ pub fn read_chart(root: &El) -> Option<Chart> {
         .iter()
         .flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser")))
         .find_map(|e| e.path(&["dLbls", "dLblPos"]).and_then(|p| p.attr("val")))
-        .and_then(LabelPos::parse);
+        .and_then(LabelPos::from_ooxml);
     out.gap_width = percent(bars, "gapWidth", Some(150.0));
     out.overlap = percent(bars, "overlap", stacked.then_some(100.0));
     out.hole_size = percent(group(&["doughnutChart"]), "holeSize", Some(50.0));
@@ -661,7 +661,7 @@ fn pct(v: f64) -> i64 {
 
 fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
     let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, ch, wb, si)).collect();
-    let position = ch.data_label_position.map(LabelPos::name);
+    let position = ch.data_label_position.map(LabelPos::ooxml);
     let dl = dlbls(ch.data_labels, position.filter(|p| ch.data_labels && positions_for(g).contains(p)));
     let ax = format!("<c:axId val=\"{}\"/><c:axId val=\"{}\"/>", axes.0, axes.1);
     let first_slice = if (0.0..=360.0).contains(&ch.first_slice_angle) { ch.first_slice_angle.round() as i64 } else { 0 };

@@ -307,7 +307,7 @@ impl SheetDocument {
             let mut under = Under::default();
             under.objects.push(json!(tool));
             // same-field decision: conversion also replaces the fill.
-            under.premises.push(premise(tool, ["look.kind", "look.ink", "look.geometry", "look.line", "look.fill"]).positions(["frame", "sheet"]));
+            under.premises.push(premise(tool, ["kind", "ink", "geometry", "stroke", "fill"]).positions(["frame", "sheet"]));
             under.premises.push(premise(sid.clone(), ["props.protection"]));
             if explicit.is_none() {
                 under.premises.push(premise(sid, ["~lastInk"]));
@@ -420,8 +420,8 @@ impl SheetDocument {
             let tool = format!("drawing:{}", shape.id);
             under.premises.push(match command {
                 // same-field decision: the assigned color is held.
-                "chart.shapeFill" => premise(tool, ["look.fill"]).positions(["sheet"]),
-                "chart.shapeOutline" => premise(tool, ["look.line"]).positions(["sheet"]),
+                "chart.shapeFill" => premise(tool, ["fill"]).positions(["sheet"]),
+                "chart.shapeOutline" => premise(tool, ["stroke"]).positions(["sheet"]),
                 _ => premise(tool, Vec::<String>::new()).positions(["frame", "sheet"]),
             });
             merged(&mut under);
@@ -478,12 +478,10 @@ impl SheetDocument {
             endpoints.insert(target);
         }
         for id in connectors {
-            under.premises.push(
-                premise(format!("drawing:{id}"), ["look.kind", "look.groups", "look.connection", "look.geometry"]).positions(["frame", "sheet"]),
-            );
+            under.premises.push(premise(format!("drawing:{id}"), ["kind", "groups", "connection", "geometry"]).positions(["frame", "sheet"]));
         }
         for id in endpoints {
-            under.premises.push(premise(format!("drawing:{id}"), ["look.kind", "look.geometry"]).positions(["frame", "sheet"]));
+            under.premises.push(premise(format!("drawing:{id}"), ["kind", "geometry"]).positions(["frame", "sheet"]));
             if let Some(object) = objects.iter().find(|object| object.id == id.to_string()) {
                 points.push((object.frame.x, object.frame.y));
             }

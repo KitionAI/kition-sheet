@@ -700,10 +700,10 @@ fn data_labels_sit_where_the_position_says() {
     };
     let (out, (top, h)) = label_y(None);
     assert!(out < top, "outside end by default: {out} vs {top}");
-    let (inside, _) = label_y(Some("inEnd"));
+    let (inside, _) = label_y(Some("insideEnd"));
     assert!(inside > top && inside < top + h / 2.0, "{inside} in {top}+{h}");
-    let (mid, _) = label_y(Some("ctr"));
+    let (mid, _) = label_y(Some("center"));
     assert!((mid - (top + h / 2.0)).abs() < 1.0);
-    let (base, _) = label_y(Some("inBase"));
+    let (base, _) = label_y(Some("insideBase"));
     assert!(base > top + h / 2.0 && base < top + h);
 }

@@ -1148,31 +1148,29 @@ fn object_probe() -> (Set, Set, Set) {
             "chart.shapeFill" if params.get("kind").and_then(Value::as_str) == Some("shape") => {
                 // same-field decision: the replaced fill is held.
                 let tool = if params.get("id").is_some() { "drawing:2" } else { "drawing:3" };
-                required.push((tool, "look.fill"));
+                required.push((tool, "fill"));
             }
             "chart.shapeFill" => required.push(("drawing:4", "parts.series")),
             "chart.shapeOutline" => {
                 // same-field decision: the replaced line is held.
-                required.push(("drawing:2", "look.line"));
+                required.push(("drawing:2", "stroke"));
             }
-            "ink.toShape" => {
-                required.extend([("drawing:1", "look.ink"), ("drawing:1", "look.kind"), ("drawing:1", "look.line"), ("drawing:1", "look.fill")])
-            }
+            "ink.toShape" => required.extend([("drawing:1", "ink"), ("drawing:1", "kind"), ("drawing:1", "stroke"), ("drawing:1", "fill")]),
             "drawing.ink" => required.push(("sheet:1", "props.protection")),
             "drawing.text" => required.extend([
                 ("drawing:2", "text"),
-                ("drawing:2", "look.textFrame"),
-                ("drawing:2", "look.paragraphs"),
-                ("drawing:2", "look.textKept"),
-                ("drawing:2", "look.kind"),
+                ("drawing:2", "textFrame"),
+                ("drawing:2", "paragraphs"),
+                ("drawing:2", "textKept"),
+                ("drawing:2", "kind"),
             ]),
-            "drawing.format" => required.push(("drawing:2", "look.kind")),
+            "drawing.format" => required.push(("drawing:2", "kind")),
             "drawing.connect" => {
-                required.extend([("drawing:2", "look.geometry"), ("drawing:3", "look.geometry"), ("workbook", "~nextObjectId")]);
+                required.extend([("drawing:2", "geometry"), ("drawing:3", "geometry"), ("workbook", "~nextObjectId")]);
             }
             "drawing.group" => required.push(("workbook", "~nextObjectId")),
             "drawing.reconnect" if params.get("to").is_some() => {
-                required.push((reconnect_target_tool.as_str(), "look.geometry"));
+                required.push((reconnect_target_tool.as_str(), "geometry"));
             }
             "drawing.chart" => required.extend([("drawing:4", "parts.series"), ("cell:1!B2", "input")]),
             "style.add" => required.push(("cell:1!B2", "style")),

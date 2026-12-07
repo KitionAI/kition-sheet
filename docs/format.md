@@ -1382,12 +1382,12 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
           "accent4": "#0F9ED5",
           "accent5": "#A02B93",
           "accent6": "#4EA72E",
-          "dk1": "#000000",
-          "dk2": "#0E2841",
-          "folHlink": "#96607D",
-          "hlink": "#467886",
-          "lt1": "#FFFFFF",
-          "lt2": "#E8E8E8"
+          "dark1": "#000000",
+          "dark2": "#0E2841",
+          "followedHyperlink": "#96607D",
+          "hyperlink": "#467886",
+          "light1": "#FFFFFF",
+          "light2": "#E8E8E8"
         },
         "fonts": {"major": {"latin": "Calibri"}, "minor": {"latin": "Calibri"}},
         "name": "Classic"

@@ -82,10 +82,10 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
 /// Where a type's data labels may sit (and the positions a file can store for it).
 fn label_positions(kind: &Kind) -> &'static [&'static str] {
     match kind {
-        Kind::Pie => &["bestFit", "ctr", "inEnd", "outEnd"],
-        Kind::Column | Kind::Bar => &["ctr", "inBase", "inEnd", "outEnd"],
-        Kind::StackedColumn | Kind::PercentColumn | Kind::StackedBar | Kind::PercentBar => &["ctr", "inBase", "inEnd"],
-        Kind::Line | Kind::LineMarkers | Kind::StackedLine | Kind::Scatter => &["ctr", "l", "r", "t", "b"],
+        Kind::Pie => &["bestFit", "center", "insideEnd", "outsideEnd"],
+        Kind::Column | Kind::Bar => &["center", "insideBase", "insideEnd", "outsideEnd"],
+        Kind::StackedColumn | Kind::PercentColumn | Kind::StackedBar | Kind::PercentBar => &["center", "insideBase", "insideEnd"],
+        Kind::Line | Kind::LineMarkers | Kind::StackedLine | Kind::Scatter => &["center", "left", "right", "top", "bottom"],
         _ => &[],
     }
 }
@@ -178,7 +178,10 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         match now.data_label_position.as_deref() {
             Some(p) if !label_positions(&now.kind).contains(&p) => {
                 if now.data_label_position != was.data_label_position {
-                    return Err(DrawingError::invalid(format!("this chart type's data labels do not sit at `{p}`")));
+                    return Err(DrawingError::invalid(format!(
+                        "this chart type's data labels do not sit at `{p}`: `dataLabelPosition` is one of {}",
+                        label_positions(&now.kind).join(", ")
+                    )));
                 }
                 // A new type that does not take the position goes back to its own.
                 c.data_label_position = None;

@@ -569,7 +569,7 @@ fn art_text_fills_its_box_and_bends() {
         doc.execute("drawing.insert", json!({ "kind": "textBox", "frame": frame, "text": "Art text" })).unwrap()["id"].as_str().unwrap().to_string();
     let d = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
     let f = &d["objects"][0]["frame"];
-    let (x, y, w, h) = (f["x"].as_f64().unwrap(), f["y"].as_f64().unwrap(), f["w"].as_f64().unwrap(), f["h"].as_f64().unwrap());
+    let (x, y, w, h) = (f["x"].as_f64().unwrap(), f["y"].as_f64().unwrap(), f["width"].as_f64().unwrap(), f["height"].as_f64().unwrap());
     // Dark pixels in the box's bottom quarter, where flat text at the top does not reach.
     let low = |doc: &SheetDocument| {
         // Frames are in the grid's pixels.
@@ -1372,7 +1372,7 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
         doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["text"]["paragraphs"][0]["runs"].clone()
     };
     let r = runs(&mut doc);
-    assert_eq!((r[0]["bold"].clone(), r[0]["font"].clone()), (json!(true), json!("楷体")), "{r}");
+    assert_eq!((r[0]["bold"].clone(), r[0]["fontFamily"].clone()), (json!(true), json!("楷体")), "{r}");
     assert_ne!(value(&mut doc, "A1")["style"]["font"]["bold"], json!(true), "the cells are left alone");
     doc.execute("format.bold", json!({})).unwrap();
     assert_eq!(runs(&mut doc)[0].get("bold"), None, "a second Bold takes it off");

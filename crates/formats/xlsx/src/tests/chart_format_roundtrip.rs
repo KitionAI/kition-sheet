@@ -54,7 +54,7 @@ fn axes_label_positions_widths_and_markers_round_trip() {
     assert_eq!(back.y_axis, AxisSpec { min: Some(-10.0), max: Some(250.0), major: Some(50.0), number_format: Some("0.0%".into()), hidden: false });
     // A category axis keeps its format and visibility (it has no bounds).
     assert_eq!(back.x_axis, AxisSpec { number_format: Some("mmm".into()), hidden: true, ..Default::default() });
-    assert_eq!(back.data_label_position.map(stored::LabelPos::name), Some("t"));
+    assert_eq!(back.data_label_position.map(stored::LabelPos::name), Some("top"));
     assert_eq!((back.series[0].marker.as_deref(), back.series[0].stroke.width), (Some("diamond"), Some(3.5)));
     // A line chart's series have no marker by default; one without a width is written with the
     // one it is drawn with (2.25 points). One series with a marker leaves it a line chart.
@@ -80,7 +80,7 @@ fn a_label_position_the_type_does_not_take_is_not_written() {
     // A column's own position is.
     let mut c = chart(Plot::Column, vec![series(None, None)]);
     c.data_label_position = Some(stored::LabelPos::InsideEnd);
-    assert_eq!(round_trip(c).0.data_label_position.map(stored::LabelPos::name), Some("inEnd"));
+    assert_eq!(round_trip(c).0.data_label_position.map(stored::LabelPos::name), Some("insideEnd"));
     // Bars take an outline width; they have no marker.
     let (back, xml) = round_trip(chart(Plot::Column, vec![series(Some("square"), Some(2.0))]));
     assert_eq!((back.series[0].stroke.width, back.series[0].marker.as_deref()), (Some(2.0), None));

@@ -70,7 +70,7 @@ pub(crate) const PARAGRAPHS: &str = "paragraphs";
 pub(crate) const FIELD: &str = "field";
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rot": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v }))
+    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rotation": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v }))
 }
 
 pub(crate) fn props(sh: &Shape) -> KdmResult<Json> {

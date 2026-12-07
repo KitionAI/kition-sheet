@@ -100,7 +100,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             let tool = format!("drawing:{id}");
             match command {
                 "shape.setText" => {
-                    out.add(&tool, ["look.kind", "text", "look.paragraphs", "look.textKept"]);
+                    out.add(&tool, ["kind", "text", "paragraphs", "textKept"]);
                     out.add(&cx.sid(cx.active), ["props.protection"]);
                 }
                 "object.delete" => {
@@ -108,7 +108,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
                     out.position(&tool, &["*"]);
                 }
                 "object.move" => {
-                    out.add(&tool, ["look.groups", "look.connection"]);
+                    out.add(&tool, ["groups", "connection"]);
                     out.position(&tool, &["sheet", "frame"]);
                     let at = params.get("at").and_then(Value::as_str).and_then(area).map(|range| range.start).unwrap();
                     cx.address(&mut out, cx.active, RangeRef::cell(at));

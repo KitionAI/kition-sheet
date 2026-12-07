@@ -123,13 +123,13 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
     pins(
         &shape,
         r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
-            "geom":{"preset":"roundRect","adjust":{"adj":16667.0}},"groups":[2],"rot":90.0,"flipH":true}"#,
+            "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     // Its text is the shared text; left out when it has none.
     pins(
         &Shape { text: stored::TextBody::plain("Hi"), ..shape.clone() },
         r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
-            "geom":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]},"groups":[2],"rot":90.0,"flipH":true}"#,
+            "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     pins(&ShapeKind::TextBox, r#""textBox""#);
     pins(&ShapeKind::Ink, r#""ink""#);
@@ -536,9 +536,9 @@ fn parts_kept_as_written() {
 /// back as itself.
 #[test]
 fn a_theme_tint_is_lum_mod_and_lum_off() {
-    pins(&Color::Theme(1, 400), r#"{"theme":"dk1","mods":[["lumMod",0.6],["lumOff",0.4]]}"#);
-    pins(&Color::Theme(11, -1000), r#"{"theme":"folHlink","mods":[["lumMod",0.0]]}"#);
-    pins(&Color::Theme(0, 0), r#"{"theme":"lt1"}"#);
+    pins(&Color::Theme(1, 400), r#"{"theme":"dark1","mods":[["lumMod",0.6],["lumOff",0.4]]}"#);
+    pins(&Color::Theme(11, -1000), r#"{"theme":"followedHyperlink","mods":[["lumMod",0.0]]}"#);
+    pins(&Color::Theme(0, 0), r#"{"theme":"light1"}"#);
     for slot in 0..12u8 {
         for tint in -1000..=1000i16 {
             let c = Color::Theme(slot, tint);
@@ -563,8 +563,8 @@ fn a_theme_tint_is_lum_mod_and_lum_off() {
 fn the_theme_is_the_shared_theme() {
     pins(
         &Theme::default(),
-        r##"{"name":"Classic","colors":{"dk1":"#000000","lt1":"#FFFFFF","dk2":"#0E2841","lt2":"#E8E8E8","accent1":"#156082","accent2":"#E97132",
-            "accent3":"#196B24","accent4":"#0F9ED5","accent5":"#A02B93","accent6":"#4EA72E","hlink":"#467886","folHlink":"#96607D"},
+        r##"{"name":"Classic","colors":{"dark1":"#000000","light1":"#FFFFFF","dark2":"#0E2841","light2":"#E8E8E8","accent1":"#156082","accent2":"#E97132",
+            "accent3":"#196B24","accent4":"#0F9ED5","accent5":"#A02B93","accent6":"#4EA72E","hyperlink":"#467886","followedHyperlink":"#96607D"},
             "fonts":{"major":{"latin":"Calibri"},"minor":{"latin":"Calibri"}}}"##,
     );
     let kept = Theme { raw: Some("<a:theme/>".into()), name: String::new(), ..Theme::default() };

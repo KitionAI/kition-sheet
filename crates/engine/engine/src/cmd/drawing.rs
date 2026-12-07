@@ -1148,13 +1148,16 @@ mod tests {
         // Axes, label positions, line widths and markers, in one step each, undone, and saved.
         back.execute(
             "drawing.chart",
-            json!({ "id": o.id, "yAxis": { "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, "xAxis": { "hidden": true }, "dataLabelPosition": "b", "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
+            json!({ "id": o.id, "yAxis": { "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, "xAxis": { "hidden": true }, "dataLabelPosition": "bottom", "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
         )
         .unwrap();
         let set = |s: &mut Session| obj(s, &o.id).chart.unwrap();
         let c = set(&mut back);
         assert_eq!((c.y_axis.max, c.y_axis.major, c.y_axis.number_format.as_deref(), c.x_axis.hidden), (Some(50.0), Some(10.0), Some("0.0"), true));
-        assert_eq!((c.data_label_position.as_deref(), c.series[0].marker.as_deref(), c.series[0].line_width), (Some("b"), Some("square"), Some(4.0)));
+        assert_eq!(
+            (c.data_label_position.as_deref(), c.series[0].marker.as_deref(), c.series[0].line_width),
+            (Some("bottom"), Some("square"), Some(4.0))
+        );
         back.execute("edit.undo", json!({})).unwrap();
         assert_eq!(set(&mut back).y_axis.max, None);
         back.execute("edit.redo", json!({})).unwrap();
@@ -1167,7 +1170,7 @@ mod tests {
             (c.y_axis, true, c.data_label_position, c.series[0].marker.clone())
         );
         // A position the type does not take, and bounds on a category axis, are refused.
-        for (change, says) in [(json!({ "dataLabelPosition": "outEnd" }), "invalid"), (json!({ "xAxis": { "min": 1 } }), "unsupported")] {
+        for (change, says) in [(json!({ "dataLabelPosition": "outsideEnd" }), "invalid"), (json!({ "xAxis": { "min": 1 } }), "unsupported")] {
             let mut p = change.clone();
             p["id"] = json!(o.id);
             let e = back.execute("drawing.chart", p).unwrap_err();
