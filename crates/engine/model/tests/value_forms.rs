@@ -371,7 +371,7 @@ fn a_pivot_table() {
     };
     pins(
         &pivot,
-        r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","anchor":{"row":1,"col":12},
+        r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","at":{"row":1,"col":12},
             "rows":[{"sourceCol":"Region","sort":"desc","dateGroup":"quarters","collapsedItems":["East"]}],"columns":[],
             "values":[{"sourceCol":"Sales","func":"stdDevP","name":"Sum of Sales","showAs":"percentOfGrandTotal"}],
             "filters":[{"sourceCol":"Year"}],"layout":"tabular","grandTotalsRows":true,"grandTotalsCols":true,"subtotals":true,"subtotalsTop":true,

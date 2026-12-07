@@ -1280,7 +1280,9 @@ pub struct PivotTable {
     pub name: String,
     /// Source: range formula text (`Sheet1!$A$1:$E$200`), a table name or a defined name.
     pub source: String,
-    /// Top-left of the output body on the pivot's sheet.
+    /// Top-left of the output body on the pivot's sheet; written `at`, the name the kit gives an
+    /// object's top-left cell.
+    #[serde(rename = "at")]
     pub anchor: CellRef,
     pub rows: Vec<PivotField>,
     pub columns: Vec<PivotField>,

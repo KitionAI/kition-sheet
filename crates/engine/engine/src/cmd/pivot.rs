@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Pivot table",
             ["Insert", "Tables"],
             None,
-            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: \"new\" (default: new sheet before the current one, report at A3) | \"Sheet1!H3\", name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, func?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, anchor, fields}",
+            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: \"new\" (default: new sheet before the current one, report at A3) | \"Sheet1!H3\", name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, func?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, at, range, source, fields}",
             has_doc,
             insert_pivot
         ),
@@ -538,7 +538,7 @@ fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
         }
         _ => next_pivot_name(&s.doc()?.wb),
     };
-    let dest = str_param(p, "destination").or_else(|| str_param(p, "location")).unwrap_or("new").trim().to_string();
+    let dest = str_param(p, "destination").unwrap_or("new").trim().to_string();
     // Existing sheet destination: (sheet index, anchor).
     let target: Option<(usize, CellRef)> = if dest.eq_ignore_ascii_case("new") || dest.is_empty() {
         None
@@ -615,7 +615,7 @@ fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
             "id": id,
             "name": name,
             "sheet": sheet_name,
-            "anchor": anchor.a1(),
+            "at": anchor.a1(),
             "range": area.a1(),
             "source": source,
             "fields": src.headers,
@@ -650,7 +650,7 @@ fn pivot_json(wb: &Workbook, si: usize, pt: &PivotTable) -> Json {
         "id": pt.id,
         "name": pt.name,
         "sheet": wb.sheet(si).map(|s| s.name.clone()).unwrap_or_default(),
-        "anchor": pt.anchor.a1(),
+        "at": pt.anchor.a1(),
         "range": pt.last_range.map(|r| r.a1()),
         "source": pt.source,
         "rows": pt.rows.iter().map(|f| json!({"field": f.source_col, "sort": sort_name(f.sort), "group": group_name(f.date_group), "collapsed": f.collapsed_items})).collect::<Vec<_>>(),
@@ -1331,7 +1331,7 @@ mod tests {
         let mut s = sales();
         let r = s.execute("pivot.insert", json!({})).unwrap();
         assert_eq!(r["name"], "Pivot table 1");
-        assert_eq!(r["anchor"], "A3");
+        assert_eq!(r["at"], "A3");
         assert_eq!(r["fields"], json!(["Region", "Product", "Date", "Units", "Sales"]));
         let d = s.doc().unwrap();
         assert_eq!(d.wb.sheets.len(), 2);

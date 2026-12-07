@@ -1749,7 +1749,7 @@ impl SheetDocument {
         let mut png = Vec::new();
         image::codecs::png::PngEncoder::new(&mut png).write_image(&image, w, h, image::ExtendedColorType::Rgba8).map_err(|e| e.to_string())?;
         Ok(json!({
-            "format": "png", "extension": "png", "mime": "image/png", "bytes": png.len(), "width": w, "height": h,
+            "format": "png", "extension": "png", "mime": "image/png", "bytes": png.len(), "pixelWidth": w, "pixelHeight": h,
             "range": range.a1(), "data": kition_sheet_engine::io::base64_encode(&png),
         }))
     }

@@ -613,7 +613,7 @@ pub(crate) fn table_column_fields<E: Encode + ?Sized>(e: &mut E, s: usize, c: &T
     Ok(object_of(vec![("name", name), ("props", Json::Object(members(to_json(&c)?, &["name"])))]))
 }
 
-/// A pivot table's `Pivot` fields: its key, name, anchor cell and last range (position tokens),
+/// A pivot table's `Pivot` fields: its key, name, top-left cell (`at`) and last range (position tokens),
 /// its source in id form, and the rest of it as its `props`.
 pub(crate) fn pivot_fields<E: Encode + ?Sized>(e: &mut E, s: usize, sheet_id: u32, p: &PivotTable) -> KdmResult<Map<String, Json>> {
     // A register set to null is unset (left out of the content).
@@ -621,11 +621,11 @@ pub(crate) fn pivot_fields<E: Encode + ?Sized>(e: &mut E, s: usize, sheet_id: u3
         Some(r) => Json::String(encode_range(e, s, r, Use::Ref)?),
         None => Json::Null,
     };
-    let props = members(to_json(p)?, &["id", "name", "source", "anchor", "lastRange"]);
+    let props = members(to_json(p)?, &["id", "name", "source", "at", "lastRange"]);
     Ok(object_of(vec![
         ("key", Json::String(feature_key(sheet_id, p.id))),
         ("name", Json::String(p.name.clone())),
-        ("anchor", Json::String(encode_cell(e, s, p.anchor, Use::Ref)?)),
+        ("at", Json::String(encode_cell(e, s, p.anchor, Use::Ref)?)),
         ("source", Json::String(encode_text(e, &p.source, Some(s))?)),
         ("lastRange", last),
         ("props", Json::Object(props)),
@@ -722,12 +722,12 @@ fn read_table<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize,
 }
 
 fn read_pivot<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize, id: &ObjectId) -> Option<PivotTable> {
-    let anchor = text_of(store, id, "anchor").and_then(|t| decode_cell(d, s, &t)).unwrap_or_default();
+    let anchor = text_of(store, id, "at").and_then(|t| decode_cell(d, s, &t)).unwrap_or_default();
     let last = text_of(store, id, "lastRange").and_then(|t| decode_range(d, s, &t));
     let mut v = store.field(id, "props");
     set(&mut v, "id", json!(id_of_key(&store.field(id, "key")).unwrap_or(0)));
     set(&mut v, "name", Json::String(text_of(store, id, "name").unwrap_or_default()));
-    set(&mut v, "anchor", to_json(&anchor).ok()?);
+    set(&mut v, "at", to_json(&anchor).ok()?);
     set(&mut v, "source", Json::String(decode_text(d, &text_of(store, id, "source").unwrap_or_default(), Some(s))));
     if let Some(last) = last {
         set(&mut v, "lastRange", to_json(&last).ok()?);

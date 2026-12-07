@@ -122,7 +122,7 @@ fn undo_redo() {
 #[test]
 fn shape_text_edit_undo_redo_and_noop() {
     let mut s = s();
-    let id = s.execute("textBox.insert", json!({"at": "C4", "width": 210, "height": 90, "text": "Original"})).unwrap()["shape"].clone();
+    let id = s.execute("textBox.insert", json!({"at": "C4", "width": 210, "height": 90, "text": "Original"})).unwrap()["id"].clone();
     let original = s.doc().unwrap().wb.active().unwrap().shapes[0].clone();
     let mut changed = original.clone();
     changed.set_text("First line\n\nSecond line & <text>");
@@ -152,8 +152,8 @@ fn shape_text_edit_undo_redo_and_noop() {
 #[test]
 fn shape_text_rejects_invalid_targets_and_params() {
     let mut s = s();
-    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["shape"].clone();
-    let rectangle = s.execute("shape.insert", json!({"kind": "rectangle", "text": "Rectangle"})).unwrap()["shape"].clone();
+    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["id"].clone();
+    let rectangle = s.execute("shape.insert", json!({"kind": "rectangle", "text": "Rectangle"})).unwrap()["id"].clone();
     let before = s.doc().unwrap().wb.clone();
     let undo_len = s.doc().unwrap().undo.len();
     for params in [
@@ -180,7 +180,7 @@ fn shape_text_rejects_invalid_targets_and_params() {
 #[test]
 fn shape_text_respects_sheet_protection() {
     let mut s = s();
-    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["shape"].clone();
+    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["id"].clone();
     s.execute("sheet.protect", json!({})).unwrap();
     let before = s.doc().unwrap().wb.clone();
     let undo_len = s.doc().unwrap().undo.len();
@@ -195,7 +195,7 @@ fn shape_text_respects_sheet_protection() {
 #[test]
 fn shape_text_is_capped_like_a_cell() {
     let mut s = s();
-    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["shape"].clone();
+    let id = s.execute("textBox.insert", json!({"text": "Original"})).unwrap()["id"].clone();
     // The cap counts characters, not bytes.
     let longest = "é".repeat(32_767);
     s.execute("shape.setText", json!({"id": id, "text": longest})).unwrap();
@@ -1641,11 +1641,11 @@ fn sort_leaves_objects_outside_the_block_alone() {
 fn inserted_pictures_move_but_do_not_size() {
     let mut s = s();
     let b64 = crate::io::base64_encode(&tiny_png());
-    let id = s.execute("image.insert", json!({"base64": b64, "at": "C3"})).unwrap()["image"].as_u64().unwrap() as u32;
+    let id = s.execute("image.insert", json!({"base64": b64, "at": "C3"})).unwrap()["id"].as_u64().unwrap() as u32;
     let mode = |s: &Session| s.doc().unwrap().wb.active().unwrap().images.iter().find(|i| i.id == id).unwrap().anchor.mode;
     assert_eq!(mode(&s), kition_sheet_model::AnchorMode::MoveOnly);
     let b64 = crate::io::base64_encode(&tiny_png());
-    let id2 = s.execute("image.insert", json!({"base64": b64, "mode": "absolute"})).unwrap()["image"].as_u64().unwrap() as u32;
+    let id2 = s.execute("image.insert", json!({"base64": b64, "mode": "absolute"})).unwrap()["id"].as_u64().unwrap() as u32;
     let m2 = s.doc().unwrap().wb.active().unwrap().images.iter().find(|i| i.id == id2).unwrap().anchor.mode;
     assert_eq!(m2, kition_sheet_model::AnchorMode::Absolute);
 }

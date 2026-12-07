@@ -176,7 +176,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     };
     edit(s, |cx| {
         cx.sheet_mut(si)?.shapes.push(shape);
-        Ok(json!({"shape": id}))
+        Ok(json!({"id": id}))
     })
 }
 

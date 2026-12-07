@@ -481,7 +481,7 @@ read-only (kept as read); tool id `pivot:` + `key`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `anchor` | string |  | read-only |
+| `at` | string |  | read-only, The top-left cell of the pivot table's body. |
 | `key` | string |  | read-only |
 | `lastRange` | string |  | optional, read-only |
 | `name` | string |  | read-only |

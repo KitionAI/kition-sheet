@@ -207,7 +207,7 @@ fn comment_place(objects: Option<&kdm_model::Ids>, si: usize, key: &str) -> Opti
 
 /// The fields of a `Table` or `Pivot` object a premise on all of it holds.
 const FEATURE_OBJECT_FIELDS: [&str; 5] = ["key", "name", "range", "props", "columns"];
-const PIVOT_OBJECT_FIELDS: [&str; 6] = ["key", "name", "anchor", "source", "lastRange", "props"];
+const PIVOT_OBJECT_FIELDS: [&str; 6] = ["key", "name", "at", "source", "lastRange", "props"];
 
 /// What a premise on a sheet's `tables` or `pivots` field (a list, or an item named by
 /// `[name=…]` and maybe a path inside it) holds of the `Table` and `Pivot` objects: they have tool

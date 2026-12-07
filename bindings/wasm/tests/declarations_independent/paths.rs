@@ -285,14 +285,14 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
                 || row.command.starts_with("object.")
                 || row.command == "shape.setText");
     if object_path {
-        let ink = run(&mut doc, "ink.stroke", json!({"points":[[10,10],[80,40]],"color":"#123456","width":2}))["shape"].clone();
-        let first = run(&mut doc, "textBox.insert", json!({"at":"H1","text":"old"}))["shape"].clone();
-        let second = run(&mut doc, "textBox.insert", json!({"at":"J1","text":"second"}))["shape"].clone();
+        let ink = run(&mut doc, "ink.stroke", json!({"points":[[10,10],[80,40]],"color":"#123456","width":2}))["id"].clone();
+        let first = run(&mut doc, "textBox.insert", json!({"at":"H1","text":"old"}))["id"].clone();
+        let second = run(&mut doc, "textBox.insert", json!({"at":"J1","text":"second"}))["id"].clone();
         if row.command == "drawing.arrange" {
             run(&mut doc, "textBox.insert", json!({"at":"L1","text":"third"}));
         }
         let image = if params.get("kind") == Some(&json!("image")) {
-            Some(run(&mut doc, "image.insert", json!({"base64":picture(),"at":"L1"}))["image"].clone())
+            Some(run(&mut doc, "image.insert", json!({"base64":picture(),"at":"L1"}))["id"].clone())
         } else {
             None
         };
@@ -302,12 +302,9 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         } else {
             "A1:C5"
         };
-        let chart = run(
-            &mut doc,
-            "chart.insert",
-            json!({"range":chart_source,"kind":if params.get("palette").is_some() { "pie" } else { "column" }}),
-        )["chart"]
-            .clone();
+        let chart =
+            run(&mut doc, "chart.insert", json!({"range":chart_source,"kind":if params.get("palette").is_some() { "pie" } else { "column" }}))["id"]
+                .clone();
         let connector = if row.command == "drawing.reconnect" {
             Some(run(&mut doc, "drawing.connect", json!({"from":first,"to":second}))["id"].clone())
         } else {

@@ -159,8 +159,8 @@ impl SheetDocument {
         let mut answer = json!({
             "png": kition_sheet_engine::io::base64_encode(&png),
             "mimeType": "image/png",
-            "width": width,
-            "height": height,
+            "pixelWidth": width,
+            "pixelHeight": height,
             "scale": scale,
             "sheet": sheet.name,
             "sheetId": ids::sheet_tool_id(sheet),

@@ -152,7 +152,6 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
         &[
             ("columns", Kind::Array),
             ("filters", Kind::Array),
-            ("location", Kind::String),
             ("name", Kind::String),
             ("range", Kind::String),
             ("replace", Kind::Boolean),

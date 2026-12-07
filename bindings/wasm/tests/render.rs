@@ -54,7 +54,7 @@ fn it_answers_a_png_of_the_named_range_with_what_it_shows() {
     assert_eq!((answer["sheet"].clone(), answer["range"].clone()), (json!("Data"), json!("A1:B4")));
     assert_eq!(answer["sheetId"], json!(format!("sheet:{}", book.inspect().unwrap()["workbook"]["sheets"][0]["id"])));
     assert_eq!(answer["scale"], json!(1.0));
-    assert!(answer["width"].as_u64().unwrap() > 100 && answer["height"].as_u64().unwrap() > 60, "{answer}");
+    assert!(answer["pixelWidth"].as_u64().unwrap() > 100 && answer["pixelHeight"].as_u64().unwrap() > 60, "{answer}");
     assert_eq!(answer["capped"], json!(false));
 }
 
@@ -83,7 +83,7 @@ fn another_range_or_another_sheet_is_another_picture() {
     let notes = render(&mut book, json!({ "target": { "sheet": "Notes", "range": "A1:B4" } }));
     assert_ne!(data["png"], part["png"]);
     assert_ne!(data["png"], notes["png"]);
-    assert!(part["height"].as_u64() < data["height"].as_u64(), "two rows are shorter than four");
+    assert!(part["pixelHeight"].as_u64() < data["pixelHeight"].as_u64(), "two rows are shorter than four");
     // By tool id; without a sheet, the first sheet by workbook order, never the active one.
     let id = book.inspect().unwrap()["workbook"]["sheets"][1]["toolId"].clone();
     assert_eq!(render(&mut book, json!({ "target": { "sheet": id, "range": "A1:B4" } }))["png"], notes["png"]);
@@ -98,10 +98,10 @@ fn scale_and_max_size_set_the_pictures_size() {
     let mut book = book();
     let one = render(&mut book, json!({ "target": { "sheet": "Data" } }));
     let two = render(&mut book, json!({ "target": { "sheet": "Data" }, "scale": 2 }));
-    let width = |answer: &Value| answer["width"].as_u64().unwrap();
+    let width = |answer: &Value| answer["pixelWidth"].as_u64().unwrap();
     assert!(width(&two).abs_diff(2 * width(&one)) <= 2, "{} vs {}", width(&two), width(&one));
     let small = render(&mut book, json!({ "target": { "sheet": "Data" }, "scale": 2, "maxSize": 64 }));
-    assert!(width(&small).max(small["height"].as_u64().unwrap()) <= 64, "{small}");
+    assert!(width(&small).max(small["pixelHeight"].as_u64().unwrap()) <= 64, "{small}");
     assert!(small["scale"].as_f64().unwrap() < 1.0, "{small}");
 }
 

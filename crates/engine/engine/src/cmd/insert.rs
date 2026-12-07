@@ -1278,7 +1278,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     };
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.charts.push(chart);
-        Ok(json!({"chart": id}))
+        Ok(json!({"id": id}))
     })
 }
 
@@ -1585,7 +1585,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
     let sheet = d.wb.active_sheet;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.images.push(img);
-        Ok(json!({"image": id}))
+        Ok(json!({"id": id}))
     })
 }
 
@@ -1669,7 +1669,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = d.wb.active_sheet;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
-        Ok(json!({"shape": id}))
+        Ok(json!({"id": id}))
     })
 }
 
@@ -2422,7 +2422,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = d.wb.active_sheet;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
-        Ok(json!({"shape": id}))
+        Ok(json!({"id": id}))
     })
 }
 

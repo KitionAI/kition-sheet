@@ -296,7 +296,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         params["height"] = json!(o.frame.height);
     }
     let made = s.execute("chart.insert", params)?;
-    let id = made.get("chart").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new chart was not made"))?.to_string();
+    let id = made.get("id").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new chart was not made"))?.to_string();
     // The members given beyond the type and title, and the place, as `drawing.chart` and
     // `drawing.transform` set them (one undo step with the insert: commands run inside it push none).
     let rest: serde_json::Map<String, Json> = given

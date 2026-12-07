@@ -368,8 +368,8 @@ fn unrelated_data_cell_holds_only_decrease() {
     )
     .unwrap();
     doc.execute("table.insert", json!({"range":"A1:C5","name":"Sales","header":true})).unwrap();
-    let chart = doc.execute("chart.insert", json!({"range":"A1:C5"})).unwrap()["chart"].clone();
-    let shape = doc.execute("textBox.insert", json!({"at":"H1","text":"old"})).unwrap()["shape"].clone();
+    let chart = doc.execute("chart.insert", json!({"range":"A1:C5"})).unwrap()["id"].clone();
+    let shape = doc.execute("textBox.insert", json!({"at":"H1","text":"old"})).unwrap()["id"].clone();
     let pivot = doc
         .execute("pivot.insert", json!({"source":"Sales","destination":"H8","name":"Report","rows":["Region"],"values":["Amount"]}))
         .unwrap()["id"]
@@ -563,10 +563,10 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         // refersTo is parsed and stored; it needs address/name facts, not source values.
         "name.define" => (None, &["name", "scope", "refersTo"], &[]),
         "name.delete" => (None, &["name", "scope"], &[]),
-        "pivot.insert" | "pivot.recommended" => (None, &["source", "range", "destination", "location"], &[]),
+        "pivot.insert" | "pivot.recommended" => (None, &["source", "range", "destination"], &[]),
         // summarize_table replaces source from the chosen table; range can still supply the
         // Agent part. rows/columns are source-field lists, not worksheet axes.
-        "table.summarizePivot" => (None, &["table", "range", "destination", "location"], &[]),
+        "table.summarizePivot" => (None, &["table", "range", "destination"], &[]),
         "pivot.addField"
         | "pivot.removeField"
         | "pivot.moveField"

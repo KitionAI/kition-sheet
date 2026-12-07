@@ -642,7 +642,8 @@ fn insert_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         Ok(at)
     })?;
     d.sheet_selections.insert(idx.min(d.sheet_selections.len()), crate::Selection::default());
-    Ok(json!({"index": idx, "name": name}))
+    let id = d.wb.sheet(idx).map(|sheet| sheet.sheet_id);
+    Ok(json!({"id": id, "index": idx, "name": name}))
 }
 
 fn edit_doc<R>(d: &mut crate::DocState, f: impl FnOnce(&mut Ctx) -> Result<R>) -> Result<R> {

@@ -675,7 +675,7 @@
       "fields": {
         "key": { "kind": "string", "readOnly": true },
         "name": { "kind": "string", "readOnly": true },
-        "anchor": { "kind": "string", "readOnly": true },
+        "at": { "kind": "string", "readOnly": true, "description": "The top-left cell of the pivot table's body." },
         "source": { "kind": "string", "readOnly": true },
         "lastRange": { "kind": "string", "optional": true, "readOnly": true },
         "props": {

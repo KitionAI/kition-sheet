@@ -11,10 +11,10 @@
     "mimeType": {
      "type": "string"
     },
-    "width": {
+    "pixelWidth": {
      "type": "integer"
     },
-    "height": {
+    "pixelHeight": {
      "type": "integer"
     },
     "scale": {
@@ -3652,7 +3652,7 @@
     "items": {
      "type": "integer"
     },
-    "description": "type: combo: the series (by index from 0) drawn against a second value axis"
+    "description": "kind: combo: the series (by index from 0) drawn against a second value axis"
    },
    "totals": {
     "type": "array",

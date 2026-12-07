@@ -72,7 +72,7 @@ fn the_last_object_id_is_usable_once_then_allocation_refuses() {
     let mut session = fixture();
     add_imported_shape(&mut session, u32::MAX - 1);
     let result = session.execute("shape.insert", json!({"kind":"rectangle"})).unwrap();
-    assert_eq!(result["shape"], json!(u32::MAX));
+    assert_eq!(result["id"], json!(u32::MAX));
     assert_exhausted(&mut session, "shape.insert", json!({"kind":"rectangle"}));
 }
 
