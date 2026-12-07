@@ -42,8 +42,8 @@ impl SheetDocument {
                 return line_scopes(sid, rows, blocks.into_iter().map(|(at, n)| (at, at.saturating_add(n - 1))));
             }
             "cell.insert" | "cell.delete" => match params["shift"].as_str().unwrap_or(if command == "cell.insert" { "down" } else { "up" }) {
-                "row" | "entireRow" => RangeRef::rows(target.start.row, target.end.row),
-                "column" | "entireColumn" => RangeRef::cols(target.start.col, target.end.col),
+                "row" => RangeRef::rows(target.start.row, target.end.row),
+                "column" => RangeRef::cols(target.start.col, target.end.col),
                 "left" | "right" => RangeRef::new(target.start, CellRef::new(target.end.row, MAX_COLS - 1)),
                 _ => RangeRef::new(target.start, CellRef::new(MAX_ROWS - 1, target.end.col)),
             },

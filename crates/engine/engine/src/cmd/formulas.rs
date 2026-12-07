@@ -513,12 +513,17 @@ fn calc_now(s: &mut Session, _: &Json) -> Result<Json> {
 }
 
 fn calc_options(s: &mut Session, p: &Json) -> Result<Json> {
-    let mode = match str_param(p, "mode") {
-        Some("manual") => Some(CalcMode::Manual),
-        Some("automaticExceptTables") => Some(CalcMode::AutomaticExceptTables),
-        Some("automatic") => Some(CalcMode::Automatic),
-        _ => None,
-    };
+    let mode = word_param(
+        "formula.calculationOptions",
+        p,
+        "mode",
+        &[
+            ("automatic", Some(CalcMode::Automatic)),
+            ("automaticExceptTables", Some(CalcMode::AutomaticExceptTables)),
+            ("manual", Some(CalcMode::Manual)),
+        ],
+        None,
+    )?;
     edit(s, |cx| {
         if let Some(m) = mode {
             cx.wb.calc.mode = m;

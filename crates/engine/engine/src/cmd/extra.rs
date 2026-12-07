@@ -64,7 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Format", "Shape Styles"],
             None,
-            "{chart? | kind: shape, id?, series?, color: hex}",
+            "{kind?: series|shape (default series), chart?, id? (the shape), series?, color: hex or \"none\"}",
             has_doc,
             shape_fill
         ),
@@ -234,7 +234,7 @@ fn find_chart(s: &Session, p: &Json) -> Result<(usize, usize)> {
     let d = s.doc()?;
     let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
-    let idx = match u32_param(p, "chart") {
+    let idx = match id_param("chart", p, "chart")? {
         Some(id) => sh.charts.iter().position(|c| c.id == id),
         None => sh.charts.len().checked_sub(1),
     };
@@ -257,22 +257,17 @@ fn with_chart(s: &mut Session, p: &Json, f: impl FnOnce(&mut Chart) -> Result<()
 fn add_element(s: &mut Session, p: &Json) -> Result<Json> {
     let el = str_param(p, "element").unwrap_or("title").to_string();
     let on = bool_param(p, "on").unwrap_or(true);
-    let pos = str_param(p, "position").map(str::to_string);
+    let pos = word_param(
+        "chart.addElement",
+        p,
+        "position",
+        &[("bottom", LegendPos::Bottom), ("top", LegendPos::Top), ("left", LegendPos::Left), ("right", LegendPos::Right)],
+        LegendPos::Bottom,
+    )?;
     with_chart(s, p, |c| {
         match el.as_str() {
             "title" => c.title = if on { c.title.clone().filter(|t| !t.is_empty()).or(Some("Chart Title".into())) } else { Some(String::new()) },
-            "legend" => {
-                c.legend = if !on {
-                    None
-                } else {
-                    Some(match pos.as_deref() {
-                        Some("top") => LegendPos::Top,
-                        Some("left") => LegendPos::Left,
-                        Some("right") => LegendPos::Right,
-                        _ => LegendPos::Bottom,
-                    })
-                }
-            }
+            "legend" => c.legend = on.then_some(pos),
             "dataLabels" => c.data_labels = on,
             "gridlines" => c.gridlines = on,
             "axisTitles" => {
@@ -284,14 +279,25 @@ fn add_element(s: &mut Session, p: &Json) -> Result<Json> {
                     s.smooth = on;
                 }
             }
-            other => return Err(bad("chart.addElement", format!("unknown element `{other}`"))),
+            other => {
+                return Err(bad(
+                    "chart.addElement",
+                    format!("unknown element `{other}`: `element` is title, legend, dataLabels, gridlines, axisTitles or smooth"),
+                ));
+            }
         }
         Ok(())
     })
 }
 
 fn quick_layout(s: &mut Session, p: &Json) -> Result<Json> {
-    let n = u32_param(p, "layout").unwrap_or(1);
+    let n = match p.get("layout") {
+        None | Some(Json::Null) => 1,
+        Some(v) => match v.as_u64() {
+            Some(n @ 1..=6) => n as u32,
+            _ => return Err(bad("chart.quickLayout", format!("`layout` is a layout number from 1 to 6, got {v}"))),
+        },
+    };
     with_chart(s, p, |c| {
         let (legend, labels, grid, axes) = match n {
             2 => (Some(LegendPos::Top), true, false, false),
@@ -422,21 +428,34 @@ fn move_chart(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// A fill or pen colour: a hex colour; absent or `"none"` is none; anything else is refused.
+fn paint(cmd: &str, p: &Json) -> Result<Option<stored::Color>> {
+    match p.get("color") {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::String(none)) if none == "none" => Ok(None),
+        Some(v) => v
+            .as_str()
+            .and_then(Color::from_hex)
+            .and_then(|c| c.stored())
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`color` is a hex colour such as \"#4472C4\", or \"none\", got {v}"))),
+    }
+}
+
 fn format_series(s: &mut Session, p: &Json) -> Result<Json> {
     let idx = u32_param(p, "series").unwrap_or(0) as usize;
-    let color = str_param(p, "color").and_then(Color::from_hex);
+    let color = paint("chart.formatSelection", p)?;
     with_chart(s, p, |c| {
         if let Some(se) = c.series.get_mut(idx) {
-            se.fill = color.and_then(|c| c.stored()).map(stored::Fill::Solid);
+            se.fill = color.map(stored::Fill::Solid);
         }
         Ok(())
     })
 }
 
 fn shape_fill(s: &mut Session, p: &Json) -> Result<Json> {
-    if str_param(p, "kind") == Some("shape") {
-        // A colour that does not read is no fill.
-        let color = str_param(p, "color").and_then(Color::from_hex).and_then(|c| c.stored()).map_or(stored::Fill::None, stored::Fill::Solid);
+    if word_param("chart.shapeFill", p, "kind", &[("series", false), ("shape", true)], false)? {
+        let color = paint("chart.shapeFill", p)?.map_or(stored::Fill::None, stored::Fill::Solid);
         return with_shape(s, p, |sh| sh.fill = color);
     }
     format_series(s, p)
@@ -448,13 +467,13 @@ fn colored(line: &stored::Line, color: Option<stored::Color>) -> stored::Line {
 }
 
 fn shape_outline(s: &mut Session, p: &Json) -> Result<Json> {
-    let color = str_param(p, "color").and_then(Color::from_hex).and_then(|c| c.stored());
+    let color = paint("chart.shapeOutline", p)?;
     with_shape(s, p, |sh| sh.stroke = colored(&sh.stroke, color))
 }
 
 fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<Json> {
     let si = s.doc()?.wb.active_sheet;
-    let id = u32_param(p, "id");
+    let id = id_param("shape", p, "id")?;
     edit(s, |cx| {
         let shapes = &mut cx.sheet_mut(si)?.shapes;
         let sh = match id {
@@ -469,8 +488,9 @@ fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<J
 }
 
 fn arrange(s: &mut Session, p: &Json, forward: bool) -> Result<Json> {
-    let id = u32_param(p, "id").ok_or_else(|| bad("arrange", "missing `id`"))?;
-    let kind = str_param(p, "kind").unwrap_or("shape").to_string();
+    let cmd = if forward { "arrange.bringForward" } else { "arrange.sendBackward" };
+    let id = u32_param(p, "id").ok_or_else(|| bad(cmd, "missing `id`"))?;
+    let kind = word_param(cmd, p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
     let extreme = bool_param(p, "toFront").or(bool_param(p, "toBack")).unwrap_or(false);
     let si = s.doc()?.wb.active_sheet;
     fn reorder<T>(v: &mut Vec<T>, i: usize, forward: bool, extreme: bool) {
@@ -534,10 +554,17 @@ fn anchors_of<'a>(sh: &'a mut Sheet, kind: &str) -> Vec<(u32, &'a mut Anchor)> {
 }
 
 fn align(s: &mut Session, p: &Json) -> Result<Json> {
-    let kind = str_param(p, "kind").unwrap_or("shape").to_string();
+    let kind = word_param("arrange.align", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
     let ids: Vec<u32> =
         p.get("ids").and_then(Json::as_array).map(|a| a.iter().filter_map(|v| v.as_u64().map(|x| x as u32)).collect()).unwrap_or_default();
-    let how = str_param(p, "align").unwrap_or("left").to_string();
+    let how = word_param(
+        "arrange.align",
+        p,
+        "align",
+        &[("left", "left"), ("center", "center"), ("right", "right"), ("top", "top"), ("middle", "middle"), ("bottom", "bottom")],
+        "left",
+    )?
+    .to_string();
     let si = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sheet = cx.sheet_mut(si)?;

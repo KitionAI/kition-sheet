@@ -320,13 +320,19 @@ fn toggle(s: &mut Session, p: &Json, get: fn(&Style) -> bool, set: fn(&mut Style
 }
 
 fn underline(s: &mut Session, p: &Json) -> Result<Json> {
-    let style = match str_param(p, "style").unwrap_or("single") {
-        "double" => Underline::Double,
-        "singleAccounting" => Underline::SingleAccounting,
-        "doubleAccounting" => Underline::DoubleAccounting,
-        "none" => Underline::None,
-        _ => Underline::Single,
-    };
+    let style = word_param(
+        "format.underline",
+        p,
+        "style",
+        &[
+            ("single", Underline::Single),
+            ("double", Underline::Double),
+            ("singleAccounting", Underline::SingleAccounting),
+            ("doubleAccounting", Underline::DoubleAccounting),
+            ("none", Underline::None),
+        ],
+        Underline::Single,
+    )?;
     let cur = active_style(s)?.font.underline;
     let on = bool_param(p, "on").unwrap_or(cur != style);
     let u = if on { style } else { Underline::None };
@@ -397,37 +403,66 @@ pub(crate) fn color_param(v: Option<&Json>) -> Option<Color> {
 }
 
 fn font_color(s: &mut Session, p: &Json) -> Result<Json> {
-    let c = color_param(p.get("color")).ok_or_else(|| bad("format.color", "missing or invalid `color`"))?;
+    let c = color_param(p.get("color"))
+        .ok_or_else(|| bad("format.color", "`color` is a colour such as \"#C00000\", {\"theme\": \"accent1\"} or \"auto\""))?;
     apply_style(s, p, |st| st.font.color = c)
 }
 
 fn fill_color(s: &mut Session, p: &Json) -> Result<Json> {
-    let c = color_param(p.get("color")).ok_or_else(|| bad("format.fillColor", "missing or invalid `color`"))?;
+    let c = color_param(p.get("color"))
+        .ok_or_else(|| bad("format.fillColor", "`color` is a colour such as \"#FFC7CE\", {\"theme\": \"accent1\"} or \"auto\" (no fill)"))?;
     apply_style(s, p, |st| st.fill = if c == Color::Auto { Fill::default() } else { Fill::solid(c) })
 }
 
-fn border_style(name: &str) -> BorderStyle {
-    match name {
-        "medium" => BorderStyle::Medium,
-        "thick" => BorderStyle::Thick,
-        "dashed" => BorderStyle::Dashed,
-        "dotted" => BorderStyle::Dotted,
-        "double" => BorderStyle::Double,
-        "hair" => BorderStyle::Hair,
-        "mediumDashed" => BorderStyle::MediumDashed,
-        "dashDot" => BorderStyle::DashDot,
-        "mediumDashDot" => BorderStyle::MediumDashDot,
-        "dashDotDot" => BorderStyle::DashDotDot,
-        "slantDashDot" => BorderStyle::SlantDashDot,
-        "none" => BorderStyle::None,
-        _ => BorderStyle::Thin,
-    }
-}
+/// The line styles `format.borders` takes, as cells store them.
+const BORDER_STYLES: &[(&str, BorderStyle)] = &[
+    ("thin", BorderStyle::Thin),
+    ("medium", BorderStyle::Medium),
+    ("thick", BorderStyle::Thick),
+    ("dashed", BorderStyle::Dashed),
+    ("dotted", BorderStyle::Dotted),
+    ("double", BorderStyle::Double),
+    ("hair", BorderStyle::Hair),
+    ("mediumDashed", BorderStyle::MediumDashed),
+    ("dashDot", BorderStyle::DashDot),
+    ("mediumDashDot", BorderStyle::MediumDashDot),
+    ("dashDotDot", BorderStyle::DashDotDot),
+    ("slantDashDot", BorderStyle::SlantDashDot),
+    ("none", BorderStyle::None),
+];
+
+/// The presets `format.borders` takes.
+const BORDER_PRESETS: &[&str] = &[
+    "bottom",
+    "top",
+    "left",
+    "right",
+    "none",
+    "all",
+    "outside",
+    "thickOutside",
+    "thickBottom",
+    "doubleBottom",
+    "topBottom",
+    "topThickBottom",
+    "topDoubleBottom",
+    "insideHorizontal",
+    "insideVertical",
+    "inside",
+    "diagonalDown",
+    "diagonalUp",
+];
 
 fn borders(s: &mut Session, p: &Json) -> Result<Json> {
-    let preset = str_param(p, "preset").unwrap_or("bottom").to_string();
-    let color = color_param(p.get("color")).unwrap_or(Color::Auto);
-    let base = border_style(str_param(p, "style").unwrap_or("thin"));
+    let presets: Vec<(&str, &str)> = BORDER_PRESETS.iter().map(|name| (*name, *name)).collect();
+    let preset = word_param("format.borders", p, "preset", &presets, "bottom")?.to_string();
+    let color = match p.get("color") {
+        None | Some(Json::Null) => Color::Auto,
+        Some(c) => color_param(Some(c)).ok_or_else(|| {
+            bad("format.borders", format!("`color` is a colour such as \"#00B050\", {{\"theme\": \"accent1\"}} or \"auto\", got {c}"))
+        })?,
+    };
+    let base = word_param("format.borders", p, "style", BORDER_STYLES, BorderStyle::Thin)?;
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     if s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.protection.as_ref().is_some_and(|pr| !pr.format_cells)) {
@@ -775,9 +810,20 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
             "clockwise" => -45,
             "up" => 90,
             "down" => -90,
-            _ => 0,
+            other => {
+                return Err(bad(
+                    "format.orientation",
+                    format!("unknown angle `{other}`: `angle` is degrees from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down"),
+                ));
+            }
         },
-        _ => 0,
+        None | Some(Json::Null) => 0,
+        Some(other) => {
+            return Err(bad(
+                "format.orientation",
+                format!("`angle` is degrees from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down; got {other}"),
+            ));
+        }
     };
     apply_style(s, p, |st| st.align.rotation = angle)
 }

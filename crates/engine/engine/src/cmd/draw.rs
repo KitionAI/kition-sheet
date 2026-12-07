@@ -137,6 +137,11 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let maxy = pts.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max);
     // The pen's colour: given (`#RRGGBB`, a theme slot, a colour object), else the pen in hand's.
     let pen_color = if s.draw_color.is_empty() { "#1F5FC9".to_string() } else { s.draw_color.clone() };
+    if let Some(c) = p.get("color").filter(|c| !c.is_null())
+        && kition_office_core::model::Color::from_value(c).is_none()
+    {
+        return Err(bad("ink.stroke", format!("`color` is a colour such as \"#1F5FC9\" or {{\"rgb\": \"#1F5FC9\"}}, got {c}")));
+    }
     let color = p
         .get("color")
         .and_then(kition_office_core::model::Color::from_value)
@@ -145,7 +150,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let width = f64_param(p, "width").unwrap_or(if s.draw_width <= 0.0 { 2.0 } else { f64::from(s.draw_width) }).clamp(0.25, 72.0);
     // A pencil's and a highlighter's ink is translucent (the tool's opacity).
     let tool = str_param(p, "tool").unwrap_or(if s.draw_tool.is_empty() || s.draw_tool == "eraser" { "pen" } else { s.draw_tool.as_str() });
-    let tool = InkTool::parse(tool).unwrap_or_default();
+    let tool = InkTool::parse(tool).ok_or_else(|| bad("ink.stroke", format!("unknown tool `{tool}`: `tool` is pen, pencil or highlighter")))?;
     let d = s.doc()?;
     let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
@@ -196,7 +201,14 @@ pub fn ink_tool(sh: &Shape) -> &'static str {
 
 fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
     let si = s.doc()?.wb.active_sheet;
-    let id = u32_param(p, "id");
+    // The id as drawing.ink answers it (a string) or as a number.
+    let id =
+        match p.get("id") {
+            None | Some(Json::Null) => None,
+            Some(v) => Some(v.as_u64().or_else(|| v.as_str().and_then(|t| t.parse().ok())).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| {
+                bad("ink.toShape", format!("`id` is an ink stroke's id as drawing.ink or ink.stroke answers it, such as 3, got {v}"))
+            })?),
+        };
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         if sh.is_protected() {
@@ -244,6 +256,6 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
             ..Default::default()
         };
         ink.ink.clear();
-        Ok(json!({"kind": "shape", "preset": preset}))
+        Ok(json!({"id": ink.id, "kind": "shape", "preset": preset}))
     })
 }

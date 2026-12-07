@@ -1502,7 +1502,9 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     let paper = match str_param(p, "paper") {
         None => None,
         Some(name) => {
-            known_paper(name).ok_or_else(|| bad(CMD, format!("unknown paper size `{name}`")))?;
+            known_paper(name).ok_or_else(|| {
+                bad(CMD, format!("unknown paper size `{name}`: `paper` is Letter, Legal, A4, A3, A5, Tabloid, Ledger, Executive, B5 or B4"))
+            })?;
             Some(name.trim().to_string())
         }
     };

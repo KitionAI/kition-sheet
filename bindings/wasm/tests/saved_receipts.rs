@@ -102,7 +102,10 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("row.hide", json!({"rows":"2:3"})),
             ("column.hide", json!({"cols":"X:Y"})),
             ("cell.merge", json!({"range":"X10:Y11"})),
-            ("conditionalFormat.apply", json!({"range":"Y2:Y3","rule":{"kind":"cellIs","operator":"greaterThan","value":10,"preset":"greenFill"}})),
+            (
+                "conditionalFormat.apply",
+                json!({"range":"Y2:Y3","rule":{"kind":"cellIs","operator":"greaterThan","value":10,"preset":"greenFillDarkGreenText"}}),
+            ),
             ("name.define", json!({"name":"ReceiptName","refersTo":"=B7"})),
             ("data.validation", json!({"range":"X5:Y6","kind":"whole","formula1":"1","formula2":"10"})),
             ("data.group", json!({"rows":"5:6"})),

@@ -736,7 +736,9 @@ fn add_field(s: &mut Session, p: &Json) -> Result<Json> {
     let field = str_param(p, "field").ok_or_else(|| bad(C, "missing `field`"))?.to_string();
     let area = area_param(C, str_param(p, "area"))?;
     let func = match str_param(p, "func") {
-        Some(f) => Some(func_param(Some(f)).ok_or_else(|| bad(C, format!("unknown function `{f}`")))?),
+        Some(f) => Some(func_param(Some(f)).ok_or_else(|| {
+            bad(C, format!("unknown function `{f}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+        })?),
         None => None,
     };
     let name = str_param(p, "name").map(str::to_string);
@@ -842,11 +844,20 @@ fn value_settings(s: &mut Session, p: &Json) -> Result<Json> {
     let field = str_param(p, "field").map(str::to_string);
     let index = u32_param(p, "index").map(|v| v as usize);
     let func = match str_param(p, "func") {
-        Some(f) => Some(func_param(Some(f)).ok_or_else(|| bad(C, format!("unknown function `{f}`")))?),
+        Some(f) => Some(func_param(Some(f)).ok_or_else(|| {
+            bad(C, format!("unknown function `{f}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+        })?),
         None => None,
     };
     let show = match str_param(p, "showAs") {
-        Some(v) => Some(show_as_param(v).ok_or_else(|| bad(C, format!("unknown showAs `{v}`")))?),
+        Some(v) => Some(show_as_param(v).ok_or_else(|| {
+            bad(
+                C,
+                format!(
+                    "unknown showAs `{v}`: `showAs` is normal, percentOfGrandTotal, percentOfColumnTotal, percentOfRowTotal, runningTotal or rank"
+                ),
+            )
+        })?),
         None => None,
     };
     let name = str_param(p, "name").map(str::to_string);

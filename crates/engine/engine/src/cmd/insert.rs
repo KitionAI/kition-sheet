@@ -222,7 +222,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reply",
             [],
             None,
-            "{id?, cell?, body, author?, name?} (`cell`: the thread's cell, for `id`; the active cell's by default)",
+            "{id?, cell?, body, author?, name?} → {id, comment} (`cell`: the thread's cell, for `id`; the active cell's by default)",
             has_doc,
             reply_comment
         ),
@@ -290,7 +290,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFill|redText|yellowFill|greenFill|redBorder|lightRedFillDarkRedText…}} (a rule refuses keys it does not read; newer rules take precedence)",
+            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
             has_doc,
             add_cf
         ),
@@ -485,7 +485,7 @@ fn insert_table(s: &mut Session, p: &Json) -> Result<Json> {
             criteria: vec![],
         });
         cx.structural = true;
-        Ok(json!({"table": name, "range": r.a1(), "style": style}))
+        Ok(json!({"id": id, "table": name, "range": r.a1(), "style": style}))
     })
 }
 
@@ -809,17 +809,29 @@ fn write_totals(sh: &mut Sheet, ti: usize) {
 fn table_total_fn(s: &mut Session, p: &Json) -> Result<Json> {
     let (si, ti) = find_table(s, p)?;
     let col = str_param(p, "column").ok_or_else(|| bad("table.totalFunction", "missing `column`"))?.to_string();
-    let f = match str_param(p, "function").unwrap_or("sum") {
-        "average" => TotalsFn::Average,
-        "count" => TotalsFn::Count,
-        "countNums" => TotalsFn::CountNums,
-        "max" => TotalsFn::Max,
-        "min" => TotalsFn::Min,
-        "stdDev" => TotalsFn::StdDev,
-        "var" => TotalsFn::Var,
-        "none" => TotalsFn::None,
-        _ => TotalsFn::Sum,
-    };
+    let f = word_param(
+        "table.totalFunction",
+        p,
+        "function",
+        &[
+            ("sum", TotalsFn::Sum),
+            ("average", TotalsFn::Average),
+            ("count", TotalsFn::Count),
+            ("countNums", TotalsFn::CountNums),
+            ("max", TotalsFn::Max),
+            ("min", TotalsFn::Min),
+            ("stdDev", TotalsFn::StdDev),
+            ("var", TotalsFn::Var),
+            ("none", TotalsFn::None),
+        ],
+        TotalsFn::Sum,
+    )?;
+    if let Some(t) = s.doc()?.wb.sheet(si).and_then(|sh| sh.tables.get(ti))
+        && t.column_index(&col).is_none()
+    {
+        let names: Vec<&str> = t.columns.iter().map(|c| c.name.as_str()).collect();
+        return Err(bad("table.totalFunction", format!("table `{}` has no column `{col}`: its columns are {}", t.name, names.join(", "))));
+    }
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         if let Some(t) = sh.tables.get_mut(ti)
@@ -1310,11 +1322,11 @@ fn find_chart(s: &Session, p: &Json) -> Result<(usize, usize)> {
     let d = s.doc()?;
     let sheet = d.wb.active_sheet;
     let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
-    let idx = match u32_param(p, "chart") {
+    let idx = match id_param("chart", p, "chart")? {
         Some(id) => sh.charts.iter().position(|c| c.id == id),
         None => sh.charts.len().checked_sub(1),
     };
-    idx.map(|i| (sheet, i)).ok_or_else(|| bad("chart", "no such chart"))
+    idx.map(|i| (sheet, i)).ok_or_else(|| bad("chart", "no such chart on the active sheet"))
 }
 
 fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1344,7 +1356,8 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
                 "top" => Some(LegendPos::Top),
                 "left" => Some(LegendPos::Left),
                 "right" => Some(LegendPos::Right),
-                _ => Some(LegendPos::Bottom),
+                "bottom" => Some(LegendPos::Bottom),
+                other => return Err(bad("chart.set", format!("unknown legend `{other}`: `legend` is none, top, left, right or bottom"))),
             };
         }
         if let Some(v) = bool_param(p, "dataLabels") {
@@ -1712,7 +1725,7 @@ fn shape_set_text(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn delete_object(s: &mut Session, p: &Json) -> Result<Json> {
     let id = u32_param(p, "id").ok_or_else(|| bad("object.delete", "missing `id`"))?;
-    let kind = str_param(p, "kind").unwrap_or("").to_string();
+    let kind = word_param("object.delete", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "shape")?.to_string();
     let sheet = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
@@ -1727,7 +1740,7 @@ fn delete_object(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
     let id = u32_param(p, "id").ok_or_else(|| bad("object.move", "missing `id`"))?;
-    let kind = str_param(p, "kind").unwrap_or("").to_string();
+    let kind = word_param("object.move", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "")?.to_string();
     let sheet = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
@@ -1737,7 +1750,12 @@ fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
             "shape" => sh.shapes.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
             _ => None,
         };
-        let Some(a) = anchor else { return Err(bad("object.move", "no such object")) };
+        let Some(a) = anchor else {
+            return Err(bad(
+                "object.move",
+                format!("no {} {id} on this sheet (`kind` is chart, image or shape)", if kind.is_empty() { "object" } else { kind.as_str() }),
+            ));
+        };
         if let Some(at) = cell_param(p, "at") {
             a.cell = at;
         }
@@ -1901,7 +1919,9 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         c.replies.push((author.clone(), text.clone()));
-        Ok(Json::Null)
+        let reply = c.replies.len();
+        // The thread's id and the new reply's, as comment.list names them.
+        Ok(json!({"id": comment_id(&cx.wb, sheet, at), "comment": reply.to_string()}))
     })
 }
 
@@ -2119,15 +2139,19 @@ fn insert_symbol(s: &mut Session, p: &Json) -> Result<Json> {
 
 // ---------------------------------------------------------------- conditional formatting
 
-fn preset_style(name: &str) -> Style {
+/// The ready formats a formatted rule takes as `preset`.
+const CF_PRESETS: &[&str] =
+    &["lightRedFillDarkRedText", "lightRedFill", "redText", "yellowFillDarkYellowText", "greenFillDarkGreenText", "redBorder"];
+
+fn preset_style(name: &str) -> Result<Style> {
     let mut s = Style::default();
     match name {
         "redText" => s.font.color = Color::rgb(0x9C, 0x00, 0x06),
-        "yellowFill" | "yellowFillDarkYellowText" => {
+        "yellowFillDarkYellowText" => {
             s.fill = Fill::solid(Color::rgb(0xFF, 0xEB, 0x9C));
             s.font.color = Color::rgb(0x9C, 0x57, 0x00);
         }
-        "greenFill" | "greenFillDarkGreenText" => {
+        "greenFillDarkGreenText" => {
             s.fill = Fill::solid(Color::rgb(0xC6, 0xEF, 0xCE));
             s.font.color = Color::rgb(0x00, 0x61, 0x00);
         }
@@ -2136,12 +2160,15 @@ fn preset_style(name: &str) -> Style {
             let l = BorderLine { style: BorderStyle::Thin, color: Color::rgb(0xC0, 0x00, 0x00) };
             s.borders = Borders { left: l, right: l, top: l, bottom: l, ..Default::default() };
         }
-        _ => {
+        "lightRedFillDarkRedText" => {
             s.fill = Fill::solid(Color::rgb(0xFF, 0xC7, 0xCE));
             s.font.color = Color::rgb(0x9C, 0x00, 0x06);
         }
+        other => {
+            return Err(bad("conditionalFormat.apply", format!("unknown preset `{other}`: `preset` is {}", CF_PRESETS.join(", "))));
+        }
     }
-    s
+    Ok(s)
 }
 
 /// The keys each rule type reads, besides `type` (and `style`/`preset` where it takes a format).
@@ -2232,7 +2259,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             serde_json::from_value(super::format::merge_json(base, &st)).map_err(|e| bad(CMD, e.to_string()))?
         }
         Some(_) => return Err(bad(CMD, "`style` is an object such as {fill: \"#FFC7CE\", font: {color: \"#9C0006\", bold: true}}")),
-        None => preset_style(g("preset").as_deref().unwrap_or("lightRedFillDarkRedText")),
+        None => preset_style(g("preset").as_deref().unwrap_or("lightRedFillDarkRedText"))?,
     });
     let value_kind = |v: &Json, default_type: &str| -> Result<CfValueKind> {
         let (t, val) = match v {
@@ -2250,12 +2277,12 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             }
         };
         Ok(match t {
-            "min" | "lowest" => CfValueKind::Min,
-            "max" | "highest" => CfValueKind::Max,
+            "min" => CfValueKind::Min,
+            "max" => CfValueKind::Max,
             "percent" => CfValueKind::Percent(ratio()?),
             "percentile" => CfValueKind::Percentile(ratio()?),
             "formula" => CfValueKind::Formula(val.as_str().unwrap_or("").trim_start_matches('=').into()),
-            "number" | "num" => CfValueKind::Number(number()?),
+            "number" => CfValueKind::Number(number()?),
             other => return Err(bad(CMD, format!("unknown threshold kind `{other}`: `kind` is number, percent, percentile, formula, min or max"))),
         })
     };
@@ -2329,7 +2356,12 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                 style,
             }
         }
-        "timePeriod" => CfRule::TimePeriod { period: g("period").unwrap_or_else(|| "today".into()), style },
+        "timePeriod" => {
+            const PERIODS: [&str; 10] =
+                ["yesterday", "today", "tomorrow", "last7Days", "lastWeek", "thisWeek", "nextWeek", "lastMonth", "thisMonth", "nextMonth"];
+            let period = word_param(CMD, rule, "period", &PERIODS.map(|name| (name, name)), "today")?;
+            CfRule::TimePeriod { period: period.into(), style }
+        }
         "colorScale" if rule.get("stops").is_some() => {
             // The stops as `conditionalFormat.manageRules` reads them: [{threshold, color}].
             if rule.get("colors").is_some() {
@@ -2426,7 +2458,8 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             cf.priority = cf.priority.checked_add(1).ok_or_else(|| bad(CMD, "conditional formatting priority space is exhausted"))?;
         }
         sh.cond_formats.insert(0, CondFormat { ranges: ranges.clone(), rule, priority: 1, stop_if_true: false });
-        Ok(json!({"rules": sh.cond_formats.len()}))
+        // The new rule is the first of manageRules' list (`index` 0, as delete and moveUp take it).
+        Ok(json!({"index": 0, "rules": sh.cond_formats.len()}))
     })
 }
 

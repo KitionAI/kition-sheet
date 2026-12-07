@@ -185,7 +185,7 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let header = bool_param(p, "header").unwrap_or_else(|| guess_header(&d.wb, sh, r));
-    let by_cols = str_param(p, "orientation") == Some("columns");
+    let by_cols = word_param("data.sort", p, "orientation", &[("rows", false), ("columns", true)], false)?;
     let case = bool_param(p, "matchCase").unwrap_or(false);
     if by_cols {
         for key in p.get("keys").and_then(Json::as_array).into_iter().flatten() {
@@ -201,25 +201,29 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
         .and_then(Json::as_array)
         .map(|a| {
             a.iter()
-                .filter_map(|k| {
+                .map(|k| {
                     let col = if by_cols {
                         k.get("row")
                             .and_then(Json::as_u64)
                             .and_then(|row| u32::try_from(row).ok())
                             .and_then(|row| row.checked_sub(1))
-                            .or_else(|| col_param(k.get("column"), r.start.row))?
+                            .or_else(|| col_param(k.get("column"), r.start.row))
                     } else {
-                        col_param(k.get("column"), r.start.col)?
+                        col_param(k.get("column"), r.start.col)
                     };
-                    Some(SortKey {
+                    let col = col.ok_or_else(|| {
+                        bad("data.sort", format!("a sort key names its column, such as {{\"column\": \"B\", \"order\": \"desc\"}} (or its row when sorting columns), got {k}"))
+                    })?;
+                    Ok(SortKey {
                         col,
-                        desc: k.get("order").and_then(Json::as_str) == Some("desc"),
-                        by: k.get("by").and_then(Json::as_str).unwrap_or("values").to_string(),
+                        desc: word_param("data.sort", k, "order", &[("asc", false), ("desc", true)], false)?,
+                        by: word_param("data.sort", k, "by", &[("values", "values"), ("cellColor", "cellColor"), ("fontColor", "fontColor")], "values")?.to_string(),
                         list: k.get("customList").and_then(Json::as_array).map(|l| l.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
                     })
                 })
-                .collect()
+                .collect::<Result<_>>()
         })
+        .transpose()?
         .unwrap_or_default();
     if keys.is_empty() {
         s.ui_requests.push(crate::UiRequest::Dialog("sort".into(), json!({"range": r.a1(), "header": header})));
@@ -545,8 +549,18 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
         let criterion: FilterCriterion = serde_json::from_value(c.clone()).map_err(|e| {
             bad("data.filterBy", format!("`criterion` is a column's criterion as data.filterValues reads it ({{\"kind\": \"top\", \"count\": 10, \"bottom\": false, \"percent\": false}}; kind is one of values, custom, top, average, fillColor, fontColor): {e}"))
         })?;
-        if let FilterCriterion::Top10 { count, percent, .. } = &criterion {
-            top_count(Some(&json!(count)), *percent)?;
+        match &criterion {
+            FilterCriterion::Top10 { count, percent, .. } => {
+                top_count(Some(&json!(count)), *percent)?;
+            }
+            FilterCriterion::Custom { a, b, .. } => {
+                for (op, _) in std::iter::once(a).chain(b) {
+                    if !CUSTOM_OPERATORS.contains(&op.as_str()) {
+                        return Err(bad("data.filterBy", format!("unknown custom operator `{op}`: it is one of {}", CUSTOM_OPERATORS.join(", "))));
+                    }
+                }
+            }
+            _ => {}
         }
         Some(criterion)
     } else if let Some(vals) = p.get("values").and_then(Json::as_array) {
@@ -558,6 +572,13 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
         const CUSTOM: [&str; 5] = ["operator", "value", "operator2", "value2", "and"];
         if let Some(key) = c.as_object().and_then(|m| m.keys().find(|k| !CUSTOM.contains(&k.as_str()))) {
             return Err(bad("data.filterBy", format!("`custom` has no `{key}`: its members are {}", CUSTOM.join(", "))));
+        }
+        for key in ["operator", "operator2"] {
+            if let Some(op) = c.get(key)
+                && !op.as_str().is_some_and(|op| CUSTOM_OPERATORS.contains(&op))
+            {
+                return Err(bad("data.filterBy", format!("unknown custom {key} {op}: it is one of {}", CUSTOM_OPERATORS.join(", "))));
+            }
         }
         let a =
             (c.get("operator").and_then(Json::as_str).unwrap_or("=").to_string(), c.get("value").map(super::edit::json_to_input).unwrap_or_default());
@@ -616,6 +637,9 @@ fn top_count(given: Option<&Json>, percent: bool) -> Result<f64> {
         _ => Err(bad("data.filterBy", format!("a top filter's `count` is a whole number of values (10 for the top 10), got {v}"))),
     }
 }
+
+/// The comparisons a custom filter takes.
+const CUSTOM_OPERATORS: [&str; 10] = ["=", "<>", ">", ">=", "<", "<=", "beginsWith", "endsWith", "contains", "notContains"];
 
 fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
     let num = kition_sheet_core::parse::parse_number_text(crit);
@@ -1342,7 +1366,13 @@ fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
 fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     let r = data_range(s, p)?;
     let group_col = col_param(p.get("groupBy"), r.start.col).unwrap_or(r.start.col);
-    let func = str_param(p, "function").unwrap_or("sum");
+    let func = word_param(
+        "data.subtotal",
+        p,
+        "function",
+        &[("sum", "sum"), ("count", "count"), ("average", "average"), ("max", "max"), ("min", "min"), ("product", "product")],
+        "sum",
+    )?;
     let code = match func {
         "count" => 3,
         "average" => 1,

@@ -960,7 +960,7 @@ impl Agg {
     fn result(&self, func: &str) -> Value {
         match func {
             "count" => Value::number(self.count as f64),
-            "countNums" | "countnums" => Value::number(self.nums as f64),
+            "countNums" => Value::number(self.nums as f64),
             "average" => {
                 if self.nums == 0 {
                     Value::Error(kition_sheet_core::CellError::Div0)
@@ -988,8 +988,8 @@ const MAX_CONSOLIDATE_CELLS: u64 = 5_000_000;
 fn consolidate(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "data.consolidate";
     let func = str_param(p, "function").unwrap_or("sum").to_string();
-    if !["sum", "count", "countNums", "countnums", "average", "max", "min", "product"].contains(&func.as_str()) {
-        return Err(bad(CMD, format!("unknown function `{func}`")));
+    if !["sum", "count", "countNums", "average", "max", "min", "product"].contains(&func.as_str()) {
+        return Err(bad(CMD, format!("unknown function `{func}`: `function` is sum, count, countNums, average, max, min or product")));
     }
     let top = bool_param(p, "topRow").unwrap_or(false);
     let left = bool_param(p, "leftColumn").unwrap_or(false);

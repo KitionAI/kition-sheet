@@ -45,7 +45,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move or Copy Sheet…",
             ["Home", "Cells", "Format"],
             None,
-            "{sheet?, to: index, copy?: bool} → index (and a copy's name)",
+            "{sheet?, to: index, copy?: bool} → {index} (a copy: {id, index, name})",
             has_doc,
             move_sheet
         ),
@@ -544,12 +544,12 @@ fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
 }
 
 fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
-    let shift = str_param(p, "shift").unwrap_or("down");
+    let shift = word_param("cell.insert", p, "shift", &[("right", "right"), ("down", "down"), ("row", "row"), ("column", "column")], "down")?;
     let r = target_range(s, p)?;
     let sheet = target_sheet(s, p)?;
     match shift {
-        "row" | "entireRow" => return insert_lines(s, &json!({"sheet":sheet,"rows": format!("{}:{}", r.start.row + 1, r.end.row + 1)}), Axis::Rows),
-        "column" | "entireColumn" => return insert_lines(s, &json!({"sheet":sheet,"cols": RangeRef::cols(r.start.col, r.end.col).a1()}), Axis::Cols),
+        "row" => return insert_lines(s, &json!({"sheet":sheet,"rows": format!("{}:{}", r.start.row + 1, r.end.row + 1)}), Axis::Rows),
+        "column" => return insert_lines(s, &json!({"sheet":sheet,"cols": RangeRef::cols(r.start.col, r.end.col).a1()}), Axis::Cols),
         _ => {}
     }
     let e = Edit::InsertCells { axis: if shift == "right" { Axis::Cols } else { Axis::Rows }, range: r };
@@ -573,12 +573,12 @@ fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
-    let shift = str_param(p, "shift").unwrap_or("up");
+    let shift = word_param("cell.delete", p, "shift", &[("left", "left"), ("up", "up"), ("row", "row"), ("column", "column")], "up")?;
     let r = target_range(s, p)?;
     let sheet = target_sheet(s, p)?;
     match shift {
-        "row" | "entireRow" => return delete_lines(s, &json!({"sheet":sheet,"rows": format!("{}:{}", r.start.row + 1, r.end.row + 1)}), Axis::Rows),
-        "column" | "entireColumn" => return delete_lines(s, &json!({"sheet":sheet,"cols": RangeRef::cols(r.start.col, r.end.col).a1()}), Axis::Cols),
+        "row" => return delete_lines(s, &json!({"sheet":sheet,"rows": format!("{}:{}", r.start.row + 1, r.end.row + 1)}), Axis::Rows),
+        "column" => return delete_lines(s, &json!({"sheet":sheet,"cols": RangeRef::cols(r.start.col, r.end.col).a1()}), Axis::Cols),
         _ => {}
     }
     let e = Edit::DeleteCells { axis: if shift == "left" { Axis::Cols } else { Axis::Rows }, range: r };
@@ -1098,7 +1098,7 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         d.sheet_selections.insert(at.min(d.sheet_selections.len()), memory);
     }
     Ok(match copied {
-        Some(name) => json!({"index": at, "name": name}),
+        Some(name) => json!({"id": d.wb.sheet(at).map(|sheet| sheet.sheet_id), "index": at, "name": name}),
         None => json!({"index": at}),
     })
 }

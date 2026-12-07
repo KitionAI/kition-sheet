@@ -57,10 +57,10 @@ fn every_conditional_format_rule_read_goes_back_to_apply_unchanged() {
     let formatted = json!({"fill": {"pattern": "solid", "fg": "#FFC7CE"}, "font": {"color": {"theme": "accent2"}, "bold": true, "italic": true, "strikethrough": "single"}, "borders": {"bottom": {"style": "thin", "color": "#9C0006"}}});
     let given = [
         json!({"kind": "cellIs", "operator": "between", "value": 2, "value2": "5", "style": formatted}),
-        json!({"kind": "cellIs", "operator": "greaterThanOrEqual", "value": "=$B$1", "preset": "greenFill"}),
+        json!({"kind": "cellIs", "operator": "greaterThanOrEqual", "value": "=$B$1", "preset": "greenFillDarkGreenText"}),
         json!({"kind": "expression", "formula": "MOD(A1,2)=0", "style": formatted}),
         json!({"kind": "containsText", "text": "x", "preset": "redText"}),
-        json!({"kind": "notContainsText", "text": "y", "preset": "yellowFill"}),
+        json!({"kind": "notContainsText", "text": "y", "preset": "yellowFillDarkYellowText"}),
         json!({"kind": "beginsWith", "text": "a", "preset": "redBorder"}),
         json!({"kind": "endsWith", "text": "z", "style": formatted}),
         json!({"kind": "blanks", "style": formatted}),

@@ -103,7 +103,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             orientation
         ),
-        cmd!("page.size", "Size", ["Page Layout", "Page Setup"], None, "{paper: Letter|Legal|A4|A3|A5|Tabloid|Executive, sheet?}", has_doc, paper),
+        cmd!(
+            "page.size",
+            "Size",
+            ["Page Layout", "Page Setup"],
+            None,
+            "{paper: Letter|Legal|A4|A3|A5|Tabloid|Ledger|Executive|B5|B4, sheet?}",
+            has_doc,
+            paper
+        ),
         cmd!(
             "page.margins",
             "Margins",
@@ -368,7 +376,13 @@ fn zoom_selection(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
-    let o = if str_param(p, "orientation") == Some("landscape") { Orientation::Landscape } else { Orientation::Portrait };
+    let o = word_param(
+        "page.orientation",
+        p,
+        "orientation",
+        &[("portrait", Orientation::Portrait), ("landscape", Orientation::Landscape)],
+        Orientation::Portrait,
+    )?;
     edit(s, |cx| {
         cx.sheet_mut(si)?.print.orientation = o;
         Ok(Json::Null)
@@ -377,7 +391,8 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn paper(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
-    let paper = str_param(p, "paper").unwrap_or("A4").to_string();
+    const PAPERS: [&str; 10] = ["Letter", "Legal", "A4", "A3", "A5", "Tabloid", "Ledger", "Executive", "B5", "B4"];
+    let paper = word_param("page.size", p, "paper", &PAPERS.map(|name| (name, name)), "A4")?.to_string();
     edit(s, |cx| {
         cx.sheet_mut(si)?.print.paper = paper.clone();
         Ok(Json::Null)
@@ -386,12 +401,17 @@ fn paper(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn margins(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
-    let preset = match str_param(p, "preset") {
-        Some("wide") => Some([1.0, 1.0, 1.0, 1.0, 0.5, 0.5]),
-        Some("narrow") => Some([0.25, 0.25, 0.75, 0.75, 0.3, 0.3]),
-        Some("normal") => Some([0.7, 0.7, 0.75, 0.75, 0.3, 0.3]),
-        _ => None,
-    };
+    let preset = word_param(
+        "page.margins",
+        p,
+        "preset",
+        &[
+            ("normal", Some([0.7, 0.7, 0.75, 0.75, 0.3, 0.3])),
+            ("wide", Some([1.0, 1.0, 1.0, 1.0, 0.5, 0.5])),
+            ("narrow", Some([0.25, 0.25, 0.75, 0.75, 0.3, 0.3])),
+        ],
+        None,
+    )?;
     edit(s, |cx| {
         let m = &mut cx.sheet_mut(si)?.print.margins;
         if let Some(pr) = preset {
@@ -512,7 +532,10 @@ fn theme(s: &mut Session, p: &Json) -> Result<Json> {
             <[u32; 12]>::try_from(v).ok()
         })
         .or_else(|| themes().into_iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).map(|(_, c)| c))
-        .ok_or_else(|| bad("theme.set", format!("unknown theme `{name}`")))?;
+        .ok_or_else(|| {
+            let names: Vec<&str> = themes().into_iter().map(|(n, _)| n).collect();
+            bad("theme.set", format!("unknown theme `{name}`: `name` is one of {}, or `colors` lists 12 hex colours", names.join(", ")))
+        })?;
     let major = str_param(p, "majorFont").map(str::to_string);
     let minor = str_param(p, "minorFont").map(str::to_string);
     edit(s, |cx| {

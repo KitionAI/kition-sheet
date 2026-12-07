@@ -163,6 +163,41 @@ pub(crate) fn object_id_exhausted() -> EngineError {
 pub(crate) fn next_object_id(wb: &Workbook) -> Result<u32> {
     wb.next_object_id().ok_or_else(object_id_exhausted)
 }
+/// A parameter that is one of a fixed set of words: absent (or null) is `default`; a word not in
+/// the set, or a value that is not a string, is refused with the words it takes.
+pub(crate) fn word_param<T: Copy>(cmd: &str, p: &Json, key: &str, words: &[(&str, T)], default: T) -> Result<T> {
+    let list = || {
+        let names: Vec<&str> = words.iter().map(|(name, _)| *name).collect();
+        match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+            _ => names.join(""),
+        }
+    };
+    match p.get(key) {
+        None | Some(Json::Null) => Ok(default),
+        Some(Json::String(word)) => words
+            .iter()
+            .find(|(name, _)| name == word)
+            .map(|(_, value)| *value)
+            .ok_or_else(|| bad(cmd, format!("unknown {key} `{word}`: `{key}` is {}", list()))),
+        Some(other) => Err(bad(cmd, format!("`{key}` is a word, one of {}; got {other}", list()))),
+    }
+}
+
+/// An object id parameter: a number, or the same number as a string (as drawing.* answers ids);
+/// absent is `None`; anything else is refused with the form.
+pub(crate) fn id_param(cmd: &str, p: &Json, key: &str) -> Result<Option<u32>> {
+    match p.get(key) {
+        None | Some(Json::Null) => Ok(None),
+        Some(v) => v
+            .as_u64()
+            .or_else(|| v.as_str().and_then(|t| t.trim().parse().ok()))
+            .and_then(|n| u32::try_from(n).ok())
+            .map(Some)
+            .ok_or_else(|| bad(cmd, format!("`{key}` is an object's id as the command that made it answers it, such as 3, got {v}"))),
+    }
+}
+
 pub(crate) fn str_param<'a>(p: &'a Json, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Json::as_str)
 }

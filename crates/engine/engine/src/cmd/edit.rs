@@ -727,14 +727,21 @@ fn go_to_special(s: &mut Session, p: &Json) -> Result<Json> {
             "blanks" => v.is_empty(),
             "constants" => cell.is_some_and(|x| x.formula.is_none() && !x.value.is_empty()),
             "formulas" => cell.is_some_and(|x| x.formula.is_some()),
-            "comments" | "notes" => sheet.comments.contains_key(&c),
+            "comments" => sheet.comments.contains_key(&c),
             "errors" => v.is_error(),
             "numbers" => v.is_number(),
             "text" => v.is_text(),
             "visible" => !sheet.is_row_hidden(c.row) && !sheet.is_col_hidden(c.col),
             "conditionalFormats" => sheet.cond_formats.iter().any(|cf| cf.ranges.iter().any(|r| r.contains(c))),
             "dataValidation" => sheet.validations.iter().any(|dv| dv.ranges.iter().any(|r| r.contains(c))),
-            _ => return Err(bad("edit.goToSpecial", format!("unknown kind `{kind}`"))),
+            _ => {
+                return Err(bad(
+                    "edit.goToSpecial",
+                    format!(
+                        "unknown kind `{kind}`: `kind` is blanks, constants, formulas, comments, lastCell, currentRegion, visible, conditionalFormats, dataValidation, errors, numbers or text"
+                    ),
+                ));
+            }
         };
         if ok {
             hits.push(c);
@@ -1237,15 +1244,29 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         "formulas" => What::Formulas,
         "values" => What::Values,
         "formats" => What::Formats,
-        "comments" | "notes" => What::Comments,
+        "comments" => What::Comments,
         "validation" => What::Validation,
         "allExceptBorders" => What::AllExceptBorders,
         "columnWidths" => What::ColumnWidths,
         "formulasAndNumberFormats" => What::FormulasAndNumberFormats,
         "valuesAndNumberFormats" => What::ValuesAndNumberFormats,
-        other => return Err(bad("edit.pasteSpecial", format!("unknown `what`: {other}"))),
+        other => {
+            return Err(bad(
+                "edit.pasteSpecial",
+                format!(
+                    "unknown what `{other}`: `what` is all, formulas, values, formats, comments, validation, allExceptBorders, columnWidths, formulasAndNumberFormats or valuesAndNumberFormats"
+                ),
+            ));
+        }
     };
-    let op = str_param(p, "operation").unwrap_or("none").to_string();
+    let op = word_param(
+        "edit.pasteSpecial",
+        p,
+        "operation",
+        &[("none", "none"), ("add", "add"), ("subtract", "subtract"), ("multiply", "multiply"), ("divide", "divide")],
+        "none",
+    )?
+    .to_string();
     let skip_blanks = bool_param(p, "skipBlanks").unwrap_or(false);
     let transpose = bool_param(p, "transpose").unwrap_or(false);
     let link = bool_param(p, "link").unwrap_or(false);
@@ -1654,13 +1675,20 @@ fn auto_fill(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let src = str_param(p, "source").and_then(RangeRef::parse).map_or_else(|| target_range(s, p), Ok)?;
     let Some(target) = str_param(p, "target").and_then(RangeRef::parse) else { return Err(bad("edit.autoFill", "missing `target`")) };
-    let mode = match str_param(p, "mode").unwrap_or("series") {
-        "extend" => crate::fill::FillMode::Extend,
-        "copy" => crate::fill::FillMode::Copy,
-        "formats" => crate::fill::FillMode::Formats,
-        "values" => crate::fill::FillMode::ValuesOnly,
-        _ => crate::fill::FillMode::Series,
-    };
+    use crate::fill::FillMode;
+    let mode = word_param(
+        "edit.autoFill",
+        p,
+        "mode",
+        &[
+            ("series", FillMode::Series),
+            ("extend", FillMode::Extend),
+            ("copy", FillMode::Copy),
+            ("formats", FillMode::Formats),
+            ("values", FillMode::ValuesOnly),
+        ],
+        FillMode::Series,
+    )?;
     if target.count() > 5_000_000 || src.count() > 5_000_000 {
         return Err(bad("edit.autoFill", "range too large"));
     }
@@ -1674,14 +1702,16 @@ fn auto_fill(s: &mut Session, p: &Json) -> Result<Json> {
 fn fill_series(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let r = target_range(s, p)?;
-    let rows = str_param(p, "direction").map(|d| d == "rows").unwrap_or(r.width() > r.height());
+    let rows =
+        word_param("edit.fillSeries", p, "direction", &[("rows", Some(true)), ("columns", Some(false))], None)?.unwrap_or(r.width() > r.height());
     let kind = str_param(p, "kind").unwrap_or("linear").to_string();
     if !matches!(kind.as_str(), "linear" | "growth" | "date" | "autofill") {
         return Err(bad("edit.fillSeries", format!("unknown series kind `{kind}`: `kind` is linear, growth, date or autofill")));
     }
     let step = f64_param(p, "step").unwrap_or(1.0);
     let stop = f64_param(p, "stop");
-    let unit = str_param(p, "dateUnit").unwrap_or("day").to_string();
+    let unit = word_param("edit.fillSeries", p, "dateUnit", &[("day", "day"), ("weekday", "weekday"), ("month", "month"), ("year", "year")], "day")?
+        .to_string();
     edit(s, |cx| {
         crate::fill::series(cx, sheet, r, rows, &kind, step, stop, &unit)?;
         Ok(Json::Null)
