@@ -493,13 +493,9 @@ impl<'r> Reader<'r> {
                 continue;
             }
             let text = replica.text_delta(&shape, "text").unwrap_or_default();
-            if let Some(s) = crate::shapes::read(
-                &*self,
-                k,
-                &replica.get(&shape, "frame")?,
-                &crate::shapes::members_of(|name| Ok(replica.get(&shape, name)?))?,
-                &text,
-            ) {
+            if let Some(s) =
+                crate::shapes::read(&*self, k, &replica.get(&shape, "frame")?, &crate::shapes::members_of(|name| replica.get(&shape, name))?, &text)
+            {
                 sheet.shapes.push(s);
                 shapes.push(shape);
             }
