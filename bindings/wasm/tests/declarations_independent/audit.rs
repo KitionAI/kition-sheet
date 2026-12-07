@@ -293,7 +293,7 @@ fn every_reviewed_chart_projection_has_branch_evidence() {
         let (file, anchors): (&str, &[&str]) = match *command {
             "chart.addElement" => match params["element"].as_str().unwrap() {
                 "title" => ("extra", &["fn add_element", "c.title.clone().filter"]),
-                "legend" => ("extra", &["fn add_element", "c.legend = if !on"]),
+                "legend" => ("extra", &["fn add_element", "c.legend = on.then_some(pos)"]),
                 "dataLabels" => ("extra", &["fn add_element", "\"dataLabels\" => c.data_labels = on"]),
                 "gridlines" => ("extra", &["fn add_element", "\"gridlines\" => c.gridlines = on"]),
                 "axisTitles" => ("extra", &["fn add_element", "c.x_title.clone().unwrap_or_else", "c.y_title.clone().unwrap_or_else"]),
