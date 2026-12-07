@@ -322,6 +322,35 @@ pub(crate) mod control_corner {
     }
 }
 
+/// The JSON form of an [`Anchor`](crate::Anchor): the cell the object starts in with its offset
+/// there (`from`), its size and how it follows the cells, lengths in points.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AnchorForm {
+    #[serde(with = "control_corner")]
+    from: (kition_sheet_core::CellRef, f32, f32),
+    #[serde(with = "px_pt")]
+    width: f32,
+    #[serde(with = "px_pt")]
+    height: f32,
+    #[serde(default)]
+    mode: crate::AnchorMode,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    one_cell: bool,
+}
+
+impl From<crate::Anchor> for AnchorForm {
+    fn from(a: crate::Anchor) -> AnchorForm {
+        AnchorForm { from: (a.cell, a.dx, a.dy), width: a.width, height: a.height, mode: a.mode, one_cell: a.one_cell }
+    }
+}
+
+impl From<AnchorForm> for crate::Anchor {
+    fn from(f: AnchorForm) -> crate::Anchor {
+        crate::Anchor { cell: f.from.0, dx: f.from.1, dy: f.from.2, width: f.width, height: f.height, mode: f.mode, one_cell: f.one_cell }
+    }
+}
+
 /// The JSON form of a [`FilterCriterion`].
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
@@ -332,9 +361,10 @@ pub(crate) enum CriterionForm {
         blanks: bool,
     },
     Custom {
+        #[serde(rename = "operator")]
         op: String,
         value: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default, rename = "operator2", skip_serializing_if = "Option::is_none")]
         op2: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value2: Option<String>,

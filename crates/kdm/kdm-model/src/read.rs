@@ -435,7 +435,7 @@ impl<'r> Reader<'r> {
                 if v.is_null() {
                     continue;
                 }
-                if let Some(info) = read_line_info(&*self, &v) {
+                if let Some(info) = read_line_info(&*self, axis, &v) {
                     match axis {
                         Axis::Rows => sheet.rows.insert(i, info),
                         Axis::Cols => sheet.cols.insert(i, info),
@@ -622,7 +622,7 @@ pub(crate) fn reread_cells(
         for (axis, new) in Axis::BOTH.into_iter().zip(&appended[k]) {
             for line in new {
                 let info = replica.get(line, "info").unwrap_or(Value::Null);
-                let info = if info.is_null() { None } else { read_line_info(&r, &info) };
+                let info = if info.is_null() { None } else { read_line_info(&r, axis, &info) };
                 patch.appended[axis.slot()].push((line.clone(), info));
             }
         }

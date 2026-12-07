@@ -10,7 +10,7 @@
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
 use kition_sheet_model::Chart;
-use serde_json::{Map, Value as Json, json};
+use serde_json::{Map, Value as Json};
 
 use crate::KdmResult;
 use crate::codec::{Decode, Encode};
@@ -19,9 +19,9 @@ use crate::features::{anchor_value, chart_decoded, chart_encoded, from_json, rea
 /// The object type.
 pub(crate) const CHART: &str = "Chart";
 
-/// The chart's anchor, as its `frame` register holds it.
+/// Where the chart sits, as its `frame` register holds it (`from`, `width`, `height`, `mode`).
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, c: &Chart) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &c.anchor)? }))
+    anchor_value(e, s, &c.anchor)
 }
 
 /// The chart's other members (ranges as position tokens), by name.
@@ -35,7 +35,7 @@ pub(crate) fn parts<E: Encode + ?Sized>(e: &mut E, s: usize, c: &Chart) -> KdmRe
 /// A chart from its object's fields; `None` when its members do not read.
 pub(crate) fn read<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, parts: Map<String, Json>) -> Option<Chart> {
     let mut v = parts;
-    let anchor = frame.get("anchor").and_then(|a| read_anchor(d, s, a)).unwrap_or_default();
+    let anchor = read_anchor(d, s, frame).unwrap_or_default();
     v.insert("anchor".into(), to_json(&anchor).ok()?);
     from_json::<Chart>(Json::Object(v)).map(|c| chart_decoded(d, s, c))
 }

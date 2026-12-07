@@ -308,7 +308,7 @@ pub fn format_params(command: &str, params: &Json) -> Option<Json> {
         "format.superscript" | "format.subscript" => {
             let name = command.trim_start_matches("format.");
             match on {
-                Some(v) => serde_json::json!({ "vertAlign": if v { name } else { "baseline" } }),
+                Some(v) => serde_json::json!({ "verticalPosition": if v { name } else { "baseline" } }),
                 None => serde_json::json!({ "toggle": name }),
             }
         }
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(format_params("format.fontSize", &json!({"fontSize": 14})), Some(json!({"fontSize": 14})));
         assert_eq!(format_params("format.strikethrough", &json!({"on": true})), Some(json!({"strikethrough": "single"})));
         assert_eq!(format_params("format.fontSize", &json!({})), None);
-        assert_eq!(format_params("format.superscript", &json!({"on": true})), Some(json!({"vertAlign": "superscript"})));
+        assert_eq!(format_params("format.superscript", &json!({"on": true})), Some(json!({"verticalPosition": "superscript"})));
         assert_eq!(format_params("format.subscript", &json!({})), Some(json!({"toggle": "subscript"})));
         assert_eq!(format_params("format.fillColor", &json!({"color": "#FF0000"})), None);
     }

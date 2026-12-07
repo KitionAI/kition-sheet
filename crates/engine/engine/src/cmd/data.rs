@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Filter Column",
             [],
             None,
-            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {op: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", op2?, value2?, and?}, top?: {count, bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
+            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {operator: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", operator2?, value2?, and?}, top?: {count, bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
             has_doc,
             filter_by
         ),
@@ -546,8 +546,14 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
             blanks: bool_param(p, "blanks").unwrap_or(false),
         })
     } else if let Some(c) = p.get("custom") {
-        let a = (c.get("op").and_then(Json::as_str).unwrap_or("=").to_string(), c.get("value").map(super::edit::json_to_input).unwrap_or_default());
-        let b = c.get("op2").and_then(Json::as_str).map(|o| (o.to_string(), c.get("value2").map(super::edit::json_to_input).unwrap_or_default()));
+        const CUSTOM: [&str; 5] = ["operator", "value", "operator2", "value2", "and"];
+        if let Some(key) = c.as_object().and_then(|m| m.keys().find(|k| !CUSTOM.contains(&k.as_str()))) {
+            return Err(bad("data.filterBy", format!("`custom` has no `{key}`: its members are {}", CUSTOM.join(", "))));
+        }
+        let a =
+            (c.get("operator").and_then(Json::as_str).unwrap_or("=").to_string(), c.get("value").map(super::edit::json_to_input).unwrap_or_default());
+        let b =
+            c.get("operator2").and_then(Json::as_str).map(|o| (o.to_string(), c.get("value2").map(super::edit::json_to_input).unwrap_or_default()));
         Some(FilterCriterion::Custom { a, b, and: c.get("and").and_then(Json::as_bool).unwrap_or(true) })
     } else if let Some(t) = p.get("top") {
         Some(FilterCriterion::Top10 {

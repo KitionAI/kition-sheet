@@ -242,11 +242,12 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
                     continue;
                 }
                 let mut frame = inputs.tx.get(&drawing, property)?;
-                if let Some(anchor) = frame.get("anchor").and_then(|anchor| crate::features::read_anchor(&inputs, host, anchor)) {
+                if let Some(anchor) = crate::features::read_anchor(&inputs, host, &frame) {
                     let canonical = crate::features::anchor_value(&mut inputs, host, &anchor)?;
-                    if frame["anchor"] != canonical {
-                        frame["anchor"] = canonical;
-                        inputs.tx.set(&drawing, property, frame)?;
+                    let mut settled = frame.clone();
+                    crate::features::put_anchor(&mut settled, canonical);
+                    if settled != frame {
+                        inputs.tx.set(&drawing, property, settled)?;
                     }
                 }
             }

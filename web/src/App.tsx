@@ -986,7 +986,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           state ? (
             <>
               <span data-testid="sheet-status">{t('sheetSelection', { sheet: state.sheet, selection: state.selection })}</span>
-              <SelectionFigures stats={state.stats} format={state.style.numFmt} t={t} />
+              <SelectionFigures stats={state.stats} format={state.style.numberFormat} t={t} />
             </>
           ) : null
         }

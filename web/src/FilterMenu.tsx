@@ -18,27 +18,27 @@ type FilterColumn = {
   kind: 'text' | 'number' | 'date'
   values: Array<{ text: string; count: number; checked: boolean }>
   blanks: { count: number; checked: boolean } | null
-  criterion: { kind: string; op?: string; value?: string; op2?: string; value2?: string; and?: boolean } | null
+  criterion: { kind: string; operator?: string; value?: string; operator2?: string; value2?: string; and?: boolean } | null
 }
 
 /** A comparison of the text, number or date conditions (`data.filterBy`'s `custom` operators). */
-type Condition = { key: string; op: string; op2?: string }
+type Condition = { key: string; operator: string; operator2?: string }
 const TEXT_CONDITIONS: Condition[] = [
-  { key: 'filterEquals', op: '=' },
-  { key: 'filterNotEquals', op: '<>' },
-  { key: 'filterBeginsWith', op: 'beginsWith' },
-  { key: 'filterEndsWith', op: 'endsWith' },
-  { key: 'filterContains', op: 'contains' },
-  { key: 'filterNotContains', op: 'notContains' },
+  { key: 'filterEquals', operator: '=' },
+  { key: 'filterNotEquals', operator: '<>' },
+  { key: 'filterBeginsWith', operator: 'beginsWith' },
+  { key: 'filterEndsWith', operator: 'endsWith' },
+  { key: 'filterContains', operator: 'contains' },
+  { key: 'filterNotContains', operator: 'notContains' },
 ]
 const NUMBER_CONDITIONS: Condition[] = [
-  { key: 'filterEquals', op: '=' },
-  { key: 'filterNotEquals', op: '<>' },
-  { key: 'filterGreater', op: '>' },
-  { key: 'filterGreaterOrEqual', op: '>=' },
-  { key: 'filterLess', op: '<' },
-  { key: 'filterLessOrEqual', op: '<=' },
-  { key: 'filterBetween', op: '>=', op2: '<=' },
+  { key: 'filterEquals', operator: '=' },
+  { key: 'filterNotEquals', operator: '<>' },
+  { key: 'filterGreater', operator: '>' },
+  { key: 'filterGreaterOrEqual', operator: '>=' },
+  { key: 'filterLess', operator: '<' },
+  { key: 'filterLessOrEqual', operator: '<=' },
+  { key: 'filterBetween', operator: '>=', operator2: '<=' },
 ]
 const OPERATORS = ['=', '<>', '>', '>=', '<', '<=', 'beginsWith', 'endsWith', 'contains', 'notContains']
 const OPERATOR_KEYS: Record<string, string> = {
@@ -62,7 +62,7 @@ export const openFilterMenu = (ask: FilterAsk | null) => {
   for (const listener of listeners) listener(ask)
 }
 
-type Custom = { op: string; value: string; op2: string; value2: string; and: boolean }
+type Custom = { operator: string; value: string; operator2: string; value2: string; and: boolean }
 type Top = { bottom: boolean; count: string; percent: boolean }
 
 /**
@@ -212,7 +212,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 label={`${t(choice.key)}…`}
                 onSelect={() => {
                   setConditions(false)
-                  setCustom({ op: choice.op, value: '', op2: choice.op2 ?? '=', value2: '', and: true })
+                  setCustom({ operator: choice.operator, value: '', operator2: choice.operator2 ?? '=', value2: '', and: true })
                 }}
                 testId={`sheet-filter-cond-${choice.key}`}
               />
@@ -224,7 +224,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 <MenuItem label={t('filterBelowAverage')} onSelect={() => void filterBy({ aboveAverage: false })} testId="sheet-filter-cond-below" />
               </>
             ) : null}
-            <MenuItem label={`${t('filterCustom')}…`} onSelect={() => setCustom({ op: '=', value: '', op2: '=', value2: '', and: true })} testId="sheet-filter-cond-custom" />
+            <MenuItem label={`${t('filterCustom')}…`} onSelect={() => setCustom({ operator: '=', value: '', operator2: '=', value2: '', and: true })} testId="sheet-filter-cond-custom" />
           </div>
         ) : null}
         <TextInput
@@ -296,7 +296,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
             <ModalBody>
               <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
               <div className="sheet-filter-custom-row">
-                <Select value={custom.op} onChange={(event) => setCustom({ ...custom, op: event.target.value })} data-testid="sheet-filter-custom-op">
+                <Select value={custom.operator} onChange={(event) => setCustom({ ...custom, operator: event.target.value })} data-testid="sheet-filter-custom-op">
                   {OPERATORS.map((op) => (
                     <option key={op} value={op}>
                       {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
@@ -316,7 +316,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 ]}
               />
               <div className="sheet-filter-custom-row">
-                <Select value={custom.op2} onChange={(event) => setCustom({ ...custom, op2: event.target.value })} data-testid="sheet-filter-custom-op2">
+                <Select value={custom.operator2} onChange={(event) => setCustom({ ...custom, operator2: event.target.value })} data-testid="sheet-filter-custom-op2">
                   {OPERATORS.map((op) => (
                     <option key={op} value={op}>
                       {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
@@ -331,9 +331,9 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 variant="primary"
                 disabled={!custom.value.trim()}
                 onClick={() => {
-                  const second = custom.value2.trim() ? { op2: custom.op2, value2: custom.value2.trim() } : {}
+                  const second = custom.value2.trim() ? { operator2: custom.operator2, value2: custom.value2.trim() } : {}
                   setCustom(null)
-                  void filterBy({ custom: { op: custom.op, value: custom.value.trim(), ...second, and: custom.and } })
+                  void filterBy({ custom: { operator: custom.operator, value: custom.value.trim(), ...second, and: custom.and } })
                 }}
                 data-testid="sheet-filter-custom-ok"
               >

@@ -329,6 +329,8 @@ pub struct Font {
     pub strike: bool,
     #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
+    /// Raised or lowered text: `baseline`, `superscript` or `subscript`.
+    #[serde(rename = "verticalPosition")]
     pub vert: VertAlign,
     /// `charset`: the character set a file names for the face (fonts are substituted by it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -518,7 +520,9 @@ pub struct Borders {
     pub right: BorderLine,
     pub top: BorderLine,
     pub bottom: BorderLine,
+    #[serde(rename = "diagonalDown")]
     pub diag_down: BorderLine,
+    #[serde(rename = "diagonalUp")]
     pub diag_up: BorderLine,
     /// Lines between the columns and between the rows of a range (`vertical`, `horizontal`),
     /// which table and pivot table styles give their parts.
@@ -588,6 +592,7 @@ pub struct Style {
     pub borders: Borders,
     pub align: Alignment,
     /// Number format code; "General" by default.
+    #[serde(rename = "numberFormat")]
     pub num_fmt: NumFmt,
     pub protection: Protection,
     /// A cell control: the cell's TRUE or FALSE shows as a checkbox (Insert › Checkbox,

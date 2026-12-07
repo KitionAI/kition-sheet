@@ -901,8 +901,9 @@ impl SheetDocument {
                 return self.document_premises().map(Some);
             }
             let fields: &[&str] = match command {
-                "row.setHeight" => &["info.size", "info.hidden", "info.custom"],
-                "column.setWidth" | "row.show" | "column.show" => &["info.size", "info.hidden"],
+                "row.setHeight" => &["info.height", "info.hidden", "info.custom"],
+                "row.show" => &["info.height", "info.hidden"],
+                "column.setWidth" | "column.show" => &["info.width", "info.hidden"],
                 _ => &["info.hidden"],
             };
             let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
@@ -1050,7 +1051,8 @@ impl SheetDocument {
                     window(&mut under, &sid, field, 0, end as usize + 1);
                     for line in lines.iter().take(end as usize + 1) {
                         let target = format!("{}:{line}", if field == "rows" { "row" } else { "col" });
-                        under.premises.push(premise(target, ["info.size", "info.hidden"]).positions(["index"]));
+                        let size = if field == "rows" { "info.height" } else { "info.width" };
+                        under.premises.push(premise(target, [size, "info.hidden"]).positions(["index"]));
                     }
                 }
             }
@@ -1122,7 +1124,7 @@ impl SheetDocument {
                         "chart.shapeOutline" => premise(tool, ["stroke"]),
                         "arrange.rotate" | "arrange.align" | "arrange.group" => {
                             if sheet.images.iter().any(|image| image.id == member) {
-                                premise(tool, ["props.anchor"]).positions(["sheet"])
+                                premise(tool, ["props.from", "props.width", "props.height", "props.mode", "props.oneCell"]).positions(["sheet"])
                             } else {
                                 premise(tool, Vec::<String>::new()).positions(["frame", "sheet"])
                             }
@@ -1166,9 +1168,9 @@ impl SheetDocument {
                     }) {
                         // Owning lists alone do not hold each line's size or visibility.
                         sheet_fields.extend(["rows", "cols"].map(str::to_owned));
-                        for (kind, lines) in [("row", &axes.rows), ("col", &axes.cols)] {
+                        for (kind, lines, size) in [("row", &axes.rows, "info.height"), ("col", &axes.cols, "info.width")] {
                             for line in lines {
-                                under.premises.push(premise(format!("{kind}:{line}"), ["info.size", "info.hidden"]).positions(["index"]));
+                                under.premises.push(premise(format!("{kind}:{line}"), [size, "info.hidden"]).positions(["index"]));
                             }
                         }
                     } else {
@@ -1490,7 +1492,7 @@ impl SheetDocument {
                                                 fields.push("info.hidden");
                                             }
                                             if field == "cols" && facts.width {
-                                                fields.extend(["info.size", "info.hidden"]);
+                                                fields.extend(["info.width", "info.hidden"]);
                                             }
                                             under.premises.push(premise(target, fields).positions(["index"]));
                                         }

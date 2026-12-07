@@ -118,7 +118,7 @@ Alignment holds source frames and the axis prefixes needed for result-anchor con
 Axis content comparisons use the complete historical value, so newly materialized
 geometry is compared with its implicit defaults.
 Table duplicate removal includes external comparison columns in its source guards.
-Image alignment holds the stored image anchor rather than a shape frame.
+Image alignment holds where the stored image sits (its `props`) rather than a shape frame.
 
 Logical-axis content regions use a private workbook-lifetime fact holder.
 Sheet insertion, deletion and undo do not create or remove that holder. Its
@@ -200,7 +200,7 @@ follows KitModel's value rules (M28, M29), and commands answer and take the same
 `page.margins` (margins in points, the scale a fraction), `file.inspect`'s row heights and column
 widths (points)):
 
-- Member names are lower camel case (`numFmt`, `diagDown`, `headerRow`, `printArea`); a word of a
+- Member names are lower camel case (`numberFormat`, `diagonalDown`, `headerRow`, `printArea`); a word of a
   fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`; the date system is `"1900"` or `"1904"`);
   a value of several shapes is an object with its `kind` (a conditional format's rule
   `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 50}`, a filter's criterion
@@ -208,8 +208,8 @@ widths (points)):
   `[{"name", "style"}]`, a comment's `replies` `[{"author", "text"}]`, a filter's `criteria`
   `[{"column", "criterion"}]`, a sheet's `farRows` `[{"index", "info"}]`).
 - Nothing unset is written: an absent member is unset, never `null`.
-- Lengths are points: an object's anchor (`dx`, `dy`, `width`, `height`), a row's height and a
-  column's width (`info.size`, `defaultRowHeight`, `defaultColWidth`), a form control's corner
+- Lengths are points: where an object sits (`from.dx`, `from.dy`, `width`, `height`), a row's height and a
+  column's width (`info.height`, `info.width`, `defaultRowHeight`, `defaultColWidth`), a form control's corner
   offsets, page margins and the workbook window, a shape's pen width and effects. A shape's turn
   is degrees, clockwise. The print scale and the window's tab share are fractions (1 is 100%).
   The engine keeps pixels at 96 dpi, inches, percent and twips in memory and converts exactly
@@ -289,28 +289,28 @@ picture in a cell's (with its `alt` beside it) and the kept and smart-graphic pa
 
 A drawing shape (`Shape`, `crates/engine/model/src/features.rs`) is the shared drawing object
 (`kition_office_core::stored`, KitDrawing DR-S1) beside the kit's own cell anchor, in memory and
-stored alike: `geom` (a DrawingML preset with `adjust` values by guide name, or custom paths with
-the file's `a:custGeom` kept as `source`; left out for a plain rectangle), `fill`, `line` (its
-width in points) and `effects`, all in their shared JSON, its rotation `rot` in degrees and
-`flipH`/`flipV` (the frame's members; its size is the anchor's `width` and `height`, which every
-floating object shares). Its `kind` is a word `drawing.describe` reports (`shape`, `textBox`,
+stored alike: `geometry` (a DrawingML preset with `adjust` values by guide name, or custom paths with
+the file's `a:custGeom` kept as `source`; left out for a plain rectangle), `fill`, `stroke` (its
+width in points) and `effects`, all in their shared JSON, its `rotation` in degrees and
+`flipH`/`flipV` (the frame's members, beside where it sits: `from`, the cell it starts in and its
+offset `dx`, `dy` there, its `width`, `height` and `mode`, which every floating object shares). Its `kind` is a word `drawing.describe` reports (`shape`, `textBox`,
 `ink`; `icon` is the kit's own): a rectangle, an ellipse or an arrow is a `shape` whose geometry is
 `rect`, `ellipse` or `line` with a tail arrowhead. An ink shape holds its strokes in `ink` as
 `kition_office_core::ink::InkStroke` (points in points from the shape's corner). Its `text` is
-the shared text (`kition_office_core::stored::TextBody`: the frame's anchor, insets, wrap,
+the shared text (`kition_office_core::stored::TextBody`: its vertical alignment, insets, wrap,
 autofit, warp, list style; paragraphs with their properties; runs with theirs, a run's colour a
 shared colour; line breaks and fields), its runs in one form (adjacent runs alike are one, none
 empty: `kition_sheet_model::shape_text::normalize`); an icon's name is one plain paragraph. What
 the text leaves out is drawn by DrawingML's defaults, as a file made elsewhere means it: 11
 points, insets 0.1 inch across and 0.05 inch down, wrapped, at the top, each paragraph to the left,
-in the colour its style's font reference gives; `drawing.describe` reports that anchor and
-alignment. A shape made in Kition (not a text box) stores the kit's look when it gets its first
-text (`Shape::kit_text`: anchor `middle`, paragraphs `align: center`), so what is stored, and the
+in the colour its style's font reference gives; `drawing.describe` reports that vertical
+alignment and alignment. A shape made in Kition (not a text box) stores the kit's look when it gets its first
+text (`Shape::kit_text`: vertically centred, paragraphs `align: center`), so what is stored, and the
 `.xlsx` written (`anchor="ctr"`, `algn="ctr"`), says how it is drawn. Plain text put into a shape
 (typing, `shape.setText`, `drawing.text` with `text`) keeps the looks of the characters it keeps
 (`shape_text::retext`). `connection` and `styleRefs` stay the kit's own members. In the replica,
-`frame` holds the anchor, `rot` and the flips, and `look` one entry per other member, named as
-stored.
+`frame` holds `from`, `width`, `height`, `mode`, `rotation` and the flips, and every other member
+is a field of its own, named as stored.
 
 A shape's text is one KDM `text` field so two people can type in one shape: its characters, the
 paragraphs separated by `\n` and a line break `U+000B`, each run property a mark under its shared

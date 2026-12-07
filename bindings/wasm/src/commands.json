@@ -649,7 +649,7 @@
          },
          "type": "object"
         },
-        "diagDown": {
+        "diagonalDown": {
          "additionalProperties": true,
          "properties": {
           "color": {
@@ -663,7 +663,7 @@
          },
          "type": "object"
         },
-        "diagUp": {
+        "diagonalUp": {
          "additionalProperties": true,
          "properties": {
           "color": {
@@ -772,13 +772,13 @@
         "underline": {
          "type": "string"
         },
-        "vert": {
+        "verticalPosition": {
          "type": "string"
         }
        },
        "type": "object"
       },
-      "numFmt": {
+      "numberFormat": {
        "type": "string"
       },
       "protection": {
@@ -3327,7 +3327,7 @@
   "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are hex (\"#C00000\"), \"auto\" or {theme, tint}; fill: \"#RRGGBB\" is a solid fill. Run from a menu without any of them, it opens the dialog.",
   "params": {
    "style": {
-    "description": "a partial Style, such as {font: {bold: true, color: \"#1F3864\"}, fill: \"#DDEBF7\", borders: {bottom: {style: thin, color: \"#808080\"}}, numFmt: \"0.0%\"} (words in lower camel case: align {h: center}, underline: double)",
+    "description": "a partial Style, such as {font: {bold: true, color: \"#1F3864\"}, fill: \"#DDEBF7\", borders: {bottom: {style: thin, color: \"#808080\"}}, numberFormat: \"0.0%\"} (words in lower camel case: align {horizontal: center}, underline: double)",
     "type": "json"
    },
    "range": {
@@ -3638,14 +3638,14 @@
   }
  },
  "chart.insert": {
-  "description": "Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesTypes says otherwise; a waterfall marks as totals only the points listed in totals.",
+  "description": "Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals.",
   "params": {
-   "seriesTypes": {
+   "seriesKinds": {
     "type": "array",
     "items": {
      "type": "string"
     },
-    "description": "type: combo: each series' type in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line"
+    "description": "kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line"
    },
    "secondary": {
     "type": "array",
@@ -4058,7 +4058,7 @@
   "output": {
    "additionalProperties": true,
    "properties": {
-    "anchor": {
+    "at": {
      "type": "string"
     },
     "columns": {
@@ -4202,7 +4202,7 @@
   "output": {
    "additionalProperties": true,
    "properties": {
-    "anchor": {
+    "at": {
      "type": "string"
     },
     "columns": {

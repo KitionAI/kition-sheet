@@ -1189,7 +1189,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 let live = self.sheets.get(j).map_or(0, |s| s.axis(axis).len());
                 let threshold = u32::try_from(live).unwrap_or(u32::MAX).max(axis.limit());
                 for (&i, info) in a_lines.range(threshold..) {
-                    let v = line_info(self, info)?;
+                    let v = line_info(self, axis, info)?;
                     if let Some(slot) = far.get_mut(axis.slot()) {
                         slot.push((i, v));
                     }
@@ -1198,7 +1198,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             }
             let mut new: HashMap<ObjectId, Value> = HashMap::new();
             for (&i, info) in a_lines {
-                let v = line_info(self, info)?;
+                let v = line_info(self, axis, info)?;
                 let token = self.line(j, axis, i, Use::Content)?;
                 if token.starts_with('#') {
                     if let Some(slot) = far.get_mut(axis.slot()) {

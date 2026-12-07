@@ -5,7 +5,7 @@
 //! A shape names its sheet (`sheet`); readers order those references by `z` (ties by object
 //! id). The sheet also maintains a `shapes` ownership map for SDK traversal and receipts.
 //!
-//! - `frame`: the anchor (its cell a position token; offsets and size in points), rotation
+//! - `frame`: where it sits (`from`, its cell as position tokens and offset; `width`, `height` in points; `mode`), rotation
 //!   (degrees, clockwise) and mirroring;
 //! - `text`: the characters of the shape's text (`kition_office_core::stored::TextBody`), its
 //!   paragraphs separated by `\n` and a line break `U+000B`, merged character by character. Each
@@ -70,7 +70,9 @@ pub(crate) const PARAGRAPHS: &str = "paragraphs";
 pub(crate) const FIELD: &str = "field";
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
-    Ok(json!({ "anchor": anchor_value(e, s, &sh.anchor)?, "rotation": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v }))
+    let mut frame = json!({ "rotation": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v });
+    crate::features::put_anchor(&mut frame, anchor_value(e, s, &sh.anchor)?);
+    Ok(frame)
 }
 
 pub(crate) fn props(sh: &Shape) -> KdmResult<Json> {
@@ -202,7 +204,7 @@ pub(crate) fn read<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, props: &Js
     let body = text_of(text, &v);
     v.remove(TEXT_FRAME);
     v.remove(PARAGRAPHS);
-    let anchor = frame.get("anchor").and_then(|a| read_anchor(d, s, a)).unwrap_or_default();
+    let anchor = read_anchor(d, s, frame).unwrap_or_default();
     v.insert("anchor".into(), to_json(&anchor).ok()?);
     v.insert("rotation".into(), frame.get("rotation").cloned().unwrap_or(json!(0)));
     v.insert("flipH".into(), frame.get("flipH").cloned().unwrap_or(json!(false)));

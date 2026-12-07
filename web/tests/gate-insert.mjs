@@ -615,7 +615,7 @@ try {
     await settle(300)
     await kit.getByTestId('ribbon-tab-home').click()
     await settle(200)
-    step('INSC-C71 设为「文本」后工具栏水平对齐呈居中，仍为方形复选框', (await styleOf('A1')).numFmt === '@' && (await kit.getByTestId('sheet-cmd-format.alignCenter').getAttribute('aria-pressed')) === 'true' && (await isBox('A1')) && (await shown('A1')) === 'empty')
+    step('INSC-C71 设为「文本」后工具栏水平对齐呈居中，仍为方形复选框', (await styleOf('A1')).numberFormat === '@' && (await kit.getByTestId('sheet-cmd-format.alignCenter').getAttribute('aria-pressed')) === 'true' && (await isBox('A1')) && (await shown('A1')) === 'empty')
   })
 
   await section('INSC-C251/C252 撤销与切换工作表', async () => {

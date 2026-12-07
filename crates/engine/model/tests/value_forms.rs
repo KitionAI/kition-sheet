@@ -31,7 +31,7 @@ fn range(a1: &str) -> RangeRef {
 }
 
 /// `Style::default()` as written.
-const DEFAULT_STYLE: &str = r#"{"font":{"fontFamily":"Calibri","fontSize":11.0,"bold":false,"italic":false,"underline":"none","strikethrough":"none","vert":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagDown":{"style":"none"},"diagUp":{"style":"none"}},"align":{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numFmt":"General","protection":{"locked":true,"hidden":false}}"#;
+const DEFAULT_STYLE: &str = r#"{"font":{"fontFamily":"Calibri","fontSize":11.0,"bold":false,"italic":false,"underline":"none","strikethrough":"none","verticalPosition":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"}},"align":{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numberFormat":"General","protection":{"locked":true,"hidden":false}}"#;
 
 #[test]
 fn a_cell_style_and_its_parts() {
@@ -64,13 +64,13 @@ fn a_cell_style_and_its_parts() {
     };
     pins(
         &style,
-        r##"{"font":{"fontFamily":"Arial","fontSize":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strikethrough":"none","vert":"superscript","charset":134},
+        r##"{"font":{"fontFamily":"Arial","fontSize":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strikethrough":"none","verticalPosition":"superscript","charset":134},
             "fill":{"pattern":"darkUp","fg":{"rgb":"#FF0000"}},
             "borders":{"left":{"style":"mediumDashDot"},"right":{"style":"none"},"top":{"style":"thin"},
-                       "bottom":{"style":"double","color":{"theme":"accent1","mods":[["lumMod",0.75]]}},"diagDown":{"style":"none"},"diagUp":{"style":"none"},
+                       "bottom":{"style":"double","color":{"theme":"accent1","mods":[["lumMod",0.75]]}},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"},
                        "horizontal":{"style":"hair"}},
             "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
-            "numFmt":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
+            "numberFormat":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
     );
     pins(&PatternType::Gray0625, r#""gray0625""#);
     pins(&BorderStyle::SlantDashDot, r#""slantDashDot""#);
@@ -89,7 +89,7 @@ fn a_rich_text_run() {
             ..RunFont::default()
         },
     );
-    pins(&run, r#"{"text":"Hi","font":{"fontSize":10.5,"bold":true,"underline":"doubleAccounting","vert":"subscript"}}"#);
+    pins(&run, r#"{"text":"Hi","font":{"fontSize":10.5,"bold":true,"underline":"doubleAccounting","verticalPosition":"subscript"}}"#);
 }
 
 #[test]
@@ -122,13 +122,13 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
     };
     pins(
         &shape,
-        r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
+        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
             "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     // Its text is the shared text; left out when it has none.
     pins(
         &Shape { text: stored::TextBody::plain("Hi"), ..shape.clone() },
-        r#"{"id":5,"kind":"shape","anchor":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0,"width":30.0,"height":3.0,"mode":"moveAndSize"},
+        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
             "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     pins(&ShapeKind::TextBox, r#""textBox""#);
@@ -149,7 +149,7 @@ fn an_image_and_a_smart_graphic() {
     };
     pins(
         &image,
-        r#"{"id":6,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},"data":"AQID","mime":"image/png","alt":"logo","blipExt":"<a:ext/>"}"#,
+        r#"{"id":6,"anchor":{"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},"data":"AQID","mime":"image/png","alt":"logo","blipExt":"<a:ext/>"}"#,
     );
     let diagram = Diagram {
         id: 7,
@@ -166,7 +166,7 @@ fn an_image_and_a_smart_graphic() {
     };
     pins(
         &diagram,
-        r#"{"id":7,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},"name":"Diagram 1",
+        r#"{"id":7,"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize","name":"Diagram 1",
             "parts":[{"role":"data","relType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}]}"#,
     );
 }
@@ -239,11 +239,11 @@ fn a_table_its_columns_and_its_filter() {
 fn a_filter_criterion_names_its_kind() {
     pins(
         &FilterCriterion::Custom { a: (">=".into(), "5".into()), b: Some(("<".into(), "9".into())), and: true },
-        r#"{"kind":"custom","op":">=","value":"5","op2":"<","value2":"9","and":true}"#,
+        r#"{"kind":"custom","operator":">=","value":"5","operator2":"<","value2":"9","and":true}"#,
     );
     pins(
         &FilterCriterion::Custom { a: ("=".into(), "*abc*".into()), b: None, and: false },
-        r#"{"kind":"custom","op":"=","value":"*abc*","and":false}"#,
+        r#"{"kind":"custom","operator":"=","value":"*abc*","and":false}"#,
     );
     pins(&FilterCriterion::Top10 { bottom: true, percent: false, count: 3 }, r#"{"kind":"top","bottom":true,"percent":false,"count":3}"#);
     pins(&FilterCriterion::AboveAverage(false), r#"{"kind":"average","above":false}"#);
@@ -272,7 +272,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     pins(
         &cf,
         &format!(
-            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","op":"greaterOrEqual","a":"$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
+            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","operator":"greaterOrEqual","value":"$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
         ),
     );
     pins(
@@ -607,7 +607,7 @@ fn a_chart_is_the_shared_chart() {
     };
     pins(
         &chart,
-        r##"{"id":4,"anchor":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0,"width":0.0,"height":0.0,"mode":"moveAndSize"},
+        r##"{"id":4,"anchor":{"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},
             "kind":"percentColumn","title":"Totals","categories":[],
             "series":[{"name":{"ref":"Data!$B$1"},"values":{"ref":"Data!$B$2:$B$5"},"categories":{"ref":"Data!$A$2:$A$5"},"color":{"rgb":"#FF0000"},"kind":"lineMarkers","lineWidth":1.5}],
             "legend":"right","dataLabels":true,"gridlines":false,"yAxis":{"numberFormat":"0%"},"style":2,"source":{"ref":"Data!$A$1:$B$5"},"byRows":true}"##,

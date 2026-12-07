@@ -1194,14 +1194,14 @@ fn object_probe() -> (Set, Set, Set) {
             id,
             "arrange.align" | "arrange.group" | "drawing.connect" | "drawing.transform" | "drawing.format" | "drawing.text" | "drawing.chart"
         ) {
-            for kind in ["row:", "col:"] {
+            for (kind, size) in [("row:", "info.height"), ("col:", "info.width")] {
                 let held = under.premises.iter().any(|premise| {
                     premise.id.as_str().is_some_and(|id| id.starts_with(kind))
-                        && premise.fields.as_ref().is_none_or(|fields| fields.iter().any(|field| field == "info" || field == "info.size"))
+                        && premise.fields.as_ref().is_none_or(|fields| fields.iter().any(|field| field == "info" || field == size))
                 });
                 if !held {
                     less.insert(id);
-                    eprintln!("LESS {id} params={params}: coordinate conversion does not hold {kind}info.size");
+                    eprintln!("LESS {id} params={params}: coordinate conversion does not hold {kind}{size}");
                 }
             }
         }

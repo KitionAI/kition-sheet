@@ -279,7 +279,7 @@
               "items": {
                 "members": {
                   "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
-                  "info": { "type": "LineInfo", "members": { "size": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "optional": true } } }
+                  "info": { "type": "LineInfo", "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true } } }
                 }
               },
               "optional": true,
@@ -289,7 +289,7 @@
               "items": {
                 "members": {
                   "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
-                  "info": { "type": "LineInfo", "members": { "size": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "optional": true } } }
+                  "info": { "type": "LineInfo", "members": { "width": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The column's width; left out: the sheet's default.", "optional": true } } }
                 }
               },
               "optional": true,
@@ -338,9 +338,9 @@
             },
             "diagrams": {
               "items": {
+                "type": "CellAnchor",
                 "members": {
                   "id": { "kind": "integer", "minimum": 0 },
-                  "anchor": { "type": "CellAnchor" },
                   "name": { "kind": "string", "optional": true },
                   "parts": { "items": { "type": "DiagramPart" } },
                   "drawingParts": { "items": { "type": "DiagramPart" }, "optional": true }
@@ -574,7 +574,7 @@
           "kind": "json",
           "optional": true,
           "label": "row settings",
-          "members": { "size": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "optional": true } },
+          "members": { "height": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The row's height; left out: the sheet's default.", "optional": true } },
           "type": "LineInfo"
         },
         "gone": { "kind": "boolean", "optional": true, "position": true }
@@ -599,7 +599,7 @@
           "kind": "json",
           "optional": true,
           "label": "column settings",
-          "members": { "size": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "optional": true } },
+          "members": { "width": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The column's width; left out: the sheet's default.", "optional": true } },
           "type": "LineInfo"
         },
         "gone": { "kind": "boolean", "optional": true, "position": true }
@@ -727,9 +727,9 @@
           "variants": {
             "cellIs": {
               "members": {
-                "op": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"] },
-                "a": { "kind": "string", "description": "The first value, a formula in id form." },
-                "b": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
+                "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"] },
+                "value": { "kind": "string", "description": "The first value, a formula in id form." },
+                "value2": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
             },
@@ -896,9 +896,9 @@
         "props": {
           "kind": "json",
           "optional": true,
+          "type": "Anchor",
           "members": {
             "id": { "kind": "integer", "minimum": 0, "description": "The drawing id." },
-            "anchor": { "type": "Anchor" },
             "mime": { "kind": "string" },
             "alt": { "kind": "string" },
             "blipExt": { "kind": "string", "description": "The picture's extension elements, kept as written.", "optional": true },
@@ -923,8 +923,8 @@
           "position": true,
           "label": "drawing anchor",
           "sample": false,
+          "type": "Anchor",
           "members": {
-            "anchor": { "type": "Anchor" },
             "rotation": { "unit": "deg", "minimum": 0, "maximum": 360, "description": "Turn clockwise about the centre." },
             "flipH": { "kind": "boolean", "description": "Mirrored left to right." },
             "flipV": { "kind": "boolean", "description": "Mirrored top to bottom." }
@@ -1011,7 +1011,7 @@
       "fields": {
         "sheet": { "kind": "ref", "of": "Sheet", "position": true },
         "z": { "kind": "number", "optional": true, "position": true, "sample": false },
-        "frame": { "kind": "json", "optional": true, "position": true, "label": "chart anchor", "sample": false, "members": { "anchor": { "type": "Anchor" } } },
+        "frame": { "kind": "json", "optional": true, "position": true, "label": "chart anchor", "sample": false, "type": "Anchor" },
         "parts": {
           "kind": "map",
           "entriesType": "office.Chart",
@@ -1038,12 +1038,19 @@
     "Anchor": {
       "type": "Placement",
       "members": {
-        "cell": {
-          "tuple": [{ "type": "LineToken", "description": "The row." }, { "type": "LineToken", "description": "The column." }],
-          "description": "The top-left cell as `[row, column]` line tokens."
+        "from": {
+          "members": {
+            "cell": {
+              "tuple": [{ "type": "LineToken", "description": "The row." }, { "type": "LineToken", "description": "The column." }],
+              "description": "The top-left cell as `[row, column]` line tokens."
+            },
+            "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+            "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." }
+          },
+          "description": "The cell the object starts in and its offset there."
         }
       },
-      "description": "Where an object sits: its top-left cell by line tokens, its offset and size."
+      "description": "Where an object sits: the cell it starts in by line tokens with its offset, its size and how it follows the cells."
     },
     "BorderLine": {
       "members": {
@@ -1075,8 +1082,8 @@
         "right": { "type": "BorderLine" },
         "top": { "type": "BorderLine" },
         "bottom": { "type": "BorderLine" },
-        "diagDown": { "type": "BorderLine" },
-        "diagUp": { "type": "BorderLine" },
+        "diagonalDown": { "type": "BorderLine", "description": "From the top-left corner to the bottom-right." },
+        "diagonalUp": { "type": "BorderLine", "description": "From the bottom-left corner to the top-right." },
         "vertical": { "type": "BorderLine", "optional": true, "description": "Between the cells of a range (a table style's or a conditional format's); left out: none." },
         "horizontal": { "type": "BorderLine", "optional": true, "description": "Between the cells of a range; left out: none." }
       },
@@ -1084,8 +1091,17 @@
     },
     "CellAnchor": {
       "type": "Placement",
-      "members": { "cell": { "type": "CellRef", "description": "The top-left cell." } },
-      "description": "Where an object sits, its cell by index."
+      "members": {
+        "from": {
+          "members": {
+            "cell": { "type": "CellRef", "description": "The top-left cell." },
+            "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
+            "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." }
+          },
+          "description": "The cell the object starts in and its offset there."
+        }
+      },
+      "description": "Where an object sits, the cell it starts in by index with its offset, its size and how it follows the cells."
     },
     "CellFill": {
       "members": {
@@ -1123,7 +1139,7 @@
         "fill": { "type": "CellFill" },
         "borders": { "type": "Borders" },
         "align": { "type": "Alignment" },
-        "numFmt": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
+        "numberFormat": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
         "protection": {
           "members": { "locked": { "kind": "boolean" }, "hidden": { "kind": "boolean", "description": "The formula is hidden when the sheet is protected." } }
         },
@@ -1163,9 +1179,9 @@
             "values": { "members": { "values": { "items": { "kind": "string" } }, "blanks": { "kind": "boolean" } } },
             "custom": {
               "members": {
-                "op": { "kind": "string" },
+                "operator": { "kind": "string", "description": "The comparison: `=`, `<>`, `>`, `>=`, `<`, `<=`, `beginsWith`, `endsWith`, `contains` or `notContains`." },
                 "value": { "kind": "string" },
-                "op2": { "kind": "string", "optional": true },
+                "operator2": { "kind": "string", "optional": true, "description": "The second comparison's, as `operator`." },
                 "value2": { "kind": "string", "optional": true },
                 "and": { "kind": "boolean" }
               }
@@ -1189,7 +1205,7 @@
         "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
         "strikethrough": { "values": ["none", "single"] },
         "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." },
-        "vert": { "values": ["baseline", "superscript", "subscript"] },
+        "verticalPosition": { "values": ["baseline", "superscript", "subscript"], "description": "Raised or lowered text." },
         "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
         "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
       },
@@ -1234,20 +1250,13 @@
     },
     "LineInfo": {
       "members": {
-        "size": {
-          "kind": "number",
-          "unit": "pt",
-          "minimum": 0,
-          "description": "The height of a row (up to 409.5) or width of a column (up to 1350); left out: the sheet's default.",
-          "optional": true
-        },
         "hidden": { "kind": "boolean" },
         "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
         "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
         "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
         "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
       },
-      "description": "A row's or column's settings."
+      "description": "A row's or column's settings; the line's size is a row's `height` or a column's `width`, beside them."
     },
     "LineToken": { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
     "PivotField": {
@@ -1261,14 +1270,12 @@
     },
     "Placement": {
       "members": {
-        "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
-        "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." },
         "width": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Width." },
         "height": { "kind": "number", "unit": "pt", "minimum": 0, "description": "Height." },
         "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
         "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
       },
-      "description": "An object's offset from its top-left cell, its size and how it follows the cells; `Anchor` and `CellAnchor` add the cell."
+      "description": "An object's size and how it follows the cells; `Anchor` and `CellAnchor` add the cell it starts in (`from`)."
     },
     "RangeToken": { "kind": "string", "description": "A range token: `r;r,c;c` by line tokens (`*` for a whole axis), or `r,c` for one cell." },
     "RunColor": {

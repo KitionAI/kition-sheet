@@ -45,7 +45,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
   const { font = {}, align = {} } = info.style
   const key = shortcutKey()
   const pasteAs = (params: Record<string, unknown>) => void run('edit.pasteSpecial', params).finally(backToGrid)
-  const formats = info.style.numFmt && !NUMBER_FORMATS.includes(info.style.numFmt) ? [...NUMBER_FORMATS, info.style.numFmt] : NUMBER_FORMATS
+  const formats = info.style.numberFormat && !NUMBER_FORMATS.includes(info.style.numberFormat) ? [...NUMBER_FORMATS, info.style.numberFormat] : NUMBER_FORMATS
 
   return (
     <>
@@ -133,7 +133,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
         <RibbonStack>
           <RibbonRow>
             <RibbonItem primary>
-              <Select size="2xs" width={104} value={info.style.numFmt ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', { format: event.target.value })} data-testid="sheet-number-format">
+              <Select size="2xs" width={104} value={info.style.numberFormat ?? 'General'} aria-label={p('Number Format')} onChange={(event) => void run('format.numberFormat', { format: event.target.value })} data-testid="sheet-number-format">
                 {formats.map((format) => (
                   <option key={format} value={format}>
                     {p(format)}

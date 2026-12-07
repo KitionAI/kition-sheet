@@ -37,7 +37,7 @@ const DATA_KEYED: &[&str] = &["styles", "cells", "hyperlinks", "shapes", "charts
 /// word may appear.
 const FREE_TEXT: &[&str] = &[
     "name",
-    "numFmt",
+    "numberFormat",
     "text",
     "insert",
     "input",
@@ -440,12 +440,12 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     let shape = objects(&content, "Shape")[0];
     assert_eq!(shape["frame"]["rotation"].as_f64(), Some(90.0), "{}", shape["frame"]);
     assert_eq!(shape["frame"]["flipH"], Value::Bool(true));
-    assert_eq!(shape["frame"]["anchor"]["width"].as_f64(), Some(60.0), "80 px is 60 pt");
-    assert_eq!(shape["frame"]["anchor"]["height"].as_f64(), Some(30.0), "40 px is 30 pt");
-    assert_eq!(shape["frame"]["anchor"]["mode"], "moveAndSize");
+    assert_eq!(shape["frame"]["width"].as_f64(), Some(60.0), "80 px is 60 pt");
+    assert_eq!(shape["frame"]["height"].as_f64(), Some(30.0), "40 px is 30 pt");
+    assert_eq!(shape["frame"]["mode"], "moveAndSize");
     assert_eq!(shape["kind"], "textBox");
     let image = objects(&content, "Image")[0];
-    assert_eq!(image["props"]["anchor"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
+    assert_eq!(image["props"]["from"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
     let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
     let props = &sheet["props"];
     assert_eq!(props["defaultColWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
@@ -457,13 +457,13 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert!(props["protection"]["passwordHash"].is_string(), "the hash is a string: it does not fit a JSON number");
     let far = &props["farRows"][0];
     assert_eq!(far["index"], 500_000);
-    assert_eq!(far["info"]["size"].as_f64(), Some(7.125), "9.5 px is 7.125 pt");
+    assert_eq!(far["info"]["height"].as_f64(), Some(7.125), "9.5 px is 7.125 pt");
     let control = &props["formControls"][0];
     assert_eq!(control["kind"], "checkbox");
     assert_eq!((control["from"]["dx"].as_f64(), control["from"]["dy"].as_f64()), (Some(2.25), Some(4.5)));
     assert!(props["diagrams"][0]["parts"][0]["asset"].as_str().is_some_and(|a| a.starts_with("kition-asset:")), "{}", props["diagrams"]);
     let row = objects(&content, "Row").into_iter().find(|r| r["info"]["custom"] == Value::Bool(true)).unwrap();
-    assert_eq!(row["info"]["size"].as_f64(), Some(21.0), "28 px is 21 pt");
+    assert_eq!(row["info"]["height"].as_f64(), Some(21.0), "28 px is 21 pt");
     let workbook = objects(&content, "Workbook")[0];
     let view = &workbook["props"]["view"];
     assert_eq!(
@@ -483,7 +483,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
         assert!(rules.iter().any(|r| r["kind"] == kind), "no {kind} rule in {rules:?}");
     }
     let validation = objects(&content, "Validation")[0];
-    assert_eq!((&validation["rule"]["type"], &validation["rule"]["formula2"]), (&Value::from("decimal"), &Value::from("9")));
+    assert_eq!((&validation["rule"]["kind"], &validation["rule"]["formula2"]), (&Value::from("decimal"), &Value::from("9")));
     let filter = &sheet["autofilter"]["criteria"];
     assert_eq!(filter[1]["criterion"]["kind"], "top");
     assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
@@ -789,7 +789,7 @@ fn a_charts_parts_are_the_shared_chart_with_references() {
             "source": { "ref": range((0, 0), (4, 1)) }
         })
     );
-    assert_eq!(chart["frame"]["anchor"]["width"].as_f64(), Some(300.0), "400 px is 300 pt");
+    assert_eq!(chart["frame"]["width"].as_f64(), Some(300.0), "400 px is 300 pt");
     // And it reads back as it was.
     let blobs = SharedBlobs::default();
     let session = common::first(&wb, &blobs);

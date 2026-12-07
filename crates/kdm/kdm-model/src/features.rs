@@ -130,10 +130,22 @@ pub(crate) fn read_properties(v: &Json, wb: &mut Workbook) {
 
 // ---------------------------------------------------------------- lines
 
-/// A row's or column's info (its size in points), its style as a `styles` key.
-pub(crate) fn line_info<E: Encode + ?Sized>(e: &E, info: &LineInfo) -> KdmResult<Json> {
+/// The member a line's size is stored under: a row's `height`, a column's `width`.
+pub(crate) fn size_member(axis: Axis) -> &'static str {
+    match axis {
+        Axis::Rows => "height",
+        Axis::Cols => "width",
+    }
+}
+
+/// A row's or column's info (a row's `height` or a column's `width` in points), its style as a
+/// `styles` key.
+pub(crate) fn line_info<E: Encode + ?Sized>(e: &E, axis: Axis, info: &LineInfo) -> KdmResult<Json> {
     let mut v = to_json(info)?;
     if let Some(fields) = v.as_object_mut() {
+        if let Some(size) = fields.remove("size") {
+            fields.insert(size_member(axis).to_owned(), size);
+        }
         fields.remove("style");
         if let Some(key) = info.style.and_then(|s| e.style_key(s)) {
             fields.insert("style".to_owned(), Json::String(key));
@@ -142,7 +154,7 @@ pub(crate) fn line_info<E: Encode + ?Sized>(e: &E, info: &LineInfo) -> KdmResult
     Ok(v)
 }
 
-pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, v: &Json) -> Option<LineInfo> {
+pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, axis: Axis, v: &Json) -> Option<LineInfo> {
     if !v.is_object() {
         return None;
     }
@@ -150,6 +162,9 @@ pub(crate) fn read_line_info<D: Decode + ?Sized>(d: &D, v: &Json) -> Option<Line
     let mut v = v.clone();
     if let Some(fields) = v.as_object_mut() {
         fields.remove("style");
+        if let Some(size) = fields.remove(size_member(axis)) {
+            fields.insert("size".to_owned(), size);
+        }
     }
     let mut info: LineInfo = from_json(v)?;
     info.style = style;
@@ -335,7 +350,7 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
         let Some(items) = v.get(key).and_then(Json::as_array) else { continue };
         for item in items {
             let Some(i) = item.get("index").and_then(Json::as_u64).and_then(|i| u32::try_from(i).ok()).filter(|i| *i < axis.max()) else { continue };
-            let Some(info) = item.get("info").and_then(|v| read_line_info(d, v)) else { continue };
+            let Some(info) = item.get("info").and_then(|v| read_line_info(d, axis, v)) else { continue };
             match axis {
                 Axis::Rows => sh.rows.insert(i, info),
                 Axis::Cols => sh.cols.insert(i, info),
@@ -441,17 +456,35 @@ fn ranges<E: Encode + ?Sized>(e: &mut E, s: usize, ranges: &[RangeRef], purpose:
     Ok(Json::Array(ranges.iter().map(|r| encode_range(e, s, *r, purpose).map(Json::String)).collect::<KdmResult<Vec<_>>>()?))
 }
 
-/// An object anchor with row and column references as separate JSON values. SDK reread pairing
-/// can then translate each id without interpreting text or an embedded position-token grammar.
+/// Where an object sits, as the members of its `frame` (an image's `props`): `from` (the cell it
+/// starts in, `[row, column]` by line references as separate JSON values so SDK reread pairing can
+/// translate each id without interpreting text, and its offset `dx`, `dy` there), `width`,
+/// `height`, `mode` and `oneCell`.
 pub(crate) fn anchor_value<E: Encode + ?Sized>(e: &mut E, s: usize, a: &kition_sheet_model::Anchor) -> KdmResult<Json> {
     let mut v = to_json(a)?;
-    set(&mut v, "cell", json!([e.line(s, Axis::Rows, a.cell.row, Use::Ref)?, e.line(s, Axis::Cols, a.cell.col, Use::Ref)?]));
+    if let Some(from) = v.get_mut("from") {
+        set(from, "cell", json!([e.line(s, Axis::Rows, a.cell.row, Use::Ref)?, e.line(s, Axis::Cols, a.cell.col, Use::Ref)?]));
+    }
     Ok(v)
 }
 
-/// An object anchor back; a cell that is gone (a row deleted concurrently) is the sheet's corner.
+/// The members [`anchor_value`] writes, which a frame holds beside its own.
+pub(crate) const ANCHOR_MEMBERS: [&str; 5] = ["from", "width", "height", "mode", "oneCell"];
+
+/// Puts an object's anchor members ([`anchor_value`]) into its frame or props `into`.
+pub(crate) fn put_anchor(into: &mut Json, anchor: Json) {
+    if let (Some(into), Json::Object(members)) = (into.as_object_mut(), anchor) {
+        into.extend(members);
+    }
+}
+
+/// An object anchor back from its frame or props; a cell that is gone (a row deleted
+/// concurrently) is the sheet's corner.
 pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<kition_sheet_model::Anchor> {
-    let cell = v
+    let mut v =
+        Json::Object(v.as_object()?.iter().filter(|(k, _)| ANCHOR_MEMBERS.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect());
+    let from = v.get("from")?;
+    let cell = from
         .get("cell")
         .and_then(Json::as_array)
         .and_then(|parts| {
@@ -460,10 +493,12 @@ pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Opti
                 decode_line(d, s, Axis::Cols, parts.get(1)?.as_str()?)?,
             ))
         })
-        .or_else(|| v.get("cell").and_then(Json::as_str).and_then(|token| decode_cell(d, s, token)))
+        .or_else(|| from.get("cell").and_then(Json::as_str).and_then(|token| decode_cell(d, s, token)))
         .unwrap_or_default();
-    let mut v = v.clone();
-    set(&mut v, "cell", to_json(&cell).ok()?);
+    let cell = to_json(&cell).ok()?;
+    if let Some(from) = v.get_mut("from") {
+        set(from, "cell", cell);
+    }
     from_json(v)
 }
 
@@ -827,7 +862,8 @@ pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, s: usize, v: Json) -> Op
 
 /// An image's `props`: everything but its bytes (the `blob` field).
 pub(crate) fn image_props<E: Encode + ?Sized>(e: &mut E, s: usize, img: &Image) -> KdmResult<Json> {
-    let mut v = json!({ "id": img.id, "anchor": anchor_value(e, s, &img.anchor)?, "mime": img.mime, "alt": img.alt });
+    let mut v = json!({ "id": img.id, "mime": img.mime, "alt": img.alt });
+    put_anchor(&mut v, anchor_value(e, s, &img.anchor)?);
     // Additive: a reader that does not know it leaves it out.
     if let Some(ext) = &img.blip_ext {
         set(&mut v, "blipExt", Json::String(ext.clone()));
@@ -845,7 +881,7 @@ pub(crate) fn image_props<E: Encode + ?Sized>(e: &mut E, s: usize, img: &Image) 
 pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, data: Vec<u8>) -> Image {
     Image {
         id: field(v, "id").unwrap_or(0),
-        anchor: v.get("anchor").and_then(|a| read_anchor(d, s, a)).unwrap_or_default(),
+        anchor: read_anchor(d, s, v).unwrap_or_default(),
         data,
         mime: field(v, "mime").unwrap_or_else(|| "image/png".to_owned()),
         alt: field(v, "alt").unwrap_or_default(),

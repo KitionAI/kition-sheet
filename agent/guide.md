@@ -72,10 +72,10 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   styles take those named tool ids. Cell styles have no rename command. Named-style keys follow
   the engine's ASCII case comparison, so distinct non-ASCII names remain independent.
 - **Values** (a cell's `style`, a rule, print settings, the objects' `props`) are written the
-  way the file stores them: member names in lower camel case (`numFmt`, `diagDown`), words in
+  way the file stores them: member names in lower camel case (`numberFormat`, `diagonalDown`), words in
   lower camel case (`"center"`, `"thin"`, `"moveAndSize"`), a value of several shapes with its
   `kind` (`{"kind": "cellIs", …}`, `{"kind": "values", …}`), nothing unset written as `null`, and
-  lengths in points (an object's anchor, a row's or column's `info.size`, page margins) with
+  lengths in points (where an object sits: `from.dx`, `from.dy`, `width`, `height`; a row's `info.height` or column's `info.width`, page margins) with
   ratios as fractions (a print scale of 100% is `1`). `format.cells` takes a style in that form.
   Command parameters take the same units (`row.setHeight`'s `height` and `column.setWidth`'s
   `width` in points, `page.margins` and `page.pageSetup` margins in points, 72 to the inch; a print

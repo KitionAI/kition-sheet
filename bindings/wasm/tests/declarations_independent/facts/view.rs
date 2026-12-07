@@ -115,7 +115,7 @@ fn spelling(out: &mut Facts, params: &Value, cx: &Context, si: usize) {
         }
         out.add(&sid, ["props.protection", "props.defaultRowHeight", "~editConnectors"]);
         out.add("workbook", ["props.defaultStyle", "props.dateSystem"]);
-        out.add(&cx.axis(si, true, at.row), ["info.style", "info.size", "info.custom", "~fit"]);
+        out.add(&cx.axis(si, true, at.row), ["info.style", "info.height", "info.custom", "~fit"]);
         out.add(&cx.axis(si, false, at.col), ["info.style"]);
     }
 }

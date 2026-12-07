@@ -65,7 +65,7 @@ fn entering_empty_cells_preserves_whole_sheet_formatting() {
 fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
     let mut s = s();
     s.execute("format.bold", json!({"range": "B:B", "on": true})).unwrap();
-    s.execute("format.cells", json!({"range": "3:3", "style": {"numFmt": "@", "font": {"italic": true}}})).unwrap();
+    s.execute("format.cells", json!({"range": "3:3", "style": {"numberFormat": "@", "font": {"italic": true}}})).unwrap();
     s.execute("format.color", json!({"range": "B3", "color": "#FF0000"})).unwrap();
     let expected = {
         let d = s.doc().unwrap();
@@ -552,7 +552,7 @@ fn sort_and_filter() {
     assert_eq!(v(&s, "A2"), Value::from("c"));
     assert_eq!(v(&s, "A1"), Value::from("Name"));
     s.execute("data.filter", json!({})).unwrap();
-    let r = s.execute("data.filterBy", json!({"column": "B", "custom": {"op": ">", "value": "1"}})).unwrap();
+    let r = s.execute("data.filterBy", json!({"column": "B", "custom": {"operator": ">", "value": "1"}})).unwrap();
     assert_eq!(r["hiddenRows"], 1);
 }
 
@@ -1610,7 +1610,7 @@ fn set_anchor_mode_changes_following() {
     let mut s = s();
     s.execute("range.setValues", json!({"range": "A1", "values": [["Name", "N"], ["b", 2], ["a", 1]]})).unwrap();
     let id = add_image(&mut s, "A2", AnchorMode::MoveAndSize);
-    let r = s.execute("object.setAnchorMode", json!({"kind": "image", "id": id, "mode": "dontMoveOrSizeWithCells"})).unwrap();
+    let r = s.execute("object.setAnchorMode", json!({"kind": "image", "id": id, "mode": "absolute"})).unwrap();
     assert_eq!(r["mode"], "absolute");
     s.execute("select.set", json!({"range": "A1:B3"})).unwrap();
     s.execute("data.sortAscending", json!({"column": "A"})).unwrap();

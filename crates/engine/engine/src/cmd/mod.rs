@@ -176,17 +176,22 @@ pub(crate) fn u32_param(p: &Json, key: &str) -> Option<u32> {
     p.get(key).and_then(Json::as_u64).map(|v| v.min(u32::MAX as u64) as u32)
 }
 
-/// An object anchor mode from the menu's wording or the model's: `"moveAndSize"`/`"twoCell"`,
-/// `"moveOnly"`/`"oneCell"`, `"absolute"`/`"don't move or size"` (case-insensitive).
-pub(crate) fn anchor_mode_param(p: &Json) -> Option<kition_sheet_model::AnchorMode> {
-    parse_anchor_mode(str_param(p, "mode").or_else(|| str_param(p, "anchorMode"))?)
+/// An object's anchor mode from its `mode` parameter (`moveAndSize`, `moveOnly` or `absolute`, as
+/// the object reads back); `None` when it is left out, refused when it is another value.
+pub(crate) fn anchor_mode_param(cmd: &str, p: &Json) -> Result<Option<kition_sheet_model::AnchorMode>> {
+    match p.get("mode") {
+        None | Some(Json::Null) => Ok(None),
+        Some(v) => {
+            v.as_str().and_then(parse_anchor_mode).map(Some).ok_or_else(|| bad(cmd, format!("`mode` is moveAndSize, moveOnly or absolute, got {v}")))
+        }
+    }
 }
 
 pub(crate) fn parse_anchor_mode(s: &str) -> Option<kition_sheet_model::AnchorMode> {
-    match s.to_ascii_lowercase().replace([' ', '-', '_', '\''], "").as_str() {
-        "moveandsize" | "moveandsizeandcells" | "twocell" => Some(kition_sheet_model::AnchorMode::MoveAndSize),
-        "moveonly" | "movebutdontsize" | "movebutdontsizewithcells" | "onecell" => Some(kition_sheet_model::AnchorMode::MoveOnly),
-        "absolute" | "dontmoveorsize" | "dontmoveorsizewithcells" | "none" => Some(kition_sheet_model::AnchorMode::Absolute),
+    match s {
+        "moveAndSize" => Some(kition_sheet_model::AnchorMode::MoveAndSize),
+        "moveOnly" => Some(kition_sheet_model::AnchorMode::MoveOnly),
+        "absolute" => Some(kition_sheet_model::AnchorMode::Absolute),
         _ => None,
     }
 }

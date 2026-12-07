@@ -23,7 +23,7 @@ fn chart_schemas_name_what_the_commands_take() {
     let commands = doc.commands();
     let schema = |id: &str| commands.iter().find(|c| c.id == id).and_then(|c| c.schema.clone()).unwrap_or_else(|| panic!("{id}"));
     let insert = schema("chart.insert");
-    for key in ["seriesTypes", "secondary", "totals"] {
+    for key in ["seriesKinds", "secondary", "totals"] {
         assert!(insert.get(key).is_some(), "chart.insert: {key} in {insert}");
     }
     assert!(schema("chart.set").get("totals").is_some());

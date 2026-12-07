@@ -62,7 +62,7 @@ fn combo_is_columns_and_lines() {
 
     // Each series' type, and the secondary axis, as given.
     let mut s = workbook(table);
-    s.execute("chart.insert", json!({"range": "A1:D4", "kind": "combo", "seriesTypes": ["column", "column", "line"], "secondary": [2]})).unwrap();
+    s.execute("chart.insert", json!({"range": "A1:D4", "kind": "combo", "seriesKinds": ["column", "column", "line"], "secondary": [2]})).unwrap();
     let c = chart(&s);
     let kinds: Vec<(Option<ChartKind>, bool)> = c.series.iter().map(|x| (x.kind.clone(), x.secondary)).collect();
     assert_eq!(kinds, [(Some(ChartKind::Column), false), (Some(ChartKind::Column), false), (Some(ChartKind::Line), true)]);
@@ -73,7 +73,7 @@ fn combo_is_columns_and_lines() {
     let resolved = resolve(&wb, 0, back);
     let kinds: Vec<(Plot, bool)> = resolved.series.iter().map(|x| (x.kind, x.secondary)).collect();
     assert_eq!(kinds, [(Plot::Column, false), (Plot::Column, false), (Plot::Line, true)]);
-    assert!(s.execute("chart.insert", json!({"range": "A1:D4", "kind": "combo", "seriesTypes": ["column", "pie", "line"]})).is_err());
+    assert!(s.execute("chart.insert", json!({"range": "A1:D4", "kind": "combo", "seriesKinds": ["column", "pie", "line"]})).is_err());
 }
 
 #[test]

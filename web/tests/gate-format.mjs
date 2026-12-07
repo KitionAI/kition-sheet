@@ -62,7 +62,7 @@ const fillOf = async (ref) => hex((await style(ref)).fill?.fg)
 const look = async (ref) => {
   const s = await style(ref)
   const f = s.font ?? {}
-  return JSON.stringify([f.fontFamily, f.fontSize, f.bold, f.italic, f.underline, f.strikethrough, hex(f.color), hex(s.fill?.fg), s.numFmt, s.align ?? null, s.borders ?? null])
+  return JSON.stringify([f.fontFamily, f.fontSize, f.bold, f.italic, f.underline, f.strikethrough, hex(f.color), hex(s.fill?.fg), s.numberFormat, s.align ?? null, s.borders ?? null])
 }
 const runsOf = async (ref) => (await cellOf(ref)).runs ?? null
 
@@ -370,7 +370,7 @@ try {
     step('FP-C26 公式单元格应用样式，公式与结果不变', (await look('B1')) === (await look('A1')) && b1.formula === '=SUM(A1:A1)' && b1.value === 0.5)
     await click('B1')
     step('FP-C26 编辑栏仍显示公式', (await h.formulaBar()) === '=SUM(A1:A1)')
-    step('FP-C28 自定义数字格式一并复制，数值不变（50.00%）', (await style('B1')).numFmt === '0.00%' && (await cellOf('B1')).text === '50.00%', (await cellOf('B1')).text)
+    step('FP-C28 自定义数字格式一并复制，数值不变（50.00%）', (await style('B1')).numberFormat === '0.00%' && (await cellOf('B1')).text === '50.00%', (await cellOf('B1')).text)
     step('FP-C30 链接应用源样式的下划线与颜色，链接保留', (await fontOf('C1')).underline === 'single' && hex((await fontOf('C1')).color) === '#FF0000' && (await cellOf('C1')).hyperlink?.target === 'https://example.com', JSON.stringify((await cellOf('C1')).hyperlink))
     step('FP-C32 数据验证规则不被覆盖', JSON.stringify(after.sheets?.[0]?.validationRanges ?? before.sheets?.[0]?.validationRanges) === JSON.stringify(before.sheets?.[0]?.validationRanges) && (await look('D1')) === (await look('A1')))
     step('FP-C33 条件格式规则不被复制或破坏', JSON.stringify(after.sheets?.[0]?.conditionalFormatRanges) === JSON.stringify(before.sheets?.[0]?.conditionalFormatRanges))

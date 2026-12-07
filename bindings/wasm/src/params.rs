@@ -121,7 +121,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("cell.unmerge", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.underline", &[("sheet", Kind::IndexOrName)]),
     ("format.wrapText", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
-    ("image.insert", &[("anchorMode", Kind::String)]),
+    ("image.insert", &[("mode", Kind::String)]),
     ("checkbox.insert", &[("sheet", Kind::IndexOrName)]),
     ("artText.insert", &[("width", Kind::Number)]),
     ("cell.toggleCheckbox", &[("sheet", Kind::IndexOrName)]),

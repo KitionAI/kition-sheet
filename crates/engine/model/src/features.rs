@@ -134,9 +134,13 @@ pub enum CfValueKind {
 pub enum CfRule {
     /// Cell value compared with one or two formulas.
     CellIs {
+        #[serde(rename = "operator")]
         op: CfOperator,
+        /// The first value, a formula.
+        #[serde(rename = "value")]
         a: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        /// The second value of `between` and `notBetween`.
+        #[serde(default, rename = "value2", skip_serializing_if = "Option::is_none")]
         b: Option<String>,
         style: Box<Style>,
     },
@@ -342,6 +346,7 @@ pub struct FormControl {
 #[serde(rename_all = "camelCase")]
 pub struct Diagram {
     pub id: u32,
+    #[serde(flatten)]
     pub anchor: Anchor,
     /// The frame's name (`cNvPr@name`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -445,26 +450,21 @@ pub enum AnchorMode {
     Absolute,
 }
 
-/// Position of a floating object: top-left cell plus offset, and size, in pixels at 96 dpi
-/// (written in points).
+/// Position of a floating object: top-left cell plus offset, and size, in pixels at 96 dpi,
+/// written in points as `{"from": {"cell", "dx", "dy"}, "width", "height", "mode", "oneCell"?}`
+/// (the cell the object starts in and its offset there, as a form control's corners are written).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(into = "crate::forms::AnchorForm", from = "crate::forms::AnchorForm")]
 pub struct Anchor {
     pub cell: CellRef,
-    #[serde(with = "crate::forms::px_pt")]
     pub dx: f32,
-    #[serde(with = "crate::forms::px_pt")]
     pub dy: f32,
-    #[serde(with = "crate::forms::px_pt")]
     pub width: f32,
-    #[serde(with = "crate::forms::px_pt")]
     pub height: f32,
     /// How the object follows its anchor cell when rows/columns move (sort, insert, delete).
-    #[serde(default)]
     pub mode: AnchorMode,
     /// Written as a one-cell anchor (`xdr:oneCellAnchor`: the first cell and the size) while the
     /// mode is "Move but don't size"; a two-cell anchor otherwise. Additive.
-    #[serde(default, skip_serializing_if = "is_false")]
     pub one_cell: bool,
 }
 
@@ -1005,7 +1005,7 @@ pub struct Sparkline {
 // ---------------------------------------------------------------- filter & sort
 
 /// A filter's criterion for one column, written with its `kind`: `{"kind": "values", "values",
-/// "blanks"}`, `{"kind": "custom", "op", "value", "op2"?, "value2"?, "and"}`, `{"kind": "top",
+/// "blanks"}`, `{"kind": "custom", "operator", "value", "operator2"?, "value2"?, "and"}`, `{"kind": "top",
 /// "bottom", "percent", "count"}`, `{"kind": "average", "above"}`, `{"kind": "fillColor",
 /// "color"}`, `{"kind": "fontColor", "color"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1016,7 +1016,7 @@ pub enum FilterCriterion {
         values: Vec<String>,
         blanks: bool,
     },
-    /// Custom: one or two comparisons (`op` like `>=`, `=*abc*`), joined by and/or.
+    /// Custom: one or two comparisons (`operator` like `>=`, `=*abc*`), joined by and/or.
     Custom {
         a: (String, String),
         b: Option<(String, String)>,

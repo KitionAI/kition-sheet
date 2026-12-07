@@ -3,7 +3,7 @@
 //!
 //! The format is given as command parameters, under the names a cell's font reads back with:
 //! `bold`, `italic` (booleans), `strikethrough` (`none`, `single`), `underline` (`true`, `false`
-//! or an underline style), `vertAlign` (`superscript`, `subscript`, `baseline`), `fontSize`
+//! or an underline style), `verticalPosition` (`superscript`, `subscript`, `baseline`), `fontSize`
 //! (points, 1–409), `fontFamily` (a face), `color` (`"#C00000"`, `{theme, tint}`, or `"auto"`:
 //! the cell's colour), and `toggle` (`bold`, `italic`, `underline`, `strikethrough`,
 //! `superscript`, `subscript`: on unless every selected character has it already, as the Bold
@@ -17,7 +17,7 @@ use crate::cmd::format::color_param;
 use crate::{EngineError, Result};
 
 /// The keys of a format; a request without any of them formats nothing.
-pub const FORMAT_KEYS: &[&str] = &["bold", "italic", "strikethrough", "underline", "vertAlign", "fontSize", "fontFamily", "color", "toggle"];
+pub const FORMAT_KEYS: &[&str] = &["bold", "italic", "strikethrough", "underline", "verticalPosition", "fontSize", "fontFamily", "color", "toggle"];
 
 fn bad(msg: impl Into<String>) -> EngineError {
     EngineError::BadParams { cmd: "cell.formatText".into(), msg: msg.into() }
@@ -83,12 +83,12 @@ fn changes(runs: Option<&RichText>, text: &str, base: &Font, from: usize, to: us
     if let Some(v) = p.get("underline") {
         out.push(Change::Underline(underline_of(v).ok_or_else(|| bad("`underline` is true, false or an underline style"))?));
     }
-    if let Some(v) = p.get("vertAlign") {
-        out.push(Change::Vert(match v.as_str() {
-            Some("superscript") => VertAlign::Superscript,
-            Some("subscript") => VertAlign::Subscript,
-            Some("baseline") => VertAlign::Baseline,
-            _ => return Err(bad("`vertAlign` is superscript, subscript or baseline")),
+    if let Some(v) = p.get("verticalPosition") {
+        out.push(Change::Vert(match v.as_str().unwrap_or_default() {
+            "superscript" => VertAlign::Superscript,
+            "subscript" => VertAlign::Subscript,
+            "baseline" => VertAlign::Baseline,
+            _ => return Err(bad(format!("`verticalPosition` is baseline, superscript or subscript, got {v}"))),
         }));
     }
     if let Some(v) = p.get("fontSize") {

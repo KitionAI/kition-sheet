@@ -384,10 +384,11 @@ impl SheetDocument {
             let sid = ids::sheet_tool_id(sheet);
             under.objects.push(json!(sid));
             under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColWidth", "props.defaultRowHeight"]));
-            for (field, last, lines, kind) in [("rows", row, &axes.rows, "row"), ("cols", col, &axes.cols, "col")] {
+            for (field, last, lines, kind, size) in [("rows", row, &axes.rows, "row", "info.height"), ("cols", col, &axes.cols, "col", "info.width")]
+            {
                 window(&mut under, &sid, field, 0, last as usize + 1);
                 for line in lines.iter().take(last as usize + 1) {
-                    under.premises.push(premise(format!("{kind}:{line}"), ["info.size", "info.hidden"]).positions(["index"]));
+                    under.premises.push(premise(format!("{kind}:{line}"), [size, "info.hidden"]).positions(["index"]));
                 }
             }
             under.premises.push(premise("workbook", ["~nextObjectId"]));
@@ -491,10 +492,10 @@ impl SheetDocument {
         if row >= 100_000 || col >= 100_000 || axes.rows.get(row as usize).is_none() || axes.cols.get(col as usize).is_none() {
             return Ok(None);
         }
-        for (field, last, lines, kind) in [("rows", row, &axes.rows, "row"), ("cols", col, &axes.cols, "col")] {
+        for (field, last, lines, kind, size) in [("rows", row, &axes.rows, "row", "info.height"), ("cols", col, &axes.cols, "col", "info.width")] {
             window(&mut under, &sid, field, 0, last as usize + 1);
             for line in lines.iter().take(last as usize + 1) {
-                under.premises.push(premise(format!("{kind}:{line}"), ["info.size", "info.hidden"]).positions(["index"]));
+                under.premises.push(premise(format!("{kind}:{line}"), [size, "info.hidden"]).positions(["index"]));
             }
         }
         merged(&mut under);

@@ -94,7 +94,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Chart",
             ["Insert", "Charts"],
             None,
-            "{range?, kind?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock (or a kind drawing.describe reads, such as stackedColumn), subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesTypes?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
+            "{range?, kind?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock (or a kind drawing.describe reads, such as stackedColumn), subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesKinds?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
             has_doc,
             insert_chart
         ),
@@ -1160,7 +1160,7 @@ fn chart_areas(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
     Ok(areas)
 }
 
-/// Series types a combination chart takes (`seriesTypes`), as `drawing.chart` names them.
+/// Series kinds a combination chart takes (`seriesKinds`), as `drawing.chart` names them.
 fn combo_series_kind(name: &str) -> Result<kition_office_core::chart::ChartKind> {
     kition_office_core::chart::ChartKind::parse(name).filter(|k| !k.is_pie() && *k != kition_office_core::chart::ChartKind::Radar).ok_or_else(|| {
         bad("chart.insert", format!("a combination's series are column, stackedColumn, bar, line, lineMarkers, area or scatter, not `{name}`"))
@@ -1194,14 +1194,14 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     }
     // A combination: each series' type as given, else Clustered Column - Line (the first
     // series columns, the others lines); `secondary` puts series on the second value axis.
-    let types: Option<Vec<String>> = match p.get("seriesTypes") {
+    let types: Option<Vec<String>> = match p.get("seriesKinds") {
         None | Some(Json::Null) => None,
         Some(Json::Array(list)) => Some(
             list.iter()
-                .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad("chart.insert", "`seriesTypes` lists type names")))
+                .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad("chart.insert", "`seriesKinds` lists kind names")))
                 .collect::<Result<_>>()?,
         ),
-        Some(other) => return Err(bad("chart.insert", format!("`seriesTypes` lists a type per series, got {other}"))),
+        Some(other) => return Err(bad("chart.insert", format!("`seriesKinds` lists a kind per series, got {other}"))),
     };
     let secondary: Vec<u64> = match p.get("secondary") {
         None | Some(Json::Null) => vec![],
@@ -1211,7 +1211,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         Some(other) => return Err(bad("chart.insert", format!("`secondary` lists series indexes from 0, got {other}"))),
     };
     if (types.is_some() || !secondary.is_empty()) && kind != Plot::Combo {
-        return Err(bad("chart.insert", "`seriesTypes` and `secondary` are for type: combo"));
+        return Err(bad("chart.insert", "`seriesKinds` and `secondary` are for kind: combo"));
     }
     // The chart's type is its first series'; in a combination each series has its own.
     let mut chart_type = kind.kind();
@@ -1271,7 +1271,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
             dy: 0.0,
             width: f64_param(p, "width").unwrap_or(480.0) as f32,
             height: f64_param(p, "height").unwrap_or(288.0) as f32,
-            mode: anchor_mode_param(p).unwrap_or_default(),
+            mode: anchor_mode_param("chart.insert", p)?.unwrap_or_default(),
             one_cell: false,
         },
         chart: stored_chart,
@@ -1572,7 +1572,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
             width: f64_param(p, "width").map(|v| v as f32).unwrap_or(w as f32 * scale),
             height: f64_param(p, "height").map(|v| v as f32).unwrap_or(h as f32 * scale),
             // Pictures are inserted as "Move but don't size with cells" (`editAs="oneCell"`).
-            mode: anchor_mode_param(p).unwrap_or(kition_sheet_model::AnchorMode::MoveOnly),
+            mode: anchor_mode_param("image.insert", p)?.unwrap_or(kition_sheet_model::AnchorMode::MoveOnly),
             one_cell: false,
         },
         data,
@@ -1619,14 +1619,21 @@ fn validate_cell_picture(data: &[u8]) -> Result<&'static str> {
 fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     // The command's words for the outline: a preset, an arrow being a line with an arrowhead.
     let (kind, preset, arrow) = match str_param(p, "kind").unwrap_or("rectangle") {
+        "rectangle" => (ShapeKind::Shape, "rect", false),
         "roundedRectangle" => (ShapeKind::Shape, "roundRect", false),
-        "ellipse" | "oval" => (ShapeKind::Shape, "ellipse", false),
+        "ellipse" => (ShapeKind::Shape, "ellipse", false),
         "triangle" => (ShapeKind::Shape, "triangle", false),
         "line" => (ShapeKind::Shape, "line", false),
         "arrow" => (ShapeKind::Shape, "line", true),
         "textBox" => (ShapeKind::TextBox, "rect", false),
-        _ => (ShapeKind::Shape, "rect", false),
+        other => {
+            return Err(bad(
+                "shape.insert",
+                format!("unknown `kind` `{other}`: rectangle, roundedRectangle, ellipse, triangle, line, arrow or textBox"),
+            ));
+        }
     };
+    let command = if kind == ShapeKind::TextBox { "textBox.insert" } else { "shape.insert" };
     let (text_box, line) = (kind == ShapeKind::TextBox, preset == "line" && !arrow);
     let d = s.doc()?;
     let id = next_object_id(&d.wb)?;
@@ -1650,7 +1657,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             dy: 0.0,
             width: f64_param(p, "width").unwrap_or(144.0) as f32,
             height: f64_param(p, "height").unwrap_or(if preset == "line" { 0.0 } else { 96.0 }) as f32,
-            mode: anchor_mode_param(p).unwrap_or_default(),
+            mode: anchor_mode_param(command, p)?.unwrap_or_default(),
             one_cell: false,
         },
         geometry: stored::Geom::preset(preset),
@@ -1760,7 +1767,8 @@ fn set_anchor_mode(s: &mut Session, p: &Json) -> Result<Json> {
     if !matches!(kind.as_str(), "chart" | "image" | "shape") {
         return Err(bad("object.setAnchorMode", "kind must be chart, image or shape"));
     }
-    let mode = anchor_mode_param(p).ok_or_else(|| bad("object.setAnchorMode", "mode must be moveAndSize, moveOnly or absolute"))?;
+    let mode = anchor_mode_param("object.setAnchorMode", p)?
+        .ok_or_else(|| bad("object.setAnchorMode", "missing `mode`: moveAndSize, moveOnly or absolute"))?;
     let sheet = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
@@ -2414,7 +2422,15 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
     let shape = Shape {
         id,
         kind: ShapeKind::Icon,
-        anchor: Anchor { cell: at, dx: 4.0, dy: 4.0, width: size, height: size, mode: anchor_mode_param(p).unwrap_or_default(), one_cell: false },
+        anchor: Anchor {
+            cell: at,
+            dx: 4.0,
+            dy: 4.0,
+            width: size,
+            height: size,
+            mode: anchor_mode_param("icon.insert", p)?.unwrap_or_default(),
+            one_cell: false,
+        },
         fill: color.stored().map_or(stored::Fill::None, stored::Fill::Solid),
         text: stored::TextBody::plain(&name),
         ..Default::default()

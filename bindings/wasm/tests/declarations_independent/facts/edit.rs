@@ -339,10 +339,11 @@ fn lines(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
         let id = cx.axis(si, rows, i);
         out.position(&id, &["index"]);
         let fields: &[&str] = match command {
-            "row.setHeight" => &["info.size", "info.hidden", "info.custom"],
-            "column.setWidth" => &["info.size", "info.hidden"],
+            "row.setHeight" => &["info.height", "info.hidden", "info.custom"],
+            "column.setWidth" => &["info.width", "info.hidden"],
             "row.hide" | "column.hide" => &["info.hidden"],
-            "row.show" | "column.show" => &["info.hidden", "info.size"],
+            "row.show" => &["info.hidden", "info.height"],
+            "column.show" => &["info.hidden", "info.width"],
             _ => &["info", "~layout"],
         };
         out.add(&id, fields.iter().copied());

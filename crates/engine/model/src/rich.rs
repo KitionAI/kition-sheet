@@ -94,7 +94,8 @@ pub struct RunFont {
     pub strike: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<RunColor>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Raised or lowered text: `baseline`, `superscript` or `subscript`.
+    #[serde(default, rename = "verticalPosition", skip_serializing_if = "Option::is_none")]
     pub vert: Option<VertAlign>,
     /// `family`: the font's class (1 roman, 2 swiss, 3 modern, …).
     #[serde(default, rename = "fontClass", skip_serializing_if = "Option::is_none")]

@@ -217,7 +217,7 @@ try {
       { command: 'range.setValues', params: { range: `${q('工作表1')}!A1`, values: [['数量'], [1], [2], [3], [4], [5]] } },
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [['数量'], [1], [2]] } },
       { command: 'data.filter', params: { range: 'A1:A6' } },
-      { command: 'data.filterBy', params: { column: 'A', custom: { op: '>', value: '2' } } },
+      { command: 'data.filterBy', params: { column: 'A', custom: { operator: '>', value: '2' } } },
     ])
     await choose('工作表2')
     const filters = async () => (await workbook()).sheets.map((sheet) => sheet.autofilter)

@@ -59,7 +59,7 @@ fn a_table_filters_by_values_and_conditions_and_clears() {
         answer["values"].as_array().unwrap().iter().filter(|v| v["checked"] == json!(true)).map(|v| v["text"].as_str().unwrap()).collect();
     assert_eq!(ticked, ["苹果"]);
     // A number condition on the second column adds to the first.
-    run(&mut s, "data.filterBy", json!({"cell": "B1", "custom": {"op": ">", "value": "4"}}));
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "custom": {"operator": ">", "value": "4"}}));
     assert_eq!(hidden(&s), [2, 3, 5, 6], "apples above 4");
     // The first column's condition cleared: every row above 4.
     run(&mut s, "data.filterBy", json!({"cell": "A1", "clear": true}));
@@ -74,7 +74,7 @@ fn a_table_filters_by_values_and_conditions_and_clears() {
 #[test]
 fn a_sort_keeps_the_filter_on_the_rows_it_lets_through() {
     let mut s = fruit();
-    run(&mut s, "data.filterBy", json!({"cell": "B1", "custom": {"op": ">=", "value": "5"}}));
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "custom": {"operator": ">=", "value": "5"}}));
     assert_eq!(hidden(&s), [2, 5]);
     run(&mut s, "data.sort", json!({"range": "A1:B6", "header": true, "keys": [{"column": "B", "order": "asc"}]}));
     // Sorted 1 3 5 8 9: the rows holding 5, 8 and 9 show.

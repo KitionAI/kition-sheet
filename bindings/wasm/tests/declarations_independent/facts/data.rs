@@ -115,7 +115,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
                     cx.geometry(&mut out, cx.active, at.row, at.col);
                 }
                 _ => {
-                    out.add(&tool, ["frame.anchor.mode"]);
+                    out.add(&tool, ["frame.mode"]);
                     out.position(&tool, &["sheet"]);
                 }
             }
@@ -519,7 +519,7 @@ fn pivot(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
             if let Some(range) = pivot.last_range {
                 cx.entry(out, owner, range, false);
                 for col in range.start.col..=range.end.col {
-                    cx.line(out, owner, false, col, &["info.size", "info.hidden"]);
+                    cx.line(out, owner, false, col, &["info.width", "info.hidden"]);
                 }
             }
         }

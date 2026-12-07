@@ -9,7 +9,7 @@ export type CellStyle = {
   font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; strikethrough?: 'none' | 'single'; underline?: string; color?: Color }
   fill?: { pattern?: string; fg?: Color }
   align?: { horizontal?: string; vertical?: string; wrap?: boolean }
-  numFmt?: string
+  numberFormat?: string
 }
 
 /** A sheet as its tab shows it (`inspect().tabs`, in tab order). */

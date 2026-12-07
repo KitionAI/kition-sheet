@@ -385,9 +385,10 @@ impl SheetDocument {
                     if params.get("top").is_none() && self.view_at != (0.0, 0.0) && sheet.freeze.is_none() {
                         fields.extend(["props.defaultRowHeight", "props.defaultColWidth"].map(str::to_owned));
                         if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) {
-                            for (prefix, ids, end) in [("row", &axes.rows, top.row), ("col", &axes.cols, top.col)] {
+                            for (prefix, ids, end, size) in [("row", &axes.rows, top.row, "info.height"), ("col", &axes.cols, top.col, "info.width")]
+                            {
                                 for raw in ids.iter().take(end as usize + 1) {
-                                    under.premises.push(premise(format!("{prefix}:{raw}"), ["info.size", "info.hidden"]));
+                                    under.premises.push(premise(format!("{prefix}:{raw}"), [size, "info.hidden"]));
                                 }
                             }
                         }

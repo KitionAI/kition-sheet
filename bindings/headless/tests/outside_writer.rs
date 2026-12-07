@@ -484,7 +484,10 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
     for command in ["data.filter", "data.filterBy", "data.clearFilter", "data.reapply"] {
         for change in ["unrelated", "source", "new-source", "criteria", "visibility"] {
             let f = Fixture::new();
-            f.colleague(&[("data.filter", json!({"range":"Data!A1:B10"})), ("data.filterBy", json!({"column":"B","custom":{"op":">","value":"4"}}))]);
+            f.colleague(&[
+                ("data.filter", json!({"range":"Data!A1:B10"})),
+                ("data.filterBy", json!({"column":"B","custom":{"operator":">","value":"4"}})),
+            ]);
             if change == "new-source" {
                 f.colleague(&[("cell.set", json!({"cell":"Data!B7","input":""}))]);
             }
@@ -492,7 +495,7 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
             let other = match change {
                 "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
                 "source" | "new-source" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
-                "criteria" => ("data.filterBy", json!({"column":"B","custom":{"op":">","value":"6"}})),
+                "criteria" => ("data.filterBy", json!({"column":"B","custom":{"operator":">","value":"6"}})),
                 _ => ("row.hide", json!({"rows":"Data!12"})),
             };
             f.colleague(&[other]);

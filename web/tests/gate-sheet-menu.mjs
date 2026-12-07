@@ -518,7 +518,7 @@ try {
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
       { command: 'view.freezePanes', params: { cell: 'B2' } },
       { command: 'data.filter', params: { range: 'A1:A6' } },
-      { command: 'data.filterBy', params: { column: 'A', custom: { op: '>', value: '2' } } },
+      { command: 'data.filterBy', params: { column: 'A', custom: { operator: '>', value: '2' } } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')

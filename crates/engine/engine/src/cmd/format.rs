@@ -92,7 +92,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Cells…",
             ["Home", "Cells", "Format"],
             Some("Cmd+1"),
-            "{range?, style?: {font?, fill?, borders?, align?, numFmt?, protection?} (partial Style JSON merged in; colours as \"#RRGGBB\", fill: \"#RRGGBB\" for a solid fill), edges?: [{preset: outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp|none, style?, color?}], merge?: bool} (without any of them a menu opens the Format Cells dialog)",
+            "{range?, style?: {font?, fill?, borders?, align?, numberFormat?, protection?} (partial Style JSON merged in; colours as \"#RRGGBB\", fill: \"#RRGGBB\" for a solid fill), edges?: [{preset: outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp|none, style?, color?}], merge?: bool} (without any of them a menu opens the Format Cells dialog)",
             has_doc,
             format_cells
         ),

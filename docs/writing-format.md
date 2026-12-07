@@ -138,10 +138,10 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
       "bottom": {
         "style": "none"
       },
-      "diagDown": {
+      "diagonalDown": {
         "style": "none"
       },
-      "diagUp": {
+      "diagonalUp": {
         "style": "none"
       },
       "left": {
@@ -164,9 +164,9 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
       "fontSize": 11,
       "strikethrough": "none",
       "underline": "none",
-      "vert": "baseline"
+      "verticalPosition": "baseline"
     },
-    "numFmt": "General",
+    "numberFormat": "General",
     "protection": {
       "hidden": false,
       "locked": true
@@ -212,7 +212,7 @@ schema says which.
 | `kind` | `line`, `column`, `winLoss` | `sparkline.insert` |
 | `kind` | `cellIs`, `expression`, `containsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique`, `top10`, `aboveAverage`, `timePeriod`, `colorScale`, `dataBar`, `iconSet` | `conditionalFormat.apply` |
 | `kind` | `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` | `data.validation` |
-| `vertAlign` | `superscript`, `subscript`, `baseline` | `cell.formatText` |
+| `verticalPosition` | `baseline`, `superscript`, `subscript` | `cell.formatText` |
 
 ## Examples
 

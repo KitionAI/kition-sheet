@@ -8,11 +8,11 @@ type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } 
 type Line = { style?: string; color?: Color }
 /** The active cell's whole format, as `cell.get` answers it. */
 type Full = {
-  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; vert?: string }
+  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; verticalPosition?: string }
   fill?: { pattern?: string; fg?: Color; bg?: Color }
   borders?: Record<string, Line>
   align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number }
-  numFmt?: string
+  numberFormat?: string
   protection?: { locked?: boolean; hidden?: boolean }
 }
 
@@ -131,7 +131,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     void query<{ style?: Full }>('cell.get', { cell: info.active }).then((cell) => {
       const st = cell?.style ?? {}
       setStart(st)
-      const code = st.numFmt ?? 'General'
+      const code = st.numberFormat ?? 'General'
       const cat = categoryOf(code)
       setCategory(cat)
       setDecimals(cat === 'general' ? 2 : decimalsOf(code))
@@ -155,7 +155,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setUnderline(st.font?.underline ?? 'none')
       setFontColor(hexOf(st.font?.color))
       setStrike(st.font?.strikethrough === 'single')
-      setVert(st.font?.vert ?? 'baseline')
+      setVert(st.font?.verticalPosition ?? 'baseline')
       setEdges([])
       setDrawn(Object.fromEntries(EDGES.map((edge) => [edge, false])))
       setFill(undefined)
@@ -206,7 +206,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
   }
   const ok = async () => {
     const style: Record<string, unknown> = {}
-    if (code !== (start.numFmt ?? 'General')) style.numFmt = code
+    if (code !== (start.numberFormat ?? 'General')) style.numberFormat = code
     const align: Record<string, unknown> = {}
     if (h !== (start.align?.horizontal ?? 'general')) align.horizontal = h
     if (v !== (start.align?.vertical ?? 'bottom')) align.vertical = v
@@ -223,7 +223,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (underline !== (start.font?.underline ?? 'none')) f.underline = underline
     if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ?? 'auto'
     if (strike !== (start.font?.strikethrough === 'single')) f.strikethrough = strike ? 'single' : 'none'
-    if (vert !== (start.font?.vert ?? 'baseline')) f.vert = vert
+    if (vert !== (start.font?.verticalPosition ?? 'baseline')) f.verticalPosition = vert
     if (Object.keys(f).length) style.font = f
     if (fill !== undefined) style.fill = fill ?? 'none'
     if (locked !== (start.protection?.locked !== false) || hidden !== (start.protection?.hidden === true)) style.protection = { locked, hidden }
