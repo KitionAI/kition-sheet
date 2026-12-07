@@ -166,7 +166,7 @@ pub fn specs() -> Vec<CommandSpec> {
                 let text = p.get("text").and_then(Json::as_str).unwrap_or("Your text here");
                 let mut params = json!({
                     "kind": "textBox",
-                    "paragraphs": [{ "align": "center", "runs": [{ "text": text, "fontSize": 36, "bold": true, "color": { "rgb": "#156082" } }] }],
+                    "text": { "paragraphs": [{ "align": "center", "runs": [{ "text": text, "fontSize": 36, "bold": true, "color": { "rgb": "#156082" } }] }] },
                     "fill": { "none": true },
                     "stroke": { "none": true },
                 });
@@ -2050,7 +2050,8 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         if !quote.is_empty() {
             anchor["quote"] = json!(quote);
         }
-        let one = |n: usize, who: &str, body: &str| json!({"id": n.to_string(), "author": who, "name": who, "body": body, "created": ""});
+        // A comment's time is not kept: `created` is left out.
+        let one = |n: usize, who: &str, body: &str| json!({"id": n.to_string(), "author": who, "name": who, "body": body});
         let mut comments = vec![one(0, &c.author, &c.text)];
         comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, body)));
         out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "note": !c.threaded, "comments": comments}));

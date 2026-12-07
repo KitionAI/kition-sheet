@@ -865,7 +865,7 @@
         "author": { "kind": "string", "label": "author's principal" },
         "name": { "kind": "string", "optional": true, "label": "author's name" },
         "body": { "kind": "text", "label": "comment text" },
-        "created": { "kind": "string", "label": "when it was written" }
+        "created": { "kind": "string", "optional": true, "label": "when it was written" }
       }
     },
     "Style": {

@@ -161,7 +161,8 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[(String, String)
                 out.push(id);
             }
             None => {
-                let fields = [("author".to_owned(), json!("")), ("name".to_owned(), json!(name)), ("created".to_owned(), json!(""))];
+                // Its time is not known: `created` is left out.
+                let fields = [("author".to_owned(), json!("")), ("name".to_owned(), json!(name))];
                 let id = tx.create(COMMENT, fields.into_iter().collect())?;
                 tx.text_insert(&id, BODY, 0, text)?;
                 wrote = true;

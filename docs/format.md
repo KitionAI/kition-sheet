@@ -354,7 +354,7 @@ tool id `col:` + `key`.
 | --- | --- | --- | --- |
 | `author` | string |  | "author's principal" |
 | `body` | text | plain text | "comment text" |
-| `created` | string |  | "when it was written" |
+| `created` | string |  | optional, "when it was written" |
 | `name` | string |  | optional, "author's name" |
 
 ### `CommentThread`

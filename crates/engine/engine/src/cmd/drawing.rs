@@ -1480,7 +1480,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                json!({ "kind": "textBox", "paragraphs": [{ "runs": [{ "text": "Art", "bold": true }, { "text": " text" }] }] }),
+                json!({ "kind": "textBox", "text": { "paragraphs": [{ "runs": [{ "text": "Art", "bold": true }, { "text": " text" }] }] } }),
             )
             .unwrap()["id"]
             .as_str()
