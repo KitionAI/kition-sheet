@@ -301,7 +301,7 @@ pub fn rich() -> Workbook {
                 replies: vec![("Bo".into(), "yes".into())],
                 threaded: true,
                 resolved: false,
-                visible: false,
+                hidden: true,
             },
         );
         d.hyperlinks.insert(at("A3"), Hyperlink::new("https://example.com".into(), Some("site".into())));

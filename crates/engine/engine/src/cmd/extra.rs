@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             select_data
         ),
-        cmd!("chart.changeType", "Change Chart Type…", ["Chart Design", "Type"], None, "{chart?, type, subtype?}", has_doc, |s, p| s
+        cmd!("chart.changeType", "Change Chart Type…", ["Chart Design", "Type"], None, "{chart?, kind, subtype?}", has_doc, |s, p| s
             .execute("chart.set", p.clone())),
         cmd!(
             "chart.move",

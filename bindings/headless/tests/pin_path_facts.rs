@@ -115,7 +115,7 @@ async fn conditional_edits_hold_shared_connector_inputs() {
     let basis = fixture.basis().await;
     fixture.colleague(&[("drawing.transform", json!({"id":1,"dx":30}))]);
     let before = fixture.bytes();
-    let result = fixture.run(basis, "conditionalFormat.apply", json!({"range":"B2","rule":{"type":"blanks"}})).await;
+    let result = fixture.run(basis, "conditionalFormat.apply", json!({"range":"B2","rule":{"kind":"blanks"}})).await;
     let mut failures = Vec::new();
     refused(&result, &before, &fixture, "conditional connector tail", &mut failures);
     fixture.shutdown().await;

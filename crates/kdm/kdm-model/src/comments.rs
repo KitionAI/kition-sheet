@@ -5,7 +5,7 @@
 //! for a comment read from a file or written by the engine), their display name (`name`), its
 //! `body` (a KDM `text`: two people editing it at once merge by character) and when it was written
 //! (`created`). The thread has `resolved`, `kind` (`note`, an Office note; `thread`, a threaded
-//! comment) and `visible` (a note shown on the sheet).
+//! comment) and `hidden` (a note shown only on hover).
 //!
 //! Nothing in the content points at a thread: a sheet's comments are the threads anchored on it,
 //! found by their anchors, and a principal that may only comment changes only these objects. A
@@ -106,7 +106,7 @@ fn registers(c: &Comment) -> Map<String, Value> {
     [
         ("kind".to_owned(), json!(if c.threaded { "thread" } else { "note" })),
         ("resolved".to_owned(), json!(c.resolved)),
-        ("visible".to_owned(), json!(c.visible)),
+        ("hidden".to_owned(), json!(c.hidden)),
     ]
     .into_iter()
     .collect()
@@ -228,6 +228,7 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
         replies: messages.collect(),
         threaded: string(id, "kind").as_deref() != Some("note"),
         resolved: flag("resolved"),
-        visible: flag("visible"),
+        // Left out, a note is hidden until hovered, as a new note is.
+        hidden: replica.get(id, "hidden").ok().and_then(|v| v.as_bool()).unwrap_or(true),
     })
 }

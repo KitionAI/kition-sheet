@@ -18,7 +18,7 @@ async fn replaced_chart_fields_and_preserved_defaults_refuse_outside_changes() {
         ("chart.addElement", json!({"chart":1,"element":"title","on":false}), "chart.set", json!({"chart":1,"title":"Outside"}), true),
         ("chart.addElement", json!({"chart":1,"element":"axisTitles","on":false}), "chart.set", json!({"chart":1,"xTitle":"Outside"}), true),
         ("chart.quickLayout", json!({"chart":1,"layout":2}), "chart.set", json!({"chart":1,"legend":"none"}), true),
-        ("chart.changeType", json!({"chart":1,"type":"line"}), "chart.set", json!({"chart":1,"type":"area"}), true),
+        ("chart.changeType", json!({"chart":1,"kind":"line"}), "chart.set", json!({"chart":1,"kind":"area"}), true),
         ("chart.selectData", json!({"chart":1,"range":"A1:C4"}), "chart.selectData", json!({"chart":1,"range":"A1:B4"}), true),
         ("chart.set", json!({"chart":1,"title":"Updated"}), "chart.set", json!({"chart":1,"title":"Outside"}), true),
         ("chart.set", json!({"chart":1,"legend":"bottom"}), "chart.set", json!({"chart":1,"legend":"none"}), true),
@@ -28,7 +28,7 @@ async fn replaced_chart_fields_and_preserved_defaults_refuse_outside_changes() {
         ("chart.selectData", json!({"chart":1,"range":"A1:C4"}), "cell.set", json!({"cell":"B2","input":"77"}), true),
     ] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","type":"column","title":"Original"}))]);
+        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","kind":"column","title":"Original"}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(other_command, other_params.clone())]);
         let outside = fixture.bytes();

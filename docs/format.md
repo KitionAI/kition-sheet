@@ -372,9 +372,9 @@ tool id `comment:` + `address`.
 | `address` | string |  | optional, read-only |
 | `anchor` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) | "where the thread is" |
 | `comments` | list | `Comment` |  |
+| `hidden` | boolean |  | optional, "shown only on hover", Left out: hidden. |
 | `kind` | enum | one of `note`, `thread` | optional, "note or thread" |
 | `resolved` | boolean |  | optional, "resolved" |
-| `visible` | boolean |  | optional, "shown" |
 
 ### `CondFormat`
 
@@ -899,13 +899,13 @@ read-only (kept as read).
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `ranges` | json | array of [`RangeToken`](#rangetoken) | read-only, The ranges the validation applies to. |
-| `rule` | json | members `type`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more | read-only |
+| `rule` | json | members `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more | read-only |
 
 `Validation.rule` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `type` | one of `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` |  | required |  |
+| `kind` | one of `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` |  | required |  |
 | `operator` | one of `between`, `notBetween`, `equal`, `notEqual`, `greater`, `less`, `greaterOrEqual`, `lessOrEqual` |  | required |  |
 | `formula1` | string |  | required | In id form. |
 | `formula2` | string |  |  | In id form. |
@@ -1219,8 +1219,8 @@ Told apart by `kind`:
 - `min`: object
 - `max`: object
 - `number`: `value`: number
-- `percent`: `value`: number
-- `percentile`: `value`: number
+- `percent`: `value`: number (≥ 0, ≤ 1)
+- `percentile`: `value`: number (≥ 0, ≤ 1)
 - `formula`: `value`: string
 
 ## Shared types

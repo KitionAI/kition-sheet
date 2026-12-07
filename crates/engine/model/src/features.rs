@@ -115,8 +115,8 @@ pub enum CfOperator {
 }
 
 /// A threshold of a colour scale, a data bar or an icon set. Written `{"kind": "min"}`,
-/// `{"kind": "number", "value": 5}` (also `percent` and `percentile`, their value 0 to 100 as the
-/// rule names it) or `{"kind": "formula", "value": "$B$2"}`.
+/// `{"kind": "number", "value": 5}` (also `percent` and `percentile`, written as a ratio from 0
+/// to 1 and kept here as the file's 0 to 100) or `{"kind": "formula", "value": "$B$2"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(into = "crate::forms::CfValueForm", from = "crate::forms::CfValueForm")]
 pub enum CfValueKind {
@@ -256,9 +256,8 @@ pub enum ErrorStyle {
 #[serde(rename_all = "camelCase")]
 pub struct Validation {
     pub ranges: Vec<RangeRef>,
-    /// Written as `type`, `operator`, `formula1`, `formula2`, `ignoreBlank` and `dropdown`, the
+    /// Written as `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank` and `dropdown`, the
     /// names `data.validation` and `inspect` give them.
-    #[serde(rename = "type")]
     pub kind: ValidationKind,
     #[serde(rename = "operator")]
     pub op: CfOperator,
@@ -390,7 +389,8 @@ pub struct Comment {
     pub replies: Vec<(String, String)>,
     pub threaded: bool,
     pub resolved: bool,
-    pub visible: bool,
+    /// Shown only on hover (a note's usual state); `false`: always shown.
+    pub hidden: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

@@ -239,7 +239,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     // The notes the legacy drawing shows.
     for cell in visible_notes {
         if let Some(note) = sheet.comments.get_mut(&cell) {
-            note.visible = true;
+            note.hidden = false;
         }
     }
     for rel in rels.iter().filter(|r| r.kind == "threadedComment") {
@@ -857,7 +857,7 @@ fn read_comments(x: &El, sheet: &mut Sheet) {
         {
             text = rest.strip_prefix('\n').unwrap_or(rest).to_string();
         }
-        sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: false, resolved: false, visible: false });
+        sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: false, resolved: false, hidden: true });
     }
 }
 
@@ -874,9 +874,7 @@ fn read_threaded(cx: &Ctx<'_>, x: &El, sheet: &mut Sheet) {
                 if let Some(id) = t.attr("id") {
                     by_id.insert(id.to_string(), cell);
                 }
-                sheet
-                    .comments
-                    .insert(cell, Comment { author, text, replies: vec![], threaded: true, resolved: t.flag("done", false), visible: false });
+                sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: true, resolved: t.flag("done", false), hidden: true });
             }
         }
     }

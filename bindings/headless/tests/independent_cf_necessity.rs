@@ -17,7 +17,7 @@ async fn clear_rules_refuses_changed_rule_ranges_and_accepts_unrelated_shifts() 
         ("A7:B8", "row.insert", "Sheet1!12", false),
     ] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("conditionalFormat.apply", json!({"range":format!("Sheet1!{range}"),"rule":{"type":"blanks"}}))]);
+        fixture.colleague(&[("conditionalFormat.apply", json!({"range":format!("Sheet1!{range}"),"rule":{"kind":"blanks"}}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(command, json!({"rows":rows}))]);
         let outside = fixture.bytes();
@@ -45,8 +45,8 @@ async fn clearing_one_rule_preserves_another_rules_shifted_range() {
     // same-field decision: the other rule's ranges are not removed.
     let fixture = Fixture::new();
     fixture.colleague(&[
-        ("conditionalFormat.apply", json!({"range":"Sheet1!D9:E10","rule":{"type":"blanks"}})),
-        ("conditionalFormat.apply", json!({"range":"Sheet1!A2:B3","rule":{"type":"blanks"}})),
+        ("conditionalFormat.apply", json!({"range":"Sheet1!D9:E10","rule":{"kind":"blanks"}})),
+        ("conditionalFormat.apply", json!({"range":"Sheet1!A2:B3","rule":{"kind":"blanks"}})),
     ]);
     let basis = fixture.basis().await;
     fixture.colleague(&[("row.insert", json!({"rows":"Sheet1!8"}))]);

@@ -39,7 +39,7 @@ mod tests {
                 replies: vec![("B".into(), "r".into())],
                 threaded: true,
                 resolved: false,
-                visible: false,
+                hidden: true,
             },
         );
         s.hyperlinks.insert(c3, Hyperlink::new("Sheet1!A1".into(), Some("jump".into())));

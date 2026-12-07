@@ -507,11 +507,11 @@ fn insert_delete_cells_adjust() {
     s.execute("name.define", json!({"name": "Fourth", "refersTo": "=Sheet1!$A$4"})).unwrap();
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A4:A5", "rule": {"type": "cellIs", "operator": "greater", "value": "3", "preset": "redText"}}),
+        json!({"range": "A4:A5", "rule": {"kind": "cellIs", "operator": "greater", "value": "3", "preset": "redText"}}),
     )
     .unwrap();
-    s.execute("data.validation", json!({"range": "A5", "type": "whole", "operator": "greater", "formula1": "0"})).unwrap();
-    s.execute("chart.insert", json!({"range": "A1:A5", "type": "line"})).unwrap();
+    s.execute("data.validation", json!({"range": "A5", "kind": "whole", "operator": "greater", "formula1": "0"})).unwrap();
+    s.execute("chart.insert", json!({"range": "A1:A5", "kind": "line"})).unwrap();
     // Insert A3 shifting down: ranges across the insertion grow, references below move.
     s.execute("cell.insert", json!({"range": "A3", "shift": "down"})).unwrap();
     assert_eq!(formula(&mut s, "C1"), "=SUM(A1:A6)");
@@ -1383,7 +1383,7 @@ fn switch_row_column_on_a_chart_read_from_a_file() {
         json!({"range": "A1", "values": [["", "North", "South", "East", "West"], ["Mon", 10, 14, 9, 12], ["Tue", 12, 15, 11, 14], ["Wed", 14, 16, 10, 11], ["Thu", 11, 13, 8, 9], ["Fri", 9, 12, 7, 11], ["Sat", 11, 15, 10, 14]]}),
     )
     .unwrap();
-    s.execute("chart.insert", json!({"type": "column", "range": "A1:E7"})).unwrap();
+    s.execute("chart.insert", json!({"kind": "column", "range": "A1:E7"})).unwrap();
     let r = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap();
     let b64 = r["base64"].as_str().unwrap().to_string();
     s.execute("file.open", json!({"name": "x.xlsx", "base64": b64})).unwrap();
@@ -1414,7 +1414,7 @@ fn switch_row_column_with_whole_column_refs_is_bounded() {
     let mut s = s();
     s.execute("range.setValues", json!({"range": "A1", "values": [["", "North", "South"], ["Mon", 10, 14], ["Tue", 12, 15], ["Wed", 14, 16]]}))
         .unwrap();
-    s.execute("chart.insert", json!({"type": "column", "range": "A1:C4"})).unwrap();
+    s.execute("chart.insert", json!({"kind": "column", "range": "A1:C4"})).unwrap();
     // As read from a file: no source block, series over whole columns.
     let whole = |s: &mut Session| {
         let c = &mut std::sync::Arc::make_mut(&mut s.doc_mut().unwrap().wb).sheet_mut(0).unwrap().charts[0];
@@ -1852,7 +1852,7 @@ fn ymd(y: i64, m: i64, d: i64) -> Value {
 fn series_date(seed: &str, range: &str, unit: &str) -> Session {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "A1", "input": seed})).unwrap();
-    s.execute("edit.fillSeries", json!({"range": range, "direction": "columns", "type": "date", "dateUnit": unit})).unwrap();
+    s.execute("edit.fillSeries", json!({"range": range, "direction": "columns", "kind": "date", "dateUnit": unit})).unwrap();
     s
 }
 
@@ -2165,7 +2165,7 @@ fn a_copied_sheet_refers_to_itself_and_keeps_other_references() {
     ] {
         s.execute("cell.set", json!({"cell": cell, "input": input})).unwrap();
     }
-    s.execute("chart.insert", json!({"range": "A1:B3", "type": "column", "at": "F2"})).unwrap();
+    s.execute("chart.insert", json!({"range": "A1:B3", "kind": "column", "at": "F2"})).unwrap();
     let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
     s.execute("image.insert", json!({"base64": png, "at": "H10", "width": 40, "height": 30})).unwrap();
     let mut doc = s.doc().unwrap().wb.as_ref().clone();

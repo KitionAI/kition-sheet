@@ -46,7 +46,7 @@ export type TableInfo = {
 /** A data validation rule in `data.validation`'s terms (`inspect().validation.rule`). */
 export type ValidationRule = {
   range: string
-  type: 'any' | 'whole' | 'decimal' | 'list' | 'date' | 'time' | 'textLength' | 'custom'
+  kind: 'any' | 'whole' | 'decimal' | 'list' | 'date' | 'time' | 'textLength' | 'custom'
   operator: string
   formula1: string
   formula2?: string | null

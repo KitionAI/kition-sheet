@@ -1119,7 +1119,7 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
     s.push_str(&control_types.replace("<v:shapetype id=\"_x0000_t202\"", "<v:shapetype id=\"_x0000_t202-kept\""));
     for (i, (cell, c)) in sheet.comments.iter().enumerate() {
         let id = u64::from(note_block) * 1024 + 1 + i as u64;
-        let vis = if c.visible { "visible" } else { "hidden" };
+        let vis = if c.hidden { "hidden" } else { "visible" };
         let _ = write!(
             s,
             "<v:shape id=\"_x0000_s{id}\" type=\"#_x0000_t202\" style=\"position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:{};visibility:{vis}\" fillcolor=\"#ffffe1\" o:insetmode=\"auto\"><v:fill color2=\"#ffffe1\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}, 15, {}, 2, {}, 15, {}, 16</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column>{}</x:ClientData></v:shape>",
@@ -1130,7 +1130,7 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
             cell.row + 4,
             cell.row,
             cell.col,
-            if c.visible { "<x:Visible/>" } else { "" }
+            if c.hidden { "" } else { "<x:Visible/>" }
         );
     }
     s.push_str(&control_shapes);

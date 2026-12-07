@@ -280,13 +280,13 @@ fn draws_conditional_formats() {
     use kition_kit::KitDocument;
     let mut doc = numbers();
     let plain = pixels_like(&doc, (0.0, 0.0, 200, 120), [0x63, 0x8E, 0xC6]);
-    doc.execute("conditionalFormat.apply", json!({ "range": "A1:A4", "rule": { "type": "dataBar" } })).unwrap();
+    doc.execute("conditionalFormat.apply", json!({ "range": "A1:A4", "rule": { "kind": "dataBar" } })).unwrap();
     let barred = doc.render(0.0, 0.0, 1.0, 200, 120).unwrap();
     let blue = barred.chunks(4).filter(|px| px[2] > px[0].saturating_add(40)).count();
     assert!(blue > 200 && plain == 0, "data bars drew {blue} bluish pixels");
 
     let mut scaled = numbers();
-    scaled.execute("conditionalFormat.apply", json!({ "range": "A1:A4", "rule": { "type": "colorScale" } })).unwrap();
+    scaled.execute("conditionalFormat.apply", json!({ "range": "A1:A4", "rule": { "kind": "colorScale" } })).unwrap();
     let pixels = scaled.render(0.0, 0.0, 1.0, 200, 120).unwrap();
     let tinted = pixels.chunks(4).filter(|px| px[0].abs_diff(px[1]) > 40 || px[1].abs_diff(px[2]) > 40).count();
     assert!(tinted > 500, "a color scale tinted {tinted} pixels");
@@ -315,7 +315,7 @@ fn draws_charts_over_the_cells() {
     use kition_kit::KitDocument;
     let mut doc = numbers();
     let blank = doc.render(200.0, 0.0, 1.0, 400, 300).unwrap();
-    doc.execute("chart.insert", json!({ "range": "A1:A4", "type": "column", "at": "D2" })).unwrap();
+    doc.execute("chart.insert", json!({ "range": "A1:A4", "kind": "column", "at": "D2" })).unwrap();
     let drawn = doc.render(200.0, 0.0, 1.0, 400, 300).unwrap();
     let changed = blank.chunks(4).zip(drawn.chunks(4)).filter(|(a, b)| a != b).count();
     assert!(changed > 5_000, "the chart changed {changed} pixels");
@@ -1388,7 +1388,7 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
 #[test]
 fn typed_values_are_checked_against_data_validation() {
     let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
-    doc.execute("data.validation", json!({ "range": "A1", "type": "list", "formula1": "\"是,否\"", "errorMessage": "只能选择是或否" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "A1", "kind": "list", "formula1": "\"是,否\"", "errorMessage": "只能选择是或否" })).unwrap();
     click(&mut doc, centre(0, 0), false);
     KitTools::text(&mut doc, "也许", 1.0).unwrap();
     key(&mut doc, "Enter", false);
@@ -1554,8 +1554,8 @@ fn a_filter_buttons_press_asks_for_its_list() {
 #[test]
 fn a_refused_value_waits_for_the_answer_to_the_rules_message() {
     let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
-    doc.execute("data.validation", json!({ "range": "A1", "type": "whole", "operator": "between", "formula1": "1", "formula2": "10", "errorStyle": "warning", "errorTitle": "超出范围", "errorMessage": "请输入 1 到 10" })).unwrap();
-    doc.execute("data.validation", json!({ "range": "A2", "type": "list", "formula1": "\"是,否\"", "inputTitle": "选择", "inputMessage": "是或否" }))
+    doc.execute("data.validation", json!({ "range": "A1", "kind": "whole", "operator": "between", "formula1": "1", "formula2": "10", "errorStyle": "warning", "errorTitle": "超出范围", "errorMessage": "请输入 1 到 10" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "A2", "kind": "list", "formula1": "\"是,否\"", "inputTitle": "选择", "inputMessage": "是或否" }))
         .unwrap();
     click(&mut doc, centre(0, 0), false);
     KitTools::text(&mut doc, "20", 1.0).unwrap();
@@ -1660,10 +1660,10 @@ fn affordances() -> SheetDocument {
     doc.execute("format.fillColor", json!({ "range": "F4", "color": "#C6EFCE" })).unwrap();
     doc.execute("comment.addNote", json!({ "cell": "B2", "body": "A note" })).unwrap();
     doc.execute("comment.add", json!({ "cell": "C2", "body": "A comment", "author": "Example" })).unwrap();
-    doc.execute("conditionalFormat.apply", json!({ "range": "D2:D5", "rule": { "type": "dataBar", "color": "#5B9BD5" } })).unwrap();
-    doc.execute("sparkline.insert", json!({ "range": "B2:D2", "location": "E2", "type": "line", "markers": true })).unwrap();
+    doc.execute("conditionalFormat.apply", json!({ "range": "D2:D5", "rule": { "kind": "dataBar", "color": "#5B9BD5" } })).unwrap();
+    doc.execute("sparkline.insert", json!({ "range": "B2:D2", "location": "E2", "kind": "line", "markers": true })).unwrap();
     doc.execute("data.group", json!({ "rows": "7:8" })).unwrap();
-    doc.execute("chart.insert", json!({ "range": "A1:B5", "type": "column" })).unwrap();
+    doc.execute("chart.insert", json!({ "range": "A1:B5", "kind": "column" })).unwrap();
     let sheet = std::sync::Arc::make_mut(&mut doc.session.doc_mut().unwrap().wb).sheet_mut(0).unwrap();
     // The chart right of everything else, so nothing is under it.
     let anchor = &mut sheet.charts[0].anchor;
@@ -1881,7 +1881,7 @@ fn enter_and_tab_go_round_the_selection() {
     doc.execute("select.set", json!({ "range": "A10:A11,F2:G3", "active": "A10" })).unwrap();
     assert_eq!(walk(&mut doc, "Tab", false, 5), ["A11", "F2", "F3", "G3", "A10"]);
     // A refused value holds: the cell stays open and the active cell where it is.
-    doc.execute("data.validation", json!({ "range": "E5", "type": "list", "formula1": "\"是,否\"" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "E5", "kind": "list", "formula1": "\"是,否\"" })).unwrap();
     doc.execute("select.set", json!({ "range": "E5:E6", "active": "E5" })).unwrap();
     KitTools::text(&mut doc, "也许", 1.0).unwrap();
     press(&mut doc, "Enter", mods(false, false));

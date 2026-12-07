@@ -34,7 +34,7 @@ fn icon(s: &Session, cell: &str) -> usize {
 #[test]
 fn cell_is_honours_the_operator() {
     let mut s = workbook(&[-5.0, 0.0, 5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "cellIs", "operator": "lessThan", "value": 0}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": "lessThan", "value": 0}})).unwrap();
     assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], [true, false, false]);
 
     for (operator, expected) in [
@@ -45,11 +45,11 @@ fn cell_is_honours_the_operator() {
         ("notEqual", [true, false, true]),
     ] {
         let mut s = workbook(&[-5.0, 0.0, 5.0]);
-        s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "cellIs", "operator": operator, "value": 0}})).unwrap();
+        s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": operator, "value": 0}})).unwrap();
         assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], expected, "{operator}");
     }
     let mut s = workbook(&[-5.0, 0.0, 5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "cellIs", "operator": "between", "value": -1, "value2": 9}}))
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": "between", "value": -1, "value2": 9}}))
         .unwrap();
     assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], [false, true, true]);
 }
@@ -74,7 +74,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": "#FFEB9C", "font": {"color": "#9C5700", "bold": true}, "borders": {"bottom": {"style": "thin", "color": "#C00000"}}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": "#FFEB9C", "font": {"color": "#9C5700", "bold": true}, "borders": {"bottom": {"style": "thin", "color": "#C00000"}}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -87,7 +87,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": "#00FF00"}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": {"fg": "#00FF00"}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -95,7 +95,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"rgb": "#0000FF"}, "pattern": "solid"}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": {"fg": {"rgb": "#0000FF"}, "pattern": "solid"}}}}),
     )
     .unwrap();
     assert_eq!(look(&s, "A1").unwrap().style.unwrap().fill.fg, Color::Rgb(255));
@@ -115,8 +115,8 @@ fn style_takes_hex_colours() {
 fn the_higher_priority_rule_wins_the_fill() {
     // The newer rule has the higher priority: a formatted rule added after a colour scale wins.
     let mut s = workbook(&[1.0, 2.0, 3.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "colorScale"}})).unwrap();
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "colorScale"}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
         .unwrap();
     let both = look(&s, "A2").unwrap();
     assert_eq!(both.scale_fill, None);
@@ -125,20 +125,20 @@ fn the_higher_priority_rule_wins_the_fill() {
 
     // A colour scale added last wins over the older rule's fill.
     let mut s = workbook(&[1.0, 2.0, 3.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
         .unwrap();
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"type": "colorScale"}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "colorScale"}})).unwrap();
     assert!(look(&s, "A2").unwrap().scale_fill.is_some());
 }
 
 #[test]
 fn formatted_rules_combine_their_formats() {
     let mut s = workbook(&[5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>0", "style": {"fill": "#00FF00"}}}))
+    s.execute("conditionalFormat.apply", json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": "#00FF00"}}}))
         .unwrap();
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"type": "expression", "formula": "=A1>1", "style": {"font": {"bold": true}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>1", "style": {"font": {"bold": true}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -151,7 +151,7 @@ fn icon_sets_cut_at_percent_of_the_span_by_default() {
     // Percent of min–max: 33 % and 67 % of 1..100 are 33.67 and 67.33. (Percentiles would put
     // 3 in the middle and 4 at the top.)
     let mut s = workbook(&[1.0, 2.0, 3.0, 4.0, 100.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"type": "iconSet", "set": "3Arrows"}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Arrows"}})).unwrap();
     assert_eq!([icon(&s, "A1"), icon(&s, "A3"), icon(&s, "A4"), icon(&s, "A5")], [0, 0, 0, 2]);
 }
 
@@ -160,7 +160,7 @@ fn icon_sets_take_thresholds_and_keep_them_in_xlsx() {
     let mut s = workbook(&[1.0, 2.0, 3.0, 4.0, 100.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1:A5", "rule": {"type": "iconSet", "set": "3Flags", "thresholds": [{"type": "number", "value": 2}, {"type": "number", "value": 4}]}}),
+        json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Flags", "thresholds": [{"kind": "number", "value": 2}, {"kind": "number", "value": 4}]}}),
     )
     .unwrap();
     let icons = |s: &Session| [icon(s, "A1"), icon(s, "A2"), icon(s, "A3"), icon(s, "A4"), icon(s, "A5")];
@@ -171,12 +171,18 @@ fn icon_sets_take_thresholds_and_keep_them_in_xlsx() {
     reopened.add_document(kition_sheet_engine::DocState::new(wb, None, "Book".into()));
     assert_eq!(icons(&reopened), [0, 1, 1, 2, 2]);
 
-    // Bare numbers are percent of the span, as in the dialog.
+    // Bare numbers are ratios of the span (0 to 1); a percent beyond 1 is refused.
     let mut s = workbook(&[0.0, 10.0, 50.0, 90.0, 100.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"type": "iconSet", "set": "3Symbols", "thresholds": [10, 90]}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [0.1, 0.9]}}))
+        .unwrap();
     assert_eq!(icons(&s), [0, 1, 1, 2, 2]);
+    let e = s
+        .execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [10, 90]}}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("ratio from 0 to 1"), "{e}");
     // One threshold per boundary between icons.
     assert!(
-        s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"type": "iconSet", "set": "3Symbols", "thresholds": [10]}})).is_err()
+        s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [0.1]}})).is_err()
     );
 }

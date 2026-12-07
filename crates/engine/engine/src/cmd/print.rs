@@ -1817,7 +1817,7 @@ mod tests {
     fn charts_and_images_are_drawn() {
         let mut s = s();
         s.execute("range.setValues", json!({"range": "A1", "values": [["Fruit", "Qty"], ["Apples", 3], ["Pears", 5]]})).unwrap();
-        s.execute("chart.insert", json!({"range": "A1:B3", "type": "pie"})).unwrap_or_default();
+        s.execute("chart.insert", json!({"range": "A1:B3", "kind": "pie"})).unwrap_or_default();
         s.execute("chart.insert", json!({"range": "A1:B3"})).unwrap_or_default();
         // A 2×2 PNG with transparency.
         let mut png = Vec::new();

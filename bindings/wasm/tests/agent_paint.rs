@@ -179,7 +179,7 @@ fn an_agents_visible_edits_move_the_revision() {
     let steps = [
         ("cell.set", json!({ "cell": "D4", "input": "42" })),
         ("format.fillColor", json!({ "range": "D2:D6", "color": "#FFC000" })),
-        ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "type": "dataBar" } })),
+        ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "kind": "dataBar" } })),
         ("view.freezePanes", json!({ "cell": "B3" })),
         ("view.zoom", json!({ "percent": 150 })),
         ("editor.scheme", json!({ "scheme": "dark" })),

@@ -45,7 +45,7 @@ fn every_object_allocator_rejects_an_imported_maximum_id_without_a_caught_panic(
         ("icon.insert", json!({"name":"check"})),
         ("ink.stroke", json!({"points":[[10,10],[20,20]]})),
         ("drawing.ink", json!({"strokes":[{"points":[[10,10],[20,20]]}]})),
-        ("chart.insert", json!({"range":"A1:B3","type":"column"})),
+        ("chart.insert", json!({"range":"A1:B3","kind":"column"})),
         ("table.insert", json!({"range":"A1:B3","header":true,"name":"Data"})),
         (
             "image.insert",

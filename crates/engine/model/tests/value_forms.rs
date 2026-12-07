@@ -200,9 +200,9 @@ fn a_comment_writes_its_replies_as_objects() {
         replies: vec![("Bo".into(), "yes".into())],
         threaded: true,
         resolved: false,
-        visible: false,
+        hidden: true,
     };
-    pins(&comment, r#"{"author":"Ann","text":"fresh","replies":[{"author":"Bo","text":"yes"}],"threaded":true,"resolved":false,"visible":false}"#);
+    pins(&comment, r#"{"author":"Ann","text":"fresh","replies":[{"author":"Bo","text":"yes"}],"threaded":true,"resolved":false,"hidden":true}"#);
 }
 
 #[test]
@@ -279,7 +279,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
         &CfRule::ColorScale {
             stops: vec![(CfValueKind::Min, Color::Rgb(1)), (CfValueKind::Percentile(50.0), Color::Auto), (CfValueKind::Max, Color::Rgb(2))],
         },
-        r##"{"kind":"colorScale","stops":[{"threshold":{"kind":"min"},"color":{"rgb":"#000001"}},{"threshold":{"kind":"percentile","value":50.0}},{"threshold":{"kind":"max"},"color":{"rgb":"#000002"}}]}"##,
+        r##"{"kind":"colorScale","stops":[{"threshold":{"kind":"min"},"color":{"rgb":"#000001"}},{"threshold":{"kind":"percentile","value":0.5}},{"threshold":{"kind":"max"},"color":{"rgb":"#000002"}}]}"##,
     );
     pins(
         &CfRule::DataBar {
@@ -298,7 +298,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
             reverse: false,
             show_value: true,
         },
-        r#"{"kind":"iconSet","set":"3Arrows","thresholds":[{"kind":"percent","value":0.0},{"kind":"percent","value":33.0}],"reverse":false,"showValue":true}"#,
+        r#"{"kind":"iconSet","set":"3Arrows","thresholds":[{"kind":"percent","value":0.0},{"kind":"percent","value":0.33}],"reverse":false,"showValue":true}"#,
     );
     pins(
         &CfRule::AboveAverage { below: true, equal: false, std_dev: 2, style: Box::default() },
@@ -331,7 +331,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
     };
     pins(
         &rule,
-        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"type":"decimal","operator":"greaterOrEqual","formula1":"1","formula2":"9",
+        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterOrEqual","formula1":"1","formula2":"9",
             "ignoreBlank":false,"dropdown":true,"inputTitle":"In","inputMessage":"msg","showInput":true,"errorTitle":"Err","errorMessage":"bad",
             "errorStyle":"warning","showError":false}"#,
     );

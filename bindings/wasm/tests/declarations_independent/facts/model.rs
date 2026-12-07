@@ -235,7 +235,7 @@ impl Facts {
                 if sheet.comments.contains_key(&at) {
                     more.push((
                         format!("comment:{}!{at}", sheet.sheet_id),
-                        ["anchor", "resolved", "comments", "kind", "visible"].map(str::to_owned).to_vec(),
+                        ["anchor", "resolved", "comments", "kind", "hidden"].map(str::to_owned).to_vec(),
                     ));
                 }
             }

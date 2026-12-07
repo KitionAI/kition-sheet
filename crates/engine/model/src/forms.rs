@@ -164,7 +164,15 @@ pub mod file_word {
 
 // ---------------------------------------------------------------- the model's own forms
 
-/// The JSON form of a [`CfValueKind`].
+/// A ratio (0 to 1) as the percent the model and the file keep, without the binary noise of the
+/// division it came from (0.07 is 7, not 7.000000000000001).
+fn percent_of(ratio: f64) -> f64 {
+    let percent = ratio * 100.0;
+    let tidy = (percent * 1e9).round() / 1e9;
+    if tidy.is_finite() { tidy } else { percent }
+}
+
+/// The JSON form of a [`CfValueKind`]: a percent or percentile as a ratio, 0 to 1.
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum CfValueForm {
@@ -182,8 +190,8 @@ impl From<CfValueKind> for CfValueForm {
             CfValueKind::Min => CfValueForm::Min,
             CfValueKind::Max => CfValueForm::Max,
             CfValueKind::Number(value) => CfValueForm::Number { value },
-            CfValueKind::Percent(value) => CfValueForm::Percent { value },
-            CfValueKind::Percentile(value) => CfValueForm::Percentile { value },
+            CfValueKind::Percent(value) => CfValueForm::Percent { value: value / 100.0 },
+            CfValueKind::Percentile(value) => CfValueForm::Percentile { value: value / 100.0 },
             CfValueKind::Formula(value) => CfValueForm::Formula { value },
         }
     }
@@ -195,8 +203,8 @@ impl From<CfValueForm> for CfValueKind {
             CfValueForm::Min => CfValueKind::Min,
             CfValueForm::Max => CfValueKind::Max,
             CfValueForm::Number { value } => CfValueKind::Number(value),
-            CfValueForm::Percent { value } => CfValueKind::Percent(value),
-            CfValueForm::Percentile { value } => CfValueKind::Percentile(value),
+            CfValueForm::Percent { value } => CfValueKind::Percent(percent_of(value)),
+            CfValueForm::Percentile { value } => CfValueKind::Percentile(percent_of(value)),
             CfValueForm::Formula { value } => CfValueKind::Formula(value),
         }
     }

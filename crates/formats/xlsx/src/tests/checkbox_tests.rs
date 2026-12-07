@@ -131,7 +131,7 @@ fn form_controls_are_kept_on_save() {
     wb.sheet_mut(0)
         .unwrap()
         .comments
-        .insert(at("A1"), Comment { author: "K".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, visible: false });
+        .insert(at("A1"), Comment { author: "K".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, hidden: true });
     let saved = write_xlsx(&wb).unwrap();
     let sheet = part(&saved, "xl/worksheets/sheet1.xml").unwrap();
     assert!(sheet.contains("<legacyDrawing r:id=") && sheet.contains("<controls>") && sheet.contains("name=\"Check Box 1\""), "{sheet}");

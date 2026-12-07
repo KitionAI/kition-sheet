@@ -47,6 +47,7 @@ pub struct CommandSpec {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CommandInfo {
     pub id: &'static str,
     pub label: &'static str,

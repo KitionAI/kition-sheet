@@ -142,7 +142,7 @@ async fn inserted_rows_hold_the_conditional_format_boundary_they_extend() {
             let f = Fixture::new();
             let basis = f.basis().await;
             let range = if related { boundary } else { unrelated };
-            f.colleague(&[("conditionalFormat.apply", json!({"range":range,"rule":{"type":"expression","formula":"1=1"}}))]);
+            f.colleague(&[("conditionalFormat.apply", json!({"range":range,"rule":{"kind":"expression","formula":"1=1"}}))]);
             let before = f.bytes();
             let answer = f.run(basis, command, params.clone()).await;
             if related {

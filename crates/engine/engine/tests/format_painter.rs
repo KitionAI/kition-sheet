@@ -83,11 +83,11 @@ fn painting_keeps_values_formulas_and_the_cells_other_features() {
     run(&mut s, "cell.set", json!({"cell": "B1", "input": "=SUM(A1:A1)"}));
     run(&mut s, "cell.set", json!({"cell": "C1", "input": "text"}));
     run(&mut s, "link.insert", json!({"cell": "C1", "target": "https://example.com"}));
-    run(&mut s, "data.validation", json!({"range": "D1", "type": "list", "formula1": "\"甲,乙\""}));
+    run(&mut s, "data.validation", json!({"range": "D1", "kind": "list", "formula1": "\"甲,乙\""}));
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "E1", "rule": {"type": "cellIs", "operator": "greaterThan", "value": "5", "style": {"fill": "#00FF00"}}}),
+        json!({"range": "E1", "rule": {"kind": "cellIs", "operator": "greaterThan", "value": "5", "style": {"fill": "#00FF00"}}}),
     );
     run(&mut s, "row.setHeight", json!({"rows": "1", "height": 22.5}));
     run(&mut s, "select.set", json!({"range": "A1"}));

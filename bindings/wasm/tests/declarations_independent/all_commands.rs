@@ -1057,7 +1057,7 @@ fn object_probe() -> (Set, Set, Set) {
     for x in [10, 180] {
         doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap();
     }
-    doc.execute("chart.insert", json!({"range":"A1:C3","type":"column"})).unwrap();
+    doc.execute("chart.insert", json!({"range":"A1:C3","kind":"column"})).unwrap();
     doc.execute("table.insert", json!({"range":"A1:C3","name":"Sales","header":true})).unwrap();
     let connector = doc.execute("drawing.connect", json!({"from":2,"to":3})).unwrap()["id"].as_str().unwrap().parse::<u32>().unwrap();
     let mut grouped = Vec::new();
@@ -1606,7 +1606,7 @@ fn chart_field_probe() -> (Set, Set) {
     use serde_json::json;
     let mut doc = kition_sheet_kit::SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("range.setValues", json!({"range":"A1","values":[["Name","Value","Other"],["One",1,2],["Two",3,4],["Three",5,6]]})).unwrap();
-    doc.execute("chart.insert", json!({"range":"A1:C4","type":"column","title":"Original"})).unwrap();
+    doc.execute("chart.insert", json!({"range":"A1:C4","kind":"column","title":"Original"})).unwrap();
     doc.version().unwrap();
     let mut less = BTreeSet::new();
     let mut more = BTreeSet::new();

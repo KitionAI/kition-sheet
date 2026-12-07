@@ -215,10 +215,10 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
         "chart.delete" => vec!["*".into()],
         "chart.set" | "chart.changeType" => {
             let mut fields: Vec<_> = [
-                ("type", "kind"),
-                // A type sets the scatter style and its series' own types and data members.
-                ("type", "scatterStyle"),
-                ("type", "series"),
+                ("kind", "kind"),
+                // A kind sets the scatter style and its series' own types and data members.
+                ("kind", "scatterStyle"),
+                ("kind", "series"),
                 // A waterfall's totals are its first series'.
                 ("totals", "series"),
                 ("title", "title"),
@@ -234,7 +234,7 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
             .map(|(_, field)| format!("parts.{field}"))
             .collect();
             fields.dedup();
-            if params.get("totals").is_some() && params.get("type").is_none() {
+            if params.get("totals").is_some() && params.get("kind").is_none() {
                 fields.push("parts.kind".into());
             }
             if ["at", "width", "height", "dx", "dy"].iter().any(|key| params.get(*key).is_some()) {

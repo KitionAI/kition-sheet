@@ -59,8 +59,8 @@ async fn arrange_group_ids_follow_kind_for_chart_and_image_anchors() {
             let fixture = Fixture::new();
             if kind == "chart" {
                 fixture.colleague(&[
-                    ("chart.insert", json!({"range":"A1:C4","at":"B2","type":"column"})),
-                    ("chart.insert", json!({"range":"A1:C4","at":"F5","type":"column"})),
+                    ("chart.insert", json!({"range":"A1:C4","at":"B2","kind":"column"})),
+                    ("chart.insert", json!({"range":"A1:C4","at":"F5","kind":"column"})),
                 ]);
             } else {
                 fixture.colleague(&[

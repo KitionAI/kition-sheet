@@ -454,7 +454,7 @@ try {
     await ai([
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [[10], [20], [30]] } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { type: 'cellIs', operator: 'greaterThan', value: '50', style: { fill: '#FF0000' } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellIs', operator: 'greaterThan', value: '50', style: { fill: '#FF0000' } } } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')
@@ -470,7 +470,7 @@ try {
     await build(numbered(3), { fill: false })
     await ai([
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'data.validation', params: { range: 'D1:D10', type: 'list', formula1: '是,否' } },
+      { command: 'data.validation', params: { range: 'D1:D10', kind: 'list', formula1: '是,否' } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')
@@ -486,7 +486,7 @@ try {
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [['项', '值'], ['a', 3], ['b', 5]] } },
       { command: 'comment.addNote', params: { cell: `${q('工作表2')}!E1`, body: '待复核' } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'chart.insert', params: { range: 'A1:B3', type: 'column', at: 'G2' } },
+      { command: 'chart.insert', params: { range: 'A1:B3', kind: 'column', at: 'G2' } },
       { command: 'image.insert', params: { base64: PNG, at: 'C8', width: 80, height: 60 } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])

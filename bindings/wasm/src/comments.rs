@@ -96,7 +96,7 @@ impl SheetDocument {
         let mut place = json!({ "found": true, "sheet": shown.name, "range": range.a1(), "active": active });
         if active {
             let (x0, y0, x1, y1) = Self::cell_rect(shown, range);
-            place["rect"] = json!([x0, y0, x1 - x0, y1 - y0]);
+            place["frame"] = json!({ "x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0 });
         }
         place
     }

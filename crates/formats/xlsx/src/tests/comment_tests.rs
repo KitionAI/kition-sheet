@@ -35,10 +35,10 @@ fn threads_and_notes_round_trip_in_office_parts() {
         replies: vec![("Bo".into(), "Yes & <checked>".into()), ("Ann".into(), "Thanks".into())],
         threaded: true,
         resolved: true,
-        visible: false,
+        hidden: true,
     };
-    let note = Comment { author: "Cy".into(), text: "A note".into(), replies: vec![], threaded: false, resolved: false, visible: true };
-    let hidden = Comment { author: "Cy".into(), text: "Hidden note".into(), replies: vec![], threaded: false, resolved: false, visible: false };
+    let note = Comment { author: "Cy".into(), text: "A note".into(), replies: vec![], threaded: false, resolved: false, hidden: false };
+    let hidden = Comment { author: "Cy".into(), text: "Hidden note".into(), replies: vec![], threaded: false, resolved: false, hidden: true };
     sheet.comments.insert(at("B2"), thread.clone());
     sheet.comments.insert(at("D4"), note.clone());
     sheet.comments.insert(at("E5"), hidden.clone());
@@ -69,7 +69,7 @@ fn a_workbook_without_threads_writes_no_threaded_parts() {
     wb.sheet_mut(0)
         .unwrap()
         .comments
-        .insert(at("A1"), Comment { author: "Cy".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, visible: false });
+        .insert(at("A1"), Comment { author: "Cy".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, hidden: true });
     let bytes = write_xlsx(&wb).unwrap();
     assert!(text_of(&bytes, "xl/persons/person.xml").is_none());
     assert!(text_of(&bytes, "xl/threadedComments/threadedComment1.xml").is_none());

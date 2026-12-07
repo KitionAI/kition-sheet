@@ -8,7 +8,7 @@ fn fixture() -> Session {
     let mut session = Session::new();
     session.new_workbook();
     session.execute("range.setValues", json!({"range":"A1","values":[["Name","Value","Other"],["One",1,2],["Two",3,4]]})).unwrap();
-    session.execute("chart.insert", json!({"range":"A1:C3","type":"column","title":"Original"})).unwrap();
+    session.execute("chart.insert", json!({"range":"A1:C3","kind":"column","title":"Original"})).unwrap();
     session.execute("sheet.insert", json!({"name":"Sheet2"})).unwrap();
     session.execute("sheet.activate", json!({"sheet":"Sheet1"})).unwrap();
     session
@@ -20,7 +20,7 @@ fn calls() -> [(&'static str, Value); 10] {
         ("chart.quickLayout", json!({"chart":1,"layout":2})),
         ("chart.changeColors", json!({"chart":1,"colors":["#123456"]})),
         ("chart.selectData", json!({"chart":1,"range":"B1:C3"})),
-        ("chart.changeType", json!({"chart":1,"type":"line"})),
+        ("chart.changeType", json!({"chart":1,"kind":"line"})),
         ("chart.formatSelection", json!({"chart":1,"series":0,"color":"#123456"})),
         ("chart.shapeFill", json!({"chart":1,"series":0,"color":"#123456"})),
         ("chart.set", json!({"chart":1,"title":"Changed"})),

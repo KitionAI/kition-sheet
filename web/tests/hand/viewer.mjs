@@ -54,7 +54,7 @@ async function start(which) {
     { command: 'cell.set', params: { cell: 'A9', input: 'Budget' } },
     { command: 'cell.set', params: { cell: 'B9', input: '5' } },
     { command: 'cell.set', params: { cell: 'B10', input: '=B9*2' } },
-    { command: 'data.validation', params: { range: 'D9', type: 'list', formula1: '"Yes,No"' } },
+    { command: 'data.validation', params: { range: 'D9', kind: 'list', formula1: '"Yes,No"' } },
     { command: 'sheet.insert', params: { name: 'Notes', before: 1 } },
     { command: 'sheet.activate', params: { sheet: 0 } },
   ])

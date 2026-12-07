@@ -7,7 +7,7 @@ use serde_json::json;
 fn exhausted_conditional_format_priority_returns_an_error_without_a_panic() {
     let mut session = Session::new();
     session.new_workbook();
-    let params = json!({"range":"A1:B2","rule":{"type":"cellIs","value":3}});
+    let params = json!({"range":"A1:B2","rule":{"kind":"cellIs","value":3}});
     session.execute("conditionalFormat.apply", params.clone()).unwrap();
     std::sync::Arc::make_mut(&mut session.doc_mut().unwrap().wb).sheet_mut(0).unwrap().cond_formats[0].priority = u32::MAX - 1;
     session.execute("conditionalFormat.apply", params.clone()).unwrap();

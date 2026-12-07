@@ -77,15 +77,15 @@ fn features_on_sheet2() -> Session {
         set(&mut s, "Sheet2", &format!("A{}", i + 1), &v.to_string());
         set(&mut s, "Sheet1", &format!("A{}", i + 1), &v.to_string());
     }
-    run(&mut s, "chart.insert", json!({"range": "Sheet1!A1:A3", "type": "column"}));
+    run(&mut s, "chart.insert", json!({"range": "Sheet1!A1:A3", "kind": "column"}));
     sheet_mut(&mut s, "Sheet1").charts[0].series[0].values =
         kition_sheet_model::stored::NumberData::Ref(kition_sheet_model::stored::CellRef::new("Sheet2!$A$1:$A$3"));
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet1!C1:C3", "rule": {"type": "expression", "formula": "=Sheet2!$A1>1", "style": {"fill": "#FF0000"}}}),
+        json!({"range": "Sheet1!C1:C3", "rule": {"kind": "expression", "formula": "=Sheet2!$A1>1", "style": {"fill": "#FF0000"}}}),
     );
-    run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "type": "list", "formula1": "=Sheet2!$A$1:$A$3"}));
+    run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "kind": "list", "formula1": "=Sheet2!$A$1:$A$3"}));
     run(&mut s, "name.define", json!({"name": "Rate", "refersTo": "=Sheet2!$A$2"}));
     set(&mut s, "Sheet1", "E1", "=Rate*10");
     s
@@ -142,13 +142,13 @@ fn inserting_rows_moves_references_from_every_sheet_names_cf_and_validation() {
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet1!C1:C5", "rule": {"type": "expression", "formula": "=$A1>2", "style": {"fill": "#FF0000"}}}),
+        json!({"range": "Sheet1!C1:C5", "rule": {"kind": "expression", "formula": "=$A1>2", "style": {"fill": "#FF0000"}}}),
     );
-    run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "type": "list", "formula1": "=$A$1:$A$5"}));
+    run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "kind": "list", "formula1": "=$A$1:$A$5"}));
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet2!B1:B2", "rule": {"type": "expression", "formula": "=Sheet1!$A$5>0", "style": {"fill": "#00FF00"}}}),
+        json!({"range": "Sheet2!B1:B2", "rule": {"kind": "expression", "formula": "=Sheet1!$A$5>0", "style": {"fill": "#00FF00"}}}),
     );
 
     run(&mut s, "row.insert", json!({"sheet": "Sheet1", "rows": "2:3"}));

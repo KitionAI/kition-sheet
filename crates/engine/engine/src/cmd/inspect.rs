@@ -56,7 +56,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "sparklines": sh.sparklines.iter().map(|sp| {
                     let (owner, body) = split_sheet(&sp.source);
                     let source = if owner.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(&sh.name)) { body } else { &sp.source };
-                    json!({"cell": sp.cell.a1(), "source": source, "type": match sp.kind {
+                    json!({"cell": sp.cell.a1(), "source": source, "kind": match sp.kind {
                         kition_sheet_model::SparklineKind::Line => "line",
                         kition_sheet_model::SparklineKind::Column => "column",
                         kition_sheet_model::SparklineKind::WinLoss => "winLoss",

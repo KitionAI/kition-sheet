@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Data Validation…",
             ["Data", "Data Tools"],
             None,
-            "{range?, type: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greater|less|greaterOrEqual|lessOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool}",
+            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greater|less|greaterOrEqual|lessOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool}",
             has_doc,
             validation
         ),
@@ -1089,7 +1089,7 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
             Ok(Json::Null)
         });
     }
-    let Some(kind) = str_param(p, "type") else {
+    let Some(kind) = str_param(p, "kind") else {
         s.ui_requests.push(crate::UiRequest::Dialog("dataValidation".into(), json!({})));
         return ok();
     };
@@ -1101,7 +1101,13 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         "time" => ValidationKind::Time,
         "textLength" => ValidationKind::TextLength,
         "custom" => ValidationKind::Custom,
-        _ => ValidationKind::Any,
+        "any" => ValidationKind::Any,
+        other => {
+            return Err(bad(
+                "data.validation",
+                format!("unknown validation kind `{other}`: `kind` is any, whole, decimal, list, date, time, textLength or custom"),
+            ));
+        }
     };
     let dv = Validation {
         ranges: ranges.clone(),
@@ -1380,7 +1386,7 @@ mod tests {
     fn partial_validation_edits_keep_the_rest_of_the_old_rule() {
         let mut s = Session::new();
         s.new_workbook();
-        let rule = |range: &str, lo: &str, hi: &str| json!({"range": range, "type": "whole", "operator": "between", "formula1": lo, "formula2": hi});
+        let rule = |range: &str, lo: &str, hi: &str| json!({"range": range, "kind": "whole", "operator": "between", "formula1": lo, "formula2": hi});
         let ok = |s: &mut Session, cell: &str, input: &str| {
             s.execute("data.validate", json!({"cell": cell, "input": input})).unwrap()["ok"] == json!(true)
         };

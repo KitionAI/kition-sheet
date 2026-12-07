@@ -15,14 +15,7 @@ use kition_sheet_model::Comment;
 use serde_json::json;
 
 fn thread() -> Comment {
-    Comment {
-        author: "Ann".into(),
-        text: "Check".into(),
-        replies: vec![("Bo".into(), "Done".into())],
-        threaded: true,
-        resolved: true,
-        visible: false,
-    }
+    Comment { author: "Ann".into(), text: "Check".into(), replies: vec![("Bo".into(), "Done".into())], threaded: true, resolved: true, hidden: true }
 }
 
 #[test]
@@ -93,7 +86,7 @@ fn a_thread_made_through_the_object_model_reads_as_the_cells_comment() {
     sync(&mut a, &mut b);
     // A comment made with only a principal shows that.
     let expected =
-        Comment { author: "principal-7".into(), text: "From an agent".into(), replies: vec![], threaded: true, resolved: false, visible: false };
+        Comment { author: "principal-7".into(), text: "From an agent".into(), replies: vec![], threaded: true, resolved: false, hidden: true };
     assert_eq!(b.model().workbook.sheets[0].comments.get(&at("D2")), Some(&expected));
     let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
     assert_eq!(read.sheets[0].comments.get(&at("D2")), Some(&expected));

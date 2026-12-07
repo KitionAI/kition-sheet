@@ -412,7 +412,7 @@ try {
     await ai([
       { command: 'cell.merge', params: { range: 'E2:F3' } },
       { command: 'column.hide', params: { cols: 'H:H' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A5', rule: { type: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A5', rule: { kind: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } },
     ])
     await saveAndReopen('Imported.xlsx')
     await select('B3')
@@ -454,7 +454,7 @@ try {
   }
 
   // ———————————————————— Interaction with other features ————————————————————
-  const rule = (range) => ({ command: 'conditionalFormat.apply', params: { range, rule: { type: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } })
+  const rule = (range) => ({ command: 'conditionalFormat.apply', params: { range, rule: { kind: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } })
   await section('INS-C67 A5 规则 1、B5 规则 2，选中 A 列向右插入 1 列', async () => {
     await table(10, 6, 'A1')
     await ai([rule('A5'), rule('B5')])
@@ -639,7 +639,7 @@ try {
 
   const validated = async () => {
     await table(10, 4, 'A1')
-    await exec('data.validation', { range: 'A2', type: 'whole', operator: 'between', formula1: '8', formula2: '12' })
+    await exec('data.validation', { range: 'A2', kind: 'whole', operator: 'between', formula1: '8', formula2: '12' })
   }
   await section('INS-C89 A2 有数据验证，选中第 2、3 行向下插入 2 行', async () => {
     await validated()
@@ -858,7 +858,7 @@ try {
     await ai([
       { command: 'cell.merge', params: { range: 'E5:F6' } },
       { command: 'column.hide', params: { cols: 'H:H' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A5', rule: { type: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A5', rule: { kind: 'expression', formula: 'TRUE', preset: 'lightRedFill' } } },
     ])
     await saveAndReopen('ImportedDelete.xlsx')
     await select('B2')
@@ -958,7 +958,7 @@ try {
   await section('DEL-C38 图表引用 A1:B5，删除第 3 行', async () => {
     await build(numbered(2), { fill: false })
     await ai([{ command: 'range.setValues', params: { range: `${q('工作表1')}!A1`, values: [['名', '值'], ['a', 1], ['b', 2], ['c', 3], ['d', 4]] } }])
-    await exec('chart.insert', { range: 'A1:B5', type: 'column', at: 'D2' })
+    await exec('chart.insert', { range: 'A1:B5', kind: 'column', at: 'D2' })
     await clickRowHeading(2)
     await viaRibbon('delete', 'rows')
     const sheet = await info()
@@ -967,7 +967,7 @@ try {
   })
   await section('DEL-C39 A 列整数验证（8~12），删除 B 列', async () => {
     await table(10, 4)
-    await exec('data.validation', { range: 'A:A', type: 'whole', operator: 'between', formula1: '8', formula2: '12' })
+    await exec('data.validation', { range: 'A:A', kind: 'whole', operator: 'between', formula1: '8', formula2: '12' })
     await clickColHeading(1)
     await viaRibbon('delete', 'cols')
     const check = await exec('data.validate', { cell: 'A3', input: '20' })
@@ -975,7 +975,7 @@ try {
   })
   await section('DEL-C40 A1:A100 条件格式公式规则，删除 D 列', async () => {
     await table(10, 6)
-    await ai([{ command: 'conditionalFormat.apply', params: { range: 'A1:A100', rule: { type: 'expression', formula: '$A1<>""', preset: 'lightRedFill' } } }])
+    await ai([{ command: 'conditionalFormat.apply', params: { range: 'A1:A100', rule: { kind: 'expression', formula: '$A1<>""', preset: 'lightRedFill' } } }])
     await clickColHeading(3)
     await viaRibbon('delete', 'cols')
     step('DEL-C40 规则不丢失，作用范围仍为 A1:A100', same((await info()).conditionalFormatRanges, ['A1:A100']))

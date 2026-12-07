@@ -169,15 +169,15 @@ async function buildFeatureBook() {
     { command: 'cell.set', params: { cell: 'A13', input: '红色加粗部分普通部分' } },
     { command: 'cell.formatText', params: { cell: 'A13', start: 0, end: 6, bold: true, color: '#FF0000' } },
     { command: 'range.setValues', params: { range: 'I1', values: [[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4], [5, 5, 5, 5]] } },
-    { command: 'conditionalFormat.apply', params: { range: 'I1:I5', rule: { type: 'dataBar' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'J1:J5', rule: { type: 'colorScale' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'K1:K5', rule: { type: 'iconSet' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { type: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: '#FFC7CE' } } } },
-    { command: 'data.validation', params: { range: 'M1', type: 'list', formula1: '"是,否"', errorMessage: '只能选择是或否' } },
+    { command: 'conditionalFormat.apply', params: { range: 'I1:I5', rule: { kind: 'dataBar' } } },
+    { command: 'conditionalFormat.apply', params: { range: 'J1:J5', rule: { kind: 'colorScale' } } },
+    { command: 'conditionalFormat.apply', params: { range: 'K1:K5', rule: { kind: 'iconSet' } } },
+    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: '#FFC7CE' } } } },
+    { command: 'data.validation', params: { range: 'M1', kind: 'list', formula1: '"是,否"', errorMessage: '只能选择是或否' } },
     { command: 'range.setValues', params: { range: 'N1', values: [[true], [false]] } },
     { command: 'checkbox.insert', params: { range: 'N1:N2' } },
     { command: 'range.setValues', params: { range: 'O1', values: [[3, 5, 2, 8]] } },
-    { command: 'sparkline.insert', params: { range: 'O1:R1', location: 'S1', type: 'line' } },
+    { command: 'sparkline.insert', params: { range: 'O1:R1', location: 'S1', kind: 'line' } },
     { command: 'range.setValues', params: { range: 'T1', values: [['=1/0'], ['=NA()'], ['="a"+1'], ['=INDEX(A1:A2,5)']] } },
     { command: 'sheet.tabColor', params: { sheet: '字体格式', color: '#FF0000' } },
     { command: 'range.setValues', params: { range: 'U1', values: [['品名', '数量'], ['甲', 3], ['乙', 4]] } },
@@ -195,9 +195,9 @@ async function buildFeatureBook() {
     { command: 'cell.set', params: { cell: 'B5', input: '=FOOBAR(1)' } },
     { command: 'sheet.activate', params: { sheet: '对象' } },
     { command: 'range.setValues', params: { range: 'A1', values: [['月', '收入', '成本'], ['一月', 10, 6], ['二月', 14, 8], ['三月', 9, 5]] } },
-    { command: 'chart.insert', params: { range: 'A1:C4', type: 'column', at: 'E2' } },
-    { command: 'chart.insert', params: { range: 'A1:C4', type: 'line', at: 'E18' } },
-    { command: 'chart.insert', params: { range: 'A1:B4', type: 'pie', at: 'M2' } },
+    { command: 'chart.insert', params: { range: 'A1:C4', kind: 'column', at: 'E2' } },
+    { command: 'chart.insert', params: { range: 'A1:C4', kind: 'line', at: 'E18' } },
+    { command: 'chart.insert', params: { range: 'A1:B4', kind: 'pie', at: 'M2' } },
     { command: 'shape.insert', params: { kind: 'rectangle', at: 'A8', width: 120, height: 40, text: '形状文字' } },
     { command: 'textBox.insert', params: { at: 'A12', width: 140, height: 40, text: '文本框文字' } },
     { command: 'view.gridlines', params: { on: false } },
@@ -320,7 +320,7 @@ try {
 
   await section('IMP-C53/EXP-C59 迷你图', async () => {
     const sheet = await sheetOf('字体格式')
-    step('IMP-C53 迷你图按类型与数据源保留', sheet.sparklines.some((s) => s.cell === 'S1' && s.type === 'line'), JSON.stringify(sheet.sparklines))
+    step('IMP-C53 迷你图按类型与数据源保留', sheet.sparklines.some((s) => s.cell === 'S1' && s.kind === 'line'), JSON.stringify(sheet.sparklines))
   })
 
   await section('IMP-C54/EXP-C60 错误值', async () => {

@@ -69,10 +69,10 @@ fn an_anchor_names_its_sheet_rows_and_columns_and_says_where_it_is() {
     assert_eq!(place(&mut doc, &cell).as_deref(), Some("Sheet1!B3"));
     assert_eq!(place(&mut doc, &range).as_deref(), Some("Sheet1!B2:D5"));
     let answer = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [cell] }));
-    let rect: Vec<f64> = serde_json::from_value(answer["places"][0]["rect"].clone()).unwrap();
+    let frame = &answer["places"][0]["frame"];
     // Default sizes (a new sheet's, 69 x 19) after the row and column headings (46 x 21).
     let (w, h) = (f64::from(kition_sheet_engine::model::DEFAULT_COL_WIDTH), f64::from(kition_sheet_engine::model::DEFAULT_ROW_HEIGHT));
-    assert_eq!(rect, vec![46.0 + w, 21.0 + 2.0 * h, w, h], "the cell's rectangle on the active sheet's canvas");
+    assert_eq!(*frame, json!({ "x": 46.0 + w, "y": 21.0 + 2.0 * h, "width": w, "height": h }), "the cell's frame on the active sheet's canvas");
     assert!(!doc.dirty(), "anchoring and finding change nothing");
 }
 
@@ -136,7 +136,7 @@ fn anchors_keep_their_sheet_through_renames_moves_and_new_sheets() {
     let found = &answer["places"][0];
     assert_eq!((found["found"].clone(), found["sheet"].clone(), found["range"].clone()), (json!(true), json!("Budget 2026"), json!("B2")));
     assert_eq!(found["active"], json!(false), "the new sheet is the active one");
-    assert!(found.get("rect").is_none(), "a rectangle only on the active sheet");
+    assert!(found.get("frame").is_none(), "a frame only on the active sheet");
     run(&mut doc, "sheet.move", json!({ "sheet": "Budget 2026", "to": 0 }));
     run(&mut doc, "sheet.rename", json!({ "sheet": "Budget 2026", "name": "Plan" }));
     assert_eq!(place(&mut doc, &cell).as_deref(), Some("Plan!B2"), "moved and renamed again");

@@ -51,10 +51,10 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
         "chart.set" | "chart.changeType" => {
             let mut fields = Vec::new();
             for (parameter, field) in [
-                ("type", "parts.kind"),
-                // A type sets the scatter style and its series' own types and data members.
-                ("type", "parts.scatterStyle"),
-                ("type", "parts.series"),
+                ("kind", "parts.kind"),
+                // A kind sets the scatter style and its series' own types and data members.
+                ("kind", "parts.scatterStyle"),
+                ("kind", "parts.series"),
                 // A waterfall's totals are its first series'.
                 ("totals", "parts.series"),
                 ("title", "parts.title"),
@@ -69,7 +69,7 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
                     fields.push(field);
                 }
             }
-            if params.get("totals").is_some_and(|value| !value.is_null()) && params.get("type").and_then(Value::as_str).is_none() {
+            if params.get("totals").is_some_and(|value| !value.is_null()) && params.get("kind").and_then(Value::as_str).is_none() {
                 fields.push("parts.kind");
             }
             if ["at", "width", "height", "dx", "dy"].iter().any(|parameter| params.get(*parameter).is_some()) {

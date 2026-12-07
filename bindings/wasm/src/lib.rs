@@ -3494,7 +3494,7 @@ fn comments_key(wb: &kition_sheet_engine::model::Workbook) -> String {
         let mut cells: Vec<_> = sheet.comments.iter().collect();
         cells.sort_by_key(|(at, _)| (at.row, at.col));
         for (at, comment) in cells {
-            (at.row, at.col, &comment.author, &comment.text, &comment.replies, comment.threaded, comment.resolved, comment.visible).hash(&mut hasher);
+            (at.row, at.col, &comment.author, &comment.text, &comment.replies, comment.threaded, comment.resolved, comment.hidden).hash(&mut hasher);
         }
     }
     format!("{:x}", hasher.finish())

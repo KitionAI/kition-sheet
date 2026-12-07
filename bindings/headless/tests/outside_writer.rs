@@ -347,7 +347,7 @@ async fn table_rename_holds_only_its_own_formula_membership() {
 async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() {
     let mut problems = Vec::new();
     for (command, params) in [
-        ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"type":"cellIs","value":9}})),
+        ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":9}})),
         ("conditionalFormat.clearRules", json!({"range":"Data!A7:B8"})),
         ("conditionalFormat.clearRules", json!({"sheet":true})),
         ("conditionalFormat.manageRules", json!({"moveDown":0})),
@@ -355,13 +355,13 @@ async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() 
         for change in ["rules", "other-rules", "value", "before", "after"] {
             let f = Fixture::new();
             f.colleague(&[
-                ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"type":"cellIs","value":3}})),
-                ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"type":"cellIs","value":4}})),
+                ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":3}})),
+                ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"kind":"cellIs","value":4}})),
             ]);
             let basis = f.basis().await;
             let colleague = match change {
-                "rules" => ("conditionalFormat.apply", json!({"range":"Data!Z20","rule":{"type":"cellIs","value":8}})),
-                "other-rules" => ("conditionalFormat.apply", json!({"range":"Notes!A1","rule":{"type":"cellIs","value":8}})),
+                "rules" => ("conditionalFormat.apply", json!({"range":"Data!Z20","rule":{"kind":"cellIs","value":8}})),
+                "other-rules" => ("conditionalFormat.apply", json!({"range":"Notes!A1","rule":{"kind":"cellIs","value":8}})),
                 "value" => ("cell.set", json!({"cell":"Data!A7","input":"99"})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("row.insert", json!({"rows":"Data!12"})),
@@ -415,8 +415,8 @@ async fn conditional_format_numeric_sheet_holds_its_tab_position() {
     for change in ["tab-before", "cell"] {
         let f = Fixture::new();
         f.colleague(&[
-            ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"type":"cellIs","value":3}})),
-            ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"type":"cellIs","value":4}})),
+            ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":3}})),
+            ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"kind":"cellIs","value":4}})),
         ]);
         let basis = f.basis().await;
         if change == "tab-before" {
@@ -712,7 +712,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                     "paste" => ("cell.set", json!({"cell":"Data!B2","input":"99"})),
                     "sort" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
                     "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B8"})),
-                    "validation" => ("data.validation", json!({"range":"Data!B7","type":"whole","formula1":"2","formula2":"9"})),
+                    "validation" => ("data.validation", json!({"range":"Data!B7","kind":"whole","formula1":"2","formula2":"9"})),
                     _ => ("cell.set", json!({"cell":"Data!B1","input":"Changed header"})),
                 }
             };
@@ -722,7 +722,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                 "paste" => ("edit.paste", json!({"at":"B7","text":"=B2\t43\n44\t45"})),
                 "sort" => ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})),
                 "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B9"})),
-                "validation" => ("data.validation", json!({"range":"Data!B7:B8","type":"whole","formula1":"1","formula2":"10"})),
+                "validation" => ("data.validation", json!({"range":"Data!B7:B8","kind":"whole","formula1":"1","formula2":"10"})),
                 _ => ("table.resize", json!({"table":"Sales","range":"Data!A1:B5"})),
             };
             let answer = f.run(basis, command, params).await;
@@ -927,7 +927,7 @@ async fn cell_constraints_hold_only_regions_that_cover_the_destination() {
     for (command, field, near, far, rest) in [
         ("cell.merge", "range", "B7:C8", "Z20:AA21", json!({})),
         ("table.insert", "range", "B5:C9", "Z20:AA22", json!({"name":"ReceiptTable","header":true})),
-        ("data.validation", "range", "B7:C8", "Z20:AA21", json!({"type":"whole","formula1":"1","formula2":"100"})),
+        ("data.validation", "range", "B7:C8", "Z20:AA21", json!({"kind":"whole","formula1":"1","formula2":"100"})),
     ] {
         for necessary in [false, true] {
             let f = Fixture::new();
@@ -1017,7 +1017,7 @@ async fn chart_handlers_hold_the_source_cells_they_read() {
         ("drawing.chart", json!({"id":"drawing:4","title":"New title"})),
     ] {
         let f = Fixture::new();
-        f.colleague(&[("chart.insert", json!({"range":"Data!A1:B12","type":"pie"}))]);
+        f.colleague(&[("chart.insert", json!({"range":"Data!A1:B12","kind":"pie"}))]);
         let basis = f.basis().await;
         f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"A1","input":"Changed header"}))]);
         let before = f.bytes();
@@ -1058,7 +1058,7 @@ async fn chart_formula_sources(existing: bool) {
             }
             f.colleague(&[
                 ("cell.set", json!({"sheet":"Data","cell":"B2","input":"=D1*2"})),
-                ("chart.insert", json!({"range":"Data!A1:B12","type":"pie"})),
+                ("chart.insert", json!({"range":"Data!A1:B12","kind":"pie"})),
             ]);
             let doc = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
             let under = doc.under(command, &params).unwrap().unwrap();

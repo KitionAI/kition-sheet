@@ -102,7 +102,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Series…",
             ["Home", "Editing", "Fill"],
             None,
-            "{range?, direction?: columns|rows, type?: linear|growth|date|autofill, step?: 1, stop?, dateUnit?: day|weekday|month|year}",
+            "{range?, direction?: columns|rows, kind?: linear|growth|date|autofill, step?: 1, stop?, dateUnit?: day|weekday|month|year}",
             has_doc,
             fill_series
         ),
@@ -1675,7 +1675,10 @@ fn fill_series(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let r = target_range(s, p)?;
     let rows = str_param(p, "direction").map(|d| d == "rows").unwrap_or(r.width() > r.height());
-    let kind = str_param(p, "type").unwrap_or("linear").to_string();
+    let kind = str_param(p, "kind").unwrap_or("linear").to_string();
+    if !matches!(kind.as_str(), "linear" | "growth" | "date" | "autofill") {
+        return Err(bad("edit.fillSeries", format!("unknown series kind `{kind}`: `kind` is linear, growth, date or autofill")));
+    }
     let step = f64_param(p, "step").unwrap_or(1.0);
     let stop = f64_param(p, "stop");
     let unit = str_param(p, "dateUnit").unwrap_or("day").to_string();

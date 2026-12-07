@@ -128,7 +128,7 @@ fn sparklines_are_drawn_and_inspected() {
     let after = Shot::cells(&doc, 6, 0, 1, 1);
     assert_ne!(before.px, after.px, "the sparkline draws in G1");
     let inspected = run(&mut doc, "file.inspect", json!({}));
-    assert_eq!(inspected["sheets"][0]["sparklines"], json!([{ "cell": "G1", "source": "A1:F1", "type": "line" }]), "{inspected}");
+    assert_eq!(inspected["sheets"][0]["sparklines"], json!([{ "cell": "G1", "source": "A1:F1", "kind": "line" }]), "{inspected}");
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn the_freeze_line_stays_under_charts() {
     let mut doc = new_doc();
     run(&mut doc, "range.setValues", json!({ "range": "A1", "values": [["M", "V"], ["a", 1], ["b", 2]] }));
     run(&mut doc, "view.freezePanes", json!({ "cell": "A4" }));
-    run(&mut doc, "chart.insert", json!({ "range": "A1:B3", "type": "column", "at": "D2", "width": 300, "height": 200 }));
+    run(&mut doc, "chart.insert", json!({ "range": "A1:B3", "kind": "column", "at": "D2", "width": 300, "height": 200 }));
     // The freeze line runs under row 3 (y = 21 + 60); inside the chart's card (from x = 46 + 192)
     // it is hidden.
     let shot = Shot::take(&doc, HEADER_W + 3.0 * CELL_W + 40.0, HEADER_H + 3.0 * CELL_H - 3.0, 60, 6);

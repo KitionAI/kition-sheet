@@ -244,7 +244,7 @@
   }
  },
  "editor.commentPlaces": {
-  "description": "Finds comment anchors that editor.commentAnchor answered: for each, whether it is still in the workbook, its sheet and range now, and on the active sheet its rectangle in document pixels. Changes nothing.",
+  "description": "Finds comment anchors that editor.commentAnchor answered: for each, whether it is still in the workbook, its sheet and range now, and on the active sheet its `frame` in document pixels. Changes nothing.",
   "params": {
    "anchors": {
     "type": "array",
@@ -266,7 +266,12 @@
        "sheet": { "type": "string" },
        "range": { "type": "string" },
        "active": { "type": "boolean" },
-       "rect": { "type": "array", "items": { "type": "number" } }
+       "frame": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "the range's place on the active sheet, in the grid's document pixels",
+        "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "width": { "type": "number" }, "height": { "type": "number" } }
+       }
       }
      }
     }
@@ -417,7 +422,7 @@
    "items": {
     "additionalProperties": true,
     "properties": {
-     "disabled_reason": {
+     "disabledReason": {
       "type": "string"
      },
      "enabled": {
@@ -896,8 +901,8 @@
    "subtype": {
     "type": "string"
    },
-   "type": {
-    "description": "a chart type such as column, bar, line, pie",
+   "kind": {
+    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)",
     "type": "string"
    }
   }
@@ -965,8 +970,8 @@
     "description": "the top-left cell in A1 notation such as C3",
     "type": "string"
    },
-   "type": {
-    "description": "a chart type such as column, bar, line, pie",
+   "kind": {
+    "description": "a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)",
     "type": "string"
    },
    "xTitle": {
@@ -1336,7 +1341,7 @@
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
     "type": "string"
    },
-   "type": {
+   "kind": {
     "enum": [
      "any",
      "whole",
@@ -2937,14 +2942,14 @@
   }
  },
  "conditionalFormat.apply": {
-  "description": "Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at percent of the min–max span).",
+  "description": "Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at equal shares of the min–max span).",
   "params": {
    "rule": {
-    "description": "the rule; it refuses keys its type does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).",
+    "description": "the rule; it refuses keys its kind does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).",
     "type": "object",
     "additionalProperties": false,
     "properties": {
-     "type": {
+     "kind": {
       "type": "string",
       "enum": [
        "cellIs",
@@ -3043,7 +3048,7 @@
      },
      "min": {
       "type": "json",
-      "description": "dataBar: the shortest bar's value: a number or {type: number|percent|percentile|formula|min, value}; default: the lowest value"
+      "description": "dataBar: the shortest bar's value: a number or {kind: number|percent|percentile|formula|min, value} (percent and percentile as ratios, 0 to 1); default: the lowest value"
      },
      "max": {
       "type": "json",
@@ -3084,7 +3089,7 @@
       "items": {
        "type": "json"
       },
-      "description": "iconSet: the boundaries between icons, ascending, one fewer than the icons; each a number (percent of the span from the lowest value to the highest) or {type: number|percent|percentile|formula, value}. Default: percent at equal steps (33 and 67 for three icons)"
+      "description": "iconSet: the boundaries between icons, ascending, one fewer than the icons; each a ratio of the span from the lowest value to the highest (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1). Default: equal shares (0.33 and 0.67 for three icons)"
      },
      "reverse": {
       "type": "boolean",
@@ -3096,7 +3101,7 @@
      },
      "style": {
       "type": "json",
-      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strike, underline}, borders: {top|bottom|left|right: {style: thin, color: \"#RRGGBB\"}}}"
+      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough, underline}, borders: {top|bottom|left|right: {style: thin, color: \"#RRGGBB\"}}}"
      },
      "preset": {
       "type": "string",

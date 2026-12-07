@@ -207,11 +207,11 @@ schema says which.
 | `preset` | `straightConnector1`, `bentConnector3`, `curvedConnector3` | `drawing.connect` |
 | `style` | `single`, `double`, `singleAccounting`, `doubleAccounting` | `format.underline` |
 | `subtype` | `clustered`, `stacked`, `stacked100`, `markers` | `chart.insert` |
-| `type` | `linear`, `growth`, `date`, `autofill` | `edit.fillSeries` |
-| `type` | `column`, `bar`, `line`, `pie`, `doughnut`, `area`, `scatter`, `bubble`, `radar`, `combo`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker`, `stock` | `chart.insert` |
-| `type` | `line`, `column`, `winLoss` | `sparkline.insert` |
-| `type` | `cellIs`, `expression`, `containsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique`, `top10`, `aboveAverage`, `timePeriod`, `colorScale`, `dataBar`, `iconSet` | `conditionalFormat.apply` |
-| `type` | `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` | `data.validation` |
+| `kind` | `linear`, `growth`, `date`, `autofill` | `edit.fillSeries` |
+| `kind` | `column`, `bar`, `line`, `pie`, `doughnut`, `area`, `scatter`, `bubble`, `radar`, `combo`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker`, `stock` | `chart.insert` |
+| `kind` | `line`, `column`, `winLoss` | `sparkline.insert` |
+| `kind` | `cellIs`, `expression`, `containsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique`, `top10`, `aboveAverage`, `timePeriod`, `colorScale`, `dataBar`, `iconSet` | `conditionalFormat.apply` |
+| `kind` | `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` | `data.validation` |
 | `vertAlign` | `superscript`, `subscript`, `baseline` | `cell.formatText` |
 
 ## Examples

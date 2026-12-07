@@ -154,9 +154,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
 
       <RibbonGroup label={p('Styles')} icon={Palette}>
         <RibbonMenu icon={Palette} label={p('Conditional Formatting')} size="large" testId="sheet-cf">
-          <CommandItem command="conditionalFormat.apply" params={{ rule: { type: 'dataBar' } }} label={p('Data Bars')} />
-          <CommandItem command="conditionalFormat.apply" params={{ rule: { type: 'colorScale' } }} label={p('Color Scales')} />
-          <CommandItem command="conditionalFormat.apply" params={{ rule: { type: 'iconSet' } }} label={p('Icon Sets')} />
+          <CommandItem command="conditionalFormat.apply" params={{ rule: { kind: 'dataBar' } }} label={p('Data Bars')} />
+          <CommandItem command="conditionalFormat.apply" params={{ rule: { kind: 'colorScale' } }} label={p('Color Scales')} />
+          <CommandItem command="conditionalFormat.apply" params={{ rule: { kind: 'iconSet' } }} label={p('Icon Sets')} />
           <MenuSeparator />
           <CommandItem command="conditionalFormat.clearRules" label={p('Clear Rules')} />
           <CommandItem command="conditionalFormat.manageRules" label={p('Manage Rules')} />

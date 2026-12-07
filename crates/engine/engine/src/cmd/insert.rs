@@ -94,20 +94,20 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Chart",
             ["Insert", "Charts"],
             None,
-            "{range?, type?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock, subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesTypes?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
+            "{range?, kind?: column|bar|line|pie|doughnut|area|scatter|bubble|radar|combo|histogram|waterfall|funnel|treemap|sunburst|boxWhisker|stock (or a kind drawing.describe reads, such as stackedColumn), subtype?: clustered|stacked|stacked100|markers, title?, at?: \"H2\", width?, height?, seriesTypes?: [column|line|area…], secondary?: [series index], totals?: [point index]}",
             has_doc,
             insert_chart
         ),
         cmd!("chart.recommended", "Recommended Charts", ["Insert", "Charts"], None, "{range?}", has_doc, |s, p| insert_chart(
             s,
-            &with(p, "type", json!("auto"))
+            &with(p, "kind", json!("auto"))
         )),
         cmd!(
             "chart.set",
             "Chart Properties",
             ["Chart Design"],
             None,
-            "{chart?: id, type?, title?, legend?: none|bottom|top|left|right, dataLabels?, gridlines?, style?, xTitle?, yTitle?, at?, width?, height?, dx?, dy?, totals?: [point index]}",
+            "{chart?: id, kind?, title?, legend?: none|bottom|top|left|right, dataLabels?, gridlines?, style?, xTitle?, yTitle?, at?, width?, height?, dx?, dy?, totals?: [point index]}",
             has_doc,
             chart_set
         ),
@@ -118,7 +118,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Sparklines",
             ["Insert", "Sparklines"],
             None,
-            "{range: \"B2:M2\", location: \"N2\", type?: line|column|winLoss, markers?}",
+            "{range: \"B2:M2\", location: \"N2\", kind?: line|column|winLoss, markers?}",
             has_doc,
             insert_sparkline
         ),
@@ -290,7 +290,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {type: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, period?, colors?: [low, mid?, high], color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: numbers (percent of the min–max span) or {type: number|percent|percentile|formula, value}], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strike}, borders}|preset: lightRedFill|redText|yellowFill|greenFill|redBorder|lightRedFillDarkRedText…}} (a rule refuses keys it does not read; newer rules take precedence)",
+            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, rank?, bottom?, percent?, below?, period?, colors?: [low, mid?, high], color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFill|redText|yellowFill|greenFill|redBorder|lightRedFillDarkRedText…}} (a rule refuses keys it does not read; newer rules take precedence)",
             has_doc,
             add_cf
         ),
@@ -981,8 +981,16 @@ fn table_convert(s: &mut Session, p: &Json) -> Result<Json> {
 
 // ---------------------------------------------------------------- charts
 
-pub fn chart_kind(t: &str, sub: &str) -> Plot {
-    match (t, sub) {
+/// The chart kinds `chart.insert`, `chart.set` and `chart.changeType` take.
+pub const CHART_KINDS: &str = "column, bar, line, pie, doughnut, area, scatter, bubble, radar, combo, histogram, waterfall, funnel, treemap, sunburst, boxWhisker, stock, or a kind drawing.describe reads (stackedColumn, percentBar, lineMarkers, ...)";
+
+/// The plot of chart kind `t` with `subtype` `sub`; a kind `drawing.describe` reads (`stackedColumn`)
+/// names its plot alone. `None`: no such kind.
+pub fn chart_kind(t: &str, sub: &str) -> Option<Plot> {
+    if !CHART_KIND_WORDS.contains(&t) {
+        return kition_office_core::chart::ChartKind::parse(t).map(|kind| Plot::of_kind(&kind, None));
+    }
+    Some(match (t, sub) {
         ("column", "stacked") => Plot::StackedColumn,
         ("column", "stacked100") => Plot::PercentColumn,
         ("bar", "stacked") => Plot::StackedBar,
@@ -1008,8 +1016,29 @@ pub fn chart_kind(t: &str, sub: &str) -> Plot {
         ("stock", _) => Plot::Stock,
         ("combo", _) => Plot::Combo,
         _ => Plot::Column,
-    }
+    })
 }
+
+/// The kind words [`chart_kind`] reads with a subtype.
+const CHART_KIND_WORDS: [&str; 17] = [
+    "column",
+    "bar",
+    "line",
+    "pie",
+    "doughnut",
+    "area",
+    "scatter",
+    "bubble",
+    "radar",
+    "histogram",
+    "waterfall",
+    "funnel",
+    "treemap",
+    "sunburst",
+    "boxWhisker",
+    "stock",
+    "combo",
+];
 
 /// Gives chart `c` the type `plot`: a combination gives each series a type of its own (the first
 /// columns, the others lines, where they have none); another type is the chart's and its series'
@@ -1148,7 +1177,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let d = s.doc()?;
     let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
-    let mut t = str_param(p, "type").unwrap_or("column").to_string();
+    let mut t = str_param(p, "kind").unwrap_or("column").to_string();
     // Series run along the longer dimension (more rows → series in columns).
     let data_h = r.height();
     let data_w: u32 = areas.iter().map(RangeRef::width).sum();
@@ -1156,7 +1185,8 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     if t == "auto" {
         t = if data_h > 12 && data_w <= 3 { "line".into() } else { "column".into() };
     }
-    let kind = chart_kind(&t, str_param(p, "subtype").unwrap_or(""));
+    let kind = chart_kind(&t, str_param(p, "subtype").unwrap_or(""))
+        .ok_or_else(|| bad("chart.insert", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}")))?;
     let scatter = kind.is_xy();
     let mut series = series_from_range(&d.wb, sh, &areas, by_rows && !scatter, scatter);
     if series.is_empty() {
@@ -1295,8 +1325,10 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(EngineError::Other(PROTECTED.into()));
         }
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
-        if let Some(t) = str_param(p, "type") {
-            retype(c, chart_kind(t, str_param(p, "subtype").unwrap_or("")));
+        if let Some(t) = str_param(p, "kind") {
+            let plot = chart_kind(t, str_param(p, "subtype").unwrap_or(""))
+                .ok_or_else(|| bad("chart.set", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}")))?;
+            retype(c, plot);
         }
         if let Some(totals) = totals_param("chart.set", p, Plot::of(c))?
             && let Some(first) = c.series.first_mut()
@@ -1441,10 +1473,11 @@ fn chart_delete(s: &mut Session, p: &Json) -> Result<Json> {
 fn insert_sparkline(s: &mut Session, p: &Json) -> Result<Json> {
     let src = str_param(p, "range").ok_or_else(|| bad("sparkline.insert", "missing `range`"))?.to_string();
     let loc = cell_param(p, "location").ok_or_else(|| bad("sparkline.insert", "missing `location`"))?;
-    let kind = match str_param(p, "type") {
+    let kind = match str_param(p, "kind") {
         Some("column") => SparklineKind::Column,
         Some("winLoss") => SparklineKind::WinLoss,
-        _ => SparklineKind::Line,
+        Some("line") | None => SparklineKind::Line,
+        Some(other) => return Err(bad("sparkline.insert", format!("unknown sparkline kind `{other}`: `kind` is line, column or winLoss"))),
     };
     let markers = bool_param(p, "markers").unwrap_or(false);
     let sheet = s.doc()?.wb.active_sheet;
@@ -1843,8 +1876,7 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
                 c.threaded = true;
             }
             _ => {
-                comments
-                    .insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, visible: false });
+                comments.insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, hidden: true });
             }
         }
         Ok(())
@@ -1968,7 +2000,7 @@ fn show_note(s: &mut Session, p: &Json) -> Result<Json> {
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     edit(s, |cx| {
         if let Some(c) = cx.sheet_mut(sheet)?.comments.get_mut(&at) {
-            c.visible = !c.visible;
+            c.hidden = !c.hidden;
         }
         Ok(Json::Null)
     })
@@ -2147,35 +2179,35 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         return ok();
     };
     let Some(given) = rule.as_object() else {
-        return Err(bad(CMD, "`rule` is an object such as {type: \"cellIs\", operator: \"lessThan\", value: 0}"));
+        return Err(bad(CMD, "`rule` is an object such as {kind: \"cellIs\", operator: \"lessThan\", value: 0}"));
     };
     let g = |k: &str| rule.get(k).and_then(Json::as_str).map(str::to_string);
-    let kind = g("type").unwrap_or_else(|| "cellIs".into());
+    let kind = g("kind").unwrap_or_else(|| "cellIs".into());
     let Some((keys, formatted)) = cf_rule_keys(&kind) else {
         return Err(bad(
             CMD,
             format!(
-                "unknown rule type `{kind}`: use cellIs, expression, containsText, notContainsText, beginsWith, endsWith, blanks, noBlanks, errors, noErrors, duplicate, unique, top10, aboveAverage, timePeriod, colorScale, dataBar or iconSet"
+                "unknown rule kind `{kind}`: `kind` is cellIs, expression, containsText, notContainsText, beginsWith, endsWith, blanks, noBlanks, errors, noErrors, duplicate, unique, top10, aboveAverage, timePeriod, colorScale, dataBar or iconSet"
             ),
         ));
     };
     // A key the rule does not read is refused, not ignored (engine rule E7a).
     for key in given.keys() {
-        let known = key == "type" || keys.contains(&key.as_str()) || (formatted && (key == "style" || key == "preset"));
+        let known = key == "kind" || keys.contains(&key.as_str()) || (formatted && (key == "style" || key == "preset"));
         if !known {
             let hint = match key.as_str() {
                 "values" | "value1" | "formula1" | "formula2" if kind == "cellIs" => " (cellIs takes `value` and, for between, `value2`)",
                 "format" | "fill" | "font" if formatted => {
                     " (the format is `style`, for example {fill: \"#FFC7CE\", font: {color: \"#9C0006\"}}, or a `preset`)"
                 }
-                "style" | "preset" => " (this rule type draws its own colours)",
+                "style" | "preset" => " (this rule kind draws its own colours)",
                 _ => "",
             };
             let mut takes: Vec<&str> = keys.to_vec();
             if formatted {
                 takes.extend(["style", "preset"]);
             }
-            return Err(bad(CMD, format!("a {kind} rule does not read `{key}`{hint}; it takes type, {}", takes.join(", "))));
+            return Err(bad(CMD, format!("a {kind} rule does not read `{key}`{hint}; it takes kind, {}", takes.join(", "))));
         }
     }
     let style = Box::new(match rule.get("style") {
@@ -2189,18 +2221,27 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
     });
     let value_kind = |v: &Json, default_type: &str| -> Result<CfValueKind> {
         let (t, val) = match v {
-            Json::Object(o) => (o.get("type").and_then(Json::as_str).unwrap_or("number"), o.get("value").unwrap_or(&Json::Null)),
+            Json::Object(o) => (o.get("kind").and_then(Json::as_str).unwrap_or("number"), o.get("value").unwrap_or(&Json::Null)),
             other => (default_type, other),
         };
         let number = || val.as_f64().ok_or_else(|| bad(CMD, format!("a {t} threshold needs a number `value`, got {val}")));
+        // A percent or percentile is a ratio, 0 to 1; the model keeps the file's 0 to 100.
+        let ratio = || {
+            let v = number()?;
+            if (0.0..=1.0).contains(&v) {
+                Ok(v * 100.0)
+            } else {
+                Err(bad(CMD, format!("a {t} threshold's `value` is a ratio from 0 to 1 (0.5 for 50%), got {val}")))
+            }
+        };
         Ok(match t {
             "min" | "lowest" => CfValueKind::Min,
             "max" | "highest" => CfValueKind::Max,
-            "percent" => CfValueKind::Percent(number()?),
-            "percentile" => CfValueKind::Percentile(number()?),
+            "percent" => CfValueKind::Percent(ratio()?),
+            "percentile" => CfValueKind::Percentile(ratio()?),
             "formula" => CfValueKind::Formula(val.as_str().unwrap_or("").trim_start_matches('=').into()),
             "number" | "num" => CfValueKind::Number(number()?),
-            other => return Err(bad(CMD, format!("unknown threshold type `{other}`: use number, percent, percentile, formula, min or max"))),
+            other => return Err(bad(CMD, format!("unknown threshold kind `{other}`: `kind` is number, percent, percentile, formula, min or max"))),
         })
     };
     let rule = match kind.as_str() {
@@ -2290,7 +2331,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                 show_value: rule.get("showValue").and_then(Json::as_bool).unwrap_or(true),
             }
         }
-        other => return Err(bad(CMD, format!("unknown rule type `{other}`"))),
+        other => return Err(bad(CMD, format!("unknown rule kind `{other}`"))),
     };
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
@@ -2397,7 +2438,7 @@ mod independent_read_tests {
             let mut session = Session::new();
             session.new_workbook();
             for range in ["A1", "B1"] {
-                session.execute("conditionalFormat.apply", json!({"range":range,"rule":{"type":"blanks"}})).unwrap();
+                session.execute("conditionalFormat.apply", json!({"range":range,"rule":{"kind":"blanks"}})).unwrap();
             }
             let mut params = movement;
             params["delete"] = json!(0);

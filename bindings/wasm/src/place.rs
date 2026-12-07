@@ -194,7 +194,7 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
 }
 
 /// The fields of a `CommentThread` a premise on all of it holds.
-const COMMENT_FIELDS: [&str; 5] = ["anchor", "resolved", "comments", "kind", "visible"];
+const COMMENT_FIELDS: [&str; 5] = ["anchor", "resolved", "comments", "kind", "hidden"];
 
 /// The cell a `comments` key in tool ids (`row:<id>:col:<id>`) names on sheet `si`.
 fn comment_place(objects: Option<&kdm_model::Ids>, si: usize, key: &str) -> Option<kition_sheet_engine::core::CellRef> {

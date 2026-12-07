@@ -25,7 +25,7 @@ async fn scalar_chart_assignments_hold_every_replaced_field() {
         ("legend", json!("top"), json!("none")),
         ("dataLabels", json!(false), json!(true)),
         ("gridlines", json!(true), json!(false)),
-        ("type", json!("line"), json!("area")),
+        ("kind", json!("line"), json!("area")),
         ("style", json!(3), json!(8)),
         ("xTitle", json!("Agent"), json!("Colleague")),
         ("yTitle", json!("Agent"), json!("Colleague")),
@@ -37,7 +37,7 @@ async fn scalar_chart_assignments_hold_every_replaced_field() {
         ("dy", json!(4), json!(8)),
     ] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","type":if field == "totals" {"waterfall"} else {"column"},"title":"Original"}))]);
+        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","kind":if field == "totals" {"waterfall"} else {"column"},"title":"Original"}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[("chart.set", json!({"chart":1,field:colleague}))]);
         let before = fixture.bytes();
@@ -54,7 +54,7 @@ async fn scalar_chart_assignments_hold_every_replaced_field() {
             ("yTitle", json!("Outside")),
         ] {
             let fixture = Fixture::new();
-            fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","type":"column","title":"Original"}))]);
+            fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","kind":"column","title":"Original"}))]);
             let basis = fixture.basis().await;
             fixture.colleague(&[("chart.set", json!({"chart":1,field:value}))]);
             let before = fixture.bytes();
@@ -94,9 +94,9 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         ("table.filterButton", json!({"table":"Sales","on":true}), "table.filterButton", json!({"table":"Sales","on":false})),
         (
             "data.validation",
-            json!({"range":"B2","type":"whole","formula1":"1","formula2":"10"}),
+            json!({"range":"B2","kind":"whole","formula1":"1","formula2":"10"}),
             "data.validation",
-            json!({"range":"B2","type":"whole","formula1":"2","formula2":"20"}),
+            json!({"range":"B2","kind":"whole","formula1":"2","formula2":"20"}),
         ),
         ("conditionalFormat.manageRules", json!({"delete":0}), "conditionalFormat.manageRules", json!({"moveDown":0})),
         ("view.gridlines", json!({"on":true}), "view.gridlines", json!({"on":false})),
@@ -114,8 +114,8 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
             ("style.add", json!({"name":"ExistingStyle","fromCell":"B2"})),
             ("table.newStyle", json!({"name":"ExistingTableStyle","elements":{}})),
             ("table.insert", json!({"range":"A1:C4","name":"Sales","header":true})),
-            ("conditionalFormat.apply", json!({"range":"B2","rule":{"type":"blanks"}})),
-            ("conditionalFormat.apply", json!({"range":"C3","rule":{"type":"blanks"}})),
+            ("conditionalFormat.apply", json!({"range":"B2","rule":{"kind":"blanks"}})),
+            ("conditionalFormat.apply", json!({"range":"C3","rule":{"kind":"blanks"}})),
         ]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(other_command, other)]);
@@ -158,7 +158,7 @@ async fn object_deletion_holds_the_content_it_removes() {
     let mut failures = Vec::new();
     for command in ["chart.delete", "object.delete", "drawing.delete"] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","type":"column","title":"Original"}))]);
+        fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","kind":"column","title":"Original"}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[("chart.set", json!({"chart":1,"title":"Colleague"}))]);
         let before = fixture.bytes();

@@ -267,7 +267,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
     }
     if row.command == "conditionalFormat.manageRules" || row.command == "conditionalFormat.clearRules" {
         for range in ["A1:A3", "B1:B3", "C1:C3"] {
-            run(&mut doc, "conditionalFormat.apply", json!({"range":range,"rule":{"type":"blanks"}}));
+            run(&mut doc, "conditionalFormat.apply", json!({"range":range,"rule":{"kind":"blanks"}}));
         }
     }
     if row.command.starts_with("comment.") {
@@ -305,7 +305,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         let chart = run(
             &mut doc,
             "chart.insert",
-            json!({"range":chart_source,"type":if params.get("palette").is_some() { "pie" } else { "column" }}),
+            json!({"range":chart_source,"kind":if params.get("palette").is_some() { "pie" } else { "column" }}),
         )["chart"]
             .clone();
         let connector = if row.command == "drawing.reconnect" {

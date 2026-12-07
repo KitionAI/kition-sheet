@@ -1369,7 +1369,7 @@ impl SheetReader<'_> {
             if let Some(text) = pending.texts.get(&id) {
                 sheet
                     .comments
-                    .insert(at, Comment { author, text: text.clone(), replies: Vec::new(), threaded: false, resolved: false, visible: false });
+                    .insert(at, Comment { author, text: text.clone(), replies: Vec::new(), threaded: false, resolved: false, hidden: true });
             }
         }
         if !skipped.is_empty() {

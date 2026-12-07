@@ -187,7 +187,7 @@ fn links_validation_merges_and_pictures_stay_where_they_were() {
     let mut s = session();
     set(&mut s, "A2", "9");
     run(&mut s, "link.insert", json!({"cell": "A2", "target": "https://example.com"}));
-    run(&mut s, "data.validation", json!({"range": "A2", "type": "whole", "operator": "between", "formula1": "8", "formula2": "12"}));
+    run(&mut s, "data.validation", json!({"range": "A2", "kind": "whole", "operator": "between", "formula1": "8", "formula2": "12"}));
     run(&mut s, "cell.merge", json!({"range": "D7:D8"}));
     // INS-C89: rows 2 and 3, two below: no validation on rows 4 and 5.
     select(&mut s, "2:3");
@@ -213,7 +213,7 @@ fn links_validation_merges_and_pictures_stay_where_they_were() {
 #[test]
 fn conditional_formats_grow_over_lines_inserted_after_them() {
     let mut s = session();
-    let rule = |range: &str| json!({"range": range, "rule": {"type": "expression", "formula": "TRUE", "preset": "lightRedFill"}});
+    let rule = |range: &str| json!({"range": range, "rule": {"kind": "expression", "formula": "TRUE", "preset": "lightRedFill"}});
     run(&mut s, "conditionalFormat.apply", rule("A5"));
     run(&mut s, "conditionalFormat.apply", rule("B5"));
     // INS-C67: column A, one to the right: A and B have rule 1, C rule 2.

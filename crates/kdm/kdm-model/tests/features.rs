@@ -145,7 +145,7 @@ fn a_pivot_added_while_another_is_renamed_keeps_both() {
 }
 
 fn note(author: &str, text: &str) -> Comment {
-    Comment { author: author.into(), text: text.into(), replies: vec![], threaded: false, resolved: false, visible: false }
+    Comment { author: author.into(), text: text.into(), replies: vec![], threaded: false, resolved: false, hidden: true }
 }
 
 #[test]

@@ -10,7 +10,7 @@ import type { KitCommentAnchor } from '@kition/sdk/protocol'
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 
 /** What `editor.commentPlaces` answers for one anchor. */
-export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; rect?: [number, number, number, number] }
+export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; frame?: { x: number; y: number; width: number; height: number } }
 
 /** A thread's marker: the document point of its range's top-right corner. */
 export type CommentMarker = { thread: string; x: number; y: number; count: number }
@@ -60,8 +60,8 @@ export function commentMarkers(threads: readonly MarkedThread[], places: readonl
   const markers: CommentMarker[] = []
   threads.forEach((thread, index) => {
     const place = places[index]
-    if (thread.resolved || !place?.found || !place.active || !Array.isArray(place.rect)) return
-    const [x, y, width] = place.rect
+    if (thread.resolved || !place?.found || !place.active || !place.frame) return
+    const { x, y, width } = place.frame
     if (![x, y, width].every(Number.isFinite)) return
     markers.push({ thread: thread.id, x: x + width, y, count: thread.count })
   })
