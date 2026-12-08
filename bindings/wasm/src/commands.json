@@ -872,14 +872,16 @@
   }
  },
  "chart.changeColors": {
-  "description": "Recolours a chart from a palette (colourful, monochrome, an accent) or a list of hex colours: its series in turn, or a pie's or doughnut's slices.",
+  "description": "Recolours a chart from a palette (colourful, monochrome, an accent) or a list of colour objects: its series in turn, or a pie's or doughnut's slices.",
   "params": {
    "colors": {
     "type": "array",
     "items": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "a colour object such as {\"rgb\": \"#4472C4\"} or {\"theme\": \"accent1\"}"
     },
-    "description": "hex colours such as #4472C4, given to the series (or slices) in turn; instead of palette"
+    "description": "colour objects such as {\"rgb\": \"#4472C4\"}, given to the series (or slices) in turn; instead of palette"
    },
    "chart": {
     "description": "a chart id from file.inspect; default: the selected chart",
@@ -919,6 +921,11 @@
  "chart.formatSelection": {
   "description": "Sets the colour of one series of a chart, by its 0-based index.",
   "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#4472C4\"} or {\"theme\": \"accent1\"}; null for none"
+   },
    "chart": {
     "description": "a chart id from file.inspect; default: the selected chart",
     "type": "integer"
@@ -985,6 +992,11 @@
  "chart.shapeFill": {
   "description": "Sets the fill colour of a chart (or a series of it) or of a shape.",
   "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#4472C4\"} or {\"theme\": \"accent1\"}; null for none"
+   },
    "chart": {
     "description": "a chart id from file.inspect; default: the selected chart",
     "type": "integer"
@@ -1004,6 +1016,11 @@
  "chart.shapeOutline": {
   "description": "Sets the outline colour of a shape.",
   "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#4472C4\"} or {\"theme\": \"accent1\"}; null for none"
+   },
    "kind": {
     "enum": [
      "shape"
@@ -1467,7 +1484,9 @@
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1481,11 +1500,20 @@
  },
  "ink.highlighter": {
   "description": "Selects the highlighter ink tool in the editor with a colour and width; answers the tool state.",
+  "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#1F5FC9\"} or {\"theme\": \"accent1\"}"
+   }
+  },
   "output": {
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1505,11 +1533,20 @@
  },
  "ink.pen": {
   "description": "Selects the pen ink tool in the editor with a colour and width, or turns it off; answers the tool state.",
+  "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#1F5FC9\"} or {\"theme\": \"accent1\"}"
+   }
+  },
   "output": {
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1523,11 +1560,20 @@
  },
  "ink.pencil": {
   "description": "Selects the pencil ink tool in the editor with a colour and width; answers the tool state.",
+  "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#1F5FC9\"} or {\"theme\": \"accent1\"}"
+   }
+  },
   "output": {
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1545,7 +1591,9 @@
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1587,7 +1635,9 @@
    "additionalProperties": true,
    "properties": {
     "color": {
-     "type": "string"
+     "type": "object",
+     "additionalProperties": true,
+     "description": "the pen's colour as a colour object ({\"rgb\": \"#1F5FC9\"}); ink.pen, ink.pencil and ink.highlighter take it back as `color`"
     },
     "tool": {
      "type": "string"
@@ -1600,8 +1650,13 @@
   }
  },
  "ink.stroke": {
-  "description": "Adds one ink stroke through points given in sheet points, with a colour (#RRGGBB, a theme slot or a colour object such as {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}), a width in points and a tool (pen, pencil, highlighter); left out, the pen in hand's.",
+  "description": "Adds one ink stroke through points given in sheet points, with a colour (a colour object such as {\"rgb\": \"#C00000\"} or {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}), a width in points and a tool (pen, pencil, highlighter); left out, the pen in hand's.",
   "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#1F5FC9\"} or {\"theme\": \"accent1\"}"
+   },
    "points": {
     "description": "[x, y] points in sheet points",
     "items": {
@@ -1743,7 +1798,7 @@
   "description": "Moves one end of a connector to another object's connection site or to a point."
  },
  "drawing.text": {
-  "description": "Replaces the text of a drawing object, as plain text or as formatted paragraphs."
+  "description": "Replaces the text of a drawing object: `text` as plain text, or as the text object drawing.describe reads ({\"paragraphs\": [...]}) for formatted paragraphs."
  },
  "drawing.transform": {
   "description": "Moves, resizes, rotates or flips drawing objects by id, to a frame or by offsets.",
@@ -3712,6 +3767,11 @@
  "icon.insert": {
   "description": "Inserts a built-in icon (chart, table, sum, filter, lock, check…) at a cell, with size and colour.",
   "params": {
+   "color": {
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object such as {\"rgb\": \"#1F5FC9\"} or {\"theme\": \"accent1\"}"
+   },
    "at": {
     "description": "the top-left cell in A1 notation such as C3",
     "type": "string"
@@ -3776,7 +3836,7 @@
   }
  },
  "shape.insert": {
-  "description": "Inserts a shape (rectangle, rounded rectangle, ellipse, triangle, line, arrow or text box) at a cell, with size, text, fill and line.",
+  "description": "Inserts a shape (rectangle, rounded rectangle, ellipse, triangle, line, arrow or text box) at a cell, with size, text, and a fill and stroke as drawing.insert takes them.",
   "params": {
    "at": {
     "description": "the top-left cell in A1 notation such as C3",
@@ -3840,7 +3900,7 @@
   "description": "Sets how a chart, image or shape follows its cells: move and size with them, move only, or stay fixed."
  },
  "page.background": {
-  "description": "Sets a picture file as the active sheet's background, or clears it."
+  "description": "Sets a picture file as a sheet's background (`sheet`, default the active one), or clears it."
  },
  "page.breaks": {
   "description": "Inserts or removes a manual page break at a cell, or resets all page breaks of the sheet (`sheet`, default the active sheet).",

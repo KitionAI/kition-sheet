@@ -527,20 +527,21 @@ fn set_refuses_a_range_that_does_not_read_or_a_table_over_another() {
             .clone()
     };
     let (own, other) = (range_of("First"), range_of("Second"));
-    for (field, value, says) in [
-        ("tables.0.range", json!("A1:B3"), "range token"),
-        ("validations.0.ranges", json!(["nowhere"]), "range token"),
-        ("condFormats.0.ranges", json!([]), "range token"),
-        ("tables.0.range", other, "do not overlap"),
+    // A table is written by its own tool id; the refusal names the sheet's member at fault.
+    for (target, field, value, names, says) in [
+        ("table:1:1", "range", json!("A1:B3"), "tables.0.range", "range token"),
+        ("sheet:1", "validations.0.ranges", json!(["nowhere"]), "validations.0.ranges", "range token"),
+        ("sheet:1", "condFormats.0.ranges", json!([]), "condFormats.0.ranges", "range token"),
+        ("table:1:1", "range", other, "tables.0.range", "do not overlap"),
     ] {
         let error =
-            Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":field,"value":value}]}), false).expect_err(field);
+            Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":target,"field":field,"value":value}]}), false).expect_err(names);
         let text = format!("{error:?}");
-        assert!(text.contains(field.split('.').next().unwrap()) && text.contains(says), "{field}: {text}");
+        assert!(text.contains(names) && text.contains(says), "{names}: {text}");
         let difference = diff_read_again(&doc.model_schema(), &before, &state(&mut doc)).to_json();
-        assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}), "{field} wrote");
+        assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}), "{names} wrote");
     }
-    Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":"tables.0.range","value":own}]}), false).unwrap();
+    Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"table:1:1","field":"range","value":own}]}), false).unwrap();
     let difference = diff_read_again(&doc.model_schema(), &before, &state(&mut doc)).to_json();
     assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}));
 }

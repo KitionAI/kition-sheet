@@ -136,7 +136,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, sheet?, width?, height?, text?, fill?: {color: {rgb: \"#RRGGBB\"}} | {none: true}, stroke?: {color?, width?, none?}}",
+            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, sheet?, width?, height?, text?, fill?: {color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, none?: bool, gradient?: json}, stroke?: {color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: pt, none?: bool}} (as drawing.insert takes them)",
             has_doc,
             insert_shape
         ),
@@ -145,7 +145,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Icons",
             ["Insert", "Illustrations"],
             None,
-            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: colour object ({\"rgb\": \"#1F5FC9\"})}",
+            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})",
             has_doc,
             insert_icon
         ),

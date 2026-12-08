@@ -517,7 +517,7 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         // Group and ungroup act on the sheet `sheet` names (vocabulary 7.1, rule 6).
         "data.group" | "data.ungroup" => (None, &["sheet", "rows", "cols"], &[]),
         "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
-        "data.subtotal" => (Some("range"), &["range", "groupBy", "columns"], &[]),
+        "data.subtotal" => (Some("range"), &["sheet", "range", "groupBy", "columns"], &[]),
         "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
@@ -562,7 +562,8 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         "conditionalFormat.clearRules" => (Some("range"), &["range", "cell"], &[]),
         // cell/range prefixes can pick the sheet; their bodies do not select the indexed rule.
         "conditionalFormat.manageRules" => (None, &["sheet", "range", "cell", "delete", "moveUp", "moveDown"], &[]),
-        "formula.autoSum" | "name.addFromSelection" => (Some("range"), &["range"], &[]),
+        "formula.autoSum" => (Some("range"), &["range"], &[]),
+        "name.addFromSelection" => (Some("range"), &["sheet", "range"], &[]),
         "formula.insertFunction" | "formula.showFormulas" | "formula.calculationOptions" => (None, &[], &[]),
         // refersTo is parsed and stored; it needs address/name facts, not source values.
         "name.define" => (None, &["name", "scope", "refersTo"], &[]),

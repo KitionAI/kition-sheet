@@ -842,21 +842,22 @@ pub(crate) fn check_feature_ranges<D: Decode + ?Sized, S: Store + ?Sized>(
         }
     }
     // A table over one read before it is left out when the sheet is read.
-    let mut tables: Vec<(RangeRef, String)> = Vec::new();
+    let mut tables: Vec<(usize, RangeRef, String)> = Vec::new();
     for (i, id) in store.items(sheet, "tables").iter().enumerate().filter(|(_, o)| store.is(o, TABLE)) {
         let Some(at) = range(&format!("tables.{i}.range"), &store.field(id, "range"), id)? else { continue };
         let name = text_of(store, id, "name").unwrap_or_default();
-        if let Some((other, other_name)) = tables.iter().find(|(r, _)| r.intersects(&at)) {
+        if let Some((j, other, other_name)) = tables.iter().find(|(_, r, _)| r.intersects(&at)) {
             if unread.contains(id) {
                 continue;
             }
             return Err(kdm_err(format!(
-                "tables.{i}.range puts table `{name}` on {}, over table `{other_name}` on {}: tables do not overlap; give it a range clear of `{other_name}`",
-                at.a1(),
-                other.a1()
+                "tables.{j}.range (table `{other_name}` on {}) and tables.{i}.range (table `{name}` on {}) overlap: tables do not overlap; \
+                 give one of them a range clear of the other",
+                other.a1(),
+                at.a1()
             )));
         }
-        tables.push((at, name));
+        tables.push((i, at, name));
     }
     let filter = store.field(sheet, "autofilter");
     if let Some(token) = filter.get("range")

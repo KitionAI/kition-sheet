@@ -225,10 +225,10 @@ mod tests {
                 "drawing.ungroup" => (Some("ids"), &[("ids", &["Group"])], &[]),
                 "drawing.reconnect" => (Some("id"), &[("id", &["Shape"]), ("to", &["Shape"])], &["point"]),
                 "drawing.text" => (Some("id"), &[("id", &["Shape"])], &[]),
-                "drawing.erase" => (None, &[], &["path", "x", "y"]),
+                "drawing.erase" => (None, &[], &["sheet", "path", "x", "y"]),
                 // The pinned SDK reads top-level place keys literally; the
                 // precise point dependencies remain in Under.
-                "drawing.ink" => (None, &[], &["strokes"]),
+                "drawing.ink" => (None, &[], &["sheet", "strokes"]),
                 // A maker puts its object on the sheet `sheet` names (vocabulary 7.1, rule 6).
                 "ink.stroke" => (None, &[], &["sheet", "points"]),
                 "drawing.insert" => (None, &[], &["sheet", "range", "frame"]),
@@ -236,6 +236,8 @@ mod tests {
                 "checkbox.insert" => (Some("range"), &[], &["sheet", "range", "cell"]),
                 "format.drawBorder" => (Some("range"), &[], &["sheet", "range", "cell"]),
                 "style.add" => (None, &[], &["name", "fromCell"]),
+                // Ink, erasing and the background act on the sheet `sheet` names (rule 6).
+                "page.background" => (None, &[], &["sheet"]),
                 "data.fromTableRange" => (Some("range"), &[], &["range"]),
                 "table.resize" => (Some("range"), &[], &["table", "range"]),
                 "table.removeDuplicates" => (Some("range"), &[], &["table", "range", "columns"]),
@@ -247,7 +249,6 @@ mod tests {
                 | "data.getData"
                 | "formula.useInFormula"
                 | "formula.watchWindow"
-                | "page.background"
                 | "theme.colors"
                 | "theme.effects"
                 | "theme.fonts"

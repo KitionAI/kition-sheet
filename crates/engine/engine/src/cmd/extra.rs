@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Colors",
             ["Chart Design", "Chart Styles"],
             None,
-            "{chart?, palette?: colorful|monochrome|accent1..accent6, colors?: [colour object…] ({\"rgb\": \"#4472C4\"})} (a pie's or doughnut's slices take the colours in turn)",
+            "{chart?, palette?: colorful|monochrome|accent1..accent6, colors?: [{rgb?: hex, theme?: string, alpha?: number, mods?: json}]} (a pie's or doughnut's slices take the colours in turn)",
             has_doc,
             change_colors
         ),
@@ -55,7 +55,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Selection",
             ["Format", "Current Selection"],
             None,
-            "{chart?, series?: index, color?: colour object ({\"rgb\": \"#4472C4\"}) | null}",
+            "{chart?, series?: index, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#4472C4\"}, null for none)",
             has_doc,
             format_series
         ),
@@ -64,7 +64,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Format", "Shape Styles"],
             None,
-            "{kind?: series|shape (default series), chart?, id? (the shape), series?, color: colour object ({\"rgb\": \"#4472C4\"}) | null (none)}",
+            "{kind?: series|shape (default series), chart?, id? (the shape), series?, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#4472C4\"}, null for none)",
             has_doc,
             shape_fill
         ),
@@ -73,7 +73,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Outline",
             ["Format", "Shape Styles"],
             None,
-            "{kind: shape, id?, color: colour object ({\"rgb\": \"#4472C4\"}) | null (none)}",
+            "{kind: shape, id?, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#4472C4\"}, null for none)",
             has_doc,
             shape_outline
         ),

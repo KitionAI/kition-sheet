@@ -10,9 +10,9 @@ use super::*;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#1F5FC9\"}), width?: 2}", has_doc, |s, p| pen(s, p, "pen")),
-        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#595959\"}), width?: 1}", has_doc, |s, p| pen(s, p, "pencil")),
-        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#FFFF00\"}), width?: 12}", has_doc, |s, p| pen(
+        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 2} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})", has_doc, |s, p| pen(s, p, "pen")),
+        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 1} (color: a colour object such as {\"rgb\": \"#595959\"})", has_doc, |s, p| pen(s, p, "pencil")),
+        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 12} (color: a colour object such as {\"rgb\": \"#FFFF00\"})", has_doc, |s, p| pen(
             s,
             p,
             "highlighter"
@@ -47,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Ink Stroke",
             [],
             None,
-            "{points: [[x,y],…] in sheet points, sheet?, color?: colour object ({\"rgb\": \"#1F5FC9\"}), width?: 2, tool?: pen|pencil|highlighter}",
+            "{points: [[x,y],…] in sheet points, sheet?, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 2, tool?: pen|pencil|highlighter}",
             has_doc,
             stroke
         ),

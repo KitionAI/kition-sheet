@@ -127,7 +127,7 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "data.validation" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.group" | "data.ungroup" => (None, &["sheet", "rows", "cols"], &[]),
         "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
-        "data.subtotal" => (Some("range"), &["range", "groupBy", "columns"], &[]),
+        "data.subtotal" => (Some("range"), &["sheet", "range", "groupBy", "columns"], &[]),
         "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
@@ -171,7 +171,8 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "conditionalFormat.clearRules" => (Some("range"), &["range", "cell"], &[]),
         // cell/range prefixes can pick the sheet; their bodies do not select the indexed rule.
         "conditionalFormat.manageRules" => (None, &["sheet", "range", "cell", "delete", "moveUp", "moveDown"], &[]),
-        "formula.autoSum" | "name.addFromSelection" => (Some("range"), &["range"], &[]),
+        "formula.autoSum" => (Some("range"), &["range"], &[]),
+        "name.addFromSelection" => (Some("range"), &["sheet", "range"], &[]),
         "formula.insertFunction" | "formula.showFormulas" | "formula.calculationOptions" => (None, &[], &[]),
         // refersTo is parsed and stored; it needs address/name facts, not source values.
         "name.define" => (None, &["name", "scope", "refersTo"], &[]),
@@ -231,16 +232,17 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
         "drawing.ungroup" => (Some("ids"), &[("ids", &["Group"])], &[]),
         "drawing.reconnect" => (Some("id"), &[("id", &["Shape"]), ("to", &["Shape"])], &["point"]),
         "drawing.text" => (Some("id"), &[("id", &["Shape"])], &[]),
-        "drawing.erase" => (None, &[], &["path", "x", "y"]),
+        "drawing.erase" => (None, &[], &["sheet", "path", "x", "y"]),
         // The pinned SDK reads top-level place keys literally; the
         // precise point dependencies remain in Under.
-        "drawing.ink" => (None, &[], &["strokes"]),
+        "drawing.ink" => (None, &[], &["sheet", "strokes"]),
         "ink.stroke" => (None, &[], &["sheet", "points"]),
         "drawing.insert" => (None, &[], &["sheet", "range", "frame"]),
         "cell.toggleCheckbox" => (Some("cell"), &[], &["sheet", "cell"]),
         "checkbox.insert" => (Some("range"), &[], &["sheet", "range", "cell"]),
         "format.drawBorder" => (Some("range"), &[], &["sheet", "range", "cell"]),
         "style.add" => (None, &[], &["name", "fromCell"]),
+        "page.background" => (None, &[], &["sheet"]),
         "data.fromTableRange" => (Some("range"), &[], &["range"]),
         "table.resize" => (Some("range"), &[], &["table", "range"]),
         "table.removeDuplicates" => (Some("range"), &[], &["table", "range", "columns"]),
@@ -252,7 +254,6 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
         | "data.getData"
         | "formula.useInFormula"
         | "formula.watchWindow"
-        | "page.background"
         | "theme.colors"
         | "theme.effects"
         | "theme.fonts"

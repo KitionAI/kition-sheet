@@ -34,7 +34,7 @@ async fn omitted_shape_id_holds_last_shape_instead_of_selected_shape() {
             } else {
                 fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
             }
-            let result = fixture.run(basis, command, json!({"kind":"shape","color":"#ABCDEF"})).await;
+            let result = fixture.run(basis, command, json!({"kind":"shape","color":{"rgb":"#ABCDEF"}})).await;
             assert_guard(result, related);
             fixture.shutdown().await;
         }

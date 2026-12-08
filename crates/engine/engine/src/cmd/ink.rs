@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Draw Ink Strokes",
             [],
             None,
-            "{strokes: [{tool?: pen|pencil|highlighter, color?: colour object, width?, points: [[x, y, pressure?], …]}], sheet?} (sheet points; members left out take the current pen; sheet: the sheet's index or name, default the active one)",
+            "{strokes: [{tool?: pen|pencil|highlighter, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?, points: [[x, y, pressure?], …]}], sheet?} (sheet points; members left out take the current pen; sheet: the sheet's index or name, default the active one)",
             has_doc,
             add
         ),
