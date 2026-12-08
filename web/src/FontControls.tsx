@@ -196,14 +196,14 @@ export const noSwatchMarked = () => false
  * Automatic (or No Fill), the palette, Recent Colors, and More Colors (the system's colour well,
  * or `#RGB` / `#RRGGBB` typed).
  */
-export function ColorSplit({ command, none, noneLabel, icon, label, store, initial, testId }: { primary?: boolean; command: string; none: string; noneLabel: string; icon: IconComponent; label: string; store: string; initial: string; testId: string }) {
+export function ColorSplit({ command, noneLabel, icon, label, store, initial, testId }: { primary?: boolean; command: string; noneLabel: string; icon: IconComponent; label: string; store: string; initial: string; testId: string }) {
   const { run, enabled, t } = useKitEditor()
   const readOnly = useReadOnly()
   const [color, setColor] = useState(() => readKitStore<string>('sheet', store, (raw) => (typeof raw === 'string' && /^#[0-9A-F]{6}$/i.test(raw) ? raw : undefined)) ?? initial)
   const [recent, setRecent] = useState(() => storedList(`${store}Recent`))
   const disabled = readOnly || !enabled(command)
   const apply = (value: string) => {
-    void run(command, { color: value }).finally(backToGrid)
+    void run(command, { color: { rgb: value } }).finally(backToGrid)
   }
   const choose = (value: string) => {
     const upper = value.toUpperCase()
@@ -222,7 +222,7 @@ export function ColorSplit({ command, none, noneLabel, icon, label, store, initi
           oneGrid
           more="native"
           recent={recent}
-          none={{ label: noneLabel, onPick: () => void run(command, { color: none }).finally(backToGrid) }}
+          none={{ label: noneLabel, onPick: () => void run(command, { color: { auto: true } }).finally(backToGrid) }}
           labels={{ recent: t('colorRecent'), more: t('colorMore'), hex: t('colorHex'), apply: t('colorApply') }}
           onBadHex={() => toast('error', t('colorBad'))}
           onPick={choose}

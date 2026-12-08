@@ -2785,7 +2785,9 @@ impl KitDocument for SheetDocument {
             "tabs": st.wb.sheets.iter().map(|sheet| json!({
                 "name": sheet.name,
                 "hidden": sheet.visibility != kition_sheet_engine::model::Visibility::Visible,
-                "color": sheet.tab_color.and_then(|color| color.hex(&st.wb.theme)),
+                // The tab colour as sheet.tabColor takes it, and the colour it shows as.
+                "color": sheet.tab_color,
+                "shown": sheet.tab_color.and_then(|color| color.hex(&st.wb.theme)),
                 "protected": sheet.protection.is_some(),
             })).collect::<Vec<_>>(),
             "sheet": sheet.name,
@@ -2809,7 +2811,7 @@ impl KitDocument for SheetDocument {
             // The person's View › Show settings: the formula bar, and the sheet's gridlines and headings.
             "formulaBar": self.session.prefs.formula_bar,
             "gridlines": sheet.show_gridlines,
-            "gridColor": sheet.grid_color.map(|c| format!("#{c:06X}")),
+            "gridColor": sheet.grid_color.map(kition_sheet_engine::model::Color::Rgb),
             "headings": sheet.show_headings,
             // View › 高亮行列 (the person's): on or off, and its colour.
             "focusCell": self.session.prefs.focus_cell,

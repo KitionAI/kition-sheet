@@ -461,7 +461,7 @@ fn selected_characters_of_the_cell_being_typed_take_font_commands() {
     assert_eq!(doc.execute("format.bold", json!({})).unwrap()["editing"], true);
     assert!(doc.revision() > revision, "drawn again");
     assert_eq!(get(&doc, "style")["font"]["bold"], true);
-    doc.execute("format.color", json!({ "color": "#FF0000" })).unwrap();
+    doc.execute("format.color", json!({ "color": { "rgb": "#FF0000" } })).unwrap();
     // While typing, the red run is drawn red in the cell.
     assert!(pixels_like(&doc, (HEADER_W + CW, HEADER_H + RH, CW as u32, RH as u32), [255, 0, 0]) > 10, "the editor shows the run's colour");
     assert_eq!(value(&mut doc, "B2")["runs"], Json::Null, "nothing entered yet");
@@ -658,7 +658,7 @@ fn inspect_gives_the_tabs_and_the_selection_statistics() {
     for name in ["Two", "Three"] {
         doc.execute("sheet.insert", json!({ "name": name })).unwrap();
     }
-    doc.execute("sheet.tabColor", json!({ "sheet": "Sheet1", "color": "#FF0000" })).unwrap();
+    doc.execute("sheet.tabColor", json!({ "sheet": "Sheet1", "color": { "rgb": "#FF0000" } })).unwrap();
     doc.execute("sheet.hide", json!({ "sheet": "Three" })).unwrap();
     doc.execute("sheet.activate", json!({ "sheet": "Two" })).unwrap();
     doc.execute("sheet.protect", json!({})).unwrap();
@@ -1126,7 +1126,7 @@ fn gridlines_take_the_sheets_colour() {
     let mut doc = SheetDocument::create("Grid.xlsx", 0, 0).unwrap();
     let line = |doc: &SheetDocument| doc.render(HEADER_W + CW, HEADER_H + 30.0, 1.0, 1, 1).unwrap();
     assert_eq!(line(&doc), GRIDLINE);
-    doc.execute("view.gridlineColor", json!({ "color": "#3366FF" })).unwrap();
+    doc.execute("view.gridlineColor", json!({ "color": { "rgb": "#3366FF" } })).unwrap();
     assert_eq!(line(&doc), [0x33, 0x66, 0xFF, 255]);
     assert_eq!(doc.inspect().unwrap()["gridColor"], json!("#3366FF"));
     doc.execute("view.gridlines", json!({ "on": false })).unwrap();
@@ -1426,7 +1426,7 @@ fn text_is_drawn_at_its_point_size() {
 fn the_sheet_exports_as_a_picture() {
     let mut doc = SheetDocument::create("Picture.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "C3", "input": "x" })).unwrap();
-    doc.execute("format.fillColor", json!({ "range": "C3", "color": "#FF0000" })).unwrap();
+    doc.execute("format.fillColor", json!({ "range": "C3", "color": { "rgb": "#FF0000" } })).unwrap();
     let answer = doc.execute("file.export", json!({ "format": "png" })).unwrap();
     assert_eq!((answer["extension"].as_str(), answer["mime"].as_str()), (Some("png"), Some("image/png")));
     let png = kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap();
@@ -1684,10 +1684,10 @@ fn affordances() -> SheetDocument {
     doc.execute("data.filter", json!({ "range": "A1:D5" })).unwrap();
     doc.execute("checkbox.insert", json!({ "range": "F2:F4" })).unwrap();
     doc.execute("cell.set", json!({ "cell": "F3", "input": "TRUE" })).unwrap();
-    doc.execute("format.fillColor", json!({ "range": "F4", "color": "#C6EFCE" })).unwrap();
+    doc.execute("format.fillColor", json!({ "range": "F4", "color": { "rgb": "#C6EFCE" } })).unwrap();
     doc.execute("comment.addNote", json!({ "cell": "B2", "body": "A note" })).unwrap();
     doc.execute("comment.add", json!({ "cell": "C2", "body": "A comment", "author": "Example" })).unwrap();
-    doc.execute("conditionalFormat.apply", json!({ "range": "D2:D5", "rule": { "kind": "dataBar", "color": "#5B9BD5" } })).unwrap();
+    doc.execute("conditionalFormat.apply", json!({ "range": "D2:D5", "rule": { "kind": "dataBar", "color": { "rgb": "#5B9BD5" } } })).unwrap();
     doc.execute("sparkline.insert", json!({ "range": "B2:D2", "location": "E2", "kind": "line", "markers": true })).unwrap();
     doc.execute("data.group", json!({ "rows": "7:8" })).unwrap();
     doc.execute("chart.insert", json!({ "range": "A1:B5", "kind": "column" })).unwrap();

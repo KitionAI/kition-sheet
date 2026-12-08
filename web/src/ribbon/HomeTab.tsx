@@ -91,8 +91,8 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
                 <CommandItem key={preset} command="format.borders" params={{ preset }} label={p(label)} />
               ))}
             </RibbonMenu>
-            <ColorSplit primary command="format.fillColor" none="none" noneLabel={t('colorNoFill')} icon={PaintBucket} label={p('Fill Color')} store="fillColor" initial="#FFFF00" testId="sheet-fill" />
-            <ColorSplit primary command="format.color" none="auto" noneLabel={t('colorAutomatic')} icon={Baseline} label={p('Font Color')} store="fontColor" initial="#FF0000" testId="sheet-font-color" />
+            <ColorSplit primary command="format.fillColor" noneLabel={t('colorNoFill')} icon={PaintBucket} label={p('Fill Color')} store="fillColor" initial="#FFFF00" testId="sheet-fill" />
+            <ColorSplit primary command="format.color" noneLabel={t('colorAutomatic')} icon={Baseline} label={p('Font Color')} store="fontColor" initial="#FF0000" testId="sheet-font-color" />
           </RibbonRow>
         </RibbonStack>
       </RibbonGroup>

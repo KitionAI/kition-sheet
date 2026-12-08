@@ -116,7 +116,7 @@ fn a_checkbox_is_content_not_format() {
     let mut s = session();
     run(&mut s, "checkbox.insert", json!({"range": "A1:A4"}));
     run(&mut s, "cell.set", json!({"cell": "A1", "input": "TRUE"}));
-    run(&mut s, "format.fillColor", json!({"range": "A1:A4", "color": "#FFFF00"}));
+    run(&mut s, "format.fillColor", json!({"range": "A1:A4", "color": { "rgb": "#FFFF00" }}));
     // Clear Formats leaves it; Clear Contents and Clear All take it.
     run(&mut s, "edit.clearFormats", json!({"range": "A1"}));
     assert!(boxed(&s, "A1"));

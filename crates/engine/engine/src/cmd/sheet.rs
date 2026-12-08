@@ -49,7 +49,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             move_sheet
         ),
-        cmd!("sheet.tabColor", "Tab Color", ["Home", "Cells", "Format"], None, "{sheet?, color: \"#FF0000\"|\"none\"}", has_doc, tab_color),
+        cmd!(
+            "sheet.tabColor",
+            "Tab Color",
+            ["Home", "Cells", "Format"],
+            None,
+            "{sheet?, color: {rgb?: hex, theme?: string, mods?: json, auto?: bool}} (color: a colour object such as {\"rgb\": \"#FF0000\"}; null or {\"auto\": true} for none)",
+            has_doc,
+            tab_color
+        ),
         cmd!("sheet.hide", "Hide Sheet", ["Home", "Cells", "Format", "Hide & Unhide"], None, "{sheet?}", has_doc, hide_sheet),
         cmd!(
             "sheet.unhide",
@@ -1105,12 +1113,10 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn tab_color(s: &mut Session, p: &Json) -> Result<Json> {
     let i = target_sheet(s, p)?;
-    // No colour (absent, null or "auto") clears it; one that does not read is refused.
+    // No colour (absent, null or {"auto": true}) clears it; one that does not read is refused.
     let c = match p.get("color") {
         None | Some(Json::Null) => None,
-        Some(v) => Some(super::format::color_param(Some(v)).ok_or_else(|| {
-            bad("sheet.tabColor", format!("`color` is a colour such as \"#C00000\", {{\"theme\": \"accent1\"}} or \"auto\" (none), got {v}"))
-        })?),
+        Some(v) => Some(super::format::cell_colour("sheet.tabColor", "color", v)?),
     };
     edit(s, |cx| {
         cx.sheet_mut(i)?.tab_color = c.filter(|c| *c != kition_sheet_model::Color::Auto);

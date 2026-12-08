@@ -83,7 +83,7 @@ fn features_on_sheet2() -> Session {
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet1!C1:C3", "rule": {"kind": "expression", "formula": "=Sheet2!$A1>1", "style": {"fill": "#FF0000"}}}),
+        json!({"range": "Sheet1!C1:C3", "rule": {"kind": "expression", "formula": "=Sheet2!$A1>1", "style": {"fill": { "fg": { "rgb": "#FF0000" } }}}}),
     );
     run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "kind": "list", "formula1": "=Sheet2!$A$1:$A$3"}));
     run(&mut s, "name.define", json!({"name": "Rate", "refersTo": "=Sheet2!$A$2"}));
@@ -142,13 +142,13 @@ fn inserting_rows_moves_references_from_every_sheet_names_cf_and_validation() {
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet1!C1:C5", "rule": {"kind": "expression", "formula": "=$A1>2", "style": {"fill": "#FF0000"}}}),
+        json!({"range": "Sheet1!C1:C5", "rule": {"kind": "expression", "formula": "=$A1>2", "style": {"fill": { "fg": { "rgb": "#FF0000" } }}}}),
     );
     run(&mut s, "data.validation", json!({"range": "Sheet1!D1", "kind": "list", "formula1": "=$A$1:$A$5"}));
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "Sheet2!B1:B2", "rule": {"kind": "expression", "formula": "=Sheet1!$A$5>0", "style": {"fill": "#00FF00"}}}),
+        json!({"range": "Sheet2!B1:B2", "rule": {"kind": "expression", "formula": "=Sheet1!$A$5>0", "style": {"fill": { "fg": { "rgb": "#00FF00" } }}}}),
     );
 
     run(&mut s, "row.insert", json!({"sheet": "Sheet1", "rows": "2:3"}));

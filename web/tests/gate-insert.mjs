@@ -559,7 +559,7 @@ try {
   await section('INSC-C267 清除格式', async () => {
     await fresh()
     await boxes('A1', [['A1', true]])
-    await ai([{ command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } }])
+    await ai([{ command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } }])
     await cellMenu('A1', 'clear', 'sheet-grid-clear-formats')
     await touch()
     await saveAndReopen()
@@ -574,7 +574,7 @@ try {
       { command: 'format.italic', params: { range: 'A1', on: true } },
       { command: 'format.underline', params: { range: 'A1', on: true } },
       { command: 'format.strikethrough', params: { range: 'A1', on: true } },
-      { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
+      { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
       { command: 'format.fontSize', params: { range: 'A1', fontSize: 16 } },
       { command: 'row.setHeight', params: { rows: '1', height: 22.5 } },
     ])
@@ -591,7 +591,7 @@ try {
     await fresh()
     await boxes('A1', [['A1', true]])
     await ai([
-      { command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } },
+      { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
       { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
       { command: 'format.alignCenter', params: { range: 'A1' } },
       { command: 'format.wrapText', params: { range: 'A1', on: true } },
@@ -599,7 +599,7 @@ try {
     await settle(250)
     const yellow = (p) => p[0] > 230 && p[1] > 230 && p[2] < 80
     step('INSC-C69 A1 呈黄色背景与四边细边框，方框水平居中', yellow(await h.pixel(46 + 10, 21 + 10)) && (await styleOf('A1')).borders?.top?.style === 'thin' && (await shown('A1')) === 'checked', JSON.stringify((await styleOf('A1')).borders?.top))
-    await ai([{ command: 'format.fillColor', params: { range: 'B1', color: '#FFFF00' } }])
+    await ai([{ command: 'format.fillColor', params: { range: 'B1', color: { rgb: '#FFFF00' } } }])
     await select('B1')
     await insertCheckbox()
     step('INSC-C70 先设黄色背景再插入：单元格仍为黄色，方框内部为方框本身的白底', yellow(await h.pixel(46 + G.cw + 10, 21 + 10)) && (await shown('B1')) === 'empty')
@@ -743,14 +743,14 @@ try {
   await section('INSC-C264/C265/C266 格式刷', async () => {
     await fresh()
     await boxes('A1', [['A1', true]])
-    await ai([{ command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } }])
+    await ai([{ command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } }])
     await ai([{ command: 'select.set', params: { range: 'A1' } }, { command: 'edit.formatPainter', params: {} }, { command: 'edit.formatPainter', params: { apply: 'B1' } }])
     await settle(200)
     step('INSC-C264 复选框单元格刷到 B1：B1 得到 A1 的格式（黄色），不呈方框', (await styleOf('B1')).fill?.pattern === 'solid' && !(await isBox('B1')) && (await val('B1')) == null)
     await ai([
       { command: 'cell.set', params: { cell: 'C1', input: 'x' } },
       { command: 'format.bold', params: { range: 'C1', on: true } },
-      { command: 'format.fillColor', params: { range: 'C1', color: '#FFFF00' } },
+      { command: 'format.fillColor', params: { range: 'C1', color: { rgb: '#FFFF00' } } },
       { command: 'checkbox.insert', params: { range: 'D1' } },
       { command: 'select.set', params: { range: 'C1' } },
       { command: 'edit.formatPainter', params: {} },

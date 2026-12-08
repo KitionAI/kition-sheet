@@ -72,7 +72,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "conditionalFormatRanges": sh.cond_formats.iter().map(|cf| cf.ranges.iter().map(|r| r.a1()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>(),
                 "validationRanges": sh.validations.iter().map(|v| v.ranges.iter().map(|r| r.a1()).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>(),
                 "protected": sh.protection.is_some(),
-                "tabColor": sh.tab_color.and_then(|c| c.hex(&wb.theme)),
+                "tabColor": sh.tab_color,
                 "zoom": f64::from(sh.zoom) / 100.0,
                 "gridlines": sh.show_gridlines,
                 "pivots": sh.pivots.len(),

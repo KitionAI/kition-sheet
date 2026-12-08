@@ -13,7 +13,7 @@
 use kition_sheet_model::{Color, Font, RichText, RunColor, RunFont, Underline, VertAlign};
 use serde_json::Value as Json;
 
-use crate::cmd::format::color_param;
+use crate::cmd::format::cell_colour;
 use crate::{EngineError, Result};
 
 /// The keys of a format; a request without any of them formats nothing.
@@ -101,9 +101,7 @@ fn changes(runs: Option<&RichText>, text: &str, base: &Font, from: usize, to: us
         out.push(Change::Name(name.to_owned()));
     }
     if let Some(v) = p.get("color") {
-        out.push(Change::Color(
-            color_param(Some(v)).ok_or_else(|| bad("`color` is \"#RRGGBB\", a stored colour ({\"theme\": \"accent1\", …}) or \"auto\""))?,
-        ));
+        out.push(Change::Color(cell_colour("cell.formatText", "color", v)?));
     }
     if out.is_empty() {
         return Err(bad(format!("nothing to format: give one of {}", FORMAT_KEYS.join(", "))));
@@ -187,7 +185,7 @@ mod tests {
             &base,
             1,
             3,
-            &json!({"color": "#C00000", "fontSize": 14, "fontFamily": "Georgia", "underline": "double", "italic": true}),
+            &json!({"color": { "rgb": "#C00000" }, "fontSize": 14, "fontFamily": "Georgia", "underline": "double", "italic": true}),
         )
         .unwrap();
         let font = &runs(&r)[1].1;
@@ -197,7 +195,7 @@ mod tests {
             (Some(14.0), Some("Georgia"), Some(Underline::Double), Some(true))
         );
         // `auto` hands the colour back to the cell.
-        let back = format_runs(r.as_ref(), "abc", &base, 0, 3, &json!({"color": "auto"})).unwrap();
+        let back = format_runs(r.as_ref(), "abc", &base, 0, 3, &json!({"color": { "auto": true }})).unwrap();
         assert!(runs(&back).iter().all(|(_, f)| f.color.is_none()));
         let theme = format_runs(None, "abc", &base, 0, 1, &json!({"color": {"theme": "accent1", "mods": [["lumMod", 0.75]]}})).unwrap();
         assert_eq!(runs(&theme)[0].1.color, Some(RunColor { theme: Some(4), tint: Some(-0.25), ..RunColor::default() }));

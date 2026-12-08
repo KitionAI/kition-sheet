@@ -532,8 +532,9 @@
     "type": "boolean"
    },
    "color": {
-    "description": "a colour such as #C00000",
-    "type": "string"
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}, or {\"auto\": true}"
    },
    "italic": {
     "type": "boolean"
@@ -3103,9 +3104,11 @@
      "colors": {
       "type": "array",
       "items": {
-       "type": "string"
+       "type": "object",
+       "additionalProperties": true,
+       "description": "a colour object such as {\"rgb\": \"#F8696B\"}"
       },
-      "description": "colorScale: two or three hex colours, lowest to highest (the middle at the 50th percentile)"
+      "description": "colorScale: two or three colour objects, lowest to highest (the middle at the 50th percentile)"
      },
      "stops": {
       "type": "array",
@@ -3115,8 +3118,9 @@
       "description": "colorScale, instead of colors: two or three {threshold: {kind: min|max|number|percent|percentile|formula, value?}, color}, lowest first, as conditionalFormat.manageRules reads them"
      },
      "color": {
-      "type": "string",
-      "description": "dataBar: the bar's hex colour"
+      "type": "object",
+      "additionalProperties": true,
+      "description": "dataBar: the bar's colour, a colour object such as {\"rgb\": \"#638EC6\"}"
      },
      "min": {
       "type": "json",
@@ -3282,27 +3286,12 @@
   }
  },
  "format.fillColor": {
-  "description": "Sets the background fill of a range: a #rrggbb hex, none, or a theme colour with tint.",
+  "description": "Sets the background fill of a range: a colour object ({\"rgb\": \"#FFFF00\"}, a theme colour with `mods`), or {\"auto\": true} for no fill.",
   "params": {
    "color": {
-    "oneOf": [
-     {
-      "description": "#rrggbb or none",
-      "type": "string"
-     },
-     {
-      "additionalProperties": false,
-      "properties": {
-       "theme": {
-        "type": "integer"
-       },
-       "tint": {
-        "type": "number"
-       }
-      },
-      "type": "object"
-     }
-    ]
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}, or {\"auto\": true} for no fill"
    },
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -3311,27 +3300,12 @@
   }
  },
  "format.color": {
-  "description": "Sets the text colour of a range: a #rrggbb hex, auto, or a theme colour with tint.",
+  "description": "Sets the text colour of a range: a colour object ({\"rgb\": \"#C00000\"}, a theme colour with `mods`, or {\"auto\": true}).",
   "params": {
    "color": {
-    "oneOf": [
-     {
-      "description": "#rrggbb or auto",
-      "type": "string"
-     },
-     {
-      "additionalProperties": false,
-      "properties": {
-       "theme": {
-        "type": "integer"
-       },
-       "tint": {
-        "type": "number"
-       }
-      },
-      "type": "object"
-     }
-    ]
+    "type": "object",
+    "additionalProperties": true,
+    "description": "a colour object: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}, or {\"auto\": true}"
    },
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -3394,10 +3368,10 @@
   }
  },
  "format.cells": {
-  "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are hex (\"#C00000\"), \"auto\" or {theme, tint}; fill: \"#RRGGBB\" is a solid fill. Run from a menu without any of them, it opens the dialog.",
+  "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}, {\"auto\": true}), as cell.get reads them; fill: {\"fg\": {\"rgb\": \"#DDEBF7\"}} is a solid fill. Run from a menu without any of them, it opens the dialog.",
   "params": {
    "style": {
-    "description": "a partial Style, such as {font: {bold: true, color: \"#1F3864\"}, fill: \"#DDEBF7\", borders: {bottom: {style: thin, color: \"#808080\"}}, numberFormat: \"0.0%\"} (words in lower camel case: align {horizontal: center}, underline: double)",
+    "description": "a partial Style, such as {font: {bold: true, color: {rgb: \"#1F3864\"}}, fill: {fg: {rgb: \"#DDEBF7\"}}, borders: {bottom: {style: thin, color: {rgb: \"#808080\"}}}, numberFormat: \"0.0%\"} (words in lower camel case: align {horizontal: center}, underline: double)",
     "type": "json"
    },
    "range": {
@@ -4026,7 +4000,7 @@
   }
  },
  "theme.colors": {
-  "description": "Sets the theme's colour scheme by name or as twelve hex colours.",
+  "description": "Sets the theme's colour scheme by name or as twelve colour objects ({\"rgb\": \"#4472C4\"}).",
   "params": {
    "name": {
     "type": "string"
@@ -5482,7 +5456,7 @@
     "type": "string"
    },
    "elements": {
-    "description": "by part (wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, secondRowStripe, firstColumnStripe, secondColumnStripe): {fill, color, bold, italic, border, lines, size}, colours as \"#RRGGBB\"",
+    "description": "by part (wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, secondRowStripe, firstColumnStripe, secondColumnStripe): {fill, color, bold, italic, border, lines, size}, colours as colour objects ({\"rgb\": \"#123456\"}, {\"theme\": \"accent1\"}), as table.styles reads them back",
     "type": "json"
    },
    "replace": {
@@ -5612,14 +5586,14 @@
   "description": "Freezes the columns left of a cell (default: the active cell) of a sheet (`sheet`, default the active sheet) and no rows, replacing any frozen panes (Freeze to Column). Fails on the first column."
  },
  "view.gridlineColor": {
-  "description": "Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, or back to the automatic grey with \"auto\". Saved with the sheet.",
+  "description": "Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({\"rgb\": \"#3366FF\"}), or back to the automatic grey with {\"auto\": true}. Saved with the sheet.",
   "params": {
-   "color": { "description": "#RRGGBB, or auto", "type": "string" }
+   "color": { "description": "{\"rgb\": \"#RRGGBB\"}, or {\"auto\": true}", "type": "object", "additionalProperties": true }
   },
   "output": {
    "type": "object",
    "additionalProperties": false,
-   "properties": { "color": { "oneOf": [{ "type": "null" }, { "type": "string" }] } }
+   "properties": { "color": { "type": "object", "additionalProperties": true, "description": "the colour as written back: {\"rgb\": \"#RRGGBB\"} or {\"auto\": true}" } }
   }
  },
  "view.focusCell": {

@@ -68,18 +68,18 @@ fn freezing_is_undone_and_redone() {
 #[test]
 fn the_gridline_colour_is_the_sheets_and_saved_with_it() {
     let mut s = session();
-    run(&mut s, "view.gridlineColor", json!({"color": "#3366ff"}));
+    run(&mut s, "view.gridlineColor", json!({"color": { "rgb": "#3366ff" }}));
     let wb = s.doc().unwrap().wb.clone();
     assert_eq!(wb.active().unwrap().grid_color, Some(0x3366FF));
     let bytes = save_bytes(&wb, "Grid.xlsx").unwrap();
     let (back, _) = open_bytes("Grid.xlsx", &bytes).unwrap();
     assert_eq!(back.active().unwrap().grid_color, Some(0x3366FF), "colorId 48 of the legacy palette");
     // A colour outside the palette is saved as the nearest of its colours.
-    run(&mut s, "view.gridlineColor", json!({"color": "#3367FE"}));
+    run(&mut s, "view.gridlineColor", json!({"color": { "rgb": "#3367FE" }}));
     let bytes = save_bytes(&s.doc().unwrap().wb, "Grid.xlsx").unwrap();
     assert_eq!(open_bytes("Grid.xlsx", &bytes).unwrap().0.active().unwrap().grid_color, Some(0x3366FF));
     run(&mut s, "edit.undo", json!({}));
-    run(&mut s, "view.gridlineColor", json!({"color": "auto"}));
+    run(&mut s, "view.gridlineColor", json!({"color": { "auto": true }}));
     assert_eq!(s.doc().unwrap().wb.active().unwrap().grid_color, None);
     assert!(s.execute("view.gridlineColor", json!({"color": "blue-ish"})).is_err());
     assert!(s.execute("view.gridlineColor", json!({})).is_err());

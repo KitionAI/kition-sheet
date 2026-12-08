@@ -766,7 +766,7 @@ try {
   await section('GRID-C10/C11 自定义边框、填充与文字格式', async () => {
     await table()
     await exec('format.borders', { range: 'C3:D6', preset: 'all' })
-    await exec('format.fillColor', { range: 'F3', color: '#FFFF00' })
+    await exec('format.fillColor', { range: 'F3', color: { rgb: '#FFFF00' } })
     await ai([{ command: 'select.set', params: { range: 'F3' } }, { command: 'format.bold', params: {} }])
     await goTo('A1')
     const style = async () => JSON.stringify([(await cellOf('C4')).style ?? null, (await cellOf('F3')).style ?? null])
@@ -962,7 +962,7 @@ try {
     const blue = await gridAt(5, 10)
     await saveAndReopen('GridColor.xlsx')
     const xml = (await zipPart('xl/worksheets/sheet1.xml')) ?? ''
-    step('GRID-X1 选 #3366FF：网格线变为该色；保存为 defaultGridColor="0" colorId="48"，重开后保持', near(blue, [0x33, 0x66, 0xff], 10) && /defaultGridColor="0"/.test(xml) && /colorId="48"/.test(xml) && (await details()).gridColor === '#3366FF', JSON.stringify(blue))
+    step('GRID-X1 选 #3366FF：网格线变为该色；保存为 defaultGridColor="0" colorId="48"，重开后保持', near(blue, [0x33, 0x66, 0xff], 10) && /defaultGridColor="0"/.test(xml) && /colorId="48"/.test(xml) && (await details()).gridColor?.rgb === '#3366FF', JSON.stringify(blue))
     await viewTab()
     await kit.getByTestId('sheet-gridline-color').click()
     await kit.getByTestId('sheet-gridline-color-auto').click()

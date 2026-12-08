@@ -83,7 +83,7 @@ fn sales(s: &mut Session) -> bool {
     ok &= run(s, "table.totalFunction", json!({"table": "Sales", "column": "Trend", "function": "none"}));
     ok &= run(s, "format.numberFormat", json!({"range": "C5:G11", "code": "\"$\"#,##0"}));
     ok &= run(s, "format.numberFormat", json!({"range": "H5:H11", "code": "0.0%"}));
-    ok &= run(s, "conditionalFormat.apply", json!({"range": "G5:G10", "rule": {"kind": "dataBar", "color": "#5B9BD5"}}));
+    ok &= run(s, "conditionalFormat.apply", json!({"range": "G5:G10", "rule": {"kind": "dataBar", "color": { "rgb": "#5B9BD5" }}}));
     ok &= run(s, "conditionalFormat.apply", json!({"range": "H5:H10", "rule": {"kind": "iconSet", "set": "3Arrows"}}));
     ok &= run(s, "column.setWidth", json!({"cols": "A:A", "width": 15}));
     ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 99}));
@@ -118,7 +118,7 @@ fn sales(s: &mut Session) -> bool {
     ok &= run(s, "format.numberFormat", json!({"range": "C16:C17", "code": "0.0%"}));
     ok &= run(s, "format.bold", json!({"range": "B14:B17", "on": true}));
     ok &= run(s, "format.borders", json!({"range": "B14:C17", "preset": "outside"}));
-    ok &= run(s, "format.fillColor", json!({"range": "B14:C17", "color": "#F2F7FC"}));
+    ok &= run(s, "format.fillColor", json!({"range": "B14:C17", "color": { "rgb": "#F2F7FC" }}));
     ok &= run(s, "comment.addNote", json!({"cell": "H4", "body": "Q4 vs Q1 growth for each region."}));
     ok &= run(s, "select.set", json!({"cell": "B2"}));
     ok
@@ -159,7 +159,11 @@ fn budget(s: &mut Session) -> bool {
         "conditionalFormat.apply",
         json!({"range": "E5:E14", "rule": {"kind": "cellIs", "operator": "lessThan", "value": 0, "preset": "lightRedFillDarkRedText"}}),
     );
-    ok &= run(s, "conditionalFormat.apply", json!({"range": "F5:F14", "rule": {"kind": "colorScale", "colors": ["#63BE7B", "#FFEB84", "#F8696B"]}}));
+    ok &= run(
+        s,
+        "conditionalFormat.apply",
+        json!({"range": "F5:F14", "rule": {"kind": "colorScale", "colors": [{ "rgb": "#63BE7B" }, { "rgb": "#FFEB84" }, { "rgb": "#F8696B" }]}}),
+    );
     ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 97.5}));
     ok &= run(s, "column.setWidth", json!({"cols": "C:E", "width": 67.5}));
     ok &= run(s, "select.set", json!({"range": "B4:D14"}));
@@ -198,7 +202,7 @@ fn grades(s: &mut Session) -> bool {
         "conditionalFormat.apply",
         json!({"range": "G2:G9", "rule": {"kind": "cellIs", "operator": "equal", "value": "A", "preset": "greenFillDarkGreenText"}}),
     );
-    ok &= run(s, "conditionalFormat.apply", json!({"range": "F2:F9", "rule": {"kind": "dataBar", "color": "#63BE7B"}}));
+    ok &= run(s, "conditionalFormat.apply", json!({"range": "F2:F9", "rule": {"kind": "dataBar", "color": { "rgb": "#63BE7B" }}}));
     ok
 }
 

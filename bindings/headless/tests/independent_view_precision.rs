@@ -172,7 +172,7 @@ async fn supported_all_spelling_holds_source_membership_but_allows_other_sheet_i
                 "new source" => f.colleague(&[("cell.set", json!({"cell":format!("{sheet}!M19"),"input":"teh new"}))]),
                 "deleted source" => f.colleague(&[("edit.clearAll", json!({"range":format!("{sheet}!C3")}))]),
                 "other sheet" => f.colleague(&[("cell.set", json!({"cell":format!("{other}!Z20"),"input":"colleague"}))]),
-                "unmatched style" => f.colleague(&[("format.color", json!({"range":format!("{sheet}!A1"),"color":"#123456"}))]),
+                "unmatched style" => f.colleague(&[("format.color", json!({"range":format!("{sheet}!A1"),"color":{"rgb":"#123456"}}))]),
                 "unmatched input" => f.colleague(&[("cell.set", json!({"cell":format!("{sheet}!A1"),"input":"ordinary"}))]),
                 "new unmatched input" => f.colleague(&[("cell.set", json!({"cell":format!("{sheet}!M19"),"input":"ordinary"}))]),
                 "deleted unmatched" => f.colleague(&[("edit.clearAll", json!({"range":format!("{sheet}!A1")}))]),

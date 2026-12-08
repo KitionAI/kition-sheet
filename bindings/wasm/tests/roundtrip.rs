@@ -99,8 +99,8 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     exec(&mut doc, "format.strikethrough", json!({ "range": "D1", "on": true }));
     exec(&mut doc, "format.fontName", json!({ "range": "E1", "fontFamily": "Georgia" }));
     exec(&mut doc, "format.fontSize", json!({ "range": "F1", "fontSize": 18 }));
-    exec(&mut doc, "format.color", json!({ "range": "G1", "color": "#C00000" }));
-    exec(&mut doc, "format.fillColor", json!({ "range": "H1", "color": "#FFFF00" }));
+    exec(&mut doc, "format.color", json!({ "range": "G1", "color": { "rgb": "#C00000" } }));
+    exec(&mut doc, "format.fillColor", json!({ "range": "H1", "color": { "rgb": "#FFFF00" } }));
     exec(&mut doc, "format.borders", json!({ "range": "I1", "preset": "thickOutside" }));
     let font = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["font"].clone();
     assert_eq!(font(&mut doc, "A1")["bold"], json!(true));
@@ -180,7 +180,7 @@ fn sheet_management_survives_save_and_reopen() {
     exec(&mut doc, "range.setValues", json!({ "range": "Data!A1", "values": [["second"]] }));
     exec(&mut doc, "sheet.insert", json!({ "name": "Archive" }));
     exec(&mut doc, "sheet.rename", json!({ "sheet": 0, "name": "Summary" }));
-    exec(&mut doc, "sheet.tabColor", json!({ "sheet": "Data", "color": "#FF0000" }));
+    exec(&mut doc, "sheet.tabColor", json!({ "sheet": "Data", "color": { "rgb": "#FF0000" } }));
     exec(&mut doc, "sheet.move", json!({ "sheet": "Archive", "to": 0 }));
     exec(&mut doc, "sheet.hide", json!({ "sheet": "Archive" }));
     let inspect = exec(&mut doc, "file.inspect", json!({}));

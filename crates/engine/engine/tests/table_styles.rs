@@ -236,7 +236,7 @@ fn hidden_rows_keep_the_bands_alternate_and_a_cells_own_format_wins() {
     assert_eq!(fill(&shown(&s, "A5")), Some(Color::Theme(4, 800)));
     run(&mut s, "row.show", json!({"rows": "3"}));
     assert_eq!(fill(&shown(&s, "A4")), Some(Color::Theme(4, 800)), "TS-C100: shown again, the bands are as before");
-    run(&mut s, "format.fillColor", json!({"range": "B2", "color": "#FF0000"}));
+    run(&mut s, "format.fillColor", json!({"range": "B2", "color": { "rgb": "#FF0000" }}));
     assert_eq!(fill(&shown(&s, "B2")), Some(Color::Rgb(0xFF0000)), "TS-C53/C56: the cell's own fill wins");
     run(&mut s, "edit.clearFormats", json!({"range": "B2"}));
     assert_eq!(fill(&shown(&s, "B2")), Some(Color::Theme(4, 800)), "TS-C53/C122: cleared, the table's look shows again");
@@ -359,9 +359,9 @@ fn custom(s: &mut Session) {
         s,
         "table.newStyle",
         json!({"name": "我的样式", "elements": {
-            "headerRow": {"fill": "#123456", "color": "#FFFFFF", "bold": true},
-            "firstRowStripe": {"fill": "#EEDDCC"},
-            "wholeTable": {"border": "#654321"}
+            "headerRow": {"fill": { "rgb": "#123456" }, "color": { "rgb": "#FFFFFF" }, "bold": true},
+            "firstRowStripe": {"fill": { "rgb": "#EEDDCC" }},
+            "wholeTable": {"border": { "rgb": "#654321" }}
         }, "default": true}),
     );
 }
@@ -389,7 +389,7 @@ fn styles_of_the_workbooks_own_are_kept_and_saved() {
     let a1 = tables::table_cell_style(&wb, 0, &t, cell("A1"));
     assert_eq!(fill(&a1), Some(Color::Rgb(0x123456)), "the reopened file draws the style");
     // Modified, then deleted: its tables take the default.
-    run(&mut s, "table.newStyle", json!({"name": "我的样式2", "replace": "我的样式", "elements": {"headerRow": {"fill": "#00FF00"}}}));
+    run(&mut s, "table.newStyle", json!({"name": "我的样式2", "replace": "我的样式", "elements": {"headerRow": {"fill": { "rgb": "#00FF00" }}}}));
     assert_eq!((table(&s).unwrap().style, fill(&shown(&s, "A1"))), ("我的样式2".to_string(), Some(Color::Rgb(0x00FF00))), "TS-C37");
     run(&mut s, "table.deleteStyle", json!({"name": "我的样式2"}));
     assert_eq!(table(&s).unwrap().style, "TableStyleMedium2", "TS-C28: deleted, its table takes the default");

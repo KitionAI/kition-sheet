@@ -411,7 +411,7 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B3`, input: '2026/9/29' } },
       { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, format: 'yyyy/m/d' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!D1`, input: '格式' } },
-      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: '#FF0000' }, fill: '#FFFF00', align: { h: 'center' }, borders: { top: { style: 'thin', color: 'Auto' }, bottom: { style: 'thin', color: 'Auto' }, left: { style: 'thin', color: 'Auto' }, right: { style: 'thin', color: 'Auto' } } } } },
+      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: { rgb: '#FF0000' } }, fill: { fg: { rgb: '#FFFF00' } }, align: { h: 'center' }, borders: { top: { style: 'thin', color: { auto: true } }, bottom: { style: 'thin', color: { auto: true } }, left: { style: 'thin', color: { auto: true } }, right: { style: 'thin', color: { auto: true } } } } } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!F1`, input: '合并' } },
       { command: 'cell.merge', params: { range: `${q('工作表2')}!F1:H1` } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
@@ -454,7 +454,7 @@ try {
     await ai([
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [[10], [20], [30]] } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellIs', operator: 'greaterThan', value: '50', style: { fill: '#FF0000' } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellIs', operator: 'greaterThan', value: '50', style: { fill: { fg: { rgb: '#FF0000' } } } } } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')
@@ -532,7 +532,7 @@ try {
 
   await section('MENU-C38/C288 标签颜色随副本复制', async () => {
     await build(numbered(3))
-    await exec('sheet.tabColor', { sheet: '工作表2', color: '#FF0000' })
+    await exec('sheet.tabColor', { sheet: '工作表2', color: { rgb: '#FF0000' } })
     await until(async () => (await colorOf('工作表2')) === '#FF0000')
     await copyOf('工作表2')
     step('MENU-C38 副本标签同为红色，工作表1、工作表3 仍无颜色', (await colorOf('工作表2(2)')) === '#FF0000' && (await colorOf('工作表1')) == null && (await colorOf('工作表3')) == null)
@@ -786,7 +786,7 @@ try {
 
   await section('MENU-C335 导入件自带标签颜色的改色', async () => {
     await build(numbered(3))
-    await exec('sheet.tabColor', { sheet: '工作表1', color: '#00B050' })
+    await exec('sheet.tabColor', { sheet: '工作表1', color: { rgb: '#00B050' } })
     await touch()
     await saveAndReopen()
     step('MENU-C335 导入件自带的颜色完整呈现', (await colorOf('工作表1')) === '#00B050')
@@ -1679,7 +1679,7 @@ try {
   await section('MENU-C206/C207 取消隐藏后内容与颜色保持，可再次隐藏', async () => {
     await build(numbered(3), { fill: false })
     await exec('cell.set', { cell: `${q('工作表2')}!A1`, input: '汇总' })
-    await exec('sheet.tabColor', { sheet: '工作表2', color: '#FF0000' })
+    await exec('sheet.tabColor', { sheet: '工作表2', color: { rgb: '#FF0000' } })
     await exec('sheet.hide', { sheet: '工作表2' })
     await showsTabs(['工作表1', '工作表3'])
     await openList()
@@ -1955,7 +1955,7 @@ try {
   // ———————————————————————————— 9. View only ————————————————————————————
   await section('MENU-C219/C231/C249/C250/C261/C262/C265/C266/C271/C275/C252/C253 仅可查看时', async () => {
     await build(numbered(3), { hidden: [] })
-    await exec('sheet.tabColor', { sheet: '工作表1', color: '#FF0000' })
+    await exec('sheet.tabColor', { sheet: '工作表1', color: { rgb: '#FF0000' } })
     await openAsViewer(numbered(3))
     const before = { tabs: await tabNames(), selected: await selectedTabs(), color: await colorOf('工作表1') }
     for (const name of ['工作表2', '工作表1']) {

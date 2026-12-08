@@ -107,7 +107,7 @@ fn a_copy_pastes_into_another_workbook_with_its_formats() {
     let mut a = session();
     run(&mut a, "cell.set", json!({"cell": "A1", "input": "标题"}));
     run(&mut a, "format.bold", json!({"range": "A1"}));
-    run(&mut a, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
+    run(&mut a, "format.fillColor", json!({"range": "A1", "color": { "rgb": "#FFFF00" }}));
     run(&mut a, "cell.merge", json!({"range": "A1:B1"}));
     run(&mut a, "cell.set", json!({"cell": "A2", "input": "TRUE"}));
     run(&mut a, "checkbox.insert", json!({"range": "A2"}));

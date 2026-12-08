@@ -64,7 +64,7 @@ fn a_rule_refuses_what_it_does_not_read() {
     assert!(message.contains("values") && message.contains("value2"), "{message}");
     let message = refused(&mut s, json!({"kind": "expression", "formula": "=A1>0", "format": {"bold": true}}));
     assert!(message.contains("format") && message.contains("style"), "{message}");
-    refused(&mut s, json!({"kind": "colorScale", "colors": ["#ff0000", "#00ff00"], "preset": "redText"}));
+    refused(&mut s, json!({"kind": "colorScale", "colors": [{ "rgb": "#ff0000" }, { "rgb": "#00ff00" }], "preset": "redText"}));
     refused(&mut s, json!({"kind": "iconSet", "set": "3Hearts"}));
     assert!(s.doc().unwrap().wb.active().unwrap().cond_formats.is_empty());
 }
@@ -74,7 +74,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": "#FFEB9C", "font": {"color": "#9C5700", "bold": true}, "borders": {"bottom": {"style": "thin", "color": "#C00000"}}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": { "fg": { "rgb": "#FFEB9C" } }, "font": {"color": { "rgb": "#9C5700" }, "bold": true}, "borders": {"bottom": {"style": "thin", "color": { "rgb": "#C00000" }}}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -87,7 +87,7 @@ fn style_takes_hex_colours() {
     let mut s = workbook(&[1.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": {"fg": "#00FF00"}}}}),
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": {"fg": { "rgb": "#00FF00" }}}}}),
     )
     .unwrap();
     let style = look(&s, "A1").unwrap().style.unwrap();
@@ -101,7 +101,8 @@ fn style_takes_hex_colours() {
     assert_eq!(look(&s, "A1").unwrap().style.unwrap().fill.fg, Color::Rgb(255));
 
     // Format Cells takes them too.
-    s.execute("format.cells", json!({"range": "A1", "style": {"fill": "#123456", "font": {"color": "#654321"}}})).unwrap();
+    s.execute("format.cells", json!({"range": "A1", "style": {"fill": { "fg": { "rgb": "#123456" } }, "font": {"color": { "rgb": "#654321" }}}}))
+        .unwrap();
     let wb = &s.doc().unwrap().wb;
     let cell_style = wb.styles.get(wb.active().unwrap().style_id(CellRef::parse("A1").unwrap()));
     assert_eq!(
@@ -116,8 +117,11 @@ fn the_higher_priority_rule_wins_the_fill() {
     // The newer rule has the higher priority: a formatted rule added after a colour scale wins.
     let mut s = workbook(&[1.0, 2.0, 3.0]);
     s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "colorScale"}})).unwrap();
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
-        .unwrap();
+    s.execute(
+        "conditionalFormat.apply",
+        json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": { "fg": { "rgb": "#0000FF" } }}}}),
+    )
+    .unwrap();
     let both = look(&s, "A2").unwrap();
     assert_eq!(both.scale_fill, None);
     assert_eq!(both.style.unwrap().fill.fg, Color::Rgb(0x0000FF));
@@ -125,8 +129,11 @@ fn the_higher_priority_rule_wins_the_fill() {
 
     // A colour scale added last wins over the older rule's fill.
     let mut s = workbook(&[1.0, 2.0, 3.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": "#0000FF"}}}))
-        .unwrap();
+    s.execute(
+        "conditionalFormat.apply",
+        json!({"range": "A1:A3", "rule": {"kind": "expression", "formula": "=A1=2", "style": {"fill": { "fg": { "rgb": "#0000FF" } }}}}),
+    )
+    .unwrap();
     s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "colorScale"}})).unwrap();
     assert!(look(&s, "A2").unwrap().scale_fill.is_some());
 }
@@ -134,8 +141,11 @@ fn the_higher_priority_rule_wins_the_fill() {
 #[test]
 fn formatted_rules_combine_their_formats() {
     let mut s = workbook(&[5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": "#00FF00"}}}))
-        .unwrap();
+    s.execute(
+        "conditionalFormat.apply",
+        json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>0", "style": {"fill": { "fg": { "rgb": "#00FF00" } }}}}),
+    )
+    .unwrap();
     s.execute(
         "conditionalFormat.apply",
         json!({"range": "A1", "rule": {"kind": "expression", "formula": "=A1>1", "style": {"font": {"bold": true}}}}),

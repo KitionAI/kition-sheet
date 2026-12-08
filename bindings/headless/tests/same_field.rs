@@ -76,7 +76,7 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         ("edit.clearContents", json!({"range":"B2"}), "cell.set", json!({"cell":"B2","input":"99"})),
         ("format.bold", json!({"range":"B2","on":false}), "format.bold", json!({"range":"B2","on":true})),
         ("format.fontSize", json!({"range":"B2","fontSize":14}), "format.fontSize", json!({"range":"B2","fontSize":24})),
-        ("format.color", json!({"range":"B2","color":"#ABCDEF"}), "format.color", json!({"range":"B2","color":"#123456"})),
+        ("format.color", json!({"range":"B2","color":{"rgb":"#ABCDEF"}}), "format.color", json!({"range":"B2","color":{"rgb":"#123456"}})),
         ("format.numberFormat", json!({"range":"B2","code":"0.000"}), "format.numberFormat", json!({"range":"B2","code":"0.0"})),
         ("name.define", json!({"name":"Existing","refersTo":"=42"}), "name.define", json!({"name":"Existing","refersTo":"=99"})),
         ("name.delete", json!({"name":"Existing"}), "name.define", json!({"name":"Existing","refersTo":"=99"})),

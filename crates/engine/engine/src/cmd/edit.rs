@@ -24,7 +24,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Characters",
             [],
             None,
-            "{cell?: \"B2\", sheet?, start?: 0, end?: (characters, end exclusive; the whole text by default), bold?, italic?, strikethrough?: none|single, underline?: true|\"double\"|\"none\", verticalPosition?: baseline|superscript|subscript, fontSize?, fontFamily?, color?: \"#C00000\"|{theme, tint}|\"auto\", toggle?: bold|italic|underline|strikethrough|superscript|subscript} → {cell, start, end, runs}: formats part of a text cell's characters (rich text)",
+            "{cell?: \"B2\", sheet?, start?: 0, end?: (characters, end exclusive; the whole text by default), bold?, italic?, strikethrough?: none|single, underline?: true|\"double\"|\"none\", verticalPosition?: baseline|superscript|subscript, fontSize?, fontFamily?, color?: {rgb?: hex, theme?: string, mods?: json, auto?: bool}, toggle?: bold|italic|underline|strikethrough|superscript|subscript} → {cell, start, end, runs}: formats part of a text cell's characters (rich text)",
             has_doc,
             cell_format_text
         ),

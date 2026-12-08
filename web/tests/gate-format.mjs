@@ -188,8 +188,8 @@ async function styledA1() {
     { command: 'format.italic', params: { range: 'A1', on: true } },
     { command: 'format.underline', params: { range: 'A1', on: true } },
     { command: 'format.strikethrough', params: { range: 'A1', on: true } },
-    { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
-    { command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } },
+    { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
+    { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
     { command: 'format.numberFormat', params: { range: 'A1', code: '0.00%' } },
     { command: 'format.alignCenter', params: { range: 'A1' } },
     { command: 'format.wrapText', params: { range: 'A1', on: true } },
@@ -326,7 +326,7 @@ try {
       { command: 'cell.mergeCenter', params: { range: 'A3:B3' } },
       { command: 'cell.set', params: { cell: 'D1', input: '原内容' } },
       { command: 'format.fontName', params: { range: 'D1', fontFamily: '黑体' } },
-      { command: 'format.fillColor', params: { range: 'D1', color: '#0000FF' } },
+      { command: 'format.fillColor', params: { range: 'D1', color: { rgb: '#0000FF' } } },
     ])
     await click('A1')
     await painter().click()
@@ -354,7 +354,7 @@ try {
       { command: 'link.insert', params: { cell: 'C1', target: 'https://example.com' } },
       { command: 'data.validation', params: { range: 'D1', kind: 'list', formula1: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'E1', input: '3' } },
-      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: '#00FF00' } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
       { command: 'comment.addNote', params: { cell: 'F1', body: '批注' } },
       { command: 'row.setHeight', params: { rows: '9', height: 22.5 } },
     ])
@@ -389,7 +389,7 @@ try {
     await fresh()
     await ai([
       { command: 'format.bold', params: { range: 'A1', on: true } },
-      { command: 'format.fillColor', params: { range: 'A1', color: '#FFFF00' } },
+      { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
       { command: 'cell.set', params: { cell: 'C5', input: '行内' } },
     ])
     await click('A1')
@@ -790,7 +790,7 @@ try {
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '楷体' } },
       { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
-      { command: 'format.color', params: { range: 'A1', color: '#FF0000' } },
+      { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
       { command: 'format.bold', params: { range: 'A1', on: true } },
       { command: 'range.setValues', params: { range: 'B1', values: [['b', 'c']] } },
     ])
@@ -900,7 +900,7 @@ try {
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '字体样式测试' } },
       { command: 'format.fontName', params: { range: 'A1', fontFamily: '微软雅黑' } },
-      { command: 'cell.formatText', params: { cell: 'A1', start: 2, end: 4, fontFamily: '楷体', bold: true, color: '#FF0000' } },
+      { command: 'cell.formatText', params: { cell: 'A1', start: 2, end: 4, fontFamily: '楷体', bold: true, color: { rgb: '#FF0000' } } },
       { command: 'format.fontName', params: { range: 'B1', fontFamily: '仿宋' } },
       { command: 'format.fontSize', params: { range: 'B1', fontSize: 20 } },
       { command: 'cell.set', params: { cell: 'B1', input: '仿宋' } },
@@ -1004,14 +1004,14 @@ try {
       { command: 'cell.set', params: { cell: 'A1', input: '边框' } },
       { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
       { command: 'cell.set', params: { cell: 'B1', input: '底色' } },
-      { command: 'format.fillColor', params: { range: 'B1', color: '#FFFF00' } },
-      { command: 'format.color', params: { range: 'B1', color: '#FF0000' } },
+      { command: 'format.fillColor', params: { range: 'B1', color: { rgb: '#FFFF00' } } },
+      { command: 'format.color', params: { range: 'B1', color: { rgb: '#FF0000' } } },
       { command: 'cell.set', params: { cell: 'C1', input: '=1+2' } },
       { command: 'cell.set', params: { cell: 'D1', input: '链接' } },
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
       { command: 'data.validation', params: { range: 'E1', kind: 'list', formula1: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'F1', input: '9' } },
-      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: '#00FF00' } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
     ])
     const before = await exec('file.inspect')
     await goTo('A1:F1')

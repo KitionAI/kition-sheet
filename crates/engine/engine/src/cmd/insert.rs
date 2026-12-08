@@ -34,7 +34,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Table Style…",
             ["Home", "Styles", "Format as Table"],
             None,
-            "{name, elements: {wholeTable?|headerRow?|totalRow?|firstColumn?|lastColumn?|firstRowStripe?|secondRowStripe?|firstColumnStripe?|secondColumnStripe?: {fill?: \"#RRGGBB\", color?: \"#RRGGBB\", bold?, italic?, border?: \"#RRGGBB\" (around it), lines?: \"#RRGGBB\" (inside it), size?: 1 (stripes)}}, replace?: \"name\" (modifies that style), default?: bool}",
+            "{name, elements: {wholeTable?|headerRow?|totalRow?|firstColumn?|lastColumn?|firstRowStripe?|secondRowStripe?|firstColumnStripe?|secondColumnStripe?: {fill?: {rgb?: hex, theme?: string, mods?: json, auto?: bool}, color?: {rgb?: hex, theme?: string, mods?: json, auto?: bool}, bold?, italic?, border?: {rgb?: hex, theme?: string, mods?: json, auto?: bool} (around it), lines?: {rgb?: hex, theme?: string, mods?: json, auto?: bool} (inside it), size?: 1 (stripes)} (each colour a colour object such as {rgb: \"#C00000\"})}, replace?: \"name\" (modifies that style), default?: bool}",
             has_doc,
             table_new_style
         ),
@@ -291,7 +291,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, count?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] or stops?: [{threshold, color}] (as manageRules reads them), color?, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
+            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, count?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] (colour objects such as {rgb: \"#F8696B\"}) or stops?: [{threshold, color}] (as manageRules reads them), color?: {rgb?: hex, theme?: string, mods?: json, auto?: bool}, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
             has_doc,
             add_cf
         ),
@@ -512,17 +512,19 @@ fn format_only(s: &mut Session, sheet: usize, r: RangeRef, style: &str, title_ro
 
 /// A table style element as `table.newStyle` takes it (and `table.styles` answers it).
 fn element_style(kind: &str, v: &Json) -> Result<TableStyleElement> {
+    // Each colour a colour object; left out: the part does not set it. A fill or text colour
+    // that is automatic sets nothing; a border or lines given automatic are drawn in it.
     let colour = |key: &str| -> Result<Option<Color>> {
-        match str_param(v, key) {
-            None | Some("") => Ok(None),
-            Some(x) => Color::from_hex(x).map(Some).ok_or_else(|| bad("table.newStyle", format!("`{kind}.{key}`: not a colour: {x} (\"#RRGGBB\")"))),
+        match v.get(key) {
+            None => Ok(None),
+            Some(c) => Ok(Some(super::format::cell_colour("table.newStyle", &format!("{kind}.{key}"), c)?)),
         }
     };
     let mut st = Style::default();
-    if let Some(c) = colour("fill")? {
+    if let Some(c) = colour("fill")?.filter(|c| !c.is_auto()) {
         st.fill = Fill::solid(c);
     }
-    if let Some(c) = colour("color")? {
+    if let Some(c) = colour("color")?.filter(|c| !c.is_auto()) {
         st.font.color = c;
     }
     st.font.bold = bool_param(v, "bold").unwrap_or(false);
@@ -544,17 +546,17 @@ fn element_style(kind: &str, v: &Json) -> Result<TableStyleElement> {
 }
 
 /// What `table.newStyle` would take to make style `def` again (for New Table Style's Modify).
-fn element_specs(wb: &Workbook, def: &TableStyleDef) -> Json {
-    let hex = |c: Color| c.hex(&wb.theme);
+fn element_specs(def: &TableStyleDef) -> Json {
+    // The colours as table.newStyle takes them back: colour objects, theme colours kept.
     let mut out = serde_json::Map::new();
     for e in &def.elements {
         let st = &e.style;
         let mut v = serde_json::Map::new();
         if st.fill.pattern != PatternType::None {
-            v.insert("fill".into(), json!(hex(st.fill.fg)));
+            v.insert("fill".into(), json!(st.fill.fg));
         }
         if st.font.color != Color::Auto {
-            v.insert("color".into(), json!(hex(st.font.color)));
+            v.insert("color".into(), json!(st.font.color));
         }
         if st.font.bold {
             v.insert("bold".into(), json!(true));
@@ -563,10 +565,10 @@ fn element_specs(wb: &Workbook, def: &TableStyleDef) -> Json {
             v.insert("italic".into(), json!(true));
         }
         if !st.borders.top.is_none() {
-            v.insert("border".into(), json!(hex(st.borders.top.color).unwrap_or_else(|| "#000000".into())));
+            v.insert("border".into(), json!(st.borders.top.color));
         }
         if !st.borders.horizontal.is_none() {
-            v.insert("lines".into(), json!(hex(st.borders.horizontal.color).unwrap_or_else(|| "#000000".into())));
+            v.insert("lines".into(), json!(st.borders.horizontal.color));
         }
         if let Some(n) = e.size {
             v.insert("size".into(), json!(n));
@@ -593,7 +595,7 @@ fn table_styles(s: &mut Session, p: &Json) -> Result<Json> {
         .map(|(id, names)| json!({ "id": id, "styles": names.iter().filter_map(|n| item(n)).collect::<Vec<_>>() }))
         .collect();
     let custom: Vec<Json> =
-        custom_styles(wb).map(|def| json!({ "name": def.name, "preview": preview(wb, def), "elements": element_specs(wb, def) })).collect();
+        custom_styles(wb).map(|def| json!({ "name": def.name, "preview": preview(wb, def), "elements": element_specs(def) })).collect();
     let range = match table {
         Some(t) => Some(t.range.a1()),
         None => table_block(s, &json!({}), sheet).ok().map(|r| r.a1()),
@@ -2399,11 +2401,11 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                     .iter()
                     .map(|stop| {
                         let threshold = stop.get("threshold").ok_or_else(|| {
-                            bad(CMD, format!("a colorScale stop is {{threshold: {{kind: \"min\"}}, color: \"#F8696B\"}}, got {stop}"))
+                            bad(CMD, format!("a colorScale stop is {{threshold: {{kind: \"min\"}}, color: {{rgb: \"#F8696B\"}}}}, got {stop}"))
                         })?;
                         let color = match stop.get("color") {
                             None => Color::Auto,
-                            Some(c) => super::format::color_param(Some(c)).ok_or_else(|| bad(CMD, format!("not a colour: {c}")))?,
+                            Some(c) => super::format::cell_colour(CMD, "stops[].color", c)?,
                         };
                         Ok((value_kind(threshold, "number")?, color))
                     })
@@ -2419,10 +2421,9 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         }
         "colorScale" => {
             let cols: Vec<Color> = match rule.get("colors") {
-                Some(Json::Array(a)) => a
-                    .iter()
-                    .map(|c| super::format::color_param(Some(c)).ok_or_else(|| bad(CMD, format!("not a colour: {c}"))))
-                    .collect::<Result<_>>()?,
+                Some(Json::Array(a)) => {
+                    a.iter().enumerate().map(|(i, c)| super::format::cell_colour(CMD, &format!("colors[{i}]"), c)).collect::<Result<_>>()?
+                }
                 Some(other) => return Err(bad(CMD, format!("`colors` is a list of two or three colours, got {other}"))),
                 None => vec![Color::rgb(0xF8, 0x69, 0x6B), Color::rgb(0xFF, 0xEB, 0x84), Color::rgb(0x63, 0xBE, 0x7B)],
             };
@@ -2436,7 +2437,10 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         "dataBar" => CfRule::DataBar {
             min: rule.get("min").map(|v| value_kind(v, "number")).transpose()?.unwrap_or(CfValueKind::Min),
             max: rule.get("max").map(|v| value_kind(v, "number")).transpose()?.unwrap_or(CfValueKind::Max),
-            color: super::format::color_param(rule.get("color")).unwrap_or(Color::rgb(0x63, 0x8E, 0xC6)),
+            color: match rule.get("color") {
+                None => Color::rgb(0x63, 0x8E, 0xC6),
+                Some(c) => super::format::cell_colour(CMD, "color", c)?,
+            },
             gradient: rule.get("gradient").and_then(Json::as_bool).unwrap_or(true),
             show_value: rule.get("showValue").and_then(Json::as_bool).unwrap_or(true),
         },

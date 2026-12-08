@@ -157,12 +157,19 @@ export type SheetInfo = {
   validation: CellValidation | null
 }
 
+/** The `#RRGGBB` of a colour object's `rgb`; `null` for anything else. */
+const rgbOf = (color: unknown): string | null => {
+  const rgb = (color as { rgb?: unknown } | null | undefined)?.rgb
+  return typeof rgb === 'string' ? rgb : null
+}
+
 export function describe(info: KitEngineInfo): SheetInfo {
   const inspected = info.inspected as Partial<SheetInfo> & { table?: string | null; shape?: string | null; chart?: string | null }
   return {
     sheets: inspected.sheets ?? [],
     commentsKey: inspected.commentsKey,
-    tabs: Array.isArray(inspected.tabs) ? inspected.tabs : [],
+    // Each tab's colour as it shows (`shown`); `color` is the colour object sheet.tabColor takes.
+    tabs: Array.isArray(inspected.tabs) ? inspected.tabs.map((tab: SheetTab & { shown?: string | null }) => ({ ...tab, color: tab.shown ?? null })) : [],
     sheet: inspected.sheet ?? '',
     active: inspected.active ?? 'A1',
     selection: inspected.selection ?? 'A1',
@@ -177,7 +184,8 @@ export function describe(info: KitEngineInfo): SheetInfo {
     formulaError: typeof inspected.formulaError === 'string' ? inspected.formulaError : null,
     formulaBar: inspected.formulaBar !== false,
     gridlines: inspected.gridlines !== false,
-    gridColor: typeof inspected.gridColor === 'string' ? inspected.gridColor : null,
+    // The gridlines' colour object ({rgb}), shown by its value.
+    gridColor: rgbOf((info.inspected as { gridColor?: unknown }).gridColor),
     headings: inspected.headings !== false,
     focusCell: inspected.focusCell === true,
     focusColor: typeof inspected.focusColor === 'string' ? inspected.focusColor : FOCUS_COLORS[0],

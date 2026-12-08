@@ -25,14 +25,14 @@ fn a_cells_style_read_goes_back_to_format_cells_unchanged() {
         "format.cells",
         json!({"range": "B2", "style": {
             "font": {"fontFamily": "Georgia", "fontSize": 13.5, "bold": true, "italic": true, "underline": "double", "strikethrough": "single", "color": {"theme": "accent2"}},
-            "fill": {"pattern": "darkGrid", "fg": "#FFC7CE", "bg": {"theme": "light2"}},
+            "fill": {"pattern": "darkGrid", "fg": { "rgb": "#FFC7CE" }, "bg": {"theme": "light2"}},
             "align": {"horizontal": "center", "vertical": "top", "wrap": true, "indent": 2, "rotation": 45},
             "numberFormat": "#,##0.00;[Red]-#,##0.00",
             "protection": {"locked": false, "hidden": true}
         }}),
     )
     .unwrap();
-    s.execute("format.borders", json!({"range": "B2", "preset": "outside", "style": "mediumDashDot", "color": "#00B050"})).unwrap();
+    s.execute("format.borders", json!({"range": "B2", "preset": "outside", "style": "mediumDashDot", "color": { "rgb": "#00B050" }})).unwrap();
     s.execute("format.borders", json!({"range": "B2", "preset": "diagonalUp", "style": "hair"})).unwrap();
     s.execute("format.superscript", json!({"range": "B2"})).unwrap();
     let read = style(&mut s, "B2");
@@ -54,7 +54,7 @@ fn rules(s: &mut Session) -> Json {
 fn every_conditional_format_rule_read_goes_back_to_apply_unchanged() {
     let mut s = session();
     s.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3], [4], [5], [6]]})).unwrap();
-    let formatted = json!({"fill": {"pattern": "solid", "fg": "#FFC7CE"}, "font": {"color": {"theme": "accent2"}, "bold": true, "italic": true, "strikethrough": "single"}, "borders": {"bottom": {"style": "thin", "color": "#9C0006"}}});
+    let formatted = json!({"fill": {"pattern": "solid", "fg": { "rgb": "#FFC7CE" }}, "font": {"color": {"theme": "accent2"}, "bold": true, "italic": true, "strikethrough": "single"}, "borders": {"bottom": {"style": "thin", "color": { "rgb": "#9C0006" }}}});
     let given = [
         json!({"kind": "cellIs", "operator": "between", "value": 2, "value2": "5", "style": formatted}),
         json!({"kind": "cellIs", "operator": "greaterThanOrEqual", "value": "=$B$1", "preset": "greenFillDarkGreenText"}),
@@ -73,9 +73,9 @@ fn every_conditional_format_rule_read_goes_back_to_apply_unchanged() {
         json!({"kind": "top10", "count": 3, "style": formatted}),
         json!({"kind": "aboveAverage", "below": true, "style": formatted}),
         json!({"kind": "timePeriod", "period": "last7Days", "style": formatted}),
-        json!({"kind": "colorScale", "colors": ["#F8696B", {"theme": "accent1"}, "#63BE7B"]}),
-        json!({"kind": "colorScale", "colors": ["#FFFFFF", "#5A8AC6"]}),
-        json!({"kind": "dataBar", "min": {"kind": "number", "value": 1}, "max": {"kind": "percent", "value": 0.9}, "color": "#638EC6", "gradient": false, "showValue": false}),
+        json!({"kind": "colorScale", "colors": [{ "rgb": "#F8696B" }, {"theme": "accent1"}, { "rgb": "#63BE7B" }]}),
+        json!({"kind": "colorScale", "colors": [{ "rgb": "#FFFFFF" }, { "rgb": "#5A8AC6" }]}),
+        json!({"kind": "dataBar", "min": {"kind": "number", "value": 1}, "max": {"kind": "percent", "value": 0.9}, "color": { "rgb": "#638EC6" }, "gradient": false, "showValue": false}),
         json!({"kind": "iconSet", "set": "3Arrows", "thresholds": [{"kind": "percentile", "value": 0.25}, {"kind": "formula", "value": "$B$2"}], "reverse": true, "showValue": false}),
     ];
     for rule in given {

@@ -178,7 +178,7 @@ fn only_anothers_viewport_moves_the_revision() {
 fn an_agents_visible_edits_move_the_revision() {
     let steps = [
         ("cell.set", json!({ "cell": "D4", "input": "42" })),
-        ("format.fillColor", json!({ "range": "D2:D6", "color": "#FFC000" })),
+        ("format.fillColor", json!({ "range": "D2:D6", "color": { "rgb": "#FFC000" } })),
         ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "kind": "dataBar" } })),
         ("view.freezePanes", json!({ "cell": "B3" })),
         ("view.zoom", json!({ "zoom": 1.5 })),

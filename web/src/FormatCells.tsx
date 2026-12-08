@@ -221,15 +221,16 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (italic !== (start.font?.italic === true)) f.italic = italic
     if (size !== (start.font?.fontSize ?? 11)) f.fontSize = size
     if (underline !== (start.font?.underline ?? 'none')) f.underline = underline
-    if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ?? 'auto'
+    if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ? { rgb: fontColor } : { auto: true }
     if (strike !== (start.font?.strikethrough === 'single')) f.strikethrough = strike ? 'single' : 'none'
     if (vert !== (start.font?.verticalPosition ?? 'baseline')) f.verticalPosition = vert
     if (Object.keys(f).length) style.font = f
-    if (fill !== undefined) style.fill = fill ?? 'none'
+    if (fill !== undefined) style.fill = fill ? { pattern: 'solid', fg: { rgb: fill } } : { pattern: 'none' }
     if (locked !== (start.protection?.locked !== false) || hidden !== (start.protection?.hidden === true)) style.protection = { locked, hidden }
     const params: Record<string, unknown> = {}
     if (Object.keys(style).length) params.style = style
-    if (edges.length) params.edges = edges
+    // Each edge's colour as a colour object.
+    if (edges.length) params.edges = edges.map((edge) => ({ ...edge, color: { rgb: edge.color } }))
     if (merge) params.merge = true
     close()
     if (Object.keys(params).length) await run('format.cells', params)

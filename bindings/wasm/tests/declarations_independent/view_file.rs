@@ -26,7 +26,7 @@ ROW view.freezeColumns | params={"cell":"C5"} | resolves=active sheet; cell coor
 ROW view.unfreezePanes | params={} | resolves=active sheet | holds=sheet{props.freeze,~freezeOrigin}; replaced values: pane counts and effective frozen origin, including explicit top | reads=part | writes=freeze=None; view top-left kept | note=view.rs:198; same-field decision
 ROW view.gridlines | params={} | resolves=active sheet even if sheet/range params present | holds=sheet{props.showGridlines} | reads=part | writes=toggle show_gridlines | note=view.rs:222
 ROW view.gridlines | params={"on":true} | resolves=active sheet | holds=sheet{props.showGridlines} | reads=part | writes=sets show_gridlines | note=view.rs:222; on omits toggle dependency but writes same property
-ROW view.gridlineColor | params={"color":"#123456"} | resolves=active sheet; color literal or auto | holds=sheet{props.gridColor} | reads=part | writes=grid color only | note=view.rs:240
+ROW view.gridlineColor | params={"color":{"rgb":"#123456"}} | resolves=active sheet; color literal or auto | holds=sheet{props.gridColor} | reads=part | writes=grid color only | note=view.rs:240
 ROW view.focusCell | params={} | resolves=session preferences | holds=none | reads=session.prefs.focus_cell,session.prefs.focus_color | writes=focus preference; color-only preserves on | note=view.rs:262; not saved
 ROW view.headings | params={} | resolves=active sheet | holds=sheet{props.showHeadings} | reads=part | writes=toggle or explicit on | note=view.rs:222
 ROW view.formulaBar | params={} | resolves=session preferences | holds=none | reads=session.prefs.formula_bar | writes=formula bar preference | note=view.rs:278; not saved

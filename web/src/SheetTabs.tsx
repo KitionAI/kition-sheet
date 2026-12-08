@@ -295,8 +295,8 @@ export function SheetTabs({ info }: { info: SheetInfo }) {
           <MenuItem label={t('copySheet')} onSelect={() => void copySheet(menuSheet.name)} testId="sheet-menu-copy" />
           {/* No Fill as a bar on top, then ten columns of five colours; a pick takes effect at once. */}
           <SubMenu label={t('tabColor')} path="Sheet Tab/Tab Color" testId="sheet-menu-color">
-            <MenuItem label={t('noTabColor')} onSelect={() => void run('sheet.tabColor', { sheet: menuSheet.name, color: 'none' })} testId="sheet-menu-no-color" />
-            <ColorGrid onPick={(color) => void run('sheet.tabColor', { sheet: menuSheet.name, color })} testId="sheet-menu-colors" />
+            <MenuItem label={t('noTabColor')} onSelect={() => void run('sheet.tabColor', { sheet: menuSheet.name, color: null })} testId="sheet-menu-no-color" />
+            <ColorGrid onPick={(color) => void run('sheet.tabColor', { sheet: menuSheet.name, color: { rgb: color } })} testId="sheet-menu-colors" />
           </SubMenu>
           {visible.length > 1 ? (
             <MenuItem label={t('hideSheet')} onSelect={() => void run('sheet.hide', { sheet: menuSheet.name })} testId="sheet-menu-hide" />

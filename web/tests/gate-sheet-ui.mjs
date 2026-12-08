@@ -163,8 +163,8 @@ try {
   await section('UI-C17 标签颜色标记的保持', async () => {
     await build(numbered(2))
     await ai([
-      { command: 'sheet.tabColor', params: { sheet: '工作表1', color: '#FF0000' } },
-      { command: 'sheet.tabColor', params: { sheet: '工作表2', color: '#0000FF' } },
+      { command: 'sheet.tabColor', params: { sheet: '工作表1', color: { rgb: '#FF0000' } } },
+      { command: 'sheet.tabColor', params: { sheet: '工作表2', color: { rgb: '#0000FF' } } },
     ])
     await until(async () => (await tab('工作表1').getAttribute('data-color')) === '#FF0000')
     let kept = true
@@ -445,8 +445,8 @@ try {
   await section('UI-C40 标签颜色移动后跟随', async () => {
     await build(numbered(3))
     await ai([
-      { command: 'sheet.tabColor', params: { sheet: '工作表1', color: '#FF0000' } },
-      { command: 'sheet.tabColor', params: { sheet: '工作表2', color: '#0000FF' } },
+      { command: 'sheet.tabColor', params: { sheet: '工作表1', color: { rgb: '#FF0000' } } },
+      { command: 'sheet.tabColor', params: { sheet: '工作表2', color: { rgb: '#0000FF' } } },
     ])
     await until(async () => (await tab('工作表2').getAttribute('data-color')) === '#0000FF')
     await drag('工作表1', await end())
@@ -1100,8 +1100,8 @@ try {
   await section('UI-C114 导入含多工作表 .xlsx 的逐张切换', async () => {
     await build(quarters)
     await ai([
-      { command: 'sheet.tabColor', params: { sheet: '一季度', color: '#FF0000' } },
-      { command: 'sheet.tabColor', params: { sheet: '三季度', color: '#00B050' } },
+      { command: 'sheet.tabColor', params: { sheet: '一季度', color: { rgb: '#FF0000' } } },
+      { command: 'sheet.tabColor', params: { sheet: '三季度', color: { rgb: '#00B050' } } },
       { command: 'format.bold', params: { range: `${q('二季度')}!A1` } },
     ])
     await saveAndReopen('季度数据.xlsx')

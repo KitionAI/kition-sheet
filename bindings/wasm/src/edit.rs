@@ -409,12 +409,12 @@ mod tests {
         assert_eq!(format_params("format.bold", &json!({})), Some(json!({"toggle": "bold"})));
         assert_eq!(format_params("format.italic", &json!({"on": false})), Some(json!({"italic": false})));
         assert_eq!(format_params("format.underline", &json!({"style": "double"})), Some(json!({"underline": "double"})));
-        assert_eq!(format_params("format.color", &json!({"color": "#FF0000"})), Some(json!({"color": "#FF0000"})));
+        assert_eq!(format_params("format.color", &json!({"color": { "rgb": "#FF0000" }})), Some(json!({"color": { "rgb": "#FF0000" }})));
         assert_eq!(format_params("format.fontSize", &json!({"fontSize": 14})), Some(json!({"fontSize": 14})));
         assert_eq!(format_params("format.strikethrough", &json!({"on": true})), Some(json!({"strikethrough": "single"})));
         assert_eq!(format_params("format.fontSize", &json!({})), None);
         assert_eq!(format_params("format.superscript", &json!({"on": true})), Some(json!({"verticalPosition": "superscript"})));
         assert_eq!(format_params("format.subscript", &json!({})), Some(json!({"toggle": "subscript"})));
-        assert_eq!(format_params("format.fillColor", &json!({"color": "#FF0000"})), None);
+        assert_eq!(format_params("format.fillColor", &json!({"color": { "rgb": "#FF0000" }})), None);
     }
 }

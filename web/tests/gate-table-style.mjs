@@ -282,7 +282,7 @@ try {
     await kit.getByTestId('sheet-table-design-gallery').waitFor()
     step('TS-C21/C31 再次打开，当前样式为最后应用的样式（选中态）', (await kit.getByTestId('sheet-table-design-TableStyleLight9').getAttribute('aria-pressed')) === 'true')
     await closeMenus()
-    await exec('table.newStyle', { name: '临时样式', elements: { headerRow: { fill: '#334455' } } })
+    await exec('table.newStyle', { name: '临时样式', elements: { headerRow: { fill: { rgb: '#334455' } } } })
     await exec('table.style', { style: '临时样式' })
     await kit.getByTestId('sheet-table-design-styles').click()
     await kit.getByTestId('sheet-table-design-gallery').waitFor()
@@ -371,7 +371,7 @@ try {
 
   await section('TS-C37 修改自定义样式后回显', async () => {
     await dataset()
-    await exec('table.newStyle', { name: '可改样式', elements: { headerRow: { fill: '#336699' } } })
+    await exec('table.newStyle', { name: '可改样式', elements: { headerRow: { fill: { rgb: '#336699' } } } })
     await exec('table.formatAs', { range: 'A1:D10', style: '可改样式' })
     await openGallery()
     await kit.getByTestId('sheet-table-可改样式').click({ button: 'right' })
@@ -389,7 +389,7 @@ try {
 
   await section('TS-C28/C118 自定义样式 hover 出现 × 删除', async () => {
     await dataset()
-    await exec('table.newStyle', { name: '删我', elements: { headerRow: { fill: '#AA0000' } } })
+    await exec('table.newStyle', { name: '删我', elements: { headerRow: { fill: { rgb: '#AA0000' } } } })
     await exec('table.formatAs', { range: 'A1:D10', style: '删我' })
     await openGallery()
     await kit.getByTestId('sheet-table-删我').hover()
@@ -490,7 +490,7 @@ try {
     await asTable()
     await ai([
       { command: 'cell.set', params: { cell: 'H1', input: '源' } },
-      { command: 'format.fillColor', params: { range: 'H1', color: '#FF0000' } },
+      { command: 'format.fillColor', params: { range: 'H1', color: { rgb: '#FF0000' } } },
       { command: 'format.bold', params: { range: 'H1', on: true } },
     ])
     await click('H1')
@@ -568,7 +568,7 @@ try {
     await ai([
       { command: 'range.setValues', params: { range: 'A1', values: [[null, '地区', '=1+1', 'link'], [1, 2, 3, 4], [5, 6, 7, 8]] } },
       { command: 'format.bold', params: { range: 'B1', on: true } },
-      { command: 'format.color', params: { range: 'B1', color: '#00AA00' } },
+      { command: 'format.color', params: { range: 'B1', color: { rgb: '#00AA00' } } },
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
       { command: 'select.set', params: { range: 'B2' } },
     ])

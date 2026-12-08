@@ -153,7 +153,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
         }),
         ("style change", |s| {
             run(s, "format.bold", json!({"range": "A1:B1", "on": true}));
-            run(s, "format.fillColor", json!({"range": "B2:B4", "color": "#ffeeaa"}));
+            run(s, "format.fillColor", json!({"range": "B2:B4", "color": { "rgb": "#ffeeaa" }}));
         }),
         ("sheet add", |s| {
             run(s, "sheet.insert", json!({"name": "Notes"}));

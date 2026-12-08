@@ -9,8 +9,20 @@ import { DialogColor } from './FontControls'
 /** A thumbnail cell: fill, text, then the top, bottom, left and right lines (`#RRGGBB` or null). */
 type PreviewCell = [string | null, string | null, string | null, string | null, string | null, string | null]
 type Preview = PreviewCell[][]
-/** A table part's format as `table.newStyle` takes it. */
-type Part = { fill?: string; color?: string; bold?: boolean; italic?: boolean; border?: string; lines?: string; size?: number }
+/** A colour of a table part: a colour object as `table.styles` reads it, or `#RRGGBB` picked here. */
+type PartColor = string | { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean }
+/** A table part's format: `table.newStyle` takes its colours as colour objects ([`toObjects`]). */
+type Part = { fill?: PartColor; color?: PartColor; bold?: boolean; italic?: boolean; border?: PartColor; lines?: PartColor; size?: number }
+/** The `#RRGGBB` a part colour shows as, where it has one. */
+const shown = (color: PartColor | undefined): string | undefined => (typeof color === 'string' ? color : color?.rgb)
+/** The parts with every colour a colour object, as `table.newStyle` takes them. */
+const toObjects = (parts: Parts): Parts =>
+  Object.fromEntries(
+    Object.entries(parts).map(([kind, part]) => [
+      kind,
+      Object.fromEntries(Object.entries(part).map(([key, value]) => [key, typeof value === 'string' ? { rgb: value } : value])) as Part,
+    ]),
+  )
 type Parts = Record<string, Part>
 /** The gallery, as `table.styles` answers it. */
 type Gallery = {
@@ -99,9 +111,9 @@ function partsPreview(parts: Parts): Preview {
           (r > 0 && kind === 'firstRowStripe' && (r - 1) % 2 === 0) ||
           (r > 0 && kind === 'secondRowStripe' && (r - 1) % 2 === 1)
         if (!applies) continue
-        fill = part.fill ?? fill
-        text = part.color ?? text
-        border = part.border ?? border
+        fill = shown(part.fill) ?? fill
+        text = shown(part.color) ?? text
+        border = shown(part.border) ?? border
       }
       return [fill, text, r === 0 ? border : null, r === 4 ? border : null, c === 0 ? border : null, c === 4 ? border : null] as PreviewCell
     }),
@@ -290,7 +302,7 @@ export function TableStyleDialogs({ info }: { info: SheetInfo }) {
       toast('error', t('tableStyleNameEmpty'))
       return
     }
-    const done = await run('table.newStyle', { name: name.trim(), elements: parts, default: isDefault, ...(dialog.replace ? { replace: dialog.replace } : {}) })
+    const done = await run('table.newStyle', { name: name.trim(), elements: toObjects(parts), default: isDefault, ...(dialog.replace ? { replace: dialog.replace } : {}) })
     if (done != null) close()
   }
   return (
@@ -320,19 +332,19 @@ export function TableStyleDialogs({ info }: { info: SheetInfo }) {
               <div className="sheet-nts-format">
                 <div className="sheet-dialog-row">
                   <span>{t('tablePartFill')}</span>
-                  <DialogColor value={value.fill} onChange={(fill) => set({ fill })} none={t('tableNoColor')} label={t('tablePartFill')} more testId="sheet-nts-fill" />
+                  <DialogColor value={shown(value.fill)} onChange={(fill) => set({ fill })} none={t('tableNoColor')} label={t('tablePartFill')} more testId="sheet-nts-fill" />
                 </div>
                 <div className="sheet-dialog-row">
                   <span>{t('tablePartText')}</span>
-                  <DialogColor value={value.color} onChange={(color) => set({ color })} none={t('tableNoColor')} label={t('tablePartText')} more testId="sheet-nts-color" />
+                  <DialogColor value={shown(value.color)} onChange={(color) => set({ color })} none={t('tableNoColor')} label={t('tablePartText')} more testId="sheet-nts-color" />
                 </div>
                 <div className="sheet-dialog-row">
                   <span>{t('tablePartBorder')}</span>
-                  <DialogColor value={value.border} onChange={(border) => set({ border })} none={t('tableNoColor')} label={t('tablePartBorder')} more testId="sheet-nts-border" />
+                  <DialogColor value={shown(value.border)} onChange={(border) => set({ border })} none={t('tableNoColor')} label={t('tablePartBorder')} more testId="sheet-nts-border" />
                 </div>
                 <div className="sheet-dialog-row">
                   <span>{t('tablePartLines')}</span>
-                  <DialogColor value={value.lines} onChange={(lines) => set({ lines })} none={t('tableNoColor')} label={t('tablePartLines')} more testId="sheet-nts-lines" />
+                  <DialogColor value={shown(value.lines)} onChange={(lines) => set({ lines })} none={t('tableNoColor')} label={t('tablePartLines')} more testId="sheet-nts-lines" />
                 </div>
                 <Checkbox label={t('tablePartBold')} checked={value.bold === true} onChange={(bold) => set({ bold })} testId="sheet-nts-bold" />
                 <Checkbox label={t('tablePartItalic')} checked={value.italic === true} onChange={(italic) => set({ italic })} testId="sheet-nts-italic" />

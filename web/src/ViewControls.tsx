@@ -136,8 +136,8 @@ export function GridlineColorMenu({ info }: { info: SheetInfo }) {
   const readOnly = useReadOnly()
   return (
     <RibbonMenu icon={Grid3x3} label={t('gridlineColor')} swatch={info.gridColor ?? undefined} disabled={readOnly || !enabled('view.gridlineColor')} testId="sheet-gridline-color">
-      <MenuItem label={t('gridlineAuto')} checked={info.gridColor == null} onSelect={() => void run('view.gridlineColor', { color: 'auto' }).finally(backToGrid)} testId="sheet-gridline-color-auto" />
-      <ColorGrid colors={GRIDLINE_COLORS} onPick={(color) => void run('view.gridlineColor', { color }).finally(backToGrid)} testId="sheet-gridline-colors" />
+      <MenuItem label={t('gridlineAuto')} checked={info.gridColor == null} onSelect={() => void run('view.gridlineColor', { color: { auto: true } }).finally(backToGrid)} testId="sheet-gridline-color-auto" />
+      <ColorGrid colors={GRIDLINE_COLORS} onPick={(color) => void run('view.gridlineColor', { color: { rgb: color } }).finally(backToGrid)} testId="sheet-gridline-colors" />
     </RibbonMenu>
   )
 }

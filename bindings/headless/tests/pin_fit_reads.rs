@@ -22,7 +22,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
     let mut failures = Vec::new();
     for (command, params) in [
         ("format.bold", json!({"range":"C5","on":true})),
-        ("format.color", json!({"range":"C5","color":"#123456"})),
+        ("format.color", json!({"range":"C5","color":{"rgb":"#123456"}})),
         ("cell.formatText", json!({"cell":"C5","bold":true})),
         ("edit.clearFormats", json!({"range":"C5"})),
         ("edit.paste", json!({"at":"C5","text":"42"})),
@@ -38,7 +38,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
             let basis = f.basis().await;
             f.colleague(&[match change {
                 "plain value" => ("cell.set", json!({"cell":"D5","input":"99"})),
-                "neighbor color" => ("format.color", json!({"range":"D5","color":"#CC0000"})),
+                "neighbor color" => ("format.color", json!({"range":"D5","color":{"rgb":"#CC0000"}})),
                 "tall neighbor" => ("format.fontSize", json!({"range":"D5","fontSize":30})),
                 "target style" => ("format.italic", json!({"range":"C5","on":true})),
                 _ => panic!("unknown change"),

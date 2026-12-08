@@ -38,9 +38,9 @@ fn value(s: &mut Session, cell: &str) -> Json {
 fn styled_a1(s: &mut Session) {
     run(s, "cell.set", json!({"cell": "A1", "input": "0.5"}));
     run(s, "format.fontName", json!({"range": "A1", "fontFamily": "楷体"}));
-    run(s, "format.color", json!({"range": "A1", "color": "#FF0000"}));
+    run(s, "format.color", json!({"range": "A1", "color": { "rgb": "#FF0000" }}));
     run(s, "format.bold", json!({"range": "A1", "on": true}));
-    run(s, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
+    run(s, "format.fillColor", json!({"range": "A1", "color": { "rgb": "#FFFF00" }}));
     run(s, "format.numberFormat", json!({"range": "A1", "code": "0.00%"}));
 }
 
@@ -87,7 +87,7 @@ fn painting_keeps_values_formulas_and_the_cells_other_features() {
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "E1", "rule": {"kind": "cellIs", "operator": "greaterThan", "value": "5", "style": {"fill": "#00FF00"}}}),
+        json!({"range": "E1", "rule": {"kind": "cellIs", "operator": "greaterThan", "value": "5", "style": {"fill": { "fg": { "rgb": "#00FF00" } }}}}),
     );
     run(&mut s, "row.setHeight", json!({"rows": "1", "height": 22.5}));
     run(&mut s, "select.set", json!({"range": "A1"}));
@@ -113,7 +113,7 @@ fn a_single_cell_takes_the_sources_size_and_ranges_repeat_or_cut_it() {
     let colours = ["#110000", "#220000", "#330000", "#001100", "#002200", "#003300", "#000011", "#000022", "#000033"];
     for (i, colour) in colours.iter().enumerate() {
         let cell = format!("{}{}", ["A", "B", "C"][i % 3], i / 3 + 1);
-        run(&mut s, "format.fillColor", json!({"range": cell, "color": colour}));
+        run(&mut s, "format.fillColor", json!({"range": cell, "color": {"rgb": colour}}));
     }
     let fill = |s: &Session, cell: &str| style(s, cell).fill.fg;
     run(&mut s, "select.set", json!({"range": "A1:C3"}));
@@ -155,7 +155,7 @@ fn merged_areas_are_painted_and_keep_the_targets_content() {
 fn whole_rows_and_columns_are_painted_without_resizing_them() {
     let mut s = session();
     run(&mut s, "format.bold", json!({"range": "A1", "on": true}));
-    run(&mut s, "format.fillColor", json!({"range": "A1", "color": "#FFFF00"}));
+    run(&mut s, "format.fillColor", json!({"range": "A1", "color": { "rgb": "#FFFF00" }}));
     run(&mut s, "cell.set", json!({"cell": "H5", "input": "x"}));
     run(&mut s, "column.setWidth", json!({"cols": "H", "width": 90}));
     run(&mut s, "select.set", json!({"range": "A1"}));
@@ -265,7 +265,7 @@ fn fonts_and_rich_text_survive_saving() {
     run(
         &mut s,
         "cell.formatText",
-        json!({"cell": "A1", "start": 2, "end": 4, "fontFamily": "楷体", "bold": true, "color": "#FF0000", "strikethrough": "single"}),
+        json!({"cell": "A1", "start": 2, "end": 4, "fontFamily": "楷体", "bold": true, "color": { "rgb": "#FF0000" }, "strikethrough": "single"}),
     );
     run(&mut s, "format.underline", json!({"range": "B1", "on": true}));
     let bytes = save_bytes(&s.doc().unwrap().wb, "Book.xlsx").unwrap();

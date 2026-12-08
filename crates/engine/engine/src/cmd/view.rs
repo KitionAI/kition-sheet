@@ -1,7 +1,7 @@
 //! View tab (sheet view state that's saved with the file) and Page Layout settings.
 
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_model::Orientation;
+use kition_sheet_model::{Color, Orientation};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -53,7 +53,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Gridline Color",
             ["View", "Show"],
             None,
-            "{color: \"#RRGGBB\" | \"auto\", sheet?} (the sheet's gridlines, default the active sheet's; saved with it)",
+            "{color: {rgb?: hex, auto?: bool}, sheet?} (the sheet's gridlines, default the active sheet's; saved with it; color: {\"rgb\": \"#3366FF\"} or {\"auto\": true})",
             has_doc,
             gridline_color
         ),
@@ -181,7 +181,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Themes",
             ["Page Layout", "Themes"],
             None,
-            "{name: Classic|Slate|Meadow|Ember|Ocean|Orchid|Graphite, colors?: [12 hex], majorFont?, minorFont?}",
+            "{name: Classic|Slate|Meadow|Ember|Ocean|Orchid|Graphite, colors?: [{rgb: hex}], majorFont?, minorFont?} (colors: the twelve theme colours as colour objects {\"rgb\": \"#RRGGBB\"}, in the order lt1, dk1, lt2, dk2, accent1–6, hyperlink, followedHyperlink)",
             has_doc,
             theme
         ),
@@ -281,23 +281,46 @@ fn sheet_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
 
 /// A sheet's gridline colour (`auto`: the automatic grey); `sheet`, default the active one.
 fn gridline_color(s: &mut Session, p: &Json) -> Result<Json> {
-    let text = str_param(p, "color").ok_or_else(|| bad("view.gridlineColor", "missing `color`"))?;
-    let color = if text.eq_ignore_ascii_case("auto") {
-        None
-    } else {
-        Some(hex_color(text).ok_or_else(|| bad("view.gridlineColor", format!("not a colour: `{text}`")))?)
+    const CMD: &str = "view.gridlineColor";
+    let given = p.get("color").ok_or_else(|| bad(CMD, "give `color`: a colour object such as {\"rgb\": \"#3366FF\"}, or {\"auto\": true}"))?;
+    // Gridlines are an RGB value (or automatic): a theme colour is refused, not resolved.
+    let color = match super::format::cell_colour(CMD, "color", given)? {
+        Color::Auto => None,
+        Color::Rgb(v) => Some(v),
+        Color::Theme(..) => {
+            return Err(bad(CMD, format!("`color`: gridlines take an RGB colour ({{\"rgb\": \"#3366FF\"}}) or {{\"auto\": true}}, not {given}")));
+        }
     };
     let si = view_sheet(s, p)?;
     edit(s, |cx| {
         cx.sheet_mut(si)?.grid_color = color;
-        Ok(json!({"color": color.map(|c| format!("#{c:06X}"))}))
+        Ok(json!({"color": color.map_or(Color::Auto, Color::Rgb)}))
     })
 }
 
-/// `#RRGGBB` (or `RRGGBB`) as 0xRRGGBB.
+/// `#RRGGBB` (or `RRGGBB`) as 0xRRGGBB: the person's Focus Cell colour, a preference, not the
+/// document's.
 fn hex_color(text: &str) -> Option<u32> {
     let hex = text.trim().trim_start_matches('#');
     (hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit())).then(|| u32::from_str_radix(hex, 16).ok()).flatten()
+}
+
+/// The twelve theme colours a command gives: colour objects with an RGB value (`{"rgb": "#4472C4"}`),
+/// as `theme.set` answers them; a theme colour is defined, not taken from the theme.
+fn theme_colours(v: &Json) -> Result<[u32; 12]> {
+    const CMD: &str = "theme.set";
+    let list = v
+        .as_array()
+        .filter(|a| a.len() == 12)
+        .ok_or_else(|| bad(CMD, format!("`colors` lists the 12 theme colours as colour objects ({{\"rgb\": \"#4472C4\"}}), got {v}")))?;
+    let mut out = [0u32; 12];
+    for (i, c) in list.iter().enumerate() {
+        out[i] = match super::format::cell_colour(CMD, &format!("colors[{i}]"), c)? {
+            Color::Rgb(rgb) => rgb,
+            _ => return Err(bad(CMD, format!("`colors[{i}]`: a theme colour is an RGB value ({{\"rgb\": \"#4472C4\"}}), not {c}"))),
+        };
+    }
+    Ok(out)
 }
 
 /// Highlights the rows and columns of the selection (高亮行列, Focus Cell) in a
@@ -535,18 +558,14 @@ pub fn themes() -> Vec<(&'static str, [u32; 12])> {
 
 fn theme(s: &mut Session, p: &Json) -> Result<Json> {
     let name = str_param(p, "name").unwrap_or("Classic").to_string();
-    let colors = p
-        .get("colors")
-        .and_then(Json::as_array)
-        .and_then(|a| {
-            let v: Vec<u32> = a.iter().filter_map(|c| c.as_str().and_then(|h| u32::from_str_radix(h.trim_start_matches('#'), 16).ok())).collect();
-            <[u32; 12]>::try_from(v).ok()
-        })
-        .or_else(|| themes().into_iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).map(|(_, c)| c))
-        .ok_or_else(|| {
-            let names: Vec<&str> = themes().into_iter().map(|(n, _)| n).collect();
-            bad("theme.set", format!("unknown theme `{name}`: `name` is one of {}, or `colors` lists 12 hex colours", names.join(", ")))
-        })?;
+    let given = match p.get("colors") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(theme_colours(v)?),
+    };
+    let colors = given.or_else(|| themes().into_iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)).map(|(_, c)| c)).ok_or_else(|| {
+        let names: Vec<&str> = themes().into_iter().map(|(n, _)| n).collect();
+        bad("theme.set", format!("unknown theme `{name}`: `name` is one of {}, or `colors` lists 12 colour objects", names.join(", ")))
+    })?;
     let major = str_param(p, "majorFont").map(str::to_string);
     let minor = str_param(p, "minorFont").map(str::to_string);
     edit(s, |cx| {

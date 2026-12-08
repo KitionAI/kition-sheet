@@ -129,13 +129,13 @@ async function buildFeatureBook() {
     { command: 'range.setValues', params: { range: 'A1', values: [['宋体加粗红'], ['黑体'], ['微软雅黑'], ['Arial'], ['Calibri']] } },
     { command: 'format.fontName', params: { range: 'A1', fontFamily: '宋体' } },
     { command: 'format.bold', params: { range: 'A1' } },
-    { command: 'format.color', params: { range: 'A1', color: '#C00000' } },
+    { command: 'format.color', params: { range: 'A1', color: { rgb: '#C00000' } } },
     { command: 'format.fontSize', params: { range: 'A1', fontSize: 14 } },
     { command: 'format.fontName', params: { range: 'A2', fontFamily: '黑体' } },
     { command: 'format.fontName', params: { range: 'A3', fontFamily: '微软雅黑' } },
     { command: 'format.fontName', params: { range: 'A4', fontFamily: 'Arial' } },
     { command: 'range.setValues', params: { range: 'B1', values: [['黄底'], [longText], ['居中'], ['右上']] } },
-    { command: 'format.fillColor', params: { range: 'B1', color: '#FFFF00' } },
+    { command: 'format.fillColor', params: { range: 'B1', color: { rgb: '#FFFF00' } } },
     { command: 'format.wrapText', params: { range: 'B2' } },
     { command: 'format.alignCenter', params: { range: 'B3' } },
     { command: 'format.alignMiddle', params: { range: 'B3' } },
@@ -143,7 +143,7 @@ async function buildFeatureBook() {
     { command: 'format.alignTop', params: { range: 'B4' } },
     { command: 'cell.set', params: { cell: 'C1', input: '合并' } },
     { command: 'cell.merge', params: { range: 'C1:D2' } },
-    { command: 'format.borders', params: { range: 'C4', preset: 'outside', style: 'thick', color: '#FF0000' } },
+    { command: 'format.borders', params: { range: 'C4', preset: 'outside', style: 'thick', color: { rgb: '#FF0000' } } },
     { command: 'format.borders', params: { range: 'C5', preset: 'bottom', style: 'dashed' } },
     { command: 'row.setHeight', params: { rows: '7', height: 30 } },
     { command: 'column.setWidth', params: { cols: 'E', width: 90 } },
@@ -167,19 +167,19 @@ async function buildFeatureBook() {
     { command: 'cell.set', params: { cell: 'H1', input: '有备注' } },
     { command: 'comment.addNote', params: { cell: 'H1', body: '备注内容', author: '测试' } },
     { command: 'cell.set', params: { cell: 'A13', input: '红色加粗部分普通部分' } },
-    { command: 'cell.formatText', params: { cell: 'A13', start: 0, end: 6, bold: true, color: '#FF0000' } },
+    { command: 'cell.formatText', params: { cell: 'A13', start: 0, end: 6, bold: true, color: { rgb: '#FF0000' } } },
     { command: 'range.setValues', params: { range: 'I1', values: [[1, 1, 1, 1], [2, 2, 2, 2], [3, 3, 3, 3], [4, 4, 4, 4], [5, 5, 5, 5]] } },
     { command: 'conditionalFormat.apply', params: { range: 'I1:I5', rule: { kind: 'dataBar' } } },
     { command: 'conditionalFormat.apply', params: { range: 'J1:J5', rule: { kind: 'colorScale' } } },
     { command: 'conditionalFormat.apply', params: { range: 'K1:K5', rule: { kind: 'iconSet' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: '#FFC7CE' } } } },
+    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#FFC7CE' } } } } } },
     { command: 'data.validation', params: { range: 'M1', kind: 'list', formula1: '"是,否"', errorMessage: '只能选择是或否' } },
     { command: 'range.setValues', params: { range: 'N1', values: [[true], [false]] } },
     { command: 'checkbox.insert', params: { range: 'N1:N2' } },
     { command: 'range.setValues', params: { range: 'O1', values: [[3, 5, 2, 8]] } },
     { command: 'sparkline.insert', params: { range: 'O1:R1', location: 'S1', kind: 'line' } },
     { command: 'range.setValues', params: { range: 'T1', values: [['=1/0'], ['=NA()'], ['="a"+1'], ['=INDEX(A1:A2,5)']] } },
-    { command: 'sheet.tabColor', params: { sheet: '字体格式', color: '#FF0000' } },
+    { command: 'sheet.tabColor', params: { sheet: '字体格式', color: { rgb: '#FF0000' } } },
     { command: 'range.setValues', params: { range: 'U1', values: [['品名', '数量'], ['甲', 3], ['乙', 4]] } },
     { command: 'table.insert', params: { range: 'U1:V3', name: '销售表' } },
     { command: 'cell.set', params: { cell: 'W2', input: '=SUM(销售表[数量])' } },
@@ -329,7 +329,7 @@ try {
   })
 
   await section('IMP-C49 工作表标签颜色', async () => {
-    step('IMP-C49 标签颜色一致', ((await sheetOf('字体格式')).tabColor ?? '').toUpperCase() === '#FF0000', (await sheetOf('字体格式')).tabColor)
+    step('IMP-C49 标签颜色一致', ((await sheetOf('字体格式')).tabColor?.rgb ?? '').toUpperCase() === '#FF0000', (await sheetOf('字体格式')).tabColor)
   })
 
   await section('IMP-C56 定义名称与表格对象', async () => {

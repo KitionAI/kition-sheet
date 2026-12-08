@@ -137,7 +137,7 @@ async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cel
     for (command, params) in [
         ("format.fontName", json!({"range":"Data!A7:B7","fontFamily":"Arial"})),
         ("format.numberFormat", json!({"range":"Data!A7:B7","preset":"number"})),
-        ("format.fillColor", json!({"range":"Data!A7:B7","color":"#224466"})),
+        ("format.fillColor", json!({"range":"Data!A7:B7","color":{"rgb":"#224466"}})),
         ("format.increaseIndent", json!({"range":"Data!A7:B7"})),
         ("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true})),
     ] {

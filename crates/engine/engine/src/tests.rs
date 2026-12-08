@@ -66,7 +66,7 @@ fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
     let mut s = s();
     s.execute("format.bold", json!({"range": "B:B", "on": true})).unwrap();
     s.execute("format.cells", json!({"range": "3:3", "style": {"numberFormat": "@", "font": {"italic": true}}})).unwrap();
-    s.execute("format.color", json!({"range": "B3", "color": "#FF0000"})).unwrap();
+    s.execute("format.color", json!({"range": "B3", "color": { "rgb": "#FF0000" }})).unwrap();
     let expected = {
         let d = s.doc().unwrap();
         d.wb.styles.get(d.wb.active().unwrap().style_id(CellRef::parse("B3").unwrap())).clone()
@@ -240,7 +240,7 @@ fn no_border_clears_only_shared_edges_and_undo_restores_them() {
         s.execute("cell.set", json!({"cell": "D4", "input": "=SUM(A1:C1)"})).unwrap();
         s.execute("format.bold", json!({"range": "A1:D4", "on": true})).unwrap();
         for preset in ["all", "diagonalDown"] {
-            s.execute("format.borders", json!({"range": "A1:D4", "preset": preset, "style": "double", "color": "#CC3344"})).unwrap();
+            s.execute("format.borders", json!({"range": "A1:D4", "preset": preset, "style": "double", "color": { "rgb": "#CC3344" }})).unwrap();
         }
         let before: Vec<_> = RangeRef::parse("A1:D4").unwrap().iter().map(|c| s.execute("cell.get", json!({"cell": c.a1()})).unwrap()).collect();
         s.execute("format.borders", json!({"range": range, "preset": "none"})).unwrap();
@@ -323,8 +323,8 @@ fn rich_clipboard_copies_selected_displayed_cells_and_styles() {
     s.execute("format.numberFormat", json!({"range": "B2:B3", "code": "0.0%"})).unwrap();
     s.execute("format.bold", json!({"range": "B2", "on": true})).unwrap();
     s.execute("format.italic", json!({"range": "B2", "on": true})).unwrap();
-    s.execute("format.color", json!({"range": "B2", "color": "#123456"})).unwrap();
-    s.execute("format.fillColor", json!({"range": "B2", "color": "#FEDCBA"})).unwrap();
+    s.execute("format.color", json!({"range": "B2", "color": { "rgb": "#123456" }})).unwrap();
+    s.execute("format.fillColor", json!({"range": "B2", "color": { "rgb": "#FEDCBA" }})).unwrap();
     let copied = s.execute("edit.copy", json!({"range": "B2:C3", "html": true})).unwrap();
     let html = copied["html"].as_str().expect("copy publishes HTML as well as plain text");
     assert_eq!(copied["text"], "12.5%\t\"<tag>&\"\"\nnext\"\n25.0%\tlast\n");
@@ -655,7 +655,7 @@ fn formatting_and_styles() {
     let mut s = s();
     s.execute("select.set", json!({"range": "A1:B2"})).unwrap();
     s.execute("format.bold", json!({})).unwrap();
-    s.execute("format.fillColor", json!({"color": "#FFFF00"})).unwrap();
+    s.execute("format.fillColor", json!({"color": { "rgb": "#FFFF00" }})).unwrap();
     s.execute("cell.mergeCenter", json!({})).unwrap();
     let c = s.execute("cell.get", json!({"cell": "B2"})).unwrap();
     assert_eq!(c["style"]["font"]["bold"], true);
@@ -2036,7 +2036,7 @@ fn formatting_a_rich_cell_formats_all_of_its_text() {
     // Bold on the cell: the first run no longer sets its own (it was bold already); italic
     // untouched by any run stays from the style.
     s.execute("format.bold", json!({"on": true})).unwrap();
-    s.execute("format.color", json!({"color": "#0000FF"})).unwrap();
+    s.execute("format.color", json!({"color": { "rgb": "#0000FF" }})).unwrap();
     let after = runs(&s, "A1");
     assert!(after.is_empty(), "every run property the cell's style now sets is gone: {after:?}");
     let sheet = s.doc().unwrap().wb.active().unwrap();
@@ -2188,7 +2188,7 @@ fn copying_a_sheet_names_and_places_the_copy() {
     };
     s.execute("sheet.insert", json!({"name": "Sheet2"})).unwrap();
     s.execute("sheet.insert", json!({"name": "Sheet3"})).unwrap();
-    s.execute("sheet.tabColor", json!({"sheet": "Sheet3", "color": "#FF0000"})).unwrap();
+    s.execute("sheet.tabColor", json!({"sheet": "Sheet3", "color": { "rgb": "#FF0000" }})).unwrap();
     s.execute("sheet.activate", json!({"sheet": "Sheet3"})).unwrap();
     s.execute("select.set", json!({"range": "D4"})).unwrap();
     assert_eq!(copy(&mut s, "Sheet3"), "Sheet3(2)");
