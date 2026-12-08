@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Create from Selection",
             ["Formulas", "Defined Names"],
             Some("Cmd+Shift+F3"),
-            "{range?, top?: true, left?: false, bottom?: false, right?: false, replace?: false (existing names are kept and listed in `skipped`)}",
+            "{range?, sheet?: name or index (default the active sheet, or the sheet `range` names), top?: true, left?: false, bottom?: false, right?: false, replace?: false (existing names are kept and listed in `skipped`)}",
             has_doc,
             create_from_selection
         ),
@@ -360,8 +360,9 @@ fn create_from_selection(s: &mut Session, p: &Json) -> Result<Json> {
     let bottom = bool_param(p, "bottom").unwrap_or(false);
     let right = bool_param(p, "right").unwrap_or(false);
     let replace = bool_param(p, "replace").unwrap_or(false);
+    let si = target_sheet(s, p)?;
     let d = s.doc()?;
-    let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     let q = kition_sheet_formula::quote_sheet(&sh.name);
     let abs = |r: RangeRef| {
         format!(

@@ -155,6 +155,24 @@ impl SheetSession {
         &self.model
     }
 
+    /// The conditional formats, validations and tables the replica holds that the last read left
+    /// out (rows deleted under them, a table made over another one concurrently): the input check
+    /// ([`crate::settle_inputs`]) leaves them as they are.
+    pub fn unread_features(&self) -> Vec<ObjectId> {
+        let read: std::collections::HashSet<&ObjectId> = self
+            .model
+            .ids()
+            .sheets
+            .iter()
+            .flat_map(|sheet| sheet.features.cond_formats.iter().chain(&sheet.features.validations).chain(&sheet.features.tables))
+            .collect();
+        [crate::features::COND_FORMAT, crate::features::VALIDATION, crate::features::TABLE]
+            .into_iter()
+            .flat_map(|ty| self.replica.objects_of_type(ty))
+            .filter(|id| !read.contains(id))
+            .collect()
+    }
+
     /// Imports a file without rebuilding this replica or either undo history.
     pub fn reconcile_file(&mut self, workbook: &Workbook) -> Result<Damage> {
         let fresh = Self::create(workbook)?;

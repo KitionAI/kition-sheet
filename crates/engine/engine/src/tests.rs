@@ -2412,3 +2412,33 @@ fn the_formula_bar_shows_and_hides_without_changing_the_workbook() {
     assert!(s.doc().unwrap().wb.active().unwrap().show_gridlines);
     assert!(Session::new().execute("view.formulaBar", json!({"on": false})).is_ok());
 }
+
+/// `name.addFromSelection`, `data.subtotal` and `page.background` work on the sheet `sheet`
+/// names, the active sheet staying as it is; `data.subtotal` on another sheet asks for its range.
+#[test]
+fn makers_take_their_sheet_from_the_parameters() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("sheet.insert", json!({"name": "Data"})).unwrap();
+    s.execute("sheet.activate", json!({"sheet": 0})).unwrap();
+    let data = s.doc().unwrap().wb.sheet_index("Data").unwrap();
+    s.execute("range.setValues", json!({"sheet": "Data", "range": "A1", "values": [["Region", "Sales"], ["North", 1], ["North", 2], ["South", 3]]}))
+        .unwrap();
+    let r = s.execute("name.addFromSelection", json!({"sheet": "Data", "range": "A1:B4", "top": true})).unwrap();
+    assert_eq!(r["created"], 2);
+    assert!(s.doc().unwrap().wb.names.iter().any(|n| n.name == "Sales" && n.formula == "Data!$B$2:$B$4"), "{:?}", s.doc().unwrap().wb.names);
+    let e = s.execute("data.subtotal", json!({"sheet": "Data", "groupBy": "A", "columns": ["B"]})).unwrap_err().to_string();
+    assert!(e.contains("`range`"), "{e}");
+    let r = s.execute("data.subtotal", json!({"sheet": "Data", "range": "A1:B4", "groupBy": "A", "columns": ["B"]})).unwrap();
+    assert_eq!(r["groups"], 2);
+    let wb = &s.doc().unwrap().wb;
+    assert_eq!(wb.active_sheet, 0);
+    assert!(wb.sheets[0].used_range().is_none(), "the active sheet is left as it was");
+    let labels: Vec<String> = (0..8).map(|row| wb.sheets[data].value(CellRef::new(row, 0)).display()).collect();
+    assert!(labels.iter().any(|l| l == "North Total") && labels.iter().any(|l| l == "Grand Total"), "{labels:?}");
+    s.execute("page.background", json!({"sheet": "Data", "base64": "AA=="})).unwrap();
+    let backgrounds = |s: &Session, i: usize| s.doc().unwrap().wb.sheets[i].images.iter().filter(|x| x.alt == "Sheet background").count();
+    assert_eq!((backgrounds(&s, 0), backgrounds(&s, data)), (0, 1));
+    s.execute("page.background", json!({"sheet": "Data", "clear": true})).unwrap();
+    assert_eq!(backgrounds(&s, data), 0);
+}

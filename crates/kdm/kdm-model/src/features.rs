@@ -33,7 +33,7 @@ use crate::codec::{
     Decode, Encode, decode_cell, decode_formula, decode_line, decode_range, decode_text, encode_cell, encode_formula, encode_range, encode_text,
 };
 use crate::ids::FeatureIds;
-use crate::lines::{Axis, Use, span};
+use crate::lines::{Axis, LineAt, Use, span};
 use crate::{KdmResult, kdm_err};
 use kition_sheet_model::forms::{pt_to_px, px_to_pt};
 
@@ -790,6 +790,79 @@ pub(crate) fn check_feature_values<S: Store + ?Sized>(store: &S, sheet: &ObjectI
         let mut filter = filter;
         set(&mut filter, "range", to_json(&RangeRef::parse("A1:A2").unwrap_or(RangeRef::cell(kition_sheet_core::CellRef::new(0, 0))))?);
         from_value_checked::<AutoFilter>(filter).map_err(|e| refuse("autofilter (its criteria as data.filterValues reads them)".into(), e))?;
+    }
+    Ok(())
+}
+
+/// How a range token is written, for an error.
+const RANGE_FORM: &str = "a range token is `r;r,c;c`: the line tokens of its first and last row and of its first and last column, \
+     as the sheet lists them (`*` for every row or every column)";
+
+/// Whether `token` is a range token naming lines of sheet `s`: `r;r,c;c` (`*` for a whole axis)
+/// whose line tokens the sheet lists, live or deleted, or name by index (`#n`).
+fn names_lines<D: Decode + ?Sized>(d: &D, s: usize, token: &str) -> bool {
+    let Some((rows, cols)) = token.split_once(',') else { return false };
+    [(Axis::Rows, rows), (Axis::Cols, cols)].into_iter().all(|(axis, span)| {
+        span == "*" || span.split_once(';').is_some_and(|(a, b)| [a, b].into_iter().all(|t| d.line_at(s, axis, t) != LineAt::Missing))
+    })
+}
+
+/// Checks that the ranges a write left in sheet `s`'s conditional formats, validations, tables
+/// and filter read as ranges of the sheet, and that its tables do not overlap: what would be
+/// dropped when the sheet is read (a `set` of `tables.0.range` to a token naming no row of the
+/// sheet, or onto another table) is refused with the member at fault and how a range is written.
+/// `unread`: the objects the last read already left out (rows deleted under them, a table made
+/// over another one concurrently), which stay as they are.
+pub(crate) fn check_feature_ranges<D: Decode + ?Sized, S: Store + ?Sized>(
+    store: &S,
+    d: &D,
+    s: usize,
+    sheet: &ObjectId,
+    unread: &std::collections::HashSet<ObjectId>,
+) -> KdmResult<()> {
+    let malformed = |at: &str, token: &Json| kdm_err(format!("{at} is {token}, which names no range of this sheet; {RANGE_FORM}"));
+    let range = |at: &str, token: &Json, id: &ObjectId| -> KdmResult<Option<RangeRef>> {
+        let text = token.as_str().filter(|t| names_lines(d, s, t)).ok_or_else(|| malformed(at, token))?;
+        let range = decode_range(d, s, text);
+        if range.is_none() && !unread.contains(id) {
+            return Err(kdm_err(format!("{at} is {token}, whose rows or columns are all deleted: nothing of it is left on the sheet; {RANGE_FORM}")));
+        }
+        Ok(range)
+    };
+    for (field, ty) in [("condFormats", COND_FORMAT), ("validations", VALIDATION)] {
+        for (i, id) in store.items(sheet, field).iter().enumerate().filter(|(_, o)| store.is(o, ty)) {
+            let ranges = store.field(id, "ranges");
+            let list = ranges
+                .as_array()
+                .filter(|list| !list.is_empty())
+                .ok_or_else(|| kdm_err(format!("{field}.{i}.ranges is {ranges}: it is a list of one or more range tokens; {RANGE_FORM}")))?;
+            for (j, token) in list.iter().enumerate() {
+                range(&format!("{field}.{i}.ranges.{j}"), token, id)?;
+            }
+        }
+    }
+    // A table over one read before it is left out when the sheet is read.
+    let mut tables: Vec<(RangeRef, String)> = Vec::new();
+    for (i, id) in store.items(sheet, "tables").iter().enumerate().filter(|(_, o)| store.is(o, TABLE)) {
+        let Some(at) = range(&format!("tables.{i}.range"), &store.field(id, "range"), id)? else { continue };
+        let name = text_of(store, id, "name").unwrap_or_default();
+        if let Some((other, other_name)) = tables.iter().find(|(r, _)| r.intersects(&at)) {
+            if unread.contains(id) {
+                continue;
+            }
+            return Err(kdm_err(format!(
+                "tables.{i}.range puts table `{name}` on {}, over table `{other_name}` on {}: tables do not overlap; give it a range clear of `{other_name}`",
+                at.a1(),
+                other.a1()
+            )));
+        }
+        tables.push((at, name));
+    }
+    let filter = store.field(sheet, "autofilter");
+    if let Some(token) = filter.get("range")
+        && !token.as_str().is_some_and(|t| names_lines(d, s, t))
+    {
+        return Err(malformed("autofilter.range", token));
     }
     Ok(())
 }

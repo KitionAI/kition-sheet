@@ -153,7 +153,10 @@ impl Encode for Inputs<'_, '_> {
     }
 }
 
-pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
+/// Canonicalizes and checks a batch of direct writes (`set`, `create`) before the SDK takes its
+/// receipt. `reserved`: line ids the session holds; `unread`: the feature objects the session's
+/// last read left out ([`crate::SheetSession::unread_features`]), which the checks leave as they are.
+pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId], unread: &[ObjectId]) -> KdmResult<()> {
     let mut sheets = Vec::new();
     let objects: Vec<_> = tx.list_items(&root_id(), "sheets")?.into_iter().filter(|id| tx.exists(id)).collect();
     if objects.is_empty() {
@@ -208,8 +211,10 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId]) -> KdmResult<()> {
         sheets.push((object, name, axes));
     }
     let mut inputs = Inputs { tx, sheets, reserved: reserved.iter().cloned().collect() };
+    let unread: HashSet<ObjectId> = unread.iter().cloned().collect();
     for host in 0..inputs.sheets.len() {
         let Some(object) = inputs.sheets.get(host).map(|(object, _, _)| object.clone()) else { continue };
+        crate::features::check_feature_ranges(&*inputs.tx, &inputs, host, &object, &unread)?;
         let sheet = Sheet::new(inputs.sheets.get(host).map(|(_, name, _)| name.as_str()).unwrap_or("Sheet"));
         if inputs.tx.get(&object, "props")?.is_null() {
             let props = crate::features::sheet_props(&mut inputs, host, &sheet, [&[], &[]])?;

@@ -360,9 +360,10 @@ fn receipt_bytes_even_when_the_saved_invariant_reports_a_defect() {
 
 fn measurements(receipt: fn(&mut SheetDocument, &str, Value) -> Value) {
     let mut doc = fixture(1);
-    for (label, command, params) in
-        [("one property", "drawing.format", json!({"ids":[1],"fill":"#C00000"})), ("one move", "drawing.transform", json!({"ids":[1],"dx":1.25}))]
-    {
+    for (label, command, params) in [
+        ("one property", "drawing.format", json!({"ids":[1],"fill":{"color":{"rgb":"#C00000"}}})),
+        ("one move", "drawing.transform", json!({"ids":[1],"dx":1.25})),
+    ] {
         let changes = receipt(&mut doc, command, params);
         println!("receipt bytes {label}: {}", changes.to_string().len());
     }
@@ -504,4 +505,42 @@ fn set_refuses_a_filter_validation_or_rule_that_does_not_read() {
         .unwrap();
     doc.execute("cell.set", json!({"cell":"C1","input":"3"})).unwrap();
     assert_eq!(doc.execute("cell.get", json!({"cell":"C1"})).unwrap()["value"], json!(3.0));
+}
+
+/// `set` refuses a range that names no rows or columns of the sheet, an empty list of ranges and
+/// a table moved over another table: each would be left out when the sheet is read. The error
+/// names the member and how a range is written; nothing is written. The range a table reads with
+/// is written back unchanged.
+#[test]
+fn set_refuses_a_range_that_does_not_read_or_a_table_over_another() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({"range":"A1","values":[["a","b","c","d","e"],[1,2,3,4,5],[6,7,8,9,10]]})).unwrap();
+    doc.execute("table.insert", json!({"range":"A1:B3","name":"First"})).unwrap();
+    doc.execute("table.insert", json!({"range":"D1:E3","name":"Second"})).unwrap();
+    doc.execute("data.validation", json!({"range":"G1:G4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
+    doc.execute("conditionalFormat.apply", json!({"range":"A2:A3","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
+        .unwrap();
+    let before = state(&mut doc);
+    let range_of = |name: &str| -> Value {
+        let tables = before["objects"].as_object().unwrap().values().filter(|object| object["$type"] == "Table");
+        tables.clone().find(|table| table["name"] == name).unwrap_or_else(|| panic!("no table {name}: {:?}", tables.collect::<Vec<_>>()))["range"]
+            .clone()
+    };
+    let (own, other) = (range_of("First"), range_of("Second"));
+    for (field, value, says) in [
+        ("tables.0.range", json!("A1:B3"), "range token"),
+        ("validations.0.ranges", json!(["nowhere"]), "range token"),
+        ("condFormats.0.ranges", json!([]), "range token"),
+        ("tables.0.range", other, "do not overlap"),
+    ] {
+        let error =
+            Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":field,"value":value}]}), false).expect_err(field);
+        let text = format!("{error:?}");
+        assert!(text.contains(field.split('.').next().unwrap()) && text.contains(says), "{field}: {text}");
+        let difference = diff_read_again(&doc.model_schema(), &before, &state(&mut doc)).to_json();
+        assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}), "{field} wrote");
+    }
+    Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":"tables.0.range","value":own}]}), false).unwrap();
+    let difference = diff_read_again(&doc.model_schema(), &before, &state(&mut doc)).to_json();
+    assert_eq!(difference, json!({"created":[],"changed":[],"moved":[],"deleted":[]}));
 }

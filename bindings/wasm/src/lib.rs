@@ -2537,16 +2537,11 @@ impl KitDocument for SheetDocument {
     }
 
     fn batch_settler(&self) -> Option<kition_kit::BatchSettler> {
-        let axes: Vec<_> = self
-            .session
-            .active()
-            .and_then(|state| state.kdm())
-            .into_iter()
-            .flat_map(|kdm| &kdm.model().ids().sheets)
-            .flat_map(|sheet| sheet.rows.iter().chain(&sheet.cols))
-            .cloned()
-            .collect();
-        Some(Box::new(move |tx| kdm_model::settle_inputs(tx, &axes).map_err(|error| error.to_string())))
+        let kdm = self.session.active().and_then(|state| state.kdm());
+        let axes: Vec<_> =
+            kdm.into_iter().flat_map(|kdm| &kdm.model().ids().sheets).flat_map(|sheet| sheet.rows.iter().chain(&sheet.cols)).cloned().collect();
+        let unread = kdm.map(|kdm| kdm.unread_features()).unwrap_or_default();
+        Some(Box::new(move |tx| kdm_model::settle_inputs(tx, &axes, &unread).map_err(|error| error.to_string())))
     }
 
     /// What is wrong with the workbook (KHP A21): see [`check`].

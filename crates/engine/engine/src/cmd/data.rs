@@ -108,7 +108,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Subtotal",
             ["Data", "Outline"],
             None,
-            "{range?, groupBy: \"A\", function?: sum|count|average|max|min|product, columns: [\"C\"], header?: true}",
+            "{range?, sheet?: name or index (default the active sheet, or the sheet `range` names; another sheet needs `range`), groupBy: \"A\", function?: sum|count|average|max|min|product, columns: [\"C\"], header?: true}",
             has_doc,
             subtotal
         ),
@@ -1385,6 +1385,11 @@ fn detail(s: &mut Session, p: &Json, hide: bool) -> Result<Json> {
 }
 
 fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
+    let sheet = target_sheet(s, p)?;
+    // The selection and the tables around it are the active sheet's: another sheet's data is named.
+    if sheet != s.doc()?.wb.active_sheet && p.get("range").is_none() {
+        return Err(bad("data.subtotal", "`sheet` names a sheet other than the active one: give its data as `range` too (\"A1:D20\")"));
+    }
     let r = data_range(s, p)?;
     let group_col = col_param(p.get("groupBy"), r.start.col).unwrap_or(r.start.col);
     let func = word_param(
@@ -1415,7 +1420,6 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         "product" => "Product",
         _ => "Total",
     };
-    let sheet = s.doc()?.wb.active_sheet;
     // Group boundaries (header in the first row).
     let d = s.doc()?;
     let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
@@ -1432,25 +1436,28 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
     // Insert a total row after each group, bottom-up so indices stay valid.
     let mut inserted = 0;
     for (g0, g1, name) in groups.iter().rev() {
-        s.execute("row.insert", json!({"rows": format!("{}:{}", g1 + 2, g1 + 2)}))?;
+        s.execute("row.insert", json!({"rows": format!("{}:{}", g1 + 2, g1 + 2), "sheet": sheet}))?;
         let row = g1 + 1;
         let lbl = CellRef::new(row, group_col).a1();
-        s.execute("cell.set", json!({"cell": lbl, "input": format!("{name} {label}")}))?;
+        s.execute("cell.set", json!({"cell": lbl, "input": format!("{name} {label}"), "sheet": sheet}))?;
         for c in &cols {
             let range = RangeRef::new(CellRef::new(*g0, *c), CellRef::new(*g1, *c)).a1();
-            s.execute("cell.set", json!({"cell": CellRef::new(row, *c).a1(), "input": format!("=SUBTOTAL({code},{range})")}))?;
+            s.execute("cell.set", json!({"cell": CellRef::new(row, *c).a1(), "input": format!("=SUBTOTAL({code},{range})"), "sheet": sheet}))?;
         }
-        s.execute("format.bold", json!({"range": RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1(), "on": true}))?;
-        s.execute("data.group", json!({"rows": format!("{}:{}", g0 + 1, g1 + 1)}))?;
+        s.execute(
+            "format.bold",
+            json!({"range": RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1(), "on": true, "sheet": sheet}),
+        )?;
+        s.execute("data.group", json!({"rows": format!("{}:{}", g0 + 1, g1 + 1), "sheet": sheet}))?;
         inserted += 1;
     }
     let last = r.end.row + inserted + 1;
     let lbl = CellRef::new(last, group_col).a1();
-    s.execute("row.insert", json!({"rows": format!("{}:{}", last + 1, last + 1)}))?;
-    s.execute("cell.set", json!({"cell": lbl, "input": format!("Grand {label}")}))?;
+    s.execute("row.insert", json!({"rows": format!("{}:{}", last + 1, last + 1), "sheet": sheet}))?;
+    s.execute("cell.set", json!({"cell": lbl, "input": format!("Grand {label}"), "sheet": sheet}))?;
     for c in &cols {
         let range = RangeRef::new(CellRef::new(r.start.row + 1, *c), CellRef::new(last - 1, *c)).a1();
-        s.execute("cell.set", json!({"cell": CellRef::new(last, *c).a1(), "input": format!("=SUBTOTAL({code},{range})")}))?;
+        s.execute("cell.set", json!({"cell": CellRef::new(last, *c).a1(), "input": format!("=SUBTOTAL({code},{range})"), "sheet": sheet}))?;
     }
     Ok(json!({"groups": inserted}))
 }
