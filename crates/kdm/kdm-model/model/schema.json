@@ -986,7 +986,8 @@
             "noProof": { "expand": "after", "kind": "boolean" },
             "dirty": { "expand": "after", "kind": "boolean" },
             "smtClean": { "expand": "after", "kind": "boolean" },
-            "field": { "expand": "none", "kind": "string" }
+            "field": { "expand": "none", "kind": "string" },
+            "format": { "expand": "none", "kind": "string" }
           }
         },
         "key": { "kind": "integer", "optional": true, "readOnly": true }

@@ -1282,6 +1282,8 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
         let align = match props.align {
             Some(Align::Center) => TextPlace::Middle,
             Some(Align::Right) => TextPlace::End,
+            // `auto` follows the paragraph's direction.
+            Some(Align::Auto) if props.rtl == Some(true) => TextPlace::End,
             _ => TextPlace::Start,
         };
         let (line_multiple, line_points) = match props.line_spacing {

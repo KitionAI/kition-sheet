@@ -11,7 +11,8 @@
 //!   paragraphs separated by `\n` and a line break `U+000B`, merged character by character. Each
 //!   run property is a mark of the field under its shared name and value
 //!   (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from `RunMark::complete_definition`);
-//!   a field run (`a:fld`) also has the kit's `field` mark, its type;
+//!   a field run (`a:fld`) also has the kit's `field` mark, its type, and a date field with a
+//!   pattern its `format` mark (a Unicode date pattern);
 //! - every other member is a field of its own ([`MEMBERS`]), so two people changing two different
 //!   ones of the same shape at once both keep theirs: its `kind`, the shared drawing object's
 //!   `geometry`, `fill`, `stroke` and `effects` (`kition_office_core::stored`), an ink shape's
@@ -66,8 +67,10 @@ pub(crate) const MEMBERS: [&str; 16] = [
 pub(crate) const TEXT_FRAME: &str = "textFrame";
 pub(crate) const PARAGRAPHS: &str = "paragraphs";
 
-/// The kit's own mark of a field run: the field's type (`a:fld type`).
+/// The kit's own mark of a field run: the field's type (`datetime`, `slidenum`…).
 pub(crate) const FIELD: &str = "field";
+/// The kit's own mark of a date field's pattern (`office.Paragraph.Run` `format`).
+pub(crate) const FORMAT: &str = "format";
 
 pub(crate) fn frame<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Shape) -> KdmResult<Json> {
     let mut frame = json!({ "rotation": sh.rotation, "flipH": sh.flip_h, "flipV": sh.flip_v });
@@ -116,8 +119,11 @@ pub(crate) fn text_runs(text: &TextBody) -> Vec<TextRun> {
         }
         for r in &p.runs {
             let mut attributes = r.props.to_marks();
-            if let RunKind::Field { field } = &r.kind {
+            if let RunKind::Field { field, format } = &r.kind {
                 attributes.insert(FIELD.into(), Json::String(field.clone()));
+                if let Some(format) = format {
+                    attributes.insert(FORMAT.into(), Json::String(format.clone()));
+                }
             }
             out.push(TextRun { insert: r.content().to_string(), attributes });
         }
@@ -147,13 +153,18 @@ pub(crate) fn text_of(runs: &[TextRun], members: &Map<String, Json>) -> TextBody
         let marks: BTreeMap<&str, &Json> = run.attributes.iter().map(|(k, v)| (k.as_str(), v)).collect();
         let props = RunProps::from_marks(marks.iter().map(|(k, v)| (*k, *v))).unwrap_or_default();
         let field = marks.get(FIELD).and_then(|f| f.as_str());
+        let format = marks.get(FORMAT).and_then(|f| f.as_str()).map(str::to_string);
         for (j, piece) in run.insert.split('\n').enumerate() {
             if j > 0 {
                 at += 1;
             }
             let Some(p) = body.paragraphs.get_mut(at) else { break };
             if let Some(field) = field {
-                p.runs.push(Run { text: piece.to_string(), kind: RunKind::Field { field: field.to_string() }, props: props.clone() });
+                p.runs.push(Run {
+                    text: piece.to_string(),
+                    kind: RunKind::Field { field: field.to_string(), format: format.clone() },
+                    props: props.clone(),
+                });
                 continue;
             }
             for (k, part) in piece.split('\u{b}').enumerate() {
@@ -253,7 +264,8 @@ mod tests {
             assert_eq!(marks[m.name], m.complete_definition(), "mark {}", m.name);
         }
         assert_eq!(marks[FIELD], json!({ "expand": "none", "kind": "string" }));
-        assert_eq!(marks.as_object().map(Map::len), Some(RUN_MARKS.len() + 1));
+        assert_eq!(marks[FORMAT], json!({ "expand": "none", "kind": "string" }));
+        assert_eq!(marks.as_object().map(Map::len), Some(RUN_MARKS.len() + 2));
     }
 
     #[test]
@@ -267,14 +279,21 @@ mod tests {
                 },
                 Paragraph::default(),
                 Paragraph {
-                    runs: vec![Run { text: "7".into(), kind: RunKind::Field { field: "datetime1".into() }, props: RunProps::default() }],
+                    runs: vec![
+                        Run { text: "7".into(), kind: RunKind::Field { field: "datetime".into(), format: None }, props: RunProps::default() },
+                        Run {
+                            text: "December 8, 2026".into(),
+                            kind: RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) },
+                            props: RunProps::default(),
+                        },
+                    ],
                     ..Paragraph::default()
                 },
             ],
             ..TextBody::default()
         };
         let runs = text_runs(&body);
-        assert_eq!(runs.iter().map(|r| r.insert.as_str()).collect::<String>(), "ab\u{b}\n\n7");
+        assert_eq!(runs.iter().map(|r| r.insert.as_str()).collect::<String>(), "ab\u{b}\n\n7December 8, 2026");
         assert_eq!(text_of(&runs, &Map::new()), body);
         assert_eq!(text_of(&[], &Map::new()), TextBody::default());
     }

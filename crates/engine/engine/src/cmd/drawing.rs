@@ -915,6 +915,8 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
 fn is_plain(t: &dm::TextBody) -> bool {
     t.paragraphs.iter().all(|p| {
         p.align.is_none()
+            && p.align_last.is_none()
+            && p.justify_by.is_none()
             && p.runs.iter().all(|r| {
                 r.font_family.is_none()
                     && r.font_size.is_none()
@@ -973,8 +975,9 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
         return Ok(body);
     }
     for (((a, w), d), p) in after.paragraphs.iter().zip(&was.paragraphs).zip(&described.paragraphs).zip(body.paragraphs.iter_mut()) {
-        if a.align != w.align {
-            p.props.align = d.props.align;
+        // The alignment, its last line and its means are written together, as they are inherited.
+        if (a.align, a.align_last, a.justify_by) != (w.align, w.align_last, w.justify_by) {
+            (p.props.align, p.props.align_last, p.props.justify_by) = (d.props.align, d.props.align_last, d.props.justify_by);
         }
         for (((ar, wr), dr), pr) in a.runs.iter().zip(&w.runs).zip(&d.runs).zip(p.runs.iter_mut()) {
             let (to, from) = (&mut pr.props, &dr.props);

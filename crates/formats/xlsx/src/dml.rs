@@ -6,14 +6,14 @@
 
 use std::fmt::Write as _;
 
-use kition_office_core::drawingml::{preset_color_from_ooxml, preset_color_ooxml, scheme_slot_from_ooxml, scheme_slot_ooxml};
+use kition_office_core::drawingml::{self, preset_color_from_ooxml, preset_color_ooxml, scheme_slot_from_ooxml, scheme_slot_ooxml};
 use kition_office_core::geom::emu_to_pt;
 use kition_sheet_model::GradientKept;
 use kition_sheet_model::stored::{
-    Align, Autofit, Bullet, Caps, Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, FontAlign, Glow, Gradient,
-    GradientPath, GradientStop, LevelStyle, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, ListStyle, NO_CROP, ParaProps, Paragraph,
-    PatternFill, PenAlign, PictureAdjust, RectAlign, Rgb, Run, RunKind, RunProps, Shadow, Spacing, Strikethrough, TabAlign, TabStop, TextBody,
-    TextDirection, Underline, VerticalAlign, Warp, quant,
+    Autofit, Bullet, Caps, Color, ColorBase, ColorMod, Compound, Crop, Dash, DashPreset, Effects, Fill, FontAlign, Glow, Gradient, GradientPath,
+    GradientStop, LevelStyle, Line, LineCap, LineEnd, LineEndKind, LineEndSize, LineJoin, ListStyle, NO_CROP, ParaProps, Paragraph, PatternFill,
+    PenAlign, PictureAdjust, RectAlign, Rgb, Run, RunKind, RunProps, Shadow, Spacing, Strikethrough, TabAlign, TabStop, TextBody, TextDirection,
+    Underline, VerticalAlign, Warp, quant,
 };
 
 use crate::xml::{El, dml_xml, esc, esc_attr};
@@ -147,7 +147,7 @@ fn read_gradient(g: &El) -> (Gradient, GradientKept) {
     let lin = g.child("lin");
     let shade = g.child("path");
     let mut gradient = Gradient::linear(stops, lin.and_then(|l| l.attr_i64("ang")).map_or(0.0, direction));
-    gradient.path = shade.and_then(|p| p.attr("path")).and_then(GradientPath::parse);
+    gradient.path = shade.and_then(|p| p.attr("path")).and_then(GradientPath::from_ooxml);
     if let Some(r) = shade.and_then(|p| p.child("fillToRect")) {
         gradient.focus = rect_of(r);
     }
@@ -185,10 +185,10 @@ fn gradient_xml(g: &Gradient, kept: Option<&GradientKept>) -> String {
     s.push_str("</a:gsLst>");
     match g.path {
         Some(p) if g.focus == kition_sheet_model::stored::CENTRE => {
-            let _ = write!(s, "<a:path path=\"{}\"/>", p.name());
+            let _ = write!(s, "<a:path path=\"{}\"/>", p.ooxml());
         }
         Some(p) => {
-            let _ = write!(s, "<a:path path=\"{}\"><a:fillToRect{}/></a:path>", p.name(), rect_attrs(&g.focus));
+            let _ = write!(s, "<a:path path=\"{}\"><a:fillToRect{}/></a:path>", p.ooxml(), rect_attrs(&g.focus));
         }
         None => {
             let _ = write!(s, "<a:lin ang=\"{}\"", quant::angle_units(g.angle));
@@ -628,7 +628,6 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
         margin_left: pt_attr(p, "marL"),
         margin_right: pt_attr(p, "marR"),
         indent: pt_attr(p, "indent"),
-        align: p.attr("algn").and_then(Align::from_ooxml),
         default_tab: pt_attr(p, "defTabSz"),
         rtl: p.attr_bool("rtl"),
         east_asian_line_break: p.attr_bool("eaLnBrk"),
@@ -637,6 +636,9 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
         hanging_punct: p.attr_bool("hangingPunct"),
         ..ParaProps::default()
     };
+    if let Some((align, align_last, justify_by)) = p.attr("algn").and_then(drawingml::paragraph_align_from_ooxml) {
+        (pp.align, pp.align_last, pp.justify_by) = (Some(align), align_last, justify_by);
+    }
     let level = p.attr_u32("lvl").map_or(0, |l| l.min(8) as u8);
     let mut def = None;
     for e in &p.children {
@@ -761,11 +763,13 @@ fn read_paragraph(p: &El) -> Paragraph {
                 }
             }
             "br" => para.runs.push(Run { kind: RunKind::Break, props: props(), ..Run::default() }),
-            "fld" => para.runs.push(Run {
-                text: e.child("t").map(|t| t.text.clone()).unwrap_or_default(),
-                kind: RunKind::Field { field: e.attr("type").unwrap_or_default().to_string() },
-                props: props(),
-            }),
+            "fld" => {
+                let props = props();
+                // A date code (`datetime4`) is the field `datetime` with the pattern it stands for
+                // in the run's language.
+                let (field, format) = drawingml::field_from_ooxml(e.attr("type").unwrap_or_default(), props.lang.as_deref());
+                para.runs.push(Run { text: e.child("t").map(|t| t.text.clone()).unwrap_or_default(), kind: RunKind::Field { field, format }, props });
+            }
             "endParaRPr" => para.end_props = read_rpr(e),
             _ => {}
         }
@@ -886,7 +890,7 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
         .o("marR", len(p.margin_right))
         .o("lvl", (level > 0).then_some(level.min(8)))
         .o("indent", len(p.indent))
-        .o("algn", p.align.map(Align::ooxml))
+        .o("algn", drawingml::paragraph_align_ooxml(p.align, p.align_last, p.justify_by, p.rtl == Some(true)))
         .o("defTabSz", len(p.default_tab))
         .b("rtl", p.rtl)
         .b("eaLnBrk", p.east_asian_line_break)
@@ -998,10 +1002,11 @@ fn paragraph_xml(p: &Paragraph, index: usize) -> String {
     for (ri, r) in p.runs.iter().enumerate() {
         match &r.kind {
             RunKind::Break => inner.push_str(&element("a:br", &Attrs::default(), &props(&r.props))),
-            RunKind::Field { field } => {
+            RunKind::Field { field, format } => {
                 // A field's id is a GUID the file needs; a fixed one for its place does.
                 let id = format!("{{{index:08X}-0000-4000-8000-{ri:012X}}}");
-                let a = Attrs::default().o("id", Some(id)).o("type", Some(field).filter(|f| !f.is_empty()));
+                let code = drawingml::field_ooxml(field, format.as_deref(), r.props.lang.as_deref());
+                let a = Attrs::default().o("id", Some(id)).o("type", Some(code).filter(|f| !f.is_empty()));
                 let _ = write!(inner, "<a:fld{}>{}<a:t>{}</a:t></a:fld>", a.0, props(&r.props), esc(&r.text));
             }
             RunKind::Text | RunKind::Math(_) => {
@@ -1087,5 +1092,34 @@ mod tests {
         );
         assert_eq!(e.glow.as_ref().map(|g| g.size), Some(6.0));
         assert_eq!(effects_xml(&e), String::from_utf8_lossy(x).replace("<a:spPr xmlns:a=\"x\">", "").replace("</a:spPr>", ""));
+    }
+
+    #[test]
+    fn paragraph_alignment_date_fields_and_path_gradients_read_as_stored_and_write_back() {
+        use kition_sheet_model::stored::{AlignLast, JustifyBy};
+        let x = br#"<xdr:txBody xmlns:xdr="y" xmlns:a="x"><a:bodyPr/><a:p><a:pPr algn="dist"/><a:fld id="{1}" type="datetime4"><a:rPr lang="en-US"/><a:t>December 8, 2026</a:t></a:fld></a:p><a:p><a:pPr algn="justLow"/><a:fld id="{2}" type="datetime1"><a:t>12/8/2026</a:t></a:fld></a:p></xdr:txBody>"#;
+        let body = read_text_body(&parse(x).unwrap());
+        let (a, b) = (&body.paragraphs[0], &body.paragraphs[1]);
+        assert_eq!(
+            (a.props.align, a.props.align_last, a.props.justify_by),
+            (Some(kition_sheet_model::stored::Align::Justify), Some(AlignLast::Justify), Some(JustifyBy::Character))
+        );
+        assert_eq!(
+            (b.props.align, b.props.align_last, b.props.justify_by),
+            (Some(kition_sheet_model::stored::Align::Justify), None, Some(JustifyBy::Kashida))
+        );
+        assert_eq!(a.runs[0].kind, RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) });
+        assert_eq!(b.runs[0].kind, RunKind::Field { field: "datetime".into(), format: None });
+        let out = text_body_xml(&body);
+        for part in [r#"algn="dist""#, r#"algn="justLow""#, r#"type="datetime4""#, r#"type="datetime1""#] {
+            assert!(out.contains(part), "{part} in {out}");
+        }
+        assert_eq!(read_text_body(&parse(out.replace("<xdr:txBody>", r#"<xdr:txBody xmlns:xdr="y" xmlns:a="x">"#).as_bytes()).unwrap()), body);
+
+        let g = br#"<a:spPr xmlns:a="x"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="000000"/></a:gs><a:gs pos="100000"><a:srgbClr val="FFFFFF"/></a:gs></a:gsLst><a:path path="rect"/></a:gradFill></a:spPr>"#;
+        let (fill, kept) = read_fill(&parse(g).unwrap()).unwrap();
+        let Fill::Gradient(gradient) = &fill else { panic!("{fill:?}") };
+        assert_eq!(gradient.path, Some(GradientPath::Rectangle));
+        assert!(fill_xml(&fill, kept.as_ref()).contains(r#"<a:path path="rect""#));
     }
 }
