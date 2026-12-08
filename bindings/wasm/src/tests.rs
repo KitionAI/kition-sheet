@@ -665,7 +665,7 @@ fn inspect_gives_the_tabs_and_the_selection_statistics() {
     let tabs = get(&doc, "tabs");
     assert_eq!(tabs[1]["protected"], json!(true), "{tabs}");
     assert_eq!(tabs.as_array().map(Vec::len), Some(3), "{tabs}");
-    assert_eq!(tabs[0]["color"], json!("#FF0000"));
+    assert_eq!((tabs[0]["color"].clone(), tabs[0]["shown"].clone()), (json!({"rgb": "#FF0000"}), json!("#FF0000")));
     assert_eq!(tabs[2]["hidden"], json!(true));
     assert_eq!(tabs[0]["hidden"], json!(false));
     doc.execute("sheet.activate", json!({ "sheet": "Sheet1" })).unwrap();
@@ -1128,7 +1128,7 @@ fn gridlines_take_the_sheets_colour() {
     assert_eq!(line(&doc), GRIDLINE);
     doc.execute("view.gridlineColor", json!({ "color": { "rgb": "#3366FF" } })).unwrap();
     assert_eq!(line(&doc), [0x33, 0x66, 0xFF, 255]);
-    assert_eq!(doc.inspect().unwrap()["gridColor"], json!("#3366FF"));
+    assert_eq!(doc.inspect().unwrap()["gridColor"], json!({"rgb": "#3366FF"}));
     doc.execute("view.gridlines", json!({ "on": false })).unwrap();
     assert_eq!(line(&doc), WHITE);
 }

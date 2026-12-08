@@ -113,7 +113,11 @@ fn a_multi_area_range_charts_every_area() {
 fn a_doughnut_follows_the_theme_in_every_slice() {
     let mut s = workbook(json!([["Brand", "Share"], ["A", 40], ["B", 30], ["C", 20], ["D", 10]]));
     s.execute("chart.insert", json!({"range": "A1:B5", "kind": "doughnut"})).unwrap();
-    let colors = ["#112233", "#445566", "#778899", "#AABBCC", "#102030", "#405060", "#708090", "#A0B0C0", "#123456", "#654321", "#0563C1", "#954F72"];
+    let colors: Vec<serde_json::Value> =
+        ["#112233", "#445566", "#778899", "#AABBCC", "#102030", "#405060", "#708090", "#A0B0C0", "#123456", "#654321", "#0563C1", "#954F72"]
+            .iter()
+            .map(|c| json!({"rgb": c}))
+            .collect();
     s.execute("theme.colors", json!({"colors": colors})).unwrap();
     let wb = &s.doc().unwrap().wb;
     let c = chart(&s);

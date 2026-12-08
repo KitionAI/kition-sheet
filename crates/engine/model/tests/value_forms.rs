@@ -569,8 +569,8 @@ fn a_theme_tint_is_lum_mod_and_lum_off() {
 fn the_theme_is_the_shared_theme() {
     pins(
         &Theme::default(),
-        r##"{"name":"Classic","colors":{"dark1":"#000000","light1":"#FFFFFF","dark2":"#0E2841","light2":"#E8E8E8","accent1":"#156082","accent2":"#E97132",
-            "accent3":"#196B24","accent4":"#0F9ED5","accent5":"#A02B93","accent6":"#4EA72E","hyperlink":"#467886","followedHyperlink":"#96607D"},
+        r##"{"name":"Classic","colors":{"dark1":{"rgb":"#000000"},"light1":{"rgb":"#FFFFFF"},"dark2":{"rgb":"#0E2841"},"light2":{"rgb":"#E8E8E8"},"accent1":{"rgb":"#156082"},"accent2":{"rgb":"#E97132"},
+            "accent3":{"rgb":"#196B24"},"accent4":{"rgb":"#0F9ED5"},"accent5":{"rgb":"#A02B93"},"accent6":{"rgb":"#4EA72E"},"hyperlink":{"rgb":"#467886"},"followedHyperlink":{"rgb":"#96607D"}},
             "fonts":{"major":{"latin":"Calibri"},"minor":{"latin":"Calibri"}}}"##,
     );
     let kept = Theme { raw: Some("<a:theme/>".into()), name: String::new(), ..Theme::default() };

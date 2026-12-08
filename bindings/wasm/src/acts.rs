@@ -24,7 +24,6 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         "arrange.align"
         | "arrange.bringForward"
         | "arrange.group"
-        | "arrange.rotate"
         | "arrange.selectionPane"
         | "arrange.sendBackward"
         | "chart.addElement"
@@ -36,8 +35,6 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "chart.quickLayout"
         | "chart.selectData"
         | "chart.set"
-        | "chart.shapeFill"
-        | "chart.shapeOutline"
         | "chart.switchRowColumn"
         | "data.circleInvalid"
         | "data.dataTable"
@@ -304,11 +301,15 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "view.freezePanes"
         | "view.freezeRows"
         | "view.split"
-        | "view.zoomToSelection" => SELECTION_AND_PART,
+        | "view.zoomToSelection"
+        // A shape named by `id`, else the selected one; a chart, else the active sheet's last.
+        | "chart.shapeFill" => SELECTION_AND_PART,
         "script.run" | "file.inspect" => ALL,
         "ink.eraser" | "ink.highlighter" | "ink.pen" | "ink.pencil" | "ink.select" | "ink.shape" | "ink.state" => MODE,
         "ink.stroke" | "drawing.ink" => MODE_AND_PART,
         "edit.redo" | "edit.undo" | "select.column" | "select.row" => SELECTION,
+        // A shape named by `id` on any sheet, else the selected shape.
+        "arrange.rotate" | "chart.shapeOutline" => SELECTION,
         _ => &[],
     }
 }

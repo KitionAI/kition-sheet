@@ -325,7 +325,7 @@ fn every_reviewed_chart_projection_has_branch_evidence() {
     assert_eq!(super::objects::REVIEWED_CHART_FIELDS.len(), 15);
     let text = source("extra");
     for anchor in
-        ["fn shape_fill", "|sh| sh.fill = color", "fn shape_outline", "|sh| sh.stroke = colored", "fn with_shape", "None => shapes.last_mut()"]
+        ["fn shape_fill", "|sh| sh.fill = color", "fn shape_outline", "|sh| sh.stroke = colored", "fn with_shape", "None => s.selected_shape"]
     {
         let offset = text.find(anchor).unwrap_or_else(|| panic!("missing shape branch {anchor}"));
         eprintln!(

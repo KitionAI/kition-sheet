@@ -89,6 +89,16 @@ async fn shape_colors_replace_the_previous_color_but_still_name_the_observed_sha
                     params["id"] = json!(2);
                 }
                 let result = fixture.run(basis, command, params).await;
+                // Without an id (and no shape selected) the command names no shape: it is refused,
+                // naming `id`, whatever the colleague did, and the file stays as it was.
+                if !explicit {
+                    if !result.as_ref().is_err_and(|error| error["error"]["message"].as_str().is_some_and(|m| m.contains("`id`"))) {
+                        wrong.push(format!("{command}/{change}: an omitted id must be refused naming `id`: {result:?}"));
+                    }
+                    assert_eq!(fixture.bytes(), outside, "a refusal leaves the file as it was");
+                    fixture.shutdown().await;
+                    continue;
+                }
                 // same-field decision; another property/shape stays applicable.
                 if change == "identity" || change == "same color" {
                     if !result.as_ref().is_err_and(|error| error["error"]["code"] == "conflict") {

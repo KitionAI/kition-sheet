@@ -1377,18 +1377,18 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
       },
       "theme": {
         "colors": {
-          "accent1": "#156082",
-          "accent2": "#E97132",
-          "accent3": "#196B24",
-          "accent4": "#0F9ED5",
-          "accent5": "#A02B93",
-          "accent6": "#4EA72E",
-          "dark1": "#000000",
-          "dark2": "#0E2841",
-          "followedHyperlink": "#96607D",
-          "hyperlink": "#467886",
-          "light1": "#FFFFFF",
-          "light2": "#E8E8E8"
+          "accent1": {"rgb": "#156082"},
+          "accent2": {"rgb": "#E97132"},
+          "accent3": {"rgb": "#196B24"},
+          "accent4": {"rgb": "#0F9ED5"},
+          "accent5": {"rgb": "#A02B93"},
+          "accent6": {"rgb": "#4EA72E"},
+          "dark1": {"rgb": "#000000"},
+          "dark2": {"rgb": "#0E2841"},
+          "followedHyperlink": {"rgb": "#96607D"},
+          "hyperlink": {"rgb": "#467886"},
+          "light1": {"rgb": "#FFFFFF"},
+          "light2": {"rgb": "#E8E8E8"}
         },
         "fonts": {"major": {"latin": "Calibri"}, "minor": {"latin": "Calibri"}},
         "name": "Classic"

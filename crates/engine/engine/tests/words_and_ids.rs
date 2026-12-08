@@ -34,7 +34,7 @@ fn an_unknown_word_is_refused_with_the_words_it_takes() {
     );
     refused(&mut s, "format.borders", json!({"range": "A2", "preset": "around"}), &["`preset`", "outside"]);
     refused(&mut s, "format.borders", json!({"range": "A2", "style": "bold"}), &["`style`", "thin", "mediumDashDot"]);
-    refused(&mut s, "format.borders", json!({"range": "A2", "color": "reddish"}), &["`color`", "#00B050"]);
+    refused(&mut s, "format.borders", json!({"range": "A2", "color": "reddish"}), &["`color`", r##"{"rgb": "#RRGGBB"}"##]);
     refused(&mut s, "format.orientation", json!({"range": "A2", "angle": "diagonal"}), &["`angle`", "-90 to 90", "vertical"]);
     refused(&mut s, "cell.insert", json!({"range": "A2", "shift": "entireRow"}), &["`shift`", "right, down, row or column"]);
     refused(&mut s, "page.orientation", json!({"orientation": "wide"}), &["portrait or landscape"]);

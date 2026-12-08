@@ -399,19 +399,16 @@ impl SheetDocument {
             || command == "chart.shapeFill" && params.get("kind").and_then(Value::as_str) == Some("shape");
         if shape_property {
             let state = self.doc_state()?;
-            let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
+            // The shape `id` names, on whichever sheet holds it; without one, the selected shape
+            // (none: the command is refused, and holds nothing).
             let explicit = params.get("id").and_then(Value::as_u64).map(|id| id.min(u64::from(u32::MAX)) as u32);
-            let shape = match explicit {
-                Some(id) => sheet.shapes.iter().find(|shape| shape.id == id),
-                None => sheet.shapes.last(),
-            };
-            let Some(shape) = shape else { return Ok(None) };
+            // A command that names no shape reads nothing: it is refused, naming `id`.
+            let Some(id) = explicit.or(self.session.selected_shape) else { return Ok(Some(Under::default())) };
+            let Some(sheet) = state.wb.sheets.iter().find(|sheet| sheet.shapes.iter().any(|shape| shape.id == id)) else { return Ok(None) };
+            let Some(shape) = sheet.shapes.iter().find(|shape| shape.id == id) else { return Ok(None) };
             let sid = ids::sheet_tool_id(sheet);
             let mut under = Under::default();
             under.objects.push(json!(format!("drawing:{}", shape.id)));
-            if explicit.is_none() {
-                under.premises.push(premise(sid.clone(), ["~lastShape"]));
-            }
             if params.get("sheet").is_some_and(Value::is_string) {
                 under.premises.push(premise(sid, ["name"]));
             }
