@@ -186,7 +186,15 @@ pub fn specs() -> Vec<CommandSpec> {
             checkbox
         ),
         cmd!("cell.toggleCheckbox", "Toggle Checkbox", [], Some("Space"), "{cell?}", has_doc, toggle_checkbox),
-        cmd!("theme.colors", "Colors", ["Page Layout", "Themes"], None, "{name: theme name | colors: [12 hex]}", has_doc, theme_colors),
+        cmd!(
+            "theme.colors",
+            "Colors",
+            ["Page Layout", "Themes"],
+            None,
+            "{name: theme name | colors: [{rgb: hex}]} (colors: the twelve theme colours as colour objects {\"rgb\": \"#RRGGBB\"})",
+            has_doc,
+            theme_colors
+        ),
         cmd!("theme.fonts", "Fonts", ["Page Layout", "Themes"], None, "{major, minor}", has_doc, theme_fonts),
         cmd!(
             "theme.effects",
@@ -240,13 +248,19 @@ pub fn specs() -> Vec<CommandSpec> {
 
 fn find_chart(s: &Session, p: &Json) -> Result<(usize, usize)> {
     let d = s.doc()?;
+    // A chart named by id is found on whichever sheet holds it.
+    if let Some(id) = id_param("chart", p, "chart")? {
+        return d
+            .wb
+            .sheets
+            .iter()
+            .enumerate()
+            .find_map(|(si, sh)| sh.charts.iter().position(|c| c.id == id).map(|ci| (si, ci)))
+            .ok_or_else(|| bad("chart", format!("`chart`: no chart {id} (drawing.describe lists the charts' ids)")));
+    }
     let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
-    let idx = match id_param("chart", p, "chart")? {
-        Some(id) => sh.charts.iter().position(|c| c.id == id),
-        None => sh.charts.len().checked_sub(1),
-    };
-    idx.map(|i| (si, i)).ok_or_else(|| bad("chart", "no chart on this sheet"))
+    sh.charts.len().checked_sub(1).map(|i| (si, i)).ok_or_else(|| bad("chart", "no chart on this sheet"))
 }
 
 fn with_chart(s: &mut Session, p: &Json, f: impl FnOnce(&mut Chart) -> Result<()>) -> Result<Json> {
@@ -462,7 +476,7 @@ fn format_series(s: &mut Session, p: &Json) -> Result<Json> {
 fn shape_fill(s: &mut Session, p: &Json) -> Result<Json> {
     if word_param("chart.shapeFill", p, "kind", &[("series", false), ("shape", true)], false)? {
         let color = paint("chart.shapeFill", p)?.map_or(stored::Fill::None, stored::Fill::Solid);
-        return with_shape(s, p, |sh| sh.fill = color);
+        return with_shape(s, "chart.shapeFill", p, |sh| sh.fill = color);
     }
     format_series(s, p)
 }
@@ -474,19 +488,25 @@ fn colored(line: &stored::Line, color: Option<stored::Color>) -> stored::Line {
 
 fn shape_outline(s: &mut Session, p: &Json) -> Result<Json> {
     let color = paint("chart.shapeOutline", p)?;
-    with_shape(s, p, |sh| sh.stroke = colored(&sh.stroke, color))
+    with_shape(s, "chart.shapeOutline", p, |sh| sh.stroke = colored(&sh.stroke, color))
 }
 
-fn with_shape(s: &mut Session, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<Json> {
-    let si = s.doc()?.wb.active_sheet;
-    let id = id_param("shape", p, "id")?;
+/// Changes shape `id` (`cmd` names the command), on whichever sheet holds it; without `id`, the
+/// selected shape. Neither: refused, naming `id`.
+fn with_shape(s: &mut Session, cmd: &str, p: &Json, f: impl FnOnce(&mut Shape)) -> Result<Json> {
+    let id = match id_param("shape", p, "id")? {
+        Some(id) => id,
+        None => s.selected_shape.ok_or_else(|| bad(cmd, "give `id`: the shape's id (drawing.describe lists them); no shape is selected"))?,
+    };
+    let d = s.doc()?;
+    let si = super::drawing::sheet_holding(&d.wb, id)
+        .filter(|si| d.wb.sheet(*si).is_some_and(|sh| sh.shapes.iter().any(|x| x.id == id)))
+        .ok_or_else(|| bad(cmd, format!("`id`: no shape {id} (drawing.describe lists the shapes' ids)")))?;
+    if d.wb.sheet(si).is_some_and(Sheet::is_protected) {
+        return Err(EngineError::Other(PROTECTED.into()));
+    }
     edit(s, |cx| {
-        let shapes = &mut cx.sheet_mut(si)?.shapes;
-        let sh = match id {
-            Some(id) => shapes.iter_mut().find(|x| x.id == id),
-            None => shapes.last_mut(),
-        }
-        .ok_or_else(|| bad("shape", "no such shape"))?;
+        let sh = cx.sheet_mut(si)?.shapes.iter_mut().find(|x| x.id == id).ok_or_else(|| bad(cmd, format!("`id`: no shape {id}")))?;
         f(sh);
         sh.drop_stale_kept();
         Ok(Json::Null)
@@ -627,10 +647,10 @@ fn align(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn rotate(s: &mut Session, p: &Json) -> Result<Json> {
     match str_param(p, "flip") {
-        Some("horizontal") => with_shape(s, p, |sh| sh.flip_h = !sh.flip_h),
-        Some("vertical") => with_shape(s, p, |sh| sh.flip_v = !sh.flip_v),
+        Some("horizontal") => with_shape(s, "arrange.rotate", p, |sh| sh.flip_h = !sh.flip_h),
+        Some("vertical") => with_shape(s, "arrange.rotate", p, |sh| sh.flip_v = !sh.flip_v),
         Some(other) => Err(bad("arrange.rotate", format!("unknown flip `{other}`: horizontal or vertical"))),
-        None => with_shape(s, p, |sh| std::mem::swap(&mut sh.anchor.width, &mut sh.anchor.height)),
+        None => with_shape(s, "arrange.rotate", p, |sh| std::mem::swap(&mut sh.anchor.width, &mut sh.anchor.height)),
     }
 }
 
@@ -1131,7 +1151,7 @@ fn theme_colors(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn theme_fonts(s: &mut Session, p: &Json) -> Result<Json> {
     let name = s.doc()?.wb.theme.name.clone();
-    let colors: Vec<String> = s.doc()?.wb.theme.colors.iter().map(|c| format!("#{c:06X}")).collect();
+    let colors: Vec<Color> = s.doc()?.wb.theme.colors.iter().map(|c| Color::Rgb(*c)).collect();
     s.execute("theme.set", json!({"name": name, "colors": colors, "majorFont": p.get("major"), "minorFont": p.get("minor")}))
 }
 

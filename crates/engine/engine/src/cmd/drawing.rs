@@ -171,10 +171,37 @@ pub fn group_object(sheet: &Sheet, key: u32) -> Option<DrawingObject> {
     })
 }
 
-/// Object `id` on the sheet, described: a shape (a group's member among them), a group, or a chart.
+/// The sheet that holds object `id` (a shape, a group's key or a chart): object ids are the
+/// workbook's, so an id names its sheet.
+pub(crate) fn sheet_holding(wb: &Workbook, id: u32) -> Option<usize> {
+    wb.sheets.iter().position(|sh| sh.shapes.iter().any(|x| x.id == id || x.groups.contains(&id)) || sh.charts.iter().any(|c| c.id == id))
+}
+
+/// The one sheet holding the objects `ids` name (`cmd` names the command), on any sheet; the
+/// active sheet when there are none. Refused: an id no sheet holds, ids on two sheets.
+fn sheet_of_ids<T: AsRef<str>>(cmd: &str, wb: &Workbook, ids: &[T]) -> Result<usize> {
+    let mut found: Option<(usize, &str)> = None;
+    for text in ids {
+        let text = text.as_ref();
+        let si = text.parse::<u32>().ok().and_then(|id| sheet_holding(wb, id)).ok_or_else(|| fail(cmd, DrawingError::not_found(text)))?;
+        match found {
+            Some((first, other)) if first != si => {
+                return Err(fail(
+                    cmd,
+                    DrawingError::invalid(format!("objects {other} and {text} are on different sheets: give the ids of one sheet")),
+                ));
+            }
+            None => found = Some((si, text)),
+            _ => {}
+        }
+    }
+    Ok(found.map_or(wb.active_sheet, |(si, _)| si))
+}
+
+/// Object `id`, on whichever sheet holds it, described: a shape (a group's member among them), a group, or a chart.
 fn object_of(wb: &Workbook, id: u32) -> Option<DrawingObject> {
-    let si = wb.active_sheet;
-    let sheet = wb.active()?;
+    let si = sheet_holding(wb, id)?;
+    let sheet = wb.sheet(si)?;
     if let Some(sh) = sheet.shapes.iter().find(|sh| sh.id == id && is_drawing(sh)) {
         return Some(to_drawing(sheet, sh));
     }
@@ -342,8 +369,9 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let ids: Vec<u32> = op.ids().iter().map(|id| id.parse::<u32>().map_err(|_| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    // The objects' own sheet, whichever is active.
+    let sheet_index = sheet_of_ids(cmd, &d.wb, &op.ids())?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     // Sheet protection locks drawing objects (there is no "edit objects" allowance yet).
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
@@ -448,8 +476,8 @@ fn connect(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "drawing.connect";
     let c = kition_office_core::connect::Connect::parse(p).map_err(|e| fail(CMD, e))?;
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(CMD, &d.wb, &[c.from.as_str(), c.to.as_str()])?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
@@ -495,8 +523,8 @@ fn group(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "drawing.group";
     let named = kition_office_core::arrange::group_ids(p, 2).map_err(|e| fail(CMD, e))?;
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(CMD, &d.wb, &named)?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
@@ -539,8 +567,8 @@ fn ungroup(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "drawing.ungroup";
     let named = kition_office_core::arrange::group_ids(p, 1).map_err(|e| fail(CMD, e))?;
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(CMD, &d.wb, &named)?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
@@ -571,8 +599,8 @@ fn arrange(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "drawing.arrange";
     let (named, order) = kition_office_core::arrange::Order::parse(p).map_err(|e| fail(CMD, e))?;
     let d = s.doc()?;
-    let sheet_index = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet_index = sheet_of_ids(CMD, &d.wb, &named)?;
+    let sheet = d.wb.sheet(sheet_index).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
