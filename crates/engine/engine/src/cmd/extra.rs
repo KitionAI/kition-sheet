@@ -219,7 +219,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Draw Border",
             ["Home", "Font"],
             None,
-            "{range, edge: top|bottom|left|right|grid, style?, color?}",
+            "{range, edge: top|bottom|left|right|outline|grid, style?, color?}",
             has_doc,
             draw_border
         ),
@@ -1177,7 +1177,10 @@ fn draw_border(s: &mut Session, p: &Json) -> Result<Json> {
         "left" => "left",
         "right" => "right",
         "outline" => "outside",
-        _ => "all",
+        "grid" => "all",
+        other => {
+            return Err(bad("format.drawBorder", format!("unknown edge `{other}`: `edge` is top, bottom, left, right, outline or grid")));
+        }
     };
     let mut params = p.clone();
     params["preset"] = json!(preset);
