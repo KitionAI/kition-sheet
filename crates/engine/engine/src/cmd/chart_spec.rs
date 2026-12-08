@@ -11,8 +11,8 @@ use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
 use kition_sheet_chart::WorkbookCells;
 use kition_sheet_core::CellRef;
-use kition_sheet_model::stored;
 use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook};
+use kition_sheet_model::{chart_words, stored};
 use serde_json::json;
 
 /// The plot of a shared type the description edits (not one named by its element).
@@ -70,6 +70,12 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
         }
     }
     let mut spec = ChartSpec::try_from(&r).unwrap_or_default();
+    // Error bars with amounts per point are not described (as the shared description leaves out).
+    for (s, stored) in spec.series.iter_mut().zip(&r.series) {
+        if stored.error_bars.as_ref().is_some_and(|e| e.kind == chart_words::CUSTOM_ERROR_BARS) {
+            s.error_bars = None;
+        }
+    }
     // A series is described with a type of its own only where it differs from the chart's.
     for s in &mut spec.series {
         if s.kind.as_ref() == Some(&spec.kind) {
@@ -226,20 +232,31 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
         }
         if a.trendline != b.trendline {
             // The described members change; the trendline's own name, line and intercept stay.
-            s.trendline = a.trendline.as_ref().map(|t| stored::Trendline {
-                kind: t.kind.clone(),
-                order: t.order,
-                period: t.period,
-                forward: t.forward,
-                backward: t.backward,
-                ..s.trendline.clone().unwrap_or_default()
-            });
+            s.trendline = a
+                .trendline
+                .as_ref()
+                .map(|t| stored_word(&t.kind, &chart_words::TRENDLINE_KINDS, "trendline.kind"))
+                .transpose()?
+                .zip(a.trendline.as_ref())
+                .map(|(kind, t)| stored::Trendline {
+                    kind,
+                    order: t.order,
+                    period: t.period,
+                    forward: t.forward,
+                    backward: t.backward,
+                    ..s.trendline.clone().unwrap_or_default()
+                });
         }
         if a.error_bars != b.error_bars {
             // Both ways along the values by the amount described; their pen stays.
             let line = s.error_bars.as_ref().map(|e| e.stroke.clone()).unwrap_or_default();
-            s.error_bars =
-                a.error_bars.as_ref().map(|e| stored::ErrorBars { kind: e.kind.clone(), value: e.value, stroke: line, ..Default::default() });
+            s.error_bars = a
+                .error_bars
+                .as_ref()
+                .map(|e| stored_word(&e.kind, &chart_words::ERROR_BAR_KINDS, "errorBars.kind"))
+                .transpose()?
+                .zip(a.error_bars.as_ref())
+                .map(|(kind, e)| stored::ErrorBars { kind, value: e.value, stroke: line, ..Default::default() });
         }
         if a.color != b.color {
             s.fill = a
@@ -258,4 +275,47 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     c.x_title.clone_from(&now.x_title);
     c.y_title.clone_from(&now.y_title);
     Ok(())
+}
+
+/// The stored word of a kind the described chart holds: a change gives its code (from `list`),
+/// an unchanged member its word.
+fn stored_word(kind: &str, list: &[(&'static str, &'static str)], member: &str) -> Result<String, DrawingError> {
+    list.iter()
+        .find(|(word, code)| *code == kind || *word == kind)
+        .map(|(word, _)| (*word).to_string())
+        .ok_or_else(|| DrawingError::unsupported(member, format!("`{kind}`")))
+}
+
+/// `seriesFormat` of a change's parameters with each trendline and error bar word as the shared
+/// change takes it (its code); an unknown word is refused with the words there are.
+pub fn taken_words(p: &serde_json::Value) -> Result<std::borrow::Cow<'_, serde_json::Value>, DrawingError> {
+    use serde_json::Value;
+    let Some(formats) = p.get("seriesFormat").and_then(Value::as_array) else {
+        return Ok(std::borrow::Cow::Borrowed(p));
+    };
+    let mut formats = formats.clone();
+    for (i, f) in formats.iter_mut().enumerate() {
+        for (member, code_of, words) in [
+            ("trendline", chart_words::trendline_code as fn(&str) -> Option<&'static str>, chart_words::trendline_words()),
+            ("errorBars", chart_words::error_bars_code, chart_words::error_bars_words()),
+        ] {
+            let Some(v) = f.get_mut(member) else { continue };
+            let (kind, path) = match v {
+                Value::String(k) => (k, format!("seriesFormat[{i}].{member}")),
+                Value::Object(o) => match o.get_mut("kind") {
+                    Some(Value::String(k)) => (k, format!("seriesFormat[{i}].{member}.kind")),
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            // `custom` amounts come from a file, not from a command.
+            let code = code_of(kind)
+                .filter(|_| kind.as_str() != chart_words::CUSTOM_ERROR_BARS)
+                .ok_or_else(|| DrawingError::invalid(format!("`{path}` is one of {words}, got `{kind}`")))?;
+            *kind = code.to_string();
+        }
+    }
+    let mut p = p.clone();
+    p["seriesFormat"] = Value::Array(formats);
+    Ok(std::borrow::Cow::Owned(p))
 }

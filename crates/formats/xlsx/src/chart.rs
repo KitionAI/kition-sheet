@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use kition_office_core::chart::{AxisSpec, LegendPos};
 use kition_sheet_core::Value;
 use kition_sheet_formula::{Expr, SheetSel};
+use kition_sheet_model::chart_words;
 use kition_sheet_model::stored::{self, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline};
 use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
@@ -121,7 +122,7 @@ fn number_attr(e: Option<&El>) -> Option<f64> {
 fn read_trendline(t: &El) -> Trendline {
     let num = |k: &str| number_attr(t.child(k));
     Trendline {
-        kind: t.child("trendlineType").and_then(|e| e.attr("val")).unwrap_or("linear").to_string(),
+        kind: t.child("trendlineType").and_then(|e| e.attr("val")).and_then(chart_words::trendline_word).unwrap_or("linear").to_string(),
         order: num("order").map(|v| v as u32),
         period: num("period").map(|v| v as u32),
         forward: num("forward").filter(|v| *v > 0.0),
@@ -134,7 +135,7 @@ fn read_trendline(t: &El) -> Trendline {
 
 fn read_error_bars(e: &El) -> ErrorBars {
     ErrorBars {
-        kind: e.child("errValType").and_then(|v| v.attr("val")).unwrap_or("fixedVal").to_string(),
+        kind: e.child("errValType").and_then(|v| v.attr("val")).and_then(chart_words::error_bars_word).unwrap_or("fixedValue").to_string(),
         value: number_attr(e.child("val")),
         bar_type: match e.child_val("errBarType") {
             Some("plus") => BarType::Plus,
@@ -480,11 +481,11 @@ fn trendline_xml(x: &mut String, t: &Trendline) {
     if !t.stroke.is_empty() {
         let _ = write!(x, "<c:spPr>{}</c:spPr>", crate::dml::line_xml(&t.stroke, None));
     }
-    let _ = write!(x, "<c:trendlineType val=\"{}\"/>", t.kind);
-    if t.kind == "poly" {
+    let _ = write!(x, "<c:trendlineType val=\"{}\"/>", chart_words::trendline_code(&t.kind).unwrap_or("linear"));
+    if t.kind == "polynomial" {
         let _ = write!(x, "<c:order val=\"{}\"/>", t.order.unwrap_or(2).clamp(2, 6));
     }
-    if t.kind == "movingAvg" {
+    if t.kind == "movingAverage" {
         let _ = write!(x, "<c:period val=\"{}\"/>", t.period.unwrap_or(2).clamp(2, 255));
     } else {
         if let Some(f) = t.forward.filter(|v| v.is_finite() && *v > 0.0) {
@@ -510,15 +511,16 @@ fn error_bars_xml(x: &mut String, e: &ErrorBars, dir: Option<&str>, wb: &Workboo
         BarType::Plus => "plus",
         BarType::Minus => "minus",
     };
-    let _ = write!(x, "<c:errBarType val=\"{bar_type}\"/><c:errValType val=\"{}\"/><c:noEndCap val=\"{}\"/>", e.kind, u8::from(e.no_end_cap));
-    if e.kind == "cust" {
+    let code = chart_words::error_bars_code(&e.kind).unwrap_or("fixedVal");
+    let _ = write!(x, "<c:errBarType val=\"{bar_type}\"/><c:errValType val=\"{code}\"/><c:noEndCap val=\"{}\"/>", u8::from(e.no_end_cap));
+    if code == "cust" {
         for (tag, d) in [("plus", &e.plus), ("minus", &e.minus)] {
             if let Some(d) = d {
                 x.push_str(&number_xml(tag, d, wb, si));
             }
         }
-    } else if e.kind != "stdErr" {
-        let v = e.value.filter(|v| v.is_finite()).unwrap_or(if e.kind == "percentage" { 5.0 } else { 1.0 });
+    } else if code != "stdErr" {
+        let v = e.value.filter(|v| v.is_finite()).unwrap_or(if code == "percentage" { 5.0 } else { 1.0 });
         let _ = write!(x, "<c:val val=\"{v}\"/>");
     }
     if !e.stroke.is_empty() {

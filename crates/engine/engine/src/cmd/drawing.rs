@@ -366,7 +366,8 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
 }
 
 fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
-    let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
+    let taken = chart_spec::taken_words(p).map_err(|e| fail(cmd, e))?;
+    let op = DrawingOp::parse(cmd, &taken).map_err(|e| fail(cmd, e))?;
     let ids: Vec<u32> = op.ids().iter().map(|id| id.parse::<u32>().map_err(|_| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
     let d = s.doc()?;
     // The objects' own sheet, whichever is active.
@@ -1705,13 +1706,19 @@ mod tests {
                 .count()
         };
         let before = lines(&s);
-        s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": "linear", "errorBars": { "kind": "stdErr" } }] }))
-            .unwrap();
+        s.execute(
+            "drawing.chart",
+            json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": "linear", "errorBars": { "kind": "standardError" } }] }),
+        )
+        .unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
         assert_eq!(
             (c.series[0].trendline.as_ref().unwrap().kind.as_str(), c.series[0].error_bars.as_ref().unwrap().kind.as_str()),
-            ("linear", "stdErr")
+            ("linear", "standardError")
         );
+        // A file's code is not a word a command takes: the refusal names the words.
+        let refused = s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": "exp" }] })).unwrap_err().to_string();
+        assert!(refused.contains("exponential") && refused.contains("movingAverage"), "{refused}");
         // One trendline, and an error bar with its two caps on each of the four columns.
         assert_eq!(lines(&s), before + 1 + 4 * 3);
         let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();

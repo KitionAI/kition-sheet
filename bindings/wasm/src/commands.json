@@ -1681,7 +1681,7 @@
     "items": {
      "type": "json"
     },
-    "description": "per series, by index from 0: {index, kind?: column|stackedColumn|bar|line|lineMarkers|area|scatter (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: \"#RRGGBB\", lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: linear|exp|log|poly|power|movingAvg or {kind, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedVal|percentage|stdDev|stdErr, value?}|null}"
+    "description": "per series, by index from 0: {index, kind?: column|stackedColumn|bar|line|lineMarkers|area|scatter (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: \"#RRGGBB\", lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: linear|exponential|logarithmic|polynomial|power|movingAverage or {kind, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}"
    },
    "kind": {
     "description": "a chart kind such as column, bar, line, pie",
