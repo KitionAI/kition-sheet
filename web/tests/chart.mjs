@@ -79,11 +79,11 @@ try {
   // Click away, then select it with the pointer, drag it, and resize it by a handle.
   await select('A10')
   let f = (await chart()).frame
-  await drag([f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2 + 60, f.y + f.h / 2 + 30])
+  await drag([f.x + f.width / 2, f.y + f.height / 2], [f.x + f.width / 2 + 60, f.y + f.height / 2 + 30])
   await until(async () => Math.abs((await chart()).frame.x - (f.x + 60)) < 1.5, 'dragging moves the chart')
   f = (await chart()).frame
-  await drag([f.x + f.w, f.y + f.h], [f.x + f.w + 40, f.y + f.h + 20])
-  await until(async () => Math.abs((await chart()).frame.w - (f.w + 40)) < 1.5, 'the handle resizes the chart')
+  await drag([f.x + f.width, f.y + f.height], [f.x + f.width + 40, f.y + f.height + 20])
+  await until(async () => Math.abs((await chart()).frame.width - (f.width + 40)) < 1.5, 'the handle resizes the chart')
   console.log('PASS select, move and resize the chart with the pointer')
 
   await until(() => kit.getByTestId('ribbon-tab-chartDesign').isVisible(), 'Chart Design shows for the selected chart')

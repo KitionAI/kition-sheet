@@ -55,26 +55,26 @@ try {
   await until(async () => (await shapes()).length === 1, 'the oval is drawn')
   let [shape] = await shapes()
   assert.equal(shape.geometry.preset, 'ellipse')
-  assert.ok(Math.abs(shape.frame.x - 200) < 2 && Math.abs(shape.frame.w - 120) < 2, `the oval is where it was drawn: ${JSON.stringify(shape.frame)}`)
+  assert.ok(Math.abs(shape.frame.x - 200) < 2 && Math.abs(shape.frame.width - 120) < 2, `the oval is where it was drawn: ${JSON.stringify(shape.frame)}`)
   await until(async () => kit.getByTestId('ribbon-tab-shapeFormat').isVisible(), 'the Shape Format tab shows for the selected shape')
   console.log('PASS draw a shape chosen in the shared controls')
 
   // Drag it: the pointer moves it, one step.
   const f = shape.frame
-  await drag([f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2 + 100, f.y + f.h / 2 + 50])
+  await drag([f.x + f.width / 2, f.y + f.height / 2], [f.x + f.width / 2 + 100, f.y + f.height / 2 + 50])
   await until(async () => Math.abs((await shapes())[0].frame.x - (f.x + 100)) < 1.5 && Math.abs((await shapes())[0].frame.y - (f.y + 50)) < 1.5, 'dragging moves the shape')
   // Its bottom-right handle resizes it.
   shape = (await shapes())[0]
   const g = shape.frame
-  await drag([g.x + g.w, g.y + g.h], [g.x + g.w + 40, g.y + g.h + 20])
-  await until(async () => Math.abs((await shapes())[0].frame.w - (g.w + 40)) < 1.5, 'the handle resizes the shape')
+  await drag([g.x + g.width, g.y + g.height], [g.x + g.width + 40, g.y + g.height + 20])
+  await until(async () => Math.abs((await shapes())[0].frame.width - (g.width + 40)) < 1.5, 'the handle resizes the shape')
   console.log('PASS move and resize with the pointer')
 
   // A rounded rectangle's yellow adjust handle rounds its corners more, in one step.
   await run('drawing.format', { ids: [(await shapes())[0].id], geometry: { preset: 'roundRect' } })
   await until(async () => (await shapes())[0].geometry.preset === 'roundRect', 'a rounded rectangle')
   const r = (await shapes())[0].frame
-  const side = Math.min(r.w, r.h)
+  const side = Math.min(r.width, r.height)
   const adjust = async () => (await shapes())[0].geometry.adjust?.adj ?? 16667
   await drag([r.x + side * 0.16667, r.y], [r.x + side * 0.16667 + 15, r.y])
   await until(async () => Math.abs((await adjust()) - (16667 + (15 / side) * 100000)) < 1500, 'the adjust handle rounds the corners')
@@ -110,7 +110,7 @@ try {
   const first = (await shapes())[0].id
   const { id: second } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
   const placed = (await run('drawing.describe', { ids: [second] })).objects[0].frame
-  const onSecond = await at(placed.x + placed.w / 2, placed.y + placed.h / 2)
+  const onSecond = await at(placed.x + placed.width / 2, placed.y + placed.height / 2)
   await page.mouse.click(onSecond.x, onSecond.y)
   const stack = async () => {
     const away = await at(700, 420)
@@ -137,7 +137,7 @@ try {
   const { id: other } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
   const middleOf = async (id) => {
     const f = (await run('drawing.describe', { ids: [id] })).objects[0].frame
-    return at(f.x + f.w / 2, f.y + f.h / 2)
+    return at(f.x + f.width / 2, f.y + f.height / 2)
   }
   const c1 = await middleOf(other)
   await page.mouse.click(c1.x, c1.y)
@@ -190,7 +190,7 @@ try {
   // Typing on the selected shape sets its text (an input method's text arrives whole).
   shape = (await shapes())[0]
   const activeBefore = await run('cell.get', { cell: 'A1' })
-  const centre = await at(shape.frame.x + shape.frame.w / 2, shape.frame.y + shape.frame.h / 2)
+  const centre = await at(shape.frame.x + shape.frame.width / 2, shape.frame.y + shape.frame.height / 2)
   await page.mouse.click(centre.x, centre.y)
   // Typed only once the engine has the shape selected and the text input has the keyboard back.
   const inspected = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details)
@@ -217,11 +217,11 @@ try {
   }, base64)
   await until(async () => (await shapes()).length === 1 && (await shapes())[0].text.paragraphs[0].runs[0].text === 'Plan 计划', 'the shape reopens')
   const reopened = (await shapes())[0]
-  assert.ok(Math.abs(reopened.frame.x - before.frame.x) < 0.5 && Math.abs(reopened.frame.w - before.frame.w) < 0.5, 'the frame survives')
+  assert.ok(Math.abs(reopened.frame.x - before.frame.x) < 0.5 && Math.abs(reopened.frame.width - before.frame.width) < 0.5, 'the frame survives')
   assert.equal(reopened.geometry.preset, 'roundRect')
   assert.ok(Math.abs(reopened.geometry.adjust.adj - before.geometry.adjust.adj) <= 1, 'the adjustment survives')
   assert.equal(reopened.stroke.none, true)
-  await drag([reopened.frame.x + reopened.frame.w / 2, reopened.frame.y + reopened.frame.h / 2], [reopened.frame.x + reopened.frame.w / 2 + 30, reopened.frame.y + reopened.frame.h / 2])
+  await drag([reopened.frame.x + reopened.frame.width / 2, reopened.frame.y + reopened.frame.height / 2], [reopened.frame.x + reopened.frame.width / 2 + 30, reopened.frame.y + reopened.frame.height / 2])
   await until(async () => Math.abs((await shapes())[0].frame.x - (reopened.frame.x + 30)) < 1.5, 'the reopened shape moves again')
   console.log('PASS save as .xlsx, reopen and edit again')
 

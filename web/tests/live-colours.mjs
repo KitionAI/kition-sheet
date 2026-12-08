@@ -102,8 +102,8 @@ try {
   const drawing = async () => (await e.ask('drawing.describe', { ids: [id] })).objects[0].frame
   const frame = await drawing()
   const origin = await e.cellPoint('A1', { fx: 0, fy: 0 })
-  const x = origin.x + frame.x + frame.w / 2
-  const y = origin.y + frame.y + frame.h / 2
+  const x = origin.x + frame.x + frame.width / 2
+  const y = origin.y + frame.y + frame.height / 2
   await e.page.mouse.click(x, y)
   assert(await e.until(async () => Boolean((await e.details()).shape)), 'shape selected')
   const scopeOfShape = await e.frame().evaluate(() => window.cellGrants.findLast(scope => JSON.parse(scope).type === 'item'))

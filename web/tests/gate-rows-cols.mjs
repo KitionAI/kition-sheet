@@ -963,7 +963,7 @@ try {
     await viaRibbon('delete', 'rows')
     const sheet = await info()
     const values = sheet.charts[0]?.values ?? []
-    step('DEL-C38 图表仍在，引用收缩 1 行', sheet.charts.length === 1 && values.length === 1 && values[0].includes('$B$2:$B$4'), JSON.stringify(values))
+    step('DEL-C38 图表仍在，引用收缩 1 行', sheet.charts.length === 1 && values.length === 1 && values[0].ref.includes('$B$2:$B$4'), JSON.stringify(values))
   })
   await section('DEL-C39 A 列整数验证（8~12），删除 B 列', async () => {
     await table(10, 4)

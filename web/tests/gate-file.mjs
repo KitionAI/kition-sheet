@@ -238,7 +238,7 @@ try {
     step('IMP-C28 自动换行保留，行按换行撑高', (await cellOf('B2')).style.align.wrap === true && Number((await sheetOf('字体格式')).rowHeights['2'] ?? 0) > 22.5, JSON.stringify((await sheetOf('字体格式')).rowHeights))
     const b3 = (await cellOf('B3')).style.align
     const b4 = (await cellOf('B4')).style.align
-    step('IMP-C28 水平与垂直对齐逐格一致', b3.h === 'center' && b3.v === 'center' && b4.h === 'right' && b4.v === 'top', JSON.stringify([b3, b4]))
+    step('IMP-C28 水平与垂直对齐逐格一致', b3.horizontal === 'center' && b3.vertical === 'center' && b4.horizontal === 'right' && b4.vertical === 'top', JSON.stringify([b3, b4]))
   })
 
   await section('IMP-C29/EXP-C40/C45 边框与合并单元格', async () => {
@@ -355,7 +355,7 @@ try {
     await h.choose('对象')
     const sheet = await sheetOf('对象')
     const kinds = sheet.charts.map((c) => c.kind).join(',')
-    step('IMP-C34 柱形图、折线图、饼图按类型与系列保留', /Column|Bar/.test(kinds) && kinds.includes('Line') && kinds.includes('Pie') && sheet.charts.every((c) => c.series >= 1), kinds)
+    step('IMP-C34 柱形图、折线图、饼图按类型与系列保留', /column|bar/.test(kinds) && kinds.includes('line') && kinds.includes('pie') && sheet.charts.every((c) => c.series >= 1), kinds)
   })
 
   await section('IMP-C43/C47 形状与文本框', async () => {

@@ -277,7 +277,7 @@ try {
     await fresh()
     const fills = ['#F4CCCC', '#FCE5CD', '#FFF2CC', '#D9EAD3', '#D0E0E3', '#CFE2F3', '#D9D2E9', '#EAD1DC', '#E6B8AF']
     const steps = []
-    fills.forEach((color, i) => steps.push({ command: 'format.fillColor', params: { range: `${COLS[i % 3]}${Math.floor(i / 3) + 1}`, color } }))
+    fills.forEach((color, i) => steps.push({ command: 'format.fillColor', params: { range: `${COLS[i % 3]}${Math.floor(i / 3) + 1}`, color: { rgb: color } } }))
     steps.push({ command: 'column.setWidth', params: { cols: 'E', width: 67.5 } })
     await ai(steps)
     await settle(200)
@@ -805,7 +805,7 @@ try {
     await exec('edit.clearFormats', {})
     await settle(200)
     const a1 = await fontOf('A1')
-    step('FONT-C40/C74 清除格式后 A1 为默认字体与颜色，内容保留', a1.name === 'Calibri' && hex(a1.color) == null && !a1.bold && (await cellOf('A1')).value === '楷体')
+    step('FONT-C40/C74 清除格式后 A1 为默认字体与颜色，内容保留', a1.fontFamily === 'Calibri' && hex(a1.color) == null && !a1.bold && (await cellOf('A1')).value === '楷体')
   })
 
   await section('FONT-C41/C42/C43/C44/C45/C48/C49 与其他功能交互', async () => {
@@ -879,7 +879,7 @@ try {
     const steps = []
     fonts.forEach((name, i) => {
       steps.push({ command: 'cell.set', params: { cell: `A${i + 1}`, input: name } })
-      steps.push({ command: 'format.fontName', params: { range: `A${i + 1}`, name } })
+      steps.push({ command: 'format.fontName', params: { range: `A${i + 1}`, fontFamily: name } })
     })
     await ai(steps)
     // An agent's selection and clipboard last one run (KHP C3b), so its copy and paste go together.
@@ -1047,7 +1047,7 @@ try {
     await page.keyboard.press('Enter')
     await page.keyboard.press('Tab')
     await settle(200)
-    step('FONT-C89 区域字号不一致时显示活动单元格的字号', (await details()).active === 'B2' ? (await sizeBox().inputValue()) === '26' : (await sizeBox().inputValue()) === String((await fontOf((await details()).active)).size), (await details()).active)
+    step('FONT-C89 区域字号不一致时显示活动单元格的字号', (await details()).active === 'B2' ? (await sizeBox().inputValue()) === '26' : (await sizeBox().inputValue()) === String((await fontOf((await details()).active)).fontSize), (await details()).active)
   })
 
   await section('FONT-C91 多行多列字号', async () => {
@@ -1170,7 +1170,7 @@ try {
     const tips = await Promise.all(['bold', 'italic', 'underline', 'strikethrough'].map((id) => kit.getByTestId(`sheet-cmd-format.${id}`).getAttribute('title')))
     step('FONT-C100/C174 tooltip 显示名称与快捷键：加粗 B、倾斜 I、下划线 U、删除线 5', /加粗.*B/.test(tips[0]) && /倾斜.*I/.test(tips[1]) && /下划线.*U/.test(tips[2]) && /删除线.*5/.test(tips[3]), tips.join(' | '))
     const plain = await fontOf('A1')
-    step('FONT-C113/C157/C173 取消后其余样式不受影响', plain.name === 'Calibri' && plain.size === 11)
+    step('FONT-C113/C157/C173 取消后其余样式不受影响', plain.fontFamily === 'Calibri' && plain.fontSize === 11)
     step('FONT-C97/C113 画面：取消后不再加粗（文字深色像素存在）', await cellHas('A1', 'r < 90 && g < 90 && b < 90'))
   })
 

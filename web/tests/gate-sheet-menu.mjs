@@ -409,9 +409,9 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B2`, input: '3.14159' } },
       { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B2`, code: '0.00' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B3`, input: '2026/9/29' } },
-      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, format: 'yyyy/m/d' } },
+      { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, code: 'yyyy/m/d' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!D1`, input: '格式' } },
-      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: { rgb: '#FF0000' } }, fill: { fg: { rgb: '#FFFF00' } }, align: { h: 'center' }, borders: { top: { style: 'thin', color: { auto: true } }, bottom: { style: 'thin', color: { auto: true } }, left: { style: 'thin', color: { auto: true } }, right: { style: 'thin', color: { auto: true } } } } } },
+      { command: 'format.cells', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: { rgb: '#FF0000' } }, fill: { fg: { rgb: '#FFFF00' } }, align: { horizontal: 'center' }, borders: { top: { style: 'thin', color: { auto: true } }, bottom: { style: 'thin', color: { auto: true } }, left: { style: 'thin', color: { auto: true } }, right: { style: 'thin', color: { auto: true } } } } } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!F1`, input: '合并' } },
       { command: 'cell.merge', params: { range: `${q('工作表2')}!F1:H1` } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
@@ -497,7 +497,7 @@ try {
     const [source, copy] = [info['工作表2'], info['工作表2(2)']]
     step('MENU-C34 副本有同样位置的柱状图与图片', copy.charts.length === 1 && copy.images === 1 && copy.charts[0].at === source.charts[0].at && copy.charts[0].kind === source.charts[0].kind, JSON.stringify(copy.charts))
     const series = (await sheetModel('工作表2(2)')).charts[0].series[0].values
-    step('MENU-C34 副本图表的数据源指向副本自身的数据区域', series.includes('工作表2(2)'), series)
+    step('MENU-C34 副本图表的数据源指向副本自身的数据区域', series.ref.includes('工作表2(2)'), JSON.stringify(series))
   })
 
   await section('MENU-C35/C36/C37 隐藏行列、冻结与筛选的复制', async () => {
