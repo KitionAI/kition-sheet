@@ -598,6 +598,7 @@ tool id `drawing:` + `key`.
 | `fontFamilyEastAsian` | after | string |  |
 | `fontFamilySymbol` | after | string |  |
 | `fontSize` | after | number | points |
+| `format` | none | string |  |
 | `highlight` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 | `italic` | after | boolean |  |
 | `kern` | after | number | points |
