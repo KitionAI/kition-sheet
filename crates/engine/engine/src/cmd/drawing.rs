@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, sheet?, geometry?: {preset, adjust?}, frame?: {x,y,w,h,rot?,flipH?,flipV?} (sheet points), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, title?, legend?, dataLabels?, gridlines?, xTitle?, yTitle?} (a chart of the selected cells, or of `range`), range?}",
+            "{kind?: shape|textBox|chart, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, title?, legend?, dataLabels?, gridlines?, xTitle?, yTitle?} (a chart of the selected cells, or of `range`), range?}",
             has_doc,
             insert
         ),

@@ -1,6 +1,6 @@
 //! Conditional formatting. A cellIs rule honours its operator (the names files store,
 //! `lessThan`, …); a rule refuses keys it does not read; `style`
-//! takes hex colours; the rule with the higher priority wins the fill whether it is a colour
+//! takes colour objects ({"rgb": "#FFEB9C"}); the rule with the higher priority wins the fill whether it is a colour
 //! scale or a formatted rule; icon sets cut at percent of the min–max span by default, take
 //! `thresholds`, and keep them through .xlsx.
 

@@ -186,9 +186,9 @@ schema says which.
 
 | Parameter | Values | Used by |
 | --- | --- | --- |
-| `align` | `left`, `center`, `right`, `top`, `middle`, `bottom` | `arrange.align` |
 | `dateUnit` | `day`, `weekday`, `month`, `year` | `edit.fillSeries` |
 | `direction` | `columns`, `rows` | `edit.fillSeries` |
+| `horizontal` | `left`, `center`, `right` | `arrange.align` |
 | `errorStyle` | `stop`, `warning`, `information` | `data.validation` |
 | `kind` | `chart`, `image`, `shape` | `arrange.align`, `arrange.bringForward`, `arrange.group`, `arrange.sendBackward` and 3 more |
 | `kind` | `shape` | `arrange.rotate`, `chart.shapeFill`, `chart.shapeOutline` |
@@ -204,14 +204,17 @@ schema says which.
 | `mode` | `none`, `top`, `bottom` | `pivot.subtotals` |
 | `preset` | `bottom`, `top`, `left`, `right`, `none`, `all`, `outside`, `thickOutside`, `thickBottom`, `doubleBottom`, `topBottom`, `topThickBottom`, `topDoubleBottom`, `insideHorizontal`, `insideVertical`, `inside`, `diagonalDown`, `diagonalUp` | `format.borders` |
 | `preset` | `normal`, `wide`, `narrow` | `page.margins` |
+| `preset` | `general`, `number`, `currency`, `accounting`, `shortDate`, `longDate`, `time`, `percentage`, `fraction`, `scientific`, `text`, `comma` | `format.numberFormat` (a format code goes in `code` instead) |
 | `preset` | `straightConnector1`, `bentConnector3`, `curvedConnector3` | `drawing.connect` |
 | `style` | `single`, `double`, `singleAccounting`, `doubleAccounting` | `format.underline` |
+| `strikethrough` | `none`, `single` | `cell.formatText` |
 | `subtype` | `clustered`, `stacked`, `stacked100`, `markers` | `chart.insert` |
 | `kind` | `linear`, `growth`, `date`, `autofill` | `edit.fillSeries` |
 | `kind` | `column`, `bar`, `line`, `pie`, `doughnut`, `area`, `scatter`, `bubble`, `radar`, `combo`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker`, `stock` | `chart.insert` |
 | `kind` | `line`, `column`, `winLoss` | `sparkline.insert` |
-| `kind` | `cellIs`, `expression`, `containsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique`, `top10`, `aboveAverage`, `timePeriod`, `colorScale`, `dataBar`, `iconSet` | `conditionalFormat.apply` |
+| `kind` | `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique`, `top10`, `aboveAverage`, `timePeriod`, `colorScale`, `dataBar`, `iconSet` | `conditionalFormat.apply` |
 | `kind` | `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` | `data.validation` |
+| `vertical` | `top`, `center`, `bottom` | `arrange.align` |
 | `verticalPosition` | `baseline`, `superscript`, `subscript` | `cell.formatText` |
 
 ## Examples

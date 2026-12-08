@@ -2269,7 +2269,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             let hint = match key.as_str() {
                 "values" | "value1" | "formula1" | "formula2" if kind == "cellIs" => " (cellIs takes `value` and, for between, `value2`)",
                 "format" | "fill" | "font" if formatted => {
-                    " (the format is `style`, for example {fill: \"#FFC7CE\", font: {color: \"#9C0006\"}}, or a `preset`)"
+                    " (the format is `style`, for example {fill: {fg: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}}}, or a `preset`)"
                 }
                 "style" | "preset" => " (this rule kind draws its own colours)",
                 _ => "",
@@ -2287,7 +2287,9 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             let base = serde_json::to_value(Style::default()).map_err(|e| EngineError::Other(e.to_string()))?;
             serde_json::from_value(super::format::merge_json(base, &st)).map_err(|e| bad(CMD, e.to_string()))?
         }
-        Some(_) => return Err(bad(CMD, "`style` is an object such as {fill: \"#FFC7CE\", font: {color: \"#9C0006\", bold: true}}")),
+        Some(_) => {
+            return Err(bad(CMD, "`style` is an object such as {fill: {fg: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}, bold: true}}"));
+        }
         None => preset_style(g("preset").as_deref().unwrap_or("lightRedFillDarkRedText"))?,
     });
     let value_kind = |v: &Json, default_type: &str| -> Result<CfValueKind> {

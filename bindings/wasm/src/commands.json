@@ -1681,7 +1681,7 @@
     "items": {
      "type": "json"
     },
-    "description": "per series, by index from 0: {index, kind?: column|stackedColumn|bar|line|lineMarkers|area|scatter (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: \"#RRGGBB\", lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: linear|exponential|logarithmic|polynomial|power|movingAverage or {kind, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}"
+    "description": "per series, by index from 0: {index, kind?: column|stackedColumn|bar|line|lineMarkers|area|scatter (a series of another type than the chart's makes it a combination; null: the chart's), secondary?: bool (the second value axis), color?: a colour object such as {rgb: \"#RRGGBB\"} (null: automatic), lineWidth?: points, marker?: none|circle|square|diamond|triangle|x|star|dash|dot|plus, smooth?: bool, trendline?: linear|exponential|logarithmic|polynomial|power|movingAverage or {kind, order?, period?, forward?, backward?}|null, errorBars?: {kind: fixedValue|percentage|standardDeviation|standardError, value?}|null}"
    },
    "kind": {
     "description": "a chart kind such as column, bar, line, pie",
@@ -3177,7 +3177,7 @@
      },
      "style": {
       "type": "json",
-      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: \"#RRGGBB\", font: {color: \"#RRGGBB\", bold, italic, strikethrough, underline}, borders: {top|bottom|left|right: {style: thin, color: \"#RRGGBB\"}}}"
+      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough, underline}, borders: {top|bottom|left|right: {style: thin, color: {rgb: \"#RRGGBB\"}}}}, colours as colour objects"
      },
      "preset": {
       "type": "string",

@@ -181,7 +181,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Themes",
             ["Page Layout", "Themes"],
             None,
-            "{name: Classic|Slate|Meadow|Ember|Ocean|Orchid|Graphite, colors?: [{rgb: hex}], majorFont?, minorFont?} (colors: the twelve theme colours as colour objects {\"rgb\": \"#RRGGBB\"}, in the order lt1, dk1, lt2, dk2, accent1–6, hyperlink, followedHyperlink)",
+            "{name: Classic|Slate|Meadow|Ember|Ocean|Orchid|Graphite, colors?: [{rgb: hex}], majorFont?, minorFont?} (colors: the twelve theme colours as colour objects {\"rgb\": \"#RRGGBB\"}, in the order light1, dark1, light2, dark2, accent1–6, hyperlink, followedHyperlink)",
             has_doc,
             theme
         ),

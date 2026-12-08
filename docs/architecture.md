@@ -203,7 +203,7 @@ widths (points)):
 - Member names are lower camel case (`numberFormat`, `diagonalDown`, `headerRow`, `printArea`); a word of a
   fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`; the date system is `"1900"` or `"1904"`);
   a value of several shapes is an object with its `kind` (a conditional format's rule
-  `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 50}`, a filter's criterion
+  `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 0.5}`, a filter's criterion
   `{"kind": "values", …}`); a pair of a name and a value is an object (`cellStyles`
   `[{"name", "style"}]`, a comment's `replies` `[{"author", "text"}]`, a filter's `criteria`
   `[{"column", "criterion"}]`, a sheet's `farRows` `[{"index", "info"}]`).
@@ -211,15 +211,17 @@ widths (points)):
 - Lengths are points: where an object sits (`from.dx`, `from.dy`, `width`, `height`), a row's height and a
   column's width (`info.height`, `info.width`, `defaultRowHeight`, `defaultColWidth`), a form control's corner
   offsets, page margins and the workbook window, a shape's pen width and effects. A shape's turn
-  is degrees, clockwise. The print scale and the window's tab share are fractions (1 is 100%).
+  is degrees, clockwise. The print scale, the window's tab share, a conditional
+  format's percent and percentile thresholds and a top filter's or top/bottom rule's `count` with
+  `percent` are fractions (1 is 100%).
   The engine keeps pixels at 96 dpi, inches, percent and twips in memory and converts exactly
   where it writes and reads (`kition_sheet_model::forms`).
 - Kept in the spreadsheet's own units, as the format defines them: a column's width is a length,
   not a count of characters (the character unit depends on the workbook's default font); a cell's
-  indent is a level; its text rotation is degrees from -90 to 90, or 255 for stacked text; a
-  conditional format's percent and percentile thresholds (`{"kind": "percent", "value": 50}`)
-  are 0 to 100, not fractions: they are the operand the rule is written with, in the file and in
-  `conditionalFormat.apply`, a spreadsheet value rather than a ratio of the object.
+  indent is a level; its text rotation is degrees from -90 to 90, or 255 for stacked text. A
+  conditional format's percent and percentile thresholds are ratios from 0 to 1 in storage,
+  commands and reads; the engine's model and the `.xlsx` keep the file's 0 to 100, converted where
+  they are stored and read.
 
 A cell format's colour (`Color`) is stored as the shared office colour
 (`kition_office_core::stored::Color`): `{"rgb": "#C00000"}`, or a theme slot by name with
@@ -319,8 +321,8 @@ is a field of its own, named as stored.
 A shape's text is one KDM `text` field so two people can type in one shape: its characters, the
 paragraphs separated by `\n` and a line break `U+000B`, each run property a mark under its shared
 name and value (`RunProps::to_marks`, `RunProps::from_marks`; schema marks from
-`RunMark::definition`), a field run (`a:fld`) also the kit's `field` mark. The frame is the `look`
-entry `textFrame` (`TextBody::frame`) and the paragraphs' properties the entry `paragraphs` (each
+`RunMark::definition`), a field run (`a:fld`) also the kit's `field` mark (and a date field's pattern its `format` mark). The text's frame is the
+field `textFrame` (`TextBody::frame`) and the paragraphs' properties the field `paragraphs` (each
 `Paragraph::without_runs`, in order), each left out when nothing is set. kition-slide makes each
 paragraph an object of its own with its own text field and properties; a sheet shape keeps one
 field and one list. What that costs: two people changing paragraph properties of one shape at once
@@ -362,7 +364,7 @@ col], page: sheet, label}` with the line objects `anchors.rs` names cells by
 (`crates/kdm/kdm-model/src/comments.rs`). Its `comments` are the comment and then its replies,
 each a `Comment` with its writer's principal (`author`, empty when the engine or a file wrote it),
 their name, its `body` and `created`; the thread has `resolved`, `kind` (`note`, an Office note;
-`thread`, a threaded comment) and `visible` (a note shown on the sheet). Nothing in the content
+`thread`, a threaded comment) and `hidden` (a note shown only on hover; left out, hidden). Nothing in the content
 points at a thread: a sheet's comments are the threads anchored on it, and a person who may only
 comment changes only these objects. Rows and columns moving keep the thread's tool id
 (`comment:<sheetId>!B7`) and label current; a comment on a deleted cell goes with it.
