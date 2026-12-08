@@ -18,7 +18,7 @@ async fn chart_move_holds_its_frame_and_preserves_outside_title_or_series_edits(
         fixture.colleague(&[match change {
             "frame" => ("chart.set", json!({"chart":1,"width":333})),
             "title" => ("chart.set", json!({"chart":1,"title":"Colleague"})),
-            _ => ("chart.formatSelection", json!({"chart":1,"series":0,"color":"#654321"})),
+            _ => ("chart.formatSelection", json!({"chart":1,"series":0,"color":{"rgb":"#654321"}})),
         }]);
         let before = fixture.bytes();
         let mut prior = kition_sheet_kit::SheetDocument::open("Book.xlsx", &before).unwrap();
@@ -52,10 +52,11 @@ async fn chart_shape_fill_on_targets_the_named_chart_instead_of_the_last_chart()
             ("chart.insert", json!({"range":"A1:C4","kind":"line","title":"Last"})),
         ]);
         let basis = fixture.basis().await;
-        fixture.colleague(&[("chart.formatSelection", json!({"chart":if related {1} else {2},"series":0,"color":"#654321"}))]);
+        fixture.colleague(&[("chart.formatSelection", json!({"chart":if related {1} else {2},"series":0,"color":{"rgb":"#654321"}}))]);
         let bytes = fixture.bytes();
-        let result =
-            fixture.call("run", json!({"basis":basis,"steps":[{"command":"chart.shapeFill","on":["drawing:1"],"params":{"color":"#123456"}}]})).await;
+        let result = fixture
+            .call("run", json!({"basis":basis,"steps":[{"command":"chart.shapeFill","on":["drawing:1"],"params":{"color":{"rgb":"#123456"}}}]}))
+            .await;
         if related {
             if result.as_ref().err().and_then(|error| error["error"]["code"].as_str()) != Some("conflict") {
                 wrong.push(format!("changed named chart must conflict: {result:?}"));
@@ -133,23 +134,23 @@ async fn chart_fields_conflict_only_with_the_fields_or_sources_the_operation_use
         ("chart.changeType", json!({"chart":1,"kind":"line"}), "chart.delete", json!({"chart":1}), json!({"chart":1,"title":"Unrelated"})),
         (
             "chart.formatSelection",
-            json!({"chart":1,"series":0,"color":"#123456"}),
+            json!({"chart":1,"series":0,"color":{"rgb":"#123456"}}),
             "chart.formatSelection",
-            json!({"chart":1,"series":0,"color":"#654321"}),
+            json!({"chart":1,"series":0,"color":{"rgb":"#654321"}}),
             json!({"chart":1,"title":"Unrelated"}),
         ),
         (
             "chart.shapeFill",
-            json!({"chart":1,"series":0,"color":"#123456"}),
+            json!({"chart":1,"series":0,"color":{"rgb":"#123456"}}),
             "chart.formatSelection",
-            json!({"chart":1,"series":0,"color":"#654321"}),
+            json!({"chart":1,"series":0,"color":{"rgb":"#654321"}}),
             json!({"chart":1,"title":"Unrelated"}),
         ),
         (
             "chart.changeColors",
-            json!({"chart":1,"colors":["#123456"]}),
+            json!({"chart":1,"colors":[{"rgb":"#123456"}]}),
             "chart.formatSelection",
-            json!({"chart":1,"series":0,"color":"#654321"}),
+            json!({"chart":1,"series":0,"color":{"rgb":"#654321"}}),
             json!({"chart":1,"title":"Unrelated"}),
         ),
         (

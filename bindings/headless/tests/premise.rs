@@ -121,7 +121,9 @@ async fn a_receipt_names_the_sheets_and_drawing_objects_a_run_changed_by_the_ids
         "{ran}"
     );
     // A drawing object's fill, by `on`: the receipt names exactly that object.
-    let ran = f.ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [drawing], "params": { "fill": "#C00000" } }] })).await;
+    let ran = f
+        .ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [drawing], "params": { "fill": { "color": { "rgb": "#C00000" } } } }] }))
+        .await;
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&drawing), "{ran}");
     // A drawing object made on a named sheet: `created` names it by the id inspect then lists.
     let ran = f
@@ -282,7 +284,7 @@ async fn ids_from_an_earlier_inspect_name_the_same_sheets_and_objects_after_a_ne
     let chart = data["drawings"][0]["toolId"].as_str().unwrap().to_owned();
     // The commands take the earlier ids; the receipt names them.
     let ran = f
-        .ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [before[1]["drawings"][0]["toolId"]], "params": { "fill": "#00C000" } }] }))
+        .ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [before[1]["drawings"][0]["toolId"]], "params": { "fill": { "color": { "rgb": "#00C000" } } } }] }))
         .await;
     assert_eq!(ids(&ran["changes"]["changed"]), [before[1]["drawings"][0]["toolId"].as_str().unwrap().to_owned()], "{ran}");
     assert!(chart.starts_with("drawing:"), "{chart}");

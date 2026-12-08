@@ -29,17 +29,12 @@ impl kition_office_core::display::Resources for ThemeColors<'_> {
     }
 }
 
-/// A described colour resolved against the workbook's theme, its transforms and opacity applied
-/// as the shared drawing code applies them.
-fn described_rgba(c: &kition_office_core::model::Color, theme: &Theme) -> Option<Rgba> {
+/// A shape's colour resolved against the workbook's theme, its transforms and opacity applied as
+/// the shared drawing code applies them; `None` for the automatic colour and a base with no value
+/// of its own (a preset colour without a known value, a drawing index).
+pub fn paint_rgba(c: &stored::Color, theme: &Theme) -> Option<Rgba> {
     let r = kition_office_core::display::resolve(c, &ThemeColors(theme))?;
     Some([r.0, r.1, r.2, r.3])
-}
-
-/// A shape's stored colour resolved against the workbook's theme; `None` for the automatic
-/// colour and a preset colour without a known value.
-pub fn paint_rgba(c: &stored::Color, theme: &Theme) -> Option<Rgba> {
-    described_rgba(&kition_office_core::model::Color::try_from(c).ok()?, theme)
 }
 
 /// The one colour a fill paints with where one colour is drawn (a pen): a solid fill's, a
@@ -276,7 +271,7 @@ fn render_ink(sh: &Shape, theme: &Theme) -> Vec<Prim> {
         .take(10_000)
         .filter(|st| st.points.len() > 1)
         .map(|st| {
-            let [r, g, b, a] = st.color.as_ref().and_then(|c| described_rgba(c, theme)).unwrap_or([0, 0, 0, 255]);
+            let [r, g, b, a] = st.color.as_ref().and_then(|c| paint_rgba(c, theme)).unwrap_or([0, 0, 0, 255]);
             let alpha = (f64::from(a) * st.tool.alpha()).round().clamp(0.0, 255.0) as u8;
             let pts = st.points.iter().take(100_000).map(|p| [px(p[0]), px(p[1])]).collect();
             Prim::Line { pts, color: [r, g, b, alpha], width: px(st.width).max(0.5), dash: false }

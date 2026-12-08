@@ -22,7 +22,7 @@ async fn property_offset_and_group_receipt_sizes() {
         let kit = KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
         let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(kit, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-sheet"))))]);
         let (command, params) = match form {
-            "property" => ("drawing.format", json!({"ids":[ids[0]],"fill":"#C00000"})),
+            "property" => ("drawing.format", json!({"ids":[ids[0]],"fill":{"color":{"rgb":"#C00000"}}})),
             "one" => ("drawing.transform", json!({"ids":[ids[0]],"dx":5,"dy":3})),
             "parent" => ("drawing.transform", json!({"ids":[group.unwrap()],"dx":5,"dy":3})),
             _ => ("drawing.transform", json!({"ids":ids,"dx":5,"dy":3})),

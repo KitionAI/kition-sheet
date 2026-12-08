@@ -93,8 +93,10 @@ For a request to convert `Forecast.xlsx` to PDF in DeepSeek Harness, call the un
   points and degrees); an ink stroke's points are `[x, y, pressure]` in sheet coordinates. A shape's `text`
   is the shared text (`paragraphs` with `align` and `runs` with `fontFamily`, `fontSize`, `bold`,
   `italic`, `underline`, `color`; `verticalAlign`, `insets`, `wrap`, `autofit`, `warp`): `drawing.text` with plain
-  `text` keeps the looks of the characters it keeps, with `paragraphs` it sets the alignment and
-  run properties given. Pictures carry
+  `text` keeps the looks of the characters it keeps, with the text object (`text: {"paragraphs": [...]}`)
+  it sets the alignment and run properties given. Every colour a drawing, chart or pen command takes
+  is a colour object (`{"rgb": "#C00000"}`, `{"theme": "accent2"}`), never a string; `ink.state`
+  answers the pen's `color` the same way, and `ink.pen` takes it back. Pictures carry
   their `crop` (`[left, top, right, bottom]`, fractions cut off) and `adjust` (brightness,
   contrast, …) in their `props`.
 - **Commands' `sheet`** takes a sheet's name or tool id (or a position from 0, which changes when

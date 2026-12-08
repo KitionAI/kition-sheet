@@ -150,7 +150,9 @@ async fn automatic_calculation_holds_header_synchronization_inputs() {
 #[tokio::test]
 async fn numeric_shape_writes_hold_the_owner_used_to_resolve_them() {
     let mut failures = Vec::new();
-    for (command, params) in [("drawing.text", json!({"id":1,"text":"Agent"})), ("drawing.format", json!({"ids":[1],"fill":{"color":"#123456"}}))] {
+    for (command, params) in
+        [("drawing.text", json!({"id":1,"text":"Agent"})), ("drawing.format", json!({"ids":[1],"fill":{"color":{"rgb":"#123456"}}}))]
+    {
         let fixture = Fixture::new();
         fixture.colleague(&[("drawing.insert", json!({"kind":"textBox","text":"Original","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;

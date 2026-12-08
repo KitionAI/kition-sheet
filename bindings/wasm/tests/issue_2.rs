@@ -12,7 +12,7 @@ fn change_colors_takes_a_list_of_colours() {
     let mut doc = SheetDocument::create("Colors.xlsx", 0, 0).unwrap();
     doc.execute("range.setValues", json!({ "range": "A1", "values": [["Brand", "Share"], ["A", 40], ["B", 30]] })).unwrap();
     doc.execute("chart.insert", json!({ "range": "A1:B3", "kind": "column" })).unwrap();
-    doc.execute("chart.changeColors", json!({ "colors": ["#ff0000", "#00ff00"] })).unwrap();
+    doc.execute("chart.changeColors", json!({ "colors": [{ "rgb": "#ff0000" }, { "rgb": "#00ff00" }] })).unwrap();
     let described = doc.execute("drawing.describe", json!({})).unwrap();
     assert_eq!(described["objects"][0]["chart"]["series"][0]["color"], json!({ "rgb": "#FF0000" }), "{described}");
 }

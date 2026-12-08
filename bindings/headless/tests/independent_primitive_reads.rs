@@ -133,7 +133,7 @@ async fn direct_ink_holds_anchor_geometry_and_id_allocation_but_keeps_unrelated_
             .call(
                 "run",
                 json!({"basis":basis,"steps":[
-                    {"command":"ink.highlighter","params":{"color":"#336699","width":7}},
+                    {"command":"ink.highlighter","params":{"color":{"rgb":"#336699"},"width":7}},
                     {"command":"ink.stroke","params":{"points":[[160,120],[240,160]]}}
                 ]}),
             )
@@ -167,10 +167,10 @@ fn primitive_defaults_follow_the_restored_editor_state_in_the_direct_binding() {
         doc.execute("cell.set", json!({"cell":cell,"input":"TRUE"})).unwrap();
     }
     doc.execute("select.set", json!({"range":"B2:C2"})).unwrap();
-    doc.execute("ink.highlighter", json!({"color":"#336699","width":7})).unwrap();
+    doc.execute("ink.highlighter", json!({"color":{"rgb":"#336699"},"width":7})).unwrap();
     let personal = doc.editor_state();
     doc.execute("select.set", json!({"range":"D10"})).unwrap();
-    doc.execute("ink.pen", json!({"color":"#123456","width":2})).unwrap();
+    doc.execute("ink.pen", json!({"color":{"rgb":"#123456"},"width":2})).unwrap();
     doc.restore_editor_state(&personal).unwrap();
     assert_eq!(doc.editor_state(), personal, "the kit restores selection and current pen without relying on cross-call state");
 

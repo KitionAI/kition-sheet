@@ -26,7 +26,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Colors",
             ["Chart Design", "Chart Styles"],
             None,
-            "{chart?, palette?: colorful|monochrome|accent1..accent6, colors?: [hex…]} (a pie's or doughnut's slices take the colours in turn)",
+            "{chart?, palette?: colorful|monochrome|accent1..accent6, colors?: [colour object…] ({\"rgb\": \"#4472C4\"})} (a pie's or doughnut's slices take the colours in turn)",
             has_doc,
             change_colors
         ),
@@ -55,7 +55,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Selection",
             ["Format", "Current Selection"],
             None,
-            "{chart?, series?: index, color?: hex}",
+            "{chart?, series?: index, color?: colour object ({\"rgb\": \"#4472C4\"}) | null}",
             has_doc,
             format_series
         ),
@@ -64,11 +64,19 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shape Fill",
             ["Format", "Shape Styles"],
             None,
-            "{kind?: series|shape (default series), chart?, id? (the shape), series?, color: hex or \"none\"}",
+            "{kind?: series|shape (default series), chart?, id? (the shape), series?, color: colour object ({\"rgb\": \"#4472C4\"}) | null (none)}",
             has_doc,
             shape_fill
         ),
-        cmd!("chart.shapeOutline", "Shape Outline", ["Format", "Shape Styles"], None, "{kind: shape, id?, color: hex}", has_doc, shape_outline),
+        cmd!(
+            "chart.shapeOutline",
+            "Shape Outline",
+            ["Format", "Shape Styles"],
+            None,
+            "{kind: shape, id?, color: colour object ({\"rgb\": \"#4472C4\"}) | null (none)}",
+            has_doc,
+            shape_outline
+        ),
         // Arrange
         cmd!(
             "arrange.bringForward",
@@ -194,7 +202,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Background",
             ["Page Layout", "Page Setup"],
             None,
-            "{path? | clear?: bool} (sheet background picture)",
+            "{path? | clear?: bool, sheet?: name or index (default the active sheet)} (sheet background picture)",
             has_doc,
             background
         ),
@@ -323,14 +331,12 @@ fn quick_layout(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "chart.changeColors";
-    let explicit: Option<Vec<Color>> = match p.get("colors") {
+    let explicit: Option<Vec<stored::Color>> = match p.get("colors") {
         None | Some(Json::Null) => None,
-        Some(Json::Array(list)) if !list.is_empty() => Some(
-            list.iter()
-                .map(|c| c.as_str().and_then(Color::from_hex).ok_or_else(|| bad(CMD, format!("not a hex colour: {c}"))))
-                .collect::<Result<_>>()?,
-        ),
-        Some(other) => return Err(bad(CMD, format!("`colors` lists hex colours such as \"#4472C4\", got {other}"))),
+        Some(Json::Array(list)) if !list.is_empty() => {
+            Some(list.iter().enumerate().map(|(i, c)| colour_object(CMD, &format!("colors[{i}]"), c)).collect::<Result<_>>()?)
+        }
+        Some(other) => return Err(bad(CMD, format!("`colors` lists colour objects such as {{\"rgb\": \"#4472C4\"}}, got {other}"))),
     };
     let palette = str_param(p, "palette").unwrap_or("colorful").to_string();
     let accent = match palette.as_str() {
@@ -341,11 +347,11 @@ fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
         },
     };
     // The colour of the `i`-th series (or slice).
-    let color = move |i: usize| -> Option<Color> {
+    let color = move |i: usize| -> Option<stored::Color> {
         match &explicit {
-            Some(cols) => cols.get(i % cols.len()).copied(),
-            None if palette == "monochrome" => Some(Color::Theme(4, (-400 + (i.min(6) as i16 * 200)).clamp(-800, 800))),
-            None => accent.map(|k| Color::Theme(3 + k, (-500 + i.min(6) as i16 * 250).clamp(-800, 800))),
+            Some(cols) => cols.get(i % cols.len()).cloned(),
+            None if palette == "monochrome" => Color::Theme(4, (-400 + (i.min(6) as i16 * 200)).clamp(-800, 800)).stored(),
+            None => accent.and_then(|k| Color::Theme(3 + k, (-500 + i.min(6) as i16 * 250).clamp(-800, 800)).stored()),
         }
     };
     // A pie's or doughnut's slices take the colours (varied by point).
@@ -359,7 +365,7 @@ fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
     with_chart(s, p, |c| {
         match points {
             Some(n) => {
-                let points = (0..n).map(&color).collect::<Option<Vec<Color>>>().unwrap_or_default();
+                let points = (0..n).map(&color).collect::<Option<Vec<stored::Color>>>().unwrap_or_default();
                 for se in &mut c.series {
                     se.fill = None;
                     se.points.clear();
@@ -369,15 +375,13 @@ fn change_colors(s: &mut Session, p: &Json) -> Result<Json> {
                     first.points = points
                         .iter()
                         .enumerate()
-                        .filter_map(|(index, p)| {
-                            p.stored().map(|c| stored::DataPoint { index, fill: Some(stored::Fill::Solid(c)), ..Default::default() })
-                        })
+                        .map(|(index, c)| stored::DataPoint { index, fill: Some(stored::Fill::Solid(c.clone())), ..Default::default() })
                         .collect();
                 }
             }
             None => {
                 for (i, se) in c.series.iter_mut().enumerate() {
-                    se.fill = color(i).and_then(|c| c.stored()).map(stored::Fill::Solid);
+                    se.fill = color(i).map(stored::Fill::Solid);
                 }
             }
         }
@@ -428,17 +432,19 @@ fn move_chart(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-/// A fill or pen colour: a hex colour; absent or `"none"` is none; anything else is refused.
+/// A colour object (`{"rgb": "#4472C4"}`, `{"theme": "accent1"}`, …) a chart or shape command gives
+/// as `key` (`cmd` names the command in an error), as stored.
+fn colour_object(cmd: &str, key: &str, v: &Json) -> Result<stored::Color> {
+    let c = kition_office_core::model::color_param(v).map_err(|e| bad(cmd, format!("`{key}`: {e}")))?;
+    stored::stored_colour(&c).map_err(|e| bad(cmd, format!("`{key}`: {}", e.0)))
+}
+
+/// A fill or pen colour: a colour object; absent or `null` is none; anything else is refused.
 fn paint(cmd: &str, p: &Json) -> Result<Option<stored::Color>> {
     match p.get("color") {
         None | Some(Json::Null) => Ok(None),
-        Some(Json::String(none)) if none == "none" => Ok(None),
-        Some(v) => v
-            .as_str()
-            .and_then(Color::from_hex)
-            .and_then(|c| c.stored())
-            .map(Some)
-            .ok_or_else(|| bad(cmd, format!("`color` is a hex colour such as \"#4472C4\", or \"none\", got {v}"))),
+        Some(Json::String(none)) if none == "none" => Err(bad(cmd, "`color`: no colour is `null`, not the string \"none\"")),
+        Some(v) => colour_object(cmd, "color", v).map(Some),
     }
 }
 
@@ -1131,7 +1137,7 @@ fn theme_fonts(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn background(s: &mut Session, p: &Json) -> Result<Json> {
     if bool_param(p, "clear").unwrap_or(false) {
-        let si = s.doc()?.wb.active_sheet;
+        let si = target_sheet(s, p)?;
         return edit(s, |cx| {
             cx.sheet_mut(si)?.images.retain(|i| i.alt != "Sheet background");
             Ok(Json::Null)

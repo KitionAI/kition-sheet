@@ -1056,7 +1056,7 @@ fn object_probe() -> (Set, Set, Set) {
     use serde_json::{Value, json};
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("range.setValues", json!({"range":"A1","values":[["Name","Value","Other"],["One",1,2],["Two",3,4]]})).unwrap();
-    doc.execute("drawing.ink", json!({"strokes":[{"points":[[10,100],[40,100]],"color":"#123456","width":2,"tool":"pen"}]})).unwrap();
+    doc.execute("drawing.ink", json!({"strokes":[{"points":[[10,100],[40,100]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"}]})).unwrap();
     for x in [10, 180] {
         doc.execute("drawing.insert", json!({"kind":"shape","frame":{"x":x,"y":10,"width":80,"height":40}})).unwrap();
     }

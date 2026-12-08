@@ -280,7 +280,7 @@ impl SheetDocument {
         self.drag = Drag::Ink(match pen {
             Some(tool) => {
                 let state = kition_sheet_engine::cmd::draw::draw_state(&self.session);
-                let color = state["color"].as_str().and_then(|c| kition_office_core::model::Color::from_value(&json!(c)));
+                let color = kition_office_core::model::color_param(&state["color"]).ok();
                 let width = state["width"].as_f64().unwrap_or(2.0);
                 InkDrag::Pen { gesture: InkGesture::start(tool, color, width, p, pressure), zoom: event.zoom }
             }
@@ -336,10 +336,11 @@ impl SheetDocument {
         match drag {
             InkDrag::Pen { gesture, zoom } => {
                 let s = gesture.preview();
-                let (r, g, b) = match s.color.as_ref().map(|c| &c.base) {
-                    Some(kition_office_core::model::ColorBase::Rgb { rgb }) => (rgb.0, rgb.1, rgb.2),
-                    _ => (0, 0, 0),
-                };
+                let [r, g, b, _] = match (s.color.as_ref(), self.session.doc()) {
+                    (Some(c), Ok(d)) => kition_sheet_chart::paint_rgba(&kition_office_core::model::Color { alpha: None, ..c.clone() }, &d.wb.theme),
+                    _ => None,
+                }
+                .unwrap_or([0, 0, 0, 255]);
                 let alpha = (s.tool.alpha() * 255.0).round() as u8;
                 let mut pts = s.path().into_iter();
                 out.push(ToolOverlay::Path { d: path(&mut pts), color: [r, g, b, alpha], width: (s.width * zoom).max(1.0) as f32, dashed: false });
@@ -495,7 +496,8 @@ impl SheetDocument {
                 Box::new(move |r| r.font_size = Some(size))
             }
             _ => {
-                let color = params.get("color").and_then(kition_office_core::model::Color::from_value).ok_or("format.color: missing `color`")?;
+                let color = kition_office_core::model::color_param(params.get("color").unwrap_or(&serde_json::Value::Null))
+                    .map_err(|e| format!("format.color: `color`: {e}"))?;
                 Box::new(move |r| r.color = Some(color.clone()))
             }
         };
@@ -505,7 +507,7 @@ impl SheetDocument {
                 set(run);
             }
             let paragraphs = serde_json::to_value(&body.paragraphs).map_err(|e| e.to_string())?;
-            self.session.execute("drawing.text", json!({ "id": o.id, "paragraphs": paragraphs })).map_err(engine_error)?;
+            self.session.execute("drawing.text", json!({ "id": o.id, "text": { "paragraphs": paragraphs } })).map_err(engine_error)?;
         }
         self.edits += 1;
         Ok(json!({ "shapes": true }))
@@ -785,7 +787,7 @@ mod tests {
                 .filter(|o| o.kind == kition_office_core::model::ObjectKind::Ink)
                 .collect()
         };
-        doc.execute("ink.pen", json!({ "color": "#C00000", "width": 3 })).unwrap();
+        doc.execute("ink.pen", json!({ "color": { "rgb": "#C00000" }, "width": 3 })).unwrap();
         let steps = undo_steps(&doc);
         doc.pointer(&ev(PointerAction::Down, 100.0, 80.0)).unwrap();
         for i in 1..=10 {
@@ -953,7 +955,7 @@ mod paint_tests {
     #[test]
     fn a_shape_split_across_tiles_paints_the_same() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": "#FF0000" }, "stroke": { "none": true } })).unwrap();
+        doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": { "rgb": "#FF0000" } }, "stroke": { "none": true } })).unwrap();
         let (w, h) = (400u32, 300u32);
         let whole = doc.render(0.0, 0.0, 1.0, w, h).unwrap();
         let top = doc.render(0.0, 0.0, 1.0, w, 150).unwrap();

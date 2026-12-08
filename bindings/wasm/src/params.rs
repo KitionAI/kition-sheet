@@ -40,7 +40,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("drawing.insert", &[("warp", Kind::Json), ("effects", Kind::Json)]),
     ("drawing.transform", &[("id", Kind::Json), ("frame", Kind::Json), ("dx", Kind::Number)]),
     ("drawing.format", &[("id", Kind::Json), ("effects", Kind::Json)]),
-    ("drawing.text", &[("text", Kind::Json), ("paragraphs", Kind::Array), ("warp", Kind::Json)]),
+    ("drawing.text", &[("text", Kind::Json), ("warp", Kind::Json)]),
     ("drawing.delete", &[("id", Kind::Json)]),
     ("drawing.erase", &[("x", Kind::Number)]),
     (

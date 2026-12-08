@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 fn calls() -> [(&'static str, Value); 3] {
     [
-        ("ink.stroke", json!({"points":[[10,10],[80,40]],"color":"#123456","width":2,"tool":"pen"})),
-        ("drawing.ink", json!({"strokes":[{"points":[[10,10],[80,40]],"color":"#123456","width":2,"tool":"pen"}]})),
+        ("ink.stroke", json!({"points":[[10,10],[80,40]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"})),
+        ("drawing.ink", json!({"strokes":[{"points":[[10,10],[80,40]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"}]})),
         ("ink.toShape", json!({"id":1})),
     ]
 }
@@ -15,7 +15,7 @@ fn calls() -> [(&'static str, Value); 3] {
 fn with_stroke() -> Session {
     let mut session = Session::new();
     session.new_workbook();
-    session.execute("ink.stroke", json!({"points":[[100,100],[140,120]],"color":"#654321","width":2,"tool":"pen"})).unwrap();
+    session.execute("ink.stroke", json!({"points":[[100,100],[140,120]],"color":{"rgb":"#654321"},"width":2,"tool":"pen"})).unwrap();
     session
 }
 

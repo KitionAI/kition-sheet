@@ -1,6 +1,8 @@
 //! Draw tab: pen and eraser tools, ink strokes, Ink to Shape.
 
+use kition_office_core::model as dm;
 use kition_sheet_core::CellRef;
+use kition_sheet_model::stored::Rgb;
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
@@ -8,9 +10,9 @@ use super::*;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{on?: bool (default true), color?: hex, width?: 2}", has_doc, |s, p| pen(s, p, "pen")),
-        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{on?: bool (default true), color?: hex, width?: 1}", has_doc, |s, p| pen(s, p, "pencil")),
-        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{on?: bool (default true), color?: hex, width?: 12}", has_doc, |s, p| pen(
+        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#1F5FC9\"}), width?: 2}", has_doc, |s, p| pen(s, p, "pen")),
+        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#595959\"}), width?: 1}", has_doc, |s, p| pen(s, p, "pencil")),
+        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{on?: bool (default true), color?: colour object ({\"rgb\": \"#FFFF00\"}), width?: 12}", has_doc, |s, p| pen(
             s,
             p,
             "highlighter"
@@ -45,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Ink Stroke",
             [],
             None,
-            "{points: [[x,y],…] in sheet points, sheet?, color?: hex | colour, width?: 2, tool?: pen|pencil|highlighter}",
+            "{points: [[x,y],…] in sheet points, sheet?, color?: colour object ({\"rgb\": \"#1F5FC9\"}), width?: 2, tool?: pen|pencil|highlighter}",
             has_doc,
             stroke
         ),
@@ -62,12 +64,19 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// A pen's colour and width when picked up without them.
-fn pen_defaults(tool: &str) -> (&'static str, f32) {
-    match tool {
-        "highlighter" => ("#FFFF00", 12.0),
-        "pencil" => ("#595959", 1.0),
-        _ => ("#1F5FC9", 2.0),
-    }
+fn pen_defaults(tool: &str) -> (dm::Color, f32) {
+    let (rgb, width) = match tool {
+        "highlighter" => (Rgb(0xFF, 0xFF, 0x00), 12.0),
+        "pencil" => (Rgb(0x59, 0x59, 0x59), 1.0),
+        _ => (Rgb(0x1F, 0x5F, 0xC9), 2.0),
+    };
+    (dm::Color::rgb(rgb), width)
+}
+
+/// The colour a pen command or a stroke gives (`command` names the command): a colour object
+/// (`{"rgb": "#1F5FC9"}`, `{"theme": "accent1"}`, …), refused with the reason otherwise.
+fn pen_colour(command: &str, c: &Json) -> Result<dm::Color> {
+    dm::color_param(c).map_err(|e| bad(command, format!("`color`: {e}")))
 }
 
 /// Picks up pen `tool` (`on: false` puts it down), with its colour and width.
@@ -79,15 +88,16 @@ fn pen(s: &mut Session, p: &Json, tool: &str) -> Result<Json> {
         }
         return Ok(draw_state(s));
     }
+    let color = p.get("color").filter(|c| !c.is_null()).map(|c| pen_colour(&format!("ink.{tool}"), c)).transpose()?;
     // Another pen starts with its own look; the same pen keeps what was set.
     if s.draw_tool != tool {
         let (color, width) = pen_defaults(tool);
-        s.draw_color = color.into();
+        s.draw_color = Some(color);
         s.draw_width = width;
     }
     s.draw_tool = tool.into();
-    if let Some(c) = str_param(p, "color") {
-        s.draw_color = c.to_string();
+    if let Some(c) = color {
+        s.draw_color = Some(c);
     }
     if let Some(w) = f64_param(p, "width") {
         s.draw_width = w.clamp(0.25, 72.0) as f32;
@@ -111,7 +121,7 @@ fn eraser(s: &mut Session, p: &Json) -> Result<Json> {
 pub fn draw_state(s: &Session) -> Json {
     let tool = if s.draw_tool.is_empty() { "select" } else { s.draw_tool.as_str() };
     let (color, width) = pen_defaults(tool);
-    let color = if s.draw_color.is_empty() { color.to_string() } else { s.draw_color.clone() };
+    let color = s.draw_color.clone().unwrap_or(color);
     let width = if s.draw_width > 0.0 { s.draw_width } else { width };
     json!({ "tool": tool, "color": color, "width": width })
 }
@@ -135,18 +145,11 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     let miny = pts.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min).max(0.0);
     let maxx = pts.iter().map(|q| q[0]).fold(f64::NEG_INFINITY, f64::max);
     let maxy = pts.iter().map(|q| q[1]).fold(f64::NEG_INFINITY, f64::max);
-    // The pen's colour: given (`#RRGGBB`, a theme slot, a colour object), else the pen in hand's.
-    let pen_color = if s.draw_color.is_empty() { "#1F5FC9".to_string() } else { s.draw_color.clone() };
-    if let Some(c) = p.get("color").filter(|c| !c.is_null())
-        && kition_office_core::model::Color::from_value(c).is_none()
-    {
-        return Err(bad("ink.stroke", format!("`color` is a colour such as \"#1F5FC9\" or {{\"rgb\": \"#1F5FC9\"}}, got {c}")));
-    }
-    let color = p
-        .get("color")
-        .and_then(kition_office_core::model::Color::from_value)
-        .or_else(|| kition_office_core::model::Color::from_value(&json!(pen_color)))
-        .unwrap_or_else(|| kition_office_core::model::Color::rgb(kition_sheet_model::stored::Rgb(0x1F, 0x5F, 0xC9)));
+    // The pen's colour: given as a colour object, else the pen in hand's.
+    let color = match p.get("color").filter(|c| !c.is_null()) {
+        Some(c) => pen_colour("ink.stroke", c)?,
+        None => s.draw_color.clone().unwrap_or_else(|| pen_defaults("pen").0),
+    };
     let width = f64_param(p, "width").unwrap_or(if s.draw_width <= 0.0 { 2.0 } else { f64::from(s.draw_width) }).clamp(0.25, 72.0);
     // A pencil's and a highlighter's ink is translucent (the tool's opacity).
     let tool = str_param(p, "tool").unwrap_or(if s.draw_tool.is_empty() || s.draw_tool == "eraser" { "pen" } else { s.draw_tool.as_str() });
@@ -245,7 +248,7 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
             }
         };
         // Drawn with the stroke's pen: its colour at its tool's opacity, its width, round ends.
-        let pen = stroke.color.as_ref().and_then(|c| stored::Color::try_from(c).ok()).map(|c| c.with_alpha(stroke.tool.alpha()));
+        let pen = stroke.color.as_ref().and_then(|c| stored::stored_colour(c).ok()).map(|c| c.with_alpha(stroke.tool.alpha()));
         ink.kind = ShapeKind::Shape;
         ink.geometry = stored::Geom::preset(preset);
         ink.fill = stored::Fill::None;

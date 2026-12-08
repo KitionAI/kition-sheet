@@ -34,7 +34,15 @@ pub fn specs() -> Vec<CommandSpec> {
             apply(s, "drawing.transform", p)
         }),
         cmd!("drawing.format", "Format Drawing Objects", [], None, "{ids, fill?, stroke?, geometry?}", has_doc, |s, p| apply(s, "drawing.format", p)),
-        cmd!("drawing.text", "Set Drawing Object Text", [], None, "{id, text? | paragraphs?}", has_doc, |s, p| apply(s, "drawing.text", p)),
+        cmd!(
+            "drawing.text",
+            "Set Drawing Object Text",
+            [],
+            None,
+            "{id, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?}, warp?}",
+            has_doc,
+            |s, p| apply(s, "drawing.text", p)
+        ),
         cmd!("drawing.reconnect", "Reconnect Connector", [], None, "{id, end: start|end, to?: id, site?: n, point?: [x, y]}", has_doc, |s, p| apply(
             s,
             "drawing.reconnect",
@@ -597,14 +605,21 @@ fn arrange(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({}))
 }
 
-/// A shape colour a command gives: `"#RRGGBB"` or a cell colour's forms, `"auto"` or `"none"` for
-/// no colour (`Some(None)`), or a colour object (`{"theme": "accent1", "mods": [["lumMod", 0.75]]}`).
-/// `None` when it is missing or does not read.
-pub(crate) fn paint_param(v: Option<&Json>) -> Option<Option<stored::Color>> {
-    match v? {
-        o @ Json::Object(_) => serde_json::from_value::<stored::Color>(o.clone()).ok().map(|c| (!c.is_auto()).then_some(c)),
-        other => super::format::color_param(Some(other)).map(|c| c.stored()),
+/// A new shape's `fill` and `stroke`, given as `drawing.insert` takes them (a fill `{"color":
+/// {"rgb": "#RRGGBB"}}` or `{"none": true}`, a stroke `{"color": {…}, "width": 2}`), written onto
+/// `sh` of `sheet` as `drawing.format` writes them; `command` names the command in an error.
+pub(crate) fn format_new(sheet: &Sheet, sh: &mut Shape, command: &str, p: &Json) -> Result<()> {
+    let look: serde_json::Map<String, Json> = ["fill", "stroke"].iter().filter_map(|k| Some(((*k).to_owned(), p.get(*k)?.clone()))).collect();
+    if look.is_empty() {
+        return Ok(());
     }
+    let mut params = look;
+    params.insert("id".into(), json!(sh.id.to_string()));
+    let op = DrawingOp::parse("drawing.format", &Json::Object(params)).map_err(|e| fail(command, e))?;
+    let before = to_drawing(sheet, sh);
+    let mut after = before.clone();
+    op.apply(&mut after).map_err(|e| fail(command, e))?;
+    write_back(sheet, sh, &before, &after).map_err(|e| fail(command, e))
 }
 
 /// A new shape's pen: the theme's first accent, a quarter darker.
@@ -729,14 +744,14 @@ pub(super) fn anchor_mode(name: &str) -> Option<AnchorMode> {
 /// colour; this pair stays to check a cell colour's tint reads back through the description.)
 #[cfg(test)]
 pub(super) fn cell_color(c: kition_sheet_model::Color) -> Option<dm::Color> {
-    dm::Color::try_from(&c.stored()?).ok()
+    stored::described_colour(&c.stored()?).ok()
 }
 
 /// A described colour as a cell colour: an RGB value or a theme slot with no transform, `lumMod`,
 /// or `lumMod` and `lumOff` making a tint, opaque.
 #[cfg(test)]
 pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<kition_sheet_model::Color, DrawingError> {
-    let stored = stored::Color::try_from(c).map_err(unsupported("color"))?;
+    let stored = stored::stored_colour(c).map_err(unsupported("color"))?;
     kition_sheet_model::Color::from_stored(&stored).ok_or_else(|| {
         DrawingError::unsupported("color.mods", "a chart colour is opaque RGB, or a theme colour with at most a tint (lumMod, lumOff)")
     })
@@ -1074,7 +1089,7 @@ mod tests {
     fn insert_edit_undo_and_reopen_as_xlsx() {
         let mut s = session();
         let id = s
-            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 50, "width": 120, "height": 60 }, "fill": { "color": "#5645D4" }, "stroke": { "color": "accent2", "width": 2 }, "text": "Q3" }),
+            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 50, "width": 120, "height": 60 }, "fill": { "color": { "rgb": "#5645D4" } }, "stroke": { "color": { "theme": "accent2" }, "width": 2 }, "text": "Q3" }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1088,7 +1103,7 @@ mod tests {
         // Left out, the fill and pen are a new shape's: the theme's accent.
         let plain = s.execute("drawing.insert", json!({})).unwrap()["id"].as_str().unwrap().to_string();
         let p = obj(&mut s, &plain);
-        assert_eq!(p.fill, Some(dm::Fill::Solid(dm::Color::theme("accent1"))));
+        assert_eq!(p.fill, Some(dm::Fill::Solid(dm::Color::theme(SchemeSlot::Accent1))));
         assert!(!p.stroke.unwrap().none);
         s.execute("drawing.delete", json!({ "ids": [plain] })).unwrap();
 
@@ -1102,7 +1117,7 @@ mod tests {
         let o = obj(&mut s, &id);
         assert!((o.frame.x - 130.0).abs() < 1e-3 && (o.frame.y - 60.0).abs() < 1e-3 && (o.frame.rotation - 45.0).abs() < 1e-9, "{:?}", o.frame);
         assert_eq!(o.geometry, dm::Geometry::preset("star5"));
-        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color { mods: vec![ColorMod::LumMod(75_000)], ..dm::Color::theme("accent1") })));
+        assert_eq!(o.fill, Some(dm::Fill::Solid(dm::Color { mods: vec![ColorMod::LumMod(75_000)], ..dm::Color::theme(SchemeSlot::Accent1) })));
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).text.unwrap().text(), "Q3");
         s.execute("edit.redo", json!({})).unwrap();
@@ -1158,7 +1173,7 @@ mod tests {
         s.execute("cell.set", json!({ "cell": "B3", "input": "25" })).unwrap();
         assert_eq!(obj(&mut s, &id).chart.unwrap().series[0].values[1], Some(25.0));
 
-        s.execute("drawing.chart", json!({ "id": id, "kind": "column", "dataLabels": true, "yTitle": "USD", "series": [{ "name": "East", "values": [10, 25], "color": "#FF0000" }, { "name": "West", "values": [4, 6] }] })).unwrap();
+        s.execute("drawing.chart", json!({ "id": id, "kind": "column", "dataLabels": true, "yTitle": "USD", "series": [{ "name": "East", "values": [10, 25], "color": { "rgb": "#FF0000" } }, { "name": "West", "values": [4, 6] }] })).unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
         assert_eq!((c.kind, c.data_labels, c.y_title.as_deref()), (kition_office_core::chart::ChartKind::Column, true, Some("USD")));
         assert_eq!(c.series[0].color, Some(dm::Color::rgb(stored::Rgb(255, 0, 0))));
@@ -1281,11 +1296,11 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let gradient = json!({ "gradient": { "stops": [{ "pos": 0, "color": "#204080" }, { "pos": 1, "color": "#C7CFDF" }], "angle": 90 } });
+        let gradient = json!({ "gradient": { "stops": [{ "pos": 0, "color": { "rgb": "#204080" } }, { "pos": 1, "color": { "rgb": "#C7CFDF" } }], "angle": 90 } });
         s.execute("drawing.format", json!({ "ids": [id], "fill": gradient })).unwrap();
         let expected: dm::Fill = serde_json::from_value(gradient).unwrap();
         assert_eq!(obj(&mut s, &id).fill.as_ref(), Some(&expected));
-        s.execute("drawing.format", json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": "#FFFFFF" }, { "pos": 1, "color": "#000000" }], "path": "circle" } } })).unwrap();
+        s.execute("drawing.format", json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": { "rgb": "#FFFFFF" } }, { "pos": 1, "color": { "rgb": "#000000" } }], "path": "circle" } } })).unwrap();
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).fill.as_ref(), Some(&expected));
         // Saved as .xlsx and reopened.
@@ -1302,7 +1317,7 @@ mod tests {
         let id = s
             .execute(
                 "drawing.insert",
-                json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "width": 160, "height": 80 }, "fill": { "color": "#204080" } }),
+                json!({ "geometry": { "preset": "rect" }, "frame": { "x": 60, "y": 40, "width": 160, "height": 80 }, "fill": { "color": { "rgb": "#204080" } } }),
             )
             .unwrap()["id"]
             .as_str()
@@ -1350,10 +1365,10 @@ mod tests {
             .unwrap()
             .to_string();
         let paragraphs = json!([
-            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": "#C00000" }] },
+            { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": { "rgb": "#C00000" } }] },
             { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
         ]);
-        s.execute("drawing.text", json!({ "id": id, "paragraphs": paragraphs })).unwrap();
+        s.execute("drawing.text", json!({ "id": id, "text": { "paragraphs": paragraphs } })).unwrap();
         let check = |t: dm::TextBody| {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
@@ -1410,7 +1425,12 @@ mod tests {
         assert!((m.x - (f.x + 140.0 * 2.0)).abs() < 1.0 && (m.width - 160.0).abs() < 1.0, "{m:?}");
         // Refusals: a turn, a look, a member moved alone, a member grouped again.
         assert!(s.execute("drawing.transform", json!({ "ids": [g], "rotateBy": 90 })).unwrap_err().to_string().contains("unsupported"));
-        assert!(s.execute("drawing.format", json!({ "ids": [g], "fill": { "color": "#FF0000" } })).unwrap_err().to_string().contains("unsupported"));
+        assert!(
+            s.execute("drawing.format", json!({ "ids": [g], "fill": { "color": { "rgb": "#FF0000" } } }))
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported")
+        );
         assert!(s.execute("drawing.transform", json!({ "ids": [a], "dx": 5 })).unwrap_err().to_string().contains("unsupported"));
         assert!(s.execute("drawing.group", json!({ "ids": [a, c] })).unwrap_err().to_string().contains("unsupported"));
         // Saved and reopened, the group is there with its two members.
@@ -1719,7 +1739,7 @@ mod tests {
         assert_eq!(*s.doc().unwrap().wb, *before);
         // A run colour that does not read fails the text, which stays.
         let e = s
-            .execute("drawing.text", json!({ "id": id, "paragraphs": [{ "runs": [{ "text": "x", "bold": true, "color": { "rgb": "#000000", "mods": [["tint", 5]] } }] }] }))
+            .execute("drawing.text", json!({ "id": id, "text": { "paragraphs": [{ "runs": [{ "text": "x", "bold": true, "color": { "rgb": "#000000", "mods": [["tint", 5]] } }] }] } }))
             .unwrap_err();
         assert!(e.to_string().contains("invalid"), "{e}");
         assert_eq!(*s.doc().unwrap().wb, *before);

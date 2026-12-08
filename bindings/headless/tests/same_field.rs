@@ -180,7 +180,7 @@ async fn ink_conversion_holds_the_fill_it_replaces() {
     let mut failures = Vec::new();
     for explicit in [true, false] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("ink.stroke", json!({"points":[[20,20],[60,60]],"color":"#654321"}))]);
+        fixture.colleague(&[("ink.stroke", json!({"points":[[20,20],[60,60]],"color":{"rgb":"#654321"}}))]);
         let basis = fixture.basis().await;
         // The stroke the conversion takes its pen from: an outside change of its width.
         let (observed, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();

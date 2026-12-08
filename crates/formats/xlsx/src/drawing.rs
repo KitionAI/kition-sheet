@@ -661,7 +661,7 @@ fn as_ink(obj: &El, mut sh: Shape) -> Shape {
         Some(a) if a < 1.0 => InkTool::Pencil,
         _ => InkTool::Pen,
     };
-    let color = paint.and_then(|c| kition_office_core::model::Color::try_from(&kition_sheet_model::stored::Color { alpha: None, ..c }).ok());
+    let color = paint.and_then(|c| kition_sheet_model::stored::described_colour(&kition_sheet_model::stored::Color { alpha: None, ..c }).ok());
     let width = sh.stroke.width.unwrap_or(2.0);
     sh.ink = vec![InkStroke { tool, color, width, points }];
     sh.kind = ShapeKind::Ink;
@@ -704,7 +704,7 @@ fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64
     let width = stroke.map_or(25_400, |st| quant::length_units(st.width).max(0));
     let _ = write!(s, "<a:ln w=\"{width}\" cap=\"rnd\">");
     let color = stroke
-        .and_then(|st| Some((kition_sheet_model::stored::Color::try_from(st.color.as_ref()?).ok()?, st.tool)))
+        .and_then(|st| Some((kition_sheet_model::stored::stored_colour(st.color.as_ref()?).ok()?, st.tool)))
         .and_then(|(c, tool)| dml::color_xml(&c.with_alpha(tool.alpha())));
     if let Some(c) = color {
         let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");

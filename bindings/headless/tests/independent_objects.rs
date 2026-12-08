@@ -106,8 +106,9 @@ async fn ink_creation_holds_coordinate_geometry_without_holding_cells() {
         } else {
             fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
         }
-        let result =
-            fixture.run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":"#123456","width":2,"tool":"pen"}]})).await;
+        let result = fixture
+            .run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"}]}))
+            .await;
         assert_guard(result, related);
         fixture.shutdown().await;
     }
@@ -125,8 +126,9 @@ async fn ink_creation_holds_protection_without_holding_another_sheets_cells() {
             fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]);
         }
         let bytes = fixture.bytes();
-        let result =
-            fixture.run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":"#123456","width":2,"tool":"pen"}]})).await;
+        let result = fixture
+            .run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"}]}))
+            .await;
         if related {
             if result.as_ref().err().and_then(|error| error["error"]["code"].as_str()) != Some("conflict") {
                 wrong.push(format!("changed protection must conflict before execution: {result:?}"));
@@ -165,10 +167,10 @@ async fn omitted_shape_id_holds_stacking_order_without_holding_another_shapes_fi
         if related {
             fixture.colleague(&[("arrange.bringForward", json!({"kind":"shape","id":1,"toFront":true}))]);
         } else {
-            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":"#123456"}}))]);
+            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}}))]);
         }
         let bytes = fixture.bytes();
-        let result = fixture.run(basis, "chart.shapeOutline", json!({"color":"#ABCDEF"})).await;
+        let result = fixture.run(basis, "chart.shapeOutline", json!({"color":{"rgb":"#ABCDEF"}})).await;
         assert_guard(result, related);
         if related {
             assert_eq!(fixture.bytes(), bytes, "a guard refusal must leave the outside writer's file intact");
@@ -186,11 +188,12 @@ async fn ink_creation_holds_group_ids_used_by_global_id_allocation() {
         if related {
             fixture.colleague(&[("drawing.group", json!({"ids":["1","2"]}))]);
         } else {
-            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":"#123456"}}))]);
+            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}}))]);
         }
         let bytes = fixture.bytes();
-        let result =
-            fixture.run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":"#123456","width":2,"tool":"pen"}]})).await;
+        let result = fixture
+            .run(basis, "drawing.ink", json!({"strokes":[{"points":[[100,100],[140,100]],"color":{"rgb":"#123456"},"width":2,"tool":"pen"}]}))
+            .await;
         assert_guard(result, related);
         if related {
             assert_eq!(fixture.bytes(), bytes, "a guard refusal must leave the outside writer's file intact");
@@ -211,7 +214,7 @@ async fn shape_fill_holds_shape_identity_without_holding_the_shapes_text() {
             } else {
                 fixture.colleague(&[("drawing.text", json!({"id":2,"text":"unrelated"}))]);
             }
-            let mut params = json!({"kind":"shape","color":"#ABCDEF"});
+            let mut params = json!({"kind":"shape","color":{"rgb":"#ABCDEF"}});
             if explicit {
                 params["id"] = json!(2);
             }

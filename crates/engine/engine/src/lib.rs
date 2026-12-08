@@ -277,9 +277,9 @@ pub struct Session {
     pub recording: Option<usize>,
     /// Windows hidden with View › Hide.
     pub hidden_windows: Vec<usize>,
-    /// Draw tab tool: "" (select), "pen" or "eraser"; pen colour and width.
+    /// Draw tab tool: "" (select), "pen" or "eraser"; pen colour (`None`: the tool's own) and width.
     pub draw_tool: String,
-    pub draw_color: String,
+    pub draw_color: Option<kition_office_core::model::Color>,
     pub draw_width: f32,
     /// A shape chosen in Insert › Shapes to draw with the next drag on the sheet (its DrawingML
     /// preset), until it is drawn or Escape.

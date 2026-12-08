@@ -20,11 +20,19 @@ pub fn specs() -> Vec<CommandSpec> {
             "Draw Ink Strokes",
             [],
             None,
-            "{strokes: [{tool?: pen|pencil|highlighter, color?, width?, points: [[x, y, pressure?], …]}]} (sheet points; members left out take the current pen)",
+            "{strokes: [{tool?: pen|pencil|highlighter, color?: colour object, width?, points: [[x, y, pressure?], …]}], sheet?} (sheet points; members left out take the current pen; sheet: the sheet's index or name, default the active one)",
             has_doc,
             add
         ),
-        cmd!("drawing.erase", "Erase Ink", [], None, "{path: [[x, y], …] | x, y, radius?} (deletes the strokes the path touches)", has_doc, erase),
+        cmd!(
+            "drawing.erase",
+            "Erase Ink",
+            [],
+            None,
+            "{path: [[x, y], …] | x, y, radius?, sheet?} (deletes the strokes the path touches; sheet: the sheet's index or name, default the active one)",
+            has_doc,
+            erase
+        ),
     ]
 }
 
@@ -62,19 +70,20 @@ pub fn stroke_of(sheet: &Sheet, sh: &Shape) -> InkStroke {
 fn current_pen(s: &Session) -> InkStroke {
     let state = super::draw::draw_state(s);
     let tool = state["tool"].as_str().and_then(InkTool::parse).unwrap_or_default();
-    let color = state["color"].as_str().and_then(|c| dm::Color::from_value(&json!(c)));
+    let color = dm::color_param(&state["color"]).ok();
     InkStroke { tool, color, width: state["width"].as_f64().unwrap_or(2.0), points: Vec::new() }
 }
 
-fn ink_ids(s: &Session) -> Vec<u32> {
+fn ink_ids(s: &Session, si: usize) -> Vec<u32> {
     s.doc()
         .ok()
-        .and_then(|d| d.wb.active().map(|sh| sh.shapes.iter().filter(|x| x.kind == ShapeKind::Ink).map(|x| x.id).collect()))
+        .and_then(|d| d.wb.sheet(si).map(|sh| sh.shapes.iter().filter(|x| x.kind == ShapeKind::Ink).map(|x| x.id).collect()))
         .unwrap_or_default()
 }
 
 fn add(s: &mut Session, p: &Json) -> Result<Json> {
     let strokes = ink::parse_strokes(p, &current_pen(s)).map_err(|e| fail("drawing.ink", e))?;
+    let si = target_sheet(s, p)?;
     let mut calls = Vec::with_capacity(strokes.len());
     for st in &strokes {
         // Any colour: the stroke keeps the shared colour as it was given.
@@ -87,21 +96,21 @@ fn add(s: &mut Session, p: &Json) -> Result<Json> {
         if points.len() == 1 {
             points.push(points[0].clone());
         }
-        calls.push(json!({ "points": points, "color": color, "width": st.width, "tool": tool_name(st.tool) }));
+        calls.push(json!({ "points": points, "color": color, "width": st.width, "tool": tool_name(st.tool), "sheet": si }));
     }
-    let before = ink_ids(s);
+    let before = ink_ids(s, si);
     for call in calls {
         s.execute("ink.stroke", call)?;
     }
-    let ids: Vec<String> = ink_ids(s).into_iter().filter(|id| !before.contains(id)).map(|id| id.to_string()).collect();
+    let ids: Vec<String> = ink_ids(s, si).into_iter().filter(|id| !before.contains(id)).map(|id| id.to_string()).collect();
     Ok(json!({ "ids": ids }))
 }
 
 fn erase(s: &mut Session, p: &Json) -> Result<Json> {
     let gesture = ink::parse_eraser(p, ERASER_RADIUS).map_err(|e| fail("drawing.erase", e))?;
+    let si = target_sheet(s, p)?;
     let d = s.doc()?;
-    let si = d.wb.active_sheet;
-    let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+    let sheet = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
@@ -143,7 +152,7 @@ mod tests {
             .execute(
                 "drawing.ink",
                 json!({ "strokes": [
-                    { "points": [[100, 100], [200, 100]], "color": "#C00000", "width": 1.5 },
+                    { "points": [[100, 100], [200, 100]], "color": { "rgb": "#C00000" }, "width": 1.5 },
                     { "tool": "highlighter", "points": [[100, 160], [200, 160]] },
                 ] }),
             )
@@ -165,7 +174,7 @@ mod tests {
         // Ink moves, but keeps its size and look.
         s.execute("drawing.transform", json!({ "ids": [pen.id], "dx": 10 })).unwrap();
         assert!(s.execute("drawing.transform", json!({ "ids": [pen.id], "rotateBy": 90 })).is_err());
-        assert!(s.execute("drawing.format", json!({ "ids": [pen.id], "fill": { "color": "#00FF00" } })).is_err());
+        assert!(s.execute("drawing.format", json!({ "ids": [pen.id], "fill": { "color": { "rgb": "#00FF00" } } })).is_err());
         // The eraser takes the stroke its path crosses, and only it.
         let r = s.execute("drawing.erase", json!({ "path": [[160, 80], [160, 120]] })).unwrap();
         assert_eq!(r["erased"], 1);
@@ -192,7 +201,7 @@ mod tests {
         let mut s = Session::new();
         s.new_workbook();
         let st = s.execute("ink.highlighter", json!({})).unwrap();
-        assert_eq!((st["tool"].as_str(), st["width"].as_f64(), st["color"].as_str()), (Some("highlighter"), Some(12.0), Some("#FFFF00")));
+        assert_eq!((st["tool"].as_str(), st["width"].as_f64(), &st["color"]), (Some("highlighter"), Some(12.0), &json!({ "rgb": "#FFFF00" })));
         // Picking up the same pen again keeps it in hand.
         assert_eq!(s.execute("ink.highlighter", json!({ "width": 8 })).unwrap()["tool"], "highlighter");
         assert_eq!(s.execute("ink.state", json!({})).unwrap()["width"], 8.0);
@@ -200,5 +209,45 @@ mod tests {
         assert!(s.execute("drawing.ink", json!({ "strokes": [{ "points": [] }] })).is_err());
         assert!(inks(&mut s).is_empty());
         assert_eq!(s.execute("drawing.erase", json!({ "x": 5, "y": 5 })).unwrap()["erased"], 0);
+    }
+
+    /// The pen's colour `ink.state` reads goes back to `ink.pen` unchanged, as a colour object; a
+    /// colour string is refused with the object it stands for, and the pen stays as it was.
+    #[test]
+    fn the_pens_colour_reads_and_writes_as_a_colour_object() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("ink.pen", json!({ "color": { "theme": "accent2", "mods": [["lumMod", 0.75]] } })).unwrap();
+        let read = s.execute("ink.state", json!({})).unwrap();
+        assert_eq!(read["color"], json!({ "theme": "accent2", "mods": [["lumMod", 0.75]] }));
+        s.execute("ink.pencil", json!({})).unwrap();
+        s.execute("ink.pen", json!({ "color": read["color"] })).unwrap();
+        assert_eq!(s.execute("ink.state", json!({})).unwrap()["color"], read["color"], "written back unchanged");
+        let e = s.execute("ink.pen", json!({ "color": "#FF0000" })).unwrap_err().to_string();
+        assert!(e.contains(r##"{"rgb": "#FF0000"}"##), "{e}");
+        assert_eq!(s.execute("ink.state", json!({})).unwrap()["color"], read["color"], "the refused colour leaves the pen");
+        let e = s.execute("drawing.ink", json!({ "strokes": [{ "points": [[1, 1], [9, 9]], "color": "accent1" }] })).unwrap_err().to_string();
+        assert!(e.contains(r#"{"theme": "accent1"}"#), "{e}");
+        assert!(s.execute("ink.stroke", json!({ "points": [[1, 1], [9, 9]], "color": "#00FF00" })).is_err());
+        assert!(inks(&mut s).is_empty());
+    }
+
+    /// `drawing.ink` and `drawing.erase` work on the sheet `sheet` names, the active one staying.
+    #[test]
+    fn ink_goes_on_the_sheet_named() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("sheet.insert", json!({ "name": "Two" })).unwrap();
+        s.execute("sheet.activate", json!({ "sheet": 0 })).unwrap();
+        let r = s.execute("drawing.ink", json!({ "sheet": "Two", "strokes": [{ "points": [[100, 100], [200, 100]] }] })).unwrap();
+        assert_eq!(r["ids"].as_array().map(Vec::len), Some(1));
+        let wb = &s.doc().unwrap().wb;
+        let two = wb.sheet_index("Two").unwrap();
+        assert_eq!(wb.active_sheet, 0);
+        assert!(wb.sheets[0].shapes.is_empty());
+        assert_eq!(wb.sheets[two].shapes.iter().filter(|x| x.kind == ShapeKind::Ink).count(), 1);
+        assert_eq!(s.execute("drawing.erase", json!({ "path": [[150, 80], [150, 120]] })).unwrap()["erased"], 0, "not on the active sheet");
+        assert_eq!(s.execute("drawing.erase", json!({ "sheet": "Two", "path": [[150, 80], [150, 120]] })).unwrap()["erased"], 1);
+        assert!(s.doc().unwrap().wb.sheets[two].shapes.is_empty());
     }
 }

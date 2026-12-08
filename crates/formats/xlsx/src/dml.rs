@@ -118,7 +118,8 @@ pub fn read_fill(e: &El) -> Option<(Fill, Option<GradientKept>)> {
             (!g.stops.is_empty()).then_some((Fill::Gradient(g), kept.some()))
         }
         "pattFill" => {
-            let preset = f.attr("prst").unwrap_or("pct5").to_string();
+            // The pattern in plain words (`percent5` for `pct5`); a code the file format lacks reads as the default.
+            let preset = kition_office_core::drawingml::pattern_preset_from_ooxml(f.attr("prst").unwrap_or("pct5")).unwrap_or("percent5").to_string();
             let fg = f.child("fgClr").and_then(read_color).unwrap_or_else(|| Color::rgb(Rgb(0, 0, 0)));
             let bg = f.child("bgClr").and_then(read_color).unwrap_or_else(|| Color::rgb(Rgb(255, 255, 255)));
             Some((Fill::Pattern(PatternFill { preset, fg, bg }), None))
@@ -215,7 +216,7 @@ pub fn fill_xml(f: &Fill, kept: Option<&GradientKept>) -> String {
         Fill::Gradient(g) if !g.stops.is_empty() => gradient_xml(g, kept),
         Fill::Pattern(p) => format!(
             "<a:pattFill prst=\"{}\"><a:fgClr>{}</a:fgClr><a:bgClr>{}</a:bgClr></a:pattFill>",
-            esc_attr(&p.preset),
+            kition_office_core::drawingml::pattern_preset_ooxml(&p.preset).unwrap_or("pct5"),
             color_xml(&p.fg).unwrap_or_else(|| "<a:srgbClr val=\"000000\"/>".into()),
             color_xml(&p.bg).unwrap_or_else(|| "<a:srgbClr val=\"FFFFFF\"/>".into())
         ),
@@ -650,7 +651,10 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
             "buChar" => pp.bullet = Some(Bullet::Char { char: e.attr("char").unwrap_or("\u{2022}").chars().take(4).collect() }),
             "buAutoNum" => {
                 pp.bullet = Some(Bullet::AutoNum {
-                    scheme: e.attr("type").unwrap_or("arabicPeriod").to_string(),
+                    // The numbering style in plain words (`upperRomanPeriod` for `romanUcPeriod`).
+                    scheme: kition_office_core::drawingml::numbering_style_from_ooxml(e.attr("type").unwrap_or("arabicPeriod"))
+                        .unwrap_or("arabicPeriod")
+                        .to_string(),
                     start_at: e.attr_u32("startAt").unwrap_or(1).clamp(1, 32_767),
                 })
             }
@@ -911,7 +915,8 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
             let _ = write!(inner, "<a:buChar char=\"{}\"/>", esc_attr(char));
         }
         Some(Bullet::AutoNum { scheme, start_at }) => {
-            let a = Attrs::default().o("type", Some(scheme)).o("startAt", (*start_at != 1).then_some(start_at));
+            let code = kition_office_core::drawingml::numbering_style_ooxml(scheme).unwrap_or("arabicPeriod");
+            let a = Attrs::default().o("type", Some(code)).o("startAt", (*start_at != 1).then_some(start_at));
             inner.push_str(&element("a:buAutoNum", &a, ""));
         }
         // A picture bullet names a picture this kit does not write: a plain bullet.

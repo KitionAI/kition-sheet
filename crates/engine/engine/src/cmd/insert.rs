@@ -136,7 +136,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Shapes",
             ["Insert", "Illustrations"],
             None,
-            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, sheet?, width?, height?, text?, fill?, line?}",
+            "{kind: rectangle|roundedRectangle|ellipse|triangle|line|arrow|textBox, at?, sheet?, width?, height?, text?, fill?: {color: {rgb: \"#RRGGBB\"}} | {none: true}, stroke?: {color?, width?, none?}}",
             has_doc,
             insert_shape
         ),
@@ -145,7 +145,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Icons",
             ["Insert", "Illustrations"],
             None,
-            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: hex}",
+            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: colour object ({\"rgb\": \"#1F5FC9\"})}",
             has_doc,
             insert_icon
         ),
@@ -1682,16 +1682,8 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let id = next_object_id(&d.wb)?;
     let at = cell_param(p, "at").unwrap_or(d.selection.active);
-    let fill = super::drawing::paint_param(p.get("fill")).unwrap_or(Some(if text_box {
-        stored::Color::rgb(stored::Rgb(255, 255, 255))
-    } else {
-        stored::Color::theme(stored::SchemeSlot::Accent1)
-    }));
-    let pen = super::drawing::paint_param(p.get("line")).unwrap_or(Some(if text_box {
-        stored::Color::rgb(stored::Rgb(0x80, 0x80, 0x80))
-    } else {
-        super::drawing::accent_pen()
-    }));
+    let fill = if text_box { stored::Color::rgb(stored::Rgb(255, 255, 255)) } else { stored::Color::theme(stored::SchemeSlot::Accent1) };
+    let pen = if text_box { stored::Color::rgb(stored::Rgb(0x80, 0x80, 0x80)) } else { super::drawing::accent_pen() };
     let mut shape = Shape {
         id,
         kind,
@@ -1705,9 +1697,9 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
             one_cell: false,
         },
         geometry: stored::Geom::preset(preset),
-        fill: fill.map_or(stored::Fill::None, stored::Fill::Solid),
+        fill: stored::Fill::Solid(fill),
         stroke: stored::Line {
-            fill: Some(pen.map_or(stored::Fill::None, stored::Fill::Solid)),
+            fill: Some(stored::Fill::Solid(pen)),
             tail: arrow.then_some(stored::LineEnd { kind: stored::LineEndKind::Triangle, ..Default::default() }),
             ..Default::default()
         },
@@ -1718,6 +1710,8 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
     // Its text in the kit's look (a shape's in its middle, centred: `Shape::kit_text`).
     shape.set_text(str_param(p, "text").unwrap_or(""));
     let sheet = sheet_of(s, p, "at")?;
+    // Its own fill and stroke, as `drawing.insert` takes them.
+    super::drawing::format_new(s.doc()?.wb.sheet(sheet).ok_or(EngineError::NoDocument)?, &mut shape, command, p)?;
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.shapes.push(shape);
         Ok(json!({"id": id}))
@@ -2562,7 +2556,14 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let id = next_object_id(&d.wb)?;
     let at = cell_param(p, "at").unwrap_or(d.selection.active);
-    let color = super::format::color_param(p.get("color")).unwrap_or(Color::Theme(1, 0));
+    // Its colour, a colour object (`{"rgb": "#1F5FC9"}`, `{"theme": "accent1"}`); the text colour by default.
+    let fill = match p.get("color").filter(|c| !c.is_null()) {
+        Some(c) => {
+            let c = kition_office_core::model::color_param(c).map_err(|e| bad("icon.insert", format!("`color`: {e}")))?;
+            stored::Fill::Solid(stored::stored_colour(&c).map_err(|e| bad("icon.insert", format!("`color`: {}", e.0)))?)
+        }
+        None => Color::Theme(1, 0).stored().map_or(stored::Fill::None, stored::Fill::Solid),
+    };
     let shape = Shape {
         id,
         kind: ShapeKind::Icon,
@@ -2575,7 +2576,7 @@ fn insert_icon(s: &mut Session, p: &Json) -> Result<Json> {
             mode: anchor_mode_param("icon.insert", p)?.unwrap_or_default(),
             one_cell: false,
         },
-        fill: color.stored().map_or(stored::Fill::None, stored::Fill::Solid),
+        fill,
         text: stored::TextBody::plain(&name),
         ..Default::default()
     };

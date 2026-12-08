@@ -14,16 +14,16 @@ async fn shape_fill_on_changes_the_named_shape_or_refuses_without_writing() {
     for explicit in [false, true] {
         let f = Fixture::new();
         f.colleague(&[
-            ("shape.insert", json!({"kind":"rectangle","at":"F2","fill":"#112233"})),
-            ("shape.insert", json!({"kind":"rectangle","at":"J2","fill":"#445566"})),
+            ("shape.insert", json!({"kind":"rectangle","at":"F2","fill":{"color":{"rgb":"#112233"}}})),
+            ("shape.insert", json!({"kind":"rectangle","at":"J2","fill":{"color":{"rgb":"#445566"}}})),
         ]);
         let basis = f.basis().await;
         f.colleague(&[("cell.set", json!({"cell":"Z20","input":"outside"}))]);
         let before = f.bytes();
         let step = if explicit {
-            json!({"command":"chart.shapeFill","params":{"kind":"shape","id":1,"color":"#abcdef"}})
+            json!({"command":"chart.shapeFill","params":{"kind":"shape","id":1,"color":{"rgb":"#abcdef"}}})
         } else {
-            json!({"command":"chart.shapeFill","on":[1],"params":{"kind":"shape","color":"#abcdef"}})
+            json!({"command":"chart.shapeFill","on":[1],"params":{"kind":"shape","color":{"rgb":"#abcdef"}}})
         };
         let answer = f.call("run", json!({"basis":basis,"steps":[step]})).await;
         match answer {

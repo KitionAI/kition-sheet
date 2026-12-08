@@ -36,7 +36,7 @@ async fn ink_conversion_holds_the_chosen_stroke_and_last_ink_default() {
             }
             let fixture = Fixture::new();
             fixture.colleague(&[
-                ("ink.stroke", json!({"points":[[20,20],[60,60]],"color":"#123456"})),
+                ("ink.stroke", json!({"points":[[20,20],[60,60]],"color":{"rgb":"#123456"}})),
                 ("shape.insert", json!({"kind":"rectangle","at":"C3"})),
             ]);
             let basis = fixture.basis().await;

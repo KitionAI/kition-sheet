@@ -129,7 +129,7 @@ fn a_doughnut_follows_the_theme_in_every_slice() {
 fn chart_change_colors_recolours_every_slice() {
     let mut s = workbook(json!([["Brand", "Share"], ["A", 40], ["B", 30], ["C", 20]]));
     s.execute("chart.insert", json!({"range": "A1:B4", "kind": "pie"})).unwrap();
-    s.execute("chart.changeColors", json!({"colors": ["#FF0000", "#00FF00", "#0000FF"]})).unwrap();
+    s.execute("chart.changeColors", json!({"colors": [{ "rgb": "#FF0000" }, { "rgb": "#00FF00" }, { "rgb": "#0000FF" }]})).unwrap();
     let wb = &s.doc().unwrap().wb;
     let c = chart(&s);
     let slices: Vec<[u8; 4]> = legend_entries(&c, &resolve(wb, 0, &c)).iter().map(|e| e.1).collect();

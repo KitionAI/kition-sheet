@@ -15,7 +15,7 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
         ("arrange.group", json!({"ids":[1,2]})),
         ("drawing.connect", json!({"from":1,"to":2})),
         ("drawing.transform", json!({"id":1,"dx":20})),
-        ("drawing.format", json!({"id":1,"fill":{"color":"#123456"}})),
+        ("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}})),
         ("drawing.text", json!({"id":1,"text":"updated"})),
     ] {
         for (size_command, initial, changed) in [

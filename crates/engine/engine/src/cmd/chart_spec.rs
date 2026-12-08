@@ -245,7 +245,7 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
             s.fill = a
                 .color
                 .as_ref()
-                .map(|c| stored::Color::try_from(c).map(stored::Fill::Solid).map_err(|e| DrawingError::invalid(format!("color: {}", e.0))))
+                .map(|c| stored::stored_colour(c).map(stored::Fill::Solid).map_err(|e| DrawingError::invalid(format!("color: {}", e.0))))
                 .transpose()?;
         }
     }

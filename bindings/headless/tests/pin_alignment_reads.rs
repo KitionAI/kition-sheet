@@ -60,7 +60,7 @@ async fn alignment_ignores_axes_beyond_anchor_conversions_and_retains_source_geo
                 "tail row deleted" => ("row.delete", json!({"rows":"10"})),
                 "tail col size" => ("column.setWidth", json!({"cols":"H","width":74.25})),
                 "tail col deleted" => ("column.delete", json!({"cols":"H"})),
-                "shape fill" => ("chart.shapeFill", json!({"kind":"shape","id":1,"color":"#123456"})),
+                "shape fill" => ("chart.shapeFill", json!({"kind":"shape","id":1,"color":{"rgb":"#123456"}})),
                 "source row" => ("row.setHeight", json!({"rows":"1","height":33})),
                 "source frame" => ("drawing.transform", json!({"id":1,"dx":20})),
                 _ => panic!("unknown change"),

@@ -29,7 +29,7 @@ pub struct EditorState {
     pub mode: Mode,
     pub view_mode: String,
     pub draw_tool: String,
-    pub draw_color: String,
+    pub draw_color: Option<kition_office_core::model::Color>,
     pub draw_width: f32,
     pub draw_shape: Option<String>,
 }

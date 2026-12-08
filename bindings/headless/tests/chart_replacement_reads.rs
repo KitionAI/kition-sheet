@@ -78,10 +78,13 @@ async fn shape_colors_replace_the_previous_color_but_still_name_the_observed_sha
                     } else {
                         command
                     };
-                    fixture.colleague(&[(other_command, json!({"kind":"shape","id":if change == "other shape" {1} else {2},"color":"#123456"}))]);
+                    fixture.colleague(&[(
+                        other_command,
+                        json!({"kind":"shape","id":if change == "other shape" {1} else {2},"color":{"rgb":"#123456"}}),
+                    )]);
                 }
                 let outside = fixture.bytes();
-                let mut params = json!({"kind":"shape","color":"#ABCDEF"});
+                let mut params = json!({"kind":"shape","color":{"rgb":"#ABCDEF"}});
                 if explicit {
                     params["id"] = json!(2);
                 }
