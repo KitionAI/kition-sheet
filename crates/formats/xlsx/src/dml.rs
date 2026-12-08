@@ -872,10 +872,9 @@ fn list_style_xml(ls: &ListStyle) -> String {
 }
 
 fn spacing_xml(tag: &str, s: &Spacing) -> String {
-    match s {
-        Spacing::Lines { value } => format!("<{tag}><a:spcPct val=\"{}\"/></{tag}>", quant::fraction_units(*value).max(0)),
-        Spacing::Points { value } => format!("<{tag}><a:spcPts val=\"{}\"/></{tag}>", quant::text_points_units(*value).max(0)),
-    }
+    // DrawingML has no "at least": it is written as its points.
+    let (element, val) = kition_office_core::drawingml::spacing_ooxml(*s);
+    format!("<{tag}><a:{element} val=\"{}\"/></{tag}>", val.max(0))
 }
 
 /// A paragraph's properties as `tag` (`a:pPr`, `a:lvlNpPr`, `a:defPPr`), with default run

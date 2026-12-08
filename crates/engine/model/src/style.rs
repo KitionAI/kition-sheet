@@ -261,7 +261,7 @@ impl Serialize for Theme {
     fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         let mut theme = stored::Theme { name: self.name.clone(), ..stored::Theme::default() };
         for (slot, value) in THEME_SLOTS.iter().zip(self.colors) {
-            theme.colors.set(*slot, stored::Rgb((value >> 16) as u8, (value >> 8) as u8, value as u8));
+            theme.colors.set(*slot, stored::Color::rgb(stored::Rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)));
         }
         theme.fonts.major.latin.clone_from(&self.major_font);
         theme.fonts.minor.latin.clone_from(&self.minor_font);
@@ -274,7 +274,7 @@ impl<'de> Deserialize<'de> for Theme {
         let form = ThemeForm::deserialize(d)?;
         let mut colors = [0u32; 12];
         for (out, slot) in colors.iter_mut().zip(THEME_SLOTS) {
-            let c = form.theme.colors.get(slot).unwrap_or_default();
+            let c = form.theme.colors.rgb(slot).unwrap_or_default();
             *out = (u32::from(c.0) << 16) | (u32::from(c.1) << 8) | u32::from(c.2);
         }
         Ok(Theme { name: form.theme.name, colors, major_font: form.theme.fonts.major.latin, minor_font: form.theme.fonts.minor.latin, raw: form.raw })

@@ -1286,11 +1286,12 @@ pub fn shape_text(sh: &Shape) -> ShapeText {
         };
         let (line_multiple, line_points) = match props.line_spacing {
             Some(Spacing::Lines { value }) => (value.clamp(0.1, 10.0) as f32, None),
-            Some(Spacing::Points { value }) => (1.0, Some(value.clamp(0.0, 2000.0) as f32)),
+            // At least n points: drawn at its points, as the file writes it.
+            Some(Spacing::Points { value } | Spacing::AtLeast { value }) => (1.0, Some(value.clamp(0.0, 2000.0) as f32)),
             None => (1.0, None),
         };
         let space_before = match props.space_before {
-            Some(Spacing::Points { value }) => value.clamp(0.0, 2000.0) as f32,
+            Some(Spacing::Points { value } | Spacing::AtLeast { value }) => value.clamp(0.0, 2000.0) as f32,
             _ => 0.0,
         };
         let indent = props.margin_left.map_or(0.0, |v| v.clamp(0.0, 4000.0) as f32);
