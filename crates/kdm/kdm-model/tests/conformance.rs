@@ -91,7 +91,7 @@ fn shapes() -> Vec<Shape> {
             st::Paragraph {
                 runs: vec![
                     st::Run::with("Rich", marked),
-                    st::Run { text: "3".into(), kind: st::RunKind::Field { field: "slidenum".into() }, props: st::RunProps::default() },
+                    st::Run { text: "3".into(), kind: st::RunKind::Field { field: "slidenum".into(), format: None }, props: st::RunProps::default() },
                 ],
                 ..st::Paragraph::default()
             },
