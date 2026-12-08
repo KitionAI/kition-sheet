@@ -366,8 +366,10 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
 }
 
 fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
+    // The parameters with each chart word as the shared change takes it.
     let taken = chart_spec::taken_words(p).map_err(|e| fail(cmd, e))?;
-    let op = DrawingOp::parse(cmd, &taken).map_err(|e| fail(cmd, e))?;
+    let p: &Json = &taken;
+    let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let ids: Vec<u32> = op.ids().iter().map(|id| id.parse::<u32>().map_err(|_| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
     let d = s.doc()?;
     // The objects' own sheet, whichever is active.
