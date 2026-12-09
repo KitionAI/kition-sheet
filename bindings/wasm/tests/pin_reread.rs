@@ -8,7 +8,7 @@ use serde_json::json;
 fn premise_fork_retains_the_format_painter_snapshot() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({"cell":"B2","input":"destination"})).unwrap();
-    doc.execute("format.bold", json!({"range":"A1","on":true})).unwrap();
+    doc.execute("format.bold", json!({"range":"A1","bold":true})).unwrap();
     doc.execute("select.set", json!({"range":"A1"})).unwrap();
     doc.execute("edit.formatPainter", json!({"sticky":true})).unwrap();
     doc.version().unwrap();
@@ -95,7 +95,7 @@ fn historical_logical_coverage_does_not_turn_padding_into_a_relocation() {
 fn reread_imports_new_referenced_objects() {
     for (command, params) in [
         ("table.insert", json!({"range":"Z20:AA22","name":"ReceiptTable","header":true})),
-        ("format.bold", json!({"range":"B7","on":true})),
+        ("format.bold", json!({"range":"B7","bold":true})),
         ("name.define", json!({"name":"Rate","refersTo":"0.2"})),
     ] {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();

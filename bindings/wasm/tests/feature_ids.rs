@@ -88,7 +88,7 @@ fn named_style_tool_ids_survive_redefinition_rename_and_reopen() {
     let table = named(&mut doc, "First");
     let cell = named(&mut doc, "Entry");
     doc.execute("table.newStyle", json!({"name":"Renamed","replace":table,"elements":{"headerRow":{"italic":true}}})).unwrap();
-    doc.execute("format.bold", json!({"range":"A1","on":true})).unwrap();
+    doc.execute("format.bold", json!({"range":"A1","bold":true})).unwrap();
     doc.execute("style.add", json!({"name":"Entry","fromCell":"A1"})).unwrap();
     assert_eq!(named(&mut doc, "Renamed"), table);
     assert_eq!(named(&mut doc, "Entry"), cell);

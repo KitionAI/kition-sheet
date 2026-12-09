@@ -62,7 +62,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Focus Cell",
             ["View", "Show"],
             None,
-            "{on?, color?: \"#RRGGBB\"} (without `on` or `color`: toggles) → {on, color}; highlights the selection's rows and columns (高亮行列, the person's view, not saved with the workbook)",
+            "{focusCell?, color?: \"#RRGGBB\"} (without `focusCell` or `color`: toggles) → {focusCell, color}; highlights the selection's rows and columns (高亮行列, the person's view, not saved with the workbook)",
             always,
             focus_cell
         ),
@@ -345,13 +345,13 @@ fn focus_cell(s: &mut Session, p: &Json) -> Result<Json> {
         let color = hex_color(text).ok_or_else(|| bad("view.focusCell", format!("not a colour: `{text}`")))?;
         s.prefs.focus_color = format!("#{color:06X}");
     }
-    s.prefs.focus_cell = match bool_param(p, "on") {
+    s.prefs.focus_cell = match bool_param(p, "focusCell") {
         Some(on) => on,
         // A colour alone keeps it as it is; nothing toggles it.
         None if p.get("color").is_some() => s.prefs.focus_cell,
         None => !s.prefs.focus_cell,
     };
-    Ok(json!({"on": s.prefs.focus_cell, "color": s.prefs.focus_color}))
+    Ok(json!({"focusCell": s.prefs.focus_cell, "color": s.prefs.focus_color}))
 }
 
 /// Shows or hides the formula bar. It is the person's view of every

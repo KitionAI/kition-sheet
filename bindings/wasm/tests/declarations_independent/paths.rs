@@ -173,13 +173,13 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
             run(&mut doc, "cell.set", json!({"cell":"B3","input":"old"}));
         }
         "edit.clearFormats" => {
-            run(&mut doc, "format.bold", json!({"range":"B2:C3","on":true}));
+            run(&mut doc, "format.bold", json!({"range":"B2:C3","bold":true}));
         }
         "edit.clearHyperlinks" => {
             run(&mut doc, "link.insert", json!({"cell":"B2","target":"https://example.com"}));
         }
-        "format.italic" if params.get("on") == Some(&json!(false)) => {
-            run(&mut doc, "format.italic", json!({"range":"B2","on":true}));
+        "format.italic" if params.get("italic") == Some(&json!(false)) => {
+            run(&mut doc, "format.italic", json!({"range":"B2","italic":true}));
         }
         "format.borders" if params.get("preset") == Some(&json!("none")) => {
             run(&mut doc, "format.borders", json!({"range":"B2:C3","preset":"outside"}));

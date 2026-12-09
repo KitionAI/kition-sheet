@@ -545,7 +545,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     if (focusSynced.current !== doc) {
       focusSynced.current = doc
       const wanted = storedFocus()
-      if (wanted && (wanted.on !== state.focusCell || wanted.color.toUpperCase() !== state.focusColor.toUpperCase())) void editor.run('view.focusCell', { on: wanted.on, color: wanted.color })
+      if (wanted && (wanted.on !== state.focusCell || wanted.color.toUpperCase() !== state.focusColor.toUpperCase())) void editor.run('view.focusCell', { focusCell: wanted.on, color: wanted.color })
       return
     }
     writeKitStore('sheet', 'focusCell', { on: state.focusCell, color: state.focusColor })

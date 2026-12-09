@@ -1067,7 +1067,7 @@ fn the_highlight_tints_the_selections_rows_and_columns_as_overlays() {
     };
     assert!(tints(&mut doc).is_empty(), "off by default");
     let pixels_before = doc.render(0.0, 0.0, 1.0, 300, 200).unwrap();
-    doc.execute("view.focusCell", json!({ "on": true })).unwrap();
+    doc.execute("view.focusCell", json!({ "focusCell": true })).unwrap();
     let on = tints(&mut doc);
     assert_eq!(on.len(), 4, "left and right of the cell in its row, above and below it in its column");
     let (x0, y0) = (HEADER_W + 2.0 * CW, HEADER_H + 5.0 * RH);
@@ -1084,7 +1084,7 @@ fn the_highlight_tints_the_selections_rows_and_columns_as_overlays() {
     assert!(range.iter().any(|(q, _)| (q[0][1] - (HEADER_H + RH)).abs() < 0.5 && (q[2][1] - (HEADER_H + 4.0 * RH)).abs() < 0.5));
     doc.execute("view.focusCell", json!({ "color": "#3D7FE0" })).unwrap();
     assert!(tints(&mut doc).iter().all(|(_, c)| c[..3] == [0x3D, 0x7F, 0xE0] && c[3] < 200), "a deep colour is fainter");
-    doc.execute("view.focusCell", json!({ "on": false })).unwrap();
+    doc.execute("view.focusCell", json!({ "focusCell": false })).unwrap();
     assert!(tints(&mut doc).is_empty());
     assert!(!doc.dirty());
 }
@@ -1153,7 +1153,7 @@ fn the_freeze_lines_show_when_zoomed_out() {
 #[test]
 fn the_format_painter_paints_what_is_pressed_and_esc_puts_it_down() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    doc.execute("format.bold", json!({ "range": "A1", "on": true })).unwrap();
+    doc.execute("format.bold", json!({ "range": "A1", "bold": true })).unwrap();
     doc.execute("select.set", json!({ "range": "A1" })).unwrap();
     doc.execute("edit.formatPainter", json!({})).unwrap();
     assert_eq!(get(&doc, "formatPainter"), json!("once"));

@@ -1447,7 +1447,7 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
         }
         s.execute(
             "format.bold",
-            json!({"range": RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1(), "on": true, "sheet": sheet}),
+            json!({"range": RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)).a1(), "bold": true, "sheet": sheet}),
         )?;
         s.execute("data.group", json!({"rows": format!("{}:{}", g0 + 1, g1 + 1), "sheet": sheet}))?;
         inserted += 1;

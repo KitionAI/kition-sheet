@@ -124,7 +124,7 @@ fn only_format_writes_the_look_into_the_cells() {
 fn headers_get_names_keep_their_format_and_lose_formulas() {
     let mut s = session();
     run(&mut s, "range.setValues", json!({"range": "A1", "values": [[null, "地区", "=1+1"], [1, 2, 3], [4, 5, 6]]}));
-    run(&mut s, "format.bold", json!({"range": "B1", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "B1", "bold": true}));
     run(&mut s, "table.formatAs", json!({"range": "A1:C3", "style": "TableStyleMedium2", "header": true, "columnPrefix": "列"}));
     assert_eq!(value(&mut s, "A1"), json!("列1"), "TS-C73: an empty header is named");
     assert_eq!(value(&mut s, "B1"), json!("地区"), "TS-C75: text stays the header");

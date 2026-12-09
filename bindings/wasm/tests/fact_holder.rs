@@ -58,7 +58,7 @@ fn undo_redo_and_a_follower_keep_the_private_fact_holder() {
         ("row.insert", json!({ "rows": "2:2" })),
         ("cell.set", json!({ "cell": "B5", "input": "7" })),
         ("column.insert", json!({ "cols": "B:B" })),
-        ("format.bold", json!({ "range": "A1:C1", "on": true })),
+        ("format.bold", json!({ "range": "A1:C1", "bold": true })),
         ("row.delete", json!({ "rows": "1" })),
     ];
     for (command, params) in &edits {

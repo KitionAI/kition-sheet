@@ -39,7 +39,7 @@ fn styled_a1(s: &mut Session) {
     run(s, "cell.set", json!({"cell": "A1", "input": "0.5"}));
     run(s, "format.fontName", json!({"range": "A1", "fontFamily": "楷体"}));
     run(s, "format.color", json!({"range": "A1", "color": { "rgb": "#FF0000" }}));
-    run(s, "format.bold", json!({"range": "A1", "on": true}));
+    run(s, "format.bold", json!({"range": "A1", "bold": true}));
     run(s, "format.fillColor", json!({"range": "A1", "color": { "rgb": "#FFFF00" }}));
     run(s, "format.numberFormat", json!({"range": "A1", "code": "0.00%"}));
 }
@@ -134,7 +134,7 @@ fn merged_areas_are_painted_and_keep_the_targets_content() {
     let mut s = session();
     run(&mut s, "cell.set", json!({"cell": "A1", "input": "title"}));
     run(&mut s, "cell.mergeCenter", json!({"range": "A1:C1"}));
-    run(&mut s, "format.bold", json!({"range": "A1:C1", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A1:C1", "bold": true}));
     for (cell, text) in [("B3", "one"), ("C3", "two"), ("D3", "three")] {
         run(&mut s, "cell.set", json!({"cell": cell, "input": text}));
     }
@@ -154,7 +154,7 @@ fn merged_areas_are_painted_and_keep_the_targets_content() {
 #[test]
 fn whole_rows_and_columns_are_painted_without_resizing_them() {
     let mut s = session();
-    run(&mut s, "format.bold", json!({"range": "A1", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A1", "bold": true}));
     run(&mut s, "format.fillColor", json!({"range": "A1", "color": { "rgb": "#FFFF00" }}));
     run(&mut s, "cell.set", json!({"cell": "H5", "input": "x"}));
     run(&mut s, "column.setWidth", json!({"cols": "H", "width": 90}));
@@ -247,13 +247,13 @@ fn formatting_leaves_rows_a_filter_hides_and_formats_rows_hidden_by_hand() {
     run(&mut s, "range.setValues", json!({"range": "A1", "values": [["k"], ["a"], ["b"], ["a"], ["b"]]}));
     run(&mut s, "data.filter", json!({"range": "A1:A5"}));
     run(&mut s, "data.filterBy", json!({"column": 0, "values": ["a"]}));
-    run(&mut s, "format.bold", json!({"range": "A2:A5", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A2:A5", "bold": true}));
     assert!(style(&s, "A2").font.bold && style(&s, "A4").font.bold);
     assert!(!style(&s, "A3").font.bold && !style(&s, "A5").font.bold, "FONT-C125: filtered rows are left alone");
 
     let mut s = session();
     run(&mut s, "row.hide", json!({"rows": "3"}));
-    run(&mut s, "format.bold", json!({"range": "A2:A4", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A2:A4", "bold": true}));
     assert!(style(&s, "A3").font.bold, "FONT-C126: rows hidden by hand are formatted");
 }
 
@@ -267,7 +267,7 @@ fn fonts_and_rich_text_survive_saving() {
         "cell.formatText",
         json!({"cell": "A1", "start": 2, "end": 4, "fontFamily": "楷体", "bold": true, "color": { "rgb": "#FF0000" }, "strikethrough": "single"}),
     );
-    run(&mut s, "format.underline", json!({"range": "B1", "on": true}));
+    run(&mut s, "format.underline", json!({"range": "B1", "underline": true}));
     let bytes = save_bytes(&s.doc().unwrap().wb, "Book.xlsx").unwrap();
     let wb = open_bytes("Book.xlsx", &bytes).unwrap().0;
     let sheet = wb.active().unwrap();

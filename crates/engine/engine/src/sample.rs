@@ -116,7 +116,7 @@ fn sales(s: &mut Session) -> bool {
     ok &= run(s, "cell.set", json!({"cell": "C17", "input": "=SUM(F5:F10)/SUM(C5:C10)-1"}));
     ok &= run(s, "format.numberFormat", json!({"range": "C15", "code": "\"$\"#,##0"}));
     ok &= run(s, "format.numberFormat", json!({"range": "C16:C17", "code": "0.0%"}));
-    ok &= run(s, "format.bold", json!({"range": "B14:B17", "on": true}));
+    ok &= run(s, "format.bold", json!({"range": "B14:B17", "bold": true}));
     ok &= run(s, "format.borders", json!({"range": "B14:C17", "preset": "outside"}));
     ok &= run(s, "format.fillColor", json!({"range": "B14:C17", "color": { "rgb": "#F2F7FC" }}));
     ok &= run(s, "comment.addNote", json!({"cell": "H4", "body": "Q4 vs Q1 growth for each region."}));

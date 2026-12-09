@@ -495,7 +495,7 @@ try {
 
   await section('INS-C71 单元格格式的继承（向上/向左取前一行列，向下/向右取后一行列）', async () => {
     await table(10, 6, 'A1')
-    await ai([{ command: 'format.bold', params: { range: 'B3', on: true } }, { command: 'format.bold', params: { range: 'A1', on: true } }])
+    await ai([{ command: 'format.bold', params: { range: 'B3', bold: true } }, { command: 'format.bold', params: { range: 'A1', bold: true } }])
     const bold = async (ref) => (await cellOf(ref)).style?.font?.bold === true
     await select('B4')
     await viaRibbon('insert', 'rows-above')

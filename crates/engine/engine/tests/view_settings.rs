@@ -90,11 +90,11 @@ fn the_highlight_is_the_persons_and_never_the_workbooks() {
     let mut s = session();
     let undo = s.doc().unwrap().undo.len();
     assert!(!s.prefs.focus_cell);
-    assert_eq!(run(&mut s, "view.focusCell", json!({})), json!({"on": true, "color": "#FBE9C6"}));
+    assert_eq!(run(&mut s, "view.focusCell", json!({})), json!({"focusCell": true, "color": "#FBE9C6"}));
     // A colour alone keeps it as it is (on here, off below).
-    assert_eq!(run(&mut s, "view.focusCell", json!({"color": "#3d7fe0"})), json!({"on": true, "color": "#3D7FE0"}));
-    run(&mut s, "view.focusCell", json!({"on": false}));
-    assert_eq!(run(&mut s, "view.focusCell", json!({"color": "#E8A33D"})), json!({"on": false, "color": "#E8A33D"}));
+    assert_eq!(run(&mut s, "view.focusCell", json!({"color": "#3d7fe0"})), json!({"focusCell": true, "color": "#3D7FE0"}));
+    run(&mut s, "view.focusCell", json!({"focusCell": false}));
+    assert_eq!(run(&mut s, "view.focusCell", json!({"color": "#E8A33D"})), json!({"focusCell": false, "color": "#E8A33D"}));
     assert!(s.execute("view.focusCell", json!({"color": "red"})).is_err());
     let d = s.doc().unwrap();
     assert!(!d.is_dirty(), "turning it on and choosing colours changes nothing in the workbook");

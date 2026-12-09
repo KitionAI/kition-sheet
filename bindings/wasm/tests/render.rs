@@ -13,7 +13,7 @@ fn book() -> SheetDocument {
     let mut book = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     book.execute("sheet.rename", json!({ "name": "Data" })).unwrap();
     book.execute("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120], ["South", 80], ["East", 95]] })).unwrap();
-    book.execute("format.bold", json!({ "range": "A1:B1", "on": true })).unwrap();
+    book.execute("format.bold", json!({ "range": "A1:B1", "bold": true })).unwrap();
     book.execute("sheet.insert", json!({ "name": "Notes", "before": 9 })).unwrap();
     book.execute("range.setValues", json!({ "range": "A1", "values": [["Ship", "Friday"], ["Owner", "Lee"]] })).unwrap();
     book

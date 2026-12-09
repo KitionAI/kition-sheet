@@ -2111,7 +2111,7 @@ mod tests {
         let mut s = s();
         let header = "Term 1 : Drama : Continuous Assessment";
         s.execute("range.setValues", json!({"range": "A1", "values": [[header, header]]})).unwrap();
-        s.execute("format.wrapText", json!({"range": "A1:B1", "on": true})).unwrap();
+        s.execute("format.wrapText", json!({"range": "A1:B1", "wrap": true})).unwrap();
         s.execute("format.orientation", json!({"range": "A1", "angle": "up"})).unwrap();
         s.execute("format.orientation", json!({"range": "B1", "angle": "down"})).unwrap();
         s.execute("column.setWidth", json!({"cols": "A:B", "width": 35.25})).unwrap();

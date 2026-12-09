@@ -184,15 +184,15 @@ async function styledA1() {
     { command: 'cell.set', params: { cell: 'A1', input: '0.5' } },
     { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
     { command: 'format.fontSize', params: { range: 'A1', fontSize: 14 } },
-    { command: 'format.bold', params: { range: 'A1', on: true } },
-    { command: 'format.italic', params: { range: 'A1', on: true } },
-    { command: 'format.underline', params: { range: 'A1', on: true } },
-    { command: 'format.strikethrough', params: { range: 'A1', on: true } },
+    { command: 'format.bold', params: { range: 'A1', bold: true } },
+    { command: 'format.italic', params: { range: 'A1', italic: true } },
+    { command: 'format.underline', params: { range: 'A1', underline: true } },
+    { command: 'format.strikethrough', params: { range: 'A1', strikethrough: true } },
     { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
     { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
     { command: 'format.numberFormat', params: { range: 'A1', code: '0.00%' } },
     { command: 'format.alignCenter', params: { range: 'A1' } },
-    { command: 'format.wrapText', params: { range: 'A1', on: true } },
+    { command: 'format.wrapText', params: { range: 'A1', wrap: true } },
     { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
     // A fixed height, so the rows below stay where clickCell finds them.
     { command: 'row.setHeight', params: { rows: '1', height: 15 } },
@@ -388,7 +388,7 @@ try {
   await section('FP-C23 整行整列', async () => {
     await fresh()
     await ai([
-      { command: 'format.bold', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
       { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
       { command: 'cell.set', params: { cell: 'C5', input: '行内' } },
     ])
@@ -438,7 +438,7 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '标题' } },
-      { command: 'format.bold', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
       { command: 'cell.mergeCenter', params: { range: 'A1:C1' } },
       { command: 'range.setValues', params: { range: 'B3', values: [['一', '二', '三']] } },
     ])
@@ -791,7 +791,7 @@ try {
       { command: 'cell.set', params: { cell: 'A1', input: '楷体' } },
       { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
       { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
-      { command: 'format.bold', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
       { command: 'range.setValues', params: { range: 'B1', values: [['b', 'c']] } },
     ])
     await click('A1')
@@ -923,7 +923,7 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '颜色' } },
-      { command: 'format.bold', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
     ])
     await page.evaluate(() => undefined)
     await click('A1')
@@ -1258,7 +1258,7 @@ try {
     await fresh()
     await ai([
       { command: 'cell.set', params: { cell: 'A1', input: '可编辑' } },
-      { command: 'format.bold', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
     ])
     await click('A1')
     await boldButton().click()
@@ -1268,9 +1268,9 @@ try {
     await ai([
       { command: 'format.fontName', params: { range: 'A1', fontFamily: '楷体' } },
       { command: 'format.fontSize', params: { range: 'A1', fontSize: 16 } },
-      { command: 'format.italic', params: { range: 'A1', on: true } },
-      { command: 'format.underline', params: { range: 'A1', on: true } },
-      { command: 'format.strikethrough', params: { range: 'A1', on: true } },
+      { command: 'format.italic', params: { range: 'A1', italic: true } },
+      { command: 'format.underline', params: { range: 'A1', underline: true } },
+      { command: 'format.strikethrough', params: { range: 'A1', strikethrough: true } },
     ])
     await touch()
     const version = await page.evaluate((path) => window.devHost.files.get(path)?.version ?? 0, h.docPath())

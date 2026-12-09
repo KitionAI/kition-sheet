@@ -32,7 +32,7 @@ fn in_memory_equals_saved_on_the_conformance_file_and_drawing_fixture() {
     let basic = include_bytes!("../../../conformance/basic.xlsx");
     for (command, params) in [
         ("cell.set", json!({"cell":"B7","input":"42"})),
-        ("format.bold", json!({"range":"B7","on":true})),
+        ("format.bold", json!({"range":"B7","bold":true})),
         ("sheet.rename", json!({"name":"Renamed"})),
         ("row.insert", json!({"rows":"2:2"})),
         ("drawing.insert", json!({"kind":"textBox","text":"A note","frame":{"x":12.123456,"y":24.654321,"width":50.123456,"height":30.654321}})),
@@ -66,7 +66,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("cell.set", json!({"cell":"B7","input":"42"})),
             ("cell.set", json!({"cell":"B7","input":"=SUM(B2:B6)"})),
             ("range.setValues", json!({"range":"X1:Y3","values":[["Item","Amount"],["First",12],["Second",24]]})),
-            ("format.bold", json!({"range":"B7","on":true})),
+            ("format.bold", json!({"range":"B7","bold":true})),
             ("format.numberFormat", json!({"range":"B7","code":"0.000"})),
             ("cell.formatText", json!({"cell":"X2","start":0,"end":3,"bold":true})),
             ("edit.fillDown", json!({"range":"X2:Y4"})),
@@ -410,7 +410,7 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     doc.execute("comment.add", json!({"cell":"B2","body":"First","author":"Ann"})).unwrap();
     let steps = [
         ("cell.set", json!({"cell":"A2","input":"42"})),
-        ("format.bold", json!({"range":"A2","on":true})),
+        ("format.bold", json!({"range":"A2","bold":true})),
         ("format.fillColor", json!({"range":"A3","color":{"rgb":"#C00000"}})),
         ("sheet.rename", json!({"name":"Results"})),
         ("data.filterBy", json!({"column":"A","criterion":{"kind":"top","bottom":false,"percent":true,"count":0.5}})),

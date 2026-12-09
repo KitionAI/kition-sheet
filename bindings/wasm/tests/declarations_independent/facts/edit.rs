@@ -168,24 +168,22 @@ fn style(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     let fitted =
         if range.is_full_cols() || range.is_full_rows() { range.intersection(&cx.wb.sheets[si].used_range().unwrap()).unwrap() } else { range };
     cx.fit(out, si, fitted);
+    // A switch's parameter is named after what it sets; without it the active cell's is flipped.
+    let switch = match command {
+        "format.bold" => Some("bold"),
+        "format.italic" => Some("italic"),
+        "format.underline" | "format.doubleUnderline" => Some("underline"),
+        "format.strikethrough" => Some("strikethrough"),
+        "format.superscript" => Some("superscript"),
+        "format.subscript" => Some("subscript"),
+        "format.wrapText" => Some("wrap"),
+        "format.shrinkToFit" => Some("shrink"),
+        "cell.lock" => Some("locked"),
+        _ => None,
+    };
     let active_style = matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal")
-        || params.get("on").is_none()
-            && matches!(
-                command,
-                "format.alignLeft" | "format.alignCenter" | "format.alignRight" | "format.justify" | "format.underline" | "format.doubleUnderline"
-            )
-        || params.get("on").is_none()
-            && matches!(
-                command,
-                "format.bold"
-                    | "format.italic"
-                    | "format.strikethrough"
-                    | "format.superscript"
-                    | "format.subscript"
-                    | "format.wrapText"
-                    | "format.shrinkToFit"
-                    | "cell.lock"
-            );
+        || matches!(command, "format.alignLeft" | "format.alignCenter" | "format.alignRight" | "format.justify")
+        || switch.is_some_and(|name| params.get(name).is_none());
     if active_style {
         cx.address(out, cx.active, RangeRef::cell(cx.active_cell));
         cx.inherited_style(out, cx.active, cx.active_cell);

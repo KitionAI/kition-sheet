@@ -64,7 +64,7 @@ fn entering_empty_cells_preserves_whole_sheet_formatting() {
 #[test]
 fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
     let mut s = s();
-    s.execute("format.bold", json!({"range": "B:B", "on": true})).unwrap();
+    s.execute("format.bold", json!({"range": "B:B", "bold": true})).unwrap();
     s.execute("format.set", json!({"range": "3:3", "style": {"numberFormat": "@", "font": {"italic": true}}})).unwrap();
     s.execute("format.color", json!({"range": "B3", "color": { "rgb": "#FF0000" }})).unwrap();
     let expected = {
@@ -238,7 +238,7 @@ fn no_border_clears_only_shared_edges_and_undo_restores_them() {
         let mut s = s();
         s.execute("range.setValues", json!({"range": "A1", "values": [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16]]})).unwrap();
         s.execute("cell.set", json!({"cell": "D4", "input": "=SUM(A1:C1)"})).unwrap();
-        s.execute("format.bold", json!({"range": "A1:D4", "on": true})).unwrap();
+        s.execute("format.bold", json!({"range": "A1:D4", "bold": true})).unwrap();
         for preset in ["all", "diagonalDown"] {
             s.execute("format.borders", json!({"range": "A1:D4", "preset": preset, "style": "double", "color": { "rgb": "#CC3344" }})).unwrap();
         }
@@ -321,8 +321,8 @@ fn rich_clipboard_copies_selected_displayed_cells_and_styles() {
     s.execute("cell.set", json!({"cell": "A1", "input": "outside selection"})).unwrap();
     s.execute("range.setValues", json!({"range": "B2", "values": [[0.125, "<tag>&\"\nnext"], [0.25, "last"]]})).unwrap();
     s.execute("format.numberFormat", json!({"range": "B2:B3", "code": "0.0%"})).unwrap();
-    s.execute("format.bold", json!({"range": "B2", "on": true})).unwrap();
-    s.execute("format.italic", json!({"range": "B2", "on": true})).unwrap();
+    s.execute("format.bold", json!({"range": "B2", "bold": true})).unwrap();
+    s.execute("format.italic", json!({"range": "B2", "italic": true})).unwrap();
     s.execute("format.color", json!({"range": "B2", "color": { "rgb": "#123456" }})).unwrap();
     s.execute("format.fillColor", json!({"range": "B2", "color": { "rgb": "#FEDCBA" }})).unwrap();
     let copied = s.execute("edit.copy", json!({"range": "B2:C3", "html": true})).unwrap();
@@ -562,8 +562,8 @@ fn protected(extra: serde_json::Value) -> Session {
     s.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3]]})).unwrap();
     s.execute("cell.set", json!({"cell": "B1", "input": "=A1+D1"})).unwrap();
     s.execute("range.setValues", json!({"range": "D1", "values": [[10], [20], [30]]})).unwrap();
-    s.execute("cell.lock", json!({"range": "D1:D3", "on": false})).unwrap();
-    s.execute("cell.lock", json!({"range": "10:10", "on": false})).unwrap();
+    s.execute("cell.lock", json!({"range": "D1:D3", "locked": false})).unwrap();
+    s.execute("cell.lock", json!({"range": "10:10", "locked": false})).unwrap();
     s.execute("sheet.protect", extra).unwrap();
     s
 }
@@ -2035,7 +2035,7 @@ fn formatting_a_rich_cell_formats_all_of_its_text() {
     s.execute("select.set", json!({"range": "A1"})).unwrap();
     // Bold on the cell: the first run no longer sets its own (it was bold already); italic
     // untouched by any run stays from the style.
-    s.execute("format.bold", json!({"on": true})).unwrap();
+    s.execute("format.bold", json!({"bold": true})).unwrap();
     s.execute("format.color", json!({"color": { "rgb": "#0000FF" }})).unwrap();
     let after = runs(&s, "A1");
     assert!(after.is_empty(), "every run property the cell's style now sets is gone: {after:?}");

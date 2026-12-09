@@ -70,10 +70,10 @@ ROW formula.watchWindow | params={"add":"Sheet2!B2"} | resolves=add literal watc
 ROW formula.watchWindow | params={"remove":"Sheet2!B2"} | resolves=remove exact watch-address string key; no A1 normalization | holds=_sc_watch stored list; remaining watched-cell data for response | reads=part | writes=replace watch list excluding exact string | note=extra.rs:1177 query-marked mutation
 
 # cmd/draw.rs and cmd/ink.rs: ink geometry is sheet points converted through active-sheet axes.
-ROW ink.pen | params={"on":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session draw_tool,default color/width when changing tool,clear on off only if same tool | note=draw.rs:66; explicit color/width override defaults
-ROW ink.pencil | params={"on":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session pencil tool and tool-specific defaults when changing | note=draw.rs:66
-ROW ink.highlighter | params={"on":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session highlighter tool and defaults when changing | note=draw.rs:66
-ROW ink.eraser | params={"on":false} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session draw_tool only; returns draw_state | note=draw.rs:90 off retains another tool
+ROW ink.pen | params={"active":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session draw_tool,default color/width when changing tool,clear on off only if same tool | note=draw.rs:66; explicit color/width override defaults
+ROW ink.pencil | params={"active":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session pencil tool and tool-specific defaults when changing | note=draw.rs:66
+ROW ink.highlighter | params={"active":true} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session highlighter tool and defaults when changing | note=draw.rs:66
+ROW ink.eraser | params={"active":false} | resolves=no workbook object | holds=none | reads=mode,draw_color,draw_width | writes=session draw_tool only; returns draw_state | note=draw.rs:90 off retains another tool
 ROW ink.select | params={} | resolves=none | holds=none | reads=draw_color,draw_width | writes=clear draw_tool and draw_shape; returns draw_state | note=draw.rs:16
 ROW ink.shape | params={"preset":"rect"} | resolves=preset via shared preset table/line presets | holds=none | reads=none | writes=session draw_shape and clear draw_tool when preset supplied; null clears draw_shape only | note=draw.rs:23
 ROW ink.lasso | params={} | resolves=none | holds=none | reads=none | writes=clear session draw_tool | note=draw.rs:38

@@ -152,7 +152,7 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
             run(s, "column.delete", json!({"cols": "A:A"}));
         }),
         ("style change", |s| {
-            run(s, "format.bold", json!({"range": "A1:B1", "on": true}));
+            run(s, "format.bold", json!({"range": "A1:B1", "bold": true}));
             run(s, "format.fillColor", json!({"range": "B2:B4", "color": { "rgb": "#ffeeaa" }}));
         }),
         ("sheet add", |s| {
@@ -480,7 +480,7 @@ fn random_command(s: &mut Session, rng: &mut Rng) -> String {
             let col = (b'A' + rng.below(4) as u8) as char;
             ("column.delete", json!({"cols": format!("{col}:{col}")}))
         }
-        8 => ("format.bold", json!({"range": format!("{}:{}", a1(rng), a1(rng)), "on": rng.below(2) == 0})),
+        8 => ("format.bold", json!({"range": format!("{}:{}", a1(rng), a1(rng)), "bold": rng.below(2) == 0})),
         9 => ("data.sortAscending", json!({"range": "A2:B6", "column": "B"})),
         10 => {
             let col = (b'A' + rng.below(4) as u8) as char;

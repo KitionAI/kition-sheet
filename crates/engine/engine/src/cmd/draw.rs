@@ -10,14 +10,14 @@ use super::*;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 2} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})", has_doc, |s, p| pen(s, p, "pen")),
-        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 1} (color: a colour object such as {\"rgb\": \"#595959\"})", has_doc, |s, p| pen(s, p, "pencil")),
-        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{on?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 12} (color: a colour object such as {\"rgb\": \"#FFFF00\"})", has_doc, |s, p| pen(
+        cmd!(noundo "ink.pen", "Pen", ["Draw", "Tools"], None, "{active?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 2} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})", has_doc, |s, p| pen(s, p, "pen")),
+        cmd!(noundo "ink.pencil", "Pencil", ["Draw", "Tools"], None, "{active?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 1} (color: a colour object such as {\"rgb\": \"#595959\"})", has_doc, |s, p| pen(s, p, "pencil")),
+        cmd!(noundo "ink.highlighter", "Highlighter", ["Draw", "Tools"], None, "{active?: bool (default true), color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?: 12} (color: a colour object such as {\"rgb\": \"#FFFF00\"})", has_doc, |s, p| pen(
             s,
             p,
             "highlighter"
         )),
-        cmd!(noundo "ink.eraser", "Eraser", ["Draw", "Tools"], None, "{on?: bool (default true)}", has_doc, eraser),
+        cmd!(noundo "ink.eraser", "Eraser", ["Draw", "Tools"], None, "{active?: bool (default true)}", has_doc, eraser),
         cmd!(noundo "ink.select", "Select", ["Draw", "Tools"], None, "{}", has_doc, |s, _| {
             s.draw_tool = String::new();
             s.draw_shape = None;
@@ -79,9 +79,9 @@ fn pen_colour(command: &str, c: &Json) -> Result<dm::Color> {
     dm::color_param(c).map_err(|e| bad(command, format!("`color`: {e}")))
 }
 
-/// Picks up pen `tool` (`on: false` puts it down), with its colour and width.
+/// Picks up pen `tool` (`active: false` puts it down), with its colour and width.
 fn pen(s: &mut Session, p: &Json, tool: &str) -> Result<Json> {
-    let on = bool_param(p, "on").unwrap_or(true);
+    let on = bool_param(p, "active").unwrap_or(true);
     if !on {
         if s.draw_tool == tool {
             s.draw_tool = String::new();
@@ -106,7 +106,7 @@ fn pen(s: &mut Session, p: &Json, tool: &str) -> Result<Json> {
 }
 
 fn eraser(s: &mut Session, p: &Json) -> Result<Json> {
-    let on = bool_param(p, "on").unwrap_or(true);
+    let on = bool_param(p, "active").unwrap_or(true);
     s.draw_tool = if on {
         "eraser".into()
     } else if s.draw_tool == "eraser" {

@@ -134,7 +134,7 @@ fn a_checkbox_is_content_not_format() {
     run(&mut s, "edit.pasteSpecial", json!({"what": "formats"}));
     assert!(!styled(&s, "C1"));
     run(&mut s, "cell.set", json!({"cell": "D1", "input": "x"}));
-    run(&mut s, "format.bold", json!({"range": "D1", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "D1", "bold": true}));
     run(&mut s, "edit.copy", json!({"range": "D1"}));
     run(&mut s, "select.set", json!({"range": "A4"}));
     run(&mut s, "edit.pasteSpecial", json!({"what": "formats"}));

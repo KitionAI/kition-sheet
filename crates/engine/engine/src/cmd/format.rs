@@ -9,15 +9,17 @@ use super::*;
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         // Font
-        cmd!("format.bold", "Bold", ["Home", "Font"], Some("Cmd+B"), "{range?, on?: bool}", has_doc, |s, p| toggle(
+        cmd!("format.bold", "Bold", ["Home", "Font"], Some("Cmd+B"), "{range?, bold?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "bold",
             |st| st.font.bold,
             |st, v| st.font.bold = v
         )),
-        cmd!("format.italic", "Italic", ["Home", "Font"], Some("Cmd+I"), "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("format.italic", "Italic", ["Home", "Font"], Some("Cmd+I"), "{range?, italic?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "italic",
             |st| st.font.italic,
             |st, v| st.font.italic = v
         )),
@@ -26,7 +28,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Underline",
             ["Home", "Font"],
             Some("Cmd+U"),
-            "{range?, on?, style?: single|double|singleAccounting|doubleAccounting}",
+            "{range?, underline?: bool, style?: single|double|singleAccounting|doubleAccounting}",
             has_doc,
             underline
         ),
@@ -34,21 +36,20 @@ pub fn specs() -> Vec<CommandSpec> {
             s,
             &with(p, "style", json!("double"))
         )),
-        cmd!("format.strikethrough", "Strikethrough", ["Home", "Font"], Some("Cmd+Shift+X"), "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("format.strikethrough", "Strikethrough", ["Home", "Font"], Some("Cmd+Shift+X"), "{range?, strikethrough?: bool}", has_doc, |s, p| {
+            toggle(s, p, "strikethrough", |st| st.font.strike, |st, v| st.font.strike = v)
+        }),
+        cmd!("format.superscript", "Superscript", ["Home", "Font"], None, "{range?, superscript?: bool}", has_doc, |s, p| toggle(
             s,
             p,
-            |st| st.font.strike,
-            |st, v| st.font.strike = v
-        )),
-        cmd!("format.superscript", "Superscript", ["Home", "Font"], None, "{range?, on?}", has_doc, |s, p| toggle(
-            s,
-            p,
+            "superscript",
             |st| st.font.vert == VertAlign::Superscript,
             |st, v| st.font.vert = if v { VertAlign::Superscript } else { VertAlign::Baseline }
         )),
-        cmd!("format.subscript", "Subscript", ["Home", "Font"], None, "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("format.subscript", "Subscript", ["Home", "Font"], None, "{range?, subscript?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "subscript",
             |st| st.font.vert == VertAlign::Subscript,
             |st, v| st.font.vert = if v { VertAlign::Subscript } else { VertAlign::Baseline }
         )),
@@ -104,15 +105,17 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("format.alignTop", "Top Align", ["Home", "Alignment"], None, "{range?}", has_doc, |s, p| valign(s, p, VAlign::Top)),
         cmd!("format.alignMiddle", "Middle Align", ["Home", "Alignment"], None, "{range?}", has_doc, |s, p| valign(s, p, VAlign::Center)),
         cmd!("format.alignBottom", "Bottom Align", ["Home", "Alignment"], None, "{range?}", has_doc, |s, p| valign(s, p, VAlign::Bottom)),
-        cmd!("format.wrapText", "Wrap Text", ["Home", "Alignment"], None, "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("format.wrapText", "Wrap Text", ["Home", "Alignment"], None, "{range?, wrap?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "wrap",
             |st| st.align.wrap,
             |st, v| st.align.wrap = v
         )),
-        cmd!("format.shrinkToFit", "Shrink to Fit", [], None, "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("format.shrinkToFit", "Shrink to Fit", [], None, "{range?, shrink?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "shrink",
             |st| st.align.shrink,
             |st, v| st.align.shrink = v
         )),
@@ -192,9 +195,10 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("column.show", "Unhide Columns", ["Home", "Cells", "Format", "Hide & Unhide"], Some("Cmd+Shift+0"), "{cols?}", has_doc, |s, p| hide(
             s, p, false, false
         )),
-        cmd!("cell.lock", "Lock Cell", ["Home", "Cells", "Format"], None, "{range?, on?}", has_doc, |s, p| toggle(
+        cmd!("cell.lock", "Lock Cell", ["Home", "Cells", "Format"], None, "{range?, locked?: bool}", has_doc, |s, p| toggle(
             s,
             p,
+            "locked",
             |st| st.protection.locked,
             |st, v| st.protection.locked = v
         )),
@@ -310,13 +314,15 @@ pub(crate) fn active_style(s: &Session) -> Result<Style> {
     Ok(d.wb.styles.get(sh.style_id(d.selection.active)).clone())
 }
 
-fn toggle(s: &mut Session, p: &Json, get: fn(&Style) -> bool, set: fn(&mut Style, bool)) -> Result<Json> {
-    let on = match bool_param(p, "on") {
+/// Sets a switch of the cells' format named `key` (`bold`, `wrap`, …) to the parameter of that
+/// name, or flips the active cell's when it is left out, and answers it under the same name.
+fn toggle(s: &mut Session, p: &Json, key: &str, get: fn(&Style) -> bool, set: fn(&mut Style, bool)) -> Result<Json> {
+    let on = match bool_param(p, key) {
         Some(v) => v,
         None => !get(&active_style(s)?),
     };
     apply_style(s, p, |st| set(st, on))?;
-    Ok(json!({"on": on}))
+    Ok(json!({ key: on }))
 }
 
 fn underline(s: &mut Session, p: &Json) -> Result<Json> {
@@ -334,10 +340,10 @@ fn underline(s: &mut Session, p: &Json) -> Result<Json> {
         Underline::Single,
     )?;
     let cur = active_style(s)?.font.underline;
-    let on = bool_param(p, "on").unwrap_or(cur != style);
+    let on = bool_param(p, "underline").unwrap_or(cur != style);
     let u = if on { style } else { Underline::None };
     apply_style(s, p, |st| st.font.underline = u)?;
-    Ok(json!({"on": on}))
+    Ok(json!({"underline": on}))
 }
 
 fn font_name(s: &mut Session, p: &Json) -> Result<Json> {
@@ -808,7 +814,7 @@ pub(crate) fn merge_json(mut base: Json, patch: &Json) -> Json {
 fn halign(s: &mut Session, p: &Json, a: HAlign) -> Result<Json> {
     // Clicking the active alignment again returns to General.
     let cur = active_style(s)?.align.h;
-    let a = if cur == a && p.get("on").is_none() { HAlign::General } else { a };
+    let a = if cur == a { HAlign::General } else { a };
     apply_style(s, p, |st| st.align.h = a)
 }
 

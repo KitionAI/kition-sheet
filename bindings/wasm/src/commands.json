@@ -3404,7 +3404,7 @@
  "format.italic": {
   "description": "Turns italic on or off for a range (default: the selection); without on it toggles.",
   "params": {
-   "on": {
+   "italic": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3426,7 +3426,7 @@
  "cell.lock": {
   "description": "Locks or unlocks cells for sheet protection; locking takes effect only once the sheet is protected.",
   "params": {
-   "on": {
+   "locked": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3547,7 +3547,7 @@
  "format.shrinkToFit": {
   "description": "Turns shrink-to-fit on or off for a range so text shrinks to fit the column width instead of overflowing.",
   "params": {
-   "on": {
+   "shrink": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3560,7 +3560,7 @@
  "format.strikethrough": {
   "description": "Turns strikethrough on or off for a range (default: the selection).",
   "params": {
-   "on": {
+   "strikethrough": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3573,7 +3573,7 @@
  "format.subscript": {
   "description": "Turns subscript on or off for a range's text (default: the selection).",
   "params": {
-   "on": {
+   "subscript": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3586,7 +3586,7 @@
  "format.superscript": {
   "description": "Turns superscript on or off for a range's text (default: the selection).",
   "params": {
-   "on": {
+   "superscript": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3599,7 +3599,7 @@
  "format.underline": {
   "description": "Sets or toggles underline on a range, with a single, double or accounting style.",
   "params": {
-   "on": {
+   "underline": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -3639,7 +3639,7 @@
  "format.wrapText": {
   "description": "Turns text wrapping on or off for a range so long text breaks onto several lines inside the cell.",
   "params": {
-   "on": {
+   "wrap": {
     "description": "true turns it on, false off; left out, it toggles",
     "type": "boolean"
    },
@@ -5430,13 +5430,13 @@
  "view.focusCell": {
   "description": "Highlights the rows and columns of the selection across the grid in a colour (Highlight Rows and Columns, also called Focus Cell). It is the person's view, as the formula bar is: the workbook does not change (no undo step, nothing to save).",
   "params": {
-   "on": { "description": "true turns it on, false off; left out with no color, it toggles", "type": "boolean" },
+   "focusCell": { "description": "true turns it on, false off; left out with no color, it toggles", "type": "boolean" },
    "color": { "description": "the highlight colour, #RRGGBB", "type": "string" }
   },
   "output": {
    "type": "object",
    "additionalProperties": false,
-   "properties": { "on": { "type": "boolean" }, "color": { "type": "string" } }
+   "properties": { "focusCell": { "type": "boolean" }, "color": { "type": "string" } }
   }
  },
  "view.freezeFirstColumn": {

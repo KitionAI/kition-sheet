@@ -110,7 +110,7 @@ export function FocusCellButton({ info, place }: { info: SheetInfo; place: 'ribb
   const { run, t } = useKitEditor()
   const ribbon = place === 'ribbon'
   const testId = ribbon ? 'sheet-focus' : 'sheet-status-focus'
-  const [shown, click] = usePendingToggle('view.focusCell', info.focusCell, (on) => run('view.focusCell', { on }))
+  const [shown, click] = usePendingToggle('view.focusCell', info.focusCell, (on) => run('view.focusCell', { focusCell: on }))
   const toggle = () => void click().finally(backToGrid)
   const colors = (
     <MenuButton placement={ribbon ? 'below' : 'auto'} trigger={({ open, toggle: flip }) => <RibbonSplitArrow label={t('focusCellColors')} open={open} onClick={flip} data-testid={`${testId}-arrow`} />}>

@@ -469,7 +469,7 @@ mod tests {
 
     fn extra_edit(doc: &mut SheetDocument) {
         doc.execute("cell.set", json!({ "cell": "C2", "input": "=B2*12" })).unwrap();
-        doc.execute("format.bold", json!({ "range": "A1:B1", "on": true })).unwrap();
+        doc.execute("format.bold", json!({ "range": "A1:B1", "bold": true })).unwrap();
     }
 
     fn cell(doc: &mut SheetDocument, a1: &str) -> Value {

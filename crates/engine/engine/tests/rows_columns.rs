@@ -150,8 +150,8 @@ fn new_lines_take_the_formats_of_the_line_before_above_and_after_below() {
     let mut s = session();
     set(&mut s, "A2", "x");
     set(&mut s, "A4", "y");
-    run(&mut s, "format.bold", json!({"range": "A2", "on": true}));
-    run(&mut s, "format.bold", json!({"range": "A4", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A2", "bold": true}));
+    run(&mut s, "format.bold", json!({"range": "A4", "bold": true}));
     // Above row 3: the new row 3 takes row 2's format.
     select(&mut s, "A3");
     run(&mut s, "row.insert", json!({}));
@@ -170,7 +170,7 @@ fn new_lines_take_the_formats_of_the_line_before_above_and_after_below() {
     assert_eq!(text(&s, "A5"), "y");
     run(&mut s, "edit.undo", json!({}));
     // Above row 1 there is nothing to copy (INS-C71).
-    run(&mut s, "format.bold", json!({"range": "A1", "on": true}));
+    run(&mut s, "format.bold", json!({"range": "A1", "bold": true}));
     select(&mut s, "A1");
     run(&mut s, "row.insert", json!({}));
     assert!(!bold(&s, "A1"));

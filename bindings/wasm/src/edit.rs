@@ -284,10 +284,32 @@ impl Edit {
     }
 }
 
+/// The parameter a format switch command takes and answers, named after what it sets
+/// (`format.bold` → `bold`, `format.wrapText` → `wrap`, `cell.lock` → `locked`).
+pub fn switch_name(command: &str) -> Option<&'static str> {
+    Some(match command {
+        "format.bold" => "bold",
+        "format.italic" => "italic",
+        "format.underline" => "underline",
+        "format.strikethrough" => "strikethrough",
+        "format.superscript" => "superscript",
+        "format.subscript" => "subscript",
+        "format.wrapText" => "wrap",
+        "format.shrinkToFit" => "shrink",
+        "cell.lock" => "locked",
+        _ => return None,
+    })
+}
+
+/// Whether a format switch command's call says the value (rather than flipping the active cell's).
+pub fn switch_given(command: &str, params: &Json) -> bool {
+    switch_name(command).is_some_and(|name| params.get(name).is_some())
+}
+
 /// `cell.formatText` parameters for a font command run while characters are selected, or `None`
 /// for a command that is not one.
 pub fn format_params(command: &str, params: &Json) -> Option<Json> {
-    let on = params.get("on").and_then(Json::as_bool);
+    let on = switch_name(command).and_then(|name| params.get(name)).and_then(Json::as_bool);
     let toggle = |name: &str| match on {
         Some(v) => serde_json::json!({ name: v }),
         None => serde_json::json!({ "toggle": name }),
@@ -407,13 +429,13 @@ mod tests {
     #[test]
     fn font_commands_become_character_formats() {
         assert_eq!(format_params("format.bold", &json!({})), Some(json!({"toggle": "bold"})));
-        assert_eq!(format_params("format.italic", &json!({"on": false})), Some(json!({"italic": false})));
+        assert_eq!(format_params("format.italic", &json!({"italic": false})), Some(json!({"italic": false})));
         assert_eq!(format_params("format.underline", &json!({"style": "double"})), Some(json!({"underline": "double"})));
         assert_eq!(format_params("format.color", &json!({"color": { "rgb": "#FF0000" }})), Some(json!({"color": { "rgb": "#FF0000" }})));
         assert_eq!(format_params("format.fontSize", &json!({"fontSize": 14})), Some(json!({"fontSize": 14})));
-        assert_eq!(format_params("format.strikethrough", &json!({"on": true})), Some(json!({"strikethrough": "single"})));
+        assert_eq!(format_params("format.strikethrough", &json!({"strikethrough": true})), Some(json!({"strikethrough": "single"})));
         assert_eq!(format_params("format.fontSize", &json!({})), None);
-        assert_eq!(format_params("format.superscript", &json!({"on": true})), Some(json!({"verticalPosition": "superscript"})));
+        assert_eq!(format_params("format.superscript", &json!({"superscript": true})), Some(json!({"verticalPosition": "superscript"})));
         assert_eq!(format_params("format.subscript", &json!({})), Some(json!({"toggle": "subscript"})));
         assert_eq!(format_params("format.fillColor", &json!({"color": { "rgb": "#FF0000" }})), None);
     }

@@ -137,7 +137,7 @@ async fn a_new_unrelated_cell_does_not_hold_the_entire_cells_map() {
 #[tokio::test(flavor = "multi_thread")]
 async fn formatting_holds_destination_and_fitted_rows_but_allows_other_rows() {
     let f = Fixture::new();
-    f.assert_withheld("format.bold", json!({"range":"Data!A7:B7","on":true}), Some("format.set")).await;
+    f.assert_withheld("format.bold", json!({"range":"Data!A7:B7","bold":true}), Some("format.set")).await;
     f.shutdown().await;
 }
 
@@ -166,8 +166,8 @@ async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
             let other = match change {
                 "unrelated" => ("cell.set", json!({"cell":"Data!A1","input":"unrelated"})),
                 "value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
-                "style" => ("format.italic", json!({"range":"Data!B7","on":true})),
-                "neighbor" => ("format.italic", json!({"range":"Data!C7","on":true})),
+                "style" => ("format.italic", json!({"range":"Data!B7","italic":true})),
+                "neighbor" => ("format.italic", json!({"range":"Data!C7","italic":true})),
                 "tall-neighbor" => ("format.fontSize", json!({"range":"Data!C7","fontSize":40})),
                 "unrelated-merge" => ("cell.mergeAcross", json!({"range":"Data!C1:D2"})),
                 _ => ("cell.mergeAcross", json!({"range":"Data!A6:C7"})),
@@ -270,7 +270,7 @@ async fn named_cell_styles_hold_the_chosen_definition_and_written_styles() {
         for change in ["unrelated", "other-style", "chosen-style", "source-or-destination"] {
             let f = Fixture::new();
             f.colleague(&[
-                ("format.bold", json!({"range":"Data!A1","on":true})),
+                ("format.bold", json!({"range":"Data!A1","bold":true})),
                 ("style.add", json!({"name":"Entry","fromCell":"A1"})),
                 ("style.add", json!({"name":"OtherStyle","fromCell":"B1"})),
             ]);
@@ -279,10 +279,10 @@ async fn named_cell_styles_hold_the_chosen_definition_and_written_styles() {
             match change {
                 "unrelated" => f.colleague(&[("cell.set", json!({"cell":"Data!Z20","input":"99"}))]),
                 "other-style" | "chosen-style" => f.colleague(&[
-                    ("format.italic", json!({"range":"Data!B1","on":true})),
+                    ("format.italic", json!({"range":"Data!B1","italic":true})),
                     ("style.add", json!({"name":if change == "other-style" { "OtherStyle" } else { chosen },"fromCell":"B1"})),
                 ]),
-                _ => f.colleague(&[("format.italic", json!({"range":if form == "definition" { "Data!A1" } else { "Data!B7" },"on":true}))]),
+                _ => f.colleague(&[("format.italic", json!({"range":if form == "definition" { "Data!A1" } else { "Data!B7" },"italic":true}))]),
             }
             let before = f.bytes();
             let (command, params) = if form == "definition" {
@@ -439,7 +439,7 @@ async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
                 "unrelated" => ("cell.set", json!({"cell":"Data!B12","input":"99"})),
                 "target-note" => ("comment.addNote", json!({"cell":"Data!B7","body":"changed"})),
                 "target-link" => ("link.insert", json!({"cell":"Data!B7","target":"https://example.org","tooltip":"changed"})),
-                "target-style" => ("format.bold", json!({"range":"Data!B7","on":true})),
+                "target-style" => ("format.bold", json!({"range":"Data!B7","bold":true})),
                 "target-value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("comment.addNote", json!({"cell":"Data!A12","body":"unrelated"})),
@@ -1172,7 +1172,7 @@ async fn conservative_handlers_hold_child_cells_they_read() {
     }
     assert!(failures.is_empty(), "document holds missed child edits: {failures:?}");
     let f = Fixture::new();
-    f.assert_withheld("format.bold", json!({"range":"B7","on":true}), Some("format.set")).await;
+    f.assert_withheld("format.bold", json!({"range":"B7","bold":true}), Some("format.set")).await;
     f.assert_withheld("data.sortAscending", json!({"range":"A2:B9","header":false}), Some("data.sort")).await;
     f.assert_withheld("edit.fillDown", json!({"range":"B2:B9"}), Some("edit.autoFill")).await;
     f.shutdown().await;

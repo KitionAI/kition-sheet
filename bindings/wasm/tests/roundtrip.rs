@@ -93,10 +93,10 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
         "range.setValues",
         json!({ "range": "A1", "values": [["Bold", "Italic", "Under", "Strike", "Font", "Size", "Red", "Filled", "Boxed"]] }),
     );
-    exec(&mut doc, "format.bold", json!({ "range": "A1", "on": true }));
-    exec(&mut doc, "format.italic", json!({ "range": "B1", "on": true }));
-    exec(&mut doc, "format.underline", json!({ "range": "C1", "on": true, "style": "double" }));
-    exec(&mut doc, "format.strikethrough", json!({ "range": "D1", "on": true }));
+    exec(&mut doc, "format.bold", json!({ "range": "A1", "bold": true }));
+    exec(&mut doc, "format.italic", json!({ "range": "B1", "italic": true }));
+    exec(&mut doc, "format.underline", json!({ "range": "C1", "underline": true, "style": "double" }));
+    exec(&mut doc, "format.strikethrough", json!({ "range": "D1", "strikethrough": true }));
     exec(&mut doc, "format.fontName", json!({ "range": "E1", "fontFamily": "Georgia" }));
     exec(&mut doc, "format.fontSize", json!({ "range": "F1", "fontSize": 18 }));
     exec(&mut doc, "format.color", json!({ "range": "G1", "color": { "rgb": "#C00000" } }));
@@ -126,7 +126,7 @@ fn alignment_and_merges_survive_save_and_reopen() {
     exec(&mut doc, "cell.mergeCenter", json!({ "range": "A1:C1" }));
     exec(&mut doc, "format.alignRight", json!({ "range": "A2" }));
     exec(&mut doc, "format.alignTop", json!({ "range": "B2" }));
-    exec(&mut doc, "format.wrapText", json!({ "range": "C2", "on": true }));
+    exec(&mut doc, "format.wrapText", json!({ "range": "C2", "wrap": true }));
     exec(&mut doc, "format.increaseIndent", json!({ "range": "A3" }));
     exec(&mut doc, "format.orientation", json!({ "range": "B3", "angle": 45 }));
     let align = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["align"].clone();

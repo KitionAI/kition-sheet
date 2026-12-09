@@ -76,7 +76,7 @@ impl SheetDocument {
         let content = !border && !unmerge && command != "cell.mergeAcross";
         let mut under = if content {
             let mut params = params.clone();
-            params["on"] = json!(true);
+            params["bold"] = json!(true);
             let Some(mut under) = self.format_premises("format.bold", &params, si)? else { return Ok(None) };
             for premise in &mut under.premises {
                 if let Some(fields) = &mut premise.fields {
@@ -426,7 +426,7 @@ impl SheetDocument {
                 | "format.alignRight"
                 | "format.justify"
         );
-        if toggles_active && params.get("on").is_none()
+        if toggles_active && !crate::edit::switch_given(command, params)
             || matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal")
         {
             let active = state.selection.active;

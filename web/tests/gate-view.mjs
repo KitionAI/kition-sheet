@@ -218,7 +218,7 @@ const focusButton = () => kit.getByTestId('sheet-focus')
 const statusFocus = () => kit.getByTestId('sheet-status-focus')
 const focusOn = async () => (await details()).focusCell
 const setFocus = async (on, color) => {
-  await exec('view.focusCell', color ? { on, color } : { on })
+  await exec('view.focusCell', color ? { focusCell: on, color } : { focusCell: on })
   await until(async () => (await focusOn()) === on)
   await settle()
 }

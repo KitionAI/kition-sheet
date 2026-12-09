@@ -570,10 +570,10 @@ try {
     await fresh()
     await boxes('A1', [['A1', true]])
     await ai([
-      { command: 'format.bold', params: { range: 'A1', on: true } },
-      { command: 'format.italic', params: { range: 'A1', on: true } },
-      { command: 'format.underline', params: { range: 'A1', on: true } },
-      { command: 'format.strikethrough', params: { range: 'A1', on: true } },
+      { command: 'format.bold', params: { range: 'A1', bold: true } },
+      { command: 'format.italic', params: { range: 'A1', italic: true } },
+      { command: 'format.underline', params: { range: 'A1', underline: true } },
+      { command: 'format.strikethrough', params: { range: 'A1', strikethrough: true } },
       { command: 'format.color', params: { range: 'A1', color: { rgb: '#FF0000' } } },
       { command: 'format.fontSize', params: { range: 'A1', fontSize: 16 } },
       { command: 'row.setHeight', params: { rows: '1', height: 22.5 } },
@@ -594,7 +594,7 @@ try {
       { command: 'format.fillColor', params: { range: 'A1', color: { rgb: '#FFFF00' } } },
       { command: 'format.borders', params: { range: 'A1', preset: 'all' } },
       { command: 'format.alignCenter', params: { range: 'A1' } },
-      { command: 'format.wrapText', params: { range: 'A1', on: true } },
+      { command: 'format.wrapText', params: { range: 'A1', wrap: true } },
     ])
     await settle(250)
     const yellow = (p) => p[0] > 230 && p[1] > 230 && p[2] < 80
@@ -749,7 +749,7 @@ try {
     step('INSC-C264 复选框单元格刷到 B1：B1 得到 A1 的格式（黄色），不呈方框', (await styleOf('B1')).fill?.pattern === 'solid' && !(await isBox('B1')) && (await val('B1')) == null)
     await ai([
       { command: 'cell.set', params: { cell: 'C1', input: 'x' } },
-      { command: 'format.bold', params: { range: 'C1', on: true } },
+      { command: 'format.bold', params: { range: 'C1', bold: true } },
       { command: 'format.fillColor', params: { range: 'C1', color: { rgb: '#FFFF00' } } },
       { command: 'checkbox.insert', params: { range: 'D1' } },
       { command: 'select.set', params: { range: 'C1' } },

@@ -9,8 +9,8 @@ fn array_entry_checks_the_selection_instead_of_an_unrelated_cell_parameter() {
         let mut session = Session::new();
         session.new_workbook();
         session.execute("range.setValues", json!({"range":"A1","values":[[11],[22]]})).unwrap();
-        session.execute("cell.lock", json!({"range":"A1:B2","on":false})).unwrap();
-        session.execute("cell.lock", json!({"range":locked,"on":true})).unwrap();
+        session.execute("cell.lock", json!({"range":"A1:B2","locked":false})).unwrap();
+        session.execute("cell.lock", json!({"range":locked,"locked":true})).unwrap();
         session.execute("sheet.protect", json!({})).unwrap();
         session.execute("select.set", json!({"range":"A1:A2"})).unwrap();
         let result = session.execute("cell.set", json!({"cell":"B2","input":"=7","array":true}));
@@ -24,7 +24,7 @@ fn array_entry_checks_the_selection_instead_of_an_unrelated_cell_parameter() {
 fn array_entry_allows_an_unlocked_selection_when_the_named_cell_is_locked() {
     let mut session = Session::new();
     session.new_workbook();
-    session.execute("cell.lock", json!({"range":"A1:A2","on":false})).unwrap();
+    session.execute("cell.lock", json!({"range":"A1:A2","locked":false})).unwrap();
     session.execute("sheet.protect", json!({})).unwrap();
     session.execute("select.set", json!({"range":"A1:A2"})).unwrap();
     session.execute("cell.set", json!({"cell":"B2","input":"=7","array":true})).unwrap();

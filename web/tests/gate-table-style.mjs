@@ -491,7 +491,7 @@ try {
     await ai([
       { command: 'cell.set', params: { cell: 'H1', input: '源' } },
       { command: 'format.fillColor', params: { range: 'H1', color: { rgb: '#FF0000' } } },
-      { command: 'format.bold', params: { range: 'H1', on: true } },
+      { command: 'format.bold', params: { range: 'H1', bold: true } },
     ])
     await click('H1')
     await kit.getByTestId('sheet-format-painter').click()
@@ -567,7 +567,7 @@ try {
     await build(numbered(2), { fill: false })
     await ai([
       { command: 'range.setValues', params: { range: 'A1', values: [[null, '地区', '=1+1', 'link'], [1, 2, 3, 4], [5, 6, 7, 8]] } },
-      { command: 'format.bold', params: { range: 'B1', on: true } },
+      { command: 'format.bold', params: { range: 'B1', bold: true } },
       { command: 'format.color', params: { range: 'B1', color: { rgb: '#00AA00' } } },
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
       { command: 'select.set', params: { range: 'B2' } },

@@ -63,7 +63,7 @@ async fn stored_formula_sources_ignore_formatting_but_hold_values_and_cell_forma
         ("=B2*2", "format.numberFormat", json!({"range":"B2","code":"0.00"}), false),
         ("=B2*2", "cell.set", json!({"cell":"B2","input":"99"}), true),
         ("=CELL(\"format\",B2)", "format.numberFormat", json!({"range":"B2","code":"0.00"}), true),
-        ("=CELL(\"protect\",B2)", "cell.lock", json!({"range":"B2","on":false}), true),
+        ("=CELL(\"protect\",B2)", "cell.lock", json!({"range":"B2","locked":false}), true),
     ] {
         let f = Fixture::new();
         let basis = f.basis().await;

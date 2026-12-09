@@ -35,7 +35,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
                 "plain value" => ("cell.set", json!({"cell":"D5","input":"99"})),
                 "neighbor color" => ("format.color", json!({"range":"D5","color":{"rgb":"#CC0000"}})),
                 "tall neighbor" => ("format.fontSize", json!({"range":"D5","fontSize":30})),
-                "target style" => ("format.italic", json!({"range":"C5","on":true})),
+                "target style" => ("format.italic", json!({"range":"C5","italic":true})),
                 _ => panic!("unknown change"),
             }]);
             let before = f.bytes();
@@ -63,7 +63,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     let f = Fixture::new();
-    f.assert_withheld("format.bold", json!({"range":"C5","on":true}), Some("format.set")).await;
+    f.assert_withheld("format.bold", json!({"range":"C5","bold":true}), Some("format.set")).await;
     f.assert_withheld("format.color", json!({"range":"C5","color":{"rgb":"#123456"}}), Some("format.set")).await;
     f.assert_withheld("cell.formatText", json!({"cell":"C5","bold":true}), Some("cell.set")).await;
     f.assert_withheld("edit.fillDown", json!({"range":"C4:C5"}), Some("edit.autoFill")).await;
@@ -76,6 +76,6 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
 #[tokio::test]
 async fn derived_fit_holds_wrapping_width_multiline_height_and_custom_row_height() {
     let f = Fixture::new();
-    f.assert_withheld("format.bold", json!({"range":"C5","on":true}), Some("format.set")).await;
+    f.assert_withheld("format.bold", json!({"range":"C5","bold":true}), Some("format.set")).await;
     f.shutdown().await;
 }

@@ -458,7 +458,7 @@ impl SheetDocument {
     fn format_shapes(&mut self, command: &str, params: &serde_json::Value, objects: Vec<DrawingObject>) -> Result<serde_json::Value, String> {
         self.finish_shape_text()?;
         // A toggle turns on unless every run already has it.
-        let on = params.get("on").and_then(serde_json::Value::as_bool);
+        let on = crate::edit::switch_name(command).and_then(|name| params.get(name)).and_then(serde_json::Value::as_bool);
         let all = |test: &dyn Fn(&kition_office_core::model::Run) -> bool| {
             objects.iter().flat_map(|o| o.text.iter().flat_map(|t| t.paragraphs.iter().flat_map(|p| p.runs.iter()))).all(test)
         };
