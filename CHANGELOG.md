@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Version 0.2.0: Kition's vocabulary unification is an incompatible change, so every Kition
+  package moves from 0.1.x to 0.2.0 together. Protocol and format versions stay 1.
 - Scripts are for agents only: the editor has no Automate tab, and no menu, palette row or
   View › Macros shows them.
 - A picture pasted with no text (image bytes, a web page's image with a `data:` source, an image

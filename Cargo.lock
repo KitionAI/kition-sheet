@@ -491,7 +491,7 @@ dependencies = [
 
 [[package]]
 name = "kdm-model"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-kit",
  "kition-sheet-calc",
@@ -654,7 +654,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-env",
  "kition-headless",
@@ -672,7 +672,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-calc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-sheet-core",
  "kition-sheet-formula",
@@ -683,7 +683,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-chart"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-office-core",
  "kition-sheet-calc",
@@ -696,7 +696,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -704,7 +704,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "image",
@@ -728,7 +728,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-formula"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-sheet-core",
  "serde",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-functions"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-sheet-core",
  "regex",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-kit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ab_glyph",
  "image",
@@ -763,7 +763,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-ksheet"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-container",
  "serde_json",
@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-model"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-kdm",
  "kition-office-core",
@@ -785,18 +785,18 @@ dependencies = [
 
 [[package]]
 name = "kition-sheet-numfmt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-sheet-core",
 ]
 
 [[package]]
 name = "kition-sheet-pdf"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "kition-sheet-xlsx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "encoding_rs",
  "kition-office-core",
@@ -1544,7 +1544,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kition-sheet-engine",
  "serde_json",
