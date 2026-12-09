@@ -25,6 +25,12 @@ pub fn put(blobs: &mut dyn BlobSink, data: &[u8], mime: &str) -> AssetRef {
     if reference.size.is_some() { reference } else { reference.with_size(data.len() as u64) }
 }
 
+/// The media id of a picture's bytes, as `drawing.describe` names it (`picture.media`): the asset
+/// reference its bytes are stored under, `kition-asset:<sha256>`.
+pub fn media_of(data: &[u8]) -> String {
+    kition_kit::kdm::asset::asset_ref(&kition_kit::kdm::asset::sha256_hex(data))
+}
+
 /// An asset reference as stored.
 pub fn value(reference: &AssetRef) -> Value {
     serde_json::to_value(reference).unwrap_or(Value::Null)

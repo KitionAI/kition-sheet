@@ -12,7 +12,7 @@ use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_sheet_core::CellRef;
 use kition_sheet_model::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
-use kition_sheet_model::{Anchor, AnchorMode, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{Anchor, AnchorMode, Image, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path, description?} (an image file in the workspace), range?}",
+            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path, description?} (an image file in the workspace) | {media, description?} (a picture the workbook holds, as drawing.describe writes it), range?}",
             has_doc,
             insert
         ),
@@ -132,8 +132,36 @@ pub fn objects(wb: &Workbook) -> Vec<DrawingObject> {
             Some(_) => {}
         }
     }
+    out.extend(sheet.images.iter().map(|img| picture_object(sheet, img)));
     out.extend(sheet.charts.iter().map(|c| chart_spec::to_drawing(wb, si, sheet, c)));
     out
+}
+
+/// A picture over the cells, described as the shared picture object: its frame from its cell
+/// anchor, its bytes by their `media` id (the asset reference they are stored under), its
+/// alternative text as `description`.
+pub fn picture_object(sheet: &Sheet, img: &Image) -> DrawingObject {
+    let a = &img.anchor;
+    let mut placement = dm::Placement { kind: dm::PlacementKind::Cell, ..Default::default() };
+    placement.extra.insert("mode".into(), json!(mode_name(a.mode)));
+    placement.extra.insert("cell".into(), json!(a.cell.to_string()));
+    DrawingObject {
+        id: img.id.to_string(),
+        kind: dm::ObjectKind::Picture,
+        frame: Xfrm::new(
+            sheet.col_left(a.cell.col) + f64::from(a.dx),
+            sheet.row_top(a.cell.row) + f64::from(a.dy),
+            f64::from(a.width.max(0.0)),
+            f64::from(a.height.max(0.0)),
+        ),
+        placement,
+        picture: Some(dm::PictureSpec {
+            path: None,
+            media: Some(kdm_model::assets::media_of(&img.data)),
+            description: Some(img.alt.clone()).filter(|alt| !alt.is_empty()),
+        }),
+        ..Default::default()
+    }
 }
 
 /// The shapes in group `key` (at any depth), in their order.
@@ -174,7 +202,11 @@ pub fn group_object(sheet: &Sheet, key: u32) -> Option<DrawingObject> {
 /// The sheet that holds object `id` (a shape, a group's key or a chart): object ids are the
 /// workbook's, so an id names its sheet.
 pub(crate) fn sheet_holding(wb: &Workbook, id: u32) -> Option<usize> {
-    wb.sheets.iter().position(|sh| sh.shapes.iter().any(|x| x.id == id || x.groups.contains(&id)) || sh.charts.iter().any(|c| c.id == id))
+    wb.sheets.iter().position(|sh| {
+        sh.shapes.iter().any(|x| x.id == id || x.groups.contains(&id))
+            || sh.charts.iter().any(|c| c.id == id)
+            || sh.images.iter().any(|img| img.id == id)
+    })
 }
 
 /// The one sheet holding the objects `ids` name (`cmd` names the command), on any sheet; the
@@ -207,6 +239,9 @@ fn object_of(wb: &Workbook, id: u32) -> Option<DrawingObject> {
     }
     if is_group(sheet, id) {
         return group_object(sheet, id);
+    }
+    if let Some(img) = sheet.images.iter().find(|img| img.id == id) {
+        return Some(picture_object(sheet, img));
     }
     sheet.charts.iter().find(|c| c.id == id).map(|c| chart_spec::to_drawing(wb, si, sheet, c))
 }
@@ -374,14 +409,48 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
 }
 
 /// `drawing.insert` of a picture: the image file `picture.path` names (in the workspace, lent
-/// by the host), at `frame` (default: at the active cell, its own size up to 640 px wide), with
+/// by the host), or a picture the workbook holds, by the `media` id `drawing.describe` gives it;
+/// at `frame` (default: at the active cell, its own size up to 640 px wide), with
 /// `picture.description` as its alternative text. Answers its id.
 fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     let picture = o.picture.clone().unwrap_or_default();
-    let path = picture.path.ok_or_else(|| fail("drawing.insert", DrawingError::invalid("a picture is inserted with `picture: {path}`")))?;
-    let mut params = json!({ "path": path, "placement": "overCells" });
+    let source = match (&picture.path, &picture.media) {
+        (Some(path), None) => json!({ "path": path }),
+        (None, Some(media)) => {
+            let d = s.doc()?;
+            let bytes =
+                d.wb.sheets
+                    .iter()
+                    .flat_map(|sheet| sheet.images.iter())
+                    .find(|img| kdm_model::assets::media_of(&img.data) == *media)
+                    .map(|img| (img.data.clone(), img.mime.clone()))
+                    .ok_or_else(|| {
+                        fail(
+                            "drawing.insert",
+                            DrawingError::invalid(format!(
+                                "no picture `{media}` in this workbook: `picture.media` names a picture drawing.describe lists"
+                            )),
+                        )
+                    })?;
+            json!({ "base64": crate::io::base64_encode(&bytes.0), "mime": bytes.1 })
+        }
+        _ => {
+            return Err(fail(
+                "drawing.insert",
+                DrawingError::invalid("a picture is inserted with `picture: {path}` (a file) or `{media}` (as drawing.describe writes it)"),
+            ));
+        }
+    };
+    let mut params = source;
+    params["placement"] = json!("overCells");
     if let Some(alt) = picture.description {
         params["alt"] = json!(alt);
+    }
+    if let Some(mode) = o.placement.extra.get("mode").and_then(Json::as_str) {
+        if anchor_mode(mode).is_none() {
+            return Err(fail("drawing.insert", DrawingError::invalid("mode is moveAndSize, moveOnly or absolute")));
+        }
+        params["mode"] = json!(mode);
     }
     // Its place: the cell under the frame's top-left corner and the offset within it.
     let placed = p.get("frame").filter(|f| f.get("x").is_some() || f.get("y").is_some()).map(|_| (o.frame.x.max(0.0), o.frame.y.max(0.0)));
@@ -425,6 +494,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     }
     let mut changes = Vec::new();
     let mut charts = Vec::new();
+    let mut pictures = Vec::new();
     for id in &ids {
         // A group: deleted with its members, moved and sized by carrying them (DR22).
         if is_group(sheet, *id) {
@@ -468,6 +538,15 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         if matches!(op, DrawingOp::Chart { .. }) {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("object {id} is not a chart"))));
         }
+        if let Some(img) = sheet.images.iter().find(|img| img.id == *id) {
+            let before = picture_object(sheet, img);
+            let mut after = before.clone();
+            op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+            let mut image = img.clone();
+            picture_back(sheet, &mut image, &before, &after).map_err(|e| fail(cmd, e))?;
+            pictures.push(image);
+            continue;
+        }
         let sh = sheet.shapes.iter().find(|sh| sh.id == *id).ok_or_else(|| fail(cmd, DrawingError::not_found(&id.to_string())))?;
         if !is_drawing(sh) {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("object {id} is an icon or an ink stroke"))));
@@ -486,6 +565,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     let frames: Vec<Json> = changes
         .iter()
         .map(|sh| json!(to_drawing(sheet, sh).frame))
+        .chain(pictures.iter().map(|img| json!(picture_object(sheet, img).frame)))
         .chain(charts.iter().map(|c| json!(chart_spec::to_drawing(&d.wb, sheet_index, sheet, c).frame)))
         .collect();
     edit(s, |cx| {
@@ -493,7 +573,13 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         if delete {
             sheet.shapes.retain(|sh| !ids.contains(&sh.id) && !sh.groups.iter().any(|k| ids.contains(k)));
             sheet.charts.retain(|c| !ids.contains(&c.id));
+            sheet.images.retain(|img| !ids.contains(&img.id));
             return Ok(());
+        }
+        for image in &pictures {
+            if let Some(slot) = sheet.images.iter_mut().find(|img| img.id == image.id) {
+                *slot = image.clone();
+            }
         }
         for shape in &changes {
             if let Some(slot) = sheet.shapes.iter_mut().find(|sh| sh.id == shape.id) {
@@ -748,6 +834,49 @@ pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
             end: c.end.map(|e| kition_office_core::connect::End { id: e.id.to_string(), site: e.site as usize }),
         }),
     }
+}
+
+/// A picture changed from `before` to `after` (both as [`picture_object`] describes it): it moves
+/// and resizes, and its alternative text changes; it does not turn or flip, and has no fill, pen,
+/// geometry or text of its own.
+fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &DrawingObject) -> std::result::Result<(), DrawingError> {
+    let (a, b) = (&after.frame, &before.frame);
+    if (a.rotation, a.flip_h, a.flip_v) != (b.rotation, b.flip_h, b.flip_v) {
+        return Err(DrawingError::unsupported("frame.rotation", "a picture on a sheet moves and resizes; it does not turn or flip"));
+    }
+    let (was, now) = (before.picture.clone().unwrap_or_default(), after.picture.clone().unwrap_or_default());
+    if now.media != was.media || now.path.is_some() {
+        return Err(DrawingError::unsupported("picture.media", "a picture keeps its image: insert another one and delete this"));
+    }
+    let look = DrawingObject { frame: before.frame, picture: before.picture.clone(), placement: before.placement.clone(), ..after.clone() };
+    if look != *before {
+        return Err(DrawingError::unsupported("kind", "a picture has no fill, pen, geometry, effects or text of its own"));
+    }
+    if after.placement != before.placement {
+        if after.placement.kind != dm::PlacementKind::Cell {
+            return Err(DrawingError::unsupported("placement.kind", "objects on a sheet are anchored to cells"));
+        }
+        if let Some(mode) = after.placement.extra.get("mode").and_then(Json::as_str) {
+            img.anchor.mode = anchor_mode(mode).ok_or_else(|| DrawingError::invalid("mode is moveAndSize, moveOnly or absolute"))?;
+        }
+    }
+    if a != b {
+        kition_office_core::ops::check_frame(a)?;
+        let (x, y) = (a.x.max(0.0), a.y.max(0.0));
+        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
+        img.anchor = Anchor {
+            cell,
+            dx: (x - sheet.col_left(cell.col)) as f32,
+            dy: (y - sheet.row_top(cell.row)) as f32,
+            width: a.width as f32,
+            height: a.height as f32,
+            ..img.anchor
+        };
+    }
+    if now.description != was.description {
+        img.alt = now.description.unwrap_or_default();
+    }
+    Ok(())
 }
 
 /// Connectors glued to shapes on `sheet` moved to their ends' sites (`KitDrawing 1.4`, DR25):
@@ -1085,6 +1214,51 @@ mod tests {
     fn obj(s: &mut Session, id: &str) -> DrawingObject {
         let d = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
         serde_json::from_value(d["objects"][0].clone()).unwrap()
+    }
+
+    /// A picture is a drawing object: described as the shared picture object (`media`,
+    /// `description`, frame); inserted again as described, it reads the same; it moves, resizes,
+    /// takes a new description and is deleted through drawing.*.
+    #[test]
+    fn a_picture_describes_by_its_media_inserts_as_described_and_changes_through_drawing() {
+        let mut s = session();
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+        let made = s.execute("image.insert", json!({ "base64": png, "at": "B3", "alt": "Logo", "width": 40, "height": 30 })).unwrap();
+        let id = made["id"].as_u64().unwrap().to_string();
+        let describe = |s: &mut Session, id: &str| s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0].clone();
+        let read = describe(&mut s, &id);
+        assert_eq!(read["kind"], "picture", "{read}");
+        assert!(read["picture"]["media"].as_str().is_some_and(|media| media.starts_with("kition-asset:")), "{read}");
+        assert_eq!(read["picture"]["description"], "Logo");
+        assert!(read["picture"].get("path").is_none());
+        let all = s.execute("drawing.describe", json!({})).unwrap();
+        assert!(all["objects"].as_array().unwrap().iter().any(|o| o["id"] == json!(id)), "every object on the sheet lists the picture: {all}");
+
+        let mut given = read.clone();
+        given.as_object_mut().unwrap().remove("id");
+        let copy = s.execute("drawing.insert", given).unwrap()["id"].as_str().unwrap().to_owned();
+        assert_ne!(copy, id);
+        let mut again = describe(&mut s, &copy);
+        again["id"] = read["id"].clone();
+        assert_eq!(again, read, "inserted as described, the picture reads the same");
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().images.len(), 2);
+
+        let missing = s.execute("drawing.insert", json!({ "kind": "picture", "picture": { "media": "kition-asset:0000" } })).unwrap_err();
+        assert!(missing.to_string().contains("no picture"), "{missing}");
+
+        s.execute("drawing.transform", json!({ "ids": [copy], "frame": { "x": 200, "y": 100, "width": 80, "height": 60 } })).unwrap();
+        s.execute("drawing.format", json!({ "ids": [copy], "picture": { "description": "Moved logo" } })).unwrap();
+        let moved = describe(&mut s, &copy);
+        assert_eq!((moved["frame"]["x"].as_f64(), moved["frame"]["width"].as_f64()), (Some(200.0), Some(80.0)), "{moved}");
+        assert_eq!(moved["picture"]["description"], "Moved logo");
+        assert_eq!(moved["picture"]["media"], read["picture"]["media"]);
+        let turned = s.execute("drawing.transform", json!({ "ids": [copy], "rotateBy": 15 })).unwrap_err();
+        assert!(turned.to_string().contains("does not turn"), "{turned}");
+
+        s.execute("drawing.delete", json!({ "ids": [copy] })).unwrap();
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().images.len(), 1);
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().images.len(), 2);
     }
 
     /// A shape as drawing.describe reads it goes back unchanged: its members given to
