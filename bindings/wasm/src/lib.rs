@@ -15,6 +15,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
 pub mod acts;
+mod agent;
 mod bar;
 mod check;
 mod clear_premises;
@@ -69,6 +70,7 @@ mod validation;
 mod view;
 mod view_read_premises;
 
+pub use agent::{WITHHELD, serve_agents_only};
 use draw::{Canvas, Faces, Line, Rect, Rgba};
 use edit::Edit;
 use gesture::Drag;
@@ -335,9 +337,27 @@ impl SheetDocument {
         SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect()).get(command).cloned()
     }
 
+    /// Whether the running call is an agent's: the host's caller, or the origin it runs under.
+    pub(crate) fn by_agent(&self) -> bool {
+        kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent) || self.session.undo_scope() == kition_sheet_engine::UndoScope::Agent
+    }
+
     /// [`KitDocument::execute`]'s work: the tool ids, and an agent's command that names what it
     /// acts on run apart from the editor's state.
     fn execute_step(&mut self, command: &str, params: Json) -> Result<Json, String> {
+        if !self.by_agent() {
+            return self.execute_unchecked(command, params);
+        }
+        agent::refuse(command, &params)?;
+        let answer = self.execute_unchecked(command, params)?;
+        Ok(match self.doc_state() {
+            Ok(state) => agent::show(&state.wb, command, answer),
+            Err(_) => answer,
+        })
+    }
+
+    /// [`Self::execute_step`] without what an agent's call is refused or shown.
+    fn execute_unchecked(&mut self, command: &str, params: Json) -> Result<Json, String> {
         self.refuse_unknown(command, &params)?;
         let mut params = params;
         let schema = self.command_schema(command);
@@ -2993,6 +3013,9 @@ impl KitDocument for SheetDocument {
             command.targets = acts::targets(&command.id, command.schema.as_ref());
         }
         references::declare(&mut commands);
+        if agent::agents_only() {
+            agent::offer(&mut commands);
+        }
         commands
     }
 

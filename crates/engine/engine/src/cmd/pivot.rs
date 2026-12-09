@@ -44,7 +44,6 @@ pub fn specs() -> Vec<CommandSpec> {
             summarize_table
         ),
         cmd!(query "pivot.fields", "Pivot Table Fields", [], None, "{pivot?} → source fields (name, numeric, date, samples, areas) and the current layout", has_doc, fields),
-        cmd!(query "pivot.fieldList", "Field List", ["Pivot Table Analyze", "Show"], None, "{pivot?} (same as pivot.fields)", has_doc, fields),
         cmd!(query "pivot.list", "Pivot tables", [], None, "{} → every pivot table in the workbook", has_doc, list),
         cmd!(
             "pivot.addField",
@@ -1667,7 +1666,6 @@ mod tests {
             "pivot.recommended",
             "table.summarizePivot",
             "pivot.fields",
-            "pivot.fieldList",
             "pivot.list",
             "pivot.addField",
             "pivot.removeField",

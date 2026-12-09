@@ -250,7 +250,7 @@ Implemented:
 - `data.queriesConnections` Queries & Connections (Queries & Connections)
 - `data.advancedFilter` Advanced (Sort & Filter)
 - `data.textToColumns` Text to Columns (Data Tools)
-- `data.smartFill` Smart fill (Data Tools)
+- `edit.smartFill` Smart fill (Data Tools)
 - `data.removeDuplicates` Remove Duplicates (Data Tools)
 - `data.validation` Data Validation (Data Tools)
 - `data.circleInvalid` Circle Invalid Data (Data Tools)
@@ -384,7 +384,7 @@ Implemented:
 
 Implemented:
 
-- `pivot.fieldList` Field List (Show)
+- `pivot.fields` Field List (Show)
 - `pivot.refresh` Refresh (Data)
 - `pivot.changeSource` Change Data Source (Data)
 - `pivot.addField` Add Field (Fields)

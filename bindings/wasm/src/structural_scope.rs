@@ -148,7 +148,7 @@ impl SheetDocument {
                 }
                 dest
             }
-            "edit.smartFill" | "data.smartFill" => {
+            "edit.smartFill" => {
                 let (first, last) = kition_sheet_engine::fill::smart_fill_rows(sheet, target.start);
                 RangeRef::new(CellRef::new(first, target.start.col), CellRef::new(last, target.start.col))
             }

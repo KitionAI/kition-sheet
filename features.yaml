@@ -1110,7 +1110,7 @@ features:
     dimension: [function]
     priority: P1
     status: partial
-    commands: [pivot.fields, pivot.fieldList, pivot.list, pivot.addField, pivot.removeField, pivot.moveField, pivot.valueSettings, pivot.filter, pivot.sort, pivot.group, pivot.collapse, pivot.layout, pivot.grandTotals, pivot.subtotals, pivot.reportLayout, pivot.style, pivot.refresh, pivot.changeSource, pivot.delete]
+    commands: [pivot.fields, pivot.list, pivot.addField, pivot.removeField, pivot.moveField, pivot.valueSettings, pivot.filter, pivot.sort, pivot.group, pivot.collapse, pivot.layout, pivot.grandTotals, pivot.subtotals, pivot.reportLayout, pivot.style, pivot.refresh, pivot.changeSource, pivot.delete]
     paths: [crates/engine/engine/src/cmd/pivot.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
@@ -1172,7 +1172,7 @@ features:
     dimension: [function]
     priority: P1
     status: partial
-    commands: [data.textToColumns, data.validation, data.validate, data.circleInvalid, data.group, data.ungroup, data.hideDetail, data.showDetail, data.subtotal, data.smartFill, data.consolidate]
+    commands: [data.textToColumns, data.validation, data.validate, data.circleInvalid, data.group, data.ungroup, data.hideDetail, data.showDetail, data.subtotal, data.consolidate]
     paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.

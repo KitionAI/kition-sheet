@@ -115,11 +115,11 @@ fn literal_text_that_spells_a_tool_id_stays_literal() {
 fn numeric_only_handlers_accept_drawing_tool_ids() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("textBox.insert", json!({"text":"before"})).unwrap();
-    let id = doc.inspect().unwrap()["workbook"]["sheets"][0]["drawings"][0]["toolId"].clone();
+    let id = doc.inspect().unwrap()["workbook"]["sheets"][0]["drawings"][0]["id"].clone();
     doc.execute("shape.setText", json!({"id":id,"text":"after"})).unwrap();
     doc.execute("range.setValues", json!({"range":"A1", "values":[["Name","Value"],["A",1]]})).unwrap();
     doc.execute("chart.insert", json!({"range":"A1:B2"})).unwrap();
     let drawings = doc.inspect().unwrap()["workbook"]["sheets"][0]["drawings"].as_array().unwrap().clone();
-    let chart = drawings.last().unwrap()["toolId"].clone();
+    let chart = drawings.last().unwrap()["id"].clone();
     doc.execute("chart.selectData", json!({"chart":chart,"range":"A1:B2"})).unwrap();
 }

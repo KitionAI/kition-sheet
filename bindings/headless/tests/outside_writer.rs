@@ -72,6 +72,19 @@ impl Fixture {
         answer["revision"].clone()
     }
 
+    /// `command` is the editor's (one way per thing): an agent's run of it is unknown to the
+    /// agent's catalogue, its answer names `instead` when given, and the file is as it was.
+    async fn assert_withheld(&self, command: &str, params: Value, instead: Option<&str>) {
+        let basis = self.basis().await;
+        let bytes = self.bytes();
+        let error = self.run(basis, command, params).await.expect_err(command);
+        assert_eq!(error["error"]["code"], json!("unknown-command"), "{command}: {error}");
+        if let Some(instead) = instead {
+            assert!(error["error"]["message"].as_str().unwrap_or_default().contains(&format!("`{instead}`")), "{command}: {error}");
+        }
+        assert_eq!(self.bytes(), bytes, "a refusal leaves the file as it was");
+    }
+
     async fn run(&self, basis: Value, command: &str, params: Value) -> Result<Value, Value> {
         self.call("run", json!({"basis":basis,"steps":[{"command":command,"params":params}]})).await
     }
@@ -105,68 +118,29 @@ async fn a_new_unrelated_cell_does_not_hold_the_entire_cells_map() {
     f.shutdown().await;
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn formatting_holds_destination_and_fitted_rows_but_allows_other_rows() {
-    for change in ["other-row", "other-sheet", "destination", "new-row-cell", "before"] {
-        let f = Fixture::new();
-        let basis = f.basis().await;
-        let other = match change {
-            "other-row" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
-            "other-sheet" => ("cell.set", json!({"cell":"Notes!A1","input":"99"})),
-            "destination" => ("format.italic", json!({"range":"Data!B7","on":true})),
-            "new-row-cell" => ("cell.set", json!({"cell":"Data!Z7","input":"new"})),
-            _ => ("row.insert", json!({"rows":"Data!2"})),
-        };
-        f.colleague(&[other]);
-        let before = f.bytes();
-        let result = f.run(basis, "format.bold", json!({"range":"Data!A7:B7","on":true})).await;
-        if matches!(change, "other-row" | "other-sheet") {
-            result.unwrap_or_else(|error| panic!("{change}: {error}"));
-        } else {
-            let error = result.expect_err(change);
-            assert!(error.to_string().contains("conflict"), "{change}: {error}");
-            assert_eq!(f.bytes(), before);
-        }
-        f.shutdown().await;
-    }
+    let f = Fixture::new();
+    f.assert_withheld("format.bold", json!({"range":"Data!A7:B7","on":true}), Some("format.set")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cell() {
-    let mut problems = Vec::new();
-    for (command, params) in [
-        ("format.fontName", json!({"range":"Data!A7:B7","fontFamily":"Arial"})),
-        ("format.numberFormat", json!({"range":"Data!A7:B7","preset":"number"})),
-        ("format.fillColor", json!({"range":"Data!A7:B7","color":{"rgb":"#224466"}})),
-        ("format.increaseIndent", json!({"range":"Data!A7:B7"})),
-        ("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true})),
-    ] {
-        for change in ["active", "destination"] {
-            let f = Fixture::new();
-            let basis = f.basis().await;
-            let range = if change == "active" { "Data!A1" } else { "Data!A7" };
-            f.colleague(&[("format.italic", json!({"range":range,"on":true}))]);
-            let before = f.bytes();
-            let answer = f.run(basis, command, params.clone()).await;
-            if change == "destination" {
-                if !answer.as_ref().is_err_and(|error| error.to_string().contains("conflict")) {
-                    problems.push(format!("{command}/{change}: required refusal, got {answer:?}"));
-                } else {
-                    assert_eq!(f.bytes(), before);
-                }
-            } else if let Err(error) = answer {
-                problems.push(format!("{command}/{change}: unrelated change refused: {error}"));
-            }
-            f.shutdown().await;
-        }
+    let f = Fixture::new();
+    for command in ["format.fontName", "format.numberFormat", "format.fillColor", "format.increaseIndent"] {
+        f.assert_withheld(command, json!({"range":"Data!A7:B7"}), Some("format.set")).await;
     }
-    assert!(problems.is_empty(), "{}", problems.join("\n"));
+    f.assert_withheld("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true}), Some("cell.set")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
     let mut problems = Vec::new();
-    for mode in ["format.borders", "format.drawBorder", "cell.merge", "cell.mergeCenter", "cell.mergeAcross", "cell.unmerge", "edges", "merge"] {
+    for mode in ["cell.merge", "cell.unmerge"] {
         let command = if matches!(mode, "edges" | "merge") { "format.set" } else { mode };
         for change in ["unrelated", "value", "style", "neighbor", "tall-neighbor", "overlap", "unrelated-merge"] {
             let f = Fixture::new();
@@ -212,6 +186,18 @@ async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    // Borders are format.set's `style.borders`; the editor's border and merge variants are not offered to agents.
+    let f = Fixture::new();
+    f.assert_withheld("format.borders", json!({"range":"Data!A7:B8","preset":"none"}), Some("format.set")).await;
+    f.assert_withheld("format.drawBorder", json!({"range":"Data!A7:B8"}), Some("format.set")).await;
+    f.assert_withheld("cell.mergeCenter", json!({"range":"Data!A7:B8"}), Some("cell.merge")).await;
+    f.assert_withheld("cell.mergeAcross", json!({"range":"Data!A7:B8"}), Some("cell.merge")).await;
+    for (param, value) in [("edges", json!([{"preset":"none"}])), ("merge", json!(true))] {
+        let basis = f.basis().await;
+        let error = f.run(basis, "format.set", json!({"range":"Data!A7:B8", (param): value})).await.expect_err(param);
+        assert_eq!(error["error"]["code"], json!("invalid-params"), "{param}: {error}");
+    }
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -410,30 +396,17 @@ async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() 
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// An agent names a sheet by its id or its name, never by its position (one way per thing): a
+/// position is refused, naming the id, and the file is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn conditional_format_numeric_sheet_holds_its_tab_position() {
-    for change in ["tab-before", "cell"] {
-        let f = Fixture::new();
-        f.colleague(&[
-            ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":3}})),
-            ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"kind":"cellIs","value":4}})),
-        ]);
-        let basis = f.basis().await;
-        if change == "tab-before" {
-            f.colleague(&[("sheet.move", json!({"sheet":"Notes","to":0}))]);
-        } else {
-            f.colleague(&[("cell.set", json!({"cell":"Notes!A1","input":"99"}))]);
-        }
-        let before = f.bytes();
-        let answer = f.run(basis, "conditionalFormat.manageRules", json!({"sheet":0,"moveDown":0})).await;
-        if change == "tab-before" {
-            assert!(answer.as_ref().is_err_and(|error| error.to_string().contains("conflict")), "{answer:?}");
-            assert_eq!(f.bytes(), before);
-        } else {
-            answer.unwrap();
-        }
-        f.shutdown().await;
-    }
+    let f = Fixture::new();
+    let basis = f.basis().await;
+    let before = f.bytes();
+    let error = f.run(basis, "conditionalFormat.manageRules", json!({"sheet":0,"moveDown":0})).await.expect_err("a position");
+    assert!(error.to_string().contains("a sheet is named by its id"), "{error}");
+    assert_eq!(f.bytes(), before);
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -622,7 +595,7 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
 #[tokio::test(flavor = "multi_thread")]
 async fn table_creation_rename_and_duplicates_hold_their_actual_inputs() {
     let mut problems = Vec::new();
-    for family in ["insert", "rename", "duplicates"] {
+    for family in ["insert", "rename"] {
         for change in ["unrelated", "unrelated-formula", "other-body", "inside", "source", "membership"] {
             let f = Fixture::new();
             if family != "insert" {
@@ -667,34 +640,18 @@ async fn table_creation_rename_and_duplicates_hold_their_actual_inputs() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+    let f = Fixture::new();
+    f.assert_withheld("table.removeDuplicates", json!({"table":"Sales"}), Some("data.removeDuplicates")).await;
+    f.shutdown().await;
 }
 
+/// The editor's fill of one input is not offered to agents (one way per thing): an agent writes
+/// formulas with range.setValues.
 #[tokio::test(flavor = "multi_thread")]
 async fn formula_fill_holds_every_translated_source_and_its_windows() {
-    for change in ["unrelated", "after", "relative", "absolute", "before", "inside"] {
-        let f = Fixture::new();
-        let basis = f.basis().await;
-        let other = match change {
-            "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
-            "after" => ("row.insert", json!({"rows":"Data!11:11"})),
-            "relative" => ("cell.set", json!({"cell":"Data!B5","input":"99"})),
-            "absolute" => ("cell.set", json!({"cell":"Data!B1","input":"99"})),
-            "before" => ("row.insert", json!({"rows":"Data!2:2"})),
-            _ => ("row.insert", json!({"rows":"Data!4:4"})),
-        };
-        f.colleague(&[other]);
-        let before = f.bytes();
-        let result = f.run(basis, "range.fill", json!({"range":"Data!C2:C4","input":"=SUM(B2:B3)+$B$1"})).await;
-        if matches!(change, "unrelated" | "after") {
-            result.unwrap_or_else(|error| panic!("{change}: {error}"));
-            assert_eq!(f.cell("C4"), json!(10.0));
-        } else {
-            let error = result.expect_err(change);
-            assert!(error.to_string().contains(if matches!(change, "before" | "inside") { "relocated" } else { "changed" }), "{change}: {error}");
-            assert_eq!(f.bytes(), before);
-        }
-        f.shutdown().await;
-    }
+    let f = Fixture::new();
+    f.assert_withheld("range.fill", json!({"range":"Data!C2:C4","input":"=SUM(B2:B3)+$B$1"}), Some("range.setValues")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -799,7 +756,6 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
 #[tokio::test(flavor = "multi_thread")]
 async fn comment_commands_hold_the_target_comment_and_its_address() {
     for (command, params) in [
-        ("comment.addNote", json!({"body":"A note"})),
         ("comment.add", json!({"body":"A thread"})),
         ("comment.reply", json!({"body":"A reply"})),
         ("comment.resolve", json!({"resolved":true})),
@@ -835,6 +791,9 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
             f.shutdown().await;
         }
     }
+    let f = Fixture::new();
+    f.assert_withheld("comment.addNote", json!({"cell":"Data!B7","body":"A note"}), Some("comment.add")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -898,9 +857,6 @@ async fn property_commands_allow_cells_but_refuse_changes_to_the_held_property()
         ("view.headings", json!({"on":false}), json!({"on":false})),
         ("view.showZeros", json!({"on":false}), json!({"on":false})),
         ("view.rightToLeft", json!({"on":true}), json!({"on":true})),
-        ("page.orientation", json!({"orientation":"landscape"}), json!({"orientation":"landscape"})),
-        ("page.size", json!({"paper":"A3"}), json!({"paper":"A3"})),
-        ("page.headerFooter", json!({"header":"New header"}), json!({"header":"Other header"})),
     ] {
         for necessary in [false, true] {
             let f = Fixture::new();
@@ -923,6 +879,11 @@ async fn property_commands_allow_cells_but_refuse_changes_to_the_held_property()
             f.shutdown().await;
         }
     }
+    let f = Fixture::new();
+    for command in ["page.orientation", "page.size", "page.headerFooter"] {
+        f.assert_withheld(command, json!({}), Some("page.pageSetup")).await;
+    }
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1171,12 +1132,7 @@ async fn formula_dependency_audit_includes_large_dynamic_and_structured_sources(
 #[tokio::test(flavor = "multi_thread")]
 async fn conservative_handlers_hold_child_cells_they_read() {
     let mut failures = Vec::new();
-    for (command, params) in [
-        ("format.bold", json!({"range":"B7","on":true})),
-        ("data.sortAscending", json!({"range":"A2:B9","header":false})),
-        ("edit.fillDown", json!({"range":"B2:B9"})),
-        ("spelling.change", json!({"cell":"B7","word":"7","to":"seven"})),
-    ] {
+    for (command, params) in [("spelling.change", json!({"cell":"B7","word":"7","to":"seven"}))] {
         let f = Fixture::new();
         let basis = f.basis().await;
         f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);
@@ -1188,6 +1144,11 @@ async fn conservative_handlers_hold_child_cells_they_read() {
         f.shutdown().await;
     }
     assert!(failures.is_empty(), "document holds missed child edits: {failures:?}");
+    let f = Fixture::new();
+    f.assert_withheld("format.bold", json!({"range":"B7","on":true}), Some("format.set")).await;
+    f.assert_withheld("data.sortAscending", json!({"range":"A2:B9","header":false}), Some("data.sort")).await;
+    f.assert_withheld("edit.fillDown", json!({"range":"B2:B9"}), Some("edit.autoFill")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1195,7 +1156,7 @@ async fn structured_formula_allows_changes_outside_its_source_column() {
     for (command, params) in [
         ("cell.set", json!({"cell":"B20","input":"99"})),
         ("cell.set", json!({"cell":"A7","input":"Another label"})),
-        ("drawing.transform", json!({"id":1,"dx":200})),
+        ("drawing.transform", json!({"id":"drawing:1","dx":200})),
     ] {
         let f = Fixture::new();
         f.colleague(&[
@@ -1404,8 +1365,8 @@ const CHANGES: &[(&str, &str, &str, [bool; 4])] = &[
     ("target-cell", "cell.set", r#"{"sheet":"Data","cell":"B7","input":"99"}"#, [false, true, false, false]),
     ("insert-before", "row.insert", r#"{"rows":"Data!2:2"}"#, [false, true, true, true]),
     ("insert-after", "row.insert", r#"{"rows":"Data!11:11"}"#, [false, false, false, false]),
-    ("target-text", "drawing.text", r#"{"id":1,"text":"theirs"}"#, [true, false, false, false]),
-    ("move-ink", "drawing.transform", r#"{"ids":[3],"dx":200}"#, [false, false, true, false]),
+    ("target-text", "drawing.text", r#"{"id":"drawing:1","text":"theirs"}"#, [true, false, false, false]),
+    ("move-ink", "drawing.transform", r#"{"ids":["drawing:3"],"dx":200}"#, [false, false, true, false]),
     ("rename-target", "sheet.rename", r#"{"sheet":0,"name":"OldData"}"#, [false, false, false, true]),
     ("rename-other", "sheet.rename", r#"{"sheet":1,"name":"Journal"}"#, [false, false, false, false]),
 ];
@@ -1414,7 +1375,7 @@ const CHANGES: &[(&str, &str, &str, [bool; 4])] = &[
 async fn fifty_rounds_mixed_table_with_fixed_necessity_rules() {
     let forms = [
         ("id", "drawing.text", json!({"id":"drawing:1","text":"mine"})),
-        ("index", "cell.set", json!({"sheet":0,"cell":"B7","input":"42"})),
+        ("sheet id", "cell.set", json!({"sheet":"sheet:1","cell":"B7","input":"42"})),
         ("point", "drawing.erase", json!({"x":50,"y":100})),
         ("structural", "row.insert", json!({"rows":"Data!7:7"})),
     ];
@@ -1478,7 +1439,7 @@ const FAMILY_NECESSARY: [[bool; 4]; 8] = [
 #[tokio::test(flavor = "multi_thread")]
 async fn fifty_rounds_added_families_with_fixed_necessity_rules() {
     let forms = [
-        ("formatting", "format.bold", json!({"range":"Data!A7:B7","on":true})),
+        ("formatting", "format.set", json!({"range":"Data!A7:B7","style":{"font":{"bold":true}}})),
         ("paste", "edit.paste", json!({"at":"B7","text":"42\t43\n44\t45"})),
         ("sort", "data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})),
         ("named", "cell.set", json!({"name":"Destination","input":"42"})),
@@ -1651,14 +1612,14 @@ async fn a_parent_move_holds_child_position_but_not_child_text() {
         [("drawing.text", json!({"id":"drawing:1","text":"mine"}), false), ("drawing.transform", json!({"ids":["drawing:1"],"dx":10}), true)]
     {
         let f = Fixture::new();
-        f.colleague(&[("drawing.group", json!({"ids":[1,2]}))]);
+        f.colleague(&[("drawing.group", json!({"ids":["drawing:1","drawing:2"]}))]);
         let grouped = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
         let group = grouped.inspect().unwrap()["workbook"]["sheets"][0]["drawings"]
             .as_array()
             .unwrap()
             .iter()
             .find(|drawing| drawing["kind"] == "group")
-            .unwrap()["toolId"]
+            .unwrap()["id"]
             .clone();
         let basis = f.basis().await;
         f.colleague(&[("drawing.transform", json!({"ids":[group],"dx":100}))]);
@@ -1709,9 +1670,9 @@ async fn blank_axes_do_not_hide_insertions_before_a_structural_gap() {
 #[tokio::test(flavor = "multi_thread")]
 async fn text_by_id_holds_text_and_survives_a_move_but_not_a_text_change_or_deletion() {
     for (command, params, conflict) in [
-        ("drawing.transform", json!({"ids":[1],"dx":100}), false),
-        ("drawing.text", json!({"id":1,"text":"theirs"}), true),
-        ("drawing.delete", json!({"ids":[1]}), true),
+        ("drawing.transform", json!({"ids":["drawing:1"],"dx":100}), false),
+        ("drawing.text", json!({"id":"drawing:1","text":"theirs"}), true),
+        ("drawing.delete", json!({"ids":["drawing:1"]}), true),
     ] {
         let f = Fixture::new();
         let basis = f.basis().await;

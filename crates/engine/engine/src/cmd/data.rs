@@ -112,7 +112,6 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             subtotal
         ),
-        cmd!("data.smartFill", "Smart fill", ["Data", "Data Tools"], None, "{range?}", has_doc, |s, p| s.execute("edit.smartFill", p.clone())),
     ]
 }
 

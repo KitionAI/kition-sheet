@@ -74,8 +74,7 @@ async fn dependent_steps_plan_from_their_own_created_sheet_and_selection() {
         "run",
         json!({"basis":basis,"steps":[
             {"command":"sheet.insert","params":{"name":"Planned"}},
-            {"command":"select.set","params":{"range":"H8"}},
-            {"command":"cell.set","params":{"input":"agent"}}
+            {"command":"cell.set","params":{"cell":"H8","input":"agent"}}
         ]}),
     )
     .await

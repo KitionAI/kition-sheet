@@ -50,7 +50,7 @@ async fn ink_conversion_holds_the_chosen_stroke_and_last_ink_default() {
                 _ => fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]),
             }
             let before = fixture.bytes();
-            let result = fixture.run(basis, "ink.toShape", if explicit { json!({"id":1}) } else { json!({}) }).await;
+            let result = fixture.run(basis, "ink.toShape", if explicit { json!({"id":"drawing:1"}) } else { json!({}) }).await;
             if change == "unrelated" {
                 if result.is_err() {
                     wrong.push(format!("explicit={explicit}: unrelated cell must allow ink conversion: {result:?}"));
@@ -99,7 +99,7 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
             fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]);
         }
         let bytes = fixture.bytes();
-        let result = fixture.run(basis, "drawing.transform", json!({"id":1,"rotateBy":90})).await;
+        let result = fixture.run(basis, "drawing.transform", json!({"id":"drawing:1","rotateBy":90})).await;
         if related {
             if result.as_ref().err().and_then(|error| error["error"]["code"].as_str()) != Some("conflict") {
                 wrong.push(format!("changed kind must conflict before dispatching its new transform behavior: {result:?}"));
@@ -122,11 +122,9 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
 #[tokio::test]
 async fn object_helper_holds_follow_their_stored_name_theme_or_pane_inputs() {
     let mut wrong = Vec::new();
-    let rows: [(&str, Value, Vec<(&str, Value)>, Option<(&str, Value)>); 8] = [
+    let rows: [(&str, Value, Vec<(&str, Value)>, Option<(&str, Value)>); 5] = [
         ("script.record", json!({}), vec![], None),
-        ("formula.useInFormula", json!({"name":"Revenue"}), vec![], None),
         ("theme.effects", json!({"name":"Simple"}), vec![], None),
-        ("theme.colors", json!({"name":"Meadow"}), vec![], Some(("theme.colors", json!({"name":"Ember"})))),
         (
             "formula.watchWindow",
             json!({"add":"A3"}),
@@ -145,7 +143,6 @@ async fn object_helper_holds_follow_their_stored_name_theme_or_pane_inputs() {
             vec![("view.customViews", json!({"save":"Existing"}))],
             Some(("view.customViews", json!({"delete":"Existing"}))),
         ),
-        ("view.split", json!({}), vec![], Some(("view.freezePanes", json!({"cell":"A3"})))),
     ];
     for (command, params, setup, related_call) in rows {
         for related in [true, false] {
@@ -178,17 +175,18 @@ async fn object_helper_holds_follow_their_stored_name_theme_or_pane_inputs() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("formula.useInFormula", json!({"name":"Revenue"}), Some("range.setValues")).await;
+    fixture.assert_withheld("theme.colors", json!({"name":"Meadow"}), Some("theme.set")).await;
+    fixture.assert_withheld("view.split", json!({}), Some("view.freezePanes")).await;
+    fixture.shutdown().await;
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn theme_colors_keeps_the_outside_writers_fonts() {
     let fixture = Fixture::new();
-    let basis = fixture.basis().await;
-    fixture.colleague(&[("theme.fonts", json!({"major":"Kition Serif","minor":"Kition Mono"}))]);
-    let result = fixture.run(basis, "theme.colors", json!({"name":"Meadow"})).await;
-    assert!(result.is_ok(), "a color-scheme write preserves the outside writer's fonts: {result:?}");
-    let (workbook, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &fixture.bytes()).unwrap();
-    assert_eq!(workbook.theme.major_font, "Kition Serif");
-    assert_eq!(workbook.theme.minor_font, "Kition Mono");
+    fixture.assert_withheld("theme.colors", json!({"name":"Meadow"}), Some("theme.set")).await;
     fixture.shutdown().await;
 }

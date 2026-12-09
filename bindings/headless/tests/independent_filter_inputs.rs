@@ -17,7 +17,7 @@ async fn reapply_holds_first_table_criterion_added_or_removed_outside_the_select
             if removed {
                 fixture.colleague(&[("data.filterBy", json!({"table":"Sales","column":"B","values":[2]}))]);
             }
-            fixture.call("run", json!({"steps":[{"command":"select.set","params":{"range":"E20"}}]})).await.unwrap();
+            fixture.colleague(&[("select.set", json!({"range":"E20"}))]);
             let basis = fixture.basis().await;
             if related {
                 if removed {

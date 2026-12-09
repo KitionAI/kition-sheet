@@ -208,7 +208,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("data.reapply", "Data", "Sort & Filter", "Reapply"),
     ("data.advancedFilter", "Data", "Sort & Filter", "Advanced"),
     ("data.textToColumns", "Data", "Data Tools", "Text to Columns"),
-    ("data.smartFill", "Data", "Data Tools", "Smart fill"),
+    ("edit.smartFill", "Data", "Data Tools", "Smart fill"),
     ("data.removeDuplicates", "Data", "Data Tools", "Remove Duplicates"),
     ("data.validation", "Data", "Data Tools", "Data Validation"),
     ("data.circleInvalid", "Data", "Data Tools", "Circle Invalid Data"),
@@ -303,7 +303,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("chart.shapeFill", "Format", "Shape Styles", "Shape Fill"),
     ("chart.shapeOutline", "Format", "Shape Styles", "Shape Outline"),
     // Pivot Table Analyze / Design
-    ("pivot.fieldList", "Pivot Table Analyze", "Show", "Field List"),
+    ("pivot.fields", "Pivot Table Analyze", "Show", "Field List"),
     ("pivot.refresh", "Pivot Table Analyze", "Data", "Refresh"),
     ("pivot.changeSource", "Pivot Table Analyze", "Data", "Change Data Source"),
     ("pivot.calculatedField", "Pivot Table Analyze", "Calculations", "Fields, Items & Sets"),

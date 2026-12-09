@@ -266,6 +266,7 @@ impl SheetDocument {
     /// objects of two sheets in one call are refused.
     pub(crate) fn take_tool_ids(&self, command: &str, params: &mut Json, schema: Option<&Json>) -> Result<Option<usize>, String> {
         let Some(map) = params.as_object_mut() else { return Ok(None) };
+        let agent = self.by_agent();
         let wb = &self.doc_state()?.wb;
         let mut implied: Option<(usize, String)> = None;
         for (key, value) in map.iter_mut() {
@@ -355,6 +356,18 @@ impl SheetDocument {
                 other => vec![other],
             };
             for item in items {
+                // An agent names a drawing object by its id and a sheet by its id or name, the
+                // way sheet_inspect lists them: never by a bare number or a position.
+                if agent && drawing && (item.is_number() || item.as_str().is_some_and(|text| text.trim().parse::<u64>().is_ok())) {
+                    return Err(format!(
+                        "{command}: `{key}` holds {item}: a drawing object is named by its id, such as \"drawing:5\", as sheet_inspect (`workbook.sheets[].drawings[].id`) and drawing.describe list it"
+                    ));
+                }
+                if agent && sheet && item.is_number() {
+                    return Err(format!(
+                        "{command}: `{key}` holds the position {item}: a sheet is named by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it, or by its name"
+                    ));
+                }
                 let Some(text) = item.as_str() else { continue };
                 match ToolId::parse(text) {
                     Some(ToolId::Sheet(id)) if sheet => {

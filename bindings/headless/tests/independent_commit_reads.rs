@@ -25,11 +25,11 @@ async fn row_resize_holds_connector_endpoints_used_by_shared_rerouting() {
         fixture.colleague(&[
             ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"width":80,"height":40}})),
             ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"width":80,"height":40}})),
-            ("drawing.connect", json!({"from":1,"to":2})),
+            ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
         ]);
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("drawing.transform", json!({"id":1,"dx":30}))]);
+            fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
         } else {
             fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"unrelated"}))]);
         }
@@ -53,13 +53,13 @@ async fn workbook_protection_only_holds_workbook_state() {
         fixture.colleague(&[
             ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":220,"y":100,"width":80,"height":40}})),
             ("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":380,"y":160,"width":80,"height":40}})),
-            ("drawing.connect", json!({"from":1,"to":2})),
+            ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
         ]);
         let basis = fixture.basis().await;
         if related {
             fixture.colleague(&[("workbook.protect", json!({"on":true}))]);
         } else {
-            fixture.colleague(&[("drawing.transform", json!({"id":1,"dx":30}))]);
+            fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
         }
         check(fixture.run(basis, "workbook.protect", json!({"on":false})).await, related, "workbook protection dispatch", &mut failures);
         fixture.shutdown().await;

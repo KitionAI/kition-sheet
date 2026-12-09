@@ -11,12 +11,10 @@ use serde_json::json;
 async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cells() {
     let mut wrong = Vec::new();
     for (command, params) in [
-        ("arrange.align", json!({"ids":[1,2],"horizontal":"left"})),
-        ("arrange.group", json!({"ids":[1,2]})),
-        ("drawing.connect", json!({"from":1,"to":2})),
-        ("drawing.transform", json!({"id":1,"dx":20})),
-        ("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}})),
-        ("drawing.text", json!({"id":1,"text":"updated"})),
+        ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
+        ("drawing.transform", json!({"id":"drawing:1","dx":20})),
+        ("drawing.format", json!({"id":"drawing:1","fill":{"color":{"rgb":"#123456"}}})),
+        ("drawing.text", json!({"id":"drawing:1","text":"updated"})),
     ] {
         for (size_command, initial, changed) in [
             ("column.setWidth", json!({"cols":"A:A","width":15}), json!({"cols":"A:A","width":22.5})),
@@ -30,7 +28,7 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
                     ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"width":80,"height":40}})),
                 ]);
                 if matches!(command, "drawing.transform" | "drawing.format" | "drawing.text") {
-                    fixture.colleague(&[("drawing.connect", json!({"from":1,"to":2}))]);
+                    fixture.colleague(&[("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"}))]);
                 }
                 let basis = fixture.basis().await;
                 if related {
@@ -55,4 +53,8 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("arrange.align", json!({"ids":["drawing:1","drawing:2"],"horizontal":"left"}), Some("drawing.transform")).await;
+    fixture.assert_withheld("arrange.group", json!({"ids":["drawing:1","drawing:2"]}), Some("drawing.group")).await;
+    fixture.shutdown().await;
 }

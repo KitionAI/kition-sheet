@@ -55,7 +55,7 @@ Commands by namespace (the part of the id before the first dot):
 | `name` | 4 | 3 | 4 | `name.define`, `name.delete`, `name.manage` |
 | `object` | 3 | 3 | 3 | `object.delete`, `object.move`, `object.setAnchorMode` |
 | `page` | 12 | 12 | 12 | `page.orientation`, `page.size`, `page.margins` |
-| `pivot` | 21 | 18 | 21 | `pivot.fields`, `pivot.fieldList`, `pivot.list` |
+| `pivot` | 21 | 18 | 21 | `pivot.fields`, `pivot.list` |
 | `range` | 2 | 2 | 2 | `range.setValues`, `range.fill` |
 | `row` | 6 | 6 | 6 | `row.setHeight`, `row.autofitHeight`, `row.hide` |
 | `script` | 5 | 4 | 5 | `script.record`, `script.new`, `script.list` |

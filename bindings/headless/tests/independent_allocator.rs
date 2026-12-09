@@ -10,7 +10,9 @@ use serde_json::json;
 #[tokio::test]
 async fn connect_and_group_hold_global_allocation_without_holding_another_sheets_cells() {
     let mut wrong = Vec::new();
-    for (command, params) in [("drawing.connect", json!({"from":1,"to":2})), ("drawing.group", json!({"ids":["1","2"]}))] {
+    for (command, params) in
+        [("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})), ("drawing.group", json!({"ids":["drawing:1","drawing:2"]}))]
+    {
         for related in [true, false] {
             let fixture = Fixture::new();
             fixture.colleague(&[

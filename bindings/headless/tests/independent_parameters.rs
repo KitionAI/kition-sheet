@@ -51,43 +51,11 @@ async fn file_import_commands_keep_their_disabled_result_and_do_not_write() {
     }
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn arrange_group_ids_follow_kind_for_chart_and_image_anchors() {
-    let mut wrong = Vec::new();
-    for kind in ["chart", "image"] {
-        for related in [true, false] {
-            let fixture = Fixture::new();
-            if kind == "chart" {
-                fixture.colleague(&[
-                    ("chart.insert", json!({"range":"A1:C4","at":"B2","kind":"column"})),
-                    ("chart.insert", json!({"range":"A1:C4","at":"F5","kind":"column"})),
-                ]);
-            } else {
-                fixture.colleague(&[
-                    ("image.insert", json!({"base64":"AA==","at":"B2","width":80,"height":40})),
-                    ("image.insert", json!({"base64":"AA==","at":"F5","width":80,"height":40})),
-                ]);
-            }
-            let basis = fixture.basis().await;
-            if related {
-                fixture.colleague(&[("object.move", json!({"kind":kind,"id":1,"at":"C3"}))]);
-            } else {
-                fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]);
-            }
-            let bytes = fixture.bytes();
-            let result = fixture.run(basis, "arrange.group", json!({"kind":kind,"ids":[1,2]})).await;
-            if related {
-                if result.as_ref().err().map(|error| &error["error"]["code"]) != Some(&json!("conflict")) {
-                    wrong.push(format!("arrange.group/{kind}: changed anchors must conflict: {result:?}"));
-                }
-                if fixture.bytes() != bytes {
-                    wrong.push(format!("arrange.group/{kind}: conflicting alignment wrote the file"));
-                }
-            } else if result.as_ref().ok().map(|output| &output["saved"]) != Some(&json!(true)) {
-                wrong.push(format!("arrange.group/{kind}: matching typed ids and unrelated cells must apply: {result:?}"));
-            }
-            fixture.shutdown().await;
-        }
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("arrange.group", json!({"kind":"chart","ids":["drawing:1","drawing:2"]}), Some("drawing.group")).await;
+    fixture.shutdown().await;
 }

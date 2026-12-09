@@ -139,8 +139,6 @@ fn an_agents_reading_steps_move_neither_the_revision_nor_inspect() {
         ("sheet.read", json!({})),
         ("sheet.read", json!({ "range": "A1:B5", "formulas": true })),
         ("file.inspect", json!({})),
-        ("select.set", json!({ "range": "H30" })),
-        ("select.stats", json!({})),
         ("history.list", json!({})),
         ("formula.evaluate", json!({ "formula": "=SUM(B2:B5)" })),
         ("sheet.activate", json!({ "sheet": "Notes" })),
@@ -154,22 +152,28 @@ fn an_agents_reading_steps_move_neither_the_revision_nor_inspect() {
         assert!(now.inspected == before.inspected, "{command} {params} changed inspect()");
         assert!(now.pixels == before.pixels, "{command} {params} changed the person's grid");
     }
+    // The editor's selection and its statistics are not offered to agents: refused, they move nothing.
+    for (command, params, instead) in [("select.set", json!({ "range": "H30" }), "`range`"), ("select.stats", json!({}), "sheet.read")] {
+        let refused = agent.step(&mut doc, command, params.clone()).expect_err(command);
+        assert!(refused.contains(instead), "{command}: {refused}");
+        let now = seen(&doc);
+        assert_eq!(now.revision, before.revision, "{command} {params} moved the revision");
+        assert!(now.inspected == before.inspected, "{command} {params} changed inspect()");
+    }
 }
 
 /// The person's own scrolling (`editor.viewport`) is no change of the document: the revision stays,
-/// so the host hears of no change while the person scrolls. An agent's that changes the extent the
-/// grid is drawn to moves it.
+/// so the host hears of no change while the person scrolls. The viewport is the editor's: an
+/// agent's is refused and moves nothing.
 #[test]
 fn only_anothers_viewport_moves_the_revision() {
     let mut doc = workbook();
     let revision = doc.revision();
     doc.execute("editor.viewport", json!({ "right": 4000, "bottom": 3000 })).unwrap();
     assert_eq!(doc.revision(), revision, "the person's scrolling");
-    Agent::default().step(&mut doc, "editor.viewport", json!({ "right": 900, "bottom": 500 })).unwrap();
-    assert_ne!(doc.revision(), revision, "an agent's step that changes the extent drawn");
-    let revision = doc.revision();
-    Agent::default().step(&mut doc, "editor.viewport", json!({ "right": 900, "bottom": 500 })).unwrap();
-    assert_eq!(doc.revision(), revision, "an agent's step that leaves the extent as it was");
+    let refused = Agent::default().step(&mut doc, "editor.viewport", json!({ "right": 900, "bottom": 500 })).unwrap_err();
+    assert!(refused.contains("the editor's"), "{refused}");
+    assert_eq!(doc.revision(), revision, "an agent's refused viewport");
 }
 
 /// An agent's edits the person sees (a value, a fill, a conditional format, frozen panes, the
@@ -178,11 +182,10 @@ fn only_anothers_viewport_moves_the_revision() {
 fn an_agents_visible_edits_move_the_revision() {
     let steps = [
         ("cell.set", json!({ "cell": "D4", "input": "42" })),
-        ("format.fillColor", json!({ "range": "D2:D6", "color": { "rgb": "#FFC000" } })),
+        ("format.set", json!({ "range": "D2:D6", "style": { "fill": { "pattern": "solid", "fg": { "rgb": "#FFC000" } } } })),
         ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "kind": "dataBar" } })),
         ("view.freezePanes", json!({ "cell": "B3" })),
         ("view.zoom", json!({ "zoom": 1.5 })),
-        ("editor.scheme", json!({ "scheme": "dark" })),
     ];
     for (command, params) in steps {
         let mut doc = workbook();

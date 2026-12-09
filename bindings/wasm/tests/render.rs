@@ -52,7 +52,7 @@ fn it_answers_a_png_of_the_named_range_with_what_it_shows() {
     assert!(bytes.starts_with(b"\x89PNG"), "{answer}");
     assert_eq!(answer["mimeType"], "image/png");
     assert_eq!((answer["sheet"].clone(), answer["range"].clone()), (json!("Data"), json!("A1:B4")));
-    assert_eq!(answer["sheetId"], json!(format!("sheet:{}", book.inspect().unwrap()["workbook"]["sheets"][0]["id"])));
+    assert_eq!(answer["sheetId"], book.inspect().unwrap()["workbook"]["sheets"][0]["id"].clone());
     assert_eq!(answer["scale"], json!(1.0));
     assert!(answer["pixelWidth"].as_u64().unwrap() > 100 && answer["pixelHeight"].as_u64().unwrap() > 60, "{answer}");
     assert_eq!(answer["capped"], json!(false));
@@ -85,7 +85,7 @@ fn another_range_or_another_sheet_is_another_picture() {
     assert_ne!(data["png"], notes["png"]);
     assert!(part["pixelHeight"].as_u64() < data["pixelHeight"].as_u64(), "two rows are shorter than four");
     // By tool id; without a sheet, the first sheet by workbook order, never the active one.
-    let id = book.inspect().unwrap()["workbook"]["sheets"][1]["toolId"].clone();
+    let id = book.inspect().unwrap()["workbook"]["sheets"][1]["id"].clone();
     assert_eq!(render(&mut book, json!({ "target": { "sheet": id, "range": "A1:B4" } }))["png"], notes["png"]);
     let first = render(&mut book, json!({ "target": { "range": "A1:B4" } }));
     assert_eq!((first["sheet"].clone(), first["png"].clone()), (json!("Data"), data["png"].clone()), "Notes is active, Data is first");

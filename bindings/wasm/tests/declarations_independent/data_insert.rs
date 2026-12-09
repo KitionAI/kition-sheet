@@ -46,7 +46,6 @@ ROW data.ungroup | params={"cols":"B:C"} | resolves=active-sheet column span; de
 ROW data.hideDetail | params={"rows":"3"} | resolves=active sheet span; maximum selected outline level expands both ways over >=level | holds=selected and expanded neighbour outline levels including stopping boundary; expanded hidden flags/address windows | reads=part | writes=hides full expanded group | note=data.rs:1314
 ROW data.showDetail | params={} | resolves=selection span; maximum selected outline expands to full surrounding group | holds=selected/expanded/stopping-neighbour outline fields/windows and hidden destinations | reads=part,selection | writes=shows expanded group | note=data.rs:1314
 ROW data.subtotal | params={"range":"A1:C5","groupBy":"A","columns":["C"]} | resolves=active-sheet data-range; groupBy/columns letters absolute or offsets; header always assumed despite header param | holds=data-range; group labels including sentinel row immediately after range; all rows inserted through sheet tail and structural formulas/features/names; insertion formatting neighbours; destination cell styles/constraints; aggregate source windows/values; commit | reads=part | writes=inserted total rows, SUBTOTAL formulas, bold, outline and grand total via sequential nested execute | note=data.rs:1354; ordinary error after earlier nested writes can leave partial subtotal
-ROW data.smartFill | params={} | resolves=delegates edit.smartFill unchanged | holds=edit.smartFill source examples/neighbour patterns and output facts | reads=part,selection,active | writes=smart-fill output | note=data.rs:126; delegate row audited in edit family
 ROW table.insert | params={"range":"Sheet2!A1:C5","header":true,"name":"Sales"} | resolves=target sheet by index/name/range prefix; table range A1; enabled still reads ACTIVE sheet protection and selection area count | holds=active-sheet protection/selection enabled; target protection; range cells and overlapping arrays/merges/tables; header values/pictures; global table/name uniqueness; chosen default table style only if omitted; address windows; commit | reads=part,selection | writes=table; clears merges; headers become unique text; may clear header pictures | note=insert.rs:265,307; explicit range/header
 ROW table.insert | params={"range":"A1:C5","header":false} | resolves=active sheet; generated headers insert cells only in chosen columns down entire sheet | holds=range plus column tails cells/pictures; merges/arrays/tables; global table/name uniqueness; chosen default style; prefix preference; commit | reads=part,selection | writes=shifts column cells/pictures down one without shared structural reference rewrite; inserts header/table | note=insert.rs:399; inserted-header path
 ROW table.insert | params={} | resolves=selection block else active-cell current region; full rows/columns clip target used range | holds=selection/region empty boundaries/used range; active protection; first row values for header guess; tables/arrays/merges/header pictures; name uniqueness; default table style; commit | reads=part,selection,active,prefs.column_prefix | writes=table and normalized headers | note=insert.rs:246,307
@@ -345,7 +344,7 @@ fn blind_data_insert_rows_cover_owned_registry() {
         }
         commands.insert(fields[0].trim_start_matches("ROW "));
     }
-    assert_eq!(commands.len(), 99, "owned registry write count");
+    assert_eq!(commands.len(), 98, "owned registry write count");
     assert!(rows.len() > commands.len(), "branch readings must remain explicit");
 }
 
@@ -414,7 +413,6 @@ fn unrelated_data_cell_holds_only_decrease() {
         "data.advancedFilter",
         "data.consolidate",
         "data.dataTable",
-        "data.smartFill",
         "data.goalSeek",
         "data.refreshAll",
         "data.removeDuplicates",
@@ -518,7 +516,6 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         "data.group" | "data.ungroup" => (None, &["sheet", "rows", "cols"], &[]),
         "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
         "data.subtotal" => (Some("range"), &["sheet", "range", "groupBy", "columns"], &[]),
-        "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "table.formatAs" => (Some("range"), &["sheet", "range", "cell", "style"], &[]),
@@ -644,7 +641,7 @@ fn all_data_reference_roles_match_reviewed_handler_resolution_with_decreasing_fl
             );
         }
     }
-    assert_eq!(compared.len(), 95, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
+    assert_eq!(compared.len(), 94, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
     // Reviewed comparison: 37/93 commands differed, 35 LESS and 8 MORE (6 both).
     // The raw comparison's extra MORE commands omitted Agent sheet-prefix routing and
     // target_ranges' cell-body branch for comment deletion. Blind raw rows remain intact.

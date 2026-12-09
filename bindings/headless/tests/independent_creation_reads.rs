@@ -11,7 +11,7 @@ use serde_json::json;
 #[tokio::test]
 async fn anchored_creation_holds_its_gap_and_allocator_but_allows_unrelated_cells() {
     let mut wrong = Vec::new();
-    for command in ["shape.insert", "icon.insert", "textBox.insert"] {
+    for command in ["icon.insert"] {
         for change in ["anchor", "allocator", "unrelated"] {
             let fixture = Fixture::new();
             let basis = fixture.basis().await;
@@ -43,32 +43,18 @@ async fn anchored_creation_holds_its_gap_and_allocator_but_allows_unrelated_cell
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    // Shapes and text boxes are made with drawing.insert; the editor's commands are not offered to agents.
+    let fixture = Fixture::new();
+    fixture.assert_withheld("shape.insert", json!({"at":"C5"}), Some("drawing.insert")).await;
+    fixture.assert_withheld("textBox.insert", json!({"at":"C5"}), Some("drawing.insert")).await;
+    fixture.shutdown().await;
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn insert_function_holds_checkbox_eligibility_but_allows_unrelated_cells() {
-    let mut wrong = Vec::new();
-    for related in [true, false] {
-        let fixture = Fixture::new();
-        let basis = fixture.basis().await;
-        fixture.colleague(&[if related {
-            ("checkbox.insert", json!({"range":"C5"}))
-        } else {
-            ("cell.set", json!({"cell":"Sheet2!A1","input":"colleague"}))
-        }]);
-        let outside = fixture.bytes();
-        let answer = fixture.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":"formula.insertFunction","on":["C5"],"params":{"name":"SUM"}}]})).await;
-        if related {
-            if !answer.as_ref().is_err_and(|error| error["error"]["code"] == "conflict") {
-                wrong.push(format!("changed enabled prerequisite must conflict: {answer:?}"));
-            }
-            assert_eq!(fixture.bytes(), outside);
-        } else if answer.is_err() {
-            wrong.push(format!("unrelated cell must allow the formula request: {answer:?}"));
-        } else {
-            assert_eq!(fixture.bytes(), outside, "a formula request does not change the saved workbook");
-        }
-        fixture.shutdown().await;
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("formula.insertFunction", json!({"name":"SUM"}), Some("range.setValues")).await;
+    fixture.shutdown().await;
 }

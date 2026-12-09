@@ -24,7 +24,7 @@ async fn chart_move_holds_the_stack_order_it_replaces() {
     let basis = fixture.basis().await;
     fixture.colleague_rewrite(|wb| wb.sheet_mut(0).unwrap().charts.swap(0, 1));
     let before = fixture.bytes();
-    let result = fixture.run(basis, "chart.move", json!({"chart":1})).await;
+    let result = fixture.run(basis, "chart.move", json!({"chart":"drawing:1"})).await;
     let mut failures = Vec::new();
     refused(&result, &before, &fixture, "chart stack", &mut failures);
     fixture.shutdown().await;
@@ -92,12 +92,12 @@ async fn chart_assignment_holds_the_destination_address() {
     let fixture = Fixture::new();
     fixture.colleague(&[
         ("chart.insert", json!({"range":"A1:C4","at":"H1"})),
-        ("object.setAnchorMode", json!({"kind":"chart","id":1,"mode":"moveOnly"})),
+        ("object.setAnchorMode", json!({"kind":"chart","id":"drawing:1","mode":"moveOnly"})),
     ]);
     let basis = fixture.basis().await;
     fixture.colleague(&[("row.insert", json!({"rows":"5"}))]);
     let before = fixture.bytes();
-    let result = fixture.run(basis, "chart.set", json!({"chart":1,"at":"C10"})).await;
+    let result = fixture.run(basis, "chart.set", json!({"chart":"drawing:1","at":"C10"})).await;
     let mut failures = Vec::new();
     refused(&result, &before, &fixture, "chart assignment address", &mut failures);
     fixture.shutdown().await;
@@ -110,10 +110,10 @@ async fn conditional_edits_hold_shared_connector_inputs() {
     fixture.colleague(&[
         ("drawing.insert", json!({"kind":"shape","frame":{"x":220,"y":100,"width":80,"height":40}})),
         ("drawing.insert", json!({"kind":"shape","frame":{"x":380,"y":160,"width":80,"height":40}})),
-        ("drawing.connect", json!({"from":1,"to":2})),
+        ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
     ]);
     let basis = fixture.basis().await;
-    fixture.colleague(&[("drawing.transform", json!({"id":1,"dx":30}))]);
+    fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
     let before = fixture.bytes();
     let result = fixture.run(basis, "conditionalFormat.apply", json!({"range":"B2","rule":{"kind":"blanks"}})).await;
     let mut failures = Vec::new();
@@ -147,23 +147,20 @@ async fn automatic_calculation_holds_header_synchronization_inputs() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// An agent names a drawing object by its id (`drawing:1`, which names its sheet too), never by
+/// the bare number (one way per thing): a number is refused, naming the id, and the file is as it was.
 #[tokio::test]
 async fn numeric_shape_writes_hold_the_owner_used_to_resolve_them() {
-    let mut failures = Vec::new();
     for (command, params) in
         [("drawing.text", json!({"id":1,"text":"Agent"})), ("drawing.format", json!({"ids":[1],"fill":{"color":{"rgb":"#123456"}}}))]
     {
         let fixture = Fixture::new();
         fixture.colleague(&[("drawing.insert", json!({"kind":"textBox","text":"Original","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;
-        fixture.colleague_rewrite(|wb| {
-            let shape = wb.sheet_mut(0).unwrap().shapes.remove(0);
-            wb.sheet_mut(1).unwrap().shapes.push(shape);
-        });
         let before = fixture.bytes();
-        let result = fixture.run(basis, command, params).await;
-        refused(&result, &before, &fixture, command, &mut failures);
+        let error = fixture.run(basis, command, params).await.expect_err(command);
+        assert!(error.to_string().contains("a drawing object is named by its id"), "{command}: {error}");
+        assert_eq!(fixture.bytes(), before, "{command}: a refusal leaves the file as it was");
         fixture.shutdown().await;
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

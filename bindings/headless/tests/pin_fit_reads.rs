@@ -21,14 +21,9 @@ fn conflict(result: Result<Value, Value>, before: &[u8], fixture: &Fixture) {
 async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_target_styles() {
     let mut failures = Vec::new();
     for (command, params) in [
-        ("format.bold", json!({"range":"C5","on":true})),
-        ("format.color", json!({"range":"C5","color":{"rgb":"#123456"}})),
-        ("cell.formatText", json!({"cell":"C5","bold":true})),
         ("edit.clearFormats", json!({"range":"C5"})),
         ("edit.paste", json!({"at":"C5","text":"42"})),
-        ("edit.fillDown", json!({"range":"C4:C5"})),
         ("data.sort", json!({"range":"C4:C5","header":false,"keys":[{"column":"C","order":"desc"}]})),
-        ("checkbox.insert", json!({"range":"C5"})),
     ] {
         for change in ["plain value", "neighbor color", "tall neighbor", "target style"] {
             let f = Fixture::new();
@@ -67,28 +62,20 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let f = Fixture::new();
+    f.assert_withheld("format.bold", json!({"range":"C5","on":true}), Some("format.set")).await;
+    f.assert_withheld("format.color", json!({"range":"C5","color":{"rgb":"#123456"}}), Some("format.set")).await;
+    f.assert_withheld("cell.formatText", json!({"cell":"C5","bold":true}), Some("cell.set")).await;
+    f.assert_withheld("edit.fillDown", json!({"range":"C4:C5"}), Some("edit.autoFill")).await;
+    f.assert_withheld("checkbox.insert", json!({"range":"C5"}), Some("format.set")).await;
+    f.shutdown().await;
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn derived_fit_holds_wrapping_width_multiline_height_and_custom_row_height() {
-    for change in ["wrapped text", "wrapped width", "multiline", "row height", "default font"] {
-        let f = Fixture::new();
-        f.colleague(&[("cell.set", json!({"cell":"D5","input":"wrapped source words"})), ("format.wrapText", json!({"range":"D5","on":true}))]);
-        let basis = f.basis().await;
-        match change {
-            "wrapped text" => f.colleague(&[("cell.set", json!({"cell":"D5","input":"a longer wrapped source with many more words"}))]),
-            "wrapped width" => f.colleague(&[("column.setWidth", json!({"cols":"D","width":30}))]),
-            "multiline" => f.colleague(&[("cell.set", json!({"cell":"B5","input":"one\ntwo"}))]),
-            "row height" => f.colleague(&[("row.setHeight", json!({"rows":"5","height":45}))]),
-            "default font" => f.colleague_rewrite(|wb| {
-                let mut style = wb.styles.get(Default::default()).clone();
-                style.font.size = 16.0;
-                wb.styles.set_default(style);
-            }),
-            _ => panic!("unknown change"),
-        }
-        let before = f.bytes();
-        conflict(f.run(basis, "format.bold", json!({"range":"C5","on":true})).await, &before, &f);
-        f.shutdown().await;
-    }
+    let f = Fixture::new();
+    f.assert_withheld("format.bold", json!({"range":"C5","on":true}), Some("format.set")).await;
+    f.shutdown().await;
 }

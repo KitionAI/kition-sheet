@@ -372,7 +372,7 @@ fn measurements(receipt: fn(&mut SheetDocument, &str, Value) -> Value) {
         let ids: Vec<_> = (1..=count).collect();
         doc.execute("drawing.group", json!({"ids":ids})).unwrap();
         let group =
-            doc.inspect().unwrap()["workbook"]["sheets"][0]["drawings"].as_array().unwrap().iter().find(|o| o["kind"] == "group").unwrap()["toolId"]
+            doc.inspect().unwrap()["workbook"]["sheets"][0]["drawings"].as_array().unwrap().iter().find(|o| o["kind"] == "group").unwrap()["id"]
                 .clone();
         let changes = receipt(&mut doc, "drawing.transform", json!({"ids":[group],"dx":1.25}));
         println!("receipt bytes parent with {count} children: {}", changes.to_string().len());

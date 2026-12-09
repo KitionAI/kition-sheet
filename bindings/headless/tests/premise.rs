@@ -112,7 +112,7 @@ fn ids(list: &Value) -> Vec<String> {
 async fn a_receipt_names_the_sheets_and_drawing_objects_a_run_changed_by_the_ids_inspect_listed() {
     let f = Fixture::new();
     let notes = f.sheet("Notes").await;
-    let (sheet, drawing) = (notes["toolId"].as_str().unwrap().to_owned(), notes["drawings"][0]["toolId"].as_str().unwrap().to_owned());
+    let (sheet, drawing) = (notes["id"].as_str().unwrap().to_owned(), notes["drawings"][0]["id"].as_str().unwrap().to_owned());
     // A rename names the sheet, with before and after.
     let ran = f.ok("run", json!({ "steps": [{ "command": "sheet.rename", "params": { "sheet": sheet, "name": "Memo" } }] })).await;
     assert_eq!(
@@ -132,7 +132,7 @@ async fn a_receipt_names_the_sheets_and_drawing_objects_a_run_changed_by_the_ids
             json!({ "target": { "sheet": sheet }, "steps": [{ "command": "drawing.insert", "params": { "kind": "textBox", "text": "New" } }] }),
         )
         .await;
-    let listed = f.sheet("Memo").await["drawings"].as_array().unwrap().iter().map(|d| d["toolId"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let listed = f.sheet("Memo").await["drawings"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
     let made = listed.iter().find(|id| **id != drawing).unwrap().clone();
     assert!(ids(&ran["changes"]["created"]).contains(&made), "{made}: {ran}");
     f.shutdown().await;
@@ -143,7 +143,7 @@ async fn a_receipt_names_the_sheets_and_drawing_objects_a_run_changed_by_the_ids
 #[tokio::test(flavor = "multi_thread")]
 async fn a_receipt_for_inserted_rows_says_what_moved_without_listing_the_cells() {
     let f = Fixture::new();
-    let data = f.sheet("Data").await["toolId"].as_str().unwrap().to_owned();
+    let data = f.sheet("Data").await["id"].as_str().unwrap().to_owned();
     let ran = f.ok("run", json!({ "steps": [{ "command": "row.insert", "params": { "rows": "Data!2:3" } }] })).await;
     let created = ran["changes"]["created"].as_array().unwrap();
     assert_eq!(created.len(), 2, "two independently named rows: {ran}");
@@ -177,13 +177,20 @@ async fn a_run_edits_two_sheets_by_id_and_the_saved_file_keeps_the_persons_sheet
             "run",
             json!({ "target": { "sheet": notes }, "steps": [
                 { "command": "range.setValues", "params": { "range": "B2", "values": [["Q1", "Q2"]] } },
-                { "command": "format.bold", "on": ["B2:C2"], "params": { "on": true } },
+                { "command": "format.set", "on": ["B2:C2"], "params": { "style": { "font": { "bold": true } } } },
                 { "command": "range.setValues", "at": { "part": { "sheet": data } }, "params": { "range": "C1", "values": [["Target"], [100], [100]] } },
-                { "command": "select.stats", "at": { "part": { "sheet": data } }, "on": ["B2:B3"] }
+                { "command": "sheet.read", "at": { "part": { "sheet": data } }, "params": { "range": "B2:B3" } }
             ] }),
         )
         .await;
-    assert_eq!(ran["completed"][3]["result"]["sum"], json!(200.0), "select.stats read the cells `on` named on Data: {ran}");
+    let sum: f64 = ran["completed"][3]["result"]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|row| row.as_array().into_iter().flatten())
+        .filter_map(Value::as_f64)
+        .sum();
+    assert_eq!(sum, 200.0, "sheet.read read the cells on Data: {ran}");
     assert_eq!(f.read("Notes", "B2:C2").await, json!([[2, "Q1", "Q2"]]));
     assert_eq!(f.read("Data", "C1:C3").await, json!([[1, "Target"], [2, 100.0], [3, 100.0]]));
     assert_eq!(f.read("Notes", "C1:C3").await, json!([[1, null], [2, "Q2"], [3, null]]), "Data's values stayed on Data");
@@ -212,7 +219,7 @@ async fn a_failing_later_step_changes_nothing_and_leaves_the_person_where_they_w
             "run",
             json!({ "target": { "sheet": notes }, "steps": [
                 { "command": "range.setValues", "params": { "range": "A1", "values": [["kept?"]] } },
-                { "command": "format.bold", "params": { "range": "Nowhere!A1", "on": true } }
+                { "command": "format.set", "params": { "range": "Nowhere!A1", "style": { "font": { "bold": true } } } }
             ] }),
         )
         .await;
@@ -228,7 +235,7 @@ async fn a_failing_later_step_changes_nothing_and_leaves_the_person_where_they_w
 #[tokio::test(flavor = "multi_thread")]
 async fn an_unknown_sheet_a_bad_range_or_a_mixed_on_is_invalid_params() {
     let f = Fixture::new();
-    let drawing = f.sheet("Notes").await["drawings"][0]["toolId"].clone();
+    let drawing = f.sheet("Notes").await["drawings"][0]["id"].clone();
     let before = f.file();
     for (input, says) in [
         (
@@ -239,12 +246,18 @@ async fn an_unknown_sheet_a_bad_range_or_a_mixed_on_is_invalid_params() {
             json!({ "target": { "sheet": "Nowhere" }, "steps": [{ "command": "range.setValues", "params": { "range": "A1", "values": [[1]] } }] }),
             "no sheet named `Nowhere`",
         ),
-        (json!({ "target": { "sheet": "Data" }, "steps": [{ "command": "select.stats", "on": ["B2:ZZZZ9"] }] }), "neither a range in A1 notation"),
         (
-            json!({ "target": { "sheet": "Notes" }, "steps": [{ "command": "select.stats", "on": ["B2", drawing] }] }),
+            json!({ "target": { "sheet": "Data" }, "steps": [{ "command": "format.set", "on": ["B2:ZZZZ9"], "params": { "style": { "font": { "bold": true } } } }] }),
+            "neither a range in A1 notation",
+        ),
+        (
+            json!({ "target": { "sheet": "Notes" }, "steps": [{ "command": "format.set", "on": ["B2", drawing], "params": { "style": { "font": { "bold": true } } } }] }),
             "mixes cells and drawing objects",
         ),
-        (json!({ "steps": [{ "command": "select.stats", "on": ["B2"] }] }), "an address means something only on its sheet"),
+        (
+            json!({ "steps": [{ "command": "format.set", "on": ["B2"], "params": { "style": { "font": { "bold": true } } } }] }),
+            "an address means something only on its sheet",
+        ),
         (json!({ "steps": [{ "command": "range.setValues", "at": { "time": 2 }, "params": { "range": "A1", "values": [[1]] } }] }), "no timeline"),
     ] {
         let refused = f.refused("run", input.clone()).await;
@@ -266,7 +279,7 @@ async fn ids_from_an_earlier_inspect_name_the_same_sheets_and_objects_after_a_ne
     f.ok(
         "run",
         json!({ "steps": [
-        { "command": "sheet.rename", "params": { "sheet": before[1]["toolId"], "name": "Memo" } },
+        { "command": "sheet.rename", "params": { "sheet": before[1]["id"], "name": "Memo" } },
         { "command": "sheet.move", "params": { "sheet": "Memo", "to": 0 } },
         { "command": "drawing.insert", "params": { "kind": "chart", "range": "Data!A1:B3" } }
     ] }),
@@ -278,15 +291,15 @@ async fn ids_from_an_earlier_inspect_name_the_same_sheets_and_objects_after_a_ne
     let after = f.sheets().await;
     let memo = after.iter().find(|sheet| sheet["name"] == "Memo").unwrap();
     assert_eq!((memo["id"].clone(), memo["index"].clone()), (before[1]["id"].clone(), json!(0)), "renamed and moved, the same id: {after:?}");
-    assert_eq!(memo["drawings"][0]["toolId"], before[1]["drawings"][0]["toolId"], "the rectangle keeps its id");
+    assert_eq!(memo["drawings"][0]["id"], before[1]["drawings"][0]["id"], "the rectangle keeps its id");
     let data = after.iter().find(|sheet| sheet["name"] == "Data").unwrap();
     assert_eq!(data["id"], before[0]["id"]);
-    let chart = data["drawings"][0]["toolId"].as_str().unwrap().to_owned();
+    let chart = data["drawings"][0]["id"].as_str().unwrap().to_owned();
     // The commands take the earlier ids; the receipt names them.
     let ran = f
-        .ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [before[1]["drawings"][0]["toolId"]], "params": { "fill": { "color": { "rgb": "#00C000" } } } }] }))
+        .ok("run", json!({ "steps": [{ "command": "drawing.format", "on": [before[1]["drawings"][0]["id"]], "params": { "fill": { "color": { "rgb": "#00C000" } } } }] }))
         .await;
-    assert_eq!(ids(&ran["changes"]["changed"]), [before[1]["drawings"][0]["toolId"].as_str().unwrap().to_owned()], "{ran}");
+    assert_eq!(ids(&ran["changes"]["changed"]), [before[1]["drawings"][0]["id"].as_str().unwrap().to_owned()], "{ran}");
     assert!(chart.starts_with("drawing:"), "{chart}");
     f.shutdown().await;
 }

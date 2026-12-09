@@ -73,7 +73,7 @@ fn sheets(kit: &mut Headless<SheetDocument>, id: &str) -> Vec<(u64, String)> {
         .as_array()
         .unwrap()
         .iter()
-        .map(|sheet| (sheet["id"].as_u64().unwrap(), sheet["name"].as_str().unwrap().to_owned()))
+        .map(|sheet| (sheet["id"].as_str().unwrap().strip_prefix("sheet:").unwrap().parse().unwrap(), sheet["name"].as_str().unwrap().to_owned()))
         .collect()
 }
 
@@ -93,7 +93,7 @@ fn every_sheet_is_listed_with_its_id_name_and_position_and_read_by_its_tool_id()
     assert_eq!(listed.iter().map(|sheet| sheet["name"].clone()).collect::<Vec<_>>(), [json!("Data"), json!("Notes"), json!("Summary")]);
     for (index, sheet) in listed.iter().enumerate() {
         assert_eq!(sheet["index"], json!(index));
-        assert_eq!(sheet["toolId"], json!(format!("sheet:{}", sheet["id"])), "{sheet}");
+        assert!(sheet["id"].as_str().is_some_and(|id| id.starts_with("sheet:")) && sheet.get("toolId").is_none(), "one id, the tool id: {sheet}");
     }
     let saved = kit.context_get(&id).unwrap();
     let notes = format!("sheet:{}", sheet_id(&mut kit, &id, "Notes"));
@@ -112,10 +112,10 @@ fn a_run_sets_each_steps_sheet_and_selection_and_puts_the_editor_back() {
     run(&mut kit, &id, "select.set", json!({ "range": "A2:B3" }), Origin::User);
     let saved = kit.context_get(&id).unwrap();
     let (notes, summary) = (sheet_id(&mut kit, &id, "Notes"), sheet_id(&mut kit, &id, "Summary"));
-    // Step 1: bold on Notes' B2:C3 through `on` (`format.bold` reads the selection).
+    // Step 1: bold on Notes' B2:C3 through `on` (`format.set` reads the selection).
     kit.context_set(&id, &params(json!({ "part": { "sheet": notes }, "on": ["B2:C3"] }))).unwrap();
     run(&mut kit, &id, "range.setValues", json!({ "range": "B2", "values": [["x", "y"], ["z", "w"]] }), Origin::Agent);
-    run(&mut kit, &id, "format.bold", json!({ "on": true }), Origin::Agent);
+    run(&mut kit, &id, "format.set", json!({ "style": { "font": { "bold": true } } }), Origin::Agent);
     // Step 2: values on Summary (`at.part` by tool id).
     kit.context_set(&id, &params(json!({ "part": { "sheet": format!("sheet:{summary}") } }))).unwrap();
     run(&mut kit, &id, "range.setValues", json!({ "range": "A5", "values": [["Total", 200]] }), Origin::Agent);
@@ -167,10 +167,10 @@ fn an_agents_command_given_its_sheet_moves_nothing() {
     let (mut kit, id, root) = open("named");
     run(&mut kit, &id, "select.set", json!({ "range": "B2" }), Origin::User);
     let saved = kit.context_get(&id).unwrap();
-    run(&mut kit, &id, "format.bold", json!({ "range": "Summary!A1:B2", "on": true }), Origin::Agent);
+    run(&mut kit, &id, "format.set", json!({ "range": "Summary!A1:B2", "style": { "font": { "bold": true } } }), Origin::Agent);
     run(&mut kit, &id, "range.setValues", json!({ "range": "Notes!C1", "values": [[1]] }), Origin::Agent);
     let notes = format!("sheet:{}", sheet_id(&mut kit, &id, "Notes"));
-    run(&mut kit, &id, "format.italic", json!({ "sheet": notes, "range": "C1", "on": true }), Origin::Agent);
+    run(&mut kit, &id, "format.set", json!({ "sheet": notes, "range": "C1", "style": { "font": { "italic": true } } }), Origin::Agent);
     // A chart of Summary's cells is made on Summary, and the person's selection stays: the
     // insert selects what it made only for the agent's call.
     run(&mut kit, &id, "range.setValues", json!({ "range": "Summary!A2", "values": [["x", 1], ["y", 2]] }), Origin::Agent);
@@ -180,7 +180,7 @@ fn an_agents_command_given_its_sheet_moves_nothing() {
     assert_eq!(on("Summary").as_array().map(Vec::len), Some(1), "the chart is on the sheet its range names: {state}");
     assert_eq!(on("Data"), json!([]), "{state}");
     assert_eq!(kit.context_get(&id).unwrap(), saved, "an agent's command given its sheet moved the editor");
-    let failed = kit.execute(&id, "format.bold", params(json!({ "range": "Nowhere!A1", "on": true })), Origin::Agent);
+    let failed = kit.execute(&id, "format.set", params(json!({ "range": "Nowhere!A1", "style": { "font": { "bold": true } } })), Origin::Agent);
     assert!(failed.is_err(), "a sheet the workbook lacks is refused");
     assert_eq!(kit.context_get(&id).unwrap(), saved, "a failed command moved the editor");
     let italic = run(&mut kit, &id, "cell.get", json!({ "sheet": "Notes", "cell": "C1" }), Origin::Agent);
@@ -219,11 +219,12 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     let (mut kit, id, root) = open("published");
     let commands = kit.agent_commands(Some(&id)).unwrap();
     let params = |command: &str| commands.iter().find(|listed| listed.id == command).map(|listed| listed.params.clone()).unwrap();
-    assert_eq!(params("format.bold")["x-khp-reads"], json!(["selection", "part"]));
-    assert_eq!(params("format.bold")["properties"]["range"]["x-khp-role"], "place");
+    assert_eq!(params("format.set")["x-khp-reads"], json!(["selection", "part"]));
+    assert_eq!(params("format.set")["properties"]["range"]["x-khp-role"], "place");
     assert_eq!(params("cell.set")["properties"]["cell"]["x-khp-role"], "place");
     assert_eq!(params("drawing.delete")["properties"]["ids"]["x-khp-role"], "targets");
-    assert_eq!(params("chart.delete")["properties"]["chart"]["x-khp-role"], "targets");
+    // The editor's own ways to do what a listed command does are not listed (one way per thing).
+    assert!(commands.iter().all(|listed| !["chart.delete", "format.bold", "select.set"].contains(&listed.id.as_str())));
     assert!(params("file.render").get("x-khp-reads").is_none());
     let view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     assert_eq!(view, ["range", "sheet"]);

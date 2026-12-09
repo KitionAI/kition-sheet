@@ -22,26 +22,14 @@ fn shapes() -> Vec<(&'static str, serde_json::Value)> {
     ]
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn an_omitted_shape_id_is_refused_naming_id() {
-    // A shape command's object comes from its `id`: without one (and with no shape selected) it is
-    // refused, naming `id`, and nothing is written; no "last shape" stands in for it.
-    for command in ["chart.shapeOutline", "chart.shapeFill"] {
-        for change in
-            [("arrange.bringForward", json!({"kind":"shape","id":1,"toFront":true})), ("cell.set", json!({"cell":"A1","input":"unrelated"}))]
-        {
-            let fixture = Fixture::new();
-            fixture.colleague(&shapes());
-            let basis = fixture.basis().await;
-            fixture.colleague(&[change]);
-            let bytes = fixture.bytes();
-            let result = fixture.run(basis, command, json!({"kind":"shape","color":{"rgb":"#ABCDEF"}})).await;
-            let message = result.as_ref().err().and_then(|error| error["error"]["message"].as_str()).unwrap_or_default().to_owned();
-            assert!(message.contains("`id`"), "{command}: {result:?}");
-            assert_eq!(fixture.bytes(), bytes, "a refusal leaves the file as it was");
-            fixture.shutdown().await;
-        }
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("chart.shapeOutline", json!({"kind":"shape","color":{"rgb":"#ABCDEF"}}), Some("drawing.format")).await;
+    fixture.assert_withheld("chart.shapeFill", json!({"kind":"shape","color":{"rgb":"#ABCDEF"}}), Some("drawing.chart")).await;
+    fixture.shutdown().await;
 }
 
 #[tokio::test]
@@ -51,14 +39,14 @@ async fn reconnect_holds_the_geometry_that_gives_the_target_site() {
         fixture.colleague(&shapes());
         fixture
             .colleague(&[("drawing.insert", json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":300,"y":30,"width":80,"height":40}}))]);
-        fixture.colleague(&[("drawing.connect", json!({"from":1,"to":2}))]);
+        fixture.colleague(&[("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"}))]);
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("drawing.format", json!({"id":3,"geometry":{"preset":"triangle"}}))]);
+            fixture.colleague(&[("drawing.format", json!({"id":"drawing:3","geometry":{"preset":"triangle"}}))]);
         } else {
             fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
         }
-        let result = fixture.run(basis, "drawing.reconnect", json!({"id":4,"end":"end","to":3,"site":0})).await;
+        let result = fixture.run(basis, "drawing.reconnect", json!({"id":"drawing:4","end":"end","to":"drawing:3","site":0})).await;
         assert_guard(result, related);
         fixture.shutdown().await;
     }
@@ -83,20 +71,13 @@ async fn hidden_script_metadata_does_not_hold_unrelated_cell_values() {
     }
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn theme_font_defaults_hold_the_theme_without_holding_cells() {
-    for related in [true, false] {
-        let fixture = Fixture::new();
-        let basis = fixture.basis().await;
-        if related {
-            fixture.colleague(&[("theme.fonts", json!({"major":"Kition Serif","minor":"Kition Sans"}))]);
-        } else {
-            fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
-        }
-        let result = fixture.run(basis, "theme.fonts", json!({"major":"Kition Mono"})).await;
-        assert_guard(result, related);
-        fixture.shutdown().await;
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("theme.fonts", json!({"major":"Kition Serif"}), Some("theme.set")).await;
+    fixture.shutdown().await;
 }
 
 #[tokio::test]
@@ -145,39 +126,22 @@ async fn ink_creation_holds_protection_without_holding_another_sheets_cells() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn checkbox_creation_holds_destination_without_holding_another_sheet() {
-    for related in [true, false] {
-        let fixture = Fixture::new();
-        let basis = fixture.basis().await;
-        if related {
-            fixture.colleague(&[("cell.set", json!({"cell":"B2","input":"TRUE"}))]);
-        } else {
-            fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]);
-        }
-        let result = fixture.run(basis, "checkbox.insert", json!({"range":"B2"})).await;
-        assert_guard(result, related);
-        fixture.shutdown().await;
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("checkbox.insert", json!({"range":"B2:B4"}), Some("format.set")).await;
+    fixture.shutdown().await;
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn an_explicit_shape_id_holds_neither_the_stacking_order_nor_another_shapes_fill() {
-    // The shape is named by `id`, so moving another shape in the stack or filling it does not
-    // touch what the command read.
-    for related in [true, false] {
-        let fixture = Fixture::new();
-        fixture.colleague(&shapes());
-        let basis = fixture.basis().await;
-        if related {
-            fixture.colleague(&[("arrange.bringForward", json!({"kind":"shape","id":1,"toFront":true}))]);
-        } else {
-            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}}))]);
-        }
-        let result = fixture.run(basis, "chart.shapeOutline", json!({"id":2,"color":{"rgb":"#ABCDEF"}})).await;
-        assert_guard(result, false);
-        fixture.shutdown().await;
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("chart.shapeOutline", json!({"kind":"shape","id":"drawing:1","color":{"rgb":"#ABCDEF"}}), Some("drawing.format")).await;
+    fixture.shutdown().await;
 }
 
 #[tokio::test]
@@ -187,9 +151,9 @@ async fn ink_creation_holds_group_ids_used_by_global_id_allocation() {
         fixture.colleague(&shapes());
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("drawing.group", json!({"ids":["1","2"]}))]);
+            fixture.colleague(&[("drawing.group", json!({"ids":["drawing:1","drawing:2"]}))]);
         } else {
-            fixture.colleague(&[("drawing.format", json!({"id":1,"fill":{"color":{"rgb":"#123456"}}}))]);
+            fixture.colleague(&[("drawing.format", json!({"id":"drawing:1","fill":{"color":{"rgb":"#123456"}}}))]);
         }
         let bytes = fixture.bytes();
         let result = fixture
@@ -203,30 +167,11 @@ async fn ink_creation_holds_group_ids_used_by_global_id_allocation() {
     }
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn shape_fill_holds_shape_identity_without_holding_the_shapes_text() {
-    for explicit in [true, false] {
-        for related in [true, false] {
-            let fixture = Fixture::new();
-            fixture.colleague(&shapes());
-            let basis = fixture.basis().await;
-            if related {
-                fixture.colleague(&[("object.delete", json!({"id":2}))]);
-            } else {
-                fixture.colleague(&[("drawing.text", json!({"id":2,"text":"unrelated"}))]);
-            }
-            let mut params = json!({"kind":"shape","color":{"rgb":"#ABCDEF"}});
-            if explicit {
-                params["id"] = json!(2);
-            }
-            let result = fixture.run(basis, "chart.shapeFill", params).await;
-            if explicit {
-                assert_guard(result, related);
-            } else {
-                // Without `id` no shape is named: refused, naming `id`.
-                assert!(result.as_ref().err().and_then(|error| error["error"]["message"].as_str()).is_some_and(|m| m.contains("`id`")), "{result:?}");
-            }
-            fixture.shutdown().await;
-        }
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("chart.shapeFill", json!({"kind":"shape","id":"drawing:1","color":{"rgb":"#ABCDEF"}}), Some("drawing.chart")).await;
+    fixture.shutdown().await;
 }

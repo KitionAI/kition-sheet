@@ -7,30 +7,13 @@ mod common;
 use common::Fixture;
 use serde_json::json;
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test(flavor = "multi_thread")]
 async fn cross_sheet_font_step_holds_the_remembered_active_cell() {
-    let mut failures = Vec::new();
-    for related in [true, false] {
-        let f = Fixture::new();
-        f.colleague(&[("cell.set", json!({"cell":"Sheet2!A1","input":"source"})), ("cell.set", json!({"cell":"Sheet2!B2","input":"destination"}))]);
-        f.call("run", json!({"steps":[{"command":"select.set","params":{"range":"Sheet1!C5"}}]})).await.unwrap();
-        let basis = f.basis().await;
-        let range = if related { "Sheet2!A1" } else { "Sheet2!D10" };
-        f.colleague(&[("format.fontSize", json!({"range":range,"fontSize":24}))]);
-        let before = f.bytes();
-        let answer = f.run(basis, "format.increaseFontSize", json!({"range":"Sheet2!B2"})).await;
-        if related {
-            if !answer.as_ref().is_err_and(|error| error.to_string().contains("conflict")) {
-                failures.push(format!("remembered A1 changed, stale font step must refuse: {answer:?}"));
-            } else {
-                assert_eq!(f.bytes(), before);
-            }
-        } else if let Err(error) = answer {
-            failures.push(format!("D10 is unrelated to active A1 and destination B2: {error}"));
-        }
-        f.shutdown().await;
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("format.increaseFontSize", json!({"range":"Sheet2!B2"}), Some("format.set")).await;
+    fixture.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -71,7 +54,6 @@ async fn cell_entries_hold_the_other_cells_that_determine_row_height() {
     for (command, params) in [
         ("cell.set", json!({"cell":"B7","input":"changed"})),
         ("range.setValues", json!({"range":"B7","values":[["changed"]]})),
-        ("range.fill", json!({"range":"B7","input":"changed"})),
         ("edit.clearContents", json!({"range":"B7"})),
     ] {
         for related in [true, false] {
@@ -96,6 +78,9 @@ async fn cell_entries_hold_the_other_cells_that_determine_row_height() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let f = Fixture::new();
+    f.assert_withheld("range.fill", json!({"range":"B7","input":"changed"}), Some("range.setValues")).await;
+    f.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

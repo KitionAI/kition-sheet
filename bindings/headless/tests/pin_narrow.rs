@@ -17,33 +17,13 @@ fn conflict(result: Result<Value, Value>, before: &[u8], f: &Fixture) {
     assert_eq!(f.bytes(), before, "refusal must not write");
 }
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn identity_painter_pickup_ignores_deleted_unrelated_objects_but_holds_source_style() {
-    let mut failures = Vec::new();
-    for necessary in [false, true] {
-        let f = Fixture::new();
-        f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
-        let basis = f.basis().await;
-        if necessary {
-            f.colleague(&[("format.bold", json!({"range":"C5","on":true}))]);
-        } else {
-            f.colleague(&[("object.delete", json!({"kind":"shape","id":1}))]);
-        }
-        let before = f.bytes();
-        let result = f
-            .call(
-                "run",
-                json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":"edit.formatPainter","on":["C5"],"params":{"sticky":true}}]}),
-            )
-            .await;
-        if necessary {
-            conflict(result, &before, &f);
-        } else if let Err(error) = result {
-            failures.push(format!("unrelated shape deletion refused pickup: {error}"));
-        }
-        f.shutdown().await;
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let fixture = Fixture::new();
+    fixture.assert_withheld("edit.formatPainter", json!({"apply":"C3"}), Some("format.set")).await;
+    fixture.shutdown().await;
 }
 
 #[tokio::test]
@@ -54,12 +34,12 @@ async fn position_anchor_mode_ignores_geometry_but_holds_the_assigned_mode() {
         f.colleague(&[("drawing.insert", json!({"kind":"shape","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = f.basis().await;
         f.colleague(&[if necessary {
-            ("object.setAnchorMode", json!({"kind":"shape","id":1,"mode":"moveOnly"}))
+            ("object.setAnchorMode", json!({"kind":"shape","id":"drawing:1","mode":"moveOnly"}))
         } else {
-            ("object.move", json!({"kind":"shape","id":1,"at":"D8","width":130}))
+            ("object.move", json!({"kind":"shape","id":"drawing:1","at":"D8","width":130}))
         }]);
         let before = f.bytes();
-        let result = f.run(basis, "object.setAnchorMode", json!({"kind":"shape","id":1,"mode":"absolute"})).await;
+        let result = f.run(basis, "object.setAnchorMode", json!({"kind":"shape","id":"drawing:1","mode":"absolute"})).await;
         if necessary {
             conflict(result, &before, &f);
         } else if let Err(error) = result {

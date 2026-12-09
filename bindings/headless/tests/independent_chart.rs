@@ -34,7 +34,7 @@ async fn chart_move_destination_does_not_replace_the_chart_target() {
             if related {
                 // The move reads the retained frame. Title and series changes
                 // are independently covered by the field-precision matrix.
-                fixture.colleague(&[("chart.set", json!({"chart":1,"width":333}))]);
+                fixture.colleague(&[("chart.set", json!({"chart":"drawing:1","width":333}))]);
             } else {
                 fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"unrelated"}))]);
             }

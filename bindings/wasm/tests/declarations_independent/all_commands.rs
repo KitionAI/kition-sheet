@@ -128,7 +128,6 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "data.group" | "data.ungroup" => (None, &["sheet", "rows", "cols"], &[]),
         "data.hideDetail" | "data.showDetail" => (None, &["rows", "cols"], &[]),
         "data.subtotal" => (Some("range"), &["sheet", "range", "groupBy", "columns"], &[]),
-        "data.smartFill" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "data.reapply" | "data.refreshAll" => (None, &["sheet"], &[]),
         "table.insert" => (Some("range"), &["sheet", "range", "cell"], &[]),
         "table.formatAs" => (Some("range"), &["sheet", "range", "cell", "style"], &[]),
@@ -318,7 +317,6 @@ data.consolidate|selection,part
 data.dataTable|part
 data.filter|selection,part
 data.filterBy|selection,part
-data.smartFill|selection,part
 data.fromTableRange|selection,part
 data.fromTextCsv|
 data.getData|
@@ -742,10 +740,10 @@ fn baseline_types(command: &str) -> &'static [(&'static str, &'static [&'static 
 fn all_registered_writes_have_one_gating_metadata_census() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let writes: Vec<_> = doc.commands().into_iter().filter(|command| command.mutates).collect();
-    assert_eq!(writes.len(), 263);
+    assert_eq!(writes.len(), 262);
     let editors = editor_expectations();
     let baseline_editors: BTreeMap<_, _> = BASELINE_EDITOR.lines().filter_map(|line| line.split_once('|')).collect();
-    assert_eq!(baseline_editors.len(), 263);
+    assert_eq!(baseline_editors.len(), 262);
     let (mut before, mut after) = (Census::default(), Census::default());
     for command in &writes {
         let mut wanted = expected_metadata(command);
@@ -1312,7 +1310,6 @@ fn baseline_premise_witnesses(census: &mut Census) {
         "data.advancedFilter",
         "data.consolidate",
         "data.dataTable",
-        "data.smartFill",
         "data.goalSeek",
         "data.refreshAll",
         "data.removeDuplicates",
@@ -1532,7 +1529,6 @@ fn all_registered_writes_have_a_gating_lower_bound_census() {
         "data.advancedFilter",
         "data.consolidate",
         "data.dataTable",
-        "data.smartFill",
         "data.goalSeek",
         "data.refreshAll",
         "data.removeDuplicates",

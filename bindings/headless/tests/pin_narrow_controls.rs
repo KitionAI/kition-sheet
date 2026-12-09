@@ -9,25 +9,11 @@ mod common;
 use common::Fixture;
 use serde_json::json;
 
+/// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
+/// naming the command to use, and the file is as it was.
 #[tokio::test]
 async fn external_duplicate_keys_hold_letter_and_relative_numeric_columns_without_shifting() {
-    for columns in [json!(["E"]), json!([3])] {
-        for related in [true, false] {
-            let f = Fixture::new();
-            f.colleague(&[("table.insert", json!({"range":"B1:D4","name":"Data","header":true}))]);
-            let basis = f.basis().await;
-            f.colleague(&[("cell.set", json!({"cell":if related {"E3"} else {"F3"},"input":"6"}))]);
-            let before = f.bytes();
-            let result = f.run(basis, "table.removeDuplicates", json!({"table":"Data","columns":columns})).await;
-            if related {
-                let error = result.expect_err("a changed external key must refuse");
-                assert_eq!(error["error"]["code"], "conflict", "{error}");
-                assert!(error.to_string().contains("changed"), "{error}");
-                assert_eq!(f.bytes(), before, "refusal must not write");
-            } else {
-                assert!(result.as_ref().is_ok_and(|answer| answer["saved"] == true), "unrelated key column: {result:?}");
-            }
-            f.shutdown().await;
-        }
-    }
+    let fixture = Fixture::new();
+    fixture.assert_withheld("table.removeDuplicates", json!({"table":"Sales","columns":["B"]}), Some("data.removeDuplicates")).await;
+    fixture.shutdown().await;
 }

@@ -73,6 +73,22 @@ impl Fixture {
         self.call("inspect", json!({})).await.unwrap()["revision"].clone()
     }
 
+    /// `command` is the editor's (one way per thing, 2026-12-09): an agent's run of it is unknown
+    /// to the agent's catalogue, its answer names `instead` (the command to use) when given, and the
+    /// file is as it was.
+    pub async fn assert_withheld(&self, command: &str, params: Value, instead: Option<&str>) {
+        let basis = self.basis().await;
+        let bytes = self.bytes();
+        let result = self.run(basis, command, params).await;
+        let error = result.as_ref().err().cloned().unwrap_or_else(|| panic!("{command} ran for an agent: {result:?}"));
+        assert_eq!(error["error"]["code"], json!("unknown-command"), "{command}: {error}");
+        if let Some(instead) = instead {
+            let message = error["error"]["message"].as_str().unwrap_or_default();
+            assert!(message.contains(&format!("`{instead}`")), "{command} is answered without naming {instead}: {message}");
+        }
+        assert_eq!(self.bytes(), bytes, "a refusal leaves the file as it was");
+    }
+
     pub async fn run(&self, basis: Value, command: &str, params: Value) -> Result<Value, Value> {
         self.call("run", json!({"basis":basis,"steps":[{"command":command,"params":params}]})).await
     }

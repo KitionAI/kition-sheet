@@ -2,11 +2,13 @@
 //! sheet and drawing object, and the one place their ids become the kit's own numbers.
 //!
 //! - A sheet is `sheet:<id>`, its id the number the workbook gives it (`sheetId` in the file):
-//!   it survives renaming, moving, saving and reopening. Commands' `sheet` parameters take that tool
-//!   id beside a sheet's name (and, as before, its position from 0); a call's part
-//!   (`{"sheet": …}`) takes the id, the tool id or the name, never a position.
+//!   it survives renaming, moving, saving and reopening. Commands' `sheet` parameters take that id
+//!   or the sheet's name (a person's call also a position from 0, which an agent's call may not
+//!   give); a call's part (`{"sheet": …}`) takes the id or the name, never a position.
 //! - A drawing object (shape, chart, picture) is `drawing:<id>`, its id unique in the workbook and
-//!   kept through save and reopen. Commands' `id` and `ids` take the tool id beside the number.
+//!   kept through save and reopen. Commands' `id`, `ids` and `chart` take that id (a person's call
+//!   also the bare number, which an agent's call may not give), and every answer to an agent
+//!   names a drawing object, a pivot table or a sheet by its id.
 //! - Cells are addressed by sheet and A1 range, a position: inserting or deleting rows or columns
 //!   moves the cells after them, and their addresses with them.
 
@@ -67,7 +69,7 @@ fn drawing_kind(sheet: &Sheet, id: u32) -> Option<&'static str> {
     }
 }
 
-/// Every sheet of the workbook, in tab order, with its id, tool id, name and position (from 0),
+/// Every sheet of the workbook, in tab order, with its id (`sheet:<id>`), name and position (from 0),
 /// whether it is hidden, its used range, and its drawing objects by id: what an agent names sheets
 /// and objects by. None of it depends on the active sheet or the selection.
 pub(crate) fn workbook_json(wb: &Workbook) -> Json {
@@ -92,8 +94,7 @@ pub(crate) fn workbook_json(wb: &Workbook) -> Json {
             let count = drawings.len();
             drawings.truncate(DRAWINGS_LISTED);
             let mut out = json!({
-                "id": sheet_id(sheet),
-                "toolId": sheet_tool_id(sheet),
+                "id": sheet_tool_id(sheet),
                 "name": sheet.name,
                 "index": index,
                 "hidden": sheet.visibility != Visibility::Visible,
@@ -110,5 +111,5 @@ pub(crate) fn workbook_json(wb: &Workbook) -> Json {
 }
 
 fn drawing_json(id: u32, kind: &str, at: String) -> Json {
-    json!({ "id": id, "toolId": format!("drawing:{id}"), "kind": kind, "at": at })
+    json!({ "id": format!("drawing:{id}"), "kind": kind, "at": at })
 }

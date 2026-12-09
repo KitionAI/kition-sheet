@@ -1323,7 +1323,8 @@ fn checkbox_cells_toggle_on_their_box_and_refuse_typing() {
 }
 
 /// Insert › Symbol in the editor: at the caret of the cell being typed; with nothing typed,
-/// after the cell's text with the cell left open; an agent's goes straight in. A date (Ctrl+;)
+/// after the cell's text with the cell left open; an agent's is refused (it writes values with
+/// `range.setValues`). A date (Ctrl+;)
 /// takes the cell's place; a checkbox refuses both.
 #[test]
 fn symbols_go_in_at_the_caret_or_after_the_text() {
@@ -1337,10 +1338,11 @@ fn symbols_go_in_at_the_caret_or_after_the_text() {
     assert_eq!(get(&doc, "editText"), json!("温度℃≈±"), "at the caret");
     key(&mut doc, "Enter", false);
     assert_eq!(value(&mut doc, "A1")["value"], json!("温度℃≈±"));
-    // An agent's goes straight into the active cell.
+    // An agent's is refused, naming the command that writes values; nothing is typed.
     doc.execute("select.set", json!({ "range": "B1" })).unwrap();
-    doc.execute_as("symbol.insert", json!({ "char": "≠" }), &kition_sheet_engine::Origin::agent("agent:test")).unwrap();
-    assert_eq!((get(&doc, "editing"), value(&mut doc, "B1")["value"].clone()), (json!(false), json!("≠")));
+    let refused = doc.execute_as("symbol.insert", json!({ "char": "≠" }), &kition_sheet_engine::Origin::agent("agent:test")).unwrap_err();
+    assert!(refused.contains("range.setValues"), "{refused}");
+    assert_eq!((get(&doc, "editing"), value(&mut doc, "B1")["value"].clone()), (json!(false), json!(null)));
     // A date takes the cell's place.
     doc.execute("editor.insertText", json!({ "text": "2026/11/10" })).unwrap();
     assert_eq!(get(&doc, "editText"), json!("2026/11/10"));

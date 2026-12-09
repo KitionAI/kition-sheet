@@ -61,19 +61,6 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             let target = RangeRef::new(start, start.offset(source.height() as i64 - 1, 0).unwrap());
             cx.entry(&mut out, si, target, true);
         }
-        "data.smartFill" => {
-            let mut delegated = Reading {
-                family: row.family,
-                line: row.line,
-                command: "edit.smartFill",
-                params: params.clone(),
-                holds: row.holds,
-                reads: row.reads,
-                note: row.note,
-            };
-            out = super::edit::expected(&delegated, params, cx);
-            delegated.command = command;
-        }
         "table.insert" | "table.formatAs" => insert_table(&mut out, command, params, cx),
         "chart.insert" | "chart.recommended" => {
             let range = if params.get("range").is_some() { cx.range(params) } else { data_range(cx, params) };
