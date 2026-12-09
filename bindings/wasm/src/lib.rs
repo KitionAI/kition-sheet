@@ -2735,6 +2735,7 @@ impl KitDocument for SheetDocument {
         let under = match self.named_write(command, params)? {
             named_premises::NamedWrite::None => self.shared_edit_premises(command, params, self.call_premises(command, params)?)?,
             named_premises::NamedWrite::Entry(entry) => self.shared_edit_premises("cell.set", &entry, self.call_premises("cell.set", &entry)?)?,
+            named_premises::NamedWrite::Unresolved => Some(self.document_premises()?),
             named_premises::NamedWrite::Cells(cells, definitions) => {
                 let mut under = self.shared_edit_premises(command, &cells, self.call_premises(command, &cells)?)?;
                 if let Some(under) = under.as_mut() {
@@ -2763,6 +2764,7 @@ impl KitDocument for SheetDocument {
             named_premises::NamedWrite::None => self.logical_axis_covered(command, params, objects),
             named_premises::NamedWrite::Entry(entry) => self.logical_axis_covered("cell.set", &entry, objects),
             named_premises::NamedWrite::Cells(cells, _) => self.logical_axis_covered(command, &cells, objects),
+            named_premises::NamedWrite::Unresolved => Ok(None),
         }
     }
 

@@ -16,6 +16,9 @@ pub(crate) enum NamedWrite {
     /// `range.setValues` into a name of several cells: the write to its cells (`range` in A1,
     /// `sheet` the cells' sheet), and the definitions it went through, which it holds as well.
     Cells(Value, Vec<usize>),
+    /// `range` is neither A1 references nor a name in scope here (a name deleted since): the
+    /// write stands on the whole document, as a write through a name it cannot resolve does.
+    Unresolved,
 }
 
 impl SheetDocument {
@@ -46,9 +49,11 @@ impl SheetDocument {
         }
         .unwrap_or(wb.active_sheet);
         if wb.name(body, context).is_none() {
-            return Ok(NamedWrite::None);
+            return Ok(NamedWrite::Unresolved);
         }
-        let Ok(named) = kition_sheet_engine::cmd::formulas::named_range(wb, context, body, "range.setValues") else { return Ok(NamedWrite::None) };
+        let Ok(named) = kition_sheet_engine::cmd::formulas::named_range(wb, context, body, "range.setValues") else {
+            return Ok(NamedWrite::Unresolved);
+        };
         let values = params.get("values").and_then(Value::as_array);
         let single = values.filter(|rows| rows.len() == 1).and_then(|rows| match &rows[0] {
             Value::Array(row) if row.len() == 1 => Some(&row[0]),
