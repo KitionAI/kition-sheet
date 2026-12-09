@@ -1762,9 +1762,10 @@
     "additionalProperties": false,
     "properties": {
      "path": { "type": "file", "access": "read", "accept": ["png", "jpg", "jpeg", "gif", "bmp"], "description": "the image file, a path in the workspace" },
+     "media": { "type": "string", "description": "a picture the workbook holds, by the media id drawing.describe gives it (kition-asset:…)" },
      "description": { "type": "string", "description": "the picture's alternative text" }
     },
-    "description": "kind picture: the image file to insert"
+    "description": "kind picture: an image file to insert (`path`) or a picture the workbook holds, as drawing.describe writes it (`media`); one of them"
    },
    "chart": {
     "type": "object",

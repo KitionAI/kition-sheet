@@ -200,7 +200,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Link",
             ["Insert", "Links"],
             Some("Cmd+K"),
-            "{cell?, target: \"https://…\" | \"Sheet2!A1\" | \"mailto:…\", text?, tooltip?, remove?: bool}",
+            "{cell?, target (a web address, mailto:, or a place in the workbook such as Sheet2!A1), text?, tooltip?, remove?: bool}",
             crate::cmd::extra::not_on_checkbox,
             insert_link
         ),

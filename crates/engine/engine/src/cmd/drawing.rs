@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path, description?} (an image file in the workspace) | {media, description?} (a picture the workbook holds, as drawing.describe writes it), range?}",
+            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path?, media?, description?} (one of: path, an image file in the workspace; media, a picture the workbook holds, as drawing.describe writes it), range?}",
             has_doc,
             insert
         ),
