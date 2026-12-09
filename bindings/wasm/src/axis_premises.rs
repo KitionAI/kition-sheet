@@ -5,11 +5,11 @@ use serde_json::{Value, json};
 use crate::{SheetDocument, ids};
 
 fn axis(window: &Within) -> bool {
-    matches!(window.field.as_str(), "rows" | "cols") && window.parent.as_str().is_some_and(|id| id.starts_with("sheet:"))
+    matches!(window.field.as_str(), "rows" | "columns") && window.parent.as_str().is_some_and(|id| id.starts_with("sheet:"))
 }
 
 fn line(id: &Value) -> bool {
-    id.as_str().is_some_and(|id| id.starts_with("row:") || id.starts_with("col:"))
+    id.as_str().is_some_and(|id| id.starts_with("row:") || id.starts_with("column:"))
 }
 
 fn overlay(current: &mut Value, previous: &Value) {
@@ -50,14 +50,14 @@ impl SheetDocument {
         let kdm = state.kdm().ok_or("logical axes need an observed replica")?;
         let axes = kdm.model().ids().sheets.get(si).ok_or("logical sheet is unavailable")?;
         let mut order = serde_json::Map::new();
-        for field in ["rows", "cols"] {
+        for field in ["rows", "columns"] {
             let mut anchors = serde_json::Map::new();
             let mut live = 0usize;
             for id in kdm.replica().list(&axes.object, field).map_err(|error| error.to_string())? {
                 let gone = kdm.replica().get(&id, "gone").map_err(|error| error.to_string())? == true;
                 let padding = id.as_str().starts_with('p') && id.as_str().len() == 33;
                 if gone || !padding {
-                    anchors.insert(format!("{}:{id}", if field == "rows" { "row" } else { "col" }), json!({"index":live,"gone":gone}));
+                    anchors.insert(format!("{}:{id}", if field == "rows" { "row" } else { "column" }), json!({"index":live,"gone":gone}));
                 }
                 live = live.saturating_add(usize::from(!gone));
             }
@@ -90,7 +90,7 @@ impl SheetDocument {
         let mut owners = std::collections::BTreeMap::new();
         for (si, axes) in kdm.model().ids().sheets.iter().enumerate() {
             let Some(sheet) = state.wb.sheet(si) else { continue };
-            for (prefix, ids) in [("row", &axes.rows), ("col", &axes.cols)] {
+            for (prefix, ids) in [("row", &axes.rows), ("column", &axes.cols)] {
                 for id in ids {
                     owners.insert(format!("{prefix}:{id}"), ids::sheet_tool_id(sheet));
                 }
@@ -222,7 +222,7 @@ impl SheetDocument {
         }
         let mut by_axis = std::collections::BTreeMap::<String, serde_json::Map<String, Value>>::new();
         for value in found.iter().chain(&layout) {
-            if let Some(id) = value.id.as_str().filter(|id| id.starts_with("row:") || id.starts_with("col:")) {
+            if let Some(id) = value.id.as_str().filter(|id| id.starts_with("row:") || id.starts_with("column:")) {
                 by_axis.entry(id.into()).or_default().extend(value.values.iter().map(|(key, value)| (format!("~{key}"), value.clone())));
             }
         }
@@ -240,7 +240,7 @@ impl SheetDocument {
                 found.push(DerivedValues { id, values });
             }
             if contents && let Some(axes) = kdm.model().ids().sheets.get(si) {
-                for (prefix, ids) in [("row", &axes.rows), ("col", &axes.cols)] {
+                for (prefix, ids) in [("row", &axes.rows), ("column", &axes.cols)] {
                     for raw in ids {
                         let axis = format!("{prefix}:{raw}");
                         let mut fields =

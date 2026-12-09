@@ -697,7 +697,7 @@ fn reviewed_narrowed_table_and_outline_inputs_are_held() {
     let names = ToolIds::of_replica(&model);
     let sheet = names.resolve("sheet:1", |id| model.exists(id)).expect("source sheet");
     let rows = model.list(&sheet, "rows").expect("source rows");
-    let cols = model.list(&sheet, "cols").expect("source columns");
+    let cols = model.list(&sheet, "columns").expect("source columns");
     let table = model
         .objects_of_type("Table")
         .into_iter()
@@ -762,7 +762,7 @@ fn reviewed_narrowed_table_and_outline_inputs_are_held() {
         let under = doc.under(command, &params).expect(command).expect("outline premise");
         let lines = if columns { &cols } else { &rows };
         for (index, raw) in lines.iter().enumerate().take(last + 1).skip(first) {
-            let id = format!("{}:{raw}", if columns { "col" } else { "row" });
+            let id = format!("{}:{raw}", if columns { "column" } else { "row" });
             // Pinned after normalized-field review: these derived values are scalar outline
             // and hidden flags, including false/default values for the stopping neighbours.
             if !held(&under, &id, "~outline") && !held(&under, &id, "info.outline") {

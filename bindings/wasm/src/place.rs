@@ -196,9 +196,9 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
 /// The fields of a `CommentThread` a premise on all of it holds.
 const COMMENT_FIELDS: [&str; 5] = ["anchor", "resolved", "comments", "kind", "hidden"];
 
-/// The cell a `comments` key in tool ids (`row:<id>:col:<id>`) names on sheet `si`.
+/// The cell a `comments` key in tool ids (`row:<id>:column:<id>`) names on sheet `si`.
 fn comment_place(objects: Option<&kdm_model::Ids>, si: usize, key: &str) -> Option<kition_sheet_engine::core::CellRef> {
-    let (row, col) = key.strip_prefix("row:")?.split_once(":col:")?;
+    let (row, col) = key.strip_prefix("row:")?.split_once(":column:")?;
     let sheet = objects?.sheets.get(si)?;
     let r = sheet.rows.iter().position(|o| o.as_str() == row)?;
     let c = sheet.cols.iter().position(|o| o.as_str() == col)?;
@@ -221,7 +221,7 @@ pub(super) fn feature_object_premises(wb: &kition_sheet_engine::model::Workbook,
             continue;
         };
         for field in p.fields.iter().flatten() {
-            // A cell's comment (`comments.row:<id>:col:<id>`) is a `CommentThread` with its own tool id.
+            // A cell's comment (`comments.row:<id>:column:<id>`) is a `CommentThread` with its own tool id.
             if let Some(at) = field.strip_prefix("comments.").and_then(|key| comment_place(objects, si, key))
                 && sheet.comments.contains_key(&at)
             {
@@ -477,7 +477,7 @@ impl SheetDocument {
             let mut fields = Vec::new();
             for range in ranges {
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 fields.extend(kdm_model::constraint_fields(range));
             }
             if params.get("sheet").is_some_and(Value::is_string)
@@ -613,9 +613,9 @@ impl SheetDocument {
             let mut lines = std::collections::BTreeSet::new();
             for range in ranges {
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 for (kind, first, last, ids) in
-                    [("row", range.start.row, range.end.row, &axes.rows), ("col", range.start.col, range.end.col, &axes.cols)]
+                    [("row", range.start.row, range.end.row, &axes.rows), ("column", range.start.col, range.end.col, &axes.cols)]
                 {
                     if last.saturating_sub(first) >= 100_000 || ids.get(last as usize).is_none() {
                         return self.document_premises().map(Some);
@@ -728,7 +728,7 @@ impl SheetDocument {
                     kition_sheet_engine::core::CellRef::parse(body)
                 }) {
                     window(&mut under, &target_id, "rows", at.row as usize, at.row as usize + 1);
-                    window(&mut under, &target_id, "cols", at.col as usize, at.col as usize + 1);
+                    window(&mut under, &target_id, "columns", at.col as usize, at.col as usize + 1);
                 }
             }
             under.premises.push(premise(sid.clone(), ["~chartStack"]));
@@ -738,7 +738,7 @@ impl SheetDocument {
                 params.get("at").and_then(Value::as_str).and_then(|text| text.rsplit('!').next()).and_then(kition_sheet_engine::core::CellRef::parse)
         {
             window(&mut under, &sid, "rows", at.row as usize, at.row as usize + 1);
-            window(&mut under, &sid, "cols", at.col as usize, at.col as usize + 1);
+            window(&mut under, &sid, "columns", at.col as usize, at.col as usize + 1);
         }
         if let Some(fields) = &properties {
             sheet_fields.extend(fields.iter().cloned());
@@ -766,7 +766,7 @@ impl SheetDocument {
                         return self.document_premises().map(Some);
                     }
                     window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                    window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                    window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 } else {
                     return self.document_premises().map(Some);
                 }
@@ -804,7 +804,7 @@ impl SheetDocument {
                 }
                 for range in applied {
                     window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                    window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                    window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                     if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) {
                         for raw in axes.rows.iter().skip(range.start.row as usize + 1).take(range.height().saturating_sub(1) as usize) {
                             under.premises.push(premise(format!("row:{raw}"), ["info.hidden"]).positions(["index"]));
@@ -845,7 +845,7 @@ impl SheetDocument {
                 sheet_fields.push("name".into());
                 let range = state.selection.current();
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             }
             if let Some(Some(scope)) = scope
                 && let Some(sheet) = wb.sheet(scope)
@@ -866,7 +866,7 @@ impl SheetDocument {
             for range in &ranges {
                 sheet_fields.extend(kdm_model::constraint_fields(*range));
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 if table_resize {
                     pending.push((
                         si,
@@ -908,12 +908,12 @@ impl SheetDocument {
             };
             let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
             for (first, last) in spans {
-                window(&mut under, &sid, if rows { "rows" } else { "cols" }, first as usize, last as usize + 1);
+                window(&mut under, &sid, if rows { "rows" } else { "columns" }, first as usize, last as usize + 1);
                 for index in first..=last {
                     let Some(line) = axes.and_then(|axes| if rows { axes.rows.get(index as usize) } else { axes.cols.get(index as usize) }) else {
                         return self.document_premises().map(Some);
                     };
-                    let target = format!("{}:{line}", if rows { "row" } else { "col" });
+                    let target = format!("{}:{line}", if rows { "row" } else { "column" });
                     if !line.as_str().starts_with('p') || line.as_str().len() != 33 {
                         under.objects.push(json!(target));
                     }
@@ -958,12 +958,12 @@ impl SheetDocument {
             let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
             for range in ranges {
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                 for at in range.iter() {
                     let Some((row, col)) = axes.and_then(|ids| Some((ids.rows.get(at.row as usize)?, ids.cols.get(at.col as usize)?))) else {
                         return self.document_premises().map(Some);
                     };
-                    sheet_fields.push(format!("comments.row:{row}:col:{col}"));
+                    sheet_fields.push(format!("comments.row:{row}:column:{col}"));
                 }
             }
             under.objects.push(json!(sid));
@@ -1012,7 +1012,7 @@ impl SheetDocument {
                     .and_then(Value::as_u64)
                     .and_then(|n| usize::try_from(n).ok())
                     .unwrap_or(last.saturating_sub(first).saturating_add(1) as usize);
-                window(&mut under, &sid, field, at, if insert { at } else { at.saturating_add(count) });
+                window(&mut under, &sid, if cols { "columns" } else { "rows" }, at, if insert { at } else { at.saturating_add(count) });
             }
             sheet_fields.push("props.protection".into());
             under.objects.push(json!(sid));
@@ -1047,10 +1047,10 @@ impl SheetDocument {
                         || axes.rows.get(*row as usize).is_some() && axes.cols.get(*col as usize).is_some())
             });
             if let Some(((row, col), axes)) = precise_geometry {
-                for (field, end, lines) in [("rows", row, &axes.rows), ("cols", col, &axes.cols)] {
+                for (field, end, lines) in [("rows", row, &axes.rows), ("columns", col, &axes.cols)] {
                     window(&mut under, &sid, field, 0, end as usize + 1);
                     for line in lines.iter().take(end as usize + 1) {
-                        let target = format!("{}:{line}", if field == "rows" { "row" } else { "col" });
+                        let target = format!("{}:{line}", if field == "rows" { "row" } else { "column" });
                         let size = if field == "rows" { "info.height" } else { "info.width" };
                         under.premises.push(premise(target, [size, "info.hidden"]).positions(["index"]));
                     }
@@ -1162,8 +1162,8 @@ impl SheetDocument {
                             .is_some_and(|n| n <= 100_000)
                     }) {
                         // Owning lists alone do not hold each line's size or visibility.
-                        sheet_fields.extend(["rows", "cols"].map(str::to_owned));
-                        for (kind, lines, size) in [("row", &axes.rows, "info.height"), ("col", &axes.cols, "info.width")] {
+                        sheet_fields.extend(["rows", "columns"].map(str::to_owned));
+                        for (kind, lines, size) in [("row", &axes.rows, "info.height"), ("column", &axes.cols, "info.width")] {
                             for line in lines {
                                 under.premises.push(premise(format!("{kind}:{line}"), [size, "info.hidden"]).positions(["index"]));
                             }
@@ -1296,11 +1296,11 @@ impl SheetDocument {
                         sheet_fields.extend(["merges", "tables", "validations"].map(str::to_owned));
                     }
                     window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-                    window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+                    window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
                     for cell in range.iter() {
                         let axes = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si));
                         let row = axes.and_then(|ids| ids.rows.get(cell.row as usize)).map(|id| format!("row:{id}"));
-                        let col = axes.and_then(|ids| ids.cols.get(cell.col as usize)).map(|id| format!("col:{id}"));
+                        let col = axes.and_then(|ids| ids.cols.get(cell.col as usize)).map(|id| format!("column:{id}"));
                         // Deterministic padding materializes already-existing logical axes;
                         // only explicitly inserted axes are new objects under an address.
                         under.objects.extend(
@@ -1312,7 +1312,7 @@ impl SheetDocument {
                         let target = format!("cell:{}!{cell}", sheet.sheet_id);
                         under.objects.push(json!(target));
                         under.premises.push(premise(target, ["input", "text", "style", "array", "picture"]));
-                        for (id, field, index) in [(row, "rows", cell.row), (col, "cols", cell.col)] {
+                        for (id, field, index) in [(row, "rows", cell.row), (col, "columns", cell.col)] {
                             if let Some(id) = id {
                                 under.premises.push(premise(id, ["info.style"]).positions(["index"]));
                             } else {
@@ -1472,13 +1472,14 @@ impl SheetDocument {
                                     under.premises.push(premise(id.clone(), ["props.defaultColumnWidth"]));
                                 }
                                 window(&mut under, &id, "rows", range.start.row as usize, range.end.row as usize + 1);
-                                window(&mut under, &id, "cols", range.start.col as usize, range.end.col as usize + 1);
+                                window(&mut under, &id, "columns", range.start.col as usize, range.end.col as usize + 1);
                                 if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(index)) {
-                                    for (field, start, end, lines) in
-                                        [("rows", range.start.row, range.end.row, &axes.rows), ("cols", range.start.col, range.end.col, &axes.cols)]
-                                    {
+                                    for (field, start, end, lines) in [
+                                        ("rows", range.start.row, range.end.row, &axes.rows),
+                                        ("columns", range.start.col, range.end.col, &axes.cols),
+                                    ] {
                                         for line in lines.iter().skip(start as usize).take((end - start) as usize + 1) {
-                                            let target = format!("{}:{line}", if field == "rows" { "row" } else { "col" });
+                                            let target = format!("{}:{line}", if field == "rows" { "row" } else { "column" });
                                             if !line.as_str().starts_with('p') || line.as_str().len() != 33 {
                                                 under.objects.push(json!(target));
                                             }
@@ -1486,7 +1487,7 @@ impl SheetDocument {
                                             if field == "rows" && facts.visibility {
                                                 fields.push("info.hidden");
                                             }
-                                            if field == "cols" && facts.width {
+                                            if field == "columns" && facts.width {
                                                 fields.extend(["info.width", "info.hidden"]);
                                             }
                                             under.premises.push(premise(target, fields).positions(["index"]));

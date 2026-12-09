@@ -105,7 +105,7 @@ impl SheetDocument {
         let mut styled = std::collections::BTreeSet::new();
         for range in ranges {
             window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-            window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+            window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             if border {
                 for at in range.iter() {
                     styled.insert(at);
@@ -130,11 +130,11 @@ impl SheetDocument {
         }
         for at in styled {
             window(&mut under, &sid, "rows", at.row as usize, at.row as usize + 1);
-            window(&mut under, &sid, "cols", at.col as usize, at.col as usize + 1);
+            window(&mut under, &sid, "columns", at.col as usize, at.col as usize + 1);
             let id = format!("cell:{}!{at}", sheet.sheet_id);
             under.objects.push(json!(id));
             under.premises.push(premise(id, ["style"]));
-            for (kind, index, lines) in [("row", at.row, &axes.rows), ("col", at.col, &axes.cols)] {
+            for (kind, index, lines) in [("row", at.row, &axes.rows), ("column", at.col, &axes.cols)] {
                 if let Some(raw) = lines.get(index as usize) {
                     under.premises.push(premise(format!("{kind}:{raw}"), ["~style"]).positions(["index"]));
                 } else {
@@ -171,9 +171,9 @@ impl SheetDocument {
             if lines.get(last as usize).is_none() {
                 return Ok(None);
             }
-            window(&mut under, &sid, if rows { "rows" } else { "cols" }, first as usize, last as usize + 1);
+            window(&mut under, &sid, if rows { "rows" } else { "columns" }, first as usize, last as usize + 1);
             for raw in lines.iter().skip(first as usize).take((last - first) as usize + 1) {
-                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "col" }), ["info", "~layout"]).positions(["index"]));
+                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "column" }), ["info", "~layout"]).positions(["index"]));
             }
         }
         merged(&mut under);
@@ -262,13 +262,13 @@ impl SheetDocument {
                     .collect(),
                 });
             }
-            if requested.is_empty() || requested.iter().any(|id| id.as_str().is_some_and(|id| id.starts_with("col:"))) {
+            if requested.is_empty() || requested.iter().any(|id| id.as_str().is_some_and(|id| id.starts_with("column:"))) {
                 let mut columns = std::collections::BTreeMap::new();
                 for (at, cell) in sheet.cells.iter() {
                     columns.entry(at.col).or_insert_with(Vec::new).push((at, cell));
                 }
                 for (col, raw) in axes.cols.iter().enumerate() {
-                    let id = json!(format!("col:{raw}"));
+                    let id = json!(format!("column:{raw}"));
                     if !requested.is_empty() && !requested.contains(&id) {
                         continue;
                     }
@@ -386,7 +386,7 @@ impl SheetDocument {
         let mut styles = std::collections::BTreeSet::new();
         for range in &ranges {
             window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-            window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+            window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             for row in range.start.row..=range.end.row {
                 if let Some(raw) = axes.rows.get(row as usize) {
                     let layout = if command == "format.bold" && !range.is_single() { "~layout" } else { "~fit" };
@@ -402,7 +402,7 @@ impl SheetDocument {
                 under.objects.push(json!(id));
                 under.premises.push(premise(id, ["input", "text", "style", "array", "picture"]));
                 if let Some(col) = axes.cols.get(cell.col as usize) {
-                    under.premises.push(premise(format!("col:{col}"), ["info.style"]).positions(["index"]));
+                    under.premises.push(premise(format!("column:{col}"), ["info.style"]).positions(["index"]));
                 } else {
                     fields.push(format!("cols.{}.info.style", cell.col));
                 }
@@ -439,7 +439,7 @@ impl SheetDocument {
                 under.premises.push(premise(format!("row:{row}"), ["info.style"]).positions(["index"]));
             }
             if let Some(col) = axes.cols.get(active.col as usize) {
-                under.premises.push(premise(format!("col:{col}"), ["info.style"]).positions(["index"]));
+                under.premises.push(premise(format!("column:{col}"), ["info.style"]).positions(["index"]));
             }
         }
         under.premises.push(premise(sid, fields));

@@ -428,9 +428,21 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
         *m.entry(o["$type"].as_str().unwrap()).or_default() += 1;
         m
     });
-    for ty in
-        ["Workbook", "Sheet", "Row", "Col", "Cell", "Name", "Merge", "ConditionalFormat", "Validation", "Table", "TableColumn", "Sparkline", "Pivot"]
-    {
+    for ty in [
+        "Workbook",
+        "Sheet",
+        "Row",
+        "Column",
+        "Cell",
+        "Name",
+        "Merge",
+        "ConditionalFormat",
+        "Validation",
+        "Table",
+        "TableColumn",
+        "Sparkline",
+        "Pivot",
+    ] {
         assert!(kinds.contains_key(ty), "no {ty} in {kinds:?}");
     }
     for ty in ["Shape", "Chart", "Image", "CommentThread", "Comment", "Style", "Group"] {
@@ -810,7 +822,7 @@ fn a_charts_parts_are_the_shared_chart_with_references() {
     let data = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
     let sheet_id = content["objects"].as_object().unwrap().iter().find(|(_, o)| *o == data).map(|(id, _)| id.clone()).unwrap();
     let row = |i: usize| data["rows"][i].as_str().unwrap().to_owned();
-    let col = |i: usize| data["cols"][i].as_str().unwrap().to_owned();
+    let col = |i: usize| data["columns"][i].as_str().unwrap().to_owned();
     let cell = |r: usize, c: usize| format!("\u{27E6}@{sheet_id}|c|${},${}\u{27E7}", row(r), col(c));
     let range = |(r0, c0): (usize, usize), (r1, c1): (usize, usize)| {
         format!("\u{27E6}@{sheet_id}|r|${},${};${},${}\u{27E7}", row(r0), col(c0), row(r1), col(c1))

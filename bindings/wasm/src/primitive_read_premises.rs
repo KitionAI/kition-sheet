@@ -115,7 +115,7 @@ impl SheetDocument {
         under.objects.push(json!(sid));
         under.premises.push(premise(sid.clone(), Vec::<String>::new()));
         under.premises.push(premise("workbook", ["~nextObjectId"]));
-        for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("cols", "col", at.col, &axes.cols)] {
+        for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("columns", "column", at.col, &axes.cols)] {
             let Some(raw) = lines.get(index as usize) else { return Ok(None) };
             window(&mut under, &sid, field, index as usize, index as usize + 1);
             under.premises.push(premise(format!("{kind}:{raw}"), Vec::<String>::new()).positions(["index"]));
@@ -142,7 +142,7 @@ impl SheetDocument {
         under.objects.push(json!(sid));
         under.premises.push(premise(sid.clone(), kdm_model::constraint_fields(RangeRef::cell(source))));
         for at in BTreeSet::from([source, anchor]) {
-            for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("cols", "col", at.col, &axes.cols)] {
+            for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("columns", "column", at.col, &axes.cols)] {
                 let Some(raw) = lines.get(index as usize) else { return Ok(None) };
                 window(&mut under, &sid, field, index as usize, index as usize + 1);
                 under.premises.push(premise(format!("{kind}:{raw}"), Vec::<String>::new()).positions(["index"]));
@@ -206,7 +206,7 @@ impl SheetDocument {
                 return Ok(None);
             }
             for at in BTreeSet::from([source, target, anchor]) {
-                for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("cols", "col", at.col, &axes.cols)] {
+                for (field, kind, index, lines) in [("rows", "row", at.row, &axes.rows), ("columns", "column", at.col, &axes.cols)] {
                     let Some(raw) = lines.get(index as usize) else { return Ok(None) };
                     window(&mut under, &sid, field, index as usize, index as usize + 1);
                     under.premises.push(premise(format!("{kind}:{raw}"), Vec::<String>::new()).positions(["index"]));

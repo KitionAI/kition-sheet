@@ -80,7 +80,7 @@ fn a_ksheet_holds_no_formula_results_and_no_deleted_rows() {
     let text = String::from_utf8_lossy(&content);
     assert!(!text.contains("1500"), "no formula result");
     let file = Replica::load(SheetModel::schema(), &content, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
-    for field in ["rows", "cols"] {
+    for field in ["rows", "columns"] {
         for line in file.list(&sheet, field).unwrap_or_default() {
             assert_ne!(file.get(&line, "gone").ok(), Some(json!(true)), "no deleted {field}");
         }

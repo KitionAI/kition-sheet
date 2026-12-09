@@ -986,7 +986,7 @@ fn edit_probe() -> (Set, Set, Set) {
             | "column.hide"
             | "row.show"
             | "column.show" => {
-                let prefix = if matches!(id, "column.setWidth" | "column.autofitWidth" | "column.hide" | "column.show") { "col:" } else { "row:" };
+                let prefix = if matches!(id, "column.setWidth" | "column.autofitWidth" | "column.hide" | "column.show") { "column:" } else { "row:" };
                 assert!(
                     under.premises.iter().any(|premise| premise.id.as_str().is_some_and(|id| id.starts_with(prefix))),
                     "{id}: resolved axis reads"
@@ -1184,7 +1184,7 @@ fn object_probe() -> (Set, Set, Set) {
             id,
             "arrange.align" | "arrange.group" | "drawing.connect" | "drawing.transform" | "drawing.format" | "drawing.text" | "drawing.chart"
         ) {
-            for (kind, size) in [("row:", "info.height"), ("col:", "info.width")] {
+            for (kind, size) in [("row:", "info.height"), ("column:", "info.width")] {
                 let held = under.premises.iter().any(|premise| {
                     premise.id.as_str().is_some_and(|id| id.starts_with(kind))
                         && premise.fields.as_ref().is_none_or(|fields| fields.iter().any(|field| field == "info" || field == size))

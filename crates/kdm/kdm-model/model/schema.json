@@ -371,7 +371,7 @@
           "description": "The sheet's settings and what the file keeps."
         },
         "rows": { "kind": "list", "of": "Row" },
-        "cols": { "kind": "list", "of": "Col" },
+        "columns": { "kind": "list", "of": "Column" },
         "axisChanges": { "kind": "list", "of": "AxisChange", "readOnly": true, "sample": false },
         "axisHistory": {
           "kind": "json",
@@ -553,9 +553,9 @@
         "gone": { "kind": "boolean", "optional": true, "position": true }
       }
     },
-    "Col": {
+    "Column": {
       "batchOps": { "*": { "direct": true } },
-      "toolId": { "field": "key", "prefix": "col:" },
+      "toolId": { "field": "key", "prefix": "column:" },
       "derived": {
         "headerReferences": { "premiseOnly": true, "description": "Formula rewrite inputs for table headers on this stable column" },
         "layout": { "premiseOnly": true, "description": "Digest of this column's cells, effective styles and merge coverage used by automatic width fitting" },
@@ -1085,7 +1085,7 @@
     "CellRef": {
       "members": {
         "row": { "kind": "integer", "minimum": 0, "description": "Row index from 0." },
-        "col": { "kind": "integer", "minimum": 0, "description": "Column index from 0." }
+        "column": { "kind": "integer", "minimum": 0, "description": "Column index from 0." }
       },
       "description": "A cell by index."
     },

@@ -342,7 +342,7 @@ pub struct FormControl {
     #[serde(with = "crate::forms::file_word")]
     pub kind: String,
     /// Where it sits: the cells its corners are in and the corners' offsets in them (px; written
-    /// `{"cell": {"row", "col"}, "dx", "dy"}` in points).
+    /// `{"cell": {"row", "column"}, "dx", "dy"}` in points).
     #[serde(with = "crate::forms::control_corner")]
     pub from: (CellRef, f32, f32),
     #[serde(with = "crate::forms::control_corner")]

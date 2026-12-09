@@ -528,34 +528,34 @@ mod footprint {
                     _ => (0, 0),
                 };
                 facts.address(model, sid, "rows", row, row);
-                facts.address(model, sid, "cols", col, col);
+                facts.address(model, sid, "columns", col, col);
                 if matches!(command, "view.freezePanes" | "view.freezeRows") {
                     facts.address(model, sid, "rows", 4, 4);
                 }
                 if matches!(command, "view.freezePanes" | "view.freezeColumns") {
-                    facts.address(model, sid, "cols", 2, 2);
+                    facts.address(model, sid, "columns", 2, 2);
                 }
             }
             "page.printArea" if params.get("clear") != Some(&json!(true)) => {
                 if params.get("range").is_some() {
                     facts.address(model, sid, "rows", 2, 3);
-                    facts.address(model, sid, "cols", 2, 3);
+                    facts.address(model, sid, "columns", 2, 3);
                 } else {
                     facts.address(model, sid, "rows", 4, 4);
-                    facts.address(model, sid, "cols", 2, 2);
+                    facts.address(model, sid, "columns", 2, 2);
                 }
             }
             "page.printTitles" => {
                 facts.address(model, sid, "rows", 0, 1);
-                facts.address(model, sid, "cols", 0, 1);
+                facts.address(model, sid, "columns", 0, 1);
             }
             "page.breaks" if params.get("reset") != Some(&json!(true)) => {
                 facts.address(model, sid, "rows", 4, 4);
-                facts.address(model, sid, "cols", 2, 2);
+                facts.address(model, sid, "columns", 2, 2);
             }
             "page.pageSetup" if params.get("printArea").is_some() => {
                 facts.address(model, sid, "rows", 2, 3);
-                facts.address(model, sid, "cols", 2, 3);
+                facts.address(model, sid, "columns", 2, 3);
                 facts.address(model, sid, "rows", 0, 1);
                 facts.address(model, sid, "rows", 4, 4);
             }
@@ -585,11 +585,11 @@ mod footprint {
         facts.add(sid, sheet_fields, &[]);
         facts.add("workbook", ["props.dateSystem", "props.defaultStyle"], &[]);
         facts.address(model, sid, "rows", 2, 2);
-        facts.address(model, sid, "cols", 2, 2);
+        facts.address(model, sid, "columns", 2, 2);
         let names = ToolIds::of_replica(model);
         let sheet = names.resolve(sid, |id| model.exists(id)).expect("sheet");
         let rows = model.list(&sheet, "rows").expect("rows");
-        let cols = model.list(&sheet, "cols").expect("cols");
+        let cols = model.list(&sheet, "columns").expect("columns");
         facts.add(&names.show(&rows[2]), ["info.style", "info.height", "info.sizeSet", "~fit"], &["index"]);
         if all {
             facts.add(&names.show(&rows[2]), ["~spellingHeader"], &[]);
@@ -801,11 +801,11 @@ mod footprint {
         // same-field decision: explicit/default origins are replacement destinations.
         wanted.add("sheet:1", ["props.freeze", "~freezeOrigin", "props.defaultRowHeight", "props.defaultColumnWidth"], &[]);
         wanted.address(&model, "sheet:1", "rows", 2, 2);
-        wanted.address(&model, "sheet:1", "cols", 2, 2);
+        wanted.address(&model, "sheet:1", "columns", 2, 2);
         wanted.address(&model, "sheet:1", "rows", 7, 7);
         let names = ToolIds::of_replica(&model);
         let sheet = names.resolve("sheet:1", |id| model.exists(id)).expect("sheet");
-        for (field, size) in [("rows", "info.height"), ("cols", "info.width")] {
+        for (field, size) in [("rows", "info.height"), ("columns", "info.width")] {
             for line in model.list(&sheet, field).expect("axes").iter().take(3) {
                 wanted.add(&names.show(line), [size, "info.hidden"], &[]);
             }

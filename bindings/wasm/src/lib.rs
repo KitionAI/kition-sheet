@@ -3079,7 +3079,7 @@ impl KitDocument for SheetDocument {
                         .map(|(id, object)| (id, object.to_string()))
                         .collect(),
                 };
-                for (axis, field) in ["rows", "cols"].iter().enumerate() {
+                for (axis, field) in ["rows", "columns"].iter().enumerate() {
                     for (index, object) in kdm.replica().list(&ids.object, field).map_err(|error| error.to_string())?.iter().enumerate() {
                         if kdm.replica().get(object, "gone").ok() == Some(json!(true))
                             && let Some(gone) = sheet.identities.tombstones.get_mut(axis)

@@ -635,7 +635,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         if !self.tx.exists(&sid.object) {
             return Ok(());
         }
-        for field in ["rows", "cols", "images"] {
+        for field in ["rows", "columns", "images"] {
             for item in self.tx.list_items(&sid.object, field)? {
                 self.delete(&item)?;
             }

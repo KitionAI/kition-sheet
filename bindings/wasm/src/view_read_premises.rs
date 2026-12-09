@@ -275,7 +275,7 @@ impl SheetDocument {
         let sheet = state.wb.sheet(si)?;
         let sid = crate::ids::sheet_tool_id(sheet);
         let axes = state.kdm()?.model().ids().sheets.get(si)?;
-        for (field, prefix, span, ids) in [("rows", "row", rows, &axes.rows), ("cols", "col", cols, &axes.cols)] {
+        for (field, prefix, span, ids) in [("rows", "row", rows, &axes.rows), ("columns", "column", cols, &axes.cols)] {
             let Some((first, last)) = span else { continue };
             if last.saturating_sub(first) >= 100_000 || ids.get(last as usize).is_none() {
                 return None;
@@ -397,7 +397,8 @@ impl SheetDocument {
                     if params.get("top").is_none() && !named && self.view_at != (0.0, 0.0) && sheet.freeze.is_none() {
                         fields.extend(["props.defaultRowHeight", "props.defaultColumnWidth"].map(str::to_owned));
                         if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) {
-                            for (prefix, ids, end, size) in [("row", &axes.rows, top.row, "info.height"), ("col", &axes.cols, top.col, "info.width")]
+                            for (prefix, ids, end, size) in
+                                [("row", &axes.rows, top.row, "info.height"), ("column", &axes.cols, top.col, "info.width")]
                             {
                                 for raw in ids.iter().take(end as usize + 1) {
                                     under.premises.push(premise(format!("{prefix}:{raw}"), [size, "info.hidden"]));

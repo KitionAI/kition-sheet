@@ -73,7 +73,7 @@ impl SheetDocument {
                         *under = self.document_premises()?;
                         return Ok(());
                     };
-                    headers.insert(format!("col:{raw}"));
+                    headers.insert(format!("column:{raw}"));
                 }
             }
         }

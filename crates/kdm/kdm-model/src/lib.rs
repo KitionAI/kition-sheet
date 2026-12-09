@@ -311,7 +311,7 @@ impl SheetModel {
                 Ok(ty) if ty == cells::CELL => {
                     objects.insert(id.clone());
                 }
-                Ok(ty) if ty == "Row" || ty == "Col" => {
+                Ok(ty) if ty == "Row" || ty == "Column" => {
                     lines.insert(id.clone());
                 }
                 // Deleted (a cleared cell's object): its entry's removal changed its sheet. Read

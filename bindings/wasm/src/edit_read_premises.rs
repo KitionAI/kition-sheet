@@ -87,17 +87,17 @@ impl SheetDocument {
             let source = if after { Some(at) } else { at.checked_sub(1) };
             if let Some(source) = source {
                 let Some(raw) = lines.get(source as usize) else { return Ok(false) };
-                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "col" }), ["~insertFormat"]).positions(["index"]));
-                window(under, &sid, key, source as usize, source as usize + 1);
+                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "column" }), ["~insertFormat"]).positions(["index"]));
+                window(under, &sid, if rows { "rows" } else { "columns" }, source as usize, source as usize + 1);
             }
             // The new lines take the lower outline level of the two original neighbours.
             for neighbor in [at.checked_sub(1), Some(at)].into_iter().flatten() {
                 let Some(raw) = lines.get(neighbor as usize) else { return Ok(false) };
-                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "col" }), ["~outline"]).positions(["index"]));
+                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "column" }), ["~outline"]).positions(["index"]));
             }
             if let Some(before) = at.checked_sub(1) {
                 let Some(raw) = lines.get(before as usize) else { return Ok(false) };
-                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "col" }), ["~insertBoundary"]).positions(["index"]));
+                under.premises.push(premise(format!("{}:{raw}", if rows { "row" } else { "column" }), ["~insertBoundary"]).positions(["index"]));
             }
         }
         Ok(true)
@@ -134,7 +134,7 @@ impl SheetDocument {
                     }
                 }
                 for (index, raw) in lines.iter().enumerate() {
-                    let id = json!(format!("{}:{raw}", if rows { "row" } else { "col" }));
+                    let id = json!(format!("{}:{raw}", if rows { "row" } else { "column" }));
                     if !requested.is_empty() && !requested.contains(&id) {
                         continue;
                     }

@@ -693,7 +693,7 @@ mod tests {
                 id,
                 "arrange.align" | "arrange.group" | "drawing.connect" | "drawing.transform" | "drawing.format" | "drawing.text" | "drawing.chart"
             ) {
-                for (kind, size) in [("row:", "info.height"), ("col:", "info.width")] {
+                for (kind, size) in [("row:", "info.height"), ("column:", "info.width")] {
                     let held = under.premises.iter().any(|premise| {
                         premise.id.as_str().is_some_and(|id| id.starts_with(kind))
                             && premise.fields.as_ref().is_none_or(|fields| fields.iter().any(|field| field == "info" || field == size))

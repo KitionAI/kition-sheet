@@ -69,7 +69,7 @@ fn historical_logical_coverage_does_not_turn_padding_into_a_relocation() {
     assert!(all.iter().find(|value| value.id == "sheet:1").unwrap().values.contains_key("axisOrder"));
     let values = doc.derived(&[json!("sheet:1")], &["axisOrder".into()]).unwrap();
     let before = values.iter().find(|value| value.id == "sheet:1").unwrap().values["axisOrder"].clone();
-    assert_eq!(before, json!({"rows":{},"cols":{}}), "padding is the implicit identity order");
+    assert_eq!(before, json!({"rows":{},"columns":{}}), "padding is the implicit identity order");
     let mut fresh = SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap();
     fresh.execute("cell.set", json!({"cell":"Z20","input":"outside"})).unwrap();
     let fresh = SheetDocument::open("Book.xlsx", &fresh.save(None).unwrap()).unwrap();

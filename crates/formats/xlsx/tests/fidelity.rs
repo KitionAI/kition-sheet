@@ -79,7 +79,7 @@ fn model_value(wb: &Model) -> Value {
                     item["data"] = json!(digest(&image.data));
                 }
             }
-            for (key, lines) in [("rows", &sheet.rows), ("cols", &sheet.cols)] {
+            for (key, lines) in [("rows", &sheet.rows), ("columns", &sheet.cols)] {
                 let mut out = serde_json::Map::new();
                 for (index, line) in lines {
                     let mut v = serde_json::to_value(line).unwrap_or(Value::Null);

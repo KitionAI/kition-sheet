@@ -38,10 +38,10 @@ impl SheetDocument {
             under.objects.push(json!(sid));
             under.premises.push(premise(sid.clone(), Vec::<String>::new()));
             window(&mut under, &sid, "rows", at.row as usize, at.row as usize + 1);
-            window(&mut under, &sid, "cols", at.col as usize, at.col as usize + 1);
+            window(&mut under, &sid, "columns", at.col as usize, at.col as usize + 1);
             under.premises.push(premise(format!("cell:{}!{at}", sheet.sheet_id), ["style"]));
             under.premises.push(premise(format!("row:{row}"), ["~style"]).positions(["index"]));
-            under.premises.push(premise(format!("col:{col}"), ["~style"]).positions(["index"]));
+            under.premises.push(premise(format!("column:{col}"), ["~style"]).positions(["index"]));
             under.premises.push(premise("workbook", ["props.defaultStyle"]));
             under
         };

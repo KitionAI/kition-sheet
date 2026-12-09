@@ -596,7 +596,7 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
             | "column.hide"
             | "row.show"
             | "column.show" => {
-                let prefix = if matches!(id, "column.setWidth" | "column.autofitWidth" | "column.hide" | "column.show") { "col:" } else { "row:" };
+                let prefix = if matches!(id, "column.setWidth" | "column.autofitWidth" | "column.hide" | "column.show") { "column:" } else { "row:" };
                 assert!(
                     under.premises.iter().any(|premise| premise.id.as_str().is_some_and(|id| id.starts_with(prefix))),
                     "{id}: resolved axis reads"

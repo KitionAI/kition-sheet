@@ -57,7 +57,7 @@ impl SheetDocument {
         }
         for range in ranges {
             window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
-            window(&mut under, &sid, "cols", range.start.col as usize, range.end.col as usize + 1);
+            window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             if cells {
                 if !state.kdm().is_some_and(|kdm| kdm.replica().map_entries(&axes.object, "constraints").is_ok()) {
                     return Ok(None);
@@ -67,10 +67,10 @@ impl SheetDocument {
             for at in range.iter() {
                 let (Some(row), Some(col)) = (axes.rows.get(at.row as usize), axes.cols.get(at.col as usize)) else { return Ok(None) };
                 if command == "edit.clearAll" {
-                    fields.push(format!("comments.row:{row}:col:{col}"));
+                    fields.push(format!("comments.row:{row}:column:{col}"));
                 }
                 if matches!(command, "edit.clearAll" | "edit.clearHyperlinks") {
-                    fields.push(format!("hyperlinks.row:{row}:col:{col}"));
+                    fields.push(format!("hyperlinks.row:{row}:column:{col}"));
                 }
             }
         }

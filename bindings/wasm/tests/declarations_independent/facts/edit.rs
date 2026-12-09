@@ -151,7 +151,7 @@ fn style(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     out.add("workbook", ["props.dateSystem"]);
     let points: Vec<_> = if range.is_full_cols() || range.is_full_rows() {
         let rows = range.is_full_rows();
-        let (first, last, field) = if rows { (range.start.row, range.end.row, "rows") } else { (range.start.col, range.end.col, "cols") };
+        let (first, last, field) = if rows { (range.start.row, range.end.row, "rows") } else { (range.start.col, range.end.col, "columns") };
         for i in first..=last {
             out.add(&cx.axis(si, rows, i), ["info.style"]);
             out.position(&cx.axis(si, rows, i), &["index"]);
@@ -248,7 +248,7 @@ fn clear(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
         for at in range.iter().take(100_000) {
             out.add(
                 &cx.sid(si),
-                [format!("{field}.row:{}:col:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])],
+                [format!("{field}.row:{}:column:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])],
             );
         }
     } else if command == "edit.clearContents" {
@@ -275,7 +275,7 @@ fn clear(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
                 for at in range.iter().take(100_000) {
                     out.add(
                         &cx.sid(si),
-                        [format!("{field}.row:{}:col:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])],
+                        [format!("{field}.row:{}:column:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])],
                     );
                 }
             }
@@ -323,8 +323,8 @@ fn fill(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize)
 
 fn lines(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let rows = command.starts_with("row.");
-    let field = if rows { "rows" } else { "cols" };
-    let range = params.get(field).and_then(Value::as_str).and_then(area).unwrap_or(cx.selected);
+    let field = if rows { "rows" } else { "columns" };
+    let range = params.get(if rows { "rows" } else { "cols" }).and_then(Value::as_str).and_then(area).unwrap_or(cx.selected);
     let (mut first, mut last) = if rows { (range.start.row, range.end.row) } else { (range.start.col, range.end.col) };
     if matches!(command, "row.show" | "column.show") && first == last {
         first = first.saturating_sub(1);
@@ -353,8 +353,9 @@ fn lines(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
 
 fn structure(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let rows = command.starts_with("row.");
-    let field = if rows { "rows" } else { "cols" };
-    let range = params.get(field).or_else(|| params.get("range")).and_then(Value::as_str).and_then(area).unwrap_or(cx.selected);
+    let field = if rows { "rows" } else { "columns" };
+    let range =
+        params.get(if rows { "rows" } else { "cols" }).or_else(|| params.get("range")).and_then(Value::as_str).and_then(area).unwrap_or(cx.selected);
     let (first, last) = if rows { (range.start.row, range.end.row) } else { (range.start.col, range.end.col) };
     let insert = command.contains("insert");
     let after = params.get(if rows { "below" } else { "right" }).and_then(Value::as_bool) == Some(true);

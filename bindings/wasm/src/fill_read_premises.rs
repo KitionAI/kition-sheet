@@ -85,7 +85,7 @@ impl SheetDocument {
             window(&mut under, "workbook", "sheets", index, index.saturating_add(1));
         }
         window(&mut under, &sid, "rows", target.start.row as usize, target.end.row as usize + 1);
-        window(&mut under, &sid, "cols", target.start.col as usize, target.end.col as usize + 1);
+        window(&mut under, &sid, "columns", target.start.col as usize, target.end.col as usize + 1);
         fields.extend(kdm_model::constraint_fields(destination));
         let mut styles = BTreeSet::new();
         for at in source.iter() {
@@ -108,7 +108,7 @@ impl SheetDocument {
                     under.premises.push(premise(format!("row:{row}"), ["info.style"]).positions(["index"]));
                     if sheet.rows.get(&at.row).and_then(|row| row.style).is_none() {
                         let Some(col) = axes.cols.get(at.col as usize) else { return Ok(None) };
-                        under.premises.push(premise(format!("col:{col}"), ["info.style"]).positions(["index"]));
+                        under.premises.push(premise(format!("column:{col}"), ["info.style"]).positions(["index"]));
                     }
                 }
                 let Some(key) = kdm.model().ids().styles.get(sheet.style_id(at).0 as usize) else { return Ok(None) };

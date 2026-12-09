@@ -46,7 +46,7 @@ impl Axis {
     pub(crate) fn field(self) -> &'static str {
         match self {
             Axis::Rows => "rows",
-            Axis::Cols => "cols",
+            Axis::Cols => "columns",
         }
     }
 
@@ -54,7 +54,7 @@ impl Axis {
     pub(crate) fn ty(self) -> &'static str {
         match self {
             Axis::Rows => "Row",
-            Axis::Cols => "Col",
+            Axis::Cols => "Column",
         }
     }
 

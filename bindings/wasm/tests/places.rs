@@ -31,7 +31,7 @@ fn b7_holds_its_entry_and_both_positional_axes() {
     assert!(under.objects.contains(&json!("sheet:1")), "{under:?}");
     assert!(under.premises.iter().any(|p| p.id == "cell:1!B7" && p.fields.as_ref().unwrap().contains(&"input".into())), "{under:?}");
     assert!(under.premises.iter().filter(|p| p.id == "sheet:1").all(|p| !p.fields.as_ref().unwrap().iter().any(|f| f.starts_with("cells"))));
-    for (field, from, to) in [("rows", 6, 7), ("cols", 1, 2)] {
+    for (field, from, to) in [("rows", 6, 7), ("columns", 1, 2)] {
         assert!(under.within.iter().any(|w| w.field == field && w.from == from && w.to == to), "{under:?}");
     }
 }
@@ -68,5 +68,5 @@ fn formula_entry_holds_the_position_of_the_reference_it_will_store() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let under = doc.under("cell.set", &json!({"cell":"A1","input":"=B7"})).unwrap().unwrap();
     assert!(under.within.iter().any(|w| w.field == "rows" && w.from == 6 && w.to == 7), "{under:?}");
-    assert!(under.within.iter().any(|w| w.field == "cols" && w.from == 1 && w.to == 2), "{under:?}");
+    assert!(under.within.iter().any(|w| w.field == "columns" && w.from == 1 && w.to == 2), "{under:?}");
 }

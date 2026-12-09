@@ -14,6 +14,8 @@ pub const MAX_COLS: u32 = 16_384;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default)]
 pub struct CellRef {
     pub row: u32,
+    /// Stored and read as `column`.
+    #[serde(rename = "column")]
     pub col: u32,
 }
 

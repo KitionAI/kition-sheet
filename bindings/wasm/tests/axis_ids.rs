@@ -13,7 +13,7 @@ fn axes(doc: &mut SheetDocument, field: &str) -> Vec<Value> {
 
 #[test]
 fn inserted_blank_rows_and_columns_keep_distinct_saved_identities() {
-    for (field, command, params) in [("rows", "row.insert", json!({"rows":"2:2"})), ("cols", "column.insert", json!({"cols":"B:B"}))] {
+    for (field, command, params) in [("rows", "row.insert", json!({"rows":"2:2"})), ("columns", "column.insert", json!({"cols":"B:B"}))] {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         doc.execute("cell.set", json!({"cell":"D12","input":"end"})).unwrap();
         let before = axes(&mut doc, field);
@@ -23,7 +23,7 @@ fn inserted_blank_rows_and_columns_keep_distinct_saved_identities() {
         assert_eq!(after.len(), before.len() + 1);
         assert_eq!(before[1], after[2], "the old blank axis moved; a new blank cannot replace it");
         assert_ne!(before[1], after[1]);
-        assert!(after.iter().all(|id| id.as_str().unwrap().starts_with(if field == "rows" { "row:" } else { "col:" })));
+        assert!(after.iter().all(|id| id.as_str().unwrap().starts_with(if field == "rows" { "row:" } else { "column:" })));
         assert_eq!(after.iter().map(Value::to_string).collect::<std::collections::BTreeSet<_>>().len(), after.len());
     }
 }

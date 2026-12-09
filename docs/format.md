@@ -33,7 +33,7 @@ Every value the kit stores beside the shared types is described under its field 
 shapes that recur are defined once under Definitions (`CellFormat`, `Anchor`, `LineInfo`,
 `Threshold`, ...). What those tables do not say:
 
-- **Line tokens and positions.** A row or column is a `Row` or `Col` object; a position names lines
+- **Line tokens and positions.** A row or column is a `Row` or `Column` object; a position names lines
   by object id: `r,c` a cell, `r;r,c;c` a range (`*` for a whole axis), `r` a line, with `#n` for
   a line by index below the stored ones (a page break at row 500,000). An object's anchor names its
   cell as `[row, column]` line tokens.
@@ -89,7 +89,7 @@ colour it is.
 A link to a sheet document names, in its `view`, the `sheet` (by name) and the `cell` (an A1
 address or range). The objects an agent addresses have tool ids: `sheet:<id>`, `cell:<address>`,
 `name:<key>`, `drawing:<id>` (images, shapes, charts, groups), `table:<key>`, `pivot:<key>`,
-`style:<key>`, `comment:<address>`, `row:<key>`, `col:<key>`.
+`style:<key>`, `comment:<address>`, `row:<key>`, `column:<key>`.
 
 ## Round trip
 
@@ -330,9 +330,9 @@ tool id `drawing:` + `key`.
 | --- | --- | --- | --- | --- |
 | `id` | integer |  | required | The chart's drawing id on its sheet. |
 
-### `Col`
+### `Column`
 
-tool id `col:` + `key`.
+tool id `column:` + `key`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -341,7 +341,7 @@ tool id `col:` + `key`.
 | `info` | json | [`LineInfo`](#lineinfo); members `width` | optional, "column settings" |
 | `key` | string |  | optional, read-only |
 
-`Col.info` members:
+`Column.info` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -622,7 +622,7 @@ tool id `sheet:` + `sheetId`.
 | `axisHistory` | json | array of [`LineChange`](#linechange) | optional, read-only, Every row and column insert and delete, in order, as the `AxisChange` objects of `axisChanges` hold them. |
 | `cells` | map | members `*`; entries name `Cell` objects | owns |
 | `charts` | map | members `*` | read-only, owns |
-| `cols` | list | `Col` |  |
+| `columns` | list | `Column` |  |
 | `conditionalFormats` | list | `ConditionalFormat` |  |
 | `constraints` | map | members `*` |  |
 | `groups` | list | `Group` | read-only |
@@ -1029,7 +1029,7 @@ A cell by index.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `row` | integer (≥ 0) |  | required | Row index from 0. |
-| `col` | integer (≥ 0) |  | required | Column index from 0. |
+| `column` | integer (≥ 0) |  | required | Column index from 0. |
 
 ### `ConnectionEnd`
 
@@ -1284,13 +1284,13 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
       }
     },
     "axis-facts": {"$type": "AxisFacts", "key": "all"},
-    "c04dCdXfSlBQeYB9tZ": {"$type": "Cell", "address": "1!A1", "input": "42.0", "label": "sheet:1!A1"},
-    "p03229cc8a280b9c698e30570563f10f3": {"$type": "Col", "index": 0, "key": "p03229cc8a280b9c698e30570563f10f3"},
+    "c14iG96prDKzCSCwGM": {"$type": "Cell", "address": "1!A1", "input": "42.0", "label": "sheet:1!A1"},
+    "pa6dc5524449ad5e8b45aca3d33fc2ca3": {"$type": "Column", "index": 0, "key": "pa6dc5524449ad5e8b45aca3d33fc2ca3"},
     "pf8269bf6b732f75b598ea5f3c0b5c7d7": {"$type": "Row", "index": 0, "key": "pf8269bf6b732f75b598ea5f3c0b5c7d7"},
     "sheet:1": {
       "$type": "Sheet",
-      "cells": {"pf8269bf6b732f75b598ea5f3c0b5c7d7:p03229cc8a280b9c698e30570563f10f3": "c04dCdXfSlBQeYB9tZ"},
-      "cols": ["p03229cc8a280b9c698e30570563f10f3"],
+      "cells": {"pf8269bf6b732f75b598ea5f3c0b5c7d7:pa6dc5524449ad5e8b45aca3d33fc2ca3": "c14iG96prDKzCSCwGM"},
+      "columns": ["pa6dc5524449ad5e8b45aca3d33fc2ca3"],
       "name": "Sheet1",
       "props": {
         "defaultColumnWidth": 51.75,

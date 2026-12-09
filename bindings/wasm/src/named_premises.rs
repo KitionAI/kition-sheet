@@ -119,7 +119,7 @@ impl SheetDocument {
         // The fitted-row digest includes the destination's complete cell value and style.
         // Its persistent row id survives insertion without exposing an internal cell id.
         under.premises.push(premise(format!("row:{row}"), ["info", "~layout"]));
-        under.premises.push(premise(format!("col:{col}"), ["info.style"]));
+        under.premises.push(premise(format!("column:{col}"), ["info.style"]));
         under.premises.push(premise(sid, ["props.protection", "merges", "tables", "validations"]));
         under.premises.push(premise("workbook", ["props.defaultStyle", "props.dateSystem"]));
         self.name_definition_premises(&mut under, &resolved.definitions)?;

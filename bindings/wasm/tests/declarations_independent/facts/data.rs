@@ -190,7 +190,7 @@ fn outline(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     }
     let first = if detail && level > 0 { lo.saturating_sub(1) } else { lo };
     let last = if detail && level > 0 { hi + 1 } else { hi };
-    out.window(&cx.sid(cx.active), if rows { "rows" } else { "cols" }, first as usize, last as usize + 1);
+    out.window(&cx.sid(cx.active), if rows { "rows" } else { "columns" }, first as usize, last as usize + 1);
     for i in first..=last {
         let mut fields = vec!["~outline"];
         if detail && level > 0 && (lo..=hi).contains(&i) || command == "data.ungroup" && lines.get(&i).is_none_or(|info| info.outline <= 1) {
@@ -395,7 +395,7 @@ fn link(out: &mut Facts, params: &Value, cx: &Context) {
 }
 
 fn map_entry(out: &mut Facts, cx: &Context, si: usize, field: &str, at: CellRef) {
-    out.add(&cx.sid(si), [format!("{field}.row:{}:col:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])]);
+    out.add(&cx.sid(si), [format!("{field}.row:{}:column:{}", cx.ids.sheets[si].rows[at.row as usize], cx.ids.sheets[si].cols[at.col as usize])]);
 }
 
 fn comments(out: &mut Facts, command: &str, params: &Value, cx: &Context) {

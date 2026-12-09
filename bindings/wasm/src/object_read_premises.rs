@@ -253,9 +253,10 @@ impl SheetDocument {
                     };
                     let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(target)) else { return Ok(None) };
                     for range in ranges {
-                        for (field, first, last, lines, kind) in
-                            [("rows", range.start.row, range.end.row, &axes.rows, "row"), ("cols", range.start.col, range.end.col, &axes.cols, "col")]
-                        {
+                        for (field, first, last, lines, kind) in [
+                            ("rows", range.start.row, range.end.row, &axes.rows, "row"),
+                            ("columns", range.start.col, range.end.col, &axes.cols, "column"),
+                        ] {
                             if last.saturating_sub(first) >= 100_000 || lines.get(last as usize).is_none() {
                                 return Ok(None);
                             }
@@ -383,7 +384,8 @@ impl SheetDocument {
             let sid = ids::sheet_tool_id(sheet);
             under.objects.push(json!(sid));
             under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColumnWidth", "props.defaultRowHeight"]));
-            for (field, last, lines, kind, size) in [("rows", row, &axes.rows, "row", "info.height"), ("cols", col, &axes.cols, "col", "info.width")]
+            for (field, last, lines, kind, size) in
+                [("rows", row, &axes.rows, "row", "info.height"), ("columns", col, &axes.cols, "column", "info.width")]
             {
                 window(&mut under, &sid, field, 0, last as usize + 1);
                 for line in lines.iter().take(last as usize + 1) {
@@ -488,7 +490,9 @@ impl SheetDocument {
         if row >= 100_000 || col >= 100_000 || axes.rows.get(row as usize).is_none() || axes.cols.get(col as usize).is_none() {
             return Ok(None);
         }
-        for (field, last, lines, kind, size) in [("rows", row, &axes.rows, "row", "info.height"), ("cols", col, &axes.cols, "col", "info.width")] {
+        for (field, last, lines, kind, size) in
+            [("rows", row, &axes.rows, "row", "info.height"), ("columns", col, &axes.cols, "column", "info.width")]
+        {
             window(&mut under, &sid, field, 0, last as usize + 1);
             for line in lines.iter().take(last as usize + 1) {
                 under.premises.push(premise(format!("{kind}:{line}"), [size, "info.hidden"]).positions(["index"]));

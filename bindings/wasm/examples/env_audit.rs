@@ -33,9 +33,9 @@ fn cause(event: &Value) -> String {
         "new-sheet-identity-and-defaults"
     } else if op["type"] == "Name" {
         "new-name-defaults"
-    } else if op["type"] == "Row" || op["type"] == "Col" {
+    } else if op["type"] == "Row" || op["type"] == "Column" {
         "new-axis-identity-and-index"
-    } else if op["op"] == "list.move" && ["rows", "cols"].contains(&field) {
+    } else if op["op"] == "list.move" && ["rows", "columns"].contains(&field) {
         "axis-move-index-and-cell-addresses"
     } else if op["op"] == "delete" || field.ends_with("gone") {
         "axis-deletion-and-cell-map-cleanup"

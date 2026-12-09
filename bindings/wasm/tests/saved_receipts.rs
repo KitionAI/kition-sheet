@@ -196,7 +196,7 @@ fn direct_axis_and_sheet_writes_are_canonical_before_the_receipt() {
     for op in [
         json!({"op":"list.move","target":"sheet:1","field":"rows","from":3,"to":2}),
         json!({"op":"create","type":"Row","in":"sheet:1.rows","at":1,"fields":{}}),
-        json!({"op":"create","type":"Col","in":"sheet:1.cols","at":1,"fields":{}}),
+        json!({"op":"create","type":"Column","in":"sheet:1.columns","at":1,"fields":{}}),
         json!({"op":"create","type":"Sheet","in":"root.sheets","at":1,"fields":{"name":"Added"}}),
         json!({"op":"set","target":"$row1","field":"gone","value":true}),
         json!({"op":"delete","target":"$col1"}),
@@ -207,7 +207,7 @@ fn direct_axis_and_sheet_writes_are_canonical_before_the_receipt() {
         doc.execute("sheet.insert", json!({"name":"Notes","before":9})).unwrap();
         doc.execute("sheet.activate", json!({"sheet":0})).unwrap();
         let mut op = op;
-        for (token, ty) in [("$row1", "Row"), ("$col1", "Col")] {
+        for (token, ty) in [("$row1", "Row"), ("$col1", "Column")] {
             if op["target"] == token {
                 let before = state(&mut doc);
                 let id =
@@ -238,7 +238,7 @@ fn an_image_without_content_is_refused_before_a_receipt() {
 #[test]
 fn direct_name_creation_and_last_drawing_axis_deletion_survive_save() {
     let mut problems = Vec::new();
-    for kind in ["name", "Row", "Col"] {
+    for kind in ["name", "Row", "Column"] {
         let mut doc = fixture(1);
         let memory = state(&mut doc);
         let op = if kind == "name" {
@@ -273,7 +273,7 @@ fn direct_fractional_dimensions_are_quantized_before_the_receipt() {
         let mut doc = fixture(1);
         let memory = state(&mut doc);
         let target = if let Some(axis) = target.strip_prefix('$') {
-            let ty = if axis == "row" { "Row" } else { "Col" };
+            let ty = if axis == "row" { "Row" } else { "Column" };
             memory["objects"].as_object().unwrap().iter().find(|(_, value)| value["$type"] == ty).unwrap().0.clone()
         } else {
             target.to_owned()

@@ -15,7 +15,7 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
         let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
-        let (map, lines, kind) = if rows { (&sheet.rows, &axes.rows, "row") } else { (&sheet.cols, &axes.cols, "col") };
+        let (map, lines, kind) = if rows { (&sheet.rows, &axes.rows, "row") } else { (&sheet.cols, &axes.cols, "column") };
         if last.saturating_sub(first) >= 100_000 || lines.get(last as usize).is_none() {
             return Ok(None);
         }
@@ -43,7 +43,7 @@ impl SheetDocument {
         let boundary = detail && level > 0;
         let start = if boundary { lo.saturating_sub(1) } else { first };
         let end = if boundary { hi.saturating_add(1) } else { last };
-        window(&mut under, &sid, if rows { "rows" } else { "cols" }, start as usize, end as usize + 1);
+        window(&mut under, &sid, if rows { "rows" } else { "columns" }, start as usize, end as usize + 1);
         for index in start..=end {
             let Some(raw) = lines.get(index as usize) else {
                 // A new level beyond materialized axes changes the boundary window.

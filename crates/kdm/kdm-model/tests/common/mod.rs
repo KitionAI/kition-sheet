@@ -477,7 +477,7 @@ pub fn assert_replica_clean(replica: &Replica) {
     }
     for sheet in replica.list(&root, "sheets").unwrap_or_default() {
         let mut live: [HashSet<String>; 2] = [HashSet::new(), HashSet::new()];
-        for (k, field) in ["rows", "cols"].into_iter().enumerate() {
+        for (k, field) in ["rows", "columns"].into_iter().enumerate() {
             let items = replica.list(&sheet, field).unwrap_or_default();
             let distinct: HashSet<&ObjectId> = items.iter().collect();
             assert_eq!(distinct.len(), items.len(), "sheet {sheet}.{field} lists a line twice");

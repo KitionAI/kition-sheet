@@ -32,7 +32,7 @@ fn visibility_sensitive_aggregates_hold_source_row_visibility() {
 fn cell_and_sheet_information_functions_hold_the_metadata_they_read() {
     let under = sources("=CELL(\"width\",B7)");
     assert!(has(&under, |id| id == "sheet:1", "props.defaultColumnWidth"), "{under:?}");
-    assert!(has(&under, |id| id.as_str().is_some_and(|id| id.starts_with("col:")), "info.width"), "{under:?}");
+    assert!(has(&under, |id| id.as_str().is_some_and(|id| id.starts_with("column:")), "info.width"), "{under:?}");
     for formula in ["=SHEET()", "=SHEET(\"Sheet1\")", "=SHEETS()"] {
         let under = sources(formula);
         assert!(has(&under, |id| id == "workbook", "~tabs"), "{formula}: {under:?}");
@@ -50,7 +50,7 @@ fn a_shared_name_retains_each_callers_metadata_dependencies() {
     doc.execute("name.define", json!({"name":"Source","refersTo":"=Sheet1!B7"})).unwrap();
     let under = doc.under("cell.set", &json!({"cell":"E1","input":"=D4+P4"})).unwrap().unwrap();
     let width_axes = under.premises.iter().filter(|p| {
-        p.id.as_str().is_some_and(|id| id.starts_with("col:"))
+        p.id.as_str().is_some_and(|id| id.starts_with("column:"))
             && p.fields.as_ref().is_some_and(|fields| fields.iter().any(|field| field == "info.width"))
     });
     assert_eq!(width_axes.count(), 1, "the name used by CELL must still hold column B's width");

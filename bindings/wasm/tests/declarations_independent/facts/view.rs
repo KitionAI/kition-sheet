@@ -44,7 +44,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
                 out.position(&cx.axis(si, true, point.row), &["index"]);
             }
             if matches!(row.command, "view.freezePanes" | "view.freezeColumns") {
-                out.window(&sid, "cols", point.col as usize, point.col as usize + 1);
+                out.window(&sid, "columns", point.col as usize, point.col as usize + 1);
                 out.position(&cx.axis(si, false, point.col), &["index"]);
             }
         }
@@ -53,7 +53,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             for (key, rows) in [("rows", true), ("cols", false)] {
                 if let Some(range) = params.get(key).and_then(Value::as_str).and_then(area) {
                     let (first, last) = if rows { (range.start.row, range.end.row) } else { (range.start.col, range.end.col) };
-                    out.window(&sid, key, first as usize, last as usize + 1);
+                    out.window(&sid, if rows { "rows" } else { "columns" }, first as usize, last as usize + 1);
                     for i in first..=last {
                         out.position(&cx.axis(si, rows, i), &["index"]);
                     }
@@ -77,7 +77,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
                 let first = titles.and_then(|t| t.get("first")).and_then(|v| line(v, rows));
                 let last = titles.and_then(|t| t.get("last")).and_then(|v| line(v, rows));
                 if let (Some(first), Some(last)) = (first, last) {
-                    let field = if rows { "rows" } else { "cols" };
+                    let field = if rows { "rows" } else { "columns" };
                     out.window(&sid, field, first as usize, last as usize + 1);
                     for i in first..=last {
                         out.position(&cx.axis(si, rows, i), &["index"]);
@@ -86,7 +86,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             }
             for (key, rows) in [("rowBreaks", true), ("columnBreaks", false)] {
                 for i in params.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|v| line(v, rows)) {
-                    out.window(&sid, if rows { "rows" } else { "cols" }, i as usize, i as usize + 1);
+                    out.window(&sid, if rows { "rows" } else { "columns" }, i as usize, i as usize + 1);
                     out.position(&cx.axis(si, rows, i), &["index"]);
                 }
             }

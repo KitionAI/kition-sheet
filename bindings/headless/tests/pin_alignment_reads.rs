@@ -28,7 +28,7 @@ fn alignment_compares_newly_materialized_column_sizes_against_implicit_defaults(
         .unwrap()
         .unwrap();
     let changed = under.content.iter().any(|content| {
-        content.region["axis"].as_str().is_some_and(|id| id.starts_with("col:"))
+        content.region["axis"].as_str().is_some_and(|id| id.starts_with("column:"))
             && doc
                 .content_at(&kition_kit::ContentAsk { premise: content.clone(), before: before.clone(), step: Default::default() }, &NoBlobs)
                 .unwrap()

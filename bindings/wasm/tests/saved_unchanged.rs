@@ -23,7 +23,7 @@ fn ids(doc: &mut SheetDocument) -> BTreeMap<&'static str, BTreeSet<String>> {
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
     let replica = Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
-    ["Sheet", "Row", "Col", "Cell"]
+    ["Sheet", "Row", "Column", "Cell"]
         .into_iter()
         .map(|ty| (ty, replica.objects_of_type(ty).into_iter().map(|id| id.as_str().to_owned()).collect()))
         .collect()

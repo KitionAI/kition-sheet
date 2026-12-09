@@ -88,7 +88,7 @@ impl SheetDocument {
                             else {
                                 return Ok(());
                             };
-                            let axis = format!("col:{raw}");
+                            let axis = format!("column:{raw}");
                             if !requested.is_empty() && !requested.contains(axis.as_str()) {
                                 continue;
                             }
@@ -147,7 +147,7 @@ impl SheetDocument {
         }
         under.premises.push(premise(sid, fields));
         window(&mut under, &ids::sheet_tool_id(sheet), "rows", range.start.row as usize, range.end.row as usize + 1);
-        window(&mut under, &ids::sheet_tool_id(sheet), "cols", range.start.col as usize, range.end.col as usize + 1);
+        window(&mut under, &ids::sheet_tool_id(sheet), "columns", range.start.col as usize, range.end.col as usize + 1);
         if !self.table_lookup_premises(&mut under, params, si, range)? {
             under.premises.push(premise("workbook", ["~tableNames", "names"]));
         }
@@ -342,7 +342,7 @@ impl SheetDocument {
             under.premises.push(premise("workbook", ["props.tableStyles", "theme"]));
             if let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) {
                 for (kind, first, last, lines) in
-                    [("row", range.start.row, range.end.row, &axes.rows), ("col", range.start.col, range.end.col, &axes.cols)]
+                    [("row", range.start.row, range.end.row, &axes.rows), ("column", range.start.col, range.end.col, &axes.cols)]
                 {
                     for raw in lines.iter().skip(first as usize).take((last - first) as usize + 1) {
                         under.premises.push(premise(format!("{kind}:{raw}"), ["info.hidden"]).positions(["index"]));

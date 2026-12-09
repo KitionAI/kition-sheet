@@ -103,7 +103,7 @@ fn a_hyperlink_leaves_out_what_it_does_not_set() {
 fn an_anchor_is_in_points() {
     // Kept in pixels at 96 dpi (4 px, 8 px, 100 px by 20 px), written in points.
     let anchor = Anchor { cell: CellRef::new(2, 3), dx: 4.0, dy: 8.0, width: 100.0, height: 20.0, mode: AnchorMode::MoveOnly, one_cell: true };
-    pins(&anchor, r#"{"from":{"cell":{"row":2,"col":3},"dx":3.0,"dy":6.0},"width":75.0,"height":15.0,"mode":"moveOnly","oneCell":true}"#);
+    pins(&anchor, r#"{"from":{"cell":{"row":2,"column":3},"dx":3.0,"dy":6.0},"width":75.0,"height":15.0,"mode":"moveOnly","oneCell":true}"#);
     pins(&AnchorMode::MoveAndSize, r#""moveAndSize""#);
     pins(&AnchorMode::Absolute, r#""absolute""#);
 }
@@ -122,13 +122,13 @@ fn a_shape_writes_its_kind_and_turn_in_degrees() {
     };
     pins(
         &shape,
-        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
+        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"column":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
             "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     // Its text is the shared text; left out when it has none.
     pins(
         &Shape { text: stored::TextBody::plain("Hi"), ..shape.clone() },
-        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"col":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
+        r#"{"id":5,"kind":"shape","anchor":{"from":{"cell":{"row":0,"column":1},"dx":0.0,"dy":0.0},"width":30.0,"height":3.0,"mode":"moveAndSize"},
             "geometry":{"preset":"roundRect","adjust":{"adj":16667.0}},"text":{"paragraphs":[{"runs":[{"text":"Hi"}]}]},"groups":[2],"rotation":90.0,"flipH":true}"#,
     );
     pins(&ShapeKind::TextBox, r#""textBox""#);
@@ -149,7 +149,7 @@ fn an_image_and_a_smart_graphic() {
     };
     pins(
         &image,
-        r#"{"id":6,"anchor":{"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},"data":"AQID","mime":"image/png","alt":"logo","blipExt":"<a:ext/>"}"#,
+        r#"{"id":6,"anchor":{"from":{"cell":{"row":0,"column":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},"data":"AQID","mime":"image/png","alt":"logo","blipExt":"<a:ext/>"}"#,
     );
     let diagram = Diagram {
         id: 7,
@@ -166,7 +166,7 @@ fn an_image_and_a_smart_graphic() {
     };
     pins(
         &diagram,
-        r#"{"id":7,"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize","name":"Diagram 1",
+        r#"{"id":7,"from":{"cell":{"row":0,"column":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize","name":"Diagram 1",
             "parts":[{"role":"data","relType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}]}"#,
     );
 }
@@ -188,7 +188,7 @@ fn a_form_control_writes_its_corners_in_points_and_its_kind_as_a_word() {
     pins(
         &control,
         r#"{"vml":"<v:shape/>","props":"<formControlPr/>","shapeId":1025,"kind":"groupBox",
-            "from":{"cell":{"row":1,"col":2},"dx":2.25,"dy":4.5},"to":{"cell":{"row":4,"col":5},"dx":0.0,"dy":9.0},"checked":true,"text":"Group"}"#,
+            "from":{"cell":{"row":1,"column":2},"dx":2.25,"dy":4.5},"to":{"cell":{"row":4,"column":5},"dx":0.0,"dy":9.0},"checked":true,"text":"Group"}"#,
     );
 }
 
@@ -227,7 +227,7 @@ fn a_table_its_columns_and_its_filter() {
     };
     pins(
         &table,
-        r#"{"id":3,"name":"Fruit","range":{"start":{"row":0,"col":7},"end":{"row":3,"col":8}},"headerRow":true,"totalRow":true,
+        r#"{"id":3,"name":"Fruit","range":{"start":{"row":0,"column":7},"end":{"row":3,"column":8}},"headerRow":true,"totalRow":true,
             "columns":[{"name":"Name","totals":"none","totalsLabel":"Total"},{"name":"Qty","totals":"countNums","formula":"[@Name]"}],
             "style":"TableStyleMedium2","bandedRows":true,"bandedColumns":false,"firstColumn":false,"lastColumn":true,"filterButton":true,
             "criteria":[{"column":1,"criterion":{"kind":"values","values":["a"],"blanks":true}}]}"#,
@@ -258,7 +258,7 @@ fn a_filter_criterion_names_its_kind() {
     };
     pins(
         &filter,
-        r#"{"range":{"start":{"row":0,"col":0},"end":{"row":4,"col":2}},"criteria":[{"column":0,"criterion":{"kind":"average","above":true}}],
+        r#"{"range":{"start":{"row":0,"column":0},"end":{"row":4,"column":2}},"criteria":[{"column":0,"criterion":{"kind":"average","above":true}}],
             "extra":[{"name":"x14:a","ns":"urn:x","value":"1"}]}"#,
     );
 }
@@ -274,7 +274,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     pins(
         &cf,
         &format!(
-            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellValue","operator":"greaterThanOrEqual","value":"=$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
+            r#"{{"ranges":[{{"start":{{"row":1,"column":1}},"end":{{"row":4,"column":1}}}}],"rule":{{"kind":"cellValue","operator":"greaterThanOrEqual","value":"=$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
         ),
     );
     pins(
@@ -337,7 +337,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
     };
     pins(
         &rule,
-        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterThanOrEqual","value":"1","secondValue":"9",
+        r#"{"ranges":[{"start":{"row":1,"column":3},"end":{"row":4,"column":3}}],"kind":"decimal","operator":"greaterThanOrEqual","value":"1","secondValue":"9",
             "ignoreBlank":false,"dropdown":true,"inputTitle":"In","inputMessage":"msg","showInput":true,"errorTitle":"Err","errorMessage":"bad",
             "errorStyle":"warning","showError":false}"#,
     );
@@ -348,7 +348,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
 fn a_sparkline() {
     let sparkline =
         Sparkline { cell: CellRef::new(1, 6), source: "Data!B2:B5".into(), kind: SparklineKind::WinLoss, color: Color::Auto, markers: true };
-    pins(&sparkline, r#"{"cell":{"row":1,"col":6},"source":"Data!B2:B5","kind":"winLoss","markers":true}"#);
+    pins(&sparkline, r#"{"cell":{"row":1,"column":6},"source":"Data!B2:B5","kind":"winLoss","markers":true}"#);
 }
 
 #[test]
@@ -377,7 +377,7 @@ fn a_pivot_table() {
     };
     pins(
         &pivot,
-        r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","at":{"row":1,"col":12},
+        r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","at":{"row":1,"column":12},
             "rows":[{"sourceColumn":"Region","sort":"desc","dateGrouping":"quarters","collapsedItems":["East"]}],"columns":[],
             "values":[{"sourceColumn":"Sales","function":"stdDevP","name":"Sum of Sales","showAs":"percentOfGrandTotal"}],
             "filters":[{"sourceColumn":"Year"}],"layout":"tabular","grandTotalsRows":true,"grandTotalsColumns":true,"subtotals":true,"subtotalsTop":true,
@@ -410,7 +410,7 @@ fn print_settings_are_in_points_and_fractions() {
     };
     pins(
         &print,
-        r#"{"orientation":"landscape","paper":"A4","margins":[72.0,36.0,18.0,144.0,0.0,9.0],"printArea":{"start":{"row":0,"col":0},"end":{"row":1,"col":1}},
+        r#"{"orientation":"landscape","paper":"A4","margins":[72.0,36.0,18.0,144.0,0.0,9.0],"printArea":{"start":{"row":0,"column":0},"end":{"row":1,"column":1}},
             "titleRows":[0,1],"scale":0.85,"fitTo":[1,0],"gridlines":true,"headings":false,"centerH":true,"centerV":false,"header":"&CData","footer":"",
             "rowBreaks":[9],"colBreaks":[]}"#,
     );
@@ -626,7 +626,7 @@ fn a_chart_is_the_shared_chart() {
     };
     pins(
         &chart,
-        r##"{"id":4,"anchor":{"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},
+        r##"{"id":4,"anchor":{"from":{"cell":{"row":0,"column":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},
             "kind":"column","grouping":"percentStacked","title":"Totals","categories":[],
             "series":[{"name":{"ref":"Data!$B$1"},"values":{"ref":"Data!$B$2:$B$5"},"categories":{"ref":"Data!$A$2:$A$5"},"color":{"rgb":"#FF0000"},"kind":"lineMarkers","lineWidth":1.5}],
             "legend":"right","labels":{"value":true},

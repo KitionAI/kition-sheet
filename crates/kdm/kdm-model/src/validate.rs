@@ -66,7 +66,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
     // and then new lines, each listed once and live, holds no gone, deleted or repeated line.
     let lines_known = view.is_some() && changed.iter().all(|id| tx.exists(id));
     let new_lines: HashSet<&ObjectId> = if lines_known {
-        changed.iter().filter(|id| tx.object_type(id).is_ok_and(|ty| ty == "Row" || ty == "Col")).collect()
+        changed.iter().filter(|id| tx.object_type(id).is_ok_and(|ty| ty == "Row" || ty == "Column")).collect()
     } else {
         HashSet::new()
     };
@@ -78,7 +78,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         if lines_known
             && let Some(sid) = view.and_then(|ids| ids.sheets.iter().find(|s| s.object == *sheet))
             && view_lines_and_new(tx, sheet, "rows", &sid.rows, &new_lines)?
-            && view_lines_and_new(tx, sheet, "cols", &sid.cols, &new_lines)?
+            && view_lines_and_new(tx, sheet, "columns", &sid.cols, &new_lines)?
         {
             wrote |= clean_list(tx, sheet, "images")?;
             if !cells_only {
@@ -91,7 +91,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         // Each axis's lines (`clean_list`'s cleaning, with one read of each line: rule P1) and
         // which are gone.
         let mut lines: [Vec<(ObjectId, bool)>; 2] = [Vec::new(), Vec::new()];
-        for (k, field) in ["rows", "cols"].into_iter().enumerate() {
+        for (k, field) in ["rows", "columns"].into_iter().enumerate() {
             let items = tx.list_items(sheet, field)?;
             let mut seen = HashSet::with_capacity(items.len());
             let mut doomed = Vec::new();
@@ -186,7 +186,7 @@ fn sheets_only(tx: &Tx<'_>, changed: &BTreeSet<ObjectId>) -> KdmResult<bool> {
         match tx.object_type(id).ok().as_deref() {
             Some(crate::cells::CELL) => {}
             Some("Sheet") => sheets.push(id),
-            Some("Row" | "Col") => lines.push(id),
+            Some("Row" | "Column") => lines.push(id),
             // Deleted (a cleared cell's object): whatever listed it changed with it.
             None if !tx.exists(id) && *id != root_id() => {}
             _ => return Ok(false),
@@ -197,7 +197,7 @@ fn sheets_only(tx: &Tx<'_>, changed: &BTreeSet<ObjectId>) -> KdmResult<bool> {
     }
     let mut listed = HashSet::new();
     for sheet in sheets {
-        for field in ["rows", "cols"] {
+        for field in ["rows", "columns"] {
             listed.extend(tx.list_items(sheet, field)?);
         }
     }

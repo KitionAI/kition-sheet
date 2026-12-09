@@ -122,7 +122,11 @@ impl Facts {
         if (fact.kind == "identity" || fact.kind == "position" && fact.field == "index")
             && let Some((si, rows, index)) = cx.axis_index(&fact.object)
             && self.contains(
-                &Fact { object: cx.sid(si), kind: "window".into(), field: format!("{}:{index}:{}", if rows { "rows" } else { "cols" }, index + 1) },
+                &Fact {
+                    object: cx.sid(si),
+                    kind: "window".into(),
+                    field: format!("{}:{index}:{}", if rows { "rows" } else { "columns" }, index + 1),
+                },
                 cx,
             )
         {
@@ -227,7 +231,7 @@ impl Facts {
         for fact in self.0.iter().filter(|fact| fact.kind == "field") {
             let Some((si, sheet)) = cx.wb.sheets.iter().enumerate().find(|(_, s)| format!("sheet:{}", s.sheet_id) == fact.object) else { continue };
             // A cell's comment is a `CommentThread` with a tool id of its own (`comment:<sheetId>!B7`).
-            if let Some((row, col)) = fact.field.strip_prefix("comments.row:").and_then(|key| key.split_once(":col:"))
+            if let Some((row, col)) = fact.field.strip_prefix("comments.row:").and_then(|key| key.split_once(":column:"))
                 && let Some(axes) = cx.ids.sheets.get(si)
                 && let (Some(r), Some(c)) = (axes.rows.iter().position(|o| o.as_str() == row), axes.cols.iter().position(|o| o.as_str() == col))
             {
@@ -315,7 +319,7 @@ impl Context {
         for (si, axes) in ids.sheets.iter().enumerate() {
             let sid = format!("sheet:{}", wb.sheets[si].sheet_id);
             for (field, objects) in
-                [("rows", &*axes.rows), ("cols", &*axes.cols), ("images", &axes.images), ("shapes", &axes.shapes), ("charts", &axes.charts)]
+                [("rows", &*axes.rows), ("columns", &*axes.cols), ("images", &axes.images), ("shapes", &axes.shapes), ("charts", &axes.charts)]
             {
                 for id in objects {
                     ownership.insert(names.show(id), (sid.clone(), field.into()));
@@ -372,12 +376,12 @@ impl Context {
     }
     pub fn axis(&self, si: usize, rows: bool, at: u32) -> String {
         let axes = &self.ids.sheets[si];
-        format!("{}:{}", if rows { "row" } else { "col" }, if rows { &axes.rows } else { &axes.cols }[at as usize])
+        format!("{}:{}", if rows { "row" } else { "column" }, if rows { &axes.rows } else { &axes.cols }[at as usize])
     }
     pub fn axis_index(&self, object: &str) -> Option<(usize, bool, usize)> {
         for (si, axes) in self.ids.sheets.iter().enumerate() {
             for (rows, list) in [(true, &axes.rows), (false, &axes.cols)] {
-                let prefix = if rows { "row:" } else { "col:" };
+                let prefix = if rows { "row:" } else { "column:" };
                 if let Some(index) = object.strip_prefix(prefix).and_then(|id| list.iter().position(|candidate| candidate.as_str() == id)) {
                     return Some((si, rows, index));
                 }
@@ -412,7 +416,7 @@ impl Context {
     pub fn address(&self, out: &mut Facts, si: usize, range: RangeRef) {
         let sid = self.sid(si);
         out.add(&sid, Vec::<String>::new());
-        for (rows, field, first, last) in [(true, "rows", range.start.row, range.end.row), (false, "cols", range.start.col, range.end.col)] {
+        for (rows, field, first, last) in [(true, "rows", range.start.row, range.end.row), (false, "columns", range.start.col, range.end.col)] {
             out.window(&sid, field, first as usize, last as usize + 1);
             for at in
                 first..=last.min(if rows { self.ids.sheets[si].rows.len() as u32 } else { self.ids.sheets[si].cols.len() as u32 }.saturating_sub(1))
@@ -474,7 +478,7 @@ impl Context {
         } else {
             // Implicit axes have no object yet; a sheet-wide or owning-list
             // guard still includes the default line at this coordinate.
-            out.add(&self.sid(si), fields.iter().map(|field| format!("{}.{at}.{field}", if rows { "rows" } else { "cols" })));
+            out.add(&self.sid(si), fields.iter().map(|field| format!("{}.{at}.{field}", if rows { "rows" } else { "columns" })));
         }
     }
 

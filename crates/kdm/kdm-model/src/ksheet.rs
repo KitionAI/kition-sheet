@@ -101,7 +101,9 @@ fn unnamed_gone_lines(content: &[u8]) -> Result<HashSet<String>> {
     let Some(objects) = content.get("objects").and_then(Value::as_object) else { return Ok(HashSet::new()) };
     let gone: HashSet<&str> = objects
         .iter()
-        .filter(|(_, object)| matches!(object.get("$type").and_then(Value::as_str), Some("Row" | "Col")) && object.get("gone") == Some(&json!(true)))
+        .filter(|(_, object)| {
+            matches!(object.get("$type").and_then(Value::as_str), Some("Row" | "Column")) && object.get("gone") == Some(&json!(true))
+        })
         .map(|(id, _)| id.as_str())
         .collect();
     if gone.is_empty() {
@@ -134,7 +136,7 @@ fn unnamed_gone_lines(content: &[u8]) -> Result<HashSet<String>> {
         let Some(fields) = object.as_object() else { continue };
         let sheet = fields.get("$type").and_then(Value::as_str) == Some("Sheet");
         for (field, value) in fields {
-            if sheet && matches!(field.as_str(), "rows" | "cols" | "axisChanges" | "axisHistory") {
+            if sheet && matches!(field.as_str(), "rows" | "columns" | "axisChanges" | "axisHistory") {
                 continue;
             }
             if sheet && matches!(field.as_str(), "cells" | "hyperlinks") {
@@ -169,7 +171,7 @@ fn without_history(tx: &mut Tx<'_>, droppable: &HashSet<String>) -> std::result:
             continue;
         }
         let mut dropped = HashSet::new();
-        for field in ["rows", "cols"] {
+        for field in ["rows", "columns"] {
             let lines = tx.list_items(&sheet, field)?;
             for (index, line) in lines.iter().enumerate().rev() {
                 if droppable.contains(line.as_str()) && tx.exists(line) {

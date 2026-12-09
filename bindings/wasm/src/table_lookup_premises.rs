@@ -96,7 +96,9 @@ impl SheetDocument {
         }
         // Covers supersedes list windows. Keep the explicitly addressed target
         // rows/columns as positional premises while the duplicate query uses covers.
-        for (kind, first, last, lines) in [("row", range.start.row, range.end.row, &axes.rows), ("col", range.start.col, range.end.col, &axes.cols)] {
+        for (kind, first, last, lines) in
+            [("row", range.start.row, range.end.row, &axes.rows), ("column", range.start.col, range.end.col, &axes.cols)]
+        {
             for raw in lines.iter().skip(first as usize).take(last.saturating_sub(first).saturating_add(1) as usize) {
                 under.premises.push(premise(format!("{kind}:{raw}"), Vec::<String>::new()).positions(["index"]));
             }

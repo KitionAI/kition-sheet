@@ -15,6 +15,8 @@
   underline one word (with `singleAccounting`, `doubleAccounting`). Colours are stored as the
   shared colour only: a file's legacy palette index or a tint finer than a thousandth is written
   back as the colour it is, so a tint's last digits may differ.
+- A column is stored and read by its whole word: a sheet's `columns` list of `Column` objects,
+  tool id `column:<key>`, and a cell position `{row, column}`.
 
 - Version 0.2.0: Kition's vocabulary unification is an incompatible change, so every Kition
   package moves from 0.1.x to 0.2.0 together. Protocol and format versions stay 1.
