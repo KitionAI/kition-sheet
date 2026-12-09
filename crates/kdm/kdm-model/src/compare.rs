@@ -7,20 +7,24 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, Value};
-use kition_sheet_model::{Cell, CellStore, Formula, StyleId, StyleTable, Workbook};
+use kition_sheet_model::{Cell, CellStore, Formula, RunColor, StyleId, StyleTable, Workbook};
 
 /// An id-blind copy of `wb`: the style table rebuilt with the styles in use only, numbered in
 /// order of first use (each sheet's cells row by row, then its row and column info), every style
 /// id rewritten to match; formula cells without their cached value and formulas without their
 /// parse (`text` says it all); spills cleared; the active sheet, and each sheet's zoom, active
 /// cell and scroll position, at their defaults; sheets without an id numbered as a read numbers
-/// them (`Workbook::number_sheets`).
+/// them (`Workbook::number_sheets`); a rich text run's colour, and a recent colour, as the shared
+/// colour stores it.
 pub fn normalize(wb: &Workbook) -> Workbook {
     let mut out = wb.clone();
     out.identities = Default::default();
     out.active_sheet = 0;
     // A view whose sheets are not numbered yet is the numbered one: the ids a read gives them.
     out.number_sheets();
+    if let Some(palette) = out.palette.as_mut() {
+        palette.recent = palette.recent.iter().filter_map(RunColor::shared).map(RunColor::from_shared).collect();
+    }
 
     // Styles by first use.
     let mut order: Vec<StyleId> = vec![StyleId::DEFAULT];
@@ -58,7 +62,15 @@ pub fn normalize(wb: &Workbook) -> Workbook {
         for (c, cell) in sheet.cells.iter() {
             let formula = cell.formula.as_ref().map(|f| Arc::new(Formula { text: f.text.clone(), expr: None, array: f.array }));
             let value = if formula.is_some() { Value::Empty } else { cell.value.clone() };
-            let rich = cell.runs().map(|r| Arc::new(r.clone()));
+            // A run's colour is the colour it is: the file's spelling of it (a palette index, a
+            // tint finer than the shared colour holds) is the codec's, never stored.
+            let rich = cell.runs().map(|r| {
+                let mut r = r.clone();
+                for run in &mut r.runs {
+                    run.font.color = run.font.color.as_ref().and_then(RunColor::shared).map(RunColor::from_shared);
+                }
+                Arc::new(r)
+            });
             cells.set(c, Cell { value, formula, style: restyle(cell.style), rich });
         }
         sheet.cells = cells;

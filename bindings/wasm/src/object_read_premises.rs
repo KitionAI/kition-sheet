@@ -36,13 +36,12 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
         "chart.addElement" => match params.get("element").and_then(Value::as_str).unwrap_or("title") {
             "title" => vec!["parts.title"],
             "legend" => vec!["parts.legend"],
-            "dataLabels" => vec!["parts.dataLabels"],
-            "gridlines" => vec!["parts.gridlines"],
-            "axisTitles" => vec!["parts.xTitle", "parts.yTitle"],
+            "dataLabels" => vec!["parts.labels"],
+            "gridlines" | "axisTitles" => vec!["parts.axes"],
             "smooth" => vec!["parts.series"],
             _ => return None,
         },
-        "chart.quickLayout" => vec!["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
+        "chart.quickLayout" => vec!["parts.legend", "parts.labels", "parts.axes"],
         "chart.formatSelection" => vec!["parts.series"],
         "chart.shapeFill" if params.get("kind").and_then(Value::as_str) != Some("shape") => vec!["parts.series"],
         // A pie's slice colours are its first series' points.
@@ -52,6 +51,7 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
             let mut fields = Vec::new();
             for (parameter, field) in [
                 ("kind", "parts.kind"),
+                ("kind", "parts.grouping"),
                 // A kind sets the scatter style and its series' own types and data members.
                 ("kind", "parts.scatterStyle"),
                 ("kind", "parts.series"),
@@ -59,11 +59,11 @@ pub(crate) fn scalar_chart_premise(tool: String, command: &str, params: &Value, 
                 ("totals", "parts.series"),
                 ("title", "parts.title"),
                 ("legend", "parts.legend"),
-                ("dataLabels", "parts.dataLabels"),
-                ("gridlines", "parts.gridlines"),
+                ("dataLabels", "parts.labels"),
                 ("style", "parts.style"),
-                ("xTitle", "parts.xTitle"),
-                ("yTitle", "parts.yTitle"),
+                ("gridlines", "parts.axes"),
+                ("xTitle", "parts.axes"),
+                ("yTitle", "parts.axes"),
             ] {
                 if params.get(parameter).is_some() && !fields.contains(&field) {
                     fields.push(field);

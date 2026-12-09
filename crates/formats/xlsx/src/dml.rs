@@ -464,10 +464,7 @@ pub fn read_picture(blip_fill: &El) -> (Crop, PictureAdjust) {
                 }
             }
             "clrChange" => {
-                adjust.clear_color = e.child("clrFrom").and_then(read_color).and_then(|c| match c.base {
-                    ColorBase::Rgb(rgb) => Some(rgb),
-                    _ => None,
-                });
+                adjust.clear_color = e.child("clrFrom").and_then(read_color);
             }
             _ => {}
         }
@@ -500,12 +497,12 @@ pub fn picture_adjust_xml(a: &PictureAdjust) -> String {
     if let Some(t) = a.bi_level {
         let _ = write!(s, "<a:biLevel thresh=\"{}\"/>", quant::fraction_units(t).clamp(0, 100_000));
     }
-    if let Some(rgb) = a.clear_color {
-        let _ = write!(
-            s,
-            "<a:clrChange><a:clrFrom><a:srgbClr val=\"{0:02X}{1:02X}{2:02X}\"/></a:clrFrom><a:clrTo><a:srgbClr val=\"{0:02X}{1:02X}{2:02X}\"><a:alpha val=\"0\"/></a:srgbClr></a:clrTo></a:clrChange>",
-            rgb.0, rgb.1, rgb.2
-        );
+    if let Some(clear) = &a.clear_color
+        && let Some(from) = color_xml(clear)
+    {
+        // Made clear: the same colour at no opacity.
+        let to = color_xml(&Color { alpha: Some(0.0), ..clear.clone() }).unwrap_or_default();
+        let _ = write!(s, "<a:clrChange><a:clrFrom>{from}</a:clrFrom><a:clrTo>{to}</a:clrTo></a:clrChange>");
     }
     if let Some([dark, light]) = &a.duotone
         && let (Some(d), Some(l)) = (color_xml(dark), color_xml(light))
@@ -576,7 +573,6 @@ fn read_body_pr(b: &El) -> TextBody {
         vertical_align: b.attr("anchor").and_then(VerticalAlign::from_ooxml),
         horizontal_center: b.attr_bool("anchorCtr"),
         upright: b.attr_bool("upright"),
-        compat_line_spacing: b.attr_bool("compatLnSpc"),
         ..TextBody::default()
     };
     for e in &b.children {
@@ -682,7 +678,6 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
 fn read_rpr(r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(str::to_string),
-        alt_lang: r.attr("altLang").map(str::to_string),
         font_size: r.attr_i64("sz").map(|v| v.clamp(100, 400_000) as f64 / 100.0),
         bold: r.attr_bool("b"),
         italic: r.attr_bool("i"),
@@ -697,8 +692,6 @@ fn read_rpr(r: &El) -> RunProps {
         spacing: text_pt_attr(r, "spc"),
         baseline: r.attr_i64("baseline").map(fraction),
         no_proof: r.attr_bool("noProof"),
-        dirty: r.attr_bool("dirty"),
-        smt_clean: r.attr_bool("smtClean"),
         ..RunProps::default()
     };
     p.fill = read_fill(r).map(|(f, _)| f);
@@ -834,8 +827,7 @@ fn body_pr_xml(b: &TextBody) -> String {
         .b("rtlCol", b.rtl_columns)
         .o("anchor", b.vertical_align.map(VerticalAlign::ooxml))
         .b("anchorCtr", b.horizontal_center)
-        .b("upright", b.upright)
-        .b("compatLnSpc", b.compat_line_spacing);
+        .b("upright", b.upright);
     let mut inner = String::new();
     if let Some(w) = b.warp.as_ref().filter(|w| !w.preset.is_empty()) {
         let gds: String = w
@@ -946,7 +938,6 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
 fn rpr_xml(tag: &str, r: &RunProps) -> String {
     let a = Attrs::default()
         .o("lang", r.lang.as_deref())
-        .o("altLang", r.alt_lang.as_deref())
         .o("sz", r.font_size.map(quant::text_points_units))
         .b("b", r.bold)
         .b("i", r.italic)
@@ -963,9 +954,7 @@ fn rpr_xml(tag: &str, r: &RunProps) -> String {
         )
         .o("spc", r.spacing.map(quant::text_points_units))
         .o("baseline", r.baseline.map(quant::fraction_units))
-        .b("noProof", r.no_proof)
-        .b("dirty", r.dirty)
-        .b("smtClean", r.smt_clean);
+        .b("noProof", r.no_proof);
     let mut inner = String::new();
     if let Some(l) = &r.stroke {
         inner.push_str(&line_xml(l, None));
@@ -1108,8 +1097,8 @@ mod tests {
             (b.props.align, b.props.align_last, b.props.justify_by),
             (Some(kition_sheet_model::stored::Align::Justify), None, Some(JustifyBy::Kashida))
         );
-        assert_eq!(a.runs[0].kind, RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) });
-        assert_eq!(b.runs[0].kind, RunKind::Field { field: "datetime".into(), format: None });
+        assert_eq!(a.runs[0].kind, RunKind::Field { field: "dateTime".into(), format: Some("MMMM d, yyyy".into()) });
+        assert_eq!(b.runs[0].kind, RunKind::Field { field: "dateTime".into(), format: None });
         let out = text_body_xml(&body);
         for part in [r#"algn="dist""#, r#"algn="justLow""#, r#"type="datetime4""#, r#"type="datetime1""#] {
             assert!(out.contains(part), "{part} in {out}");

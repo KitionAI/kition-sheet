@@ -155,9 +155,11 @@ fn cell_get(s: &mut Session, p: &Json) -> Result<Json> {
         "value": value_json(&sh.value(c)),
         "kind": if sh.cell_pictures.contains_key(&c) { "picture" } else { match sh.value(c) { Value::Empty => "empty", Value::Number(_) => "number", Value::Text(_) => "text", Value::Bool(_) => "boolean", Value::Error(_) => "error", Value::Array(_) => "array" } },
         "formula": cell.and_then(|x| x.formula.as_ref()).map(|f| format!("={}", f.text)),
+        // An array formula's cells, from this one (`range.setValues` takes it back).
+        "array": cell.and_then(|x| x.formula.as_ref()).and_then(|f| f.array).map(|r| r.a1()),
         "text": crate::display::cell_text(&d.wb, sh, c),
         "input": sh.input_text(c),
-        // A text cell's rich text runs (`cell.set` takes them back).
+        // A text cell's rich text runs (`range.setValues` takes them back as {runs}).
         "runs": cell.and_then(kition_sheet_model::Cell::runs).map(|r| &r.runs),
         "picture": sh.cell_pictures.get(&c).map(|picture| json!({"mime": picture.mime, "alt": picture.alt, "bytes": picture.data.len()})),
         "spilledFrom": sh.spill_ranges.iter().find(|(a, r)| **a != c && r.contains(c)).map(|(a, _)| a.a1()),

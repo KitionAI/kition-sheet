@@ -1123,7 +1123,7 @@ fn object_probe() -> (Set, Set, Set) {
                 required.push(("drawing:4", "parts.title"));
             }
             "chart.quickLayout" if params.get("layout").and_then(Value::as_u64).is_some_and(|n| n >= 5) => {
-                required.push(("drawing:4", "parts.xTitle"));
+                required.push(("drawing:4", "parts.axes"));
             }
             "chart.changeColors" | "chart.formatSelection" => required.push(("drawing:4", "parts.series")),
             "chart.selectData" => required.extend([("cell:2!B2", "input"), ("cell:2!A2", "style")]),

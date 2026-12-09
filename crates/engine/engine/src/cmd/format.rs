@@ -66,7 +66,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Font Color",
             ["Home", "Font"],
             None,
-            "{range?, color: {rgb?: hex, theme?: string, mods?: json, auto?: bool}} (color: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]} or {\"auto\": true})",
+            "{range?, color: {rgb?: hex, theme?: string, mods?: json, auto?: bool}} (color: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [{\"kind\": \"luminanceMultiply\", \"amount\": 0.75}]} or {\"auto\": true})",
             has_doc,
             font_color
         ),
@@ -93,7 +93,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Format Cells…",
             ["Home", "Cells", "Format"],
             Some("Cmd+1"),
-            "{range?, style?: {font?, fill?, borders?, align?, numberFormat?, protection?} (partial Style JSON merged in; colours as \"#RRGGBB\", fill: \"#RRGGBB\" for a solid fill), edges?: [{preset: outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp|none, style?, color?}], merge?: bool} (without any of them a menu opens the Format Cells dialog)",
+            "{range?, style?: {font?, fill?, borders?, align?, numberFormat?, protection?} (partial Style JSON merged in, as cell.get reads it; colours as colour objects, fill: {color} for a solid fill, {none: true} for none, {pattern: {preset, fg, bg}}), edges?: [{preset: outside|inside|top|bottom|left|right|insideHorizontal|insideVertical|diagonalDown|diagonalUp|none, style?, color?}], merge?: bool} (without any of them a menu opens the Format Cells dialog)",
             has_doc,
             format_cells
         ),
@@ -398,10 +398,10 @@ fn step_font(s: &mut Session, p: &Json, up: bool) -> Result<Json> {
 
 /// The forms a cell colour takes, for an error.
 pub(crate) const CELL_COLOUR_FORMS: &str = "a colour is an object: {\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\"} (with \
-     `mods` [[\"lumMod\", 0.75]] for darker, [[\"lumMod\", 0.6], [\"lumOff\", 0.4]] for lighter), or {\"auto\": true} for automatic";
+     `mods` [{\"kind\": \"luminanceMultiply\", \"amount\": 0.75}] for darker, [{\"kind\": \"luminanceMultiply\", \"amount\": 0.6}, {\"kind\": \"luminanceOffset\", \"amount\": 0.4}] for lighter), or {\"auto\": true} for automatic";
 
 /// A cell colour a command gives as `key` (`cmd` names the command): the colour object the sheet
-/// stores and reads (`{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`),
+/// stores and reads (`{"rgb": "#C00000"}`, `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}`),
 /// `{"auto": true}` or `null` for automatic. A string is refused with the object it stands for.
 pub(crate) fn cell_colour(cmd: &str, key: &str, v: &Json) -> Result<Color> {
     match v {
@@ -425,7 +425,7 @@ pub(crate) fn cell_colour(cmd: &str, key: &str, v: &Json) -> Result<Color> {
             let stored: kition_sheet_model::stored::Color =
                 serde_json::from_value(v.clone()).map_err(|e| bad(cmd, format!("`{key}`: {e}; {CELL_COLOUR_FORMS}")))?;
             Color::from_stored(&stored).ok_or_else(|| {
-                bad(cmd, format!("`{key}`: a cell colour is an RGB value or a theme slot with at most a lumMod and lumOff, opaque, not {v}; {CELL_COLOUR_FORMS}"))
+                bad(cmd, format!("`{key}`: a cell colour is an RGB value or a theme slot with at most a luminanceMultiply and luminanceOffset, opaque, not {v}; {CELL_COLOUR_FORMS}"))
             })
         }
         other => Err(bad(cmd, format!("`{key}`: {other} is not a colour; {CELL_COLOUR_FORMS}"))),
@@ -694,7 +694,7 @@ fn set_borders(b: &mut Borders, preset: &str, base: BorderStyle, color: Color, (
 }
 
 /// A partial Style patch as commands take it: its colours (`color`, `fg`, `bg`) are colour objects
-/// ([`cell_colour`]); a fill given its colour without a pattern is solid.
+/// ([`cell_colour`]); its fill is the shared fill, whole.
 pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
     fn colours(command: &str, path: &str, v: &mut Json) -> Result<()> {
         let Json::Object(map) = v else { return Ok(()) };
@@ -717,15 +717,9 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
             return Err(bad(
                 command,
                 format!(
-                    "`fill` is an object, not {fill}: {{\"fg\": {{\"rgb\": \"#FFC7CE\"}}}} (a solid fill), {{\"pattern\": \"none\"}} (no fill), or {{\"pattern\", \"fg\", \"bg\"}}"
+                    "`fill` is an object, not {fill}: {{\"color\": {{\"rgb\": \"#FFC7CE\"}}}} (a solid fill), {{\"none\": true}} (no fill), or {{\"pattern\": {{\"preset\": \"percent50\", \"fg\", \"bg\"}}}}"
                 ),
             ));
-        }
-        if let Json::Object(f) = fill
-            && f.contains_key("fg")
-            && !f.contains_key("pattern")
-        {
-            f.insert("pattern".into(), json!("solid"));
         }
     }
     colours(command, "", &mut patch)?;
@@ -797,8 +791,9 @@ pub(crate) fn merge_json(mut base: Json, patch: &Json) -> Json {
     match (&mut base, patch) {
         (Json::Object(b), Json::Object(p)) => {
             for (k, v) in p {
-                // A colour is one value: a patch's colour replaces the style's, never merges into it.
-                if matches!(k.as_str(), "color" | "fg" | "bg") {
+                // A colour is one value, and so is a fill: a patch's replaces the style's, never
+                // merges into it.
+                if matches!(k.as_str(), "color" | "fg" | "bg" | "fill") {
                     b.insert(k.clone(), v.clone());
                     continue;
                 }

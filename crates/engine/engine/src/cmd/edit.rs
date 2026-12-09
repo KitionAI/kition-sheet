@@ -33,7 +33,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Values",
             [],
             None,
-            "{range?: \"A1\", values: [[...]] (rows of numbers/strings/bools/null; strings starting with = are formulas)}",
+            "{range?: \"A1\", values: [[...]] (rows of numbers/strings/bools/null; strings starting with = are formulas; a rich text is {runs: [{text, font}]} as cell.get reads it; an array formula is {formula: \"=…\", array: \"C1:C3\"}, the cells it fills from its own, as cell.get reads it)}",
             has_doc,
             range_set_values
         ),
@@ -449,6 +449,36 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
                         style: cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default(),
                         rich: None,
                     }),
+                    Json::Object(o) => {
+                        let style = cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default();
+                        match value_object(o, at)? {
+                            Entry::Rich(runs) => {
+                                let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+                                let plain = Cell { value: Value::Text(text.into()), formula: None, style, rich: None };
+                                with_runs(Some(plain), &runs)
+                            }
+                            Entry::Array(formula, range) => {
+                                let mut cell = input_to_cell(&formula, sheet, at, &mut cx.wb)?.unwrap_or_default();
+                                if let Some(f) = cell.formula.as_mut() {
+                                    std::sync::Arc::make_mut(f).array = Some(range);
+                                }
+                                let sh = cx.sheet_mut(sheet)?;
+                                // The array takes its whole range: the other cells lose their contents.
+                                let mut cleared = Vec::new();
+                                for c in range.iter().skip(1).take(1_000_000) {
+                                    if let Some(old) = sh.cells.get(c).filter(|x| !x.value.is_empty() || x.formula.is_some()) {
+                                        let style = old.style;
+                                        sh.set_cell(c, Cell { style, ..Cell::default() });
+                                        cleared.push(c);
+                                    }
+                                }
+                                for c in cleared {
+                                    cx.touch(sheet, c);
+                                }
+                                Some(cell)
+                            }
+                        }
+                    }
                     _ => input_to_cell(&input, sheet, at, &mut cx.wb)?,
                 };
                 let sh = cx.sheet_mut(sheet)?;
@@ -465,6 +495,49 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
         Ok(())
     })?;
     Ok(json!({"cells": count}))
+}
+
+/// What a value object of `range.setValues` writes: a rich text, or an array formula.
+enum Entry {
+    Rich(Vec<kition_sheet_model::TextRun>),
+    Array(String, RangeRef),
+}
+
+/// A value object of `range.setValues` at `at`: `{runs}` (a rich text, as `cell.get` reads it) or
+/// `{formula, array}` (an array formula over the cells `array` names, starting at its own). A
+/// plain formula is the string `=…`, never an object.
+fn value_object(o: &serde_json::Map<String, Json>, at: CellRef) -> Result<Entry> {
+    const FORMS: &str = "a value is a number, a string (`=` starts a formula), true, false, null, {runs: [{text, font}]} for a rich text, or {formula: \"=…\", array: \"C1:C3\"} for an array formula";
+    let keys: Vec<&str> = o.keys().map(String::as_str).collect();
+    match keys.as_slice() {
+        ["runs"] => {
+            let runs = serde_json::from_value::<Vec<kition_sheet_model::TextRun>>(o["runs"].clone())
+                .map_err(|e| bad("range.setValues", format!("`runs`: {e}; each run is {{text, font}} as cell.get reads it")))?;
+            if runs.iter().map(|r| r.text.chars().count()).sum::<usize>() > 32_767 {
+                return Err(bad("range.setValues", "a cell holds at most 32767 characters"));
+            }
+            Ok(Entry::Rich(runs))
+        }
+        ["array", "formula"] | ["formula", "array"] => {
+            let formula = o["formula"]
+                .as_str()
+                .filter(|f| f.starts_with('='))
+                .ok_or_else(|| bad("range.setValues", "`formula` is a formula starting with `=`"))?;
+            let range = o["array"]
+                .as_str()
+                .and_then(RangeRef::parse)
+                .ok_or_else(|| bad("range.setValues", "`array` is the cells the array formula fills, in A1 (\"C1:C3\")"))?;
+            if range.start != at {
+                return Err(bad("range.setValues", format!("the array {} starts where its formula is written, at {}", range.a1(), at.a1())));
+            }
+            if range.count() > 1_000_000 {
+                return Err(bad("range.setValues", "an array formula fills at most 1000000 cells"));
+            }
+            Ok(Entry::Array(formula.to_string(), range))
+        }
+        ["formula"] => Err(bad("range.setValues", "a formula is the string \"=…\"; {formula, array} is an array formula")),
+        _ => Err(bad("range.setValues", FORMS)),
+    }
 }
 
 fn range_fill(s: &mut Session, p: &Json) -> Result<Json> {
@@ -2582,6 +2655,34 @@ mod tests {
         assert_eq!((r["selection"].as_str(), r["active"].as_str()), (Some("B3:J61"), Some("B3")));
         assert_eq!(moved(&mut s, json!({"to": "sheetStart", "extend": true}))["selection"], "A1:B3");
         assert!(s.execute("select.move", json!({"to": "end"})).is_err());
+    }
+
+    /// `range.setValues` writes a rich text and an array formula in the form `cell.get` reads them,
+    /// and refuses a formula given as an object without its array, and any other object.
+    #[test]
+    fn set_values_takes_rich_text_and_array_formulas_as_cell_get_reads_them() {
+        let mut s = Session::new();
+        s.execute("file.new", json!({})).unwrap();
+        s.execute("range.setValues", json!({"range": "A1", "values": [[1, 2], [3, 4], [5, 6]]})).unwrap();
+        let runs = json!([{"text": "Q3 "}, {"text": "up", "font": {"bold": true, "color": {"rgb": "#C00000"}}}]);
+        s.execute("range.setValues", json!({"range": "C1", "values": [[{"runs": runs}], [{"formula": "=A1:A3*B1:B3", "array": "C2:C4"}]]})).unwrap();
+        let get = |s: &mut Session, a: &str| s.execute("cell.get", json!({"cell": a})).unwrap();
+        let rich = get(&mut s, "C1");
+        assert_eq!((rich["value"].clone(), rich["runs"][1]["font"]["bold"].clone()), (json!("Q3 up"), json!(true)), "{rich}");
+        let array = get(&mut s, "C2");
+        assert_eq!((array["formula"].as_str(), array["array"].as_str()), (Some("=A1:A3*B1:B3"), Some("C2:C4")), "{array}");
+        assert_eq!(get(&mut s, "C4")["value"], json!(30.0));
+        // What cell.get read goes back unchanged.
+        s.execute("range.setValues", json!({"range": "E1", "values": [[{"runs": rich["runs"]}]]})).unwrap();
+        assert_eq!(get(&mut s, "E1")["runs"], rich["runs"]);
+        for (value, says) in [
+            (json!({"formula": "=A1"}), "a formula is the string"),
+            (json!({"formula": "=A1:A3", "array": "D2:D4"}), "starts where its formula is written"),
+            (json!({"text": "x"}), "{runs: [{text, font}]}"),
+        ] {
+            let e = s.execute("range.setValues", json!({"range": "D1", "values": [[value]]})).unwrap_err().to_string();
+            assert!(e.contains(says), "{value}: {e}");
+        }
     }
 
     #[test]

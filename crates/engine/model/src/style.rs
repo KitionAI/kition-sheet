@@ -20,8 +20,8 @@ impl StyleId {
 ///
 /// Stored and answered as the shared office colour (`crate::stored::Color`):
 /// `{"rgb": "#C00000"}`, or a theme slot by name with the tint as luminance transforms, the same
-/// arithmetic as SpreadsheetML's tint (a negative tint `t` is `["lumMod", 1 + t]`, a positive one
-/// `["lumMod", 1 - t], ["lumOff", t]`): `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`.
+/// arithmetic as SpreadsheetML's tint (a negative tint `t` is `luminanceMultiply` 1 + t, a positive one
+/// `luminanceMultiply` 1 - t and `luminanceOffset` t): `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}`.
 /// Automatic is no colour: a member holding it is left out. Where a colour is required (a list of
 /// colours) automatic is written `{"auto": true}`, the shared type's automatic colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -86,8 +86,8 @@ impl Color {
     }
 
     /// The cell colour a stored colour is: an RGB value (a preset or system colour as its
-    /// value), or a theme slot with no transform, `lumMod` alone (darker) or `lumMod` and
-    /// `lumOff` adding to 1 (lighter). `None` for what a cell format cannot hold (opacity, other
+    /// value), or a theme slot with no transform, `luminanceMultiply` alone (darker) or `luminanceMultiply` and
+    /// `luminanceOffset` adding to 1 (lighter). `None` for what a cell format cannot hold (opacity, other
     /// transforms).
     pub fn from_stored(c: &stored::Color) -> Option<Color> {
         if c.alpha.is_some_and(|a| a < 1.0) {
@@ -167,7 +167,9 @@ impl<'de> Deserialize<'de> for Color {
             ColorForm::Auto(AutoColor { auto: true }) => Ok(Color::Auto),
             ColorForm::Auto(AutoColor { auto: false }) => Err(serde::de::Error::custom("an automatic colour is `{\"auto\": true}`")),
             ColorForm::Stored(c) => Color::from_stored(&c).ok_or_else(|| {
-                serde::de::Error::custom("a cell colour is an RGB value or a theme slot with at most a lumMod and lumOff, without opacity")
+                serde::de::Error::custom(
+                    "a cell colour is an RGB value or a theme slot with at most a luminanceMultiply and luminanceOffset, without opacity",
+                )
             }),
         }
     }
@@ -314,6 +316,91 @@ pub enum VertAlign {
     Subscript,
 }
 
+impl VertAlign {
+    /// The shared `baseline` of a raised (superscript) text, a fraction of the size.
+    pub const RAISED: f64 = 0.3;
+    /// The shared `baseline` of a lowered (subscript) text.
+    pub const LOWERED: f64 = -0.25;
+
+    pub fn is_baseline(&self) -> bool {
+        *self == VertAlign::Baseline
+    }
+
+    /// As the shared `baseline`: 0.3 raised, -0.25 lowered, 0 on the baseline.
+    pub fn ratio(self) -> f64 {
+        match self {
+            VertAlign::Baseline => 0.0,
+            VertAlign::Superscript => VertAlign::RAISED,
+            VertAlign::Subscript => VertAlign::LOWERED,
+        }
+    }
+
+    /// A shared `baseline` a cell's text takes: 0.3 (superscript), -0.25 (subscript) or 0.
+    pub fn of_ratio(ratio: f64) -> Result<VertAlign, String> {
+        if ratio == 0.0 {
+            Ok(VertAlign::Baseline)
+        } else if ratio == VertAlign::RAISED {
+            Ok(VertAlign::Superscript)
+        } else if ratio == VertAlign::LOWERED {
+            Ok(VertAlign::Subscript)
+        } else {
+            Err(format!("a cell's `baseline` is 0.3 (raised, superscript) or -0.25 (lowered, subscript), not {ratio}"))
+        }
+    }
+}
+
+/// A cell's raised or lowered text as the shared `baseline`, a ratio ([`VertAlign::ratio`]).
+pub mod baseline_ratio {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    use super::VertAlign;
+
+    pub fn serialize<S: Serializer>(v: &VertAlign, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_f64(v.ratio())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<VertAlign, D::Error> {
+        VertAlign::of_ratio(f64::deserialize(d)?).map_err(D::Error::custom)
+    }
+
+    /// The same, for a member that may be left out.
+    pub mod option {
+        use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+        use super::VertAlign;
+
+        pub fn serialize<S: Serializer>(v: &Option<VertAlign>, s: S) -> Result<S::Ok, S::Error> {
+            match v {
+                Some(v) => s.serialize_f64(v.ratio()),
+                None => s.serialize_none(),
+            }
+        }
+
+        pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<VertAlign>, D::Error> {
+            Option::<f64>::deserialize(d)?.map(VertAlign::of_ratio).transpose().map_err(D::Error::custom)
+        }
+    }
+}
+
+/// The theme font a font follows, `major` (headings) or `minor` (body), as the shared `themeFont`.
+pub mod theme_font {
+    use serde::{Deserialize, Deserializer, Serializer, de::Error};
+
+    pub fn serialize<S: Serializer>(v: &Option<String>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(v) => s.serialize_str(v),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+        match Option::<String>::deserialize(d)? {
+            Some(w) if w != "major" && w != "minor" => Err(D::Error::custom(format!("`themeFont` is `major` or `minor`, not `{w}`"))),
+            other => Ok(other),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Font {
@@ -329,14 +416,15 @@ pub struct Font {
     pub strike: bool,
     #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub color: Color,
-    /// Raised or lowered text: `baseline`, `superscript` or `subscript`.
-    #[serde(rename = "verticalPosition")]
+    /// Raised or lowered text, the shared `baseline`: 0.3 (superscript) or -0.25 (subscript);
+    /// left out on the baseline.
+    #[serde(rename = "baseline", default, skip_serializing_if = "VertAlign::is_baseline", with = "baseline_ratio")]
     pub vert: VertAlign,
     /// `charset`: the character set a file names for the face (fonts are substituted by it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charset: Option<u32>,
-    /// `scheme`: `minor` or `major` when the font follows the theme's body or heading font.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `themeFont`: `minor` or `major` when the font follows the theme's body or heading font.
+    #[serde(rename = "themeFont", default, skip_serializing_if = "Option::is_none", with = "theme_font")]
     pub scheme: Option<String>,
 }
 
@@ -444,15 +532,100 @@ pub enum PatternType {
     LightTrellis,
 }
 
+/// A cell's fill. Stored, read and taken as the shared fill (`office.Fill`): `{"none": true}`,
+/// `{"color": …}` (a solid fill) or `{"pattern": {"preset", "fg", "bg"}}` with the shared pattern
+/// words ([`PatternType::preset`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(into = "FillForm", try_from = "FillForm")]
 pub struct Fill {
     pub pattern: PatternType,
     /// Pattern foreground (the solid colour for `Solid`).
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub fg: Color,
-    #[serde(default, skip_serializing_if = "Color::is_auto")]
     pub bg: Color,
+}
+
+impl PatternType {
+    /// Each pattern with its shared word (`office.Fill.Pattern`'s `preset`).
+    const PRESETS: [(PatternType, &'static str); 17] = [
+        (PatternType::Gray50, "percent50"),
+        (PatternType::Gray75, "percent75"),
+        (PatternType::Gray25, "percent25"),
+        (PatternType::Gray125, "percent12"),
+        (PatternType::Gray0625, "percent6"),
+        (PatternType::DarkHorizontal, "darkHorizontal"),
+        (PatternType::DarkVertical, "darkVertical"),
+        (PatternType::DarkDown, "darkDownwardDiagonal"),
+        (PatternType::DarkUp, "darkUpwardDiagonal"),
+        (PatternType::DarkGrid, "largeGrid"),
+        (PatternType::DarkTrellis, "trellis"),
+        (PatternType::LightHorizontal, "lightHorizontal"),
+        (PatternType::LightVertical, "lightVertical"),
+        (PatternType::LightDown, "lightDownwardDiagonal"),
+        (PatternType::LightUp, "lightUpwardDiagonal"),
+        (PatternType::LightGrid, "smallGrid"),
+        (PatternType::LightTrellis, "diagonalCross"),
+    ];
+
+    /// Its shared pattern word; `None` for no fill and a solid one.
+    pub fn preset(self) -> Option<&'static str> {
+        PatternType::PRESETS.iter().find(|(p, _)| *p == self).map(|(_, w)| *w)
+    }
+
+    fn of_preset(word: &str) -> Option<PatternType> {
+        PatternType::PRESETS.iter().find(|(_, w)| *w == word).map(|(p, _)| *p)
+    }
+}
+
+/// The shared fill a cell's fill is written as.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FillForm {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    none: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    color: Option<Color>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pattern: Option<PatternForm>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PatternForm {
+    preset: String,
+    #[serde(default)]
+    fg: Color,
+    #[serde(default)]
+    bg: Color,
+}
+
+impl From<Fill> for FillForm {
+    fn from(f: Fill) -> FillForm {
+        let empty = FillForm { none: None, color: None, pattern: None };
+        match f.pattern {
+            PatternType::None => FillForm { none: Some(true), ..empty },
+            PatternType::Solid => FillForm { color: Some(f.fg), ..empty },
+            p => FillForm { pattern: Some(PatternForm { preset: p.preset().unwrap_or_default().into(), fg: f.fg, bg: f.bg }), ..empty },
+        }
+    }
+}
+
+impl TryFrom<FillForm> for Fill {
+    type Error = String;
+    fn try_from(f: FillForm) -> Result<Fill, String> {
+        const FORMS: &str = "a cell's fill is {\"none\": true}, {\"color\": …} (solid) or {\"pattern\": {\"preset\", \"fg\", \"bg\"}}";
+        match (f.none, f.color, f.pattern) {
+            (Some(true), None, None) => Ok(Fill::default()),
+            (None, Some(color), None) => Ok(Fill::solid(color)),
+            (None, None, Some(p)) => {
+                let pattern = PatternType::of_preset(&p.preset).ok_or_else(|| {
+                    let words: Vec<&str> = PatternType::PRESETS.iter().map(|(_, w)| *w).collect();
+                    format!("a cell's fill pattern `preset` is one of {}, not `{}`", words.join(", "), p.preset)
+                })?;
+                Ok(Fill { pattern, fg: p.fg, bg: p.bg })
+            }
+            _ => Err(FORMS.into()),
+        }
+    }
 }
 
 impl Fill {
@@ -584,7 +757,8 @@ struct AlignmentForm {
     vertical: VAlign,
     wrap: bool,
     shrink: bool,
-    indent: u8,
+    /// Indent levels (each about three characters).
+    indent_level: u8,
     rotation: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text_direction: Option<TextDirection>,
@@ -605,7 +779,7 @@ impl From<Alignment> for AlignmentForm {
             vertical: a.v,
             wrap: a.wrap,
             shrink: a.shrink,
-            indent: a.indent,
+            indent_level: a.indent,
             rotation: if stacked { 0 } else { a.rotation },
             text_direction: stacked.then_some(TextDirection::Stacked),
         }
@@ -620,7 +794,7 @@ impl TryFrom<AlignmentForm> for Alignment {
             None if (-90..=90).contains(&f.rotation) => f.rotation,
             None => return Err(format!("`rotation` is degrees from -90 to 90, got {} (stacked text is `textDirection: \"stacked\"`)", f.rotation)),
         };
-        Ok(Alignment { h: f.horizontal, v: f.vertical, wrap: f.wrap, shrink: f.shrink, indent: f.indent, rotation })
+        Ok(Alignment { h: f.horizontal, v: f.vertical, wrap: f.wrap, shrink: f.shrink, indent: f.indent_level, rotation })
     }
 }
 

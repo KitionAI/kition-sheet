@@ -588,8 +588,8 @@ fn a_shapes_members_are_the_shared_drawing_objects_json() {
             "kind": "shape",
             "fill": { "gradient": {
                 "stops": [
-                    { "pos": 0, "color": { "rgb": "#4472C4" } },
-                    { "pos": 1, "color": { "theme": "accent1", "alpha": 0.5, "mods": [["lumMod", 0.75]] } }
+                    { "position": 0, "color": { "rgb": "#4472C4" } },
+                    { "position": 1, "color": { "theme": "accent1", "alpha": 0.5, "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] } }
                 ],
                 "angle": 90
             } },
@@ -706,8 +706,8 @@ fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
         serde_json::json!({
             "id": 45,
             "kind": "textBox",
-            "textFrame": { "verticalAlign": "center", "insets": [0, 0, 0, 0], "wrap": false },
-            "paragraphs": [{ "align": "center" }, { "endProps": { "fontSize": 8 } }],
+            "textFrame": { "verticalAlign": "center", "insets": { "left": 0, "top": 0, "right": 0, "bottom": 0 }, "wrap": false },
+            "paragraphs": [{ "align": "center" }, { "endMarks": { "fontSize": 8 } }],
             "textKept": kept
         })
     );
@@ -750,7 +750,17 @@ fn a_charts_parts_are_the_shared_chart_with_references() {
                 ..stored::Series::default()
             }],
             legend: Some(LegendPos::Right),
-            gridlines: true,
+            axes: vec![
+                stored::Axis { id: 1, kind: stored::AxisKind::Category, position: stored::AxisPos::Bottom, cross_axis: 2, ..Default::default() },
+                stored::Axis {
+                    id: 2,
+                    kind: stored::AxisKind::Value,
+                    position: stored::AxisPos::Left,
+                    cross_axis: 1,
+                    major_gridlines: Some(stored::Line::default()),
+                    ..Default::default()
+                },
+            ],
             style: Some(2),
             source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
             ..stored::Chart::default()
@@ -786,8 +796,10 @@ fn a_charts_parts_are_the_shared_chart_with_references() {
                 "trendline": { "kind": "linear", "forward": 1 }
             }],
             "legend": "right",
-            "dataLabels": false,
-            "gridlines": true,
+            "axes": [
+                { "id": 1, "kind": "category", "position": "bottom", "crossAxis": 2 },
+                { "id": 2, "kind": "value", "position": "left", "majorGridlines": {}, "crossAxis": 1 }
+            ],
             "style": 2,
             "source": { "ref": range((0, 0), (4, 1)) }
         })

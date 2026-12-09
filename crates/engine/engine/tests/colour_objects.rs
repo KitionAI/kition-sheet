@@ -22,7 +22,7 @@ fn tab_colour(s: &mut Session) -> Json {
 #[test]
 fn a_cell_colour_read_goes_back_unchanged() {
     let mut s = session();
-    let darker = json!({"theme": "accent2", "mods": [["lumMod", 0.75]]});
+    let darker = json!({"theme": "accent2", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]});
     s.execute("format.color", json!({"range": "A1", "color": darker})).unwrap();
     let read = font_colour(&mut s, "A1");
     assert_eq!(read, darker);
@@ -35,7 +35,7 @@ fn a_cell_colour_read_goes_back_unchanged() {
 #[test]
 fn the_tab_and_gridline_colours_read_back_as_written() {
     let mut s = session();
-    let lighter = json!({"theme": "accent1", "mods": [["lumMod", 0.6], ["lumOff", 0.4]]});
+    let lighter = json!({"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.6}, {"kind": "luminanceOffset", "amount": 0.4}]});
     s.execute("sheet.tabColor", json!({"color": lighter})).unwrap();
     let read = tab_colour(&mut s);
     assert_eq!(read, lighter);
@@ -60,7 +60,7 @@ fn a_colour_scale_and_a_table_style_read_go_back_unchanged() {
     let rules = s.execute("conditionalFormat.manageRules", json!({})).unwrap();
     let colours: Vec<Json> = rules["rules"][0]["rule"]["stops"].as_array().unwrap().iter().map(|stop| stop["color"].clone()).collect();
     assert_eq!(Json::Array(colours), stops);
-    let elements = json!({"headerRow": {"fill": {"theme": "accent3", "mods": [["lumMod", 0.75]]}, "color": {"rgb": "#FFFFFF"}, "bold": true}, "wholeTable": {"border": {"rgb": "#654321"}}});
+    let elements = json!({"headerRow": {"fill": {"theme": "accent3", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, "color": {"rgb": "#FFFFFF"}, "bold": true}, "wholeTable": {"border": {"rgb": "#654321"}}});
     s.execute("table.newStyle", json!({"name": "Mine", "elements": elements})).unwrap();
     let read = |s: &mut Session| s.execute("table.styles", json!({})).unwrap()["custom"][0]["elements"].clone();
     let first = read(&mut s);
@@ -93,7 +93,7 @@ fn a_colour_string_is_refused_with_its_object() {
         ("sheet.tabColor", json!({"color": "#FF0000"}), r##"{"rgb": "#FF0000"}"##),
         ("view.gridlineColor", json!({"color": "auto"}), r#"{"auto": true}"#),
         ("format.set", json!({"range": "A1", "style": {"font": {"color": "#C00000"}}}), "font.color"),
-        ("format.set", json!({"range": "A1", "style": {"fill": "#FFC7CE"}}), r##"{"fg": {"rgb": "#FFC7CE"}}"##),
+        ("format.set", json!({"range": "A1", "style": {"fill": "#FFC7CE"}}), r##"{"color": {"rgb": "#FFC7CE"}}"##),
         ("cell.formatText", json!({"cell": "A1", "color": "#C00000"}), r##"{"rgb": "#C00000"}"##),
         ("conditionalFormat.apply", json!({"range": "A1", "rule": {"kind": "dataBar", "color": "#638EC6"}}), r##"{"rgb": "#638EC6"}"##),
         ("table.newStyle", json!({"name": "X", "elements": {"headerRow": {"fill": "#123456"}}}), "headerRow.fill"),

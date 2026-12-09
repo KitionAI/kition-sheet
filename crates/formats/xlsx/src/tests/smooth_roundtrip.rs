@@ -11,12 +11,11 @@ fn chart(id: u32, plot: Plot, at: u32, title: &str, series: stored::Series) -> C
         title: Some(title.into()),
         series: vec![series],
         legend: Some(LegendPos::Bottom),
-        data_labels: false,
-        gridlines: true,
         style: Some(2),
         ..stored::Chart::default()
     };
     plot.set(&mut chart);
+    chart.value_axis_mut().major_gridlines = Some(stored::Line::default());
     Chart { id, anchor: Anchor { cell: kition_sheet_core::CellRef::new(at, 3), width: 480.0, height: 300.0, ..Anchor::default() }, chart }
 }
 

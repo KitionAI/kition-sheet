@@ -27,7 +27,7 @@ pub use identities::{CellIdentity, SheetIdentities, WorkbookIdentities};
 pub use kept::{KeptPart, KeptParts, KeptRel, SheetKept};
 /// The shared chart description's types a stored chart holds: its type, its legend's place, a
 /// main axis's scale.
-pub use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
+pub use kition_office_core::chart::{AxisSpec, ChartKind, Grouping, LegendPos};
 /// The shared office values a drawing shape holds (fill, line, effects, geometry) and its ink.
 pub use kition_office_core::ink::{InkStroke, InkTool};
 /// The shared stored values (kition-office-core's `stored`) with the one colour every kit stores

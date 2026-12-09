@@ -284,11 +284,13 @@ fn add_element(s: &mut Session, p: &Json) -> Result<Json> {
         match el.as_str() {
             "title" => c.title = if on { c.title.clone().filter(|t| !t.is_empty()).or(Some("Chart Title".into())) } else { Some(String::new()) },
             "legend" => c.legend = on.then_some(pos),
-            "dataLabels" => c.data_labels = on,
-            "gridlines" => c.gridlines = on,
+            "dataLabels" => c.labels.value = on,
+            "gridlines" => c.set_gridlines(on),
             "axisTitles" => {
-                c.x_title = on.then(|| c.x_title.clone().unwrap_or_else(|| "Axis Title".into()));
-                c.y_title = on.then(|| c.y_title.clone().unwrap_or_else(|| "Axis Title".into()));
+                let x = on.then(|| c.x_title().unwrap_or("Axis Title").to_string());
+                let y = on.then(|| c.y_title().unwrap_or("Axis Title").to_string());
+                c.set_x_title(x);
+                c.set_y_title(y);
             }
             "smooth" => {
                 for s in &mut c.series {
@@ -324,15 +326,12 @@ fn quick_layout(s: &mut Session, p: &Json) -> Result<Json> {
             _ => (Some(LegendPos::Right), false, true, false),
         };
         c.legend = legend;
-        c.data_labels = labels;
-        c.gridlines = grid;
-        if axes {
-            c.x_title.get_or_insert_with(|| "Axis Title".into());
-            c.y_title.get_or_insert_with(|| "Axis Title".into());
-        } else {
-            c.x_title = None;
-            c.y_title = None;
-        }
+        c.labels.value = labels;
+        c.set_gridlines(grid);
+        let x = axes.then(|| c.x_title().unwrap_or("Axis Title").to_string());
+        let y = axes.then(|| c.y_title().unwrap_or("Axis Title").to_string());
+        c.set_x_title(x);
+        c.set_y_title(y);
         Ok(())
     })
 }

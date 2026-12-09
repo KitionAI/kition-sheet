@@ -225,8 +225,8 @@ widths (points)):
 
 A cell format's colour (`Color`) is stored as the shared office colour
 (`kition_office_core::stored::Color`): `{"rgb": "#C00000"}`, or a theme slot by name with
-SpreadsheetML's tint as luminance transforms (`t < 0` is `["lumMod", 1 + t]`, `t > 0` is
-`["lumMod", 1 - t], ["lumOff", t]`, the same arithmetic, so the colour resolves and the `.xlsx`
+SpreadsheetML's tint as luminance transforms (`t < 0` is `luminanceMultiply` 1 + t, `t > 0` is
+`luminanceMultiply` 1 - t and `luminanceOffset` t, the same arithmetic, so the colour resolves and the `.xlsx`
 writes as before). Automatic is no colour: a member holding it is left out, and where a colour is
 required it is `{"auto": true}`. In memory the engine keeps its own cell colour (automatic, RGB,
 a theme index with a tint) and theme, and converts at the storage and command boundary: automatic

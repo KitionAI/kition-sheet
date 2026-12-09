@@ -217,9 +217,9 @@ mod tests {
     fn the_pens_colour_reads_and_writes_as_a_colour_object() {
         let mut s = Session::new();
         s.new_workbook();
-        s.execute("ink.pen", json!({ "color": { "theme": "accent2", "mods": [["lumMod", 0.75]] } })).unwrap();
+        s.execute("ink.pen", json!({ "color": { "theme": "accent2", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] } })).unwrap();
         let read = s.execute("ink.state", json!({})).unwrap();
-        assert_eq!(read["color"], json!({ "theme": "accent2", "mods": [["lumMod", 0.75]] }));
+        assert_eq!(read["color"], json!({ "theme": "accent2", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] }));
         s.execute("ink.pencil", json!({})).unwrap();
         s.execute("ink.pen", json!({ "color": read["color"] })).unwrap();
         assert_eq!(s.execute("ink.state", json!({})).unwrap()["color"], read["color"], "written back unchanged");

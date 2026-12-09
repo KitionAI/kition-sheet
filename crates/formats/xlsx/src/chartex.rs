@@ -128,15 +128,25 @@ pub fn read_chartex(root: &El) -> Option<Chart> {
             ..stored::Series::default()
         });
     }
-    let axis_title = |id: &str| plot.kids("axis").find(|a| a.attr("id") == Some(id)).and_then(|a| a.path(&["title", "tx"])).and_then(text);
+    // The category axis (the file's 0) and the value axis (its 1), stored as the main axes 1 and 2.
+    let axis = |file_id: &str, id: u32, kind: stored::AxisKind, position: stored::AxisPos| {
+        plot.kids("axis").find(|a| a.attr("id") == Some(file_id)).map(|a| stored::Axis {
+            id,
+            kind,
+            position,
+            cross_axis: 3 - id,
+            title: a.path(&["title", "tx"]).and_then(text),
+            major_gridlines: a.child("majorGridlines").map(|_| stored::Line::default()),
+            ..stored::Axis::default()
+        })
+    };
+    let axes = [axis("0", 1, stored::AxisKind::Category, stored::AxisPos::Bottom), axis("1", 2, stored::AxisKind::Value, stored::AxisPos::Left)];
     let mut out = stored::Chart {
         title: chart.path(&["title", "tx"]).and_then(text),
         series,
         legend: chart.child("legend").map(|l| LegendPos::from_ooxml(l.attr("pos").unwrap_or("r"))),
-        data_labels,
-        gridlines: plot.kids("axis").any(|a| a.child("majorGridlines").is_some()),
-        x_title: axis_title("0"),
-        y_title: axis_title("1"),
+        labels: stored::DataLabels { value: data_labels, ..Default::default() },
+        axes: axes.into_iter().flatten().collect(),
         ..stored::Chart::default()
     };
     kind?.set(&mut out);
@@ -322,7 +332,7 @@ pub fn write_chartex(wb: &Workbook, si: usize, ch: &Chart, names: &mut Vec<Strin
             }
             _ => {}
         }
-        if ch.data_labels {
+        if ch.labels.value {
             s.push_str("<cx:dataLabels><cx:visibility seriesName=\"0\" categoryName=\"0\" value=\"1\"/></cx:dataLabels>");
         }
         let _ = write!(s, "<cx:dataId val=\"{i}\"/>");
@@ -357,14 +367,18 @@ pub fn write_chartex(wb: &Workbook, si: usize, ch: &Chart, names: &mut Vec<Strin
             .unwrap_or_default()
     };
     if let Some(gap) = gap {
-        let _ =
-            write!(s, "<cx:axis id=\"0\"><cx:catScaling gapWidth=\"{}\"/>{}<cx:tickLabels/></cx:axis>", esc_attr(gap), title(ch.x_title.as_deref()));
+        let _ = write!(
+            s,
+            "<cx:axis id=\"0\"><cx:catScaling gapWidth=\"{}\"/>{}<cx:tickLabels/></cx:axis>",
+            esc_attr(gap),
+            title(ch.category_axis().and_then(|a| a.title.as_deref()))
+        );
         if plot != Plot::Funnel {
             let _ = write!(
                 s,
                 "<cx:axis id=\"1\"><cx:valScaling/>{}{}<cx:tickLabels/></cx:axis>",
-                title(ch.y_title.as_deref()),
-                if ch.gridlines {
+                title(ch.value_axis().and_then(|a| a.title.as_deref())),
+                if ch.value_axis().is_some_and(|a| a.major_gridlines.is_some()) {
                     format!("<cx:majorGridlines><cx:spPr><a:ln w=\"9525\"><a:solidFill>{GREY}</a:solidFill></a:ln></cx:spPr></cx:majorGridlines>")
                 } else {
                     String::new()

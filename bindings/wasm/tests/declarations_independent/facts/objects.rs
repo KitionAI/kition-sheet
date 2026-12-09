@@ -180,18 +180,18 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
     }
     let fields: Vec<String> = match command {
         "chart.addElement" => match params["element"].as_str().unwrap_or("title") {
-            "axisTitles" => vec!["parts.xTitle", "parts.yTitle"],
-            "dataLabels" => vec!["parts.dataLabels"],
+            "axisTitles" => vec!["parts.axes"],
+            "dataLabels" => vec!["parts.labels"],
             "smooth" => vec!["parts.series"],
             "title" => vec!["parts.title"],
             "legend" => vec!["parts.legend"],
-            "gridlines" => vec!["parts.gridlines"],
+            "gridlines" => vec!["parts.axes"],
             other => panic!("chart element {other}"),
         }
         .into_iter()
         .map(str::to_owned)
         .collect(),
-        "chart.quickLayout" => ["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"].map(str::to_owned).to_vec(),
+        "chart.quickLayout" => ["parts.legend", "parts.labels", "parts.axes"].map(str::to_owned).to_vec(),
         "chart.formatSelection" | "chart.shapeFill" => vec!["parts.series".into()],
         // A pie's slice colours are its first series' points.
         "chart.changeColors" => vec!["parts.kind".into(), "parts.series".into()],
@@ -201,6 +201,7 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
         "chart.set" | "chart.changeType" => {
             let mut fields: Vec<_> = [
                 ("kind", "kind"),
+                ("kind", "grouping"),
                 // A kind sets the scatter style and its series' own types and data members.
                 ("kind", "scatterStyle"),
                 ("kind", "series"),
@@ -208,11 +209,11 @@ pub(super) fn chart(out: &mut Facts, command: &str, params: &Value, cx: &Context
                 ("totals", "series"),
                 ("title", "title"),
                 ("legend", "legend"),
-                ("dataLabels", "dataLabels"),
-                ("gridlines", "gridlines"),
+                ("dataLabels", "labels"),
                 ("style", "style"),
-                ("xTitle", "xTitle"),
-                ("yTitle", "yTitle"),
+                ("gridlines", "axes"),
+                ("xTitle", "axes"),
+                ("yTitle", "axes"),
             ]
             .into_iter()
             .filter(|(parameter, _)| params.get(*parameter).is_some())

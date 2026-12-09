@@ -60,8 +60,8 @@ The units of `KitModel` M29, and the spreadsheet's own:
 - Angles are degrees, clockwise (a shape's `rot`).
 - Ratios are fractions, 1 being 100%: the print scale, the window's tab share, a colour's tint,
   a run's `baseline`.
-- Kept in the spreadsheet's own terms: a cell's indent is a level; its text rotation is degrees
-  from -90 to 90, or 255 for stacked text; a conditional format's percent and percentile
+- Kept in the spreadsheet's own terms: a cell's indent is a level (`indentLevel`); its text
+  rotation is degrees from -90 to 90, stacked text being `textDirection: "stacked"`; a conditional format's percent and percentile
   thresholds are 0 to 100 (the operand the rule is written with); outline levels are 0 to 7.
 
 ## Kept members
@@ -71,7 +71,7 @@ them:
 
 - `Workbook.props`: `kept` (package parts and relationships the kit does not model, each part's
   bytes an asset reference), `extensions` (extension elements of the workbook and style parts),
-  `fileVersion`, `view` (the workbook window), `palette.recent[].kept`.
+  `fileVersion`, `view` (the workbook window).
 - `Workbook.theme.raw` (the theme part as written, while the parsed members still say what it
   says) and `Workbook.properties.customXml` (the custom properties part).
 - `Sheet.props`: `kept` (the sheet part's elements and relationships), `diagrams` (smart graphics,
@@ -79,8 +79,10 @@ them:
 - `Image.props.blipExt`; `Sheet.autoFilter.extra` (attributes of other namespaces).
 - A shape's `textKept`, `styleRefs`, `adjustKept`, `gradientKept`, `strokeGradientKept`; a chart's
   `kept`.
-- A cell text run's `colorKept` mark (the file's spelling of its colour, only where the shared
-  colour does not give it back).
+
+A colour is stored as the shared colour only (`kdm.Color`): a file's spelling of it (a legacy
+palette index, a tint finer than a thousandth) is not kept, so such a colour is written back as the
+colour it is.
 
 ## What can be linked to
 
@@ -178,7 +180,7 @@ tool id `` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `indexed` | array of `#RRGGBB` |  |  | The legacy indexed colours replacing the built-in ones. |
-| `recent` | array of object: `color`, `kept` |  |  | Recently used colours. |
+| `recent` | array of object: `color` |  |  | Recently used colours. |
 
 `Workbook.props.cellStyleInfo` members:
 
@@ -301,17 +303,14 @@ tool id `cell:` + `address`.
 | `bold` | after | boolean |  |
 | `charset` | after | integer (≥ 0) |  |
 | `color` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `colorKept` | after | [`RunColor`](#runcolor) |  |
 | `extra` | after | object: `outline`, `shadow`, `condense`, `extend` |  |
 | `fontClass` | after | integer (≥ 0) |  |
 | `fontFamily` | after | string |  |
 | `fontSize` | after | number | points |
 | `italic` | after | boolean |  |
-| `scheme` | after | string |  |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
-| `underline` | after | boolean |  |
-| `underlineAccounting` | after | boolean |  |
-| `underlineStyle` | after | one of `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash`, `dotDashThick`, `dotDotDash` and 4 more |  |
+| `themeFont` | after | one of `major`, `minor` |  |
+| `underline` | after | one of `none`, `single`, `double`, `singleAccounting`, `doubleAccounting` |  |
 
 ### `Chart`
 
@@ -438,7 +437,7 @@ tool id `drawing:` + `key`.
 | `alt` | string |  | required |  |
 | `blipExt` | string |  |  | The picture's extension elements, kept as written. |
 | `crop` | [`office.Crop`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecrop) |  |  |  |
-| `adjust` | [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  |  |
+| `adjust` | [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  |  |
 
 ### `Merge`
 
@@ -541,7 +540,7 @@ tool id `drawing:` + `key`.
 | `effects` | json | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) | optional, Left out: none. |
 | `fill` | json | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) | optional, Left out: not filled. |
 | `frame` | json | [`Anchor`](#anchor); members `rotation`, `flipH`, `flipV` | optional, position, "drawing anchor" |
-| `geometry` | json | [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom) | optional, Its outline. Left out: a rectangle. |
+| `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry) | optional, Its outline. Left out: a rectangle. |
 | `gradientKept` | json | [`GradientKept`](#gradientkept) | optional |
 | `groups` | json | array of integer (≥ 0) | optional, The groups it is in, outermost first, by drawing id. |
 | `id` | integer |  | optional, The drawing id. |
@@ -550,7 +549,7 @@ tool id `drawing:` + `key`.
 | `kind` | enum | one of `shape`, `textBox`, `icon`, `ink` | optional, Left out: shape. |
 | `paragraphs` | json | array of [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph) | optional, Each paragraph's properties (office.Paragraph without runs), in order. Left out: none set. |
 | `sheet` | ref | `Sheet` | position |
-| `stroke` | json | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) | optional, Its outline's pen. Left out: none set. |
+| `stroke` | json | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) | optional, Its outline's pen. Left out: none set. |
 | `strokeGradientKept` | json | [`GradientKept`](#gradientkept) | optional |
 | `styleRefs` | string |  | optional, The shape's style references XML, as written. |
 | `text` | text | rich text (marks below) |  |
@@ -584,12 +583,10 @@ tool id `drawing:` + `key`.
 
 | Mark | Grows | Value | Unit |
 | --- | --- | --- | --- |
-| `altLang` | after | string |  |
 | `baseline` | after | number | fraction |
 | `bold` | after | boolean |  |
 | `caps` | after | one of `none`, `small`, `all` |  |
 | `color` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `dirty` | after | boolean |  |
 | `effects` | after | [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects) |  |
 | `field` | none | string |  |
 | `fill` | after | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  |
@@ -601,17 +598,18 @@ tool id `drawing:` + `key`.
 | `format` | none | string |  |
 | `highlight` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 | `italic` | after | boolean |  |
-| `kern` | after | number | points |
-| `lang` | after | string |  |
+| `kerningFrom` | after | number | points |
+| `language` | after | string |  |
 | `link` | none | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  |
-| `noProof` | after | boolean |  |
-| `smtClean` | after | boolean |  |
+| `proofing` | after | boolean |  |
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
-| `stroke` | after | [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline) |  |
-| `underline` | after | boolean |  |
+| `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |
+| `themeFont` | after | one of `major`, `minor` |  |
+| `themeFontComplexScript` | after | one of `major`, `minor` |  |
+| `themeFontEastAsian` | after | one of `major`, `minor` |  |
+| `underline` | after | one of `none`, `single`, `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash` and 6 more |  |
 | `underlineColor` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
-| `underlineStyle` | after | one of `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash`, `dotDashThick`, `dotDotDash` and 4 more |  |
 
 ### `Sheet`
 
@@ -939,7 +937,7 @@ A cell format's alignment.
 | `vertical` | one of `top`, `center`, `bottom`, `justify`, `distributed` |  | required |  |
 | `wrap` | boolean |  | required |  |
 | `shrink` | boolean |  | required |  |
-| `indent` | integer (≥ 0) |  | required | Indent levels. |
+| `indentLevel` | integer (≥ 0) |  | required | Indent levels. |
 | `rotation` | integer (≥ -90, ≤ 90) |  | required | Text rotation in degrees, counterclockwise. |
 | `textDirection` | one of `stacked` |  |  | `stacked`: one letter under another. Left out: along the rotation. |
 
@@ -1003,16 +1001,6 @@ Also has every member of [`Placement`](#placement).
 | `dx` | number | points | required | Offset from the cell's left edge. |
 | `dy` | number | points | required | Offset from the cell's top edge. |
 
-### `CellFill`
-
-A cell format's fill: a pattern in two colours.
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `pattern` | one of `none`, `solid`, `gray50`, `gray75`, `gray25`, `gray125`, `gray0625`, `darkHorizontal`, `darkVertical`, `darkDown`, `darkUp`, `darkGrid` and 7 more |  | required |  |
-| `fg` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | The pattern's colour (a solid fill's colour); left out: automatic. |
-| `bg` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | The colour behind the pattern; left out: automatic. |
-
 ### `CellFormat`
 
 A cell format: font, fill, borders, alignment, number format and protection. Cells, rows and columns name one by its key in the workbook's `styles`.
@@ -1020,7 +1008,7 @@ A cell format: font, fill, borders, alignment, number format and protection. Cel
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `font` | [`Font`](#font) |  | required |  |
-| `fill` | [`CellFill`](#cellfill) |  | required |  |
+| `fill` | [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill) |  | required | The cell's fill: none, a colour, or a pattern (`percent50`, `percent12`, `percent6`, `darkHorizontal`, …). |
 | `borders` | [`Borders`](#borders) |  | required |  |
 | `align` | [`Alignment`](#alignment) |  | required |  |
 | `numberFormat` | string |  | required | The number format code (`0.0%`, `General`). |
@@ -1096,9 +1084,9 @@ A cell format's font.
 | `underline` | one of `none`, `single`, `double`, `singleAccounting`, `doubleAccounting` |  | required |  |
 | `strikethrough` | one of `none`, `single` |  | required |  |
 | `color` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: automatic. |
-| `verticalPosition` | one of `baseline`, `superscript`, `subscript` |  | required | Raised or lowered text. |
+| `baseline` | number | fraction |  | Raised (0.3, superscript) or lowered (-0.25, subscript) text; left out: on the baseline. |
 | `charset` | integer (≥ 0) |  |  | The font's character set, as the file gives it. |
-| `scheme` | string |  |  | The theme font it follows (`major`, `minor`); left out: none. |
+| `themeFont` | one of `major`, `minor` |  |  | The theme font it follows; left out: none. |
 
 ### `GradientKept`
 
@@ -1196,18 +1184,6 @@ A range token: `r;r,c;c` by line tokens (`*` for a whole axis), or `r,c` for one
 
 Value: string.
 
-### `RunColor`
-
-A colour as the file spells it.
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `auto` | boolean |  |  |  |
-| `rgb` | string |  |  | `AARRGGBB` or `RRGGBB` hexadecimal, as written. |
-| `theme` | integer (≥ 0) |  |  | A theme colour index. |
-| `indexed` | integer (≥ 0) |  |  | A legacy palette index. |
-| `tint` | number (≥ -1, ≤ 1) | fraction |  | Lighter (above 0) or darker (below 0), -1 to 1. |
-
 ### `TableStyle`
 
 A table or pivot table style the file defines: the format of each part of a table.
@@ -1255,12 +1231,12 @@ The shared types this format stores, defined in kition-sdk:
 - [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops)
 - [`office.Effects`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeeffects)
 - [`office.Fill`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officefill)
-- [`office.Geom`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeom)
+- [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry)
 - [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink)
 - [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke)
-- [`office.Line`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeline)
 - [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph)
-- [`office.PictureAdjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
+- [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust)
+- [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke)
 - [`office.TextBody`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetextbody)
 - [`office.Theme`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officetheme)
 
@@ -1283,9 +1259,9 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
   "objects": {
     "01a24ac7-4311-744f-a524-f1bcddfa752f": {
       "$type": "Style",
-      "key": "93ba03443be345fed86528a6",
+      "key": "75291d02a51e1ae1290f9423",
       "value": {
-        "align": {"horizontal": "general", "indent": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
+        "align": {"horizontal": "general", "indentLevel": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
         "borders": {
           "bottom": {"style": "none"},
           "diagonalDown": {"style": "none"},
@@ -1294,15 +1270,14 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
           "right": {"style": "none"},
           "top": {"style": "none"}
         },
-        "fill": {"pattern": "none"},
+        "fill": {"none": true},
         "font": {
           "bold": false,
           "italic": false,
           "fontFamily": "Calibri",
           "fontSize": 11,
           "strikethrough": "none",
-          "underline": "none",
-          "verticalPosition": "baseline"
+          "underline": "none"
         },
         "numberFormat": "General",
         "protection": {"hidden": false, "locked": true}
@@ -1369,10 +1344,10 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
       "sheets": ["sheet:1"],
       "styleObjects": ["01a24ac7-4311-744f-a524-f1bcddfa752f"],
       "styles": {
-        "93ba03443be345fed86528a6": {
+        "75291d02a51e1ae1290f9423": {
           "order": 0,
           "style": {
-            "align": {"horizontal": "general", "indent": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
+            "align": {"horizontal": "general", "indentLevel": 0, "rotation": 0, "shrink": false, "vertical": "bottom", "wrap": false},
             "borders": {
               "bottom": {"style": "none"},
               "diagonalDown": {"style": "none"},
@@ -1381,15 +1356,14 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
               "right": {"style": "none"},
               "top": {"style": "none"}
             },
-            "fill": {"pattern": "none"},
+            "fill": {"none": true},
             "font": {
               "bold": false,
               "italic": false,
               "fontFamily": "Calibri",
               "fontSize": 11,
               "strikethrough": "none",
-              "underline": "none",
-              "verticalPosition": "baseline"
+              "underline": "none"
             },
             "numberFormat": "General",
             "protection": {"hidden": false, "locked": true}

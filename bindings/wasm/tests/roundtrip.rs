@@ -110,7 +110,7 @@ fn font_fill_and_border_formatting_survives_save_and_reopen() {
     assert_eq!(font(&mut doc, "E1")["fontFamily"], json!("Georgia"));
     assert_eq!(font(&mut doc, "F1")["fontSize"], json!(18.0));
     assert!(font(&mut doc, "G1").get("color").is_some(), "an automatic colour is left out; G1 has one of its own");
-    assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["pattern"], json!("solid"));
+    assert_eq!(cell(&mut doc, "H1")["style"]["fill"]["color"], json!({ "rgb": "#FFFF00" }));
     assert_ne!(cell(&mut doc, "I1")["style"]["borders"]["top"]["style"], json!("none"));
     assert_survives_save_and_reopen(&mut doc);
 }
@@ -134,7 +134,7 @@ fn alignment_and_merges_survive_save_and_reopen() {
     assert_eq!(align(&mut doc, "A2")["horizontal"], json!("right"));
     assert_eq!(align(&mut doc, "B2")["vertical"], json!("top"));
     assert_eq!(align(&mut doc, "C2")["wrap"], json!(true));
-    assert_eq!(align(&mut doc, "A3")["indent"], json!(1));
+    assert_eq!(align(&mut doc, "A3")["indentLevel"], json!(1));
     assert_eq!(align(&mut doc, "B3")["rotation"], json!(45));
     assert_survives_save_and_reopen(&mut doc);
 }

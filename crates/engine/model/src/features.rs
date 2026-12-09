@@ -5,7 +5,7 @@ use kition_sheet_core::{CellRef, RangeRef};
 use serde::{Deserialize, Serialize};
 
 use crate::stored;
-use kition_office_core::chart::ChartKind;
+use kition_office_core::chart::{ChartKind, Grouping};
 use kition_office_core::ink::InkStroke;
 
 use crate::style::{Color, Style};
@@ -506,6 +506,81 @@ impl std::ops::DerefMut for Chart {
     }
 }
 
+/// The two main axes' titles and the value axis's gridlines, as the editor's chart commands set
+/// them: the stored chart's `axes`, its X (category) axis and its value axis (the one layer). A
+/// pie or a doughnut has no axes, and setting one there does nothing.
+pub trait MainAxes {
+    /// Makes the two main axes when the chart has none (not a pie or a doughnut): the X axis 1 and
+    /// the value axis 2, as a described chart's are.
+    fn make_main_axes(&mut self);
+    /// Whether the value axis has major gridlines.
+    fn gridlines(&self) -> bool;
+    fn set_gridlines(&mut self, on: bool);
+    /// The X (category) axis's title.
+    fn x_title(&self) -> Option<&str>;
+    fn set_x_title(&mut self, title: Option<String>);
+    /// The value axis's title.
+    fn y_title(&self) -> Option<&str>;
+    fn set_y_title(&mut self, title: Option<String>);
+}
+
+impl MainAxes for stored::Chart {
+    fn make_main_axes(&mut self) {
+        if self.axes.is_empty() && !self.kind.is_pie() {
+            self.category_axis_mut();
+            self.value_axis_mut();
+        }
+    }
+
+    fn gridlines(&self) -> bool {
+        self.value_axis().is_some_and(|a| a.major_gridlines.is_some())
+    }
+
+    fn set_gridlines(&mut self, on: bool) {
+        match (on, self.main_axes().1) {
+            (false, Some(i)) => self.axes[i].major_gridlines = None,
+            (true, _) if !self.kind.is_pie() => {
+                self.make_main_axes();
+                let axis = self.value_axis_mut();
+                if axis.major_gridlines.is_none() {
+                    axis.major_gridlines = Some(stored::Line::default());
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn x_title(&self) -> Option<&str> {
+        self.category_axis().and_then(|a| a.title.as_deref())
+    }
+
+    fn set_x_title(&mut self, title: Option<String>) {
+        match self.main_axes().0 {
+            Some(i) => self.axes[i].title = title,
+            None if title.is_some() && !self.kind.is_pie() => {
+                self.make_main_axes();
+                self.category_axis_mut().title = title;
+            }
+            None => {}
+        }
+    }
+
+    fn y_title(&self) -> Option<&str> {
+        self.value_axis().and_then(|a| a.title.as_deref())
+    }
+
+    fn set_y_title(&mut self, title: Option<String>) {
+        match self.main_axes().1 {
+            Some(i) => self.axes[i].title = title,
+            None if title.is_some() && !self.kind.is_pie() => {
+                self.make_main_axes();
+                self.value_axis_mut().title = title;
+            }
+            None => {}
+        }
+    }
+}
+
 impl Chart {
     /// Every reference its series' data hold: names, values, categories, X values, sizes and
     /// custom error amounts (not the chart's `source`).
@@ -619,27 +694,27 @@ impl Plot {
         Plot::Combo,
     ];
 
-    /// The plot of a shared type, a scatter chart's lines told by its scatter style. An element
-    /// the kit does not draw is drawn as columns.
-    pub fn of_kind(kind: &ChartKind, scatter_style: Option<&str>) -> Plot {
-        match kind {
-            ChartKind::Column => Plot::Column,
-            ChartKind::StackedColumn => Plot::StackedColumn,
-            ChartKind::PercentColumn => Plot::PercentColumn,
-            ChartKind::Bar => Plot::Bar,
-            ChartKind::StackedBar => Plot::StackedBar,
-            ChartKind::PercentBar => Plot::PercentBar,
-            ChartKind::Line => Plot::Line,
-            ChartKind::LineMarkers => Plot::LineMarkers,
-            ChartKind::StackedLine => Plot::StackedLine,
-            ChartKind::Area => Plot::Area,
-            ChartKind::StackedArea => Plot::StackedArea,
-            ChartKind::Pie => Plot::Pie,
-            ChartKind::Doughnut => Plot::Doughnut,
-            ChartKind::Scatter if scatter_style.is_some_and(|s| SCATTER_LINES.contains(&s)) => Plot::ScatterLines,
-            ChartKind::Scatter => Plot::Scatter,
-            ChartKind::Radar => Plot::Radar,
-            ChartKind::Other(element) => match element.as_str() {
+    /// The plot of a shared type and grouping, a scatter chart's lines told by its scatter style.
+    /// An element the kit does not draw is drawn as columns.
+    pub fn of_kind(kind: &ChartKind, grouping: Grouping, scatter_style: Option<&str>) -> Plot {
+        match (kind, grouping) {
+            (ChartKind::Column, Grouping::Clustered) => Plot::Column,
+            (ChartKind::Column, Grouping::Stacked) => Plot::StackedColumn,
+            (ChartKind::Column, Grouping::PercentStacked) => Plot::PercentColumn,
+            (ChartKind::Bar, Grouping::Clustered) => Plot::Bar,
+            (ChartKind::Bar, Grouping::Stacked) => Plot::StackedBar,
+            (ChartKind::Bar, Grouping::PercentStacked) => Plot::PercentBar,
+            (ChartKind::Line, Grouping::Clustered) => Plot::Line,
+            (ChartKind::Line, _) => Plot::StackedLine,
+            (ChartKind::LineMarkers, _) => Plot::LineMarkers,
+            (ChartKind::Area, Grouping::Clustered) => Plot::Area,
+            (ChartKind::Area, _) => Plot::StackedArea,
+            (ChartKind::Pie, _) => Plot::Pie,
+            (ChartKind::Doughnut, _) => Plot::Doughnut,
+            (ChartKind::Scatter, _) if scatter_style.is_some_and(|s| SCATTER_LINES.contains(&s)) => Plot::ScatterLines,
+            (ChartKind::Scatter, _) => Plot::Scatter,
+            (ChartKind::Radar, _) => Plot::Radar,
+            (ChartKind::Other(element), _) => match element.as_str() {
                 "bubbleChart" => Plot::Bubble,
                 "stockChart" => Plot::Stock,
                 "clusteredColumn" | "paretoLine" => Plot::Histogram,
@@ -656,33 +731,35 @@ impl Plot {
     /// The chart's plot: a combination when a series has a type of its own or sits on the
     /// secondary axis, else its type's.
     pub fn of(chart: &stored::Chart) -> Plot {
-        if is_combination(chart) { Plot::Combo } else { Plot::of_kind(&chart.kind, chart.scatter_style.as_deref()) }
+        if is_combination(chart) { Plot::Combo } else { Plot::of_kind(&chart.kind, chart.grouping, chart.scatter_style.as_deref()) }
     }
 
     /// Series `s`'s plot: its own type, else the chart's.
     pub fn of_series(chart: &stored::Chart, s: &stored::Series) -> Plot {
-        Plot::of_kind(s.kind.as_ref().unwrap_or(&chart.kind), chart.scatter_style.as_deref())
+        Plot::of_kind(s.kind.as_ref().unwrap_or(&chart.kind), chart.grouping_of(s), chart.scatter_style.as_deref())
     }
 
-    /// The shared type it is stored as (a combination: columns, its series' own types beside).
-    pub fn kind(self) -> ChartKind {
-        let other = |e: &str| ChartKind::Other(e.into());
+    /// The shared type and grouping it is stored as (a combination: clustered columns, its
+    /// series' own types beside).
+    pub fn kind(self) -> (ChartKind, Grouping) {
+        let other = |e: &str| (ChartKind::Other(e.into()), Grouping::Clustered);
+        let plain = |k: ChartKind| (k, Grouping::Clustered);
         match self {
-            Plot::Column | Plot::Combo => ChartKind::Column,
-            Plot::StackedColumn => ChartKind::StackedColumn,
-            Plot::PercentColumn => ChartKind::PercentColumn,
-            Plot::Bar => ChartKind::Bar,
-            Plot::StackedBar => ChartKind::StackedBar,
-            Plot::PercentBar => ChartKind::PercentBar,
-            Plot::Line => ChartKind::Line,
-            Plot::LineMarkers => ChartKind::LineMarkers,
-            Plot::StackedLine => ChartKind::StackedLine,
-            Plot::Area => ChartKind::Area,
-            Plot::StackedArea => ChartKind::StackedArea,
-            Plot::Pie => ChartKind::Pie,
-            Plot::Doughnut => ChartKind::Doughnut,
-            Plot::Scatter | Plot::ScatterLines => ChartKind::Scatter,
-            Plot::Radar => ChartKind::Radar,
+            Plot::Column | Plot::Combo => plain(ChartKind::Column),
+            Plot::StackedColumn => (ChartKind::Column, Grouping::Stacked),
+            Plot::PercentColumn => (ChartKind::Column, Grouping::PercentStacked),
+            Plot::Bar => plain(ChartKind::Bar),
+            Plot::StackedBar => (ChartKind::Bar, Grouping::Stacked),
+            Plot::PercentBar => (ChartKind::Bar, Grouping::PercentStacked),
+            Plot::Line => plain(ChartKind::Line),
+            Plot::LineMarkers => plain(ChartKind::LineMarkers),
+            Plot::StackedLine => (ChartKind::Line, Grouping::Stacked),
+            Plot::Area => plain(ChartKind::Area),
+            Plot::StackedArea => (ChartKind::Area, Grouping::Stacked),
+            Plot::Pie => plain(ChartKind::Pie),
+            Plot::Doughnut => plain(ChartKind::Doughnut),
+            Plot::Scatter | Plot::ScatterLines => plain(ChartKind::Scatter),
+            Plot::Radar => plain(ChartKind::Radar),
             Plot::Bubble => other("bubbleChart"),
             Plot::Stock => other("stockChart"),
             Plot::Histogram => other("clusteredColumn"),
@@ -699,10 +776,12 @@ impl Plot {
         (self == Plot::ScatterLines).then_some("lineMarker")
     }
 
-    /// Sets `chart`'s type to this plot (its type and scatter style; a combination keeps its
-    /// series' own types).
+    /// Sets `chart`'s type to this plot (its type, grouping and scatter style; a combination
+    /// keeps its series' own types).
     pub fn set(self, chart: &mut stored::Chart) {
-        chart.kind = self.kind();
+        let (kind, grouping) = self.kind();
+        chart.kind = kind;
+        chart.grouping = grouping;
         chart.scatter_style = self.scatter_style().map(str::to_string);
     }
 
@@ -740,7 +819,7 @@ pub struct Image {
     /// The part of the picture shown, `[left, top, right, bottom]` as fractions cut from each
     /// edge (the shared office picture's crop, `crate::stored::Crop`); none cut is
     /// left out.
-    #[serde(default, skip_serializing_if = "crate::forms::is_no_crop")]
+    #[serde(default, skip_serializing_if = "crate::forms::is_no_crop", with = "crate::stored::ratio_sides")]
     pub crop: crate::stored::Crop,
     /// Brightness, contrast, recolouring (`crate::stored::PictureAdjust`); none is left
     /// out.

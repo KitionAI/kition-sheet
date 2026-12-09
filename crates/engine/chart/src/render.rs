@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::f32::consts::{PI, TAU};
 
 use kition_office_core::chart::LegendPos;
+use kition_sheet_model::stored::Axis;
 use kition_sheet_model::{Chart, Plot, Theme};
 
 use crate::axis::{Fmt, Scale, clean, fixed_scale, nice_scale, with_bounds};
@@ -154,7 +155,22 @@ fn plot_kind(data: &ChartData, s: &SeriesData) -> Plot {
 
 /// Where the chart's data labels sit, as DrawingML names it; `None`: the type's.
 fn label_pos(chart: &Chart) -> Option<&'static str> {
-    chart.data_label_position.map(|p| p.name())
+    chart.labels.position.map(|p| p.name())
+}
+
+/// The X (category) axis as set; the type's automatic one when none is.
+fn x_axis(chart: &Chart) -> Axis {
+    chart.category_axis().cloned().unwrap_or_default()
+}
+
+/// The value axis as set; the type's automatic one when none is.
+fn y_axis(chart: &Chart) -> Axis {
+    chart.value_axis().cloned().unwrap_or_default()
+}
+
+/// Whether the value axis has major gridlines.
+fn gridlines(chart: &Chart) -> bool {
+    chart.value_axis().is_some_and(|a| a.major_gridlines.is_some())
 }
 
 /// Colour of point `j` for charts that colour by point (pie, doughnut, treemap, sunburst).
@@ -320,12 +336,12 @@ fn draw_kind(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
 
 fn axis_titles(ctx: &mut Ctx, chart: &Chart, mut area: Bx) -> Bx {
     let lh = AXIS_TITLE_SIZE * 1.4 + 2.0;
-    if let Some(t) = chart.x_title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+    if let Some(t) = chart.category_axis().and_then(|a| a.title.as_deref()).map(str::trim).filter(|t| !t.is_empty()) {
         let t = ctx.fit(t, AXIS_TITLE_SIZE, area.w);
         ctx.text(area.cx(), area.bottom(), &t, AXIS_TITLE_SIZE, ctx.p.text, HAlign::Center, VAlign::Bottom);
         area.h -= lh;
     }
-    if let Some(t) = chart.y_title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+    if let Some(t) = chart.value_axis().and_then(|a| a.title.as_deref()).map(str::trim).filter(|t| !t.is_empty()) {
         let t = ctx.fit(t, AXIS_TITLE_SIZE, area.h);
         if !t.is_empty() {
             ctx.out.push(Prim::Text {
@@ -897,7 +913,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
         };
         // The primary value axis as a person set it.
         if !axis {
-            let a = &chart.y_axis;
+            let a = &y_axis(chart);
             scale = with_bounds(scale, a.min, a.max, a.major);
             if let Some(code) = &a.number_format {
                 fmt = Fmt::new(code);
@@ -909,10 +925,10 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
         }
     }
     let Some((s1, f1)) = axes.first() else { return };
-    let y1 = ValAxis { scale: *s1, fmt: f1, hidden: chart.y_axis.hidden };
+    let y1 = ValAxis { scale: *s1, fmt: f1, hidden: y_axis(chart).hidden };
     let y2 = axes.get(1).map(|(s, f)| ValAxis { scale: *s, fmt: f, hidden: false });
-    let labels: Vec<String> = if chart.x_axis.hidden { Vec::new() } else { (0..ncat).map(|j| cat_label(data, j)).collect() };
-    let plot = frame(ctx, area, CatAxis::Labels(&labels), &y1, y2.as_ref(), horizontal, chart.gridlines);
+    let labels: Vec<String> = if x_axis(chart).hidden { Vec::new() } else { (0..ncat).map(|j| cat_label(data, j)).collect() };
+    let plot = frame(ctx, area, CatAxis::Labels(&labels), &y1, y2.as_ref(), horizontal, gridlines(chart));
     if !plot.ok() {
         return;
     }
@@ -944,7 +960,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
     }
     let nslots = slot_keys.len().max(1) as f32;
     let bw = cw / (nslots + 1.5);
-    let labels_on = chart.data_labels && ncat <= MAX_LABELS;
+    let labels_on = chart.labels.value && ncat <= MAX_LABELS;
 
     // Areas first, then columns, then lines on top.
     for pass in 0..3 {
@@ -1137,12 +1153,12 @@ fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     };
     let (xlo, xhi) = (xlo - reach(|t| t.backward), xhi + reach(|t| t.forward));
     let Some((ylo, yhi)) = value_range(all.iter().flatten().flatten().map(|p| p.1)) else { return };
-    let (xa, ya) = (&chart.x_axis, &chart.y_axis);
+    let (xa, ya) = (&x_axis(chart), &y_axis(chart));
     let xs = with_bounds(nice_scale(xlo, xhi, false), xa.min, xa.max, xa.major);
     let ys = with_bounds(nice_scale(ylo, yhi, false), ya.min, ya.max, ya.major);
     let fx = Fmt::new(xa.number_format.as_deref().unwrap_or("General"));
     let fy = Fmt::new(ya.number_format.as_deref().unwrap_or(data.series.first().map(|s| s.number_format.as_str()).unwrap_or("General")));
-    let plot = frame(ctx, area, CatAxis::Numeric(xs, &fx), &ValAxis { scale: ys, fmt: &fy, hidden: ya.hidden }, None, false, chart.gridlines);
+    let plot = frame(ctx, area, CatAxis::Numeric(xs, &fx), &ValAxis { scale: ys, fmt: &fy, hidden: ya.hidden }, None, false, gridlines(chart));
     if !plot.ok() {
         return;
     }
@@ -1188,7 +1204,7 @@ fn scatter(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
             let at = |a: f32, v: f64| [a, plot.bottom() - ys.frac(v) * plot.h];
             trend_marks(ctx, s, &data_pts, &along, &at, (ys.min, ys.max), (plot.x, plot.right()));
         }
-        if chart.data_labels && pts.len() <= MAX_LABELS {
+        if chart.labels.value && pts.len() <= MAX_LABELS {
             for (p, raw) in px.iter().zip(pts) {
                 if let (Some(p), Some((_, y))) = (p, raw) {
                     point_label(ctx, *p, &fy.format(*y, None), label_pos(chart));
@@ -1231,7 +1247,7 @@ fn histogram(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     let maxc = counts.iter().copied().max().unwrap_or(0) as f64;
     let ys = nice_scale(0.0, maxc, true);
     let fc = Fmt::new("General");
-    let plot = frame(ctx, area, CatAxis::Labels(&labels), &ValAxis { scale: ys, fmt: &fc, hidden: false }, None, false, chart.gridlines);
+    let plot = frame(ctx, area, CatAxis::Labels(&labels), &ValAxis { scale: ys, fmt: &fc, hidden: false }, None, false, gridlines(chart));
     if !plot.ok() {
         return;
     }
@@ -1240,7 +1256,7 @@ fn histogram(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         let top = plot.bottom() - ys.frac(*c as f64) * plot.h;
         let x = plot.x + b as f32 * cw;
         ctx.rect(x, top, cw, plot.bottom() - top, s.color, Some((ctx.p.background, 0.75)));
-        if chart.data_labels {
+        if chart.labels.value {
             ctx.text(x + cw / 2.0, top - 2.0, &c.to_string(), LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Bottom);
         }
     }
@@ -1273,7 +1289,7 @@ fn waterfall(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     let (lo, hi) = value_range(bars.iter().flat_map(|(b, t, _)| [*b, *t])).unwrap_or((0.0, 0.0));
     let ys = nice_scale(lo, hi, true);
     let f = Fmt::new(&s.number_format);
-    let plot = frame(ctx, area, CatAxis::Labels(&labels), &ValAxis { scale: ys, fmt: &f, hidden: false }, None, false, chart.gridlines);
+    let plot = frame(ctx, area, CatAxis::Labels(&labels), &ValAxis { scale: ys, fmt: &f, hidden: false }, None, false, gridlines(chart));
     if !plot.ok() {
         return;
     }
@@ -1292,7 +1308,7 @@ fn waterfall(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         if j + 1 < bars.len() && ncat <= 500 {
             ctx.out.push(Prim::Line { pts: vec![[x + bw, yt], [x + cw, yt]], color: ctx.p.axis, width: 0.75, dash: true });
         }
-        if chart.data_labels && ncat <= MAX_LABELS {
+        if chart.labels.value && ncat <= MAX_LABELS {
             let v = if *kind == 0 { *t } else { t - b };
             ctx.text(x + bw / 2.0, yb.min(yt) - 2.0, &f.format(v, None), LABEL_SIZE, ctx.p.text, HAlign::Center, VAlign::Bottom);
         }
@@ -1372,7 +1388,7 @@ fn pie(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, inner: f32, nam
                 fill,
                 stroke: Some((ctx.p.background, 1.5)),
             });
-            if (chart.data_labels || names) && vals.len() <= MAX_LABELS {
+            if (chart.labels.value || names) && vals.len() <= MAX_LABELS {
                 let t = if names { cat_label(data, j) } else { f.format(s.values.get(j).copied().flatten().unwrap_or(0.0), None) };
                 let mid = a + sweep / 2.0;
                 let rr = if ri > 0.0 { (r + ri) / 2.0 } else { r * 0.65 };
@@ -1473,7 +1489,7 @@ fn treemap(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
         if b.w > 24.0 && b.h > LABEL_SIZE * 1.6 {
             let name = ctx.fit(&cat_label(data, j), LABEL_SIZE, b.w - 8.0);
             ctx.text(b.x + 4.0, b.y + 4.0, &name, LABEL_SIZE, on(fill), HAlign::Left, VAlign::Top);
-            if chart.data_labels && b.h > LABEL_SIZE * 3.2 {
+            if chart.labels.value && b.h > LABEL_SIZE * 3.2 {
                 let v = items.iter().find(|x| x.0 == j).map(|x| x.1).unwrap_or(0.0);
                 let t = ctx.fit(&f.format(v, None), LABEL_SIZE, b.w - 8.0);
                 ctx.text(b.x + 4.0, b.y + 4.0 + LABEL_SIZE * 1.4, &t, LABEL_SIZE, on(fill), HAlign::Left, VAlign::Top);
@@ -1506,7 +1522,7 @@ fn radar(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx) {
     let every = ((LABEL_SIZE * 1.3 / spacing.max(1e-3)).ceil() as usize).max(1);
     for (ti, t) in ticks.into_iter().enumerate() {
         let rr = sc.frac(t) * r;
-        if rr > 0.5 && chart.gridlines {
+        if rr > 0.5 && gridlines(chart) {
             let mut ring: Vec<[f32; 2]> = (0..ncat).map(|j| pt(ang(j), rr)).collect();
             if ncat < 3 {
                 ring = (0..=48).map(|k| pt(k as f32 / 48.0 * TAU, rr)).collect();

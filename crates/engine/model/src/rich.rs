@@ -74,43 +74,20 @@ const INDEXED: [u32; 64] = [
     0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333,
 ];
 
-/// A run's colour as `color` (the shared colour) and `colorKept` (the file's spelling, only where
-/// `color` does not give it back), as a run's marks store it.
-mod run_color_pair {
+/// A run's colour as the shared colour (`color`, a `kdm.Color`): written as it says the colour,
+/// read back as the spelling that colour writes ([`RunColor::from_shared`]).
+pub mod run_color {
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
     use super::RunColor;
     use crate::style::Color;
 
-    #[derive(Serialize, Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct Pair {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        color: Option<Color>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        color_kept: Option<RunColor>,
-    }
-
     pub fn serialize<S: Serializer>(c: &Option<RunColor>, s: S) -> Result<S::Ok, S::Error> {
-        let pair = match c {
-            None => Pair { color: None, color_kept: None },
-            Some(c) => {
-                let color = c.shared();
-                let kept = (color.map(RunColor::from_shared).as_ref() != Some(c)).then(|| c.clone());
-                Pair { color, color_kept: kept }
-            }
-        };
-        pair.serialize(s)
+        c.as_ref().and_then(RunColor::shared).serialize(s)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<RunColor>, D::Error> {
-        let pair = Pair::deserialize(d)?;
-        Ok(match (pair.color_kept, pair.color) {
-            (Some(kept), Some(color)) if kept.shared() == Some(color) => Some(kept),
-            (Some(kept), None) if kept.shared().is_none() => Some(kept),
-            (_, Some(color)) => Some(RunColor::from_shared(color)),
-            (_, None) => None,
-        })
+        Ok(Option::<Color>::deserialize(d)?.map(RunColor::from_shared))
     }
 }
 
@@ -132,12 +109,12 @@ pub struct RunFont {
     /// `none` or `single`, the shared run mark's words.
     #[serde(default, rename = "strikethrough", with = "crate::style::strike_word::option", skip_serializing_if = "Option::is_none")]
     pub strike: Option<bool>,
-    /// Read and written as the shared colour (`color`, a `kdm.Color`), with the file's own spelling
-    /// beside it (`colorKept`) only where the shared colour does not give it back.
-    #[serde(flatten, with = "run_color_pair")]
+    /// Read and written as the shared colour (`color`, a `kdm.Color`) only: the file's own
+    /// spelling (an index, an unrounded tint) is the codec's, and a stored run says the colour.
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "run_color")]
     pub color: Option<RunColor>,
-    /// Raised or lowered text: `baseline`, `superscript` or `subscript`.
-    #[serde(default, rename = "verticalPosition", skip_serializing_if = "Option::is_none")]
+    /// Raised or lowered text, the shared `baseline`: 0.3 (superscript), -0.25 (subscript), 0.
+    #[serde(default, rename = "baseline", skip_serializing_if = "Option::is_none", with = "crate::style::baseline_ratio::option")]
     pub vert: Option<VertAlign>,
     /// `family`: the font's class (1 roman, 2 swiss, 3 modern, …).
     #[serde(default, rename = "fontClass", skip_serializing_if = "Option::is_none")]
@@ -145,8 +122,8 @@ pub struct RunFont {
     /// `charset`: the character set the face is used for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub charset: Option<u32>,
-    /// `scheme`: `major` or `minor` when the run follows the theme's fonts.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// `themeFont`: `major` or `minor` when the run follows the theme's fonts.
+    #[serde(default, rename = "themeFont", skip_serializing_if = "Option::is_none", with = "crate::style::theme_font")]
     pub scheme: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outline: Option<bool>,

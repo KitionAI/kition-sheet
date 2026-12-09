@@ -67,7 +67,7 @@ pub(crate) const MEMBERS: [&str; 16] = [
 pub(crate) const TEXT_FRAME: &str = "textFrame";
 pub(crate) const PARAGRAPHS: &str = "paragraphs";
 
-/// The kit's own mark of a field run: the field's type (`datetime`, `slidenum`…).
+/// The kit's own mark of a field run: the field's type (`dateTime`, `slideNumber`…).
 pub(crate) const FIELD: &str = "field";
 /// The kit's own mark of a date field's pattern (`office.Paragraph.Run` `format`).
 pub(crate) const FORMAT: &str = "format";
@@ -280,10 +280,10 @@ mod tests {
                 Paragraph::default(),
                 Paragraph {
                     runs: vec![
-                        Run { text: "7".into(), kind: RunKind::Field { field: "datetime".into(), format: None }, props: RunProps::default() },
+                        Run { text: "7".into(), kind: RunKind::Field { field: "dateTime".into(), format: None }, props: RunProps::default() },
                         Run {
                             text: "December 8, 2026".into(),
-                            kind: RunKind::Field { field: "datetime".into(), format: Some("MMMM d, yyyy".into()) },
+                            kind: RunKind::Field { field: "dateTime".into(), format: Some("MMMM d, yyyy".into()) },
                             props: RunProps::default(),
                         },
                     ],

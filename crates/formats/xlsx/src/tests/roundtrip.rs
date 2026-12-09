@@ -317,17 +317,20 @@ fn sample() -> Workbook {
                 ..stored::Series::default()
             }],
             legend: Some(kition_office_core::chart::LegendPos::Bottom),
-            data_labels: true,
-            gridlines: true,
+            labels: stored::DataLabels { value: true, ..Default::default() },
             style: Some(2),
-            x_title: Some("Region".into()),
-            y_title: Some("Amount".into()),
             ..stored::Chart::default()
         },
     };
     let of_plot = |plot: Plot| {
         let mut c = base_chart.clone();
         plot.set(&mut c.chart);
+        if !plot.is_pie() {
+            c.chart.category_axis_mut().title = Some("Region".into());
+            let y = c.chart.value_axis_mut();
+            y.title = Some("Amount".into());
+            y.major_gridlines = Some(stored::Line::default());
+        }
         // A scatter or bubble chart's series have X values where the others have categories.
         if plot.is_xy() {
             for s in &mut c.chart.series {
@@ -478,10 +481,12 @@ fn full_roundtrip() {
         assert_eq!(Plot::of(y), Plot::of(x), "chart kind");
         assert_eq!(y.title, x.title);
         assert_eq!(y.legend, x.legend);
-        assert_eq!(y.data_labels, x.data_labels);
+        assert_eq!(y.labels.value, x.labels.value);
         if !Plot::of(x).is_pie() {
-            assert_eq!(y.gridlines, x.gridlines);
-            assert_eq!((&y.x_title, &y.y_title), (&x.x_title, &x.y_title));
+            let gridlines = |c: &Chart| c.value_axis().is_some_and(|a| a.major_gridlines.is_some());
+            assert_eq!(gridlines(y), gridlines(x));
+            let titles = |c: &Chart| (c.category_axis().and_then(|a| a.title.clone()), c.value_axis().and_then(|a| a.title.clone()));
+            assert_eq!(titles(y), titles(x));
         }
         assert_eq!(y.series.len(), x.series.len());
         for (sx, sy) in x.series.iter().zip(&y.series) {

@@ -1046,7 +1046,7 @@ fn chart_subtype<'a>(cmd: &str, t: &str, p: &'a Json) -> Result<&'a str> {
 
 pub fn chart_kind(t: &str, sub: &str) -> Option<Plot> {
     if !CHART_KIND_WORDS.contains(&t) {
-        return kition_office_core::chart::ChartKind::parse(t).map(|kind| Plot::of_kind(&kind, None));
+        return kition_office_core::chart::ChartKind::parse(t).map(|kind| Plot::of_kind(&kind, Default::default(), None));
     }
     Some(match (t, sub) {
         ("column", "stacked") => Plot::StackedColumn,
@@ -1105,6 +1105,7 @@ const CHART_KIND_WORDS: [&str; 17] = [
 pub fn retype(c: &mut stored::Chart, plot: Plot) {
     if plot == Plot::Combo {
         c.kind = kition_office_core::chart::ChartKind::Column;
+        c.grouping = Grouping::Clustered;
         c.scatter_style = None;
         for (i, s) in c.series.iter_mut().enumerate() {
             if s.kind.is_none() {
@@ -1115,11 +1116,12 @@ pub fn retype(c: &mut stored::Chart, plot: Plot) {
         plot.set(c);
         for s in &mut c.series {
             s.kind = None;
+            s.grouping = None;
             s.secondary = false;
         }
     }
     let kind = c.kind.clone();
-    let xy = Plot::of_kind(&kind, None).is_xy();
+    let xy = Plot::of_kind(&kind, c.grouping, None).is_xy();
     for s in &mut c.series {
         if xy && s.x_values.is_none() {
             s.x_values = s.categories.take().map(stored::NumberData::Ref);
@@ -1272,7 +1274,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad("chart.insert", "`seriesKinds` and `secondary` are for kind: combo"));
     }
     // The chart's type is its first series'; in a combination each series has its own.
-    let mut chart_type = kind.kind();
+    let (mut chart_type, _) = kind.kind();
     if kind == Plot::Combo {
         for (i, se) in series.iter_mut().enumerate() {
             se.kind = Some(match types.as_ref().and_then(|t| t.get(i)) {
@@ -1307,8 +1309,6 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         title,
         series,
         legend: Some(if kind.is_pie() { kition_office_core::chart::LegendPos::Right } else { kition_office_core::chart::LegendPos::Bottom }),
-        data_labels: false,
-        gridlines: !matches!(kind, Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst | Plot::Funnel),
         style: Some(1),
         source: Some(stored::CellRef::new(
             &areas.iter().map(|a| format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), a.a1())).collect::<Vec<_>>().join(","),
@@ -1321,6 +1321,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
     } else {
         kind.set(&mut stored_chart);
     }
+    stored_chart.set_gridlines(!matches!(kind, Plot::Pie | Plot::Doughnut | Plot::Treemap | Plot::Sunburst | Plot::Funnel));
     let chart = Chart {
         id,
         anchor: Anchor {
@@ -1407,19 +1408,19 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
             };
         }
         if let Some(v) = bool_param(p, "dataLabels") {
-            c.data_labels = v;
+            c.labels.value = v;
         }
         if let Some(v) = bool_param(p, "gridlines") {
-            c.gridlines = v;
+            c.set_gridlines(v);
         }
         if let Some(v) = u32_param(p, "style") {
             c.style = Some(v.clamp(1, 16));
         }
         if let Some(t) = p.get("xTitle") {
-            c.x_title = t.as_str().map(str::to_string);
+            c.set_x_title(t.as_str().map(str::to_string));
         }
         if let Some(t) = p.get("yTitle") {
-            c.y_title = t.as_str().map(str::to_string);
+            c.set_y_title(t.as_str().map(str::to_string));
         }
         if let Some(at) = cell_param(p, "at") {
             c.anchor.cell = at;

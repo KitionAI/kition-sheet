@@ -80,10 +80,8 @@ fn shapes() -> Vec<Shape> {
         highlight: Some(rgb(0xFFFF00)),
         link: Some(st::Hyperlink::url("https://kition.ai")),
         lang: Some("en-US".into()),
-        alt_lang: Some("de-DE".into()),
         effects: Some(st::Effects { soft_edge: Some(2.0), ..st::Effects::default() }),
         no_proof: Some(true),
-        dirty: Some(false),
         ..st::RunProps::default()
     };
     let text = st::TextBody {
@@ -91,7 +89,11 @@ fn shapes() -> Vec<Shape> {
             st::Paragraph {
                 runs: vec![
                     st::Run::with("Rich", marked),
-                    st::Run { text: "3".into(), kind: st::RunKind::Field { field: "slidenum".into(), format: None }, props: st::RunProps::default() },
+                    st::Run {
+                        text: "3".into(),
+                        kind: st::RunKind::Field { field: "slideNumber".into(), format: None },
+                        props: st::RunProps::default(),
+                    },
                 ],
                 ..st::Paragraph::default()
             },

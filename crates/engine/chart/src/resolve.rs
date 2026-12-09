@@ -206,22 +206,22 @@ pub fn resolve(wb: &Workbook, sheet: usize, chart: &Chart) -> ChartData {
             trendline: s
                 .trendline
                 .as_ref()
-                .and_then(|t| {
-                    // The shared drawing takes the trendline's code; the stored word names it.
-                    Some(kition_office_core::chart::Trendline {
-                        kind: chart_words::trendline_code(&t.kind)?.to_string(),
+                .map(|t| {
+                    // The shared drawing takes the stored word.
+                    kition_office_core::chart::Trendline {
+                        kind: t.kind.clone(),
                         order: t.order,
                         period: t.period,
                         forward: t.forward,
                         backward: t.backward,
-                    })
+                    }
                 })
                 .filter(|t| t.check().is_ok()),
             error_bars: s
                 .error_bars
                 .as_ref()
                 .filter(|e| e.bar_type == BarType::Both && e.kind != chart_words::CUSTOM_ERROR_BARS)
-                .and_then(|e| Some(kition_office_core::chart::ErrorBars { kind: chart_words::error_bars_code(&e.kind)?.to_string(), value: e.value }))
+                .map(|e| kition_office_core::chart::ErrorBars { kind: e.kind.clone(), value: e.value })
                 .filter(|e| e.check().is_ok()),
             line_width: s.stroke.width.filter(|w| w.is_finite() && *w >= 0.0).map(|w| w.min(100.0) as f32),
             marker: s.marker.clone(),

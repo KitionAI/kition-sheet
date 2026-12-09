@@ -197,7 +197,9 @@ mod tests {
         // `auto` hands the colour back to the cell.
         let back = format_runs(r.as_ref(), "abc", &base, 0, 3, &json!({"color": { "auto": true }})).unwrap();
         assert!(runs(&back).iter().all(|(_, f)| f.color.is_none()));
-        let theme = format_runs(None, "abc", &base, 0, 1, &json!({"color": {"theme": "accent1", "mods": [["lumMod", 0.75]]}})).unwrap();
+        let theme =
+            format_runs(None, "abc", &base, 0, 1, &json!({"color": {"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}}))
+                .unwrap();
         assert_eq!(runs(&theme)[0].1.color, Some(RunColor { theme: Some(4), tint: Some(-0.25), ..RunColor::default() }));
     }
 

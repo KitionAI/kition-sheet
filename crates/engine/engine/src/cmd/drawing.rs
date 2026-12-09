@@ -25,7 +25,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, title?, legend?, dataLabels?, gridlines?, xTitle?, yTitle?} (a chart of the selected cells, or of `range`), range?}",
+            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path, description?} (an image file in the workspace), range?}",
             has_doc,
             insert
         ),
@@ -73,7 +73,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{id, kind?, title?: text|null, legend?: top|bottom|left|right|null, dataLabels?, gridlines?, xTitle?, yTitle?, series?: [{name, values, color?}] (colours only: the data are the cells)}",
+            "{id, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|null, labels?: {value?, position?, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {}|null}], series?: [{name, values, color?}] (colours only: the data are the cells)}",
             has_doc,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -265,6 +265,9 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
     if o.kind == dm::ObjectKind::Chart {
         return insert_chart(s, p, &o);
     }
+    if o.kind == dm::ObjectKind::Picture {
+        return insert_picture(s, p, &o);
+    }
     if o.kind == dm::ObjectKind::Ink {
         return Err(fail("drawing.insert", DrawingError::unsupported("kind", "ink is drawn with drawing.ink")));
     }
@@ -316,20 +319,17 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
 }
 
 /// `drawing.insert` of a chart: Insert › Chart of the selected cells (or `range`), then the members
-/// given. Its data are the cells', so categories and series are refused (DR16).
+/// given, as `drawing.describe` writes them. Its data are the cells' (DR16): categories and series
+/// given must be what the cells hold, as a description of a chart of those cells reads; otherwise
+/// nothing is inserted.
 fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
-    let given = p.get("chart").cloned().unwrap_or_else(|| json!({}));
-    for key in ["categories", "series"] {
-        if given.get(key).is_some() {
-            return Err(fail(
-                "drawing.insert",
-                DrawingError::unsupported(&format!("chart.{key}"), "a chart shows the sheet's cells: select them, or give `range`"),
-            ));
-        }
-    }
     let spec = o.chart.clone().unwrap_or_default();
-    let (t, sub) = chart_spec::insert_type(&spec.kind)
-        .ok_or_else(|| fail("drawing.insert", DrawingError::unsupported("chart.kind", "insert a chart of a type the shared controls offer")))?;
+    let mut given = p.get("chart").cloned().unwrap_or_else(|| json!({}));
+    // Its axes, as described for another chart, are this chart's main axes.
+    kition_office_core::chart::new_chart_axes(&mut given, &spec.kind);
+    let (t, sub) = chart_spec::insert_type(&spec.kind, spec.grouping).ok_or_else(|| {
+        fail("drawing.insert", DrawingError::unsupported("chart.kind", "insert a chart of a type and grouping the shared controls offer"))
+    })?;
     let mut params = json!({ "kind": t, "subtype": sub });
     if let Some(range) = p.get("range") {
         params["range"] = range.clone();
@@ -347,12 +347,20 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     // `drawing.transform` set them (one undo step with the insert: commands run inside it push none).
     let rest: serde_json::Map<String, Json> = given
         .as_object()
-        .map(|m| m.iter().filter(|(k, _)| !["kind", "title"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
+        .map(|m| m.iter().filter(|(k, _)| !["kind", "grouping", "title"].contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default();
     if !rest.is_empty() {
         let mut change = Json::Object(rest);
         change["id"] = json!(id);
-        apply(s, "drawing.chart", &change)?;
+        if let Err(error) = apply(s, "drawing.chart", &change) {
+            // Nothing is inserted: the new chart goes again.
+            let si = sheet_of_ids("drawing.insert", &s.doc()?.wb, &[&id])?;
+            edit(s, |cx| {
+                cx.sheet_mut(si)?.charts.retain(|c| c.id.to_string() != id);
+                Ok(())
+            })?;
+            return Err(error);
+        }
     }
     if let Some(f) = p.get("frame").filter(|f| f.get("x").is_some() || f.get("y").is_some()) {
         apply(
@@ -365,10 +373,46 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     Ok(json!({ "id": id }))
 }
 
+/// `drawing.insert` of a picture: the image file `picture.path` names (in the workspace, lent
+/// by the host), at `frame` (default: at the active cell, its own size up to 640 px wide), with
+/// `picture.description` as its alternative text. Answers its id.
+fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
+    let picture = o.picture.clone().unwrap_or_default();
+    let path = picture.path.ok_or_else(|| fail("drawing.insert", DrawingError::invalid("a picture is inserted with `picture: {path}`")))?;
+    let mut params = json!({ "path": path, "placement": "overCells" });
+    if let Some(alt) = picture.description {
+        params["alt"] = json!(alt);
+    }
+    // Its place: the cell under the frame's top-left corner and the offset within it.
+    let placed = p.get("frame").filter(|f| f.get("x").is_some() || f.get("y").is_some()).map(|_| (o.frame.x.max(0.0), o.frame.y.max(0.0)));
+    let mut offset = (0.0f32, 0.0f32);
+    if let Some((x, y)) = placed {
+        let d = s.doc()?;
+        let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
+        offset = ((x - sheet.col_left(cell.col)) as f32, (y - sheet.row_top(cell.row)) as f32);
+        params["at"] = json!(cell.a1());
+    }
+    if p.get("frame").is_some() {
+        params["width"] = json!(o.frame.width);
+        params["height"] = json!(o.frame.height);
+    }
+    let made = s.execute("image.insert", params)?;
+    let id = made.get("id").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new picture was not made"))?;
+    if placed.is_some() {
+        let si = s.doc()?.wb.active_sheet;
+        edit(s, |cx| {
+            if let Some(img) = cx.sheet_mut(si)?.images.iter_mut().find(|img| u64::from(img.id) == id) {
+                (img.anchor.dx, img.anchor.dy) = offset;
+            }
+            Ok(())
+        })?;
+    }
+    s.selected_shape = u32::try_from(id).ok();
+    Ok(json!({ "id": id.to_string() }))
+}
+
 fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
-    // The parameters with each chart word as the shared change takes it.
-    let taken = chart_spec::taken_words(p).map_err(|e| fail(cmd, e))?;
-    let p: &Json = &taken;
     let op = DrawingOp::parse(cmd, p).map_err(|e| fail(cmd, e))?;
     let ids: Vec<u32> = op.ids().iter().map(|id| id.parse::<u32>().map_err(|_| fail(cmd, DrawingError::not_found(id)))).collect::<Result<_>>()?;
     let d = s.doc()?;
@@ -694,6 +738,8 @@ pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
         stroke: if sh.stroke.is_empty() { None } else { dm::Stroke::try_from(&sh.stroke).ok() },
         text: Some(rich_text(sh)),
         chart: None,
+        picture: None,
+        table: None,
         ink: None,
         members: None,
         effects: dm::Effects::try_from(&sh.effects).ok().filter(|e| !e.is_empty()),
@@ -778,13 +824,16 @@ pub(super) fn cell_color(c: kition_sheet_model::Color) -> Option<dm::Color> {
     stored::described_colour(&c.stored()?).ok()
 }
 
-/// A described colour as a cell colour: an RGB value or a theme slot with no transform, `lumMod`,
-/// or `lumMod` and `lumOff` making a tint, opaque.
+/// A described colour as a cell colour: an RGB value or a theme slot with no transform, `luminanceMultiply`,
+/// or `luminanceMultiply` and `luminanceOffset` making a tint, opaque.
 #[cfg(test)]
 pub(super) fn cell_color_back(c: &dm::Color) -> std::result::Result<kition_sheet_model::Color, DrawingError> {
     let stored = stored::stored_colour(c).map_err(unsupported("color"))?;
     kition_sheet_model::Color::from_stored(&stored).ok_or_else(|| {
-        DrawingError::unsupported("color.mods", "a chart colour is opaque RGB, or a theme colour with at most a tint (lumMod, lumOff)")
+        DrawingError::unsupported(
+            "color.mods",
+            "a chart colour is opaque RGB, or a theme colour with at most a tint (luminanceMultiply, luminanceOffset)",
+        )
     })
 }
 
@@ -1144,7 +1193,7 @@ mod tests {
         s.execute("drawing.transform", json!({ "ids": [id], "dx": 30, "dy": 10, "rotateBy": 45 })).unwrap();
         s.execute(
             "drawing.format",
-            json!({ "ids": [id], "fill": { "color": { "theme": "accent1", "mods": [["lumMod", 0.75]] } }, "geometry": { "preset": "star5" } }),
+            json!({ "ids": [id], "fill": { "color": { "theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] } }, "geometry": { "preset": "star5" } }),
         )
         .unwrap();
         s.execute("drawing.text", json!({ "id": id, "text": "Q4" })).unwrap();
@@ -1207,9 +1256,14 @@ mod tests {
         s.execute("cell.set", json!({ "cell": "B3", "input": "25" })).unwrap();
         assert_eq!(obj(&mut s, &id).chart.unwrap().series[0].values[1], Some(25.0));
 
-        s.execute("drawing.chart", json!({ "id": id, "kind": "column", "dataLabels": true, "yTitle": "USD", "series": [{ "name": "East", "values": [10, 25], "color": { "rgb": "#FF0000" } }, { "name": "West", "values": [4, 6] }] })).unwrap();
+        s.execute("drawing.chart", json!({ "id": id, "kind": "column", "labels": { "value": true }, "axes": [{ "id": 2, "title": "USD" }], "series": [{ "name": "East", "values": [10, 25], "color": { "rgb": "#FF0000" } }, { "name": "West", "values": [4, 6] }] })).unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
-        assert_eq!((c.kind, c.data_labels, c.y_title.as_deref()), (kition_office_core::chart::ChartKind::Column, true, Some("USD")));
+        assert_eq!((c.kind, c.labels.value, c.y_axis.title.as_deref()), (kition_office_core::chart::ChartKind::Column, true, Some("USD")));
+        // The members that stood beside them once are refused, naming where they are now.
+        for (old, now) in [("dataLabels", "labels.value"), ("yTitle", "axes")] {
+            let e = s.execute("drawing.chart", json!({ "id": id, old: true })).unwrap_err();
+            assert!(e.to_string().contains(now), "{old}: {e}");
+        }
         assert_eq!(c.series[0].color, Some(dm::Color::rgb(stored::Rgb(255, 0, 0))));
         // Its data are the cells': a change to them is refused, and changes nothing.
         let e = s.execute("drawing.chart", json!({ "id": id, "title": "No", "categories": ["X", "Y"] })).unwrap_err();
@@ -1232,7 +1286,7 @@ mod tests {
         let o: DrawingObject = serde_json::from_value(objects.iter().find(|o| o["kind"] == "chart").unwrap().clone()).unwrap();
         let c = o.chart.unwrap();
         assert_eq!(
-            (c.kind, c.data_labels, c.y_title.as_deref(), c.series[0].values.clone()),
+            (c.kind, c.labels.value, c.y_axis.title.as_deref(), c.series[0].values.clone()),
             (kition_office_core::chart::ChartKind::Column, true, Some("USD"), vec![Some(10.0), Some(25.0)])
         );
         back.execute("drawing.chart", json!({ "id": o.id, "legend": null })).unwrap();
@@ -1244,14 +1298,14 @@ mod tests {
         // Axes, label positions, line widths and markers, in one step each, undone, and saved.
         back.execute(
             "drawing.chart",
-            json!({ "id": o.id, "yAxis": { "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, "xAxis": { "hidden": true }, "dataLabelPosition": "bottom", "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
+            json!({ "id": o.id, "axes": [{ "id": 2, "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, { "id": 1, "hidden": true }], "labels": { "position": "bottom" }, "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
         )
         .unwrap();
         let set = |s: &mut Session| obj(s, &o.id).chart.unwrap();
         let c = set(&mut back);
         assert_eq!((c.y_axis.max, c.y_axis.major, c.y_axis.number_format.as_deref(), c.x_axis.hidden), (Some(50.0), Some(10.0), Some("0.0"), true));
         assert_eq!(
-            (c.data_label_position.as_deref(), c.series[0].marker.as_deref(), c.series[0].line_width),
+            (c.labels.position.as_deref(), c.series[0].marker.as_deref(), c.series[0].line_width),
             (Some("bottom"), Some("square"), Some(4.0))
         );
         back.execute("edit.undo", json!({})).unwrap();
@@ -1262,11 +1316,13 @@ mod tests {
         again.execute("file.open", json!({"name": "c.xlsx", "base64": b64})).unwrap();
         let r = super::objects(&again.doc().unwrap().wb).into_iter().find_map(|o| o.chart).unwrap();
         assert_eq!(
-            (r.y_axis, r.x_axis.hidden, r.data_label_position, r.series[0].marker.clone()),
-            (c.y_axis, true, c.data_label_position, c.series[0].marker.clone())
+            (r.y_axis, r.x_axis.hidden, r.labels.position, r.series[0].marker.clone()),
+            (c.y_axis, true, c.labels.position, c.series[0].marker.clone())
         );
         // A position the type does not take, and bounds on a category axis, are refused.
-        for (change, says) in [(json!({ "dataLabelPosition": "outsideEnd" }), "invalid"), (json!({ "xAxis": { "min": 1 } }), "unsupported")] {
+        for (change, says) in
+            [(json!({ "labels": { "position": "outsideEnd" } }), "invalid"), (json!({ "axes": [{ "id": 1, "min": 1 }] }), "unsupported")]
+        {
             let mut p = change.clone();
             p["id"] = json!(o.id);
             let e = back.execute("drawing.chart", p).unwrap_err();
@@ -1274,7 +1330,7 @@ mod tests {
         }
         // A type that does not take the position goes back to its own.
         back.execute("drawing.chart", json!({ "id": o.id, "kind": "column" })).unwrap();
-        assert_eq!(set(&mut back).data_label_position, None);
+        assert_eq!(set(&mut back).labels.position, None);
         back.execute("drawing.delete", json!({ "ids": [o.id] })).unwrap();
         assert!(back.execute("drawing.describe", json!({})).unwrap()["objects"].as_array().unwrap().iter().all(|o| o["kind"] != "chart"));
     }
@@ -1330,11 +1386,11 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        let gradient = json!({ "gradient": { "stops": [{ "pos": 0, "color": { "rgb": "#204080" } }, { "pos": 1, "color": { "rgb": "#C7CFDF" } }], "angle": 90 } });
+        let gradient = json!({ "gradient": { "stops": [{ "position": 0, "color": { "rgb": "#204080" } }, { "position": 1, "color": { "rgb": "#C7CFDF" } }], "angle": 90 } });
         s.execute("drawing.format", json!({ "ids": [id], "fill": gradient })).unwrap();
         let expected: dm::Fill = serde_json::from_value(gradient).unwrap();
         assert_eq!(obj(&mut s, &id).fill.as_ref(), Some(&expected));
-        s.execute("drawing.format", json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "pos": 0, "color": { "rgb": "#FFFFFF" } }, { "pos": 1, "color": { "rgb": "#000000" } }], "path": "circle" } } })).unwrap();
+        s.execute("drawing.format", json!({ "ids": [id], "fill": { "gradient": { "stops": [{ "position": 0, "color": { "rgb": "#FFFFFF" } }, { "position": 1, "color": { "rgb": "#000000" } }], "path": "circle" } } })).unwrap();
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).fill.as_ref(), Some(&expected));
         // Saved as .xlsx and reopened.
@@ -1400,7 +1456,7 @@ mod tests {
             .to_string();
         let paragraphs = json!([
             { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": { "rgb": "#C00000" } }] },
-            { "runs": [{ "text": "up 12%", "italic": true, "underline": true, "fontFamily": "Arial" }] }
+            { "runs": [{ "text": "up 12%", "italic": true, "underline": "single", "fontFamily": "Arial" }] }
         ]);
         s.execute("drawing.text", json!({ "id": id, "text": { "paragraphs": paragraphs } })).unwrap();
         let check = |t: dm::TextBody| {
@@ -1409,7 +1465,7 @@ mod tests {
             let r = &t.paragraphs[0].runs[1];
             assert_eq!((r.bold, r.font_size, r.color.clone()), (Some(true), Some(18.0), Some(dm::Color::rgb(stored::Rgb(0xC0, 0, 0)))));
             let r = &t.paragraphs[1].runs[0];
-            assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(true), Some("Arial")));
+            assert_eq!((r.italic, r.underline, r.font_family.as_deref()), (Some(true), Some(stored::Underline::Single), Some("Arial")));
         };
         check(obj(&mut s, &id).text.unwrap());
         // It is drawn so: the bold run at 18 pt, in the middle.
@@ -1710,7 +1766,7 @@ mod tests {
         let before = lines(&s);
         s.execute(
             "drawing.chart",
-            json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": "linear", "errorBars": { "kind": "standardError" } }] }),
+            json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": { "kind": "linear" }, "errorBars": { "kind": "standardError" } }] }),
         )
         .unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
@@ -1719,7 +1775,10 @@ mod tests {
             ("linear", "standardError")
         );
         // A file's code is not a word a command takes: the refusal names the words.
-        let refused = s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": "exp" }] })).unwrap_err().to_string();
+        let refused = s
+            .execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": { "kind": "exp" } }] }))
+            .unwrap_err()
+            .to_string();
         assert!(refused.contains("exponential") && refused.contains("movingAverage"), "{refused}");
         // One trendline, and an error bar with its two caps on each of the four columns.
         assert_eq!(lines(&s), before + 1 + 4 * 3);

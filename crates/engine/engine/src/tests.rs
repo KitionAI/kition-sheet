@@ -2088,8 +2088,9 @@ fn entering_a_cell_with_runs_keeps_them_when_they_spell_its_text() {
     assert!(s.execute("cell.set", json!({"cell": "D4", "input": "x", "runs": "bold"})).is_err());
 }
 
-/// A cell's runs read with cell.get go back to cell.set unchanged: a run's colour reads as the
-/// shared colour (`{"rgb": "#FF0000"}`), a file's legacy index beside it as `colorKept`.
+/// A cell's runs read with cell.get go back to range.setValues unchanged: a run's colour reads as
+/// the shared colour (`{"rgb": "#FF0000"}`), a file's legacy index as the colour it is, with no
+/// second spelling beside it.
 #[test]
 fn runs_read_with_cell_get_write_back_unchanged() {
     use kition_sheet_model::{Cell, RichText, RunColor, RunFont, StyleId, TextRun};
@@ -2101,9 +2102,10 @@ fn runs_read_with_cell_get_write_back_unchanged() {
     sheet.set_cell(CellRef::parse("E1").unwrap(), Cell::rich_text(rich, StyleId::DEFAULT));
     let read = s.execute("cell.get", json!({"cell": "E1"})).unwrap()["runs"].clone();
     assert_eq!(read[0]["font"]["color"], json!({"rgb": "#FF0000"}), "{read}");
-    assert_eq!(read[1]["font"]["colorKept"], json!({"indexed": 12}), "{read}");
+    assert_eq!(read[1]["font"]["color"], json!({"rgb": "#0000FF"}), "{read}");
+    assert!(read[1]["font"].get("colorKept").is_none(), "{read}");
     for cell in ["E1", "E2"] {
-        s.execute("cell.set", json!({"cell": cell, "input": "abcd", "runs": read})).unwrap();
+        s.execute("range.setValues", json!({"range": cell, "values": [[{"runs": read}]]})).unwrap();
         assert_eq!(s.execute("cell.get", json!({"cell": cell})).unwrap()["runs"], read, "{cell}");
     }
 }

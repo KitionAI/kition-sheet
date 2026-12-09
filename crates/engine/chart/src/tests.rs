@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use kition_office_core::chart::{AxisSpec, LegendPos};
+use kition_office_core::chart::LegendPos;
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_model::stored::{self, LabelPos, NumberData, SeriesName};
 use kition_sheet_model::{Anchor, Chart, Plot, SparklineKind, Style, Workbook};
@@ -16,14 +16,15 @@ fn chart(kind: Plot) -> Chart {
         chart: stored::Chart {
             title: Some("Quarterly Sales".into()),
             legend: Some(LegendPos::Bottom),
-            data_labels: true,
-            gridlines: true,
-            x_title: Some("Quarter".into()),
-            y_title: Some("Revenue".into()),
+            labels: stored::DataLabels { value: true, ..Default::default() },
             ..stored::Chart::default()
         },
     };
     kind.set(&mut c.chart);
+    c.chart.category_axis_mut().title = Some("Quarter".into());
+    let y = c.chart.value_axis_mut();
+    y.title = Some("Revenue".into());
+    y.major_gridlines = Some(stored::Line::default());
     c
 }
 
@@ -318,7 +319,7 @@ fn pixel(img: &[u8], w: u32, x: u32, y: u32) -> [u8; 4] {
 #[test]
 fn rasterize_bar_center_has_bar_color() {
     let mut c = chart(Plot::Column);
-    c.data_labels = false;
+    c.labels.value = false;
     let d = sample(Plot::Column);
     let (w, h) = (640u32, 400u32);
     let prims = render(&c, &d, w as f32, h as f32, &ApproxMeasure);
@@ -440,7 +441,7 @@ fn thousands_of_points_are_decimated() {
     let n = 50_000;
     let vals: Vec<f64> = (0..n).map(|i| ((i as f64) * 0.01).sin() * 100.0 + i as f64 * 0.001).collect();
     let mut c = chart(Plot::Line);
-    c.data_labels = true;
+    c.labels.value = true;
     let d = ChartData { plot: Plot::Line, points: vec![], categories: vec![], series: vec![series("big", &vals, [9, 9, 9, 255], Plot::Line)] };
     let prims = render(&c, &d, 800.0, 400.0, &ApproxMeasure);
     let max_line = prims
@@ -565,8 +566,8 @@ fn fuzz_random_data_and_sizes() {
         let d = ChartData { plot: kind, points: vec![], categories: (0..ncat).map(|i| "c".repeat(i % 7) + &i.to_string()).collect(), series };
         let mut c = chart(kind);
         c.legend = [None, Some(LegendPos::Bottom), Some(LegendPos::Top), Some(LegendPos::Left), Some(LegendPos::Right)][(r.next() % 5) as usize];
-        c.data_labels = r.next().is_multiple_of(2);
-        c.gridlines = r.next().is_multiple_of(2);
+        c.labels.value = r.next().is_multiple_of(2);
+        c.value_axis_mut().major_gridlines = r.next().is_multiple_of(2).then(stored::Line::default);
         if r.next().is_multiple_of(3) {
             c.title = None;
         }
@@ -641,8 +642,9 @@ fn treemap_and_histogram_shapes() {
 #[test]
 fn a_value_axis_takes_the_bounds_unit_and_format_set() {
     let mut c = chart(Plot::Line);
-    c.data_labels = false;
-    c.y_axis = AxisSpec { min: Some(-10000.0), max: Some(70000.0), major: Some(20000.0), number_format: Some("0.0".into()), hidden: false };
+    c.labels.value = false;
+    let y = c.value_axis_mut();
+    (y.min, y.max, y.major, y.number_format, y.hidden) = (Some(-10000.0), Some(70000.0), Some(20000.0), Some("0.0".into()), false);
     let prims = render(&c, &sample(Plot::Line), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     // Ticks count from the minimum set, in the format set.
@@ -651,8 +653,8 @@ fn a_value_axis_takes_the_bounds_unit_and_format_set() {
     }
     assert!(!t.iter().any(|l| *l == "0.0" || l.starts_with('$')), "{t:?}");
     // A hidden axis shows no labels, and neither does a hidden category axis.
-    c.y_axis.hidden = true;
-    c.x_axis.hidden = true;
+    c.value_axis_mut().hidden = true;
+    c.category_axis_mut().hidden = true;
     let prims = render(&c, &sample(Plot::Line), 640.0, 400.0, &ApproxMeasure);
     let t = texts(&prims);
     assert!(!t.iter().any(|l| l.ends_with(".0") || (l.starts_with('Q') && l.len() == 2)), "{t:?}");
@@ -661,7 +663,7 @@ fn a_value_axis_takes_the_bounds_unit_and_format_set() {
 #[test]
 fn series_markers_and_line_widths_are_drawn_as_set() {
     let mut c = chart(Plot::Line);
-    c.data_labels = false;
+    c.labels.value = false;
     let mut d = sample(Plot::Line);
     d.series[0].marker = Some("square".into());
     d.series[0].line_width = Some(5.0);
@@ -680,7 +682,7 @@ fn series_markers_and_line_widths_are_drawn_as_set() {
 fn data_labels_sit_where_the_position_says() {
     let label_y = |place: Option<&str>| {
         let mut c = chart(Plot::Column);
-        c.data_label_position = place.and_then(LabelPos::parse);
+        c.labels.position = place.and_then(LabelPos::parse);
         let mut d = sample(Plot::Column);
         d.series.truncate(1);
         let prims = render(&c, &d, 640.0, 400.0, &ApproxMeasure);

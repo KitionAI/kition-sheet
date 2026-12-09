@@ -74,7 +74,13 @@ fn a_rich_cell_reads_back_with_every_property() {
     let (read, _) = kdm_model::read_document(s.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("rich text round trip", &common::rich(), &read);
     let c = read.sheets[0].cell(at("E6")).unwrap_or_else(|| panic!("E6"));
-    assert_eq!(c.runs(), Some(&rich_runs()));
+    // A run's colour reads back as the colour it is (the stored shared colour), not the file's
+    // spelling of it (an unrounded tint).
+    let mut expected = rich_runs();
+    for run in &mut expected.runs {
+        run.font.color = run.font.color.as_ref().and_then(kition_sheet_model::RunColor::shared).map(kition_sheet_model::RunColor::from_shared);
+    }
+    assert_eq!(c.runs(), Some(&expected));
 
     // In the replica: one mark per property, the newer ones included.
     let s = first(&base(), &blobs);
@@ -83,22 +89,7 @@ fn a_rich_cell_reads_back_with_every_property() {
     let keys: Vec<&str> = marked[0].attributes.keys().map(String::as_str).collect();
     assert_eq!(
         keys,
-        [
-            "baseline",
-            "bold",
-            "charset",
-            "color",
-            "colorKept",
-            "extra",
-            "fontClass",
-            "fontFamily",
-            "fontSize",
-            "italic",
-            "scheme",
-            "strikethrough",
-            "underline",
-            "underlineStyle"
-        ],
+        ["baseline", "bold", "charset", "color", "extra", "fontClass", "fontFamily", "fontSize", "italic", "strikethrough", "themeFont", "underline"],
         "every property of the first run"
     );
     assert_eq!(marked[0].attributes.get("extra"), Some(&json!({ "outline": true, "shadow": false, "condense": true, "extend": false })));
@@ -158,12 +149,12 @@ fn plain_text_over_a_rich_cell_unmarks_it_and_new_runs_mark_a_plain_cell() {
     assert_eq!(delta, vec![Marked::new("Total due now")], "no mark left behind");
 }
 
-/// The `Cell` schema of Kition Sheet 0.4.x: no `fontClass`, `charset`, `scheme` or `extra` marks,
+/// The `Cell` schema of Kition Sheet 0.4.x: no `fontClass`, `charset`, `themeFont` or `extra` marks,
 /// the same schema version.
 fn schema_0_4() -> Arc<Schema> {
     let mut raw: serde_json::Value = serde_json::from_str(include_str!("../model/schema.json")).unwrap_or_else(|e| panic!("schema: {e}"));
     let marks = raw["types"]["Cell"]["fields"]["text"]["marks"].as_object_mut().unwrap_or_else(|| panic!("marks"));
-    for key in ["fontClass", "charset", "scheme", "extra"] {
+    for key in ["fontClass", "charset", "themeFont", "extra"] {
         assert!(marks.remove(key).is_some(), "{key} is declared");
     }
     Arc::new(Schema::parse(&raw.to_string()).unwrap_or_else(|e| panic!("0.4 schema: {e}")))
@@ -192,6 +183,8 @@ fn a_0_4_peer_reads_rich_cells_and_its_typing_keeps_the_newer_marks() {
         shadow: None,
         condense: None,
         extend: None,
+        // The colour as stored, the shared colour (the file's unrounded tint is not kept).
+        color: rich_runs().runs[0].font.color.as_ref().and_then(kition_sheet_model::RunColor::shared).map(kition_sheet_model::RunColor::from_shared),
         ..rich_runs().runs[0].font.clone()
     };
     assert_eq!(first, known, "the properties it knows");
@@ -205,5 +198,8 @@ fn a_0_4_peer_reads_rich_cells_and_its_typing_keeps_the_newer_marks() {
     let c = read.sheets[0].cell(at("A1")).unwrap_or_else(|| panic!("A1"));
     assert_eq!(c.value, Value::text("Total sum due now"));
     let got = c.runs().map(|r| r.runs.clone()).unwrap_or_default();
-    assert_eq!(got[0], TextRun::new("Total sum ", rich_runs().runs[0].font.clone()), "the newer marks cover the old peer's typing too");
+    // The colour as stored: the shared colour (the file's unrounded tint is not kept).
+    let mut font = rich_runs().runs[0].font.clone();
+    font.color = font.color.as_ref().and_then(kition_sheet_model::RunColor::shared).map(kition_sheet_model::RunColor::from_shared);
+    assert_eq!(got[0], TextRun::new("Total sum ", font), "the newer marks cover the old peer's typing too");
 }

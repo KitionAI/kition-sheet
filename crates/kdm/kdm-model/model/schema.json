@@ -42,8 +42,7 @@
                 "recent": {
                   "items": {
                     "members": {
-                      "color": { "type": "kdm.Color", "optional": true },
-                      "kept": { "type": "RunColor", "optional": true, "description": "The file's own spelling, only where `color` does not give it back." }
+                      "color": { "type": "kdm.Color" }
                     }
                   },
                   "description": "Recently used colours.",
@@ -492,38 +491,15 @@
           "marks": {
             "bold": { "expand": "after", "kind": "boolean" },
             "italic": { "expand": "after", "kind": "boolean" },
-            "underline": { "expand": "after", "kind": "boolean" },
-            "underlineStyle": {
-              "expand": "after",
-              "values": [
-                "words",
-                "double",
-                "thick",
-                "dotted",
-                "dottedThick",
-                "dashed",
-                "dashedThick",
-                "longDashed",
-                "longDashedThick",
-                "dotDash",
-                "dotDashThick",
-                "dotDotDash",
-                "dotDotDashThick",
-                "wavy",
-                "wavyThick",
-                "wavyDouble"
-              ]
-            },
-            "underlineAccounting": { "expand": "after", "kind": "boolean", "description": "The underline is an accounting one, under the whole cell." },
+            "underline": { "expand": "after", "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"], "description": "The underline: an accounting one runs under the whole cell." },
             "strikethrough": { "expand": "after", "values": ["none", "single", "double"] },
             "fontFamily": { "expand": "after", "kind": "string" },
             "fontSize": { "expand": "after", "unit": "pt" },
             "color": { "expand": "after", "type": "kdm.Color" },
-            "colorKept": { "expand": "after", "type": "RunColor", "description": "The file's spelling of `color`, only where `color` does not give it back." },
             "baseline": { "expand": "after", "unit": "ratio" },
             "fontClass": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font's class number (1 roman, 2 swiss, 3 modern, ...), as the file gives it." },
             "charset": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it." },
-            "scheme": { "expand": "after", "kind": "string", "description": "The theme font it follows (`major`, `minor`)." },
+            "themeFont": { "expand": "after", "values": ["major", "minor"], "description": "The theme font it follows." },
             "extra": {
               "expand": "after",
               "members": {
@@ -895,7 +871,7 @@
             "alt": { "kind": "string" },
             "blipExt": { "kind": "string", "description": "The picture's extension elements, kept as written.", "optional": true },
             "crop": { "type": "office.Crop", "optional": true },
-            "adjust": { "type": "office.PictureAdjust", "optional": true }
+            "adjust": { "type": "office.Picture.Adjust", "optional": true }
           }
         },
         "asset": { "kind": "json", "optional": true, "type": "kdm.AssetRef" },
@@ -924,9 +900,9 @@
         },
         "id": { "kind": "integer", "optional": true, "description": "The drawing id." },
         "kind": { "kind": "enum", "values": ["shape", "textBox", "icon", "ink"], "optional": true, "description": "Left out: shape." },
-        "geometry": { "kind": "json", "type": "office.Geom", "optional": true, "description": "Its outline. Left out: a rectangle." },
+        "geometry": { "kind": "json", "type": "office.Geometry", "optional": true, "description": "Its outline. Left out: a rectangle." },
         "fill": { "kind": "json", "type": "office.Fill", "optional": true, "description": "Left out: not filled." },
-        "stroke": { "kind": "json", "type": "office.Line", "optional": true, "description": "Its outline's pen. Left out: none set." },
+        "stroke": { "kind": "json", "type": "office.Stroke", "optional": true, "description": "Its outline's pen. Left out: none set." },
         "effects": { "kind": "json", "type": "office.Effects", "optional": true, "description": "Left out: none." },
         "ink": { "kind": "json", "items": { "type": "office.InkStroke" }, "optional": true, "description": "An ink shape's strokes." },
         "groups": {
@@ -964,29 +940,28 @@
             "fontFamily": { "expand": "after", "kind": "string" },
             "fontFamilyEastAsian": { "expand": "after", "kind": "string" },
             "fontFamilyComplexScript": { "expand": "after", "kind": "string" },
+            "themeFont": { "expand": "after", "values": ["major", "minor"] },
+            "themeFontEastAsian": { "expand": "after", "values": ["major", "minor"] },
+            "themeFontComplexScript": { "expand": "after", "values": ["major", "minor"] },
             "fontFamilySymbol": { "expand": "after", "kind": "string" },
             "fontSize": { "expand": "after", "unit": "pt" },
             "bold": { "expand": "after", "kind": "boolean" },
             "italic": { "expand": "after", "kind": "boolean" },
-            "underline": { "expand": "after", "kind": "boolean" },
-            "underlineStyle": { "expand": "after", "values": ["words", "double", "thick", "dotted", "dottedThick", "dashed", "dashedThick", "longDashed", "longDashedThick", "dotDash", "dotDashThick", "dotDotDash", "dotDotDashThick", "wavy", "wavyThick", "wavyDouble"]},
+            "underline": { "expand": "after", "values": ["none", "single", "words", "double", "thick", "dotted", "dottedThick", "dashed", "dashedThick", "longDashed", "longDashedThick", "dotDash", "dotDashThick", "dotDotDash", "dotDotDashThick", "wavy", "wavyThick", "wavyDouble"] },
             "underlineColor": { "expand": "after", "type": "kdm.Color" },
-            "strikethrough": { "expand": "after", "values": ["none", "single", "double"]},
+            "strikethrough": { "expand": "after", "values": ["none", "single", "double"] },
             "baseline": { "expand": "after", "unit": "ratio" },
-            "caps": { "expand": "after", "values": ["none", "small", "all"]},
+            "caps": { "expand": "after", "values": ["none", "small", "all"] },
             "spacing": { "expand": "after", "unit": "pt" },
-            "kern": { "expand": "after", "unit": "pt" },
+            "kerningFrom": { "expand": "after", "unit": "pt" },
             "color": { "expand": "after", "type": "kdm.Color" },
             "fill": { "expand": "after", "type": "office.Fill" },
-            "stroke": { "expand": "after", "type": "office.Line" },
+            "stroke": { "expand": "after", "type": "office.Stroke" },
             "highlight": { "expand": "after", "type": "kdm.Color" },
             "link": { "expand": "none", "type": "office.Hyperlink" },
-            "lang": { "expand": "after", "kind": "string" },
-            "altLang": { "expand": "after", "kind": "string" },
+            "language": { "expand": "after", "kind": "string" },
             "effects": { "expand": "after", "type": "office.Effects" },
-            "noProof": { "expand": "after", "kind": "boolean" },
-            "dirty": { "expand": "after", "kind": "boolean" },
-            "smtClean": { "expand": "after", "kind": "boolean" },
+            "proofing": { "expand": "after", "kind": "boolean" },
             "field": { "expand": "none", "kind": "string" },
             "format": { "expand": "none", "kind": "string" }
           }
@@ -1023,7 +998,7 @@
         "vertical": { "values": ["top", "center", "bottom", "justify", "distributed"] },
         "wrap": { "kind": "boolean" },
         "shrink": { "kind": "boolean" },
-        "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
+        "indentLevel": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
         "rotation": { "kind": "integer", "minimum": -90, "maximum": 90, "description": "Text rotation in degrees, counterclockwise." },
         "textDirection": { "values": ["stacked"], "optional": true, "description": "`stacked`: one letter under another. Left out: along the rotation." }
       },
@@ -1097,40 +1072,10 @@
       },
       "description": "Where an object sits, the cell it starts in by index with its offset, its size and how it follows the cells."
     },
-    "CellFill": {
-      "members": {
-        "pattern": {
-          "values": [
-            "none",
-            "solid",
-            "gray50",
-            "gray75",
-            "gray25",
-            "gray125",
-            "gray0625",
-            "darkHorizontal",
-            "darkVertical",
-            "darkDown",
-            "darkUp",
-            "darkGrid",
-            "darkTrellis",
-            "lightHorizontal",
-            "lightVertical",
-            "lightDown",
-            "lightUp",
-            "lightGrid",
-            "lightTrellis"
-          ]
-        },
-        "fg": { "type": "kdm.Color", "optional": true, "description": "The pattern's colour (a solid fill's colour); left out: automatic." },
-        "bg": { "type": "kdm.Color", "optional": true, "description": "The colour behind the pattern; left out: automatic." }
-      },
-      "description": "A cell format's fill: a pattern in two colours."
-    },
     "CellFormat": {
       "members": {
         "font": { "type": "Font" },
-        "fill": { "type": "CellFill" },
+        "fill": { "type": "office.Fill", "description": "The cell's fill: none, a colour, or a pattern (`percent50`, `percent12`, `percent6`, `darkHorizontal`, …)." },
         "borders": { "type": "Borders" },
         "align": { "type": "Alignment" },
         "numberFormat": { "kind": "string", "description": "The number format code (`0.0%`, `General`)." },
@@ -1199,9 +1144,9 @@
         "underline": { "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"] },
         "strikethrough": { "values": ["none", "single"] },
         "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." },
-        "verticalPosition": { "values": ["baseline", "superscript", "subscript"], "description": "Raised or lowered text." },
+        "baseline": { "unit": "ratio", "optional": true, "description": "Raised (0.3, superscript) or lowered (-0.25, subscript) text; left out: on the baseline." },
         "charset": { "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it.", "optional": true },
-        "scheme": { "kind": "string", "description": "The theme font it follows (`major`, `minor`); left out: none.", "optional": true }
+        "themeFont": { "values": ["major", "minor"], "description": "The theme font it follows; left out: none.", "optional": true }
       },
       "description": "A cell format's font."
     },
@@ -1272,16 +1217,6 @@
       "description": "An object's size and how it follows the cells; `Anchor` and `CellAnchor` add the cell it starts in (`from`)."
     },
     "RangeToken": { "kind": "string", "description": "A range token: `r;r,c;c` by line tokens (`*` for a whole axis), or `r,c` for one cell." },
-    "RunColor": {
-      "members": {
-        "auto": { "kind": "boolean", "optional": true },
-        "rgb": { "kind": "string", "description": "`AARRGGBB` or `RRGGBB` hexadecimal, as written.", "optional": true },
-        "theme": { "kind": "integer", "minimum": 0, "description": "A theme colour index.", "optional": true },
-        "indexed": { "kind": "integer", "minimum": 0, "description": "A legacy palette index.", "optional": true },
-        "tint": { "kind": "number", "unit": "ratio", "minimum": -1, "maximum": 1, "description": "Lighter (above 0) or darker (below 0), -1 to 1.", "optional": true }
-      },
-      "description": "A colour as the file spells it."
-    },
     "TableStyle": {
       "members": {
         "name": { "kind": "string", "description": "The style's name." },

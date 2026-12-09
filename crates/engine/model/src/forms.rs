@@ -561,30 +561,16 @@ pub mod recent_colors {
     use crate::style::Color;
 
     #[derive(Serialize, Deserialize)]
+    #[serde(deny_unknown_fields)]
     struct Entry {
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        color: Option<Color>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        kept: Option<RunColor>,
+        color: Color,
     }
 
     pub fn serialize<S: Serializer>(colors: &[RunColor], s: S) -> Result<S::Ok, S::Error> {
-        s.collect_seq(colors.iter().map(|c| {
-            let color = c.shared();
-            let kept = (color.map(RunColor::from_shared).as_ref() != Some(c)).then(|| c.clone());
-            Entry { color, kept }
-        }))
+        s.collect_seq(colors.iter().filter_map(RunColor::shared).map(|color| Entry { color }))
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<RunColor>, D::Error> {
-        Ok(Vec::<Entry>::deserialize(d)?
-            .into_iter()
-            .filter_map(|e| match (e.kept, e.color) {
-                (Some(kept), Some(color)) if kept.shared() == Some(color) => Some(kept),
-                (Some(kept), None) => Some(kept),
-                (_, Some(color)) => Some(RunColor::from_shared(color)),
-                (None, None) => None,
-            })
-            .collect())
+        Ok(Vec::<Entry>::deserialize(d)?.into_iter().map(|e| RunColor::from_shared(e.color)).collect())
     }
 }

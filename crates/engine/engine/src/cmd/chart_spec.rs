@@ -6,39 +6,41 @@
 //! are edited, or the chart given other ranges (Select Data).
 
 use kition_office_core::Xfrm;
-use kition_office_core::chart::{ChartKind as Kind, ChartSpec};
+use kition_office_core::chart::{ChartKind as Kind, ChartSpec, Grouping};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
 use kition_sheet_chart::WorkbookCells;
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook};
+use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Sheet, Workbook};
 use kition_sheet_model::{chart_words, stored};
 use serde_json::json;
 
-/// The plot of a shared type the description edits (not one named by its element).
-pub(crate) fn type_of(k: &Kind) -> Option<Plot> {
-    (!matches!(k, Kind::Other(_))).then(|| Plot::of_kind(k, None))
+/// The plot of a shared type and grouping the description edits (not one named by its element).
+pub(crate) fn type_of(k: &Kind, grouping: Grouping) -> Option<Plot> {
+    (!matches!(k, Kind::Other(_))).then(|| Plot::of_kind(k, grouping, None))
 }
 
-/// `chart.insert`'s `type` and `subtype` for a shared type.
-pub fn insert_type(k: &Kind) -> Option<(&'static str, &'static str)> {
-    Some(match k {
-        Kind::Column => ("column", "clustered"),
-        Kind::StackedColumn => ("column", "stacked"),
-        Kind::PercentColumn => ("column", "stacked100"),
-        Kind::Bar => ("bar", "clustered"),
-        Kind::StackedBar => ("bar", "stacked"),
-        Kind::PercentBar => ("bar", "stacked100"),
-        Kind::Line => ("line", ""),
-        Kind::LineMarkers => ("line", "markers"),
-        Kind::StackedLine => ("line", "stacked"),
-        Kind::Area => ("area", ""),
-        Kind::StackedArea => ("area", "stacked"),
-        Kind::Pie => ("pie", ""),
-        Kind::Doughnut => ("doughnut", ""),
-        Kind::Scatter => ("scatter", ""),
-        Kind::Radar => ("radar", ""),
-        Kind::Other(_) => return None,
+/// `chart.insert`'s `type` and `subtype` for a shared type and grouping: the editor's subtype
+/// `stacked` is the grouping `stacked`, `stacked100` is `percentStacked`. A grouping the type does
+/// not stack by (a percent-stacked line or area) has none.
+pub fn insert_type(k: &Kind, grouping: Grouping) -> Option<(&'static str, &'static str)> {
+    Some(match (k, grouping) {
+        (Kind::Column, Grouping::Clustered) => ("column", "clustered"),
+        (Kind::Column, Grouping::Stacked) => ("column", "stacked"),
+        (Kind::Column, Grouping::PercentStacked) => ("column", "stacked100"),
+        (Kind::Bar, Grouping::Clustered) => ("bar", "clustered"),
+        (Kind::Bar, Grouping::Stacked) => ("bar", "stacked"),
+        (Kind::Bar, Grouping::PercentStacked) => ("bar", "stacked100"),
+        (Kind::Line, Grouping::Clustered) => ("line", ""),
+        (Kind::LineMarkers, Grouping::Clustered) => ("line", "markers"),
+        (Kind::Line, Grouping::Stacked) => ("line", "stacked"),
+        (Kind::Area, Grouping::Clustered) => ("area", ""),
+        (Kind::Area, Grouping::Stacked) => ("area", "stacked"),
+        (Kind::Pie, _) => ("pie", ""),
+        (Kind::Doughnut, _) => ("doughnut", ""),
+        (Kind::Scatter, _) => ("scatter", ""),
+        (Kind::Radar, _) => ("radar", ""),
+        _ => return None,
     })
 }
 
@@ -54,7 +56,7 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
     let mut r = c.chart.resolved(&mut WorkbookCells { wb, sheet: si });
     let data = kition_sheet_chart::resolve(wb, si, c);
     let mut categories = data.categories.clone();
-    if Plot::of_kind(&c.kind, None) == Plot::Scatter
+    if Plot::of_kind(&c.kind, c.grouping, None) == Plot::Scatter
         && let Some(x) = data.series.first().and_then(|s| s.x.as_ref())
     {
         categories = x.iter().map(|v| v.map(number_text).unwrap_or_default()).collect();
@@ -86,12 +88,12 @@ pub fn spec_of(wb: &Workbook, si: usize, c: &Chart) -> ChartSpec {
 }
 
 /// Where a type's data labels may sit (and the positions a file can store for it).
-fn label_positions(kind: &Kind) -> &'static [&'static str] {
-    match kind {
-        Kind::Pie => &["bestFit", "center", "insideEnd", "outsideEnd"],
-        Kind::Column | Kind::Bar => &["center", "insideBase", "insideEnd", "outsideEnd"],
-        Kind::StackedColumn | Kind::PercentColumn | Kind::StackedBar | Kind::PercentBar => &["center", "insideBase", "insideEnd"],
-        Kind::Line | Kind::LineMarkers | Kind::StackedLine | Kind::Scatter => &["center", "left", "right", "top", "bottom"],
+fn label_positions(kind: &Kind, grouping: Grouping) -> &'static [&'static str] {
+    match (kind, grouping) {
+        (Kind::Pie, _) => &["bestFit", "center", "insideEnd", "outsideEnd"],
+        (Kind::Column | Kind::Bar, Grouping::Clustered) => &["center", "insideBase", "insideEnd", "outsideEnd"],
+        (Kind::Column | Kind::Bar, _) => &["center", "insideBase", "insideEnd"],
+        (Kind::Line | Kind::LineMarkers | Kind::Scatter, _) => &["center", "left", "right", "top", "bottom"],
         _ => &[],
     }
 }
@@ -155,48 +157,57 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     if now.series.len() != was.series.len() || now.series.iter().zip(&was.series).any(|(a, b)| a.name != b.name || a.values != b.values) {
         return Err(DrawingError::unsupported("chart.series", "a chart shows the sheet's cells: edit the cells, or give it other ranges"));
     }
-    if now.kind != was.kind {
+    let retyped = now.kind != was.kind || now.grouping != was.grouping;
+    if retyped {
         if matches!(was.kind, Kind::Other(_)) {
             return Err(DrawingError::unsupported("chart.kind", "this chart keeps its type"));
         }
-        let k = type_of(&now.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
+        if now.grouping != Grouping::Clustered && insert_type(&now.kind, now.grouping).is_none() {
+            return Err(DrawingError::unsupported("chart.grouping", format!("a {} chart is not {}", kind_name(&now.kind), now.grouping.name())));
+        }
+        let k = type_of(&now.kind, now.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
         if now.kind.is_pie() && c.series.len() > 1 {
             return Err(DrawingError::invalid("a pie or doughnut chart shows one series: give it one range"));
         }
         k.set(c);
-        // As Insert › Chart sets them up for the type.
+        // As Insert › Chart sets them up for the type: a pie has no axes.
         if now.kind.is_pie() {
-            c.gridlines = false;
+            c.axes.clear();
         }
     }
     // Axes: a category axis has no bounds (a scatter chart's X axis has).
+    if (now.x_axis != was.x_axis || now.y_axis != was.y_axis) && !now.kind.is_pie() {
+        c.make_main_axes();
+    }
     if now.x_axis != was.x_axis {
         let x = &now.x_axis;
         if now.kind != Kind::Scatter && (x.min.is_some() || x.max.is_some() || x.major.is_some()) {
-            return Err(DrawingError::unsupported("chart.xAxis", "a category axis has no bounds or unit: set its number format or hide it"));
+            return Err(DrawingError::unsupported("chart.axes", "a category axis has no bounds or unit: set its number format or hide it"));
         }
-        c.x_axis = x.clone();
+        if !now.kind.is_pie() {
+            set_axis(c.category_axis_mut(), x);
+        }
     }
-    if now.y_axis != was.y_axis {
-        c.y_axis = now.y_axis.clone();
+    if now.y_axis != was.y_axis && !now.kind.is_pie() {
+        set_axis(c.value_axis_mut(), &now.y_axis);
     }
-    if now.data_label_position != was.data_label_position || now.kind != was.kind {
-        match now.data_label_position.as_deref() {
-            Some(p) if !label_positions(&now.kind).contains(&p) => {
-                if now.data_label_position != was.data_label_position {
+    if now.labels.position != was.labels.position || retyped {
+        match now.labels.position.as_deref() {
+            Some(p) if !label_positions(&now.kind, now.grouping).contains(&p) => {
+                if now.labels.position != was.labels.position {
                     return Err(DrawingError::invalid(format!(
-                        "this chart type's data labels do not sit at `{p}`: `dataLabelPosition` is one of {}",
-                        label_positions(&now.kind).join(", ")
+                        "this chart type's data labels do not sit at `{p}`: `labels.position` is one of {}",
+                        label_positions(&now.kind, now.grouping).join(", ")
                     )));
                 }
                 // A new type that does not take the position goes back to its own.
-                c.data_label_position = None;
+                c.labels.position = None;
             }
-            p => c.data_label_position = p.and_then(stored::LabelPos::parse),
+            p => c.labels.position = p.and_then(stored::LabelPos::parse),
         }
     }
     // A series' own type: a combination (each series keeps its type), or one type again.
-    if now.kind != was.kind || now.series.iter().zip(&was.series).any(|(a, b)| a.kind != b.kind) {
+    if retyped || now.series.iter().zip(&was.series).any(|(a, b)| a.kind != b.kind || a.grouping != b.grouping) {
         let own = |s: &kition_office_core::chart::SeriesSpec| s.kind.clone().unwrap_or_else(|| now.kind.clone());
         let combo = now.series.iter().any(|s| own(s) != now.kind);
         if combo {
@@ -206,16 +217,19 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
                 if k.is_pie() || k == Kind::Radar {
                     return Err(DrawingError::unsupported("chart.series.kind", "a combination mixes column, bar, line, area and scatter series"));
                 }
-                type_of(&k).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
-                kinds.push(k);
+                let grouping = s.grouping.unwrap_or_default();
+                type_of(&k, grouping).ok_or_else(|| DrawingError::unsupported("chart.series.kind", "this type is not one a series changes to"))?;
+                kinds.push((k, grouping));
             }
-            type_of(&now.kind).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
-            for (s, k) in c.series.iter_mut().zip(kinds) {
+            type_of(&now.kind, now.grouping).ok_or_else(|| DrawingError::unsupported("chart.kind", "this type is not one a chart changes to"))?;
+            for (s, (k, grouping)) in c.series.iter_mut().zip(kinds) {
                 s.kind = Some(k);
+                s.grouping = Some(grouping).filter(|g| !g.is_clustered());
             }
         } else {
             for s in &mut c.series {
                 s.kind = None;
+                s.grouping = None;
             }
         }
     }
@@ -268,54 +282,33 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     }
     c.title.clone_from(&now.title);
     c.legend = now.legend;
-    c.data_labels = now.data_labels;
-    if now.gridlines != was.gridlines {
-        c.gridlines = now.gridlines;
-    }
-    c.x_title.clone_from(&now.x_title);
-    c.y_title.clone_from(&now.y_title);
+    c.labels.value = now.labels.value;
+    c.labels.format.number_format.clone_from(&now.labels.number_format);
     Ok(())
 }
 
-/// The stored word of a kind the described chart holds: a change gives its code (from `list`),
-/// an unchanged member its word.
-fn stored_word(kind: &str, list: &[(&'static str, &'static str)], member: &str) -> Result<String, DrawingError> {
-    list.iter()
-        .find(|(word, code)| *code == kind || *word == kind)
-        .map(|(word, _)| (*word).to_string())
-        .ok_or_else(|| DrawingError::unsupported(member, format!("`{kind}`")))
+/// Writes a described main axis into the stored one: its bounds, unit, number format, visibility,
+/// title and gridlines (an axis that had gridlines keeps their pen).
+fn set_axis(axis: &mut stored::Axis, a: &kition_office_core::chart::AxisSpec) {
+    (axis.min, axis.max, axis.major, axis.hidden) = (a.min, a.max, a.major, a.hidden);
+    axis.number_format.clone_from(&a.number_format);
+    axis.title.clone_from(&a.title);
+    if !a.gridlines {
+        axis.major_gridlines = None;
+    } else if axis.major_gridlines.is_none() {
+        axis.major_gridlines = Some(stored::Line::default());
+    }
 }
 
-/// `seriesFormat` of a change's parameters with each trendline and error bar word as the shared
-/// change takes it (its code); an unknown word is refused with the words there are.
-pub fn taken_words(p: &serde_json::Value) -> Result<std::borrow::Cow<'_, serde_json::Value>, DrawingError> {
-    use serde_json::Value;
-    let Some(formats) = p.get("seriesFormat").and_then(Value::as_array) else {
-        return Ok(std::borrow::Cow::Borrowed(p));
-    };
-    let mut formats = formats.clone();
-    for (i, f) in formats.iter_mut().enumerate() {
-        for (member, code_of, words) in [
-            ("trendline", chart_words::trendline_code as fn(&str) -> Option<&'static str>, chart_words::trendline_words()),
-            ("errorBars", chart_words::error_bars_code, chart_words::error_bars_words()),
-        ] {
-            let Some(v) = f.get_mut(member) else { continue };
-            let (kind, path) = match v {
-                Value::String(k) => (k, format!("seriesFormat[{i}].{member}")),
-                Value::Object(o) => match o.get_mut("kind") {
-                    Some(Value::String(k)) => (k, format!("seriesFormat[{i}].{member}.kind")),
-                    _ => continue,
-                },
-                _ => continue,
-            };
-            // `custom` amounts come from a file, not from a command.
-            let code = code_of(kind)
-                .filter(|_| kind.as_str() != chart_words::CUSTOM_ERROR_BARS)
-                .ok_or_else(|| DrawingError::invalid(format!("`{path}` is one of {words}, got `{kind}`")))?;
-            *kind = code.to_string();
-        }
-    }
-    let mut p = p.clone();
-    p["seriesFormat"] = Value::Array(formats);
-    Ok(std::borrow::Cow::Owned(p))
+/// A shared type's name as a description writes it (`column`).
+fn kind_name(k: &Kind) -> String {
+    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+}
+
+/// The stored word of a kind the described chart holds, one of `list`'s words.
+fn stored_word(kind: &str, list: &[(&'static str, &'static str)], member: &str) -> Result<String, DrawingError> {
+    list.iter()
+        .find(|(word, _)| *word == kind)
+        .map(|(word, _)| (*word).to_string())
+        .ok_or_else(|| DrawingError::unsupported(member, format!("`{kind}`")))
 }

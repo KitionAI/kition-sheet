@@ -4,11 +4,13 @@
 
 use std::fmt::Write as _;
 
-use kition_office_core::chart::{AxisSpec, LegendPos};
+use kition_office_core::chart::LegendPos;
 use kition_sheet_core::Value;
 use kition_sheet_formula::{Expr, SheetSel};
 use kition_sheet_model::chart_words;
-use kition_sheet_model::stored::{self, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline};
+use kition_sheet_model::stored::{
+    self, AxisKind, AxisPos, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline,
+};
 use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color, read_line};
@@ -274,7 +276,9 @@ pub fn read_chart(root: &El) -> Option<Chart> {
             }
             // In a combination every series has its group's type.
             if groups.len() > 1 {
-                ser.kind = Some(k.kind());
+                let (kind, grouping) = k.kind();
+                ser.kind = Some(kind);
+                ser.grouping = Some(grouping).filter(|g| !g.is_clustered());
                 ser.secondary = axis_ids(g) != first_axes;
             }
             if out.categories.is_empty()
@@ -301,18 +305,27 @@ pub fn read_chart(root: &El) -> Option<Chart> {
     let pie = group(&["pieChart", "pie3DChart", "ofPieChart", "doughnutChart"]);
     out.title = chart.child("title").and_then(rich_title);
     out.legend = chart.child("legend").map(|l| LegendPos::from_ooxml(l.child_val("legendPos").unwrap_or("r")));
-    out.data_labels = groups.iter().any(|(g, _)| show_val(g) || g.kids("ser").any(show_val));
-    out.gridlines = val_axes.iter().any(|a| a.child("majorGridlines").is_some());
-    out.style = root.child_val("style").and_then(|v| v.parse().ok());
-    out.x_title = x_ax.and_then(|a| a.child("title")).and_then(rich_title);
-    out.y_title = y_ax.and_then(|a| a.child("title")).and_then(rich_title);
-    out.x_axis = x_ax.map(axis_of).unwrap_or_default();
-    out.y_axis = y_ax.map(axis_of).unwrap_or_default();
-    out.data_label_position = groups
+    out.labels.value = groups.iter().any(|(g, _)| show_val(g) || g.kids("ser").any(show_val));
+    out.labels.position = groups
         .iter()
         .flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser")))
         .find_map(|e| e.path(&["dLbls", "dLblPos"]).and_then(|p| p.attr("val")))
         .and_then(LabelPos::from_ooxml);
+    out.style = root.child_val("style").and_then(|v| v.parse().ok());
+    // The two main axes, the X axis 1 and the value axis 2, each crossing the other.
+    if x_ax.is_some() || y_ax.is_some() {
+        let xy = first_kind.is_xy();
+        let bar = matches!(first_kind, Plot::Bar | Plot::StackedBar | Plot::PercentBar);
+        let x_kind = if xy {
+            AxisKind::Value
+        } else if x_ax.is_some_and(|a| a.name == "dateAx") {
+            AxisKind::Date
+        } else {
+            AxisKind::Category
+        };
+        let (x_side, y_side) = if bar { (AxisPos::Left, AxisPos::Bottom) } else { (AxisPos::Bottom, AxisPos::Left) };
+        out.axes = vec![axis_of(x_ax, 1, x_kind, x_side, 2), axis_of(y_ax, 2, AxisKind::Value, y_side, 1)];
+    }
     out.gap_width = percent(bars, "gapWidth", Some(150.0));
     out.overlap = percent(bars, "overlap", stacked.then_some(100.0));
     out.hole_size = percent(group(&["doughnutChart"]), "holeSize", Some(50.0));
@@ -341,10 +354,14 @@ fn reads_as_markers(g: G, series: &[(usize, &stored::Series)]) -> bool {
 /// Marker symbols (DrawingML `ST_MarkerStyle`).
 const MARKERS: [&str; 11] = ["none", "auto", "circle", "dash", "diamond", "dot", "plus", "square", "star", "triangle", "x"];
 
-/// An axis's scale and labels as the file sets them: bounds, major unit, its own number format,
-/// and whether it is deleted.
-fn axis_of(a: &El) -> AxisSpec {
-    AxisSpec {
+/// A main axis as the file sets it (`a`; none: the type's automatic one): bounds, major unit, its
+/// own number format, whether it is deleted, its title and gridlines.
+fn axis_of(a: Option<&El>, id: u32, kind: AxisKind, position: AxisPos, cross_axis: u32) -> stored::Axis {
+    let mut axis = stored::Axis { id, kind, position, cross_axis, ..Default::default() };
+    let Some(a) = a else { return axis };
+    axis.title = a.child("title").and_then(rich_title);
+    axis.major_gridlines = a.child("majorGridlines").map(|_| stored::Line::default());
+    stored::Axis {
         min: number_attr(a.path(&["scaling", "min"])),
         max: number_attr(a.path(&["scaling", "max"])),
         major: number_attr(a.child("majorUnit")).filter(|v| *v > 0.0),
@@ -355,6 +372,7 @@ fn axis_of(a: &El) -> AxisSpec {
             .filter(|c| !c.is_empty() && *c != "General")
             .map(str::to_string),
         hidden: a.child_val("delete").is_some_and(|v| v == "1" || v == "true"),
+        ..axis
     }
 }
 
@@ -681,8 +699,8 @@ fn pct(v: f64) -> i64 {
 
 fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
     let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, ch, wb, si)).collect();
-    let position = ch.data_label_position.map(LabelPos::ooxml);
-    let dl = dlbls(ch.data_labels, position.filter(|p| ch.data_labels && positions_for(g).contains(p)));
+    let position = ch.labels.position.map(LabelPos::ooxml);
+    let dl = dlbls(ch.labels.value, position.filter(|p| ch.labels.value && positions_for(g).contains(p)));
     let ax = format!("<c:axId val=\"{}\"/><c:axId val=\"{}\"/>", axes.0, axes.1);
     let first_slice = if (0.0..=360.0).contains(&ch.first_slice_angle) { ch.first_slice_angle.round() as i64 } else { 0 };
     match g {
@@ -737,15 +755,13 @@ struct Ax<'a> {
     cross: u32,
     pos: &'a str,
     delete: bool,
-    grid: bool,
-    title: Option<&'a str>,
     crosses_max: bool,
-    /// Its scale and labels as set (bounds and major unit only on a value axis).
-    spec: Option<&'a AxisSpec>,
+    /// Its scale, labels, title and gridlines as set (bounds and major unit only on a value axis).
+    axis: Option<&'a stored::Axis>,
 }
 
 fn axis_xml(a: &Ax<'_>) -> String {
-    let spec = a.spec.cloned().unwrap_or_default();
+    let spec = a.axis.cloned().unwrap_or_default();
     let finite = |v: Option<f64>| v.filter(|v| v.is_finite());
     let mut bounds = String::new();
     if !a.cat {
@@ -763,10 +779,10 @@ fn axis_xml(a: &Ax<'_>) -> String {
         (a.delete || spec.hidden) as u8,
         a.pos
     );
-    if a.grid {
+    if spec.major_gridlines.is_some() {
         s.push_str("<c:majorGridlines/>");
     }
-    if let Some(t) = a.title {
+    if let Some(t) = &spec.title {
         s.push_str(&title_xml(t));
     }
     match spec.number_format.as_deref() {
@@ -850,28 +866,8 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         mark(primary_g, &all);
         s.push_str(&group_xml(primary_g, &all, ch, (1, 2), wb, si));
     }
-    let x_axis = |cat: bool, pos: &'static str| Ax {
-        cat,
-        id: 1,
-        cross: 2,
-        pos,
-        delete: false,
-        grid: false,
-        title: ch.x_title.as_deref(),
-        crosses_max: false,
-        spec: Some(&ch.x_axis),
-    };
-    let y_axis = |pos: &'static str| Ax {
-        cat: false,
-        id: 2,
-        cross: 1,
-        pos,
-        delete: false,
-        grid: ch.gridlines,
-        title: ch.y_title.as_deref(),
-        crosses_max: false,
-        spec: Some(&ch.y_axis),
-    };
+    let x_axis = |cat: bool, pos: &'static str| Ax { cat, id: 1, cross: 2, pos, delete: false, crosses_max: false, axis: ch.category_axis() };
+    let y_axis = |pos: &'static str| Ax { cat: false, id: 2, cross: 1, pos, delete: false, crosses_max: false, axis: ch.value_axis() };
     match primary_g {
         G::Pie | G::Doughnut => {}
         G::Scatter { .. } | G::Bubble => {
@@ -888,8 +884,8 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         }
     }
     if secondary.is_some() {
-        s.push_str(&axis_xml(&Ax { cat: true, id: 3, cross: 4, pos: "b", delete: true, grid: false, title: None, crosses_max: false, spec: None }));
-        s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, grid: false, title: None, crosses_max: true, spec: None }));
+        s.push_str(&axis_xml(&Ax { cat: true, id: 3, cross: 4, pos: "b", delete: true, crosses_max: false, axis: None }));
+        s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, crosses_max: true, axis: None }));
     }
     s.push_str("</c:plotArea>");
     if let Some(p) = ch.legend {

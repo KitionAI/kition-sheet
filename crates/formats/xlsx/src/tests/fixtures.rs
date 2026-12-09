@@ -329,7 +329,10 @@ fn drawing_with_picture_and_chart() {
     // A plain twoCellAnchor is "Move and size with cells".
     assert_eq!(img.anchor.mode, kition_sheet_model::AnchorMode::MoveAndSize);
     let ch = &s.charts[0];
-    assert_eq!((kition_sheet_model::Plot::of(ch), &ch.kind), (kition_sheet_model::Plot::Combo, &kition_office_core::chart::ChartKind::StackedBar));
+    assert_eq!(
+        (kition_sheet_model::Plot::of(ch), &ch.kind, ch.grouping),
+        (kition_sheet_model::Plot::Combo, &kition_office_core::chart::ChartKind::Bar, kition_office_core::chart::Grouping::Stacked)
+    );
     assert_eq!(ch.title.as_deref(), Some("Sales"));
     assert_eq!(ch.anchor.width, 480.0);
     // A oneCellAnchor is "Move but don't size with cells".
@@ -341,9 +344,9 @@ fn drawing_with_picture_and_chart() {
     assert_eq!(ch.series[1].name, stored::SeriesName::Text("Lit".into()));
     assert!(ch.series[1].secondary);
     assert_eq!(ch.series[1].kind, Some(kition_office_core::chart::ChartKind::LineMarkers));
-    assert!(ch.data_labels && ch.gridlines);
+    assert!(ch.labels.value && ch.value_axis().is_some_and(|a| a.major_gridlines.is_some()));
     assert_eq!(ch.legend, Some(kition_office_core::chart::LegendPos::Top));
-    assert_eq!(ch.x_title.as_deref(), Some("Region"));
+    assert_eq!(ch.category_axis().and_then(|a| a.title.as_deref()), Some("Region"));
     // A twoCellAnchor with editAs="absolute" is "Don't move or size with cells".
     let sp = &s.shapes[0];
     assert_eq!((sp.kind, sp.preset()), (kition_sheet_model::ShapeKind::Shape, Some("ellipse")));
@@ -391,7 +394,7 @@ fn drawing_with_chartex_in_alternate_content() {
     assert_eq!(ch.series[0].name, stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")));
     assert_eq!(ch.series[0].categories, Some(stored::CellRef::new("Data!$A$2:$A$5")));
     assert_eq!(ch.series[0].values, stored::NumberData::Ref(stored::CellRef::new("Data!$B$2:$B$5")));
-    assert!(ch.data_labels && ch.gridlines);
+    assert!(ch.labels.value && ch.value_axis().is_some_and(|a| a.major_gridlines.is_some()));
     assert_eq!(ch.legend, Some(kition_office_core::chart::LegendPos::Top));
 }
 
@@ -408,12 +411,11 @@ fn chartex_parts_are_written_in_the_xlsx_layout() {
             ..Default::default()
         }],
         legend: Some(kition_office_core::chart::LegendPos::Bottom),
-        data_labels: false,
-        gridlines: true,
         style: Some(2),
         ..Default::default()
     };
     Plot::Waterfall.set(&mut chart);
+    chart.value_axis_mut().major_gridlines = Some(stored::Line::default());
     sheet.charts.push(Chart { id: 1, anchor: Default::default(), chart });
     wb.sheets = vec![std::sync::Arc::new(sheet)];
     let bytes = crate::write_xlsx(&wb).unwrap();

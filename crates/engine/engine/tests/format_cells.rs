@@ -21,7 +21,7 @@ fn format_cells_applies_formats_borders_and_merge_in_one_step() {
     s.execute(
         "format.set",
         json!({
-            "style": {"numberFormat": "#,##0.00", "font": {"bold": true, "color": { "rgb": "#C00000" }}, "align": {"horizontal": "center"}, "fill": { "fg": { "rgb": "#FFF2CC" } }},
+            "style": {"numberFormat": "#,##0.00", "font": {"bold": true, "color": { "rgb": "#C00000" }}, "align": {"horizontal": "center"}, "fill": { "color": { "rgb": "#FFF2CC" } }},
             "edges": [{"preset": "outside", "style": "medium", "color": { "rgb": "#1F4E79" }}, {"preset": "inside", "style": "thin"}],
         }),
     )
@@ -64,9 +64,9 @@ fn a_read_cell_format_writes_back_as_it_reads() {
             "style": {
                 "numberFormat": "0.0%",
                 "font": {"fontFamily": "Georgia", "fontSize": 14.5, "bold": true, "italic": true, "underline": "double", "strikethrough": "single",
-                         "color": {"theme": "accent2", "mods": [["lumMod", 0.75]]}, "verticalPosition": "superscript"},
-                "fill": {"pattern": "solid", "fg": {"rgb": "#FFF2CC"}},
-                "align": {"horizontal": "centerAcross", "vertical": "top", "wrap": true, "indent": 2, "rotation": 45},
+                         "color": {"theme": "accent2", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, "baseline": 0.3},
+                "fill": {"color": {"rgb": "#FFF2CC"}},
+                "align": {"horizontal": "centerAcross", "vertical": "top", "wrap": true, "indentLevel": 2, "rotation": 45},
                 "protection": {"locked": false, "hidden": true},
             },
         }),

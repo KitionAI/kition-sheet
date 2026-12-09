@@ -87,7 +87,7 @@ fn painting_keeps_values_formulas_and_the_cells_other_features() {
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "E1", "rule": {"kind": "cellValue", "operator": "greaterThan", "value": "5", "style": {"fill": { "fg": { "rgb": "#00FF00" } }}}}),
+        json!({"range": "E1", "rule": {"kind": "cellValue", "operator": "greaterThan", "value": "5", "style": {"fill": { "color": { "rgb": "#00FF00" } }}}}),
     );
     run(&mut s, "row.setHeight", json!({"rows": "1", "height": 22.5}));
     run(&mut s, "select.set", json!({"range": "A1"}));

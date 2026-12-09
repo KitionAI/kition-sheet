@@ -31,7 +31,7 @@ fn range(a1: &str) -> RangeRef {
 }
 
 /// `Style::default()` as written.
-const DEFAULT_STYLE: &str = r#"{"font":{"fontFamily":"Calibri","fontSize":11.0,"bold":false,"italic":false,"underline":"none","strikethrough":"none","verticalPosition":"baseline"},"fill":{"pattern":"none"},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"}},"align":{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0},"numberFormat":"General","protection":{"locked":true,"hidden":false}}"#;
+const DEFAULT_STYLE: &str = r#"{"font":{"fontFamily":"Calibri","fontSize":11.0,"bold":false,"italic":false,"underline":"none","strikethrough":"none"},"fill":{"none":true},"borders":{"left":{"style":"none"},"right":{"style":"none"},"top":{"style":"none"},"bottom":{"style":"none"},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"}},"align":{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":0},"numberFormat":"General","protection":{"locked":true,"hidden":false}}"#;
 
 #[test]
 fn a_cell_style_and_its_parts() {
@@ -64,12 +64,12 @@ fn a_cell_style_and_its_parts() {
     };
     pins(
         &style,
-        r##"{"font":{"fontFamily":"Arial","fontSize":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strikethrough":"none","verticalPosition":"superscript","charset":134},
-            "fill":{"pattern":"darkUp","fg":{"rgb":"#FF0000"}},
+        r##"{"font":{"fontFamily":"Arial","fontSize":12.5,"bold":true,"italic":false,"underline":"singleAccounting","strikethrough":"none","baseline":0.3,"charset":134},
+            "fill":{"pattern":{"preset":"darkUpwardDiagonal","fg":{"rgb":"#FF0000"},"bg":{"auto":true}}},
             "borders":{"left":{"style":"mediumDashDot"},"right":{"style":"none"},"top":{"style":"thin"},
-                       "bottom":{"style":"double","color":{"theme":"accent1","mods":[["lumMod",0.75]]}},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"},
+                       "bottom":{"style":"double","color":{"theme":"accent1","mods":[{"kind": "luminanceMultiply", "amount": 0.75}]}},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"},
                        "horizontal":{"style":"hair"}},
-            "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indent":2,"rotation":45},
+            "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indentLevel":2,"rotation":45},
             "numberFormat":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
     );
     pins(&PatternType::Gray0625, r#""gray0625""#);
@@ -89,7 +89,7 @@ fn a_rich_text_run() {
             ..RunFont::default()
         },
     );
-    pins(&run, r#"{"text":"Hi","font":{"fontSize":10.5,"bold":true,"underline":"doubleAccounting","verticalPosition":"subscript"}}"#);
+    pins(&run, r#"{"text":"Hi","font":{"fontSize":10.5,"bold":true,"underline":"doubleAccounting","baseline":-0.25}}"#);
 }
 
 #[test]
@@ -536,14 +536,17 @@ fn parts_kept_as_written() {
 
 /// A cell colour's theme tint is SpreadsheetML's: the colour's HSL luminance `l` becomes
 /// `l * (1 + t)` for a negative tint and `l * (1 - t) + t` for a positive one. DrawingML's
-/// `lumMod` multiplies the luminance and `lumOff` adds to it, so a tint `t` is exactly
-/// `["lumMod", 1 + t]` (darker) or `["lumMod", 1 - t], ["lumOff", t]` (lighter): the colour
+/// `luminanceMultiply` multiplies the luminance and `luminanceOffset` adds to it, so a tint `t` is exactly
+/// `luminanceMultiply` 1 + t (darker) or `luminanceMultiply` 1 - t and `luminanceOffset` t (lighter): the colour
 /// resolves as before and the `.xlsx` writes the same `tint` back. Every tint of every slot reads
 /// back as itself.
 #[test]
 fn a_theme_tint_is_lum_mod_and_lum_off() {
-    pins(&Color::Theme(1, 400), r#"{"theme":"dark1","mods":[["lumMod",0.6],["lumOff",0.4]]}"#);
-    pins(&Color::Theme(11, -1000), r#"{"theme":"followedHyperlink","mods":[["lumMod",0.0]]}"#);
+    pins(
+        &Color::Theme(1, 400),
+        r#"{"theme":"dark1","mods":[{"kind": "luminanceMultiply", "amount": 0.6},{"kind": "luminanceOffset", "amount": 0.4}]}"#,
+    );
+    pins(&Color::Theme(11, -1000), r#"{"theme":"followedHyperlink","mods":[{"kind": "luminanceMultiply", "amount": 0.0}]}"#);
     pins(&Color::Theme(0, 0), r#"{"theme":"light1"}"#);
     for slot in 0..12u8 {
         for tint in -1000..=1000i16 {
@@ -585,12 +588,13 @@ fn the_theme_is_the_shared_theme() {
 /// series writes them, a combination's series with their own type.
 #[test]
 fn a_chart_is_the_shared_chart() {
-    use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
+    use kition_office_core::chart::{ChartKind, Grouping, LegendPos};
     let chart = Chart {
         id: 4,
         anchor: Anchor::default(),
         chart: stored::Chart {
-            kind: ChartKind::PercentColumn,
+            kind: ChartKind::Column,
+            grouping: Grouping::PercentStacked,
             title: Some("Totals".into()),
             series: vec![stored::Series {
                 name: stored::SeriesName::Ref(stored::CellRef::new("Data!$B$1")),
@@ -602,9 +606,18 @@ fn a_chart_is_the_shared_chart() {
                 ..stored::Series::default()
             }],
             legend: Some(LegendPos::Right),
-            data_labels: true,
-            gridlines: false,
-            y_axis: AxisSpec { number_format: Some("0%".into()), ..AxisSpec::default() },
+            labels: stored::DataLabels { value: true, ..stored::DataLabels::default() },
+            axes: vec![
+                stored::Axis { id: 1, kind: stored::AxisKind::Category, position: stored::AxisPos::Bottom, cross_axis: 2, ..stored::Axis::default() },
+                stored::Axis {
+                    id: 2,
+                    kind: stored::AxisKind::Value,
+                    position: stored::AxisPos::Left,
+                    cross_axis: 1,
+                    number_format: Some("0%".into()),
+                    ..stored::Axis::default()
+                },
+            ],
             style: Some(2),
             source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
             by_rows: true,
@@ -614,9 +627,11 @@ fn a_chart_is_the_shared_chart() {
     pins(
         &chart,
         r##"{"id":4,"anchor":{"from":{"cell":{"row":0,"col":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize"},
-            "kind":"percentColumn","title":"Totals","categories":[],
+            "kind":"column","grouping":"percentStacked","title":"Totals","categories":[],
             "series":[{"name":{"ref":"Data!$B$1"},"values":{"ref":"Data!$B$2:$B$5"},"categories":{"ref":"Data!$A$2:$A$5"},"color":{"rgb":"#FF0000"},"kind":"lineMarkers","lineWidth":1.5}],
-            "legend":"right","dataLabels":true,"gridlines":false,"yAxis":{"numberFormat":"0%"},"style":2,"source":{"ref":"Data!$A$1:$B$5"},"byRows":true}"##,
+            "legend":"right","labels":{"value":true},
+            "axes":[{"id":1,"kind":"category","position":"bottom","crossAxis":2},{"id":2,"kind":"value","position":"left","numberFormat":"0%","crossAxis":1}],
+            "style":2,"source":{"ref":"Data!$A$1:$B$5"},"byRows":true}"##,
     );
 }
 
@@ -645,10 +660,14 @@ fn a_rules_operands_are_written_as_typed_into_a_cell() {
 #[test]
 fn stacked_text_is_a_text_direction_not_a_rotation_code() {
     let stacked = Alignment { rotation: Alignment::STACKED, ..Alignment::default() };
-    pins(&stacked, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0,"textDirection":"stacked"}"#);
+    pins(
+        &stacked,
+        r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":0,"textDirection":"stacked"}"#,
+    );
     let turned = Alignment { rotation: -45, ..Alignment::default() };
-    pins(&turned, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":-45}"#);
-    let code =
-        serde_json::from_str::<Alignment>(r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":255}"#);
+    pins(&turned, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":-45}"#);
+    let code = serde_json::from_str::<Alignment>(
+        r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":255}"#,
+    );
     assert!(code.is_err_and(|e| e.to_string().contains("textDirection")));
 }

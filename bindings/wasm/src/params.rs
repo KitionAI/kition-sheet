@@ -43,17 +43,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("drawing.text", &[("text", Kind::Json), ("warp", Kind::Json)]),
     ("drawing.delete", &[("id", Kind::Json)]),
     ("drawing.erase", &[("x", Kind::Number)]),
-    (
-        "drawing.chart",
-        &[
-            ("ids", Kind::Array),
-            ("categories", Kind::Json),
-            ("seriesFormat", Kind::Json),
-            ("xAxis", Kind::Json),
-            ("yAxis", Kind::Json),
-            ("dataLabelPosition", Kind::String),
-        ],
-    ),
+    ("drawing.chart", &[("ids", Kind::Array), ("categories", Kind::Json), ("seriesFormat", Kind::Json)]),
     ("arrange.bringForward", &[("toBack", Kind::Boolean)]),
     ("arrange.sendBackward", &[("toFront", Kind::Boolean)]),
     ("data.filterBy", &[("cell", Kind::String), ("range", Kind::String), ("sheet", Kind::IndexOrName)]),

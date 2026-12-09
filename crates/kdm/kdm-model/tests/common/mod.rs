@@ -109,10 +109,20 @@ fn chart(id: u32) -> Chart {
                 ..Default::default()
             }],
             legend: Some(kition_sheet_model::LegendPos::Bottom),
-            data_labels: true,
-            gridlines: true,
+            labels: stored::DataLabels { value: true, ..Default::default() },
+            axes: vec![
+                stored::Axis { id: 1, kind: stored::AxisKind::Category, position: stored::AxisPos::Bottom, cross_axis: 2, ..Default::default() },
+                stored::Axis {
+                    id: 2,
+                    kind: stored::AxisKind::Value,
+                    position: stored::AxisPos::Left,
+                    cross_axis: 1,
+                    major_gridlines: Some(stored::Line::default()),
+                    title: Some("Amount".into()),
+                    ..Default::default()
+                },
+            ],
             style: Some(2),
-            y_title: Some("Amount".into()),
             source: Some(stored::CellRef::new("Data!$A$1:$B$5")),
             ..Default::default()
         },

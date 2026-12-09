@@ -294,13 +294,13 @@ fn every_reviewed_chart_projection_has_branch_evidence() {
             "chart.addElement" => match params["element"].as_str().unwrap() {
                 "title" => ("extra", &["fn add_element", "c.title.clone().filter"]),
                 "legend" => ("extra", &["fn add_element", "c.legend = on.then_some(pos)"]),
-                "dataLabels" => ("extra", &["fn add_element", "\"dataLabels\" => c.data_labels = on"]),
-                "gridlines" => ("extra", &["fn add_element", "\"gridlines\" => c.gridlines = on"]),
-                "axisTitles" => ("extra", &["fn add_element", "c.x_title.clone().unwrap_or_else", "c.y_title.clone().unwrap_or_else"]),
+                "dataLabels" => ("extra", &["fn add_element", "\"dataLabels\" => c.labels.value = on"]),
+                "gridlines" => ("extra", &["fn add_element", "\"gridlines\" => c.set_gridlines(on)"]),
+                "axisTitles" => ("extra", &["fn add_element", "c.x_title().unwrap_or(\"Axis Title\")", "c.y_title().unwrap_or(\"Axis Title\")"]),
                 "smooth" => ("extra", &["fn add_element", "for s in &mut c.series", "s.smooth = on"]),
                 _ => panic!("unaudited chart element"),
             },
-            "chart.quickLayout" => ("extra", &["fn quick_layout", "c.x_title = None;", "c.y_title = None;"]),
+            "chart.quickLayout" => ("extra", &["fn quick_layout", "c.set_x_title(x);", "c.set_y_title(y);"]),
             "chart.changeType" => {
                 ("insert", &["fn chart_set", "retype(c, chart_kind", "fn totals_param", "None | Some(Json::Null) => return Ok(None)"])
             }

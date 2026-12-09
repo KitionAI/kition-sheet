@@ -1061,7 +1061,9 @@ pub(crate) fn image_props(img: &Image) -> KdmResult<Json> {
     }
     // The shared picture members, left out when they change nothing.
     if !kition_sheet_model::forms::is_no_crop(&img.crop) {
-        set(&mut v, "crop", to_json(&img.crop)?);
+        // Four sides by name (`office.Picture`'s crop), never a tuple.
+        let crop = kition_sheet_model::stored::ratio_sides::serialize(&img.crop, serde_json::value::Serializer).map_err(kdm_err)?;
+        set(&mut v, "crop", crop);
     }
     if !img.adjust.is_identity() {
         set(&mut v, "adjust", to_json(&img.adjust)?);
@@ -1078,7 +1080,7 @@ pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, v: &
         mime: field(v, "mime").unwrap_or_else(|| "image/png".to_owned()),
         alt: field(v, "alt").unwrap_or_default(),
         blip_ext: field(v, "blipExt"),
-        crop: field(v, "crop").unwrap_or_default(),
+        crop: v.get("crop").and_then(|c| kition_sheet_model::stored::ratio_sides::deserialize(c.clone()).ok()).unwrap_or_default(),
         adjust: field(v, "adjust").unwrap_or_default(),
     }
 }

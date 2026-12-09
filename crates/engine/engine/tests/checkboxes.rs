@@ -121,11 +121,11 @@ fn a_checkbox_is_content_not_format() {
     run(&mut s, "edit.clearFormats", json!({"range": "A1"}));
     assert!(boxed(&s, "A1"));
     assert_eq!(value(&mut s, "A1"), json!(true));
-    assert_eq!(get(&mut s, "A1")["style"]["fill"]["pattern"], json!("none"));
+    assert_eq!(get(&mut s, "A1")["style"]["fill"], json!({"none": true}));
     run(&mut s, "edit.clearContents", json!({"range": "A2"}));
     assert!(!styled(&s, "A2"));
     assert_eq!(value(&mut s, "A2"), Json::Null);
-    assert_eq!(get(&mut s, "A2")["style"]["fill"]["pattern"], json!("solid"), "the fill stays");
+    assert_eq!(get(&mut s, "A2")["style"]["fill"], json!({"color": {"rgb": "#FFFF00"}}), "the fill stays");
     run(&mut s, "edit.clearAll", json!({"range": "A3"}));
     assert!(!styled(&s, "A3"));
     // Paste Special › Formats: the target keeps its own (none brought, none taken).

@@ -473,9 +473,12 @@ impl SheetDocument {
             }
             "format.underline" => {
                 let v = on.unwrap_or_else(|| {
-                    params.get("style").and_then(serde_json::Value::as_str).map_or_else(|| !all(&|r| r.underline == Some(true)), |s| s != "none")
+                    params
+                        .get("style")
+                        .and_then(serde_json::Value::as_str)
+                        .map_or_else(|| !all(&|r| r.underline.is_some_and(|u| u != kition_office_core::stored::Underline::None)), |s| s != "none")
                 });
-                Box::new(move |r| r.underline = v.then_some(true))
+                Box::new(move |r| r.underline = v.then_some(kition_office_core::stored::Underline::Single))
             }
             "format.fontName" => {
                 let name = params

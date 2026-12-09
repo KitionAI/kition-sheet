@@ -10,19 +10,19 @@
 pub const READINGS: &str = r##"
 # cmd/extra.rs: chart lookup is active-sheet-local, integer chart id, else LAST chart (not selected_shape).
 ROW chart.addElement | params={"chart":1,"element":"title"} | resolves=chart integer id in active sheet; omitted chart selects last | holds=chosen chart membership, title; active sheet identity; replaced values: title | reads=part | writes=title retaining nonempty old title else Chart Title | note=extra.rs:268 title on path; same-field decision
-ROW chart.addElement | params={"chart":1,"element":"axisTitles"} | resolves=chart integer id in active sheet; omitted chart selects last | holds=chosen chart membership,x_title,y_title; replaced values: x_title,y_title | reads=part | writes=axis titles retaining each existing title else Axis Title | note=extra.rs:290 axisTitles on path; same-field decision
+ROW chart.addElement | params={"chart":1,"element":"axisTitles"} | resolves=chart integer id in active sheet; omitted chart selects last | holds=chosen chart membership,axes; replaced values: axes | reads=part | writes=axis titles retaining each existing title else Axis Title | note=extra.rs:290 axisTitles on path; same-field decision
 ROW chart.addElement | params={"chart":1,"element":"legend","shown":false} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership; replaced values: legend | reads=part | writes=legend only | note=extra.rs:273 explicit scalar branch; same-field decision
 ROW chart.addElement | params={"chart":1,"element":"smooth","shown":true} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership,series membership; replaced values: every series smooth | reads=part | writes=each existing series smooth; other fields preserved | note=extra.rs:294 smooth branch; dataLabels and gridlines similarly explicit flags; same-field decision
 ROW chart.addElement | params={"chart":1,"element":"title","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced title | reads=part | writes=title from explicit on=false | note=extra.rs::add_element; same-field decision
-ROW chart.addElement | params={"chart":1,"element":"axisTitles","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced x_title,y_title | reads=part | writes=x_title,y_title from explicit on=false | note=extra.rs::add_element; same-field decision
-ROW chart.addElement | params={"chart":1,"element":"dataLabels","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced data_labels | reads=part | writes=data_labels from explicit on=false | note=extra.rs::add_element; same-field decision
-ROW chart.addElement | params={"chart":1,"element":"gridlines","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced gridlines | reads=part | writes=gridlines from explicit on=false | note=extra.rs::add_element; same-field decision
-ROW chart.quickLayout | params={"chart":1,"layout":1} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership; replaced values: legend,data_labels,gridlines,x_title,y_title | reads=part | writes=legend,data_labels,gridlines,x_title=None,y_title=None | note=extra.rs:304 layouts 1-4 replace values; same-field decision
-ROW chart.quickLayout | params={"chart":1,"layout":5} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership,x_title,y_title; replaced values: legend,data_labels,gridlines,x_title,y_title | reads=part | writes=legend,data_labels,gridlines,missing axis titles | note=extra.rs:304 layouts 5-6 preserve existing axis titles; same-field decision
+ROW chart.addElement | params={"chart":1,"element":"axisTitles","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced axes | reads=part | writes=axes from explicit on=false | note=extra.rs::add_element; same-field decision
+ROW chart.addElement | params={"chart":1,"element":"dataLabels","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced labels | reads=part | writes=data_labels from explicit on=false | note=extra.rs::add_element; same-field decision
+ROW chart.addElement | params={"chart":1,"element":"gridlines","shown":false} | resolves=integer chart id on active sheet; omitted chart selects last | holds=chosen chart membership; replaced axes | reads=part | writes=gridlines from explicit on=false | note=extra.rs::add_element; same-field decision
+ROW chart.quickLayout | params={"chart":1,"layout":1} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership; replaced values: legend,labels,axes,axes | reads=part | writes=legend,labels,axes,axes | note=extra.rs:304 layouts 1-4 replace values; same-field decision
+ROW chart.quickLayout | params={"chart":1,"layout":5} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart membership,axes; replaced values: legend,labels,axes,axes | reads=part | writes=legend,labels,axes,missing axis titles | note=extra.rs:304 layouts 5-6 preserve existing axis titles; same-field decision
 ROW chart.changeColors | params={"chart":1,"colors":[{"rgb":"#123456"}]} | resolves=chart integer id active sheet; omitted chart last | holds=chosen chart kind,series membership; for non-pie no cell sources; replaced values: per-series color and point_colors when pie/doughnut | reads=part | writes=per-series colors by index | note=extra.rs:329 non-pie branch; same-field decision
 ROW chart.changeColors | params={"chart":1,"palette":"accent1"} | resolves=chart integer id active sheet; omitted chart last | holds=pie/doughnut chart kind,first-series values formula and evaluated shape,all source/nested formula cells,names,tables,address windows determining point count; replaced values: per-series color and point_colors when pie/doughnut | reads=part | writes=point_colors length=min(first resolved series length,10000), clears each series color | note=extra.rs:364 pie/doughnut branch; theme colors stay symbolic; same-field decision
 ROW chart.selectData | params={"chart":1,"range":"Sheet2!A1:C5"} | resolves=chart integer id on ACTIVE sheet; source range sheet NAME from prefix else active; A1 rectangle; byRows explicit else width>height+1 | holds=chosen chart membership; source sheet name,range addresses,cached source values; first-column effective number formats for date-label detection; inherited row/column styles and definitions; replaced values: series,source,by_rows | reads=part | writes=series,source,by_rows | note=extra.rs:382 -> insert.rs:937 series_from_range; source sheet differs from destination; same-field decision
-ROW chart.changeType | params={"chart":1,"kind":"line"} | resolves=delegates chart.set; active-sheet chart id else last | holds=chosen chart membership and existing kind for totals validation if totals supplied; replaced values: supplied kind,totals,title,legend,data_labels,gridlines,style,x_title,y_title and anchor fields | reads=part | writes=chart.set supplied kind and optional chart fields | note=extra.rs:39 -> insert.rs:1164; no source evaluation; same-field decision
+ROW chart.changeType | params={"chart":1,"kind":"line"} | resolves=delegates chart.set; active-sheet chart id else last | holds=chosen chart membership and existing kind for totals validation if totals supplied; replaced values: supplied kind,totals,title,legend,labels,axes,style,axes and anchor fields | reads=part | writes=chart.set supplied kind and optional chart fields | note=extra.rs:39 -> insert.rs:1164; no source evaluation; same-field decision
 ROW chart.move | params={"chart":1,"sheet":"Sheet2","at":"B2"} | resolves=chart id on active SOURCE sheet; sheet is DESTINATION name; at parses A1 and discards any prefix | holds=source chart membership/frame and source stack position,destination sheet name and existence,destination stack insertion edge; at address windows on DESTINATION sheet | reads=part | writes=remove source chart,push destination chart,anchor cell if at | note=extra.rs:403; sheet does not choose source chart
 ROW chart.move | params={"chart":1} | resolves=chart id on active sheet else last; no destination sheet means same sheet | holds=source chart membership,source chart stack order | reads=part | writes=remove chart then append it on same sheet | note=extra.rs:403 missing sheet still changes z order
 ROW chart.formatSelection | params={"chart":1,"series":0,"color":{"rgb":"#123456"}} | resolves=chart integer id active sheet else last; series is zero-based INDEX not object id; omitted series zero | holds=chosen chart series membership/order; replaced values: chosen series color | reads=part | writes=selected series color; out-of-range series no-op | note=extra.rs:421; same-field decision
@@ -122,14 +122,9 @@ pub const REVIEWED_EDITOR: &[(&str, &[&str], &str)] = &[
 pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     ("chart.addElement", r#"{"chart":1,"element":"title"}"#, &["parts.title"], "title preserves an existing nonempty title when on; off replaces it"),
     ("chart.addElement", r#"{"chart":1,"element":"legend","shown":false}"#, &["parts.legend"], "same-field decision: replaces the observed legend"),
-    ("chart.addElement", r#"{"chart":1,"element":"dataLabels"}"#, &["parts.dataLabels"], "same-field decision: replaces data_labels"),
-    ("chart.addElement", r#"{"chart":1,"element":"gridlines"}"#, &["parts.gridlines"], "same-field decision: replaces gridlines"),
-    (
-        "chart.addElement",
-        r#"{"chart":1,"element":"axisTitles"}"#,
-        &["parts.xTitle", "parts.yTitle"],
-        "on preserves existing axis titles or defaults each separately",
-    ),
+    ("chart.addElement", r#"{"chart":1,"element":"dataLabels"}"#, &["parts.labels"], "same-field decision: replaces labels.value"),
+    ("chart.addElement", r#"{"chart":1,"element":"gridlines"}"#, &["parts.axes"], "same-field decision: replaces the value axis's gridlines"),
+    ("chart.addElement", r#"{"chart":1,"element":"axisTitles"}"#, &["parts.axes"], "on preserves existing axis titles or defaults each separately"),
     (
         "chart.addElement",
         r#"{"chart":1,"element":"smooth"}"#,
@@ -139,14 +134,14 @@ pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     (
         "chart.quickLayout",
         r#"{"chart":1,"layout":2}"#,
-        &["parts.legend", "parts.dataLabels", "parts.gridlines", "parts.xTitle", "parts.yTitle"],
-        "same-field decision: holds all five layout destinations",
+        &["parts.legend", "parts.labels", "parts.axes"],
+        "same-field decision: holds all its layout destinations (the axes hold the titles and gridlines)",
     ),
     (
         "chart.changeType",
         r#"{"chart":1,"kind":"line"}"#,
-        &["parts.kind", "parts.scatterStyle", "parts.series"],
-        "same-field decision: explicit type replaces kind and scatter style, and its series' own types and where their labels sit (categories or X values)",
+        &["parts.kind", "parts.grouping", "parts.scatterStyle", "parts.series"],
+        "same-field decision: explicit type replaces kind, grouping and scatter style, and its series' own types and where their labels sit (categories or X values)",
     ),
     (
         "chart.formatSelection",
@@ -637,7 +632,7 @@ mod tests {
                     required.push(("drawing:4", "parts.title"));
                 }
                 "chart.quickLayout" if params.get("layout").and_then(Value::as_u64).is_some_and(|n| n >= 5) => {
-                    required.push(("drawing:4", "parts.xTitle"));
+                    required.push(("drawing:4", "parts.axes"));
                 }
                 "chart.changeColors" | "chart.formatSelection" => required.push(("drawing:4", "parts.series")),
                 "chart.selectData" => required.extend([("cell:2!B2", "input"), ("cell:2!A2", "style")]),

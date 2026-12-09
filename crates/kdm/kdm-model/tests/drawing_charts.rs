@@ -25,8 +25,17 @@ fn chart(id: u32, a1: &str) -> Chart {
                 ..Default::default()
             }],
             legend: Some(LegendPos::Bottom),
-            data_labels: false,
-            gridlines: true,
+            axes: vec![
+                stored::Axis { id: 1, kind: stored::AxisKind::Category, position: stored::AxisPos::Bottom, cross_axis: 2, ..Default::default() },
+                stored::Axis {
+                    id: 2,
+                    kind: stored::AxisKind::Value,
+                    position: stored::AxisPos::Left,
+                    cross_axis: 1,
+                    major_gridlines: Some(stored::Line::default()),
+                    ..Default::default()
+                },
+            ],
             style: Some(1),
             ..Default::default()
         },
@@ -60,7 +69,7 @@ fn changes_to_two_charts_and_to_one_charts_members_all_stay() {
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
             s.charts[0].legend = Some(LegendPos::Top);
-            s.charts[0].data_labels = true;
+            s.charts[0].labels.value = true;
             s.charts[1].kind = ChartKind::Line;
         }
         vec![]
@@ -69,7 +78,7 @@ fn changes_to_two_charts_and_to_one_charts_members_all_stay() {
     assert_converged(&a, &b);
     let charts = a.model().workbook.sheet(0).map(|s| s.charts.clone()).unwrap_or_default();
     assert_eq!(charts[0].title.as_deref(), Some("From A"));
-    assert_eq!((charts[0].legend, charts[0].data_labels), (Some(LegendPos::Top), true));
+    assert_eq!((charts[0].legend, charts[0].labels.value), (Some(LegendPos::Top), true));
     assert_eq!((charts[1].anchor.dx, charts[1].kind.clone()), (30.0, ChartKind::Line));
     // Deleting a chart deletes its object.
     edit(&mut a, &blobs, |wb| {

@@ -327,7 +327,7 @@ fn required_edit_facts_have_an_only_decreasing_missing_floor() {
     }
     // The SDK sets the command's part before asking `under`; reproduce that context rather
     // than comparing with a first-sheet selection the handler will never see.
-    doc.set_context(&kition_kit::CallContext { part: Some(json!({"sheet":"sheet:2"})), ..Default::default() }).expect("second-sheet context");
+    doc.set_context(&kition_kit::CallContext { part: Some(json!({"id":"sheet:2"})), ..Default::default() }).expect("second-sheet context");
     let under = doc.under("format.increaseFontSize", &json!({"range":"Sheet2!B2"})).expect("font premises").expect("under");
     if !field_held(&under, "cell:2!A1", "style") {
         missing.push("format.increaseFontSize: target sheet's remembered active cell A1, not first sheet's C5".into());

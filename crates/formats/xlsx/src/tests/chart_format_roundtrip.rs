@@ -1,7 +1,7 @@
 //! A chart's axes (bounds, major unit, number format, hidden), data label position, and its
 //! series' line widths and markers are read, written and read back.
 
-use kition_office_core::chart::{AxisSpec, ChartKind, LegendPos};
+use kition_office_core::chart::{ChartKind, LegendPos};
 use kition_sheet_model::{Anchor, Chart, Plot, Sheet, Workbook, stored};
 use std::sync::Arc;
 
@@ -11,16 +11,24 @@ fn chart(kind: Plot, series: Vec<stored::Series>) -> Chart {
     let mut chart = stored::Chart {
         series,
         legend: Some(LegendPos::Bottom),
-        data_labels: true,
-        gridlines: true,
+        labels: stored::DataLabels { value: true, position: Some(stored::LabelPos::Top), ..Default::default() },
         style: Some(2),
-        x_axis: AxisSpec { number_format: Some("mmm".into()), hidden: true, ..Default::default() },
-        y_axis: AxisSpec { min: Some(-10.0), max: Some(250.0), major: Some(50.0), number_format: Some("0.0%".into()), hidden: false },
-        data_label_position: Some(stored::LabelPos::Top),
         ..stored::Chart::default()
     };
     kind.set(&mut chart);
+    let x = chart.category_axis_mut();
+    (x.number_format, x.hidden) = (Some("mmm".into()), true);
+    let y = chart.value_axis_mut();
+    (y.min, y.max, y.major, y.number_format, y.hidden) = (Some(-10.0), Some(250.0), Some(50.0), Some("0.0%".into()), false);
+    y.major_gridlines = Some(stored::Line::default());
     Chart { id: 1, anchor: Anchor { cell: kition_sheet_core::CellRef::new(0, 3), width: 480.0, height: 300.0, ..Anchor::default() }, chart }
+}
+
+/// An axis's bounds, major unit, number format and visibility.
+type Scale = (Option<f64>, Option<f64>, Option<f64>, Option<String>, bool);
+
+fn scale(a: Option<&stored::Axis>) -> Scale {
+    a.map(|a| (a.min, a.max, a.major, a.number_format.clone(), a.hidden)).unwrap_or_default()
 }
 
 fn round_trip(c: Chart) -> (Chart, String) {
@@ -51,10 +59,10 @@ fn series(marker: Option<&str>, width: Option<f64>) -> stored::Series {
 #[test]
 fn axes_label_positions_widths_and_markers_round_trip() {
     let (back, _) = round_trip(chart(Plot::Line, vec![series(Some("diamond"), Some(3.5)), series(Some("none"), None)]));
-    assert_eq!(back.y_axis, AxisSpec { min: Some(-10.0), max: Some(250.0), major: Some(50.0), number_format: Some("0.0%".into()), hidden: false });
+    assert_eq!(scale(back.value_axis()), (Some(-10.0), Some(250.0), Some(50.0), Some("0.0%".into()), false));
     // A category axis keeps its format and visibility (it has no bounds).
-    assert_eq!(back.x_axis, AxisSpec { number_format: Some("mmm".into()), hidden: true, ..Default::default() });
-    assert_eq!(back.data_label_position.map(stored::LabelPos::name), Some("top"));
+    assert_eq!(scale(back.category_axis()), (None, None, None, Some("mmm".into()), true));
+    assert_eq!(back.labels.position.map(stored::LabelPos::name), Some("top"));
     assert_eq!((back.series[0].marker.as_deref(), back.series[0].stroke.width), (Some("diamond"), Some(3.5)));
     // A line chart's series have no marker by default; one without a width is written with the
     // one it is drawn with (2.25 points). One series with a marker leaves it a line chart.
@@ -110,11 +118,11 @@ fn a_label_position_the_type_does_not_take_is_not_written() {
     // `t` is a line's position: a column chart naming it does not open in readers.
     let (back, xml) = round_trip(chart(Plot::Column, vec![series(None, Some(1.0))]));
     assert!(!xml.contains("dLblPos"), "{xml}");
-    assert_eq!(back.data_label_position, None);
+    assert_eq!(back.labels.position, None);
     // A column's own position is.
     let mut c = chart(Plot::Column, vec![series(None, None)]);
-    c.data_label_position = Some(stored::LabelPos::InsideEnd);
-    assert_eq!(round_trip(c).0.data_label_position.map(stored::LabelPos::name), Some("insideEnd"));
+    c.labels.position = Some(stored::LabelPos::InsideEnd);
+    assert_eq!(round_trip(c).0.labels.position.map(stored::LabelPos::name), Some("insideEnd"));
     // Bars take an outline width; they have no marker.
     let (back, xml) = round_trip(chart(Plot::Column, vec![series(Some("square"), Some(2.0))]));
     assert_eq!((back.series[0].stroke.width, back.series[0].marker.as_deref()), (Some(2.0), None));

@@ -8,13 +8,17 @@ type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } 
 type Line = { style?: string; color?: Color }
 /** The active cell's whole format, as `cell.get` answers it. */
 type Full = {
-  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; verticalPosition?: string }
-  fill?: { pattern?: string; fg?: Color; bg?: Color }
+  font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; baseline?: number }
+  fill?: { none?: boolean; color?: Color; pattern?: { preset?: string; fg?: Color; bg?: Color } }
   borders?: Record<string, Line>
-  align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number; textDirection?: string }
+  align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indentLevel?: number; rotation?: number; textDirection?: string }
   numberFormat?: string
   protection?: { locked?: boolean; hidden?: boolean }
 }
+
+/** A cell's raised or lowered text as the shared `baseline` ratio, and back. */
+const BASELINE: Record<string, number> = { baseline: 0, superscript: 0.3, subscript: -0.25 }
+const vertOf = (ratio: number | undefined) => (ratio === undefined || ratio === 0 ? 'baseline' : ratio > 0 ? 'superscript' : 'subscript')
 
 let opened = 0
 const listeners = new Set<(count: number) => void>()
@@ -143,7 +147,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setCustom(code)
       setH(st.align?.horizontal ?? 'general')
       setV(st.align?.vertical ?? 'bottom')
-      setIndent(st.align?.indent ?? 0)
+      setIndent(st.align?.indentLevel ?? 0)
       setRotation(st.align?.textDirection === 'stacked' ? 0 : (st.align?.rotation ?? 0))
       setWrap(st.align?.wrap === true)
       setShrink(st.align?.shrink === true)
@@ -155,7 +159,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setUnderline(st.font?.underline ?? 'none')
       setFontColor(hexOf(st.font?.color))
       setStrike(st.font?.strikethrough === 'single')
-      setVert(st.font?.verticalPosition ?? 'baseline')
+      setVert(vertOf(st.font?.baseline))
       setEdges([])
       setDrawn(Object.fromEntries(EDGES.map((edge) => [edge, false])))
       setFill(undefined)
@@ -210,7 +214,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     const align: Record<string, unknown> = {}
     if (h !== (start.align?.horizontal ?? 'general')) align.horizontal = h
     if (v !== (start.align?.vertical ?? 'bottom')) align.vertical = v
-    if (indent !== (start.align?.indent ?? 0)) align.indent = indent
+    if (indent !== (start.align?.indentLevel ?? 0)) align.indentLevel = indent
     if (rotation !== (start.align?.textDirection === 'stacked' ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
     if (wrap !== (start.align?.wrap === true)) align.wrap = wrap
     if (shrink !== (start.align?.shrink === true)) align.shrink = shrink
@@ -223,9 +227,9 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (underline !== (start.font?.underline ?? 'none')) f.underline = underline
     if (fontColor !== hexOf(start.font?.color)) f.color = fontColor ? { rgb: fontColor } : { auto: true }
     if (strike !== (start.font?.strikethrough === 'single')) f.strikethrough = strike ? 'single' : 'none'
-    if (vert !== (start.font?.verticalPosition ?? 'baseline')) f.verticalPosition = vert
+    if (vert !== vertOf(start.font?.baseline)) f.baseline = BASELINE[vert] ?? 0
     if (Object.keys(f).length) style.font = f
-    if (fill !== undefined) style.fill = fill ? { pattern: 'solid', fg: { rgb: fill } } : { pattern: 'none' }
+    if (fill !== undefined) style.fill = fill ? { color: { rgb: fill } } : { none: true }
     if (locked !== (start.protection?.locked !== false) || hidden !== (start.protection?.hidden === true)) style.protection = { locked, hidden }
     const params: Record<string, unknown> = {}
     if (Object.keys(style).length) params.style = style
@@ -511,7 +515,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
                 </div>
                 <div className="sheet-dialog-row">
                   <span>{t('fcSample')}</span>
-                  <span className="sheet-fc-swatch" style={{ background: fill ?? (fill === null ? '#FFFFFF' : (hexOf(start.fill?.fg) ?? '#FFFFFF')) }} data-testid="fc-fill-sample" data-color={fill ?? ''} />
+                  <span className="sheet-fc-swatch" style={{ background: fill ?? (fill === null ? '#FFFFFF' : (hexOf(start.fill?.color) ?? '#FFFFFF')) }} data-testid="fc-fill-sample" data-color={fill ?? ''} />
                 </div>
               </div>
             ) : null}
