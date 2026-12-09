@@ -680,9 +680,12 @@ fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, 
                 if bar { "bar" } else { "col" }
             )
         }
-        G::Line { stacked, .. } => format!(
-            "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"1\"/>{ax}</c:lineChart>",
-            if stacked { "stacked" } else { "standard" }
+        // A line chart says it has no markers, so a group whose every series has a marker of its own
+        // (one series, or the primary group beside a secondary axis) reads back as a line chart.
+        G::Line { stacked, markers } => format!(
+            "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"{}\"/>{ax}</c:lineChart>",
+            if stacked { "stacked" } else { "standard" },
+            u8::from(markers)
         ),
         G::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/></c:pieChart>"),
         G::Doughnut => {

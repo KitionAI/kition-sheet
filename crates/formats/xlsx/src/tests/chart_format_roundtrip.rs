@@ -72,6 +72,27 @@ fn a_line_with_markers_keeps_its_type_beside_a_series_without() {
 }
 
 #[test]
+fn a_line_whose_every_series_has_its_own_marker_stays_a_line() {
+    // One series with a marker of its own.
+    let (back, xml) = round_trip(chart(Plot::Line, vec![series(Some("square"), None)]));
+    assert!(xml.contains("<c:marker val=\"0\"/>"), "{xml}");
+    assert_eq!((back.kind.clone(), back.series[0].marker.as_deref()), (ChartKind::Line, Some("square")));
+    // A line on the secondary axis leaves the primary group one series with a marker.
+    let mut second = series(None, None);
+    second.kind = Some(ChartKind::Line);
+    second.secondary = true;
+    let (back, _) = round_trip(chart(Plot::Line, vec![series(Some("square"), None), second]));
+    assert_eq!(
+        (back.kind.clone(), back.series[0].marker.as_deref(), back.series[1].kind.clone(), back.series[1].secondary),
+        (ChartKind::Line, Some("square"), Some(ChartKind::Line), true)
+    );
+    // A line with markers still says so.
+    let (back, xml) = round_trip(chart(Plot::LineMarkers, vec![series(None, None)]));
+    assert!(xml.contains("<c:marker val=\"1\"/>"), "{xml}");
+    assert_eq!(back.kind, ChartKind::LineMarkers);
+}
+
+#[test]
 fn a_label_position_the_type_does_not_take_is_not_written() {
     // `t` is a line's position: a column chart naming it does not open in readers.
     let (back, xml) = round_trip(chart(Plot::Column, vec![series(None, Some(1.0))]));
