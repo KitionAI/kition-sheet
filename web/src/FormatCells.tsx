@@ -55,7 +55,7 @@ function categoryOf(code: string): Category {
 const decimalsOf = (code: string) => /\.(0+)/.exec(code)?.[1].length ?? 0
 const zeros = (n: number) => (n > 0 ? `.${'0'.repeat(n)}` : '')
 
-// The engine's words (`cell.get`, `format.cells`); their labels are the strings `fcH:General`, ….
+// The engine's words (`cell.get`, `format.set`); their labels are the strings `fcH:General`, ….
 const H_ALIGN = ['general', 'left', 'center', 'right', 'fill', 'justify', 'centerAcross', 'distributed']
 const V_ALIGN = ['top', 'center', 'bottom', 'justify', 'distributed']
 const UNDERLINES = ['none', 'single', 'double', 'singleAccounting', 'doubleAccounting']
@@ -233,7 +233,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (edges.length) params.edges = edges.map((edge) => ({ ...edge, color: { rgb: edge.color } }))
     if (merge) params.merge = true
     close()
-    if (Object.keys(params).length) await run('format.cells', params)
+    if (Object.keys(params).length) await run('format.set', params)
   }
   const preset = (name: string) => {
     if (name === 'none') {

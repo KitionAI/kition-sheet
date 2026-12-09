@@ -3367,7 +3367,7 @@
    }
   }
  },
- "format.cells": {
+ "format.set": {
   "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [[\"lumMod\", 0.75]]}, {\"auto\": true}), as cell.get reads them; fill: {\"fg\": {\"rgb\": \"#DDEBF7\"}} is a solid fill. Run from a menu without any of them, it opens the dialog.",
   "params": {
    "style": {

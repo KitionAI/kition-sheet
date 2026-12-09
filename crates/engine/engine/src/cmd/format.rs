@@ -88,7 +88,7 @@ pub fn specs() -> Vec<CommandSpec> {
             borders
         ),
         cmd!(
-            "format.cells",
+            "format.set",
             "Format Cells…",
             ["Home", "Cells", "Format"],
             Some("Cmd+1"),
@@ -737,11 +737,11 @@ fn format_cells(s: &mut Session, p: &Json) -> Result<Json> {
         }
         return format_cells_extras(s, p, &edges, merge);
     };
-    let patch = style_patch("format.cells", patch)?;
+    let patch = style_patch("format.set", patch)?;
     // Validate by merging into the active style once.
     let base = serde_json::to_value(active_style(s)?).map_err(|e| EngineError::Other(e.to_string()))?;
     let merged = merge_json(base, &patch);
-    let _: Style = serde_json::from_value(merged).map_err(|e| bad("format.cells", e.to_string()))?;
+    let _: Style = serde_json::from_value(merged).map_err(|e| bad("format.set", e.to_string()))?;
     apply_style(s, p, |st| {
         if let Ok(cur) = serde_json::to_value(&*st)
             && let Ok(new) = serde_json::from_value::<Style>(merge_json(cur, &patch))
@@ -769,7 +769,7 @@ fn format_cells_extras(s: &mut Session, p: &Json, edges: &[Json], merge: Option<
             }
         }
         if !params.contains_key("preset") {
-            return Err(bad("format.cells", "`edges`: each needs a `preset`"));
+            return Err(bad("format.set", "`edges`: each needs a `preset`"));
         }
         s.execute("format.borders", Json::Object(params))?;
     }

@@ -101,7 +101,7 @@ fn style_takes_hex_colours() {
     assert_eq!(look(&s, "A1").unwrap().style.unwrap().fill.fg, Color::Rgb(255));
 
     // Format Cells takes them too.
-    s.execute("format.cells", json!({"range": "A1", "style": {"fill": { "fg": { "rgb": "#123456" } }, "font": {"color": { "rgb": "#654321" }}}}))
+    s.execute("format.set", json!({"range": "A1", "style": {"fill": { "fg": { "rgb": "#123456" } }, "font": {"color": { "rgb": "#654321" }}}}))
         .unwrap();
     let wb = &s.doc().unwrap().wb;
     let cell_style = wb.styles.get(wb.active().unwrap().style_id(CellRef::parse("A1").unwrap()));
@@ -109,7 +109,7 @@ fn style_takes_hex_colours() {
         (cell_style.fill.pattern, cell_style.fill.fg, cell_style.font.color),
         (PatternType::Solid, Color::Rgb(0x123456), Color::Rgb(0x654321))
     );
-    assert!(s.execute("format.cells", json!({"range": "A1", "style": {"fill": "#12345"}})).is_err());
+    assert!(s.execute("format.set", json!({"range": "A1", "style": {"fill": "#12345"}})).is_err());
 }
 
 #[test]

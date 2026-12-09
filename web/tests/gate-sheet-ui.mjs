@@ -776,7 +776,7 @@ try {
     await build(numbered(2))
     await ai([
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'format.cells', params: { range: 'B1', style: { protection: { locked: false, hidden: false } } } },
+      { command: 'format.set', params: { range: 'B1', style: { protection: { locked: false, hidden: false } } } },
       { command: 'sheet.protect', params: {} },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])

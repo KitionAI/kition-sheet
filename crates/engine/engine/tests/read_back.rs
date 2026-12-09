@@ -1,5 +1,5 @@
 //! What a readout answers goes back, unchanged, to the command that writes it, and then reads
-//! the same: a cell's style (`cell.get` to `format.cells`: font, fill, borders, alignment, number
+//! the same: a cell's style (`cell.get` to `format.set`: font, fill, borders, alignment, number
 //! format, protection), every kind of conditional format (`conditionalFormat.manageRules` to
 //! `conditionalFormat.apply`, its `style` included) and comment threads (`comment.list` to
 //! `comment.add`, `comment.addNote` and `comment.resolve`).
@@ -22,7 +22,7 @@ fn a_cells_style_read_goes_back_to_format_cells_unchanged() {
     let mut s = session();
     s.execute("cell.set", json!({"cell": "B2", "input": "1234.5"})).unwrap();
     s.execute(
-        "format.cells",
+        "format.set",
         json!({"range": "B2", "style": {
             "font": {"fontFamily": "Georgia", "fontSize": 13.5, "bold": true, "italic": true, "underline": "double", "strikethrough": "single", "color": {"theme": "accent2"}},
             "fill": {"pattern": "darkGrid", "fg": { "rgb": "#FFC7CE" }, "bg": {"theme": "light2"}},
@@ -38,11 +38,11 @@ fn a_cells_style_read_goes_back_to_format_cells_unchanged() {
     let read = style(&mut s, "B2");
     assert_ne!(read, style(&mut s, "Z99"), "the fixture is formatted");
     // Onto an unformatted cell, and back onto the cell itself once its formats are cleared.
-    s.execute("format.cells", json!({"range": "D4", "style": read})).unwrap();
+    s.execute("format.set", json!({"range": "D4", "style": read})).unwrap();
     assert_eq!(style(&mut s, "D4"), read);
     s.execute("edit.clearFormats", json!({"range": "B2"})).unwrap();
     assert_eq!(style(&mut s, "B2"), style(&mut s, "Z99"), "cleared");
-    s.execute("format.cells", json!({"range": "B2", "style": read})).unwrap();
+    s.execute("format.set", json!({"range": "B2", "style": read})).unwrap();
     assert_eq!(style(&mut s, "B2"), read);
 }
 

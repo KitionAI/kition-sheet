@@ -196,7 +196,7 @@ an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 
 Every value inside a register, a map entry or a mark of the replica, and so of `content.json`,
 follows KitModel's value rules (M28, M29), and commands answer and take the same JSON and units
-(`cell.get`'s `style`, `format.cells`, a rule in `format.manageConditional`, `page.pageSetup` and
+(`cell.get`'s `style`, `format.set`, a rule in `format.manageConditional`, `page.pageSetup` and
 `page.margins` (margins in points, the scale a fraction), `file.inspect`'s row heights and column
 widths (points)):
 

@@ -353,7 +353,7 @@ impl SheetDocument {
                     | "object.move"
                     | "object.setAnchorMode"
             )
-            || command == "format.cells" && (params.get("style").is_some() || params.get("edges").is_some())
+            || command == "format.set" && (params.get("style").is_some() || params.get("edges").is_some())
             || command == "sheet.unhide" && params.get("sheet").is_some();
         if !target_sheet {
             return Ok(Some(under));

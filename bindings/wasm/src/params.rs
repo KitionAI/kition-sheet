@@ -97,7 +97,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("format.fontSize", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.fontName", &[("sheet", Kind::IndexOrName)]),
     ("format.fillColor", &[("sheet", Kind::IndexOrName)]),
-    ("format.cells", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
+    ("format.set", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.increaseDecimal", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.increaseFontSize", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("format.increaseIndent", &[("cell", Kind::String), ("sheet", Kind::IndexOrName)]),

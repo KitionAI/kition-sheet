@@ -29,7 +29,7 @@ fn entering_empty_cells_preserves_whole_sheet_formatting() {
     s.execute("select.set", json!({"range": "A1:XFD1048576"})).unwrap();
     s.execute("format.alignCenter", json!({})).unwrap();
     let border = kition_sheet_model::BorderLine { style: kition_sheet_model::BorderStyle::Thin, color: kition_sheet_model::Color::Auto };
-    s.execute("format.cells", json!({"style": {"borders": {"top": border, "bottom": border, "left": border, "right": border}}})).unwrap();
+    s.execute("format.set", json!({"style": {"borders": {"top": border, "bottom": border, "left": border, "right": border}}})).unwrap();
     let expected = {
         let d = s.doc().unwrap();
         d.wb.styles.get(d.wb.active().unwrap().style_id(CellRef::parse("B1").unwrap())).clone()
@@ -65,7 +65,7 @@ fn entering_empty_cells_preserves_whole_sheet_formatting() {
 fn entry_and_text_paste_use_inherited_formats_and_cell_overrides() {
     let mut s = s();
     s.execute("format.bold", json!({"range": "B:B", "on": true})).unwrap();
-    s.execute("format.cells", json!({"range": "3:3", "style": {"numberFormat": "@", "font": {"italic": true}}})).unwrap();
+    s.execute("format.set", json!({"range": "3:3", "style": {"numberFormat": "@", "font": {"italic": true}}})).unwrap();
     s.execute("format.color", json!({"range": "B3", "color": { "rgb": "#FF0000" }})).unwrap();
     let expected = {
         let d = s.doc().unwrap();
@@ -629,7 +629,7 @@ fn hidden_formulas_stay_hidden_on_protected_sheets() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "A1", "input": "=SEQUENCE(3)*7"})).unwrap();
     s.execute("cell.set", json!({"cell": "B1", "input": "=1+1"})).unwrap();
-    s.execute("format.cells", json!({"range": "A1", "style": {"protection": {"locked": true, "hidden": true}}})).unwrap();
+    s.execute("format.set", json!({"range": "A1", "style": {"protection": {"locked": true, "hidden": true}}})).unwrap();
     s.execute("formula.showFormulas", json!({"on": true})).unwrap();
     let text = |s: &Session, a: &str| {
         let d = s.doc().unwrap();

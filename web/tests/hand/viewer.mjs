@@ -40,7 +40,7 @@ const EDITING_ROWS = [
   'sheet-grid-menu-link',
   'sheet-grid-insert-rows-above',
   'sheet-grid-insert-cols-left',
-  'sheet-cmd-format.cells',
+  'sheet-cmd-format.set',
   'sheet-cmd-row.hide',
   'sheet-cmd-row.show',
   'sheet-cmd-column.hide',

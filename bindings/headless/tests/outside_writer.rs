@@ -167,7 +167,7 @@ async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cel
 async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
     let mut problems = Vec::new();
     for mode in ["format.borders", "format.drawBorder", "cell.merge", "cell.mergeCenter", "cell.mergeAcross", "cell.unmerge", "edges", "merge"] {
-        let command = if matches!(mode, "edges" | "merge") { "format.cells" } else { mode };
+        let command = if matches!(mode, "edges" | "merge") { "format.set" } else { mode };
         for change in ["unrelated", "value", "style", "neighbor", "tall-neighbor", "overlap", "unrelated-merge"] {
             let f = Fixture::new();
             let border = matches!(mode, "format.borders" | "format.drawBorder" | "edges");

@@ -608,7 +608,7 @@ try {
   await section('INSC-C71 纯文本格式', async () => {
     await fresh()
     await boxes('A1')
-    await cellMenu('A1', null, 'sheet-cmd-format.cells')
+    await cellMenu('A1', null, 'sheet-cmd-format.set')
     await kit.getByTestId('sheet-format-cells').waitFor()
     await kit.getByTestId('fc-cat-text').click()
     await kit.getByTestId('fc-ok').click()

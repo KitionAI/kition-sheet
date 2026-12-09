@@ -14,7 +14,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         cx.whole(&mut out);
         return out;
     }
-    if command == "format.cells" && params.as_object().unwrap().is_empty() {
+    if command == "format.set" && params.as_object().unwrap().is_empty() {
         return out;
     }
     cx.lookup(&mut out, params, si);
@@ -33,7 +33,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         "edit.fillDown" | "edit.fillRight" | "edit.fillUp" | "edit.fillLeft" => fill(&mut out, command, params, cx, si),
         "format.borders" | "format.drawBorder" => borders(&mut out, params, cx, si),
         "cell.merge" | "cell.mergeAcross" | "cell.mergeCenter" | "cell.unmerge" => merge(&mut out, command, params, cx, si),
-        "format.cells" if params.get("edges").is_some() || params.get("merge").is_some() => {
+        "format.set" if params.get("edges").is_some() || params.get("merge").is_some() => {
             if params.get("style").is_some() {
                 style(&mut out, command, params, cx, si);
             }
@@ -168,26 +168,30 @@ fn style(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     let fitted =
         if range.is_full_cols() || range.is_full_rows() { range.intersection(&cx.wb.sheets[si].used_range().unwrap()).unwrap() } else { range };
     cx.fit(out, si, fitted);
-    let active_style = matches!(
-        command,
-        "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal" | "format.cells"
-    ) || params.get("on").is_none()
-        && matches!(
-            command,
-            "format.alignLeft" | "format.alignCenter" | "format.alignRight" | "format.justify" | "format.underline" | "format.doubleUnderline"
-        )
-        || params.get("on").is_none()
-            && matches!(
-                command,
-                "format.bold"
-                    | "format.italic"
-                    | "format.strikethrough"
-                    | "format.superscript"
-                    | "format.subscript"
-                    | "format.wrapText"
-                    | "format.shrinkToFit"
-                    | "cell.lock"
-            );
+    let active_style =
+        matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal" | "format.set")
+            || params.get("on").is_none()
+                && matches!(
+                    command,
+                    "format.alignLeft"
+                        | "format.alignCenter"
+                        | "format.alignRight"
+                        | "format.justify"
+                        | "format.underline"
+                        | "format.doubleUnderline"
+                )
+            || params.get("on").is_none()
+                && matches!(
+                    command,
+                    "format.bold"
+                        | "format.italic"
+                        | "format.strikethrough"
+                        | "format.superscript"
+                        | "format.subscript"
+                        | "format.wrapText"
+                        | "format.shrinkToFit"
+                        | "cell.lock"
+                );
     if active_style {
         cx.address(out, cx.active, RangeRef::cell(cx.active_cell));
         cx.inherited_style(out, cx.active, cx.active_cell);

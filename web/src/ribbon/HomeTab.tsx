@@ -187,7 +187,7 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
           <CommandItem command="sheet.hide" label={p('Hide Sheet')} />
           <MenuItem label={p('Unhide Sheet…')} disabled={!info.tabs.some((tab) => tab.hidden)} onSelect={openUnhideSheets} testId="sheet-format-unhide" />
           <MenuSeparator />
-          <CommandItem command="format.cells" label={p('Format Cells')} />
+          <CommandItem command="format.set" label={p('Format Cells')} />
         </RibbonMenu>
         {/* Freeze Panes beside the rows and columns (one click
             from Home); in Single line it is this group's one button in the row. */}

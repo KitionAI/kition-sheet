@@ -88,7 +88,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("sheet.tabColor", "Home", "Cells", "Tab Color"),
     ("sheet.protect", "Home", "Cells", "Protect Sheet"),
     ("cell.lock", "Home", "Cells", "Lock Cell"),
-    ("format.cells", "Home", "Cells", "Format Cells"),
+    ("format.set", "Home", "Cells", "Format Cells"),
     ("formula.autoSum", "Home", "Editing", "AutoSum"),
     ("edit.fillDown", "Home", "Editing", "Fill Down"),
     ("edit.fillRight", "Home", "Editing", "Fill Right"),

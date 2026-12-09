@@ -207,7 +207,7 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
           <MenuItem label={t('insertNoteItem')} disabled={!enabled('comment.addNote')} onSelect={() => ask('comment.addNote')} testId="sheet-grid-menu-note" />
           {/* A checkbox cell holds no link (greyed). */}
           <MenuItem label={t('linkItem')} disabled={info.checkbox || !enabled('link.insert')} onSelect={() => go('link.insert')} testId="sheet-grid-menu-link" />
-          <CommandItem command="format.cells" label={t('formatCellsItem')} />
+          <CommandItem command="format.set" label={t('formatCellsItem')} />
         </>
       ) : null}
       {menu?.target === 'rows' || menu?.target === 'cols' ? (
@@ -220,7 +220,7 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
           <CommandItem command={rows ? 'row.setHeight' : 'column.setWidth'} ask label={t(rows ? 'rowHeightItem' : 'columnWidthItem')} />
           <MenuSeparator />
           <CommandItem command="edit.clearContents" label={t('clearContents')} />
-          <CommandItem command="format.cells" label={t('formatCellsItem')} />
+          <CommandItem command="format.set" label={t('formatCellsItem')} />
         </>
       ) : null}
     </ContextMenu>

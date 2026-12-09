@@ -116,7 +116,7 @@ Implemented:
 - `sheet.tabColor` Tab Color (Cells)
 - `sheet.protect` Protect Sheet (Cells)
 - `cell.lock` Lock Cell (Cells)
-- `format.cells` Format Cells (Cells)
+- `format.set` Format Cells (Cells)
 - `formula.autoSum` AutoSum (Editing)
 - `edit.fillDown` Fill Down (Editing)
 - `edit.fillRight` Fill Right (Editing)

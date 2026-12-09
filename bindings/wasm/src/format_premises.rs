@@ -48,7 +48,7 @@ fn style_command(command: &str, params: &Value) -> bool {
         | "format.decreaseDecimal"
         | "cell.lock"
         | "cell.formatText" => true,
-        "format.cells" => params.get("edges").is_none() && params.get("merge").is_none(),
+        "format.set" => params.get("edges").is_none() && params.get("merge").is_none(),
         _ => false,
     }
 }
@@ -303,7 +303,7 @@ impl SheetDocument {
         if matches!(command, "format.borders" | "format.drawBorder" | "cell.merge" | "cell.mergeCenter" | "cell.mergeAcross" | "cell.unmerge") {
             return self.border_merge_premises(command, params, si);
         }
-        if command == "format.cells" && (params.get("edges").is_some() || params.get("merge").is_some()) {
+        if command == "format.set" && (params.get("edges").is_some() || params.get("merge").is_some()) {
             let mut base = params.clone();
             if let Some(object) = base.as_object_mut() {
                 object.remove("edges");
@@ -372,7 +372,7 @@ impl SheetDocument {
         let mut under = Under::default();
         under.objects.push(json!(sid));
         let mut fields = vec!["props.protection".to_owned(), "autofilter".into()];
-        if command != "format.cells" || params.get("style").is_some() {
+        if command != "format.set" || params.get("style").is_some() {
             fields.push("props.defaultRowHeight".into());
         }
         if params.get("sheet").is_some_and(Value::is_string)
@@ -394,7 +394,7 @@ impl SheetDocument {
                 }
             }
             for cell in range.iter() {
-                if (command != "format.cells" || params.get("style").is_some()) && sheet.style_id(cell).0 != 0 {
+                if (command != "format.set" || params.get("style").is_some()) && sheet.style_id(cell).0 != 0 {
                     let Some(key) = kdm.model().ids().styles.get(sheet.style_id(cell).0 as usize) else { return Ok(None) };
                     styles.insert(format!("styles.{key}.style"));
                 }
@@ -428,7 +428,7 @@ impl SheetDocument {
         );
         if toggles_active && params.get("on").is_none()
             || matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal")
-            || command == "format.cells" && params.get("style").is_some()
+            || command == "format.set" && params.get("style").is_some()
         {
             let active = state.selection.active;
             if sheet.style_id(active).0 != 0 {

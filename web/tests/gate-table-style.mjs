@@ -755,11 +755,11 @@ try {
     } else if (how === 'menu') {
       await page.mouse.click((await region()).x + 46 + 1 * G.cw + 32, (await region()).y + 21 + 1 * G.rh + 10, { button: 'right' })
       await kit.getByTestId('sheet-grid-menu').waitFor()
-      await kit.getByTestId('sheet-grid-menu').getByTestId('sheet-cmd-format.cells').click()
+      await kit.getByTestId('sheet-grid-menu').getByTestId('sheet-cmd-format.set').click()
     } else {
       await home()
       await kit.getByTestId('sheet-format-menu').click()
-      await kit.getByTestId('sheet-cmd-format.cells').click()
+      await kit.getByTestId('sheet-cmd-format.set').click()
     }
     await formatCells().waitFor({ timeout: 5000 })
   }

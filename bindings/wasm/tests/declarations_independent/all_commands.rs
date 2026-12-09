@@ -419,7 +419,7 @@ format.color|selection,part
 format.fontName|selection,part
 format.fontSize|selection,part
 table.formatAs|selection,part
-format.cells|selection,part
+format.set|selection,part
 column.hide|selection,part
 row.hide|selection,part
 format.increaseDecimal|selection,part
@@ -976,8 +976,8 @@ fn edit_probe() -> (Set, Set, Set) {
                     cell("D3", "style");
                 }
             }
-            "format.cells" if params.get("style").is_some() || params.get("edges").is_some() => cell(&target, "style"),
-            "format.cells" => {}
+            "format.set" if params.get("style").is_some() || params.get("edges").is_some() => cell(&target, "style"),
+            "format.set" => {}
             "cell.mergeCenter" | "cell.merge" => cell("C3", "input"),
             "cell.mergeAcross" | "cell.unmerge" => {
                 assert!(under.within.iter().any(|window| window.parent == "sheet:1" && window.field == "rows"), "{id}: merge address window");

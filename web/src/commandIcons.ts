@@ -13,7 +13,7 @@ registerCommandIcons({
   "conditionalFormat.apply": SwatchBookIcon,
   "format.doubleUnderline": UnderlineIcon,
   "format.drawBorder": PencilIcon,
-  "format.cells": TablePropertiesIcon,
+  "format.set": TablePropertiesIcon,
   "format.justify": TextAlignJustifyIcon,
   "conditionalFormat.manageRules": ListChecksIcon,
   "format.orientation": RotateCwIcon,

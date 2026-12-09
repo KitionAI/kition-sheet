@@ -125,9 +125,9 @@ ROW format.color | params={"sheet":"Data","range":"B2","color":{"rgb":"#CC0000"}
 ROW format.fillColor | params={"sheet":"Data","range":"B2","color":{"rgb":"#FF0000"}} | resolves=Data B2 | holds=STYLE(Data,B2) | reads=none | writes=solid fill or clears | note=format.rs:410
 ROW format.borders | params={"sheet":"Data","range":"B2:C3","preset":"outside"} | resolves=Data explicit ranges; no filtered-row skip | holds=ADDRESS(Data,B2:C3);target style definitions/inherited styles;sheet protection.format_cells;CONNECTORS(Data) | reads=none | writes=selected boundary style fields; NO automatic FIT/touch | note=format.rs:437
 ROW format.borders | params={"sheet":"Data","range":"B2:C3","preset":"none"} | resolves=Data selected cells PLUS facing edges on adjacent cells A2:A3,D2:D3,B1:C1,B4:C4 | holds=ADDRESS(Data,selected+adjacent edges);selected and adjacent inherited styles/borders;protection;CONNECTORS(Data) | reads=none | writes=selected borders reset;neighbour facing edges cleared | note=format.rs:546 neighbour branch
-ROW format.cells | params={} | resolves=none | holds=none | reads=none | writes=dialog request only | note=format.rs:616 no style/edges/merge
-ROW format.cells | params={"sheet":"Data","range":"B2","style":{"font":{"bold":true}}} | resolves=Data B2 target; validation merges patch into ACTIVE cell style first | holds=STYLE(Data,B2);active-cell resolved style for patch validation | reads=part,selection | writes=partial style; no content edit | note=format.rs:616
-ROW format.cells | params={"sheet":"Data","range":"B2:C3","edges":[{"preset":"none"}],"merge":true} | resolves=Data B2:C3; nested border/merge callbacks; cell param discarded by extras forwarding | holds=border selected/neighbour styles;merge table+merge intersections;selected non-leading content/checkbox;FIT(Data,cleared rows);HEADERS(Data,cleared cells);CONNECTORS(Data) | reads=part,selection | writes=edges then merge; enabled can_merge checks active selection tables | note=format.rs:643 format_cells_extras; may fail after border edit
+ROW format.set | params={} | resolves=none | holds=none | reads=none | writes=dialog request only | note=format.rs:616 no style/edges/merge
+ROW format.set | params={"sheet":"Data","range":"B2","style":{"font":{"bold":true}}} | resolves=Data B2 target; validation merges patch into ACTIVE cell style first | holds=STYLE(Data,B2);active-cell resolved style for patch validation | reads=part,selection | writes=partial style; no content edit | note=format.rs:616
+ROW format.set | params={"sheet":"Data","range":"B2:C3","edges":[{"preset":"none"}],"merge":true} | resolves=Data B2:C3; nested border/merge callbacks; cell param discarded by extras forwarding | holds=border selected/neighbour styles;merge table+merge intersections;selected non-leading content/checkbox;FIT(Data,cleared rows);HEADERS(Data,cleared cells);CONNECTORS(Data) | reads=part,selection | writes=edges then merge; enabled can_merge checks active selection tables | note=format.rs:643 format_cells_extras; may fail after border edit
 ROW format.alignLeft | params={"sheet":"Data","range":"B2"} | resolves=Data target, active sheet/cell horizontal align toggles | holds=STYLE(Data,B2);active-cell align.h | reads=part,selection | writes=left or General | note=format.rs:687 halign
 ROW format.alignCenter | params={"sheet":"Data","range":"B2"} | resolves=Data target, active horizontal alignment | holds=STYLE(Data,B2);active-cell align.h | reads=part,selection | writes=center or General | note=format.rs:687
 ROW format.alignRight | params={"sheet":"Data","range":"B2"} | resolves=Data target, active horizontal alignment | holds=STYLE(Data,B2);active-cell align.h | reads=part,selection | writes=right or General | note=format.rs:687
@@ -576,8 +576,8 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
                     cell("D3", "style");
                 }
             }
-            "format.cells" if params.get("style").is_some() || params.get("edges").is_some() => cell(&target, "style"),
-            "format.cells" => {}
+            "format.set" if params.get("style").is_some() || params.get("edges").is_some() => cell(&target, "style"),
+            "format.set" => {}
             "cell.mergeCenter" | "cell.merge" => cell("C3", "input"),
             "cell.mergeAcross" | "cell.unmerge" => {
                 assert!(under.within.iter().any(|window| window.parent == "sheet:1" && window.field == "rows"), "{id}: merge address window");

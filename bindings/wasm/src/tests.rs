@@ -1269,16 +1269,16 @@ fn a_command_click_adds_a_cell_to_the_selection() {
 fn a_command_without_its_values_asks_the_editor_for_its_dialog() {
     let mut doc = SheetDocument::create("Dialogs.xlsx", 0, 0).unwrap();
     assert_eq!(get(&doc, "dialog"), Json::Null);
-    doc.execute("format.cells", json!({})).unwrap();
+    doc.execute("format.set", json!({})).unwrap();
     let asked = get(&doc, "dialog");
-    assert_eq!((asked["name"].clone(), asked["command"].clone(), asked["seq"].clone()), (json!("formatCells"), json!("format.cells"), json!(1)));
+    assert_eq!((asked["name"].clone(), asked["command"].clone(), asked["seq"].clone()), (json!("formatCells"), json!("format.set"), json!(1)));
     doc.execute("name.define", json!({})).unwrap();
     assert_eq!((get(&doc, "dialog")["name"].clone(), get(&doc, "dialog")["seq"].clone()), (json!("defineName"), json!(2)));
     // An agent's call never opens a dialog.
-    doc.execute_as("format.cells", json!({}), &kition_sheet_engine::Origin::agent("agent:test")).unwrap();
+    doc.execute_as("format.set", json!({}), &kition_sheet_engine::Origin::agent("agent:test")).unwrap();
     assert_eq!(get(&doc, "dialog")["seq"], json!(2));
     // With its values it runs, and asks for nothing.
-    doc.execute("format.cells", json!({ "style": { "font": { "bold": true } } })).unwrap();
+    doc.execute("format.set", json!({ "style": { "font": { "bold": true } } })).unwrap();
     assert_eq!(get(&doc, "dialog")["seq"], json!(2));
     // The active table's options, for the Table Design tab.
     doc.execute("range.setValues", json!({ "range": "A1", "values": [["a", "b"], [1, 2]] })).unwrap();

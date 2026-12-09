@@ -194,7 +194,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "format.fontName"
         | "format.fontSize"
         | "table.formatAs"
-        | "format.cells"
+        | "format.set"
         | "column.hide"
         | "row.hide"
         | "format.increaseDecimal"
