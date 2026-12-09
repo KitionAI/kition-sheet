@@ -324,6 +324,12 @@ impl SheetDocument {
                 *value = replica.get(&object, "name").map_err(|error| error.to_string())?;
                 continue;
             }
+            if agent && matches!(key.as_str(), "table" | "pivot") && !value.as_str().is_some_and(|text| text.starts_with(&format!("{key}:"))) {
+                return Err(format!(
+                    "{command}: `{key}` holds {value}: a {} is named by its id, such as \"{key}:1:1\", as sheet_inspect (`workbook.sheets[].{key}s[].id`) lists it",
+                    if key == "table" { "table" } else { "pivot table" }
+                ));
+            }
             if matches!(key.as_str(), "table" | "pivot")
                 && let Some(text) = value.as_str()
                 && let Some(body) = text.strip_prefix(&format!("{key}:"))

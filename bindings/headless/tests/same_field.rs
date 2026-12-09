@@ -96,6 +96,10 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
             ("conditionalFormat.apply", json!({"range":"C3","rule":{"kind":"blanks"}})),
         ]);
         let basis = fixture.basis().await;
+        let mut agent = agent.clone();
+        if agent.get("table").is_some() {
+            agent["table"] = json!(fixture.table("Sales"));
+        }
         fixture.colleague(&[(other_command, other)]);
         let before = fixture.bytes();
         let result = fixture.run(basis, command, agent.clone()).await;
@@ -199,5 +203,24 @@ async fn ink_conversion_holds_the_fill_it_replaces() {
 async fn theme_font_assignment_preserves_the_other_font() {
     let fixture = Fixture::new();
     fixture.assert_withheld("theme.fonts", json!({"major":"Kition Serif"}), Some("theme.set")).await;
+    fixture.shutdown().await;
+}
+
+/// An agent names a table by the id sheet_inspect lists, never by its name; table.insert answers
+/// the new table's id.
+#[tokio::test]
+async fn an_agent_names_a_table_by_its_id() {
+    let fixture = Fixture::new();
+    fixture.colleague(&[("table.insert", json!({"range":"A1:C4","name":"Sales","header":true}))]);
+    let sales = fixture.table("Sales");
+    assert!(sales.starts_with("table:"), "{sales}");
+    let basis = fixture.basis().await;
+    let refused = fixture.run(basis.clone(), "table.bandedRows", json!({"table":"Sales","bandedRows":false})).await.expect_err("a name");
+    assert!(refused.to_string().contains("such as \\\"table:") && refused.to_string().contains("tables[].id"), "{refused}");
+    fixture.run(basis, "table.bandedRows", json!({"table":sales,"bandedRows":false})).await.expect("the id");
+    let basis = fixture.basis().await;
+    let made = fixture.run(basis, "table.insert", json!({"range":"F1:G3","name":"Other","header":true})).await.expect("insert");
+    let answer = made.to_string();
+    assert!(answer.contains(&fixture.table("Other")), "{answer}");
     fixture.shutdown().await;
 }

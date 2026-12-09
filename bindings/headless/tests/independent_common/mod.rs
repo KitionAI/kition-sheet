@@ -30,6 +30,20 @@ impl Fixture {
         std::fs::read(self.dir.path().join("Book.xlsx")).unwrap()
     }
 
+    /// The id an agent names table `name` by, `table:<sheet>:<n>`, as sheet_inspect lists it.
+    pub fn table(&self, name: &str) -> String {
+        let doc = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
+        let state = kition_kit::KitDocument::inspect(&doc).unwrap();
+        state["workbook"]["sheets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|sheet| sheet["tables"].as_array().cloned().unwrap_or_default())
+            .find(|table| table["name"] == name)
+            .and_then(|table| table["id"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no table {name}"))
+    }
+
     pub fn colleague(&self, steps: &[(&str, Value)]) {
         let mut other = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
         for (command, params) in steps {

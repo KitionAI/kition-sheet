@@ -41,8 +41,8 @@ async fn displayed_filter_values_hold_workbook_date_interpretation() {
     let basis = fixture.basis().await;
     fixture.colleague_rewrite(|wb| wb.date_system = kition_sheet_engine::core::DateSystem::D1904);
     let before = fixture.bytes();
-    let result =
-        fixture.run(basis, "data.filterBy", json!({"table":"Sales","column":"B","criterion":{"kind":"values","values":["1900-01-02"]}})).await;
+    let sales = fixture.table("Sales");
+    let result = fixture.run(basis, "data.filterBy", json!({"table":sales,"column":"B","criterion":{"kind":"values","values":["1900-01-02"]}})).await;
     let mut failures = Vec::new();
     refused(&result, &before, &fixture, "filter date system", &mut failures);
     fixture.shutdown().await;
@@ -60,7 +60,8 @@ async fn displayed_filter_values_hold_the_default_format() {
         wb.styles.set_default(style);
     });
     let before = fixture.bytes();
-    let result = fixture.run(basis, "data.filterBy", json!({"table":"Sales","column":"B","criterion":{"kind":"values","values":["2.00"]}})).await;
+    let sales = fixture.table("Sales");
+    let result = fixture.run(basis, "data.filterBy", json!({"table":sales,"column":"B","criterion":{"kind":"values","values":["2.00"]}})).await;
     let mut failures = Vec::new();
     refused(&result, &before, &fixture, "filter default format", &mut failures);
     fixture.shutdown().await;

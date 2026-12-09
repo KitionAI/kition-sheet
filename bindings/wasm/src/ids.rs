@@ -9,6 +9,9 @@
 //!   kept through save and reopen. Commands' `id`, `ids` and `chart` take that id (a person's call
 //!   also the bare number, which an agent's call may not give), and every answer to an agent
 //!   names a drawing object, a pivot table or a sheet by its id.
+//! - A table is `table:<sheet>:<id>` and a pivot table `pivot:<sheet>:<id>`, as sheet_inspect
+//!   lists them: an agent's `table` and `pivot` parameters take that id, never the name, and the
+//!   commands that make one answer it.
 //! - Cells are addressed by sheet and A1 range, a position: inserting or deleting rows or columns
 //!   moves the cells after them, and their addresses with them.
 
@@ -43,6 +46,16 @@ pub(crate) fn sheet_id(sheet: &Sheet) -> u32 {
 /// The tool id of a sheet.
 pub(crate) fn sheet_tool_id(sheet: &Sheet) -> String {
     format!("sheet:{}", sheet_id(sheet))
+}
+
+/// The tool id of table `id` of `sheet`, `table:<sheet>:<id>`.
+pub(crate) fn table_tool_id(sheet: &Sheet, id: u32) -> String {
+    format!("table:{}:{id}", sheet_id(sheet))
+}
+
+/// The tool id of pivot table `id` of `sheet`, `pivot:<sheet>:<id>`.
+pub(crate) fn pivot_tool_id(sheet: &Sheet, id: u32) -> String {
+    format!("pivot:{}:{id}", sheet_id(sheet))
 }
 
 /// The index of the sheet with id `id`.
@@ -93,6 +106,16 @@ pub(crate) fn workbook_json(wb: &Workbook) -> Json {
             drawings.extend(sheet.images.iter().map(|image| drawing_json(image.id, "picture", image.anchor.cell.a1())));
             let count = drawings.len();
             drawings.truncate(DRAWINGS_LISTED);
+            let tables: Vec<Json> = sheet
+                .tables
+                .iter()
+                .map(|table| json!({ "id": table_tool_id(sheet, table.id), "name": table.name, "range": table.range.a1() }))
+                .collect();
+            let pivots: Vec<Json> = sheet
+                .pivots
+                .iter()
+                .map(|pivot| json!({ "id": pivot_tool_id(sheet, pivot.id), "name": pivot.name, "at": pivot.anchor.a1() }))
+                .collect();
             let mut out = json!({
                 "id": sheet_tool_id(sheet),
                 "name": sheet.name,
@@ -100,6 +123,8 @@ pub(crate) fn workbook_json(wb: &Workbook) -> Json {
                 "hidden": sheet.visibility != Visibility::Visible,
                 "used": sheet.used_range().map(|range| range.a1()),
                 "drawings": drawings,
+                "tables": tables,
+                "pivots": pivots,
             });
             if count > DRAWINGS_LISTED {
                 out["moreDrawings"] = json!(count - DRAWINGS_LISTED);

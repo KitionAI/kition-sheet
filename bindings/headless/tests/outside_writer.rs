@@ -40,6 +40,20 @@ impl Fixture {
         std::fs::read(self.dir.path().join("Book.xlsx")).unwrap()
     }
 
+    /// The id an agent names table `name` by, `table:<sheet>:<n>`, as sheet_inspect lists it.
+    fn table(&self, name: &str) -> String {
+        let doc = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
+        let state = kition_kit::KitDocument::inspect(&doc).unwrap();
+        state["workbook"]["sheets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|sheet| sheet["tables"].as_array().cloned().unwrap_or_default())
+            .find(|table| table["name"] == name)
+            .and_then(|table| table["id"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no table {name}"))
+    }
+
     fn colleague(&self, steps: &[(&str, Value)]) {
         let mut other = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
         for (command, params) in steps {
@@ -312,9 +326,10 @@ async fn table_rename_holds_only_its_own_formula_membership() {
             "new-chosen-reference" => ("H1", "=SUM(Sales[#All])"),
             _ => ("E2", "77"),
         };
+        let sales = f.table("Sales");
         f.colleague(&[("cell.set", json!({"cell":format!("Data!{cell}"),"input":input}))]);
         let before = f.bytes();
-        let answer = f.run(basis, "table.rename", json!({"table":"Sales","name":"Revenue"})).await;
+        let answer = f.run(basis, "table.rename", json!({"table":sales,"name":"Revenue"})).await;
         if matches!(change, "chosen-reference" | "new-chosen-reference") {
             if !answer.as_ref().is_err_and(|error| error.to_string().contains("conflict")) {
                 problems.push(format!("{change}: required refusal, got {answer:?}"));
@@ -554,9 +569,11 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
                 "destination" => ("cell.set", json!({"sheet":"Data","cell":target,"input":"99","expand":false})),
                 _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
+            let mut params = params.clone();
+            params["table"] = json!(f.table("Sales"));
             f.colleague(&[other]);
             let before = f.bytes();
-            let answer = f.run(basis, command, params.clone()).await;
+            let answer = f.run(basis, command, params).await;
             // same-field decision: header removal and totals replace cell input.
             let destination_is_read = true;
             if change == "unrelated" || change == "destination" && !destination_is_read {
@@ -620,12 +637,13 @@ async fn table_creation_rename_and_duplicates_hold_their_actual_inputs() {
                 _ if family == "insert" => ("table.insert", json!({"range":"Data!A7:B10","header":true,"name":"NewSales"})),
                 _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
+            let sales = if family == "insert" { String::new() } else { f.table("Sales") };
             f.colleague(&[other]);
             let before = f.bytes();
             let (command, params) = match family {
                 "insert" => ("table.insert", json!({"range":"Data!A2:B4","header":true,"name":"NewSales"})),
-                "rename" => ("table.rename", json!({"table":"Sales","name":"Revenue"})),
-                _ => ("table.removeDuplicates", json!({"table":"Sales"})),
+                "rename" => ("table.rename", json!({"table":sales,"name":"Revenue"})),
+                _ => ("table.removeDuplicates", json!({"table":sales})),
             };
             let answer = f.run(basis, command, params).await;
             if matches!(change, "unrelated" | "unrelated-formula")
@@ -669,6 +687,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                 ("table.insert", json!({"range":"Data!A1:B4","header":false,"name":"Sales"})),
             ]);
             let basis = f.basis().await;
+            let sales = f.table("Sales");
             let other = if !related {
                 ("cell.set", json!({"cell":"Data!Z20","input":"99"}))
             } else {
@@ -687,7 +706,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                 "sort" => ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})),
                 "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B9"})),
                 "validation" => ("data.validation", json!({"range":"Data!B7:B8","kind":"whole","value":"1","secondValue":"10"})),
-                _ => ("table.resize", json!({"table":"Sales","range":"Data!A1:B5"})),
+                _ => ("table.resize", json!({"table":sales,"range":"Data!A1:B5"})),
             };
             let answer = f.run(basis, command, params).await;
             if related {
@@ -955,6 +974,7 @@ async fn table_appearance_writes_hold_the_chosen_table() {
                 ("table.insert", json!({"range":"Data!D1:E3","header":true,"name":"Unrelated"})),
             ]);
             let basis = f.basis().await;
+            let observed = f.table("Observed");
             let other = match change {
                 "cell" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
                 "other-table" => ("table.style", json!({"table":"Unrelated","style":"None"})),
@@ -964,9 +984,9 @@ async fn table_appearance_writes_hold_the_chosen_table() {
             f.colleague(&[other]);
             let before = f.bytes();
             let params = if command == "table.style" {
-                json!({"table":"Observed","style":"TableStyleLight1"})
+                json!({"table":observed,"style":"TableStyleLight1"})
             } else {
-                json!({"table":"Observed", (command.trim_start_matches("table.")):true})
+                json!({"table":observed, (command.trim_start_matches("table.")):true})
             };
             let result = f.run(basis, command, params).await;
             assert_eq!(result.is_ok(), matches!(change, "cell" | "other-table"), "{command}/{change}: {result:?}");

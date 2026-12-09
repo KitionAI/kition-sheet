@@ -300,7 +300,18 @@ fn drawing_ids(value: &mut Value) {
 fn pivot_id(wb: &kition_sheet_engine::model::Workbook, pivot: &mut Value) {
     let sheet = pivot.get("sheet").and_then(Value::as_str).and_then(|name| wb.sheet_index(name)).and_then(|index| wb.sheet(index));
     if let (Some(sheet), Some(id)) = (sheet, pivot.get("id").and_then(Value::as_u64)) {
-        pivot["id"] = Value::String(format!("pivot:{}:{id}", sheet.sheet_id));
+        pivot["id"] = Value::String(crate::ids::pivot_tool_id(sheet, id as u32));
+    }
+}
+
+/// A table as `table.insert` answers it, named by its id, `table:<sheet>:<n>`.
+fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value) {
+    let found = table
+        .get("table")
+        .and_then(Value::as_str)
+        .and_then(|name| wb.sheets.iter().find_map(|sheet| sheet.tables.iter().find(|t| t.name.eq_ignore_ascii_case(name)).map(|t| (sheet, t.id))));
+    if let Some((sheet, id)) = found {
+        table["id"] = Value::String(crate::ids::table_tool_id(sheet, id));
     }
 }
 
@@ -316,6 +327,7 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
     }
     match command {
         "pivot.insert" => pivot_id(wb, &mut answer),
+        "table.insert" => table_id(wb, &mut answer),
         "pivot.list" => answer.as_array_mut().into_iter().flatten().for_each(|pivot| pivot_id(wb, pivot)),
         _ => {}
     }
