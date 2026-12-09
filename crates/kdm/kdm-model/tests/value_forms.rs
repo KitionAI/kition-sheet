@@ -448,7 +448,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert_eq!(shape["kind"], "textBox");
     let image = objects(&content, "Image")[0];
     assert_eq!(image["frame"]["from"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
-    let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
+    let sheet = objects(&content, "Sheet").into_iter().find(|s| s["hyperlinks"].as_object().is_some_and(|links| !links.is_empty())).unwrap();
     let props = &sheet["props"];
     assert_eq!(props["defaultColumnWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
     assert_eq!(props["defaultRowHeight"].as_f64(), Some(14.25), "a new sheet's row is 14.25 pt");
@@ -490,6 +490,44 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     let filter = &sheet["autoFilter"]["criteria"];
     assert_eq!(filter[1]["criterion"]["kind"], "top");
     assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
+}
+
+/// A cell's link is stored as the shared hyperlink (`office.Hyperlink`): a place in the workbook
+/// is its sheet's part id and its cells, a web address a `url`; and reads back as the link.
+#[test]
+fn a_cells_link_is_stored_as_the_shared_hyperlink() {
+    use kition_sheet_model::{Hyperlink, Sheet};
+    let mut wb = Workbook::default();
+    wb.sheets.push(std::sync::Arc::new(Sheet::new("Data")));
+    wb.sheets.push(std::sync::Arc::new(Sheet::new("Other Sheet")));
+    wb.number_sheets();
+    let index = |wb: &Workbook, name: &str| wb.sheets.iter().position(|sheet| sheet.name == name).unwrap();
+    let other = wb.sheets[index(&wb, "Other Sheet")].sheet_id;
+    let at_data = index(&wb, "Data");
+    let data = std::sync::Arc::make_mut(&mut wb.sheets[at_data]);
+    data.hyperlinks.insert(at("A1"), Hyperlink::new("'Other Sheet'!B4:C5".into(), Some("Totals".into())));
+    data.hyperlinks.insert(at("A2"), Hyperlink::new("https://example.com".into(), None));
+    let blobs = SharedBlobs::default();
+    let (stored_replica, _) = new_replica(&wb, &blobs);
+    let links: Vec<Value> = stored_replica
+        .objects_of_type("Sheet")
+        .iter()
+        .flat_map(|sheet| stored_replica.map_entries(sheet, "hyperlinks").unwrap())
+        .map(|(_, value)| value)
+        .collect();
+    let place = links.iter().find(|l| l["link"]["kind"] == "place").unwrap_or_else(|| panic!("{links:?}"));
+    assert_eq!(place["link"]["sheet"], format!("sheet:{other}"));
+    assert_eq!(place["link"]["tooltip"], "Totals");
+    assert!(place["link"]["range"].is_string(), "{place}");
+    assert!(place["link"].get("target").is_none(), "{place}");
+    let url = links.iter().find(|l| l["link"]["kind"] == "url").unwrap_or_else(|| panic!("{links:?}"));
+    assert_eq!(url["link"], serde_json::json!({ "kind": "url", "url": "https://example.com" }));
+    let blobs = SharedBlobs::default();
+    let (replica, _) = new_replica(&wb, &blobs);
+    let (read, _) = kdm_model::read_document(&replica, &blobs).unwrap();
+    let links = &read.sheets[at_data].hyperlinks;
+    assert_eq!(links.get(&at("A1")).map(|h| h.target.as_str()), Some("'Other Sheet'!B4:C5"));
+    assert_eq!(links.get(&at("A2")).map(|h| (h.target.as_str(), h.external)), Some(("https://example.com", false)));
 }
 
 /// A shape's member fields in `content.json` (all but its sheet, place, frame, text and key), by

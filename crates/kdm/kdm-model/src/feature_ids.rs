@@ -9,12 +9,14 @@ use serde_json::{Map, Value, json};
 
 use crate::{KdmResult, list::sync_list, root_id};
 
-fn sync(tx: &mut Tx<'_>, owner: &ObjectId, field: &str, ty: &str, values: Vec<(String, Map<String, Value>)>) -> KdmResult<bool> {
+/// Makes `owner`'s list `field` hold one `ty` object per value, each known by its `identity`
+/// field (`key`; a drawing's `id`).
+fn sync(tx: &mut Tx<'_>, owner: &ObjectId, field: &str, ty: &str, identity: &str, values: Vec<(String, Map<String, Value>)>) -> KdmResult<bool> {
     let before = tx.list_items(owner, field)?;
     let mut changed = false;
     let mut wanted = Vec::with_capacity(values.len());
     for (_, fields) in values {
-        let existing = before.iter().find(|id| tx.exists(id) && tx.get(id, "key").ok().as_ref() == fields.get("key"));
+        let existing = before.iter().find(|id| tx.exists(id) && tx.get(id, identity).ok().as_ref() == fields.get(identity));
         let object = if let Some(object) = existing {
             for (field, value) in fields {
                 if tx.get(object, &field)? != value {
@@ -53,7 +55,7 @@ pub(crate) fn sheet(tx: &mut Tx<'_>, owner: &ObjectId, sheet: &Sheet) -> KdmResu
             (
                 id.to_string(),
                 [
-                    ("key".into(), json!(id)),
+                    ("id".into(), json!(id)),
                     ("sheet".into(), json!(owner.as_str())),
                     ("members".into(), json!(members.into_iter().map(|id| format!("drawing:{id}")).collect::<Vec<_>>())),
                 ]
@@ -62,7 +64,7 @@ pub(crate) fn sheet(tx: &mut Tx<'_>, owner: &ObjectId, sheet: &Sheet) -> KdmResu
             )
         })
         .collect();
-    sync(tx, owner, "groups", "Group", groups)
+    sync(tx, owner, "groups", "Group", "id", groups)
 }
 
 /// Imported table styles without a native uid receive a deterministic initial identity.
@@ -119,7 +121,7 @@ pub(crate) fn styles(tx: &mut Tx<'_>) -> KdmResult<bool> {
             .collect(),
         ));
     }
-    let mut changed = sync(tx, &root, "styleObjects", "Style", values)?;
+    let mut changed = sync(tx, &root, "styleObjects", "Style", "key", values)?;
     let old: BTreeMap<_, _> = tx.map_entries(&root, "cellStyleDefinitions")?.into_iter().collect();
     let props = tx.get(&root, "props")?;
     let mut wanted = BTreeMap::new();

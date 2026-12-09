@@ -77,6 +77,15 @@ pub fn normalize(wb: &Workbook) -> Workbook {
         for info in sheet.rows.values_mut().chain(sheet.cols.values_mut()) {
             info.style = info.style.map(restyle);
         }
+        // A place in the workbook is a sheet and its cells: one written without its sheet names
+        // the link's own.
+        let own = kition_sheet_formula::printer::quote_sheet(&sheet.name);
+        for link in sheet.hyperlinks.values_mut().filter(|link| !link.is_external()) {
+            let (hash, place) = link.target.strip_prefix('#').map_or(("", link.target.as_str()), |place| ("#", place));
+            if !place.contains('!') {
+                link.target = format!("{hash}{own}!{place}");
+            }
+        }
     }
     out
 }

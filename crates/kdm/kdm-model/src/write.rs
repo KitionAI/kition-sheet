@@ -184,6 +184,8 @@ struct Writer<'w, 'tx> {
     wrote: bool,
     /// `after`'s sheets by lower-case name.
     names: HashMap<String, usize>,
+    /// `after`'s sheets' ids (`sheetId`), by position.
+    numbers: Vec<u32>,
     /// `after`'s sheets' objects, their lines as they are being written.
     sheets: Vec<SheetIds>,
     /// Each sheet's replica lists (rows, cols) with every entry, read when first needed.
@@ -205,6 +207,10 @@ impl Encode for Writer<'_, '_> {
 
     fn sheet_object(&self, sheet: usize) -> Option<String> {
         self.sheets.get(sheet).map(|s| s.object.as_str().to_owned())
+    }
+
+    fn sheet_number(&self, sheet: usize) -> Option<u32> {
+        self.numbers.get(sheet).copied().filter(|n| *n > 0)
     }
 
     fn line(&mut self, sheet: usize, axis: Axis, index: u32, purpose: Use) -> KdmResult<String> {
@@ -235,6 +241,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             blobs,
             wrote: false,
             names: HashMap::new(),
+            numbers: Vec::new(),
             sheets: Vec::new(),
             raw: Vec::new(),
             restored_lines: Vec::new(),
@@ -483,6 +490,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             }
         }
         self.names = after.sheets.iter().enumerate().map(|(j, s)| (s.name.to_ascii_lowercase(), j)).collect();
+        self.numbers = sheet_ids.clone();
         self.raw = vec![[None, None]; after.sheets.len()];
         self.restored_lines = after
             .sheets
@@ -1378,10 +1386,10 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         for id in objects {
             let key = self
                 .tx
-                .get(id, "key")?
+                .get(id, if self.tx.object_type(id).ok().as_deref() == Some(crate::charts::CHART) { "key" } else { "id" })?
                 .as_u64()
                 .map(|key| format!("drawing:{key}"))
-                .ok_or_else(|| crate::kdm_err("drawing ownership needs its persistent key"))?;
+                .ok_or_else(|| crate::kdm_err("drawing ownership needs its persistent id"))?;
             wanted.push((key, json!(id.as_str())));
         }
         let current = self.tx.map_entries(sheet, field)?;
@@ -1474,7 +1482,6 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                         *u = true;
                     }
                     self.set(&existing, "frame", frame)?;
-                    self.set(&existing, "key", drawing_key(shape.id))?;
                     let was = crate::shapes::props(b)?;
                     self.wrote |= crate::shapes::write_members(self.tx, &existing, Some(&was), &props)?;
                     if i != place {
@@ -1487,7 +1494,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 _ => {
                     let created = self.create_restored(
                         crate::shapes::SHAPE,
-                        vec![("sheet", json!(sheet.as_str())), ("z", json!(place)), ("frame", frame), ("key", drawing_key(shape.id))],
+                        vec![("sheet", json!(sheet.as_str())), ("z", json!(place)), ("frame", frame)],
                         after.identities.drawings.get(&shape.id),
                     )?;
                     crate::shapes::write_members(self.tx, &created, None, &props)?;
@@ -1529,7 +1536,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     }
                     self.set(&existing, "frame", frame)?;
                     self.set(&existing, "props", props)?;
-                    self.set(&existing, "key", drawing_key(img.id))?;
+                    self.set(&existing, "id", drawing_key(img.id))?;
                     if b.data != img.data || b.mime != img.mime {
                         let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
                         self.set(&existing, "asset", asset)?;
@@ -1540,7 +1547,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     let asset = crate::assets::value(&crate::assets::put(self.blobs, &img.data, &img.mime));
                     out.push(self.create_restored(
                         "Image",
-                        vec![("frame", frame), ("props", props), ("asset", asset), ("key", drawing_key(img.id))],
+                        vec![("frame", frame), ("props", props), ("asset", asset), ("id", drawing_key(img.id))],
                         after.identities.drawings.get(&img.id),
                     )?);
                 }

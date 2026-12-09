@@ -1019,34 +1019,82 @@ pub(crate) fn read_features<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d:
 
 // ---------------------------------------------------------------- links
 
-/// A link's value in its sheet's `hyperlinks` map: a target in the workbook (a cell or range,
-/// `Sheet2!A1`) in id form (`codec`), so it follows rows, columns and sheets moved or renamed.
+/// A link's value in its sheet's `hyperlinks` map: `link`, the shared hyperlink
+/// (`office.Hyperlink`), and `display`, the link's text as the file gave it (left out: the
+/// cell's text). A link out of the workbook is `{kind: "url", url}`; a place in it is
+/// `{kind: "place", sheet: "sheet:<id>", range}`, its cells in id form (`codec`), so it follows
+/// the rows and columns inserted and deleted before them, as every stored range does, and the
+/// sheet renamed. A place whose sheet the workbook does not have is a `url` no reader follows.
 pub(crate) fn hyperlink_value<E: Encode + ?Sized>(e: &mut E, s: usize, h: &Hyperlink) -> KdmResult<Json> {
-    let mut v = to_json(h)?;
-    if !h.is_external() {
-        // A place may be written behind a `#` (`#Sheet2!A1`), as a file's location is.
-        let (hash, place) = h.target.strip_prefix('#').map_or(("", h.target.as_str()), |place| ("#", place));
-        set(&mut v, "target", Json::String(format!("{hash}{}", encode_formula(e, place, None, Some(s))?)));
-        // As written, for a target whose sheet goes: the link keeps its text, as the engine does.
-        set(&mut v, "written", Json::String(h.target.clone()));
+    let mut link = Map::new();
+    // A place the file wrote behind a `#` keeps it in front of its range.
+    let hash = if h.target.starts_with('#') { "#" } else { "" };
+    let place = (!h.is_external()).then(|| h.target.strip_prefix('#').unwrap_or(&h.target)).and_then(|place| {
+        let (sheet, body) = match place.rsplit_once('!') {
+            Some((sheet, body)) => (e.sheet_index(&sheet.trim_matches('\'').replace("''", "'"))?, body),
+            None => (s, place),
+        };
+        Some((sheet, body.to_owned()))
+    });
+    let mut written = None;
+    if h.is_external() {
+        link.insert("kind".into(), json!("url"));
+        link.insert("url".into(), json!(h.target));
+    } else {
+        link.insert("kind".into(), json!("place"));
+        // A place whose sheet the workbook does not have names no sheet (`sheet:0`).
+        let found = place.and_then(|(sheet, body)| Some((e.sheet_number(sheet)?, sheet, body)));
+        link.insert("sheet".into(), json!(format!("sheet:{}", found.as_ref().map_or(0, |(number, _, _)| *number))));
+        if let Some((_, sheet, body)) = found.filter(|(_, _, body)| !body.is_empty()) {
+            link.insert("range".into(), Json::String(format!("{hash}{}", encode_formula(e, &body, None, Some(sheet))?)));
+        }
+        // As written, read when its sheet is gone: the link keeps its text, as the engine does.
+        written = Some(h.target.clone());
+    }
+    if let Some(tooltip) = h.tooltip.as_ref().filter(|t| !t.is_empty()) {
+        link.insert("tooltip".into(), json!(tooltip));
+    }
+    let mut v = json!({ "link": link });
+    if let Some(written) = written {
+        set(&mut v, "written", json!(written));
+    }
+    if let Some(display) = &h.display {
+        set(&mut v, "display", json!(display));
     }
     Ok(v)
 }
 
-/// A link back from its `hyperlinks` entry.
-pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, s: usize, v: Json) -> Option<Hyperlink> {
-    let written = v.get("written").and_then(Json::as_str).map(str::to_owned);
-    let mut h: Hyperlink = from_json(v)?;
-    if !h.is_external() {
-        let (hash, place) = h.target.strip_prefix('#').map_or(("", h.target.as_str()), |place| ("#", place));
-        let target = format!("{hash}{}", decode_formula(d, place, Some(s)));
-        h.target = match written {
-            // A sheet it named is gone: the link reads as it was written.
-            Some(written) if target.contains("#REF!") => written,
-            _ => target,
-        };
+/// A link back from its `hyperlinks` entry ([`hyperlink_value`]). A place whose sheet is gone
+/// reads `#REF!`, as a reference to it does.
+pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, _s: usize, v: Json) -> Option<Hyperlink> {
+    let link = v.get("link")?;
+    let display = v.get("display").and_then(Json::as_str).map(str::to_owned);
+    let tooltip = link.get("tooltip").and_then(Json::as_str).filter(|t| !t.is_empty()).map(str::to_owned);
+    match link.get("kind")?.as_str()? {
+        "url" => {
+            let url = link.get("url")?.as_str()?.to_owned();
+            let external = !Hyperlink::looks_external(&url);
+            Some(Hyperlink { target: url, tooltip, display, external })
+        }
+        "place" => {
+            let number = link.get("sheet")?.as_str()?.strip_prefix("sheet:")?.parse::<u32>().ok()?;
+            let target = match (d.sheet_of_number(number), link.get("range").and_then(Json::as_str)) {
+                (Some(sheet), range) => {
+                    let name = kition_sheet_formula::printer::quote_sheet(d.sheet_name(sheet)?);
+                    match range {
+                        Some(range) => {
+                            let (hash, range) = range.strip_prefix('#').map_or(("", range), |range| ("#", range));
+                            format!("{hash}{name}!{}", decode_formula(d, range, Some(sheet)))
+                        }
+                        None => format!("{name}!"),
+                    }
+                }
+                (None, _) => v.get("written").and_then(Json::as_str).unwrap_or("#REF!").to_owned(),
+            };
+            Some(Hyperlink { target, tooltip, display, external: false })
+        }
+        _ => None,
     }
-    Some(h)
 }
 
 // ---------------------------------------------------------------- images and names
@@ -1054,7 +1102,8 @@ pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, s: usize, v: Json) -> Op
 /// An image's `props`: everything but its bytes (the `asset` field) and where it sits (its
 /// `frame`, [`anchor_value`]).
 pub(crate) fn image_props(img: &Image) -> KdmResult<Json> {
-    let mut v = json!({ "id": img.id, "mime": img.mime, "alt": img.alt });
+    // Its id is the object's `id` field, not a prop.
+    let mut v = json!({ "mime": img.mime, "alt": img.alt });
     // Additive: a reader that does not know it leaves it out.
     if let Some(ext) = &img.blip_ext {
         set(&mut v, "blipExt", Json::String(ext.clone()));

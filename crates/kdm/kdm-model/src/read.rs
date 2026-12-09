@@ -53,6 +53,8 @@ pub(crate) fn sheet_lines(replica: &Replica, sheet: &ObjectId, axis: Axis) -> Kd
 struct ReadSheet {
     object: ObjectId,
     name: String,
+    /// Its id (`sheetId`).
+    number: u32,
     rows: Lines,
     cols: Lines,
 }
@@ -82,6 +84,10 @@ impl Decode for Reader<'_> {
 
     fn sheet_name(&self, sheet: usize) -> Option<&str> {
         self.sheets.get(sheet).map(|s| s.name.as_str())
+    }
+
+    fn sheet_of_number(&self, number: u32) -> Option<usize> {
+        self.sheets.iter().position(|s| s.number == number && number > 0)
     }
 
     fn line_at(&self, sheet: usize, axis: Axis, token: &str) -> LineAt {
@@ -214,7 +220,8 @@ impl<'r> Reader<'r> {
             let rows = self.lines(&object, Axis::Rows)?;
             let cols = self.lines(&object, Axis::Cols)?;
             self.by_object.insert(object.as_str().to_owned(), self.sheets.len());
-            self.sheets.push(ReadSheet { object, name, rows, cols });
+            let number = replica.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
+            self.sheets.push(ReadSheet { object, name, number, rows, cols });
         }
         Ok(())
     }
@@ -243,6 +250,7 @@ impl<'r> Reader<'r> {
             return Ok(None);
         }
         let none = HashSet::new();
+        let numbers = wb.numbered_sheet_ids();
         let mut appended = Vec::with_capacity(listed.len());
         for (k, (object, (sid, sheet))) in listed.into_iter().zip(ids.sheets.iter().zip(&wb.sheets)).enumerate() {
             if object != sid.object {
@@ -255,7 +263,7 @@ impl<'r> Reader<'r> {
                 return Ok(None);
             };
             self.by_object.insert(object.as_str().to_owned(), k);
-            self.sheets.push(ReadSheet { object, name: sheet.name.clone(), rows, cols });
+            self.sheets.push(ReadSheet { object, name: sheet.name.clone(), number: numbers.get(k).copied().unwrap_or(0), rows, cols });
             appended.push([new_rows, new_cols]);
         }
         Ok(Some(appended))
@@ -481,7 +489,12 @@ impl<'r> Reader<'r> {
             }
             let asset = replica.get(&image, "asset")?;
             let data = self.bytes(asset.get("asset").and_then(Value::as_str));
-            sheet.images.push(read_image(&*self, k, &replica.get(&image, "frame")?, &replica.get(&image, "props")?, data));
+            let mut props = replica.get(&image, "props")?;
+            // Its id is the object's one `id`, not a prop.
+            if let (Some(props), Some(id)) = (props.as_object_mut(), replica.get(&image, "id")?.as_u64()) {
+                props.insert("id".into(), serde_json::json!(id));
+            }
+            sheet.images.push(read_image(&*self, k, &replica.get(&image, "frame")?, &props, data));
             images.push(image);
         }
 

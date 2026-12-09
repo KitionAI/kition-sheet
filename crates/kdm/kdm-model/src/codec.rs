@@ -39,6 +39,10 @@ pub(crate) const CLOSE: char = '\u{27E7}';
 pub(crate) trait Encode {
     fn sheet_index(&self, name: &str) -> Option<usize>;
     fn sheet_object(&self, sheet: usize) -> Option<String>;
+    /// The sheet's id (`sheetId`, its part id `sheet:<id>`), when the encoder knows it.
+    fn sheet_number(&self, _sheet: usize) -> Option<u32> {
+        None
+    }
     fn line(&mut self, sheet: usize, axis: Axis, index: u32, purpose: Use) -> KdmResult<String>;
     /// The `styles` key of a style of the view's table (`None`: the default style).
     fn style_key(&self, id: StyleId) -> Option<String>;
@@ -48,6 +52,10 @@ pub(crate) trait Encode {
 pub(crate) trait Decode {
     fn sheet_of_object(&self, object: &str) -> Option<usize>;
     fn sheet_name(&self, sheet: usize) -> Option<&str>;
+    /// The sheet whose id (`sheetId`) is `number`, when the decoder knows the ids.
+    fn sheet_of_number(&self, _number: u32) -> Option<usize> {
+        None
+    }
     fn line_at(&self, sheet: usize, axis: Axis, token: &str) -> LineAt;
     /// The read table's style of a `styles` key (the default style for a key it lacks).
     fn style_id(&self, key: &str) -> StyleId;

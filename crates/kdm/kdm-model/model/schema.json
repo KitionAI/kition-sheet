@@ -392,11 +392,9 @@
           "members": {
             "*": {
               "members": {
-                "target": { "kind": "string", "description": "An address, or a place in the workbook in id form (`#` before it when the file wrote one)." },
-                "tooltip": { "kind": "string", "optional": true },
-                "display": { "kind": "string", "optional": true },
-                "external": { "kind": "boolean", "description": "The target is outside the workbook.", "optional": true },
-                "written": { "kind": "string", "description": "A place in the workbook as written, read when its sheet is gone.", "optional": true }
+                "link": { "type": "office.Hyperlink", "description": "Where the cell's link goes: `{kind: \"url\", url}` out of the workbook, `{kind: \"place\", sheet: \"sheet:<id>\", range?}` in it (the range in id form, following the rows and columns inserted before it)." },
+                "display": { "kind": "string", "optional": true, "description": "The link's text as the file gave it. Left out: the cell's text." },
+                "written": { "kind": "string", "optional": true, "description": "A place in the workbook as written, read when its sheet is gone." }
               }
             }
           }
@@ -583,9 +581,9 @@
     "Group": {
       "batchOps": { "*": { "direct": true } },
       "readOnly": true,
-      "toolId": { "field": "key", "prefix": "drawing:" },
+      "toolId": { "field": "id", "prefix": "drawing:" },
       "fields": {
-        "key": { "kind": "integer", "readOnly": true },
+        "id": { "kind": "integer", "readOnly": true, "description": "The group's drawing id (`drawing:<id>`)." },
         "sheet": { "kind": "ref", "of": "Sheet", "readOnly": true, "position": true },
         "members": {
           "kind": "json",
@@ -866,7 +864,6 @@
           "kind": "json",
           "optional": true,
           "members": {
-            "id": { "kind": "integer", "minimum": 0, "description": "The drawing id." },
             "mime": { "kind": "string" },
             "alt": { "kind": "string" },
             "blipExt": { "kind": "string", "description": "The picture's extension elements, kept as written.", "optional": true },
@@ -875,9 +872,9 @@
           }
         },
         "asset": { "kind": "json", "optional": true, "type": "kdm.AssetRef" },
-        "key": { "kind": "integer", "optional": true, "readOnly": true }
+        "id": { "kind": "integer", "optional": true, "readOnly": true, "description": "The drawing id, unique in the workbook (`drawing:<id>`): the object's one id." }
       },
-      "toolId": { "field": "key", "prefix": "drawing:" }
+      "toolId": { "field": "id", "prefix": "drawing:" }
     },
     "Shape": {
       "batchOps": { "*": { "direct": true } },
@@ -898,7 +895,7 @@
             "flipV": { "kind": "boolean", "description": "Mirrored top to bottom." }
           }
         },
-        "id": { "kind": "integer", "optional": true, "description": "The drawing id." },
+        "id": { "kind": "integer", "optional": true, "readOnly": true, "description": "The drawing id, unique in the workbook (`drawing:<id>`): the object's one id." },
         "kind": { "kind": "enum", "values": ["shape", "textBox", "icon", "ink"], "optional": true, "description": "Left out: shape." },
         "geometry": { "kind": "json", "type": "office.Geometry", "optional": true, "description": "Its outline. Left out: a rectangle." },
         "fill": { "kind": "json", "type": "office.Fill", "optional": true, "description": "Left out: not filled." },
@@ -965,10 +962,9 @@
             "field": { "expand": "none", "kind": "string" },
             "format": { "expand": "none", "kind": "string" }
           }
-        },
-        "key": { "kind": "integer", "optional": true, "readOnly": true }
+        }
       },
-      "toolId": { "field": "key", "prefix": "drawing:" }
+      "toolId": { "field": "id", "prefix": "drawing:" }
     },
     "Chart": {
       "batchOps": { "*": { "direct": true } },
