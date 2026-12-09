@@ -42,8 +42,8 @@ const FREE_TEXT: &[&str] = &[
     "insert",
     "input",
     "formula",
-    "formula1",
-    "formula2",
+    "value",
+    "secondValue",
     "label",
     "address",
     "comment",
@@ -428,7 +428,9 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
         *m.entry(o["$type"].as_str().unwrap()).or_default() += 1;
         m
     });
-    for ty in ["Workbook", "Sheet", "Row", "Col", "Cell", "Name", "Merge", "CondFormat", "Validation", "Table", "TableColumn", "Sparkline", "Pivot"] {
+    for ty in
+        ["Workbook", "Sheet", "Row", "Col", "Cell", "Name", "Merge", "ConditionalFormat", "Validation", "Table", "TableColumn", "Sparkline", "Pivot"]
+    {
         assert!(kinds.contains_key(ty), "no {ty} in {kinds:?}");
     }
     for ty in ["Shape", "Chart", "Image", "CommentThread", "Comment", "Style", "Group"] {
@@ -479,13 +481,13 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert!(workbook["props"]["kept"]["parts"][0]["asset"].is_string());
 
     // Rules and filters name their kind.
-    let rules: Vec<&Value> = objects(&content, "CondFormat").into_iter().map(|c| &c["rule"]).collect();
-    for kind in ["cellIs", "expression", "dataBar", "colorScale", "iconSet"] {
+    let rules: Vec<&Value> = objects(&content, "ConditionalFormat").into_iter().map(|c| &c["rule"]).collect();
+    for kind in ["cellValue", "expression", "dataBar", "colorScale", "iconSet"] {
         assert!(rules.iter().any(|r| r["kind"] == kind), "no {kind} rule in {rules:?}");
     }
     let validation = objects(&content, "Validation")[0];
-    assert_eq!((&validation["rule"]["kind"], &validation["rule"]["formula2"]), (&Value::from("decimal"), &Value::from("9")));
-    let filter = &sheet["autofilter"]["criteria"];
+    assert_eq!((&validation["rule"]["kind"], &validation["rule"]["secondValue"]), (&Value::from("decimal"), &Value::from("9")));
+    let filter = &sheet["autoFilter"]["criteria"];
     assert_eq!(filter[1]["criterion"]["kind"], "top");
     assert_eq!(filter[2]["criterion"]["kind"], "fillColor");
 }

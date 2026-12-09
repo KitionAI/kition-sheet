@@ -53,7 +53,10 @@ fn the_tab_and_gridline_colours_read_back_as_written() {
 fn a_colour_scale_and_a_table_style_read_go_back_unchanged() {
     let mut s = session();
     let stops = json!([{"rgb": "#F8696B"}, {"theme": "accent1"}, {"rgb": "#63BE7B"}]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "colorScale", "colors": stops}})).unwrap();
+    let thresholds = [json!({"kind": "min"}), json!({"kind": "percentile", "value": 0.5}), json!({"kind": "max"})];
+    let given: Vec<Json> =
+        thresholds.iter().zip(stops.as_array().unwrap()).map(|(threshold, color)| json!({"threshold": threshold, "color": color})).collect();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "colorScale", "stops": given}})).unwrap();
     let rules = s.execute("conditionalFormat.manageRules", json!({})).unwrap();
     let colours: Vec<Json> = rules["rules"][0]["rule"]["stops"].as_array().unwrap().iter().map(|stop| stop["color"].clone()).collect();
     assert_eq!(Json::Array(colours), stops);

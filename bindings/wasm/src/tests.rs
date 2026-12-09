@@ -1390,7 +1390,7 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
 #[test]
 fn typed_values_are_checked_against_data_validation() {
     let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
-    doc.execute("data.validation", json!({ "range": "A1", "kind": "list", "formula1": "\"是,否\"", "errorMessage": "只能选择是或否" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "A1", "kind": "list", "value": "\"是,否\"", "errorMessage": "只能选择是或否" })).unwrap();
     click(&mut doc, centre(0, 0), false);
     KitTools::text(&mut doc, "也许", 1.0).unwrap();
     key(&mut doc, "Enter", false);
@@ -1556,8 +1556,8 @@ fn a_filter_buttons_press_asks_for_its_list() {
 #[test]
 fn a_refused_value_waits_for_the_answer_to_the_rules_message() {
     let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
-    doc.execute("data.validation", json!({ "range": "A1", "kind": "whole", "operator": "between", "formula1": "1", "formula2": "10", "errorStyle": "warning", "errorTitle": "超出范围", "errorMessage": "请输入 1 到 10" })).unwrap();
-    doc.execute("data.validation", json!({ "range": "A2", "kind": "list", "formula1": "\"是,否\"", "inputTitle": "选择", "inputMessage": "是或否" }))
+    doc.execute("data.validation", json!({ "range": "A1", "kind": "whole", "operator": "between", "value": "1", "secondValue": "10", "errorStyle": "warning", "errorTitle": "超出范围", "errorMessage": "请输入 1 到 10" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "A2", "kind": "list", "value": "\"是,否\"", "inputTitle": "选择", "inputMessage": "是或否" }))
         .unwrap();
     click(&mut doc, centre(0, 0), false);
     KitTools::text(&mut doc, "20", 1.0).unwrap();
@@ -1591,12 +1591,12 @@ fn a_validation_rule_read_goes_back_to_data_validation_unchanged() {
     let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
     doc.execute(
         "data.validation",
-        json!({ "range": "B2:B4", "kind": "decimal", "operator": "greaterThanOrEqual", "formula1": "1.5", "errorStyle": "information", "errorTitle": "Low", "errorMessage": "At least 1.5", "inputTitle": "Amount", "inputMessage": "1.5 or more", "dropdown": false, "ignoreBlank": false }),
+        json!({ "range": "B2:B4", "kind": "decimal", "operator": "greaterThanOrEqual", "value": "1.5", "errorStyle": "information", "errorTitle": "Low", "errorMessage": "At least 1.5", "inputTitle": "Amount", "inputMessage": "1.5 or more", "dropdown": false, "ignoreBlank": false }),
     )
     .unwrap();
     doc.execute(
         "data.validation",
-        json!({ "range": "D2", "kind": "textLength", "operator": "between", "formula1": "2", "formula2": "8", "showError": false }),
+        json!({ "range": "D2", "kind": "textLength", "operator": "between", "value": "2", "secondValue": "8", "showError": false }),
     )
     .unwrap();
     // B3, then D2.
@@ -1910,7 +1910,7 @@ fn enter_and_tab_go_round_the_selection() {
     doc.execute("select.set", json!({ "range": "A10:A11,F2:G3", "active": "A10" })).unwrap();
     assert_eq!(walk(&mut doc, "Tab", false, 5), ["A11", "F2", "F3", "G3", "A10"]);
     // A refused value holds: the cell stays open and the active cell where it is.
-    doc.execute("data.validation", json!({ "range": "E5", "kind": "list", "formula1": "\"是,否\"" })).unwrap();
+    doc.execute("data.validation", json!({ "range": "E5", "kind": "list", "value": "\"是,否\"" })).unwrap();
     doc.execute("select.set", json!({ "range": "E5:E6", "active": "E5" })).unwrap();
     KitTools::text(&mut doc, "也许", 1.0).unwrap();
     press(&mut doc, "Enter", mods(false, false));

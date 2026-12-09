@@ -315,7 +315,7 @@
                 "deleteColumns": { "kind": "boolean" },
                 "deleteRows": { "kind": "boolean" },
                 "sort": { "kind": "boolean" },
-                "autofilter": { "kind": "boolean" }
+                "autoFilter": { "kind": "boolean" }
               },
               "description": "Sheet protection: what stays allowed.",
               "optional": true
@@ -403,10 +403,10 @@
           }
         },
         "merges": { "kind": "list", "of": "Merge", "readOnly": true, "sample": false },
-        "condFormats": { "kind": "list", "of": "CondFormat", "sample": false },
+        "conditionalFormats": { "kind": "list", "of": "ConditionalFormat", "sample": false },
         "validations": { "kind": "list", "of": "Validation", "sample": false },
         "tables": { "kind": "list", "of": "Table", "sample": false },
-        "autofilter": {
+        "autoFilter": {
           "kind": "json",
           "optional": true,
           "sample": false,
@@ -711,7 +711,7 @@
       }
     },
     "Merge": { "batchOps": { "*": { "direct": true } }, "readOnly": true, "fields": { "range": { "kind": "string", "readOnly": true } } },
-    "CondFormat": {
+    "ConditionalFormat": {
       "batchOps": { "*": { "direct": true } },
       "fields": {
         "ranges": { "kind": "json", "items": { "type": "RangeToken" }, "description": "The ranges the format applies to." },
@@ -719,11 +719,11 @@
           "kind": "json",
           "tag": "kind",
           "variants": {
-            "cellIs": {
+            "cellValue": {
               "members": {
                 "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"] },
                 "value": { "kind": "string", "description": "The first value as typed into a cell: a number (`5`), a text (`abc`) or a formula in id form after `=`." },
-                "value2": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
+                "secondValue": { "kind": "string", "description": "The second value of `between` and `notBetween`.", "optional": true },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
             },
@@ -743,7 +743,7 @@
             "noErrors": { "members": { "style": { "type": "CellFormat", "description": "The format the rule applies." } } },
             "duplicate": { "members": { "style": { "type": "CellFormat", "description": "The format the rule applies." } } },
             "unique": { "members": { "style": { "type": "CellFormat", "description": "The format the rule applies." } } },
-            "top10": {
+            "top": {
               "members": {
                 "bottom": { "kind": "boolean" },
                 "percent": { "kind": "boolean" },
@@ -755,7 +755,7 @@
               "members": {
                 "below": { "kind": "boolean" },
                 "equal": { "kind": "boolean" },
-                "stdDev": { "kind": "integer", "minimum": 0, "description": "Standard deviations from the average; 0: none." },
+                "standardDeviations": { "kind": "integer", "minimum": 0, "description": "Standard deviations from the average; 0: none." },
                 "style": { "type": "CellFormat", "description": "The format the rule applies." }
               }
             },
@@ -807,8 +807,8 @@
           "members": {
             "kind": { "values": ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"] },
             "operator": { "values": ["between", "notBetween", "equal", "notEqual", "greaterThan", "lessThan", "greaterThanOrEqual", "lessThanOrEqual"] },
-            "formula1": { "kind": "string", "description": "In id form." },
-            "formula2": { "kind": "string", "description": "In id form.", "optional": true },
+            "value": { "kind": "string", "description": "The value, list or formula the rule compares with, formulas in id form." },
+            "secondValue": { "kind": "string", "description": "The other end of `between` and `notBetween`, formulas in id form.", "optional": true },
             "ignoreBlank": { "kind": "boolean" },
             "dropdown": { "kind": "boolean" },
             "inputTitle": { "kind": "string" },
@@ -1174,8 +1174,8 @@
               "members": {
                 "operator": { "kind": "string", "description": "The comparison: `=`, `<>`, `>`, `>=`, `<`, `<=`, `beginsWith`, `endsWith`, `contains` or `notContains`." },
                 "value": { "kind": "string" },
-                "operator2": { "kind": "string", "optional": true, "description": "The second comparison's, as `operator`." },
-                "value2": { "kind": "string", "optional": true },
+                "secondOperator": { "kind": "string", "optional": true, "description": "The second comparison's, as `operator`." },
+                "secondValue": { "kind": "string", "optional": true },
                 "and": { "kind": "boolean" }
               }
             },

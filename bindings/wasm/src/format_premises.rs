@@ -371,7 +371,7 @@ impl SheetDocument {
         let sid = ids::sheet_tool_id(sheet);
         let mut under = Under::default();
         under.objects.push(json!(sid));
-        let mut fields = vec!["props.protection".to_owned(), "autofilter".into()];
+        let mut fields = vec!["props.protection".to_owned(), "autoFilter".into()];
         if command != "format.set" || params.get("style").is_some() {
             fields.push("props.defaultRowHeight".into());
         }

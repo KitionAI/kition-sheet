@@ -56,8 +56,8 @@ fn every_conditional_format_rule_read_goes_back_to_apply_unchanged() {
     s.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3], [4], [5], [6]]})).unwrap();
     let formatted = json!({"fill": {"pattern": "solid", "fg": { "rgb": "#FFC7CE" }}, "font": {"color": {"theme": "accent2"}, "bold": true, "italic": true, "strikethrough": "single"}, "borders": {"bottom": {"style": "thin", "color": { "rgb": "#9C0006" }}}});
     let given = [
-        json!({"kind": "cellIs", "operator": "between", "value": 2, "value2": "5", "style": formatted}),
-        json!({"kind": "cellIs", "operator": "greaterThanOrEqual", "value": "=$B$1", "preset": "greenFillDarkGreenText"}),
+        json!({"kind": "cellValue", "operator": "between", "value": 2, "secondValue": "5", "style": formatted}),
+        json!({"kind": "cellValue", "operator": "greaterThanOrEqual", "value": "=$B$1", "preset": "greenFillDarkGreenText"}),
         json!({"kind": "expression", "formula": "MOD(A1,2)=0", "style": formatted}),
         json!({"kind": "containsText", "text": "x", "preset": "redText"}),
         json!({"kind": "notContainsText", "text": "y", "preset": "yellowFillDarkYellowText"}),
@@ -69,14 +69,14 @@ fn every_conditional_format_rule_read_goes_back_to_apply_unchanged() {
         json!({"kind": "noErrors", "style": formatted}),
         json!({"kind": "duplicate", "style": formatted}),
         json!({"kind": "unique", "style": formatted}),
-        json!({"kind": "top10", "bottom": true, "percent": true, "count": 0.5, "style": formatted}),
-        json!({"kind": "top10", "count": 3, "style": formatted}),
+        json!({"kind": "top", "bottom": true, "percent": true, "count": 0.5, "style": formatted}),
+        json!({"kind": "top", "count": 3, "style": formatted}),
         json!({"kind": "aboveAverage", "below": true, "style": formatted}),
         json!({"kind": "timePeriod", "period": "last7Days", "style": formatted}),
-        json!({"kind": "colorScale", "colors": [{ "rgb": "#F8696B" }, {"theme": "accent1"}, { "rgb": "#63BE7B" }]}),
-        json!({"kind": "colorScale", "colors": [{ "rgb": "#FFFFFF" }, { "rgb": "#5A8AC6" }]}),
+        json!({"kind": "colorScale", "stops": [{"threshold": {"kind": "min"}, "color": { "rgb": "#F8696B" }}, {"threshold": {"kind": "percentile", "value": 0.5}, "color": {"theme": "accent1"}}, {"threshold": {"kind": "max"}, "color": { "rgb": "#63BE7B" }}]}),
+        json!({"kind": "colorScale", "stops": [{"threshold": {"kind": "min"}, "color": { "rgb": "#FFFFFF" }}, {"threshold": {"kind": "max"}, "color": { "rgb": "#5A8AC6" }}]}),
         json!({"kind": "dataBar", "min": {"kind": "number", "value": 1}, "max": {"kind": "percent", "value": 0.9}, "color": { "rgb": "#638EC6" }, "gradient": false, "showValue": false}),
-        json!({"kind": "iconSet", "set": "3Arrows", "thresholds": [{"kind": "percentile", "value": 0.25}, {"kind": "formula", "value": "$B$2"}], "reverse": true, "showValue": false}),
+        json!({"kind": "iconSet", "set": "3Arrows", "thresholds": [{"kind": "percent", "value": 0}, {"kind": "percentile", "value": 0.25}, {"kind": "formula", "value": "$B$2"}], "reverse": true, "showValue": false}),
     ];
     for rule in given {
         s.execute("conditionalFormat.clearRules", json!({"sheet": true})).unwrap();

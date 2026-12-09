@@ -1,4 +1,4 @@
-//! Conditional formatting. A cellIs rule honours its operator (the names files store,
+//! Conditional formatting. A cellValue rule honours its operator (the names files store,
 //! `lessThan`, …); a rule refuses keys it does not read; `style`
 //! takes colour objects ({"rgb": "#FFEB9C"}); the rule with the higher priority wins the fill whether it is a colour
 //! scale or a formatted rule; icon sets cut at percent of the min–max span by default, take
@@ -34,7 +34,7 @@ fn icon(s: &Session, cell: &str) -> usize {
 #[test]
 fn cell_is_honours_the_operator() {
     let mut s = workbook(&[-5.0, 0.0, 5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": "lessThan", "value": 0}})).unwrap();
+    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellValue", "operator": "lessThan", "value": 0}})).unwrap();
     assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], [true, false, false]);
 
     for (operator, expected) in [
@@ -45,12 +45,15 @@ fn cell_is_honours_the_operator() {
         ("notEqual", [true, false, true]),
     ] {
         let mut s = workbook(&[-5.0, 0.0, 5.0]);
-        s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": operator, "value": 0}})).unwrap();
+        s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellValue", "operator": operator, "value": 0}})).unwrap();
         assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], expected, "{operator}");
     }
     let mut s = workbook(&[-5.0, 0.0, 5.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A3", "rule": {"kind": "cellIs", "operator": "between", "value": -1, "value2": 9}}))
-        .unwrap();
+    s.execute(
+        "conditionalFormat.apply",
+        json!({"range": "A1:A3", "rule": {"kind": "cellValue", "operator": "between", "value": -1, "secondValue": 9}}),
+    )
+    .unwrap();
     assert_eq!([styled(&s, "A1"), styled(&s, "A2"), styled(&s, "A3")], [false, true, true]);
 }
 
@@ -58,13 +61,16 @@ fn cell_is_honours_the_operator() {
 fn a_rule_refuses_what_it_does_not_read() {
     let mut s = workbook(&[1.0]);
     let refused = |s: &mut Session, rule: Json| s.execute("conditionalFormat.apply", json!({"range": "A1", "rule": rule})).unwrap_err().to_string();
-    let message = refused(&mut s, json!({"kind": "cellIs", "operator": "smallerThan", "value": 0}));
+    let message = refused(&mut s, json!({"kind": "cellValue", "operator": "smallerThan", "value": 0}));
     assert!(message.contains("lessThan"), "{message}");
-    let message = refused(&mut s, json!({"kind": "cellIs", "operator": "between", "values": [1, 2]}));
-    assert!(message.contains("values") && message.contains("value2"), "{message}");
+    let message = refused(&mut s, json!({"kind": "cellValue", "operator": "between", "values": [1, 2]}));
+    assert!(message.contains("values") && message.contains("secondValue"), "{message}");
     let message = refused(&mut s, json!({"kind": "expression", "formula": "=A1>0", "format": {"bold": true}}));
     assert!(message.contains("format") && message.contains("style"), "{message}");
-    refused(&mut s, json!({"kind": "colorScale", "colors": [{ "rgb": "#ff0000" }, { "rgb": "#00ff00" }], "preset": "redText"}));
+    refused(
+        &mut s,
+        json!({"kind": "colorScale", "stops": [{"threshold": {"kind": "min"}, "color": { "rgb": "#ff0000" }}, {"threshold": {"kind": "max"}, "color": { "rgb": "#00ff00" }}], "preset": "redText"}),
+    );
     refused(&mut s, json!({"kind": "iconSet", "set": "3Hearts"}));
     assert!(s.doc().unwrap().wb.active().unwrap().cond_formats.is_empty());
 }
@@ -170,7 +176,7 @@ fn icon_sets_take_thresholds_and_keep_them_in_xlsx() {
     let mut s = workbook(&[1.0, 2.0, 3.0, 4.0, 100.0]);
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Flags", "thresholds": [{"kind": "number", "value": 2}, {"kind": "number", "value": 4}]}}),
+        json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Flags", "thresholds": [{"kind": "percent", "value": 0}, {"kind": "number", "value": 2}, {"kind": "number", "value": 4}]}}),
     )
     .unwrap();
     let icons = |s: &Session| [icon(s, "A1"), icon(s, "A2"), icon(s, "A3"), icon(s, "A4"), icon(s, "A5")];
@@ -181,18 +187,32 @@ fn icon_sets_take_thresholds_and_keep_them_in_xlsx() {
     reopened.add_document(kition_sheet_engine::DocState::new(wb, None, "Book".into()));
     assert_eq!(icons(&reopened), [0, 1, 1, 2, 2]);
 
-    // Bare numbers are ratios of the span (0 to 1); a percent beyond 1 is refused.
+    // Percents are ratios of the span (0 to 1); a percent beyond 1 is refused.
+    let percent = |value: f64| json!({"kind": "percent", "value": value});
     let mut s = workbook(&[0.0, 10.0, 50.0, 90.0, 100.0]);
-    s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [0.1, 0.9]}}))
-        .unwrap();
+    s.execute(
+        "conditionalFormat.apply",
+        json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [percent(0.0), percent(0.1), percent(0.9)]}}),
+    )
+    .unwrap();
     assert_eq!(icons(&s), [0, 1, 1, 2, 2]);
     let e = s
-        .execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [10, 90]}}))
+        .execute(
+            "conditionalFormat.apply",
+            json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [percent(0.0), percent(10.0), percent(90.0)]}}),
+        )
         .unwrap_err()
         .to_string();
     assert!(e.contains("ratio from 0 to 1"), "{e}");
-    // One threshold per boundary between icons.
-    assert!(
-        s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [0.1]}})).is_err()
-    );
+    // A threshold is the object manageRules reads, not a bare number (one way to write it).
+    let e = s
+        .execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": {"kind": "iconSet", "set": "3Symbols", "thresholds": [0, 0.1, 0.9]}}))
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("{kind: \"percent\", value: 0.5}"), "{e}");
+    // One threshold per icon, the floor first: neither one nor the two boundaries alone.
+    for thresholds in [json!([percent(0.1)]), json!([percent(0.1), percent(0.9)])] {
+        let rule = json!({"kind": "iconSet", "set": "3Symbols", "thresholds": thresholds});
+        assert!(s.execute("conditionalFormat.apply", json!({"range": "A1:A5", "rule": rule})).is_err(), "{rule}");
+    }
 }

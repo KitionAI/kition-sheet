@@ -12,7 +12,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Protect Sheet…",
             ["Review", "Protect"],
             None,
-            "{password?, formatCells?, formatColumns?, formatRows?, insertRows?, insertColumns?, deleteRows?, deleteColumns?, sort?, autofilter?}",
+            "{password?, formatCells?, formatColumns?, formatRows?, insertRows?, insertColumns?, deleteRows?, deleteColumns?, sort?, autoFilter?}",
             has_doc,
             protect_sheet
         ),
@@ -38,7 +38,7 @@ fn protect_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         delete_columns: b("deleteColumns"),
         delete_rows: b("deleteRows"),
         sort: b("sort"),
-        autofilter: b("autofilter"),
+        autofilter: b("autoFilter"),
     };
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.protection = Some(prot.clone());

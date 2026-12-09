@@ -527,7 +527,7 @@ impl<'r> Reader<'r> {
 /// sheet's object, mean only its `cells` map and lines changed ([`reread_cells`] checks the lines).
 pub(crate) fn sheet_shape(replica: &Replica, object: &ObjectId) -> KdmResult<u64> {
     let mut h = DefaultHasher::new();
-    for field in ["name", "props", "autofilter"] {
+    for field in ["name", "props", "autoFilter"] {
         replica.get(object, field)?.to_string().hash(&mut h);
     }
     for (field, _) in crate::features::FEATURE_LISTS {

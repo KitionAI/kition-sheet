@@ -104,10 +104,10 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("cell.merge", json!({"range":"X10:Y11"})),
             (
                 "conditionalFormat.apply",
-                json!({"range":"Y2:Y3","rule":{"kind":"cellIs","operator":"greaterThan","value":10,"preset":"greenFillDarkGreenText"}}),
+                json!({"range":"Y2:Y3","rule":{"kind":"cellValue","operator":"greaterThan","value":10,"preset":"greenFillDarkGreenText"}}),
             ),
             ("name.define", json!({"name":"ReceiptName","refersTo":"=B7"})),
-            ("data.validation", json!({"range":"X5:Y6","kind":"whole","formula1":"1","formula2":"10"})),
+            ("data.validation", json!({"range":"X5:Y6","kind":"whole","value":"1","secondValue":"10"})),
             ("data.group", json!({"rows":"5:6"})),
             ("sheet.protect", json!({})),
             ("workbook.protect", json!({"protectedStructure":true})),
@@ -401,17 +401,20 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("range.setValues", json!({"range":"A1","values":[["n"],[1],[2],[3],[4]]})).unwrap();
     doc.execute("data.filter", json!({"range":"A1:A5"})).unwrap();
-    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
-    doc.execute("conditionalFormat.apply", json!({"range":"A2:A5","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
-        .unwrap();
+    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","value":"1","secondValue":"9"})).unwrap();
+    doc.execute(
+        "conditionalFormat.apply",
+        json!({"range":"A2:A5","rule":{"kind":"cellValue","operator":"greaterThan","value":2,"preset":"redText"}}),
+    )
+    .unwrap();
     doc.execute("comment.add", json!({"cell":"B2","body":"First","author":"Ann"})).unwrap();
     let steps = [
         ("cell.set", json!({"cell":"A2","input":"42"})),
         ("format.bold", json!({"range":"A2","on":true})),
         ("format.fillColor", json!({"range":"A3","color":{"rgb":"#C00000"}})),
         ("sheet.rename", json!({"name":"Results"})),
-        ("data.filterBy", json!({"column":"A","top":{"count":0.5,"percent":true}})),
-        ("data.validation", json!({"range":"C1:C4","kind":"decimal","operator":"lessThan","formula1":"5"})),
+        ("data.filterBy", json!({"column":"A","criterion":{"kind":"top","bottom":false,"percent":true,"count":0.5}})),
+        ("data.validation", json!({"range":"C1:C4","kind":"decimal","operator":"lessThan","value":"5"})),
         ("comment.edit", json!({"cell":"B2","comment":"0","body":"First, edited"})),
     ];
     let schema = doc.model_schema();
@@ -464,14 +467,17 @@ fn set_refuses_a_filter_validation_or_rule_that_does_not_read() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("range.setValues", json!({"range":"A1","values":[["n"],[1],[2],[3]]})).unwrap();
     doc.execute("data.filter", json!({"range":"A1:A4"})).unwrap();
-    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
-    doc.execute("conditionalFormat.apply", json!({"range":"A2:A4","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
-        .unwrap();
+    doc.execute("data.validation", json!({"range":"C1:C4","kind":"whole","operator":"between","value":"1","secondValue":"9"})).unwrap();
+    doc.execute(
+        "conditionalFormat.apply",
+        json!({"range":"A2:A4","rule":{"kind":"cellValue","operator":"greaterThan","value":2,"preset":"redText"}}),
+    )
+    .unwrap();
     let before = state(&mut doc);
     for (field, value, says) in [
-        ("autofilter.criteria", json!([{"column":0,"criterion":{"kind":"best"}}]), "best"),
+        ("autoFilter.criteria", json!([{"column":0,"criterion":{"kind":"best"}}]), "best"),
         ("validations.0.rule.operator", json!("greater"), "greaterThan"),
-        ("condFormats.0.rule.kind", json!("highlight"), "cellIs"),
+        ("conditionalFormats.0.rule.kind", json!("highlight"), "cellValue"),
     ] {
         let error =
             Exchange::new().batch(&mut doc, &json!({"ops":[{"op":"set","target":"sheet:1","field":field,"value":value}]}), false).expect_err(field);
@@ -498,9 +504,12 @@ fn set_refuses_a_range_that_does_not_read_or_a_table_over_another() {
     doc.execute("range.setValues", json!({"range":"A1","values":[["a","b","c","d","e"],[1,2,3,4,5],[6,7,8,9,10]]})).unwrap();
     doc.execute("table.insert", json!({"range":"A1:B3","name":"First"})).unwrap();
     doc.execute("table.insert", json!({"range":"D1:E3","name":"Second"})).unwrap();
-    doc.execute("data.validation", json!({"range":"G1:G4","kind":"whole","operator":"between","formula1":"1","formula2":"9"})).unwrap();
-    doc.execute("conditionalFormat.apply", json!({"range":"A2:A3","rule":{"kind":"cellIs","operator":"greaterThan","value":2,"preset":"redText"}}))
-        .unwrap();
+    doc.execute("data.validation", json!({"range":"G1:G4","kind":"whole","operator":"between","value":"1","secondValue":"9"})).unwrap();
+    doc.execute(
+        "conditionalFormat.apply",
+        json!({"range":"A2:A3","rule":{"kind":"cellValue","operator":"greaterThan","value":2,"preset":"redText"}}),
+    )
+    .unwrap();
     let before = state(&mut doc);
     let range_of = |name: &str| -> Value {
         let tables = before["objects"].as_object().unwrap().values().filter(|object| object["$type"] == "Table");
@@ -512,7 +521,7 @@ fn set_refuses_a_range_that_does_not_read_or_a_table_over_another() {
     for (target, field, value, names, says) in [
         ("table:1:1", "range", json!("A1:B3"), "`table:1:1` field `range`", "range token"),
         ("sheet:1", "validations.0.ranges", json!(["nowhere"]), "`sheet:1` field `validations.0.ranges.0`", "range token"),
-        ("sheet:1", "condFormats.0.ranges", json!([]), "`sheet:1` field `condFormats.0.ranges`", "range token"),
+        ("sheet:1", "conditionalFormats.0.ranges", json!([]), "`sheet:1` field `conditionalFormats.0.ranges`", "range token"),
         ("table:1:1", "range", other, "`table:1:1` field `range`", "do not overlap"),
     ] {
         let error =

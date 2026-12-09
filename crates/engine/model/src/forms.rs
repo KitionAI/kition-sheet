@@ -436,9 +436,9 @@ pub(crate) enum CriterionForm {
         #[serde(rename = "operator")]
         op: String,
         value: String,
-        #[serde(default, rename = "operator2", skip_serializing_if = "Option::is_none")]
+        #[serde(default, rename = "secondOperator", skip_serializing_if = "Option::is_none")]
         op2: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default, rename = "secondValue", skip_serializing_if = "Option::is_none")]
         value2: Option<String>,
         and: bool,
     },

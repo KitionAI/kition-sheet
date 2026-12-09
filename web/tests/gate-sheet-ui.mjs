@@ -220,7 +220,7 @@ try {
       { command: 'data.filterBy', params: { column: 'A', custom: { operator: '>', value: '2' } } },
     ])
     await choose('工作表2')
-    const filters = async () => (await workbook()).sheets.map((sheet) => sheet.autofilter)
+    const filters = async () => (await workbook()).sheets.map((sheet) => sheet.autoFilter)
     await clickCell(0, 1)
     step('UI-C20 工作表2 完整显示，无筛选标记', (await filters())[1] == null && (await nameBox()) === 'A2', `${JSON.stringify(await filters())} ${await nameBox()}`)
     await choose('工作表1')
@@ -439,7 +439,7 @@ try {
     await drag('工作表1', await after('工作表2'))
     await showsTabs(['工作表2', '工作表1', '工作表3'])
     const sheets = Object.fromEntries((await workbook()).sheets.map((sheet) => [sheet.name, sheet]))
-    step('UI-C39 工作表1 冻结与筛选仍在，工作表2 无冻结无筛选', same(sheets['工作表1'].freeze, [1, 0]) && sheets['工作表1'].autofilter === 'A1:A3' && sheets['工作表2'].freeze == null && sheets['工作表2'].autofilter == null)
+    step('UI-C39 工作表1 冻结与筛选仍在，工作表2 无冻结无筛选', same(sheets['工作表1'].freeze, [1, 0]) && sheets['工作表1'].autoFilter === 'A1:A3' && sheets['工作表2'].freeze == null && sheets['工作表2'].autoFilter == null)
   })
 
   await section('UI-C40 标签颜色移动后跟随', async () => {

@@ -147,7 +147,7 @@ fn entry(out: &mut Facts, command: &str, params: &Value, cx: &Context, mut si: u
 fn style(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize) {
     let range = cx.range(params);
     cx.address(out, si, range);
-    out.add(&cx.sid(si), ["props.protection", "autofilter"]);
+    out.add(&cx.sid(si), ["props.protection", "autoFilter"]);
     out.add("workbook", ["props.dateSystem"]);
     let points: Vec<_> = if range.is_full_cols() || range.is_full_rows() {
         let rows = range.is_full_rows();
@@ -238,7 +238,7 @@ fn merge(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     out.add("workbook", ["props.defaultStyle"]);
     if !matches!(command, "cell.unmerge" | "cell.mergeAcross") {
         cx.entry(out, si, range, false);
-        out.add(&cx.sid(si), ["autofilter"]);
+        out.add(&cx.sid(si), ["autoFilter"]);
     }
     cx.shared(out, si, None, false);
 }

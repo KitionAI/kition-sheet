@@ -454,7 +454,7 @@ try {
     await ai([
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [[10], [20], [30]] } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellIs', operator: 'greaterThan', value: '50', style: { fill: { fg: { rgb: '#FF0000' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellValue', operator: 'greaterThan', value: '50', style: { fill: { fg: { rgb: '#FF0000' } } } } } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')
@@ -470,7 +470,7 @@ try {
     await build(numbered(3), { fill: false })
     await ai([
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'data.validation', params: { range: 'D1:D10', kind: 'list', formula1: '是,否' } },
+      { command: 'data.validation', params: { range: 'D1:D10', kind: 'list', value: '是,否' } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')
@@ -524,7 +524,7 @@ try {
     await copyOf('工作表2')
     const info = Object.fromEntries((await workbook()).sheets.map((sheet) => [sheet.name, sheet]))
     step('MENU-C36 副本首行首列同样冻结', same(info['工作表2(2)'].freeze, info['工作表2'].freeze) && info['工作表2(2)'].freeze != null, JSON.stringify(info['工作表2(2)'].freeze))
-    step('MENU-C37 副本首行带同样的筛选', info['工作表2(2)'].autofilter === 'A1:A6')
+    step('MENU-C37 副本首行带同样的筛选', info['工作表2(2)'].autoFilter === 'A1:A6')
     await clickCell(0, 1)
     await page.waitForTimeout(150)
     step('MENU-C37 副本筛选结果一致（第 2、3 行被筛掉）', (await nameBox()) === 'A4', await nameBox())

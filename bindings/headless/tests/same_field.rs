@@ -76,9 +76,9 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
         ("table.filterButton", json!({"table":"Sales","filterButton":true}), "table.filterButton", json!({"table":"Sales","filterButton":false})),
         (
             "data.validation",
-            json!({"range":"B2","kind":"whole","formula1":"1","formula2":"10"}),
+            json!({"range":"B2","kind":"whole","value":"1","secondValue":"10"}),
             "data.validation",
-            json!({"range":"B2","kind":"whole","formula1":"2","formula2":"20"}),
+            json!({"range":"B2","kind":"whole","value":"2","secondValue":"20"}),
         ),
         ("conditionalFormat.manageRules", json!({"delete":0}), "conditionalFormat.manageRules", json!({"moveDown":0})),
         ("view.gridlines", json!({"showGridlines":true}), "view.gridlines", json!({"showGridlines":false})),

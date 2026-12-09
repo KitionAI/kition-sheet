@@ -507,10 +507,10 @@ fn insert_delete_cells_adjust() {
     s.execute("name.define", json!({"name": "Fourth", "refersTo": "=Sheet1!$A$4"})).unwrap();
     s.execute(
         "conditionalFormat.apply",
-        json!({"range": "A4:A5", "rule": {"kind": "cellIs", "operator": "greaterThan", "value": "3", "preset": "redText"}}),
+        json!({"range": "A4:A5", "rule": {"kind": "cellValue", "operator": "greaterThan", "value": "3", "preset": "redText"}}),
     )
     .unwrap();
-    s.execute("data.validation", json!({"range": "A5", "kind": "whole", "operator": "greaterThan", "formula1": "0"})).unwrap();
+    s.execute("data.validation", json!({"range": "A5", "kind": "whole", "operator": "greaterThan", "value": "0"})).unwrap();
     s.execute("chart.insert", json!({"range": "A1:A5", "kind": "line"})).unwrap();
     // Insert A3 shifting down: ranges across the insertion grow, references below move.
     s.execute("cell.insert", json!({"range": "A3", "shift": "down"})).unwrap();

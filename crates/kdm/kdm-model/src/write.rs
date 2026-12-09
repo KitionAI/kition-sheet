@@ -953,7 +953,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         )?;
         let cond_formats = self.sync_items(
             object,
-            "condFormats",
+            "conditionalFormats",
             COND_FORMAT,
             before.map_or(&[][..], |b| b.cond_formats.as_slice()),
             &view.cond_formats,
@@ -1024,7 +1024,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             &mut |_, _, _, _| Ok(()),
         )?;
         let filter = crate::features::autofilter_value(self, j, after.autofilter.as_ref())?;
-        self.set(object, "autofilter", filter)?;
+        self.set(object, "autoFilter", filter)?;
         if let Some(s) = self.sheets.get_mut(j) {
             s.features = crate::ids::FeatureIds { merges, cond_formats, validations, tables, sparklines, pivots };
         }

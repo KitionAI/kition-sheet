@@ -17,8 +17,8 @@
 //! - a `Name` has its name, its scope (a `ref` to a `Sheet`), its formula in id form and `props`;
 //! - a `Sheet` has its name and `props` register, its `rows` and `cols` lists of line objects
 //!   (see `lines`: dense from the top, deleted lines kept as tombstones), its `cells` and
-//!   `hyperlinks` maps keyed `<rowObject>:<colObject>`, its feature objects (`Merge`, `CondFormat`, `Validation`, `Table`, `Sparkline`,
-//!   `Pivot`, each in a list of its own, and the `autofilter` register: see `features`), and its
+//!   `hyperlinks` maps keyed `<rowObject>:<colObject>`, its feature objects (`Merge`, `ConditionalFormat`, `Validation`, `Table`, `Sparkline`,
+//!   `Pivot`, each in a list of its own, and the `autoFilter` register: see `features`), and its
 //!   `images`, each an `Image` with its `frame`, `props` and an `asset` reference (`kition-asset:<sha256>`,
 //!   see `assets`);
 //! - a cell's comment is a `CommentThread` anchored to the cell (KitModel M23), beside the content:

@@ -132,15 +132,15 @@ A command acts on what its parameters name, never on the person's selection or a
 - **Defined names** have `name:<id>` tool ids, preserved on rename and save/reopen.
 - **Tables and pivots** have `table:<sheetId>:<id>` and `pivot:<sheetId>:<id>` ids;
   `pivot.insert` answers the pivot's id. A sheet holds its features as objects: `tables` (each
-  `Table` with its `columns`), `pivots`, `merges`, `condFormats`, `validations` and `sparklines`,
-  and its filter in `autofilter`; their ranges name rows and columns by their objects.
+  `Table` with its `columns`), `pivots`, `merges`, `conditionalFormats`, `validations` and `sparklines`,
+  and its filter in `autoFilter`; their ranges name rows and columns by their objects.
 - **Comments** are `CommentThread` objects: `anchor`, `kind` (`note` or `thread`), `resolved`,
   `hidden` and `comments` (each with `author`, `name`, `body` and `created`). Add one with
   `comment.add {cell, body}`.
 - **Values** (a cell's `style`, a rule, print settings, the objects' `props`) are written the way
   the file stores them: member names in lower camel case (`numberFormat`, `diagonalDown`), words in
   lower camel case (`"center"`, `"thin"`, `"moveAndSize"`), a value of several shapes with its
-  `kind` (`{"kind": "cellIs", …}`), and lengths in points with ratios as fractions (a print scale
+  `kind` (`{"kind": "cellValue", …}`), and lengths in points with ratios as fractions (a print scale
   of 100% is `1`). `format.set` takes a style in that form, member for member what `cell.get`
   answers in `style`: `{"font": {"bold": true, "fontFamily": "Calibri", "fontSize": 11, "color":
   {"rgb": "#1F4E78"}}, "fill": {"pattern": "solid", "fg": {"rgb": "#DDEBF7"}}, "borders":

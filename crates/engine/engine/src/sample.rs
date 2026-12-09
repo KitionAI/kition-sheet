@@ -157,12 +157,16 @@ fn budget(s: &mut Session) -> bool {
     ok &= run(
         s,
         "conditionalFormat.apply",
-        json!({"range": "E5:E14", "rule": {"kind": "cellIs", "operator": "lessThan", "value": 0, "preset": "lightRedFillDarkRedText"}}),
+        json!({"range": "E5:E14", "rule": {"kind": "cellValue", "operator": "lessThan", "value": 0, "preset": "lightRedFillDarkRedText"}}),
     );
     ok &= run(
         s,
         "conditionalFormat.apply",
-        json!({"range": "F5:F14", "rule": {"kind": "colorScale", "colors": [{ "rgb": "#63BE7B" }, { "rgb": "#FFEB84" }, { "rgb": "#F8696B" }]}}),
+        json!({"range": "F5:F14", "rule": {"kind": "colorScale", "stops": [
+            {"threshold": {"kind": "min"}, "color": { "rgb": "#63BE7B" }},
+            {"threshold": {"kind": "percentile", "value": 0.5}, "color": { "rgb": "#FFEB84" }},
+            {"threshold": {"kind": "max"}, "color": { "rgb": "#F8696B" }}
+        ]}}),
     );
     ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 97.5}));
     ok &= run(s, "column.setWidth", json!({"cols": "C:E", "width": 67.5}));
@@ -200,7 +204,7 @@ fn grades(s: &mut Session) -> bool {
     ok &= run(
         s,
         "conditionalFormat.apply",
-        json!({"range": "G2:G9", "rule": {"kind": "cellIs", "operator": "equal", "value": "A", "preset": "greenFillDarkGreenText"}}),
+        json!({"range": "G2:G9", "rule": {"kind": "cellValue", "operator": "equal", "value": "A", "preset": "greenFillDarkGreenText"}}),
     );
     ok &= run(s, "conditionalFormat.apply", json!({"range": "F2:F9", "rule": {"kind": "dataBar", "color": { "rgb": "#63BE7B" }}}));
     ok

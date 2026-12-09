@@ -434,7 +434,7 @@ impl Context {
         let names = ToolIds::of_replica(&self.replica);
         for ty in self.replica.schema().types.keys() {
             // Parts held without tool ids of their own are held by what holds them.
-            if matches!(ty.as_str(), "Merge" | "CondFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
+            if matches!(ty.as_str(), "Merge" | "ConditionalFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
                 continue;
             }
             for id in self.replica.objects_of_type(ty) {

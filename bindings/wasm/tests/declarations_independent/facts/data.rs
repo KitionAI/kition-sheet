@@ -37,7 +37,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         "data.sortAscending" | "data.sortDescending" | "data.sort" | "data.removeDuplicates" | "data.subtotal" => {
             let range = data_range(cx, params);
             cx.source(&mut out, cx.active, range, true);
-            out.add(&cx.sid(cx.active), ["tables", "autofilter", "~sortObjects"]);
+            out.add(&cx.sid(cx.active), ["tables", "autoFilter", "~sortObjects"]);
             cx.constraints(&mut out, cx.active, range);
             if command != "data.sort" || params.get("keys").is_some() {
                 cx.entry(&mut out, cx.active, range, false);
@@ -211,7 +211,7 @@ fn filter(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
         .and_then(Value::as_str)
         .and_then(|name| sheet.tables.iter().find(|table| table.name.eq_ignore_ascii_case(name)))
         .or_else(|| sheet.table_at(params.get("cell").and_then(Value::as_str).and_then(area).map_or(cx.active_cell, |r| r.start)));
-    out.add(&sid, ["autofilter", "~filterScopes", "props.protection"]);
+    out.add(&sid, ["autoFilter", "~filterScopes", "props.protection"]);
     if let Some(table) = table {
         out.add(&sid, [format!("tables[name={}]", json!(table.name))]);
         if command == "data.filter" {
@@ -423,7 +423,7 @@ fn comments(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
 fn conditional(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     let si = cx.sheet(params);
     cx.lookup(out, params, si);
-    out.add(&cx.sid(si), ["condFormats"]);
+    out.add(&cx.sid(si), ["conditionalFormats"]);
     if command == "conditionalFormat.apply" {
         cx.address(out, si, cx.range(params));
     }

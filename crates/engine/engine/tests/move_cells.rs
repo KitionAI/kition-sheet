@@ -75,11 +75,11 @@ fn merged_areas_notes_validation_and_conditional_formats_go_with_the_block() {
     set(&mut s, "A1", "合并");
     run(&mut s, "cell.merge", json!({"range": "A1:B1"}));
     run(&mut s, "comment.addNote", json!({"cell": "A2", "body": "备注"}));
-    run(&mut s, "data.validation", json!({"range": "A2", "kind": "list", "formula1": "\"是,否\""}));
+    run(&mut s, "data.validation", json!({"range": "A2", "kind": "list", "value": "\"是,否\""}));
     run(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "B2", "rule": {"kind": "cellIs", "operator": "greaterThan", "value": "5", "preset": "lightRedFill"}}),
+        json!({"range": "B2", "rule": {"kind": "cellValue", "operator": "greaterThan", "value": "5", "preset": "lightRedFill"}}),
     );
     run(&mut s, "edit.moveCells", json!({"from": "A1:B2", "to": "C5"}));
     let sh = sheet(&s);

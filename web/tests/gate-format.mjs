@@ -352,9 +352,9 @@ try {
       { command: 'cell.set', params: { cell: 'B1', input: '=SUM(A1:A1)' } },
       { command: 'cell.set', params: { cell: 'C1', input: '链接' } },
       { command: 'link.insert', params: { cell: 'C1', target: 'https://example.com' } },
-      { command: 'data.validation', params: { range: 'D1', kind: 'list', formula1: '"甲,乙"' } },
+      { command: 'data.validation', params: { range: 'D1', kind: 'list', value: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'E1', input: '3' } },
-      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
       { command: 'comment.addNote', params: { cell: 'F1', body: '批注' } },
       { command: 'row.setHeight', params: { rows: '9', height: 22.5 } },
     ])
@@ -1009,9 +1009,9 @@ try {
       { command: 'cell.set', params: { cell: 'C1', input: '=1+2' } },
       { command: 'cell.set', params: { cell: 'D1', input: '链接' } },
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
-      { command: 'data.validation', params: { range: 'E1', kind: 'list', formula1: '"甲,乙"' } },
+      { command: 'data.validation', params: { range: 'E1', kind: 'list', value: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'F1', input: '9' } },
-      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellIs', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
     ])
     const before = await exec('file.inspect')
     await goTo('A1:F1')

@@ -172,8 +172,8 @@ async function buildFeatureBook() {
     { command: 'conditionalFormat.apply', params: { range: 'I1:I5', rule: { kind: 'dataBar' } } },
     { command: 'conditionalFormat.apply', params: { range: 'J1:J5', rule: { kind: 'colorScale' } } },
     { command: 'conditionalFormat.apply', params: { range: 'K1:K5', rule: { kind: 'iconSet' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#FFC7CE' } } } } } },
-    { command: 'data.validation', params: { range: 'M1', kind: 'list', formula1: '"是,否"', errorMessage: '只能选择是或否' } },
+    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#FFC7CE' } } } } } },
+    { command: 'data.validation', params: { range: 'M1', kind: 'list', value: '"是,否"', errorMessage: '只能选择是或否' } },
     { command: 'range.setValues', params: { range: 'N1', values: [[true], [false]] } },
     { command: 'checkbox.insert', params: { range: 'N1:N2' } },
     { command: 'range.setValues', params: { range: 'O1', values: [[3, 5, 2, 8]] } },
@@ -340,7 +340,7 @@ try {
 
   await section('IMP-C37/EXP-C51 筛选', async () => {
     const sheet = await sheetOf('字体格式')
-    step('IMP-C37 筛选按钮与条件保留，被筛掉的行仍在', sheet.autofilter === 'X1:Y4' && sheet.hiddenRows.includes(3) && (await cellOf('X3')).value === '西', JSON.stringify([sheet.autofilter, sheet.hiddenRows]))
+    step('IMP-C37 筛选按钮与条件保留，被筛掉的行仍在', sheet.autoFilter === 'X1:Y4' && sheet.hiddenRows.includes(3) && (await cellOf('X3')).value === '西', JSON.stringify([sheet.autoFilter, sheet.hiddenRows]))
   })
 
   await section('IMP-C36/EXP-C41 公式与引用', async () => {

@@ -136,11 +136,12 @@ pub enum CfValueKind {
     Formula(String),
 }
 
-/// A conditional format's rule, written with its `kind` (`cellIs`, `colorScale`…).
+/// A conditional format's rule, written with its `kind` (`cellValue`, `colorScale`…).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum CfRule {
     /// Cell value compared with one or two formulas.
+    #[serde(rename = "cellValue")]
     CellIs {
         #[serde(rename = "operator")]
         op: CfOperator,
@@ -148,7 +149,7 @@ pub enum CfRule {
         #[serde(rename = "value", with = "crate::forms::operand")]
         a: String,
         /// The second value of `between` and `notBetween`.
-        #[serde(default, rename = "value2", skip_serializing_if = "Option::is_none", with = "crate::forms::opt_operand")]
+        #[serde(default, rename = "secondValue", skip_serializing_if = "Option::is_none", with = "crate::forms::opt_operand")]
         b: Option<String>,
         style: Box<Style>,
     },
@@ -193,6 +194,7 @@ pub enum CfRule {
     },
     /// The highest (or lowest) cells: `count` of them, or with `percent` the share `count` of them
     /// as a ratio, 0 to 1 (0.1 for the top 10%).
+    #[serde(rename = "top")]
     Top10 {
         bottom: bool,
         percent: bool,
@@ -203,6 +205,7 @@ pub enum CfRule {
     AboveAverage {
         below: bool,
         equal: bool,
+        #[serde(rename = "standardDeviations")]
         std_dev: u8,
         style: Box<Style>,
     },
@@ -270,15 +273,15 @@ pub enum ErrorStyle {
 #[serde(rename_all = "camelCase")]
 pub struct Validation {
     pub ranges: Vec<RangeRef>,
-    /// Written as `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank` and `dropdown`, the
+    /// Written as `kind`, `operator`, `value`, `secondValue`, `ignoreBlank` and `dropdown`, the
     /// names `data.validation` and `inspect` give them.
     pub kind: ValidationKind,
     #[serde(rename = "operator")]
     pub op: CfOperator,
     /// Formula 1 (list source: `"a,b,c"` literal list or `=$A$1:$A$5`).
-    #[serde(rename = "formula1")]
+    #[serde(rename = "value")]
     pub f1: String,
-    #[serde(rename = "formula2", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "secondValue", default, skip_serializing_if = "Option::is_none")]
     pub f2: Option<String>,
     #[serde(rename = "ignoreBlank")]
     pub allow_blank: bool,
@@ -1015,7 +1018,7 @@ pub struct Sparkline {
 // ---------------------------------------------------------------- filter & sort
 
 /// A filter's criterion for one column, written with its `kind`: `{"kind": "values", "values",
-/// "blanks"}`, `{"kind": "custom", "operator", "value", "operator2"?, "value2"?, "and"}`, `{"kind": "top",
+/// "blanks"}`, `{"kind": "custom", "operator", "value", "secondOperator"?, "secondValue"?, "and"}`, `{"kind": "top",
 /// "bottom", "percent", "count"}`, `{"kind": "average", "above"}`, `{"kind": "fillColor",
 /// "color"}`, `{"kind": "fontColor", "color"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1143,6 +1146,7 @@ pub struct SheetProtection {
     pub delete_columns: bool,
     pub delete_rows: bool,
     pub sort: bool,
+    #[serde(rename = "autoFilter")]
     pub autofilter: bool,
 }
 

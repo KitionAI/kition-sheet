@@ -1,7 +1,7 @@
 //! A sheet's features and comments are objects of their own (schema freeze, 2026-11-22): two
 //! changes of different ones, or of different parts of one, made one after the other, both reach a
 //! peer, and the replicas end identical. One test per container field: the `Sheet`'s `merges`,
-//! `condFormats`, `validations`, `tables`, `sparklines`, `pivots` and `comments`, a `Table`'s
+//! `conditionalFormats`, `validations`, `tables`, `sparklines`, `pivots` and `comments`, a `Table`'s
 //! `columns`, a `Comment`'s `replies`. A draft merged in (data model 6.6) can still make two
 //! merged areas overlap, and make a link while rows go in above its target.
 

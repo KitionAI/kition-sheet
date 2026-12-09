@@ -297,7 +297,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellIs|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top10|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, value2?, formula?, text?, count?, bottom?, percent?, below?, equal?, stdDev?: 0 to 3, period?, colors?: [low, mid?, high] (colour objects such as {rgb: \"#F8696B\"}) or stops?: [{threshold, color}] (as manageRules reads them), color?: {rgb?: hex, theme?: string, mods?: json, auto?: bool}, min?, max?, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [boundaries between icons, ascending: ratios of the min–max span (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1)], reverse?, showValue?, style?: {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
+            "{range?, rule: {kind: cellValue|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, secondValue?, formula?, text?, count?, bottom?, percent?, below?, equal?, standardDeviations?: 0 to 3, period?, stops?: [{threshold, color}], color?: colour object, min?: threshold, max?: threshold, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [one threshold per icon, the floor first], reverse?, showValue?, style?: {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (the rule as manageRules and sheet_query read it; a threshold is {kind: min|max|number|percent|percentile|formula, value?}, percent and percentile as ratios, 0 to 1; a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
             has_doc,
             add_cf
         ),
@@ -2218,14 +2218,14 @@ fn preset_style(name: &str) -> Result<Style> {
 /// The keys each rule type reads, besides `type` (and `style`/`preset` where it takes a format).
 fn cf_rule_keys(kind: &str) -> Option<(&'static [&'static str], bool)> {
     Some(match kind {
-        "cellIs" => (&["operator", "value", "value2"], true),
+        "cellValue" => (&["operator", "value", "secondValue"], true),
         "expression" => (&["formula"], true),
         "containsText" | "notContainsText" | "beginsWith" | "endsWith" => (&["text"], true),
         "blanks" | "noBlanks" | "errors" | "noErrors" | "duplicate" | "unique" => (&[], true),
-        "top10" => (&["count", "bottom", "percent"], true),
-        "aboveAverage" => (&["below", "equal", "stdDev"], true),
+        "top" => (&["count", "bottom", "percent"], true),
+        "aboveAverage" => (&["below", "equal", "standardDeviations"], true),
         "timePeriod" => (&["period"], true),
-        "colorScale" => (&["colors", "stops"], false),
+        "colorScale" => (&["stops"], false),
         "dataBar" => (&["min", "max", "color", "gradient", "showValue"], false),
         "iconSet" => (&["set", "thresholds", "reverse", "showValue"], false),
         _ => return None,
@@ -2265,15 +2265,17 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         return ok();
     };
     let Some(given) = rule.as_object() else {
-        return Err(bad(CMD, "`rule` is an object such as {kind: \"cellIs\", operator: \"lessThan\", value: 0}"));
+        return Err(bad(CMD, "`rule` is an object such as {kind: \"cellValue\", operator: \"lessThan\", value: 0}"));
     };
     let g = |k: &str| rule.get(k).and_then(Json::as_str).map(str::to_string);
-    let kind = g("kind").unwrap_or_else(|| "cellIs".into());
+    let Some(kind) = g("kind") else {
+        return Err(bad(CMD, "`rule` names its `kind`, as manageRules reads it: {kind: \"cellValue\", operator: \"lessThan\", value: 0}"));
+    };
     let Some((keys, formatted)) = cf_rule_keys(&kind) else {
         return Err(bad(
             CMD,
             format!(
-                "unknown rule kind `{kind}`: `kind` is cellIs, expression, containsText, notContainsText, beginsWith, endsWith, blanks, noBlanks, errors, noErrors, duplicate, unique, top10, aboveAverage, timePeriod, colorScale, dataBar or iconSet"
+                "unknown rule kind `{kind}`: `kind` is cellValue, expression, containsText, notContainsText, beginsWith, endsWith, blanks, noBlanks, errors, noErrors, duplicate, unique, top, aboveAverage, timePeriod, colorScale, dataBar or iconSet"
             ),
         ));
     };
@@ -2282,7 +2284,10 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         let known = key == "kind" || keys.contains(&key.as_str()) || (formatted && (key == "style" || key == "preset"));
         if !known {
             let hint = match key.as_str() {
-                "values" | "value1" | "formula1" | "formula2" if kind == "cellIs" => " (cellIs takes `value` and, for between, `value2`)",
+                "values" | "value1" | "value2" if kind == "cellValue" => " (cellValue takes `value` and, for between, `secondValue`)",
+                "colors" if kind == "colorScale" => {
+                    " (a colorScale takes `stops`: [{threshold: {kind: \"min\"}, color}, …, {threshold: {kind: \"max\"}, color}])"
+                }
                 "format" | "fill" | "font" if formatted => {
                     " (the format is `style`, for example {fill: {fg: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}}}, or a `preset`)"
                 }
@@ -2308,10 +2313,19 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         None => preset_style(g("preset").as_deref().unwrap_or("lightRedFillDarkRedText"))?,
     });
     let value_kind = |v: &Json, default_type: &str| -> Result<CfValueKind> {
-        let (t, val) = match v {
-            Json::Object(o) => (o.get("kind").and_then(Json::as_str).unwrap_or("number"), o.get("value").unwrap_or(&Json::Null)),
-            other => (default_type, other),
+        // A threshold is the object manageRules reads, {kind, value?}; a bare number is not one.
+        let Json::Object(o) = v else {
+            return Err(bad(
+                CMD,
+                format!(
+                    "a threshold is an object such as {{kind: \"{default_type}\", value: 0.5}} or {{kind: \"min\"}}, as manageRules reads it, got {v}"
+                ),
+            ));
         };
+        let Some(t) = o.get("kind").and_then(Json::as_str) else {
+            return Err(bad(CMD, format!("a threshold names its `kind` (min, max, number, percent, percentile or formula), got {v}")));
+        };
+        let val = o.get("value").unwrap_or(&Json::Null);
         let number = || val.as_f64().ok_or_else(|| bad(CMD, format!("a {t} threshold needs a number `value`, got {val}")));
         // A percent or percentile is a ratio, 0 to 1; the model keeps the file's 0 to 100.
         let ratio = || {
@@ -2333,12 +2347,12 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         })
     };
     let rule = match kind.as_str() {
-        "cellIs" => {
+        "cellValue" => {
             let op = super::data::operator_param(CMD, g("operator").as_deref(), CfOperator::Greater)?;
-            let a = rule.get("value").map(super::edit::json_to_input).ok_or_else(|| bad(CMD, "a cellIs rule needs `value`"))?;
-            let b = rule.get("value2").map(super::edit::json_to_input);
+            let a = rule.get("value").map(super::edit::json_to_input).ok_or_else(|| bad(CMD, "a cellValue rule needs `value`"))?;
+            let b = rule.get("secondValue").map(super::edit::json_to_input);
             if matches!(op, CfOperator::Between | CfOperator::NotBetween) && b.is_none() {
-                return Err(bad(CMD, "between and notBetween need `value2` as well as `value`"));
+                return Err(bad(CMD, "between and notBetween need `secondValue` as well as `value`"));
             }
             let quote = |v: String| kition_sheet_model::forms::operand::formula(&v);
             CfRule::CellIs { op, a: quote(a), b: b.map(quote), style }
@@ -2354,7 +2368,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         "noErrors" => CfRule::NoErrors { style },
         "duplicate" => CfRule::Duplicate { style },
         "unique" => CfRule::Unique { style },
-        "top10" => {
+        "top" => {
             let percent = rule.get("percent").and_then(Json::as_bool).unwrap_or(false);
             // `count` is how many cells, or with `percent` their share as a ratio, 0 to 1.
             let count = match rule.get("count") {
@@ -2371,17 +2385,17 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                     _ if percent => {
                         return Err(bad(
                             CMD,
-                            format!("a top10 rule's `count` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}"),
+                            format!("a top rule's `count` with `percent: true` is a ratio from 0 to 1 (0.1 for the top 10%), got {v}"),
                         ));
                     }
-                    _ => return Err(bad(CMD, format!("a top10 rule's `count` is a whole number of cells (10 for the top 10), got {v}"))),
+                    _ => return Err(bad(CMD, format!("a top rule's `count` is a whole number of cells (10 for the top 10), got {v}"))),
                 },
             };
             CfRule::Top10 { bottom: rule.get("bottom").and_then(Json::as_bool).unwrap_or(false), percent, count, style }
         }
         "aboveAverage" => {
-            // `stdDev`: how many standard deviations above (or below) the average, 0 to 3.
-            let std_dev = match rule.get("stdDev") {
+            // `standardDeviations`: how many above (or below) the average, 0 to 3.
+            let std_dev = match rule.get("standardDeviations") {
                 None | Some(Json::Null) => 0,
                 Some(v) => match v.as_u64() {
                     Some(n @ 0..=3) => n as u8,
@@ -2389,7 +2403,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                         return Err(bad(
                             CMD,
                             format!(
-                                "an aboveAverage rule's `stdDev` is a whole number of standard deviations, 0 to 3 (1 for one above the average), got {v}"
+                                "an aboveAverage rule's `standardDeviations` is a whole number of standard deviations, 0 to 3 (1 for one above the average), got {v}"
                             ),
                         ));
                     }
@@ -2408,12 +2422,16 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             let period = word_param(CMD, rule, "period", &PERIODS.map(|name| (name, name)), "today")?;
             CfRule::TimePeriod { period: period.into(), style }
         }
-        "colorScale" if rule.get("stops").is_some() => {
-            // The stops as `conditionalFormat.manageRules` reads them: [{threshold, color}].
-            if rule.get("colors").is_some() {
-                return Err(bad(CMD, "a colorScale rule takes `colors` or `stops`, not both"));
-            }
+        "colorScale" => {
+            // The stops as `conditionalFormat.manageRules` reads them: [{threshold, color}];
+            // left out: red, yellow and green at the lowest value, the 50th percentile and the
+            // highest.
             let stops = match rule.get("stops") {
+                None => vec![
+                    (CfValueKind::Min, Color::rgb(0xF8, 0x69, 0x6B)),
+                    (CfValueKind::Percentile(50.0), Color::rgb(0xFF, 0xEB, 0x84)),
+                    (CfValueKind::Max, Color::rgb(0x63, 0xBE, 0x7B)),
+                ],
                 Some(Json::Array(list)) if (2..=3).contains(&list.len()) => list
                     .iter()
                     .map(|stop| {
@@ -2427,27 +2445,9 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                         Ok((value_kind(threshold, "number")?, color))
                     })
                     .collect::<Result<Vec<_>>>()?,
-                other => {
-                    return Err(bad(
-                        CMD,
-                        format!("`stops` lists two or three {{threshold, color}}, lowest first, got {}", other.cloned().unwrap_or_default()),
-                    ));
+                Some(other) => {
+                    return Err(bad(CMD, format!("`stops` lists two or three {{threshold, color}}, lowest first, got {other}")));
                 }
-            };
-            CfRule::ColorScale { stops }
-        }
-        "colorScale" => {
-            let cols: Vec<Color> = match rule.get("colors") {
-                Some(Json::Array(a)) => {
-                    a.iter().enumerate().map(|(i, c)| super::format::cell_colour(CMD, &format!("colors[{i}]"), c)).collect::<Result<_>>()?
-                }
-                Some(other) => return Err(bad(CMD, format!("`colors` is a list of two or three colours, got {other}"))),
-                None => vec![Color::rgb(0xF8, 0x69, 0x6B), Color::rgb(0xFF, 0xEB, 0x84), Color::rgb(0x63, 0xBE, 0x7B)],
-            };
-            let stops = match cols.as_slice() {
-                [low, high] => vec![(CfValueKind::Min, *low), (CfValueKind::Max, *high)],
-                [low, mid, high] => vec![(CfValueKind::Min, *low), (CfValueKind::Percentile(50.0), *mid), (CfValueKind::Max, *high)],
-                _ => return Err(bad(CMD, "`colors` is a list of two or three colours (lowest to highest)")),
             };
             CfRule::ColorScale { stops }
         }
@@ -2467,22 +2467,16 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                 return Err(bad(CMD, format!("unknown icon set `{set}`: use {}", ICON_SETS.join(", "))));
             };
             let count = crate::cf::icon_count(set);
-            // Files store one threshold per icon, the first (the lowest icon's) being the floor;
-            // a rule takes the boundaries between icons, ascending, by default percent of the
+            // One threshold per icon, the first (the lowest icon's) being the floor, as files
+            // store them and `conditionalFormat.manageRules` reads them; by default percent of the
             // span from the lowest value to the highest (0, 33, 67 for three).
-            // As `conditionalFormat.manageRules` reads them, one per icon with the floor first, the
-            // list goes back unchanged.
             let thresholds: Vec<CfValueKind> = match rule.get("thresholds") {
-                Some(Json::Array(list)) if list.len() + 1 == count => {
-                    std::iter::once(Ok(CfValueKind::Percent(0.0))).chain(list.iter().map(|v| value_kind(v, "percent"))).collect::<Result<_>>()?
-                }
                 Some(Json::Array(list)) if list.len() == count => list.iter().map(|v| value_kind(v, "percent")).collect::<Result<_>>()?,
                 Some(other) => {
                     return Err(bad(
                         CMD,
                         format!(
-                            "{set} has {count} icons, so `thresholds` lists the {} boundaries between them, ascending (or, as manageRules reads them, {count} with the floor first): got {other}",
-                            count - 1
+                            "{set} has {count} icons, so `thresholds` lists {count} thresholds, the floor first ({{kind: \"percent\", value: 0}}), as manageRules reads them: got {other}"
                         ),
                     ));
                 }
@@ -2640,9 +2634,9 @@ mod independent_read_tests {
         let mut session = Session::new();
         session.new_workbook();
         session.execute("range.setValues", json!({"range": "A1", "values": [[1], [2], [3], [4], [5], [6], [7], [8]]})).unwrap();
-        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "count": 0.25}})).unwrap();
+        session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top", "percent": true, "count": 0.25}})).unwrap();
         let read = session.execute("conditionalFormat.manageRules", json!({})).unwrap()["rules"][0]["rule"].clone();
-        assert_eq!((&read["kind"], &read["percent"], &read["count"]), (&json!("top10"), &json!(true), &json!(0.25)));
+        assert_eq!((&read["kind"], &read["percent"], &read["count"]), (&json!("top"), &json!(true), &json!(0.25)));
         // The top quarter of eight cells is the two highest.
         let formatted = |session: &Session| {
             let wb = &session.doc().unwrap().wb;
@@ -2657,12 +2651,12 @@ mod independent_read_tests {
         assert_eq!(again, read);
         assert_eq!(formatted(&session), vec![6, 7]);
         let refused = session
-            .execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "percent": true, "count": 25}}))
+            .execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top", "percent": true, "count": 25}}))
             .unwrap_err()
             .to_string();
         assert!(refused.contains("`count`") && refused.contains("ratio from 0 to 1") && refused.contains("25"), "{refused}");
         let refused =
-            session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top10", "count": 2.5}})).unwrap_err().to_string();
+            session.execute("conditionalFormat.apply", json!({"range": "A1:A8", "rule": {"kind": "top", "count": 2.5}})).unwrap_err().to_string();
         assert!(refused.contains("whole number"), "{refused}");
     }
 }

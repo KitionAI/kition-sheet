@@ -62,7 +62,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                         kition_sheet_model::SparklineKind::WinLoss => "winLoss",
                     }})
                 }).collect::<Vec<_>>(),
-                "autofilter": sh.autofilter.as_ref().map(|a| a.range.a1()),
+                "autoFilter": sh.autofilter.as_ref().map(|a| a.range.a1()),
                 // The filter's columns with a condition (offsets in its range).
                 "filteredColumns": sh.autofilter.as_ref().map(|a| a.criteria.iter().map(|(c, _)| *c).collect::<Vec<_>>()).unwrap_or_default(),
                 // Hidden rows (numbers) and columns (letters), the first 1000 of each.

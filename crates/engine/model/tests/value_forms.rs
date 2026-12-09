@@ -239,7 +239,7 @@ fn a_table_its_columns_and_its_filter() {
 fn a_filter_criterion_names_its_kind() {
     pins(
         &FilterCriterion::Custom { a: (">=".into(), "5".into()), b: Some(("<".into(), "9".into())), and: true },
-        r#"{"kind":"custom","operator":">=","value":"5","operator2":"<","value2":"9","and":true}"#,
+        r#"{"kind":"custom","operator":">=","value":"5","secondOperator":"<","secondValue":"9","and":true}"#,
     );
     pins(
         &FilterCriterion::Custom { a: ("=".into(), "*abc*".into()), b: None, and: false },
@@ -274,7 +274,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     pins(
         &cf,
         &format!(
-            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellIs","operator":"greaterThanOrEqual","value":"=$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
+            r#"{{"ranges":[{{"start":{{"row":1,"col":1}},"end":{{"row":4,"col":1}}}}],"rule":{{"kind":"cellValue","operator":"greaterThanOrEqual","value":"=$B$3","style":{DEFAULT_STYLE}}},"priority":1,"stopIfTrue":true}}"#
         ),
     );
     pins(
@@ -304,16 +304,16 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
     );
     pins(
         &CfRule::AboveAverage { below: true, equal: false, std_dev: 2, style: Box::default() },
-        &format!(r#"{{"kind":"aboveAverage","below":true,"equal":false,"stdDev":2,"style":{DEFAULT_STYLE}}}"#),
+        &format!(r#"{{"kind":"aboveAverage","below":true,"equal":false,"standardDeviations":2,"style":{DEFAULT_STYLE}}}"#),
     );
     pins(&CfRule::NoBlanks { style: Box::default() }, &format!(r#"{{"kind":"noBlanks","style":{DEFAULT_STYLE}}}"#));
     pins(
         &CfRule::Top10 { bottom: false, percent: true, count: 0.1, style: Box::default() },
-        &format!(r#"{{"kind":"top10","bottom":false,"percent":true,"count":0.1,"style":{DEFAULT_STYLE}}}"#),
+        &format!(r#"{{"kind":"top","bottom":false,"percent":true,"count":0.1,"style":{DEFAULT_STYLE}}}"#),
     );
     pins(
         &CfRule::Top10 { bottom: true, percent: false, count: 3.0, style: Box::default() },
-        &format!(r#"{{"kind":"top10","bottom":true,"percent":false,"count":3,"style":{DEFAULT_STYLE}}}"#),
+        &format!(r#"{{"kind":"top","bottom":true,"percent":false,"count":3,"style":{DEFAULT_STYLE}}}"#),
     );
 }
 
@@ -337,7 +337,7 @@ fn a_data_validation_uses_the_names_of_its_command() {
     };
     pins(
         &rule,
-        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterThanOrEqual","formula1":"1","formula2":"9",
+        r#"{"ranges":[{"start":{"row":1,"col":3},"end":{"row":4,"col":3}}],"kind":"decimal","operator":"greaterThanOrEqual","value":"1","secondValue":"9",
             "ignoreBlank":false,"dropdown":true,"inputTitle":"In","inputMessage":"msg","showInput":true,"errorTitle":"Err","errorMessage":"bad",
             "errorStyle":"warning","showError":false}"#,
     );
@@ -433,7 +433,7 @@ fn sheet_protection_and_line_info() {
     pins(
         &protection,
         r#"{"passwordHash":42,"selectLocked":true,"selectUnlocked":false,"formatCells":false,"formatColumns":false,"formatRows":false,"insertColumns":false,
-            "insertRows":false,"deleteColumns":false,"deleteRows":false,"sort":false,"autofilter":false}"#,
+            "insertRows":false,"deleteColumns":false,"deleteRows":false,"sort":false,"autoFilter":false}"#,
     );
     // A size kept in pixels (24 px) is written in points.
     let info = LineInfo { size: Some(24.0), hidden: true, outline: 2, collapsed: true, style: Some(StyleId(3)), custom: true };
@@ -620,7 +620,7 @@ fn a_chart_is_the_shared_chart() {
     );
 }
 
-/// A cellIs rule's operands are kept as formula text and written as typed into a cell, so what
+/// A cellValue rule's operands are kept as formula text and written as typed into a cell, so what
 /// `conditionalFormat.apply` takes reads back unchanged; a text that would type as a number or a
 /// formula keeps its quotes behind `=`.
 #[test]

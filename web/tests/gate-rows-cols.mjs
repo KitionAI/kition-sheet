@@ -530,11 +530,11 @@ try {
     await exec('data.filter', { range: 'A1:D10' })
     await clickRowHeading(0)
     await viaRibbon('insert', 'rows-above')
-    const up = (await info()).autofilter
+    const up = (await info()).autoFilter
     await undo()
     await clickRowHeading(0)
     await viaRibbon('insert', 'rows-below')
-    const down = (await info()).autofilter
+    const down = (await info()).autoFilter
     step('INS-C75 向上插入筛选范围下移，向下插入筛选范围扩充', up === 'A2:D11' && down === 'A1:D11', JSON.stringify([up, down]))
   })
 
@@ -639,7 +639,7 @@ try {
 
   const validated = async () => {
     await table(10, 4, 'A1')
-    await exec('data.validation', { range: 'A2', kind: 'whole', operator: 'between', formula1: '8', formula2: '12' })
+    await exec('data.validation', { range: 'A2', kind: 'whole', operator: 'between', value: '8', secondValue: '12' })
   }
   await section('INS-C89 A2 有数据验证，选中第 2、3 行向下插入 2 行', async () => {
     await validated()
@@ -967,7 +967,7 @@ try {
   })
   await section('DEL-C39 A 列整数验证（8~12），删除 B 列', async () => {
     await table(10, 4)
-    await exec('data.validation', { range: 'A:A', kind: 'whole', operator: 'between', formula1: '8', formula2: '12' })
+    await exec('data.validation', { range: 'A:A', kind: 'whole', operator: 'between', value: '8', secondValue: '12' })
     await clickColHeading(1)
     await viaRibbon('delete', 'cols')
     const check = await exec('data.validate', { cell: 'A3', input: '20' })

@@ -58,13 +58,13 @@ fn an_unknown_word_is_refused_with_the_words_it_takes() {
     refused(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "A2:A4", "rule": {"kind": "cellIs", "operator": "greater", "value": 1}}),
+        json!({"range": "A2:A4", "rule": {"kind": "cellValue", "operator": "greater", "value": 1}}),
         &["greaterThan"],
     );
     refused(
         &mut s,
         "conditionalFormat.apply",
-        json!({"range": "A2:A4", "rule": {"kind": "cellIs", "value": 1, "preset": "greenFill"}}),
+        json!({"range": "A2:A4", "rule": {"kind": "cellValue", "value": 1, "preset": "greenFill"}}),
         &["`preset`", "greenFillDarkGreenText"],
     );
     refused(
@@ -74,7 +74,7 @@ fn an_unknown_word_is_refused_with_the_words_it_takes() {
         &["`period`", "last7Days"],
     );
     refused(&mut s, "conditionalFormat.apply", json!({"range": "A2:A4", "rule": {"kind": "dataBar", "min": {"kind": "lowest"}}}), &["min or max"]);
-    refused(&mut s, "data.validation", json!({"range": "C2", "kind": "whole", "operator": "greater", "formula1": "1"}), &["greaterThan"]);
+    refused(&mut s, "data.validation", json!({"range": "C2", "kind": "whole", "operator": "greater", "value": "1"}), &["greaterThan"]);
 }
 
 #[test]
@@ -82,7 +82,7 @@ fn a_command_that_makes_something_answers_its_id() {
     let mut s = session();
     let table = s.execute("table.insert", json!({"range": "A1:B4", "name": "T"})).unwrap();
     assert!(table["id"].is_u64(), "{table}");
-    let rule = s.execute("conditionalFormat.apply", json!({"range": "A2:A4", "rule": {"kind": "cellIs", "value": 1}})).unwrap();
+    let rule = s.execute("conditionalFormat.apply", json!({"range": "A2:A4", "rule": {"kind": "cellValue", "value": 1}})).unwrap();
     assert_eq!(rule["index"], json!(0), "{rule}");
     s.execute("comment.add", json!({"cell": "B2", "body": "First"})).unwrap();
     let reply = s.execute("comment.reply", json!({"cell": "B2", "body": "Second"})).unwrap();
@@ -126,7 +126,7 @@ fn makers_answer_what_names_their_object_and_take_the_sheet_they_make_it_on() {
     let link = s.execute("link.insert", json!({"cell": "Two!D4", "target": "https://example.org"})).unwrap();
     assert_eq!(link, json!({"id": "Two!D4", "cell": "D4"}));
     let rule =
-        s.execute("data.validation", json!({"range": "E2:E5", "kind": "whole", "operator": "between", "formula1": "1", "formula2": "9"})).unwrap();
+        s.execute("data.validation", json!({"range": "E2:E5", "kind": "whole", "operator": "between", "value": "1", "secondValue": "9"})).unwrap();
     assert_eq!(rule, json!({"index": 0, "range": "E2:E5"}));
     let boxes = s.execute("checkbox.insert", json!({"range": "F2:F3"})).unwrap();
     assert_eq!(boxes, json!({"ids": ["Sheet1!F2:F3"]}));

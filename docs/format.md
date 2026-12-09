@@ -76,7 +76,7 @@ them:
   says) and `Workbook.properties.customXml` (the custom properties part).
 - `Sheet.props`: `kept` (the sheet part's elements and relationships), `diagrams` (smart graphics,
   their parts as asset references) and `formControls`.
-- `Image.props.blipExt`; `Sheet.autofilter.extra` (attributes of other namespaces).
+- `Image.props.blipExt`; `Sheet.autoFilter.extra` (attributes of other namespaces).
 - A shape's `textKept`, `styleRefs`, `adjustKept`, `gradientKept`, `strokeGradientKept`; a chart's
   `kept`.
 - A cell text run's `colorKept` mark (the file's spelling of its colour, only where the shared
@@ -370,7 +370,7 @@ tool id `comment:` + `address`.
 | `kind` | enum | one of `note`, `thread` | optional, "note or thread" |
 | `resolved` | boolean |  | optional, "resolved" |
 
-### `CondFormat`
+### `ConditionalFormat`
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -619,13 +619,13 @@ tool id `sheet:` + `sheetId`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `autofilter` | json | members `range`, `criteria`, `extra` | optional |
+| `autoFilter` | json | members `range`, `criteria`, `extra` | optional |
 | `axisChanges` | list | `AxisChange` | read-only |
 | `axisHistory` | json | array of [`LineChange`](#linechange) | optional, read-only, Every row and column insert and delete, in order, as the `AxisChange` objects of `axisChanges` hold them. |
 | `cells` | map | members `*`; entries name `Cell` objects | owns |
 | `charts` | map | members `*` | read-only, owns |
 | `cols` | list | `Col` |  |
-| `condFormats` | list | `CondFormat` |  |
+| `conditionalFormats` | list | `ConditionalFormat` |  |
 | `constraints` | map | members `*` |  |
 | `groups` | list | `Group` | read-only |
 | `hyperlinks` | map | members `*` |  |
@@ -649,7 +649,7 @@ tool id `sheet:` + `sheetId`.
 | `criteria` | array of [`FilterColumn`](#filtercolumn) |  | required | The filter's criteria by column. |
 | `extra` | array of object: `name`, `ns`, `value` |  |  | Attributes of other namespaces, kept as written. |
 
-`Sheet.autofilter.extra[]` members:
+`Sheet.autoFilter.extra[]` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -775,7 +775,7 @@ tool id `sheet:` + `sheetId`.
 | `deleteColumns` | boolean |  | required |  |
 | `deleteRows` | boolean |  | required |  |
 | `sort` | boolean |  | required |  |
-| `autofilter` | boolean |  | required |  |
+| `autoFilter` | boolean |  | required |  |
 
 `Sheet.props.outlineLevels` members:
 

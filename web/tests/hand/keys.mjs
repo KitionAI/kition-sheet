@@ -133,13 +133,13 @@ const list = [
   ['filter-key', async (e) => {
     await e.click('A2')
     await press(e, 'ControlOrMeta+Shift+L', 400)
-    await e.until(async () => (await sheetOf(e)).autofilter != null)
-    assert.notEqual((await sheetOf(e)).autofilter, null, 'Cmd+Shift+L turns the filter on')
+    await e.until(async () => (await sheetOf(e)).autoFilter != null)
+    assert.notEqual((await sheetOf(e)).autoFilter, null, 'Cmd+Shift+L turns the filter on')
     await press(e, 'ControlOrMeta+Shift+L', 400)
-    await e.until(async () => (await sheetOf(e)).autofilter == null)
-    assert.equal((await sheetOf(e)).autofilter, null, 'and off again')
+    await e.until(async () => (await sheetOf(e)).autoFilter == null)
+    assert.equal((await sheetOf(e)).autoFilter, null, 'and off again')
     await press(e, 'ControlOrMeta+Shift+F', 400)
-    assert.equal((await sheetOf(e)).autofilter, null, 'Cmd+Shift+F is not the filter\'s key')
+    assert.equal((await sheetOf(e)).autoFilter, null, 'Cmd+Shift+F is not the filter\'s key')
   }],
   ['find-keys', async (e) => {
     await e.click('A1')

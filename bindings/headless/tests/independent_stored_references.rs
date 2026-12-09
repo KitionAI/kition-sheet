@@ -19,9 +19,9 @@ async fn stored_name_and_validation_references_do_not_hold_source_values() {
         ),
         (
             "data.validation",
-            json!({"range":"B2","kind":"whole","formula1":"1","formula2":"3"}),
-            json!({"range":"B2","kind":"whole","formula1":"1","formula2":"4"}),
-            json!({"range":"B2","kind":"list","formula1":"Sheet2!A1:A3"}),
+            json!({"range":"B2","kind":"whole","value":"1","secondValue":"3"}),
+            json!({"range":"B2","kind":"whole","value":"1","secondValue":"4"}),
+            json!({"range":"B2","kind":"list","value":"Sheet2!A1:A3"}),
         ),
     ] {
         for related in [true, false] {

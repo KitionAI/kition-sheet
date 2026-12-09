@@ -39,7 +39,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Filter Column",
             [],
             None,
-            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {operator: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", operator2?, value2?, and?}, criterion?: the criterion as data.filterValues reads it, top?: {count?: how many values (default 10), or with percent their share as a ratio 0 to 1 (default 0.1), bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
+            "{column: \"B\" (or 0-based offset), cell?: \"B3\" (a filter's header cell: which filter, the sheet's or a table's, and the column), table?: name (a table's own filter), values?: [..], blanks?: bool, custom?: {operator: \"=\"|\"<>\"|\">\"|\">=\"|\"<\"|\"<=\"|beginsWith|endsWith|contains|notContains, value: \"10\", secondOperator?, secondValue?, and?}, criterion?: the criterion as data.filterValues reads it, top?: {count?: how many values (default 10), or with percent their share as a ratio 0 to 1 (default 0.1), bottom?, percent?}, aboveAverage?: bool, clear?: bool}",
             has_doc,
             filter_by
         ),
@@ -85,7 +85,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Data Validation…",
             ["Data", "Data Tools"],
             None,
-            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual, formula1, formula2?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool} → {index, range}",
+            "{range?, kind: any|whole|decimal|list|date|time|textLength|custom, operator?: between|notBetween|equal|notEqual|greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual, value, secondValue?, ignoreBlank?, dropdown?, showInput?: bool (default true), inputTitle?, inputMessage?, showError?: bool (default true), errorStyle?: stop|warning|information, errorTitle?, errorMessage?, clear?: bool} → {index, range}",
             has_doc,
             validation
         ),
@@ -576,11 +576,11 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
             blanks: bool_param(p, "blanks").unwrap_or(false),
         })
     } else if let Some(c) = p.get("custom") {
-        const CUSTOM: [&str; 5] = ["operator", "value", "operator2", "value2", "and"];
+        const CUSTOM: [&str; 5] = ["operator", "value", "secondOperator", "secondValue", "and"];
         if let Some(key) = c.as_object().and_then(|m| m.keys().find(|k| !CUSTOM.contains(&k.as_str()))) {
             return Err(bad("data.filterBy", format!("`custom` has no `{key}`: its members are {}", CUSTOM.join(", "))));
         }
-        for key in ["operator", "operator2"] {
+        for key in ["operator", "secondOperator"] {
             if let Some(op) = c.get(key)
                 && !op.as_str().is_some_and(|op| CUSTOM_OPERATORS.contains(&op))
             {
@@ -589,8 +589,10 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let a =
             (c.get("operator").and_then(Json::as_str).unwrap_or("=").to_string(), c.get("value").map(super::edit::json_to_input).unwrap_or_default());
-        let b =
-            c.get("operator2").and_then(Json::as_str).map(|o| (o.to_string(), c.get("value2").map(super::edit::json_to_input).unwrap_or_default()));
+        let b = c
+            .get("secondOperator")
+            .and_then(Json::as_str)
+            .map(|o| (o.to_string(), c.get("secondValue").map(super::edit::json_to_input).unwrap_or_default()));
         Some(FilterCriterion::Custom { a, b, and: c.get("and").and_then(Json::as_bool).unwrap_or(true) })
     } else if let Some(t) = p.get("top") {
         const TOP: [&str; 3] = ["count", "bottom", "percent"];
@@ -685,7 +687,7 @@ fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
 /// Which rows of a filter's range fail its criteria: (row, hidden) for every row below its header.
 fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, FilterCriterion)]) -> Vec<(u32, bool)> {
     let mut hide = Vec::new();
-    // Precompute per-column numbers for top10/average.
+    // Precompute per-column numbers for top/average.
     let mut col_stats: std::collections::HashMap<u32, (Vec<f64>, f64)> = std::collections::HashMap::new();
     for (off, c) in criteria {
         if matches!(c, FilterCriterion::Top10 { .. } | FilterCriterion::AboveAverage(_)) {
@@ -1178,8 +1180,8 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         ranges: ranges.clone(),
         kind,
         op: operator_param("data.validation", str_param(p, "operator"), CfOperator::Between)?,
-        f1: str_param(p, "formula1").unwrap_or("").trim_start_matches('=').to_string(),
-        f2: str_param(p, "formula2").map(|f| f.trim_start_matches('=').to_string()),
+        f1: str_param(p, "value").unwrap_or("").trim_start_matches('=').to_string(),
+        f2: str_param(p, "secondValue").map(|f| f.trim_start_matches('=').to_string()),
         allow_blank: bool_param(p, "ignoreBlank").unwrap_or(true),
         in_cell_dropdown: bool_param(p, "dropdown").unwrap_or(true),
         input_title: str_param(p, "inputTitle").unwrap_or("").into(),
@@ -1480,7 +1482,7 @@ mod tests {
     fn partial_validation_edits_keep_the_rest_of_the_old_rule() {
         let mut s = Session::new();
         s.new_workbook();
-        let rule = |range: &str, lo: &str, hi: &str| json!({"range": range, "kind": "whole", "operator": "between", "formula1": lo, "formula2": hi});
+        let rule = |range: &str, lo: &str, hi: &str| json!({"range": range, "kind": "whole", "operator": "between", "value": lo, "secondValue": hi});
         let ok = |s: &mut Session, cell: &str, input: &str| {
             s.execute("data.validate", json!({"cell": cell, "input": input})).unwrap()["ok"] == json!(true)
         };

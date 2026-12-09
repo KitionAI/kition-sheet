@@ -1284,7 +1284,7 @@
    "errorTitle": {
     "type": "string"
    },
-   "formula1": {
+   "value": {
     "oneOf": [
      {
       "description": "a value, a list such as a,b,c, or a =formula",
@@ -1295,7 +1295,7 @@
      }
     ]
    },
-   "formula2": {
+   "secondValue": {
     "oneOf": [
      {
       "type": "string"
@@ -1369,7 +1369,7 @@
      "items": {
       "additionalProperties": true,
       "properties": {
-       "autofilter": {
+       "autoFilter": {
         "type": "json"
        },
        "cells": {
@@ -2967,7 +2967,7 @@
      "kind": {
       "type": "string",
       "enum": [
-       "cellIs",
+       "cellValue",
        "expression",
        "containsText",
        "notContainsText",
@@ -2979,14 +2979,14 @@
        "noErrors",
        "duplicate",
        "unique",
-       "top10",
+       "top",
        "aboveAverage",
        "timePeriod",
        "colorScale",
        "dataBar",
        "iconSet"
       ],
-      "description": "default: cellIs"
+      "description": "the rule's kind, as manageRules reads it"
      },
      "operator": {
       "type": "string",
@@ -3000,15 +3000,15 @@
        "between",
        "notBetween"
       ],
-      "description": "cellIs: how the cell compares with value (and value2 for between); default: greaterThan"
+      "description": "cellValue: how the cell compares with value (and secondValue for between); default: greaterThan"
      },
      "value": {
       "type": "json",
-      "description": "cellIs: a number, text, or a =formula (relative to the range's first cell)"
+      "description": "cellValue: a number, text, or a =formula (relative to the range's first cell)"
      },
-     "value2": {
+     "secondValue": {
       "type": "json",
-      "description": "cellIs between and notBetween: the other end"
+      "description": "cellValue between and notBetween: the other end"
      },
      "formula": {
       "type": "string",
@@ -3020,15 +3020,15 @@
      },
      "count": {
       "type": "number",
-      "description": "top10: how many cells (a whole number, default 10), or with percent: true their share as a ratio from 0 to 1 (default 0.1)"
+      "description": "top: how many cells (a whole number, default 10), or with percent: true their share as a ratio from 0 to 1 (default 0.1)"
      },
      "bottom": {
       "type": "boolean",
-      "description": "top10: the lowest instead of the highest"
+      "description": "top: the lowest instead of the highest"
      },
      "percent": {
       "type": "boolean",
-      "description": "top10: count is a share of the cells (a ratio, 0 to 1) instead of how many"
+      "description": "top: count is a share of the cells (a ratio, 0 to 1) instead of how many"
      },
      "below": {
       "type": "boolean",
@@ -3038,7 +3038,7 @@
       "type": "boolean",
       "description": "aboveAverage: the average itself counts too"
      },
-     "stdDev": {
+     "standardDeviations": {
       "type": "integer",
       "minimum": 0,
       "maximum": 3,
@@ -3060,21 +3060,12 @@
       ],
       "description": "timePeriod: the dates to format"
      },
-     "colors": {
-      "type": "array",
-      "items": {
-       "type": "object",
-       "additionalProperties": true,
-       "description": "a colour object such as {\"rgb\": \"#F8696B\"}"
-      },
-      "description": "colorScale: two or three colour objects, lowest to highest (the middle at the 50th percentile)"
-     },
      "stops": {
       "type": "array",
       "items": {
        "type": "json"
       },
-      "description": "colorScale, instead of colors: two or three {threshold: {kind: min|max|number|percent|percentile|formula, value?}, color}, lowest first, as conditionalFormat.manageRules reads them"
+      "description": "colorScale: two or three {threshold: {kind: min|max|number|percent|percentile|formula, value?}, color}, lowest first, as conditionalFormat.manageRules reads them (percent and percentile as ratios, 0 to 1); default: red at min, yellow at the 50th percentile, green at max"
      },
      "color": {
       "type": "object",
@@ -3083,11 +3074,11 @@
      },
      "min": {
       "type": "json",
-      "description": "dataBar: the shortest bar's value: a number or {kind: number|percent|percentile|formula|min, value} (percent and percentile as ratios, 0 to 1); default: the lowest value"
+      "description": "dataBar: the shortest bar's value, a threshold {kind: number|percent|percentile|formula|min, value?} (percent and percentile as ratios, 0 to 1); default: {kind: min}"
      },
      "max": {
       "type": "json",
-      "description": "dataBar: the longest bar's value, as min; default: the highest value"
+      "description": "dataBar: the longest bar's value, a threshold as min; default: {kind: max}"
      },
      "gradient": {
       "type": "boolean",
@@ -3124,7 +3115,7 @@
       "items": {
        "type": "json"
       },
-      "description": "iconSet: the boundaries between icons, ascending, one fewer than the icons; each a ratio of the span from the lowest value to the highest (0 to 1) or {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1). Default: equal shares (0.33 and 0.67 for three icons). As conditionalFormat.manageRules reads them (one per icon, the floor first) they go back unchanged"
+      "description": "iconSet: one threshold per icon, ascending, the floor first, as conditionalFormat.manageRules reads them: {kind: number|percent|percentile|formula, value} (percent and percentile as ratios, 0 to 1). Default: equal shares of the min–max span ({kind: percent, value: 0}, 0.33 and 0.67 for three icons)"
      },
      "reverse": {
       "type": "boolean",
@@ -4631,7 +4622,7 @@
  "sheet.protect": {
   "description": "Protects the active sheet so locked cells cannot be edited, with an optional password and the actions still allowed (formatting, inserting rows, sorting…).",
   "params": {
-   "autofilter": {
+   "autoFilter": {
     "type": "boolean"
    },
    "deleteColumns": {

@@ -17,7 +17,7 @@ fn feature_identity_types_declare_their_read_only_contract() {
     }
     // Commands change these and receipts name their fields, so `set` writes them; the kit's
     // input check refuses a value that does not read.
-    for ty in ["Table", "CondFormat", "Validation"] {
+    for ty in ["Table", "ConditionalFormat", "Validation"] {
         assert_eq!(schema["types"][ty]["readOnly"], Value::Null, "{ty} is written by `set` as well as by commands");
     }
     let style = load(&mut doc, "workbook")["fields"]["styleObjects"][0].clone();

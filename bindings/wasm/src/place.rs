@@ -298,7 +298,7 @@ impl SheetDocument {
                 // Parts of an object held without tool ids of their own (a sheet's merged areas,
                 // rules, validations and sparklines, a table's columns, a thread's comments): the
                 // premise on what holds them holds them.
-                if matches!(ty.as_str(), "Merge" | "CondFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
+                if matches!(ty.as_str(), "Merge" | "ConditionalFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
                     continue;
                 }
                 for object in replica.objects_of_type(ty) {
@@ -584,7 +584,7 @@ impl SheetDocument {
 
         if matches!(command, "conditionalFormat.apply" | "conditionalFormat.clearRules" | "conditionalFormat.manageRules") {
             // Adding and reordering rules rewrites priorities; clearing rewrites membership.
-            let mut fields = vec!["condFormats"];
+            let mut fields = vec!["conditionalFormats"];
             if params.get("range").and_then(Value::as_str).is_some_and(|range| range.contains('!'))
                 || params.get("sheet").is_some_and(Value::is_string)
             {
@@ -752,7 +752,7 @@ impl SheetDocument {
             use kition_sheet_engine::cmd::data::{filter_scopes, named_scope};
             let scopes = filter_scopes(sheet);
             let selected = named_scope(&self.session, &params).map_err(crate::engine_error)?;
-            sheet_fields.extend(["props.protection", "autofilter", "~filterScopes"].map(str::to_owned));
+            sheet_fields.extend(["props.protection", "autoFilter", "~filterScopes"].map(str::to_owned));
             let mut applied = Vec::new();
             if command == "data.filter" {
                 let active = state.selection.active;
@@ -1257,7 +1257,7 @@ impl SheetDocument {
             }
             let formula_at = ranges.first().map(|range| range.start).unwrap_or(state.selection.active);
             if sort {
-                sheet_fields.extend(["autofilter", "~sortObjects"].map(str::to_owned));
+                sheet_fields.extend(["autoFilter", "~sortObjects"].map(str::to_owned));
                 under.premises.push(premise("workbook", ["theme"]));
                 for scope in kition_sheet_engine::cmd::data::filter_scopes(sheet).into_iter().filter(|scope| !scope.criteria.is_empty()) {
                     pending.push((si, scope.range.start, source_expr(scope.range), SourceFacts { visibility: true, ..SourceFacts::default() }));

@@ -199,8 +199,8 @@ const BLANK_RULE: ValidationRule = {
   range: '',
   kind: 'any',
   operator: 'between',
-  formula1: '',
-  formula2: null,
+  value: '',
+  secondValue: null,
   ignoreBlank: true,
   dropdown: true,
   showInput: true,
@@ -249,8 +249,8 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
       range,
       kind: rule.kind,
       operator: rule.operator,
-      formula1: rule.formula1,
-      ...(compares && two && rule.formula2 ? { formula2: rule.formula2 } : {}),
+      value: rule.value,
+      ...(compares && two && rule.secondValue ? { secondValue: rule.secondValue } : {}),
       ignoreBlank: rule.ignoreBlank,
       dropdown: rule.dropdown,
       showInput: rule.showInput,
@@ -287,7 +287,7 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
               <p className="sheet-validation-heading">{t('validationCriteria')}</p>
               <label className="sheet-validation-field">
                 <span>{t('validationAllow')}</span>
-                <Select value={rule.kind} onChange={(event) => change({ kind: event.target.value as ValidationRule['kind'], formula1: '', formula2: null })} data-testid="sheet-validation-type">
+                <Select value={rule.kind} onChange={(event) => change({ kind: event.target.value as ValidationRule['kind'], value: '', secondValue: null })} data-testid="sheet-validation-type">
                   {KINDS.map((kind) => (
                     <option key={kind} value={kind}>
                       {t(`validationKind-${kind}`)}
@@ -307,12 +307,12 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
                       ))}
                     </Select>
                   </label>
-                  {field(two ? t('validationMinimum') : t('validationValue'), rule.formula1, (value) => change({ formula1: value }), 'sheet-validation-formula1')}
-                  {two ? field(t('validationMaximum'), rule.formula2 ?? '', (value) => change({ formula2: value }), 'sheet-validation-formula2') : null}
+                  {field(two ? t('validationMinimum') : t('validationValue'), rule.value, (value) => change({ value: value }), 'sheet-validation-formula1')}
+                  {two ? field(t('validationMaximum'), rule.secondValue ?? '', (value) => change({ secondValue: value }), 'sheet-validation-formula2') : null}
                 </>
               ) : null}
-              {rule.kind === 'list' ? field(t('validationSource'), rule.formula1, (value) => change({ formula1: value }), 'sheet-validation-source') : null}
-              {rule.kind === 'custom' ? field(t('validationFormula'), rule.formula1, (value) => change({ formula1: value }), 'sheet-validation-formula') : null}
+              {rule.kind === 'list' ? field(t('validationSource'), rule.value, (value) => change({ value: value }), 'sheet-validation-source') : null}
+              {rule.kind === 'custom' ? field(t('validationFormula'), rule.value, (value) => change({ value: value }), 'sheet-validation-formula') : null}
               {rule.kind !== 'any' ? (
                 <Checkbox label={t('validationIgnoreBlank')} checked={rule.ignoreBlank} onChange={(checked) => change({ ignoreBlank: checked })} testId="sheet-validation-ignore-blank" />
               ) : null}
@@ -353,7 +353,7 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
             {t('validationClearAll')}
           </Button>
           <span className="sheet-filter-spacer" />
-          <Button variant="primary" onClick={() => void ok()} disabled={rule.kind !== 'any' && !rule.formula1.trim()} data-testid="sheet-validation-ok">
+          <Button variant="primary" onClick={() => void ok()} disabled={rule.kind !== 'any' && !rule.value.trim()} data-testid="sheet-validation-ok">
             {t('ok')}
           </Button>
           <Button variant="secondary" onClick={close} data-testid="sheet-validation-dialog-cancel">

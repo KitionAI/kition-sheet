@@ -200,7 +200,7 @@ try {
   await section('PAINT-5 an agent’s conditional format is repainted', async () => {
     await exec('cell.set', { cell: 'F3', input: '5' })
     await quiet()
-    await exec('conditionalFormat.apply', { range: 'F3', rule: { kind: 'cellIs', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#00B050' } } } } })
+    await exec('conditionalFormat.apply', { range: 'F3', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#00B050' } } } } })
     const green = await until(async () => {
       const [r, g, b] = (await cellShows(5, 2)).middle
       return g > 140 && r < 60 && b < 120

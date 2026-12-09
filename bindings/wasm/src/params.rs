@@ -1,7 +1,7 @@
 //! The parameters commands read that their notation does not spell out, added to the schemas the
 //! catalogue offers agents. Every command refuses a key its schema does not name (engine rule E7a),
 //! so the schema must name every key the command reads: the target helpers' `cell` beside `range`
-//! and `sheet` (`target_ranges`, `target_sheet`), page margins also taken at the top level, and
+//! and `sheet` (`target_ranges`, `target_sheet`), and
 //! the other keys a handler reads beside its listed ones.
 
 use serde_json::{Value, json};

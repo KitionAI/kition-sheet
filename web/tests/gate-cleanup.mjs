@@ -405,7 +405,7 @@ try {
 
   await section('CLN-X10 序列验证：单元格右侧下拉箭头、选取、Alt+↓、输入信息', async () => {
     await fresh()
-    await ai([{ command: 'data.validation', params: { range: 'B2', kind: 'list', formula1: '"甲,乙,丙"', inputTitle: '提示', inputMessage: '请选择甲乙丙' } }])
+    await ai([{ command: 'data.validation', params: { range: 'B2', kind: 'list', value: '"甲,乙,丙"', inputTitle: '提示', inputMessage: '请选择甲乙丙' } }])
     await clickCell(1, 1)
     await kit.getByTestId('sheet-validation-arrow').waitFor({ timeout: 5000 })
     step('CLN-X10 选中 B2 显示下拉箭头', (await kit.getByTestId('sheet-validation-arrow').count()) === 1)
@@ -431,9 +431,9 @@ try {
   await section('CLN-X11 出错警告：停止（重试/取消）、警告（是/否/取消）、信息（确定/取消）', async () => {
     await fresh()
     await ai([
-      { command: 'data.validation', params: { range: 'A1', kind: 'whole', operator: 'between', formula1: '1', formula2: '10', errorTitle: '输入有误', errorMessage: '请输入 1 到 10 的整数' } },
-      { command: 'data.validation', params: { range: 'A2', kind: 'whole', operator: 'between', formula1: '1', formula2: '10', errorStyle: 'warning' } },
-      { command: 'data.validation', params: { range: 'A3', kind: 'whole', operator: 'between', formula1: '1', formula2: '10', errorStyle: 'information' } },
+      { command: 'data.validation', params: { range: 'A1', kind: 'whole', operator: 'between', value: '1', secondValue: '10', errorTitle: '输入有误', errorMessage: '请输入 1 到 10 的整数' } },
+      { command: 'data.validation', params: { range: 'A2', kind: 'whole', operator: 'between', value: '1', secondValue: '10', errorStyle: 'warning' } },
+      { command: 'data.validation', params: { range: 'A3', kind: 'whole', operator: 'between', value: '1', secondValue: '10', errorStyle: 'information' } },
     ])
     await clickCell(0, 0)
     await page.keyboard.type('99')

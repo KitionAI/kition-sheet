@@ -230,7 +230,7 @@ fn rule_json(rule: &Validation) -> Json {
         "range": rule.ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(","),
         "kind": kind,
         "operator": operator,
-        "formula1": rule.f1,
+        "value": rule.f1,
         "ignoreBlank": rule.allow_blank,
         "dropdown": rule.in_cell_dropdown,
         "showInput": rule.show_input,
@@ -243,7 +243,7 @@ fn rule_json(rule: &Validation) -> Json {
     });
     // Unset is left out, as the stored rule leaves it out.
     if let (Some(f2), Some(map)) = (&rule.f2, v.as_object_mut()) {
-        map.insert("formula2".into(), json!(f2));
+        map.insert("secondValue".into(), json!(f2));
     }
     v
 }

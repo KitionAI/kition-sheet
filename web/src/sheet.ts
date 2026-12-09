@@ -48,8 +48,8 @@ export type ValidationRule = {
   range: string
   kind: 'any' | 'whole' | 'decimal' | 'list' | 'date' | 'time' | 'textLength' | 'custom'
   operator: string
-  formula1: string
-  formula2?: string | null
+  value: string
+  secondValue?: string | null
   ignoreBlank: boolean
   dropdown: boolean
   showInput: boolean

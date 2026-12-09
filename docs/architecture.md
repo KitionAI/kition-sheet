@@ -203,7 +203,7 @@ widths (points)):
 - Member names are lower camel case (`numberFormat`, `diagonalDown`, `headerRow`, `printArea`); a word of a
   fixed set is lower camel case (`"center"`, `"thin"`, `"moveAndSize"`, `"veryHidden"`; the date system is `"1900"` or `"1904"`);
   a value of several shapes is an object with its `kind` (a conditional format's rule
-  `{"kind": "cellIs", …}`, a threshold `{"kind": "percent", "value": 0.5}`, a filter's criterion
+  `{"kind": "cellValue", …}`, a threshold `{"kind": "percent", "value": 0.5}`, a filter's criterion
   `{"kind": "values", …}`); a pair of a name and a value is an object (`cellStyles`
   `[{"name", "style"}]`, a comment's `replies` `[{"author", "text"}]`, a filter's `criteria`
   `[{"column", "criterion"}]`, a sheet's `farRows` `[{"index", "info"}]`).

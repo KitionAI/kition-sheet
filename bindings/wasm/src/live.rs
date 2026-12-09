@@ -222,7 +222,7 @@ impl SheetDocument {
             [x, y, right - x, bottom - y]
         };
         match kdm.replica().object_type(&object).ok().as_deref() {
-            Some("CondFormat") => {
+            Some("ConditionalFormat") => {
                 let i = ids.features.cond_formats.iter().position(|o| o == &object)?;
                 return Some(sheet.cond_formats.get(i)?.ranges.iter().copied().map(rect).collect());
             }

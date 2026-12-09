@@ -12,9 +12,9 @@
 //!   settings (area, titles and breaks as line tokens), and the info of rows and columns below the
 //!   materialised part of the sheet (`farRows`, `farCols`, by index).
 //! - A sheet's feature objects, each in its own list of the sheet so that two people's edits of
-//!   different ones (or of different fields of one) both stay: `Merge`, `CondFormat`,
+//!   different ones (or of different fields of one) both stay: `Merge`, `ConditionalFormat`,
 //!   `Validation`, `Table` (with its `TableColumn`s), `Sparkline` and `Pivot`; and its filter, the
-//!   `autofilter` register. Every range and anchor is a position token, every formula in id form.
+//!   `autoFilter` register. Every range and anchor is a position token, every formula in id form.
 //! - A link's target in the workbook, in id form.
 //!
 //! Not stored (G4): the sheet's zoom, active cell and scroll position.
@@ -621,15 +621,21 @@ impl Store for Tx<'_> {
 
 /// The object types of a sheet's features and the `Sheet` list fields holding them.
 pub(crate) const MERGE: &str = "Merge";
-pub(crate) const COND_FORMAT: &str = "CondFormat";
+pub(crate) const COND_FORMAT: &str = "ConditionalFormat";
 pub(crate) const VALIDATION: &str = "Validation";
 pub(crate) const TABLE: &str = "Table";
 pub(crate) const TABLE_COLUMN: &str = "TableColumn";
 pub(crate) const SPARKLINE: &str = "Sparkline";
 pub(crate) const PIVOT: &str = "Pivot";
 /// Every list of feature objects a sheet has, with its object type.
-pub(crate) const FEATURE_LISTS: [(&str, &str); 6] =
-    [("merges", MERGE), ("condFormats", COND_FORMAT), ("validations", VALIDATION), ("tables", TABLE), ("sparklines", SPARKLINE), ("pivots", PIVOT)];
+pub(crate) const FEATURE_LISTS: [(&str, &str); 6] = [
+    ("merges", MERGE),
+    ("conditionalFormats", COND_FORMAT),
+    ("validations", VALIDATION),
+    ("tables", TABLE),
+    ("sparklines", SPARKLINE),
+    ("pivots", PIVOT),
+];
 
 /// `v` as an object's fields, without the members `drop`.
 fn members(v: Json, drop: &[&str]) -> Map<String, Json> {
@@ -652,7 +658,7 @@ pub(crate) fn merge_fields<E: Encode + ?Sized>(e: &mut E, s: usize, r: RangeRef)
     Ok(object_of(vec![("range", Json::String(encode_range(e, s, r, Use::Content)?))]))
 }
 
-/// A conditional format's `CondFormat` fields: its ranges as position tokens, its rule with every
+/// A conditional format's `ConditionalFormat` fields: its ranges as position tokens, its rule with every
 /// formula in id form, its priority and whether it stops the rules after it.
 pub(crate) fn cond_format_fields<E: Encode + ?Sized>(e: &mut E, s: usize, cf: &CondFormat) -> KdmResult<Map<String, Json>> {
     let mut rule = cf.rule.clone();
@@ -745,7 +751,7 @@ pub(crate) fn pivot_fields<E: Encode + ?Sized>(e: &mut E, s: usize, sheet_id: u3
     ]))
 }
 
-/// A sheet's filter, as its `autofilter` register holds it (its range a position token).
+/// A sheet's filter, as its `autoFilter` register holds it (its range a position token).
 pub(crate) fn autofilter_value<E: Encode + ?Sized>(e: &mut E, s: usize, af: Option<&AutoFilter>) -> KdmResult<Json> {
     let Some(af) = af else { return Ok(Json::Null) };
     let mut v = to_json(af)?;
@@ -849,25 +855,25 @@ fn read_pivot<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize,
 }
 
 /// Checks that what a write left in sheet `sheet`'s conditional formats, validations and filter
-/// reads as their values (a `set` of `condFormats.0.rule.kind`, of `autofilter.criteria`): one
+/// reads as their values (a `set` of `conditionalFormats.0.rule.kind`, of `autoFilter.criteria`): one
 /// that does not is refused with the member at fault and the words or form it takes, rather
 /// than dropped when the sheet is read.
 pub(crate) fn check_feature_values<S: Store + ?Sized>(store: &S, sheet: &ObjectId) -> KdmResult<()> {
     let refuse = |what: String, e: serde_json::Error| kdm_err(format!("{what} does not read: {e}"));
-    for (i, id) in store.items(sheet, "condFormats").iter().enumerate().filter(|(_, o)| store.is(o, COND_FORMAT)) {
+    for (i, id) in store.items(sheet, "conditionalFormats").iter().enumerate().filter(|(_, o)| store.is(o, COND_FORMAT)) {
         from_value_checked::<CfRule>(store.field(id, "rule"))
-            .map_err(|e| refuse(format!("condFormats.{i}.rule (as conditionalFormat.manageRules reads it)"), e))?;
+            .map_err(|e| refuse(format!("conditionalFormats.{i}.rule (as conditionalFormat.manageRules reads it)"), e))?;
     }
     for (i, id) in store.items(sheet, "validations").iter().enumerate().filter(|(_, o)| store.is(o, VALIDATION)) {
         let mut rule = store.field(id, "rule");
         set(&mut rule, "ranges", json!([]));
         from_value_checked::<Validation>(rule).map_err(|e| refuse(format!("validations.{i}.rule (as data.validation takes it)"), e))?;
     }
-    let filter = store.field(sheet, "autofilter");
+    let filter = store.field(sheet, "autoFilter");
     if let Json::Object(_) = filter {
         let mut filter = filter;
         set(&mut filter, "range", to_json(&RangeRef::parse("A1:A2").unwrap_or(RangeRef::cell(kition_sheet_core::CellRef::new(0, 0))))?);
-        from_value_checked::<AutoFilter>(filter).map_err(|e| refuse("autofilter (its criteria as data.filterValues reads them)".into(), e))?;
+        from_value_checked::<AutoFilter>(filter).map_err(|e| refuse("autoFilter (its criteria as data.filterValues reads them)".into(), e))?;
     }
     Ok(())
 }
@@ -912,7 +918,7 @@ pub(crate) fn check_feature_ranges<D: Decode + ?Sized, S: Store + ?Sized>(
         }
         Ok(range)
     };
-    for (field, ty) in [("condFormats", COND_FORMAT), ("validations", VALIDATION)] {
+    for (field, ty) in [("conditionalFormats", COND_FORMAT), ("validations", VALIDATION)] {
         for (i, id) in store.items(sheet, field).iter().enumerate().filter(|(_, o)| store.is(o, ty)) {
             let ranges = store.field(id, "ranges");
             let list = ranges.as_array().filter(|list| !list.is_empty()).ok_or_else(|| {
@@ -942,11 +948,11 @@ pub(crate) fn check_feature_ranges<D: Decode + ?Sized, S: Store + ?Sized>(
         }
         tables.push((tool, at, name));
     }
-    let filter = store.field(sheet, "autofilter");
+    let filter = store.field(sheet, "autoFilter");
     if let Some(token) = filter.get("range")
         && !token.as_str().is_some_and(|t| names_lines(d, s, t))
     {
-        return Err(malformed(&on_sheet("autofilter.range".into()), token));
+        return Err(malformed(&on_sheet("autoFilter.range".into()), token));
     }
     Ok(())
 }
@@ -970,7 +976,7 @@ pub(crate) fn read_features<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d:
             ids.merges.push(id);
         }
     }
-    for id in of("condFormats", COND_FORMAT) {
+    for id in of("conditionalFormats", COND_FORMAT) {
         if let Some(cf) = read_cond_format(store, d, s, &id) {
             sh.cond_formats.push(cf);
             ids.cond_formats.push(id);
@@ -990,7 +996,7 @@ pub(crate) fn read_features<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d:
             ids.tables.push(id);
         }
     }
-    sh.autofilter = Some(store.field(sheet, "autofilter")).filter(|v| v.is_object()).and_then(|item| {
+    sh.autofilter = Some(store.field(sheet, "autoFilter")).filter(|v| v.is_object()).and_then(|item| {
         let r = item.get("range").and_then(Json::as_str).and_then(|t| decode_range(d, s, t))?;
         let mut item = item.clone();
         set(&mut item, "range", to_json(&r).ok()?);

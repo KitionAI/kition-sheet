@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-1
 feature: sheet.format.conditional
 intent: >-
-  Conditional formatting: a cellIs rule honours its operator (`lessThan` had highlighted values
+  Conditional formatting: a cellValue rule honours its operator (`lessThan` had highlighted values
   greater than 0) and refuses one it does not know; a rule refuses keys it does not read (`values`,
   `format`) instead of ignoring them; `style` takes colour objects; the rule of higher priority wins
   the fill whether it is a colour scale or a formatted rule; icon sets cut at percent of the min–max

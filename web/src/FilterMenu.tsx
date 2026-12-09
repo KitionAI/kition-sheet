@@ -18,11 +18,11 @@ type FilterColumn = {
   kind: 'text' | 'number' | 'date'
   values: Array<{ text: string; count: number; checked: boolean }>
   blanks: { count: number; checked: boolean } | null
-  criterion: { kind: string; operator?: string; value?: string; operator2?: string; value2?: string; and?: boolean } | null
+  criterion: { kind: string; operator?: string; value?: string; secondOperator?: string; secondValue?: string; and?: boolean } | null
 }
 
 /** A comparison of the text, number or date conditions (`data.filterBy`'s `custom` operators). */
-type Condition = { key: string; operator: string; operator2?: string }
+type Condition = { key: string; operator: string; secondOperator?: string }
 const TEXT_CONDITIONS: Condition[] = [
   { key: 'filterEquals', operator: '=' },
   { key: 'filterNotEquals', operator: '<>' },
@@ -38,7 +38,7 @@ const NUMBER_CONDITIONS: Condition[] = [
   { key: 'filterGreaterOrEqual', operator: '>=' },
   { key: 'filterLess', operator: '<' },
   { key: 'filterLessOrEqual', operator: '<=' },
-  { key: 'filterBetween', operator: '>=', operator2: '<=' },
+  { key: 'filterBetween', operator: '>=', secondOperator: '<=' },
 ]
 const OPERATORS = ['=', '<>', '>', '>=', '<', '<=', 'beginsWith', 'endsWith', 'contains', 'notContains']
 const OPERATOR_KEYS: Record<string, string> = {
@@ -62,7 +62,7 @@ export const openFilterMenu = (ask: FilterAsk | null) => {
   for (const listener of listeners) listener(ask)
 }
 
-type Custom = { operator: string; value: string; operator2: string; value2: string; and: boolean }
+type Custom = { operator: string; value: string; secondOperator: string; secondValue: string; and: boolean }
 type Top = { bottom: boolean; count: string; percent: boolean }
 
 /**
@@ -212,7 +212,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 label={`${t(choice.key)}…`}
                 onSelect={() => {
                   setConditions(false)
-                  setCustom({ operator: choice.operator, value: '', operator2: choice.operator2 ?? '=', value2: '', and: true })
+                  setCustom({ operator: choice.operator, value: '', secondOperator: choice.secondOperator ?? '=', secondValue: '', and: true })
                 }}
                 testId={`sheet-filter-cond-${choice.key}`}
               />
@@ -224,7 +224,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 <MenuItem label={t('filterBelowAverage')} onSelect={() => void filterBy({ aboveAverage: false })} testId="sheet-filter-cond-below" />
               </>
             ) : null}
-            <MenuItem label={`${t('filterCustom')}…`} onSelect={() => setCustom({ operator: '=', value: '', operator2: '=', value2: '', and: true })} testId="sheet-filter-cond-custom" />
+            <MenuItem label={`${t('filterCustom')}…`} onSelect={() => setCustom({ operator: '=', value: '', secondOperator: '=', secondValue: '', and: true })} testId="sheet-filter-cond-custom" />
           </div>
         ) : null}
         <TextInput
@@ -316,14 +316,14 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 ]}
               />
               <div className="sheet-filter-custom-row">
-                <Select value={custom.operator2} onChange={(event) => setCustom({ ...custom, operator2: event.target.value })} data-testid="sheet-filter-custom-op2">
+                <Select value={custom.secondOperator} onChange={(event) => setCustom({ ...custom, secondOperator: event.target.value })} data-testid="sheet-filter-custom-op2">
                   {OPERATORS.map((op) => (
                     <option key={op} value={op}>
                       {t(OPERATOR_KEYS[op] ?? 'filterEquals')}
                     </option>
                   ))}
                 </Select>
-                <TextInput value={custom.value2} onChange={(event) => setCustom({ ...custom, value2: event.target.value })} data-testid="sheet-filter-custom-value2" />
+                <TextInput value={custom.secondValue} onChange={(event) => setCustom({ ...custom, secondValue: event.target.value })} data-testid="sheet-filter-custom-value2" />
               </div>
             </ModalBody>
             <ModalFooter className="sheet-dialog-actions">
@@ -331,7 +331,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 variant="primary"
                 disabled={!custom.value.trim()}
                 onClick={() => {
-                  const second = custom.value2.trim() ? { operator2: custom.operator2, value2: custom.value2.trim() } : {}
+                  const second = custom.secondValue.trim() ? { secondOperator: custom.secondOperator, secondValue: custom.secondValue.trim() } : {}
                   setCustom(null)
                   void filterBy({ custom: { operator: custom.operator, value: custom.value.trim(), ...second, and: custom.and } })
                 }}

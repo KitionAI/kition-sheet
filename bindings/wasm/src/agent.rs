@@ -182,10 +182,19 @@ pub const WITHHELD: &[(&str, &str)] = &[
 ];
 
 /// Parameters an agent's call may not give a command it is offered, each with what it uses
-/// instead: (command, parameter, instead).
+/// instead: (command, parameter, instead). A parameter inside an object parameter is named by its
+/// path (`rule.preset`).
 pub const WITHHELD_PARAMS: &[(&str, &str, &str)] = &[
     ("format.set", "edges", "give the borders in `style.borders` ({top, bottom, left, right}, each {style, color})"),
     ("format.set", "merge", "merge with cell.merge {range} and unmerge with cell.unmerge {range}"),
+    // A rule is written as conditionalFormat.manageRules and sheet_query read it.
+    ("conditionalFormat.apply", "rule.preset", "give the format in `rule.style` ({fill: {fg: {rgb}}, font: {color: {rgb}}})"),
+    // A filter's criterion is written as data.filterValues and sheet_query read it.
+    ("data.filterBy", "values", "give `criterion: {kind: \"values\", values, blanks}`"),
+    ("data.filterBy", "blanks", "give `criterion: {kind: \"values\", values, blanks}`"),
+    ("data.filterBy", "custom", "give `criterion: {kind: \"custom\", operator, value, secondOperator?, secondValue?, and}`"),
+    ("data.filterBy", "top", "give `criterion: {kind: \"top\", bottom, percent, count}`"),
+    ("data.filterBy", "aboveAverage", "give `criterion: {kind: \"average\", above}`"),
     ("pivot.recommended", "apply", "make the pivot table with pivot.insert {source, destination, rows, values}"),
     ("link.insert", "remove", "remove links with edit.clearHyperlinks {range}"),
 ];
@@ -226,7 +235,7 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
         return Err(format!("`{command}` is the editor's, not offered to agents: use {instead}"));
     }
     for (id, param, instead) in WITHHELD_PARAMS {
-        if *id == command && params.get(*param).is_some() {
+        if *id == command && param.split('.').try_fold(params, |at, key| at.get(key)).is_some() {
             return Err(format!("{command}: `{param}` is the editor's, not offered to agents: {instead}"));
         }
     }
@@ -244,10 +253,14 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     commands.retain(|command| withheld(&command.id).is_none());
     for command in commands.iter_mut() {
         for (id, param, instead) in WITHHELD_PARAMS {
-            if command.id == *id
-                && let Some(properties) = command.schema.as_mut().and_then(Value::as_object_mut)
+            if command.id != *id {
+                continue;
+            }
+            let path: Vec<&str> = param.split('.').collect();
+            if let Some((last, parents)) = path.split_last()
+                && let Some(properties) = properties_at(command.schema.as_mut(), parents)
             {
-                properties.remove(*param);
+                properties.remove(*last);
                 command.description = format!("{} An agent gives no `{param}`: {instead}.", command.description);
             }
         }
@@ -257,6 +270,16 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
             }
         }
     }
+}
+
+/// The parameters of an object parameter: `schema` (a command's parameters) itself for no
+/// `parents`, and the `properties` of the parameter `parents` names otherwise.
+fn properties_at<'a>(schema: Option<&'a mut Value>, parents: &[&str]) -> Option<&'a mut serde_json::Map<String, Value>> {
+    let mut at = schema?;
+    for key in parents {
+        at = at.get_mut(*key)?.get_mut("properties")?;
+    }
+    at.as_object_mut()
 }
 
 /// Commands whose answer names the drawing objects they made by number (`id`, `ids`).
@@ -342,5 +365,14 @@ mod tests {
         assert!(refuse("format.set", &serde_json::json!({ "range": "A1", "style": { "font": { "bold": true } } })).is_ok());
         assert!(refuse("cell.insert", &serde_json::json!({ "range": "A1", "shift": "down" })).is_ok());
         assert!(refuse("range.setValues", &serde_json::json!({ "range": "A1", "values": [[1]] })).is_ok());
+        // A rule and a filter's criterion are written as they read.
+        let refused = refuse("conditionalFormat.apply", &serde_json::json!({ "range": "A1", "rule": { "kind": "blanks", "preset": "redText" } }))
+            .err()
+            .unwrap_or_default();
+        assert!(refused.contains("rule.preset") && refused.contains("rule.style"), "{refused}");
+        assert!(refuse("conditionalFormat.apply", &serde_json::json!({ "range": "A1", "rule": { "kind": "blanks", "style": {} } })).is_ok());
+        let refused = refuse("data.filterBy", &serde_json::json!({ "column": "A", "values": ["x"] })).err().unwrap_or_default();
+        assert!(refused.contains("criterion: {kind: \"values\""), "{refused}");
+        assert!(refuse("data.filterBy", &serde_json::json!({ "column": "A", "criterion": { "kind": "values", "values": ["x"] } })).is_ok());
     }
 }

@@ -333,7 +333,7 @@ async fn table_rename_holds_only_its_own_formula_membership() {
 async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() {
     let mut problems = Vec::new();
     for (command, params) in [
-        ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":9}})),
+        ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellValue","value":9}})),
         ("conditionalFormat.clearRules", json!({"range":"Data!A7:B8"})),
         ("conditionalFormat.clearRules", json!({"sheet":true})),
         ("conditionalFormat.manageRules", json!({"moveDown":0})),
@@ -341,13 +341,13 @@ async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() 
         for change in ["rules", "other-rules", "value", "before", "after"] {
             let f = Fixture::new();
             f.colleague(&[
-                ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellIs","value":3}})),
-                ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"kind":"cellIs","value":4}})),
+                ("conditionalFormat.apply", json!({"range":"Data!A7:B8","rule":{"kind":"cellValue","value":3}})),
+                ("conditionalFormat.apply", json!({"range":"Data!D7:E8","rule":{"kind":"cellValue","value":4}})),
             ]);
             let basis = f.basis().await;
             let colleague = match change {
-                "rules" => ("conditionalFormat.apply", json!({"range":"Data!Z20","rule":{"kind":"cellIs","value":8}})),
-                "other-rules" => ("conditionalFormat.apply", json!({"range":"Notes!A1","rule":{"kind":"cellIs","value":8}})),
+                "rules" => ("conditionalFormat.apply", json!({"range":"Data!Z20","rule":{"kind":"cellValue","value":8}})),
+                "other-rules" => ("conditionalFormat.apply", json!({"range":"Notes!A1","rule":{"kind":"cellValue","value":8}})),
                 "value" => ("cell.set", json!({"cell":"Data!A7","input":"99"})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("row.insert", json!({"rows":"Data!12"})),
@@ -459,7 +459,7 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
             let f = Fixture::new();
             f.colleague(&[
                 ("data.filter", json!({"range":"Data!A1:B10"})),
-                ("data.filterBy", json!({"column":"B","custom":{"operator":">","value":"4"}})),
+                ("data.filterBy", json!({"column":"B","criterion":{"kind":"custom","operator":">","value":"4","and":true}})),
             ]);
             if change == "new-source" {
                 f.colleague(&[("cell.set", json!({"cell":"Data!B7","input":""}))]);
@@ -468,12 +468,16 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
             let other = match change {
                 "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
                 "source" | "new-source" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
-                "criteria" => ("data.filterBy", json!({"column":"B","custom":{"operator":">","value":"6"}})),
+                "criteria" => ("data.filterBy", json!({"column":"B","criterion":{"kind":"custom","operator":">","value":"6","and":true}})),
                 _ => ("row.hide", json!({"rows":"Data!12"})),
             };
             f.colleague(&[other]);
             let before = f.bytes();
-            let params = if command == "data.filterBy" { json!({"cell":"Data!B1","column":"B","values":["7","8"]}) } else { json!({}) };
+            let params = if command == "data.filterBy" {
+                json!({"cell":"Data!B1","column":"B","criterion":{"kind":"values","values":["7","8"]}})
+            } else {
+                json!({})
+            };
             let answer = f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":command,"params":params}]})).await;
             // Filter off and Clear do not read source entries. Only filterBy reports all
             // hidden rows; toggle-off writes them all. Reapply/Clear leave row 12 alone.
@@ -672,7 +676,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                     "paste" => ("cell.set", json!({"cell":"Data!B2","input":"99"})),
                     "sort" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
                     "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B8"})),
-                    "validation" => ("data.validation", json!({"range":"Data!B7","kind":"whole","formula1":"2","formula2":"9"})),
+                    "validation" => ("data.validation", json!({"range":"Data!B7","kind":"whole","value":"2","secondValue":"9"})),
                     _ => ("cell.set", json!({"cell":"Data!B1","input":"Changed header"})),
                 }
             };
@@ -682,7 +686,7 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
                 "paste" => ("edit.paste", json!({"at":"B7","text":"=B2\t43\n44\t45"})),
                 "sort" => ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})),
                 "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B9"})),
-                "validation" => ("data.validation", json!({"range":"Data!B7:B8","kind":"whole","formula1":"1","formula2":"10"})),
+                "validation" => ("data.validation", json!({"range":"Data!B7:B8","kind":"whole","value":"1","secondValue":"10"})),
                 _ => ("table.resize", json!({"table":"Sales","range":"Data!A1:B5"})),
             };
             let answer = f.run(basis, command, params).await;
@@ -891,7 +895,7 @@ async fn cell_constraints_hold_only_regions_that_cover_the_destination() {
     for (command, field, near, far, rest) in [
         ("cell.merge", "range", "B7:C8", "Z20:AA21", json!({})),
         ("table.insert", "range", "B5:C9", "Z20:AA22", json!({"name":"ReceiptTable","header":true})),
-        ("data.validation", "range", "B7:C8", "Z20:AA21", json!({"kind":"whole","formula1":"1","formula2":"100"})),
+        ("data.validation", "range", "B7:C8", "Z20:AA21", json!({"kind":"whole","value":"1","secondValue":"100"})),
     ] {
         for necessary in [false, true] {
             let f = Fixture::new();
