@@ -19,9 +19,9 @@ async fn headless_logical_axis_history_includes_all_declared_derived_facts() {
     let objects = values["objects"].as_array().unwrap();
     let old = objects.iter().find(|object| object["id"] == "sheet:1").unwrap()["values"]["axisOrder"].clone();
     assert!(old.is_object(), "{values}");
-    f.colleague(&[("cell.set", json!({"cell":"Z20","input":"outside"}))]);
+    f.colleague(&[("range.setValues", json!({"range":"Z20","values":[["outside"]]}))]);
     f.basis().await;
-    let params = json!({"cell":"F5","input":"agent"});
+    let params = json!({"range":"F5","values":[["agent"]]});
     let under = f
         .kits
         .context(
@@ -29,7 +29,7 @@ async fn headless_logical_axis_history_includes_all_declared_derived_facts() {
             "kit.sheet",
             &view.document_id,
             "context.under",
-            json!({"command":"cell.set","params":params}).as_object().unwrap().clone(),
+            json!({"command":"range.setValues","params":params}).as_object().unwrap().clone(),
         )
         .await
         .unwrap()
@@ -41,13 +41,16 @@ async fn headless_logical_axis_history_includes_all_declared_derived_facts() {
             "kit.sheet",
             &view.document_id,
             "context.covered",
-            json!({"command":"cell.set","params":params,"objects":[{"id":"sheet:1","before":{"~axisOrder":old}}]}).as_object().unwrap().clone(),
+            json!({"command":"range.setValues","params":params,"objects":[{"id":"sheet:1","before":{"~axisOrder":old}}]})
+                .as_object()
+                .unwrap()
+                .clone(),
         )
         .await
         .unwrap()
         .unwrap();
     assert_eq!(covered["under"], under["objects"], "headless historical coverage: {covered}");
-    f.run(basis, "cell.set", params).await.unwrap();
+    f.run(basis, "range.setValues", params).await.unwrap();
     f.shutdown().await;
 }
 
@@ -55,7 +58,7 @@ async fn headless_logical_axis_history_includes_all_declared_derived_facts() {
 async fn raw_formula_assignment_holds_its_sources() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    f.colleague(&[("cell.set", json!({"cell":"B2","input":"999"}))]);
+    f.colleague(&[("range.setValues", json!({"range":"B2","values":[["999"]]}))]);
     let before = f.bytes();
     let answer = f.call("batch", json!({"basis":basis,"ops":[{"op":"set","target":"cell:1!B7","field":"input","value":"=B2*2"}]})).await;
     let error = answer.expect_err("raw formula assignment must hold the same sources as cell.set");
@@ -69,12 +72,12 @@ async fn raw_formula_assignment_holds_its_sources() {
 async fn dependent_steps_plan_from_their_own_created_sheet_and_selection() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    f.colleague(&[("cell.set", json!({"cell":"Z20","input":"outside"}))]);
+    f.colleague(&[("range.setValues", json!({"range":"Z20","values":[["outside"]]}))]);
     f.call(
         "run",
         json!({"basis":basis,"steps":[
             {"command":"sheet.insert","params":{"name":"Planned"}},
-            {"command":"cell.set","params":{"cell":"H8","input":"agent"}}
+            {"command":"range.setValues","params":{"range":"H8","values":[["agent"]]}}
         ]}),
     )
     .await
@@ -89,8 +92,8 @@ async fn dependent_steps_plan_from_their_own_created_sheet_and_selection() {
 async fn reread_keeps_agent_undo_and_outside_cell_values() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    f.run(basis, "cell.set", json!({"cell":"H8","input":"agent"})).await.unwrap();
-    f.colleague(&[("cell.set", json!({"cell":"Z20","input":"outside"}))]);
+    f.run(basis, "range.setValues", json!({"range":"H8","values":[["agent"]]})).await.unwrap();
+    f.colleague(&[("range.setValues", json!({"range":"Z20","values":[["outside"]]}))]);
     // Reread imports the outside difference while retaining the agent's history.
     let basis = f.basis().await;
     f.run(basis, "edit.undo", json!({})).await.unwrap();

@@ -13,9 +13,9 @@ fn the_full_editor_state_list_passes_the_sdk_contract_for_cells_drawings_and_she
     doc.execute("select.set", json!({"range":"G9:H10"})).unwrap();
     let kept = doc.editor_state();
     for (part, on) in [
-        (json!({"sheet":"sheet:1"}), vec![json!("A1:B2")]),
-        (json!({"sheet":"sheet:1"}), vec![json!("drawing:1")]),
-        (json!({"sheet":"Other"}), vec![json!("C3:D4")]),
+        (json!({"id":"sheet:1"}), vec![json!("A1:B2")]),
+        (json!({"id":"sheet:1"}), vec![json!("drawing:1")]),
+        (json!({"id":"sheet:2"}), vec![json!("C3:D4")]),
     ] {
         let context = CallContext { part: Some(part), on, time: None };
         kition_kit::testing::check_context(&mut doc, &context, EDITOR_STATE).unwrap();

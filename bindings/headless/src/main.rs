@@ -13,7 +13,10 @@ use std::sync::Arc;
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 
-const SANDBOXED: &[&str] = &[];
+/// The commands whose files an agent names: the host lends each, inside the workspace, and refuses
+/// a path outside it (`x-khp-file`). A picture is inserted from a file, and CSV text is read from
+/// one.
+const SANDBOXED: &[&str] = &["drawing.insert", "data.fromTextCsv"];
 /// `inspect()` keys about the editing session rather than the file.
 const VOLATILE: &[&str] = kition_sheet_kit::EDITOR_STATE;
 

@@ -181,8 +181,8 @@ fn only_anothers_viewport_moves_the_revision() {
 #[test]
 fn an_agents_visible_edits_move_the_revision() {
     let steps = [
-        ("cell.set", json!({ "cell": "D4", "input": "42" })),
-        ("format.set", json!({ "range": "D2:D6", "style": { "fill": { "pattern": "solid", "fg": { "rgb": "#FFC000" } } } })),
+        ("range.setValues", json!({ "range": "D4", "values": [["42"]] })),
+        ("format.set", json!({ "range": "D2:D6", "style": { "fill": { "color": { "rgb": "#FFC000" } } } })),
         ("conditionalFormat.apply", json!({ "range": "B2:B5", "rule": { "kind": "dataBar" } })),
         ("view.freezePanes", json!({ "cell": "B3" })),
         ("view.zoom", json!({ "zoom": 1.5 })),

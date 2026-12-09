@@ -47,7 +47,7 @@ fn kition_sheet_engine_base64(text: &str) -> Vec<u8> {
 #[test]
 fn it_answers_a_png_of_the_named_range_with_what_it_shows() {
     let mut book = book();
-    let answer = render(&mut book, json!({ "target": { "sheet": "Data", "range": "A1:B4" } }));
+    let answer = render(&mut book, json!({ "target": { "id": "sheet:1", "range": "A1:B4" } }));
     let bytes = png(&answer);
     assert!(bytes.starts_with(b"\x89PNG"), "{answer}");
     assert_eq!(answer["mimeType"], "image/png");
@@ -62,7 +62,7 @@ fn it_answers_a_png_of_the_named_range_with_what_it_shows() {
 fn it_never_reads_or_moves_the_editor_and_answers_the_same_bytes() {
     let mut book = book();
     // Notes is active (it was inserted last); the call names Data.
-    let call = json!({ "target": { "sheet": "Data", "range": "A1:B4" }, "scale": 1.5 });
+    let call = json!({ "target": { "id": "sheet:1", "range": "A1:B4" }, "scale": 1.5 });
     let first = render(&mut book, call.clone());
     let (revision, dirty, state) = (book.revision(), book.dirty(), book.editor_state());
     assert_eq!(render(&mut book, call.clone()), first, "the same call answers the same bytes");
@@ -78,29 +78,29 @@ fn it_never_reads_or_moves_the_editor_and_answers_the_same_bytes() {
 #[test]
 fn another_range_or_another_sheet_is_another_picture() {
     let mut book = book();
-    let data = render(&mut book, json!({ "target": { "sheet": "Data", "range": "A1:B4" } }));
-    let part = render(&mut book, json!({ "target": { "sheet": "Data", "range": "A2:B3" } }));
-    let notes = render(&mut book, json!({ "target": { "sheet": "Notes", "range": "A1:B4" } }));
+    let data = render(&mut book, json!({ "target": { "id": "sheet:1", "range": "A1:B4" } }));
+    let part = render(&mut book, json!({ "target": { "id": "sheet:1", "range": "A2:B3" } }));
+    let notes = render(&mut book, json!({ "target": { "id": "sheet:2", "range": "A1:B4" } }));
     assert_ne!(data["png"], part["png"]);
     assert_ne!(data["png"], notes["png"]);
     assert!(part["pixelHeight"].as_u64() < data["pixelHeight"].as_u64(), "two rows are shorter than four");
     // By tool id; without a sheet, the first sheet by workbook order, never the active one.
     let id = book.inspect().unwrap()["workbook"]["sheets"][1]["id"].clone();
-    assert_eq!(render(&mut book, json!({ "target": { "sheet": id, "range": "A1:B4" } }))["png"], notes["png"]);
+    assert_eq!(render(&mut book, json!({ "target": { "id": id, "range": "A1:B4" } }))["png"], notes["png"]);
     let first = render(&mut book, json!({ "target": { "range": "A1:B4" } }));
     assert_eq!((first["sheet"].clone(), first["png"].clone()), (json!("Data"), data["png"].clone()), "Notes is active, Data is first");
     // Without a range, the sheet's used range.
-    assert_eq!(render(&mut book, json!({ "target": { "sheet": "Data" } }))["range"], "A1:B4");
+    assert_eq!(render(&mut book, json!({ "target": { "id": "sheet:1" } }))["range"], "A1:B4");
 }
 
 #[test]
 fn scale_and_max_size_set_the_pictures_size() {
     let mut book = book();
-    let one = render(&mut book, json!({ "target": { "sheet": "Data" } }));
-    let two = render(&mut book, json!({ "target": { "sheet": "Data" }, "scale": 2 }));
+    let one = render(&mut book, json!({ "target": { "id": "sheet:1" } }));
+    let two = render(&mut book, json!({ "target": { "id": "sheet:1" }, "scale": 2 }));
     let width = |answer: &Value| answer["pixelWidth"].as_u64().unwrap();
     assert!(width(&two).abs_diff(2 * width(&one)) <= 2, "{} vs {}", width(&two), width(&one));
-    let small = render(&mut book, json!({ "target": { "sheet": "Data" }, "scale": 2, "maxSize": 64 }));
+    let small = render(&mut book, json!({ "target": { "id": "sheet:1" }, "scale": 2, "maxSize": 64 }));
     assert!(width(&small).max(small["pixelHeight"].as_u64().unwrap()) <= 64, "{small}");
     assert!(small["scale"].as_f64().unwrap() < 1.0, "{small}");
 }
@@ -112,13 +112,13 @@ fn a_used_range_beyond_the_cap_is_drawn_up_to_it_and_says_so() {
         .map(|r| json!([r, r * 2, r * 3, r * 4, r * 5, r * 6, r * 7, r * 8, r * 9, r * 10, r * 11, r * 12, r * 13, r * 14, r * 15]))
         .collect();
     book.execute("range.setValues", json!({ "range": "Notes!A1", "values": rows })).unwrap();
-    let answer = render(&mut book, json!({ "target": { "sheet": "Notes" } }));
+    let answer = render(&mut book, json!({ "target": { "id": "sheet:2" } }));
     assert_eq!(answer["capped"], json!(true), "{answer}");
     let max = answer["maxCells"].as_u64().unwrap();
     assert!(answer["cells"].as_u64().unwrap() <= max, "{answer}");
     assert_eq!(answer["usedRange"], "A1:O400");
     // A range asked for beyond the cap is refused, never drawn as another.
-    let error = book.execute("file.render", json!({ "target": { "sheet": "Notes", "range": "A1:O400" } })).unwrap_err();
+    let error = book.execute("file.render", json!({ "target": { "id": "sheet:2", "range": "A1:O400" } })).unwrap_err();
     assert!(error.contains("cells") && error.contains(&max.to_string()), "{error}");
 }
 
@@ -126,11 +126,12 @@ fn a_used_range_beyond_the_cap_is_drawn_up_to_it_and_says_so() {
 fn what_it_cannot_draw_is_refused_saying_what_it_takes() {
     let mut book = book();
     for (target, says) in [
-        (json!({ "sheet": "Nowhere" }), "no sheet named `Nowhere`"),
-        (json!({ "sheet": "sheet:99" }), "no sheet has the tool id `sheet:99`"),
-        (json!({ "sheet": "Data", "range": "B2:" }), "not a range"),
-        (json!({ "sheet": "Data", "range": "A1:XFE3" }), "not a range"),
-        (json!({ "sheet": "Data", "range": "Notes!A1" }), "names sheet `Notes`"),
+        (json!({ "id": "Nowhere" }), "not a sheet's id"),
+        (json!({ "sheet": "Data" }), "`target.sheet` is not a view it draws"),
+        (json!({ "id": "sheet:99" }), "no sheet has the id `sheet:99`"),
+        (json!({ "id": "sheet:1", "range": "B2:" }), "not a range"),
+        (json!({ "id": "sheet:1", "range": "A1:XFE3" }), "not a range"),
+        (json!({ "id": "sheet:1", "range": "Notes!A1" }), "names sheet `Notes`"),
         (json!({ "slide": 1 }), "`target.slide`"),
     ] {
         let error = book.execute("file.render", json!({ "target": target })).unwrap_err();

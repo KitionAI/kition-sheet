@@ -51,11 +51,7 @@ async fn inserted_rows_hold_the_neighbour_formats_they_inherit() {
 #[tokio::test(flavor = "multi_thread")]
 async fn cell_entries_hold_the_other_cells_that_determine_row_height() {
     let mut failures = Vec::new();
-    for (command, params) in [
-        ("cell.set", json!({"cell":"B7","input":"changed"})),
-        ("range.setValues", json!({"range":"B7","values":[["changed"]]})),
-        ("edit.clearContents", json!({"range":"B7"})),
-    ] {
+    for (command, params) in [("range.setValues", json!({"range":"B7","values":[["changed"]]})), ("edit.clearContents", json!({"range":"B7"}))] {
         for related in [true, false] {
             let f = Fixture::new();
             // The destination masks C7's contribution until this call removes its ten lines.
@@ -78,6 +74,9 @@ async fn cell_entries_hold_the_other_cells_that_determine_row_height() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let f = Fixture::new();
+    f.assert_withheld("cell.set", json!({"cell":"B7","input":"changed"}), Some("range.setValues")).await;
+    f.shutdown().await;
     let f = Fixture::new();
     f.assert_withheld("range.fill", json!({"range":"B7","input":"changed"}), Some("range.setValues")).await;
     f.shutdown().await;

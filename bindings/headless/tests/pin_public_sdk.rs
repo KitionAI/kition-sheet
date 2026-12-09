@@ -37,7 +37,7 @@ async fn explicit_null_content_regions_reach_the_kit_callback() {
 async fn private_derived_facts_stay_out_of_receipts_and_still_guard_sources() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    let output = f.run(basis, "cell.set", json!({"cell":"B7","input":"42"})).await.unwrap();
+    let output = f.run(basis, "range.setValues", json!({"range":"B7","values":[["42"]]})).await.unwrap();
     for item in output["changes"]["changed"].as_array().unwrap() {
         for field in item["fields"].as_array().unwrap() {
             if let Some(name) = field.as_str().unwrap().strip_prefix('~') {
@@ -46,7 +46,7 @@ async fn private_derived_facts_stay_out_of_receipts_and_still_guard_sources() {
         }
     }
     let basis = f.basis().await;
-    f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);
+    f.colleague(&[("range.setValues", json!({"range":"B7","values":[["99"]]}))]);
     let before = f.bytes();
     let output = f.run(basis, "row.autofitHeight", json!({"rows":"7"})).await;
     assert!(output.as_ref().is_err_and(|error| error["error"]["code"] == "conflict"), "{output:?}");
@@ -58,7 +58,7 @@ async fn private_derived_facts_stay_out_of_receipts_and_still_guard_sources() {
 fn replica_exports_and_saved_bytes_follow_a_replaced_document() {
     let dir = tempfile::tempdir().unwrap();
     let mut old = SheetDocument::create("Old.xlsx", 0, 0).unwrap();
-    old.execute("cell.set", json!({"cell":"A1","input":"old"})).unwrap();
+    old.execute("range.setValues", json!({"range":"A1","values":[["old"]]})).unwrap();
     std::fs::write(dir.path().join("Old.xlsx"), old.save(None).unwrap()).unwrap();
     let folder = HostFolder::new(dir.path()).unwrap();
     let mut kit = Headless::<SheetDocument>::with_replica_port(

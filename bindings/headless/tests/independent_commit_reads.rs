@@ -31,7 +31,7 @@ async fn row_resize_holds_connector_endpoints_used_by_shared_rerouting() {
         if related {
             fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
         } else {
-            fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"unrelated"}))]);
+            fixture.colleague(&[("range.setValues", json!({"range":"Sheet2!D10","values":[["unrelated"]]}))]);
         }
         let before = fixture.bytes();
         let result = fixture.run(basis, "row.setHeight", json!({"rows":"1:1","height":33})).await;
@@ -80,7 +80,7 @@ async fn header_rename_holds_cross_sheet_structured_formulas_it_rewrites() {
         fixture.colleague(&[
             ("range.setValues", json!({"range":"A1","values":[["Region","Amount"],["East",2],["West",3]]})),
             ("table.insert", json!({"range":"A1:B3","header":true,"name":"Sales"})),
-            ("cell.set", json!({"cell":"Sheet2!D10","input":"=SUM(Sales[Region])"})),
+            ("range.setValues", json!({"range":"Sheet2!D10","values":[["=SUM(Sales[Region])"]]})),
         ]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(
@@ -88,7 +88,7 @@ async fn header_rename_holds_cross_sheet_structured_formulas_it_rewrites() {
             if related { json!({"cell":"Sheet2!D10","input":"=SUM(Sales[Region])+1"}) } else { json!({"cell":"Sheet2!D11","input":"unrelated"}) },
         )]);
         let before = fixture.bytes();
-        let result = fixture.run(basis, "cell.set", json!({"cell":"A1","input":"Area"})).await;
+        let result = fixture.run(basis, "range.setValues", json!({"range":"A1","values":[["Area"]]})).await;
         let refused = result.as_ref().err().map(|error| &error["error"]["code"]) == Some(&json!("conflict"));
         check(result, related, "header rename structured formulas", &mut failures);
         if related && refused {
@@ -107,8 +107,8 @@ async fn header_rename_only_holds_formulas_using_the_renamed_column() {
         fixture.colleague(&[
             ("range.setValues", json!({"range":"A1","values":[["Region","Amount"],["East",2],["West",3]]})),
             ("table.insert", json!({"range":"A1:B3","header":true,"name":"Sales"})),
-            ("cell.set", json!({"cell":"Sheet2!D10","input":"=SUM(Sales[Region])"})),
-            ("cell.set", json!({"cell":"Sheet2!D11","input":"=SUM(Sales[Amount])"})),
+            ("range.setValues", json!({"range":"Sheet2!D10","values":[["=SUM(Sales[Region])"]]})),
+            ("range.setValues", json!({"range":"Sheet2!D11","values":[["=SUM(Sales[Amount])"]]})),
         ]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(
@@ -119,7 +119,12 @@ async fn header_rename_only_holds_formulas_using_the_renamed_column() {
                 json!({"cell":"Sheet2!D11","input":"=SUM(Sales[Amount])+1"})
             },
         )]);
-        check(fixture.run(basis, "cell.set", json!({"cell":"A1","input":"Area"})).await, related, "header column references", &mut failures);
+        check(
+            fixture.run(basis, "range.setValues", json!({"range":"A1","values":[["Area"]]})).await,
+            related,
+            "header column references",
+            &mut failures,
+        );
         fixture.shutdown().await;
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -133,14 +138,14 @@ async fn structural_name_edit_allows_unchanged_table_formula_inputs() {
         fixture.colleague(&[
             ("range.setValues", json!({"range":"A1","values":[["Region","Amount"],["East",2],["West",3]]})),
             ("table.insert", json!({"range":"A1:B3","header":true,"name":"Sales"})),
-            ("cell.set", json!({"cell":"Sheet2!D10","input":"=SUM(Sales[Region])"})),
+            ("range.setValues", json!({"range":"Sheet2!D10","values":[["=SUM(Sales[Region])"]]})),
             ("name.define", json!({"name":"Result","refersTo":"=40"})),
         ]);
         let basis = fixture.basis().await;
         if related {
             fixture.colleague(&[("name.define", json!({"name":"Result","refersTo":"=41"}))]);
         } else {
-            fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"=SUM(Sales[Region])+1"}))]);
+            fixture.colleague(&[("range.setValues", json!({"range":"Sheet2!D10","values":[["=SUM(Sales[Region])+1"]]}))]);
         }
         check(
             fixture.run(basis, "name.define", json!({"name":"Result","refersTo":"=42"})).await,
@@ -158,7 +163,7 @@ async fn sheet_rename_holds_cross_sheet_formulas_it_rewrites() {
     let mut failures = Vec::new();
     for related in [true, false] {
         let fixture = Fixture::new();
-        fixture.colleague(&[("cell.set", json!({"cell":"Sheet2!D10","input":"=Sheet1!B2"}))]);
+        fixture.colleague(&[("range.setValues", json!({"range":"Sheet2!D10","values":[["=Sheet1!B2"]]}))]);
         let basis = fixture.basis().await;
         fixture.colleague(&[(
             "cell.set",

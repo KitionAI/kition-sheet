@@ -13,7 +13,8 @@ engine applies each change, keeps it in undo history and saves the file:
 
 - `sheet_inspect`: read the document; `sheet_commands`: find commands by keyword;
 - `sheet_run`: run steps `{command, params}` in order;
-- `sheet_check`: list problems; `sheet_query` / `sheet_batch`: read or set objects of the object model.
+- `sheet_check`: list problems; `sheet_query`: read objects of the object model. Every change is a
+  command in `sheet_run`.
 
 ## Syntax
 
@@ -88,8 +89,10 @@ Commands by namespace (the part of the id before the first dot):
 - `range.setValues { "range": "C1", "values": [[...], ...] }` writes rows starting at the range's
   top-left cell. Numbers, strings, booleans and `null`; a string that starts with `=` is a formula.
   This is the fastest way to write a block.
-- `cell.set { "cell": "B2", "input": "..." }` enters one cell as if typed. `input` is always a string:
-  `"42"` and `"=A1*2"` are a number and a formula, typed the way a person would.
+- A value of `range.setValues` may be an object for what a string cannot say, in the form
+  `cell.get` reads it: a rich text `{"runs": [{"text": "Q3 ", "font": {}}, {"text": "up", "font":
+  {"bold": true}}]}`, an array formula `{"formula": "=A1:A3*B1:B3", "array": "C1:C3"}` (the cells
+  it fills, from its own). `cell.set` is the editor's typing; an agent writes with `range.setValues`.
 - Write a **formula** when the value depends on other cells (totals, ratios, lookups). Write a
   number only when the person gave a number. A total typed as `300` instead of `=SUM(B2:B4)` stops
   updating.
@@ -98,7 +101,8 @@ Commands by namespace (the part of the id before the first dot):
 
 Besides single commands, the engine takes whole text in one step:
 
-- `data.fromTextCsv` `{path | text, delimiter?: ",", sheet?: new sheet name} → imports into a new sheet as a table`: Imports CSV or delimited text (from a path or inline text) into a new sheet as a table.
+- `data.fromTextCsv` `{path | text, delimiter?: ",", sheet?: new sheet name} → imports into a new sheet as a table`: Imports CSV or delimited text (from a path in the workspace, or inline text) into a new sheet as a table.
+- `drawing.insert` `{kind: "picture", picture: {path, description?}, frame?}`: inserts a picture from an image file in the workspace.
 
 ## Defaults
 
@@ -127,7 +131,7 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
   "style": {
     "align": {
       "horizontal": "general",
-      "indent": 0,
+      "indentLevel": 0,
       "rotation": 0,
       "shrink": false,
       "vertical": "bottom",
@@ -154,7 +158,7 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
       }
     },
     "fill": {
-      "pattern": "none"
+      "none": true
     },
     "font": {
       "bold": false,
@@ -162,8 +166,7 @@ What `sheet_inspect` reports for a new document made at that size (generated fro
       "fontFamily": "Calibri",
       "fontSize": 11,
       "strikethrough": "none",
-      "underline": "none",
-      "verticalPosition": "baseline"
+      "underline": "none"
     },
     "numberFormat": "General",
     "protection": {
@@ -193,7 +196,8 @@ schema says which.
 | `kind` | `shape` | `arrange.rotate`, `chart.shapeFill`, `chart.shapeOutline` |
 | `kind` | `blanks`, `constants`, `formulas`, `comments`, `lastCell`, `currentRegion`, `visible`, `conditionalFormats`, `dataValidation`, `errors`, `numbers`, `text` | `edit.goToSpecial` |
 | `kind` | `rectangle`, `roundedRectangle`, `ellipse`, `triangle`, `line`, `arrow`, `textBox` | `shape.insert` |
-| `kind` | `shape`, `textBox`, `chart` | `drawing.insert` |
+| `kind` | `shape`, `textBox`, `chart`, `picture` | `drawing.insert` |
+| `grouping` | `clustered`, `stacked`, `percentStacked` | `drawing.insert` (`chart`), `drawing.chart` |
 | `layout` | `compact`, `outline`, `tabular` | `pivot.layout`, `pivot.reportLayout` |
 | `mode` | `series`, `extend`, `copy`, `formats`, `values` | `edit.autoFill` |
 | `mode` | `moveOnly`, `moveAndSize`, `absolute` | `image.insert` |
@@ -243,7 +247,7 @@ It answers `"values": [[1.2], [0.8], [1.0], [1.0]]`, and `sheet_check` finds not
 
 ### Example 2: fix a division by zero the check reports
 
-After `cell.set { "cell": "C3", "input": "0" }`, `sheet_check` answers:
+After `range.setValues { "range": "C3", "values": [[0]] }`, `sheet_check` answers:
 
 ```json
 { "diagnostics": [{ "code": "sheet.formula-error", "severity": "error",
@@ -255,7 +259,7 @@ Guard the formula instead of deleting it:
 ```json
 sheet_run {
   "path": "sales.xlsx",
-  "steps": [{ "command": "cell.set", "params": { "cell": "D3", "input": "=IF(C3=0,\"\",B3/C3)" } }]
+  "steps": [{ "command": "range.setValues", "params": { "range": "D3", "values": [["=IF(C3=0,\"\",B3/C3)"]] } }]
 }
 ```
 

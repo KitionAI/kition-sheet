@@ -25,29 +25,20 @@ async fn drawing_frames_accept_the_objects_used_by_the_engine() {
     }
 }
 
+/// CSV is imported by `data.fromTextCsv` (its text, or a file in the workspace the host lends,
+/// one way per thing 2026-12-09); `data.getData` is the editor's, refused naming it, and the file
+/// is as it was.
 #[tokio::test]
 async fn file_import_commands_keep_their_disabled_result_and_do_not_write() {
-    for (command, text) in [("data.fromTextCsv", "Name,Value\nOne,1"), ("data.getData", "[{\"Name\":\"One\",\"Value\":1}]")] {
-        for name in ["Imported", "Sheet2"] {
-            let fixture = Fixture::new();
-            let basis = fixture.basis().await;
-            let bytes = fixture.bytes();
-            let error = fixture
-                .run(basis, command, json!({"sheet":name,"text":text}))
-                .await
-                .expect_err("commands with typed file inputs are unavailable to agents");
-            assert_eq!(error["error"]["code"], "command-failed");
-            assert_eq!(
-                error["error"]["message"],
-                format!(
-                    "step 0 (`{command}`) failed: command disabled: commands that name files are not available to the agent; the host opens and saves documents"
-                )
-            );
-            assert_eq!(error["saved"], false);
-            assert_eq!(error["completed"], json!([]));
-            assert_eq!(fixture.bytes(), bytes);
-            fixture.shutdown().await;
-        }
+    for name in ["Imported", "Sheet2"] {
+        let fixture = Fixture::new();
+        let basis = fixture.basis().await;
+        let answer = fixture.run(basis, "data.fromTextCsv", json!({"sheet":name,"text":"Name,Value\nOne,1"})).await;
+        assert!(answer.as_ref().is_ok_and(|value| value["saved"] == true), "data.fromTextCsv {name}: {answer:?}");
+        fixture.shutdown().await;
+        let fixture = Fixture::new();
+        fixture.assert_withheld("data.getData", json!({"sheet":name,"text":"[{\"Name\":\"One\",\"Value\":1}]"}), Some("data.fromTextCsv")).await;
+        fixture.shutdown().await;
     }
 }
 

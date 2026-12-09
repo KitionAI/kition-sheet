@@ -70,7 +70,7 @@ mod validation;
 mod view;
 mod view_read_premises;
 
-pub use agent::{WITHHELD, serve_agents_only};
+pub use agent::{editor_only, serve_agents_only};
 use draw::{Canvas, Faces, Line, Rect, Rgba};
 use edit::Edit;
 use gesture::Drag;

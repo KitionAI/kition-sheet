@@ -57,9 +57,9 @@ async fn scalar_chart_assignments_hold_every_replaced_field() {
 async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_values() {
     let mut failures = Vec::new();
     for (command, agent, other_command, other) in [
-        ("cell.set", json!({"cell":"B2","input":"42"}), "cell.set", json!({"cell":"B2","input":"99"})),
-        ("range.setValues", json!({"range":"B2","values":[[42]]}), "cell.set", json!({"cell":"B2","input":"99"})),
-        ("edit.clearContents", json!({"range":"B2"}), "cell.set", json!({"cell":"B2","input":"99"})),
+        ("range.setValues", json!({"range":"B2","values":[["42"]]}), "range.setValues", json!({"range":"B2","values":[["99"]]})),
+        ("range.setValues", json!({"range":"B2","values":[[42]]}), "range.setValues", json!({"range":"B2","values":[["99"]]})),
+        ("edit.clearContents", json!({"range":"B2"}), "range.setValues", json!({"range":"B2","values":[["99"]]})),
         ("name.define", json!({"name":"Existing","refersTo":"=42"}), "name.define", json!({"name":"Existing","refersTo":"=99"})),
         ("name.delete", json!({"name":"Existing"}), "name.define", json!({"name":"Existing","refersTo":"=99"})),
         ("style.add", json!({"name":"ExistingStyle","fromCell":"B2"}), "style.add", json!({"name":"ExistingStyle","fromCell":"C2"})),
@@ -129,7 +129,7 @@ async fn custom_view_restore_holds_the_zoom_and_panes_it_replaces() {
         fixture.colleague(&[match change {
             "zoom" => ("view.zoom", json!({"zoom":1.5})),
             "panes" => ("view.freezeRows", json!({"cell":"A5"})),
-            _ => ("cell.set", json!({"cell":"Z20","input":"colleague"})),
+            _ => ("range.setValues", json!({"range":"Z20","values":[["colleague"]]})),
         }]);
         let before = fixture.bytes();
         let result = fixture.run(basis, "view.customViews", json!({"show":"Work"})).await;

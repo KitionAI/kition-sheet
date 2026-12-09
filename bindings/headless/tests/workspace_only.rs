@@ -121,7 +121,7 @@ fn writes(root: &Path, command: &str) -> Vec<String> {
 /// A workbook of the kit's own engine with `text` in A1.
 fn workbook_with(text: &str) -> Vec<u8> {
     let mut doc = SheetDocument::create("planted.xlsx", 0, 0).unwrap();
-    doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
+    doc.execute("range.setValues", json!({ "range":"A1", "values":[[text]] })).unwrap();
     doc.save(None).unwrap()
 }
 
@@ -227,7 +227,7 @@ fn act(root: &Path) -> Vec<String> {
     let mut agent = Agent { kit: Headless::with_replica_port(kit), folder: HostFolder::new(&root.join("workspace")).unwrap(), answers: Vec::new() };
     agent.kit.set_host(agent.folder.host());
     let id = agent.open("basic.xlsx");
-    if agent.run(&id, "cell.set", json!({ "cell": "H1", "input": "Typed by the agent" })).is_err() {
+    if agent.run(&id, "range.setValues", json!({ "range":"H1", "values":[["Typed by the agent"]] })).is_err() {
         wrong.push("the agent cannot type in a workbook of its workspace".to_owned());
     }
 
@@ -261,7 +261,7 @@ fn act(root: &Path) -> Vec<String> {
     agent.sheets(&hostile);
 
     // Spelling reads no word list of the machine.
-    let _ = agent.run(&hostile, "cell.set", json!({ "cell": "B2", "input": "Helllo wrold" }));
+    let _ = agent.run(&hostile, "range.setValues", json!({ "range":"B2", "values":[["Helllo wrold"]] }));
     if agent.run(&hostile, "spelling.check", json!({})).is_ok() {
         wrong.push("spelling.check checked against a word list of the machine".to_owned());
     }

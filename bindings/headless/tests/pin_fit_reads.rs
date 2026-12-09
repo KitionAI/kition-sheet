@@ -65,7 +65,7 @@ async fn derived_fit_allows_plain_neighbor_changes_but_holds_tall_neighbors_and_
     let f = Fixture::new();
     f.assert_withheld("format.bold", json!({"range":"C5","bold":true}), Some("format.set")).await;
     f.assert_withheld("format.color", json!({"range":"C5","color":{"rgb":"#123456"}}), Some("format.set")).await;
-    f.assert_withheld("cell.formatText", json!({"cell":"C5","bold":true}), Some("cell.set")).await;
+    f.assert_withheld("cell.formatText", json!({"cell":"C5","bold":true}), Some("range.setValues")).await;
     f.assert_withheld("edit.fillDown", json!({"range":"C4:C5"}), Some("edit.autoFill")).await;
     f.assert_withheld("checkbox.insert", json!({"range":"C5"}), Some("format.set")).await;
     f.shutdown().await;

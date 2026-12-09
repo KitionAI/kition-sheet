@@ -22,7 +22,7 @@ fn charts() -> Fixture {
 }
 
 async fn run(fixture: &Fixture, basis: Value, command: &str, params: Value) -> Result<Value, Value> {
-    fixture.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":command,"params":params}]})).await
+    fixture.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":command,"params":params}]})).await
 }
 
 #[tokio::test]

@@ -61,7 +61,7 @@ async fn supported_unoffered_open_keeps_its_exact_disabled_result_after_other_ce
         f.colleague(&[("cell.set", json!({"cell":address,"input":"colleague"}))]);
         let before = f.bytes();
         let error = f.run(basis, "file.open", json!({"name":"Other.xlsx","base64":""})).await.expect_err("file commands are not offered to agents");
-        let message = "step 0 (`file.open`) failed: command disabled: commands that name files are not available to the agent; the host opens and saves documents";
+        let message = "step 0 (`file.open`) failed: command disabled: commands that name files are not available to the agent; the host opens and saves documents.";
         if error["error"]["code"] != "command-failed"
             || error["error"]["message"] != message
             || error["completed"] != json!([])

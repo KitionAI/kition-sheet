@@ -82,7 +82,7 @@ fn on_item(item: &Json) -> Result<On, String> {
         Some(ToolId::Drawing(id)) => return Ok(On::Drawing(id)),
         Some(ToolId::Sheet(_)) => {
             return Err(format!(
-                "`on` holds `{text}`, a sheet: a sheet is the call's part (the run's `target` or the step's `at.part`, `{{\"sheet\": …}}`), and `on` names cells or drawing objects on it"
+                "`on` holds `{text}`, a sheet: a sheet is the call's part (the run's `target` or the step's `at.part`, `{{\"id\": \"sheet:<id>\"}}`), and `on` names cells or drawing objects on it"
             ));
         }
         None => {}
@@ -102,25 +102,18 @@ fn on_item(item: &Json) -> Result<On, String> {
     Ok(On::Range(sheet, range))
 }
 
-/// The sheet a call's part names (`{"sheet": id | "sheet:<id>" | name}`), by index.
+/// The sheet a call's part names, by index: `{"id": "sheet:<id>"}`, the id sheet_inspect lists
+/// (`agent.partIds`), the one form.
 pub(crate) fn part_sheet(wb: &Workbook, part: &Json) -> Result<usize, String> {
-    let listed = "the sheets' ids, tool ids and names are in sheet_inspect's `workbook.sheets`";
-    let Some(fields) = part.as_object() else { return Err(format!("the part {part} is not `{{\"sheet\": id}}`: {listed}")) };
-    if let Some(other) = fields.keys().find(|key| *key != "sheet") {
-        return Err(format!("the part has `{other}`, which names no part of a workbook: a part is `{{\"sheet\": id}}`; {listed}"));
+    let listed = "a part is `{\"id\": \"sheet:<id>\"}`, with the id sheet_inspect lists in `workbook.sheets`";
+    let Some(fields) = part.as_object() else { return Err(format!("the part {part} is not a sheet's id: {listed}")) };
+    if let Some(other) = fields.keys().find(|key| *key != "id") {
+        return Err(format!("the part has `{other}`: {listed}"));
     }
-    match fields.get("sheet") {
-        Some(Json::Number(number)) => number
-            .as_u64()
-            .and_then(|n| u32::try_from(n).ok())
-            .and_then(|id| ids::sheet_index(wb, id))
-            .ok_or_else(|| format!("no sheet has id {number} (a sheet's id, not its position): {listed}")),
-        Some(Json::String(text)) => match ToolId::parse(text) {
-            Some(ToolId::Sheet(id)) => ids::sheet_index(wb, id).ok_or_else(|| format!("no sheet has the tool id `{text}`: {listed}")),
-            Some(ToolId::Drawing(_)) => Err(format!("`{text}` is a drawing object, not a sheet: {listed}")),
-            None => wb.sheet_index(text).ok_or_else(|| format!("the workbook has no sheet named `{text}`: {listed}")),
-        },
-        _ => Err(format!("the part {part} names no sheet: a part is `{{\"sheet\": id}}`; {listed}")),
+    match fields.get("id").and_then(Json::as_str).map(ToolId::parse) {
+        Some(Some(ToolId::Sheet(id))) => ids::sheet_index(wb, id).ok_or_else(|| format!("no sheet has the id `sheet:{id}`: {listed}")),
+        Some(Some(ToolId::Drawing(_))) => Err(format!("{part} is a drawing object, not a sheet: {listed}")),
+        _ => Err(format!("the part {part} names no sheet: {listed}")),
     }
 }
 
@@ -223,7 +216,7 @@ impl SheetDocument {
         let sheet = part.or(named);
         if !cells.is_empty() && sheet.is_none() && wb.sheets.len() > 1 {
             return Err(format!(
-                "`on` names cells, and an address means something only on its sheet, and this workbook has {} sheets: give the sheet as the run's `target` or the step's `at.part` (`{{\"sheet\": id}}`), or write it in the range (`Data!B2:D10`)",
+                "`on` names cells, and an address means something only on its sheet, and this workbook has {} sheets: give the sheet as the run's `target` or the step's `at.part` (`{{\"id\": \"sheet:<id>\"}}`), or write it in the range (`Data!B2:D10`)",
                 wb.sheets.len()
             ));
         }

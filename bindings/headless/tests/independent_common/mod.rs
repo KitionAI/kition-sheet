@@ -98,7 +98,7 @@ impl Fixture {
         assert_eq!(error["error"]["code"], json!("unknown-command"), "{command}: {error}");
         if let Some(instead) = instead {
             let message = error["error"]["message"].as_str().unwrap_or_default();
-            assert!(message.contains(&format!("`{instead}`")), "{command} is answered without naming {instead}: {message}");
+            assert!(message.contains(&format!("use {instead}")), "{command} is answered without naming {instead}: {message}");
         }
         assert_eq!(self.bytes(), bytes, "a refusal leaves the file as it was");
     }

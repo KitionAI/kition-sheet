@@ -112,12 +112,13 @@ fn a_run_sets_each_steps_sheet_and_selection_and_puts_the_editor_back() {
     run(&mut kit, &id, "select.set", json!({ "range": "A2:B3" }), Origin::User);
     let saved = kit.context_get(&id).unwrap();
     let (notes, summary) = (sheet_id(&mut kit, &id, "Notes"), sheet_id(&mut kit, &id, "Summary"));
+    let notes = format!("sheet:{notes}");
     // Step 1: bold on Notes' B2:C3 through `on` (`format.set` reads the selection).
-    kit.context_set(&id, &params(json!({ "part": { "sheet": notes }, "on": ["B2:C3"] }))).unwrap();
+    kit.context_set(&id, &params(json!({ "part": { "id": notes }, "on": ["B2:C3"] }))).unwrap();
     run(&mut kit, &id, "range.setValues", json!({ "range": "B2", "values": [["x", "y"], ["z", "w"]] }), Origin::Agent);
     run(&mut kit, &id, "format.set", json!({ "style": { "font": { "bold": true } } }), Origin::Agent);
     // Step 2: values on Summary (`at.part` by tool id).
-    kit.context_set(&id, &params(json!({ "part": { "sheet": format!("sheet:{summary}") } }))).unwrap();
+    kit.context_set(&id, &params(json!({ "part": { "id": format!("sheet:{summary}") } }))).unwrap();
     run(&mut kit, &id, "range.setValues", json!({ "range": "A5", "values": [["Total", 200]] }), Origin::Agent);
     kit.context_restore(&id, &saved).unwrap();
     assert_eq!(kit.context_get(&id).unwrap(), saved, "the editor is where the person left it");
@@ -136,17 +137,19 @@ fn a_run_sets_each_steps_sheet_and_selection_and_puts_the_editor_back() {
 fn a_context_the_workbook_lacks_is_invalid_params_and_says_where_ids_come_from() {
     let (mut kit, id, root) = open("refused");
     let saved = kit.context_get(&id).unwrap();
-    let notes = sheet_id(&mut kit, &id, "Notes");
+    let notes = format!("sheet:{}", sheet_id(&mut kit, &id, "Notes"));
     for (given, says) in [
-        (json!({ "part": { "sheet": 999 } }), "no sheet has id 999"),
-        (json!({ "part": { "sheet": "Nowhere" } }), "no sheet named `Nowhere`"),
-        (json!({ "part": { "slide": 1 } }), "names no part of a workbook"),
-        (json!({ "part": { "sheet": notes }, "on": ["B2:ZZZZ9"] }), "neither a range in A1 notation"),
-        (json!({ "part": { "sheet": notes }, "on": ["B2", "drawing:4"] }), "mixes cells and drawing objects"),
-        (json!({ "part": { "sheet": notes }, "on": ["Summary!B2"] }), "the call's part is sheet `Notes`"),
+        (json!({ "part": { "id": "sheet:999" } }), "no sheet has the id `sheet:999`"),
+        (json!({ "part": { "id": "Nowhere" } }), "names no sheet"),
+        (json!({ "part": { "slide": 1 } }), "the part has `slide`"),
+        // A sheet is named by its id alone (`agent.partIds`): its name or place is refused.
+        (json!({ "part": { "sheet": "Notes" } }), "the part has `sheet`"),
+        (json!({ "part": { "id": notes }, "on": ["B2:ZZZZ9"] }), "neither a range in A1 notation"),
+        (json!({ "part": { "id": notes }, "on": ["B2", "drawing:4"] }), "mixes cells and drawing objects"),
+        (json!({ "part": { "id": notes }, "on": ["Summary!B2"] }), "the call's part is sheet `Notes`"),
         (json!({ "on": ["B2"] }), "an address means something only on its sheet"),
         (json!({ "on": ["drawing:77"] }), "no drawing object `drawing:77`"),
-        (json!({ "part": { "sheet": notes }, "on": [true] }), "an item is a range"),
+        (json!({ "part": { "id": notes }, "on": [true] }), "an item is a range"),
     ] {
         let error = kit.context_set(&id, &params(given.clone())).unwrap_err();
         assert_eq!(error.code, kition_kit_server::ErrorReason::InvalidParams.code(), "{given}: {}", error.message);
@@ -204,7 +207,7 @@ fn the_editor_state_hooks_pass_the_sdks_contract_check() {
     book.execute("sheet.insert", json!({ "name": "Other", "before": 9 })).unwrap();
     book.execute("sheet.activate", json!({ "sheet": 0 })).unwrap();
     let other = book.inspect().unwrap()["workbook"]["sheets"][1]["id"].clone();
-    let context = kition_kit::CallContext { on: vec![json!("C3:D4")], part: Some(json!({ "sheet": other })), time: None };
+    let context = kition_kit::CallContext { on: vec![json!("C3:D4")], part: Some(json!({ "id": other })), time: None };
     kition_kit::testing::check_context(&mut book, &context, kition_sheet_kit::EDITOR_STATE).unwrap();
     let before = book.editor_state();
     book.set_context(&context).unwrap();
@@ -221,12 +224,16 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     let params = |command: &str| commands.iter().find(|listed| listed.id == command).map(|listed| listed.params.clone()).unwrap();
     assert_eq!(params("format.set")["x-khp-reads"], json!(["selection", "part"]));
     assert_eq!(params("format.set")["properties"]["range"]["x-khp-role"], "place");
-    assert_eq!(params("cell.set")["properties"]["cell"]["x-khp-role"], "place");
+    assert_eq!(params("range.setValues")["properties"]["range"]["x-khp-role"], "place");
     assert_eq!(params("drawing.delete")["properties"]["ids"]["x-khp-role"], "targets");
     // The editor's own ways to do what a listed command does are not listed (one way per thing).
-    assert!(commands.iter().all(|listed| !["chart.delete", "format.bold", "select.set"].contains(&listed.id.as_str())));
+    // The kit declares them in `agent.editorOnly`, which Kition's tools keep from an agent's
+    // catalogue (and the headless kit's own catalogue leaves out when it serves agents only).
+    for id in ["chart.delete", "format.bold", "select.set", "cell.set"] {
+        assert!(kition_sheet_kit::editor_only().iter().any(|(editor, _)| editor == id), "{id}");
+    }
     assert!(params("file.render").get("x-khp-reads").is_none());
     let view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
-    assert_eq!(view, ["range", "sheet"]);
+    assert_eq!(view, ["id", "range"]);
     let _ = std::fs::remove_dir_all(root);
 }

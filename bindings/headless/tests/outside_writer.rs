@@ -94,7 +94,7 @@ impl Fixture {
         let error = self.run(basis, command, params).await.expect_err(command);
         assert_eq!(error["error"]["code"], json!("unknown-command"), "{command}: {error}");
         if let Some(instead) = instead {
-            assert!(error["error"]["message"].as_str().unwrap_or_default().contains(&format!("`{instead}`")), "{command}: {error}");
+            assert!(error["error"]["message"].as_str().unwrap_or_default().contains(&format!("use {instead}")), "{command}: {error}");
         }
         assert_eq!(self.bytes(), bytes, "a refusal leaves the file as it was");
     }
@@ -117,7 +117,7 @@ async fn insert_after_the_address_is_unrelated() {
     let f = Fixture::new();
     let basis = f.basis().await;
     f.colleague(&[("row.insert", json!({"rows":"Data!11:11"}))]);
-    f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await.unwrap();
+    f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await.unwrap();
     assert_eq!(f.cell("B7"), 42.0);
     f.shutdown().await;
 }
@@ -126,8 +126,8 @@ async fn insert_after_the_address_is_unrelated() {
 async fn a_new_unrelated_cell_does_not_hold_the_entire_cells_map() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"}))]);
-    f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await.unwrap();
+    f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]}))]);
+    f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await.unwrap();
     assert_eq!(f.cell("B7"), 42.0);
     f.shutdown().await;
 }
@@ -147,7 +147,7 @@ async fn explicit_formats_and_rich_text_hold_their_inputs_without_the_active_cel
     for command in ["format.fontName", "format.numberFormat", "format.fillColor", "format.increaseIndent"] {
         f.assert_withheld(command, json!({"range":"Data!A7:B7"}), Some("format.set")).await;
     }
-    f.assert_withheld("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true}), Some("cell.set")).await;
+    f.assert_withheld("cell.formatText", json!({"cell":"Data!A7","start":0,"end":2,"bold":true}), Some("range.setValues")).await;
     f.shutdown().await;
 }
 
@@ -164,8 +164,8 @@ async fn borders_and_merges_hold_only_their_style_or_content_footprints() {
             }
             let basis = f.basis().await;
             let other = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!A1","input":"unrelated"})),
-                "value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!A1","values":[["unrelated"]]})),
+                "value" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
                 "style" => ("format.italic", json!({"range":"Data!B7","italic":true})),
                 "neighbor" => ("format.italic", json!({"range":"Data!C7","italic":true})),
                 "tall-neighbor" => ("format.fontSize", json!({"range":"Data!C7","fontSize":40})),
@@ -224,7 +224,7 @@ async fn outline_controls_hold_selected_levels_and_discovered_boundaries() {
             for change in ["unrelated", "level", "visibility", "boundary", "rename"] {
                 let f = Fixture::new();
                 if !rows {
-                    f.colleague(&[("cell.set", json!({"cell":"Data!K1","input":"1"}))]);
+                    f.colleague(&[("range.setValues", json!({"range":"Data!K1","values":[["1"]]}))]);
                 }
                 f.colleague(&[("data.group", json!({(key):if rows { "4:9" } else { "D:I" }}))]);
                 if command == "data.showDetail" {
@@ -244,7 +244,7 @@ async fn outline_controls_hold_selected_levels_and_discovered_boundaries() {
                 f.colleague(&[other]);
                 let before = f.bytes();
                 let answer =
-                    f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":command,"params":{(key):selected}}]})).await;
+                    f.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":command,"params":{(key):selected}}]})).await;
                 let detail = matches!(command, "data.hideDetail" | "data.showDetail");
                 let necessary = change == "level" || change == "visibility" && command != "data.group" || change == "boundary" && detail;
                 if necessary {
@@ -277,7 +277,7 @@ async fn named_cell_styles_hold_the_chosen_definition_and_written_styles() {
             let basis = f.basis().await;
             let chosen = if form == "builtin" { "Good" } else { "Entry" };
             match change {
-                "unrelated" => f.colleague(&[("cell.set", json!({"cell":"Data!Z20","input":"99"}))]),
+                "unrelated" => f.colleague(&[("range.setValues", json!({"range":"Data!Z20","values":[["99"]]}))]),
                 "other-style" | "chosen-style" => f.colleague(&[
                     ("format.italic", json!({"range":"Data!B1","italic":true})),
                     ("style.add", json!({"name":if change == "other-style" { "OtherStyle" } else { chosen },"fromCell":"B1"})),
@@ -315,8 +315,8 @@ async fn table_rename_holds_only_its_own_formula_membership() {
             ("range.setValues", json!({"range":"Data!D1","values":[["Code","Value"],["a",10],["b",20],["c",30],["d",40]]})),
             ("table.insert", json!({"range":"Data!A1:B5","name":"Sales","header":true})),
             ("table.insert", json!({"range":"Data!D1:E5","name":"Other","header":true})),
-            ("cell.set", json!({"cell":"Data!G1","input":"=SUM(Sales[#All])"})),
-            ("cell.set", json!({"cell":"Data!G2","input":"=SUM(Other[#All])"})),
+            ("range.setValues", json!({"range":"Data!G1","values":[["=SUM(Sales[#All])"]]})),
+            ("range.setValues", json!({"range":"Data!G2","values":[["=SUM(Other[#All])"]]})),
         ]);
         let basis = f.basis().await;
         let (cell, input) = match change {
@@ -363,7 +363,7 @@ async fn conditional_format_writes_hold_rules_and_windows_without_cell_values() 
             let colleague = match change {
                 "rules" => ("conditionalFormat.apply", json!({"range":"Data!Z20","rule":{"kind":"cellValue","value":8}})),
                 "other-rules" => ("conditionalFormat.apply", json!({"range":"Notes!A1","rule":{"kind":"cellValue","value":8}})),
-                "value" => ("cell.set", json!({"cell":"Data!A7","input":"99"})),
+                "value" => ("range.setValues", json!({"range":"Data!A7","values":[["99"]]})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("row.insert", json!({"rows":"Data!12"})),
             };
@@ -436,11 +436,11 @@ async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
             ]);
             let basis = f.basis().await;
             let colleague = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!B12","input":"99"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!B12","values":[["99"]]})),
                 "target-note" => ("comment.addNote", json!({"cell":"Data!B7","body":"changed"})),
                 "target-link" => ("link.insert", json!({"cell":"Data!B7","target":"https://example.org","tooltip":"changed"})),
                 "target-style" => ("format.bold", json!({"range":"Data!B7","bold":true})),
-                "target-value" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
+                "target-value" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
                 "before" => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("comment.addNote", json!({"cell":"Data!A12","body":"unrelated"})),
             };
@@ -477,12 +477,12 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
                 ("data.filterBy", json!({"column":"B","criterion":{"kind":"custom","operator":">","value":"4","and":true}})),
             ]);
             if change == "new-source" {
-                f.colleague(&[("cell.set", json!({"cell":"Data!B7","input":""}))]);
+                f.colleague(&[("range.setValues", json!({"range":"Data!B7","values":[[""]]}))]);
             }
             let basis = f.basis().await;
             let other = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
-                "source" | "new-source" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
+                "source" | "new-source" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
                 "criteria" => ("data.filterBy", json!({"column":"B","criterion":{"kind":"custom","operator":">","value":"6","and":true}})),
                 _ => ("row.hide", json!({"rows":"Data!12"})),
             };
@@ -493,7 +493,7 @@ async fn filters_hold_scopes_sources_and_visibility_but_allow_unrelated_cells() 
             } else {
                 json!({})
             };
-            let answer = f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":command,"params":params}]})).await;
+            let answer = f.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":command,"params":params}]})).await;
             // Filter off and Clear do not read source entries. Only filterBy reports all
             // hidden rows; toggle-off writes them all. Reapply/Clear leave row 12 alone.
             let necessary = change == "criteria"
@@ -522,8 +522,8 @@ async fn automatic_sizing_holds_only_the_fitted_lines() {
             let f = Fixture::new();
             let basis = f.basis().await;
             let other = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
-                "source" => ("cell.set", json!({"cell":"Data!B7","input":"longer\nsource"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
+                "source" => ("range.setValues", json!({"range":"Data!B7","values":[["longer\nsource"]]})),
                 "new-source" => ("cell.set", json!({"cell":if rows {"Data!Z7"} else {"Data!B20"},"input":"new\nsource"})),
                 _ if rows => ("row.insert", json!({"rows":"Data!2"})),
                 _ => ("column.insert", json!({"cols":"Data!A"})),
@@ -565,7 +565,7 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
             }
             let basis = f.basis().await;
             let other = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
                 "destination" => ("cell.set", json!({"sheet":"Data","cell":target,"input":"99","expand":false})),
                 _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
@@ -622,18 +622,18 @@ async fn table_creation_rename_and_duplicates_hold_their_actual_inputs() {
             if family != "insert" {
                 f.colleague(&[
                     ("table.insert", json!({"range":"Data!A1:B4","header":true,"name":"Sales"})),
-                    ("cell.set", json!({"cell":"Data!D1","input":"=SUM(Sales[1])"})),
+                    ("range.setValues", json!({"range":"Data!D1","values":[["=SUM(Sales[1])"]]})),
                 ]);
             }
             let basis = f.basis().await;
             let other = match change {
-                "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
-                "unrelated-formula" => ("cell.set", json!({"cell":"Data!D20","input":"=1+1"})),
-                "other-body" => ("cell.set", json!({"cell":"Data!B3","input":"99"})),
+                "unrelated" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
+                "unrelated-formula" => ("range.setValues", json!({"range":"Data!D20","values":[["=1+1"]]})),
+                "other-body" => ("range.setValues", json!({"range":"Data!B3","values":[["99"]]})),
                 "inside" => ("row.insert", json!({"rows":"Data!3"})),
-                "source" if family == "rename" => ("cell.set", json!({"cell":"Data!D1","input":"=SUM(Sales[1])+1"})),
-                "source" => ("cell.set", json!({"cell":"Data!B2","input":"99"})),
-                _ if family == "rename" => ("cell.set", json!({"cell":"Data!D20","input":"=SUM(Sales[1])"})),
+                "source" if family == "rename" => ("range.setValues", json!({"range":"Data!D1","values":[["=SUM(Sales[1])+1"]]})),
+                "source" => ("range.setValues", json!({"range":"Data!B2","values":[["99"]]})),
+                _ if family == "rename" => ("range.setValues", json!({"range":"Data!D20","values":[["=SUM(Sales[1])"]]})),
                 _ if family == "insert" => ("table.insert", json!({"range":"Data!A7:B10","header":true,"name":"NewSales"})),
                 _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
@@ -689,14 +689,14 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
             let basis = f.basis().await;
             let sales = f.table("Sales");
             let other = if !related {
-                ("cell.set", json!({"cell":"Data!Z20","input":"99"}))
+                ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]}))
             } else {
                 match family {
-                    "paste" => ("cell.set", json!({"cell":"Data!B2","input":"99"})),
-                    "sort" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
+                    "paste" => ("range.setValues", json!({"range":"Data!B2","values":[["99"]]})),
+                    "sort" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
                     "name" => ("name.define", json!({"name":"Rate","refersTo":"=Data!B8"})),
                     "validation" => ("data.validation", json!({"range":"Data!B7","kind":"whole","value":"2","secondValue":"9"})),
-                    _ => ("cell.set", json!({"cell":"Data!B1","input":"Changed header"})),
+                    _ => ("range.setValues", json!({"range":"Data!B1","values":[["Changed header"]]})),
                 }
             };
             f.colleague(&[other]);
@@ -742,11 +742,11 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
         }
         let basis = f.basis().await;
         let other = match change {
-            "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
+            "unrelated" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
             "other-name" => ("name.define", json!({"name":"Other","refersTo":"0.2"})),
             "before" => ("row.insert", json!({"rows":"Data!2"})),
             "rename-sheet" => ("sheet.rename", json!({"sheet":"Data","name":"Renamed"})),
-            "destination" => ("cell.set", json!({"cell":"Data!B7","input":"99"})),
+            "destination" => ("range.setValues", json!({"range":"Data!B7","values":[["99"]]})),
             "delete" | "rename-name" => ("name.delete", json!({"name":"Destination"})),
             "picture" => {
                 let mut updated = picture;
@@ -760,7 +760,7 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
             f.colleague(&[("name.define", json!({"name":"MovedName","refersTo":"=Data!$B$7"}))]);
         }
         let before = f.bytes();
-        let answer = f.run(basis, "cell.set", json!({"name":"Destination","input":"42"})).await;
+        let answer = f.run(basis, "range.setValues", json!({"range":"Destination","values":[["42"]]})).await;
         if matches!(change, "destination" | "definition" | "delete" | "rename-name" | "picture") {
             let error = answer.expect_err(change);
             assert!(error.to_string().contains("conflict"), "{change}: {error}");
@@ -790,7 +790,7 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
             f.colleague(&[("comment.add", json!({"sheet":"Data","cell":"B7","body":"Observed"}))]);
             let basis = f.basis().await;
             let other = match change {
-                "value" => ("cell.set", json!({"sheet":"Data","cell":"B7","input":"99"})),
+                "value" => ("range.setValues", json!({"sheet":"Data","range":"B7","values":[["99"]]})),
                 "other-note" => ("comment.addNote", json!({"sheet":"Data","cell":"Z20","body":"Unrelated"})),
                 "after" => ("row.insert", json!({"rows":"Data!11:11"})),
                 "before" => ("row.insert", json!({"rows":"Data!2:2"})),
@@ -832,7 +832,7 @@ async fn fixed_axis_properties_hold_their_fields_and_address_windows() {
         for change in ["value", "other-axis", "after", "before", "property", "neighbour"] {
             let f = Fixture::new();
             if !rows {
-                f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"C12","input":"13"}))]);
+                f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"C12","values":[["13"]]}))]);
             }
             let size = if rows { "row.setHeight" } else { "column.setWidth" };
             let target = if rows { json!({"sheet":"Data","rows":"7","height":25}) } else { json!({"sheet":"Data","cols":"B","width":85}) };
@@ -841,7 +841,7 @@ async fn fixed_axis_properties_hold_their_fields_and_address_windows() {
             }
             let basis = f.basis().await;
             let other = match change {
-                "value" => ("cell.set", json!({"sheet":"Data","cell":"B7","input":"99"})),
+                "value" => ("range.setValues", json!({"sheet":"Data","range":"B7","values":[["99"]]})),
                 "other-axis" => (size, if rows { json!({"rows":"Data!20","height":25}) } else { json!({"cols":"Data!Z","width":85}) }),
                 "after" => {
                     (if rows { "row.insert" } else { "column.insert" }, if rows { json!({"rows":"Data!11"}) } else { json!({"cols":"Data!E"}) })
@@ -887,7 +887,7 @@ async fn property_commands_allow_cells_but_refuse_changes_to_the_held_property()
             if necessary {
                 f.colleague(&[(command, other.clone())]);
             } else {
-                f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"}))]);
+                f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]}))]);
             }
             let before = f.bytes();
             let result = f.run(basis, command, write.clone()).await;
@@ -923,7 +923,7 @@ async fn cell_constraints_hold_only_regions_that_cover_the_destination() {
             params[field] = json!(if necessary { near } else { far });
             f.colleague(&[(command, params)]);
             let before = f.bytes();
-            let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await;
+            let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await;
             if necessary {
                 let error = result.expect_err(command);
                 assert!(error.to_string().contains("changed") || error.to_string().contains("unknown"), "{command}: {error}");
@@ -948,7 +948,7 @@ async fn workbook_property_writes_hold_only_the_properties_they_read() {
             let f = Fixture::new();
             let basis = f.basis().await;
             match change {
-                "cell" => f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"}))]),
+                "cell" => f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]}))]),
                 "sibling" => f.colleague(&[(command, sibling.clone())]),
                 _ => f.colleague(&[(command, changed.clone())]),
             }
@@ -976,7 +976,7 @@ async fn table_appearance_writes_hold_the_chosen_table() {
             let basis = f.basis().await;
             let observed = f.table("Observed");
             let other = match change {
-                "cell" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
+                "cell" => ("range.setValues", json!({"range":"Data!Z20","values":[["99"]]})),
                 "other-table" => ("table.style", json!({"table":"Unrelated","style":"None"})),
                 "chosen-table" => ("table.style", json!({"table":"Observed","style":"None"})),
                 _ => ("table.rename", json!({"table":"Observed","name":"Renamed"})),
@@ -1010,7 +1010,7 @@ async fn chart_handlers_hold_the_source_cells_they_read() {
         let f = Fixture::new();
         f.colleague(&[("chart.insert", json!({"range":"Data!A1:B12","kind":"pie"}))]);
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"A1","input":"Changed header"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"A1","values":[["Changed header"]]}))]);
         let before = f.bytes();
         match f.run(basis, command, params).await {
             Ok(_) => accepted.push(command),
@@ -1045,17 +1045,17 @@ async fn chart_formula_sources(existing: bool) {
         for (cell, expected) in [("D1", false), ("Z20", true)] {
             let f = Fixture::new();
             if existing {
-                f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"D1","input":"1"}))]);
+                f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"D1","values":[["1"]]}))]);
             }
             f.colleague(&[
-                ("cell.set", json!({"sheet":"Data","cell":"B2","input":"=D1*2"})),
+                ("range.setValues", json!({"sheet":"Data","range":"B2","values":[["=D1*2"]]})),
                 ("chart.insert", json!({"range":"Data!A1:B12","kind":"pie"})),
             ]);
             let doc = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
             let under = doc.under(command, &params).unwrap().unwrap();
             assert!(under.objects.contains(&json!("cell:1!D1")), "{command}: {under:?}");
             let basis = f.basis().await;
-            f.colleague(&[("cell.set", json!({"sheet":"Data","cell":cell,"input":"99"}))]);
+            f.colleague(&[("range.setValues", json!({"sheet":"Data","range":cell,"values":[["99"]]}))]);
             let result = f.run(basis, command, params.clone()).await;
             assert_eq!(result.is_ok(), expected, "{command} after {cell}: {result:?}");
             f.shutdown().await;
@@ -1078,12 +1078,12 @@ async fn formula_metadata_changes_refuse_stale_meaning_but_allow_unrelated_cells
         for necessary in [false, true] {
             let f = Fixture::new();
             if nested {
-                f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"D4","input":"=CELL(\"width\")"}))]);
+                f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"D4","values":[["=CELL(\"width\")"]]}))]);
             }
             let basis = f.basis().await;
-            f.colleague(&[if necessary { other.clone() } else { ("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"})) }]);
+            f.colleague(&[if necessary { other.clone() } else { ("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]})) }]);
             let before = f.bytes();
-            let result = f.run(basis, "cell.set", json!({"sheet":"sheet:1","cell":"E1","input":formula})).await;
+            let result = f.run(basis, "range.setValues", json!({"sheet":"sheet:1","range":"E1","values":[[formula]]})).await;
             if necessary {
                 match result {
                     Ok(_) => wrong.push(format!("{formula}: stale write accepted")),
@@ -1107,11 +1107,11 @@ async fn formula_metadata_changes_refuse_stale_meaning_but_allow_unrelated_cells
 async fn a_formula_holds_previously_empty_source_cells() {
     for (address, necessary) in [("C5", true), ("C20", false)] {
         let f = Fixture::new();
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"C12","input":"1"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"C12","values":[["1"]]}))]);
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":address,"input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":address,"values":[["99"]]}))]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(C2:C9)"})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(C2:C9)"]]})).await;
         if necessary {
             let error = result.expect_err("a new value in an observed blank source changes the premise");
             assert!(error.to_string().contains("changed") || error.to_string().contains("unknown"), "{error}");
@@ -1129,7 +1129,8 @@ async fn a_formula_holds_a_source_cleared_after_observe() {
     let basis = f.basis().await;
     f.colleague(&[("edit.clearContents", json!({"range":"B5"}))]);
     let before = f.bytes();
-    let error = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(B2:B9)"})).await.expect_err("a cleared source changed");
+    let error =
+        f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(B2:B9)"]]})).await.expect_err("a cleared source changed");
     assert!(error.to_string().contains("deleted") || error.to_string().contains("changed") || error.to_string().contains("unknown"), "{error}");
     assert_eq!(f.bytes(), before);
     f.shutdown().await;
@@ -1145,9 +1146,9 @@ async fn formula_dependency_audit_includes_large_dynamic_and_structured_sources(
             ("table.insert", json!({"range":"A1:B12","name":"Sales","header":true})),
         ]);
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"range":"B7","values":[["99"]]}))]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":formula})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[[formula]]})).await;
         if result.is_ok() || f.bytes() != before {
             failures.push(formula);
         }
@@ -1162,7 +1163,7 @@ async fn conservative_handlers_hold_child_cells_they_read() {
     for (command, params) in [("spelling.change", json!({"cell":"B7","word":"7","to":"seven"}))] {
         let f = Fixture::new();
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"range":"B7","values":[["99"]]}))]);
         let before = f.bytes();
         let result = f.run(basis, command, params).await;
         if result.is_ok() || f.bytes() != before {
@@ -1181,8 +1182,8 @@ async fn conservative_handlers_hold_child_cells_they_read() {
 #[tokio::test(flavor = "multi_thread")]
 async fn structured_formula_allows_changes_outside_its_source_column() {
     for (command, params) in [
-        ("cell.set", json!({"cell":"B20","input":"99"})),
-        ("cell.set", json!({"cell":"A7","input":"Another label"})),
+        ("range.setValues", json!({"range":"B20","values":[["99"]]})),
+        ("range.setValues", json!({"range":"A7","values":[["Another label"]]})),
         ("drawing.transform", json!({"id":"drawing:1","dx":200})),
     ] {
         let f = Fixture::new();
@@ -1192,7 +1193,7 @@ async fn structured_formula_allows_changes_outside_its_source_column() {
         ]);
         let basis = f.basis().await;
         f.colleague(&[(command, params)]);
-        f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(Sales[Amount])"})).await.unwrap();
+        f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(Sales[Amount])"]]})).await.unwrap();
         assert_eq!(f.cell("D1"), 77.0);
         f.shutdown().await;
     }
@@ -1207,9 +1208,9 @@ async fn formula_premises_follow_signed_and_text_formatted_entry() {
             f.colleague(&[("format.numberFormat", json!({"range":"D1","code":"@"}))]);
         }
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"cell":"B7","input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"range":"B7","values":[["99"]]}))]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":input})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[[input]]})).await;
         if result.is_err() != refuse || (refuse && f.bytes() != before) || (!refuse && result.is_ok() && f.cell("D1") != input) {
             failures.push((input, text_format));
         }
@@ -1230,7 +1231,7 @@ async fn structured_formula_refuses_a_changed_table_definition() {
         let basis = f.basis().await;
         f.colleague(&[(command, params)]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(Sales[Amount])"})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(Sales[Amount])"]]})).await;
         assert!(result.is_err(), "the source table changed: {command}");
         assert_eq!(f.bytes(), before);
         f.shutdown().await;
@@ -1243,7 +1244,10 @@ async fn formula_sheet_context_preserves_meaning_across_tab_edits() {
     for kind in ["current-rename", "named-rename-away", "span-move-out"] {
         let f = Fixture::new();
         if kind != "current-rename" {
-            f.colleague(&[("sheet.insert", json!({"name":"Source","before":1})), ("cell.set", json!({"sheet":"Source","cell":"B7","input":"70"}))]);
+            f.colleague(&[
+                ("sheet.insert", json!({"name":"Source","before":1})),
+                ("range.setValues", json!({"sheet":"Source","range":"B7","values":[["70"]]})),
+            ]);
         }
         let basis = f.basis().await;
         let (command, params, input, refuse) = match kind {
@@ -1253,7 +1257,7 @@ async fn formula_sheet_context_preserves_meaning_across_tab_edits() {
         };
         f.colleague(&[(command, params)]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"sheet":"sheet:1","cell":"D1","input":input})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"sheet:1","range":"D1","values":[[input]]})).await;
         if result.is_err() != refuse || (refuse && f.bytes() != before) {
             failures.push(kind);
         }
@@ -1273,8 +1277,10 @@ async fn rename_away_and_name_swap_are_refused_for_writes_by_name() {
         }
         f.colleague(&steps);
         let before = f.bytes();
-        let error =
-            f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await.expect_err("a name cannot silently name another sheet");
+        let error = f
+            .run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]}))
+            .await
+            .expect_err("a name cannot silently name another sheet");
         assert!(error.to_string().contains("changed") || error.to_string().contains("unknown"), "{error}");
         assert_eq!(f.bytes(), before);
         f.shutdown().await;
@@ -1289,7 +1295,7 @@ async fn point_eraser_refuses_a_stroke_moved_out_and_allows_an_unrelated_move() 
         f.colleague(&[("drawing.transform", json!({"ids":[id],"dx":200}))]);
         let before = f.bytes();
         let result =
-            f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":"drawing.erase","params":{"x":50,"y":100}}]})).await;
+            f.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":"drawing.erase","params":{"x":50,"y":100}}]})).await;
         if necessary {
             let error = result.expect_err("point used to cover a different stroke set");
             assert!(error.to_string().contains("relocated") || error.to_string().contains("changed"), "{error}");
@@ -1306,9 +1312,13 @@ async fn epoch_premise_and_off_have_different_stale_write_contracts() {
     for (guard, address, refused) in [(Guard::Premise, "B12", false), (Guard::Epoch, "B12", true), (Guard::Off, "B7", false)] {
         let f = Fixture::new();
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":address,"input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":address,"values":[["99"]]}))]);
         let result = f
-            .call_guard("run", json!({"basis":basis,"steps":[{"command":"cell.set","params":{"sheet":"Data","cell":"B7","input":"42"}}]}), guard)
+            .call_guard(
+                "run",
+                json!({"basis":basis,"steps":[{"command":"range.setValues","params":{"sheet":"Data","range":"B7","values":[["42"]]}}]}),
+                guard,
+            )
             .await;
         assert_eq!(result.is_err(), refused, "{guard:?}: {result:?}");
         if !refused {
@@ -1369,7 +1379,7 @@ async fn fifty_unrelated_changes_table() {
             let result = f
                 .call_guard(
                     "run",
-                    json!({"basis":basis,"steps":[{"command":"cell.set","params":{"sheet":"Data","cell":"B7","input":format!("agent{round}")}}]}),
+                    json!({"basis":basis,"steps":[{"command":"range.setValues","params":{"sheet":"Data","range":"B7","values":[[format!("agent{round}")]]}}]}),
                     guard,
                 )
                 .await;
@@ -1402,7 +1412,7 @@ const CHANGES: &[(&str, &str, &str, [bool; 4])] = &[
 async fn fifty_rounds_mixed_table_with_fixed_necessity_rules() {
     let forms = [
         ("id", "drawing.text", json!({"id":"drawing:1","text":"mine"})),
-        ("sheet id", "cell.set", json!({"sheet":"sheet:1","cell":"B7","input":"42"})),
+        ("sheet id", "range.setValues", json!({"sheet":"sheet:1","range":"B7","values":[["42"]]})),
         ("point", "drawing.erase", json!({"x":50,"y":100})),
         ("structural", "row.insert", json!({"rows":"Data!7:7"})),
     ];
@@ -1420,7 +1430,7 @@ async fn fifty_rounds_mixed_table_with_fixed_necessity_rules() {
             // Evaluate the predeclared point rule from facts. Absolute ink does not move
             // when rows are inserted, so an earlier truth-table shortcut was incorrect.
             let needs_refusal = if *name == "point" { point_before != point_facts(&f.bytes()) } else { necessary[form] };
-            let answer = f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":write,"params":params_write}]})).await;
+            let answer = f.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":write,"params":params_write}]})).await;
             let row = &mut table[kind][form];
             row[0] += 1;
             match answer {
@@ -1469,7 +1479,7 @@ async fn fifty_rounds_added_families_with_fixed_necessity_rules() {
         ("formatting", "format.set", json!({"range":"Data!A7:B7","style":{"font":{"bold":true}}})),
         ("paste", "edit.paste", json!({"at":"B7","text":"42\t43\n44\t45"})),
         ("sort", "data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})),
-        ("named", "cell.set", json!({"name":"Destination","input":"42"})),
+        ("named", "range.setValues", json!({"range":"Destination","values":[["42"]]})),
     ];
     let mut table = vec![vec![[0usize; 6]; 4]; CHANGES.len()];
     let mut seed = 0x9e3779b97f4a7c15u64;
@@ -1482,7 +1492,7 @@ async fn fifty_rounds_added_families_with_fixed_necessity_rules() {
             let basis = f.basis().await;
             f.colleague(&[(command, serde_json::from_str(params).unwrap())]);
             let before = f.bytes();
-            let answer = f.call("run", json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[{"command":write,"params":params_write}]})).await;
+            let answer = f.call("run", json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[{"command":write,"params":params_write}]})).await;
             let row = &mut table[kind][form];
             row[0] += 1;
             match answer {
@@ -1522,9 +1532,9 @@ async fn a_changed_cell_is_refused_but_an_unrelated_cell_is_allowed() {
     for (address, conflict) in [("B7", true), ("B12", false)] {
         let f = Fixture::new();
         let basis = f.basis().await;
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":address,"input":"99"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":address,"values":[["99"]]}))]);
         let before = f.bytes();
-        let ran = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await;
+        let ran = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await;
         if conflict {
             let error = ran.expect_err("overwriting an observed value must conflict");
             assert!(error.to_string().contains("changed"), "{error}");
@@ -1551,9 +1561,9 @@ async fn a_changed_cell_is_refused_but_an_unrelated_cell_is_allowed() {
 async fn creating_the_previously_empty_destination_refuses_a_stale_cell_write() {
     let f = Fixture::new();
     let basis = f.basis().await;
-    f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"}))]);
+    f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]}))]);
     let before = f.bytes();
-    let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"Z20","input":"42"})).await;
+    let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"Z20","values":[["42"]]})).await;
     assert!(result.is_err(), "the destination was empty at basis: {result:?}");
     assert_eq!(f.bytes(), before);
     f.shutdown().await;
@@ -1565,13 +1575,13 @@ async fn formula_text_holds_referenced_values_and_coordinate_windows() {
         ("row.insert", json!({"rows":"Data!2:2"}), true),
         ("row.insert", json!({"rows":"Data!6:6"}), true),
         ("row.insert", json!({"rows":"Data!11:11"}), false),
-        ("cell.set", json!({"sheet":"Data","cell":"B5","input":"99"}), true),
-        ("cell.set", json!({"sheet":"Data","cell":"Z20","input":"99"}), false),
+        ("range.setValues", json!({"sheet":"Data","range":"B5","values":[["99"]]}), true),
+        ("range.setValues", json!({"sheet":"Data","range":"Z20","values":[["99"]]}), false),
     ] {
         let f = Fixture::new();
         let basis = f.basis().await;
         f.colleague(&[(command, params.clone())]);
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(B2:B9)"})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(B2:B9)"]]})).await;
         assert_eq!(result.is_err(), refused, "{command} {params}: {result:?}");
         if refused && command == "row.insert" {
             assert!(result.unwrap_err().to_string().contains("relocated"));
@@ -1587,7 +1597,7 @@ async fn a_formula_using_a_deleted_or_redefined_name_is_refused() {
         f.colleague(&[("name.define", json!({"name":"Revenue","refersTo":"Data!B2:B9"}))]);
         let basis = f.basis().await;
         f.colleague(&[(command, params)]);
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":"=SUM(Revenue)"})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[["=SUM(Revenue)"]]})).await;
         assert!(result.is_err(), "{command}: {result:?}");
         f.shutdown().await;
     }
@@ -1600,15 +1610,15 @@ async fn formula_dependencies_follow_names_and_other_formulas_but_ignore_other_n
         f.colleague(&[
             ("name.define", json!({"name":"Revenue","refersTo":"Data!B2:B9"})),
             ("name.define", json!({"name":"Expenses","refersTo":"Data!B10:B12"})),
-            ("cell.set", json!({"sheet":"Data","cell":"D2","input":"=SUM(B2:B9)"})),
+            ("range.setValues", json!({"sheet":"Data","range":"D2","values":[["=SUM(B2:B9)"]]})),
         ]);
         let basis = f.basis().await;
         if other == "name" {
             f.colleague(&[("name.define", json!({"name":"Expenses","refersTo":"Data!B10:B11"}))]);
         } else {
-            f.colleague(&[("cell.set", json!({"sheet":"Data","cell":other,"input":"99"}))]);
+            f.colleague(&[("range.setValues", json!({"sheet":"Data","range":other,"values":[["99"]]}))]);
         }
-        let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"D1","input":formula})).await;
+        let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"D1","values":[[formula]]})).await;
         assert_eq!(result.is_err(), refused, "{formula}, {other}: {result:?}");
         f.shutdown().await;
     }
@@ -1618,12 +1628,12 @@ async fn formula_dependencies_follow_names_and_other_formulas_but_ignore_other_n
 async fn recalculated_values_are_counted_in_the_receipt() {
     let f = Fixture::new();
     f.colleague(&[
-        ("cell.set", json!({"sheet":"Data","cell":"D1","input":"=B7*2"})),
-        ("cell.set", json!({"sheet":"Data","cell":"D2","input":"=D1+1"})),
-        ("cell.set", json!({"sheet":"Data","cell":"D3","input":"=B7*0"})),
+        ("range.setValues", json!({"sheet":"Data","range":"D1","values":[["=B7*2"]]})),
+        ("range.setValues", json!({"sheet":"Data","range":"D2","values":[["=D1+1"]]})),
+        ("range.setValues", json!({"sheet":"Data","range":"D3","values":[["=B7*0"]]})),
     ]);
     let basis = f.basis().await;
-    let result = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await.unwrap();
+    let result = f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await.unwrap();
     let changes = result["changes"]["changed"].as_array().unwrap();
     let carried: Vec<_> = changes.iter().filter_map(|change| change.get("carries")).collect();
     assert_eq!(carried, vec![&json!({"count":2,"what":"computed cell values"})], "{result}");
@@ -1668,7 +1678,8 @@ async fn an_insert_before_b7_changes_what_the_address_names() {
     let basis = f.basis().await;
     f.colleague(&[("row.insert", json!({"rows":"Data!2:2"}))]);
     let before = f.bytes();
-    let error = f.run(basis, "cell.set", json!({"sheet":"Data","cell":"B7","input":"42"})).await.expect_err("B7 now names the former B6");
+    let error =
+        f.run(basis, "range.setValues", json!({"sheet":"Data","range":"B7","values":[["42"]]})).await.expect_err("B7 now names the former B6");
     assert!(error.to_string().contains("changed") || error.to_string().contains("relocated"), "{error}");
     assert_eq!(f.bytes(), before);
     assert_eq!(f.cell("B8"), 7.0);
@@ -1683,7 +1694,7 @@ async fn blank_axes_do_not_hide_insertions_before_a_structural_gap() {
         ("sheet.insert", json!({"name":"Before","before":0}), json!({"name":"Stale","before":1})),
     ] {
         let f = Fixture::new();
-        f.colleague(&[("cell.set", json!({"sheet":"Data","cell":"J12","input":"boundary"}))]);
+        f.colleague(&[("range.setValues", json!({"sheet":"Data","range":"J12","values":[["boundary"]]}))]);
         let basis = f.basis().await;
         f.colleague(&[(command, before)]);
         let bytes = f.bytes();

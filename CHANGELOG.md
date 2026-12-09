@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- One way per thing (agents): `range.setValues` writes a rich text (`{runs}`) and an array formula
+  (`{formula, array}`) as `cell.get` reads them, and `cell.set` is the editor's; a picture is
+  `drawing.insert {kind: "picture", picture: {path}}` and CSV `data.fromTextCsv {path}`, files in
+  the workspace; `chart.insert` keeps only the chart types `drawing.insert` does not make.
+- A chart is stored as one layer: its axes (`axes`, each with its title and gridlines), `labels`
+  and `grouping` (stacked and percent-stacked are a grouping, not a type).
+- A cell's format is stored, read and taken in the shared words: its fill is the shared fill
+  (`{"color"}`, `{"none": true}`, `{"pattern": {"preset", "fg", "bg"}}`, with `percent12` and
+  `percent6`), raised and lowered text the font's `baseline` (0.3, -0.25), the theme font
+  `themeFont`, the indent `indentLevel`. A rich text's marks are the shared run marks, its
+  underline one word (with `singleAccounting`, `doubleAccounting`). Colours are stored as the
+  shared colour only: a file's legacy palette index or a tint finer than a thousandth is written
+  back as the colour it is, so a tint's last digits may differ.
+
 - Version 0.2.0: Kition's vocabulary unification is an incompatible change, so every Kition
   package moves from 0.1.x to 0.2.0 together. Protocol and format versions stay 1.
 - Scripts are for agents only: the editor has no Automate tab, and no menu, palette row or

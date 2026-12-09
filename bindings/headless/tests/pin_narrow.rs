@@ -61,7 +61,7 @@ async fn stored_formula_sources_ignore_formatting_but_hold_values_and_cell_forma
     let mut failures = Vec::new();
     for (formula, command, params, necessary) in [
         ("=B2*2", "format.numberFormat", json!({"range":"B2","code":"0.00"}), false),
-        ("=B2*2", "cell.set", json!({"cell":"B2","input":"99"}), true),
+        ("=B2*2", "range.setValues", json!({"range":"B2","values":[["99"]]}), true),
         ("=CELL(\"format\",B2)", "format.numberFormat", json!({"range":"B2","code":"0.00"}), true),
         ("=CELL(\"protect\",B2)", "cell.lock", json!({"range":"B2","locked":false}), true),
     ] {
@@ -69,7 +69,7 @@ async fn stored_formula_sources_ignore_formatting_but_hold_values_and_cell_forma
         let basis = f.basis().await;
         f.colleague(&[(command, params)]);
         let before = f.bytes();
-        let result = f.run(basis, "cell.set", json!({"cell":"G7","input":formula})).await;
+        let result = f.run(basis, "range.setValues", json!({"range":"G7","values":[[formula]]})).await;
         if necessary {
             conflict(result, &before, &f);
         } else if let Err(error) = result {

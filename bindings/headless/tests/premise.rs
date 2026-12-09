@@ -94,7 +94,8 @@ impl Fixture {
     }
 
     async fn read(&self, sheet: &str, range: &str) -> Value {
-        self.ok("inspect", json!({ "target": { "sheet": sheet, "range": range } })).await["content"]["rows"].clone()
+        let id = self.sheet(sheet).await["id"].clone();
+        self.ok("inspect", json!({ "target": { "id": id, "range": range } })).await["content"]["rows"].clone()
     }
 
     async fn shutdown(self) {
@@ -127,10 +128,7 @@ async fn a_receipt_names_the_sheets_and_drawing_objects_a_run_changed_by_the_ids
     assert_eq!(ids(&ran["changes"]["changed"]), std::slice::from_ref(&drawing), "{ran}");
     // A drawing object made on a named sheet: `created` names it by the id inspect then lists.
     let ran = f
-        .ok(
-            "run",
-            json!({ "target": { "sheet": sheet }, "steps": [{ "command": "drawing.insert", "params": { "kind": "textBox", "text": "New" } }] }),
-        )
+        .ok("run", json!({ "target": { "id": sheet }, "steps": [{ "command": "drawing.insert", "params": { "kind": "textBox", "text": "New" } }] }))
         .await;
     let listed = f.sheet("Memo").await["drawings"].as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
     let made = listed.iter().find(|id| **id != drawing).unwrap().clone();
@@ -175,11 +173,11 @@ async fn a_run_edits_two_sheets_by_id_and_the_saved_file_keeps_the_persons_sheet
     let ran = f
         .ok(
             "run",
-            json!({ "target": { "sheet": notes }, "steps": [
+            json!({ "target": { "id": notes }, "steps": [
                 { "command": "range.setValues", "params": { "range": "B2", "values": [["Q1", "Q2"]] } },
                 { "command": "format.set", "on": ["B2:C2"], "params": { "style": { "font": { "bold": true } } } },
-                { "command": "range.setValues", "at": { "part": { "sheet": data } }, "params": { "range": "C1", "values": [["Target"], [100], [100]] } },
-                { "command": "sheet.read", "at": { "part": { "sheet": data } }, "params": { "range": "B2:B3" } }
+                { "command": "range.setValues", "at": { "part": { "id": data } }, "params": { "range": "C1", "values": [["Target"], [100], [100]] } },
+                { "command": "sheet.read", "at": { "part": { "id": data } }, "params": { "range": "B2:B3" } }
             ] }),
         )
         .await;
@@ -217,7 +215,7 @@ async fn a_failing_later_step_changes_nothing_and_leaves_the_person_where_they_w
     let refused = f
         .refused(
             "run",
-            json!({ "target": { "sheet": notes }, "steps": [
+            json!({ "target": { "id": notes }, "steps": [
                 { "command": "range.setValues", "params": { "range": "A1", "values": [["kept?"]] } },
                 { "command": "format.set", "params": { "range": "Nowhere!A1", "style": { "font": { "bold": true } } } }
             ] }),
@@ -236,22 +234,23 @@ async fn a_failing_later_step_changes_nothing_and_leaves_the_person_where_they_w
 async fn an_unknown_sheet_a_bad_range_or_a_mixed_on_is_invalid_params() {
     let f = Fixture::new();
     let drawing = f.sheet("Notes").await["drawings"][0]["id"].clone();
+    let (data_id, notes_id) = (f.sheet("Data").await["id"].clone(), f.sheet("Notes").await["id"].clone());
     let before = f.file();
     for (input, says) in [
         (
-            json!({ "target": { "sheet": 99 }, "steps": [{ "command": "range.setValues", "params": { "range": "A1", "values": [[1]] } }] }),
-            "no sheet has id 99",
+            json!({ "target": { "id": "sheet:99" }, "steps": [{ "command": "range.setValues", "params": { "range": "A1", "values": [[1]] } }] }),
+            "no sheet has the id `sheet:99`",
         ),
         (
             json!({ "target": { "sheet": "Nowhere" }, "steps": [{ "command": "range.setValues", "params": { "range": "A1", "values": [[1]] } }] }),
-            "no sheet named `Nowhere`",
+            "id",
         ),
         (
-            json!({ "target": { "sheet": "Data" }, "steps": [{ "command": "format.set", "on": ["B2:ZZZZ9"], "params": { "style": { "font": { "bold": true } } } }] }),
+            json!({ "target": { "id": data_id }, "steps": [{ "command": "format.set", "on": ["B2:ZZZZ9"], "params": { "style": { "font": { "bold": true } } } }] }),
             "neither a range in A1 notation",
         ),
         (
-            json!({ "target": { "sheet": "Notes" }, "steps": [{ "command": "format.set", "on": ["B2", drawing], "params": { "style": { "font": { "bold": true } } } }] }),
+            json!({ "target": { "id": notes_id }, "steps": [{ "command": "format.set", "on": ["B2", drawing], "params": { "style": { "font": { "bold": true } } } }] }),
             "mixes cells and drawing objects",
         ),
         (

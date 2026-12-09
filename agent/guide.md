@@ -29,14 +29,15 @@ sheet_run {"path": "Sales.xlsx", "steps": [
   {"command": "range.setValues", "params": {"range": "A1", "values": [["Region", "Q1", "Q2", "Total"],
     ["North", 1200, 1350, "=B2+C2"], ["South", 800, 950, "=B3+C3"], ["East", 600, 700, "=B4+C4"]]}},
   {"command": "format.set", "params": {"range": "A1:D1", "style": {"font": {"bold": true,
-    "color": {"rgb": "#FFFFFF"}}, "fill": {"pattern": "solid", "fg": {"rgb": "#1F4E78"}}}}},
+    "color": {"rgb": "#FFFFFF"}}, "fill": {"color": {"rgb": "#1F4E78"}}}}},
   {"command": "format.set", "params": {"range": "B2:D4", "style": {"numberFormat": "#,##0"}}},
   {"command": "drawing.insert", "params": {"kind": "chart", "range": "A1:C4",
     "chart": {"kind": "column", "title": "Sales by region"}, "frame": {"x": 300, "y": 10, "width": 360, "height": 220}}}
 ]}
 ```
 
-The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"id": "drawing:1", …}` changes it.
+The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"id": "drawing:1", …}` changes it
+with the members `drawing.describe` reads (`grouping`, `labels`, `axes` by id).
 
 ### When something is wrong
 
@@ -47,9 +48,9 @@ The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"id": "drawing:1",
 | `` `sheet` holds the position 0 `` | `"sheet:1"` or the sheet's name |
 | `has no parameter X (it takes …)` | use a listed parameter |
 | a colour refused | `{"rgb": "#1F4E78"}` or `{"theme": "accent1"}` |
-| `an address means something only on its sheet` | `"Data!B2"`, or the run's `target: {"sheet": "sheet:2"}` |
+| `an address means something only on its sheet` | `"Data!B2"`, or the run's `target: {"id": "sheet:2"}` |
 | `chart type X` unsupported | column, bar, line, pie, area, scatter, doughnut or radar |
-| `commands that name files are not available` | write data with `range.setValues`; files go out with `sheet_export` |
+| a path refused | a file inside the workspace, relative to it: `drawing.insert {kind: "picture", picture: {path}}`, `data.fromTextCsv {path}` |
 | `conflict` | read `others`; send again with the new `revision` |
 | `sheet.formula-error` | fix the formula or guard it (`=IF(C3=0,"",B3/C3)`) |
 
@@ -69,8 +70,7 @@ The kit's prefix is `sheet`. Its tools are:
 | `sheet_inspect` | The workbook as JSON (its sheets, the used range and the values), with a preview |
 | `sheet_query` | Reads objects of the workbook's object model by id, or by following fields from the root |
 | `sheet_commands` | Finds commands by keywords, each with its parameter schema |
-| `sheet_run` | Runs a list of command steps |
-| `sheet_batch` | Runs one batch of object-model operations |
+| `sheet_run` | Runs a list of command steps; every change is a command |
 | `sheet_check` | What is wrong with the workbook, as diagnostics |
 | `sheet_create` | Makes a new `.xlsx` workbook |
 | `sheet_export` | Writes the workbook to a new PDF, PNG, CSV or HTML file |
@@ -79,10 +79,12 @@ The kit's prefix is `sheet`. Its tools are:
 Every tool takes `path`, the workbook's path in the workspace. With `draft: true` your edits go to
 your draft of the workbook and leave the file as it is; only the person merges or discards a draft.
 
-The kit reads and writes only the workbook Kition opened for you. Commands that name a file by
-path (`file.open`, `file.save`, `data.fromTextCsv`, `data.getData`, `image.insert`, …) are not
-offered: enter data with `range.setValues`, and write files with `sheet_export`. Pictures cannot be
-inserted by an agent yet. Spelling (`spelling.check`) is not available.
+The kit writes only the workbook Kition opened for you; files go out with `sheet_export`. Two
+commands read a file you name by its path in the workspace (relative to it; a path outside it is
+refused): `drawing.insert {"kind": "picture", "picture": {"path": "logo.png", "description":
+"Company logo"}, "frame": {"x": 20, "y": 20, "width": 120, "height": 60}}` inserts a picture, and
+`data.fromTextCsv {"path": "sales.csv"}` imports CSV into a new sheet (`{"text": …}` imports CSV
+text you give). Spelling (`spelling.check`) is not available.
 
 ## One way to do each thing
 
@@ -92,11 +94,12 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 
 | To | Use |
 |---|---|
-| write values and formulas | `range.setValues {range, values}` (a rich-text cell or an array formula: `cell.set`) |
+| write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them |
 | format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads |
 | merge cells | `cell.merge {range}`, `cell.unmerge {range}` |
 | copy a cell down or across | `edit.autoFill {source, target, mode: "copy"}` |
-| make, change, move, order, group, delete shapes, text boxes and charts | `drawing.insert`, `drawing.format`, `drawing.text`, `drawing.chart`, `drawing.transform`, `drawing.arrange`, `drawing.group`, `drawing.delete` |
+| make, change, move, order, group, delete shapes, text boxes, pictures and charts | `drawing.insert`, `drawing.format`, `drawing.text`, `drawing.chart`, `drawing.transform`, `drawing.arrange`, `drawing.group`, `drawing.delete` |
+| a waterfall, histogram, funnel, treemap, sunburst, box and whisker, stock or bubble chart | `chart.insert {range, kind}` (the other types: `drawing.insert`) |
 | ink | `drawing.ink {strokes}`, `drawing.erase` |
 | freeze panes | `view.freezePanes {sheet, cell}` (`"A2"` freezes the top row) |
 | zoom | `view.zoom {sheet, zoom}` |
@@ -143,25 +146,31 @@ A command acts on what its parameters name, never on the person's selection or a
   `kind` (`{"kind": "cellValue", …}`), and lengths in points with ratios as fractions (a print scale
   of 100% is `1`). `format.set` takes a style in that form, member for member what `cell.get`
   answers in `style`: `{"font": {"bold": true, "fontFamily": "Calibri", "fontSize": 11, "color":
-  {"rgb": "#1F4E78"}}, "fill": {"pattern": "solid", "fg": {"rgb": "#DDEBF7"}}, "borders":
+  {"rgb": "#1F4E78"}}, "fill": {"color": {"rgb": "#DDEBF7"}}, "borders":
   {"bottom": {"style": "thin", "color": {"rgb": "#808080"}}}, "align": {"horizontal": "center",
-  "wrap": true}, "numberFormat": "0.0%", "protection": {"locked": false}}`. `row.setHeight`'s
+  "wrap": true}, "numberFormat": "0.0%", "protection": {"locked": false}}`. A fill is the shared
+  fill: `{"color": …}`, `{"none": true}` or `{"pattern": {"preset": "percent50", "fg", "bg"}}`;
+  raised and lowered text is the font's `baseline` (`0.3`, `-0.25`), an indent `align.indentLevel`. `row.setHeight`'s
   `height`, `column.setWidth`'s `width` and `page.pageSetup`'s margins are points (72 to the inch);
   `sheet_inspect`'s `rowHeights` and `colWidths` are points too.
 - **Colours** are colour objects, in stored values and command parameters alike:
-  `{"rgb": "#C00000"}` or `{"theme": "accent1", "mods": [["lumMod", 0.75]]}`; never a string.
+  `{"rgb": "#C00000"}` or `{"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}`; never a string.
 - **Document properties** are the workbook's `properties` (`title`, `author`, …, `custom`).
 - **Shapes** are the shared drawing object: `drawing.describe` answers, member for member, what
   the sheet stores (`kind` `shape`, `textBox` or `ink`; the outline is `geometry`'s preset name or
   custom paths; `fill`, `stroke` and `effects`). `drawing.format` and `drawing.insert` take the
   same JSON, and a shape's `frame` (`x`, `y`, `width`, `height`, `rotation`, `flipH`, `flipV`, in
   points and degrees). A shape's `text` is the shared text object (`paragraphs` with `align` and
-  `runs` with `fontFamily`, `fontSize`, `bold`, `italic`, `underline`, `color`). A chart is
-  `drawing.insert {kind: "chart", range, chart: {kind, title, legend}}`; `drawing.chart` changes
-  its kind, title, legend, data labels, gridlines, axis titles and series colours.
+  `runs` with `fontFamily`, `fontSize`, `bold`, `italic`, `underline` (a word: `"single"`),
+  `color`). A chart is `drawing.insert {kind: "chart", range, chart: {kind, grouping, title,
+  legend}}` (`grouping`: `clustered`, `stacked`, `percentStacked`); `drawing.chart` changes what
+  `drawing.describe` reads: kind, grouping, title, legend, `labels {value, position}`, `axes`
+  (each by its `id`: 1 the category axis, 2 the value axis; `title`, `min`, `max`,
+  `majorGridlines`) and series colours. A described chart, given `range`, inserts as described.
+  A picture is `drawing.insert {kind: "picture", picture: {path, description}, frame}`.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,
   counted from 1, then the cell **values**. A formula cell shows its computed value, not its
-  formula. `target: {"sheet": "sheet:2", "range": "A1:F40"}` shows that sheet and range without
+  formula. `target: {"id": "sheet:2", "range": "A1:F40"}` shows that sheet and range without
   making the sheet active.
 - Diagnostics name their `sheet` and `cell` (or range) in `target`.
 
@@ -170,9 +179,9 @@ A command acts on what its parameters name, never on the person's selection or a
 Nothing a call does depends on, or leaves behind, the sheet or cells the person has active or
 selected: name them.
 
-- A `sheet_run` step is `{command, params?, on?, at?}`. The run's `target` (`{"sheet": …}`) is the
-  sheet every step acts in; a step's `at.part` (`{"sheet": …}`) overrides it for that step. A
-  sheet is `{"sheet": "sheet:2"}` or `{"sheet": "Notes"}`.
+- A `sheet_run` step is `{command, params?, on?, at?}`. The run's `target` is the sheet every
+  step acts in; a step's `at.part` overrides it for that step. A sheet is named by its id alone,
+  as `sheet_inspect` lists it: `{"id": "sheet:2"}`.
 - `on` names what the step acts on: **cells** as A1 ranges (`["B2:D10"]`) **or drawing objects**
   by id (`["drawing:5"]`), never both in one step. It goes into the command's own parameter for it
   (`range`, `ids`, `id` or `chart`); do not give that parameter too. Cells in `on` without a sheet
@@ -184,7 +193,7 @@ selected: name them.
 
 ## Previews of a named range
 
-`sheet_inspect` with `"preview": true` draws `target`: `{"sheet": "sheet:2", "range": "A1:H30"}`.
+`sheet_inspect` with `"preview": true` draws `target`: `{"id": "sheet:2", "range": "A1:H30"}`.
 Without a sheet it draws the first sheet, never the active one; without a range, the sheet's used
 range, cut to 5000 cells (`preview.capped` says so). The picture has the row numbers and column
 letters. `scale` (at most 4) and `maxSize` (the longest side in pixels) set its size. A range of
@@ -192,11 +201,11 @@ more than 5000 cells is refused: ask for a smaller one, and read values with `sh
 
 ## What a call changed, and what others changed
 
-- **Receipts.** A successful `sheet_run` or `sheet_batch` answers `changes`: `created`, `changed`,
+- **Receipts.** A successful `sheet_run` answers `changes`: `created`, `changed`,
   `moved` and `deleted`, naming sheets (`sheet:2`) and drawing objects (`drawing:5`) by the ids
   `sheet_inspect` lists, and `diagnostics: {new, resolved}`. Cell edits name their positional cell
   object; read the range back with `sheet.read` to see the values.
-- **Pass the latest `revision` as `basis`.** Every answer of inspect, query, run and batch has a
+- **Pass the latest `revision` as `basis`.** Every answer of inspect, query and run has a
   short `revision`. Pass the last one as `basis` on your next call: the answer then says what
   others (people, other agents, changes made in the file) changed since, in `others`.
 - **A `conflict`** (retryable) means others changed what the write acts on since your `basis`.
@@ -217,7 +226,8 @@ more than 5000 cells is refused: ask for a smaller one, and read values with `sh
   updating.
 - `sheet.read` answers values; with `"formulas": true` formulas, with `"formatted": true` the text
   each cell shows.
-- `cell.get {cell}` answers one cell's `style`, rich text (`runs`), comment and link.
+- `cell.get {cell}` answers one cell's `style`, rich text (`runs`), array formula (`array`),
+  comment and link; `range.setValues` takes the runs and the array formula back in that form.
 
 ## Example: fix a division by zero the check reports
 
@@ -231,7 +241,7 @@ After `range.setValues {"range": "C3", "values": [[0]]}`, `sheet_check` answers:
 Guard the formula instead of deleting it:
 
 ```json
-sheet_run { "path": "sales.xlsx", "target": { "sheet": "Data" },
+sheet_run { "path": "sales.xlsx", "target": { "id": "sheet:1" },
   "steps": [{ "command": "range.setValues", "params": { "range": "D3", "values": [["=IF(C3=0,\"\",B3/C3)"]] } }] }
 ```
 
@@ -243,7 +253,7 @@ sheet_run { "path": "sales.xlsx", "target": { "sheet": "Data" },
 sheet_run {
   "path": "budget.xlsx",
   "steps": [
-    { "command": "range.setValues", "at": { "part": { "sheet": "Data" } },
+    { "command": "range.setValues", "at": { "part": { "id": "sheet:1" } },
       "params": { "range": "A5", "values": [["Total", "=SUM(B2:B4)"]] } },
     { "command": "format.set", "params": { "range": "Notes!A1:D1", "style": { "font": { "bold": true } } } }
   ]

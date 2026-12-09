@@ -77,7 +77,7 @@ async fn default_name_definition_holds_its_selection_address() {
     let result = fixture
         .call(
             "run",
-            json!({"basis":basis,"target":{"sheet":"sheet:1"},"steps":[
+            json!({"basis":basis,"target":{"id":"sheet:1"},"steps":[
                 {"command":"name.define","on":["C5"],"params":{"name":"Chosen"}}
             ]}),
         )
