@@ -94,7 +94,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 
 | To | Use |
 |---|---|
-| write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them |
+| write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them; a text with no font in its runs is the plain string, an empty cell `null` |
 | format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads |
 | merge cells | `cell.merge {range}`, `cell.unmerge {range}` |
 | copy a cell down or across | `edit.autoFill {source, target, mode: "copy"}` |
@@ -132,7 +132,12 @@ A command acts on what its parameters name, never on the person's selection or a
   rows or columns created or deleted, on which sheet, at which index; read the range again after
   a shift. Object-model cells use positional tool addresses (`cell:1!B7`, with the sheet id), and
   labels such as `Data!B7`: addresses, not identities that follow cell content across a shift.
+  A `range` may also be a defined name (`"range": "Rate"`), as a formula writes it: the cells of
+  its definition.
 - **Defined names** have `name:<id>` tool ids, preserved on rename and save/reopen.
+- **Named styles:** a built-in style by its name (`style.apply {range, name: "Good"}`,
+  `table.style {table, style: "TableStyleMedium2"}`), a style the workbook defines by its id
+  (`style:cell:…`, `style:table:…`, as `sheet_query {"follow": "styleObjects"}` lists them).
 - **Tables and pivots** have `table:<sheetId>:<id>` and `pivot:<sheetId>:<id>` ids;
   `pivot.insert` answers the pivot's id. A sheet holds its features as objects: `tables` (each
   `Table` with its `columns`), `pivots`, `merges`, `conditionalFormats`, `validations` and `sparklines`,
@@ -140,6 +145,9 @@ A command acts on what its parameters name, never on the person's selection or a
 - **Comments** are `CommentThread` objects: `anchor`, `kind` (`note` or `thread`), `resolved`,
   `hidden` and `comments` (each with `author`, `name`, `body` and `created`). Add one with
   `comment.add {cell, body}`.
+- **Links** are in a sheet's `hyperlinks`, by cell: `{"link": {"kind": "url", "url": "https://…"}}`
+  or, to a place in the workbook, `{"link": {"kind": "place", "sheet": "sheet:2", "range": …}}`
+  (the range follows rows and columns inserted before it). Add one with `link.insert {cell, target}`.
 - **Values** (a cell's `style`, a rule, print settings, the objects' `props`) are written the way
   the file stores them: member names in lower camel case (`numberFormat`, `diagonalDown`), words in
   lower camel case (`"center"`, `"thin"`, `"moveAndSize"`), a value of several shapes with its
@@ -167,7 +175,10 @@ A command acts on what its parameters name, never on the person's selection or a
   `drawing.describe` reads: kind, grouping, title, legend, `labels {value, position}`, `axes`
   (each by its `id`: 1 the category axis, 2 the value axis; `title`, `min`, `max`,
   `majorGridlines`) and series colours. A described chart, given `range`, inserts as described.
-  A picture is `drawing.insert {kind: "picture", picture: {path, description}, frame}`.
+  A picture reads `{"kind": "picture", "frame": …, "picture": {"media": "kition-asset:…",
+  "description": "Logo"}}`; `drawing.insert` takes that back (`picture: {media}` copies a picture
+  the workbook holds) or a new image file, `picture: {path, description}`. It moves and resizes
+  with `drawing.transform`; `drawing.format {picture: {description}}` changes its text.
 - `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,
   counted from 1, then the cell **values**. A formula cell shows its computed value, not its
   formula. `target: {"id": "sheet:2", "range": "A1:F40"}` shows that sheet and range without
