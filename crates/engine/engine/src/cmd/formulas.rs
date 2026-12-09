@@ -287,36 +287,49 @@ pub struct NamedCell {
 
 /// Resolves static references and aliases without evaluating a dynamic range formula.
 pub fn named_cell(wb: &Workbook, context: usize, name: &str) -> Result<NamedCell> {
+    let named = named_range(wb, context, name, "cell.set")?;
+    if !named.range.is_single() {
+        return Err(bad("cell.set", "the name must refer to one cell"));
+    }
+    Ok(NamedCell { sheet: named.sheet, at: named.range.start, definitions: named.definitions })
+}
+
+/// A static name's cells (one sheet, one rectangle) and the definitions traversed to resolve it.
+pub struct NamedRange {
+    pub sheet: usize,
+    pub range: RangeRef,
+    pub definitions: Vec<usize>,
+}
+
+/// The cells defined name `name` names, seen from sheet `context` (its scope), through aliases,
+/// without evaluating a dynamic formula; `command` names the command in a refusal.
+pub fn named_range(wb: &Workbook, context: usize, name: &str, command: &str) -> Result<NamedRange> {
     use kition_sheet_formula::{Expr, SheetSel};
     let mut name = name.to_owned();
     let mut context = context;
     let mut definitions = Vec::new();
     for _ in 0..64 {
-        let definition = wb.name(&name, context).ok_or_else(|| bad("cell.set", format!("no defined name `{name}`")))?;
-        let index = wb.names.iter().position(|candidate| std::ptr::eq(candidate, definition)).ok_or_else(|| bad("cell.set", "the name is gone"))?;
+        let definition = wb.name(&name, context).ok_or_else(|| bad(command, format!("no defined name `{name}`")))?;
+        let index = wb.names.iter().position(|candidate| std::ptr::eq(candidate, definition)).ok_or_else(|| bad(command, "the name is gone"))?;
         if definitions.contains(&index) {
-            return Err(bad("cell.set", "defined names form a cycle"));
+            return Err(bad(command, "defined names form a cycle"));
         }
         definitions.push(index);
         context = definition.scope.unwrap_or(context);
-        match kition_sheet_formula::parse(definition.formula.trim_start_matches('=')).map_err(|error| bad("cell.set", error.to_string()))? {
+        match kition_sheet_formula::parse(definition.formula.trim_start_matches('=')).map_err(|error| bad(command, error.to_string()))? {
             Expr::Name(alias) => name = alias,
             Expr::Ref(reference) => {
                 let sheet = match reference.sheet {
                     SheetSel::Current => context,
-                    SheetSel::Named(ref name) => wb.sheet_index(name).ok_or_else(|| bad("cell.set", "the name refers to a missing sheet"))?,
-                    _ => return Err(bad("cell.set", "the name must refer to one cell on one sheet")),
+                    SheetSel::Named(ref name) => wb.sheet_index(name).ok_or_else(|| bad(command, "the name refers to a missing sheet"))?,
+                    _ => return Err(bad(command, "the name must refer to cells on one sheet")),
                 };
-                let range = reference.range();
-                if !range.is_single() {
-                    return Err(bad("cell.set", "the name must refer to one cell"));
-                }
-                return Ok(NamedCell { sheet, at: range.start, definitions });
+                return Ok(NamedRange { sheet, range: reference.range(), definitions });
             }
-            _ => return Err(bad("cell.set", "the name must be a static single-cell reference")),
+            _ => return Err(bad(command, format!("the name `{name}` is not a static reference to cells"))),
         }
     }
-    Err(bad("cell.set", "defined-name resolution exceeds 64 references"))
+    Err(bad(command, "defined-name resolution exceeds 64 references"))
 }
 
 fn delete_name(s: &mut Session, p: &Json) -> Result<Json> {

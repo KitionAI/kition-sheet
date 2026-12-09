@@ -2731,7 +2731,19 @@ impl KitDocument for SheetDocument {
     }
 
     fn under(&self, command: &str, params: &Json) -> Result<Option<kition_kit::Under>, String> {
-        let under = self.shared_edit_premises(command, params, self.call_premises(command, params)?)?;
+        // A write through a defined name stands on the name's definition and on its cells.
+        let under = match self.named_write(command, params)? {
+            named_premises::NamedWrite::None => self.shared_edit_premises(command, params, self.call_premises(command, params)?)?,
+            named_premises::NamedWrite::Entry(entry) => self.shared_edit_premises("cell.set", &entry, self.call_premises("cell.set", &entry)?)?,
+            named_premises::NamedWrite::Cells(cells, definitions) => {
+                let mut under = self.shared_edit_premises(command, &cells, self.call_premises(command, &cells)?)?;
+                if let Some(under) = under.as_mut() {
+                    self.name_definition_premises(under, &definitions)?;
+                    place::merged(under);
+                }
+                under
+            }
+        };
         let state = self.doc_state()?;
         let objects = state.kdm().map(|kdm| kdm.model().ids());
         Ok(under.map(|mut under| {
@@ -2747,7 +2759,11 @@ impl KitDocument for SheetDocument {
     }
 
     fn covered(&self, command: &str, params: &Json, objects: &[kition_kit::CoveredAsk]) -> Result<Option<kition_kit::CoveredAt>, String> {
-        self.logical_axis_covered(command, params, objects)
+        match self.named_write(command, params)? {
+            named_premises::NamedWrite::None => self.logical_axis_covered(command, params, objects),
+            named_premises::NamedWrite::Entry(entry) => self.logical_axis_covered("cell.set", &entry, objects),
+            named_premises::NamedWrite::Cells(cells, _) => self.logical_axis_covered(command, &cells, objects),
+        }
     }
 
     fn content_at(&self, ask: &kition_kit::ContentAsk, _history: &dyn kition_kit::HistoricalBlobs) -> Result<Option<bool>, String> {

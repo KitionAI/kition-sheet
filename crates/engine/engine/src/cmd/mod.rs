@@ -244,25 +244,55 @@ pub(crate) fn ok() -> Result<Json> {
 }
 
 /// A range parameter (`"A1:B2"`, `"Sheet2!A1"`, `"B:B"`), defaulting to the current selection's
-/// areas.
+/// areas. `range` may be a defined name: a reference in the sheet's reference grammar, as a formula
+/// writes it, naming the cells of its definition.
 pub fn target_ranges(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
+    if let Some(named) = defined_range(s, p)? {
+        return Ok(vec![named.range]);
+    }
     if let Some(r) = str_param(p, "range").or_else(|| str_param(p, "cell")) {
         let (_, body) = split_sheet(r);
         let mut out = Vec::new();
         for part in body.split(',') {
-            out.push(RangeRef::parse(part).ok_or_else(|| bad("range", format!("not a range: `{part}`")))?);
+            out.push(RangeRef::parse(part).ok_or_else(|| bad("range", format!("not a range or a defined name: `{part}`")))?);
         }
         return Ok(out);
     }
     Ok(s.doc()?.selection.ranges.clone())
 }
 
+/// The `range` parameter when it is a defined name rather than A1 references (`Rate`,
+/// `Data!Rate` for a name scoped to Data): the cells its definition names, seen from the sheet
+/// the call names. `None` for A1 references, and for text no name in scope has.
+pub fn defined_range(s: &Session, p: &Json) -> Result<Option<formulas::NamedRange>> {
+    let Some(text) = str_param(p, "range") else { return Ok(None) };
+    let (_, body) = split_sheet(text);
+    if body.split(',').all(|part| RangeRef::parse(part).is_some()) {
+        return Ok(None);
+    }
+    let context = context_sheet(s, p)?;
+    let wb = &s.doc()?.wb;
+    if wb.name(body, context).is_none() {
+        return Ok(None);
+    }
+    formulas::named_range(wb, context, body, "range").map(Some)
+}
+
 pub(crate) fn target_range(s: &Session, p: &Json) -> Result<RangeRef> {
     Ok(target_ranges(s, p)?.first().copied().unwrap_or_default())
 }
 
-/// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one.
+/// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one; a
+/// `range` that is a defined name, the sheet of the cells it names.
 pub(crate) fn target_sheet(s: &Session, p: &Json) -> Result<usize> {
+    if let Some(named) = defined_range(s, p)? {
+        return Ok(named.sheet);
+    }
+    context_sheet(s, p)
+}
+
+/// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one.
+fn context_sheet(s: &Session, p: &Json) -> Result<usize> {
     let d = s.doc()?;
     if let Some(v) = p.get("sheet") {
         if let Some(i) = v.as_u64() {

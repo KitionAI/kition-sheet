@@ -2088,6 +2088,40 @@ fn entering_a_cell_with_runs_keeps_them_when_they_spell_its_text() {
     assert!(s.execute("cell.set", json!({"cell": "D4", "input": "x", "runs": "bold"})).is_err());
 }
 
+/// A cell is written one way: a plain text as the string, an empty cell as null; `{runs}` is for a
+/// text whose runs carry a font, and one that does not is refused naming the plain value.
+#[test]
+fn a_plain_or_empty_cell_written_as_runs_is_refused_naming_its_plain_value() {
+    let mut s = rich_session();
+    for (runs, plain) in [(json!([{"text": "ab"}, {"text": "c"}]), "\"abc\""), (json!([{"text": ""}]), "null"), (json!([]), "null")] {
+        let error = s.execute("range.setValues", json!({"range": "E1", "values": [[{"runs": runs}]]})).unwrap_err().to_string();
+        assert!(error.contains(&format!("write {plain}")) || error.contains(&format!("write the string {plain}")), "{runs}: {error}");
+    }
+    assert!(s.doc().unwrap().wb.active().unwrap().cell(CellRef::parse("E1").unwrap()).is_none(), "nothing was written");
+    s.execute("range.setValues", json!({"range": "E1", "values": [[{"runs": [{"text": "a", "font": {"bold": true}}, {"text": "b"}]}]]})).unwrap();
+    assert_eq!(runs(&s, "E1").len(), 2);
+}
+
+/// `range` is a reference in the sheet's reference grammar: a defined name names the cells of its
+/// definition, on their sheet, as a formula reads it.
+#[test]
+fn a_range_may_be_a_defined_name() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("sheet.insert", json!({"name": "Data", "before": 9})).unwrap();
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    s.execute("name.define", json!({"name": "Destination", "refersTo": "=Data!$B$7"})).unwrap();
+    s.execute("name.define", json!({"name": "Block", "refersTo": "=Data!$C$2:$D$3"})).unwrap();
+    s.execute("range.setValues", json!({"range": "Destination", "values": [[42]]})).unwrap();
+    s.execute("range.setValues", json!({"range": "Block", "values": [[1, 2], [3, 4]]})).unwrap();
+    let get = |s: &mut Session, cell: &str| s.execute("cell.get", json!({"sheet": "Data", "cell": cell})).unwrap()["value"].clone();
+    assert_eq!(get(&mut s, "B7"), json!(42.0));
+    assert_eq!((get(&mut s, "C2"), get(&mut s, "D3")), (json!(1.0), json!(4.0)));
+    assert!(s.execute("cell.get", json!({"sheet": "Sheet1", "cell": "B7"})).unwrap()["value"].is_null(), "the active sheet is untouched");
+    let unknown = s.execute("range.setValues", json!({"range": "Nowhere", "values": [[1]]})).unwrap_err().to_string();
+    assert!(unknown.contains("not a range or a defined name"), "{unknown}");
+}
+
 /// A cell's runs read with cell.get go back to range.setValues unchanged: a run's colour reads as
 /// the shared colour (`{"rgb": "#FF0000"}`), a file's legacy index as the colour it is, with no
 /// second spelling beside it.

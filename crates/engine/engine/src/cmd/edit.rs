@@ -516,6 +516,14 @@ fn value_object(o: &serde_json::Map<String, Json>, at: CellRef) -> Result<Entry>
             if runs.iter().map(|r| r.text.chars().count()).sum::<usize>() > 32_767 {
                 return Err(bad("range.setValues", "a cell holds at most 32767 characters"));
             }
+            // A cell is written one way: a plain one as its plain value, never as runs.
+            let text: String = runs.iter().map(|r| r.text.as_str()).collect();
+            if text.is_empty() {
+                return Err(bad("range.setValues", "{runs} with no text is an empty cell: write null"));
+            }
+            if runs.iter().all(|r| r.font.is_empty()) {
+                return Err(bad("range.setValues", format!("{{runs}} whose runs have no font is a plain text: write the string {}", json!(text))));
+            }
             Ok(Entry::Rich(runs))
         }
         ["array", "formula"] | ["formula", "array"] => {
