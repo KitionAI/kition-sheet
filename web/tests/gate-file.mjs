@@ -200,7 +200,7 @@ async function buildFeatureBook() {
     { command: 'chart.insert', params: { range: 'A1:B4', kind: 'pie', at: 'M2' } },
     { command: 'shape.insert', params: { kind: 'rectangle', at: 'A8', width: 120, height: 40, text: '形状文字' } },
     { command: 'textBox.insert', params: { at: 'A12', width: 140, height: 40, text: '文本框文字' } },
-    { command: 'view.gridlines', params: { on: false } },
+    { command: 'view.gridlines', params: { showGridlines: false } },
     { command: 'sheet.activate', params: { sheet: '隐藏表' } },
     { command: 'cell.set', params: { cell: 'A1', input: '隐藏的工作表' } },
     { command: 'sheet.activate', params: { sheet: '对象' } },

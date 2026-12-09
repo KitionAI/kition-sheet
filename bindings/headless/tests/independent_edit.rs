@@ -93,7 +93,7 @@ async fn sheet_structure_commands_declare_workbook_protection() {
             let f = Fixture::new();
             let basis = f.basis().await;
             if related {
-                f.colleague(&[("workbook.protect", json!({"on":true}))]);
+                f.colleague(&[("workbook.protect", json!({"protectedStructure":true}))]);
             } else {
                 f.colleague(&[("cell.set", json!({"cell":"Sheet1!D10","input":"unrelated"}))]);
             }

@@ -17,7 +17,7 @@ pub fn specs() -> Vec<CommandSpec> {
             protect_sheet
         ),
         cmd!("sheet.unprotect", "Unprotect Sheet", ["Review", "Protect"], None, "{password?}", has_doc, unprotect_sheet),
-        cmd!("workbook.protect", "Protect Workbook", ["Review", "Protect"], None, "{on?: bool}", has_doc, protect_workbook),
+        cmd!("workbook.protect", "Protect Workbook", ["Review", "Protect"], None, "{protectedStructure?: bool}", has_doc, protect_workbook),
         cmd!(query "workbook.statistics", "Workbook Statistics", ["Review", "Proofing"], None, "{}", has_doc, stats),
         cmd!(query "accessibility.check", "Check Accessibility", ["Review", "Accessibility"], None, "{} → issues", has_doc, accessibility),
     ]
@@ -62,10 +62,10 @@ fn unprotect_sheet(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn protect_workbook(s: &mut Session, p: &Json) -> Result<Json> {
     let cur = s.doc()?.wb.protected_structure;
-    let on = bool_param(p, "on").unwrap_or(!cur);
+    let on = bool_param(p, "protectedStructure").unwrap_or(!cur);
     edit(s, |cx| {
         cx.wb.protected_structure = on;
-        Ok(json!({"on": on}))
+        Ok(json!({"protectedStructure": on}))
     })
 }
 

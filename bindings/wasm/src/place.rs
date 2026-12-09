@@ -165,11 +165,11 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
         "view.headings" => &["props.showHeadings"],
         "view.showZeros" => &["props.showZeros"],
         "view.rightToLeft" => &["props.rightToLeft"],
-        "view.gridlineColor" => &["props.gridColor"],
+        "view.gridlineColor" => &["props.gridlineColor"],
         "column.setDefaultWidth" => &["props.defaultColWidth"],
         "page.orientation" => &["props.print.orientation"],
         "page.size" => &["props.print.paper"],
-        "page.margins" => &["props.print.margins"],
+        "page.margins" => &["props.print.margins", "props.print.headerDistance", "props.print.footerDistance"],
         "page.scaleToFit" => {
             let scale = params.get("scale").and_then(Value::as_f64).is_some();
             let mut fields = Vec::new();
@@ -972,7 +972,7 @@ impl SheetDocument {
         match command {
             "sheet.rename" => sheet_fields.push("name".into()),
             "sheet.tabColor" => sheet_fields.push("props.tabColor".into()),
-            "sheet.hide" | "sheet.unhide" => sheet_fields.push("props.visibility".into()),
+            "sheet.hide" | "sheet.unhide" => sheet_fields.push("props.hidden".into()),
             "sheet.move" => {
                 let destination = params.get("to").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or(si);
                 window(&mut under, "workbook", "sheets", destination, destination);

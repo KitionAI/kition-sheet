@@ -66,12 +66,16 @@ pub struct Table {
     /// Whole table including header and totals rows.
     pub range: RangeRef,
     pub header_row: bool,
+    #[serde(rename = "totalRow")]
     pub totals_row: bool,
     pub columns: Vec<TableColumn>,
     pub style: String,
     pub banded_rows: bool,
+    #[serde(rename = "bandedColumns")]
     pub banded_cols: bool,
+    #[serde(rename = "firstColumn")]
     pub first_col: bool,
+    #[serde(rename = "lastColumn")]
     pub last_col: bool,
     pub filter_button: bool,
     /// The table's own filter (its header's buttons): column offset within `range` → criterion.

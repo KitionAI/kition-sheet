@@ -48,27 +48,33 @@ pub fn specs() -> Vec<CommandSpec> {
             table_delete_style
         ),
         cmd!("table.setDefaultStyle", "Set As Default Table Style", [], None, "{name} (\"\": Kition Sheet's default)", has_doc, table_default_style),
-        cmd!("table.totalRow", "Total Row", ["Table", "Table Style Options"], None, "{table?, on?: bool}", has_doc, |s, p| table_flag(
+        cmd!("table.totalRow", "Total Row", ["Table", "Table Style Options"], None, "{table?, totalRow?: bool}", has_doc, |s, p| table_flag(
             s, p, "totals"
         )),
-        cmd!("table.bandedRows", "Banded Rows", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, |s, p| table_flag(
+        cmd!("table.bandedRows", "Banded Rows", ["Table", "Table Style Options"], None, "{table?, bandedRows?: bool}", has_doc, |s, p| table_flag(
             s,
             p,
             "bandedRows"
         )),
-        cmd!("table.bandedColumns", "Banded Columns", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, |s, p| table_flag(
-            s,
-            p,
-            "bandedCols"
+        cmd!("table.bandedColumns", "Banded Columns", ["Table", "Table Style Options"], None, "{table?, bandedColumns?: bool}", has_doc, |s, p| {
+            table_flag(s, p, "bandedCols")
+        }),
+        cmd!("table.headerRow", "Header Row", ["Table", "Table Style Options"], None, "{table?, headerRow?: bool}", has_doc, table_header),
+        cmd!("table.filterButton", "Filter Button", ["Table", "Table Style Options"], None, "{table?, filterButton?: bool}", has_doc, |s, p| {
+            table_flag(s, p, "filter")
+        }),
+        cmd!(
+            "table.firstColumn",
+            "First Column",
+            ["Table", "Table Style Options"],
+            None,
+            "{table?, firstColumn?: bool}",
+            has_doc,
+            |s, p| table_flag(s, p, "firstCol")
+        ),
+        cmd!("table.lastColumn", "Last Column", ["Table", "Table Style Options"], None, "{table?, lastColumn?: bool}", has_doc, |s, p| table_flag(
+            s, p, "lastCol"
         )),
-        cmd!("table.headerRow", "Header Row", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, table_header),
-        cmd!("table.filterButton", "Filter Button", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, |s, p| table_flag(
-            s, p, "filter"
-        )),
-        cmd!("table.firstColumn", "First Column", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, |s, p| table_flag(
-            s, p, "firstCol"
-        )),
-        cmd!("table.lastColumn", "Last Column", ["Table", "Table Style Options"], None, "{table?, on?}", has_doc, |s, p| table_flag(s, p, "lastCol")),
         cmd!(
             "table.style",
             "Table Styles",
@@ -738,7 +744,16 @@ fn find_table(s: &Session, p: &Json) -> Result<(usize, usize)> {
 
 fn table_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
     let (si, ti) = find_table(s, p)?;
-    let on = bool_param(p, "on");
+    // The parameter is the stored option's name (`totalRow`, `bandedColumns`, …).
+    let param = match which {
+        "totals" => "totalRow",
+        "bandedRows" => "bandedRows",
+        "bandedCols" => "bandedColumns",
+        "filter" => "filterButton",
+        "firstCol" => "firstColumn",
+        _ => "lastColumn",
+    };
+    let on = bool_param(p, param);
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         let Some(t) = sh.tables.get_mut(ti) else { return Ok(Json::Null) };
@@ -854,7 +869,7 @@ fn table_total_fn(s: &mut Session, p: &Json) -> Result<Json> {
 fn table_header(s: &mut Session, p: &Json) -> Result<Json> {
     let (si, ti) = find_table(s, p)?;
     let t = s.doc()?.wb.sheet(si).and_then(|sh| sh.tables.get(ti)).cloned().ok_or(EngineError::NoDocument)?;
-    let on = bool_param(p, "on").unwrap_or(!t.header_row);
+    let on = bool_param(p, "headerRow").unwrap_or(!t.header_row);
     if on == t.header_row {
         return ok();
     }

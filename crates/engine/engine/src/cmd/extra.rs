@@ -16,7 +16,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Chart Element",
             ["Chart Design", "Chart Layouts"],
             None,
-            "{chart?, element: title|legend|dataLabels|gridlines|axisTitles|smooth, on?: bool, position?: bottom|top|left|right}",
+            "{chart?, element: title|legend|dataLabels|gridlines|axisTitles|smooth, shown?: bool, position?: bottom|top|left|right}",
             has_doc,
             add_element
         ),
@@ -135,7 +135,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "view.hideWindow", "Hide", ["View", "Window"], None, "{}", has_doc, hide_window),
         cmd!(noundo "view.unhideWindow", "Unhide…", ["View", "Window"], None, "{index?}", has_doc, unhide_window),
         cmd!(query "view.switchWindows", "Switch Windows", ["View", "Window"], None, "{} → open windows", always, switch_windows),
-        cmd!(noundo "view.ruler", "Ruler", ["View", "Show"], None, "{on?}", has_doc, |_, _| ok()),
+        cmd!(noundo "view.ruler", "Ruler", ["View", "Show"], None, "{showRuler?}", has_doc, |_, _| ok()),
         // Table tools
         cmd!("table.resize", "Resize Table", ["Table Design", "Properties"], None, "{table?, range: \"A1:F20\"}", has_doc, table_resize),
         cmd!("table.removeDuplicates", "Remove Duplicates", ["Table Design", "Tools"], None, "{table?, columns?}", has_doc, table_remove_duplicates),
@@ -272,7 +272,7 @@ fn with_chart(s: &mut Session, p: &Json, f: impl FnOnce(&mut Chart) -> Result<()
 
 fn add_element(s: &mut Session, p: &Json) -> Result<Json> {
     let el = str_param(p, "element").unwrap_or("title").to_string();
-    let on = bool_param(p, "on").unwrap_or(true);
+    let on = bool_param(p, "shown").unwrap_or(true);
     let pos = word_param(
         "chart.addElement",
         p,

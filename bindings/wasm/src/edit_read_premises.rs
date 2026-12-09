@@ -29,7 +29,7 @@ impl SheetDocument {
         if matches!(command, "sheet.delete" | "sheet.hide") {
             under.premises.push(premise("workbook", ["~tabs"]));
             for sheet in &state.wb.sheets {
-                under.premises.push(premise(ids::sheet_tool_id(sheet), ["props.visibility"]));
+                under.premises.push(premise(ids::sheet_tool_id(sheet), ["props.hidden"]));
             }
         }
         if copy {

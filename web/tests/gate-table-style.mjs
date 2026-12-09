@@ -735,8 +735,8 @@ try {
   await section('TS-X3 导入：保存后重新打开，表格样式与选项保持', async () => {
     await asTable('TableStyleDark2')
     await ai([
-      { command: 'table.firstColumn', params: { on: true } },
-      { command: 'table.bandedColumns', params: { on: true } },
+      { command: 'table.firstColumn', params: { firstColumn: true } },
+      { command: 'table.bandedColumns', params: { bandedColumns: true } },
     ])
     const before = await shownFill('B1')
     await saveAndReopen()

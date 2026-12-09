@@ -125,15 +125,15 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         run(&mut doc, "select.set", json!({"range":"H10:J14"}));
         run(&mut doc, "range.setValues", json!({"range":"A2","values":[["East",3,45000],["East",3,45000]]}));
     }
-    if row.command == "table.headerRow" && params.get("on") == Some(&json!(true)) {
-        run(&mut doc, "table.headerRow", json!({"table":"Sales","on":false}));
+    if row.command == "table.headerRow" && params.get("headerRow") == Some(&json!(true)) {
+        run(&mut doc, "table.headerRow", json!({"table":"Sales","headerRow":false}));
     }
     match row.command {
         "view.unfreezePanes" => {
             run(&mut doc, "view.freezePanes", json!({"cell":"C5"}));
         }
-        "view.gridlines" if params.get("on").is_some() => {
-            run(&mut doc, "view.gridlines", json!({"on":false}));
+        "view.gridlines" if params.get("showGridlines").is_some() => {
+            run(&mut doc, "view.gridlines", json!({"showGridlines":false}));
         }
         "page.size" => {
             run(&mut doc, "page.size", json!({"paper":"Letter"}));

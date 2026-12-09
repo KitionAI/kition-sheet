@@ -422,7 +422,7 @@ impl SheetDocument {
                 }
             }
             "page.printTitles" => {
-                fields.extend(["props.print.titleRows", "props.print.titleCols"].map(str::to_owned));
+                fields.extend(["props.print.titleRows", "props.print.titleColumns"].map(str::to_owned));
                 // As the handler reads them: a sheet before the lines (`Sheet2!3:4`) is left aside.
                 let lines =
                     |key: &str| params.get(key).and_then(Value::as_str).and_then(|t| RangeRef::parse(t.rsplit_once('!').map_or(t, |(_, body)| body)));
@@ -434,7 +434,7 @@ impl SheetDocument {
                 }
             }
             "page.breaks" => {
-                fields.extend(["props.print.rowBreaks", "props.print.colBreaks"].map(str::to_owned));
+                fields.extend(["props.print.rowBreaks", "props.print.columnBreaks"].map(str::to_owned));
                 if params.get("reset").and_then(Value::as_bool) != Some(true) {
                     spans.push(rectangle(RangeRef::cell(point("cell").unwrap_or(state.selection.active))));
                 }
@@ -444,17 +444,17 @@ impl SheetDocument {
                     ("orientation", "orientation"),
                     ("paper", "paper"),
                     ("scale", "scale"),
-                    ("centerH", "centerH"),
-                    ("centerV", "centerV"),
+                    ("centerH", "centerHorizontally"),
+                    ("centerV", "centerVertically"),
                     ("gridlines", "gridlines"),
                     ("headings", "headings"),
                     ("header", "header"),
                     ("footer", "footer"),
                     ("printArea", "printArea"),
                     ("titleRows", "titleRows"),
-                    ("titleCols", "titleCols"),
+                    ("titleCols", "titleColumns"),
                     ("rowBreaks", "rowBreaks"),
-                    ("colBreaks", "colBreaks"),
+                    ("colBreaks", "columnBreaks"),
                 ] {
                     if params.get(parameter).is_some() {
                         fields.push(format!("props.print.{field}"));

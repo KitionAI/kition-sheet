@@ -75,7 +75,7 @@ fn sales(s: &mut Session) -> bool {
         ok &= run(s, "sparkline.insert", json!({"range": format!("C{r}:F{r}"), "location": format!("I{r}"), "kind": "line", "markers": true}));
     }
     ok &= run(s, "table.insert", json!({"range": "B4:I10", "style": "TableStyleMedium2", "name": "Sales"}));
-    ok &= run(s, "table.totalRow", json!({"table": "Sales", "on": true}));
+    ok &= run(s, "table.totalRow", json!({"table": "Sales", "totalRow": true}));
     for col in ["Q1", "Q2", "Q3", "Q4", "Total"] {
         ok &= run(s, "table.totalFunction", json!({"table": "Sales", "column": col, "function": "sum"}));
     }

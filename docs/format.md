@@ -633,7 +633,7 @@ tool id `sheet:` + `sheetId`.
 | `merges` | list | `Merge` | read-only |
 | `name` | string |  | "sheet name" |
 | `pivots` | list | `Pivot` | read-only |
-| `props` | json | members `defaultColWidth`, `defaultRowHeight`, `visibility`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros`, `rightToLeft` and 11 more | optional, "sheet settings", The sheet's settings and what the file keeps. |
+| `props` | json | members `defaultColWidth`, `defaultRowHeight`, `hidden`, `lockedHidden`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros` and 12 more | optional, "sheet settings", The sheet's settings and what the file keeps. |
 | `rows` | list | `Row` |  |
 | `shapes` | map | members `*` | read-only, owns |
 | `sheetId` | integer |  | optional, read-only |
@@ -697,20 +697,21 @@ tool id `sheet:` + `sheetId`.
 | --- | --- | --- | --- | --- |
 | `defaultColWidth` | number (≥ 0, ≤ 1350) | points | required | The width of a column without its own. |
 | `defaultRowHeight` | number (≥ 0, ≤ 409.5) | points | required | The height of a row without its own. |
-| `visibility` | one of `visible`, `hidden`, `veryHidden` |  | required |  |
+| `hidden` | boolean |  | required | The sheet's tab is hidden. |
+| `lockedHidden` | boolean |  |  | Hidden, and shown again only by a command, not from the tabs' menu. Left out: false. |
 | `showGridlines` | boolean |  | required |  |
 | `showHeadings` | boolean |  | required |  |
 | `showFormulas` | boolean |  | required |  |
 | `showZeros` | boolean |  | required |  |
 | `rightToLeft` | boolean |  | required |  |
-| `print` | object: `orientation`, `paper`, `margins`, `printArea`, `titleRows`, `titleCols`, `scale`, `fitTo` and 8 more |  | required |  |
+| `print` | object: `orientation`, `paper`, `margins`, `headerDistance`, `footerDistance`, `printArea`, `titleRows`, `titleColumns` and 10 more |  | required |  |
 | `farRows` | array of object: `index`, `info` |  |  | The rows below the stored ones that have settings, by index. |
 | `farCols` | array of object: `index`, `info` |  |  | The columns below the stored ones that have settings, by index. |
-| `freeze` | [integer (≥ 0), integer (≥ 0)] |  |  | Frozen panes, `[rows, columns]`. |
+| `freeze` | object: `rows`, `columns` |  |  | The frozen rows and columns. |
 | `tabColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: none. |
 | `protection` | object: `passwordHash`, `selectLocked`, `selectUnlocked`, `formatCells`, `formatColumns`, `formatRows`, `insertColumns`, `insertRows` and 4 more |  |  | Sheet protection: what stays allowed. |
-| `outlineLevels` | [integer (≥ 0), integer (≥ 0)] |  |  | The outline levels shown, `[rows, columns]`. |
-| `gridColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: the default. |
+| `outlineLevels` | object: `rows`, `columns` |  |  | The outline levels shown. |
+| `gridlineColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: the default. |
 | `kept` | object: `rels`, `xml`, `controls`, `printerSettings`, `codeName` |  |  | The sheet part's elements the kit does not model, kept as written. |
 | `diagrams` | array of [`CellAnchor`](#cellanchor) object: `id`, `name`, `parts`, `drawingParts` with `id`, `name`, `parts`, `drawingParts` |  |  |  |
 | `formControls` | array of object: `vml`, `shapeType`, `control`, `props`, `shapeId`, `kind`, `from`, `to` and 2 more |  |  |  |
@@ -720,21 +721,23 @@ tool id `sheet:` + `sheetId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `orientation` | one of `portrait`, `landscape` |  | required |  |
-| `paper` | string |  | required | The paper size. |
-| `margins` | [number, number, number, number, number, number] |  | required | `[left, right, top, bottom, header, footer]`. |
+| `paper` | string |  | required | The paper size, a lower-case word: `a4`, `letter`, `legal`, `a3`, … |
+| `margins` | object: `left`, `top`, `right`, `bottom` |  | required | The page's four margins. |
+| `headerDistance` | number | points | required | From the page's top edge to the header. |
+| `footerDistance` | number | points | required | From the page's bottom edge to the footer. |
 | `printArea` | [`RangeToken`](#rangetoken) |  |  |  |
-| `titleRows` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  |  | The rows repeated on every page, first and last. |
-| `titleCols` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  |  | The columns repeated on every page, first and last. |
+| `titleRows` | object: `first`, `last` |  |  | The rows repeated on every page. |
+| `titleColumns` | object: `first`, `last` |  |  | The columns repeated on every page. |
 | `scale` | number (≥ 0) | fraction | required | The print scale. |
-| `fitTo` | [integer (≥ 0), integer (≥ 0)] |  |  | Fit to `[width, height]` pages. |
+| `fitTo` | object: `width`, `height` |  |  | Fit to so many pages wide and tall (0: as many as it takes). |
 | `gridlines` | boolean |  | required |  |
 | `headings` | boolean |  | required |  |
-| `centerH` | boolean |  | required |  |
-| `centerV` | boolean |  | required |  |
+| `centerHorizontally` | boolean |  | required |  |
+| `centerVertically` | boolean |  | required |  |
 | `header` | string |  | required |  |
 | `footer` | string |  | required |  |
 | `rowBreaks` | array of [`LineToken`](#linetoken) |  | required | Page breaks before these rows. |
-| `colBreaks` | array of [`LineToken`](#linetoken) |  | required | Page breaks before these columns. |
+| `columnBreaks` | array of [`LineToken`](#linetoken) |  | required | Page breaks before these columns. |
 
 `Sheet.props.farRows[]` members:
 
@@ -749,6 +752,13 @@ tool id `sheet:` + `sheetId`.
 | --- | --- | --- | --- | --- |
 | `index` | integer (≥ 0) |  | required | The line's index. |
 | `info` | [`LineInfo`](#lineinfo) object: `width` with `width` |  | required |  |
+
+`Sheet.props.freeze` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `rows` | integer (≥ 0) |  | required |  |
+| `columns` | integer (≥ 0) |  | required |  |
 
 `Sheet.props.protection` members:
 
@@ -766,6 +776,13 @@ tool id `sheet:` + `sheetId`.
 | `deleteRows` | boolean |  | required |  |
 | `sort` | boolean |  | required |  |
 | `autofilter` | boolean |  | required |  |
+
+`Sheet.props.outlineLevels` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `rows` | integer (≥ 0) |  | required |  |
+| `columns` | integer (≥ 0) |  | required |  |
 
 `Sheet.props.kept` members:
 
@@ -851,7 +868,7 @@ tool id `table:` + `key`.
 | `columns` | list | `TableColumn` | read-only |
 | `key` | string |  | read-only |
 | `name` | string |  |  |
-| `props` | json | members `headerRow`, `totalsRow`, `style`, `bandedRows`, `bandedCols`, `firstCol`, `lastCol`, `filterButton` and 1 more |  |
+| `props` | json | members `headerRow`, `totalRow`, `style`, `bandedRows`, `bandedColumns`, `firstColumn`, `lastColumn`, `filterButton` and 1 more |  |
 | `range` | string |  |  |
 
 `Table.props` members:
@@ -859,12 +876,12 @@ tool id `table:` + `key`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `headerRow` | boolean |  | required |  |
-| `totalsRow` | boolean |  | required |  |
+| `totalRow` | boolean |  | required |  |
 | `style` | string |  | required | The table style's name. |
 | `bandedRows` | boolean |  | required |  |
-| `bandedCols` | boolean |  | required |  |
-| `firstCol` | boolean |  | required |  |
-| `lastCol` | boolean |  | required |  |
+| `bandedColumns` | boolean |  | required |  |
+| `firstColumn` | boolean |  | required |  |
+| `lastColumn` | boolean |  | required |  |
 | `filterButton` | boolean |  | required |  |
 | `criteria` | array of [`FilterColumn`](#filtercolumn) |  |  | The table's filter criteria by column. |
 
@@ -1304,17 +1321,20 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
         "defaultRowHeight": 14.25,
         "farCols": [],
         "farRows": [],
+        "hidden": false,
         "print": {
-          "centerH": false,
-          "centerV": false,
-          "colBreaks": [],
+          "centerHorizontally": false,
+          "centerVertically": false,
+          "columnBreaks": [],
           "footer": "",
+          "footerDistance": 21.6,
           "gridlines": false,
           "header": "",
+          "headerDistance": 21.6,
           "headings": false,
-          "margins": [50.4, 50.4, 54, 54, 21.6, 21.6],
+          "margins": { "bottom": 54, "left": 50.4, "right": 50.4, "top": 54 },
           "orientation": "portrait",
-          "paper": "A4",
+          "paper": "a4",
           "rowBreaks": [],
           "scale": 1
         },
@@ -1322,8 +1342,7 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
         "showFormulas": false,
         "showGridlines": true,
         "showHeadings": true,
-        "showZeros": true,
-        "visibility": "visible"
+        "showZeros": true
       },
       "rows": ["pf8269bf6b732f75b598ea5f3c0b5c7d7"],
       "sheetId": 1

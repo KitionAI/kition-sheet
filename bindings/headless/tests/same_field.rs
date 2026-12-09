@@ -69,11 +69,11 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
             "table.newStyle",
             json!({"name":"ExistingTableStyle","replace":"ExistingTableStyle","elements":{"wholeTable":{"bold":true}}}),
         ),
-        ("table.bandedRows", json!({"table":"Sales","on":true}), "table.bandedRows", json!({"table":"Sales","on":false})),
-        ("table.bandedColumns", json!({"table":"Sales","on":false}), "table.bandedColumns", json!({"table":"Sales","on":true})),
-        ("table.firstColumn", json!({"table":"Sales","on":false}), "table.firstColumn", json!({"table":"Sales","on":true})),
-        ("table.lastColumn", json!({"table":"Sales","on":false}), "table.lastColumn", json!({"table":"Sales","on":true})),
-        ("table.filterButton", json!({"table":"Sales","on":true}), "table.filterButton", json!({"table":"Sales","on":false})),
+        ("table.bandedRows", json!({"table":"Sales","bandedRows":true}), "table.bandedRows", json!({"table":"Sales","bandedRows":false})),
+        ("table.bandedColumns", json!({"table":"Sales","bandedColumns":false}), "table.bandedColumns", json!({"table":"Sales","bandedColumns":true})),
+        ("table.firstColumn", json!({"table":"Sales","firstColumn":false}), "table.firstColumn", json!({"table":"Sales","firstColumn":true})),
+        ("table.lastColumn", json!({"table":"Sales","lastColumn":false}), "table.lastColumn", json!({"table":"Sales","lastColumn":true})),
+        ("table.filterButton", json!({"table":"Sales","filterButton":true}), "table.filterButton", json!({"table":"Sales","filterButton":false})),
         (
             "data.validation",
             json!({"range":"B2","kind":"whole","formula1":"1","formula2":"10"}),
@@ -81,8 +81,8 @@ async fn cell_name_style_table_rule_and_view_assignments_hold_the_replaced_value
             json!({"range":"B2","kind":"whole","formula1":"2","formula2":"20"}),
         ),
         ("conditionalFormat.manageRules", json!({"delete":0}), "conditionalFormat.manageRules", json!({"moveDown":0})),
-        ("view.gridlines", json!({"on":true}), "view.gridlines", json!({"on":false})),
-        ("view.headings", json!({"on":true}), "view.headings", json!({"on":false})),
+        ("view.gridlines", json!({"showGridlines":true}), "view.gridlines", json!({"showGridlines":false})),
+        ("view.headings", json!({"showHeadings":true}), "view.headings", json!({"showHeadings":false})),
         ("view.zoom", json!({"zoom":1.1}), "view.zoom", json!({"zoom":1.5})),
     ] {
         let fixture = Fixture::new();

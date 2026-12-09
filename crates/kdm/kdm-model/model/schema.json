@@ -227,7 +227,8 @@
           "members": {
             "defaultColWidth": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The width of a column without its own." },
             "defaultRowHeight": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The height of a row without its own." },
-            "visibility": { "values": ["visible", "hidden", "veryHidden"] },
+            "hidden": { "kind": "boolean", "description": "The sheet's tab is hidden." },
+            "lockedHidden": { "kind": "boolean", "optional": true, "description": "Hidden, and shown again only by a command, not from the tabs' menu. Left out: false." },
             "showGridlines": { "kind": "boolean" },
             "showHeadings": { "kind": "boolean" },
             "showFormulas": { "kind": "boolean" },
@@ -236,43 +237,43 @@
             "print": {
               "members": {
                 "orientation": { "values": ["portrait", "landscape"] },
-                "paper": { "kind": "string", "description": "The paper size." },
+                "paper": { "kind": "string", "description": "The paper size, a lower-case word: `a4`, `letter`, `legal`, `a3`, …" },
                 "margins": {
-                  "tuple": [
-                    { "kind": "number", "unit": "pt" },
-                    { "kind": "number", "unit": "pt" },
-                    { "kind": "number", "unit": "pt" },
-                    { "kind": "number", "unit": "pt" },
-                    { "kind": "number", "unit": "pt" },
-                    { "kind": "number", "unit": "pt" }
-                  ],
-                  "description": "`[left, right, top, bottom, header, footer]`."
+                  "members": {
+                    "left": { "kind": "number", "unit": "pt" },
+                    "top": { "kind": "number", "unit": "pt" },
+                    "right": { "kind": "number", "unit": "pt" },
+                    "bottom": { "kind": "number", "unit": "pt" }
+                  },
+                  "description": "The page's four margins."
                 },
+                "headerDistance": { "kind": "number", "unit": "pt", "description": "From the page's top edge to the header." },
+                "footerDistance": { "kind": "number", "unit": "pt", "description": "From the page's bottom edge to the footer." },
                 "printArea": { "type": "RangeToken", "optional": true },
                 "titleRows": {
-                  "tuple": [{ "type": "LineToken" }, { "type": "LineToken" }],
+                  "members": { "first": { "type": "LineToken" }, "last": { "type": "LineToken" } },
                   "optional": true,
-                  "description": "The rows repeated on every page, first and last."
+                  "description": "The rows repeated on every page."
                 },
-                "titleCols": {
-                  "tuple": [{ "type": "LineToken" }, { "type": "LineToken" }],
+                "titleColumns": {
+                  "members": { "first": { "type": "LineToken" }, "last": { "type": "LineToken" } },
                   "optional": true,
-                  "description": "The columns repeated on every page, first and last."
+                  "description": "The columns repeated on every page."
                 },
                 "scale": { "kind": "number", "unit": "ratio", "minimum": 0, "description": "The print scale." },
                 "fitTo": {
-                  "tuple": [{ "kind": "integer", "minimum": 0 }, { "kind": "integer", "minimum": 0 }],
+                  "members": { "width": { "kind": "integer", "minimum": 0 }, "height": { "kind": "integer", "minimum": 0 } },
                   "optional": true,
-                  "description": "Fit to `[width, height]` pages."
+                  "description": "Fit to so many pages wide and tall (0: as many as it takes)."
                 },
                 "gridlines": { "kind": "boolean" },
                 "headings": { "kind": "boolean" },
-                "centerH": { "kind": "boolean" },
-                "centerV": { "kind": "boolean" },
+                "centerHorizontally": { "kind": "boolean" },
+                "centerVertically": { "kind": "boolean" },
                 "header": { "kind": "string" },
                 "footer": { "kind": "string" },
                 "rowBreaks": { "items": { "type": "LineToken" }, "description": "Page breaks before these rows." },
-                "colBreaks": { "items": { "type": "LineToken" }, "description": "Page breaks before these columns." }
+                "columnBreaks": { "items": { "type": "LineToken" }, "description": "Page breaks before these columns." }
               }
             },
             "farRows": {
@@ -296,9 +297,9 @@
               "description": "The columns below the stored ones that have settings, by index."
             },
             "freeze": {
-              "tuple": [{ "kind": "integer", "minimum": 0, "description": "Frozen rows." }, { "kind": "integer", "minimum": 0, "description": "Frozen columns." }],
+              "members": { "rows": { "kind": "integer", "minimum": 0 }, "columns": { "kind": "integer", "minimum": 0 } },
               "optional": true,
-              "description": "Frozen panes, `[rows, columns]`."
+              "description": "The frozen rows and columns."
             },
             "tabColor": { "type": "kdm.Color", "optional": true, "description": "Left out: none." },
             "protection": {
@@ -320,11 +321,11 @@
               "optional": true
             },
             "outlineLevels": {
-              "tuple": [{ "kind": "integer", "minimum": 0 }, { "kind": "integer", "minimum": 0 }],
+              "members": { "rows": { "kind": "integer", "minimum": 0 }, "columns": { "kind": "integer", "minimum": 0 } },
               "optional": true,
-              "description": "The outline levels shown, `[rows, columns]`."
+              "description": "The outline levels shown."
             },
-            "gridColor": { "type": "kdm.Color", "optional": true, "description": "Left out: the default." },
+            "gridlineColor": { "type": "kdm.Color", "optional": true, "description": "Left out: the default." },
             "kept": {
               "members": {
                 "rels": { "items": { "type": "KeptRel" }, "optional": true },
@@ -635,12 +636,12 @@
           "kind": "json",
           "members": {
             "headerRow": { "kind": "boolean" },
-            "totalsRow": { "kind": "boolean" },
+            "totalRow": { "kind": "boolean" },
             "style": { "kind": "string", "description": "The table style's name." },
             "bandedRows": { "kind": "boolean" },
-            "bandedCols": { "kind": "boolean" },
-            "firstCol": { "kind": "boolean" },
-            "lastCol": { "kind": "boolean" },
+            "bandedColumns": { "kind": "boolean" },
+            "firstColumn": { "kind": "boolean" },
+            "lastColumn": { "kind": "boolean" },
             "filterButton": { "kind": "boolean" },
             "criteria": { "items": { "type": "FilterColumn" }, "description": "The table's filter criteria by column.", "optional": true }
           }

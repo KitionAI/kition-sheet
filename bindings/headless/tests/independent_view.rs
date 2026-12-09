@@ -11,7 +11,7 @@ use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn active_only_property_holds_the_sheet_the_handler_actually_writes() {
-    for (command, params, changed) in [("view.gridlines", json!({}), json!({"on":false}))] {
+    for (command, params, changed) in [("view.gridlines", json!({}), json!({"showGridlines":false}))] {
         for related in [true, false] {
             let f = Fixture::new();
             let basis = f.basis().await;

@@ -973,7 +973,7 @@ try {
 
   await section('GRID-X2 打印网格线', async () => {
     await table()
-    await exec('page.printGridlines', { on: true })
+    await exec('page.printGridlines', { gridlines: true })
     await saveAndReopen('PrintGrid.xlsx')
     const xml = (await zipPart('xl/worksheets/sheet1.xml')) ?? ''
     step('GRID-X2 页面布局 › 打印网格线：保存为 printOptions gridLines="1"，与屏幕上的网格线互不影响', /<printOptions\b[^>]*gridLines="1"/.test(xml) && (await details()).gridlines)

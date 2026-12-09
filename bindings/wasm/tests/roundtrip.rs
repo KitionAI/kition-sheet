@@ -209,7 +209,7 @@ fn frozen_panes_and_gridlines_survive_save_and_reopen() {
     let mut doc = new_workbook();
     exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [["Name", "Q1", "Q2"], ["North", 1, 2]] }));
     exec(&mut doc, "view.freezePanes", json!({ "cell": "B2" }));
-    exec(&mut doc, "view.gridlines", json!({ "on": false }));
+    exec(&mut doc, "view.gridlines", json!({ "showGridlines": false }));
     let inspect = exec(&mut doc, "file.inspect", json!({}));
     assert_eq!(inspect["sheets"][0]["freeze"], json!([1, 1]), "{inspect}");
     assert_survives_save_and_reopen(&mut doc);

@@ -67,7 +67,11 @@ async fn showing_formulas_holds_its_flag_without_holding_sheet_cells() {
     for related in [true, false] {
         let fixture = Fixture::new();
         let basis = fixture.basis().await;
-        fixture.colleague(&[if related { ("formula.showFormulas", json!({"on":true})) } else { ("cell.set", json!({"cell":"Z20","input":"999"})) }]);
+        fixture.colleague(&[if related {
+            ("formula.showFormulas", json!({"showFormulas":true}))
+        } else {
+            ("cell.set", json!({"cell":"Z20","input":"999"}))
+        }]);
         let before = fixture.bytes();
         let result = fixture.run(basis, "formula.showFormulas", json!({})).await;
         if related {

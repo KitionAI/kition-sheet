@@ -186,7 +186,7 @@ impl SheetDocument {
         let mut under = Under::default();
         under.objects.push(json!(sid));
         let table_field = format!("tables[name={}]", json!(table.name));
-        let header_off = command == "table.headerRow" && !params.get("on").and_then(Value::as_bool).unwrap_or(!table.header_row);
+        let header_off = command == "table.headerRow" && !params.get("headerRow").and_then(Value::as_bool).unwrap_or(!table.header_row);
         let mut table_fields = vec!["props.protection".into()];
         if header_off {
             // Removing a header preserves the current column names. A colleague's
@@ -279,14 +279,14 @@ impl SheetDocument {
         let mut source = false;
         let row = match command {
             "table.headerRow" => {
-                let on = params.get("on").and_then(Value::as_bool).unwrap_or(!table.header_row);
+                let on = params.get("headerRow").and_then(Value::as_bool).unwrap_or(!table.header_row);
                 if on == table.header_row {
                     return Ok(Some(under));
                 }
                 if on { table.range.start.row.checked_sub(1) } else { Some(table.range.start.row) }
             }
             "table.totalRow" => {
-                let on = params.get("on").and_then(Value::as_bool).unwrap_or(!table.totals_row);
+                let on = params.get("totalRow").and_then(Value::as_bool).unwrap_or(!table.totals_row);
                 if on == table.totals_row {
                     return Ok(Some(under));
                 }

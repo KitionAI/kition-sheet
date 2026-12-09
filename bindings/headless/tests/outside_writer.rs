@@ -533,8 +533,8 @@ async fn automatic_sizing_holds_only_the_fitted_lines() {
 async fn structural_table_controls_hold_their_table_and_written_cells() {
     let mut problems = Vec::new();
     for (command, params, target) in [
-        ("table.headerRow", json!({"table":"Sales","on":false}), "A1"),
-        ("table.totalRow", json!({"table":"Sales","on":true}), "B5"),
+        ("table.headerRow", json!({"table":"Sales","headerRow":false}), "A1"),
+        ("table.totalRow", json!({"table":"Sales","totalRow":true}), "B5"),
         ("table.totalFunction", json!({"table":"Sales","column":"row1","function":"count"}), "B5"),
         ("table.convertToRange", json!({"table":"Sales"}), "B3"),
     ] {
@@ -542,13 +542,13 @@ async fn structural_table_controls_hold_their_table_and_written_cells() {
             let f = Fixture::new();
             f.colleague(&[("table.insert", json!({"range":"Data!A1:B4","name":"Sales","header":true}))]);
             if command == "table.totalFunction" {
-                f.colleague(&[("table.totalRow", json!({"table":"Sales","on":true}))]);
+                f.colleague(&[("table.totalRow", json!({"table":"Sales","totalRow":true}))]);
             }
             let basis = f.basis().await;
             let other = match change {
                 "unrelated" => ("cell.set", json!({"cell":"Data!Z20","input":"99"})),
                 "destination" => ("cell.set", json!({"sheet":"Data","cell":target,"input":"99","expand":false})),
-                _ => ("table.bandedRows", json!({"table":"Sales","on":false})),
+                _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
             f.colleague(&[other]);
             let before = f.bytes();
@@ -614,7 +614,7 @@ async fn table_creation_rename_and_duplicates_hold_their_actual_inputs() {
                 "source" => ("cell.set", json!({"cell":"Data!B2","input":"99"})),
                 _ if family == "rename" => ("cell.set", json!({"cell":"Data!D20","input":"=SUM(Sales[1])"})),
                 _ if family == "insert" => ("table.insert", json!({"range":"Data!A7:B10","header":true,"name":"NewSales"})),
-                _ => ("table.bandedRows", json!({"table":"Sales","on":false})),
+                _ => ("table.bandedRows", json!({"table":"Sales","bandedRows":false})),
             };
             f.colleague(&[other]);
             let before = f.bytes();
@@ -852,11 +852,11 @@ async fn fixed_axis_properties_hold_their_fields_and_address_windows() {
 async fn property_commands_allow_cells_but_refuse_changes_to_the_held_property() {
     for (command, write, other) in [
         ("sheet.protect", json!({"formatCells":true}), json!({"formatRows":true})),
-        ("workbook.protect", json!({"on":true}), json!({"on":true})),
-        ("view.gridlines", json!({"on":false}), json!({"on":false})),
-        ("view.headings", json!({"on":false}), json!({"on":false})),
-        ("view.showZeros", json!({"on":false}), json!({"on":false})),
-        ("view.rightToLeft", json!({"on":true}), json!({"on":true})),
+        ("workbook.protect", json!({"protectedStructure":true}), json!({"protectedStructure":true})),
+        ("view.gridlines", json!({"showGridlines":false}), json!({"showGridlines":false})),
+        ("view.headings", json!({"showHeadings":false}), json!({"showHeadings":false})),
+        ("view.showZeros", json!({"showZeros":false}), json!({"showZeros":false})),
+        ("view.rightToLeft", json!({"rightToLeft":true}), json!({"rightToLeft":true})),
     ] {
         for necessary in [false, true] {
             let f = Fixture::new();
@@ -959,8 +959,11 @@ async fn table_appearance_writes_hold_the_chosen_table() {
             };
             f.colleague(&[other]);
             let before = f.bytes();
-            let params =
-                if command == "table.style" { json!({"table":"Observed","style":"TableStyleLight1"}) } else { json!({"table":"Observed","on":true}) };
+            let params = if command == "table.style" {
+                json!({"table":"Observed","style":"TableStyleLight1"})
+            } else {
+                json!({"table":"Observed", (command.trim_start_matches("table.")):true})
+            };
             let result = f.run(basis, command, params).await;
             assert_eq!(result.is_ok(), matches!(change, "cell" | "other-table"), "{command}/{change}: {result:?}");
             if matches!(change, "chosen-table" | "rename-away") {

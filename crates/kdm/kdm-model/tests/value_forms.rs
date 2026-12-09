@@ -450,10 +450,11 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     let props = &sheet["props"];
     assert_eq!(props["defaultColWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
     assert_eq!(props["defaultRowHeight"].as_f64(), Some(14.25), "a new sheet's row is 14.25 pt");
-    assert_eq!(props["print"]["margins"], serde_json::json!([36, 36, 72, 72, 18, 18]));
+    assert_eq!(props["print"]["margins"], serde_json::json!({"left": 36, "top": 72, "right": 36, "bottom": 72}));
+    assert_eq!((props["print"]["headerDistance"].as_f64(), props["print"]["footerDistance"].as_f64()), (Some(18.0), Some(18.0)));
     assert_eq!(props["print"]["scale"].as_f64(), Some(0.85));
     assert_eq!(props["print"]["orientation"], "landscape");
-    assert!(props["print"]["titleCols"].is_array() && props["print"].get("titleRows").is_some() && props["print"].get("printArea").is_some());
+    assert!(props["print"]["titleColumns"].is_object() && props["print"].get("titleRows").is_some() && props["print"].get("printArea").is_some());
     assert!(props["protection"]["passwordHash"].is_string(), "the hash is a string: it does not fit a JSON number");
     let far = &props["farRows"][0];
     assert_eq!(far["index"], 500_000);

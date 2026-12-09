@@ -227,9 +227,9 @@ fn a_table_its_columns_and_its_filter() {
     };
     pins(
         &table,
-        r#"{"id":3,"name":"Fruit","range":{"start":{"row":0,"col":7},"end":{"row":3,"col":8}},"headerRow":true,"totalsRow":true,
+        r#"{"id":3,"name":"Fruit","range":{"start":{"row":0,"col":7},"end":{"row":3,"col":8}},"headerRow":true,"totalRow":true,
             "columns":[{"name":"Name","totals":"none","totalsLabel":"Total"},{"name":"Qty","totals":"countNums","formula":"[@Name]"}],
-            "style":"TableStyleMedium2","bandedRows":true,"bandedCols":false,"firstCol":false,"lastCol":true,"filterButton":true,
+            "style":"TableStyleMedium2","bandedRows":true,"bandedColumns":false,"firstColumn":false,"lastColumn":true,"filterButton":true,
             "criteria":[{"column":1,"criterion":{"kind":"values","values":["a"],"blanks":true}}]}"#,
     );
     pins(&TotalsFn::StdDev, r#""stdDev""#);

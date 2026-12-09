@@ -261,7 +261,7 @@ fn table(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     out.add(&sid, [field.clone()]);
     match command {
         "table.headerRow" => {
-            let on = params.get("on").and_then(Value::as_bool).unwrap_or(!table.header_row);
+            let on = params.get("headerRow").and_then(Value::as_bool).unwrap_or(!table.header_row);
             if !on {
                 // insert.rs::header_row retains column definitions; the shared
                 // structural tail handles pre-existing stale header names.
@@ -285,7 +285,7 @@ fn table(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
             }
         }
         "table.totalRow" | "table.totalFunction" => {
-            let on = params.get("on").and_then(Value::as_bool).unwrap_or(!table.totals_row);
+            let on = params.get("totalRow").and_then(Value::as_bool).unwrap_or(!table.totals_row);
             if command == "table.totalFunction" && !table.totals_row {
                 out.add(&sid, ["props.protection"]);
                 cx.shared(out, si, None, true);

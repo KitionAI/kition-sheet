@@ -47,7 +47,7 @@ pub fn specs() -> Vec<CommandSpec> {
             let si = view_sheet(s, p)?;
             set_freeze(s, si, None)
         }),
-        cmd!("view.gridlines", "Gridlines", ["View", "Show"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "gridlines")),
+        cmd!("view.gridlines", "Gridlines", ["View", "Show"], None, "{showGridlines?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "gridlines")),
         cmd!(
             "view.gridlineColor",
             "Gridline Color",
@@ -66,20 +66,26 @@ pub fn specs() -> Vec<CommandSpec> {
             always,
             focus_cell
         ),
-        cmd!("view.headings", "Headings", ["View", "Show"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "headings")),
+        cmd!("view.headings", "Headings", ["View", "Show"], None, "{showHeadings?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "headings")),
         cmd!(
             noundo "view.formulaBar",
             "Formula Bar",
             ["View", "Show"],
             None,
-            "{on?} (without `on`: toggles) → {on}; the person's view, not saved with the workbook",
+            "{showFormulaBar?} (without it: toggles) → {showFormulaBar}; the person's view, not saved with the workbook",
             always,
             formula_bar
         ),
-        cmd!("view.showZeros", "Show Zeros", [], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "zeros")),
-        cmd!("view.rightToLeft", "Sheet Right-to-Left", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
-            s, p, "rtl"
-        )),
+        cmd!("view.showZeros", "Show Zeros", [], None, "{showZeros?, sheet?}", has_doc, |s, p| sheet_flag(s, p, "zeros")),
+        cmd!(
+            "view.rightToLeft",
+            "Sheet Right-to-Left",
+            ["Page Layout", "Sheet Options"],
+            None,
+            "{rightToLeft?, sheet?}",
+            has_doc,
+            |s, p| sheet_flag(s, p, "rtl")
+        ),
         cmd!("view.zoom", "Zoom", ["View", "Zoom"], None, "{zoom: 0.1..4 (a ratio, 1 is 100%), sheet?} → {zoom}", has_doc, zoom),
         cmd!(
             "view.zoomToSelection",
@@ -148,12 +154,12 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             scale_fit
         ),
-        cmd!("page.printGridlines", "Print Gridlines", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
+        cmd!("page.printGridlines", "Print Gridlines", ["Page Layout", "Sheet Options"], None, "{gridlines?, sheet?}", has_doc, |s, p| sheet_flag(
             s,
             p,
             "printGridlines"
         )),
-        cmd!("page.printHeadings", "Print Headings", ["Page Layout", "Sheet Options"], None, "{on?, sheet?}", has_doc, |s, p| sheet_flag(
+        cmd!("page.printHeadings", "Print Headings", ["Page Layout", "Sheet Options"], None, "{headings?, sheet?}", has_doc, |s, p| sheet_flag(
             s,
             p,
             "printHeadings"
@@ -274,8 +280,17 @@ fn sheet_flag(s: &mut Session, p: &Json, which: &str) -> Result<Json> {
             "printGridlines" => &mut sh.print.gridlines,
             _ => &mut sh.print.headings,
         };
-        *slot = bool_param(p, "on").unwrap_or(!*slot);
-        Ok(json!({"on": *slot}))
+        // The parameter, and the answer, is the stored setting's name.
+        let param = match which {
+            "gridlines" => "showGridlines",
+            "headings" => "showHeadings",
+            "zeros" => "showZeros",
+            "rtl" => "rightToLeft",
+            "printGridlines" => "gridlines",
+            _ => "headings",
+        };
+        *slot = bool_param(p, param).unwrap_or(!*slot);
+        Ok(json!({ param: *slot }))
     })
 }
 
@@ -342,8 +357,8 @@ fn focus_cell(s: &mut Session, p: &Json) -> Result<Json> {
 /// Shows or hides the formula bar. It is the person's view of every
 /// workbook: the workbook does not change (no undo step, nothing to save).
 fn formula_bar(s: &mut Session, p: &Json) -> Result<Json> {
-    s.prefs.formula_bar = bool_param(p, "on").unwrap_or(!s.prefs.formula_bar);
-    Ok(json!({"on": s.prefs.formula_bar}))
+    s.prefs.formula_bar = bool_param(p, "showFormulaBar").unwrap_or(!s.prefs.formula_bar);
+    Ok(json!({"showFormulaBar": s.prefs.formula_bar}))
 }
 
 fn zoom(s: &mut Session, p: &Json) -> Result<Json> {

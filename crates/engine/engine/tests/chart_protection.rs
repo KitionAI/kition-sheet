@@ -16,7 +16,7 @@ fn fixture() -> Session {
 
 fn calls() -> [(&'static str, Value); 10] {
     [
-        ("chart.addElement", json!({"chart":1,"element":"title","on":false})),
+        ("chart.addElement", json!({"chart":1,"element":"title","shown":false})),
         ("chart.quickLayout", json!({"chart":1,"layout":2})),
         ("chart.changeColors", json!({"chart":1,"colors":[{"rgb":"#123456"}]})),
         ("chart.selectData", json!({"chart":1,"range":"B1:C3"})),

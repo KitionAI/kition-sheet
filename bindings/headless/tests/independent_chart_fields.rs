@@ -94,7 +94,7 @@ async fn chart_fields_conflict_only_with_the_fields_or_sources_the_operation_use
     for (command, params, related_command, related_params, unrelated_params) in [
         (
             "chart.addElement",
-            json!({"chart":"drawing:1","element":"legend","on":false}),
+            json!({"chart":"drawing:1","element":"legend","shown":false}),
             "chart.delete",
             json!({"chart":"drawing:1"}),
             json!({"chart":"drawing:1","title":"Unrelated"}),

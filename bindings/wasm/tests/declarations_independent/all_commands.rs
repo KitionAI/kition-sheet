@@ -1006,11 +1006,7 @@ fn edit_probe() -> (Set, Set, Set) {
                 }
             }
             "sheet.delete" => {
-                required.extend([
-                    ("workbook".into(), "props.protectedStructure"),
-                    ("sheet:2".into(), "props.visibility"),
-                    ("cell:1!B2".into(), "input"),
-                ]);
+                required.extend([("workbook".into(), "props.protectedStructure"), ("sheet:2".into(), "props.hidden"), ("cell:1!B2".into(), "input")]);
             }
             "sheet.rename" => required.extend([("sheet:1".into(), "name"), ("sheet:2".into(), "name")]),
             "sheet.move" => {
@@ -1020,8 +1016,8 @@ fn edit_probe() -> (Set, Set, Set) {
                 }
             }
             "sheet.tabColor" => required.push(("sheet:1".into(), "props.tabColor")),
-            "sheet.hide" => required.extend([("sheet:1".into(), "props.visibility"), ("sheet:2".into(), "props.visibility")]),
-            "sheet.unhide" if params.get("sheet").is_some() => required.push(("sheet:1".into(), "props.visibility")),
+            "sheet.hide" => required.extend([("sheet:1".into(), "props.hidden"), ("sheet:2".into(), "props.hidden")]),
+            "sheet.unhide" if params.get("sheet").is_some() => required.push(("sheet:1".into(), "props.hidden")),
             "sheet.unhide" => {}
             _ => panic!("registered write lacks a typed read projection: {id}"),
         }

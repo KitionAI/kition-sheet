@@ -202,19 +202,84 @@ fn unset(v: &mut Json, key: &str) {
     }
 }
 
+/// The members a sheet's print settings are stored under, by the model's (serde) name.
+const PRINT_RENAMED: &[(&str, &str)] = &[("centerH", "centerHorizontally"), ("centerV", "centerVertically"), ("colBreaks", "columnBreaks")];
+
+/// A paper name as stored: a plain lower-case word (`a4`, `letter`), the model's name (`A4`,
+/// `Letter`) with its first letter lowered.
+fn paper_word(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map(|first| first.to_lowercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// The model's paper name for a stored word: its first letter raised (`a4` → `A4`).
+fn paper_name(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// The stored print settings from the model's: four named margins and the header's and
+/// footer's distances beside them, `fitTo` and the title lines as named members, whole words.
+fn print_stored(v: &mut Json) {
+    if let Some(m) = v.get("margins").and_then(Json::as_array).cloned()
+        && m.len() == 6
+    {
+        set(v, "margins", json!({ "left": m[0], "top": m[2], "right": m[1], "bottom": m[3] }));
+        set(v, "headerDistance", m[4].clone());
+        set(v, "footerDistance", m[5].clone());
+    }
+    if let Some(fit) = v.get("fitTo").and_then(Json::as_array).cloned()
+        && fit.len() == 2
+    {
+        set(v, "fitTo", json!({ "width": fit[0], "height": fit[1] }));
+    }
+    if let Some(paper) = v.get("paper").and_then(Json::as_str).map(paper_word) {
+        set(v, "paper", Json::String(paper));
+    }
+    for (old, new) in PRINT_RENAMED {
+        if let Some(x) = v.as_object_mut().and_then(|o| o.remove(*old)) {
+            set(v, new, x);
+        }
+    }
+}
+
+/// The model's print settings from the stored ones ([`print_stored`] backwards).
+fn print_model(v: &mut Json) {
+    if let Some(m) = v.get("margins").filter(|m| m.is_object()).cloned() {
+        let n = |key: &str, from: &Json| from.get(key).and_then(Json::as_f64).unwrap_or(0.0);
+        let margins = json!([n("left", &m), n("right", &m), n("top", &m), n("bottom", &m), n("headerDistance", v), n("footerDistance", v)]);
+        set(v, "margins", margins);
+    }
+    unset(v, "headerDistance");
+    unset(v, "footerDistance");
+    if let Some(fit) = v.get("fitTo").filter(|f| f.is_object()).cloned() {
+        set(v, "fitTo", json!([fit.get("width").cloned().unwrap_or(json!(0)), fit.get("height").cloned().unwrap_or(json!(0))]));
+    }
+    if let Some(paper) = v.get("paper").and_then(Json::as_str).map(paper_name) {
+        set(v, "paper", Json::String(paper));
+    }
+    for (old, new) in PRINT_RENAMED {
+        if let Some(x) = v.as_object_mut().and_then(|o| o.remove(*new)) {
+            set(v, old, x);
+        }
+    }
+}
+
 fn print_value<E: Encode + ?Sized>(e: &mut E, s: usize, p: &PrintSettings) -> KdmResult<Json> {
     let mut v = to_json(p)?;
+    print_stored(&mut v);
     match p.print_area {
         Some(r) => set(&mut v, "printArea", Json::String(encode_range(e, s, r, Use::Ref)?)),
         None => unset(&mut v, "printArea"),
     }
-    for (key, titles, axis) in [("titleRows", p.title_rows, Axis::Rows), ("titleCols", p.title_cols, Axis::Cols)] {
+    unset(&mut v, "titleCols");
+    for (key, titles, axis) in [("titleRows", p.title_rows, Axis::Rows), ("titleColumns", p.title_cols, Axis::Cols)] {
         match titles {
-            Some((a, b)) => set(&mut v, key, json!([e.line(s, axis, a, Use::Ref)?, e.line(s, axis, b, Use::Ref)?])),
+            Some((a, b)) => set(&mut v, key, json!({ "first": e.line(s, axis, a, Use::Ref)?, "last": e.line(s, axis, b, Use::Ref)? })),
             None => unset(&mut v, key),
         }
     }
-    for (key, breaks, axis) in [("rowBreaks", &p.row_breaks, Axis::Rows), ("colBreaks", &p.col_breaks, Axis::Cols)] {
+    for (key, breaks, axis) in [("rowBreaks", &p.row_breaks, Axis::Rows), ("columnBreaks", &p.col_breaks, Axis::Cols)] {
         let tokens = breaks.iter().map(|b| e.line(s, axis, *b, Use::Ref)).collect::<KdmResult<Vec<String>>>()?;
         set(&mut v, key, json!(tokens));
     }
@@ -229,8 +294,8 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
     let area = v.get("printArea").and_then(Json::as_str).and_then(|t| decode_range(d, s, t));
     unset(&mut v, "printArea");
     let mut titles = [None, None];
-    for (k, (key, axis)) in [("titleRows", Axis::Rows), ("titleCols", Axis::Cols)].into_iter().enumerate() {
-        let pair = v.get(key).and_then(Json::as_array).and_then(|a| Some((a.first()?.as_str()?.to_owned(), a.get(1)?.as_str()?.to_owned())));
+    for (k, (key, axis)) in [("titleRows", Axis::Rows), ("titleColumns", Axis::Cols)].into_iter().enumerate() {
+        let pair = v.get(key).and_then(|a| Some((a.get("first")?.as_str()?.to_owned(), a.get("last")?.as_str()?.to_owned())));
         if let Some((a, b)) = pair
             && let Some(slot) = titles.get_mut(k)
         {
@@ -239,12 +304,13 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
         unset(&mut v, key);
     }
     let mut breaks: [Vec<u32>; 2] = [Vec::new(), Vec::new()];
-    for (k, (key, axis)) in [("rowBreaks", Axis::Rows), ("colBreaks", Axis::Cols)].into_iter().enumerate() {
+    for (k, (key, axis)) in [("rowBreaks", Axis::Rows), ("columnBreaks", Axis::Cols)].into_iter().enumerate() {
         if let (Some(items), Some(slot)) = (v.get(key).and_then(Json::as_array), breaks.get_mut(k)) {
             *slot = items.iter().filter_map(Json::as_str).filter_map(|t| decode_line(d, s, axis, t)).collect();
         }
         set(&mut v, key, json!([]));
     }
+    print_model(&mut v);
     let mut p: PrintSettings = from_json(v)?;
     p.print_area = area;
     let [rows, cols] = titles;
@@ -264,7 +330,7 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
     let mut v = json!({
         "defaultColWidth": px_to_pt(sh.default_col_width),
         "defaultRowHeight": px_to_pt(sh.default_row_height),
-        "visibility": to_json(&sh.visibility)?,
+        "hidden": sh.visibility != kition_sheet_model::Visibility::Visible,
         "showGridlines": sh.show_gridlines,
         "showHeadings": sh.show_headings,
         "showFormulas": sh.show_formulas,
@@ -274,8 +340,11 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
         "farRows": far_rows.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
         "farCols": far_cols.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
     });
-    if let Some(freeze) = sh.freeze {
-        set(&mut v, "freeze", to_json(&freeze)?);
+    if sh.visibility == kition_sheet_model::Visibility::VeryHidden {
+        set(&mut v, "lockedHidden", json!(true));
+    }
+    if let Some((rows, columns)) = sh.freeze {
+        set(&mut v, "freeze", json!({ "rows": rows, "columns": columns }));
     }
     if let Some(color) = &sh.tab_color {
         set(&mut v, "tabColor", to_json(color)?);
@@ -285,10 +354,10 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
     }
     // Additive: a reader that does not know it leaves it out.
     if let Some(levels) = sh.outline_levels {
-        set(&mut v, "outlineLevels", json!([levels.0, levels.1]));
+        set(&mut v, "outlineLevels", json!({ "rows": levels.0, "columns": levels.1 }));
     }
     if let Some(color) = sh.grid_color {
-        set(&mut v, "gridColor", to_json(&kition_sheet_model::Color::Rgb(color))?);
+        set(&mut v, "gridlineColor", to_json(&kition_sheet_model::Color::Rgb(color))?);
     }
     if !sh.kept.is_empty() {
         set(&mut v, "kept", to_json(&sh.kept)?);
@@ -314,14 +383,22 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     if let Some(x) = v.get("defaultRowHeight").and_then(Json::as_f64) {
         sh.default_row_height = pt_to_px(x);
     }
-    if let Some(x) = field(v, "freeze") {
-        sh.freeze = x;
+    if let Some(x) = v.get("freeze") {
+        sh.freeze = x
+            .get("rows")
+            .and_then(Json::as_u64)
+            .zip(x.get("columns").and_then(Json::as_u64))
+            .and_then(|(r, c)| Some((u32::try_from(r).ok()?, u32::try_from(c).ok()?)));
     }
     if let Some(x) = field(v, "tabColor") {
         sh.tab_color = x;
     }
-    if let Some(x) = field(v, "visibility") {
-        sh.visibility = x;
+    if let Some(hidden) = v.get("hidden").and_then(Json::as_bool) {
+        sh.visibility = match (hidden, v.get("lockedHidden").and_then(Json::as_bool).unwrap_or(false)) {
+            (false, _) => kition_sheet_model::Visibility::Visible,
+            (true, false) => kition_sheet_model::Visibility::Hidden,
+            (true, true) => kition_sheet_model::Visibility::VeryHidden,
+        };
     }
     for (key, slot) in [
         ("showGridlines", &mut sh.show_gridlines),
@@ -334,11 +411,12 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
             *slot = x;
         }
     }
-    sh.outline_levels = field(v, "outlineLevels");
+    sh.outline_levels =
+        v.get("outlineLevels").and_then(|x| Some((u8::try_from(x.get("rows")?.as_u64()?).ok()?, u8::try_from(x.get("columns")?.as_u64()?).ok()?)));
     sh.kept = field(v, "kept").unwrap_or_default();
     sh.diagrams = field(v, "diagrams").unwrap_or_default();
     sh.form_controls = field(v, "formControls").unwrap_or_default();
-    sh.grid_color = match field::<kition_sheet_model::Color>(v, "gridColor") {
+    sh.grid_color = match field::<kition_sheet_model::Color>(v, "gridlineColor") {
         Some(kition_sheet_model::Color::Rgb(c)) => Some(c & 0xFF_FFFF),
         _ => None,
     };

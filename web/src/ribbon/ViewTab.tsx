@@ -81,8 +81,8 @@ const ZOOM_COMMANDS = ['view.zoom', 'view.zoomToSelection']
  */
 export function ViewTab({ info, formulaBar, onFormulaBar, zoom }: { info: SheetInfo; formulaBar: boolean; onFormulaBar: () => void; zoom: ZoomActions }) {
   const { run, enabled, t } = useKitEditor()
-  const [gridlines, toggleGridlines] = usePendingToggle('view.gridlines', info.gridlines, (on) => run('view.gridlines', { on }))
-  const [headings, toggleHeadings] = usePendingToggle('view.headings', info.headings, (on) => run('view.headings', { on }))
+  const [gridlines, toggleGridlines] = usePendingToggle('view.gridlines', info.gridlines, (on) => run('view.gridlines', { showGridlines: on }))
+  const [headings, toggleHeadings] = usePendingToggle('view.headings', info.headings, (on) => run('view.headings', { showHeadings: on }))
   return (
     <>
       <RibbonGroup id="sheet:show" label={t('showGroup')} icon={Eye}>

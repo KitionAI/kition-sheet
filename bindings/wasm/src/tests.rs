@@ -987,7 +987,7 @@ fn inspect_gives_the_show_settings() {
     doc.execute("view.formulaBar", json!({})).unwrap();
     assert_eq!(get(&doc, "formulaBar"), json!(false));
     assert!(!doc.dirty() && !doc.has_replica(), "the formula bar is not the workbook's");
-    doc.execute("view.gridlines", json!({ "on": false })).unwrap();
+    doc.execute("view.gridlines", json!({ "showGridlines": false })).unwrap();
     assert_eq!((get(&doc, "formulaBar"), get(&doc, "gridlines")), (json!(false), json!(false)));
     // View › Zoom: the editor zooms the view each time it is set, even to the same percentage.
     assert_eq!((get(&doc, "zoom"), get(&doc, "zoomAsked")), (json!(1.0), json!(0)));
@@ -1129,7 +1129,7 @@ fn gridlines_take_the_sheets_colour() {
     doc.execute("view.gridlineColor", json!({ "color": { "rgb": "#3366FF" } })).unwrap();
     assert_eq!(line(&doc), [0x33, 0x66, 0xFF, 255]);
     assert_eq!(doc.inspect().unwrap()["gridColor"], json!({"rgb": "#3366FF"}));
-    doc.execute("view.gridlines", json!({ "on": false })).unwrap();
+    doc.execute("view.gridlines", json!({ "showGridlines": false })).unwrap();
     assert_eq!(line(&doc), WHITE);
 }
 

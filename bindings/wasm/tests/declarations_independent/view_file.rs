@@ -25,8 +25,8 @@ ROW view.freezeColumns | params={} | resolves=active sheet and selection.active 
 ROW view.freezeColumns | params={"cell":"C5"} | resolves=active sheet; cell coordinates only | holds=sheet{props.freeze,~freezeOrigin};column address window at C; replaced values: pane counts and effective frozen origin, including explicit top | reads=part | writes=freeze=(0,2), view top-left A1 | note=view.rs:185; same-field decision
 ROW view.unfreezePanes | params={} | resolves=active sheet | holds=sheet{props.freeze,~freezeOrigin}; replaced values: pane counts and effective frozen origin, including explicit top | reads=part | writes=freeze=None; view top-left kept | note=view.rs:198; same-field decision
 ROW view.gridlines | params={} | resolves=active sheet even if sheet/range params present | holds=sheet{props.showGridlines} | reads=part | writes=toggle show_gridlines | note=view.rs:222
-ROW view.gridlines | params={"on":true} | resolves=active sheet | holds=sheet{props.showGridlines} | reads=part | writes=sets show_gridlines | note=view.rs:222; on omits toggle dependency but writes same property
-ROW view.gridlineColor | params={"color":{"rgb":"#123456"}} | resolves=active sheet; color literal or auto | holds=sheet{props.gridColor} | reads=part | writes=grid color only | note=view.rs:240
+ROW view.gridlines | params={"showGridlines":true} | resolves=active sheet | holds=sheet{props.showGridlines} | reads=part | writes=sets show_gridlines | note=view.rs:222; on omits toggle dependency but writes same property
+ROW view.gridlineColor | params={"color":{"rgb":"#123456"}} | resolves=active sheet; color literal or auto | holds=sheet{props.gridlineColor} | reads=part | writes=grid color only | note=view.rs:240
 ROW view.focusCell | params={} | resolves=session preferences | holds=none | reads=session.prefs.focus_cell,session.prefs.focus_color | writes=focus preference; color-only preserves on | note=view.rs:262; not saved
 ROW view.headings | params={} | resolves=active sheet | holds=sheet{props.showHeadings} | reads=part | writes=toggle or explicit on | note=view.rs:222
 ROW view.formulaBar | params={} | resolves=session preferences | holds=none | reads=session.prefs.formula_bar | writes=formula bar preference | note=view.rs:278; not saved
@@ -36,17 +36,17 @@ ROW view.zoom | params={"zoom":1.5} | resolves=active sheet | holds=none; replac
 ROW view.zoomToSelection | params={} | resolves=active sheet and selection.current rectangle | holds=selected rows{info.height,info.hidden} and columns{info.width,info.hidden};sheet{props.defaultRowHeight,props.defaultColWidth};selected row/column address windows; replaced values: destination ~viewZoom | reads=part,selection,session.dirty | writes=personal zoom from span geometry | note=view.rs:298; viewWidth/viewHeight default 1200/700; no cell contents; same-field decision
 ROW page.orientation | params={"orientation":"landscape"} | resolves=active sheet; sheet/range ignored | holds=sheet{props.print.orientation} | reads=part | writes=orientation only | note=view.rs:310
 ROW page.size | params={"paper":"A4"} | resolves=active sheet | holds=sheet{props.print.paper} | reads=part | writes=paper only; missing paper defaults A4 | note=view.rs:319
-ROW page.margins | params={"left":36} | resolves=active sheet | holds=sheet{props.print.margins} | reads=part | writes=supplied margins; preset replaces six then supplied keys override | note=view.rs:328; margins share one array register
+ROW page.margins | params={"left":36} | resolves=active sheet | holds=sheet{props.print.margins,props.print.headerDistance,props.print.footerDistance} | reads=part | writes=supplied margins; preset replaces six then supplied keys override | note=view.rs:328; margins share one array register
 ROW page.printArea | params={"range":"Sheet2!C3:D4"} | resolves=range parsed after stripping sheet prefix; active sheet always | holds=sheet{props.print.printArea};row/column address windows C3:D4 | reads=part | writes=print area on active sheet | note=view.rs:352; target_sheet never called
 ROW page.printArea | params={} | resolves=active sheet and first selection area | holds=sheet{props.print.printArea};selected address windows | reads=part,selection | writes=print area | note=view.rs:352
 ROW page.printArea | params={"clear":true} | resolves=active sheet; target_range still parses/defaults before clear branch | holds=sheet{props.print.printArea} | reads=part,selection | writes=clears print area | note=view.rs:352; explicit range avoids selection read even when clearing
-ROW page.printTitles | params={"rows":"1:2","cols":"A:B"} | resolves=active sheet; rows/cols direct RangeRef parsing, no sheet lookup | holds=sheet{props.print.titleRows,props.print.titleCols};address windows rows 1:2 and columns A:B | reads=part | writes=both title spans; omitted/invalid span becomes None | note=view.rs:362
+ROW page.printTitles | params={"rows":"1:2","cols":"A:B"} | resolves=active sheet; rows/cols direct RangeRef parsing, no sheet lookup | holds=sheet{props.print.titleRows,props.print.titleColumns};address windows rows 1:2 and columns A:B | reads=part | writes=both title spans; omitted/invalid span becomes None | note=view.rs:362
 ROW page.scaleToFit | params={"width":2} | resolves=active sheet; omitted partner is zero, not old fit dimension | holds=sheet{props.print.fitTo} | reads=part | writes=fit_to=(2,0) | note=view.rs:374; differs from pageSetup preservation branch
 ROW page.scaleToFit | params={"scale":0.9} | resolves=active sheet | holds=sheet{props.print.scale,props.print.fitTo} | reads=part | writes=scale and clears fit_to | note=view.rs:374
 ROW page.printGridlines | params={} | resolves=active sheet | holds=sheet{props.print.gridlines} | reads=part | writes=toggle or explicit on | note=view.rs:222
 ROW page.printHeadings | params={} | resolves=active sheet | holds=sheet{props.print.headings} | reads=part | writes=toggle or explicit on | note=view.rs:222
-ROW page.breaks | params={"cell":"Sheet2!C5"} | resolves=active sheet; ignores cell sheet prefix | holds=sheet{props.print.rowBreaks,props.print.colBreaks};row/column address windows C5 | reads=part | writes=insert/remove break at row/column; de-duplicates and sorts | note=view.rs:389; absent insert/remove inserts
-ROW page.breaks | params={"reset":true} | resolves=active sheet; still reads selection.active before reset | holds=sheet{props.print.rowBreaks,props.print.colBreaks} | reads=part,selection | writes=clears both lists | note=view.rs:389
+ROW page.breaks | params={"cell":"Sheet2!C5"} | resolves=active sheet; ignores cell sheet prefix | holds=sheet{props.print.rowBreaks,props.print.columnBreaks};row/column address windows C5 | reads=part | writes=insert/remove break at row/column; de-duplicates and sorts | note=view.rs:389; absent insert/remove inserts
+ROW page.breaks | params={"reset":true} | resolves=active sheet; still reads selection.active before reset | holds=sheet{props.print.rowBreaks,props.print.columnBreaks} | reads=part,selection | writes=clears both lists | note=view.rs:389
 ROW page.headerFooter | params={"header":"Title"} | resolves=active sheet | holds=sheet{props.print.header} | reads=part | writes=supplied header/footer only | note=view.rs:417
 ROW theme.set | params={"name":"Meadow"} | resolves=builtin palette name or twelve literal colors; fonts literals | holds=root{theme} | reads=none | writes=theme name/colors and supplied major/minor fonts | note=view.rs:444; no cell/style read or recalculation/fitting
 ROW page.pageSetup | params={"sheet":"Sheet2","orientation":"landscape"} | resolves=sheet by name or zero-based index, range/cell prefix fallback, then active | holds=sheet{props.print.orientation} | reads=part | writes=supplied print properties; answer reads all print settings | note=print.rs:1486; name resolution holds sheet name, index holds tab order
@@ -605,13 +605,13 @@ mod footprint {
         let mut facts = Facts::default();
         let fields: &[&str] = match command {
             "view.gridlines" => &["props.showGridlines"],
-            "view.gridlineColor" => &["props.gridColor"],
+            "view.gridlineColor" => &["props.gridlineColor"],
             "view.headings" => &["props.showHeadings"],
             "view.showZeros" => &["props.showZeros"],
             "view.rightToLeft" => &["props.rightToLeft"],
             "page.orientation" => &["props.print.orientation"],
             "page.size" => &["props.print.paper"],
-            "page.margins" => &["props.print.margins"],
+            "page.margins" => &["props.print.margins", "props.print.headerDistance", "props.print.footerDistance"],
             "page.scaleToFit" => &["props.print.scale", "props.print.fitTo"],
             "page.printGridlines" => &["props.print.gridlines"],
             "page.printHeadings" => &["props.print.headings"],

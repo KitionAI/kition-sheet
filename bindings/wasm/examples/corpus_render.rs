@@ -67,8 +67,8 @@ fn main() -> Result<(), String> {
     let mut report = Vec::new();
     for (index, sheet_name) in sheets.iter().enumerate() {
         doc.execute("sheet.activate", json!({ "sheet": sheet_name }))?;
-        doc.execute("view.headings", json!({ "on": false }))?;
-        doc.execute("view.gridlines", json!({ "on": false }))?;
+        doc.execute("view.headings", json!({ "showHeadings": false }))?;
+        doc.execute("view.gridlines", json!({ "showGridlines": false }))?;
         let Some(sheet) = wb.sheets.get(index) else { continue };
         let Some(used) = sheet.used_range() else { continue };
         let edges = |count: u32, size: &dyn Fn(u32) -> f32| {

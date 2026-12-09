@@ -428,7 +428,6 @@ impl SheetDocument {
         );
         if toggles_active && params.get("on").is_none()
             || matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal")
-            || command == "format.set" && params.get("style").is_some()
         {
             let active = state.selection.active;
             if sheet.style_id(active).0 != 0 {

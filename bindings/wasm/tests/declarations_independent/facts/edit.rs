@@ -168,30 +168,24 @@ fn style(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
     let fitted =
         if range.is_full_cols() || range.is_full_rows() { range.intersection(&cx.wb.sheets[si].used_range().unwrap()).unwrap() } else { range };
     cx.fit(out, si, fitted);
-    let active_style =
-        matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal" | "format.set")
-            || params.get("on").is_none()
-                && matches!(
-                    command,
-                    "format.alignLeft"
-                        | "format.alignCenter"
-                        | "format.alignRight"
-                        | "format.justify"
-                        | "format.underline"
-                        | "format.doubleUnderline"
-                )
-            || params.get("on").is_none()
-                && matches!(
-                    command,
-                    "format.bold"
-                        | "format.italic"
-                        | "format.strikethrough"
-                        | "format.superscript"
-                        | "format.subscript"
-                        | "format.wrapText"
-                        | "format.shrinkToFit"
-                        | "cell.lock"
-                );
+    let active_style = matches!(command, "format.increaseFontSize" | "format.decreaseFontSize" | "format.increaseDecimal" | "format.decreaseDecimal")
+        || params.get("on").is_none()
+            && matches!(
+                command,
+                "format.alignLeft" | "format.alignCenter" | "format.alignRight" | "format.justify" | "format.underline" | "format.doubleUnderline"
+            )
+        || params.get("on").is_none()
+            && matches!(
+                command,
+                "format.bold"
+                    | "format.italic"
+                    | "format.strikethrough"
+                    | "format.superscript"
+                    | "format.subscript"
+                    | "format.wrapText"
+                    | "format.shrinkToFit"
+                    | "cell.lock"
+            );
     if active_style {
         cx.address(out, cx.active, RangeRef::cell(cx.active_cell));
         cx.inherited_style(out, cx.active, cx.active_cell);
@@ -402,7 +396,7 @@ fn sheets(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usiz
     if matches!(command, "sheet.delete" | "sheet.hide") {
         out.add("workbook", ["~tabs"]);
         for i in 0..cx.wb.sheets.len() {
-            out.add(&cx.sid(i), ["props.visibility"]);
+            out.add(&cx.sid(i), ["props.hidden"]);
         }
     }
     if copy || command == "sheet.delete" {
@@ -437,7 +431,7 @@ fn sheets(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usiz
     }
     match command {
         "sheet.tabColor" => out.add(&sid, ["props.tabColor"]),
-        "sheet.hide" | "sheet.unhide" => out.add(&sid, ["props.visibility"]),
+        "sheet.hide" | "sheet.unhide" => out.add(&sid, ["props.hidden"]),
         _ => {}
     }
     if command == "sheet.unhide" && params.as_object().unwrap().is_empty() {

@@ -513,7 +513,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     if (barSynced.current !== doc) {
       const wanted = storedBar()
       if (wanted !== undefined && wanted !== state.formulaBar) {
-        void editor.run('view.formulaBar', { on: wanted })
+        void editor.run('view.formulaBar', { showFormulaBar: wanted })
         return
       }
       barSynced.current = doc
@@ -527,7 +527,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // engine.
   const [formulaBarBox, clickFormulaBar] = usePendingToggle('view.formulaBar', formulaBar, (on) => {
     writeKitStore('sheet', 'formulaBar', on)
-    return editor.run('view.formulaBar', { on })
+    return editor.run('view.formulaBar', { showFormulaBar: on })
   })
   const showFormulaBar = () => void clickFormulaBar()
 

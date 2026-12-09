@@ -196,26 +196,26 @@ fn the_options_change_what_the_table_shows() {
     data(&mut s);
     run(&mut s, "table.formatAs", json!({"range": "A1:D10", "style": "TableStyleMedium2"}));
     assert_eq!(fill(&shown(&s, "B2")), Some(Color::Theme(4, 800)), "banded rows on by default");
-    run(&mut s, "table.bandedRows", json!({"on": false}));
+    run(&mut s, "table.bandedRows", json!({"bandedRows": false}));
     assert_eq!(fill(&shown(&s, "B2")), None, "TS-C24");
-    run(&mut s, "table.bandedColumns", json!({"on": true}));
+    run(&mut s, "table.bandedColumns", json!({"bandedColumns": true}));
     assert_eq!(fill(&shown(&s, "A2")), Some(Color::Theme(4, 800)), "TS-C24: banded columns");
     assert_eq!(fill(&shown(&s, "B2")), None);
-    run(&mut s, "table.firstColumn", json!({"on": true}));
+    run(&mut s, "table.firstColumn", json!({"firstColumn": true}));
     assert!(shown(&s, "A5").font.bold, "TS-C38: first column");
-    run(&mut s, "table.lastColumn", json!({"on": true}));
+    run(&mut s, "table.lastColumn", json!({"lastColumn": true}));
     assert!(shown(&s, "D5").font.bold, "TS-C38: last column");
-    run(&mut s, "table.totalRow", json!({"on": true}));
+    run(&mut s, "table.totalRow", json!({"totalRow": true}));
     let t = table(&s).unwrap();
     assert_eq!(t.range.a1(), "A1:D11", "TS-C38: the total row is added under the data");
     assert_eq!(shown(&s, "B11").borders.top.style, BorderStyle::Double, "the total row's double rule");
     // The header row off and on again.
-    run(&mut s, "table.headerRow", json!({"on": false}));
+    run(&mut s, "table.headerRow", json!({"headerRow": false}));
     let t = table(&s).unwrap();
     assert_eq!((t.header_row, t.range.a1()), (false, "A2:D11".to_string()));
     assert_eq!(value(&mut s, "A1"), Json::Null, "the header's text leaves the sheet");
     run(&mut s, "select.set", json!({"range": "B5"}));
-    run(&mut s, "table.headerRow", json!({"on": true}));
+    run(&mut s, "table.headerRow", json!({"headerRow": true}));
     assert_eq!(table(&s).unwrap().range.a1(), "A1:D11");
     assert_eq!(value(&mut s, "B1"), json!("地区"), "the names come back");
     // A style chosen in the gallery, then none.
@@ -278,7 +278,7 @@ fn typing_or_pasting_beside_a_table_makes_it_larger() {
     run(&mut s, "edit.paste", json!({"at": "B12", "text": "x\ny\nz\n"}));
     assert_eq!(table(&s).unwrap().range.a1(), "A1:D12", "TS-C64");
     // A total row stops growth under the table.
-    run(&mut s, "table.totalRow", json!({"on": true}));
+    run(&mut s, "table.totalRow", json!({"totalRow": true}));
     run(&mut s, "cell.set", json!({"cell": "A16", "input": "under"}));
     assert_eq!(table(&s).unwrap().range.a1(), "A1:D13");
 }

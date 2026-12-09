@@ -50,7 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(query "formula.tracePrecedents", "Trace Precedents", ["Formulas", "Formula Auditing"], None, "{cell?} → ranges", has_doc, trace_precedents),
         cmd!(query "formula.traceDependents", "Trace Dependents", ["Formulas", "Formula Auditing"], None, "{cell?} → cells", has_doc, trace_dependents),
         cmd!(noundo "formula.removeArrows", "Remove Arrows", ["Formulas", "Formula Auditing"], None, "{}", has_doc, |_, _| ok()),
-        cmd!("formula.showFormulas", "Show Formulas", ["Formulas", "Formula Auditing"], Some("Ctrl+`"), "{on?}", has_doc, show_formulas),
+        cmd!("formula.showFormulas", "Show Formulas", ["Formulas", "Formula Auditing"], Some("Ctrl+`"), "{showFormulas?}", has_doc, show_formulas),
         cmd!(query "formula.errorChecking", "Error Checking", ["Formulas", "Formula Auditing"], None, "{} → cells with errors", has_doc, error_checking),
         cmd!(query "formula.evaluateFormula", "Evaluate Formula", ["Formulas", "Formula Auditing"], None, "{cell?, formula?} → steps", has_doc, evaluate_formula),
         cmd!(query "formula.evaluate", "Evaluate", [], None, "{formula: \"=SUM(A1:A3)\", cell?} → value without changing the sheet", has_doc, evaluate),
@@ -440,10 +440,10 @@ fn trace_dependents(s: &mut Session, p: &Json) -> Result<Json> {
 fn show_formulas(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = s.doc()?.wb.active_sheet;
     let cur = s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.show_formulas);
-    let on = bool_param(p, "on").unwrap_or(!cur);
+    let on = bool_param(p, "showFormulas").unwrap_or(!cur);
     edit(s, |cx| {
         cx.sheet_mut(sheet)?.show_formulas = on;
-        Ok(json!({"on": on}))
+        Ok(json!({"showFormulas": on}))
     })
 }
 

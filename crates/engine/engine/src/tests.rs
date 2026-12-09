@@ -630,7 +630,7 @@ fn hidden_formulas_stay_hidden_on_protected_sheets() {
     s.execute("cell.set", json!({"cell": "A1", "input": "=SEQUENCE(3)*7"})).unwrap();
     s.execute("cell.set", json!({"cell": "B1", "input": "=1+1"})).unwrap();
     s.execute("format.set", json!({"range": "A1", "style": {"protection": {"locked": true, "hidden": true}}})).unwrap();
-    s.execute("formula.showFormulas", json!({"on": true})).unwrap();
+    s.execute("formula.showFormulas", json!({"showFormulas": true})).unwrap();
     let text = |s: &Session, a: &str| {
         let d = s.doc().unwrap();
         let sh = d.wb.active().unwrap();
@@ -709,7 +709,7 @@ fn tables_and_structured_refs() {
     s.execute("table.insert", json!({"range": "A1:B3"})).unwrap();
     s.execute("cell.set", json!({"cell": "D1", "input": "=SUM(Table1[Qty])"})).unwrap();
     assert_eq!(v(&s, "D1"), Value::Number(7.0));
-    s.execute("table.totalRow", json!({"on": true, "table": "Table1"})).unwrap();
+    s.execute("table.totalRow", json!({"totalRow": true, "table": "Table1"})).unwrap();
     assert_eq!(v(&s, "B4"), Value::Number(7.0));
 }
 
@@ -2146,7 +2146,7 @@ fn sheet_commands_act_on_the_sheet_and_cell_their_parameters_name() {
     assert_eq!(sheet(&s, 1).freeze, None);
     s.execute("view.freezeTopRow", json!({"sheet": 1})).unwrap();
     assert_eq!((sheet(&s, 0).freeze, sheet(&s, 1).freeze), (None, Some((1, 0))));
-    s.execute("view.gridlines", json!({"on": false, "sheet": "Two"})).unwrap();
+    s.execute("view.gridlines", json!({"showGridlines": false, "sheet": "Two"})).unwrap();
     assert_eq!((sheet(&s, 0).show_gridlines, sheet(&s, 1).show_gridlines), (true, false));
     s.execute("page.orientation", json!({"orientation": "landscape", "sheet": "Two"})).unwrap();
     assert_eq!((sheet(&s, 0).print.orientation, sheet(&s, 1).print.orientation), (Orientation::Portrait, Orientation::Landscape));
@@ -2169,7 +2169,7 @@ fn sheet_commands_act_on_the_sheet_and_cell_their_parameters_name() {
     let shape = sheet(&s, 0).shapes.iter().find(|shape| shape.id == id).unwrap().clone();
     assert_eq!(shape.anchor.cell, CellRef::parse("D5").unwrap());
     // Without `sheet`, the active sheet, as before.
-    s.execute("view.gridlines", json!({"on": false})).unwrap();
+    s.execute("view.gridlines", json!({"showGridlines": false})).unwrap();
     assert!(!sheet(&s, 0).show_gridlines);
     assert_eq!(s.doc().unwrap().wb.active_sheet, 0, "no command moved to another sheet");
 }
@@ -2397,20 +2397,24 @@ fn the_formula_bar_shows_and_hides_without_changing_the_workbook() {
     let dirty = |s: &Session| s.doc().unwrap().is_dirty();
     let undo = |s: &Session| s.doc().unwrap().undo.len();
     let before = undo(&s);
-    assert_eq!(s.execute("view.formulaBar", json!({})).unwrap()["on"], false);
+    assert_eq!(s.execute("view.formulaBar", json!({})).unwrap()["showFormulaBar"], false);
     assert!(!s.prefs.formula_bar);
-    assert_eq!(s.execute("view.formulaBar", json!({})).unwrap()["on"], true);
+    assert_eq!(s.execute("view.formulaBar", json!({})).unwrap()["showFormulaBar"], true);
     for _ in 0..5 {
         s.execute("view.formulaBar", json!({})).unwrap();
     }
     assert!(!s.prefs.formula_bar, "an odd number of toggles hides it");
-    assert_eq!(s.execute("view.formulaBar", json!({"on": false})).unwrap()["on"], false, "`on` sets it, not toggles");
-    assert_eq!(s.execute("view.formulaBar", json!({"on": true})).unwrap()["on"], true);
+    assert_eq!(
+        s.execute("view.formulaBar", json!({"showFormulaBar": false})).unwrap()["showFormulaBar"],
+        false,
+        "`showFormulaBar` sets it, not toggles"
+    );
+    assert_eq!(s.execute("view.formulaBar", json!({"showFormulaBar": true})).unwrap()["showFormulaBar"], true);
     assert!(!dirty(&s));
     assert_eq!(undo(&s), before);
     // The gridlines are the sheet's and stay as they were.
     assert!(s.doc().unwrap().wb.active().unwrap().show_gridlines);
-    assert!(Session::new().execute("view.formulaBar", json!({"on": false})).is_ok());
+    assert!(Session::new().execute("view.formulaBar", json!({"showFormulaBar": false})).is_ok());
 }
 
 /// `name.addFromSelection`, `data.subtotal` and `page.background` work on the sheet `sheet`

@@ -57,11 +57,16 @@ async fn workbook_protection_only_holds_workbook_state() {
         ]);
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("workbook.protect", json!({"on":true}))]);
+            fixture.colleague(&[("workbook.protect", json!({"protectedStructure":true}))]);
         } else {
             fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
         }
-        check(fixture.run(basis, "workbook.protect", json!({"on":false})).await, related, "workbook protection dispatch", &mut failures);
+        check(
+            fixture.run(basis, "workbook.protect", json!({"protectedStructure":false})).await,
+            related,
+            "workbook protection dispatch",
+            &mut failures,
+        );
         fixture.shutdown().await;
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
