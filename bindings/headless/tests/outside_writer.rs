@@ -81,6 +81,28 @@ impl Fixture {
         }
     }
 
+    /// The id an agent names a cell style the workbook defines by (`style:cell:…`), as
+    /// sheet_query lists the workbook's styles.
+    async fn style_id(&self, name: &str) -> String {
+        fn find(value: &Value, name: &str) -> Option<String> {
+            match value {
+                Value::Object(map) => {
+                    let id = map.get("id").and_then(Value::as_str).filter(|id| id.starts_with("style:cell:"));
+                    let named =
+                        map.get("name") == Some(&json!(name)) || map.get("fields").and_then(|fields| fields.get("name")) == Some(&json!(name));
+                    match id {
+                        Some(id) if named => Some(id.to_owned()),
+                        _ => map.values().find_map(|value| find(value, name)),
+                    }
+                }
+                Value::Array(items) => items.iter().find_map(|value| find(value, name)),
+                _ => None,
+            }
+        }
+        let answer = self.call("query", json!({"follow": "styleObjects", "limit": 500})).await.unwrap();
+        find(&answer, name).unwrap_or_else(|| panic!("no style {name}: {answer}"))
+    }
+
     async fn basis(&self) -> Value {
         let answer = self.call("inspect", json!({})).await.unwrap();
         answer["revision"].clone()
@@ -285,10 +307,12 @@ async fn named_cell_styles_hold_the_chosen_definition_and_written_styles() {
                 _ => f.colleague(&[("format.italic", json!({"range":if form == "definition" { "Data!A1" } else { "Data!B7" },"italic":true}))]),
             }
             let before = f.bytes();
+            // A style the workbook defines is named by its id, a built-in one by its name.
+            let applied = if form == "custom" { f.style_id(chosen).await } else { chosen.to_owned() };
             let (command, params) = if form == "definition" {
                 ("style.add", json!({"name":chosen,"fromCell":"A1"}))
             } else {
-                ("style.apply", json!({"name":chosen,"range":"Data!B7"}))
+                ("style.apply", json!({"name":applied,"range":"Data!B7"}))
             };
             let answer = f.run(basis, command, params).await;
             if matches!(change, "chosen-style" | "source-or-destination") {
@@ -1726,4 +1750,24 @@ async fn text_by_id_holds_text_and_survives_a_move_but_not_a_text_change_or_dele
         }
         f.shutdown().await;
     }
+}
+
+/// A cell style the workbook defines is named by its id, a built-in one by its standard name: an
+/// agent naming a defined style by its name is refused with the id to use, and the file is as it
+/// was.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_defined_cell_style_is_named_by_its_id_and_a_built_in_by_its_name() {
+    let f = Fixture::new();
+    f.colleague(&[("format.bold", json!({"range":"Data!A1","bold":true})), ("style.add", json!({"name":"Entry","fromCell":"A1"}))]);
+    let id = f.style_id("Entry").await;
+    let basis = f.basis().await;
+    let before = f.bytes();
+    let refused = f.run(basis.clone(), "style.apply", json!({"name":"Entry","range":"Data!B7"})).await.expect_err("a defined style by its name");
+    assert!(refused.to_string().contains(&id), "{refused}");
+    assert_eq!(f.bytes(), before);
+    let basis = f.basis().await;
+    f.run(basis, "style.apply", json!({"name":id,"range":"Data!B7"})).await.unwrap();
+    let basis = f.basis().await;
+    f.run(basis, "style.apply", json!({"name":"Good","range":"Data!B8"})).await.unwrap();
+    f.shutdown().await;
 }

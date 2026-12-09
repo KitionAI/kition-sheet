@@ -302,6 +302,12 @@ impl SheetDocument {
                 ("table.newStyle", "replace") | ("table.deleteStyle" | "table.setDefaultStyle", "name") | ("table.style", "style") => Some("table"),
                 _ => None,
             };
+            // A built-in style is named by its standard name ("Good", "TableStyleMedium2"), a
+            // style the workbook defines by its id (`style:cell:…`, `style:table:…`): one way each.
+            let built_in = |kind: &str, name: &str| match kind {
+                "cell" => kition_sheet_engine::cmd::format::CELL_STYLE_NAMES.iter().any(|known| known.eq_ignore_ascii_case(name)),
+                _ => kition_sheet_engine::tables::is_builtin(name) || name.eq_ignore_ascii_case("None"),
+            };
             if let Some(kind) = style_kind
                 && let Some(text) = value.as_str().filter(|text| text.starts_with("style:"))
             {
@@ -314,8 +320,30 @@ impl SheetDocument {
                 {
                     return Err(format!("{text} is not a named {kind} style"));
                 }
-                *value = replica.get(&object, "name").map_err(|error| error.to_string())?;
+                let name = replica.get(&object, "name").map_err(|error| error.to_string())?;
+                if agent && name.as_str().is_some_and(|name| built_in(kind, name)) {
+                    return Err(format!("{command}: `{key}` holds {text}, the built-in style {name}: a built-in style is named by its name, {name}"));
+                }
+                *value = name;
                 continue;
+            }
+            if agent
+                && let Some(kind) = style_kind
+                && let Some(name) = value.as_str().filter(|name| !built_in(kind, name))
+                && let Some(kdm) = self.doc_state()?.kdm()
+            {
+                let replica = kdm.replica();
+                let tools = kition_kit::kdm::tool_ids::ToolIds::of_replica(replica);
+                let defined = replica.objects_of_type("Style").into_iter().find(|object| {
+                    replica.get(object, "kind").ok().as_ref().and_then(Json::as_str) == Some(kind)
+                        && replica.get(object, "name").ok().as_ref().and_then(Json::as_str).is_some_and(|stored| stored.eq_ignore_ascii_case(name))
+                });
+                if let Some(object) = defined {
+                    return Err(format!(
+                        "{command}: `{key}` holds \"{name}\", a style this workbook defines: name it by its id, \"{}\", as sheet_query lists it",
+                        tools.show(&object)
+                    ));
+                }
             }
             if agent && matches!(key.as_str(), "table" | "pivot") && !value.as_str().is_some_and(|text| text.starts_with(&format!("{key}:"))) {
                 return Err(format!(
