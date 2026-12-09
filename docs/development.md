@@ -11,7 +11,7 @@ kit's package. To use Sheet, start with the [README](../README.md).
 | `bindings/` | The engine's two outlets: `wasm` (the in-page editor's engine, behind Kition's `KitDocument` contract) and `headless` (the `kition-sheet` program for Kition's agent and the `kition` command line) |
 | `web/` | The kit's editor (React, on kition-sdk's `@kition/sdk/editor`) |
 | `agent/` | The agent guide and checks (KHP) |
-| `conformance/` | The sample workbooks the conformance checks open (KHP) |
+| `conformance/` | The sample workbooks the conformance checks open (KHP); `basic.ksheet` is the kit's save of `basic.xlsx`, written by `KITION_SHEET_BLESS=1 cargo test -p kition-sheet-kit --test conformance_fixture` |
 | `kit.json` | The kit manifest (KHP) |
 | `features.yaml`, `cases/` | The feature catalogue and its cases ([quality.md](quality.md)) |
 | `docs/` | Documents: entry documents at the first level, parity documents in `docs/parity/`, feature documents in `docs/features/` |
