@@ -253,7 +253,10 @@ fn percent(g: Option<&El>, name: &str, written: Option<f64>) -> Option<f64> {
 pub fn read_chart(root: &El) -> Option<Chart> {
     let chart = root.child("chart")?;
     let plot = chart.child("plotArea")?;
-    let groups: Vec<(&El, Plot)> = plot.children.iter().filter_map(|g| group_kind(g).map(|k| (g, k))).collect();
+    let plain_lines =
+        root.child("extLst").is_some_and(|l| l.kids("ext").any(|e| e.attr("uri") == Some(PLAIN_LINES_URI) && e.child("plainLines").is_some()));
+    let groups: Vec<(&El, Plot)> =
+        plot.children.iter().filter_map(|g| group_kind(g).map(|k| (g, if plain_lines && k == Plot::LineMarkers { Plot::Line } else { k }))).collect();
     let (first, first_kind) = *groups.first()?;
     let first_axes = axis_ids(first);
     let mut out = stored::Chart::default();
@@ -314,10 +317,25 @@ pub fn read_chart(root: &El) -> Option<Chart> {
     out.overlap = percent(bars, "overlap", stacked.then_some(100.0));
     out.hole_size = percent(group(&["doughnutChart"]), "holeSize", Some(50.0));
     out.first_slice_angle = number_attr(pie.and_then(|p| p.child("firstSliceAng"))).filter(|a| (0.0..=360.0).contains(a)).unwrap_or(0.0);
-    let source = root.path(&["extLst", "ext", "source"]);
+    let source = root.child("extLst").and_then(|l| l.kids("ext").find_map(|e| e.child("source")));
     out.source = source.and_then(|s| s.attr("range")).map(CellRef::new);
     out.by_rows = source.and_then(|s| s.attr("byRows")) == Some("1");
     Some(Chart { id: 0, anchor: Anchor::default(), chart: out })
+}
+
+/// The kit's own note that its line groups are plain lines (`line`, not `lineMarkers`). A line group
+/// says `<c:marker val="1"/>` and a plain line's series say `<c:symbol val="none"/>`, so a plain line
+/// group whose every series has a marker of its own reads, by that convention, as a line with
+/// markers; the note is written only then. Files without it are read by the convention.
+const PLAIN_LINES_URI: &str = "https://kition.ai/sheet/chart-plain-lines";
+const PLAIN_LINES_EXT: &str =
+    "<c:ext uri=\"https://kition.ai/sheet/chart-plain-lines\"><k:plainLines xmlns:k=\"https://kition.ai/sheet\" val=\"1\"/></c:ext>";
+
+/// Whether the convention reads a written group as a line with markers though it is a plain line.
+fn reads_as_markers(g: G, series: &[(usize, &stored::Series)]) -> bool {
+    g == (G::Line { stacked: false, markers: false })
+        && !series.is_empty()
+        && series.iter().all(|(_, s)| s.marker.as_deref().is_some_and(|m| m != "none" && MARKERS.contains(&m)))
 }
 
 /// Marker symbols (DrawingML `ST_MarkerStyle`).
@@ -680,12 +698,9 @@ fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, 
                 if bar { "bar" } else { "col" }
             )
         }
-        // A line chart says it has no markers, so a group whose every series has a marker of its own
-        // (one series, or the primary group beside a secondary axis) reads back as a line chart.
-        G::Line { stacked, markers } => format!(
-            "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"{}\"/>{ax}</c:lineChart>",
-            if stacked { "stacked" } else { "standard" },
-            u8::from(markers)
+        G::Line { stacked, .. } => format!(
+            "<c:lineChart><c:grouping val=\"{}\"/><c:varyColors val=\"0\"/>{sers}{dl}<c:marker val=\"1\"/>{ax}</c:lineChart>",
+            if stacked { "stacked" } else { "standard" }
         ),
         G::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}{dl}<c:firstSliceAng val=\"{first_slice}\"/></c:pieChart>"),
         G::Doughnut => {
@@ -798,6 +813,9 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
     let all: Vec<(usize, &stored::Series)> = ch.series.iter().enumerate().collect();
     let primary_g;
     let mut secondary: Option<G> = None;
+    // Whether a plain line group is written that the file's convention reads as a line with markers.
+    let mut plain_marked = false;
+    let mut mark = |g: G, series: &[(usize, &stored::Series)]| plain_marked |= reads_as_markers(g, series);
     let plot = Plot::of(ch);
     if plot == Plot::Combo {
         // Each series' own type, else the chart's.
@@ -811,6 +829,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             s.push_str(&group_xml(primary_g, &bars, ch, (1, 2), wb, si));
         }
         if !lines.is_empty() {
+            mark(G::Line { stacked: false, markers: false }, &lines);
             s.push_str(&group_xml(G::Line { stacked: false, markers: false }, &lines, ch, (1, 2), wb, si));
         }
         if !sec.is_empty() {
@@ -818,6 +837,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
                 Some(b @ G::Bar { .. }) => b,
                 _ => G::Line { stacked: false, markers: false },
             };
+            mark(g, &sec);
             s.push_str(&group_xml(g, &sec, ch, (3, 4), wb, si));
             secondary = Some(g);
         }
@@ -827,6 +847,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             G::Stock if !(3..=4).contains(&ch.series.len()) => G::Line { stacked: false, markers: false },
             g => g,
         };
+        mark(primary_g, &all);
         s.push_str(&group_xml(primary_g, &all, ch, (1, 2), wb, si));
     }
     let x_axis = |cat: bool, pos: &'static str| Ax {
@@ -875,13 +896,20 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
         let _ = write!(s, "<c:legend><c:legendPos val=\"{}\"/><c:overlay val=\"0\"/></c:legend>", p.ooxml());
     }
     s.push_str("<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>");
-    if let Some(source) = &ch.source {
-        let _ = write!(
-            s,
-            "<c:extLst><c:ext uri=\"https://kition.ai/sheet/chart-source\"><k:source xmlns:k=\"https://kition.ai/sheet\" range=\"{}\" byRows=\"{}\"/></c:ext></c:extLst>",
-            esc(&source.formula),
-            u8::from(ch.by_rows)
-        );
+    if ch.source.is_some() || plain_marked {
+        s.push_str("<c:extLst>");
+        if let Some(source) = &ch.source {
+            let _ = write!(
+                s,
+                "<c:ext uri=\"https://kition.ai/sheet/chart-source\"><k:source xmlns:k=\"https://kition.ai/sheet\" range=\"{}\" byRows=\"{}\"/></c:ext>",
+                esc(&source.formula),
+                u8::from(ch.by_rows)
+            );
+        }
+        if plain_marked {
+            s.push_str(PLAIN_LINES_EXT);
+        }
+        s.push_str("</c:extLst>");
     }
     s.push_str("</c:chartSpace>");
     s

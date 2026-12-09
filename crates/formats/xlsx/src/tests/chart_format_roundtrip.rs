@@ -73,23 +73,36 @@ fn a_line_with_markers_keeps_its_type_beside_a_series_without() {
 
 #[test]
 fn a_line_whose_every_series_has_its_own_marker_stays_a_line() {
-    // One series with a marker of its own.
+    const NOTE: &str = "https://kition.ai/sheet/chart-plain-lines";
+    // A plain line: the group shows markers, its series say `none`; no note.
+    let (back, xml) = round_trip(chart(Plot::Line, vec![series(None, None), series(None, None)]));
+    assert!(xml.contains("<c:marker val=\"1\"/>") && xml.contains("<c:symbol val=\"none\"/>") && !xml.contains(NOTE), "{xml}");
+    assert_eq!((back.kind.clone(), back.series[0].marker.as_deref()), (ChartKind::Line, None));
+    // A line with markers: no note.
+    let (back, xml) = round_trip(chart(Plot::LineMarkers, vec![series(None, None), series(None, None)]));
+    assert!(xml.contains("<c:marker val=\"1\"/>") && !xml.contains("<c:symbol val=\"none\"/>") && !xml.contains(NOTE), "{xml}");
+    assert_eq!(back.kind, ChartKind::LineMarkers);
+    // One series with a marker of its own: the file says so as every reader reads it, and the
+    // kit's note keeps it a line.
     let (back, xml) = round_trip(chart(Plot::Line, vec![series(Some("square"), None)]));
-    assert!(xml.contains("<c:marker val=\"0\"/>"), "{xml}");
+    assert!(xml.contains("<c:marker val=\"1\"/>") && xml.contains("<c:symbol val=\"square\"/>") && xml.contains(NOTE), "{xml}");
     assert_eq!((back.kind.clone(), back.series[0].marker.as_deref()), (ChartKind::Line, Some("square")));
     // A line on the secondary axis leaves the primary group one series with a marker.
     let mut second = series(None, None);
     second.kind = Some(ChartKind::Line);
     second.secondary = true;
-    let (back, _) = round_trip(chart(Plot::Line, vec![series(Some("square"), None), second]));
+    let (back, xml) = round_trip(chart(Plot::Line, vec![series(Some("square"), None), second]));
+    assert!(xml.contains("<c:symbol val=\"square\"/>") && xml.contains(NOTE), "{xml}");
     assert_eq!(
-        (back.kind.clone(), back.series[0].marker.as_deref(), back.series[1].kind.clone(), back.series[1].secondary),
-        (ChartKind::Line, Some("square"), Some(ChartKind::Line), true)
+        (back.kind.clone(), back.series[0].kind.clone(), back.series[0].marker.as_deref(), back.series[1].kind.clone(), back.series[1].secondary),
+        (ChartKind::Line, Some(ChartKind::Line), Some("square"), Some(ChartKind::Line), true)
     );
-    // A line with markers still says so.
-    let (back, xml) = round_trip(chart(Plot::LineMarkers, vec![series(None, None)]));
-    assert!(xml.contains("<c:marker val=\"1\"/>"), "{xml}");
-    assert_eq!(back.kind, ChartKind::LineMarkers);
+    // The note sits beside the chart's cells.
+    let mut sourced = chart(Plot::Line, vec![series(Some("square"), None)]);
+    sourced.chart.source = Some(stored::CellRef::new("Data!$A$1:$B$5"));
+    let (back, xml) = round_trip(sourced);
+    assert!(xml.contains("chart-source") && xml.contains(NOTE), "{xml}");
+    assert_eq!((back.kind.clone(), back.source.as_ref().map(|s| s.formula.as_str())), (ChartKind::Line, Some("Data!$A$1:$B$5")));
 }
 
 #[test]
