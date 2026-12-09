@@ -58,7 +58,6 @@ Commands by namespace (the part of the id before the first dot):
 | `pivot` | 21 | 18 | 21 | `pivot.fields`, `pivot.list` |
 | `range` | 2 | 2 | 2 | `range.setValues`, `range.fill` |
 | `row` | 6 | 6 | 6 | `row.setHeight`, `row.autofitHeight`, `row.hide` |
-| `script` | 5 | 4 | 5 | `script.record`, `script.new`, `script.list` |
 | `select` | 7 | 0 | 7 | `select.set`, `select.move`, `select.next` |
 | `shape` | 2 | 2 | 2 | `shape.setText`, `shape.insert` |
 | `sheet` | 13 | 9 | 13 | `sheet.rename`, `sheet.move`, `sheet.tabColor` |

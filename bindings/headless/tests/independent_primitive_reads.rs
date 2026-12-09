@@ -7,7 +7,7 @@ mod common;
 use common::Fixture;
 use kition_kit::KitDocument;
 use kition_sheet_kit::SheetDocument;
-use serde_json::{Value, json};
+use serde_json::json;
 
 /// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
 /// naming the command to use, and the file is as it was.

@@ -122,8 +122,7 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
 #[tokio::test]
 async fn object_helper_holds_follow_their_stored_name_theme_or_pane_inputs() {
     let mut wrong = Vec::new();
-    let rows: [(&str, Value, Vec<(&str, Value)>, Option<(&str, Value)>); 5] = [
-        ("script.record", json!({}), vec![], None),
+    let rows: [(&str, Value, Vec<(&str, Value)>, Option<(&str, Value)>); 4] = [
         ("theme.effects", json!({"name":"Simple"}), vec![], None),
         (
             "formula.watchWindow",

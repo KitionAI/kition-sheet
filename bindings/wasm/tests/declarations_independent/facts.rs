@@ -58,7 +58,7 @@ fn every_registered_write_path_compares_all_held_facts() {
         .map(|command| command.id)
         .collect();
     assert_eq!(compared, registry, "every registered write needs a compared blind path");
-    assert_eq!(count, 382);
+    assert_eq!(count, 377);
     census.finish(count, compared.len());
 }
 
@@ -144,6 +144,6 @@ fn registered_write_paths_are_available_to_the_fact_comparison() {
             );
         }
     }
-    assert_eq!(commands.len(), 261);
-    assert_eq!(count, 380);
+    assert_eq!(commands.len(), 257);
+    assert_eq!(count, 375);
 }

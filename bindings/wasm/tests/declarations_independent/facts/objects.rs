@@ -50,21 +50,6 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             out = super::view::expected(&freeze, &json!({}), cx);
         }
         "view.newWindow" => cx.whole(&mut out),
-        "script.new" | "script.delete" => out.add("workbook", ["~storedScripts"]),
-        "script.run" => {
-            out.add("workbook", ["~storedScripts"]);
-            // extra.rs::run_script executes stored engine commands in order.
-            let stored = cx.wb.names.iter().find(|name| name.name == "_sc_scripts").unwrap();
-            let text = stored.formula.strip_prefix('"').and_then(|text| text.strip_suffix('"')).unwrap().replace("\"\"", "\"");
-            let scripts: Value = serde_json::from_str(&text).unwrap();
-            for step in scripts[params["name"].as_str().unwrap()].as_array().unwrap() {
-                let nested = step["command"].as_str().unwrap();
-                assert_eq!(nested, "cell.set", "add an independent projection for this script step");
-                cx.entry(&mut out, si, area(step["params"]["cell"].as_str().unwrap()).unwrap(), true);
-            }
-        }
-        "script.record" if params.get("stop").is_some() => out.add("workbook", ["~storedScripts"]),
-        "script.record" => {}
         "formula.watchWindow" => out.add("workbook", ["~storedWatch"]),
         "theme.colors" | "theme.fonts" => {
             out.add("workbook", ["theme.name", "theme.colors"]);

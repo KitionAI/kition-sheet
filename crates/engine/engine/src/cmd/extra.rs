@@ -1,5 +1,5 @@
 //! More ribbon commands: Chart Design and Format, object arrangement, workbook views, table
-//! tools, Get Data, scripts (for agents), cell checkboxes, theme colours and fonts.
+//! tools, Get Data, cell checkboxes, theme colours and fonts.
 
 use kition_office_core::chart::LegendPos;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
@@ -136,7 +136,6 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "view.unhideWindow", "Unhide…", ["View", "Window"], None, "{index?}", has_doc, unhide_window),
         cmd!(query "view.switchWindows", "Switch Windows", ["View", "Window"], None, "{} → open windows", always, switch_windows),
         cmd!(noundo "view.ruler", "Ruler", ["View", "Show"], None, "{on?}", has_doc, |_, _| ok()),
-        cmd!(query "view.macros", "Macros", [], None, "{} → scripts", has_doc, all_scripts),
         // Table tools
         cmd!("table.resize", "Resize Table", ["Table Design", "Properties"], None, "{table?, range: \"A1:F20\"}", has_doc, table_resize),
         cmd!("table.removeDuplicates", "Remove Duplicates", ["Table Design", "Tools"], None, "{table?, columns?}", has_doc, table_remove_duplicates),
@@ -170,11 +169,6 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!(query "data.queriesConnections", "Queries & Connections", ["Data", "Queries & Connections"], None, "{} → imported tables", has_doc, queries),
         // Scripts: for agents only, shown in no tab, menu or palette (owner, 2026-12-03).
-        cmd!(noundo "script.record", "Record Actions", [], None, "{stop?: bool, name?: script name when stopping}", has_doc, record),
-        cmd!("script.new", "New Script", [], None, "{name, commands: [{command, params}] }", has_doc, new_script),
-        cmd!(query "script.list", "All Scripts", [], None, "{} → saved scripts", has_doc, all_scripts),
-        cmd!("script.run", "Run Script", [], None, "{name}", has_doc, run_script),
-        cmd!("script.delete", "Delete Script", [], None, "{name}", has_doc, delete_script),
         // Cell controls, themes, borders, styles
         cmd!(
             "checkbox.insert",
@@ -660,7 +654,6 @@ fn set_view(s: &mut Session, mode: &str) -> Result<Json> {
 }
 
 const VIEWS_NAME: &str = "_sc_custom_views";
-const SCRIPTS_NAME: &str = "_sc_scripts";
 const WATCH_NAME: &str = "_sc_watch";
 
 /// Workbook-level JSON stored in a hidden defined name (round-trips through XLSX).
@@ -966,77 +959,6 @@ fn queries(s: &mut Session, _: &Json) -> Result<Json> {
             })
             .collect(),
     ))
-}
-
-fn record(s: &mut Session, p: &Json) -> Result<Json> {
-    if bool_param(p, "stop").unwrap_or(false) || s.recording.is_some() {
-        let Some(start) = s.recording.take() else { return Ok(json!({"recording": false})) };
-        let cmds: Vec<Json> =
-            s.journal.iter().skip(start).filter(|(id, _)| !id.starts_with("script.")).map(|(id, p)| json!({"command": id, "params": p})).collect();
-        let name = str_param(p, "name").map(str::to_string).unwrap_or_else(|| format!("Script {}", start));
-        s.execute("script.new", json!({"name": name, "commands": cmds}))?;
-        return Ok(json!({"recording": false, "saved": name, "steps": cmds.len()}));
-    }
-    s.recording = Some(s.journal.len());
-    Ok(json!({"recording": true}))
-}
-
-fn new_script(s: &mut Session, p: &Json) -> Result<Json> {
-    let name = str_param(p, "name").ok_or_else(|| bad("script.new", "missing `name`"))?.to_string();
-    let cmds = p.get("commands").cloned().unwrap_or(json!([]));
-    if !cmds.is_array() {
-        return Err(bad("script.new", "`commands` must be an array"));
-    }
-    edit(s, |cx| {
-        let mut all = stash_get(&cx.wb, SCRIPTS_NAME);
-        all[name.as_str()] = cmds.clone();
-        stash_set(&mut cx.wb, SCRIPTS_NAME, &all);
-        Ok(json!({"name": name}))
-    })
-}
-
-fn all_scripts(s: &mut Session, _: &Json) -> Result<Json> {
-    let all = stash_get(&s.doc()?.wb, SCRIPTS_NAME);
-    Ok(Json::Array(
-        all.as_object().map(|o| o.iter().map(|(k, v)| json!({"name": k, "steps": v.as_array().map_or(0, Vec::len)})).collect()).unwrap_or_default(),
-    ))
-}
-
-fn run_script(s: &mut Session, p: &Json) -> Result<Json> {
-    let name = str_param(p, "name").ok_or_else(|| bad("script.run", "missing `name`"))?;
-    let all = stash_get(&s.doc()?.wb, SCRIPTS_NAME);
-    let steps = all.get(name).and_then(Json::as_array).cloned().ok_or_else(|| bad("script.run", "no such script"))?;
-    let steps: Vec<(&str, Json)> = steps
-        .iter()
-        .take(100_000)
-        .map(|st| (st["command"].as_str().unwrap_or(""), st.get("params").cloned().unwrap_or_else(|| json!({}))))
-        .filter(|(id, _)| !id.starts_with("script."))
-        .collect();
-    // A script is the workbook's data, and a workbook may come from anyone: every step passes
-    // the host's gate for whom the call runs (KHP A28, A29, section 10.6), the same check a
-    // command the caller runs itself passes, before any step runs. Without a host everything
-    // may run.
-    for (id, params) in &steps {
-        kdm_model::kition_kit::dispatch::may_run(id, params).map_err(|why| bad("script.run", why))?;
-    }
-    let mut n = 0;
-    for (id, params) in steps {
-        s.execute(id, params)?;
-        n += 1;
-    }
-    Ok(json!({"ran": n}))
-}
-
-fn delete_script(s: &mut Session, p: &Json) -> Result<Json> {
-    let name = str_param(p, "name").ok_or_else(|| bad("script.delete", "missing `name`"))?.to_string();
-    edit(s, |cx| {
-        let mut all = stash_get(&cx.wb, SCRIPTS_NAME);
-        if let Some(o) = all.as_object_mut() {
-            o.remove(&name);
-        }
-        stash_set(&mut cx.wb, SCRIPTS_NAME, &all);
-        Ok(Json::Null)
-    })
 }
 
 /// Whether `cell` shows a checkbox: its style has one and it holds TRUE or FALSE (a checkbox

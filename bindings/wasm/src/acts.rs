@@ -302,7 +302,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "view.zoomToSelection"
         // A shape named by `id`, else the selected one; a chart, else the active sheet's last.
         | "chart.shapeFill" => SELECTION_AND_PART,
-        "script.run" | "file.inspect" => ALL,
+        "file.inspect" => ALL,
         "ink.eraser" | "ink.highlighter" | "ink.pen" | "ink.pencil" | "ink.select" | "ink.shape" | "ink.state" => MODE,
         "ink.stroke" | "drawing.ink" => MODE_AND_PART,
         "edit.redo" | "edit.undo" | "select.column" | "select.row" => SELECTION,

@@ -4,7 +4,7 @@
 
 Each entry is an Excel ribbon or menu command (feature names only). It counts as implemented when Kition Sheet registers a command with the same id. This measures breadth only; the overall assessment (depth, fidelity, effort) is in [target-app-parity.md](target-app-parity.md).
 
-**Overall: 263 / 290 commands implemented (90.7%).**
+**Overall: 258 / 285 commands implemented (90.5%).**
 
 | Tab | Implemented | Total | Parity |
 |---|---|---|---|
@@ -14,10 +14,9 @@ Each entry is an Excel ribbon or menu command (feature names only). It counts as
 | Draw | 4 | 4 | 100% |
 | Page Layout | 23 | 23 | 100% |
 | Formulas | 23 | 23 | 100% |
-| Data | 20 | 28 | 71% |
+| Data | 19 | 27 | 70% |
 | Review | 11 | 17 | 65% |
-| View | 20 | 21 | 95% |
-| Automate | 3 | 3 | 100% |
+| View | 19 | 20 | 95% |
 | Table Design | 13 | 14 | 93% |
 | Chart Design | 8 | 8 | 100% |
 | Format | 3 | 3 | 100% |
@@ -239,7 +238,7 @@ Implemented:
 - `formula.calculateNow` Calculate Now (Calculation)
 - `formula.calculateSheet` Calculate Sheet (Calculation)
 
-## Data (20 / 28, 71%)
+## Data (19 / 27, 70%)
 
 Implemented:
 
@@ -250,7 +249,6 @@ Implemented:
 - `data.queriesConnections` Queries & Connections (Queries & Connections)
 - `data.advancedFilter` Advanced (Sort & Filter)
 - `data.textToColumns` Text to Columns (Data Tools)
-- `edit.smartFill` Smart fill (Data Tools)
 - `data.removeDuplicates` Remove Duplicates (Data Tools)
 - `data.validation` Data Validation (Data Tools)
 - `data.circleInvalid` Circle Invalid Data (Data Tools)
@@ -300,7 +298,7 @@ Missing:
 - `review.allowEditRanges` Allow Edit Ranges (Protect)
 - `review.showChanges` Show Changes (Changes)
 
-## View (20 / 21, 95%)
+## View (19 / 20, 95%)
 
 Implemented:
 
@@ -323,19 +321,10 @@ Implemented:
 - `view.hideWindow` Hide (Window)
 - `view.unhideWindow` Unhide (Window)
 - `view.switchWindows` Switch Windows (Window)
-- `view.macros` Macros (Macros)
 
 Missing:
 
 - `view.zoom100` 100% (Zoom)
-
-## Automate (3 / 3, 100%)
-
-Implemented:
-
-- `script.new` New Script (Scripting Tools)
-- `script.list` All Scripts (Scripting Tools)
-- `script.record` Record Actions (Scripting Tools)
 
 ## Table Design (13 / 14, 93%)
 

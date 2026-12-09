@@ -493,38 +493,6 @@
  "arrange.sendBackward": {
   "description": "Sends a chart, image or shape one step backward, or to the back, in the stacking order."
  },
- "script.list": {
-  "description": "Lists the saved scripts with their names and steps.",
-  "output": {
-   "type": "array"
-  }
- },
- "script.delete": {
-  "description": "Deletes a saved script by name."
- },
- "script.new": {
-  "description": "Saves a script: a named list of commands with their parameters, to run later with script.run."
- },
- "script.record": {
-  "description": "Starts recording actions into a script, or stops and saves the recording under a name; answers whether it is recording.",
-  "output": {
-   "additionalProperties": true,
-   "properties": {
-    "recording": {
-     "type": "boolean"
-    }
-   },
-   "type": "object"
-  },
-  "params": {
-   "name": {
-    "type": "string"
-   }
-  }
- },
- "script.run": {
-  "description": "Runs a saved script's commands in order, as one undo step."
- },
  "cell.formatText": {
   "description": "Formats characters inside one text cell (bold, italic, strikethrough, underline, font family, font size, colour) from start to end, leaving the rest of the cell's text as it was.",
   "params": {
@@ -5498,12 +5466,6 @@
  },
  "view.hideWindow": {
   "description": "Hides the current workbook window."
- },
- "view.macros": {
-  "description": "Lists the saved automation scripts that can run as macros.",
-  "output": {
-   "type": "array"
-  }
  },
  "view.newWindow": {
   "description": "Opens a second window on the same workbook."

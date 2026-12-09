@@ -1587,10 +1587,6 @@ export const PHRASES: Record<string, Record<string, string>> = {
     Unhide: '取消隐藏',
     'Switch Windows': '切换窗口',
     Window: '窗口',
-    Macros: '宏',
-    'Record Actions': '录制操作',
-    'New Script': '新建脚本',
-    'All Scripts': '所有脚本',
     // Engine messages the editor shows (a command refused).
     "You can't change part of an array.": '不能更改数组的某一部分。',
     "A checkbox can't be typed in. Clear its contents, then type.": '复选框不可直接编辑，请删除后再插入',

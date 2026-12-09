@@ -245,11 +245,7 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
         "data.fromTableRange" => (Some("range"), &[], &["range"]),
         "table.resize" => (Some("range"), &[], &["table", "range"]),
         "table.removeDuplicates" => (Some("range"), &[], &["table", "range", "columns"]),
-        "script.delete"
-        | "script.new"
-        | "script.record"
-        | "script.run"
-        | "data.fromTextCsv"
+        "data.fromTextCsv"
         | "data.getData"
         | "formula.useInFormula"
         | "formula.watchWindow"
@@ -291,10 +287,6 @@ arrange.bringForward|part
 arrange.group|part
 arrange.rotate|part
 arrange.sendBackward|part
-script.delete|
-script.new|
-script.record|
-script.run|
 cell.formatText|selection,part
 cell.set|selection,part
 cell.toggleCheckbox|selection,part
@@ -740,10 +732,10 @@ fn baseline_types(command: &str) -> &'static [(&'static str, &'static [&'static 
 fn all_registered_writes_have_one_gating_metadata_census() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let writes: Vec<_> = doc.commands().into_iter().filter(|command| command.mutates).collect();
-    assert_eq!(writes.len(), 262);
+    assert_eq!(writes.len(), 258);
     let editors = editor_expectations();
     let baseline_editors: BTreeMap<_, _> = BASELINE_EDITOR.lines().filter_map(|line| line.split_once('|')).collect();
-    assert_eq!(baseline_editors.len(), 262);
+    assert_eq!(baseline_editors.len(), 258);
     let (mut before, mut after) = (Census::default(), Census::default());
     for command in &writes {
         let mut wanted = expected_metadata(command);
@@ -1207,7 +1199,7 @@ fn object_probe() -> (Set, Set, Set) {
                 }
             }
         }
-        if !matches!(id, "script.run" | "view.newWindow") && field_held(&under, "cell:2!D12", "input") {
+        if id != "view.newWindow" && field_held(&under, "cell:2!D12", "input") {
             more.insert(id);
         }
     }
@@ -1382,9 +1374,6 @@ fn baseline_premise_witnesses(census: &mut Census) {
         "cell.delete",
     ];
     let object_broad = [
-        "script.delete",
-        "script.new",
-        "script.record",
         "cell.toggleCheckbox",
         "data.fromTableRange",
         "data.fromTextCsv",

@@ -2,21 +2,17 @@
 //! E22) reaches no file by path itself: a file a command names is read only through the host
 //! (`kition_kit::host`, which resolves it inside the workspace and refuses the rest), no command
 //! writes a file by path (the host saves and exports workbooks), and nothing of the machine is
-//! read (the system word list). A script, which is the workbook's data, asks the host's gate
-//! (`kition_kit::dispatch::may_run`) for every step before any runs, so a workbook cannot carry
-//! steps its caller may not run.
+//! read (the system word list).
 //!
 //! The workspace audit (sheet section) found every by-path command (`file.open`,
 //! `data.getData`, `data.fromTextCsv`, `image.insert`, `page.background`, `file.save*`,
 //! `file.saveCopy`, `file.print`) reading and writing the
-//! file system directly, `script.run` running a workbook's stored steps with no check, and
-//! spelling reading `/usr/share/dict`.
+//! file system directly, and spelling reading `/usr/share/dict`.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 
-use kdm_model::kition_kit::dispatch::{self, Gate, Refusal, RefusalCode, Role};
 use kdm_model::kition_kit::host;
 use kition_sheet_engine::Session;
 use serde_json::{Value, json};
@@ -130,62 +126,6 @@ fn a_hosted_session_writes_no_file_by_path() {
     assert!(xlsx["data"].as_str().is_some_and(|data| !data.is_empty()));
     assert_eq!(text(&mut s, "A1"), json!("kept in memory"));
     host::set_root(None);
-    let _ = std::fs::remove_dir_all(root);
-}
-
-/// A gate as kition-headless sets one for the agent: it refuses the commands that name files and
-/// records every command it was asked about.
-struct NoFiles {
-    asked: Mutex<Vec<String>>,
-}
-
-impl Gate for NoFiles {
-    fn role(&self) -> Role {
-        Role::Agent
-    }
-
-    fn check(&self, command: &str, _params: &Value) -> Result<(), Refusal> {
-        self.asked.lock().unwrap_or_else(PoisonError::into_inner).push(command.to_owned());
-        if command.starts_with("file.") || command.starts_with("data.from") {
-            Err(Refusal::new(RefusalCode::NotAllowed, command, "commands that name files are not available to the agent"))
-        } else {
-            Ok(())
-        }
-    }
-}
-
-#[test]
-fn a_script_asks_the_hosts_gate_for_every_step_before_any_runs() {
-    let root = std::env::temp_dir().join(format!("kition-sheet-hosted-script-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let leak = at(&root, "leak.xlsx");
-    let mut s = Session::new();
-    s.new_workbook();
-    let leaking = json!({ "name": "Leak", "commands": [
-        { "command": "cell.set", "params": { "cell": "A1", "input": "first" } },
-        { "command": "file.saveAs", "params": { "path": leak } },
-        { "command": "cell.set", "params": { "cell": "A2", "input": "last" } },
-    ] });
-    s.execute("script.new", leaking).unwrap();
-    let allowed = json!({ "name": "Fine", "commands": [{ "command": "cell.set", "params": { "cell": "A3", "input": "ran" } }] });
-    s.execute("script.new", allowed).unwrap();
-    let gate = Arc::new(NoFiles { asked: Mutex::new(Vec::new()) });
-    let (refused, fine) = dispatch::with_gate(gate.clone(), || {
-        let refused = s.execute("script.run", json!({ "name": "Leak" }));
-        let refusal = dispatch::take_refusal();
-        let fine = s.execute("script.run", json!({ "name": "Fine" }));
-        ((refused, refusal), fine)
-    });
-    let (refused, refusal) = refused;
-    assert!(refused.is_err(), "the script ran a step the gate refused: {refused:?}");
-    assert_eq!(refusal.map(|refusal| refusal.command), Some("file.saveAs".to_owned()), "the host answers the gate's refusal");
-    assert!(gate.asked.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|command| command == "file.saveAs"));
-    assert!(!Path::new(&leak).exists(), "the refused step wrote its file");
-    assert_eq!(text(&mut s, "A1"), json!(""), "no step of a refused script ran");
-    assert_eq!(text(&mut s, "A2"), json!(""));
-    assert!(fine.is_ok(), "a script whose steps the gate allows runs: {fine:?}");
-    assert_eq!(text(&mut s, "A3"), json!("ran"));
     let _ = std::fs::remove_dir_all(root);
 }
 

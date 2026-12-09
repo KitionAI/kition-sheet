@@ -121,10 +121,6 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("view.customViews", json!({"save":"Receipt view"})),
             ("view.split", json!({})),
             ("formula.watchWindow", json!({"add":"Data!B7"})),
-            ("script.new", json!({"name":"Receipt script","commands":[{"command":"cell.set","params":{"cell":"X20","input":"7"}}]})),
-            ("script.run", json!({"name":"Receipt script"})),
-            ("script.delete", json!({"name":"Receipt script"})),
-            ("script.record", json!({"stop":true,"name":"Receipt recording"})),
             ("sparkline.insert", json!({"range":"Y2:Y3","location":"Z2","kind":"line","markers":true})),
             ("checkbox.insert", json!({"range":"Y2:Y3"})),
             ("table.insert", json!({"range":"X1:Y3","header":true,"name":"ReceiptTable"})),
@@ -134,14 +130,6 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
         ] {
             let mut doc = SheetDocument::open("Book.xlsx", &bytes).unwrap();
             doc.execute("range.setValues", json!({"range":"X1:Y3","values":[["Item","Amount"],["First",12],["Second",24]]})).unwrap();
-            if matches!(command, "script.run" | "script.delete") {
-                doc.execute("script.new", json!({"name":"Receipt script","commands":[{"command":"cell.set","params":{"cell":"X20","input":"7"}}]}))
-                    .unwrap();
-            }
-            if command == "script.record" {
-                doc.execute(command, json!({})).unwrap();
-                doc.execute("cell.set", json!({"cell":"X20","input":"7"})).unwrap();
-            }
             if let Err(error) = doc.execute(command, params) {
                 problems.push(format!("{} {command}: {error}", path.display()));
                 continue;
@@ -160,19 +148,12 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
 
 #[test]
 fn persisted_auxiliary_commands_declare_writes_and_survive_save() {
-    for (command, params) in [
-        ("view.customViews", json!({"save":"Receipt view"})),
-        ("view.split", json!({})),
-        ("formula.watchWindow", json!({"add":"Sheet1!B7"})),
-        ("script.record", json!({"stop":true,"name":"Receipt recording"})),
-    ] {
+    for (command, params) in
+        [("view.customViews", json!({"save":"Receipt view"})), ("view.split", json!({})), ("formula.watchWindow", json!({"add":"Sheet1!B7"}))]
+    {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         assert!(doc.commands().iter().find(|spec| spec.id == command).unwrap().mutates, "{command} writes saved workbook data");
         doc.execute("select.set", json!({"range":"B7"})).unwrap();
-        if command == "script.record" {
-            doc.execute(command, json!({})).unwrap();
-            doc.execute("cell.set", json!({"cell":"B7","input":"7"})).unwrap();
-        }
         let before = state(&mut doc);
         doc.execute(command, params).unwrap();
         let memory = state(&mut doc);

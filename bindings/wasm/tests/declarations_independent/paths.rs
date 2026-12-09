@@ -258,13 +258,6 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         run(&mut doc, "view.customViews", json!({"save":"work"}));
         run(&mut doc, "select.set", json!({"range":"D7"}));
     }
-    if row.command == "script.run" || row.command == "script.delete" {
-        run(&mut doc, "script.new", json!({"name":"Work","commands":[{"command":"cell.set","params":{"cell":"H1","input":"42"}}]}));
-    }
-    if row.command == "script.record" && params.get("stop").is_some() {
-        run(&mut doc, "script.record", json!({}));
-        run(&mut doc, "cell.set", json!({"cell":"H1","input":"42"}));
-    }
     if row.command == "conditionalFormat.manageRules" || row.command == "conditionalFormat.clearRules" {
         for range in ["A1:A3", "B1:B3", "C1:C3"] {
             run(&mut doc, "conditionalFormat.apply", json!({"range":range,"rule":{"kind":"blanks"}}));
@@ -344,7 +337,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
 fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
     let rows = rows();
     // Five replacement branches added under same-field decision.
-    assert_eq!(rows.len(), 431);
+    assert_eq!(rows.len(), 426);
     let mut keys = BTreeSet::new();
     let mut writes = BTreeSet::new();
     let mut invoked = BTreeSet::new();
@@ -415,7 +408,7 @@ fn blind_paths_have_distinct_invocations_and_report_unreached_samples() {
             invoked.insert(row.command);
         }
     }
-    assert_eq!(writes.len(), 261, "binding-only command.runLine is separate from the blind engine rows");
+    assert_eq!(writes.len(), 257, "binding-only command.runLine is separate from the blind engine rows");
     eprintln!("PATH_INVOCATIONS family => [raw, nonwrite, successful write invocation]: {counts:?}");
     eprintln!("PATH_COMMANDS successfully invoked {}/{}, absent={:?}", invoked.len(), writes.len(), writes.difference(&invoked).collect::<Vec<_>>());
     eprintln!("PATH_UNREACHED_KEYS {failures:#?}");

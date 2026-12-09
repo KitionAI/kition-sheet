@@ -270,11 +270,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("view.hideWindow", "View", "Window", "Hide"),
     ("view.unhideWindow", "View", "Window", "Unhide"),
     ("view.switchWindows", "View", "Window", "Switch Windows"),
-    ("view.macros", "View", "Macros", "Macros"),
     // Automate
-    ("script.new", "Automate", "Scripting Tools", "New Script"),
-    ("script.list", "Automate", "Scripting Tools", "All Scripts"),
-    ("script.record", "Automate", "Scripting Tools", "Record Actions"),
     // Table Design
     ("table.rename", "Table Design", "Properties", "Table Name"),
     ("table.resize", "Table Design", "Properties", "Resize Table"),

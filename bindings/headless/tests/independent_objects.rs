@@ -52,25 +52,6 @@ async fn reconnect_holds_the_geometry_that_gives_the_target_site() {
     }
 }
 
-#[tokio::test]
-async fn hidden_script_metadata_does_not_hold_unrelated_cell_values() {
-    for (command, params) in [("script.new", json!({"name":"Work","commands":[]})), ("script.delete", json!({"name":"Existing"}))] {
-        for related in [true, false] {
-            let fixture = Fixture::new();
-            fixture.colleague(&[("script.new", json!({"name":"Existing","commands":[]}))]);
-            let basis = fixture.basis().await;
-            if related {
-                fixture.colleague(&[("script.new", json!({"name":"Colleague","commands":[]}))]);
-            } else {
-                fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
-            }
-            let result = fixture.run(basis, command, params.clone()).await;
-            assert_guard(result, related);
-            fixture.shutdown().await;
-        }
-    }
-}
-
 /// The editor's command is not offered to agents (one way per thing): an agent's call is refused,
 /// naming the command to use, and the file is as it was.
 #[tokio::test]

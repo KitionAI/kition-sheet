@@ -209,11 +209,10 @@ impl SheetDocument {
     }
 
     pub(crate) fn object_read_premises(&self, command: &str, params: &Value, si: usize) -> Result<Option<Under>, String> {
-        if matches!(command, "formula.useInFormula" | "theme.effects") || command == "script.record" && self.session.recording.is_none() {
+        if matches!(command, "formula.useInFormula" | "theme.effects") {
             return Ok(Some(Under::default()));
         }
         let stash = match command {
-            "script.new" | "script.delete" | "script.record" => Some("~storedScripts"),
             "formula.watchWindow" => Some("~storedWatch"),
             "view.customViews" => Some("~storedViews"),
             _ => None,

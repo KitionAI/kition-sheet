@@ -273,8 +273,6 @@ pub struct Session {
     pub last_find: Option<Json>,
     /// Workbook view: normal, pageLayout or pageBreakPreview.
     pub view_mode: String,
-    /// Journal position where action recording started.
-    pub recording: Option<usize>,
     /// Windows hidden with View › Hide.
     pub hidden_windows: Vec<usize>,
     /// Draw tab tool: "" (select), "pen" or "eraser"; pen colour (`None`: the tool's own) and width.

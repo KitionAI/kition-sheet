@@ -1,10 +1,11 @@
 format: 1
 id: regressions/issue-no-automate
-feature: sheet.automate.scripts
+feature: sheet.editor.display-modes
 intent: >-
-  Scripts are for agents only (owner, 2026-12-03): Classic and Menus show no Automate tab or menu,
-  View shows no Macros, and the command palette finds none of Record Actions, New Script, All
-  Scripts or Macros; an agent still makes, runs, lists and deletes scripts.
+  The kit has no macros or scripts (owner, 2026-12-09): Classic and Menus show no Automate tab or
+  menu, View shows no Macros, the command palette finds none of Record Actions, New Script, All
+  Scripts or Macros, and an agent's run of script.new or view.macros is refused as a command the
+  kit does not have.
 layer: gate
 dimension: function
 source:

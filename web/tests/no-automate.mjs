@@ -1,8 +1,8 @@
-// Scripts are for agents only, in a real browser through the development host:
+// The kit has no macros or scripts (owner, 2026-12-09), in a real browser through the development host:
 // node tests/no-automate.mjs [chromium|webkit]
-// Classic and Menus show no Automate tab or menu, View shows no Macros, and the command palette
-// finds none of Record Actions, New Script, All Scripts or Macros; an agent still records, makes,
-// lists, runs and deletes scripts.
+// Classic and Menus show no Automate tab or menu, View shows no Macros, the command palette finds
+// none of Record Actions, New Script, All Scripts or Macros, and an agent's script.new or
+// view.macros is refused as a command the kit does not have.
 import assert from 'node:assert/strict'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -57,16 +57,20 @@ try {
   await page.keyboard.press('Escape')
   console.log('PASS the command palette finds no script command')
 
-  // An agent still has them.
-  const [, , listed] = await ai([
-    { command: 'script.new', params: { name: 'Work', commands: [{ command: 'cell.set', params: { cell: 'H20', input: '42' } }] } },
-    { command: 'script.run', params: { name: 'Work' } },
-    { command: 'script.list', params: {} },
-  ])
-  assert.ok(JSON.stringify(listed).includes('Work'), JSON.stringify(listed))
-  await ai([{ command: 'script.delete', params: { name: 'Work' } }])
+  // The kit has no such commands: an agent's call names a command the kit does not have.
+  for (const command of SCRIPTS) {
+    const outcome = await page.evaluate(async (command) => {
+      try {
+        const answer = await window.devHost.connection().ai.run([{ command, params: {} }], false)
+        return { ran: (answer?.completed ?? []).length > 0 && !answer?.error, answer: JSON.stringify(answer).slice(0, 300) }
+      } catch (error) {
+        return { ran: false, answer: String(error?.message ?? error) }
+      }
+    }, command)
+    assert.equal(outcome.ran, false, `${command} ran: ${outcome.answer}`)
+  }
   assert.deepEqual(errors, [])
-  console.log('PASS an agent still makes, runs, lists and deletes scripts')
+  console.log('PASS an agent has no script or macro command')
 } catch (error) {
   // Outside the repository: its asset check counts every untracked file.
   const shot = join(tmpdir(), `kition-sheet-no-automate-${which}-failure.png`)

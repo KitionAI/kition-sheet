@@ -318,7 +318,6 @@
       "select.stats",
       "workbook.statistics",
       "name.manage",
-      "view.macros",
       "app.commands",
       "file.printPreview",
       "editor.viewport",

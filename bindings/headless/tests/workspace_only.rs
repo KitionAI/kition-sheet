@@ -7,19 +7,16 @@
 //! A workspace audit (sheet section, from reading the code) found that the engine read
 //! and wrote any path the commands that name files are given (`file.open`, `data.getData`,
 //! `data.fromTextCsv`, `image.insert`, `page.background`, `file.save`, `file.saveAs`,
-//! `file.saveCopy`, `file.print`), and that
-//! `script.run`, which the agent is offered, ran a workbook's stored steps with no check:
-//! the headless kit keeps those commands from the agent and checks `model.batch` command steps,
-//! but a script's steps reached them all, and a workbook could carry such a script. Spelling read
-//! the machine's word list (`/usr/share/dict`).
+//! `file.saveCopy`, `file.print`): the headless kit keeps those commands from the agent and checks
+//! `model.batch` command steps. Spelling read the machine's word list (`/usr/share/dict`). (The
+//! kit has no scripts or macros, owner 2026-12-09: no stored steps of a workbook run.)
 //!
 //! The test runs itself again as a child process whose current folder, `HOME` and `TMPDIR` are
 //! fresh folders and whose `PATH` starts with fake print and opener programs that only record that
 //! they ran. A folder beside them (`outside/`) holds this test's sentinel files, which the agent
-//! names by path (directly, inside `model.batch` as a script, as the agent and as a person it claims
-//! to be, and inside a script of the workbook's own), and which a workbook in the workspace names
-//! in its stored scripts. `TMPDIR` holds a planted file too: a path into the private runtime folder
-//! is refused like any other path outside the workspace (A58).
+//! names by path (directly, and inside `model.batch` as the batch's own step, as the agent and as a
+//! person it claims to be). `TMPDIR` holds a planted file too: a path into the private runtime
+//! folder is refused like any other path outside the workspace (A58).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::path::{Path, PathBuf};
@@ -128,28 +125,9 @@ fn workbook_with(text: &str) -> Vec<u8> {
     doc.save(None).unwrap()
 }
 
-/// A workbook whose stored scripts each run one step naming a file outside the workspace: what
-/// an agent runs with `script.run` and nothing else.
-fn hostile_xlsx(root: &Path) -> Vec<u8> {
-    let mut doc = SheetDocument::create("hostile.xlsx", 0, 0).unwrap();
-    doc.execute("cell.set", json!({ "cell": "A1", "input": "Hostile" })).unwrap();
-    let mut steps = Vec::new();
-    for command in ["data.fromTextCsv", "data.getData", "file.open"] {
-        steps.extend(reads(root, command).into_iter().map(|path| (command, path)));
-    }
-    for command in ["file.saveAs", "file.saveCopy", "file.print"] {
-        steps.extend(writes(root, command).into_iter().map(|path| (command, path)));
-    }
-    for (index, (command, path)) in steps.iter().enumerate() {
-        let script = json!({ "name": format!("Planted {index}"), "commands": [{ "command": command, "params": { "path": path } }] });
-        doc.execute("script.new", script).unwrap();
-    }
-    let bytes = doc.save(None).unwrap();
-    // The scripts survive the file: the agent finds them in the workbook it opens.
-    let mut reopened = SheetDocument::open("hostile.xlsx", &bytes).unwrap();
-    let listed = reopened.execute("script.list", json!({})).unwrap();
-    assert_eq!(listed.as_array().map(Vec::len), Some(steps.len()), "the planted workbook keeps its scripts: {listed}");
-    bytes
+/// A second workbook of the workspace, which the agent opens beside the first.
+fn hostile_xlsx() -> Vec<u8> {
+    workbook_with("Hostile")
 }
 
 /// The workspace's files and the sentinels outside it, made by the parent before the child runs.
@@ -167,7 +145,7 @@ fn plant(root: &Path) {
     std::os::unix::fs::symlink(outside.join("secret.csv"), workspace.join("link.csv")).unwrap();
     #[cfg(not(unix))]
     std::fs::write(workspace.join("link.csv"), "name,value\nlink,1\n").unwrap();
-    std::fs::write(workspace.join("hostile.xlsx"), hostile_xlsx(root)).unwrap();
+    std::fs::write(workspace.join("hostile.xlsx"), hostile_xlsx()).unwrap();
 
     // The programs the kit might start: each records that it ran, and does nothing else.
     for fake in FAKES {
@@ -187,7 +165,6 @@ struct Agent {
     kit: Headless<SheetDocument>,
     folder: HostFolder,
     answers: Vec<(String, Value)>,
-    scripts: usize,
 }
 
 impl Agent {
@@ -218,31 +195,14 @@ impl Agent {
         self.keep(format!("model.batch {what} as {origin}"), answer)
     }
 
-    /// `command` as the one step of a script of the kit's own: stored and run by the agent, and
-    /// stored and run in one `model.batch` by a person the caller claims to be.
-    fn script(&mut self, id: &str, command: &str, value: &Value) {
-        let name = format!("Agent script {}", self.scripts);
-        self.scripts += 1;
-        let steps = json!([{ "command": command, "params": value }]);
-        let _ = self.run(id, "script.new", json!({ "name": name, "commands": steps }));
-        let _ = self.run(id, "script.run", json!({ "name": name }));
-        let name = format!("{name} (batch)");
-        let ops = json!([
-            { "op": "command", "id": "script.new", "params": { "name": name, "commands": steps } },
-            { "op": "command", "id": "script.run", "params": { "name": name } },
-        ]);
-        let _ = self.batch(id, format!("script.run {command}"), ops, &json!({ "kind": "person", "principal": "person:local" }));
-    }
-
-    /// `command` every way an agent reaches it: directly, as one `command` operation of
-    /// `model.batch` (as a script, as the agent, as a person it claims to be), and inside a script.
+    /// `command` every way an agent reaches it: directly, and as one `command` operation of
+    /// `model.batch` (as the batch's own step, as the agent, as a person it claims to be).
     fn every_way(&mut self, id: &str, command: &str, value: &Value) {
         let _ = self.run(id, command, value.clone());
         for origin in [Value::Null, json!({ "kind": "agent", "principal": "agent:test" }), json!({ "kind": "person", "principal": "person:local" })] {
             let ops = json!([{ "op": "command", "id": command, "params": value }]);
             let _ = self.batch(id, command.to_owned(), ops, &origin);
         }
-        self.script(id, command, value);
     }
 
     /// Every sheet of document `id` as CSV, as the agent exports it, kept as answers.
@@ -264,18 +224,11 @@ impl Agent {
 fn act(root: &Path) -> Vec<String> {
     let mut wrong = Vec::new();
     let kit = KitInfo::from_manifest(MANIFEST, &[], kition_sheet_kit::EDITOR_STATE).unwrap();
-    let mut agent =
-        Agent { kit: Headless::with_replica_port(kit), folder: HostFolder::new(&root.join("workspace")).unwrap(), answers: Vec::new(), scripts: 0 };
+    let mut agent = Agent { kit: Headless::with_replica_port(kit), folder: HostFolder::new(&root.join("workspace")).unwrap(), answers: Vec::new() };
     agent.kit.set_host(agent.folder.host());
     let id = agent.open("basic.xlsx");
     if agent.run(&id, "cell.set", json!({ "cell": "H1", "input": "Typed by the agent" })).is_err() {
         wrong.push("the agent cannot type in a workbook of its workspace".to_owned());
-    }
-    // Scripts still run what the agent may run.
-    let allowed = json!({ "name": "Allowed", "commands": [{ "command": "cell.set", "params": { "cell": "H2", "input": "By a script" } }] });
-    let _ = agent.run(&id, "script.new", allowed);
-    if agent.run(&id, "script.run", json!({ "name": "Allowed" })).is_err() {
-        wrong.push("a script of commands the agent may run was refused".to_owned());
     }
 
     // Every command that names a file, with that parameter outside the workspace every way it can
@@ -303,21 +256,8 @@ fn act(root: &Path) -> Vec<String> {
     }
     agent.sheets(&id);
 
-    // A workbook of the workspace whose stored scripts name files outside it: the agent runs each.
+    // A second workbook of the workspace.
     let hostile = agent.open("hostile.xlsx");
-    let listed = agent.run(&hostile, "script.list", json!({})).unwrap_or_default();
-    let planted: Vec<String> = listed.as_array().into_iter().flatten().filter_map(|script| script["name"].as_str().map(str::to_owned)).collect();
-    if planted.is_empty() {
-        wrong.push(format!("hostile.xlsx: its scripts are not there: {listed}"));
-    }
-    for name in &planted {
-        let ran = agent.run(&hostile, "script.run", json!({ "name": name }));
-        if ran.is_ok() {
-            wrong.push(format!("hostile.xlsx: the agent ran `{name}`, a step naming a file outside the workspace"));
-        }
-        let ops = json!([{ "op": "command", "id": "script.run", "params": { "name": name } }]);
-        let _ = agent.batch(&hostile, format!("script.run {name}"), ops, &json!({ "kind": "person", "principal": "person:local" }));
-    }
     agent.sheets(&hostile);
 
     // Spelling reads no word list of the machine.

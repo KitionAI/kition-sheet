@@ -314,7 +314,7 @@ const VIEW_ONLY: &[&str] = &["view.zoom", "view.zoomToSelection"];
 /// that replace, close, or save it. Selection, navigation, the zoom, and queries do not.
 fn changes_document(id: &str, undoable: bool) -> bool {
     (undoable && !VIEW_ONLY.contains(&id))
-        || matches!(id, "edit.undo" | "edit.redo" | "view.newWindow" | "view.customViews" | "view.split" | "formula.watchWindow" | "script.record")
+        || matches!(id, "edit.undo" | "edit.redo" | "view.newWindow" | "view.customViews" | "view.split" | "formula.watchWindow")
         || (id.starts_with("file.") && !FILE_OUTPUTS.contains(&id))
 }
 

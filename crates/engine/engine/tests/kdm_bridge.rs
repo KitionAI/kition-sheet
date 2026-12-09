@@ -201,24 +201,14 @@ fn a_row_insert_keeps_formulas_on_their_rows_in_the_peer() {
 fn a_command_that_runs_commands_is_one_step() {
     let mut s = new_session();
     let entries = history(&s);
-    run(
-        &mut s,
-        "script.new",
-        json!({"name": "Fill", "commands": [
-            {"command": "cell.set", "params": {"cell": "E1", "input": "one"}},
-            {"command": "cell.set", "params": {"cell": "E2", "input": "two"}},
-            {"command": "row.insert", "params": {"rows": "1:1"}},
-        ]}),
-    );
     let before = canonical(wb(&s));
-    let after_new = history(&s);
-    run(&mut s, "script.run", json!({"name": "Fill"}));
-    assert_eq!(history(&s), after_new + 1, "one history step for the whole script");
-    assert!(history(&s) > entries);
-    assert_eq!(last_steps(&s), 3, "each command it ran wrote its own transaction, all in that step");
-    assert_holds(&s, "after the script");
+    // Format Cells with borders and a merge: the style, then the border and merge commands it runs.
+    run(&mut s, "format.set", json!({"range": "E1:F2", "style": {"font": {"bold": true}}, "edges": [{"preset": "outside"}], "merge": true}));
+    assert_eq!(history(&s), entries + 1, "one history step for the whole command");
+    assert_eq!(last_steps(&s), 2, "each command it ran wrote its own transaction, all in that step");
+    assert_holds(&s, "after the command");
     run(&mut s, "edit.undo", json!({}));
-    assert!(canonical(wb(&s)) == before, "one undo takes the whole script back");
+    assert!(canonical(wb(&s)) == before, "one undo takes the whole command back");
     assert_holds(&s, "after the undo");
 }
 

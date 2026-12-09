@@ -308,7 +308,7 @@ features:
       - web/src/ribbon/HomeTab.tsx
       - web/src/SaveTemplate.tsx
       - web/tests/modes.mjs
-    cases: [sheet.editor.display-modes/mode-smoke]
+    cases: [sheet.editor.display-modes/mode-smoke, regressions/issue-no-automate]
     since: "2026-11-17"
   - id: sheet.editor.grid-scrollbars
     title: "The grid has a vertical and a horizontal scrollbar: each follows the view and moves it, and the sheet grows as the view nears its end"
@@ -1148,11 +1148,11 @@ features:
     cases: [sheet.review.host-comments/anchors-follow-edits, sheet.review.host-comments/editor-and-host]
     since: "2026-11-17"
   - id: sheet.review.protect-proof
-    title: "Cell locking, sheet and workbook protection, statistics, accessibility and spelling"
+    title: "Cell locking, sheet and workbook protection, statistics, accessibility, spelling and the Add-ins entry"
     dimension: [function]
     priority: P1
     status: partial
-    commands: [cell.lock, sheet.protect, sheet.unprotect, workbook.protect, workbook.statistics, accessibility.check, spelling.check, spelling.addToDictionary, spelling.change, spelling.thesaurus]
+    commands: [cell.lock, sheet.protect, sheet.unprotect, workbook.protect, workbook.statistics, accessibility.check, spelling.check, spelling.addToDictionary, spelling.change, spelling.thesaurus, addIn.manage]
     paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/engine/src/cmd/spelling.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/format.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
@@ -1275,7 +1275,7 @@ features:
     dimension: [function]
     priority: P1
     status: has
-    commands: [view.freezePanes, view.freezeTopRow, view.freezeFirstColumn, view.unfreezePanes, view.gridlines, view.headings, view.showZeros, view.rightToLeft, view.zoom, view.zoomToSelection, view.normal, view.pageLayout, view.pageBreakPreview, view.customViews, view.split, view.newWindow, view.arrangeAll, view.hideWindow, view.unhideWindow, view.switchWindows, view.ruler, view.macros]
+    commands: [view.freezePanes, view.freezeTopRow, view.freezeFirstColumn, view.unfreezePanes, view.gridlines, view.headings, view.showZeros, view.rightToLeft, view.zoom, view.zoomToSelection, view.normal, view.pageLayout, view.pageBreakPreview, view.customViews, view.split, view.newWindow, view.arrangeAll, view.hideWindow, view.unhideWindow, view.switchWindows, view.ruler]
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/view.rs, bindings/wasm/src/describe.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for freezing panes and hiding gridlines; the feature's other commands are covered by engine tests only.
@@ -1336,17 +1336,6 @@ features:
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
     cases: [regressions/issue-ink-tool-leave]
-    since: "2026-11-17"
-  - id: sheet.automate.scripts
-    title: "Record, create, run and delete scripts; add-ins"
-    dimension: [function]
-    priority: P2
-    status: partial
-    commands: [script.record, script.new, script.list, script.run, script.delete, addIn.manage]
-    paths: [crates/engine/engine/src/cmd/extra.rs]
-    target: "Excel"
-    gap: "Scripts are for agents: the editor has no Automate tab, and no menu, palette row or View › Macros shows them (owner, 2026-12-03). Engine tests run these commands; no case shows them surviving save and reopen."
-    cases: [regressions/issue-no-automate]
     since: "2026-11-17"
   - id: sheet.collab.live
     title: "Ordered co-editing, personal undo, cell and object leases, and peer colours"

@@ -160,7 +160,6 @@ pub const WITHHELD: &[(&str, &str)] = &[
     ("select.stats", "sheet.read {range}"),
     ("workbook.statistics", "file.properties"),
     ("name.manage", "sheet_query (the workbook's `names`)"),
-    ("view.macros", "script.list"),
     ("app.commands", "the sheet_commands tool"),
     ("file.printPreview", "sheet_inspect {preview: true}"),
     // The editor's own protocol: what is being typed, its panels, its view.

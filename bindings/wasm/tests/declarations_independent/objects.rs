@@ -53,11 +53,6 @@ ROW table.removeDuplicates | params={"range":"A1:C5"} | resolves=no matching sel
 ROW data.fromTextCsv | params={"text":"Name,Value\nA,1","sheet":"Imported"} | resolves=sheet is NEW sheet name not target; text literal or external path; delimiter explicit else first-line tab/comma | holds=workbook sheet-name uniqueness and tab insertion edge; table names/id uniqueness; input bytes; data parser defaults | reads=part | writes=insertSheet then A1 values then table then autofit; table/autofit errors swallowed | note=extra.rs:813 -> from_csv:840; failed named insertion retries default name
 ROW data.getData | params={"text":"[{\"Name\":\"A\",\"Value\":1}]"} | resolves=JSON object keys union becomes header row; source path or text; optional sheet names new sheet | holds=sheet-name uniqueness,tab insertion edge,table uniqueness,id allocator,input bytes,CSV/date parsing defaults if CSV | reads=part | writes=new sheet,static values,new table,autofit | note=extra.rs:813 JSON branch; missing input requests open dialog
 ROW data.fromTableRange | params={"range":"Sheet2!A1:C5"} | resolves=range strips sheet prefix but source is ACTIVE sheet; absent range selection; singleton expands current region | holds=active sheet name,source values,source number formats/effective styles/date system,source region empty boundary,source addresses; import sheet/table uniqueness | reads=part | writes=formatted TSV snapshot imported to new sheet named source (2) | note=extra.rs:855; missing range additionally selection; prefix does not change source sheet
-ROW script.record | params={} | resolves=no object name; recording marker is session journal index | holds=none | reads=recording,journal | writes=recording=start current journal length | note=extra.rs:882 start path
-ROW script.record | params={"stop":true,"name":"Work"} | resolves=name is JSON script key in _sc_scripts hidden defined name; fallback Script recording-start-index | holds=_sc_scripts stored JSON/name slot | reads=recording,journal | writes=stop recording and save non-automate journal calls as script | note=extra.rs:883 stop OR already-recording path; absent recording returns false without name write
-ROW script.new | params={"name":"Work","commands":[{"command":"cell.set","params":{"cell":"A1","input":"1"}}]} | resolves=name JSON key in exact-case _sc_scripts hidden defined name; commands remain stored data | holds=_sc_scripts formula and membership; no invoked-command sources at creation | reads=none | writes=replace named script retaining other scripts; stash replaces duplicate exact-name definitions | note=extra.rs:899
-ROW script.run | params={"name":"Work"} | resolves=name JSON key inside exact-case _sc_scripts hidden name; each nested command resolves its own params at execution time | holds=_sc_scripts formula; union of nested handlers workbook and editor prerequisites,including editor state modified by earlier steps; max100000 steps | reads=part,selection,active,mode,journal | writes=execute each non-automate nested command after all host gates pass | note=extra.rs:925 arbitrary stored commands; cannot narrow independently without expanding script
-ROW script.delete | params={"name":"Work"} | resolves=name JSON key inside exact-case _sc_scripts hidden name | holds=_sc_scripts formula | reads=none | writes=remove script key and replace hidden definition | note=extra.rs:955
 ROW checkbox.insert | params={"sheet":"Sheet2","range":"A1:B2"} | resolves=sheet by INDEX integer or NAME string,prefix else active; range A1 list else selection; merged non-anchor cells skipped | holds=destination input/formula,array membership incl overlapping arrays,merge coverage,effective inherited style,protection,fit rows; destination address windows | reads=none | writes=checkbox style centered,boolean value preserves existing literal bool otherwise false,remove formula/rich/picture | note=extra.rs:997 explicit target path; absent sheet adds part,absent range adds selection
 ROW checkbox.insert | params={} | resolves=active sheet and selected ranges; merged anchors only | holds=destination values/formulas,arrays,merges,styles,protection,fit rows,address windows | reads=part,selection | writes=checkbox styles and bool values; max100000 cells | note=extra.rs:997 implicit target
 ROW cell.toggleCheckbox | params={"sheet":"Sheet2","cell":"B2"} | resolves=sheet index/name or cell prefix else active; A1 cell redirects merge to top-left | holds=destination merge coverage,effective style checkbox bit,existing bool and formula status,protection,fit row facts,address windows | reads=none | writes=invert bool only if materialized literal boolean checkbox | note=extra.rs:1049 explicit path
@@ -241,11 +236,7 @@ mod tests {
                 "data.fromTableRange" => (Some("range"), &[], &["range"]),
                 "table.resize" => (Some("range"), &[], &["table", "range"]),
                 "table.removeDuplicates" => (Some("range"), &[], &["table", "range", "columns"]),
-                "script.delete"
-                | "script.new"
-                | "script.record"
-                | "script.run"
-                | "data.fromTextCsv"
+                "data.fromTextCsv"
                 | "data.getData"
                 | "formula.useInFormula"
                 | "formula.watchWindow"
@@ -353,8 +344,8 @@ mod tests {
                 );
             }
         }
-        assert_eq!(compared.len(), 51, "every registered object-family write must be compared");
-        eprintln!("object reference comparison: {}/51 differ; LESS {less:?}; MORE {more:?}", less.union(&more).count());
+        assert_eq!(compared.len(), 47, "every registered object-family write must be compared");
+        eprintln!("object reference comparison: {}/47 differ; LESS {less:?}; MORE {more:?}", less.union(&more).count());
         eprintln!(
             "object reference baseline51e29b7: {}/51 differ; LESS {baseline_less:?}; MORE {baseline_more:?}",
             baseline_less.union(&baseline_more).count()
@@ -718,7 +709,7 @@ mod tests {
                     }
                 }
             }
-            if !matches!(id, "script.run" | "view.newWindow") && field_held(&under, "cell:2!D12", "input") {
+            if id != "view.newWindow" && field_held(&under, "cell:2!D12", "input") {
                 more.insert(id);
                 unrelated_more.insert(id);
             }
