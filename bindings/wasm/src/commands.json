@@ -3857,27 +3857,38 @@
  "page.pageSetup": {
   "description": "Sets a sheet's page setup in one call: orientation, paper size, margins, scaling and print options.",
   "params": {
-   "centerH": {
+   "centerHorizontally": {
     "type": "boolean"
    },
-   "centerV": {
+   "centerVertically": {
     "type": "boolean"
    },
-   "fitHeight": {
-    "type": "integer"
-   },
-   "fitWidth": {
-    "type": "integer"
+   "columnBreaks": { "type": "array", "items": { "type": "string" }, "description": "the columns a page starts at, by letter (\"K\")" },
+   "fitTo": {
+    "oneOf": [
+     { "type": "object", "additionalProperties": false, "properties": { "width": { "type": "integer", "minimum": 0 }, "height": { "type": "integer", "minimum": 0 } } },
+     { "type": "null" }
+    ],
+    "description": "fit to so many pages wide and tall (0: as many as it takes); null prints at `scale`"
    },
    "footer": {
     "type": "string"
    },
+   "footerDistance": { "type": "number", "minimum": 0, "description": "points from the page's bottom edge to the footer" },
    "gridlines": {
     "type": "boolean"
    },
+   "headerDistance": { "type": "number", "minimum": 0, "description": "points from the page's top edge to the header" },
    "headings": {
     "type": "boolean"
    },
+   "margins": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "left": { "type": "number", "minimum": 0 }, "top": { "type": "number", "minimum": 0 }, "right": { "type": "number", "minimum": 0 }, "bottom": { "type": "number", "minimum": 0 } },
+    "description": "the page's margins in points (72 to the inch); the ones left out stay"
+   },
+   "rowBreaks": { "type": "array", "items": { "type": "integer", "minimum": 2 }, "description": "the rows a page starts at, by number" },
    "sheet": {
     "oneOf": [
      {
@@ -3889,6 +3900,20 @@
       "type": "string"
      }
     ]
+   },
+   "titleColumns": {
+    "oneOf": [
+     { "type": "object", "additionalProperties": false, "properties": { "first": { "type": "string" }, "last": { "type": "string" } } },
+     { "type": "null" }
+    ],
+    "description": "the columns repeated on every page, by letter: {first: \"A\", last: \"B\"}; null clears"
+   },
+   "titleRows": {
+    "oneOf": [
+     { "type": "object", "additionalProperties": false, "properties": { "first": { "type": "integer", "minimum": 1 }, "last": { "type": "integer", "minimum": 1 } } },
+     { "type": "null" }
+    ],
+    "description": "the rows repeated on every page, by number: {first: 1, last: 2}; null clears"
    }
   }
  },

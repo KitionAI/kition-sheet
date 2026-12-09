@@ -273,7 +273,7 @@ fn view_roles(id: &str) -> (Option<&'static str>, &'static [&'static str]) {
         "page.pageSetup" => {
             // print.rs:1515-1573 interprets these values as coordinates on the
             // resolved sheet, discarding any prefixes inside the setting values.
-            (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleCols", "rowBreaks", "colBreaks"])
+            (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleColumns", "rowBreaks", "columnBreaks"])
         }
         // The other view and page commands take the sheet they act on (`sheet`), where they have one.
         _ => (None, &["sheet"]),

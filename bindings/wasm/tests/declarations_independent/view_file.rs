@@ -50,8 +50,8 @@ ROW page.breaks | params={"reset":true} | resolves=active sheet; still reads sel
 ROW page.headerFooter | params={"header":"Title"} | resolves=active sheet | holds=sheet{props.print.header} | reads=part | writes=supplied header/footer only | note=view.rs:417
 ROW theme.set | params={"name":"Meadow"} | resolves=builtin palette name or twelve literal colors; fonts literals | holds=root{theme} | reads=none | writes=theme name/colors and supplied major/minor fonts | note=view.rs:444; no cell/style read or recalculation/fitting
 ROW page.pageSetup | params={"sheet":"Sheet2","orientation":"landscape"} | resolves=sheet by name or zero-based index, range/cell prefix fallback, then active | holds=sheet{props.print.orientation} | reads=part | writes=supplied print properties; answer reads all print settings | note=print.rs:1486; name resolution holds sheet name, index holds tab order
-ROW page.pageSetup | params={"fitWidth":2} | resolves=active sheet | holds=sheet{props.print.fitTo} | reads=part | writes=fit width; omitted height taken from old fit_to or 1 | note=print.rs:1592; unlike scaleToFit
-ROW page.pageSetup | params={"printArea":"C3:D4","titleRows":"1:2","rowBreaks":[5]} | resolves=active sheet; strips prefix from printArea/title spans; rowBreaks are one-based | holds=sheet{props.print.printArea,props.print.titleRows,props.print.rowBreaks};corresponding address windows | reads=part | writes=area/titles/break lists; invalid break entries filtered | note=print.rs:1518-1575
+ROW page.pageSetup | params={"fitTo":{"width":2,"height":1}} | resolves=active sheet | holds=sheet{props.print.fitTo} | reads=part | writes=fit width and height | note=print.rs page_setup; unlike scaleToFit
+ROW page.pageSetup | params={"printArea":"C3:D4","titleRows":{"first":1,"last":2},"rowBreaks":[5]} | resolves=active sheet; strips prefix from printArea/title spans; rowBreaks are one-based | holds=sheet{props.print.printArea,props.print.titleRows,props.print.rowBreaks};corresponding address windows | reads=part | writes=area/titles/break lists; invalid break entries filtered | note=print.rs:1518-1575
 ROW sheet.protect | params={"sheet":"Sheet2","password":"p"} | resolves=sheet by name/index or range/cell prefix else active | holds=sheet{props.protection} | reads=part | writes=replaces protection with explicit defaults; no old password check | note=review.rs:26
 ROW sheet.unprotect | params={"sheet":1,"password":"p"} | resolves=sheet zero-based index; name/prefix also supported | holds=sheet{props.protection} | reads=part | writes=clears protection after old hash password check | note=review.rs:49
 ROW workbook.protect | params={} | resolves=workbook | holds=root{props.protectedStructure} | reads=none | writes=toggle protected_structure | note=review.rs:63; explicit on avoids toggle read
@@ -229,7 +229,7 @@ fn every_view_file_parameter_declaration_matches_reviewed_handler_resolution() {
             "page.pageSetup" => {
                 // print.rs:1515-1573 interprets these values as coordinates on the
                 // resolved sheet, discarding any prefixes inside the setting values.
-                (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleCols", "rowBreaks", "colBreaks"])
+                (Some("range"), &["sheet", "range", "cell", "printArea", "titleRows", "titleColumns", "rowBreaks", "columnBreaks"])
             }
             "sheet.protect" | "sheet.unprotect" => (None, &["sheet"]),
             id if id.starts_with("view.") || id.starts_with("page.") => (None, &["sheet"]),

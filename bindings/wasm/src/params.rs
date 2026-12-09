@@ -133,17 +133,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("table.removeDuplicates", &[("range", Kind::String)]),
     ("sheet.protect", &[("sheet", Kind::IndexOrName)]),
     ("sheet.unprotect", &[("sheet", Kind::IndexOrName)]),
-    (
-        "page.pageSetup",
-        &[
-            ("cell", Kind::String),
-            ("range", Kind::String),
-            ("left", Kind::Number),
-            ("right", Kind::Number),
-            ("top", Kind::Number),
-            ("bottom", Kind::Number),
-        ],
-    ),
+    ("page.pageSetup", &[("cell", Kind::String), ("range", Kind::String)]),
     ("comment.add", &[("range", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("comment.addNote", &[("range", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("sheet.move", &[("cell", Kind::String), ("range", Kind::String)]),

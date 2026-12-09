@@ -115,7 +115,7 @@ fn every_conformance_workbook_keeps_write_family_receipts_on_save() {
             ("comment.add", json!({"cell":"X5","body":"Receipt comment","author":"Kition"})),
             ("link.insert", json!({"cell":"X5","target":"https://kition.ai","text":"Kition"})),
             ("spelling.change", json!({"cell":"X2","word":"First","to":"Updated"})),
-            ("page.pageSetup", json!({"printArea":"X1:Y5","gridlines":true,"titleRows":"1:1","header":"&LReceipt"})),
+            ("page.pageSetup", json!({"printArea":"X1:Y5","gridlines":true,"titleRows":{"first":1,"last":1},"header":"&LReceipt"})),
             ("theme.fonts", json!({"major":"Arial","minor":"Arial"})),
             ("view.gridlines", json!({"showGridlines":false})),
             ("view.customViews", json!({"save":"Receipt view"})),

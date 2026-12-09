@@ -561,7 +561,7 @@ try {
     for (let i = 1; i <= 150; i += 1) rows.push([i, `第${i}行`])
     await ai([
       { command: 'range.setValues', params: { range: 'A1', values: rows } },
-      { command: 'page.pageSetup', params: { titleRows: '1:1' } },
+      { command: 'page.pageSetup', params: { titleRows: { first: 1, last: 1 } } },
     ])
     const answer = await exec('file.export', { format: 'pdf' })
     const text = Buffer.from(answer.data, 'base64').toString('latin1')

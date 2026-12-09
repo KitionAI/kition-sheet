@@ -117,7 +117,7 @@ pub(crate) fn declare(commands: &mut [KitCommand]) {
                 "style.add" => places.extend(["name", "fromCell"]),
                 "cell.set" => places.push("name"),
                 "view.freezePanes" | "view.freezeRows" | "view.freezeColumns" | "view.freezeTopRow" | "view.freezeFirstColumn" => places.push("top"),
-                "page.pageSetup" => places.extend(["printArea", "titleRows", "titleCols", "rowBreaks", "colBreaks"]),
+                "page.pageSetup" => places.extend(["printArea", "titleRows", "titleColumns", "rowBreaks", "columnBreaks"]),
                 "edit.autoFill" => places.extend(["source", "target"]),
                 "edit.formatPainter" => places.push("apply"),
                 "data.sortAscending" | "data.sortDescending" | "data.filterBy" | "table.totalFunction" => places.push("column"),

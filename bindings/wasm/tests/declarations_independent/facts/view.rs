@@ -64,17 +64,28 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             address(&mut out, RangeRef::cell(at("cell").unwrap_or(cx.selected.start)))
         }
         "page.pageSetup" => {
-            for (key, rows) in [("titleRows", true), ("titleCols", false)] {
-                if let Some(range) = params.get(key).and_then(Value::as_str).and_then(area) {
-                    let (first, last, field) = if rows { (range.start.row, range.end.row, "rows") } else { (range.start.col, range.end.col, "cols") };
+            // Title rows by number from 1, title columns by letter: {first, last}.
+            let line = |value: &Value, rows: bool| {
+                if rows {
+                    value.as_u64().filter(|n| *n >= 1).map(|n| n as u32 - 1)
+                } else {
+                    value.as_str().and_then(kition_sheet_engine::core::letters_to_col)
+                }
+            };
+            for (key, rows) in [("titleRows", true), ("titleColumns", false)] {
+                let titles = params.get(key);
+                let first = titles.and_then(|t| t.get("first")).and_then(|v| line(v, rows));
+                let last = titles.and_then(|t| t.get("last")).and_then(|v| line(v, rows));
+                if let (Some(first), Some(last)) = (first, last) {
+                    let field = if rows { "rows" } else { "cols" };
                     out.window(&sid, field, first as usize, last as usize + 1);
                     for i in first..=last {
                         out.position(&cx.axis(si, rows, i), &["index"]);
                     }
                 }
             }
-            for (key, rows) in [("rowBreaks", true), ("colBreaks", false)] {
-                for i in params.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).map(|i| i as u32 - 1) {
+            for (key, rows) in [("rowBreaks", true), ("columnBreaks", false)] {
+                for i in params.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(|v| line(v, rows)) {
                     out.window(&sid, if rows { "rows" } else { "cols" }, i as usize, i as usize + 1);
                     out.position(&cx.axis(si, rows, i), &["index"]);
                 }

@@ -444,60 +444,51 @@ impl SheetDocument {
                     ("orientation", "orientation"),
                     ("paper", "paper"),
                     ("scale", "scale"),
-                    ("centerH", "centerHorizontally"),
-                    ("centerV", "centerVertically"),
+                    ("centerHorizontally", "centerHorizontally"),
+                    ("centerVertically", "centerVertically"),
                     ("gridlines", "gridlines"),
                     ("headings", "headings"),
                     ("header", "header"),
                     ("footer", "footer"),
                     ("printArea", "printArea"),
                     ("titleRows", "titleRows"),
-                    ("titleCols", "titleColumns"),
+                    ("titleColumns", "titleColumns"),
                     ("rowBreaks", "rowBreaks"),
-                    ("colBreaks", "columnBreaks"),
+                    ("columnBreaks", "columnBreaks"),
                 ] {
                     if params.get(parameter).is_some() {
                         fields.push(format!("props.print.{field}"));
                     }
                 }
-                if ["scale", "fitWidth", "fitHeight", "fitToPage"].iter().any(|key| params.get(*key).is_some()) {
+                if ["scale", "fitTo"].iter().any(|key| params.get(*key).is_some()) {
                     fields.push("props.print.fitTo".into());
                 }
-                if params.get("margins").is_some()
-                    || ["left", "right", "top", "bottom", "header", "footer"].iter().any(|key| params.get(*key).is_some_and(Value::is_number))
-                {
+                if params.get("margins").is_some() {
                     fields.push("props.print.margins".into());
                 }
-                for key in ["printArea", "titleRows", "titleCols"] {
-                    if let Some(r) = params.get(key).and_then(Value::as_str).and_then(area) {
-                        spans.push((
-                            (key != "titleCols").then_some((r.start.row, r.end.row)),
-                            (key != "titleRows").then_some((r.start.col, r.end.col)),
-                        ));
-                    }
+                if let Some(r) = params.get("printArea").and_then(Value::as_str).and_then(area) {
+                    spans.push((Some((r.start.row, r.end.row)), Some((r.start.col, r.end.col))));
                 }
-                for value in params.get("rowBreaks").and_then(Value::as_array).into_iter().flatten() {
-                    if let Some(row) = value
-                        .as_u64()
-                        .or_else(|| value.as_str().and_then(|s| s.trim().parse().ok()))
-                        .and_then(|n| u32::try_from(n).ok())
-                        .filter(|n| *n >= 2 && *n <= kition_sheet_engine::core::MAX_ROWS)
-                    {
-                        spans.push((Some((row - 1, row - 1)), None));
-                    }
+                // Title rows by number from 1, title columns by letter: {first, last}.
+                let row = |value: &Value| {
+                    value.as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n >= 1 && *n <= kition_sheet_engine::core::MAX_ROWS).map(|n| n - 1)
+                };
+                let col = |value: &Value| value.as_str().and_then(|s| kition_sheet_engine::core::letters_to_col(s.trim()));
+                if let Some(titles) = params.get("titleRows")
+                    && let (Some(first), Some(last)) = (titles.get("first").and_then(row), titles.get("last").and_then(row))
+                {
+                    spans.push((Some((first.min(last), first.max(last))), None));
                 }
-                for value in params.get("colBreaks").and_then(Value::as_array).into_iter().flatten() {
-                    let col =
-                        value.as_str().and_then(|s| kition_sheet_engine::core::letters_to_col(s.trim().trim_start_matches('$'))).or_else(|| {
-                            value
-                                .as_u64()
-                                .and_then(|n| u32::try_from(n).ok())
-                                .filter(|n| *n >= 2 && *n <= kition_sheet_engine::core::MAX_COLS)
-                                .map(|n| n - 1)
-                        });
-                    if let Some(col) = col.filter(|n| *n >= 1) {
-                        spans.push((None, Some((col, col))));
-                    }
+                if let Some(titles) = params.get("titleColumns")
+                    && let (Some(first), Some(last)) = (titles.get("first").and_then(col), titles.get("last").and_then(col))
+                {
+                    spans.push((None, Some((first.min(last), first.max(last)))));
+                }
+                for at in params.get("rowBreaks").and_then(Value::as_array).into_iter().flatten().filter_map(row).filter(|n| *n >= 1) {
+                    spans.push((Some((at, at)), None));
+                }
+                for at in params.get("columnBreaks").and_then(Value::as_array).into_iter().flatten().filter_map(col).filter(|n| *n >= 1) {
+                    spans.push((None, Some((at, at))));
                 }
             }
             _ => return Ok(None),

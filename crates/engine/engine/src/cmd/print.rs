@@ -41,7 +41,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Page Setup…",
             ["Page Layout", "Page Setup"],
             None,
-            "{sheet?, orientation?: portrait|landscape, paper?: Letter|Legal|A4|A3|A5|Tabloid|Executive|Ledger|B5, margins?: {left,right,top,bottom,header,footer} (points, 72 to the inch; also accepted as top-level keys), scale?: 0.1..4 (a fraction, 1 is 100%), fitWidth?, fitHeight? (pages; 0 = automatic), fitToPage?: bool, centerH?, centerV?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: \"1:2\", titleCols?: \"A:A\", rowBreaks?: [46, 91], colBreaks?: [\"K\"]} → the sheet's print settings",
+            "{sheet?, orientation?: portrait|landscape, paper?: a4|letter|legal|a3|a5|b4|b5|tabloid|ledger|executive, margins?: {left?, top?, right?, bottom?} (points, 72 to the inch), headerDistance?, footerDistance? (points from the page's edge), scale?: 0.1..4 (a fraction, 1 is 100%), fitTo?: {width, height} (pages; 0: as many as it takes) or null (print at scale), centerHorizontally?, centerVertically?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: {first: 1, last: 2} (row numbers; null clears), titleColumns?: {first: \"A\", last: \"B\"} (null clears), rowBreaks?: [46, 91] (rows a page starts at), columnBreaks?: [\"K\"]} (the settings as sheet_query reads them, ranges and lines in A1) → the sheet's print settings",
             has_doc,
             page_setup
         ),
@@ -1490,8 +1490,99 @@ fn print_preview(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"pages": n, "pageList": list}))
 }
 
+/// The page-setup parameters and what they set, named as the stored print settings are.
+const PAGE_SETUP_KEYS: &[&str] = &[
+    "sheet",
+    // The step's `on` and a sheet-prefixed place name the sheet.
+    "range",
+    "cell",
+    "orientation",
+    "paper",
+    "margins",
+    "headerDistance",
+    "footerDistance",
+    "scale",
+    "fitTo",
+    "centerHorizontally",
+    "centerVertically",
+    "gridlines",
+    "headings",
+    "header",
+    "footer",
+    "printArea",
+    "titleRows",
+    "titleColumns",
+    "rowBreaks",
+    "columnBreaks",
+];
+
+/// The paper words `paper` takes, as stored, with the model's name for each.
+const PAPERS: &[(&str, &str)] = &[
+    ("a4", "A4"),
+    ("letter", "Letter"),
+    ("legal", "Legal"),
+    ("a3", "A3"),
+    ("a5", "A5"),
+    ("b4", "B4"),
+    ("b5", "B5"),
+    ("tabloid", "Tabloid"),
+    ("ledger", "Ledger"),
+    ("executive", "Executive"),
+];
+
+/// A sheet's print settings as page.pageSetup takes them: the stored members, with ranges and
+/// lines in A1 (rows as numbers from 1, columns as letters) and lengths in points.
+pub(crate) fn print_answer(pr: &PrintSettings) -> Json {
+    let pt = |inches: f32| f64::from((inches * 72.0 * 100.0).round() / 100.0);
+    let m = pr.margins;
+    let paper = PAPERS
+        .iter()
+        .find(|(_, name)| name.eq_ignore_ascii_case(&pr.paper))
+        .map_or_else(|| pr.paper.to_ascii_lowercase(), |(word, _)| (*word).to_owned());
+    let mut out = json!({
+        "orientation": if pr.orientation == Orientation::Landscape { "landscape" } else { "portrait" },
+        "paper": paper,
+        "margins": {"left": pt(m[0]), "top": pt(m[2]), "right": pt(m[1]), "bottom": pt(m[3])},
+        "headerDistance": pt(m[4]),
+        "footerDistance": pt(m[5]),
+        "scale": f64::from(pr.scale) / 100.0,
+        "centerHorizontally": pr.center_h,
+        "centerVertically": pr.center_v,
+        "gridlines": pr.gridlines,
+        "headings": pr.headings,
+        "header": pr.header,
+        "footer": pr.footer,
+        "rowBreaks": pr.row_breaks.iter().map(|r| r + 1).collect::<Vec<_>>(),
+        "columnBreaks": pr.col_breaks.iter().map(|c| kition_sheet_core::col_to_letters(*c)).collect::<Vec<_>>(),
+    });
+    if let Some((width, height)) = pr.fit_to {
+        out["fitTo"] = json!({"width": width, "height": height});
+    }
+    if let Some(area) = pr.print_area {
+        out["printArea"] = json!(area.a1());
+    }
+    if let Some((first, last)) = pr.title_rows {
+        out["titleRows"] = json!({"first": first + 1, "last": last + 1});
+    }
+    if let Some((first, last)) = pr.title_cols {
+        out["titleColumns"] = json!({"first": kition_sheet_core::col_to_letters(first), "last": kition_sheet_core::col_to_letters(last)});
+    }
+    out
+}
+
 fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "page.pageSetup";
+    if let Some(key) = p.as_object().and_then(|map| map.keys().find(|key| !PAGE_SETUP_KEYS.contains(&key.as_str()))) {
+        let hint = match key.as_str() {
+            "fitWidth" | "fitHeight" | "fitToPage" => " (fit with `fitTo: {width, height}`)",
+            "centerH" | "centerV" => " (`centerHorizontally`, `centerVertically`)",
+            "titleCols" => " (`titleColumns: {first: \"A\", last: \"B\"}`)",
+            "colBreaks" => " (`columnBreaks`)",
+            "left" | "right" | "top" | "bottom" => " (the margins are `margins: {left, top, right, bottom}`)",
+            _ => "",
+        };
+        return Err(bad(CMD, format!("page.pageSetup has no `{key}`{hint}; it takes {}", PAGE_SETUP_KEYS.join(", "))));
+    }
     let si = target_sheet(s, p)?;
     let orientation = match str_param(p, "orientation") {
         None => None,
@@ -1501,92 +1592,109 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let paper = match str_param(p, "paper") {
         None => None,
-        Some(name) => {
-            known_paper(name).ok_or_else(|| {
-                bad(CMD, format!("unknown paper size `{name}`: `paper` is Letter, Legal, A4, A3, A5, Tabloid, Ledger, Executive, B5 or B4"))
-            })?;
-            Some(name.trim().to_string())
+        Some(word) => Some(PAPERS.iter().find(|(known, _)| *known == word).map(|(_, name)| (*name).to_owned()).ok_or_else(|| {
+            bad(CMD, format!("unknown paper `{word}`: `paper` is {}", PAPERS.iter().map(|(word, _)| *word).collect::<Vec<_>>().join(", ")))
+        })?),
+    };
+    let points = |key: &str, v: &Json| -> Result<f32> {
+        match v.as_f64() {
+            // Points, as stored; the engine keeps inches (the file's unit).
+            Some(v) if v.is_finite() && v >= 0.0 => Ok((v.min(1440.0) / 72.0) as f32),
+            _ => Err(bad(CMD, format!("`{key}` is a non-negative number of points, got {v}"))),
         }
     };
-    let margin_src = p.get("margins").filter(|m| m.is_object()).unwrap_or(p);
     let mut margins: [Option<f32>; 6] = [None; 6];
-    for (i, key) in ["left", "right", "top", "bottom", "header", "footer"].iter().enumerate() {
-        if let Some(v) = f64_param(margin_src, key).or_else(|| f64_param(p, key)) {
-            if !v.is_finite() || v < 0.0 {
-                return Err(bad(CMD, format!("margin `{key}` must be a non-negative number of points")));
+    match p.get("margins") {
+        None => {}
+        Some(Json::Object(given)) => {
+            for (key, value) in given {
+                let slot = ["left", "right", "top", "bottom"]
+                    .iter()
+                    .position(|side| side == key)
+                    .ok_or_else(|| bad(CMD, format!("`margins` has no `{key}`: it is {{left, top, right, bottom}}")))?;
+                margins[slot] = Some(points(&format!("margins.{key}"), value)?);
             }
-            // Points, as stored; the engine keeps inches (the file's unit).
-            margins[i] = Some((v.min(1440.0) / 72.0) as f32);
+        }
+        Some(other) => return Err(bad(CMD, format!("`margins` is {{left, top, right, bottom}} in points, got {other}"))),
+    }
+    for (slot, key) in [(4, "headerDistance"), (5, "footerDistance")] {
+        if let Some(value) = p.get(key) {
+            margins[slot] = Some(points(key, value)?);
         }
     }
-    let parse_rows = |key: &str| -> Result<Option<Option<(u32, u32)>>> {
+    let line = |key: &str, rows: bool, v: &Json| -> Result<u32> {
+        let index = if rows {
+            v.as_u64().filter(|n| (1..=MAX_ROWS as u64).contains(n)).map(|n| n as u32 - 1)
+        } else {
+            v.as_str().and_then(|t| kition_sheet_core::letters_to_col(t.trim())).filter(|c| *c < MAX_COLS)
+        };
+        index.ok_or_else(|| {
+            bad(
+                CMD,
+                if rows {
+                    format!("`{key}` holds rows by number from 1, got {v}")
+                } else {
+                    format!("`{key}` holds columns by letter (\"K\"), got {v}")
+                },
+            )
+        })
+    };
+    let titles = |key: &str, rows: bool| -> Result<Option<Option<(u32, u32)>>> {
         match p.get(key) {
             None => Ok(None),
             Some(Json::Null) => Ok(Some(None)),
-            Some(Json::String(t)) if t.trim().is_empty() => Ok(Some(None)),
-            Some(Json::String(t)) => {
-                let r = RangeRef::parse(split_sheet(t).1).ok_or_else(|| bad(CMD, format!("`{key}` is not a row range: `{t}`")))?;
-                Ok(Some(Some((r.start.row, r.end.row))))
+            Some(Json::Object(pair)) if pair.len() == 2 && pair.contains_key("first") && pair.contains_key("last") => {
+                let (first, last) = (line(key, rows, &pair["first"])?, line(key, rows, &pair["last"])?);
+                Ok(Some(Some((first.min(last), first.max(last)))))
             }
-            Some(_) => Err(bad(CMD, format!("`{key}` must be text like \"1:2\""))),
+            Some(other) => Err(bad(
+                CMD,
+                format!(
+                    "`{key}` is {{first, last}} ({}) or null, got {other}",
+                    if rows { "row numbers: {first: 1, last: 2}" } else { "column letters: {first: \"A\", last: \"B\"}" }
+                ),
+            )),
         }
     };
-    let parse_cols = |key: &str| -> Result<Option<Option<(u32, u32)>>> {
-        match p.get(key) {
-            None => Ok(None),
-            Some(Json::Null) => Ok(Some(None)),
-            Some(Json::String(t)) if t.trim().is_empty() => Ok(Some(None)),
-            Some(Json::String(t)) => {
-                let r = RangeRef::parse(split_sheet(t).1).ok_or_else(|| bad(CMD, format!("`{key}` is not a column range: `{t}`")))?;
-                Ok(Some(Some((r.start.col, r.end.col))))
-            }
-            Some(_) => Err(bad(CMD, format!("`{key}` must be text like \"A:B\""))),
-        }
-    };
-    let title_rows = parse_rows("titleRows")?;
-    let title_cols = parse_cols("titleCols")?;
+    let title_rows = titles("titleRows", true)?;
+    let title_cols = titles("titleColumns", false)?;
     let print_area = match p.get("printArea") {
         None => None,
-        Some(Json::Null) => Some(None),
         Some(Json::String(t)) if t.trim().is_empty() => Some(None),
         Some(Json::String(t)) => Some(Some(RangeRef::parse(split_sheet(t).1).ok_or_else(|| bad(CMD, format!("`printArea` is not a range: `{t}`")))?)),
-        Some(_) => return Err(bad(CMD, "`printArea` must be a range like \"A1:F50\"")),
+        Some(_) => return Err(bad(CMD, "`printArea` is a range like \"A1:F50\" (\"\" clears it)")),
     };
-    let row_breaks: Option<Vec<u32>> = p.get("rowBreaks").and_then(Json::as_array).map(|a| {
-        let mut v: Vec<u32> = a
-            .iter()
-            .filter_map(|x| x.as_u64().or_else(|| x.as_str().and_then(|t| t.trim().parse().ok())))
-            .filter(|r| *r >= 2 && *r <= MAX_ROWS as u64)
-            .map(|r| r as u32 - 1)
-            .take(1026)
-            .collect();
+    let breaks = |key: &str, rows: bool| -> Result<Option<Vec<u32>>> {
+        let Some(given) = p.get(key) else { return Ok(None) };
+        let list = given.as_array().ok_or_else(|| bad(CMD, format!("`{key}` is a list, got {given}")))?;
+        let mut v = list.iter().map(|x| line(key, rows, x)).collect::<Result<Vec<u32>>>()?;
+        v.retain(|at| *at >= 1);
+        v.truncate(1026);
         v.sort_unstable();
         v.dedup();
-        v
-    });
-    let col_breaks: Option<Vec<u32>> = p.get("colBreaks").and_then(Json::as_array).map(|a| {
-        let mut v: Vec<u32> = a
-            .iter()
-            .filter_map(|x| match x {
-                Json::String(t) => kition_sheet_core::letters_to_col(t.trim().trim_start_matches('$')),
-                Json::Number(n) => n.as_u64().filter(|c| *c >= 2 && *c <= MAX_COLS as u64).map(|c| c as u32 - 1),
-                _ => None,
-            })
-            .filter(|c| *c >= 1)
-            .take(1026)
-            .collect();
-        v.sort_unstable();
-        v.dedup();
-        v
-    });
+        Ok(Some(v))
+    };
+    let row_breaks = breaks("rowBreaks", true)?;
+    let col_breaks = breaks("columnBreaks", false)?;
     // A fraction, as stored; the engine keeps percent (the file's unit).
     let scale = f64_param(p, "scale").filter(|v| v.is_finite()).map(|v| (v * 100.0).clamp(10.0, 400.0).round() as u16);
-    let fit_w = p.get("fitWidth").map(|v| v.as_u64().unwrap_or(0).min(32767) as u16);
-    let fit_h = p.get("fitHeight").map(|v| v.as_u64().unwrap_or(0).min(32767) as u16);
-    let fit_page = bool_param(p, "fitToPage");
+    let fit_to = match p.get("fitTo") {
+        None => None,
+        Some(Json::Null) => Some(None),
+        Some(Json::Object(fit)) => {
+            let pages = |key: &str| fit.get(key).and_then(Json::as_u64).map(|n| n.min(32767) as u16);
+            match (pages("width"), pages("height"), fit.len()) {
+                (Some(width), Some(height), 2) => Some(Some((width, height))),
+                _ => {
+                    return Err(bad(CMD, format!("`fitTo` is {{width, height}}, pages (0: as many as it takes), got {}", Json::Object(fit.clone()))));
+                }
+            }
+        }
+        Some(other) => return Err(bad(CMD, format!("`fitTo` is {{width, height}} or null, got {other}"))),
+    };
     let header = str_param(p, "header").map(|t| t.chars().take(255).collect::<String>());
     let footer = str_param(p, "footer").map(|t| t.chars().take(255).collect::<String>());
-    let flags = [("centerH", 0usize), ("centerV", 1), ("gridlines", 2), ("headings", 3)].map(|(k, i)| (i, bool_param(p, k)));
+    let flags = [("centerHorizontally", 0usize), ("centerVertically", 1), ("gridlines", 2), ("headings", 3)].map(|(k, i)| (i, bool_param(p, k)));
     edit(s, |cx| {
         let pr = &mut cx.sheet_mut(si)?.print;
         if let Some(o) = orientation {
@@ -1604,14 +1712,8 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
             pr.scale = sc;
             pr.fit_to = None;
         }
-        if fit_w.is_some() || fit_h.is_some() {
-            let (cw, ch) = pr.fit_to.unwrap_or((1, 1));
-            pr.fit_to = Some((fit_w.unwrap_or(cw), fit_h.unwrap_or(ch)));
-        }
-        match fit_page {
-            Some(true) => pr.fit_to = Some((1, 1)),
-            Some(false) => pr.fit_to = None,
-            None => {}
+        if let Some(fit) = fit_to {
+            pr.fit_to = fit;
         }
         for (i, v) in flags {
             if let Some(v) = v {
@@ -1647,7 +1749,7 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         Ok(())
     })?;
     let pr = s.doc()?.wb.sheet(si).map(|sh| sh.print.clone()).unwrap_or_default();
-    Ok(serde_json::to_value(&pr).unwrap_or(Json::Null))
+    Ok(print_answer(&pr))
 }
 
 #[cfg(test)]
@@ -1707,10 +1809,10 @@ mod tests {
         assert_eq!(pdf_of(&mut s, json!({})).1, 10);
         // Fit to one page.
         assert_eq!(pdf_of(&mut s, json!({"fitToPage": true})).1, 1);
-        s.execute("page.pageSetup", json!({"fitWidth": 1, "fitHeight": 2, "orientation": "portrait"})).unwrap();
+        s.execute("page.pageSetup", json!({"fitTo": {"width": 1, "height": 2}, "orientation": "portrait"})).unwrap();
         assert_eq!(pdf_of(&mut s, json!({})).1, 2);
         // Manual break and repeated title rows.
-        s.execute("page.pageSetup", json!({"scale": 1, "rowBreaks": [11], "titleRows": "1:1"})).unwrap();
+        s.execute("page.pageSetup", json!({"scale": 1, "rowBreaks": [11], "titleRows": {"first": 1, "last": 1}})).unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert_eq!(pv["pageList"][0]["rows"], "1:10");
         // Title row takes one line on later pages: 44 body rows.
@@ -1922,18 +2024,27 @@ mod tests {
         let r = s
             .execute(
                 "page.pageSetup",
-                json!({"paper": "A4", "orientation": "landscape", "margins": {"left": 72, "top": 36}, "right": 18, "centerH": true, "printArea": "A1:D20", "titleRows": "1:2", "titleCols": "A:A", "colBreaks": ["C"]}),
+                json!({"paper": "a4", "orientation": "landscape", "margins": {"left": 72, "top": 36, "right": 18}, "centerHorizontally": true, "printArea": "A1:D20", "titleRows": {"first": 1, "last": 2}, "titleColumns": {"first": "A", "last": "A"}, "columnBreaks": ["C"]}),
             )
             .unwrap();
-        assert_eq!(r["paper"], "A4");
+        assert_eq!(r["paper"], "a4");
         // The print settings as stored: margins in points.
         assert_eq!(r["orientation"], "landscape");
-        assert_eq!(r["margins"][0], 72.0);
-        assert_eq!(r["margins"][1], 18.0);
-        assert_eq!(r["margins"][2], 36.0);
-        assert_eq!(r["centerH"], true);
-        assert_eq!(r["titleRows"], json!([0, 1]));
-        assert_eq!(r["colBreaks"], json!([2]));
+        assert_eq!(r["margins"]["left"], 72.0);
+        assert_eq!(r["margins"]["right"], 18.0);
+        assert_eq!(r["margins"]["top"], 36.0);
+        assert_eq!(r["centerHorizontally"], true);
+        assert_eq!(r["titleRows"], json!({"first": 1, "last": 2}));
+        assert_eq!(r["titleColumns"], json!({"first": "A", "last": "A"}));
+        assert_eq!(r["columnBreaks"], json!(["C"]));
+        // The answer goes back unchanged.
+        let again = s.execute("page.pageSetup", r.clone()).unwrap();
+        assert_eq!(again, r);
+        // One way to say each setting: the file's short names are refused, naming the setting's.
+        let refused = s.execute("page.pageSetup", json!({"fitWidth": 1})).unwrap_err().to_string();
+        assert!(refused.contains("fitTo"), "{refused}");
+        let refused = s.execute("page.pageSetup", json!({"titleRows": "1:2"})).unwrap_err().to_string();
+        assert!(refused.contains("{first, last}"), "{refused}");
         let sh = s.doc().unwrap().wb.active().unwrap().print.clone();
         assert_eq!(sh.print_area, RangeRef::parse("A1:D20"));
         s.execute("page.pageSetup", json!({"printArea": ""})).unwrap();
@@ -1956,7 +2067,7 @@ mod tests {
         assert_eq!(pv["pages"].as_u64().unwrap(), MAX_PAGES as u64);
         let r = s.execute("file.export", json!({"format": "pdf"})).unwrap();
         assert_eq!(r["pages"], MAX_PAGES);
-        s.execute("page.pageSetup", json!({"fitWidth": 1, "fitHeight": 1, "titleRows": "1:1048576", "titleCols": "A:XFD", "headings": true}))
+        s.execute("page.pageSetup", json!({"fitTo": {"width": 1, "height": 1}, "titleRows": {"first": 1, "last": 1048576}, "titleColumns": {"first": "A", "last": "XFD"}, "headings": true}))
             .unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();
         assert!(pv["pages"].as_u64().unwrap() <= MAX_PAGES as u64);
@@ -1972,7 +2083,7 @@ mod tests {
         let r = e.execute("file.export", json!({"format": "pdf", "pages": all})).unwrap();
         assert_eq!(r["pages"], 1);
         // Weird row sizes and huge fonts.
-        s.execute("page.pageSetup", json!({"fitToPage": false, "scale": 0.1, "printArea": "A1:B3", "titleRows": "", "titleCols": ""})).unwrap();
+        s.execute("page.pageSetup", json!({"fitTo": null, "scale": 0.1, "printArea": "A1:B3", "titleRows": null, "titleColumns": null})).unwrap();
         s.execute("format.fontSize", json!({"range": "A1", "fontSize": 409})).unwrap_or_default();
         assert!(s.execute("file.export", json!({"format": "pdf"})).is_ok());
     }
