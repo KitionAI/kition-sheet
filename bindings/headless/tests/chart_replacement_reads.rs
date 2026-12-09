@@ -100,3 +100,21 @@ async fn shape_colors_replace_the_previous_color_but_still_name_the_observed_sha
     fixture.assert_withheld("chart.shapeOutline", json!({"kind":"shape","id":"drawing:2","color":{"rgb":"#ABCDEF"}}), Some("drawing.format")).await;
     fixture.shutdown().await;
 }
+
+/// chart.set, chart.changeType, chart.addElement and chart.move are the editor's (one way per
+/// thing): an agent's call is refused naming the drawing.* command to use, and the file is as it
+/// was.
+#[tokio::test]
+async fn chart_commands_that_drawing_replaces_are_refused_to_an_agent() {
+    let fixture = Fixture::new();
+    fixture.colleague(&[("chart.insert", json!({"range":"A1:C4","kind":"column","title":"Original"}))]);
+    for (command, params, instead) in [
+        ("chart.set", json!({"chart":"drawing:1","title":"Updated"}), "drawing.chart"),
+        ("chart.changeType", json!({"chart":"drawing:1","kind":"line"}), "drawing.chart"),
+        ("chart.addElement", json!({"chart":"drawing:1","element":"title"}), "drawing.chart"),
+        ("chart.move", json!({"chart":"drawing:1","at":"F2"}), "drawing.transform"),
+    ] {
+        fixture.assert_withheld(command, params, Some(instead)).await;
+    }
+    fixture.shutdown().await;
+}
