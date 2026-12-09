@@ -265,10 +265,10 @@ fn direct_fractional_dimensions_are_quantized_before_the_receipt() {
         ("drawing:1", "frame.from.dx", json!(12.123456789)),
         ("drawing:1", "frame.from.dy", json!(7.987654321)),
         ("drawing:1", "frame.width", json!(54.123456789)),
-        ("sheet:1", "props.defaultColWidth", json!(54.123456789)),
+        ("sheet:1", "props.defaultColumnWidth", json!(54.123456789)),
         ("sheet:1", "props.defaultRowHeight", json!(19.123456789)),
-        ("$row", "info", json!({"height":19.123456789,"hidden":false,"custom":true,"outline":0,"collapsed":false})),
-        ("$col", "info", json!({"width":54.123456789,"hidden":false,"custom":false,"outline":0,"collapsed":false})),
+        ("$row", "info", json!({"height":19.123456789,"hidden":false,"sizeSet":true,"outlineLevel":0,"collapsed":false})),
+        ("$col", "info", json!({"width":54.123456789,"hidden":false,"sizeSet":false,"outlineLevel":0,"collapsed":false})),
     ] {
         let mut doc = fixture(1);
         let memory = state(&mut doc);

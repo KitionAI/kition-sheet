@@ -53,7 +53,7 @@ const FREE_TEXT: &[&str] = &[
     "paper",
     "style",
     "source",
-    "sourceCol",
+    "sourceColumn",
     "target",
     "written",
     "tooltip",
@@ -450,7 +450,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert_eq!(image["frame"]["from"]["dx"].as_f64(), Some(0.75), "1 px is 0.75 pt");
     let sheet = objects(&content, "Sheet").into_iter().find(|s| s["name"] == "Data").unwrap();
     let props = &sheet["props"];
-    assert_eq!(props["defaultColWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
+    assert_eq!(props["defaultColumnWidth"].as_f64(), Some(51.75), "a new sheet's column is 51.75 pt");
     assert_eq!(props["defaultRowHeight"].as_f64(), Some(14.25), "a new sheet's row is 14.25 pt");
     assert_eq!(props["print"]["margins"], serde_json::json!({"left": 36, "top": 72, "right": 36, "bottom": 72}));
     assert_eq!((props["print"]["headerDistance"].as_f64(), props["print"]["footerDistance"].as_f64()), (Some(18.0), Some(18.0)));
@@ -465,7 +465,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
     assert_eq!(control["kind"], "checkbox");
     assert_eq!((control["from"]["dx"].as_f64(), control["from"]["dy"].as_f64()), (Some(2.25), Some(4.5)));
     assert!(props["diagrams"][0]["parts"][0]["asset"].as_str().is_some_and(|a| a.starts_with("kition-asset:")), "{}", props["diagrams"]);
-    let row = objects(&content, "Row").into_iter().find(|r| r["info"]["custom"] == Value::Bool(true)).unwrap();
+    let row = objects(&content, "Row").into_iter().find(|r| r["info"]["sizeSet"] == Value::Bool(true)).unwrap();
     assert_eq!(row["info"]["height"].as_f64(), Some(21.0), "28 px is 21 pt");
     let workbook = objects(&content, "Workbook")[0];
     let view = &workbook["props"]["view"];
@@ -473,7 +473,7 @@ fn a_ksheet_holds_camel_case_names_and_words_no_null_and_points() {
         (view["x"].as_f64(), view["y"].as_f64(), view["width"].as_f64(), view["height"].as_f64()),
         (Some(12.0), Some(-1.0), Some(1440.0), Some(0.75))
     );
-    assert_eq!(view["tabRatio"].as_f64(), Some(0.6));
+    assert_eq!(view["tabsWidth"].as_f64(), Some(0.6));
     assert_eq!(workbook["props"]["dateSystem"], "1900");
     assert_eq!(workbook["properties"], serde_json::json!({ "title": "Rich", "custom": { "Project": "Phase 7", "Reviewed": true } }));
     assert_eq!(workbook["props"]["calc"]["mode"], "automaticExceptTables");

@@ -110,7 +110,7 @@ fn a_wrong_form_or_an_old_word_is_refused_too() {
     refused(&mut s, "data.group", json!({"rows": "two"}), &["`rows`", "3:5"]);
     s.execute("pivot.insert", json!({"source": "A1:B4", "rows": ["n"], "values": ["m"]})).unwrap();
     refused(&mut s, "pivot.sort", json!({"field": "n", "order": "ascending"}), &["asc, desc or none"]);
-    refused(&mut s, "pivot.valueSettings", json!({"field": "Sum of m", "func": "avg"}), &["`func`", "average"]);
+    refused(&mut s, "pivot.valueSettings", json!({"field": "Sum of m", "function": "avg"}), &["`function`", "average"]);
     refused(&mut s, "pivot.addField", json!({"field": "m", "area": "data"}), &["rows, columns, values or filters"]);
     refused(&mut s, "pivot.grandTotals", json!({"mode": "cols"}), &["off, on, rows or columns"]);
 }

@@ -602,7 +602,7 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
                     "{id}: resolved axis reads"
                 );
             }
-            "column.setDefaultWidth" => required.push(("sheet:1".into(), "props.defaultColWidth")),
+            "column.setDefaultWidth" => required.push(("sheet:1".into(), "props.defaultColumnWidth")),
             "row.insert" | "column.insert" | "row.delete" | "column.delete" | "cell.insert" | "cell.delete" => {
                 required.push(("sheet:1".into(), "props.protection"));
             }

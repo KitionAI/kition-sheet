@@ -328,7 +328,7 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
     let print = print_value(e, s, &sh.print)?;
     let [far_rows, far_cols] = far;
     let mut v = json!({
-        "defaultColWidth": px_to_pt(sh.default_col_width),
+        "defaultColumnWidth": px_to_pt(sh.default_col_width),
         "defaultRowHeight": px_to_pt(sh.default_row_height),
         "hidden": sh.visibility != kition_sheet_model::Visibility::Visible,
         "showGridlines": sh.show_gridlines,
@@ -338,7 +338,7 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
         "rightToLeft": sh.right_to_left,
         "print": print,
         "farRows": far_rows.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
-        "farCols": far_cols.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
+        "farColumns": far_cols.iter().map(|(i, v)| json!({ "index": i, "info": v })).collect::<Vec<_>>(),
     });
     if sh.visibility == kition_sheet_model::Visibility::VeryHidden {
         set(&mut v, "lockedHidden", json!(true));
@@ -377,7 +377,7 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     if !v.is_object() {
         return;
     }
-    if let Some(x) = v.get("defaultColWidth").and_then(Json::as_f64) {
+    if let Some(x) = v.get("defaultColumnWidth").and_then(Json::as_f64) {
         sh.default_col_width = pt_to_px(x);
     }
     if let Some(x) = v.get("defaultRowHeight").and_then(Json::as_f64) {
@@ -424,7 +424,7 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     if let Some(p) = v.get("print").and_then(|p| read_print(d, s, p)) {
         sh.print = p;
     }
-    for (key, axis) in [("farRows", Axis::Rows), ("farCols", Axis::Cols)] {
+    for (key, axis) in [("farRows", Axis::Rows), ("farColumns", Axis::Cols)] {
         let Some(items) = v.get(key).and_then(Json::as_array) else { continue };
         for item in items {
             let Some(i) = item.get("index").and_then(Json::as_u64).and_then(|i| u32::try_from(i).ok()).filter(|i| *i < axis.max()) else { continue };

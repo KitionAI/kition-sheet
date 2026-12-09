@@ -151,7 +151,7 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
     const found = (await ask('file.inspect')).sheets.find((item) => item.name === shown.sheet)
     const px = (sizes) => Object.fromEntries(Object.entries(sizes ?? {}).map(([key, pt]) => [key, (pt * 4) / 3]))
     const sheet = { ...found, colWidths: px(found.colWidths), rowHeights: px(found.rowHeights) }
-    return { sheet, defaultSize: shown.defaultSize ?? [(found.defaultColWidth * 4) / 3, (found.defaultRowHeight * 4) / 3] }
+    return { sheet, defaultSize: shown.defaultSize ?? [(found.defaultColumnWidth * 4) / 3, (found.defaultRowHeight * 4) / 3] }
   }
   /**
    * The point on the page of a cell (`D10`), `fx`, `fy` across it (0.5 the middle): from the

@@ -166,7 +166,7 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
         "view.showZeros" => &["props.showZeros"],
         "view.rightToLeft" => &["props.rightToLeft"],
         "view.gridlineColor" => &["props.gridlineColor"],
-        "column.setDefaultWidth" => &["props.defaultColWidth"],
+        "column.setDefaultWidth" => &["props.defaultColumnWidth"],
         "page.orientation" => &["props.print.orientation"],
         "page.size" => &["props.print.paper"],
         "page.margins" => &["props.print.margins", "props.print.headerDistance", "props.print.footerDistance"],
@@ -901,7 +901,7 @@ impl SheetDocument {
                 return self.document_premises().map(Some);
             }
             let fields: &[&str] = match command {
-                "row.setHeight" => &["info.height", "info.hidden", "info.custom"],
+                "row.setHeight" => &["info.height", "info.hidden", "info.sizeSet"],
                 "row.show" => &["info.height", "info.hidden"],
                 "column.setWidth" | "column.show" => &["info.width", "info.hidden"],
                 _ => &["info.hidden"],
@@ -1152,7 +1152,7 @@ impl SheetDocument {
                 "drawing.transform" | "object.move" | "arrange.rotate" | "drawing.connect" | "drawing.reconnect" | "arrange.align" | "arrange.group"
             ) || reroutes
             {
-                sheet_fields.extend(["props.defaultColWidth", "props.defaultRowHeight"].map(str::to_owned));
+                sheet_fields.extend(["props.defaultColumnWidth", "props.defaultRowHeight"].map(str::to_owned));
                 if precise_geometry.is_none() {
                     if let Some(axes) = axes.filter(|axes| {
                         axes.rows
@@ -1469,7 +1469,7 @@ impl SheetDocument {
                                     under.premises.push(premise(id.clone(), ["name"]));
                                 }
                                 if facts.width {
-                                    under.premises.push(premise(id.clone(), ["props.defaultColWidth"]));
+                                    under.premises.push(premise(id.clone(), ["props.defaultColumnWidth"]));
                                 }
                                 window(&mut under, &id, "rows", range.start.row as usize, range.end.row as usize + 1);
                                 window(&mut under, &id, "cols", range.start.col as usize, range.end.col as usize + 1);

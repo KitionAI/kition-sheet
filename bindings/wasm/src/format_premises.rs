@@ -187,7 +187,7 @@ impl SheetDocument {
         {
             under.premises.push(premise(ids::sheet_tool_id(sheet), ["props.defaultRowHeight"]));
             for raw in axes.rows.iter().skip(range.start.row as usize).take(range.height() as usize) {
-                under.premises.push(premise(format!("row:{raw}"), ["~fit", "info.height", "info.custom"]).positions(["index"]));
+                under.premises.push(premise(format!("row:{raw}"), ["~fit", "info.height", "info.sizeSet"]).positions(["index"]));
             }
         }
     }

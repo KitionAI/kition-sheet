@@ -41,7 +41,7 @@ fn cause(event: &Value) -> String {
         "axis-deletion-and-cell-map-cleanup"
     } else if field == "name" {
         "sheet-rename-and-labels"
-    } else if matches!(field, "props.defaultColWidth" | "props.defaultRowHeight") {
+    } else if matches!(field, "props.defaultColumnWidth" | "props.defaultRowHeight") {
         "dimension-entry-normalization"
     } else {
         "other"

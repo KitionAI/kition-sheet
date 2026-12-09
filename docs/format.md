@@ -155,7 +155,7 @@ tool id `` + `key`.
 | `protectedStructure` | boolean |  | required | Sheets cannot be added, moved or deleted. |
 | `palette` | object: `indexed`, `recent` |  |  | The file's own colours. |
 | `cellStyleInfo` | object of object: `builtin`, `level`, `customBuiltin`, `hidden`, `excludes` |  |  | What the file says of each named cell style, by name. |
-| `view` | object: `x`, `y`, `width`, `height`, `tabRatio`, `firstSheet`, `visibility`, `minimized` and 4 more |  |  | The workbook window as the file gave it. |
+| `view` | object: `x`, `y`, `width`, `height`, `tabsWidth`, `firstVisibleSheet`, `visibility`, `minimized` and 4 more |  |  | The workbook window as the file gave it. |
 | `fileVersion` | object: `appName`, `lastEdited`, `lowestEdited`, `rupBuild`, `codeName` |  |  | The versions of the application that wrote the file, as written. |
 | `tableStyles` | object: `defaultTable`, `defaultPivot`, `styles` |  |  | The table and pivot table styles the file defines. |
 | `extensions` | object: `workbook`, `styles` |  |  | Extension elements kept as written (XML). |
@@ -194,8 +194,8 @@ tool id `` + `key`.
 | `y` | number | points |  |  |
 | `width` | number (≥ 0) | points |  |  |
 | `height` | number (≥ 0) | points |  |  |
-| `tabRatio` | number (≥ 0, ≤ 1) | fraction |  | The share of the window the sheet tabs take. |
-| `firstSheet` | integer (≥ 0) |  |  | The first sheet tab shown. |
+| `tabsWidth` | number (≥ 0, ≤ 1) | fraction |  | The share of the window the sheet tabs take. |
+| `firstVisibleSheet` | integer (≥ 0) |  |  | The first sheet tab shown. |
 | `visibility` | one of `visible`, `hidden`, `veryHidden` |  |  |  |
 | `minimized` | boolean |  |  |  |
 | `showHorizontalScroll` | boolean |  |  |  |
@@ -376,13 +376,13 @@ tool id `comment:` + `address`.
 | --- | --- | --- | --- |
 | `priority` | integer |  |  |
 | `ranges` | json | array of [`RangeToken`](#rangetoken) | The ranges the format applies to. |
-| `rule` | json | object tagged by `kind`: `cellIs`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more | The rule, told by `kind`; its formulas in id form. |
+| `rule` | json | object tagged by `kind`: `cellValue`, `expression`, `containsText`, `notContainsText`, `beginsWith`, `endsWith`, `blanks`, `noBlanks`, `errors`, `noErrors`, `duplicate`, `unique` and 6 more | The rule, told by `kind`; its formulas in id form. |
 | `stopIfTrue` | boolean |  |  |
 
-`CondFormat.rule` variants:
+`ConditionalFormat.rule` variants:
 
 Told apart by `kind`:
-- `cellIs`: `operator`: one of `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`; `value`: string; `value2`: string (optional); `style`: [`CellFormat`](#cellformat)
+- `cellValue`: `operator`: one of `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual`; `value`: string; `secondValue`: string (optional); `style`: [`CellFormat`](#cellformat)
 - `expression`: `formula`: string; `style`: [`CellFormat`](#cellformat)
 - `containsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
 - `notContainsText`: `text`: string; `style`: [`CellFormat`](#cellformat)
@@ -394,14 +394,14 @@ Told apart by `kind`:
 - `noErrors`: `style`: [`CellFormat`](#cellformat)
 - `duplicate`: `style`: [`CellFormat`](#cellformat)
 - `unique`: `style`: [`CellFormat`](#cellformat)
-- `top10`: `bottom`: boolean; `percent`: boolean; `count`: number (≥ 0); `style`: [`CellFormat`](#cellformat)
-- `aboveAverage`: `below`: boolean; `equal`: boolean; `stdDev`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `top`: `bottom`: boolean; `percent`: boolean; `count`: number (≥ 0); `style`: [`CellFormat`](#cellformat)
+- `aboveAverage`: `below`: boolean; `equal`: boolean; `standardDeviations`: integer (≥ 0); `style`: [`CellFormat`](#cellformat)
 - `timePeriod`: `period`: string; `style`: [`CellFormat`](#cellformat)
 - `colorScale`: `stops`: array of object: `threshold`, `color`
 - `dataBar`: `min`: [`Threshold`](#threshold); `max`: [`Threshold`](#threshold); `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional); `gradient`: boolean; `showValue`: boolean
 - `iconSet`: `set`: string; `thresholds`: array of [`Threshold`](#threshold); `reverse`: boolean; `showValue`: boolean
 
-`CondFormat.rule.stops[]` members (variant `colorScale`):
+`ConditionalFormat.rule.stops[]` members (variant `colorScale`):
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -477,7 +477,7 @@ read-only (kept as read); tool id `pivot:` + `key`.
 | `key` | string |  | read-only |
 | `lastRange` | string |  | optional, read-only |
 | `name` | string |  | read-only |
-| `props` | json | members `rows`, `columns`, `values`, `filters`, `layout`, `grandTotalsRows`, `grandTotalsCols`, `subtotals` and 3 more | read-only |
+| `props` | json | members `rows`, `columns`, `values`, `filters`, `layout`, `grandTotalsRows`, `grandTotalsColumns`, `subtotals` and 3 more | read-only |
 | `source` | string |  | read-only |
 
 `Pivot.props` members:
@@ -486,11 +486,11 @@ read-only (kept as read); tool id `pivot:` + `key`.
 | --- | --- | --- | --- | --- |
 | `rows` | array of [`PivotField`](#pivotfield) |  | required |  |
 | `columns` | array of [`PivotField`](#pivotfield) |  | required |  |
-| `values` | array of object: `sourceCol`, `func`, `name`, `showAs`, `numberFormat` |  | required |  |
-| `filters` | array of object: `sourceCol`, `selected` |  | required |  |
+| `values` | array of object: `sourceColumn`, `function`, `name`, `showAs`, `numberFormat` |  | required |  |
+| `filters` | array of object: `sourceColumn`, `selected` |  | required |  |
 | `layout` | one of `compact`, `outline`, `tabular` |  | required |  |
 | `grandTotalsRows` | boolean |  | required |  |
-| `grandTotalsCols` | boolean |  | required |  |
+| `grandTotalsColumns` | boolean |  | required |  |
 | `subtotals` | boolean |  | required |  |
 | `subtotalsTop` | boolean |  | required |  |
 | `style` | string |  | required |  |
@@ -500,8 +500,8 @@ read-only (kept as read); tool id `pivot:` + `key`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `sourceCol` | string |  | required |  |
-| `func` | one of `sum`, `count`, `average`, `max`, `min`, `product`, `countNumbers`, `stdDev`, `stdDevP`, `var`, `varP` |  | required |  |
+| `sourceColumn` | string |  | required |  |
+| `function` | one of `sum`, `count`, `average`, `max`, `min`, `product`, `countNumbers`, `stdDev`, `stdDevP`, `var`, `varP` |  | required |  |
 | `name` | string |  | required |  |
 | `showAs` | one of `normal`, `percentOfGrandTotal`, `percentOfColumnTotal`, `percentOfRowTotal`, `runningTotal`, `rank` |  | required |  |
 | `numberFormat` | string |  |  |  |
@@ -510,7 +510,7 @@ read-only (kept as read); tool id `pivot:` + `key`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `sourceCol` | string |  | required |  |
+| `sourceColumn` | string |  | required |  |
 | `selected` | array of string |  |  | The items shown; left out: all. |
 
 ### `Row`
@@ -633,7 +633,7 @@ tool id `sheet:` + `sheetId`.
 | `merges` | list | `Merge` | read-only |
 | `name` | string |  | "sheet name" |
 | `pivots` | list | `Pivot` | read-only |
-| `props` | json | members `defaultColWidth`, `defaultRowHeight`, `hidden`, `lockedHidden`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros` and 12 more | optional, "sheet settings", The sheet's settings and what the file keeps. |
+| `props` | json | members `defaultColumnWidth`, `defaultRowHeight`, `hidden`, `lockedHidden`, `showGridlines`, `showHeadings`, `showFormulas`, `showZeros` and 12 more | optional, "sheet settings", The sheet's settings and what the file keeps. |
 | `rows` | list | `Row` |  |
 | `shapes` | map | members `*` | read-only, owns |
 | `sheetId` | integer |  | optional, read-only |
@@ -641,7 +641,7 @@ tool id `sheet:` + `sheetId`.
 | `tables` | list | `Table` |  |
 | `validations` | list | `Validation` |  |
 
-`Sheet.autofilter` members:
+`Sheet.autoFilter` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -695,7 +695,7 @@ tool id `sheet:` + `sheetId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `defaultColWidth` | number (≥ 0, ≤ 1350) | points | required | The width of a column without its own. |
+| `defaultColumnWidth` | number (≥ 0, ≤ 1350) | points | required | The width of a column without its own. |
 | `defaultRowHeight` | number (≥ 0, ≤ 409.5) | points | required | The height of a row without its own. |
 | `hidden` | boolean |  | required | The sheet's tab is hidden. |
 | `lockedHidden` | boolean |  |  | Hidden, and shown again only by a command, not from the tabs' menu. Left out: false. |
@@ -706,7 +706,7 @@ tool id `sheet:` + `sheetId`.
 | `rightToLeft` | boolean |  | required |  |
 | `print` | object: `orientation`, `paper`, `margins`, `headerDistance`, `footerDistance`, `printArea`, `titleRows`, `titleColumns` and 10 more |  | required |  |
 | `farRows` | array of object: `index`, `info` |  |  | The rows below the stored ones that have settings, by index. |
-| `farCols` | array of object: `index`, `info` |  |  | The columns below the stored ones that have settings, by index. |
+| `farColumns` | array of object: `index`, `info` |  |  | The columns below the stored ones that have settings, by index. |
 | `freeze` | object: `rows`, `columns` |  |  | The frozen rows and columns. |
 | `tabColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: none. |
 | `protection` | object: `passwordHash`, `selectLocked`, `selectUnlocked`, `formatCells`, `formatColumns`, `formatRows`, `insertColumns`, `insertRows` and 4 more |  |  | Sheet protection: what stays allowed. |
@@ -746,7 +746,7 @@ tool id `sheet:` + `sheetId`.
 | `index` | integer (≥ 0) |  | required | The line's index. |
 | `info` | [`LineInfo`](#lineinfo) object: `height` with `height` |  | required |  |
 
-`Sheet.props.farCols[]` members:
+`Sheet.props.farColumns[]` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
@@ -812,7 +812,7 @@ tool id `sheet:` + `sheetId`.
 | `control` | string |  |  |  |
 | `props` | string |  |  |  |
 | `shapeId` | integer (≥ 0) |  | required |  |
-| `kind` | string |  | required | The control's type in lower camel case (`checkbox`, `gBox`). |
+| `kind` | string |  | required | The control's type in lower camel case (`checkbox`, `groupBox`). |
 | `from` | object: `cell`, `dx`, `dy` |  | required |  |
 | `to` | object: `cell`, `dx`, `dy` |  | required |  |
 | `checked` | boolean |  | required |  |
@@ -905,7 +905,7 @@ tool id `table:` + `key`.
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `ranges` | json | array of [`RangeToken`](#rangetoken) | The ranges the validation applies to. |
-| `rule` | json | members `kind`, `operator`, `formula1`, `formula2`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more |  |
+| `rule` | json | members `kind`, `operator`, `value`, `secondValue`, `ignoreBlank`, `dropdown`, `inputTitle`, `inputMessage` and 5 more |  |
 
 `Validation.rule` members:
 
@@ -913,8 +913,8 @@ tool id `table:` + `key`.
 | --- | --- | --- | --- | --- |
 | `kind` | one of `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` |  | required |  |
 | `operator` | one of `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual` |  | required |  |
-| `formula1` | string |  | required | In id form. |
-| `formula2` | string |  |  | In id form. |
+| `value` | string |  | required | The value, list or formula the rule compares with, formulas in id form. |
+| `secondValue` | string |  |  | The other end of `between` and `notBetween`, formulas in id form. |
 | `ignoreBlank` | boolean |  | required |  |
 | `dropdown` | boolean |  | required |  |
 | `inputTitle` | string |  | required |  |
@@ -940,7 +940,8 @@ A cell format's alignment.
 | `wrap` | boolean |  | required |  |
 | `shrink` | boolean |  | required |  |
 | `indent` | integer (≥ 0) |  | required | Indent levels. |
-| `rotation` | integer |  | required | Text rotation in degrees, -90 to 90, or 255 for stacked text. |
+| `rotation` | integer (≥ -90, ≤ 90) |  | required | Text rotation in degrees, counterclockwise. |
+| `textDirection` | one of `stacked` |  |  | `stacked`: one letter under another. Left out: along the rotation. |
 
 ### `Anchor`
 
@@ -1076,7 +1077,7 @@ One column's filter criterion.
 
 Told apart by `kind`:
 - `values`: `values`: array of string; `blanks`: boolean
-- `custom`: `operator`: string; `value`: string; `operator2`: string (optional); `value2`: string (optional); `and`: boolean
+- `custom`: `operator`: string; `value`: string; `secondOperator`: string (optional); `secondValue`: string (optional); `and`: boolean
 - `top`: `bottom`: boolean; `percent`: boolean; `count`: number (≥ 0)
 - `average`: `above`: boolean
 - `fillColor`: `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional)
@@ -1125,7 +1126,7 @@ A package relationship kept as the file had it.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `id` | string |  | required | The relationship id. |
-| `type` | string |  | required | The relationship type. |
+| `relationshipType` | string |  | required | The relationship type. |
 | `target` | string |  | required | The target part or address. |
 | `external` | boolean |  |  | The target is outside the package. |
 
@@ -1156,10 +1157,10 @@ A row's or column's settings; the line's size is a row's `height` or a column's 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `hidden` | boolean |  | required |  |
-| `outline` | integer (≥ 0, ≤ 7) |  | required | Outline level, 0 to 7. |
+| `outlineLevel` | integer (≥ 0, ≤ 7) |  | required | Outline level, 0 to 7. |
 | `collapsed` | boolean |  | required | Its outline group is collapsed. |
 | `style` | string |  |  | The line's style, a key of the workbook's `styles`. |
-| `custom` | boolean |  | required | The size was set, not fitted to the content. |
+| `sizeSet` | boolean |  | required | The size was set, not fitted to the content. |
 
 ### `LineToken`
 
@@ -1173,9 +1174,9 @@ A pivot table's row or column field.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `sourceCol` | string |  | required | The source column's header. |
+| `sourceColumn` | string |  | required | The source column's header. |
 | `sort` | one of `asc`, `desc`, `none` |  | required |  |
-| `dateGroup` | one of `none`, `years`, `quarters`, `months`, `days` |  | required |  |
+| `dateGrouping` | one of `none`, `years`, `quarters`, `months`, `days` |  | required |  |
 | `collapsedItems` | array of string |  | required |  |
 
 ### `Placement`
@@ -1317,9 +1318,9 @@ ids for every workbook (a test checks that this is what it stores, its ids aside
       "cols": ["p03229cc8a280b9c698e30570563f10f3"],
       "name": "Sheet1",
       "props": {
-        "defaultColWidth": 51.75,
+        "defaultColumnWidth": 51.75,
         "defaultRowHeight": 14.25,
-        "farCols": [],
+        "farColumns": [],
         "farRows": [],
         "hidden": false,
         "print": {

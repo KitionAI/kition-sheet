@@ -4003,7 +4003,7 @@
     "description": "a source field name or a value field caption",
     "type": "string"
    },
-   "func": {
+   "function": {
     "type": "string"
    },
    "pivot": {
@@ -4139,7 +4139,7 @@
     "filters": {
      "type": "array"
     },
-    "grandTotalsCols": {
+    "grandTotalsColumns": {
      "type": "boolean"
     },
     "grandTotalsRows": {
@@ -4203,7 +4203,7 @@
        "field": {
         "type": "string"
        },
-       "func": {
+       "function": {
         "type": "string"
        },
        "name": {
@@ -4526,7 +4526,7 @@
     "description": "a source field name or a value field caption",
     "type": "string"
    },
-   "func": {
+   "function": {
     "type": "string"
    },
    "numberFormat": {

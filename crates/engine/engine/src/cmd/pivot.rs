@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Pivot table",
             ["Insert", "Tables"],
             None,
-            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: \"new\" (default: new sheet before the current one, report at A3) | \"Sheet1!H3\", name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, func?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, at, range, source, fields}",
+            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: \"new\" (default: new sheet before the current one, report at A3) | \"Sheet1!H3\", name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, function?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, at, range, source, fields}",
             has_doc,
             insert_pivot
         ),
@@ -50,7 +50,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Add Field",
             [],
             None,
-            "{pivot?, field, area: rows|columns|values|filters, func?: sum|count|average|max|min|product|countNumbers|stdDev|stdDevP|var|varP, name?, position?: index, replace?}",
+            "{pivot?, field, area: rows|columns|values|filters, function?: sum|count|average|max|min|product|countNumbers|stdDev|stdDevP|var|varP, name?, position?: index, replace?}",
             has_doc,
             add_field
         ),
@@ -77,7 +77,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Value Field Settings",
             ["Pivot Table Analyze", "Active Field"],
             None,
-            "{pivot?, field: caption or source field | index: n, func?, name?, showAs?: normal|percentOfGrandTotal|percentOfColumnTotal|percentOfRowTotal|runningTotal|rank, numberFormat?: \"#,##0\" | null, replace?}",
+            "{pivot?, field: caption or source field | index: n, function?, name?, showAs?: normal|percentOfGrandTotal|percentOfColumnTotal|percentOfRowTotal|runningTotal|rank, numberFormat?: \"#,##0\" | null, replace?}",
             has_doc,
             value_settings
         ),
@@ -106,7 +106,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Pivot Table Layout",
             ["Pivot Table Design", "Layout"],
             None,
-            "{pivot?, layout?: compact|outline|tabular, grandTotalsRows?: bool, grandTotalsCols?: bool, subtotals?: bool|top|bottom|none, style?: \"PivotStyleLight16\", showHeaders?: bool, replace?}",
+            "{pivot?, layout?: compact|outline|tabular, grandTotalsRows?: bool, grandTotalsColumns?: bool, subtotals?: bool|top|bottom|none, style?: \"PivotStyleLight16\", showHeaders?: bool, replace?}",
             has_doc,
             layout
         ),
@@ -583,10 +583,10 @@ fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
                     Json::String(n) => add_to_area("pivot.insert", pt, &src, n, area, None, None, None)?,
                     Json::Object(_) => {
                         let n = str_param(f, "field").ok_or_else(|| bad("pivot.insert", "a field object needs `field`"))?;
-                        let func = match str_param(f, "func") {
+                        let func = match str_param(f, "function") {
                             None => None,
                             Some(name) => Some(func_param(Some(name)).ok_or_else(|| {
-                                bad("pivot.insert", format!("unknown func `{name}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+                                bad("pivot.insert", format!("unknown function `{name}`: `function` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
                             })?),
                         };
                         add_to_area("pivot.insert", pt, &src, n, area, func, str_param(f, "name"), None)?;
@@ -604,7 +604,7 @@ fn insert_pivot(s: &mut Session, p: &Json) -> Result<Json> {
                             af.date_group = by;
                         }
                     }
-                    _ => return Err(bad("pivot.insert", "fields are names or {field, func?, name?}")),
+                    _ => return Err(bad("pivot.insert", "fields are names or {field, function?, name?}")),
                 }
             }
             Ok(())
@@ -665,11 +665,11 @@ fn pivot_json(wb: &Workbook, si: usize, pt: &PivotTable) -> Json {
         "source": pt.source,
         "rows": pt.rows.iter().map(|f| json!({"field": f.source_col, "sort": sort_name(f.sort), "group": group_name(f.date_group), "collapsed": f.collapsed_items})).collect::<Vec<_>>(),
         "columns": pt.columns.iter().map(|f| json!({"field": f.source_col, "sort": sort_name(f.sort), "group": group_name(f.date_group), "collapsed": f.collapsed_items})).collect::<Vec<_>>(),
-        "values": pt.values.iter().map(|v| json!({"field": v.source_col, "func": func_name(v.func), "name": v.name, "showAs": show_as_name(v.show_as), "numberFormat": v.number_format})).collect::<Vec<_>>(),
+        "values": pt.values.iter().map(|v| json!({"field": v.source_col, "function": func_name(v.func), "name": v.name, "showAs": show_as_name(v.show_as), "numberFormat": v.number_format})).collect::<Vec<_>>(),
         "filters": pt.filters.iter().map(|f| json!({"field": f.source_col, "selected": f.selected, "report": !in_axes(pt, &f.source_col)})).collect::<Vec<_>>(),
         "layout": layout_name(pt.layout),
         "grandTotalsRows": pt.grand_totals_rows,
-        "grandTotalsCols": pt.grand_totals_cols,
+        "grandTotalsColumns": pt.grand_totals_cols,
         "subtotals": if !pt.subtotals { "none" } else if pt.subtotals_top { "top" } else { "bottom" },
         "style": pt.style,
         "showHeaders": pt.show_headers,
@@ -745,9 +745,12 @@ fn add_field(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "pivot.addField";
     let field = str_param(p, "field").ok_or_else(|| bad(C, "missing `field`"))?.to_string();
     let area = area_param(C, str_param(p, "area"))?;
-    let func = match str_param(p, "func") {
+    let func = match str_param(p, "function") {
         Some(f) => Some(func_param(Some(f)).ok_or_else(|| {
-            bad(C, format!("unknown function `{f}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+            bad(
+                C,
+                format!("unknown function `{f}`: `function` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"),
+            )
         })?),
         None => None,
     };
@@ -853,9 +856,12 @@ fn value_settings(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "pivot.valueSettings";
     let field = str_param(p, "field").map(str::to_string);
     let index = u32_param(p, "index").map(|v| v as usize);
-    let func = match str_param(p, "func") {
+    let func = match str_param(p, "function") {
         Some(f) => Some(func_param(Some(f)).ok_or_else(|| {
-            bad(C, format!("unknown function `{f}`: `func` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"))
+            bad(
+                C,
+                format!("unknown function `{f}`: `function` is sum, count, average, max, min, product, countNumbers, stdDev, stdDevP, var or varP"),
+            )
         })?),
         None => None,
     };
@@ -1084,7 +1090,7 @@ fn layout(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(C, "style name too long"));
     }
     let gr = bool_param(p, "grandTotalsRows");
-    let gc = bool_param(p, "grandTotalsCols");
+    let gc = bool_param(p, "grandTotalsColumns");
     let hd = bool_param(p, "showHeaders");
     update(s, p, |pt, _, _| {
         if let Some(l) = lay {
@@ -1129,7 +1135,7 @@ fn grand_totals(s: &mut Session, p: &Json) -> Result<Json> {
         q.insert("grandTotalsRows".into(), json!(v));
     }
     if let Some(v) = c {
-        q.insert("grandTotalsCols".into(), json!(v));
+        q.insert("grandTotalsColumns".into(), json!(v));
     }
     layout(s, &Json::Object(q))
 }
@@ -1225,14 +1231,14 @@ fn suggestions(wb: &Workbook, src: &pv::Source) -> Vec<Json> {
         }
     };
     if let (Some(&c), Some(&v)) = (cats.first(), nums.first()) {
-        push(format!("Sum of {} by {}", h(v), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(v), "func": "sum"})]);
+        push(format!("Sum of {} by {}", h(v), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(v), "function": "sum"})]);
     }
     if let (Some(&c), Some(&c2), Some(&v)) = (cats.first(), cats.get(1), nums.first()) {
         push(
             format!("Sum of {} by {} and {}", h(v), h(c), h(c2)),
             vec![json!(h(c))],
             vec![json!(h(c2))],
-            vec![json!({"field": h(v), "func": "sum"})],
+            vec![json!({"field": h(v), "function": "sum"})],
         );
     }
     if let (Some(&d), Some(&v)) = (dates.first(), nums.first()) {
@@ -1240,7 +1246,7 @@ fn suggestions(wb: &Workbook, src: &pv::Source) -> Vec<Json> {
             format!("Sum of {} by {} (quarters)", h(v), h(d)),
             vec![json!({"field": h(d), "group": "quarters"})],
             vec![],
-            vec![json!({"field": h(v), "func": "sum"})],
+            vec![json!({"field": h(v), "function": "sum"})],
         );
     }
     if let (Some(&c), Some(&v), Some(&v2)) = (cats.first(), nums.first(), nums.get(1)) {
@@ -1248,20 +1254,20 @@ fn suggestions(wb: &Workbook, src: &pv::Source) -> Vec<Json> {
             format!("Sum of {} and {} by {}", h(v), h(v2), h(c)),
             vec![json!(h(c))],
             vec![],
-            vec![json!({"field": h(v), "func": "sum"}), json!({"field": h(v2), "func": "sum"})],
+            vec![json!({"field": h(v), "function": "sum"}), json!({"field": h(v2), "function": "sum"})],
         );
     }
     if let Some(&c) = cats.first() {
-        push(format!("Count of {} by {}", h(c), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(c), "func": "count"})]);
+        push(format!("Count of {} by {}", h(c), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(c), "function": "count"})]);
     }
     if let (Some(&c), Some(&v)) = (cats.get(1), nums.first()) {
-        push(format!("Average of {} by {}", h(v), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(v), "func": "average"})]);
+        push(format!("Average of {} by {}", h(v), h(c)), vec![json!(h(c))], vec![], vec![json!({"field": h(v), "function": "average"})]);
     }
     if cats.is_empty()
         && dates.is_empty()
         && let Some(&v) = nums.first()
     {
-        push(format!("Sum of {}", h(v)), vec![], vec![], vec![json!({"field": h(v), "func": "sum"})]);
+        push(format!("Sum of {}", h(v)), vec![], vec![], vec![json!({"field": h(v), "function": "sum"})]);
     }
     out
 }
@@ -1402,7 +1408,7 @@ mod tests {
     #[test]
     fn multiple_value_fields_make_a_values_dimension() {
         let mut s = sales();
-        s.execute("pivot.insert", json!({"rows": ["Region"], "values": ["Sales", {"field": "Units", "func": "average"}]})).unwrap();
+        s.execute("pivot.insert", json!({"rows": ["Region"], "values": ["Sales", {"field": "Units", "function": "average"}]})).unwrap();
         assert_eq!(text(&s, "A3"), "Row Labels");
         assert_eq!(text(&s, "B3"), "Sum of Sales");
         assert_eq!(text(&s, "C3"), "Average of Units");
@@ -1486,7 +1492,7 @@ mod tests {
         assert_eq!(val(&s, "B4"), Value::Number(1.0));
         assert_eq!(val(&s, "B5"), Value::Number(3.0));
         assert_eq!(val(&s, "B6"), Value::Number(2.0));
-        s.execute("pivot.valueSettings", json!({"index": 0, "showAs": "normal", "func": "max", "numberFormat": "#,##0"})).unwrap();
+        s.execute("pivot.valueSettings", json!({"index": 0, "showAs": "normal", "function": "max", "numberFormat": "#,##0"})).unwrap();
         assert_eq!(text(&s, "B3"), "Max of Sales");
         assert_eq!(val(&s, "B4"), Value::Number(120.0));
         assert!(s.execute("pivot.valueSettings", json!({"index": 0, "name": "Sales"})).is_err());
@@ -1530,7 +1536,7 @@ mod tests {
         assert_eq!(text(&s, "A7"), "East Total");
         assert_eq!(val(&s, "C7"), Value::Number(415.0));
         // No subtotals, no grand totals.
-        s.execute("pivot.layout", json!({"subtotals": false, "grandTotalsCols": false})).unwrap();
+        s.execute("pivot.layout", json!({"subtotals": false, "grandTotalsColumns": false})).unwrap();
         assert_eq!(pt(&s).last_range.unwrap().height(), 1 + 9);
         // Collapse East in compact layout: its children disappear.
         s.execute("pivot.layout", json!({"layout": "compact", "subtotals": "top"})).unwrap();
@@ -1692,7 +1698,7 @@ mod tests {
             json!({"source": "ZZZ999999999", "destination": "Nope!A1"}),
             json!({"source": "A:XFD", "destination": "Sheet1!XFD1048576"}),
             json!({"source": "''!A1", "destination": "!"}),
-            json!({"field": "Sales", "area": "values", "func": "bogus", "position": 4294967295u64}),
+            json!({"field": "Sales", "area": "values", "function": "bogus", "position": 4294967295u64}),
             json!({"field": "Region", "selected": [null, 1, {"x": 1}], "index": 18446744073709551615u64, "showAs": "rank"}),
             json!({"apply": 99, "layout": "weird", "subtotals": 7, "style": "x".repeat(500)}),
             json!({"field": "Date", "by": "decades", "items": "nope", "order": "sideways"}),

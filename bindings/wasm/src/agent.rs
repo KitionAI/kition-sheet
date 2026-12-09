@@ -127,7 +127,7 @@ pub const WITHHELD: &[(&str, &str)] = &[
     ("table.removeDuplicates", "data.removeDuplicates {range, columns}"),
     ("table.summarizePivot", "pivot.insert {source, destination, rows, values}"),
     ("pivot.reportLayout", "pivot.layout {pivot, layout}"),
-    ("pivot.grandTotals", "pivot.layout {pivot, grandTotalsRows, grandTotalsCols}"),
+    ("pivot.grandTotals", "pivot.layout {pivot, grandTotalsRows, grandTotalsColumns}"),
     ("pivot.subtotals", "pivot.layout {pivot, subtotals}"),
     ("pivot.style", "pivot.layout {pivot, style}"),
     ("formula.financial", "formula.functions {category: \"Financial\"}"),

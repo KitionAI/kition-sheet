@@ -338,7 +338,7 @@ pub struct FormControl {
     /// The shape's id (the number in `_x0000_s1025`).
     pub shape_id: u32,
     /// `Checkbox`, `Button`, `Radio`, `Drop`, `List`, `Spin`, `Scroll`, `Label`, `GBox`, `Edit`…
-    /// (written in lower camel case: `checkbox`, `gBox`).
+    /// (written in lower camel case: `checkbox`; `groupBox` for `GBox`).
     #[serde(with = "crate::forms::file_word")]
     pub kind: String,
     /// Where it sits: the cells its corners are in and the corners' offsets in them (px; written
@@ -1169,12 +1169,15 @@ pub struct LineInfo {
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_px_pt")]
     pub size: Option<f32>,
     pub hidden: bool,
+    /// Outline level, 0 to 7 (written `outlineLevel`).
+    #[serde(rename = "outlineLevel")]
     pub outline: u8,
     pub collapsed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style: Option<crate::style::StyleId>,
-    /// The size was set by the user (rows): automatic heights follow the content.
-    #[serde(default)]
+    /// The size was set by the user (rows): automatic heights follow the content (written
+    /// `sizeSet`).
+    #[serde(default, rename = "sizeSet")]
     pub custom: bool,
 }
 
@@ -1221,8 +1224,10 @@ pub enum PivotDateGroup {
 #[serde(rename_all = "camelCase")]
 pub struct PivotField {
     /// Source column header name.
+    #[serde(rename = "sourceColumn")]
     pub source_col: String,
     pub sort: PivotSort,
+    #[serde(rename = "dateGrouping")]
     pub date_group: PivotDateGroup,
     /// Item labels whose detail is hidden (collapsed).
     pub collapsed_items: Vec<String>,
@@ -1266,7 +1271,9 @@ pub enum PivotShowAs {
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct PivotValue {
+    #[serde(rename = "sourceColumn")]
     pub source_col: String,
+    #[serde(rename = "function")]
     pub func: PivotFunc,
     /// Caption, e.g. "Sum of Sales".
     pub name: String,
@@ -1280,6 +1287,7 @@ pub struct PivotValue {
 #[serde(default)]
 #[serde(rename_all = "camelCase")]
 pub struct PivotFilter {
+    #[serde(rename = "sourceColumn")]
     pub source_col: String,
     /// Item labels shown; `None` = all.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1308,6 +1316,7 @@ pub struct PivotTable {
     /// Grand total for each row (the "Grand Total" column), ("On for Rows").
     pub grand_totals_rows: bool,
     /// Grand total for each column (the "Grand Total" row), ("On for Columns").
+    #[serde(rename = "grandTotalsColumns")]
     pub grand_totals_cols: bool,
     pub subtotals: bool,
     /// Subtotals at the top of each group (Compact/Outline); otherwise below it.

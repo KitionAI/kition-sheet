@@ -33,7 +33,7 @@ ROW view.formulaBar | params={} | resolves=session preferences | holds=none | re
 ROW view.showZeros | params={} | resolves=active sheet | holds=sheet{props.showZeros} | reads=part | writes=toggle or explicit on | note=view.rs:222
 ROW view.rightToLeft | params={} | resolves=active sheet | holds=sheet{props.rightToLeft} | reads=part | writes=toggle or explicit on | note=view.rs:222
 ROW view.zoom | params={"zoom":1.5} | resolves=active sheet | holds=none; replaced values: destination ~viewZoom | reads=part,session.dirty | writes=personal zoom and saved baseline if clean | note=view.rs:283; zoom excluded from KDM; same-field decision
-ROW view.zoomToSelection | params={} | resolves=active sheet and selection.current rectangle | holds=selected rows{info.height,info.hidden} and columns{info.width,info.hidden};sheet{props.defaultRowHeight,props.defaultColWidth};selected row/column address windows; replaced values: destination ~viewZoom | reads=part,selection,session.dirty | writes=personal zoom from span geometry | note=view.rs:298; viewWidth/viewHeight default 1200/700; no cell contents; same-field decision
+ROW view.zoomToSelection | params={} | resolves=active sheet and selection.current rectangle | holds=selected rows{info.height,info.hidden} and columns{info.width,info.hidden};sheet{props.defaultRowHeight,props.defaultColumnWidth};selected row/column address windows; replaced values: destination ~viewZoom | reads=part,selection,session.dirty | writes=personal zoom from span geometry | note=view.rs:298; viewWidth/viewHeight default 1200/700; no cell contents; same-field decision
 ROW page.orientation | params={"orientation":"landscape"} | resolves=active sheet; sheet/range ignored | holds=sheet{props.print.orientation} | reads=part | writes=orientation only | note=view.rs:310
 ROW page.size | params={"paper":"A4"} | resolves=active sheet | holds=sheet{props.print.paper} | reads=part | writes=paper only; missing paper defaults A4 | note=view.rs:319
 ROW page.margins | params={"left":36} | resolves=active sheet | holds=sheet{props.print.margins,props.print.headerDistance,props.print.footerDistance} | reads=part | writes=supplied margins; preset replaces six then supplied keys override | note=view.rs:328; margins share one array register
@@ -590,7 +590,7 @@ mod footprint {
         let sheet = names.resolve(sid, |id| model.exists(id)).expect("sheet");
         let rows = model.list(&sheet, "rows").expect("rows");
         let cols = model.list(&sheet, "cols").expect("cols");
-        facts.add(&names.show(&rows[2]), ["info.style", "info.height", "info.custom", "~fit"], &["index"]);
+        facts.add(&names.show(&rows[2]), ["info.style", "info.height", "info.sizeSet", "~fit"], &["index"]);
         if all {
             facts.add(&names.show(&rows[2]), ["~spellingHeader"], &[]);
         }
@@ -799,7 +799,7 @@ mod footprint {
         let model = replica(&mut doc);
         let mut wanted = Facts::default();
         // same-field decision: explicit/default origins are replacement destinations.
-        wanted.add("sheet:1", ["props.freeze", "~freezeOrigin", "props.defaultRowHeight", "props.defaultColWidth"], &[]);
+        wanted.add("sheet:1", ["props.freeze", "~freezeOrigin", "props.defaultRowHeight", "props.defaultColumnWidth"], &[]);
         wanted.address(&model, "sheet:1", "rows", 2, 2);
         wanted.address(&model, "sheet:1", "cols", 2, 2);
         wanted.address(&model, "sheet:1", "rows", 7, 7);

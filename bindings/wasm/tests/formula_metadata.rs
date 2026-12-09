@@ -31,7 +31,7 @@ fn visibility_sensitive_aggregates_hold_source_row_visibility() {
 #[test]
 fn cell_and_sheet_information_functions_hold_the_metadata_they_read() {
     let under = sources("=CELL(\"width\",B7)");
-    assert!(has(&under, |id| id == "sheet:1", "props.defaultColWidth"), "{under:?}");
+    assert!(has(&under, |id| id == "sheet:1", "props.defaultColumnWidth"), "{under:?}");
     assert!(has(&under, |id| id.as_str().is_some_and(|id| id.starts_with("col:")), "info.width"), "{under:?}");
     for formula in ["=SHEET()", "=SHEET(\"Sheet1\")", "=SHEETS()"] {
         let under = sources(formula);

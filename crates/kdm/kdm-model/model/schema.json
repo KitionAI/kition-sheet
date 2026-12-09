@@ -85,7 +85,7 @@
                 "y": { "kind": "number", "unit": "pt", "optional": true },
                 "width": { "kind": "number", "unit": "pt", "minimum": 0, "optional": true },
                 "height": { "kind": "number", "unit": "pt", "minimum": 0, "optional": true },
-                "tabRatio": {
+                "tabsWidth": {
                   "kind": "number",
                   "unit": "ratio",
                   "minimum": 0,
@@ -93,7 +93,7 @@
                   "description": "The share of the window the sheet tabs take.",
                   "optional": true
                 },
-                "firstSheet": { "kind": "integer", "minimum": 0, "description": "The first sheet tab shown.", "optional": true },
+                "firstVisibleSheet": { "kind": "integer", "minimum": 0, "description": "The first sheet tab shown.", "optional": true },
                 "visibility": { "values": ["visible", "hidden", "veryHidden"], "optional": true },
                 "minimized": { "kind": "boolean", "optional": true },
                 "showHorizontalScroll": { "kind": "boolean", "optional": true },
@@ -225,7 +225,7 @@
           "optional": true,
           "label": "sheet settings",
           "members": {
-            "defaultColWidth": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The width of a column without its own." },
+            "defaultColumnWidth": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 1350, "description": "The width of a column without its own." },
             "defaultRowHeight": { "kind": "number", "unit": "pt", "minimum": 0, "maximum": 409.5, "description": "The height of a row without its own." },
             "hidden": { "kind": "boolean", "description": "The sheet's tab is hidden." },
             "lockedHidden": { "kind": "boolean", "optional": true, "description": "Hidden, and shown again only by a command, not from the tabs' menu. Left out: false." },
@@ -286,7 +286,7 @@
               "optional": true,
               "description": "The rows below the stored ones that have settings, by index."
             },
-            "farCols": {
+            "farColumns": {
               "items": {
                 "members": {
                   "index": { "kind": "integer", "minimum": 0, "description": "The line's index." },
@@ -358,7 +358,7 @@
                   "control": { "kind": "string", "optional": true },
                   "props": { "kind": "string", "optional": true },
                   "shapeId": { "kind": "integer", "minimum": 0 },
-                  "kind": { "kind": "string", "description": "The control's type in lower camel case (`checkbox`, `gBox`)." },
+                  "kind": { "kind": "string", "description": "The control's type in lower camel case (`checkbox`, `groupBox`)." },
                   "from": { "members": { "cell": { "type": "CellRef" }, "dx": { "kind": "number", "unit": "pt" }, "dy": { "kind": "number", "unit": "pt" } } },
                   "to": { "members": { "cell": { "type": "CellRef" }, "dx": { "kind": "number", "unit": "pt" }, "dy": { "kind": "number", "unit": "pt" } } },
                   "checked": { "kind": "boolean" },
@@ -683,8 +683,8 @@
             "values": {
               "items": {
                 "members": {
-                  "sourceCol": { "kind": "string" },
-                  "func": { "values": ["sum", "count", "average", "max", "min", "product", "countNumbers", "stdDev", "stdDevP", "var", "varP"] },
+                  "sourceColumn": { "kind": "string" },
+                  "function": { "values": ["sum", "count", "average", "max", "min", "product", "countNumbers", "stdDev", "stdDevP", "var", "varP"] },
                   "name": { "kind": "string" },
                   "showAs": { "values": ["normal", "percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal", "runningTotal", "rank"] },
                   "numberFormat": { "kind": "string", "optional": true }
@@ -694,14 +694,14 @@
             "filters": {
               "items": {
                 "members": {
-                  "sourceCol": { "kind": "string" },
+                  "sourceColumn": { "kind": "string" },
                   "selected": { "items": { "kind": "string" }, "optional": true, "description": "The items shown; left out: all." }
                 }
               }
             },
             "layout": { "values": ["compact", "outline", "tabular"] },
             "grandTotalsRows": { "kind": "boolean" },
-            "grandTotalsCols": { "kind": "boolean" },
+            "grandTotalsColumns": { "kind": "boolean" },
             "subtotals": { "kind": "boolean" },
             "subtotalsTop": { "kind": "boolean" },
             "style": { "kind": "string" },
@@ -1024,7 +1024,8 @@
         "wrap": { "kind": "boolean" },
         "shrink": { "kind": "boolean" },
         "indent": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
-        "rotation": { "kind": "integer", "description": "Text rotation in degrees, -90 to 90, or 255 for stacked text." }
+        "rotation": { "kind": "integer", "minimum": -90, "maximum": 90, "description": "Text rotation in degrees, counterclockwise." },
+        "textDirection": { "values": ["stacked"], "optional": true, "description": "`stacked`: one letter under another. Left out: along the rotation." }
       },
       "description": "A cell format's alignment."
     },
@@ -1216,7 +1217,7 @@
     "KeptRel": {
       "members": {
         "id": { "kind": "string", "description": "The relationship id." },
-        "type": { "kind": "string", "description": "The relationship type." },
+        "relationshipType": { "kind": "string", "description": "The relationship type." },
         "target": { "kind": "string", "description": "The target part or address." },
         "external": { "kind": "boolean", "description": "The target is outside the package.", "optional": true }
       },
@@ -1244,19 +1245,19 @@
     "LineInfo": {
       "members": {
         "hidden": { "kind": "boolean" },
-        "outline": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
+        "outlineLevel": { "kind": "integer", "minimum": 0, "maximum": 7, "description": "Outline level, 0 to 7." },
         "collapsed": { "kind": "boolean", "description": "Its outline group is collapsed." },
         "style": { "kind": "string", "description": "The line's style, a key of the workbook's `styles`.", "optional": true },
-        "custom": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
+        "sizeSet": { "kind": "boolean", "description": "The size was set, not fitted to the content." }
       },
       "description": "A row's or column's settings; the line's size is a row's `height` or a column's `width`, beside them."
     },
     "LineToken": { "kind": "string", "description": "A row or column token: the line's object id, or `#` and an index below the stored lines." },
     "PivotField": {
       "members": {
-        "sourceCol": { "kind": "string", "description": "The source column's header." },
+        "sourceColumn": { "kind": "string", "description": "The source column's header." },
         "sort": { "values": ["asc", "desc", "none"] },
-        "dateGroup": { "values": ["none", "years", "quarters", "months", "days"] },
+        "dateGrouping": { "values": ["none", "years", "quarters", "months", "days"] },
         "collapsedItems": { "items": { "kind": "string" } }
       },
       "description": "A pivot table's row or column field."

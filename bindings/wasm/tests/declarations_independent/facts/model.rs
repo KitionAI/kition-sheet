@@ -22,7 +22,7 @@ pub(super) struct Facts(pub BTreeSet<Fact>);
 fn path_covers(parent: &str, child: &str) -> bool {
     parent == "*"
         || parent == child
-        || parent == "~layout" && matches!(child, "~fit" | "info" | "info.style" | "info.height" | "info.width" | "info.custom")
+        || parent == "~layout" && matches!(child, "~fit" | "info" | "info.style" | "info.height" | "info.width" | "info.sizeSet")
         || parent == "~style" && child == "info.style"
         // insert::set_anchor_mode assigns only this scalar; the private fact reads
         // the same mode (pin_narrow pairs unrelated geometry with mode conflicts).
@@ -387,7 +387,7 @@ impl Context {
     }
 
     pub fn geometry(&self, out: &mut Facts, si: usize, row: u32, col: u32) {
-        out.add(&self.sid(si), ["props.defaultRowHeight", "props.defaultColWidth"]);
+        out.add(&self.sid(si), ["props.defaultRowHeight", "props.defaultColumnWidth"]);
         self.address(out, si, RangeRef::new(CellRef::default(), CellRef::new(row, col)));
         for (rows, end) in [(true, row), (false, col)] {
             for i in 0..=end {
@@ -463,7 +463,7 @@ impl Context {
     pub fn fit(&self, out: &mut Facts, si: usize, range: RangeRef) {
         out.add(&self.sid(si), ["props.defaultRowHeight"]);
         for row in range.start.row..=range.end.row {
-            self.line(out, si, true, row, &["info.height", "info.custom", "~fit"]);
+            self.line(out, si, true, row, &["info.height", "info.sizeSet", "~fit"]);
         }
     }
 

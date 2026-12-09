@@ -83,7 +83,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "rowHeights": sh.rows.iter().filter_map(|(r, i)| i.size.map(|h| ((r + 1).to_string(), json!(px_to_pt(h))))).take(1000).collect::<serde_json::Map<String, Json>>(),
                 "colWidths": sh.cols.iter().filter_map(|(c, i)| i.size.map(|w| (kition_sheet_core::col_to_letters(*c), json!(px_to_pt(w))))).take(1000).collect::<serde_json::Map<String, Json>>(),
                 "defaultRowHeight": px_to_pt(sh.default_row_height),
-                "defaultColWidth": px_to_pt(sh.default_col_width),
+                "defaultColumnWidth": px_to_pt(sh.default_col_width),
             })
         })
         .collect();

@@ -382,7 +382,7 @@ impl SheetDocument {
             let mut under = Under::default();
             let sid = ids::sheet_tool_id(sheet);
             under.objects.push(json!(sid));
-            under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColWidth", "props.defaultRowHeight"]));
+            under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColumnWidth", "props.defaultRowHeight"]));
             for (field, last, lines, kind, size) in [("rows", row, &axes.rows, "row", "info.height"), ("cols", col, &axes.cols, "col", "info.width")]
             {
                 window(&mut under, &sid, field, 0, last as usize + 1);
@@ -442,7 +442,7 @@ impl SheetDocument {
         let sid = ids::sheet_tool_id(sheet);
         let mut under = Under::default();
         under.objects.push(json!(sid));
-        under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColWidth", "props.defaultRowHeight"]));
+        under.premises.push(premise(sid.clone(), ["props.protection", "props.defaultColumnWidth", "props.defaultRowHeight"]));
         if params.get("sheet").is_some_and(Value::is_string) {
             under.premises.push(premise(sid.clone(), ["name"]));
         }

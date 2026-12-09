@@ -187,7 +187,7 @@ fn a_form_control_writes_its_corners_in_points_and_its_kind_as_a_word() {
     };
     pins(
         &control,
-        r#"{"vml":"<v:shape/>","props":"<formControlPr/>","shapeId":1025,"kind":"gBox",
+        r#"{"vml":"<v:shape/>","props":"<formControlPr/>","shapeId":1025,"kind":"groupBox",
             "from":{"cell":{"row":1,"col":2},"dx":2.25,"dy":4.5},"to":{"cell":{"row":4,"col":5},"dx":0.0,"dy":9.0},"checked":true,"text":"Group"}"#,
     );
 }
@@ -378,9 +378,9 @@ fn a_pivot_table() {
     pins(
         &pivot,
         r#"{"id":1,"name":"Pivot1","source":"Data!$A$1:$B$5","at":{"row":1,"col":12},
-            "rows":[{"sourceCol":"Region","sort":"desc","dateGroup":"quarters","collapsedItems":["East"]}],"columns":[],
-            "values":[{"sourceCol":"Sales","func":"stdDevP","name":"Sum of Sales","showAs":"percentOfGrandTotal"}],
-            "filters":[{"sourceCol":"Year"}],"layout":"tabular","grandTotalsRows":true,"grandTotalsCols":true,"subtotals":true,"subtotalsTop":true,
+            "rows":[{"sourceColumn":"Region","sort":"desc","dateGrouping":"quarters","collapsedItems":["East"]}],"columns":[],
+            "values":[{"sourceColumn":"Sales","function":"stdDevP","name":"Sum of Sales","showAs":"percentOfGrandTotal"}],
+            "filters":[{"sourceColumn":"Year"}],"layout":"tabular","grandTotalsRows":true,"grandTotalsColumns":true,"subtotals":true,"subtotalsTop":true,
             "style":"PivotStyleLight16","showHeaders":true}"#,
     );
 }
@@ -437,8 +437,8 @@ fn sheet_protection_and_line_info() {
     );
     // A size kept in pixels (24 px) is written in points.
     let info = LineInfo { size: Some(24.0), hidden: true, outline: 2, collapsed: true, style: Some(StyleId(3)), custom: true };
-    pins(&info, r#"{"size":18.0,"hidden":true,"outline":2,"collapsed":true,"style":3,"custom":true}"#);
-    pins(&LineInfo::default(), r#"{"hidden":false,"outline":0,"collapsed":false,"custom":false}"#);
+    pins(&info, r#"{"size":18.0,"hidden":true,"outlineLevel":2,"collapsed":true,"style":3,"sizeSet":true}"#);
+    pins(&LineInfo::default(), r#"{"hidden":false,"outlineLevel":0,"collapsed":false,"sizeSet":false}"#);
     pins(&Visibility::VeryHidden, r#""veryHidden""#);
 }
 
@@ -479,7 +479,7 @@ fn workbook_settings() {
     };
     pins(
         &view,
-        r#"{"x":12.0,"y":-1.0,"width":1440.0,"height":0.75,"tabRatio":0.6,"firstSheet":1,"visibility":"hidden","showHorizontalScroll":false}"#,
+        r#"{"x":12.0,"y":-1.0,"width":1440.0,"height":0.75,"tabsWidth":0.6,"firstVisibleSheet":1,"visibility":"hidden","showHorizontalScroll":false}"#,
     );
     let version = FileVersion { app_name: "xl".into(), last_edited: "7".into(), rup_build: "27328".into(), ..FileVersion::default() };
     pins(&version, r#"{"appName":"xl","lastEdited":"7","rupBuild":"27328"}"#);
@@ -528,7 +528,7 @@ fn parts_kept_as_written() {
     pins(
         &kept,
         r#"{"parts":[{"name":"xl/vbaProject.bin","contentType":"application/vnd.ms-office.vbaProject","data":"AQID"}],
-            "workbook":[{"id":"rId9","type":"http://example.com/vbaProject","target":"vbaProject.bin"}],"workbookXml":["<x/>"],"codeName":"ThisWorkbook"}"#,
+            "workbook":[{"id":"rId9","relationshipType":"http://example.com/vbaProject","target":"vbaProject.bin"}],"workbookXml":["<x/>"],"codeName":"ThisWorkbook"}"#,
     );
     let sheet = SheetKept { printer_settings: Some("rId3".into()), code_name: Some("Sheet1".into()), ..SheetKept::default() };
     pins(&sheet, r#"{"printerSettings":"rId3","codeName":"Sheet1"}"#);
@@ -638,4 +638,17 @@ fn a_rules_operands_are_written_as_typed_into_a_cell() {
     ] {
         assert_eq!((operand::input(formula), operand::formula(typed)), (typed.to_string(), formula.to_string()), "{formula}");
     }
+}
+
+/// Stacked text (one letter under another) is a text direction, not the file's rotation 255; a
+/// rotation is degrees from -90 to 90.
+#[test]
+fn stacked_text_is_a_text_direction_not_a_rotation_code() {
+    let stacked = Alignment { rotation: Alignment::STACKED, ..Alignment::default() };
+    pins(&stacked, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":0,"textDirection":"stacked"}"#);
+    let turned = Alignment { rotation: -45, ..Alignment::default() };
+    pins(&turned, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":-45}"#);
+    let code =
+        serde_json::from_str::<Alignment>(r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indent":0,"rotation":255}"#);
+    assert!(code.is_err_and(|e| e.to_string().contains("textDirection")));
 }

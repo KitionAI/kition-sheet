@@ -557,18 +557,71 @@ pub enum VAlign {
     Distributed,
 }
 
+/// A cell format's alignment. Written with `rotation` in degrees, -90 to 90, and stacked text
+/// (one letter under another) as `textDirection: "stacked"`, not the file's 255.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(into = "AlignmentForm", try_from = "AlignmentForm")]
 pub struct Alignment {
-    #[serde(rename = "horizontal")]
     pub h: HAlign,
-    #[serde(rename = "vertical")]
     pub v: VAlign,
     pub wrap: bool,
     pub shrink: bool,
     pub indent: u8,
-    /// Degrees -90..=90, or 255 for vertical stacked text.
+    /// Degrees -90..=90, or [`Alignment::STACKED`] for vertical stacked text (the file's code).
     pub rotation: i16,
+}
+
+impl Alignment {
+    /// The rotation the file writes for stacked text.
+    pub const STACKED: i16 = 255;
+}
+
+/// The JSON form of an [`Alignment`].
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AlignmentForm {
+    horizontal: HAlign,
+    vertical: VAlign,
+    wrap: bool,
+    shrink: bool,
+    indent: u8,
+    rotation: i16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text_direction: Option<TextDirection>,
+}
+
+/// How a cell's text runs, besides its rotation: `stacked`, one letter under another.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum TextDirection {
+    Stacked,
+}
+
+impl From<Alignment> for AlignmentForm {
+    fn from(a: Alignment) -> Self {
+        let stacked = a.rotation == Alignment::STACKED;
+        AlignmentForm {
+            horizontal: a.h,
+            vertical: a.v,
+            wrap: a.wrap,
+            shrink: a.shrink,
+            indent: a.indent,
+            rotation: if stacked { 0 } else { a.rotation },
+            text_direction: stacked.then_some(TextDirection::Stacked),
+        }
+    }
+}
+
+impl TryFrom<AlignmentForm> for Alignment {
+    type Error = String;
+    fn try_from(f: AlignmentForm) -> Result<Self, String> {
+        let rotation = match f.text_direction {
+            Some(TextDirection::Stacked) => Alignment::STACKED,
+            None if (-90..=90).contains(&f.rotation) => f.rotation,
+            None => return Err(format!("`rotation` is degrees from -90 to 90, got {} (stacked text is `textDirection: \"stacked\"`)", f.rotation)),
+        };
+        Ok(Alignment { h: f.horizontal, v: f.vertical, wrap: f.wrap, shrink: f.shrink, indent: f.indent, rotation })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

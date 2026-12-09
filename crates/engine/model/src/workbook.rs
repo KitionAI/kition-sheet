@@ -239,11 +239,12 @@ pub struct WorkbookView {
     pub width: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_twips_pt_u32")]
     pub height: Option<u32>,
-    /// Tab bar width, per mille of the window width (`tabRatio`, default 600).
-    #[serde(default, skip_serializing_if = "Option::is_none", with = "crate::forms::opt_per_mille_fraction")]
+    /// Tab bar width, per mille of the window width (written `tabsWidth`, a ratio; the file's
+    /// `tabRatio`, default 600).
+    #[serde(default, rename = "tabsWidth", skip_serializing_if = "Option::is_none", with = "crate::forms::opt_per_mille_fraction")]
     pub tab_ratio: Option<u32>,
-    /// The first sheet tab shown in the tab bar (`firstSheet`, a sheet index).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// The first sheet tab shown in the tab bar (written `firstVisibleSheet`, a sheet index).
+    #[serde(default, rename = "firstVisibleSheet", skip_serializing_if = "Option::is_none")]
     pub first_sheet: Option<u32>,
     /// `visible`, `hidden` or `veryHidden`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

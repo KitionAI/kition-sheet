@@ -11,7 +11,7 @@ type Full = {
   font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; underline?: string; strikethrough?: 'none' | 'single'; color?: Color; verticalPosition?: string }
   fill?: { pattern?: string; fg?: Color; bg?: Color }
   borders?: Record<string, Line>
-  align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number }
+  align?: { horizontal?: string; vertical?: string; wrap?: boolean; shrink?: boolean; indent?: number; rotation?: number; textDirection?: string }
   numberFormat?: string
   protection?: { locked?: boolean; hidden?: boolean }
 }
@@ -144,7 +144,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setH(st.align?.horizontal ?? 'general')
       setV(st.align?.vertical ?? 'bottom')
       setIndent(st.align?.indent ?? 0)
-      setRotation(st.align?.rotation === 255 ? 0 : (st.align?.rotation ?? 0))
+      setRotation(st.align?.textDirection === 'stacked' ? 0 : (st.align?.rotation ?? 0))
       setWrap(st.align?.wrap === true)
       setShrink(st.align?.shrink === true)
       setMerge(false)
@@ -211,7 +211,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (h !== (start.align?.horizontal ?? 'general')) align.horizontal = h
     if (v !== (start.align?.vertical ?? 'bottom')) align.vertical = v
     if (indent !== (start.align?.indent ?? 0)) align.indent = indent
-    if (rotation !== (start.align?.rotation === 255 ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
+    if (rotation !== (start.align?.textDirection === 'stacked' ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
     if (wrap !== (start.align?.wrap === true)) align.wrap = wrap
     if (shrink !== (start.align?.shrink === true)) align.shrink = shrink
     if (Object.keys(align).length) style.align = align

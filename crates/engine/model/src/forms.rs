@@ -7,8 +7,8 @@
 //! a scale in percent, a window in twips); the modules here
 //! convert them where they are written and read, exactly: a value read back is the value written.
 //! The spreadsheet's own units stay as they are: row heights and column widths are lengths (in
-//! points), cell indents are levels, a cell's text rotation is the format's degrees (or 255 for
-//! stacked text).
+//! points), cell indents are levels, a cell's text rotation is the format's degrees (stacked text
+//! is a text direction, not the file's 255).
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -210,7 +210,7 @@ pub mod opt_twips_pt_u32 {
 }
 
 /// A word of a file format's fixed set kept as the file wrote it (`Checkbox`, `GBox`), written in
-/// lower camel case (`checkbox`, `gBox`) and read back with its first letter as the file had it
+/// lower camel case (`checkbox`; `groupBox` for `GBox`) and read back with its first letter as the file had it
 /// (upper case).
 pub mod file_word {
     use super::*;
@@ -225,12 +225,22 @@ pub mod file_word {
         chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
     }
 
+    /// The file's abbreviated words and the whole words written for them.
+    const WHOLE: &[(&str, &str)] = &[("GBox", "groupBox")];
+
     pub fn serialize<S: Serializer>(word: &str, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&lower_first(word))
+        match WHOLE.iter().find(|(file, _)| *file == word) {
+            Some((_, whole)) => s.serialize_str(whole),
+            None => s.serialize_str(&lower_first(word)),
+        }
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
-        String::deserialize(d).map(|w| upper_first(&w))
+        let word = String::deserialize(d)?;
+        Ok(match WHOLE.iter().find(|(_, whole)| *whole == word) {
+            Some((file, _)) => (*file).to_owned(),
+            None => upper_first(&word),
+        })
     }
 }
 

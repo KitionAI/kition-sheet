@@ -55,7 +55,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         | "row.autofitHeight"
         | "column.autofitWidth" => lines(&mut out, command, params, cx, si),
         "column.setDefaultWidth" => {
-            out.add(&sid, ["props.defaultColWidth"]);
+            out.add(&sid, ["props.defaultColumnWidth"]);
             cx.shared(&mut out, si, None, false);
         }
         "row.insert" | "column.insert" | "row.delete" | "column.delete" => structure(&mut out, command, params, cx, si),
@@ -337,7 +337,7 @@ fn lines(out: &mut Facts, command: &str, params: &Value, cx: &Context, si: usize
         let id = cx.axis(si, rows, i);
         out.position(&id, &["index"]);
         let fields: &[&str] = match command {
-            "row.setHeight" => &["info.height", "info.hidden", "info.custom"],
+            "row.setHeight" => &["info.height", "info.hidden", "info.sizeSet"],
             "column.setWidth" => &["info.width", "info.hidden"],
             "row.hide" | "column.hide" => &["info.hidden"],
             "row.show" => &["info.hidden", "info.height"],
