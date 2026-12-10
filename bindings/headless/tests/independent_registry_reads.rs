@@ -8,6 +8,27 @@ use independent_common::Fixture;
 use kition_sheet_engine::core::CellRef;
 use serde_json::json;
 
+/// The id an agent names a table style the workbook defines by (`style:table:…`), as sheet_query
+/// lists the workbook's styles.
+async fn table_style_id(fixture: &Fixture, name: &str) -> String {
+    fn find(value: &serde_json::Value, name: &str) -> Option<String> {
+        match value {
+            serde_json::Value::Object(map) => {
+                let id = map.get("id").and_then(serde_json::Value::as_str).filter(|id| id.starts_with("style:table:"));
+                let named = map.get("name") == Some(&json!(name)) || map.get("fields").and_then(|fields| fields.get("name")) == Some(&json!(name));
+                match id {
+                    Some(id) if named => Some(id.to_owned()),
+                    _ => map.values().find_map(|value| find(value, name)),
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().find_map(|value| find(value, name)),
+            _ => None,
+        }
+    }
+    let answer = fixture.call("query", json!({"follow": "styleObjects", "limit": 500})).await.unwrap();
+    find(&answer, name).unwrap_or_else(|| panic!("no table style {name}: {answer}"))
+}
+
 #[tokio::test]
 async fn table_style_writes_hold_selected_registry_inputs_without_holding_cells() {
     let mut wrong = Vec::new();
@@ -19,6 +40,7 @@ async fn table_style_writes_hold_selected_registry_inputs_without_holding_cells(
                 ("table.insert", json!({"range":"A1:C4","name":"Sales","header":true,"style":"OldStyle"})),
             ]);
             let basis = fixture.basis().await;
+            let old = table_style_id(&fixture, "OldStyle").await;
             fixture.colleague(&[if related {
                 ("table.deleteStyle", json!({"name":"OldStyle"}))
             } else {
@@ -26,9 +48,9 @@ async fn table_style_writes_hold_selected_registry_inputs_without_holding_cells(
             }]);
             let before = fixture.bytes();
             let params = if command == "table.newStyle" {
-                json!({"name":"Renamed","replace":"OldStyle","elements":{"wholeTable":{"italic":true}}})
+                json!({"name":"Renamed","replace":old,"elements":{"wholeTable":{"italic":true}}})
             } else {
-                json!({"name":"OldStyle"})
+                json!({"name":old})
             };
             let result = fixture.run(basis, command, params).await;
             if related {
