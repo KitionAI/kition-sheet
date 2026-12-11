@@ -290,12 +290,7 @@ impl SheetDocument {
 
     pub(crate) fn view_read_premises(&self, command: &str, params: &Value, resolved: usize) -> Result<Option<Under>, String> {
         if matches!(command, "file.new" | "file.open") || command == "file.close" && params.get("force").and_then(Value::as_bool) == Some(true) {
-            // A workbook opened or made beside this one, or this one closed: no cell, sheet or
-            // object of it is read. The step stands on the workbook as it holds it now (its id,
-            // no field), so the guard holds something rather than nothing (kition-sdk e60c252).
-            let mut under = Under::default();
-            under.premises.push(premise("workbook", Vec::<String>::new()));
-            return Ok(Some(under));
+            return Ok(Some(Under::default()));
         }
         let state = self.doc_state()?;
         // A view command acts on the sheet its `sheet` names, else the active one (a sheet prefix
