@@ -82,7 +82,6 @@ fn shapes() -> Vec<Shape> {
         lang: Some("en-US".into()),
         effects: Some(st::Effects { soft_edge: Some(2.0), ..st::Effects::default() }),
         no_proof: Some(true),
-        ..st::RunProps::default()
     };
     let text = st::TextBody {
         paragraphs: vec![

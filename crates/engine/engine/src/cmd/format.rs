@@ -712,15 +712,15 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
         Ok(())
     }
     let mut patch = patch.clone();
-    if let Some(fill) = patch.get_mut("fill") {
-        if !fill.is_object() {
-            return Err(bad(
-                command,
-                format!(
-                    "`fill` is an object, not {fill}: {{\"color\": {{\"rgb\": \"#FFC7CE\"}}}} (a solid fill), {{\"none\": true}} (no fill), or {{\"pattern\": {{\"preset\": \"percent50\", \"fg\", \"bg\"}}}}"
-                ),
-            ));
-        }
+    if let Some(fill) = patch.get_mut("fill")
+        && !fill.is_object()
+    {
+        return Err(bad(
+            command,
+            format!(
+                "`fill` is an object, not {fill}: {{\"color\": {{\"rgb\": \"#FFC7CE\"}}}} (a solid fill), {{\"none\": true}} (no fill), or {{\"pattern\": {{\"preset\": \"percent50\", \"fg\", \"bg\"}}}}"
+            ),
+        ));
     }
     colours(command, "", &mut patch)?;
     Ok(patch)
