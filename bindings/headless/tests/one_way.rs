@@ -1,0 +1,433 @@
+//! One way per thing (kition-plan `standards/agent-interface.md`, section 4): what an agent is
+//! offered is what the kit takes, through the kits' MCP server's tools on the `kition-sheet`
+//! executable, as an agent calls them.
+//!
+//! - The guide's start section stays within 3,500 characters, and its example runs as written.
+//! - Written forms: each member `format.set` lists for a cell's `style` is taken written alone; a
+//!   member it does not list is refused by name, and nothing runs.
+//! - Read and write use one name: a cell as `cell.get` reads it, written back by the same names
+//!   (`format.set {style}`, `range.setValues`), reads the same.
+//! - On the kit's workbooks (`conformance/`, the cases' inputs, the editor's sample): two runs of
+//!   two steps with `basis`, the second step naming what the first made (`as`), are not refused.
+//! - A workbook another program wrote, opened and saved without a change, has the same parts and
+//!   keeps its ids.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+
+use kition_kit::KitDocument;
+use kition_kits::tools::{self, CallOptions, KitToolError, KitToolOutput};
+use kition_kits::{KitDefinition, KitManager};
+use kition_sheet_kit::SheetDocument;
+use serde_json::{Value, json};
+
+const GUIDE: &str = include_str!("../../../agent/guide.md");
+const AGENT: &str = "one-way-agent";
+
+fn kit() -> &'static KitDefinition {
+    KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap()
+}
+
+/// A workspace served by the kits' MCP server's tools, with the `kition-sheet` executable.
+struct Workspace {
+    kits: KitManager,
+    dir: tempfile::TempDir,
+}
+
+impl Workspace {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let kits = KitManager::new(Some(dir.path().to_path_buf()), vec![(kit(), Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-sheet"))))]);
+        Self { kits, dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    async fn call(&self, tool: &str, input: &Value) -> Result<KitToolOutput, KitToolError> {
+        tools::call_as(&self.kits, tool, input, CallOptions::default(), AGENT).await.unwrap_or_else(|| panic!("{tool} is no tool"))
+    }
+
+    async fn ok(&self, tool: &str, input: Value) -> Value {
+        self.call(tool, &input).await.map(|output| output.output).unwrap_or_else(|error| panic!("{tool} {input}: {}", error.structured()))
+    }
+
+    /// The refusal's message: the call must not run.
+    async fn refused(&self, tool: &str, input: Value) -> String {
+        match self.call(tool, &input).await {
+            Ok(output) => panic!("{tool} {input} ran: {}", output.output),
+            Err(error) => error.message,
+        }
+    }
+
+    /// One `sheet_run` of one step: the step's answer.
+    async fn step(&self, path: &str, command: &str, params: Value) -> Value {
+        let ran = self.ok("sheet_run", json!({ "path": path, "steps": [{ "command": command, "params": params }] })).await;
+        ran["completed"][0]["result"].clone()
+    }
+
+    /// The parameters `sheet_commands` lists for `command`.
+    async fn listed(&self, path: &str, command: &str) -> Value {
+        let answer = self.ok("sheet_commands", json!({ "path": path, "query": command })).await;
+        let commands = answer["commands"].as_array().unwrap_or_else(|| panic!("sheet_commands answers a list: {answer}"));
+        commands
+            .iter()
+            .find(|listed| listed["id"] == command)
+            .map(|listed| listed["params"].clone())
+            .unwrap_or_else(|| panic!("{command} is listed: {answer}"))
+    }
+
+    async fn close(self) {
+        self.kits.shutdown().await;
+    }
+}
+
+/// A new workbook of the kit's own: `Data` with a small table of values and formulas.
+fn workbook() -> Vec<u8> {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("sheet.rename", json!({ "name": "Data" })).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [["Item", "Cost"], ["Rent", 1200], ["Food", 450], ["Total", "=SUM(B2:B3)"]] }))
+        .unwrap();
+    doc.save(None).unwrap()
+}
+
+// The guide.
+
+/// The start section, trimmed.
+fn start() -> &'static str {
+    let from = GUIDE.find("<!-- agent-start -->").unwrap() + "<!-- agent-start -->".len();
+    let to = GUIDE.find("<!-- /agent-start -->").unwrap();
+    GUIDE[from..to].trim()
+}
+
+/// The start section's `sheet_run` example: its input.
+fn example() -> Value {
+    let block = start().split("```json").nth(1).and_then(|rest| rest.split("```").next()).unwrap();
+    let input = block.trim().strip_prefix("sheet_run").unwrap().trim();
+    serde_json::from_str(input).unwrap_or_else(|e| panic!("the example is JSON: {e}\n{input}"))
+}
+
+#[test]
+fn the_start_section_stays_within_its_budget() {
+    let length = start().chars().count();
+    assert!(length <= 3_500, "the start section is {length} characters");
+}
+
+/// The start section's loop on a new workbook: `sheet_create`, the example as written, and the
+/// chart it made changed by the id the chart step answered, as the text after the example says.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_start_sections_example_runs_as_written() {
+    let ws = Workspace::new();
+    let input = example();
+    let path = input["path"].as_str().unwrap().to_owned();
+    ws.ok("sheet_create", json!({ "path": path })).await;
+    let read = ws.ok("sheet_inspect", json!({ "path": path })).await;
+    let mut input = input;
+    input["basis"] = read["revision"].clone();
+    let ran = ws.ok("sheet_run", input).await;
+    let chart = ran["completed"].as_array().unwrap().last().unwrap()["result"]["id"].clone();
+    assert_eq!(chart, json!("drawing:1"), "the chart step answers its id, as the guide says: {ran}");
+    let basis = ran["revision"].clone();
+    ws.ok("sheet_run", json!({ "path": path, "basis": basis, "steps": [{ "command": "drawing.chart", "params": { "ids": [chart], "title": "Sales by region, Q1 and Q2" } }] }))
+        .await;
+    let described = ws.step(&path, "drawing.describe", json!({ "ids": ["drawing:1"] })).await;
+    assert!(described.to_string().contains("Sales by region, Q1 and Q2"), "{described}");
+    let total = ws.step(&path, "cell.get", json!({ "cell": "D2" })).await;
+    assert_eq!(total["value"], json!(2550.0), "{total}");
+    let header = ws.step(&path, "cell.get", json!({ "cell": "A1" })).await;
+    assert_eq!(header["style"]["font"]["bold"], json!(true), "{header}");
+    ws.ok("sheet_check", json!({ "path": path })).await;
+    ws.close().await;
+}
+
+// Written forms.
+
+/// A value for each member of a cell's style written alone.
+fn sample(path: &str) -> Value {
+    match path {
+        "font" => json!({ "bold": true }),
+        "fill" => json!({ "color": { "rgb": "#FFC7CE" } }),
+        "borders" => json!({ "bottom": { "style": "thin", "color": { "rgb": "#000000" } } }),
+        "align" => json!({ "horizontal": "center" }),
+        "numberFormat" => json!("#,##0.00"),
+        "protection" => json!({ "locked": false }),
+        other => panic!("no sample for style.{other}"),
+    }
+}
+
+/// The members of a cell's style, as `cell.get` reads them, are the members `format.set` lists for
+/// its `style` (its description names them); each is taken written alone and reads back as written.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_member_format_set_lists_for_a_style_is_taken_and_no_other() {
+    let ws = Workspace::new();
+    std::fs::write(ws.path("Book.xlsx"), workbook()).unwrap();
+    let listed = ws.listed("Book.xlsx", "format.set").await;
+    let described = listed["properties"]["style"]["description"].as_str().unwrap_or_else(|| panic!("style is described: {listed}")).to_owned();
+    let read = ws.step("Book.xlsx", "cell.get", json!({ "cell": "Data!A1" })).await;
+    let members: BTreeSet<String> = read["style"].as_object().unwrap_or_else(|| panic!("cell.get reads a style: {read}")).keys().cloned().collect();
+    assert_eq!(
+        members,
+        ["align", "borders", "fill", "font", "numberFormat", "protection"].map(str::to_owned).into_iter().collect::<BTreeSet<_>>(),
+        "{read}"
+    );
+    for member in &members {
+        assert!(described.contains(member.as_str()), "format.set's style names `{member}`: {described}");
+    }
+    for (n, member) in members.iter().enumerate() {
+        let cell = format!("Data!E{}", n + 1);
+        ws.step("Book.xlsx", "format.set", json!({ "range": cell, "style": { (member.as_str()): sample(member) } })).await;
+        let read = ws.step("Book.xlsx", "cell.get", json!({ "cell": cell })).await;
+        let written = sample(member);
+        if let Some(fields) = written.as_object() {
+            for (key, value) in fields {
+                assert_eq!(&read["style"][member.as_str()][key.as_str()], value, "style.{member}.{key} reads as written: {read}");
+            }
+        } else {
+            assert_eq!(read["style"][member.as_str()], written, "style.{member} reads as written: {read}");
+        }
+    }
+    // A member the style does not list: refused by name, nothing run.
+    let before = std::fs::read(ws.path("Book.xlsx")).unwrap();
+    let refused = ws
+        .refused("sheet_run", json!({ "path": "Book.xlsx", "steps": [{ "command": "format.set", "params": { "range": "Data!F1", "style": { "colour": { "rgb": "#FF0000" } } } }] }))
+        .await;
+    assert!(refused.contains("colour"), "{refused}");
+    let refused = ws
+        .refused(
+            "sheet_run",
+            json!({ "path": "Book.xlsx", "steps": [{ "command": "format.set", "params": { "range": "Data!F1", "colour": "red" } }] }),
+        )
+        .await;
+    assert!(refused.contains("colour"), "{refused}");
+    assert_eq!(std::fs::read(ws.path("Book.xlsx")).unwrap(), before, "nothing ran");
+    ws.close().await;
+}
+
+// Read and write with one name.
+
+/// Every cell of the workbooks' used ranges, as `cell.get` reads it, written back with the members
+/// it read: the style by `format.set {style}`, the content by `range.setValues` (a formula as its
+/// text, a value as the input it reads); each cell then reads the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_cell_get_reads_written_back_reads_the_same() {
+    let ws = Workspace::new();
+    let mut doc = SheetDocument::open("Book.xlsx", &workbook()).unwrap();
+    doc.execute(
+        "format.set",
+        json!({ "range": "A1:B1", "style": { "font": { "bold": true, "color": { "rgb": "#FFFFFF" } }, "fill": { "color": { "rgb": "#1F4E78" } } } }),
+    )
+    .unwrap();
+    doc.execute("format.set", json!({ "range": "B2:B4", "style": { "numberFormat": "#,##0", "align": { "horizontal": "right" } } })).unwrap();
+    std::fs::write(ws.path("Book.xlsx"), doc.save(None).unwrap()).unwrap();
+    for (name, bytes) in corpus().into_iter().chain([("Book.xlsx".to_owned(), std::fs::read(ws.path("Book.xlsx")).unwrap())]) {
+        std::fs::write(ws.path(&name), &bytes).unwrap();
+        let read = ws.ok("sheet_inspect", json!({ "path": name })).await;
+        let sheets = read["details"]["workbook"]["sheets"].as_array().cloned().unwrap_or_else(|| panic!("{name}: the sheets: {read}"));
+        let mut cells = Vec::new();
+        for sheet in &sheets {
+            let sheet_name = sheet["name"].as_str().unwrap();
+            let used = ws.step(&name, "sheet.read", json!({ "sheet": sheet["id"], "range": "A1:H12" })).await;
+            let rows = used["values"].as_array().cloned().unwrap_or_default();
+            for (r, row) in rows.iter().enumerate() {
+                for (c, value) in row.as_array().into_iter().flatten().enumerate() {
+                    if !value.is_null() {
+                        cells.push(format!("'{sheet_name}'!{}{}", (b'A' + c as u8) as char, r + 1));
+                    }
+                }
+            }
+        }
+        assert!(!cells.is_empty(), "{name}: the workbook has cells");
+        for cell in &cells {
+            let before = ws.step(&name, "cell.get", json!({ "cell": cell })).await;
+            let content = before["formula"].as_str().map_or_else(|| before["input"].clone(), |formula| json!(formula));
+            let mut steps = vec![json!({ "command": "format.set", "params": { "range": cell, "style": before["style"] } })];
+            if before["spilledFrom"].is_null() && before["array"].is_null() && before["runs"].is_null() {
+                steps.push(json!({ "command": "range.setValues", "params": { "range": cell, "values": [[content]] } }));
+            }
+            ws.ok("sheet_run", json!({ "path": name, "steps": steps })).await;
+            let after = ws.step(&name, "cell.get", json!({ "cell": cell })).await;
+            assert_eq!(after, before, "{name} {cell}: read, written back, reads the same");
+        }
+    }
+    ws.close().await;
+}
+
+// The corpus.
+
+/// The kit's workbooks: `conformance/`, the cases' inputs and the editor's sample.
+fn corpus() -> Vec<(String, Vec<u8>)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    let mut add = |path: PathBuf| {
+        if path.extension().is_some_and(|extension| extension == "xlsx") {
+            let name = format!("{}-{}", files.len(), path.file_name().unwrap().to_string_lossy());
+            files.push((name, std::fs::read(&path).unwrap()));
+        }
+    };
+    let mut conformance: Vec<PathBuf> = std::fs::read_dir(root.join("conformance")).unwrap().map(|entry| entry.unwrap().path()).collect();
+    conformance.sort();
+    conformance.into_iter().for_each(&mut add);
+    let mut cases: Vec<PathBuf> = std::fs::read_dir(root.join("cases"))
+        .unwrap()
+        .flat_map(|family| std::fs::read_dir(family.unwrap().path()).into_iter().flatten())
+        .flat_map(|case| std::fs::read_dir(case.unwrap().path().join("input")).into_iter().flatten())
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    cases.sort();
+    cases.into_iter().for_each(&mut add);
+    add(root.join("web/public/sample/Sample.xlsx"));
+    files
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_runs_of_two_steps_with_basis_are_not_refused_on_the_corpus() {
+    let ws = Workspace::new();
+    let corpus = corpus();
+    assert!(corpus.len() >= 15, "the corpus: {}", corpus.len());
+    for (name, bytes) in &corpus {
+        std::fs::write(ws.path(name), bytes).unwrap();
+        let read = ws.ok("sheet_inspect", json!({ "path": name })).await;
+        let sheet = read["details"]["workbook"]["sheets"][0]["id"].clone();
+        assert!(sheet.as_str().is_some_and(|id| id.starts_with("sheet:")), "{name}: {read}");
+        let ran = ws
+            .call(
+                "sheet_run",
+                &json!({ "path": name, "basis": read["revision"], "target": { "id": sheet }, "steps": [
+                    { "command": "range.setValues", "params": { "range": "AA1", "values": [["Checked"], [1], [2], ["=SUM(AA2:AA3)"]] } },
+                    { "command": "format.set", "params": { "range": "AA1", "style": { "font": { "bold": true } } } },
+                ] }),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {}", error.structured()))
+            .output;
+        let ran = ws
+            .call(
+                "sheet_run",
+                &json!({ "path": name, "basis": ran["revision"], "target": { "id": sheet }, "steps": [
+                    { "command": "drawing.insert", "params": { "kind": "textBox", "text": "Checked", "frame": { "x": 40, "y": 40, "width": 120, "height": 40 } }, "as": "note" },
+                    { "command": "drawing.format", "params": { "ids": ["$note"], "fill": { "color": { "rgb": "#FFF2CC" } } } },
+                ] }),
+            )
+            .await
+            .unwrap_or_else(|error| panic!("{name}: {}", error.structured()))
+            .output;
+        let made = ran["completed"][0]["result"]["id"].clone();
+        assert!(made.as_str().is_some_and(|id| id.starts_with("drawing:")), "{name}: {ran}");
+        let total = ws.step(name, "cell.get", json!({ "sheet": sheet, "cell": "AA4" })).await;
+        assert_eq!(total["value"], json!(3.0), "{name}: {total}");
+    }
+    ws.close().await;
+}
+
+// Saved unchanged.
+
+/// A workbook as another program writes one: its own parts and names, a sheet id that is not 1, a
+/// shared string table, a theme and a style sheet with one bold font.
+fn another_programs_workbook() -> Vec<u8> {
+    let parts: [(&str, &str); 9] = [
+        (
+            "[Content_Types].xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/><Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>"#,
+        ),
+        (
+            "_rels/.rels",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>"#,
+        ),
+        (
+            "docProps/core.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Budget</dc:title><dc:creator>Another program</dc:creator></cp:coreProperties>"#,
+        ),
+        (
+            "docProps/app.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Another Spreadsheet Program</Application></Properties>"#,
+        ),
+        (
+            "xl/workbook.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Budget" sheetId="7" r:id="rId1"/></sheets></workbook>"#,
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>"#,
+        ),
+        (
+            "xl/worksheets/sheet1.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s" s="1"><v>0</v></c><c r="B1" t="s" s="1"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><v>1200</v></c></row><row r="3"><c r="A3" t="s"><v>3</v></c><c r="B3"><f>B2*2</f><v>2400</v></c></row></sheetData></worksheet>"#,
+        ),
+        (
+            "xl/styles.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs></styleSheet>"#,
+        ),
+        (
+            "xl/sharedStrings.xml",
+            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="4" uniqueCount="4"><si><t>Item</t></si><si><t>Cost</t></si><si><t>Rent</t></si><si><t>Twice</t></si></sst>"#,
+        ),
+    ];
+    // A theme, as spreadsheet programs write one (the kit's own conformance workbook's).
+    let basic = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/basic.xlsx")).unwrap();
+    let theme = part(&basic, "xl/theme/theme1.xml");
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, text) in parts.into_iter().chain([("xl/theme/theme1.xml", theme.as_str())]) {
+        zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(text.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+/// The names of a package's parts.
+fn parts(bytes: &[u8]) -> BTreeSet<String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    (0..archive.len()).map(|n| archive.by_index(n).unwrap().name().to_owned()).collect()
+}
+
+/// A part's text.
+fn part(bytes: &[u8], name: &str) -> String {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut text = String::new();
+    archive.by_name(name).unwrap().read_to_string(&mut text).unwrap();
+    text
+}
+
+/// What an agent names the workbook's objects by: each sheet's id and name, and each drawing
+/// object's id, as `inspect` lists them.
+fn ids(doc: &SheetDocument) -> Vec<(Value, Value, Value)> {
+    let read = doc.inspect().unwrap();
+    read["workbook"]["sheets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sheet| (sheet["id"].clone(), sheet["name"].clone(), sheet["drawings"].clone()))
+        .collect()
+}
+
+#[test]
+fn a_workbook_another_program_made_saves_unchanged() {
+    let made = another_programs_workbook();
+    let doc = SheetDocument::open("Budget.xlsx", &made).unwrap();
+    assert_eq!(ids(&doc)[0].0, json!("sheet:7"), "the sheet keeps the file's id");
+    let saved = doc.save(Some("Budget.xlsx")).unwrap();
+    assert_eq!(parts(&saved), parts(&made), "no part added, none lost");
+    assert!(part(&saved, "xl/worksheets/sheet1.xml").contains("B2*2"), "the formula is kept");
+    let reopened = SheetDocument::open("Budget.xlsx", &saved).unwrap();
+    assert_eq!(ids(&reopened), ids(&doc), "the reopened workbook names its objects by the same ids");
+    assert_eq!(reopened.save(Some("Budget.xlsx")).unwrap(), saved, "saved again unchanged: the same bytes");
+    // The kit's own workbooks too.
+    for (name, bytes) in corpus() {
+        let doc = SheetDocument::open(&name, &bytes).unwrap();
+        let saved = doc.save(Some(&name)).unwrap();
+        assert_eq!(parts(&saved), parts(&bytes), "{name}: no part added, none lost");
+        let reopened = SheetDocument::open(&name, &saved).unwrap();
+        assert_eq!(ids(&reopened), ids(&doc), "{name}: the same ids");
+    }
+}
