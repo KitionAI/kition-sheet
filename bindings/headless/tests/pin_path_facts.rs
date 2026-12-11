@@ -131,7 +131,7 @@ async fn automatic_calculation_holds_header_synchronization_inputs() {
     let basis = fixture.basis().await;
     // Reopening XLSX synchronizes header text to the stored column name. A raw
     // second caller's model write preserves the stale header this tail repairs.
-    let outside = kition_kits::tools::call_as(
+    let outside = kition_kits::tools::call_as_environment(
         &fixture.kits,
         "sheet_batch",
         &json!({"path":"Book.xlsx","ops":[{"op":"set","target":"table:1:1","field":"columns.0.name","value":"Outside"}]}),

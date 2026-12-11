@@ -83,6 +83,26 @@ impl Fixture {
         }
     }
 
+    /// `sheet_batch` (object-model operations) as the environment (kition-env) sends it, through
+    /// `call_as_environment` with the same guard: the kit offers agents no `sheet_batch`, and the
+    /// SDK refuses an agent's call of it.
+    pub async fn batch(&self, mut input: Value) -> Result<Value, Value> {
+        input["path"] = json!("Book.xlsx");
+        match tools::call_as_environment(
+            &self.kits,
+            "sheet_batch",
+            &input,
+            CallOptions { guard: Guard::Premise, ..CallOptions::default() },
+            "c8-reader",
+        )
+        .await
+        .unwrap()
+        {
+            Ok(output) => Ok(output.output),
+            Err(error) => Err(error.structured()),
+        }
+    }
+
     pub async fn basis(&self) -> Value {
         self.call("inspect", json!({})).await.unwrap()["revision"].clone()
     }

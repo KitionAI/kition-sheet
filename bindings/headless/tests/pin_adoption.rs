@@ -60,7 +60,7 @@ async fn raw_formula_assignment_holds_its_sources() {
     let basis = f.basis().await;
     f.colleague(&[("range.setValues", json!({"range":"B2","values":[["999"]]}))]);
     let before = f.bytes();
-    let answer = f.call("batch", json!({"basis":basis,"ops":[{"op":"set","target":"cell:1!B7","field":"input","value":"=B2*2"}]})).await;
+    let answer = f.batch(json!({"basis":basis,"ops":[{"op":"set","target":"cell:1!B7","field":"input","value":"=B2*2"}]})).await;
     let error = answer.expect_err("raw formula assignment must hold the same sources as cell.set");
     assert_eq!(error["error"]["code"], "conflict", "{error}");
     assert!(error.to_string().contains("changed"), "{error}");
