@@ -1772,3 +1772,338 @@ async fn a_defined_cell_style_is_named_by_its_id_and_a_built_in_by_its_name() {
     f.run(basis, "style.apply", json!({"name":"Good","range":"Data!B8"})).await.unwrap();
     f.shutdown().await;
 }
+
+// ---- Every kept write family holds what it reads, by the typed id the guard sees ----
+
+/// What a family's write and the other writer's change are built from, as the agent read the
+/// workbook after the setup: the table `Observed` (`table:<sheet>:<n>`), when the setup made one.
+struct Seen {
+    table: Option<String>,
+}
+
+impl Seen {
+    fn table(&self) -> String {
+        self.table.clone().unwrap_or_else(|| panic!("the setup made no table Observed"))
+    }
+}
+
+type Steps = Vec<(&'static str, Value)>;
+
+/// One kept write family: the other writer's `setup` (before the agent reads), the agent's step,
+/// the other writer's change of what that write reads on the same object, and the typed id the
+/// refusal must name.
+struct Held {
+    family: &'static str,
+    setup: fn() -> Steps,
+    write: fn(&Seen) -> (&'static str, Value),
+    same: fn(&Seen) -> Steps,
+    names: fn(&Seen) -> String,
+}
+
+fn nothing() -> Steps {
+    Vec::new()
+}
+
+fn named(id: &str) -> String {
+    id.to_owned()
+}
+
+fn set(range: &str, value: &str) -> (&'static str, Value) {
+    ("range.setValues", json!({ "range": range, "values": [[value]] }))
+}
+
+fn observed_table() -> Steps {
+    vec![("table.insert", json!({ "range": "Data!A1:B12", "header": true, "name": "Observed" }))]
+}
+
+fn a_chart() -> Steps {
+    vec![("chart.insert", json!({ "range": "Data!A1:B12", "kind": "pie" }))]
+}
+
+fn a_comment() -> Steps {
+    vec![("comment.add", json!({ "sheet": "Data", "cell": "B7", "body": "Observed" }))]
+}
+
+fn a_text(id: &str, text: &str) -> Value {
+    json!({ "ids": [id], "text": { "paragraphs": [{ "runs": [{ "text": text }] }] } })
+}
+
+/// For each kept write family (one write per handler that declares what a write rests on), through
+/// the real tools with `basis`: (a) another writer's change of what the write reads on the same
+/// object refuses the agent's write as a conflict naming that object by the typed id an agent reads
+/// (`cell:1!B7`, `sheet:1`, `table:…`, `drawing:<n>`, `comment:…`, `workbook`; the row, column or
+/// name the other writer changed by its `row:…`, `column:…`, `name:…`),
+/// and the file is unchanged; (b) another writer's change of an unrelated cell on another sheet
+/// leaves the write applying, and the file holds both. Guards against premises that name bare
+/// numbers or names while the guard reads changes by typed ids (agent-interface standard section 4,
+/// "concurrency protection still works").
+#[tokio::test(flavor = "multi_thread")]
+async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
+    let families = [
+        Held {
+            family: "range.setValues",
+            setup: nothing,
+            write: |_| set("Data!B7", "42"),
+            same: |_| vec![set("Data!B7", "99")],
+            names: |_| named("cell:1!B7"),
+        },
+        Held {
+            family: "format.set",
+            setup: nothing,
+            write: |_| ("format.set", json!({ "range": "Data!B7", "style": { "font": { "bold": true } } })),
+            same: |_| vec![("format.italic", json!({ "range": "Data!B7", "italic": true }))],
+            names: |_| named("cell:1!B7"),
+        },
+        Held {
+            family: "cell.merge",
+            setup: nothing,
+            write: |_| ("cell.merge", json!({ "range": "Data!A7:B8" })),
+            same: |_| vec![set("Data!B8", "99")],
+            names: |_| named("cell:1!B8"),
+        },
+        Held {
+            family: "edit.clearContents",
+            setup: nothing,
+            write: |_| ("edit.clearContents", json!({ "range": "Data!B7" })),
+            same: |_| vec![set("Data!B7", "99")],
+            names: |_| named("cell:1!B7"),
+        },
+        Held {
+            family: "edit.paste",
+            setup: nothing,
+            write: |_| ("edit.paste", json!({ "at": "Data!B7", "text": "=B2\t43" })),
+            same: |_| vec![set("Data!B2", "99")],
+            names: |_| named("cell:1!B2"),
+        },
+        Held {
+            family: "data.sort",
+            setup: nothing,
+            write: |_| ("data.sort", json!({ "range": "Data!A5:B8", "header": false, "keys": [{ "column": "B", "order": "desc" }] })),
+            same: |_| vec![set("Data!B7", "99")],
+            names: |_| named("cell:1!B7"),
+        },
+        Held {
+            family: "row.setHeight",
+            setup: nothing,
+            write: |_| ("row.setHeight", json!({ "rows": "Data!7", "height": 21 })),
+            same: |_| vec![("row.setHeight", json!({ "sheet": "Data", "rows": "7", "height": 25 }))],
+            names: |_| named("changed:Row"),
+        },
+        Held {
+            family: "column.setWidth",
+            setup: nothing,
+            write: |_| ("column.setWidth", json!({ "cols": "Data!B", "width": 67.5 })),
+            same: |_| vec![("column.setWidth", json!({ "sheet": "Data", "cols": "B", "width": 85 }))],
+            names: |_| named("changed:Column"),
+        },
+        Held {
+            family: "row.hide",
+            setup: nothing,
+            write: |_| ("row.hide", json!({ "rows": "Data!7" })),
+            same: |_| vec![("row.hide", json!({ "rows": "Data!7" }))],
+            names: |_| named("changed:Row"),
+        },
+        Held {
+            family: "sheet.protect",
+            setup: nothing,
+            write: |_| ("sheet.protect", json!({ "sheet": "Data", "formatCells": true })),
+            same: |_| vec![("sheet.protect", json!({ "sheet": "Data", "formatRows": true }))],
+            names: |_| named("sheet:1"),
+        },
+        Held {
+            family: "view.gridlines",
+            setup: nothing,
+            write: |_| ("view.gridlines", json!({ "sheet": "Data", "showGridlines": false })),
+            same: |_| vec![("view.gridlines", json!({ "sheet": "Data", "showGridlines": false }))],
+            names: |_| named("sheet:1"),
+        },
+        Held {
+            family: "sheet.tabColor",
+            setup: nothing,
+            write: |_| ("sheet.tabColor", json!({ "sheet": "Data", "color": { "rgb": "#C00000" } })),
+            same: |_| vec![("sheet.tabColor", json!({ "sheet": "Data", "color": { "rgb": "#00C000" } }))],
+            names: |_| named("sheet:1"),
+        },
+        Held {
+            family: "comment.reply",
+            setup: a_comment,
+            write: |_| ("comment.reply", json!({ "cell": "Data!B7", "body": "A reply" })),
+            same: |_| vec![("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" }))],
+            names: |_| named("comment:1!B7"),
+        },
+        Held {
+            family: "comment.resolve",
+            setup: a_comment,
+            write: |_| ("comment.resolve", json!({ "cell": "Data!B7", "resolved": true })),
+            same: |_| vec![("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" }))],
+            names: |_| named("comment:1!B7"),
+        },
+        Held {
+            family: "name.define",
+            setup: || vec![("name.define", json!({ "name": "Rate", "refersTo": "=Data!B7" }))],
+            write: |_| ("name.define", json!({ "name": "Rate", "refersTo": "=Data!B9" })),
+            same: |_| vec![("name.define", json!({ "name": "Rate", "refersTo": "=Data!B8" }))],
+            names: |_| named("changed:Name"),
+        },
+        Held {
+            family: "data.validation",
+            setup: nothing,
+            write: |_| ("data.validation", json!({ "range": "Data!B7:B8", "kind": "whole", "value": "1", "secondValue": "10" })),
+            same: |_| vec![("data.validation", json!({ "range": "Data!B7", "kind": "whole", "value": "2", "secondValue": "9" }))],
+            names: |_| named("sheet:1"),
+        },
+        Held {
+            family: "conditionalFormat.apply",
+            setup: || vec![("conditionalFormat.apply", json!({ "range": "Data!A7:B8", "rule": { "kind": "cellValue", "value": 3 } }))],
+            write: |_| ("conditionalFormat.clearRules", json!({ "range": "Data!A7:B8" })),
+            same: |_| vec![("conditionalFormat.apply", json!({ "range": "Data!A7:B8", "rule": { "kind": "cellValue", "value": 9 } }))],
+            names: |_| named("sheet:1"),
+        },
+        Held {
+            family: "table.style",
+            setup: observed_table,
+            write: |s| ("table.style", json!({ "table": s.table(), "style": "TableStyleLight1" })),
+            same: |_| vec![("table.style", json!({ "table": "Observed", "style": "None" }))],
+            names: Seen::table,
+        },
+        Held {
+            family: "table.rename",
+            setup: observed_table,
+            write: |s| ("table.rename", json!({ "table": s.table(), "name": "Revenue" })),
+            same: |_| vec![("table.rename", json!({ "table": "Observed", "name": "Renamed" }))],
+            names: Seen::table,
+        },
+        Held {
+            family: "table.resize",
+            setup: observed_table,
+            write: |s| ("table.resize", json!({ "table": s.table(), "range": "Data!A1:B10" })),
+            same: |_| vec![("table.style", json!({ "table": "Observed", "style": "None" }))],
+            names: Seen::table,
+        },
+        Held {
+            family: "drawing.text",
+            setup: nothing,
+            write: |_| ("drawing.text", a_text("drawing:1", "mine")),
+            same: |_| vec![("drawing.text", a_text("drawing:1", "theirs"))],
+            names: |_| named("drawing:1"),
+        },
+        Held {
+            family: "drawing.transform",
+            setup: nothing,
+            write: |_| ("drawing.transform", json!({ "ids": ["drawing:1"], "dx": 40 })),
+            same: |_| vec![("drawing.transform", json!({ "ids": ["drawing:1"], "dx": 12 }))],
+            names: |_| named("drawing:1"),
+        },
+        Held {
+            family: "drawing.format",
+            setup: nothing,
+            write: |_| ("drawing.format", json!({ "ids": ["drawing:1"], "fill": { "color": { "rgb": "#C00000" } } })),
+            same: |_| vec![("drawing.format", json!({ "ids": ["drawing:1"], "fill": { "color": { "rgb": "#00C000" } } }))],
+            names: |_| named("drawing:1"),
+        },
+        Held {
+            family: "drawing.delete",
+            setup: nothing,
+            write: |_| ("drawing.delete", json!({ "ids": ["drawing:1"] })),
+            same: |_| vec![("drawing.text", a_text("drawing:1", "theirs"))],
+            names: |_| named("drawing:1"),
+        },
+        Held {
+            family: "drawing.group",
+            setup: nothing,
+            write: |_| ("drawing.group", json!({ "ids": ["drawing:1", "drawing:2"] })),
+            same: |_| vec![("drawing.transform", json!({ "ids": ["drawing:2"], "dx": 12 }))],
+            names: |_| named("drawing:2"),
+        },
+        Held {
+            family: "drawing.chart",
+            setup: a_chart,
+            write: |_| ("drawing.chart", json!({ "ids": ["drawing:4"], "title": "Mine" })),
+            same: |_| vec![("drawing.chart", json!({ "ids": ["drawing:4"], "title": "Theirs" }))],
+            names: |_| named("drawing:4"),
+        },
+        Held {
+            family: "chart.selectData",
+            setup: a_chart,
+            write: |_| ("chart.selectData", json!({ "chart": "drawing:4", "range": "A1:B10" })),
+            same: |_| vec![set("Data!A1", "Changed header")],
+            names: |_| named("cell:1!A1"),
+        },
+        Held {
+            family: "formula.calculationOptions",
+            setup: nothing,
+            write: |_| ("formula.calculationOptions", json!({ "mode": "manual" })),
+            same: |_| vec![("formula.calculationOptions", json!({ "mode": "manual" }))],
+            names: |_| named("workbook"),
+        },
+        Held {
+            family: "file.properties",
+            setup: nothing,
+            write: |_| ("file.properties", json!({ "set": { "title": "Mine" } })),
+            same: |_| vec![("file.properties", json!({ "set": { "title": "Theirs" } }))],
+            names: |_| named("workbook"),
+        },
+    ];
+    let mut wrong = Vec::new();
+    for held in &families {
+        for same in [true, false] {
+            let f = Fixture::new();
+            let setup = (held.setup)();
+            if !setup.is_empty() {
+                f.colleague(&setup);
+            }
+            let basis = f.basis().await;
+            let table = setup.iter().any(|(command, _)| *command == "table.insert").then(|| f.table("Observed"));
+            let seen = Seen { table };
+            let (command, params) = (held.write)(&seen);
+            if same {
+                f.colleague(&(held.same)(&seen));
+                let before = f.bytes();
+                let named = (held.names)(&seen);
+                match f.run(basis, command, params).await {
+                    Err(refused) if refused["error"]["code"] == "conflict" => {
+                        let ids: Vec<&Value> = refused["conflicts"].as_array().into_iter().flatten().map(|conflict| &conflict["id"]).collect();
+                        match named.strip_prefix("changed:") {
+                            // A row, a column or a name: its id is a key the file does not show;
+                            // the conflict names the one of that type the other writer changed,
+                            // by the id the guard reported (`row:p…`, `name:…`).
+                            Some(ty) => {
+                                let changed = refused["others"]["changed"].as_array().into_iter().flatten().find(|object| object["type"] == ty);
+                                let id = changed.and_then(|object| object["id"].as_str()).unwrap_or_default();
+                                let prefix = format!("{}:", ty.to_ascii_lowercase());
+                                if !id.starts_with(&prefix) || !refused["conflicts"].to_string().contains(&format!("\"{id}\"")) {
+                                    wrong.push(format!("{}: the conflict does not name the changed {ty} {id:?}: {refused}", held.family));
+                                }
+                            }
+                            None if !ids.iter().any(|id| *id == named.as_str()) => {
+                                wrong.push(format!("{}: the conflict names {ids:?}, not {named}: {refused}", held.family));
+                            }
+                            None => {}
+                        }
+                    }
+                    other => wrong.push(format!("{}: not refused as a conflict: {other:?}", held.family)),
+                }
+                if f.bytes() != before {
+                    wrong.push(format!("{}: a refused write saved the file", held.family));
+                }
+            } else {
+                f.colleague(&[set("Notes!A1", "Unrelated")]);
+                let before = f.bytes();
+                match f.run(basis, command, params).await {
+                    Ok(_) => {
+                        if f.bytes() == before {
+                            wrong.push(format!("{}: the write did not save", held.family));
+                        }
+                        let mut saved = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
+                        if saved.execute("cell.get", json!({ "sheet": "Notes", "cell": "A1" })).unwrap()["value"] != "Unrelated" {
+                            wrong.push(format!("{}: the other writer's change is lost", held.family));
+                        }
+                    }
+                    Err(refused) => wrong.push(format!("{}: refused after an unrelated change: {refused}", held.family)),
+                }
+            }
+            f.shutdown().await;
+        }
+    }
+    assert!(wrong.is_empty(), "{} of {} families:\n{}", wrong.len(), families.len(), wrong.join("\n"));
+}

@@ -7,7 +7,9 @@
 //! refuses them itself to any agent caller however the call arrives. What the declaration cannot
 //! say, a parameter or a value of an offered command kept for the editor ([`WITHHELD_PARAMS`],
 //! `WITHHELD_VALUES`), the kit refuses alone. The
-//! headless `kition-sheet` that `kition mcp` runs serves agents only ([`serve_agents_only`]): its
+//! kit's own check is an allow-list: an agent's call of a command that is neither in [`OFFERED`]
+//! nor in [`SHARED`] is refused, so a command new to the engine is a person's until it is listed.
+//! The headless `kition-sheet` that `kition mcp` runs serves agents only ([`serve_agents_only`]): its
 //! catalogue leaves the withheld commands and parameters out, and lists each withheld id as a
 //! keyword of the command that replaces it, so an unknown-command answer names that command.
 
@@ -94,12 +96,244 @@ pub fn withheld(command: &str) -> Option<&'static str> {
     editor_only().iter().find(|(id, _)| id == command).map(|(_, instead)| instead.as_str())
 }
 
+/// The commands Kition's tools run for an agent themselves (the read, the preview, the export):
+/// the SDK keeps them from an agent's steps by default (`kition_kit::schema::AGENT_CLOSED`), and
+/// the kit lets the tools' own calls through.
+pub(crate) const SHARED: &[&str] = &["file.inspect", "file.render", "file.export"];
+
+/// The commands an agent runs (agent-interface standard, section 4: the kit's own check is an
+/// allow-list). Every command of the catalogue is here, in [`SHARED`], or in `agent.editorOnly`,
+/// exactly once; a command new to the engine is a person's until it is listed here.
+pub(crate) const OFFERED: &[&str] = &[
+    "accessibility.check",
+    "addIn.manage",
+    "cell.delete",
+    "cell.get",
+    "cell.insert",
+    "cell.merge",
+    "cell.unmerge",
+    "chart.addElement",
+    "chart.changeColors",
+    "chart.changeType",
+    "chart.insert",
+    "chart.move",
+    "chart.selectData",
+    "chart.set",
+    "chart.switchRowColumn",
+    "column.autofitWidth",
+    "column.delete",
+    "column.hide",
+    "column.insert",
+    "column.setDefaultWidth",
+    "column.setWidth",
+    "column.show",
+    "comment.add",
+    "comment.delete",
+    "comment.edit",
+    "comment.list",
+    "comment.move",
+    "comment.reply",
+    "comment.resolve",
+    "comment.showNote",
+    "conditionalFormat.apply",
+    "conditionalFormat.clearRules",
+    "conditionalFormat.manageRules",
+    "data.advancedFilter",
+    "data.circleInvalid",
+    "data.clearFilter",
+    "data.consolidate",
+    "data.dataTable",
+    "data.filter",
+    "data.filterBy",
+    "data.filterValues",
+    "data.fromTableRange",
+    "data.fromTextCsv",
+    "data.goalSeek",
+    "data.group",
+    "data.hideDetail",
+    "data.queriesConnections",
+    "data.reapply",
+    "data.refreshAll",
+    "data.removeDuplicates",
+    "data.scenarioAdd",
+    "data.scenarioDelete",
+    "data.scenarioManager",
+    "data.scenarioShow",
+    "data.scenarioSummary",
+    "data.showDetail",
+    "data.sort",
+    "data.subtotal",
+    "data.textToColumns",
+    "data.ungroup",
+    "data.validate",
+    "data.validation",
+    "drawing.arrange",
+    "drawing.chart",
+    "drawing.connect",
+    "drawing.delete",
+    "drawing.describe",
+    "drawing.erase",
+    "drawing.format",
+    "drawing.group",
+    "drawing.ink",
+    "drawing.insert",
+    "drawing.reconnect",
+    "drawing.text",
+    "drawing.transform",
+    "drawing.ungroup",
+    "edit.autoFill",
+    "edit.clearAll",
+    "edit.clearClipboard",
+    "edit.clearContents",
+    "edit.clearFormats",
+    "edit.clearHyperlinks",
+    "edit.copy",
+    "edit.cut",
+    "edit.fillSeries",
+    "edit.find",
+    "edit.goToSpecial",
+    "edit.moveCells",
+    "edit.paste",
+    "edit.pasteSpecial",
+    "edit.redo",
+    "edit.replace",
+    "edit.smartFill",
+    "edit.undo",
+    "file.close",
+    "file.new",
+    "file.open",
+    "file.print",
+    "file.properties",
+    "file.save",
+    "file.saveAs",
+    "file.saveBytes",
+    "file.saveCopy",
+    "format.set",
+    "formula.calculateNow",
+    "formula.calculateSheet",
+    "formula.calculationOptions",
+    "formula.evaluate",
+    "formula.evaluateFormula",
+    "formula.functions",
+    "formula.removeArrows",
+    "formula.showFormulas",
+    "formula.traceDependents",
+    "formula.tracePrecedents",
+    "formula.watchWindow",
+    "history.list",
+    "icon.insert",
+    "ink.toShape",
+    "link.insert",
+    "name.addFromSelection",
+    "name.define",
+    "name.delete",
+    "object.setAnchorMode",
+    "page.background",
+    "page.pageSetup",
+    "pivot.addField",
+    "pivot.changeSource",
+    "pivot.collapse",
+    "pivot.delete",
+    "pivot.fields",
+    "pivot.filter",
+    "pivot.group",
+    "pivot.insert",
+    "pivot.layout",
+    "pivot.list",
+    "pivot.moveField",
+    "pivot.recommended",
+    "pivot.refresh",
+    "pivot.removeField",
+    "pivot.sort",
+    "pivot.valueSettings",
+    "range.setValues",
+    "row.autofitHeight",
+    "row.delete",
+    "row.hide",
+    "row.insert",
+    "row.setHeight",
+    "row.show",
+    "sheet.activate",
+    "sheet.delete",
+    "sheet.hide",
+    "sheet.insert",
+    "sheet.move",
+    "sheet.protect",
+    "sheet.read",
+    "sheet.rename",
+    "sheet.tabColor",
+    "sheet.unhide",
+    "sheet.unprotect",
+    "sparkline.insert",
+    "spelling.addToDictionary",
+    "spelling.change",
+    "spelling.check",
+    "spelling.thesaurus",
+    "style.add",
+    "style.apply",
+    "table.bandedColumns",
+    "table.bandedRows",
+    "table.convertToRange",
+    "table.deleteStyle",
+    "table.filterButton",
+    "table.firstColumn",
+    "table.formatAs",
+    "table.headerRow",
+    "table.insert",
+    "table.lastColumn",
+    "table.newStyle",
+    "table.rename",
+    "table.resize",
+    "table.setDefaultStyle",
+    "table.style",
+    "table.styles",
+    "table.totalFunction",
+    "table.totalRow",
+    "theme.effects",
+    "theme.set",
+    "view.arrangeAll",
+    "view.comments",
+    "view.customViews",
+    "view.formulaBar",
+    "view.freezePanes",
+    "view.gridlineColor",
+    "view.gridlines",
+    "view.headings",
+    "view.hideWindow",
+    "view.newWindow",
+    "view.rightToLeft",
+    "view.ruler",
+    "view.showZeros",
+    "view.switchWindows",
+    "view.unfreezePanes",
+    "view.unhideWindow",
+    "view.zoom",
+    "window.activate",
+    "workbook.protect",
+];
+
+/// Whether an agent's call of `command` reaches the engine: an offered command or a shared one.
+pub(crate) fn allowed(command: &str) -> bool {
+    OFFERED.contains(&command) || SHARED.contains(&command)
+}
+
+/// Refuses an agent's call of a command that is neither offered to agents nor shared, naming what
+/// an agent uses instead when `agent.editorOnly` says it. Runs before the command, so a refused
+/// call changes nothing.
+pub(crate) fn refuse_unoffered(command: &str) -> Result<(), String> {
+    if allowed(command) {
+        return Ok(());
+    }
+    match withheld(command) {
+        Some(instead) => Err(format!("`{command}` is the editor's, not offered to agents: use {instead}")),
+        None => Err(format!("`{command}` is not offered to agents: sheet_commands lists the commands an agent runs")),
+    }
+}
+
 /// Refuses what an agent's call may not say: a withheld command, a withheld parameter, a withheld
 /// value. Runs before the command, so a refused call changes nothing.
 pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
-    if let Some(instead) = withheld(command) {
-        return Err(format!("`{command}` is the editor's, not offered to agents: use {instead}"));
-    }
+    refuse_unoffered(command)?;
     for (id, param, instead) in withheld_params() {
         if id == command && param.split('.').try_fold(params, |at, key| at.get(key)).is_some() {
             return Err(format!("{command}: `{param}` is the editor's, not offered to agents: {instead}"));
@@ -113,10 +347,11 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// The commands an agent is offered: the catalogue without [`editor_only`], without the parameters
-/// kept for the editor, and with each kept command found by the ids it replaces (`keywords`).
+/// The commands an agent is offered: the catalogue's [`OFFERED`] and [`SHARED`] commands (never
+/// [`editor_only`]), without the parameters kept for the editor, and with each kept command found by
+/// the ids it replaces (`keywords`).
 pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
-    commands.retain(|command| withheld(&command.id).is_none());
+    commands.retain(|command| allowed(&command.id));
     for command in commands.iter_mut() {
         for (id, param, instead) in withheld_params() {
             if command.id != id {
@@ -237,6 +472,38 @@ mod tests {
         for (command, param, _) in WITHHELD_PARAMS {
             assert!(withheld(command).is_none(), "{command}.{param}: the command itself is withheld");
         }
+    }
+
+    /// The allow-list (agent-interface standard, section 4): every command of the catalogue is in
+    /// exactly one of the agent's set ([`OFFERED`]), the tools' shared list ([`SHARED`]) or
+    /// `agent.editorOnly`; every listed command is the catalogue's; a closed one is not allowed, and
+    /// a command in no list is refused.
+    #[test]
+    fn every_engine_command_is_in_exactly_one_list() {
+        use std::collections::BTreeSet;
+        let doc = <crate::SheetDocument as kition_kit::KitDocument>::create("Untitled.xlsx", 64, 64).unwrap_or_else(|error| panic!("{error}"));
+        let catalogue: BTreeSet<String> = kition_kit::KitDocument::commands(&doc).into_iter().map(|command| command.id).collect();
+        let engine: BTreeSet<String> = kition_sheet_engine::command_specs().iter().map(|spec| spec.id.to_owned()).collect();
+        assert!(engine.is_subset(&catalogue), "the catalogue lists every engine command");
+        let closed: BTreeSet<&str> = editor_only().iter().map(|(key, _)| key.as_str()).filter(|key| !key.contains('#')).collect();
+        let mut wrong = Vec::new();
+        for id in &catalogue {
+            let lists = [OFFERED.contains(&id.as_str()), SHARED.contains(&id.as_str()), closed.contains(id.as_str())];
+            if lists.iter().filter(|listed| **listed).count() != 1 {
+                wrong.push(format!("{id}: {lists:?} (offered, shared, editorOnly)"));
+            }
+        }
+        for id in OFFERED.iter().chain(SHARED).chain(closed.iter()) {
+            if !catalogue.contains(*id) {
+                wrong.push(format!("{id}: listed, but no command of the catalogue"));
+            }
+        }
+        wrong.extend(closed.iter().filter(|id| allowed(id)).map(|id| format!("{id}: closed and allowed")));
+        assert!(wrong.is_empty(), "{} commands:\n{}", wrong.len(), wrong.join("\n"));
+        assert!(refuse_unoffered("sheet.notInTheEngine").is_err_and(|error| error.contains("not offered to agents")));
+        assert!(refuse("sheet.notInTheEngine", &serde_json::json!({})).is_err());
+        assert!(refuse_unoffered("format.bold").is_err_and(|error| error.contains("format.set")));
+        assert!(refuse_unoffered("range.setValues").is_ok() && refuse_unoffered("file.inspect").is_ok());
     }
 
     #[test]
