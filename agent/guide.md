@@ -36,7 +36,7 @@ sheet_run {"path": "Sales.xlsx", "steps": [
 ]}
 ```
 
-The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"id": "drawing:1", …}` changes it
+The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"ids": ["drawing:1"], …}` changes it
 with the members `drawing.describe` reads (`grouping`, `labels`, `axes` by id).
 
 ### When something is wrong
@@ -173,8 +173,9 @@ A command acts on what its parameters name, never on the person's selection or a
   `color`). A chart is `drawing.insert {kind: "chart", range, chart: {kind, grouping, title,
   legend}}` (`grouping`: `clustered`, `stacked`, `percentStacked`); `drawing.chart` changes what
   `drawing.describe` reads: kind, grouping, title, legend, `labels {value, position}`, `axes`
-  (each by its `id`: 1 the category axis, 2 the value axis; `title`, `min`, `max`,
-  `majorGridlines`) and series colours. A described chart, given `range`, inserts as described.
+  (each by its `id`: 1 the category axis, 2 the value axis, 4 the secondary value axis once a
+  series is `secondary`; `title`, `min`, `max`, `majorGridlines`), `text` (`fontSize`, `color`,
+  `fontFamily`, `bold`) and series colours. A described chart, given `range`, inserts as described.
   A picture reads `{"kind": "picture", "frame": …, "picture": {"media": "kition-asset:…",
   "description": "Logo"}}`; `drawing.insert` takes that back (`picture: {media}` copies a picture
   the workbook holds) or a new image file, `picture: {path, description}`. It moves and resizes

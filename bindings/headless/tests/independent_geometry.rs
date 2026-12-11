@@ -12,9 +12,9 @@ async fn drawing_coordinates_hold_axis_sizes_without_holding_another_sheets_cell
     let mut wrong = Vec::new();
     for (command, params) in [
         ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
-        ("drawing.transform", json!({"id":"drawing:1","dx":20})),
-        ("drawing.format", json!({"id":"drawing:1","fill":{"color":{"rgb":"#123456"}}})),
-        ("drawing.text", json!({"id":"drawing:1","text":"updated"})),
+        ("drawing.transform", json!({"ids": ["drawing:1"],"dx":20})),
+        ("drawing.format", json!({"ids": ["drawing:1"],"fill":{"color":{"rgb":"#123456"}}})),
+        ("drawing.text", json!({"ids": ["drawing:1"],"text":{"paragraphs":[{"runs":[{"text":"updated"}]}]}})),
     ] {
         for (size_command, initial, changed) in [
             ("column.setWidth", json!({"cols":"A:A","width":15}), json!({"cols":"A:A","width":22.5})),

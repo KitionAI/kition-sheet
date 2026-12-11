@@ -1633,7 +1633,7 @@
   "description": "Moves drawing objects to the front, back, or one step in the stacking order; charts stay above shapes."
  },
  "drawing.chart": {
-  "description": "Changes a chart drawing object as drawing.describe writes it: its kind and grouping, title, legend, data labels (labels), axes by id (bounds, unit, number format, title, gridlines) and series colours, and each series' format (seriesFormat).",
+  "description": "Changes the charts in `ids` as drawing.describe writes them: kind and grouping, title, legend, data labels (labels), text (size, colour, font, weight), axes by id (1 the category axis, 2 the value axis, 4 the secondary value axis once a series is secondary; bounds, unit, number format, title, gridlines), series colours and point colours, and each series' format (seriesFormat).",
   "params": {
    "seriesFormat": {
     "type": "array",
@@ -1782,10 +1782,10 @@
   "description": "Moves one end of a connector to another object's connection site or to a point."
  },
  "drawing.text": {
-  "description": "Replaces the text of a drawing object: `text` as plain text, or as the text object drawing.describe reads ({\"paragraphs\": [...]}) for formatted paragraphs."
+  "description": "Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({\"paragraphs\": [...]}, with its frame members), written back by the same names."
  },
  "drawing.transform": {
-  "description": "Moves, resizes, rotates or flips drawing objects by id, to a frame or by offsets.",
+  "description": "Sets the frame of the one object `ids` names ({ids: [one id], frame}), or moves (dx, dy), rotates or flips the objects `ids` names.",
   "params": {
    "frame": {
     "type": "object",

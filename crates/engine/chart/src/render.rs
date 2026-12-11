@@ -5,7 +5,7 @@ use std::f32::consts::{PI, TAU};
 
 use kition_office_core::chart::LegendPos;
 use kition_sheet_model::stored::Axis;
-use kition_sheet_model::{Chart, Plot, Theme};
+use kition_sheet_model::{Chart, MainAxes, Plot, Theme};
 
 use crate::axis::{Fmt, Scale, clean, fixed_scale, nice_scale, with_bounds};
 use crate::resolve::{MAX_POINTS, MAX_SERIES, series_color};
@@ -911,9 +911,9 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
             let code = members.first().and_then(|i| data.series.get(*i)).map(|s| s.number_format.as_str()).unwrap_or("General");
             (nice_scale(lo, hi, force_zero), Fmt::new(code))
         };
-        // The primary value axis as a person set it.
-        if !axis {
-            let a = &y_axis(chart);
+        // The value axis as a person set it: the primary, or the secondary one on the right.
+        let set = if axis { chart.secondary_axis().cloned() } else { Some(y_axis(chart)) };
+        if let Some(a) = &set {
             scale = with_bounds(scale, a.min, a.max, a.major);
             if let Some(code) = &a.number_format {
                 fmt = Fmt::new(code);
@@ -926,7 +926,7 @@ fn cartesian(ctx: &mut Ctx, chart: &Chart, data: &ChartData, area: Bx, horizonta
     }
     let Some((s1, f1)) = axes.first() else { return };
     let y1 = ValAxis { scale: *s1, fmt: f1, hidden: y_axis(chart).hidden };
-    let y2 = axes.get(1).map(|(s, f)| ValAxis { scale: *s, fmt: f, hidden: false });
+    let y2 = axes.get(1).map(|(s, f)| ValAxis { scale: *s, fmt: f, hidden: chart.secondary_axis().is_some_and(|a| a.hidden) });
     let labels: Vec<String> = if x_axis(chart).hidden { Vec::new() } else { (0..ncat).map(|j| cat_label(data, j)).collect() };
     let plot = frame(ctx, area, CatAxis::Labels(&labels), &y1, y2.as_ref(), horizontal, gridlines(chart));
     if !plot.ok() {

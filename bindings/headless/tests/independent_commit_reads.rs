@@ -29,7 +29,7 @@ async fn row_resize_holds_connector_endpoints_used_by_shared_rerouting() {
         ]);
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
+            fixture.colleague(&[("drawing.transform", json!({"ids": ["drawing:1"],"dx":30}))]);
         } else {
             fixture.colleague(&[("range.setValues", json!({"range":"Sheet2!D10","values":[["unrelated"]]}))]);
         }
@@ -59,7 +59,7 @@ async fn workbook_protection_only_holds_workbook_state() {
         if related {
             fixture.colleague(&[("workbook.protect", json!({"protectedStructure":true}))]);
         } else {
-            fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
+            fixture.colleague(&[("drawing.transform", json!({"ids": ["drawing:1"],"dx":30}))]);
         }
         check(
             fixture.run(basis, "workbook.protect", json!({"protectedStructure":false})).await,

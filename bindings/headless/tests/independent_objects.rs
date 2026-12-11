@@ -42,11 +42,11 @@ async fn reconnect_holds_the_geometry_that_gives_the_target_site() {
         fixture.colleague(&[("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"}))]);
         let basis = fixture.basis().await;
         if related {
-            fixture.colleague(&[("drawing.format", json!({"id":"drawing:3","geometry":{"preset":"triangle"}}))]);
+            fixture.colleague(&[("drawing.format", json!({"ids": ["drawing:3"],"geometry":{"preset":"triangle"}}))]);
         } else {
             fixture.colleague(&[("cell.set", json!({"cell":"A1","input":"unrelated"}))]);
         }
-        let result = fixture.run(basis, "drawing.reconnect", json!({"id":"drawing:4","end":"end","to":"drawing:3","site":0})).await;
+        let result = fixture.run(basis, "drawing.reconnect", json!({"ids": ["drawing:4"],"end":"end","to":"drawing:3","site":0})).await;
         assert_guard(result, related);
         fixture.shutdown().await;
     }
@@ -134,7 +134,7 @@ async fn ink_creation_holds_group_ids_used_by_global_id_allocation() {
         if related {
             fixture.colleague(&[("drawing.group", json!({"ids":["drawing:1","drawing:2"]}))]);
         } else {
-            fixture.colleague(&[("drawing.format", json!({"id":"drawing:1","fill":{"color":{"rgb":"#123456"}}}))]);
+            fixture.colleague(&[("drawing.format", json!({"ids": ["drawing:1"],"fill":{"color":{"rgb":"#123456"}}}))]);
         }
         let bytes = fixture.bytes();
         let result = fixture

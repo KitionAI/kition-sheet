@@ -159,7 +159,7 @@ fn a_forecast_trendline_stays_in_the_plot() {
     let mut s = workbook(json!([["Month", "Sales"], ["Jan", 10], ["Feb", 14], ["Mar", 19], ["Apr", 22]]));
     s.execute("chart.insert", json!({"range": "A1:B5", "kind": "line"})).unwrap();
     let id = chart(&s).id.to_string();
-    s.execute("drawing.chart", json!({"id": id, "seriesFormat": [{"index": 0, "trendline": {"kind": "linear", "forward": 6}}]})).unwrap();
+    s.execute("drawing.chart", json!({"ids": [id], "seriesFormat": [{"index": 0, "trendline": {"kind": "linear", "forward": 6}}]})).unwrap();
     let d = data(&s);
     let c = chart(&s);
     let prims = render(&c, &d, 400.0, 300.0, &Approx);
@@ -185,7 +185,7 @@ fn a_forecast_trendline_stays_in_the_plot() {
     let mut s = workbook(json!([["X", "Y"], [1, 2], [2, 4], [3, 6]]));
     s.execute("chart.insert", json!({"range": "A1:B4", "kind": "scatter"})).unwrap();
     let id = chart(&s).id.to_string();
-    s.execute("drawing.chart", json!({"id": id, "seriesFormat": [{"index": 0, "trendline": {"kind": "linear", "forward": 5}}]})).unwrap();
+    s.execute("drawing.chart", json!({"ids": [id], "seriesFormat": [{"index": 0, "trendline": {"kind": "linear", "forward": 5}}]})).unwrap();
     let prims = render(&chart(&s), &data(&s), 400.0, 300.0, &Approx);
     assert!(inside(&prims, 400.0, 300.0));
 }

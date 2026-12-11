@@ -522,6 +522,39 @@ pub trait MainAxes {
     /// The value axis's title.
     fn y_title(&self) -> Option<&str>;
     fn set_y_title(&mut self, title: Option<String>);
+    /// The secondary value axis (on the right, id 4, crossing its hidden category axis 3 at its
+    /// end): the axis of the series that are `secondary`, kept with its scale, number format,
+    /// title and gridlines. A stored axis beside the main two.
+    fn secondary_axis(&self) -> Option<&stored::Axis>;
+    /// The secondary value axis, made as a new one when there is none (after the main axes).
+    fn secondary_axis_mut(&mut self) -> &mut stored::Axis;
+    /// Leaves the chart without a secondary value axis.
+    fn drop_secondary_axis(&mut self);
+}
+
+/// The secondary value axis's id, as a described chart's (`kition_office_core::chart::SECONDARY_AXIS_ID`).
+pub const SECONDARY_AXIS_ID: u32 = kition_office_core::chart::SECONDARY_AXIS_ID;
+/// The id of the hidden category axis the secondary value axis crosses.
+pub const SECONDARY_CATEGORY_AXIS_ID: u32 = 3;
+
+/// A new secondary value axis: on the right, crossing its category axis at its end, no gridlines.
+pub fn new_secondary_axis() -> stored::Axis {
+    stored::Axis {
+        id: SECONDARY_AXIS_ID,
+        kind: stored::AxisKind::Value,
+        position: stored::AxisPos::Right,
+        cross_axis: SECONDARY_CATEGORY_AXIS_ID,
+        crosses: Some(stored::Crosses::Max),
+        ..Default::default()
+    }
+}
+
+fn secondary_index(c: &stored::Chart) -> Option<usize> {
+    let main = c.main_axes();
+    c.axes
+        .iter()
+        .enumerate()
+        .position(|(i, a)| Some(i) != main.0 && Some(i) != main.1 && a.kind == stored::AxisKind::Value && a.position == stored::AxisPos::Right)
 }
 
 impl MainAxes for stored::Chart {
@@ -577,6 +610,28 @@ impl MainAxes for stored::Chart {
                 self.value_axis_mut().title = title;
             }
             None => {}
+        }
+    }
+
+    fn secondary_axis(&self) -> Option<&stored::Axis> {
+        secondary_index(self).map(|i| &self.axes[i])
+    }
+
+    fn secondary_axis_mut(&mut self) -> &mut stored::Axis {
+        self.make_main_axes();
+        let i = match secondary_index(self) {
+            Some(i) => i,
+            None => {
+                self.axes.push(new_secondary_axis());
+                self.axes.len() - 1
+            }
+        };
+        &mut self.axes[i]
+    }
+
+    fn drop_secondary_axis(&mut self) {
+        if let Some(i) = secondary_index(self) {
+            self.axes.remove(i);
         }
     }
 }

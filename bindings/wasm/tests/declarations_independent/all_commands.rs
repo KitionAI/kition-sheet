@@ -222,15 +222,13 @@ fn object_roles(id: &str) -> (Option<&'static str>, &'static [(&'static str, &'s
         // chart/on on that branch before execution. Chart on remains supported.
         "chart.shapeFill" => (Some("chart"), &[("id", &["Shape"]), ("chart", &["Chart"])], &[]),
         "drawing.arrange" => (Some("ids"), &[("ids", &["Shape", "Chart"])], &[]),
-        "drawing.chart" => (Some("ids"), &[("ids", &["Chart"]), ("id", &["Chart"])], &[]),
+        "drawing.chart" => (Some("ids"), &[("ids", &["Chart"])], &[]),
         "drawing.connect" => (None, &[("from", &["Shape"]), ("to", &["Shape"])], &[]),
-        "drawing.delete" | "drawing.format" | "drawing.transform" => {
-            (Some("ids"), &[("ids", &["Shape", "Chart", "Group"]), ("id", &["Shape", "Chart", "Group"])], &[])
-        }
+        "drawing.delete" | "drawing.format" | "drawing.transform" => (Some("ids"), &[("ids", &["Shape", "Chart", "Group"])], &[]),
         "drawing.group" => (Some("ids"), &[("ids", &["Shape", "Group"])], &[]),
         "drawing.ungroup" => (Some("ids"), &[("ids", &["Group"])], &[]),
-        "drawing.reconnect" => (Some("id"), &[("id", &["Shape"]), ("to", &["Shape"])], &["point"]),
-        "drawing.text" => (Some("id"), &[("id", &["Shape"])], &[]),
+        "drawing.reconnect" => (Some("ids"), &[("ids", &["Shape"]), ("to", &["Shape"])], &["point"]),
+        "drawing.text" => (Some("ids"), &[("ids", &["Shape"])], &[]),
         "drawing.erase" => (None, &[], &["sheet", "path", "x", "y"]),
         // The pinned SDK reads top-level place keys literally; the
         // precise point dependencies remain in Under.
@@ -689,9 +687,8 @@ const CHART: &[&str] = &["Chart"];
 fn baseline_drawing_parameters(command: &str) -> &'static [&'static str] {
     match command {
         "drawing.describe" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "arrange.align" | "arrange.group" => &["ids"],
-        "drawing.transform" | "drawing.format" | "drawing.delete" | "drawing.chart" => &["ids", "id"],
-        "drawing.text"
-        | "shape.setText"
+        "drawing.transform" | "drawing.format" | "drawing.delete" | "drawing.chart" | "drawing.text" => &["ids"],
+        "shape.setText"
         | "object.move"
         | "object.delete"
         | "object.setAnchorMode"
@@ -699,7 +696,7 @@ fn baseline_drawing_parameters(command: &str) -> &'static [&'static str] {
         | "arrange.sendBackward"
         | "arrange.rotate"
         | "chart.shapeOutline" => &["id"],
-        "drawing.reconnect" => &["id", "to"],
+        "drawing.reconnect" => &["ids", "to"],
         "drawing.connect" => &["from", "to"],
         "chart.shapeFill" => &["id", "chart"],
         "chart.set"
@@ -718,13 +715,14 @@ fn baseline_drawing_parameters(command: &str) -> &'static [&'static str] {
 fn baseline_types(command: &str) -> &'static [(&'static str, &'static [&'static str])] {
     match command {
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
-        "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
-        "drawing.text" | "shape.setText" | "arrange.rotate" | "chart.shapeOutline" => &[("id", SHAPE)],
-        "drawing.chart" => &[("ids", CHART), ("id", CHART)],
+        "drawing.reconnect" => &[("ids", SHAPE), ("to", SHAPE)],
+        "drawing.text" => &[("ids", SHAPE)],
+        "shape.setText" | "arrange.rotate" | "chart.shapeOutline" => &[("id", SHAPE)],
+        "drawing.chart" => &[("ids", CHART)],
         "chart.shapeFill" => &[("id", SHAPE), ("chart", CHART)],
         "drawing.group" | "drawing.ungroup" | "arrange.group" => &[("ids", SHAPE)],
         id if id.starts_with("chart.") => &[("chart", CHART)],
-        _ => &[("ids", DRAWING), ("id", DRAWING)],
+        _ => &[("ids", DRAWING)],
     }
 }
 
@@ -1096,19 +1094,24 @@ fn object_probe() -> (Set, Set, Set) {
             params["chart"] = json!(4);
         }
         let chart_path = id == "drawing.chart";
+        let one = json!(if chart_path {
+            4
+        } else if id == "ink.toShape" {
+            1
+        } else if id == "drawing.reconnect" {
+            connector
+        } else {
+            2
+        });
         if params.get("id").is_some() {
-            params["id"] = json!(if chart_path {
-                4
-            } else if id == "ink.toShape" {
-                1
-            } else if id == "drawing.reconnect" {
-                connector
-            } else {
-                2
-            });
+            params["id"] = one.clone();
         }
         if params.get("ids").is_some() {
-            params["ids"] = json!(if id == "drawing.ungroup" { vec![group] } else { vec![2, 3] });
+            params["ids"] = if super::objects::one_object(id, &params) {
+                json!([one])
+            } else {
+                json!(if id == "drawing.ungroup" { vec![group] } else { vec![2, 3] })
+            };
         }
         if params.get("from").is_some() {
             params["from"] = json!(2);

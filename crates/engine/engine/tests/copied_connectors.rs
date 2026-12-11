@@ -23,7 +23,7 @@ fn copied_sheet_connectors_reference_the_copied_shapes() {
     assert_eq!(connection.end.unwrap().id, endpoints[1], "the copied end must follow the copied second shape");
     let connector = copied.shapes.iter().find(|shape| shape.connection.is_some()).unwrap().id;
     let before = kition_sheet_engine::cmd::drawing::to_drawing(copied, copied.shapes.iter().find(|shape| shape.id == connector).unwrap()).frame;
-    session.execute("drawing.transform", json!({"id":endpoints[0],"dx":30})).unwrap();
+    session.execute("drawing.transform", json!({"ids": [endpoints[0]],"dx":30})).unwrap();
     let copied = session.doc().unwrap().wb.active().unwrap();
     let after = kition_sheet_engine::cmd::drawing::to_drawing(copied, copied.shapes.iter().find(|shape| shape.id == connector).unwrap()).frame;
     assert_ne!(after, before, "the copied connector must reroute when its copied endpoint moves");

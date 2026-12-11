@@ -99,7 +99,7 @@ async fn drawing_transform_holds_the_kind_that_selects_its_supported_operations(
             fixture.colleague(&[("cell.set", json!({"sheet":"Sheet2","cell":"A1","input":"unrelated"}))]);
         }
         let bytes = fixture.bytes();
-        let result = fixture.run(basis, "drawing.transform", json!({"id":"drawing:1","rotateBy":90})).await;
+        let result = fixture.run(basis, "drawing.transform", json!({"ids": ["drawing:1"],"rotateBy":90})).await;
         if related {
             if result.as_ref().err().and_then(|error| error["error"]["code"].as_str()) != Some("conflict") {
                 wrong.push(format!("changed kind must conflict before dispatching its new transform behavior: {result:?}"));

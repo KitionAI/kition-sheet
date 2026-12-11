@@ -60,7 +60,7 @@ const WITHHELD_VALUES: &[(&str, &str, &str, &str)] = &[
         "chart.insert",
         "kind",
         "combo",
-        "drawing.insert {kind: \"chart\", range, chart: {kind: \"column\"}}, then drawing.chart {id, seriesFormat: [{index, kind, secondary}]}",
+        "drawing.insert {kind: \"chart\", range, chart: {kind: \"column\"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}",
     ),
 ];
 

@@ -308,19 +308,24 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         if params.get("chart").is_some_and(Value::is_number) {
             params["chart"] = chart.clone();
         }
+        let one = if row.command == "drawing.chart" {
+            chart
+        } else if row.command == "ink.toShape" {
+            ink
+        } else if let Some(image) = image {
+            image
+        } else {
+            connector.unwrap_or(first.clone())
+        };
         if params.get("id").is_some() {
-            params["id"] = if row.command == "drawing.chart" {
-                chart
-            } else if row.command == "ink.toShape" {
-                ink
-            } else if let Some(image) = image {
-                image
-            } else {
-                connector.unwrap_or(first.clone())
-            };
+            params["id"] = one.clone();
         }
         if params.get("ids").is_some() {
-            params["ids"] = group.map_or_else(|| json!([first, second]), |group| json!([group]));
+            params["ids"] = if super::objects::one_object(row.command, &params) {
+                json!([one])
+            } else {
+                group.map_or_else(|| json!([first, second]), |group| json!([group]))
+            };
         }
         if row.command == "drawing.connect" {
             params["from"] = first;

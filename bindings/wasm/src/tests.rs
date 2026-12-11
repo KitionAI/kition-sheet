@@ -578,13 +578,13 @@ fn art_text_fills_its_box_and_bends() {
         img.chunks(4).filter(|p| p[0] < 100 && p[1] < 100).count()
     };
     let flat = low(&doc);
-    doc.execute("drawing.text", json!({ "id": id, "warp": "textInflate" })).unwrap();
+    doc.execute("drawing.text", json!({ "ids": [id], "warp": "textInflate" })).unwrap();
     let bent = low(&doc);
     assert!(flat < 20 && bent > 200, "flat {flat}, bent {bent}");
     let d = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
     assert_eq!(d["objects"][0]["text"]["warp"]["preset"], "textInflate");
     // Its adjust value is drawn: a shallow inflate leaves the bottom edge's corners empty.
-    doc.execute("drawing.text", json!({ "id": id, "warp": { "preset": "textInflate", "adjust": { "adj": 2000 } } })).unwrap();
+    doc.execute("drawing.text", json!({ "ids": [id], "warp": { "preset": "textInflate", "adjust": { "adj": 2000 } } })).unwrap();
     assert_ne!(low(&doc), bent);
 }
 

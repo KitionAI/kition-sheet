@@ -90,19 +90,19 @@ ROW drawing.insert | params={"kind":"textBox","text":"Note"} | resolves=active s
 ROW drawing.insert | params={"kind":"chart","range":"A1:C5","chart":{"kind":"column"}} | resolves=delegates chart.insert using range; source sheet prefix forwarded; later apply always active sheet; range absent selection/current region | holds=source values,first-column effective number formats,source name/windows,default-title source,object id allocator; requested frame axis geometry and protection | reads=part | writes=insert chart then supplied shared chart fields and optional frame transform; select id | note=drawing.rs:270; missing range adds selection/current-region boundary
 ROW drawing.delete | params={"ids":[1]} | resolves=numeric-string/number ids on active sheet; id may identify shape,chart,or group key | holds=chosen membership/kind/group membership,active sheet protection; matching group descendants; connector geometry during post-edit reroute; replaced values: entire selected shapes/charts/group descendants | reads=part,active | writes=remove named shapes/charts or every group descendant; selected_shape cleared only if named id | note=drawing.rs:318 delete path; removed content is held under the same-field decision; same-field decision
 ROW drawing.transform | params={"ids":[1],"dx":10,"dy":20} | resolves=numeric ids active sheet; group keys select descendant shapes; chart id selects chart | holds=chosen frame/placement and group membership,protection,axis geometry through old/new anchors; connector connections/endpoints/geometry; chart sources evaluated for response frames on chart path | reads=part | writes=relative transform or group proportional member transforms,reroute connectors | note=drawing.rs:318 relative frame path; group rotate/flip refused
-ROW drawing.transform | params={"id":1,"frame":{"x":10,"y":10,"width":80,"height":40}} | resolves=single numeric shape/chart id active sheet; group allowed for move/scale | holds=old frame for change detection and untouched placement/group restrictions; sheet protection; axes mapping new point; grouped members frames; connector dependencies | reads=part | writes=replace supplied absolute frame; preserve anchor mode; chart sizes clamp20..10000 | note=drawing.rs:318 absolute path; old frame can affect no-op and group scale result
+ROW drawing.transform | params={"ids":[1],"frame":{"x":10,"y":10,"width":80,"height":40}} | resolves=single numeric shape/chart id active sheet; group allowed for move/scale | holds=old frame for change detection and untouched placement/group restrictions; sheet protection; axes mapping new point; grouped members frames; connector dependencies | reads=part | writes=replace supplied absolute frame; preserve anchor mode; chart sizes clamp20..10000 | note=drawing.rs:318 absolute path; old frame can affect no-op and group scale result
 ROW drawing.format | params={"ids":[1],"fill":{"color":{"rgb":"#123456"}}} | resolves=active-sheet numeric shape ids; groups and charts reject nontrivial format | holds=chosen shape kind and previous fill/gradient/alpha for equality,protection; connector rerouting dependencies of changed sheet | reads=part | writes=fill and clears gradient where solid; no source cells on ordinary shape path | note=drawing.rs:318 -> shared ops::Format -> write_back:1037
 ROW drawing.format | params={"ids":[1],"stroke":{"color":{"rgb":"#123456"}},"effects":{"shadow":null}} | resolves=numeric shape ids active sheet | holds=chosen shape kind,line,outline width/dash/alpha and effects preserving omitted members; sheet protection | reads=part | writes=merge stroke/effects or replace geometry when supplied; unchanged fields preserved | note=drawing.rs:1071 shared merge_stroke/default line/effects merge
-ROW drawing.text | params={"id":1,"text":"New text"} | resolves=numeric id active sheet shape,textbox; chart/ink text changes refused; group nontrivial text refused | holds=shape kind,old text with its run marks,textFrame,paragraphs,textKept; protection | reads=part | writes=plain text retexted keeping run looks; explicit paragraphs set the changed alignment and run properties; textKept dropped | note=drawing.rs:1094 and shared ops::Text
-ROW drawing.text | params={"id":1,"warp":"textArchUp"} | resolves=numeric shape id active sheet; warp preset from shared supported list | holds=old shape kind,text,textFrame/paragraphs/textKept; protection | reads=part | writes=textFrame warp replaced/removed, paragraphs kept; textKept dropped | note=drawing.rs:1100 warp-only path
-ROW drawing.reconnect | params={"id":1,"end":"end","to":2,"site":0} | resolves=id connector on active sheet; to another active-sheet shape id; site INDEX of target geometry | holds=connector kind,preset/frame/connections; target existence,geometry,frame; opposite endpoint; axes through recalculated connector anchors; protection | reads=part | writes=replace one connection end; reroute connector to target site | note=drawing.rs:954 validates target existence; connect::reroute resolves target site
-ROW drawing.reconnect | params={"id":1,"end":"end","point":[20,30]} | resolves=id active-sheet connector; no to frees endpoint | holds=connector kind,preset,frame,other connection end,opposite endpoint geometry if glued,axes/protection | reads=part | writes=free endpoint and optionally move endpoint; reroute remaining glued end | note=drawing.rs:318 shared ops::Reconnect
+ROW drawing.text | params={"ids":[1],"text":"New text"} | resolves=numeric id active sheet shape,textbox; chart/ink text changes refused; group nontrivial text refused | holds=shape kind,old text with its run marks,textFrame,paragraphs,textKept; protection | reads=part | writes=plain text retexted keeping run looks; explicit paragraphs set the changed alignment and run properties; textKept dropped | note=drawing.rs:1094 and shared ops::Text
+ROW drawing.text | params={"ids":[1],"warp":"textArchUp"} | resolves=numeric shape id active sheet; warp preset from shared supported list | holds=old shape kind,text,textFrame/paragraphs/textKept; protection | reads=part | writes=textFrame warp replaced/removed, paragraphs kept; textKept dropped | note=drawing.rs:1100 warp-only path
+ROW drawing.reconnect | params={"ids":[1],"end":"end","to":2,"site":0} | resolves=id connector on active sheet; to another active-sheet shape id; site INDEX of target geometry | holds=connector kind,preset/frame/connections; target existence,geometry,frame; opposite endpoint; axes through recalculated connector anchors; protection | reads=part | writes=replace one connection end; reroute connector to target site | note=drawing.rs:954 validates target existence; connect::reroute resolves target site
+ROW drawing.reconnect | params={"ids":[1],"end":"end","point":[20,30]} | resolves=id active-sheet connector; no to frees endpoint | holds=connector kind,preset,frame,other connection end,opposite endpoint geometry if glued,axes/protection | reads=part | writes=free endpoint and optionally move endpoint; reroute remaining glued end | note=drawing.rs:318 shared ops::Reconnect
 ROW drawing.connect | params={"from":1,"to":2} | resolves=from/to numeric strings or numbers converted u32,active-sheet SHAPES only; sites explicit indices else nearest geometry sites | holds=both endpoints kind,preset/custom geometry,frame; sheet axes; protection; object id allocator | reads=part | writes=append connector with new frame and stored endpoint ids/sites; selects connector | note=drawing.rs:424 -> Connect::sites
 ROW drawing.group | params={"ids":[1,2]} | resolves=active-sheet shapes or outermost group keys; charts refused; nested member ids refused | holds=chosen memberships,kind,group hierarchy/top-level status; protection; object id allocator | reads=part | writes=prepend fresh outer group key on each matched descendant shape; selects group | note=drawing.rs:466; preserves member order and frames
 ROW drawing.ungroup | params={"ids":[3]} | resolves=ids numeric group keys active sheet; every named id must be group | holds=group membership/hierarchy and member order; member geometry for group_object response; protection | reads=part | writes=remove group keys from every descendant,clear selected_shape,return direct members | note=drawing.rs:510; nested groups may be ungrouped directly
 ROW drawing.arrange | params={"ids":[1],"order":"forward"} | resolves=ids strings/numbers on active sheet,shape and chart stacks separately; group keys absent from shape stack not found | holds=chosen memberships and active-sheet shape/chart z orders,protection | reads=part | writes=reorder shape/chart lists preserving order within selected set; charts remain above shapes | note=drawing.rs:542 -> shared arrange::arrange
-ROW drawing.chart | params={"id":1,"title":"New title"} | resolves=exactly one numeric chart id active sheet; shape ids refused | holds=chosen chart type/series/settings; all evaluated name/value/category series formulas and their nested sources/names/tables/address windows; category number formats/date system; protection | reads=part | writes=supplied chart members preserving others; guards against changed categories/names/values; returns frames | note=drawing.rs:352 -> chart_spec.rs:135,247; series payload values treated as comparison,not source storage
-ROW drawing.chart | params={"id":1,"series":[{"name":"Sales","values":[1,2],"color":{"rgb":"#123456"}}]} | resolves=one numeric chart active sheet; series are positional payload entries | holds=resolved chart series name/value/category data,series membership/order and current types/settings,source dependencies and format/date interpretation | reads=part | writes=only allowed series visual fields after exact name/value length/content checks; pie one-series and combo constraints | note=chart_spec.rs:284,318 values that differ are refused
+ROW drawing.chart | params={"ids":[1],"title":"New title"} | resolves=exactly one numeric chart id active sheet; shape ids refused | holds=chosen chart type/series/settings; all evaluated name/value/category series formulas and their nested sources/names/tables/address windows; category number formats/date system; protection | reads=part | writes=supplied chart members preserving others; guards against changed categories/names/values; returns frames | note=drawing.rs:352 -> chart_spec.rs:135,247; series payload values treated as comparison,not source storage
+ROW drawing.chart | params={"ids":[1],"series":[{"name":"Sales","values":[1,2],"color":{"rgb":"#123456"}}]} | resolves=one numeric chart active sheet; series are positional payload entries | holds=resolved chart series name/value/category data,series membership/order and current types/settings,source dependencies and format/date interpretation | reads=part | writes=only allowed series visual fields after exact name/value length/content checks; pie one-series and combo constraints | note=chart_spec.rs:284,318 values that differ are refused
 "##;
 
 // Pinned after reviewing the complete delegated paths. The original blind rows
@@ -177,9 +177,15 @@ pub const REVIEWED_CHART_FIELDS: &[(&str, &str, &[&str], &str)] = &[
     ),
 ];
 
+/// Whether a drawing command's `ids` names exactly one object: `drawing.text`, `drawing.chart`,
+/// `drawing.reconnect`, and `drawing.transform` with a `frame` (the other `ids` name several).
+pub(crate) fn one_object(command: &str, params: &serde_json::Value) -> bool {
+    matches!(command, "drawing.text" | "drawing.chart" | "drawing.reconnect") || command == "drawing.transform" && params.get("frame").is_some()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{READINGS, REVIEWED_CHART_FIELDS, REVIEWED_EDITOR};
+    use super::{READINGS, REVIEWED_CHART_FIELDS, REVIEWED_EDITOR, one_object};
     use std::collections::BTreeSet;
 
     // Pinned after declaration review; parameter roles come from the retained
@@ -206,15 +212,13 @@ mod tests {
                 // rejects chart/on there. Chart on retains its typed target.
                 "chart.shapeFill" => (Some("chart"), &[("id", &["Shape"]), ("chart", &["Chart"])], &[]),
                 "drawing.arrange" => (Some("ids"), &[("ids", &["Shape", "Chart"])], &[]),
-                "drawing.chart" => (Some("ids"), &[("ids", &["Chart"]), ("id", &["Chart"])], &[]),
+                "drawing.chart" => (Some("ids"), &[("ids", &["Chart"])], &[]),
                 "drawing.connect" => (None, &[("from", &["Shape"]), ("to", &["Shape"])], &[]),
-                "drawing.delete" | "drawing.format" | "drawing.transform" => {
-                    (Some("ids"), &[("ids", &["Shape", "Chart", "Group"]), ("id", &["Shape", "Chart", "Group"])], &[])
-                }
+                "drawing.delete" | "drawing.format" | "drawing.transform" => (Some("ids"), &[("ids", &["Shape", "Chart", "Group"])], &[]),
                 "drawing.group" => (Some("ids"), &[("ids", &["Shape", "Group"])], &[]),
                 "drawing.ungroup" => (Some("ids"), &[("ids", &["Group"])], &[]),
-                "drawing.reconnect" => (Some("id"), &[("id", &["Shape"]), ("to", &["Shape"])], &["point"]),
-                "drawing.text" => (Some("id"), &[("id", &["Shape"])], &[]),
+                "drawing.reconnect" => (Some("ids"), &[("ids", &["Shape"]), ("to", &["Shape"])], &["point"]),
+                "drawing.text" => (Some("ids"), &[("ids", &["Shape"])], &[]),
                 "drawing.erase" => (None, &[], &["sheet", "path", "x", "y"]),
                 // The pinned SDK reads top-level place keys literally; the
                 // precise point dependencies remain in Under.
@@ -605,19 +609,21 @@ mod tests {
                 params["chart"] = json!(4);
             }
             let chart_path = id == "drawing.chart";
+            let one = json!(if chart_path {
+                4
+            } else if id == "ink.toShape" {
+                1
+            } else if id == "drawing.reconnect" {
+                connector
+            } else {
+                2
+            });
             if params.get("id").is_some() {
-                params["id"] = json!(if chart_path {
-                    4
-                } else if id == "ink.toShape" {
-                    1
-                } else if id == "drawing.reconnect" {
-                    connector
-                } else {
-                    2
-                });
+                params["id"] = one.clone();
             }
             if params.get("ids").is_some() {
-                params["ids"] = json!(if id == "drawing.ungroup" { vec![group] } else { vec![2, 3] });
+                params["ids"] =
+                    if one_object(id, &params) { json!([one]) } else { json!(if id == "drawing.ungroup" { vec![group] } else { vec![2, 3] }) };
             }
             if params.get("from").is_some() {
                 params["from"] = json!(2);

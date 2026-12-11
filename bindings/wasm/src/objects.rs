@@ -93,7 +93,7 @@ impl SheetDocument {
             let unchanged =
                 self.drawing_objects().iter().any(|o| o.id == edit.id.to_string() && o.text.as_ref().is_some_and(|t| t.text() == edit.text));
             if !unchanged {
-                self.session.execute("drawing.text", json!({ "id": edit.id.to_string(), "text": edit.text })).map_err(engine_error)?;
+                self.session.execute("drawing.text", json!({ "ids": [edit.id.to_string()], "text": edit.text })).map_err(engine_error)?;
             }
         }
         Ok(())
@@ -243,7 +243,9 @@ impl SheetDocument {
             let id = made.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
             for (end, at) in ends {
                 let which = if end == 0 { "start" } else { "end" };
-                self.session.execute("drawing.reconnect", json!({ "id": id, "end": which, "to": at.id, "site": at.site })).map_err(engine_error)?;
+                self.session
+                    .execute("drawing.reconnect", json!({ "ids": [id], "end": which, "to": at.id, "site": at.site }))
+                    .map_err(engine_error)?;
             }
             // The new object is selected.
             self.session.selected_shape = id.parse().ok();
@@ -510,7 +512,7 @@ impl SheetDocument {
                 set(run);
             }
             let paragraphs = serde_json::to_value(&body.paragraphs).map_err(|e| e.to_string())?;
-            self.session.execute("drawing.text", json!({ "id": o.id, "text": { "paragraphs": paragraphs } })).map_err(engine_error)?;
+            self.session.execute("drawing.text", json!({ "ids": [o.id], "text": { "paragraphs": paragraphs } })).map_err(engine_error)?;
         }
         self.edits += 1;
         Ok(json!({ "shapes": true }))

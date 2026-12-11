@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-run-script-fonts
+feature: sheet.drawing.objects
+intent: >-
+  A shape's text run takes the fonts of every script as drawing.describe reads them:
+  `fontFamilyEastAsian`, `themeFont` and `themeFontComplexScript` (with the words `major`,
+  `minor`, `minorEastAsian`…) written with drawing.text read back the same, and a family and a
+  theme font of one script together are refused.
+layer: gate
+source:
+  kind: synthetic
+  from: 'kition-sdk ff6392f, 3e27d24 and 2befaed followed in Sheet (one way per thing, 2026-12-10)'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_runs_script_fonts_are_written_as_read
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-10"

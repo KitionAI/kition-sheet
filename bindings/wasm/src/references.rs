@@ -27,10 +27,9 @@ fn reference_schema(node: &mut serde_json::Value) {
 
 pub(crate) fn drawing_parameters(command: &str) -> &'static [&'static str] {
     match command {
-        "drawing.describe" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "arrange.align" | "arrange.group" => &["ids"],
-        "drawing.transform" | "drawing.format" | "drawing.delete" | "drawing.chart" => &["ids", "id"],
-        "drawing.text"
-        | "shape.setText"
+        "drawing.describe" | "drawing.group" | "drawing.ungroup" | "drawing.arrange" | "arrange.align" | "arrange.group" | "drawing.transform"
+        | "drawing.format" | "drawing.delete" | "drawing.chart" | "drawing.text" => &["ids"],
+        "shape.setText"
         | "object.move"
         | "object.delete"
         | "object.setAnchorMode"
@@ -39,7 +38,7 @@ pub(crate) fn drawing_parameters(command: &str) -> &'static [&'static str] {
         | "arrange.rotate"
         | "ink.toShape"
         | "chart.shapeOutline" => &["id"],
-        "drawing.reconnect" => &["id", "to"],
+        "drawing.reconnect" => &["ids", "to"],
         "drawing.connect" => &["from", "to"],
         "chart.shapeFill" => &["id", "chart"],
         "chart.set"
@@ -59,15 +58,16 @@ pub(crate) fn drawing_parameters(command: &str) -> &'static [&'static str] {
 fn types(command: &str) -> &'static [(&'static str, &'static [&'static str])] {
     match command {
         "drawing.connect" => &[("from", SHAPE), ("to", SHAPE)],
-        "drawing.reconnect" => &[("id", SHAPE), ("to", SHAPE)],
-        "drawing.text" | "shape.setText" | "arrange.rotate" | "chart.shapeOutline" | "ink.toShape" => &[("id", SHAPE)],
-        "drawing.chart" => &[("ids", CHART), ("id", CHART)],
+        "drawing.reconnect" => &[("ids", SHAPE), ("to", SHAPE)],
+        "drawing.text" => &[("ids", SHAPE)],
+        "shape.setText" | "arrange.rotate" | "chart.shapeOutline" | "ink.toShape" => &[("id", SHAPE)],
+        "drawing.chart" => &[("ids", CHART)],
         "chart.shapeFill" => &[("id", SHAPE), ("chart", CHART)],
         "drawing.group" => &[("ids", SHAPE_GROUP)],
         "drawing.ungroup" => &[("ids", GROUP)],
         "drawing.arrange" => &[("ids", SHAPE_CHART)],
         "object.delete" | "object.move" | "object.setAnchorMode" => &[("id", ANCHOR)],
-        "drawing.delete" | "drawing.format" | "drawing.transform" => &[("ids", SHARED_DRAWING), ("id", SHARED_DRAWING)],
+        "drawing.delete" | "drawing.format" | "drawing.transform" => &[("ids", SHARED_DRAWING)],
         "arrange.align" | "arrange.group" => &[("ids", ANCHOR)],
         "arrange.bringForward" | "arrange.sendBackward" => &[("id", ANCHOR)],
         id if id.starts_with("chart.") => &[("chart", CHART)],

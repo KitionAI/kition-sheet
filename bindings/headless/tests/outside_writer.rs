@@ -1029,7 +1029,7 @@ async fn chart_handlers_hold_the_source_cells_they_read() {
         ("chart.selectData", json!({"chart":"drawing:4","range":"A1:B12"})),
         ("chart.switchRowColumn", json!({"chart":"drawing:4"})),
         ("chart.changeColors", json!({"chart":"drawing:4","palette":"monochrome"})),
-        ("drawing.chart", json!({"id":"drawing:4","title":"New title"})),
+        ("drawing.chart", json!({"ids": ["drawing:4"],"title":"New title"})),
     ] {
         let f = Fixture::new();
         f.colleague(&[("chart.insert", json!({"range":"Data!A1:B12","kind":"pie"}))]);
@@ -1063,7 +1063,7 @@ async fn chart_formula_sources(existing: bool) {
         ("chart.selectData", json!({"chart":"drawing:4","range":"A1:B12"})),
         ("chart.switchRowColumn", json!({"chart":"drawing:4"})),
         ("chart.changeColors", json!({"chart":"drawing:4","palette":"monochrome"})),
-        ("drawing.chart", json!({"id":"drawing:4","title":"New title"})),
+        ("drawing.chart", json!({"ids": ["drawing:4"],"title":"New title"})),
         ("drawing.transform", json!({"ids":["drawing:4"],"dx":10})),
     ] {
         for (cell, expected) in [("D1", false), ("Z20", true)] {
@@ -1208,7 +1208,7 @@ async fn structured_formula_allows_changes_outside_its_source_column() {
     for (command, params) in [
         ("range.setValues", json!({"range":"B20","values":[["99"]]})),
         ("range.setValues", json!({"range":"A7","values":[["Another label"]]})),
-        ("drawing.transform", json!({"id":"drawing:1","dx":200})),
+        ("drawing.transform", json!({"ids": ["drawing:1"],"dx":200})),
     ] {
         let f = Fixture::new();
         f.colleague(&[
@@ -1426,7 +1426,7 @@ const CHANGES: &[(&str, &str, &str, [bool; 4])] = &[
     ("target-cell", "cell.set", r#"{"sheet":"Data","cell":"B7","input":"99"}"#, [false, true, false, false]),
     ("insert-before", "row.insert", r#"{"rows":"Data!2:2"}"#, [false, true, true, true]),
     ("insert-after", "row.insert", r#"{"rows":"Data!11:11"}"#, [false, false, false, false]),
-    ("target-text", "drawing.text", r#"{"id":"drawing:1","text":"theirs"}"#, [true, false, false, false]),
+    ("target-text", "drawing.text", r#"{"ids":["drawing:1"],"text":"theirs"}"#, [true, false, false, false]),
     ("move-ink", "drawing.transform", r#"{"ids":["drawing:3"],"dx":200}"#, [false, false, true, false]),
     ("rename-target", "sheet.rename", r#"{"sheet":0,"name":"OldData"}"#, [false, false, false, true]),
     ("rename-other", "sheet.rename", r#"{"sheet":1,"name":"Journal"}"#, [false, false, false, false]),
@@ -1435,7 +1435,7 @@ const CHANGES: &[(&str, &str, &str, [bool; 4])] = &[
 #[tokio::test(flavor = "multi_thread")]
 async fn fifty_rounds_mixed_table_with_fixed_necessity_rules() {
     let forms = [
-        ("id", "drawing.text", json!({"id":"drawing:1","text":"mine"})),
+        ("id", "drawing.text", json!({"ids": ["drawing:1"],"text":{"paragraphs":[{"runs":[{"text":"mine"}]}]}})),
         ("sheet id", "range.setValues", json!({"sheet":"sheet:1","range":"B7","values":[["42"]]})),
         ("point", "drawing.erase", json!({"x":50,"y":100})),
         ("structural", "row.insert", json!({"rows":"Data!7:7"})),
@@ -1669,9 +1669,10 @@ async fn recalculated_values_are_counted_in_the_receipt() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_parent_move_holds_child_position_but_not_child_text() {
-    for (write, params, refused) in
-        [("drawing.text", json!({"id":"drawing:1","text":"mine"}), false), ("drawing.transform", json!({"ids":["drawing:1"],"dx":10}), true)]
-    {
+    for (write, params, refused) in [
+        ("drawing.text", json!({"ids": ["drawing:1"],"text":{"paragraphs":[{"runs":[{"text":"mine"}]}]}}), false),
+        ("drawing.transform", json!({"ids":["drawing:1"],"dx":10}), true),
+    ] {
         let f = Fixture::new();
         f.colleague(&[("drawing.group", json!({"ids":["drawing:1","drawing:2"]}))]);
         let grouped = SheetDocument::open("Book.xlsx", &f.bytes()).unwrap();
@@ -1733,14 +1734,14 @@ async fn blank_axes_do_not_hide_insertions_before_a_structural_gap() {
 async fn text_by_id_holds_text_and_survives_a_move_but_not_a_text_change_or_deletion() {
     for (command, params, conflict) in [
         ("drawing.transform", json!({"ids":["drawing:1"],"dx":100}), false),
-        ("drawing.text", json!({"id":"drawing:1","text":"theirs"}), true),
+        ("drawing.text", json!({"ids": ["drawing:1"],"text":{"paragraphs":[{"runs":[{"text":"theirs"}]}]}}), true),
         ("drawing.delete", json!({"ids":["drawing:1"]}), true),
     ] {
         let f = Fixture::new();
         let basis = f.basis().await;
         f.colleague(&[(command, params)]);
         let before = f.bytes();
-        let ran = f.run(basis, "drawing.text", json!({"id":"drawing:1","text":"mine"})).await;
+        let ran = f.run(basis, "drawing.text", json!({"ids": ["drawing:1"],"text":{"paragraphs":[{"runs":[{"text":"mine"}]}]}})).await;
         if conflict {
             let error = ran.expect_err("the held text or object disappeared");
             assert!(error.to_string().contains(if command == "drawing.delete" { "deleted" } else { "changed" }), "{error}");

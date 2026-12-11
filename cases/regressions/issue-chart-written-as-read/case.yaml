@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-chart-written-as-read
+feature: sheet.drawing.objects
+intent: >-
+  What drawing.describe reads of a chart, drawing.chart writes back by the same names: the
+  secondary value axis is axis 4, refused while no series is secondary and formatted (scale,
+  number format, title) in the call that makes a series secondary; the chart's `text` (size,
+  colour, font, weight) and a point's colour are kept. drawing.describe lists the axes 1, 2 and 4,
+  the saved and reopened workbook reads the same, and a series back on the primary axis takes
+  axis 4 with it.
+layer: gate
+source:
+  kind: synthetic
+  from: 'kition-sdk 3b4182c and 9d86dd7 followed in Sheet (one way per thing, 2026-12-10)'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_charts_secondary_axis_text_and_point_colours_are_written_as_read
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-10"

@@ -25,29 +25,39 @@ pub fn specs() -> Vec<CommandSpec> {
             "Insert Drawing Object",
             [],
             None,
-            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, axes?} (a chart of the selected cells, or of `range`, as drawing.describe writes one), picture?: {path?, media?, description?} (one of: path, an image file in the workspace; media, a picture the workbook holds, as drawing.describe writes it), range?}",
+            "{kind?: shape|textBox|chart|picture, sheet?, geometry?: {preset, adjust?}, frame?: {x, y, width, height, rotation?, flipH?, flipV?} (sheet points; rotation in degrees, clockwise), placement?: {kind: cell, mode?}, fill?, stroke?, text?, chart?: {kind?, grouping?, title?, legend?, labels?, text?, axes?, series?} (a chart of the selected cells, or of `range`, as drawing.describe writes one; its members as drawing.chart takes them), picture?: {path?, media?, description?} (one of: path, an image file in the workspace; media, a picture the workbook holds, as drawing.describe writes it), range?}",
             has_doc,
             insert
         ),
         cmd!("drawing.delete", "Delete Drawing Objects", [], None, "{ids}", has_doc, |s, p| apply(s, "drawing.delete", p)),
-        cmd!("drawing.transform", "Transform Drawing Objects", [], None, "{ids, frame? | dx?, dy?, rotateBy?, flipH?, flipV?}", has_doc, |s, p| {
-            apply(s, "drawing.transform", p)
-        }),
+        cmd!(
+            "drawing.transform",
+            "Transform Drawing Objects",
+            [],
+            None,
+            "{ids, frame?, dx?, dy?, rotateBy?, flipH?, flipV?} ({ids: [one id], frame} sets one object's frame, one drawing.transform per object; dx, dy, rotateBy, flipH and flipV change each object's)",
+            has_doc,
+            |s, p| { apply(s, "drawing.transform", p) }
+        ),
         cmd!("drawing.format", "Format Drawing Objects", [], None, "{ids, fill?, stroke?, geometry?}", has_doc, |s, p| apply(s, "drawing.format", p)),
         cmd!(
             "drawing.text",
             "Set Drawing Object Text",
             [],
             None,
-            "{id, text?: string | {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?}, warp?}",
+            "{ids, text?: {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads), warp?}",
             has_doc,
             |s, p| apply(s, "drawing.text", p)
         ),
-        cmd!("drawing.reconnect", "Reconnect Connector", [], None, "{id, end: start|end, to?: id, site?: n, point?: [x, y]}", has_doc, |s, p| apply(
-            s,
+        cmd!(
             "drawing.reconnect",
-            p
-        )),
+            "Reconnect Connector",
+            [],
+            None,
+            "{ids: [one connector], end: start|end, to?: id, site?: n, point?: [x, y]}",
+            has_doc,
+            |s, p| apply(s, "drawing.reconnect", p)
+        ),
         cmd!(
             "drawing.connect",
             "Connect Drawing Objects",
@@ -73,7 +83,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Change Chart",
             [],
             None,
-            "{id, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|null, labels?: {value?, position?, numberFormat?}, axes?: [{id, min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: {}|null}], series?: [{name, values, color?}] (colours only: the data are the cells)}",
+            "{ids, kind?, grouping?: clustered|stacked|percentStacked, title?: text|null, legend?: top|bottom|left|right|null, labels?: {value?, position?, numberFormat?}, text?: office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text; the members given change, the others stay), axes?: [{id (as drawing.describe gives it: 1 the category axis, 2 the value axis, 4 the secondary value axis: there once a series is secondary, in this call too), min?, max?, major?, numberFormat?, hidden?, title?, majorGridlines?: office.Stroke ({} the chart's own line) | null (none)}], series?: [{name, values, color?, points?, lineWidth?, marker?, smooth?, trendline?, errorBars?, secondary? (true: drawn against axis 4), kind?, grouping?}] (names, values and categories are the cells', as drawing.describe reads them; a scatter chart's X values are its categories)}",
             has_doc,
             |s, p| apply(s, "drawing.chart", p)
         ),
@@ -386,7 +396,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         .unwrap_or_default();
     if !rest.is_empty() {
         let mut change = Json::Object(rest);
-        change["id"] = json!(id);
+        change["ids"] = json!([id]);
         if let Err(error) = apply(s, "drawing.chart", &change) {
             // Nothing is inserted: the new chart goes again.
             let si = sheet_of_ids("drawing.insert", &s.doc()?.wb, &[&id])?;
@@ -1092,20 +1102,12 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     Ok(())
 }
 
-/// Whether a described text sets no look: no alignment, and runs without properties.
+/// Whether a described text sets no look: paragraphs and runs without any member but their runs
+/// and text.
 fn is_plain(t: &dm::TextBody) -> bool {
     t.paragraphs.iter().all(|p| {
-        p.align.is_none()
-            && p.align_last.is_none()
-            && p.justify_by.is_none()
-            && p.runs.iter().all(|r| {
-                r.font_family.is_none()
-                    && r.font_size.is_none()
-                    && r.bold.is_none()
-                    && r.italic.is_none()
-                    && r.underline.is_none()
-                    && r.color.is_none()
-            })
+        *p == dm::Paragraph { runs: p.runs.clone(), ..dm::Paragraph::default() }
+            && p.runs.iter().all(|r| *r == dm::Run { text: r.text.clone(), ..dm::Run::default() })
     })
 }
 
@@ -1115,7 +1117,7 @@ fn is_plain(t: &dm::TextBody) -> bool {
 /// - its layout (anchor, insets, wrap, autofit) and warp, each when changed;
 /// - plain text (no alignment, no run properties) is put into the stored paragraphs: the
 ///   characters kept keep their looks (`shape_text::retext`);
-/// - paragraphs with the same runs as before take the alignment and run properties that changed;
+/// - paragraphs with the same runs as before take the paragraph and run members that changed;
 /// - other paragraphs replace the stored ones, through the shared conversion, sizes on the file's
 ///   grid.
 fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &dm::TextBody) -> std::result::Result<stored::TextBody, DrawingError> {
@@ -1130,6 +1132,14 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
         if !(matches!(frame.autofit, Some(stored::Autofit::Shrink { .. })) && matches!(body.autofit, Some(stored::Autofit::Shrink { .. }))) {
             body.autofit = frame.autofit;
         }
+    }
+    // Its direction and columns, each when changed, as drawing.describe reads them.
+    if after.text_direction != was.text_direction {
+        body.direction = after.text_direction;
+    }
+    if (after.columns, after.column_spacing) != (was.columns, was.column_spacing) {
+        body.columns = after.columns;
+        body.column_spacing = after.column_spacing.map(quant::length);
     }
     if after.warp != was.warp {
         body.warp.clone_from(&after.warp);
@@ -1160,10 +1170,35 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
         if (a.align, a.align_last, a.justify_by) != (w.align, w.align_last, w.justify_by) {
             (p.props.align, p.props.align_last, p.props.justify_by) = (d.props.align, d.props.align_last, d.props.justify_by);
         }
+        // The paragraph's other members, each when changed.
+        if (a.indent_left, a.indent_right, a.indent_first_line) != (w.indent_left, w.indent_right, w.indent_first_line) {
+            (p.props.margin_left, p.props.margin_right, p.props.indent) = (d.props.margin_left, d.props.margin_right, d.props.indent);
+        }
+        if (a.line_spacing, a.space_before, a.space_after) != (w.line_spacing, w.space_before, w.space_after) {
+            (p.props.line_spacing, p.props.space_before, p.props.space_after) = (d.props.line_spacing, d.props.space_before, d.props.space_after);
+        }
+        if (&a.bullet, &a.bullet_color, a.bullet_size) != (&w.bullet, &w.bullet_color, w.bullet_size) {
+            p.props.bullet.clone_from(&d.props.bullet);
+            p.props.bullet_color.clone_from(&d.props.bullet_color);
+            p.props.bullet_size = d.props.bullet_size;
+        }
+        if a.right_to_left != w.right_to_left {
+            p.props.rtl = d.props.rtl;
+        }
+        if a.level != w.level {
+            p.level = d.level;
+        }
         for (((ar, wr), dr), pr) in a.runs.iter().zip(&w.runs).zip(&d.runs).zip(p.runs.iter_mut()) {
             let (to, from) = (&mut pr.props, &dr.props);
-            if ar.font_family != wr.font_family {
+            // Each script's font: a family or a theme font (`themeFont…`), stored as one member.
+            if (&ar.font_family, ar.theme_font) != (&wr.font_family, wr.theme_font) {
                 to.font_family.clone_from(&from.font_family);
+            }
+            if (&ar.font_family_east_asian, ar.theme_font_east_asian) != (&wr.font_family_east_asian, wr.theme_font_east_asian) {
+                to.font_family_east_asian.clone_from(&from.font_family_east_asian);
+            }
+            if (&ar.font_family_complex_script, ar.theme_font_complex_script) != (&wr.font_family_complex_script, wr.theme_font_complex_script) {
+                to.font_family_complex_script.clone_from(&from.font_family_complex_script);
             }
             if ar.font_size != wr.font_size {
                 to.font_size = from.font_size.map(quant::text_points);
@@ -1179,6 +1214,30 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
             }
             if ar.color != wr.color {
                 to.fill.clone_from(&from.fill);
+            }
+            if ar.strikethrough != wr.strikethrough {
+                to.strikethrough = from.strikethrough;
+            }
+            if ar.baseline != wr.baseline {
+                to.baseline = from.baseline;
+            }
+            if ar.highlight != wr.highlight {
+                to.highlight.clone_from(&from.highlight);
+            }
+            if ar.caps != wr.caps {
+                to.caps = from.caps;
+            }
+            if ar.spacing != wr.spacing {
+                to.spacing = from.spacing;
+            }
+            if ar.stroke != wr.stroke {
+                to.stroke.clone_from(&from.stroke);
+            }
+            if ar.effects != wr.effects {
+                to.effects.clone_from(&from.effects);
+            }
+            if ar.link != wr.link {
+                to.link.clone_from(&from.link);
             }
         }
     }
@@ -1293,7 +1352,7 @@ mod tests {
 
         s.execute("drawing.transform", json!({ "ids": [id], "frame": read["frame"] })).unwrap();
         s.execute("drawing.format", json!({ "ids": [id], "geometry": read["geometry"], "fill": read["fill"], "stroke": read["stroke"] })).unwrap();
-        s.execute("drawing.text", json!({ "id": id, "text": read["text"] })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "text": read["text"] })).unwrap();
         assert_eq!(describe(&mut s, &id), read, "written back, the shape reads the same");
     }
 
@@ -1370,7 +1429,7 @@ mod tests {
             json!({ "ids": [id], "fill": { "color": { "theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}] } }, "geometry": { "preset": "star5" } }),
         )
         .unwrap();
-        s.execute("drawing.text", json!({ "id": id, "text": "Q4" })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "text": "Q4" })).unwrap();
         let o = obj(&mut s, &id);
         assert!((o.frame.x - 130.0).abs() < 1e-3 && (o.frame.y - 60.0).abs() < 1e-3 && (o.frame.rotation - 45.0).abs() < 1e-9, "{:?}", o.frame);
         assert_eq!(o.geometry, dm::Geometry::preset("star5"));
@@ -1430,20 +1489,20 @@ mod tests {
         s.execute("cell.set", json!({ "cell": "B3", "input": "25" })).unwrap();
         assert_eq!(obj(&mut s, &id).chart.unwrap().series[0].values[1], Some(25.0));
 
-        s.execute("drawing.chart", json!({ "id": id, "kind": "column", "labels": { "value": true }, "axes": [{ "id": 2, "title": "USD" }], "series": [{ "name": "East", "values": [10, 25], "color": { "rgb": "#FF0000" } }, { "name": "West", "values": [4, 6] }] })).unwrap();
+        s.execute("drawing.chart", json!({ "ids": [id], "kind": "column", "labels": { "value": true }, "axes": [{ "id": 2, "title": "USD" }], "series": [{ "name": "East", "values": [10, 25], "color": { "rgb": "#FF0000" } }, { "name": "West", "values": [4, 6] }] })).unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
         assert_eq!((c.kind, c.labels.value, c.y_axis.title.as_deref()), (kition_office_core::chart::ChartKind::Column, true, Some("USD")));
         // The members that stood beside them once are refused, naming where they are now.
         for (old, now) in [("dataLabels", "labels.value"), ("yTitle", "axes")] {
-            let e = s.execute("drawing.chart", json!({ "id": id, old: true })).unwrap_err();
+            let e = s.execute("drawing.chart", json!({ "ids": [id], old: true })).unwrap_err();
             assert!(e.to_string().contains(now), "{old}: {e}");
         }
         assert_eq!(c.series[0].color, Some(dm::Color::rgb(stored::Rgb(255, 0, 0))));
         // Its data are the cells': a change to them is refused, and changes nothing.
-        let e = s.execute("drawing.chart", json!({ "id": id, "title": "No", "categories": ["X", "Y"] })).unwrap_err();
+        let e = s.execute("drawing.chart", json!({ "ids": [id], "title": "No", "categories": ["X", "Y"] })).unwrap_err();
         assert!(e.to_string().contains("unsupported") && e.to_string().contains("chart.categories"), "{e}");
         assert_eq!(obj(&mut s, &id).chart.unwrap().title.as_deref(), Some("Sales"));
-        let e = s.execute("drawing.chart", json!({ "id": id, "series": [{ "name": "East", "values": [1, 2] }] })).unwrap_err();
+        let e = s.execute("drawing.chart", json!({ "ids": [id], "series": [{ "name": "East", "values": [1, 2] }] })).unwrap_err();
         assert!(e.to_string().contains("chart.series"), "{e}");
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).chart.unwrap().kind, kition_office_core::chart::ChartKind::Line);
@@ -1463,16 +1522,16 @@ mod tests {
             (c.kind, c.labels.value, c.y_axis.title.as_deref(), c.series[0].values.clone()),
             (kition_office_core::chart::ChartKind::Column, true, Some("USD"), vec![Some(10.0), Some(25.0)])
         );
-        back.execute("drawing.chart", json!({ "id": o.id, "legend": null })).unwrap();
+        back.execute("drawing.chart", json!({ "ids": [o.id], "legend": null })).unwrap();
         assert_eq!(obj(&mut back, &o.id).chart.unwrap().legend, None);
         // A series' smoothing is the chart's.
-        back.execute("drawing.chart", json!({ "id": o.id, "kind": "line", "seriesFormat": [{ "index": 1, "smooth": true }] })).unwrap();
+        back.execute("drawing.chart", json!({ "ids": [o.id], "kind": "line", "seriesFormat": [{ "index": 1, "smooth": true }] })).unwrap();
         assert!(obj(&mut back, &o.id).chart.unwrap().series[1].smooth);
         assert!(back.doc().unwrap().wb.sheets[0].charts[0].series[1].smooth);
         // Axes, label positions, line widths and markers, in one step each, undone, and saved.
         back.execute(
             "drawing.chart",
-            json!({ "id": o.id, "axes": [{ "id": 2, "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, { "id": 1, "hidden": true }], "labels": { "position": "bottom" }, "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
+            json!({ "ids": [o.id], "axes": [{ "id": 2, "min": 0, "max": 50, "major": 10, "numberFormat": "0.0" }, { "id": 1, "hidden": true }], "labels": { "position": "bottom" }, "seriesFormat": [{ "index": 0, "marker": "square", "lineWidth": 4 }] }),
         )
         .unwrap();
         let set = |s: &mut Session| obj(s, &o.id).chart.unwrap();
@@ -1498,12 +1557,12 @@ mod tests {
             [(json!({ "labels": { "position": "outsideEnd" } }), "invalid"), (json!({ "axes": [{ "id": 1, "min": 1 }] }), "unsupported")]
         {
             let mut p = change.clone();
-            p["id"] = json!(o.id);
+            p["ids"] = json!([o.id]);
             let e = back.execute("drawing.chart", p).unwrap_err();
             assert!(e.to_string().contains(says), "{change}: {e}");
         }
         // A type that does not take the position goes back to its own.
-        back.execute("drawing.chart", json!({ "id": o.id, "kind": "column" })).unwrap();
+        back.execute("drawing.chart", json!({ "ids": [o.id], "kind": "column" })).unwrap();
         assert_eq!(set(&mut back).labels.position, None);
         back.execute("drawing.delete", json!({ "ids": [o.id] })).unwrap();
         assert!(back.execute("drawing.describe", json!({})).unwrap()["objects"].as_array().unwrap().iter().all(|o| o["kind"] != "chart"));
@@ -1632,7 +1691,7 @@ mod tests {
             { "align": "center", "runs": [{ "text": "Q3 " }, { "text": "results", "bold": true, "fontSize": 18, "color": { "rgb": "#C00000" } }] },
             { "runs": [{ "text": "up 12%", "italic": true, "underline": "single", "fontFamily": "Arial" }] }
         ]);
-        s.execute("drawing.text", json!({ "id": id, "text": { "paragraphs": paragraphs } })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "text": { "paragraphs": paragraphs } })).unwrap();
         let check = |t: dm::TextBody| {
             assert_eq!(t.text(), "Q3 results\nup 12%");
             assert_eq!(t.paragraphs[0].align, Some(dm::Align::Center));
@@ -1776,7 +1835,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        s.execute("drawing.text", json!({ "id": id, "warp": { "preset": "textArchUp", "adjust": { "adj": 10800000 } } })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "warp": { "preset": "textArchUp", "adjust": { "adj": 10800000 } } })).unwrap();
         let t = obj(&mut s, &id).text.unwrap();
         let w = t.warp.clone().unwrap();
         assert_eq!(
@@ -1790,12 +1849,12 @@ mod tests {
         let again = objects(&back.doc().unwrap().wb).into_iter().find_map(|o| o.text.and_then(|t| t.warp)).unwrap();
         assert_eq!(again, w);
         // Removed: the text stays; undo bends it again.
-        s.execute("drawing.text", json!({ "id": id, "warp": null })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "warp": null })).unwrap();
         let t = obj(&mut s, &id).text.unwrap();
         assert_eq!((t.warp.clone(), t.text().as_str()), (None, "Art text"));
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(obj(&mut s, &id).text.unwrap().warp.unwrap().preset, "textArchUp");
-        assert!(s.execute("drawing.text", json!({ "id": id, "warp": "textSpiral" })).is_err());
+        assert!(s.execute("drawing.text", json!({ "ids": [id], "warp": "textSpiral" })).is_err());
     }
 
     #[test]
@@ -1839,8 +1898,8 @@ mod tests {
                 .to_string()
         };
         let (a, b, line) = (ins(&mut s, "rect", 40.0, 40.0), ins(&mut s, "rect", 300.0, 240.0), ins(&mut s, "line", 150.0, 150.0));
-        s.execute("drawing.reconnect", json!({ "id": line, "end": "start", "to": a, "site": 3 })).unwrap();
-        s.execute("drawing.reconnect", json!({ "id": line, "end": "end", "to": b, "site": 1 })).unwrap();
+        s.execute("drawing.reconnect", json!({ "ids": [line], "end": "start", "to": a, "site": 3 })).unwrap();
+        s.execute("drawing.reconnect", json!({ "ids": [line], "end": "end", "to": b, "site": 1 })).unwrap();
         let o = obj(&mut s, &line);
         let conn = o.connection.clone().unwrap();
         assert_eq!((conn.start.unwrap().id, conn.end.unwrap().id), (a.clone(), b.clone()));
@@ -1880,7 +1939,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 1, "kind": "line", "secondary": true }] })).unwrap();
+        s.execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 1, "kind": "line", "secondary": true }] })).unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
         assert_eq!(
             (c.kind.clone(), c.series[1].kind.clone(), c.series[1].secondary, c.series[0].secondary),
@@ -1895,10 +1954,105 @@ mod tests {
         let again = objects(&back.doc().unwrap().wb).into_iter().find_map(|o| o.chart).unwrap();
         assert_eq!((again.series[1].kind.clone(), again.series[1].secondary), (Some(kition_office_core::chart::ChartKind::Line), true));
         // One type again: no longer a combination.
-        s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 1, "kind": null, "secondary": false }] })).unwrap();
+        s.execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 1, "kind": null, "secondary": false }] })).unwrap();
         let model = s.doc().unwrap().wb.sheet(0).unwrap().charts[0].clone();
         assert_eq!((Plot::of(&model), model.series[1].kind.clone(), model.series[1].secondary), (Plot::Column, None, false));
-        assert!(s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 1, "kind": "pie" }] })).is_err());
+        assert!(s.execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 1, "kind": "pie" }] })).is_err());
+    }
+
+    /// What drawing.describe reads of a chart is written back by the same names: the secondary
+    /// value axis 4 (formatted in the call that makes a series secondary), the chart's text and a
+    /// point's colour; saved and reopened, each reads the same.
+    #[test]
+    fn a_charts_secondary_axis_text_and_point_colours_are_written_as_read() {
+        let mut s = session();
+        for (cell, input) in [
+            ("A1", "Month"),
+            ("B1", "Sales"),
+            ("C1", "Share"),
+            ("A2", "Jan"),
+            ("B2", "100"),
+            ("C2", "0.2"),
+            ("A3", "Feb"),
+            ("B3", "300"),
+            ("C3", "0.5"),
+        ] {
+            s.execute("cell.set", json!({ "cell": cell, "input": input })).unwrap();
+        }
+        let id = s.execute("drawing.insert", json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "column" } })).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        // Axis 4 is refused while no series is secondary.
+        assert!(s.execute("drawing.chart", json!({ "ids": [id], "axes": [{ "id": 4, "max": 1 }] })).is_err());
+        s.execute(
+            "drawing.chart",
+            json!({
+                "ids": [id],
+                "seriesFormat": [{ "index": 1, "kind": "line", "secondary": true }],
+                "axes": [{ "id": 4, "min": 0, "max": 1, "numberFormat": "0%", "title": "Share" }],
+                "text": { "fontSize": 12, "color": { "rgb": "#333333" }, "fontFamily": "Arial", "bold": true },
+            }),
+        )
+        .unwrap();
+        let described = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["chart"].clone();
+        let mut series = described["series"].clone();
+        series[0]["points"] = json!([{ "index": 1, "fill": { "color": { "rgb": "#FF0000" } } }]);
+        s.execute("drawing.chart", json!({ "ids": [id], "series": series })).unwrap();
+        let check = |c: &kition_office_core::chart::ChartSpec, what: &str| {
+            let a = &c.secondary_axis;
+            assert_eq!((a.min, a.max, a.number_format.as_deref(), a.title.as_deref()), (Some(0.0), Some(1.0), Some("0%"), Some("Share")), "{what}");
+            let t = &c.text;
+            assert_eq!((t.font_size, t.font_family.as_deref(), t.bold), (Some(12.0), Some("Arial"), Some(true)), "{what}");
+            assert_eq!(t.color, Some(kition_office_core::model::color_param(&json!({ "rgb": "#333333" })).unwrap()), "{what}");
+            assert_eq!(c.series[0].points.iter().map(|p| p.index).collect::<Vec<_>>(), vec![1], "{what}");
+        };
+        let c = obj(&mut s, &id).chart.unwrap();
+        check(&c, "described");
+        let axes = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["chart"]["axes"].clone();
+        assert_eq!(
+            axes.as_array().map(|a| a.iter().map(|x| x["id"].clone()).collect::<Vec<_>>()),
+            Some(vec![json!(1), json!(2), json!(4)]),
+            "{axes}"
+        );
+        let b64 = s.execute("file.saveBytes", json!({"format": "xlsx"})).unwrap()["base64"].as_str().unwrap().to_string();
+        let mut back = Session::new();
+        back.execute("file.open", json!({"name": "k.xlsx", "base64": b64})).unwrap();
+        let again = objects(&back.doc().unwrap().wb).into_iter().find_map(|o| o.chart).unwrap();
+        check(&again, "reopened");
+        // Back on the primary axis, the series takes the secondary axis with it.
+        s.execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 1, "kind": null, "secondary": false }] })).unwrap();
+        let c = obj(&mut s, &id).chart.unwrap();
+        assert!(!c.has_secondary() && c.secondary_axis.is_default(), "{:?}", c.secondary_axis);
+    }
+
+    /// A run's fonts of every script, a family or a theme font, are written as drawing.describe
+    /// reads them (`fontFamilyEastAsian`, `themeFontComplexScript`…), on a text whose runs stay.
+    #[test]
+    fn a_runs_script_fonts_are_written_as_read() {
+        let mut s = session();
+        let id = s
+            .execute("drawing.insert", json!({ "kind": "textBox", "frame": { "x": 10, "y": 10, "width": 200, "height": 60 }, "text": { "paragraphs": [{ "runs": [{ "text": "Hello 你好" }] }] } }))
+            .unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let mut text = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["text"].clone();
+        let run = &mut text["paragraphs"][0]["runs"][0];
+        run["fontFamilyEastAsian"] = json!("SimSun");
+        run["themeFontComplexScript"] = json!("minorEastAsian");
+        run["themeFont"] = json!("major");
+        s.execute("drawing.text", json!({ "ids": [id], "text": text })).unwrap();
+        let read = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["text"]["paragraphs"][0]["runs"][0].clone();
+        assert_eq!(
+            (read["fontFamilyEastAsian"].clone(), read["themeFontComplexScript"].clone(), read["themeFont"].clone(), read.get("fontFamily").cloned()),
+            (json!("SimSun"), json!("minorEastAsian"), json!("major"), None),
+            "{read}"
+        );
+        // A family and a theme font of one script together are refused.
+        let mut both = text.clone();
+        both["paragraphs"][0]["runs"][0]["fontFamily"] = json!("Arial");
+        assert!(s.execute("drawing.text", json!({ "ids": [id], "text": both })).is_err());
     }
 
     #[test]
@@ -1940,7 +2094,7 @@ mod tests {
         let before = lines(&s);
         s.execute(
             "drawing.chart",
-            json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": { "kind": "linear" }, "errorBars": { "kind": "standardError" } }] }),
+            json!({ "ids": [id], "seriesFormat": [{ "index": 0, "trendline": { "kind": "linear" }, "errorBars": { "kind": "standardError" } }] }),
         )
         .unwrap();
         let c = obj(&mut s, &id).chart.unwrap();
@@ -1950,7 +2104,7 @@ mod tests {
         );
         // A file's code is not a word a command takes: the refusal names the words.
         let refused = s
-            .execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": { "kind": "exp" } }] }))
+            .execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 0, "trendline": { "kind": "exp" } }] }))
             .unwrap_err()
             .to_string();
         assert!(refused.contains("exponential") && refused.contains("movingAverage"), "{refused}");
@@ -1964,7 +2118,7 @@ mod tests {
             (again.series[0].trendline.clone(), again.series[0].error_bars.clone()),
             (c.series[0].trendline.clone(), c.series[0].error_bars.clone())
         );
-        s.execute("drawing.chart", json!({ "id": id, "seriesFormat": [{ "index": 0, "trendline": null, "errorBars": null }] })).unwrap();
+        s.execute("drawing.chart", json!({ "ids": [id], "seriesFormat": [{ "index": 0, "trendline": null, "errorBars": null }] })).unwrap();
         assert_eq!(lines(&s), before);
         s.execute("edit.undo", json!({})).unwrap();
         assert_eq!(lines(&s), before + 13);
@@ -2012,7 +2166,7 @@ mod tests {
         assert_eq!(*s.doc().unwrap().wb, *before);
         // A run colour that does not read fails the text, which stays.
         let e = s
-            .execute("drawing.text", json!({ "id": id, "text": { "paragraphs": [{ "runs": [{ "text": "x", "bold": true, "color": { "rgb": "#000000", "mods": [["tint", 5]] } }] }] } }))
+            .execute("drawing.text", json!({ "ids": [id], "text": { "paragraphs": [{ "runs": [{ "text": "x", "bold": true, "color": { "rgb": "#000000", "mods": [["tint", 5]] } }] }] } }))
             .unwrap_err();
         assert!(e.to_string().contains("invalid"), "{e}");
         assert_eq!(*s.doc().unwrap().wb, *before);

@@ -409,30 +409,29 @@ Told apart by `kind`:
 
 ### `Group`
 
-read-only (kept as read); tool id `drawing:` + `key`.
+read-only (kept as read); tool id `drawing:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `key` | integer |  | read-only |
+| `id` | integer |  | read-only, The group's drawing id (`drawing:<id>`). |
 | `members` | json | array of string | read-only, The drawings the group holds. |
 | `sheet` | ref | `Sheet` | read-only, position |
 
 ### `Image`
 
-tool id `drawing:` + `key`.
+tool id `drawing:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
 | `asset` | json | [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref) | optional |
 | `frame` | json | [`Anchor`](#anchor) | optional, position, "picture anchor" |
-| `key` | integer |  | optional, read-only |
-| `props` | json | members `id`, `mime`, `alt`, `blipExt`, `crop`, `adjust` | optional |
+| `id` | integer |  | optional, read-only, The drawing id, unique in the workbook (`drawing:<id>`): the object's one id. |
+| `props` | json | members `mime`, `alt`, `blipExt`, `crop`, `adjust` | optional |
 
 `Image.props` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `id` | integer (≥ 0) |  | required | The drawing id. |
 | `mime` | string |  | required |  |
 | `alt` | string |  | required |  |
 | `blipExt` | string |  |  | The picture's extension elements, kept as written. |
@@ -531,7 +530,7 @@ tool id `row:` + `key`.
 
 ### `Shape`
 
-tool id `drawing:` + `key`.
+tool id `drawing:` + `id`.
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
@@ -543,9 +542,8 @@ tool id `drawing:` + `key`.
 | `geometry` | json | [`office.Geometry`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officegeometry) | optional, Its outline. Left out: a rectangle. |
 | `gradientKept` | json | [`GradientKept`](#gradientkept) | optional |
 | `groups` | json | array of integer (≥ 0) | optional, The groups it is in, outermost first, by drawing id. |
-| `id` | integer |  | optional, The drawing id. |
+| `id` | integer |  | optional, read-only, The drawing id, unique in the workbook (`drawing:<id>`): the object's one id. |
 | `ink` | json | array of [`office.InkStroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeinkstroke) | optional, An ink shape's strokes. |
-| `key` | integer |  | optional, read-only |
 | `kind` | enum | one of `shape`, `textBox`, `icon`, `ink` | optional, Left out: shape. |
 | `paragraphs` | json | array of [`office.Paragraph`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officeparagraph) | optional, Each paragraph's properties (office.Paragraph without runs), in order. Left out: none set. |
 | `sheet` | ref | `Sheet` | position |
@@ -605,9 +603,9 @@ tool id `drawing:` + `key`.
 | `spacing` | after | number | points |
 | `strikethrough` | after | one of `none`, `single`, `double` |  |
 | `stroke` | after | [`office.Stroke`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officestroke) |  |
-| `themeFont` | after | one of `major`, `minor` |  |
-| `themeFontComplexScript` | after | one of `major`, `minor` |  |
-| `themeFontEastAsian` | after | one of `major`, `minor` |  |
+| `themeFont` | after | one of `major`, `minor`, `majorEastAsian`, `minorEastAsian`, `majorComplexScript`, `minorComplexScript` |  |
+| `themeFontComplexScript` | after | one of `major`, `minor`, `majorLatin`, `minorLatin`, `majorEastAsian`, `minorEastAsian` |  |
+| `themeFontEastAsian` | after | one of `major`, `minor`, `majorLatin`, `minorLatin`, `majorComplexScript`, `minorComplexScript` |  |
 | `underline` | after | one of `none`, `single`, `words`, `double`, `thick`, `dotted`, `dottedThick`, `dashed`, `dashedThick`, `longDashed`, `longDashedThick`, `dotDash` and 6 more |  |
 | `underlineColor` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
 
@@ -677,16 +675,14 @@ tool id `sheet:` + `sheetId`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `*` | object: `target`, `tooltip`, `display`, `external`, `written` |  | required |  |
+| `*` | object: `link`, `display`, `written` |  | required |  |
 
 `Sheet.hyperlinks.*` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `target` | string |  | required | An address, or a place in the workbook in id form (`#` before it when the file wrote one). |
-| `tooltip` | string |  |  |  |
-| `display` | string |  |  |  |
-| `external` | boolean |  |  | The target is outside the workbook. |
+| `link` | [`office.Hyperlink`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officehyperlink) |  | required | Where the cell's link goes: `{kind: "url", url}` out of the workbook, `{kind: "place", sheet: "sheet:<id>", range?}` in it (the range in id form, following the rows and columns inserted before it). |
+| `display` | string |  |  | The link's text as the file gave it. Left out: the cell's text. |
 | `written` | string |  |  | A place in the workbook as written, read when its sheet is gone. |
 
 `Sheet.props` members:

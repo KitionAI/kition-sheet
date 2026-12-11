@@ -40,7 +40,7 @@ fn b7_holds_its_entry_and_both_positional_axes() {
 fn drawing_text_holds_text_not_frame_and_transform_holds_frame() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("drawing.insert", json!({"kind":"textBox","text":"before"})).unwrap();
-    let under = doc.under("drawing.text", &json!({"id":"drawing:1","text":"after"})).unwrap().unwrap();
+    let under = doc.under("drawing.text", &json!({"ids":["drawing:1"],"text":"after"})).unwrap().unwrap();
     assert!(
         under
             .premises

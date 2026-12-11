@@ -432,7 +432,10 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
         let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
-        let Some(id) = params.get("id").and_then(number) else { return Ok(None) };
+        // The one connector `ids` names.
+        let Some(id) = params.get("ids").and_then(Value::as_array).filter(|ids| ids.len() == 1).and_then(|ids| ids.first()).and_then(number) else {
+            return Ok(None);
+        };
         let Ok(operation) = DrawingOp::parse(command, params) else { return Ok(None) };
         let mut objects: Vec<_> = sheet.shapes.iter().map(|shape| kition_sheet_engine::cmd::drawing::to_drawing(sheet, shape)).collect();
         let Some(index) = objects.iter().position(|object| object.id == id.to_string()) else { return Ok(None) };

@@ -115,7 +115,7 @@ async fn conditional_edits_hold_shared_connector_inputs() {
         ("drawing.connect", json!({"from":"drawing:1","to":"drawing:2"})),
     ]);
     let basis = fixture.basis().await;
-    fixture.colleague(&[("drawing.transform", json!({"id":"drawing:1","dx":30}))]);
+    fixture.colleague(&[("drawing.transform", json!({"ids": ["drawing:1"],"dx":30}))]);
     let before = fixture.bytes();
     let result = fixture.run(basis, "conditionalFormat.apply", json!({"range":"B2","rule":{"kind":"blanks"}})).await;
     let mut failures = Vec::new();
@@ -153,9 +153,10 @@ async fn automatic_calculation_holds_header_synchronization_inputs() {
 /// the bare number (one way per thing): a number is refused, naming the id, and the file is as it was.
 #[tokio::test]
 async fn numeric_shape_writes_hold_the_owner_used_to_resolve_them() {
-    for (command, params) in
-        [("drawing.text", json!({"id":1,"text":"Agent"})), ("drawing.format", json!({"ids":[1],"fill":{"color":{"rgb":"#123456"}}}))]
-    {
+    for (command, params) in [
+        ("drawing.text", json!({"ids": [1],"text":{"paragraphs":[{"runs":[{"text":"Agent"}]}]}})),
+        ("drawing.format", json!({"ids":[1],"fill":{"color":{"rgb":"#123456"}}})),
+    ] {
         let fixture = Fixture::new();
         fixture.colleague(&[("drawing.insert", json!({"kind":"textBox","text":"Original","frame":{"x":20,"y":20,"width":80,"height":40}}))]);
         let basis = fixture.basis().await;

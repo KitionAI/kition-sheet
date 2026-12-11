@@ -272,6 +272,21 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
                 .zip(a.error_bars.as_ref())
                 .map(|(kind, e)| stored::ErrorBars { kind, value: e.value, stroke: line, ..Default::default() });
         }
+        if a.points != b.points {
+            // The points with a colour of their own, as described; a point's other looks stay, and a
+            // point without a colour of its own is left as it is.
+            let mut points: Vec<stored::DataPoint> = s.points.iter().filter(|p| !matches!(p.fill, Some(stored::Fill::Solid(_)))).cloned().collect();
+            for point in &a.points {
+                let color = stored::stored_colour(&point.fill.color).map_err(|e| DrawingError::invalid(format!("points.fill.color: {}", e.0)))?;
+                let mut made = s.points.iter().find(|p| p.index == point.index).cloned().unwrap_or_default();
+                made.index = point.index;
+                made.fill = Some(stored::Fill::Solid(color));
+                points.retain(|p| p.index != point.index);
+                points.push(made);
+            }
+            points.sort_by_key(|p| p.index);
+            s.points = points;
+        }
         if a.color != b.color {
             s.fill = a
                 .color
@@ -279,6 +294,27 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
                 .map(|c| stored::stored_colour(c).map(stored::Fill::Solid).map_err(|e| DrawingError::invalid(format!("color: {}", e.0))))
                 .transpose()?;
         }
+    }
+    // The secondary value axis (4): there while a series is secondary, with its scale, number
+    // format, title and gridlines; back on the primary axis, the series takes it with it.
+    if (now.has_secondary(), &now.secondary_axis) != (was.has_secondary(), &was.secondary_axis) && !now.kind.is_pie() {
+        if now.has_secondary() {
+            set_axis(c.secondary_axis_mut(), &now.secondary_axis);
+        } else {
+            c.drop_secondary_axis();
+        }
+    }
+    // The chart's text: its size, colour, font and weight.
+    if now.text != was.text {
+        let t = &now.text;
+        c.text.props.font_size = t.font_size;
+        c.text.props.fill = t
+            .color
+            .as_ref()
+            .map(|k| stored::stored_colour(k).map(stored::Fill::Solid).map_err(|e| DrawingError::invalid(format!("text.color: {}", e.0))))
+            .transpose()?;
+        c.text.props.font_family.clone_from(&t.font_family);
+        c.text.props.bold = t.bold;
     }
     c.title.clone_from(&now.title);
     c.legend = now.legend;

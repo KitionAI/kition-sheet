@@ -675,7 +675,7 @@ fn read_ppr(p: &El) -> (u8, ParaProps, Option<RunProps>) {
 }
 
 /// `a:rPr`, `a:defRPr`, `a:endParaRPr`.
-fn read_rpr(r: &El) -> RunProps {
+pub(crate) fn read_rpr(r: &El) -> RunProps {
     let mut p = RunProps {
         lang: r.attr("lang").map(str::to_string),
         font_size: r.attr_i64("sz").map(|v| v.clamp(100, 400_000) as f64 / 100.0),
@@ -935,7 +935,7 @@ fn ppr_xml(tag: &str, level: u8, p: &ParaProps, def: Option<&RunProps>) -> Strin
 }
 
 /// A run's properties as `tag` (`a:rPr`, `a:defRPr`, `a:endParaRPr`).
-fn rpr_xml(tag: &str, r: &RunProps) -> String {
+pub(crate) fn rpr_xml(tag: &str, r: &RunProps) -> String {
     let a = Attrs::default()
         .o("lang", r.lang.as_deref())
         .o("sz", r.font_size.map(quant::text_points_units))

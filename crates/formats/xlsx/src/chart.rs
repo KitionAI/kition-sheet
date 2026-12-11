@@ -11,7 +11,7 @@ use kition_sheet_model::chart_words;
 use kition_sheet_model::stored::{
     self, AxisKind, AxisPos, BarType, CellRef, DataPoint, ErrorBars, Fill, LabelPos, NumberData, SeriesName, Trendline,
 };
-use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
+use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color, read_line};
 use crate::xml::{El, esc, num};
@@ -325,6 +325,17 @@ pub fn read_chart(root: &El) -> Option<Chart> {
         };
         let (x_side, y_side) = if bar { (AxisPos::Left, AxisPos::Bottom) } else { (AxisPos::Bottom, AxisPos::Left) };
         out.axes = vec![axis_of(x_ax, 1, x_kind, x_side, 2), axis_of(y_ax, 2, AxisKind::Value, y_side, 1)];
+        // The secondary value axis (on the right, 4): the value axis of the secondary series' group.
+        if !xy && out.series.iter().any(|s| s.secondary) {
+            let secondary = val_axes.iter().copied().find(|a| y_ax.is_none_or(|y| !std::ptr::eq(*a, y)));
+            let made = kition_sheet_model::new_secondary_axis();
+            out.axes.push(stored::Axis { crosses: made.crosses, ..axis_of(secondary, made.id, made.kind, made.position, made.cross_axis) });
+        }
+    }
+    // The chart's text (`c:txPr`): its size, colour, Latin font and weight, as described.
+    if let Some(d) = root.path(&["txPr", "p", "pPr", "defRPr"]) {
+        let r = crate::dml::read_rpr(d);
+        out.text.props = stored::RunProps { font_size: r.font_size, fill: r.fill, font_family: r.font_family, bold: r.bold, ..Default::default() };
     }
     out.gap_width = percent(bars, "gapWidth", Some(150.0));
     out.overlap = percent(bars, "overlap", stacked.then_some(100.0));
@@ -885,13 +896,21 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
     }
     if secondary.is_some() {
         s.push_str(&axis_xml(&Ax { cat: true, id: 3, cross: 4, pos: "b", delete: true, crosses_max: false, axis: None }));
-        s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, crosses_max: true, axis: None }));
+        s.push_str(&axis_xml(&Ax { cat: false, id: 4, cross: 3, pos: "r", delete: false, crosses_max: true, axis: ch.secondary_axis() }));
     }
     s.push_str("</c:plotArea>");
     if let Some(p) = ch.legend {
         let _ = write!(s, "<c:legend><c:legendPos val=\"{}\"/><c:overlay val=\"0\"/></c:legend>", p.ooxml());
     }
     s.push_str("<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>");
+    // The chart's text: its size, colour, font and weight.
+    if ch.text.props != stored::RunProps::default() {
+        let _ = write!(
+            s,
+            "<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr>{}</a:pPr><a:endParaRPr lang=\"en-US\"/></a:p></c:txPr>",
+            crate::dml::rpr_xml("a:defRPr", &ch.text.props)
+        );
+    }
     if ch.source.is_some() || plain_marked {
         s.push_str("<c:extLst>");
         if let Some(source) = &ch.source {

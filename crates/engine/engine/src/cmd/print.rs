@@ -1826,7 +1826,7 @@ mod tests {
         let id = s.execute("artText.insert", json!({ "text": "WARPED" })).unwrap()["id"].as_str().unwrap().to_string();
         let (flat, _) = pdf_of(&mut s, json!({}));
         assert!(contains(&flat, "WARPED"), "flat art text prints as text");
-        s.execute("drawing.text", json!({ "id": id, "warp": "textArchUp" })).unwrap();
+        s.execute("drawing.text", json!({ "ids": [id], "warp": "textArchUp" })).unwrap();
         let (bent, _) = pdf_of(&mut s, json!({}));
         assert!(!contains(&bent, "WARPED"), "bent art text prints as outlines, not text");
         assert!(bent.len() > flat.len() + 2000, "{} vs {}", bent.len(), flat.len());
