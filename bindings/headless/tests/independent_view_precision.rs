@@ -10,7 +10,7 @@ use kition_sheet_kit::SheetDocument;
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
-async fn supported_new_workbook_does_not_hold_or_replace_the_old_files_cell_contents() {
+async fn an_agents_new_workbook_is_refused_naming_the_sheet_create_tool_and_the_file_is_unchanged() {
     let mut failures = Vec::new();
     for address in ["Sheet1!B2", "Sheet2!Z20"] {
         let f = Fixture::new();
@@ -19,11 +19,13 @@ async fn supported_new_workbook_does_not_hold_or_replace_the_old_files_cell_cont
         let before = f.bytes();
         let answer = f.run(basis, "file.new", json!({})).await;
         match answer {
-            Ok(output) => {
-                assert!(output["completed"][0]["result"]["index"].as_u64().is_some_and(|index| index >= 1), "{output}");
-                assert_eq!(f.bytes(), before, "a clean new workbook has not been saved over the old file");
+            Ok(output) => failures.push(format!("{address}: file.new ran for an agent: {output}")),
+            Err(error) => {
+                if error["error"]["code"] != "unknown-command" || !error.to_string().contains("the sheet_create tool") {
+                    failures.push(format!("{address}: file.new is refused naming the sheet_create tool: {error}"));
+                }
+                assert_eq!(f.bytes(), before, "a refused call leaves the file as the other writer left it");
             }
-            Err(error) => failures.push(format!("{address} is unrelated to a separate new workbook: {error}")),
         }
         f.shutdown().await;
     }
@@ -31,8 +33,8 @@ async fn supported_new_workbook_does_not_hold_or_replace_the_old_files_cell_cont
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn closing_without_a_save_does_not_hold_or_replace_old_cell_contents() {
-    // Closing is terminal: completion must not require inspecting a closed workbook.
+async fn an_agents_close_is_refused_naming_the_server_and_the_file_is_unchanged() {
+    // The server opens and closes workbooks; an agent's close is the editor's command.
     let mut failures = Vec::new();
     for address in ["Sheet1!B2", "Sheet2!Z20"] {
         let f = Fixture::new();
@@ -41,11 +43,13 @@ async fn closing_without_a_save_does_not_hold_or_replace_old_cell_contents() {
         let before = f.bytes();
         let answer = f.run(basis, "file.close", json!({"force":true})).await;
         match answer {
-            Ok(output) => {
-                assert_eq!(output["completed"][0]["result"]["closed"], true, "{output}");
-                assert_eq!(f.bytes(), before, "closing without saving keeps the outside writer's file");
+            Ok(output) => failures.push(format!("{address}: file.close ran for an agent: {output}")),
+            Err(error) => {
+                if error["error"]["code"] != "unknown-command" || !error.to_string().contains("the server opens and closes workbooks itself") {
+                    failures.push(format!("{address}: file.close is refused naming the server: {error}"));
+                }
+                assert_eq!(f.bytes(), before, "a refused close keeps the outside writer's file");
             }
-            Err(error) => failures.push(format!("{address} is unrelated to a close without saving: {error}")),
         }
         f.shutdown().await;
     }
@@ -53,7 +57,7 @@ async fn closing_without_a_save_does_not_hold_or_replace_old_cell_contents() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn supported_unoffered_open_keeps_its_exact_disabled_result_after_other_cell_edits() {
+async fn an_agents_open_is_refused_naming_the_tools_path_without_running() {
     let mut failures = Vec::new();
     for address in ["Sheet1!B2", "Sheet2!Z20"] {
         let f = Fixture::new();
@@ -61,13 +65,11 @@ async fn supported_unoffered_open_keeps_its_exact_disabled_result_after_other_ce
         f.colleague(&[("cell.set", json!({"cell":address,"input":"colleague"}))]);
         let before = f.bytes();
         let error = f.run(basis, "file.open", json!({"name":"Other.xlsx","base64":""})).await.expect_err("file commands are not offered to agents");
-        let message = "step 0 (`file.open`) failed: command disabled: commands that name files are not available to the agent; the host opens and saves documents.";
-        if error["error"]["code"] != "command-failed"
-            || error["error"]["message"] != message
-            || error["completed"] != json!([])
-            || error["saved"] != false
+        let instead = "the tools' `path`: each sheet tool opens the workspace's workbook it names";
+        if error["error"]["code"] != "unknown-command"
+            || !error["error"]["message"].as_str().is_some_and(|message| message.contains(instead) && message.contains("Nothing was run"))
         {
-            failures.push(format!("{address}: file.open must return the exact host-file refusal without running: {error}"));
+            failures.push(format!("{address}: file.open must be refused naming the tools' path, without running: {error}"));
         }
         assert_eq!(f.bytes(), before);
         f.shutdown().await;
@@ -136,11 +138,11 @@ async fn supported_spelling_replacement_that_becomes_a_formula_holds_its_precede
 }
 
 #[test]
-fn supported_close_handler_returns_success_before_the_sdk_requests_a_description() {
+fn an_agents_close_through_the_kit_is_refused_and_the_workbook_stays_open() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    let result = doc.execute_as("file.close", json!({"force":true}), &kition_sheet_engine::Origin::agent("c8-reader")).unwrap();
-    assert_eq!(result, json!({"closed":true}));
-    assert_eq!(doc.inspect().unwrap_err(), "no workbook open");
+    let refused = doc.execute_as("file.close", json!({"force":true}), &kition_sheet_engine::Origin::agent("c8-reader")).unwrap_err();
+    assert!(refused.contains("the server opens and closes workbooks itself"), "{refused}");
+    assert!(doc.inspect().is_ok(), "the workbook is still open");
 }
 
 #[tokio::test(flavor = "multi_thread")]
