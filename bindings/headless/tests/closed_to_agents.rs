@@ -47,6 +47,10 @@ async fn each_command_and_parameter_kept_for_a_person_is_refused_naming_the_kept
     let before = std::fs::read(&file).unwrap();
     let closed = closed();
     assert!(closed.len() > 100, "the person's commands and parameters: {}", closed.len());
+    // A workbook is made by the sheet_create tool and opened and closed by the server.
+    for lifecycle in ["file.new", "file.open", "file.close"] {
+        assert!(closed.iter().any(|(key, _)| key == lifecycle), "{lifecycle} is the editor's");
+    }
     let mut wrong = Vec::new();
     for (key, instead) in &closed {
         let (command, params) = match key.split_once('#') {

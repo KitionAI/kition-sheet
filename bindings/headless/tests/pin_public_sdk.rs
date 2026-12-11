@@ -68,7 +68,9 @@ fn replica_exports_and_saved_bytes_follow_a_replaced_document() {
     let opened = kit.open(OpenRequest { file: &folder.file("Old.xlsx").unwrap(), read_only: false, create: None }).unwrap();
     let id = opened.id;
     let previous = kit.model("model.export", json!({"documentId":id})).unwrap();
-    kit.execute(&id, "file.new", Default::default(), Origin::Agent).unwrap();
+    // The person's New Workbook replaces the document (an agent's workbooks come from the
+    // sheet_create tool; `file.new` is the editor's).
+    kit.execute(&id, "file.new", Default::default(), Origin::User).unwrap();
     let saved = kit.model("model.save", json!({"documentId":id})).unwrap();
     let exported = kit.model("model.export", json!({"documentId":id})).unwrap();
     assert!(saved["data"].as_str().is_some_and(|data| !data.is_empty()), "{saved}");

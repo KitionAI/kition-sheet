@@ -199,9 +199,6 @@ pub(crate) const OFFERED: &[&str] = &[
     "edit.replace",
     "edit.smartFill",
     "edit.undo",
-    "file.close",
-    "file.new",
-    "file.open",
     "file.print",
     "file.properties",
     "file.save",
@@ -504,6 +501,12 @@ mod tests {
         assert!(refuse("sheet.notInTheEngine", &serde_json::json!({})).is_err());
         assert!(refuse_unoffered("format.bold").is_err_and(|error| error.contains("format.set")));
         assert!(refuse_unoffered("range.setValues").is_ok() && refuse_unoffered("file.inspect").is_ok());
+        // A workbook is made by the sheet_create tool, opened and closed by the server (decision
+        // batch 1, section 9): the lifecycle commands are the editor's.
+        assert!(refuse_unoffered("file.new").is_err_and(|error| error.contains("sheet_create")));
+        for command in ["file.open", "file.close"] {
+            assert!(closed.contains(command) && !allowed(command), "{command}");
+        }
     }
 
     #[test]
