@@ -57,47 +57,64 @@ async fn env_snapshots_traverse_owning_maps() {
     assert!(snapshot.ids().contains(&"cell:1!B7".to_owned()), "{:?}", snapshot.ids());
 }
 
+/// A created identity binds on replay through `sheet_run` (the one way an agent edits a workbook;
+/// `sheet_batch` is not offered): the task's setup makes the object in a step named `as`, the
+/// recorded id is bound to that name, and a later step that names the recorded id acts on the
+/// object the replay made, whose id differs.
 #[tokio::test(flavor = "multi_thread")]
 async fn environment_replay_binds_created_identities() {
-    let mut first = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    let first = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let bytes = first.save(None).unwrap();
     let definition = Box::leak(Box::new(kition_kits::KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap()));
     let kit = EnvKit::new(definition, Some(env!("CARGO_BIN_EXE_kition-sheet").into()));
-    let before = read_snapshot(&kit, "Book.xlsx", &bytes).await.unwrap();
-    let receipt = Exchange::new()
-        .batch(&mut first, &json!({"ops":[{"op":"create","type":"Name","in":"root.names","at":0,"fields":{"name":"Rate","formula":"0.2"}}]}), false)
-        .unwrap();
-    let original = receipt["results"][0].clone();
-    let loaded = Exchange::new().batch(&mut first, &json!({"load":[{"target":original}]}), true).unwrap();
-    let changes = json!({"created":[{"id":original,"type":"Name","at":{"parent":"workbook","field":"names","index":0},"values":loaded["loaded"][0]["fields"]}],"changed":[],"moved":[],"deleted":[]});
-    let setup = kition_env::ops_for(&changes, &before).unwrap();
-    let edited = read_snapshot(&kit, "Book.xlsx", &first.save(None).unwrap()).await.unwrap();
-    let inverse = kition_env::ops_for(&json!({"created":[],"changed":[],"moved":[],"deleted":[{"id":original,"type":"Name"}]}), &edited).unwrap();
-    let reference = setup.iter().find_map(|op| op["ref"].as_str()).unwrap().to_owned();
-    let task = kition_env::Task {
-        id: "identity-replay".into(),
-        kit: "kit.sheet".into(),
-        file: "Book.xlsx".into(),
-        seed: 7,
-        index: 0,
-        kind: "create".into(),
-        instruction: "Remove Rate".into(),
-        ground_truth: json!({"created":[],"changed":[],"moved":[],"deleted":[{"id":original,"type":"Name"}]}),
-        inverse: true,
-        setup: Some(setup),
-        solution: inverse.clone(),
-        bindings: [(original.as_str().unwrap().to_owned(), reference)].into_iter().collect(),
-        resampled: vec![],
-    };
     let directory = tempfile::tempdir().unwrap();
     std::fs::write(directory.path().join("Book.xlsx"), bytes).unwrap();
+    let task =
+        |instruction: &str, setup: Option<Vec<serde_json::Value>>, solution: Vec<serde_json::Value>, ground_truth, bindings| kition_env::Task {
+            id: "identity-replay".into(),
+            kit: "kit.sheet".into(),
+            file: "Book.xlsx".into(),
+            seed: 7,
+            index: 0,
+            kind: "create".into(),
+            instruction: instruction.into(),
+            ground_truth,
+            inverse: setup.is_some(),
+            setup,
+            solution,
+            bindings,
+            resampled: vec![],
+        };
+    let shape = json!({"kind":"shape","geometry":{"preset":"rect"},"frame":{"x":20,"y":20,"width":80,"height":40}});
     let mut env = kition_env::Environment::new(kit, directory.path());
+    // The recording: an episode on the same workbook that made another shape first, so the shape
+    // it named `card` has an id that a replay on the workbook as it starts does not give.
+    let empty = json!({"created":[],"changed":[],"moved":[],"deleted":[]});
+    env.reset(&task("Add two shapes", None, vec![], empty, Default::default())).await.unwrap();
+    let recorded = env
+        .step(
+            "sheet_run",
+            json!({"path":"Book.xlsx","steps":[{"command":"drawing.insert","params":shape},{"command":"drawing.insert","params":shape,"as":"card"}]}),
+        )
+        .await
+        .unwrap();
+    assert!(recorded.result.get("error").is_none(), "{recorded:?}");
+    let original = recorded.result["completed"][1]["id"].as_str().unwrap_or_else(|| panic!("{recorded:?}")).to_owned();
+    let setup = vec![json!({"command":"drawing.insert","params":shape,"as":"card"})];
+    let inverse = vec![json!({"command":"drawing.delete","params":{"ids":[original]}})];
+    let task = task(
+        "Delete the shape",
+        Some(setup),
+        inverse.clone(),
+        json!({"created":[],"changed":[],"moved":[],"deleted":[{"id":original,"type":"Shape"}]}),
+        [(original.clone(), "card".to_owned())].into_iter().collect(),
+    );
     let observation = env.reset(&task).await.unwrap();
-    assert_ne!(observation.id_map[original.as_str().unwrap()], original.as_str().unwrap());
-    let step = env.step("sheet_batch", json!({"path":"Book.xlsx","ops":inverse})).await.unwrap();
+    assert_ne!(observation.id_map[&original], original);
+    let step = env.step("sheet_run", json!({"path":"Book.xlsx","steps":inverse})).await.unwrap();
     assert!(step.result.get("error").is_none(), "{step:?}");
-    assert_eq!(step.arguments["ops"][0]["target"], observation.id_map[original.as_str().unwrap()]);
+    assert_eq!(step.arguments["steps"][0]["params"]["ids"][0], observation.id_map[&original]);
     let (replay, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &std::fs::read(observation.workspace.join("Book.xlsx")).unwrap()).unwrap();
-    assert!(replay.names.is_empty());
+    assert!(replay.sheets.iter().all(|sheet| sheet.shapes.is_empty()), "the shape the replay made is deleted");
     env.close().await;
 }
