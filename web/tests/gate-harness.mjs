@@ -64,7 +64,7 @@ export async function startGate({ prefix, autosave = false }) {
    */
   const grid = { cw: 69, rh: 19 }
   const readGrid = async () => {
-    const size = (await page.evaluate(async () => window.devHost.connection().ai.inspect())).details?.defaultSize
+    const size = (await page.evaluate(async () => window.devHost.connection().ai.inspect({ origin: 'system' }))).details?.defaultSize
     if (Array.isArray(size) && size.length === 2) Object.assign(grid, { cw: size[0], rh: size[1] })
   }
 
@@ -75,7 +75,7 @@ export async function startGate({ prefix, autosave = false }) {
   // A case whose subject is the agent's own steps runs them as the agent.
   const agentAi = (steps) => page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), steps)
   const agentExec = async (command, params = {}) => (await agentAi([{ command, params }])).completed[0]?.result
-  const details = async () => (await page.evaluate(async () => window.devHost.connection().ai.inspect())).details
+  const details = async () => (await page.evaluate(async () => window.devHost.connection().ai.inspect({ origin: 'system' }))).details
   const workbook = () => exec('file.inspect')
   const order = async () => (await workbook()).sheets.map((sheet) => sheet.name)
   const activeSheet = async () => (await details()).sheet

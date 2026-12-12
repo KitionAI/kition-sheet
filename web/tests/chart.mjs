@@ -29,6 +29,8 @@ const until = async (check, message) => {
 let id = null
 const all = async () => (await run('drawing.describe', {})).objects.filter((o) => o.kind === 'chart')
 const chart = async () => (id ? (await run('drawing.describe', { ids: [id] })).objects[0] : null)
+/** A chart's value axis, id 2 as drawing.describe gives it in `axes`. */
+const valueAxis = (spec) => spec.axes?.find((axis) => axis.id === 2)
 const HEADER = { x: 46, y: 21 }
 const open = async (query = '') => {
   await page.goto(`${origin}/dev.html?modes=classic&locale=en-US${query}`)
@@ -98,12 +100,12 @@ try {
   await kit.getByTestId('sheet-chart-legend-top').click()
   await until(async () => (await chart()).chart.legend === 'top', 'the legend moves')
   await kit.getByTestId('sheet-chart-data-labels').click()
-  await until(async () => (await chart()).chart.dataLabels === true, 'data labels')
+  await until(async () => (await chart()).chart.labels?.value === true, 'data labels')
   // The person's Undo takes the last change back.
   await kit.getByTestId('sheet-undo').click()
-  await until(async () => (await chart()).chart.dataLabels === false, 'undo')
+  await until(async () => !(await chart()).chart.labels?.value, 'undo')
   await kit.getByTestId('sheet-redo').click()
-  await until(async () => (await chart()).chart.dataLabels === true, 'redo')
+  await until(async () => (await chart()).chart.labels?.value === true, 'redo')
   console.log('PASS type and elements from Chart Design, with undo')
   // Chart Elements: a trendline and error bars on every series.
   await kit.getByTestId('sheet-chart-trendline').click()
@@ -130,10 +132,10 @@ try {
   await kit.getByTestId('sheet-chart-axis-max').fill('200')
   await kit.getByTestId('sheet-chart-axis-major').fill('50')
   await kit.getByTestId('sheet-chart-axis-ok').click()
-  await until(async () => (await chart()).chart.yAxis?.max === 200 && (await chart()).chart.yAxis?.major === 50, 'Format Axis sets the scale')
+  await until(async () => valueAxis((await chart()).chart)?.max === 200 && valueAxis((await chart()).chart)?.major === 50, 'Format Axis sets the scale')
   await kit.getByTestId('sheet-chart-label-position').click()
   await kit.getByTestId('sheet-chart-label-position-top').click()
-  await until(async () => (await chart()).chart.dataLabels && (await chart()).chart.dataLabelPosition === 'top', 'labels above the points')
+  await until(async () => (await chart()).chart.labels?.value && (await chart()).chart.labels?.position === 'top', 'labels above the points')
   await kit.getByTestId('sheet-chart-format-series').click()
   await kit.getByTestId('sheet-chart-series-width').fill('3')
   await kit.getByTestId('sheet-chart-series-marker').selectOption('square')
@@ -152,8 +154,8 @@ try {
   // It shows its cells; an agent changing its data is told to change the cells.
   await run('range.setValues', { range: 'B3', values: [[25]] })
   await until(async () => (await chart()).chart.series[0].values[1] === 25, 'the chart follows its cells')
-  await assert.rejects(() => run('drawing.chart', { id, categories: ['X', 'Y'] }), /unsupported/)
-  await run('drawing.chart', { id, title: 'Revenue 收入' })
+  await assert.rejects(() => run('drawing.chart', { ids: [id], categories: ['X', 'Y'] }), /unsupported/)
+  await run('drawing.chart', { ids: [id], title: 'Revenue 收入' })
   const before = (await chart()).chart
 
   const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
@@ -167,7 +169,7 @@ try {
     return (await all()).length === others + 1 && id != null
   }, 'the chart reopens beside the workbook\'s own')
   assert.deepEqual({ ...(await chart()).chart, series: (await chart()).chart.series.map(({ name, values }) => ({ name, values })) }, { ...before, series: before.series.map(({ name, values }) => ({ name, values })) })
-  await run('drawing.chart', { id, kind: 'bar', gridlines: false })
+  await run('drawing.chart', { ids: [id], kind: 'bar', axes: [{ id: 2, majorGridlines: null }] })
   await until(async () => (await chart()).chart.kind === 'bar', 'the reopened chart changes again')
   console.log('PASS save as .xlsx, reopen and edit again')
 
@@ -177,7 +179,7 @@ try {
     await window.devHost.open('Chart.xlsx', bytes.buffer)
   }, base64)
   await until(async () => (await all()).length === others + 1, 'the viewer sees the chart')
-  await assert.rejects(() => run('drawing.chart', { id, title: 'No' }), /read-only|not allowed|only/i)
+  await assert.rejects(() => run('drawing.chart', { ids: [id], title: 'No' }), /read-only|not allowed|only/i)
   assert.deepEqual(errors, [])
   console.log('PASS a viewer cannot edit the chart')
 } catch (error) {

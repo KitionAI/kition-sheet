@@ -193,8 +193,9 @@ try {
   const centre = await at(shape.frame.x + shape.frame.width / 2, shape.frame.y + shape.frame.height / 2)
   await page.mouse.click(centre.x, centre.y)
   // Typed only once the engine has the shape selected and the text input has the keyboard back.
-  const inspected = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect()).details)
-  await until(async () => (await inspected()).shape === shape.id, 'the shape is selected')
+  const inspected = () => page.evaluate(async () => (await window.devHost.connection().ai.inspect({ origin: 'system' })).details)
+  // The person's state names the shape by its number; drawing.describe by its tool id, `drawing:<n>`.
+  await until(async () => `drawing:${(await inspected()).shape}` === shape.id, 'the shape is selected')
   await until(async () => kit.getByTestId('kit-text-sink').evaluate((element) => element.ownerDocument.activeElement === element), 'the text input takes focus')
   await page.keyboard.insertText('Plan 计划')
   await page.keyboard.press('Escape')

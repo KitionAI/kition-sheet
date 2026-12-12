@@ -34,7 +34,7 @@ const until = async (check, tries = 100) => {
 }
 const kit = page.frameLocator('#kit')
 const ai = (steps) => page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), steps)
-const details = async () => (await page.evaluate(async () => window.devHost.connection().ai.inspect())).details
+const details = async () => (await page.evaluate(async () => window.devHost.connection().ai.inspect({ origin: 'system' }))).details
 /** The view state the host keeps for the open workbook. */
 const kept = () =>
   page.evaluate(() => {
