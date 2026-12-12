@@ -551,4 +551,18 @@ mod tests {
         assert!(refused.contains("criterion: {kind: \"values\""), "{refused}");
         assert!(refuse("data.filterBy", &serde_json::json!({ "column": "A", "criterion": { "kind": "values", "values": ["x"] } })).is_ok());
     }
+
+    /// Through the person's editor (no `serve_agents_only`), an agent's catalogue is the one the
+    /// headless kit lists: no editor-only command, while the editor keeps all of its own.
+    #[test]
+    fn the_agents_catalogue_in_the_editor_offers_no_editor_only_command() {
+        let doc = <crate::SheetDocument as kition_kit::KitDocument>::create("Untitled.xlsx", 64, 64).unwrap_or_else(|error| panic!("{error}"));
+        let editor: Vec<String> = kition_kit::KitDocument::commands(&doc).into_iter().map(|command| command.id).collect();
+        let agent: Vec<String> = kition_kit::KitDocument::agent_commands(&doc).into_iter().map(|command| command.id).collect();
+        assert!(editor.iter().any(|id| id == "cell.set") && editor.iter().any(|id| id == "file.new"), "the editor keeps its commands");
+        for (id, _) in editor_only().iter().filter(|(id, _)| !id.contains('#')) {
+            assert!(!agent.contains(id), "{id} is not offered to an agent in the editor");
+        }
+        assert!(agent.iter().any(|id| id == "range.setValues") && agent.iter().any(|id| id == "format.set"), "{agent:?}");
+    }
 }

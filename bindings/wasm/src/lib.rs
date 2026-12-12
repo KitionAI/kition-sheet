@@ -3037,6 +3037,16 @@ impl KitDocument for SheetDocument {
         commands
     }
 
+    /// The commands an agent is offered through the person's editor (`ai/commands`), as the
+    /// headless `kition-sheet` lists them: one way to do each thing, whatever this process serves.
+    fn agent_commands(&self) -> Vec<KitCommand> {
+        let mut commands = self.commands();
+        if !agent::agents_only() {
+            agent::offer(&mut commands);
+        }
+        commands
+    }
+
     fn disabled_commands(&self) -> Vec<String> {
         kition_sheet_engine::command_specs().iter().filter(|spec| (spec.enabled)(&self.session).is_err()).map(|spec| spec.id.to_owned()).collect()
     }
