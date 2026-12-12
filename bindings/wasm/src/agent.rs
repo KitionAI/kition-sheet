@@ -382,7 +382,27 @@ fn properties_at<'a>(schema: Option<&'a mut Value>, parents: &[&str]) -> Option<
 
 /// Commands whose answer names the drawing objects they made by number (`id`, `ids`).
 const ANSWERS_DRAWINGS: &[&str] =
-    &["drawing.insert", "drawing.group", "drawing.connect", "chart.insert", "image.insert", "icon.insert", "ink.toShape"];
+    &["drawing.insert", "drawing.group", "drawing.ungroup", "drawing.connect", "chart.insert", "image.insert", "icon.insert", "ink.toShape"];
+
+/// `drawing.describe`'s answer with every drawing object it names by its id: each object's `id`,
+/// a group's `members`, a connector's glued ends, and the `ids` of a selection of several.
+fn described_ids(answer: &mut Value) {
+    for object in answer.get_mut("objects").and_then(Value::as_array_mut).into_iter().flatten() {
+        for key in ["id", "members"] {
+            if let Some(value) = object.get_mut(key) {
+                drawing_ids(value);
+            }
+        }
+        for end in ["start", "end"] {
+            if let Some(value) = object.get_mut("connection").and_then(|c| c.get_mut(end)).and_then(|e| e.get_mut("id")) {
+                drawing_ids(value);
+            }
+        }
+    }
+    if let Some(value) = answer.get_mut("selection").and_then(|selection| selection.get_mut("ids")) {
+        drawing_ids(value);
+    }
+}
 
 /// `value` (a number, a number in a string, or a list of them) as drawing ids, `drawing:<n>`.
 fn drawing_ids(value: &mut Value) {
@@ -427,6 +447,7 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
         "pivot.insert" => pivot_id(wb, &mut answer),
         "table.insert" => table_id(wb, &mut answer),
         "pivot.list" => answer.as_array_mut().into_iter().flatten().for_each(|pivot| pivot_id(wb, pivot)),
+        "drawing.describe" => described_ids(&mut answer),
         _ => {}
     }
     answer

@@ -143,6 +143,36 @@ async fn the_start_sections_example_runs_as_written() {
     ws.close().await;
 }
 
+/// What an agent reads of its drawing objects names them as its writes take them: `drawing.describe`
+/// gives each object, a group's members and the ids of several by `drawing:<n>`, `drawing.ungroup`
+/// answers the members it frees the same way, and a write by a described id runs.
+#[tokio::test(flavor = "multi_thread")]
+async fn drawing_describe_and_ungroup_name_objects_by_the_ids_the_writes_take() {
+    let ws = Workspace::new();
+    let path = "Shapes.xlsx";
+    ws.ok("sheet_create", json!({ "path": path })).await;
+    let shape = |x: f64| json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": 20.0, "width": 60.0, "height": 40.0 } });
+    let first = ws.step(path, "drawing.insert", shape(20.0)).await["id"].clone();
+    let second = ws.step(path, "drawing.insert", shape(120.0)).await["id"].clone();
+    let group = ws.step(path, "drawing.group", json!({ "ids": [first, second] })).await["id"].clone();
+    let described = ws.step(path, "drawing.describe", json!({})).await;
+    let objects = described["objects"].as_array().unwrap_or_else(|| panic!("{described}"));
+    assert!(!objects.is_empty(), "{described}");
+    for object in objects {
+        let id = object["id"].as_str().unwrap_or_default();
+        assert!(id.starts_with("drawing:"), "each object by its id: {described}");
+    }
+    let grouped = objects.iter().find(|object| object["id"] == group).unwrap_or_else(|| panic!("the group {group} is described: {described}"));
+    assert_eq!(grouped["members"], json!([first, second]), "a group's members by their ids: {described}");
+    let several = ws.step(path, "drawing.describe", json!({ "ids": [first, second] })).await;
+    assert_eq!(several["selection"]["ids"], json!([first, second]), "several by their ids: {several}");
+    let freed = ws.step(path, "drawing.ungroup", json!({ "ids": [group] })).await;
+    assert_eq!(freed["ids"], json!([first, second]), "ungroup answers the members by their ids: {freed}");
+    let read = ws.step(path, "drawing.describe", json!({ "ids": [first] })).await["objects"][0]["id"].clone();
+    ws.step(path, "drawing.format", json!({ "ids": [read], "fill": { "color": { "rgb": "#00C000" } } })).await;
+    ws.close().await;
+}
+
 // Written forms.
 
 /// A value for each member of a cell's style written alone.
