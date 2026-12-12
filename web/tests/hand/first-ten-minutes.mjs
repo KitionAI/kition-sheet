@@ -492,7 +492,7 @@ const list = [
     await e.wait(300)
     const s = await style(e, 'K23')
     assert.equal(s.font?.bold, true, 'bold')
-    assert(s.fill?.fg, 'filled')
+    assert(s.fill?.color, 'filled')
     assert.match(JSON.stringify(s.alignment ?? s.align ?? s), /[Cc]enter/, 'centred')
     assert.match(JSON.stringify(s.border ?? s.borders ?? {}), /[Tt]hin|style/, 'bordered')
   }],

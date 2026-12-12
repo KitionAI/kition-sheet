@@ -105,7 +105,7 @@ const list = [
     await e.wait(300)
     {
       const style = (await e.ask('cell.get', { cell: 'D1' }))?.style
-      if (!style?.font?.bold || !style?.fill?.fg) stall(`the header is not bold and filled: ${JSON.stringify(style?.font?.bold)} ${JSON.stringify(style?.fill)}`)
+      if (!style?.font?.bold || !style?.fill?.color) stall(`the header is not bold and filled: ${JSON.stringify(style?.font?.bold)} ${JSON.stringify(style?.fill)}`)
     }
 
     part = '4 column width'
@@ -185,7 +185,7 @@ const list = [
     assert(!(await input('D7')), 'the fill stopped at the data\'s last row')
     const header = (await e.ask('cell.get', { cell: 'A1' }))?.style
     assert.equal(header?.font?.bold, true, 'the header is bold')
-    assert(header?.fill?.fg, 'and filled')
+    assert(header?.fill?.color, 'and filled')
     assert((await e.layout()).sheet.colWidths?.A > 100, 'column A stays wider')
     assert.deepEqual((await e.details()).freeze, [0, 0], 'the freeze was undone')
     assert.deepEqual(stalls, [], 'no stalls')

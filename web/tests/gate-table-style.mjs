@@ -35,7 +35,9 @@ const style = async (ref) => (await cellOf(ref)).style ?? {}
 const hex = (color) => (color && typeof color.rgb === 'string' ? color.rgb.toUpperCase() : null)
 const ownFill = async (ref) => {
   const fill = (await style(ref)).fill
-  return fill?.pattern && fill.pattern !== 'none' ? (hex(fill.fg) ?? 'theme') : null
+  // A solid fill reads `{color}`, a patterned one `{pattern: {preset, fg, bg}}`, none `{none: true}`.
+  const colour = fill?.color ?? fill?.pattern?.fg
+  return colour ? (hex(colour) ?? 'theme') : null
 }
 const value = async (ref) => (await cellOf(ref)).value
 /** The active sheet's tables, as file.inspect lists them. */

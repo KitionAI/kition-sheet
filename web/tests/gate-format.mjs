@@ -57,12 +57,12 @@ const style = async (ref) => (await cellOf(ref)).style ?? {}
 /** A colour the engine answers (`{rgb: '#RRGGBB'}`) as `#RRGGBB`. */
 const hex = (color) => (color && typeof color.rgb === 'string' ? color.rgb.toUpperCase() : null)
 const fontOf = async (ref) => (await style(ref)).font ?? {}
-const fillOf = async (ref) => hex((await style(ref)).fill?.fg)
+const fillOf = async (ref) => hex((await style(ref)).fill?.color)
 /** The font name, colour, bold, fill and number format of a cell: what painting copies. */
 const look = async (ref) => {
   const s = await style(ref)
   const f = s.font ?? {}
-  return JSON.stringify([f.fontFamily, f.fontSize, f.bold, f.italic, f.underline, f.strikethrough, hex(f.color), hex(s.fill?.fg), s.numberFormat, s.align ?? null, s.borders ?? null])
+  return JSON.stringify([f.fontFamily, f.fontSize, f.bold, f.italic, f.underline, f.strikethrough, hex(f.color), hex(s.fill?.color), s.numberFormat, s.align ?? null, s.borders ?? null])
 }
 const runsOf = async (ref) => (await cellOf(ref)).runs ?? null
 
@@ -354,7 +354,7 @@ try {
       { command: 'link.insert', params: { cell: 'C1', target: 'https://example.com' } },
       { command: 'data.validation', params: { range: 'D1', kind: 'list', value: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'E1', input: '3' } },
-      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'E1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { color: { rgb: '#00FF00' } } } } } },
       { command: 'comment.addNote', params: { cell: 'F1', body: '批注' } },
       { command: 'row.setHeight', params: { rows: '9', height: 22.5 } },
     ])
@@ -416,7 +416,7 @@ try {
     await click('B2')
     await settle(200)
     const b2 = await style('B2')
-    step('FP-C24 Sheet2 目标单元格应用源样式，数据不变', b2.font?.fontFamily === '楷体' && hex(b2.fill?.fg) === '#FFFF00' && (await cellOf('B2')).value === '表二')
+    step('FP-C24 Sheet2 目标单元格应用源样式，数据不变', b2.font?.fontFamily === '楷体' && hex(b2.fill?.color) === '#FFFF00' && (await cellOf('B2')).value === '表二')
     await kit.getByTestId('sheet-tab-工作表1').click()
     await until(async () => (await details()).sheet === '工作表1', 20)
     step('FP-C24 源表数据不变', (await cellOf('A1')).value === 0.5)
@@ -1011,7 +1011,7 @@ try {
       { command: 'link.insert', params: { cell: 'D1', target: 'https://example.com' } },
       { command: 'data.validation', params: { range: 'E1', kind: 'list', value: '"甲,乙"' } },
       { command: 'cell.set', params: { cell: 'F1', input: '9' } },
-      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { fg: { rgb: '#00FF00' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'F1', rule: { kind: 'cellValue', operator: 'greaterThan', value: '5', style: { fill: { color: { rgb: '#00FF00' } } } } } },
     ])
     const before = await exec('file.inspect')
     await goTo('A1:F1')

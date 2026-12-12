@@ -19,6 +19,8 @@ const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+// The scene's setup runs as the host (`origin: 'system'`): it types cells with the editor's cell.set, closed to an agent.
+const host = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
@@ -58,7 +60,7 @@ const drag = async (from, to) => {
 try {
   await open()
   for (const [cell, input] of [['A1', ''], ['B1', 'East'], ['C1', 'West'], ['A2', 'Q1'], ['B2', '10'], ['C2', '4'], ['A3', 'Q2'], ['B3', '20'], ['C3', '6']]) {
-    await run('cell.set', { cell, input })
+    await host('cell.set', { cell, input })
   }
   await select('A1:C3')
   await kit.getByTestId('ribbon-tab-insert').click()
@@ -148,7 +150,7 @@ try {
   console.log('PASS axis, label position and series look from Format, with undo')
 
   // It shows its cells; an agent changing its data is told to change the cells.
-  await run('cell.set', { cell: 'B3', input: '25' })
+  await run('range.setValues', { range: 'B3', values: [[25]] })
   await until(async () => (await chart()).chart.series[0].values[1] === 25, 'the chart follows its cells')
   await assert.rejects(() => run('drawing.chart', { id, categories: ['X', 'Y'] }), /unsupported/)
   await run('drawing.chart', { id, title: 'Revenue 收入' })

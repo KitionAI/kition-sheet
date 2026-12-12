@@ -411,7 +411,7 @@ try {
       { command: 'cell.set', params: { cell: `${q('工作表2')}!B3`, input: '2026/9/29' } },
       { command: 'format.numberFormat', params: { range: `${q('工作表2')}!B3`, code: 'yyyy/m/d' } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!D1`, input: '格式' } },
-      { command: 'format.set', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: { rgb: '#FF0000' } }, fill: { fg: { rgb: '#FFFF00' } }, align: { horizontal: 'center' }, borders: { top: { style: 'thin', color: { auto: true } }, bottom: { style: 'thin', color: { auto: true } }, left: { style: 'thin', color: { auto: true } }, right: { style: 'thin', color: { auto: true } } } } } },
+      { command: 'format.set', params: { range: `${q('工作表2')}!D1`, style: { font: { bold: true, color: { rgb: '#FF0000' } }, fill: { color: { rgb: '#FFFF00' } }, align: { horizontal: 'center' }, borders: { top: { style: 'thin', color: { auto: true } }, bottom: { style: 'thin', color: { auto: true } }, left: { style: 'thin', color: { auto: true } }, right: { style: 'thin', color: { auto: true } } } } } },
       { command: 'cell.set', params: { cell: `${q('工作表2')}!F1`, input: '合并' } },
       { command: 'cell.merge', params: { range: `${q('工作表2')}!F1:H1` } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
@@ -454,7 +454,7 @@ try {
     await ai([
       { command: 'range.setValues', params: { range: `${q('工作表2')}!A1`, values: [[10], [20], [30]] } },
       { command: 'sheet.activate', params: { sheet: '工作表2' } },
-      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellValue', operator: 'greaterThan', value: '50', style: { fill: { fg: { rgb: '#FF0000' } } } } } },
+      { command: 'conditionalFormat.apply', params: { range: 'A1:A10', rule: { kind: 'cellValue', operator: 'greaterThan', value: '50', style: { fill: { color: { rgb: '#FF0000' } } } } } },
       { command: 'sheet.activate', params: { sheet: '工作表1' } },
     ])
     await copyOf('工作表2')

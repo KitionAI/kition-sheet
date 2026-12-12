@@ -44,7 +44,7 @@ try {
 
   await section('DR-C1 草稿与此间编辑一起合入', async () => {
     await typeInto(6, 0, 'G1', 'Person')
-    await drafted([{ command: 'cell.set', params: { cell: 'B2', input: '999' } }])
+    await drafted([{ command: 'range.setValues', params: { range: 'B2', values: [[999]] } }])
     step('DR-C1 草稿中 B2 为 999', (await draftValue('B2')) === 999, JSON.stringify(await draftValue('B2')))
     const before = await version()
     const compared = await page.evaluate(async () => window.devHost.connection().draft.compare({ maxSize: 256 }))

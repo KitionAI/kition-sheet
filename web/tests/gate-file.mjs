@@ -172,7 +172,7 @@ async function buildFeatureBook() {
     { command: 'conditionalFormat.apply', params: { range: 'I1:I5', rule: { kind: 'dataBar' } } },
     { command: 'conditionalFormat.apply', params: { range: 'J1:J5', rule: { kind: 'colorScale' } } },
     { command: 'conditionalFormat.apply', params: { range: 'K1:K5', rule: { kind: 'iconSet' } } },
-    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#FFC7CE' } } } } } },
+    { command: 'conditionalFormat.apply', params: { range: 'L1:L5', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { color: { rgb: '#FFC7CE' } } } } } },
     { command: 'data.validation', params: { range: 'M1', kind: 'list', value: '"是,否"', errorMessage: '只能选择是或否' } },
     { command: 'range.setValues', params: { range: 'N1', values: [[true], [false]] } },
     { command: 'checkbox.insert', params: { range: 'N1:N2' } },
@@ -234,7 +234,7 @@ try {
   })
 
   await section('IMP-C28/EXP-C44/C46 背景色、换行与对齐', async () => {
-    step('IMP-C28 填充色一致', hex((await cellOf('B1')).style.fill.fg) === '#FFFF00', JSON.stringify((await cellOf('B1')).style.fill))
+    step('IMP-C28 填充色一致', hex((await cellOf('B1')).style.fill.color) === '#FFFF00', JSON.stringify((await cellOf('B1')).style.fill))
     step('IMP-C28 自动换行保留，行按换行撑高', (await cellOf('B2')).style.align.wrap === true && Number((await sheetOf('字体格式')).rowHeights['2'] ?? 0) > 22.5, JSON.stringify((await sheetOf('字体格式')).rowHeights))
     const b3 = (await cellOf('B3')).style.align
     const b4 = (await cellOf('B4')).style.align

@@ -10,7 +10,7 @@
 import { startGate } from './gate-harness.mjs'
 
 const h = await startGate({ prefix: 'PAINT-' })
-const { page, kit, step, section, until, ai, exec, details, nameBox, clickCell, signature, tab, openEditor } = h
+const { page, kit, step, section, until, agentAi: ai, agentExec: exec, details, nameBox, clickCell, signature, tab, openEditor } = h
 
 // Every engine render the canvas asks for (each paint, whole or a patch), counted where the editor
 // sends it to the engine's worker; the engine tool calls (a click's press and release, a key) and the
@@ -146,8 +146,8 @@ try {
     await ai([
       { command: 'file.inspect' },
       { command: 'sheet.read', params: {} },
-      { command: 'select.set', params: { range: 'H30' } },
-      { command: 'select.stats' },
+      { command: 'sheet.read', params: { range: 'H30' } },
+      { command: 'sheet.read', params: { range: 'A1:C3' } },
       { command: 'history.list' },
       { command: 'formula.evaluate', params: { formula: '=1+2' } },
     ])
@@ -181,7 +181,7 @@ try {
     await quiet()
     const start = await renders()
     const blank = await cellShows(3, 2)
-    await exec('cell.set', { cell: 'D3', input: '12345' })
+    await exec('range.setValues', { range: 'D3', values: [[12345]] })
     const shows = await until(async () => (await cellShows(3, 2)).right > blank.right + 3, 30)
     step('PAINT-3 the person sees 12345 in D3', shows)
     step('PAINT-3 the step asked for a render', (await renders()) > start)
@@ -189,7 +189,7 @@ try {
 
   await section('PAINT-4 an agent’s fill is repainted', async () => {
     await quiet()
-    await exec('format.fillColor', { range: 'E3', color: { rgb: '#FF0000' } })
+    await exec('format.set', { range: 'E3', style: { fill: { color: { rgb: '#FF0000' } } } })
     const red = await until(async () => {
       const [r, g, b] = (await cellShows(4, 2)).middle
       return r > 200 && g < 60 && b < 60
@@ -198,9 +198,9 @@ try {
   })
 
   await section('PAINT-5 an agent’s conditional format is repainted', async () => {
-    await exec('cell.set', { cell: 'F3', input: '5' })
+    await exec('range.setValues', { range: 'F3', values: [[5]] })
     await quiet()
-    await exec('conditionalFormat.apply', { range: 'F3', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { fg: { rgb: '#00B050' } } } } })
+    await exec('conditionalFormat.apply', { range: 'F3', rule: { kind: 'cellValue', operator: 'greaterThan', value: 3, style: { fill: { color: { rgb: '#00B050' } } } } })
     const green = await until(async () => {
       const [r, g, b] = (await cellShows(5, 2)).middle
       return g > 140 && r < 60 && b < 120
@@ -209,7 +209,7 @@ try {
   })
 
   await section('PAINT-6 an agent’s Calculate Now draws RAND()’s new number', async () => {
-    await exec('cell.set', { cell: 'G3', input: '=RAND()' })
+    await exec('range.setValues', { range: 'G3', values: [['=RAND()']] })
     await quiet()
     const value = (await exec('cell.get', { cell: 'G3' })).value
     const before = await cellShows(6, 2)
@@ -227,7 +227,7 @@ try {
   // told to paint nothing, and the box stayed drawn empty while the formula bar showed TRUE
   // (INSC-C53/C60 on a loaded WebKit runner).
   await section('PAINT-9 a checkbox clicked while React is busy is drawn checked once it renders', async () => {
-    await exec('checkbox.insert', { range: 'B8' })
+    await ai([{ command: 'format.set', params: { range: 'B8', style: { checkbox: true } } }, { command: 'range.setValues', params: { range: 'B8', values: [[false]] } }])
     await quiet()
     const before = await box(1, 7)
     const region = await kit.getByTestId('sheet-canvas-region').boundingBox()
@@ -252,7 +252,7 @@ try {
   // An agent reads between the person's tick (Space) and its paint: each read asks to paint nothing
   // (agentSkipsUnchangedPaint), and must not replace the tick's repaint.
   await section('PAINT-10 the person’s tick is drawn though an agent reads before it is painted', async () => {
-    await exec('checkbox.insert', { range: 'B10' })
+    await ai([{ command: 'format.set', params: { range: 'B10', style: { checkbox: true } } }, { command: 'range.setValues', params: { range: 'B10', values: [[false]] } }])
     const region = await kit.getByTestId('sheet-canvas-region').boundingBox()
     // Beside the box: selects B10 without ticking it.
     await page.mouse.click(region.x + 46 + h.grid.cw + 6, region.y + 21 + 9 * h.grid.rh + 10)

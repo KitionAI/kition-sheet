@@ -97,7 +97,8 @@ try {
   await actionsShown()
   await page.waitForTimeout(600)
   const path = await page.evaluate(() => [...window.devHost.files.keys()].find((name) => name.endsWith('.xlsx')))
-  const exec = async (command, params = {}) => (await page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), [{ command, params }])).completed[0]?.result
+  // The test's edits and reads run as the host (`origin: 'system'`): cell.set is the editor's, closed to an agent.
+  const exec = async (command, params = {}) => (await page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false, { origin: 'system' }), [{ command, params }])).completed[0]?.result
   const input = async (ref) => (await exec('cell.get', { cell: ref }))?.input
   const fileBytes = async () => new Uint8Array(await page.evaluate((path) => [...new Uint8Array(window.devHost.files.get(path).bytes)], path))
   const replicaInfo = () =>

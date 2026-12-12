@@ -115,8 +115,11 @@ export async function open({ which = process.argv[2] ?? 'chromium', query = 'loc
   await until(() => kit.getByTestId('kit-canvas-surface').isVisible())
   await until(() => kit.getByTestId('sheet-strip').isVisible())
 
-  /** Runs commands as the agent: setup and reads, never a person's action. */
-  const agent = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false)).completed?.map((item) => item.result) ?? [], commands)
+  /**
+   * Runs commands as the host (`origin: 'system'`): setup and reads, never a person's action. The
+   * setup uses the editor's commands (cell.set, select.set, ...), which are closed to an agent.
+   */
+  const agent = (commands) => page.evaluate(async (list) => (await window.devHost.connection().ai.run(list, false, { origin: 'system' })).completed?.map((item) => item.result) ?? [], commands)
   const ask = async (command, params = {}) => (await agent([{ command, params }]))[0]
   /** The person's editor state, as the editor reads it (`inspect().details`). */
   const details = async () => {

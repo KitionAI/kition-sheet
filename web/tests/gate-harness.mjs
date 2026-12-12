@@ -68,8 +68,13 @@ export async function startGate({ prefix, autosave = false }) {
     if (Array.isArray(size) && size.length === 2) Object.assign(grid, { cw: size[0], rh: size[1] })
   }
 
-  const ai = (steps) => page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), steps)
+  // The cases' setup and reads run as the host (`origin: 'system'`): they use the editor's commands
+  // (cell.set, select.set, format.bold, ...), which are closed to an agent.
+  const ai = (steps) => page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false, { origin: 'system' }), steps)
   const exec = async (command, params = {}) => (await ai([{ command, params }])).completed[0]?.result
+  // A case whose subject is the agent's own steps runs them as the agent.
+  const agentAi = (steps) => page.evaluate(async (steps) => window.devHost.connection().ai.run(steps, false), steps)
+  const agentExec = async (command, params = {}) => (await agentAi([{ command, params }])).completed[0]?.result
   const details = async () => (await page.evaluate(async () => window.devHost.connection().ai.inspect())).details
   const workbook = () => exec('file.inspect')
   const order = async () => (await workbook()).sheets.map((sheet) => sheet.name)
@@ -344,7 +349,7 @@ export async function startGate({ prefix, autosave = false }) {
   }
 
   return {
-    which, page, kit, errors, step, section, until, same, ai, exec, details, workbook, order, activeSheet, q, cellOf,
+    which, page, kit, errors, step, section, until, same, ai, exec, agentAi, agentExec, details, workbook, order, activeSheet, q, cellOf,
     tab, tabItem, strip, tabRow, tabNames, selectedTabs, nameBox, formulaBar, region, clickCell, sinkFocused, goTo, choose, showsTabs, build, numbered, shownA1,
     drag, after, before, end, arrowMenu, rightClick, menuRows, moveChoices, moveBy, closeMenus, listRows, inView,
     saveAndReopen, touch, savedWorkbook, zipPart, unescapeXml, pixel, signature, topRow, openEditor, finish, grid, readGrid,

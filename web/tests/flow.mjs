@@ -161,7 +161,7 @@ try {
   step('the column headings stay in view', heading.every((channel) => channel >= 235 && channel <= 250), JSON.stringify(heading))
   await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'view.unfreezePanes', params: {} }], false))
 
-  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'cell.set', params: { cell: 'H2', input: 'Agent' } }], false))
+  const run = await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'range.setValues', params: { range: 'H2', values: [['Agent']] } }], false))
   await page.waitForTimeout(300)
   step('the agent edits the live workbook', run.completed[0].changed && (await page.evaluate(() => window.devHost.changes.at(-1).by)) === 'agent')
   await kit.getByTestId('sheet-save').click()
