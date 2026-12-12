@@ -257,7 +257,7 @@ async fn an_unknown_sheet_a_bad_range_or_a_mixed_on_is_invalid_params() {
             json!({ "steps": [{ "command": "format.set", "on": ["B2"], "params": { "style": { "font": { "bold": true } } } }] }),
             "an address means something only on its sheet",
         ),
-        (json!({ "steps": [{ "command": "range.setValues", "at": { "time": 2 }, "params": { "range": "A1", "values": [[1]] } }] }), "no timeline"),
+        (json!({ "steps": [{ "command": "range.setValues", "at": { "time": 2 }, "params": { "range": "A1", "values": [[1]] } }] }), "`at.time` is not taken"),
     ] {
         let refused = f.refused("run", input.clone()).await;
         let code = refused["error"]["code"].as_str().unwrap().to_owned();
