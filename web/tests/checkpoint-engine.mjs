@@ -24,7 +24,7 @@ function checkpointPositions(snapshot, expected) {
     return lines
   }
   const rows = axis('rows')
-  const cols = axis('cols')
+  const cols = axis('columns')
   for (const [row, col, address] of expected) {
     const id = sheet.cells[`${rows[row]}:${cols[col]}`]
     assert.equal(objects[id]?.address, `${sheet.sheetId}!${address}`, address)
