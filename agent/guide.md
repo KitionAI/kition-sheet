@@ -86,6 +86,14 @@ refused): `drawing.insert {"kind": "picture", "picture": {"path": "logo.png", "d
 `data.fromTextCsv {"path": "sales.csv"}` imports CSV into a new sheet (`{"text": …}` imports CSV
 text you give). Spelling (`spelling.check`) is not available.
 
+### Export a workbook in DeepSeek Harness
+
+For a PDF of the saved workbook, call the unified tool
+`mcp__kition__kit_export {"path":"Forecast.xlsx","to":"Forecast.pdf","format":"pdf","draft":false}`.
+Once the export succeeds, present the exported file with
+`present {"files":[{"path":"Forecast.pdf","description":"Forecast as PDF"}]}`.
+For a PNG, set `format` to `png` and use `Forecast.png` in both calls.
+
 ## One way to do each thing
 
 The editor has many ways to do one thing (a ribbon button for bold, another for a fill colour, a
