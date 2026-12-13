@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.2
+
+- The editor uses Kition SDK 0.2.2. Agents use the same commands and data types in the editor and in headless sessions.
+
 - One way per thing (agents): `range.setValues` writes a rich text (`{runs}`) and an array formula
   (`{formula, array}`) as `cell.get` reads them, and `cell.set` is the editor's; a picture is
   `drawing.insert {kind: "picture", picture: {path}}` and CSV `data.fromTextCsv {path}`, files in
@@ -17,6 +21,8 @@
   back as the colour it is, so a tint's last digits may differ.
 - A column is stored and read by its whole word: a sheet's `columns` list of `Column` objects,
   tool id `column:<key>`, and a cell position `{row, column}`.
+
+## 0.2.0
 
 - Version 0.2.0: Kition's vocabulary unification is an incompatible change, so every Kition
   package moves from 0.1.x to 0.2.0 together. Protocol and format versions stay 1.
