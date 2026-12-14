@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-note-reply-lost
+feature: sheet.review.comments
+intent: "A note has no replies and a cell holds a note or a comment, not both: a reply or a new comment on a note's cell is refused with the advice to convert the note, so nothing is written that the saved file (a legacy comment holds one text) loses, and the note reads back as it was."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md B1
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: a_note_takes_no_reply_and_keeps_its_text_when_saved
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

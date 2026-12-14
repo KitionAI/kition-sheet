@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-sort-leaves-comments
+feature: sheet.review.comments
+intent: "Sorting moves each cell's note or thread with the cell, replies included; nothing stays on the cell's old place, a note beside the sorted range stays where it is, and one undo brings them back."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md B3
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: sorting_takes_each_cells_note_and_thread_with_it
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

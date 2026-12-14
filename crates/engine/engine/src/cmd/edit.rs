@@ -1381,10 +1381,14 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         };
         let mut moved_formulas = Vec::new();
         let mut moved_pictures = std::collections::BTreeMap::new();
+        let mut moved_comments = std::collections::BTreeMap::new();
         if cut_move {
-            // Remove the source first (contents and formats), and fix references to it.
+            // Remove the source first (contents, formats and notes or threads), and fix
+            // references to it.
             let source = cx.sheet_mut(clip.sheet)?;
             moved_pictures = source.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, p)| (*c, p.clone())).collect();
+            let kept = std::mem::take(&mut source.comments);
+            (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| src.contains(*c));
             let taken = source.take_cells(src);
             for (c, _) in &taken {
                 cx.touch(clip.sheet, *c);
@@ -1405,7 +1409,12 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                         };
                         let src_val = src_sheet.value(sc);
                         let src_picture = if cut_move { moved_pictures.get(&sc) } else { src_sheet.cell_pictures.get(&sc) }.cloned();
-                        if skip_blanks && src_picture.is_none() && src_val.is_empty() && src_cell.as_ref().is_none_or(|x| x.formula.is_none()) {
+                        if skip_blanks
+                            && src_picture.is_none()
+                            && src_val.is_empty()
+                            && src_cell.as_ref().is_none_or(|x| x.formula.is_none())
+                            && !moved_comments.contains_key(&sc)
+                        {
                             continue;
                         }
                         let old = cx.wb.sheet(dest_sheet).and_then(|sh| sh.cell(dest)).cloned().unwrap_or_default();
@@ -1547,6 +1556,16 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                 if let Some(info) = src_sheet.cols.get(&sc.col).copied() {
                                     cx.sheet_mut(dest_sheet)?.cols.insert(dest.col, info);
                                 }
+                            }
+                            // Moved, a cell takes its note or thread with it and the place it
+                            // lands on keeps none of its own; copied, it takes a copy.
+                            What::All if cut_move => {
+                                let sh = cx.sheet_mut(dest_sheet)?;
+                                match moved_comments.remove(&sc) {
+                                    Some(cm) => sh.comments.insert(dest, cm),
+                                    None => sh.comments.remove(&dest),
+                                };
+                                sh.set_cell(dest, new);
                             }
                             What::All => {
                                 if let Some(cm) = src_sheet.comments.get(&sc).cloned() {

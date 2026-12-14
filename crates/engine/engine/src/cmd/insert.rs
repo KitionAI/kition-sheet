@@ -1926,6 +1926,10 @@ fn comment_author(p: &Json) -> String {
     str_param(p, "name").filter(|name| !name.is_empty()).or_else(|| str_param(p, "author")).unwrap_or("").to_string()
 }
 
+/// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
+const NOTE_TAKES_NO_COMMENT: &str =
+    "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first.";
+
 fn comment_text(p: &Json, cmd: &str) -> Result<String> {
     Ok(str_param(p, "body").ok_or_else(|| bad(cmd, "missing `body`"))?.to_string())
 }
@@ -1940,16 +1944,19 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     edit(s, |cx| {
         let comments = &mut cx.sheet_mut(sheet)?.comments;
         match comments.get_mut(&at) {
-            // A thread on the cell already: the new comment is its reply (a note becomes a thread).
+            // A cell holds a note or a thread, never both (one legacy comment per cell, ISO/IEC
+            // 29500 18.7.3): a note takes no comment until it is converted.
+            Some(c) if threaded && !c.threaded => Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into())),
+            // A thread on the cell already: the new comment is its reply.
             Some(c) if threaded => {
                 c.replies.push((author.clone(), text.clone()));
-                c.threaded = true;
+                Ok(())
             }
             _ => {
                 comments.insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, hidden: true });
+                Ok(())
             }
         }
-        Ok(())
     })?;
     let id = comment_id(&s.doc()?.wb, sheet, at);
     Ok(json!({"id": id, "cell": at.a1()}))
@@ -1963,6 +1970,10 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let author = comment_author(p);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        // A note has no replies: only a thread does.
+        if !c.threaded {
+            return Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into()));
+        }
         c.replies.push((author.clone(), text.clone()));
         let reply = c.replies.len();
         // The thread's id and the new reply's, as comment.list names them.

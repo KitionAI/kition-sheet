@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-cut-copies-comments
+feature: sheet.review.comments
+intent: "Cut and paste moves a cell's note or thread: the cell left has none, and the moved cell replaces the note the destination had. Copy and paste copies it, so both cells have it."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md B4
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: cutting_moves_a_note_or_thread_and_copying_copies_it
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"
