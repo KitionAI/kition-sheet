@@ -302,10 +302,23 @@ pub struct Session {
 const READ_ONLY_COMMENTS: &str = "Workbook comments are read-only.";
 
 fn file_comments_changed(before: &Workbook, after: &Workbook) -> bool {
-    fn comments(wb: &Workbook) -> impl Iterator<Item = (u32, &std::collections::BTreeMap<CellRef, model::Comment>)> {
-        wb.sheets.iter().filter(|sheet| !sheet.comments.is_empty()).map(|sheet| (sheet.sheet_id, &sheet.comments))
+    // Most edits share all but one sheet. Only index comments when sheets changed order.
+    fn by_id(sheets: &[Arc<model::Sheet>]) -> std::collections::HashMap<u32, &std::collections::BTreeMap<CellRef, model::Comment>> {
+        sheets.iter().filter(|s| !s.comments.is_empty()).map(|s| (s.sheet_id, &s.comments)).collect()
     }
-    comments(before).ne(comments(after))
+    for (i, (old, new)) in before.sheets.iter().zip(&after.sheets).enumerate() {
+        if Arc::ptr_eq(old, new) {
+            continue;
+        }
+        if old.sheet_id != new.sheet_id {
+            return by_id(&before.sheets[i..]) != by_id(&after.sheets[i..]);
+        }
+        if old.comments != new.comments {
+            return true;
+        }
+    }
+    let shared = before.sheets.len().min(after.sheets.len());
+    before.sheets[shared..].iter().chain(&after.sheets[shared..]).any(|sheet| !sheet.comments.is_empty())
 }
 
 /// The largest file a command reads by path.

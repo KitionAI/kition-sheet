@@ -377,10 +377,18 @@ pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) ->
         cx.expand_tables = expand;
         cx.column_prefix = prefix;
         let r = f(cx)?;
-        // Lines and cells can move their comments, but deleting their anchors must not drop them.
-        let count = |wb: &Workbook| wb.sheets.iter().map(|sheet| sheet.comments.len()).sum::<usize>();
-        if protected && cx.structural && count(&before) != count(&cx.wb) {
-            return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+        if protected {
+            // Only a shift of rows, columns or cells can move comments with their anchors.
+            // A full recalculation alone (structural) does not grant that permission.
+            let changed = if cx.structure.is_empty() {
+                crate::file_comments_changed(&before, &cx.wb)
+            } else {
+                let count = |wb: &Workbook| wb.sheets.iter().map(|sheet| sheet.comments.len()).sum::<usize>();
+                count(&before) != count(&cx.wb)
+            };
+            if changed {
+                return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+            }
         }
         if cx.expand_tables {
             crate::tables::auto_expand(cx, &before);

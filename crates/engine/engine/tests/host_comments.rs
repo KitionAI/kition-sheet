@@ -84,6 +84,41 @@ fn protected_threads_follow_their_cells_when_rows_move() {
 }
 
 #[test]
+fn protected_threads_move_with_dragged_cells_but_cannot_overwrite_a_note() {
+    let mut s = workbook();
+    s.protect_file_comments();
+    let original = threads(&mut s);
+    let version = s.version().unwrap();
+    let error = s.execute("edit.moveCells", json!({"from":"B4", "to":"C5"})).unwrap_err();
+    assert!(error.to_string().contains("read-only"));
+    assert_eq!(s.version().unwrap(), version);
+    assert_eq!(threads(&mut s), original);
+    s.execute("edit.moveCells", json!({"from":"B4", "to":"C4"})).unwrap();
+    let moved = threads(&mut s);
+    assert_eq!(moved[0]["id"], "Sheet1!C4");
+    assert_eq!(moved[0]["comments"], original[0]["comments"]);
+    assert_eq!(moved[1], original[1]);
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(threads(&mut s), original);
+}
+
+#[test]
+fn protected_history_keeps_reordering_sheets_with_comments() {
+    let mut s = workbook();
+    s.execute("sheet.insert", json!({"name":"Other"})).unwrap();
+    s.execute("comment.add", json!({"cell":"B4", "body":"Other thread"})).unwrap();
+    let original = threads(&mut s);
+    s.execute("sheet.move", json!({"sheet":"Other", "to":0})).unwrap();
+    s.protect_file_comments();
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(s.doc().unwrap().wb.sheet_index("Other"), Some(1));
+    assert_eq!(threads(&mut s), original);
+    assert!(s.execute("edit.undo", json!({})).is_err());
+    s.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(s.doc().unwrap().wb.sheet_index("Other"), Some(0));
+}
+
+#[test]
 fn enabling_protection_keeps_cell_history_but_cannot_undo_or_redo_old_comments() {
     let mut s = workbook();
     s.execute("comment.edit", json!({"cell":"B4", "body":"Keep"})).unwrap();
