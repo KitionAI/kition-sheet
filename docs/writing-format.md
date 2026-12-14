@@ -21,8 +21,7 @@ sheet_run { "path": "<file>", "steps": [{ "command": "<command id>", "params": {
 A run is one step in the document's history. `sheet_commands` finds commands by words; the
 lists below are the whole catalogue. A parameter marked required must be given; a parameter left out
 takes the engine's default (listed where the engine states one). Commands marked (reads) answer
-without changing the document. Every time and duration is a number of seconds (`1.5`), as the
-parameters marked seconds below say; Kition converts it to the kit's own ticks.
+without changing the document.
 
 ## Value lists
 
@@ -105,7 +104,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `path` file
 - `file.saveCopy` (reads): Writes a copy of the workbook in its own format (.xlsx) to `path`, or answers it as base64 `data` without one; the open workbook keeps its file and its unsaved state.
   - `path` file
-- `file.properties` (writes): Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.
+- `file.properties` (reads, writes with `set`): Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.
   - `set` object, The properties to change, such as {"title": "Budget"}: title, subject, author, company, keywords, description
 - `file.print` (reads): Renders what would print (the active sheet, the sheets `pages` names, or some cells) as PDF and answers it as base64 with the page count, for the host's print; with `path` it writes the PDF there.
   - `cells` string, Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range
