@@ -1147,6 +1147,34 @@ features:
     gap: An empty cell below or right of everything the sheet holds has no row or column object, so rows or columns inserted between the data's end and it do not move its anchor.
     cases: [sheet.review.host-comments/anchors-follow-edits, sheet.review.host-comments/editor-and-host]
     since: "2026-11-17"
+  - id: sheet.review.external-threads
+    title: "Opt into host-managed cell discussions and reveal a worksheet address in reading and editing views"
+    dimension: [function, collab]
+    priority: P1
+    status: has
+    commands: [editor.commentPlaces, select.set, select.gridPoints]
+    paths:
+      - bindings/wasm/src/comments.rs
+      - bindings/wasm/src/lib.rs
+      - bindings/wasm/tests/comment_anchors.rs
+      - crates/engine/engine/src/lib.rs
+      - crates/engine/engine/src/cmd/edit.rs
+      - crates/engine/engine/src/cmd/insert.rs
+      - crates/engine/engine/src/cmd/sheet.rs
+      - crates/engine/engine/tests/host_comments.rs
+      - web/src/engine.ts
+      - web/src/sheet.ts
+      - web/src/PasteSpecial.tsx
+      - web/src/main.tsx
+      - web/src/App.tsx
+      - web/src/CommentMarks.tsx
+      - web/src/commentAnchors.ts
+      - web/src/commentAnchors.test.mjs
+      - web/src/app.css
+      - web/tests/comments.mjs
+      - web/tests/commentsHost.ts
+    cases: [sheet.review.external-threads/worksheet-address]
+    since: "2026-12-14"
   - id: sheet.review.protect-proof
     title: "Cell locking, sheet and workbook protection, statistics, accessibility, spelling and the Add-ins entry"
     dimension: [function]

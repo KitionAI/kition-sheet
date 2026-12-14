@@ -194,3 +194,21 @@ fn malformed_or_foreign_anchors_are_not_found() {
     assert_eq!(run(&mut doc, "editor.commentPlaces", json!({})), json!({ "places": [] }));
     assert!(doc.execute("editor.commentPlaces", json!({ "anchor": [] })).is_err(), "an unknown parameter is refused");
 }
+
+#[test]
+fn worksheet_addresses_check_identity_and_visibility() {
+    let mut doc = workbook();
+    let id = doc.inspect().unwrap()["sheetId"].clone();
+    assert_eq!(id, "sheet:1");
+    let address = json!({"page":"Sheet1","label":"C5","sheetId":id});
+    let legacy = json!({"page":"Sheet1","label":"C5"});
+    let locate = |doc: &mut SheetDocument| run(doc, "editor.commentPlaces", json!({"anchors":[address,legacy]}))["places"].clone();
+    assert_eq!(locate(&mut doc)[0]["visible"], true);
+    run(&mut doc, "row.hide", json!({"rows":"5:5"}));
+    assert_eq!(locate(&mut doc)[0]["visible"], false);
+    run(&mut doc, "sheet.rename", json!({"name":"Old"}));
+    run(&mut doc, "sheet.insert", json!({"name":"Sheet1"}));
+    let found = locate(&mut doc);
+    assert_eq!(found[0]["found"], false);
+    assert_eq!(found[1]["found"], true);
+}

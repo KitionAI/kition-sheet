@@ -1896,6 +1896,30 @@ fn autofill_month_pattern_clamps_to_month_end() {
 }
 
 #[test]
+fn protected_edits_reject_replacing_or_removing_a_comment_before_commit() {
+    let mut s = s();
+    s.execute("comment.add", json!({"cell":"A1", "body":"Original"})).unwrap();
+    s.protect_file_comments();
+    let before = s.doc().unwrap().wb.clone();
+    let cell = CellRef::parse("A1").unwrap();
+    // Exercise the edit boundary directly, without a command's own checks.
+    for remove in [false, true] {
+        let error = crate::cmd::edit(&mut s, |cx| {
+            let comments = &mut cx.sheet_mut(0)?.comments;
+            if remove {
+                comments.remove(&cell);
+            } else {
+                comments.get_mut(&cell).unwrap().text = "Changed".into();
+            }
+            Ok(())
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), crate::READ_ONLY_COMMENTS);
+        assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb));
+    }
+}
+
+#[test]
 fn notes_comments_and_links_survive_a_json_save() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "A1", "input": "x"})).unwrap();

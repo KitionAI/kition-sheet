@@ -295,6 +295,30 @@ pub struct Session {
     pub(crate) expand_tables: bool,
     /// A host owns every file ([`Session::set_hosted`]).
     hosted: bool,
+    /// A session policy only. Never saved to a workbook or sent to another replica.
+    file_comments_read_only: bool,
+}
+
+const READ_ONLY_COMMENTS: &str = "Workbook comments are read-only.";
+
+fn file_comments_changed(before: &Workbook, after: &Workbook) -> bool {
+    // Most edits share all but one sheet. Only index comments when sheets changed order.
+    fn by_id(sheets: &[Arc<model::Sheet>]) -> std::collections::HashMap<u32, &std::collections::BTreeMap<CellRef, model::Comment>> {
+        sheets.iter().filter(|s| !s.comments.is_empty()).map(|s| (s.sheet_id, &s.comments)).collect()
+    }
+    for (i, (old, new)) in before.sheets.iter().zip(&after.sheets).enumerate() {
+        if Arc::ptr_eq(old, new) {
+            continue;
+        }
+        if old.sheet_id != new.sheet_id {
+            return by_id(&before.sheets[i..]) != by_id(&after.sheets[i..]);
+        }
+        if old.comments != new.comments {
+            return true;
+        }
+    }
+    let shared = before.sheets.len().min(after.sheets.len());
+    before.sheets[shared..].iter().chain(&after.sheets[shared..]).any(|sheet| !sheet.comments.is_empty())
 }
 
 /// The largest file a command reads by path.
@@ -303,6 +327,32 @@ const MAX_READ_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 impl Session {
     pub fn new() -> Session {
         Session::default()
+    }
+
+    /// Keep the existing file threads and notes readable while the host owns new discussions.
+    /// Structural edits can still move a comment with its cell.
+    pub fn protect_file_comments(&mut self) {
+        if self.file_comments_read_only {
+            return;
+        }
+        self.file_comments_read_only = true;
+        // A host can enable protection after editing. Keep the cell edits up to
+        // the first step in either direction that would change a thread or note.
+        for doc in &mut self.docs {
+            for stack in [&mut doc.undo, &mut doc.redo] {
+                if let Some(i) = stack.iter().rposition(|step| file_comments_changed(&step.wb, &doc.wb)) {
+                    stack.drain(..=i);
+                }
+            }
+            if let Some(kdm) = &mut doc.link.kdm {
+                kdm.mark_live_history();
+            }
+            doc.trim_kdm();
+        }
+    }
+
+    pub fn file_comments_read_only(&self) -> bool {
+        self.file_comments_read_only
     }
 
     /// Says that a host owns every file of this session (KHP A29, A42, A58, section 10.6; engine

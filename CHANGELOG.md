@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- By default, comments belong to the workbook. Hosts can opt into their own cell discussions,
+  including in reading view. These discussions stay with the host and do not travel with
+  the workbook. The editor can reveal a cell on another worksheet.
+- In host discussion mode, existing workbook comments remain readable. Adding a cell note
+  (`comment.addNote`) and changing its visibility (`comment.showNote`) are disabled even
+  in editable workbooks.
+- `kit.json` adds `extras.protectFileComments` to make workbook comments read-only for the
+  session. The editor state now includes `/sheetId` so an address can be checked against
+  the worksheet identity when another sheet takes its name.
+
 - The manifest declares KHP 202612. The document format is unchanged.
 
 ## 0.2.2

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, useKitEditor } from '@kition/sdk/editor'
 import { backToGrid } from './sheet'
+import { hostOwnsComments } from './commentAnchors'
 
 /**
  * Paste Special (the items of a paste options menu): what to paste, an operation with the cells pasted onto, skip
@@ -27,7 +28,8 @@ const show = (value: boolean) => {
 export const openPasteSpecial = () => show(true)
 
 export function PasteSpecialDialog() {
-  const { run, t } = useKitEditor()
+  const { run, t, host } = useKitEditor()
+  const hostComments = hostOwnsComments(host)
   const [shown, setShown] = useState(open)
   const [what, setWhat] = useState<string>('all')
   const [operation, setOperation] = useState<string>('none')
@@ -96,7 +98,7 @@ export function PasteSpecialDialog() {
               <span>{t('pasteWhat')}</span>
               {/* id="param-what": the hook gate-insert.mjs INSC-C262 chooses Values by. */}
               <Select ref={first} id="param-what" value={what} onChange={(event) => setWhat(event.target.value)} data-testid="sheet-paste-what">
-                {WHAT.map((value) => (
+                {WHAT.filter(value => !hostComments || value !== 'comments').map((value) => (
                   <option key={value} value={value}>
                     {t(`pasteWhat:${value}`)}
                   </option>

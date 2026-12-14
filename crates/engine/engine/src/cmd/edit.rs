@@ -1319,6 +1319,14 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
 }
 
 fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
+    paste_clipboard(s, p, None)
+}
+
+fn paste_clipboard(s: &mut Session, p: &Json, dragged: Option<RangeRef>) -> Result<Json> {
+    let copy_comments = !s.file_comments_read_only();
+    if str_param(p, "what") == Some("comments") {
+        super::insert::can_write_comments(s).map_err(|why| EngineError::Disabled("edit.pasteSpecial".into(), why))?;
+    }
     let Some(clip) = s.clipboard.clone() else { return Err(EngineError::Other("Nothing to paste.".into())) };
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
@@ -1384,6 +1392,12 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         if cut_move {
             // Remove the source first (contents and formats), and fix references to it.
             let source = cx.sheet_mut(clip.sheet)?;
+            // Dragged ranges move their features in the same edit as their cells. A whole
+            // row or column can extend beyond the used range copied to the clipboard.
+            if let Some(from) = dragged {
+                let e = kition_sheet_formula::adjust::Edit::Move { from, to_row: at.row, to_col: at.col };
+                super::sheet::shift_cell_features(source, &e);
+            }
             moved_pictures = source.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, p)| (*c, p.clone())).collect();
             let taken = source.take_cells(src);
             for (c, _) in &taken {
@@ -1549,7 +1563,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                 }
                             }
                             What::All => {
-                                if let Some(cm) = src_sheet.comments.get(&sc).cloned() {
+                                if copy_comments && let Some(cm) = src_sheet.comments.get(&sc).cloned() {
                                     cx.sheet_mut(dest_sheet)?.comments.insert(dest, cm);
                                 }
                                 cx.sheet_mut(dest_sheet)?.set_cell(dest, new);
@@ -1635,6 +1649,7 @@ pub(crate) fn rewrite_all_formulas(wb: &mut kition_sheet_model::Workbook, target
 // ---------------------------------------------------------------- clear
 
 fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
+    let clear_comments = !s.file_comments_read_only() && matches!(what, "all" | "comments");
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     edit(s, |cx| {
@@ -1656,7 +1671,7 @@ fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
         }
         for r in &ranges {
             let sh = cx.sheet_mut(sheet)?;
-            if matches!(what, "all" | "comments") {
+            if clear_comments {
                 sh.comments.retain(|c, _| !r.contains(*c));
             }
             if matches!(what, "all" | "hyperlinks") {
@@ -2424,17 +2439,9 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
             vec![]
         }
     };
-    if !copy {
-        // What belongs to the block's cells goes with it: merged areas, notes, links, conditional
-        // formats, validation, tables (the ranges wholly inside it).
-        let e = kition_sheet_formula::adjust::Edit::Move { from, to_row: to.row, to_col: to.col };
-        edit(s, |cx| {
-            super::sheet::shift_cell_features(cx.sheet_mut(sheet)?, &e);
-            Ok(())
-        })?;
-    }
     let saved = s.clipboard.take();
-    let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_special(s, &json!({ "what": "all", "at": to.a1() })));
+    let pasted =
+        copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_clipboard(s, &json!({ "what": "all", "at": to.a1() }), Some(from)));
     s.clipboard = saved;
     pasted?;
     // Whole rows and columns take their heights (widths) and formats with them.

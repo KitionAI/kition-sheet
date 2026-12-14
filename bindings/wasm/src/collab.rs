@@ -369,8 +369,17 @@ fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
 /// The object model (`KitObjectModel 1.0`) over the document's change exchange: `kition-sheet` serves
 /// `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`.
 impl kition_kit::session::model::ReplicaPort for SheetDocument {
-    fn model_schema(&self) -> std::sync::Arc<kition_kit::kdm::Schema> {
-        <kdm_model::SheetModel as kition_kit::session::KitModel>::schema()
+    fn model_schema(&self) -> Arc<kition_kit::kdm::Schema> {
+        let mut schema = <kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
+        // Only this session's object model is restricted. Peers still exchange the full workbook.
+        if self.session.file_comments_read_only() {
+            for (ty, def) in &mut Arc::make_mut(&mut schema).types {
+                if kition_kit::kdm::comment::is_comment_type(ty) {
+                    def.read_only = true;
+                }
+            }
+        }
+        schema
     }
 
     fn model_export(&mut self, since: &[u8]) -> Result<Vec<u8>, String> {
@@ -378,6 +387,8 @@ impl kition_kit::session::model::ReplicaPort for SheetDocument {
     }
 
     fn model_import(&mut self, bytes: &[u8]) -> Result<(), String> {
+        // An Exchange created before protection was enabled can retain its old schema.
+        self.session.check_model_changes(bytes).map_err(engine_error)?;
         self.import_changes(bytes).map(|_| ())
     }
 
@@ -965,6 +976,46 @@ mod tests {
         a.execute("cell.set", json!({ "cell": "A2", "input": "Rent and bills" })).unwrap();
         assert_eq!(cell(&mut a, "A2")["value"], json!("Rent and bills"), "the workbook is still editable");
     }
+    #[test]
+    fn protected_threads_are_read_only_in_the_object_model() {
+        let mut doc = SheetDocument::create("Budget.xlsx", 0, 0).unwrap();
+        doc.execute("comment.add", json!({"cell":"B4", "body":"Original"})).unwrap();
+        let replica = doc.session.kdm().unwrap().replica();
+        let target = |ty| replica.tool_ids().show(&replica.objects_of_type(ty)[0]);
+        let (thread, message, sheet) = (target("CommentThread"), target("Comment"), target("Sheet"));
+        let row = replica.tool_ids().show(&replica.list(&replica.objects_of_type("Sheet")[0], "rows").unwrap()[3]);
+        let rename = json!({"op":"set", "target":sheet, "field":"name", "value":"Budget"});
+        let mut editable = SheetDocument::open_with_replica("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut previous = kition_kit::session::model::Exchange::new();
+        previous.describe(&mut doc).unwrap();
+        doc.session.protect_file_comments();
+        let disabled = doc.disabled_commands();
+        for command in doc.commands().iter().filter(|c| c.id.starts_with("comment.")) {
+            assert_eq!(command.enabled, !command.mutates, "{}", command.id);
+            assert_eq!(disabled.contains(&command.id), command.mutates, "{}", command.id);
+        }
+        let version = doc.version().unwrap();
+        for op in [
+            json!({"op":"set", "target":thread, "field":"resolved", "value":true}),
+            json!({"op":"text.set", "target":message, "field":"body", "text":"Changed"}),
+            json!({"op":"delete", "target":thread}),
+            json!({"op":"create", "type":"Comment", "fields":{"author":"reviewer"}}),
+        ] {
+            let error = doc.model_batch(&json!({"ops":[rename, op]})).unwrap_err();
+            assert!(error.contains("read-only"), "{error}");
+            assert!(previous.batch(&mut doc, &json!({"ops":[op]}), false).is_err());
+            assert_eq!(doc.version().unwrap(), version);
+            editable.model_batch(&json!({"ops":[op]})).unwrap();
+        }
+        for op in [json!({"op":"delete", "target":row}), json!({"op":"list.remove", "target":sheet, "field":"rows", "index":3})] {
+            let error = doc.model_batch(&json!({"ops":[op]})).unwrap_err();
+            assert!(error.contains("read-only"), "{error}");
+            assert_eq!(doc.version().unwrap(), version);
+        }
+        doc.model_batch(&json!({"ops":[rename]})).unwrap();
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], "Original");
+    }
+
     /// `kition-sheet` serves the object model through `ReplicaPort`: a command and a model edit in
     /// batches reach the engine, and a read-only batch refuses writes.
     #[test]

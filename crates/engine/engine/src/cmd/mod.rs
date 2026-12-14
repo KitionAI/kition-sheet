@@ -368,6 +368,7 @@ impl Ctx<'_> {
 }
 
 pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) -> Result<R> {
+    let protected = s.file_comments_read_only();
     let expand = std::mem::take(&mut s.expand_tables);
     let prefix = s.prefs.column_prefix.clone();
     let d = s.doc_mut()?;
@@ -376,6 +377,19 @@ pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) ->
         cx.expand_tables = expand;
         cx.column_prefix = prefix;
         let r = f(cx)?;
+        if protected {
+            // Only a shift of rows, columns or cells can move comments with their anchors.
+            // A full recalculation alone (structural) does not grant that permission.
+            let changed = if cx.structure.is_empty() {
+                crate::file_comments_changed(&before, &cx.wb)
+            } else {
+                let count = |wb: &Workbook| wb.sheets.iter().map(|sheet| sheet.comments.len()).sum::<usize>();
+                count(&before) != count(&cx.wb)
+            };
+            if changed {
+                return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+            }
+        }
         if cx.expand_tables {
             crate::tables::auto_expand(cx, &before);
         }

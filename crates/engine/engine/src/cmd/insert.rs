@@ -8,6 +8,14 @@ use serde_json::{Value as Json, json};
 use super::*;
 use crate::selection::current_region;
 
+pub(super) fn can_write_comments(s: &Session) -> std::result::Result<(), String> {
+    has_doc(s)?;
+    if s.file_comments_read_only() {
+        return Err(crate::READ_ONLY_COMMENTS.into());
+    }
+    Ok(())
+}
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
         cmd!(
@@ -212,7 +220,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Notes"],
             None,
             "{body, cell?, anchor?, author?, name?} → {id}: a note (a thread without replies, shown as the cell's note)",
-            has_doc,
+            can_write_comments,
             |s, p| add_comment(s, p, false)
         ),
         cmd!(
@@ -221,7 +229,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Comments"],
             None,
             "{body, anchor?, cell?, author?, name?} → {id} (a cell that has a thread gets the comment as a reply)",
-            has_doc,
+            can_write_comments,
             |s, p| add_comment(s, p, true)
         ),
         cmd!(
@@ -230,7 +238,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, body, author?, name?} → {id, comment} (`cell`: the thread's cell, for `id`; the active cell's by default)",
-            has_doc,
+            can_write_comments,
             reply_comment
         ),
         cmd!(
@@ -239,7 +247,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body} (`cell`: the thread's cell, for `id`)",
-            has_doc,
+            can_write_comments,
             edit_comment
         ),
         cmd!(
@@ -248,7 +256,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, resolved?: true} (`cell`: the thread's cell, for `id`; the active cell's by default)",
-            has_doc,
+            can_write_comments,
             resolve_comment
         ),
         cmd!(
@@ -257,7 +265,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Comments"],
             None,
             "{id?, comment?, cell?, range?} — the thread `id` (its reply `comment`), else every thread in `cell`, `range` or the selection",
-            has_doc,
+            can_write_comments,
             delete_comment
         ),
         cmd!(
@@ -266,7 +274,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, anchor} (`cell`: the thread's cell, for `id`): the thread goes to the anchor's cell (`anchor.label`: \"Sheet1!C5\")",
-            has_doc,
+            can_write_comments,
             move_comment
         ),
         cmd!(
@@ -275,7 +283,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Notes"],
             None,
             "{id?, cell?} (the active cell's by default): shows or hides the note on the grid",
-            has_doc,
+            can_write_comments,
             show_note
         ),
         cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created}]}]", has_doc, list_comments),

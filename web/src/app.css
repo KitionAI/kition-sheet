@@ -545,7 +545,15 @@
   border: 1px solid var(--kit-border);
 }
 
-/* A host comment thread's marker (the triangle is drawn on the canvas): its click target. */
+.sheet-cell-comment {
+  position: absolute;
+  z-index: 3;
+  border: 1px solid var(--kit-border);
+  border-radius: 6px;
+  background: var(--kit-surface);
+}
+
+/* A comment thread's marker and click target. */
 .sheet-comment-marker {
   position: absolute;
   z-index: 2;

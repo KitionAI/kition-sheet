@@ -2,7 +2,7 @@
  * A host that offers to keep comment threads itself, as Kition One does (Kit UI protocol 2.6
  * section 7k, `KitEmbed 1.7` EM29 and EM30), for `tests/comments.mjs`: it serves `comment.create`
  * (a new thread), shows its threads to the kit (`comments/show`) and hears a marker clicked
- * (`comments/activated`). The Sheet kit takes no part in it: comments are the workbook's own (Q3).
+ * (`comments/activated`). Only `?comments=host` opts into host-managed threads.
  * It keeps the workbook's replica beside the file (capability `replica`), as One's managed
  * documents always have one, and the bytes a save writes.
  *
@@ -18,6 +18,7 @@ type Seed = { file: string; version: string; snapshot: string; blobs: string; th
 const query = new URLSearchParams(location.search)
 const role = query.get('role')
 const keepsComments = query.get('comments') !== '0'
+const hostComments = query.get('comments') === 'host'
 const status = document.getElementById('status') as HTMLElement
 const frame = document.getElementById('kit') as HTMLIFrameElement
 const seed = (window as unknown as { commentHostSeed?: Seed }).commentHostSeed
@@ -39,7 +40,10 @@ let replica: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | 
 
 const show = () => connection?.showComments(threads.map((thread) => ({ ...thread, anchor: { ...thread.anchor } })))
 
+let restoreView!: () => void
+const savedView = new Promise<void>(resolve => { restoreView = resolve })
 const host = {
+  restoreView,
   threads,
   created,
   activated,
@@ -60,7 +64,7 @@ connection = await mountKit(frame, {
     name: 'Sample.xlsx',
     bytes: file.slice(0),
     version,
-    ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: role === 'commenter', othersReadOnly: true } } : {}),
+    ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: !hostComments && role === 'commenter', othersReadOnly: true } } : {}),
   },
   theme: { colorScheme: 'light', tokens: {} },
   locale: 'en-US',
@@ -74,11 +78,18 @@ connection = await mountKit(frame, {
       version = String(Number(version) + 1)
       return { path, version }
     },
-    replicaRead: () => replica,
+    replicaRead: () => hostComments ? null : replica,
     replicaWrite: ({ snapshot, blobs, fileStamp }) => {
       replica = { snapshot, blobs, fileStamp }
     },
     changed: () => {},
+    ...(query.has('deferView') ? { viewState: {
+      read: async () => {
+        await savedView
+        return { state: { v: 1, active: 'F8', camera: { x: 0, y: 0, zoom: 1 } } }
+      },
+      write: () => {},
+    } } : {}),
     ...(keepsComments
       ? {
           services: {
@@ -91,7 +102,10 @@ connection = await mountKit(frame, {
               return { thread: id }
             },
           },
-          comments: { activated: (id: string) => activated.push(id) },
+          comments: {
+            activated: (id: string) => activated.push(id),
+            ...(hostComments ? { mode: 'host' as const, canCreate: role !== 'viewer' } : {}),
+          },
         }
       : {}),
   },

@@ -58,7 +58,8 @@ import { COPY_ROWS, copyRows, writeCopy, type CopyRow } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
-import { CommentMarkers, createViewStore, useCommentMarks } from './CommentMarks'
+import { hostOwnsComments } from './commentAnchors'
+import { CellCommentButton, CommentMarkers, createViewStore, useCommentMarks } from './CommentMarks'
 import { SheetScrollbars } from './SheetScrollbars'
 import { CellFormulaHints } from './FormulaHints'
 import { GridMenu, showGridMenu } from './LineMenus'
@@ -119,7 +120,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // A workbook that does not open says why in the editor's language too: the host hears the
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
   const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
-  const manifest = useMemo(engineManifest, [])
+  const hostComments = hostOwnsComments(host)
+  const manifest = useMemo(() => engineManifest(hostComments), [hostComments])
   const moves = useLeaseMoves()
   // The person's view (viewState.ts), written after each save too.
   const keptView = useRef<SheetViewStateKeeper | null>(null)
@@ -235,8 +237,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const [tab, setTab] = useState('home')
   const reach = useRef({ doc, right: 0, bottom: 0 })
   const scrolled = useRef({ x: 0, y: 0, timer: 0 })
-  // The workbook's comment threads on the grid (CommentMarks.tsx): the document's own on every host (Q3).
-  const comments = useCommentMarks(doc)
+  const [picked, setPicked] = useState<string | null>(null)
+  const canPick = host.readOnly && hostComments && host.hasService('comment.create')
+  useEffect(() => setPicked(null), [doc, state?.sheet])
   const views = useMemo(createViewStore, [])
   // Input methods compose in the cell being typed, their candidate window beside it (inputMethod.ts):
   // the text input sits at the caret, else at the active cell's bottom-left, where typing starts.
@@ -494,10 +497,14 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     id: 'select', cursor: 'default',
     begin(start) {
       return { end(end) {
-        void editor.run('select.gridPoints', { x: start.x, y: start.y, endX: end.x, endY: end.y })
+        void editor.run('select.gridPoints', { x: start.x, y: start.y, endX: end.x, endY: end.y }).then(selected => {
+          if (!canPick) return
+          const result = selected ? JSON.parse(selected) : null
+          setPicked(result?.drawing == null ? result?.selection ?? null : null)
+        })
       } }
     },
-  }), [editor.run])
+  }), [editor.run, canPick])
   const gridTool = useMemo(() => edgeScrolling(host.readOnly ? viewerTool : tools.canvasTool, () => {
     const view = canvas.current?.view()
     return { ...edge.current, pins: pinned.current, size: view ? { width: view.width, height: view.height } : null }
@@ -575,6 +582,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     }
     if (x !== view.x || y !== view.y) canvas.current?.panTo(Math.max(0, x), Math.max(0, y))
   }
+  const comments = useCommentMarks(editor, state, reveal, views, kept.ready)
   // Page Down and Page Up move the view as far as the active cell moved, so it stays where it was
   // on the screen; the key's request, if the engine answers it within a moment.
   const paging = useRef<{ before: [number, number, number, number]; view: { x: number; y: number }; at: number } | null>(null)
@@ -948,10 +956,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       return one ? `${stem} - ${state.sheet.replace(/[\\/:*?"<>|]/g, '_')}` : stem
     },
   }
-  // Comments (KitCommon CM-C): the workbook's own threads on every host (Q3). A thread is on a cell
-  // (its corner, CommentMarks.tsx); a new one goes on the selection, named by the engine's anchor. The
-  // person's own comments are theirs to edit and delete: the file keeps an author's name, which is
-  // the host's identity or display name.
+  // Workbook authors can be stored as an identity or a display name.
   const me = host.init.document.comments?.me ?? null
   const myName = host.init.document.comments?.name ?? null
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
@@ -1033,6 +1038,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {state && doc ? <FormulaErrorNote info={state} views={views} pins={doc.pinned} /> : null}
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
             {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
+            {canPick && doc && state?.activeRect && !state.shapes.length && picked === state.selection ? (
+              <CellCommentButton views={views} pins={doc.pinned} rect={state.activeRect} dismiss={() => setPicked(null)} />
+            ) : null}
             {doc ? (
               <CommentMarkers run={comments.run} change={change} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
             ) : null}

@@ -33,8 +33,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kdm_model::SheetSession;
+use kdm_model::kition_kit::kdm::comment::is_comment_type;
 use kdm_model::kition_kit::kdm::{ObjectId, Origin, UndoScope, Version};
-use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
+use kdm_model::kition_kit::session::{Damage, MemoryBlobs, State};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use kition_sheet_model::{StructuralEdit, Workbook};
 
@@ -52,6 +53,41 @@ fn kdm_error(error: impl std::fmt::Display) -> EngineError {
 
 fn no_replica() -> EngineError {
     EngineError::Other("the workbook has no replica and none could be made".into())
+}
+
+/// A thread is attached to the identities of its worksheet, row and column.
+/// Moving a line changes the displayed address. Removing it loses the thread
+/// even when the comment objects themselves survive in the replica.
+fn model_comments_changed(before: &State, after: &State) -> bool {
+    fn comments(state: &State) -> HashMap<&str, (serde_json::Value, bool)> {
+        let listed = |id: &str, field: &str, item: &str| {
+            state.get(id).and_then(|v| v.get(field)).and_then(|v| v.as_array()).is_some_and(|items| items.iter().any(|v| v == item))
+        };
+        let mut found = HashMap::new();
+        for (id, object) in state {
+            if !object.get("$type").and_then(|v| v.as_str()).is_some_and(is_comment_type) {
+                continue;
+            }
+            let mut value = object.clone();
+            let mut attached = false;
+            if let Some(anchor) = value.get_mut("anchor").and_then(|v| v.as_object_mut()) {
+                anchor.remove("label");
+                if let Some([sheet, row, col]) = anchor.get("ids").and_then(|v| v.as_array()).map(Vec::as_slice)
+                    && let (Some(sheet), Some(row), Some(col)) = (sheet.as_str(), row.as_str(), col.as_str())
+                {
+                    let live = |id: &str| state.get(id).is_some_and(|v| v.get("gone").and_then(|g| g.as_bool()) != Some(true));
+                    attached =
+                        listed("workbook", "sheets", sheet) && listed(sheet, "rows", row) && listed(sheet, "columns", col) && live(row) && live(col);
+                }
+                if let Some(thread) = value.as_object_mut() {
+                    thread.remove("address");
+                }
+            }
+            found.insert(id.as_str(), (value, attached));
+        }
+        found
+    }
+    comments(before) != comments(after)
 }
 
 /// One document's bridge state.
@@ -644,6 +680,34 @@ impl Session {
         result.map_err(kdm_error)
     }
 
+    /// Check the repaired result, including indirect edits such as a row deletion.
+    /// A collaborator's incoming changes still go through `import_changes` without this local policy.
+    pub fn check_model_changes(&mut self, bytes: &[u8]) -> Result<()> {
+        if !self.file_comments_read_only() {
+            return Ok(());
+        }
+        let kdm = self.active_kdm()?;
+        let diff = kdm.compare_changes(bytes).map_err(kdm_error)?;
+        // Only structural changes need a check of the cell identities in the resulting state.
+        let structural = diff.changed.iter().any(|c| {
+            c.fields
+                .iter()
+                .any(|f| matches!((c.ty.as_str(), f.as_str()), ("Workbook", "sheets") | ("Sheet", "rows" | "columns") | ("Row" | "Column", "gone")))
+        });
+        let changed = if structural && !kdm.replica().objects_of_type("CommentThread").is_empty() {
+            let before = kdm_model::kition_kit::session::state(kdm.replica()).map_err(kdm_error)?;
+            let after = kdm.merged_state(bytes).map_err(kdm_error)?;
+            model_comments_changed(&before, after.get("objects").and_then(|v| v.as_object()).ok_or_else(no_replica)?)
+        } else {
+            let types = diff.created.iter().chain(&diff.changed).chain(&diff.deleted).map(|object| &object.ty);
+            types.chain(diff.moved.iter().map(|object| &object.ty)).any(|ty| is_comment_type(ty))
+        };
+        if changed {
+            return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+        }
+        Ok(())
+    }
+
     /// Takes a draft's changes (made on a replica forked from this one, `mergeChanges`) into the
     /// active workbook as one undo step of the person who accepts it, even when `origin` is an
     /// agent's (KitModel M12a: the replica records it in the person's history too), as a command's
@@ -652,6 +716,7 @@ impl Session {
     /// first ([`Session::add_blobs`]). A refused merge changes nothing. Answers the undo scope of
     /// the step (`None`: the draft changed nothing) and the damage.
     pub fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        self.check_model_changes(bytes)?;
         self.take_in("Merge Draft", |kdm| kdm.merge_changes(bytes, origin))
     }
 
@@ -659,7 +724,16 @@ impl Session {
     /// the active workbook by object id, as one undo step of `origin`'s scope, taken in as a
     /// merged draft is ([`Session::merge_changes`]). Nothing changes when the states are equal.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage> {
-        self.take_in("Restore Version", |kdm| kdm.restore_state(snapshot, origin)).map(|(_, damage)| damage)
+        let protected = self.file_comments_read_only();
+        self.take_in("Restore Version", |kdm| {
+            kdm.restore_state_checked(snapshot, origin, |now, then| {
+                if protected && model_comments_changed(now, then) {
+                    return Err(crate::READ_ONLY_COMMENTS.into());
+                }
+                Ok(())
+            })
+        })
+        .map(|(_, damage)| damage)
     }
 
     /// One transaction `write` makes on the active workbook's replica, taken into the workbook as

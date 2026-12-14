@@ -94,10 +94,20 @@ impl SheetDocument {
         let Some(shown) = st.wb.sheets.get(sheet) else { return json!({ "found": false }) };
         let active = sheet == st.wb.active_sheet;
         let mut place = json!({ "found": true, "sheet": shown.name, "range": range.a1(), "active": active });
+        // A portable worksheet reference may also carry the workbook's sheetId. Never
+        // reattach it to a different sheet that has since taken the old name.
+        let sheet_id = crate::ids::sheet_tool_id(shown);
+        if let Some(id) = anchor.get("sheetId")
+            && id.as_str() != Some(&sheet_id)
+        {
+            return json!({ "found": false });
+        }
+        place["sheetId"] = json!(sheet_id);
+        let (x0, y0, x1, y1) = Self::cell_rect(shown, range);
+        place["visible"] = json!(shown.visibility == kition_sheet_engine::model::Visibility::Visible && x1 > x0 && y1 > y0);
         if active {
             // The range's area on the canvas (after the row and column headings), read only: no
             // command writes it. In points, the sheet's length unit (the grid keeps pixels at 96 dpi).
-            let (x0, y0, x1, y1) = Self::cell_rect(shown, range);
             let pt = |px: f64| px * 0.75;
             place["area"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
         }
