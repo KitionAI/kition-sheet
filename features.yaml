@@ -1136,11 +1136,12 @@ features:
       - web/tests/comments-file.mjs
       - web/tests/commentsHost.ts
     target: "Excel"
-    gap: "A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`, and it does not check who may edit or delete a comment. A note's box is not drawn on the grid, notes have no hover preview and there is no Show All Notes. New Note on a cell with a thread replaces the thread."
+    gap: "A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`, and it does not check who may edit or delete a comment. A note's box is not drawn on the grid, notes have no hover preview and there is no Show All Notes."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts
       - regressions/issue-note-reply-lost
+      - regressions/issue-note-over-thread
       - regressions/issue-sort-leaves-comments
       - regressions/issue-cut-copies-comments
       - regressions/issue-thread-ids-regenerated

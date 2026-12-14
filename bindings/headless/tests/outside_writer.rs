@@ -814,13 +814,14 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
             f.colleague(&[("comment.add", json!({"sheet":"Data","cell":"B7","body":"Observed"}))]);
             let basis = f.basis().await;
             let other = match change {
-                "value" => ("range.setValues", json!({"sheet":"Data","range":"B7","values":[["99"]]})),
-                "other-note" => ("comment.addNote", json!({"sheet":"Data","cell":"Z20","body":"Unrelated"})),
-                "after" => ("row.insert", json!({"rows":"Data!11:11"})),
-                "before" => ("row.insert", json!({"rows":"Data!2:2"})),
-                _ => ("comment.addNote", json!({"sheet":"Data","cell":"B7","body":"Changed"})),
+                "value" => vec![("range.setValues", json!({"sheet":"Data","range":"B7","values":[["99"]]}))],
+                "other-note" => vec![("comment.addNote", json!({"sheet":"Data","cell":"Z20","body":"Unrelated"}))],
+                "after" => vec![("row.insert", json!({"rows":"Data!11:11"}))],
+                "before" => vec![("row.insert", json!({"rows":"Data!2:2"}))],
+                // A cell holds a note or a thread: the colleague deletes the thread and writes a note.
+                _ => vec![("comment.delete", json!({"cell":"Data!B7"})), ("comment.addNote", json!({"sheet":"Data","cell":"B7","body":"Changed"}))],
             };
-            f.colleague(&[other]);
+            f.colleague(&other);
             let before = f.bytes();
             let mut write = params.clone();
             write["cell"] = json!("Data!B7");
@@ -1928,14 +1929,24 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
             family: "comment.reply",
             setup: a_comment,
             write: |_| ("comment.reply", json!({ "cell": "Data!B7", "body": "A reply" })),
-            same: |_| vec![("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" }))],
+            same: |_| {
+                vec![
+                    ("comment.delete", json!({ "cell": "Data!B7" })),
+                    ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
+                ]
+            },
             names: |_| named("comment:1!B7"),
         },
         Held {
             family: "comment.resolve",
             setup: a_comment,
             write: |_| ("comment.resolve", json!({ "cell": "Data!B7", "resolved": true })),
-            same: |_| vec![("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" }))],
+            same: |_| {
+                vec![
+                    ("comment.delete", json!({ "cell": "Data!B7" })),
+                    ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
+                ]
+            },
             names: |_| named("comment:1!B7"),
         },
         Held {

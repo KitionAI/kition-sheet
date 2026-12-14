@@ -1945,6 +1945,9 @@ fn comment_author(p: &Json) -> String {
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
 const NOTE_TAKES_NO_COMMENT: &str = "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
 
+/// Why a thread takes no note: a cell holds a note or a thread.
+const THREAD_TAKES_NO_NOTE: &str = "This cell has a comment. A cell holds a note or a comment, not both: delete the comment first to write a note.";
+
 /// What a comment written now says besides its writer and text ([MS-XLSX] 2.6.208): its id and
 /// when it was written. The id is made from the time and what the comment is, so the same steps
 /// make the same ids.
@@ -1976,6 +1979,8 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
             // A cell holds a note or a thread, never both (one legacy comment per cell, ISO/IEC
             // 29500 18.7.3): a note takes no comment until it is converted.
             Some(c) if threaded && !c.threaded => Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into())),
+            // and a thread takes no note: its comments would be lost.
+            Some(c) if !threaded && c.threaded => Err(EngineError::Other(THREAD_TAKES_NO_NOTE.into())),
             // A thread on the cell already: the new comment is its reply.
             Some(c) if threaded => {
                 c.push_reply(author.clone(), text.clone(), info);
@@ -1983,7 +1988,7 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
             }
             old => {
                 // A note written again keeps its box.
-                let shape = old.filter(|c| !c.threaded).and_then(|c| c.shape.clone());
+                let shape = old.and_then(|c| c.shape.clone());
                 let c = Comment { author: author.clone(), text: text.clone(), threaded, hidden: true, info, shape, ..Default::default() };
                 comments.insert(at, c);
                 Ok(())

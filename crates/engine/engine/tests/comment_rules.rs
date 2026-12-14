@@ -162,3 +162,17 @@ fn notes_convert_to_threads_that_take_replies() {
     run(&mut s, "edit.undo", json!({}));
     assert!(!sheet(&s)[&at("E9")].threaded);
 }
+
+#[test]
+fn a_thread_takes_no_note_and_keeps_its_replies() {
+    let mut s = session();
+    run(&mut s, "comment.add", json!({"cell": "B2", "body": "Is this right?", "author": "Ann"}));
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Yes", "author": "Bo"}));
+    let refused = s.execute("comment.addNote", json!({"cell": "B2", "body": "A note", "author": "Cy"})).expect_err("a thread takes no note");
+    assert!(refused.to_string().contains("has a comment"), "{refused}");
+    assert_eq!(comment(&s, "B2"), Some(vec!["Is this right?".to_owned(), "Yes".to_owned()]), "the thread and its reply stay");
+    // Deleted first, the cell takes a note.
+    run(&mut s, "comment.delete", json!({"cell": "B2"}));
+    run(&mut s, "comment.addNote", json!({"cell": "B2", "body": "A note", "author": "Cy"}));
+    assert_eq!(comment(&s, "B2"), Some(vec!["A note".to_owned()]));
+}

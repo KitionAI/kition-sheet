@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-note-over-thread
+feature: sheet.review.comments
+intent: "A cell holds a note or a thread: New Note on a cell that has a thread is refused, so the thread and its replies stay; once the thread is deleted, the cell takes a note."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md B2, X1, D6
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: a_thread_takes_no_note_and_keeps_its_replies
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"
