@@ -33,6 +33,7 @@ fn workbook() -> Vec<u8> {
 }
 
 /// Runs `step`, prints how long it took and checks it within the budget.
+#[allow(clippy::disallowed_methods)] // a native test: the clock is read off wasm
 fn timed<T>(what: &str, step: impl FnOnce() -> T) -> T {
     let start = Instant::now();
     let out = step();

@@ -107,9 +107,18 @@ try {
     const first = await thread('B3')
     step('New Comment writes a thread on B3', JSON.stringify(texts(first)) === JSON.stringify(['Is the total right?']), JSON.stringify(await threads()))
 
-    // Reply, edit the reply, resolve.
+    // Reply, edit the reply.
     await run('comment.reply', { id: first.id, body: 'Yes, checked' })
     await run('comment.edit', { id: first.id, comment: '1', body: 'Yes, checked twice' })
+
+    // Choosing the thread in the comments panel goes to it: its cell is selected.
+    await select('A1')
+    const listed = kit.getByTestId('sheet-comments-panel-thread').filter({ hasText: 'Is the total right?' }).first()
+    await until(() => listed.isVisible())
+    await listed.getByTestId('sheet-comments-panel-thread-body').first().click()
+    step('going to the thread selects B3', await until(async () => (await kit.getByTestId('sheet-name-box').inputValue()) === 'B3'), await kit.getByTestId('sheet-name-box').inputValue())
+
+    // Resolved.
     await run('comment.resolve', { id: first.id })
     const answered = await thread('B3')
     step('the thread takes a reply, an edit of it and is resolved', JSON.stringify(texts(answered)) === JSON.stringify(['Is the total right?', 'Yes, checked twice']) && answered?.resolved === true, JSON.stringify(answered))
@@ -119,11 +128,6 @@ try {
     const other = await thread('B6')
     await run('comment.delete', { id: other?.id })
     step('a deleted thread is gone', (await thread('B6')) == null, JSON.stringify(await threads()))
-
-    // Going to the thread selects its cell.
-    await select('A1')
-    await run('comment.goto', { id: first.id })
-    step('going to the thread selects B3', await until(async () => (await kit.getByTestId('sheet-name-box').inputValue()) === 'B3'), await kit.getByTestId('sheet-name-box').inputValue())
 
     // A note takes no reply; converted, it is a thread that does.
     await run('comment.addNote', { cell: 'D2', body: 'A note to convert' })
