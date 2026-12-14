@@ -682,6 +682,7 @@ impl SheetDocument {
             command,
             "comment.addNote"
                 | "comment.add"
+                | "comment.convertNotes"
                 | "comment.reply"
                 | "comment.edit"
                 | "comment.resolve"
@@ -924,7 +925,11 @@ impl SheetDocument {
         }
 
         if comments {
-            let ranges = if command == "comment.delete" && params.get("id").is_none() {
+            // Every note of the sheet: its comments, whichever cells they are on.
+            if command == "comment.convertNotes" && params.get("range").is_none() && params.get("cell").is_none() {
+                return self.document_premises().map(Some);
+            }
+            let ranges = if command == "comment.delete" && params.get("id").is_none() || command == "comment.convertNotes" {
                 params
                     .get("range")
                     .or_else(|| params.get("cell"))

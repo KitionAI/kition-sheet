@@ -116,7 +116,8 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         }
         "link.insert" => link(&mut out, params, cx),
         "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.delete" | "comment.move"
-        | "comment.showNote" => comments(&mut out, command, params, cx),
+        | "comment.showNote"
+        | "comment.convertNotes" => comments(&mut out, command, params, cx),
         "symbol.insert" => {
             cx.entry(&mut out, cx.active, RangeRef::cell(cx.active_cell), true);
             cx.source(&mut out, cx.active, RangeRef::cell(cx.active_cell), false);
@@ -403,6 +404,8 @@ fn comments(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     cx.lookup(out, params, si);
     let range = if command == "comment.delete" {
         cx.selected
+    } else if command == "comment.convertNotes" {
+        params.get("range").or_else(|| params.get("cell")).and_then(Value::as_str).and_then(area).unwrap_or(cx.selected)
     } else {
         RangeRef::cell(params.get("cell").and_then(Value::as_str).and_then(area).map_or(cx.active_cell, |r| r.start))
     };

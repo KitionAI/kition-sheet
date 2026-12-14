@@ -270,6 +270,15 @@ pub fn specs() -> Vec<CommandSpec> {
             move_comment
         ),
         cmd!(
+            "comment.convertNotes",
+            "Convert to Comments",
+            ["Review", "Notes"],
+            None,
+            "{cell?, range?, sheet?} → {converted}: each note in `cell` or `range`, else every note on the sheet, becomes a threaded comment with the note's writer and text",
+            has_doc,
+            convert_notes
+        ),
+        cmd!(
             "comment.showNote",
             "Show/Hide Note",
             ["Review", "Notes"],
@@ -1921,6 +1930,13 @@ fn anchor_cell(anchor: &Json, cmd: &str) -> Result<String> {
     })
 }
 
+/// The range an `anchor`'s label names, when it names more than one cell (`Sheet1!B3:D7`).
+fn anchor_range(p: &Json) -> Option<RangeRef> {
+    let label = str_param(p.get("anchor")?, "label")?;
+    let range = RangeRef::parse(split_sheet(label).1)?;
+    (!range.is_single()).then_some(range)
+}
+
 /// The display name a comment is written with: the host's `name`, else `author` (CM-C5).
 fn comment_author(p: &Json) -> String {
     str_param(p, "name").filter(|name| !name.is_empty()).or_else(|| str_param(p, "author")).unwrap_or("").to_string()
@@ -1928,7 +1944,7 @@ fn comment_author(p: &Json) -> String {
 
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
 const NOTE_TAKES_NO_COMMENT: &str =
-    "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first.";
+    "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
 
 /// What a comment written now says besides its writer and text ([MS-XLSX] 2.6.208): its id and
 /// when it was written. The id is made from the time and what the comment is, so the same steps
@@ -1947,7 +1963,10 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     let cmd = if threaded { "comment.add" } else { "comment.addNote" };
     let p = &thread_params(p, cmd)?;
     let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let d = s.doc()?;
+    // A comment is on one cell: anchored on a selected range, it is on the range's active cell.
+    let active = (sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
+    let at = active.or_else(|| cell_param(p, "cell")).unwrap_or(d.selection.active);
     let text = comment_text(p, cmd)?;
     let author = comment_author(p);
     edit(s, |cx| {
@@ -2092,6 +2111,37 @@ fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
         Ok(())
     })?;
     Ok(json!({"id": comment_id(&s.doc()?.wb, to_sheet, to)}))
+}
+
+/// `comment.convertNotes`: notes become threaded comments ([MS-XLSX] threaded comments), each
+/// with the note's writer and text, dated now under a new id; a note's runs and box go (a thread
+/// has neither). The notes of `cell` or `range`, else every note on the sheet.
+fn convert_notes(s: &mut Session, p: &Json) -> Result<Json> {
+    let sheet = target_sheet(s, p)?;
+    let ranges = if p.get("cell").is_some() || p.get("range").is_some() { Some(target_ranges(s, p)?) } else { None };
+    edit(s, |cx| {
+        let notes: Vec<CellRef> = cx
+            .wb
+            .sheet(sheet)
+            .map(|sh| {
+                sh.comments.iter().filter(|(at, c)| !c.threaded && ranges.as_ref().is_none_or(|rs| rs.iter().any(|r| r.contains(**at)))).map(|(at, _)| *at).collect()
+            })
+            .unwrap_or_default();
+        let infos: Vec<CommentInfo> = notes
+            .iter()
+            .map(|at| {
+                let c = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(at));
+                written_now(&cx.wb, sheet, *at, 0, c.map_or("", |c| c.author.as_str()), c.map_or("", |c| c.text.as_str()))
+            })
+            .collect();
+        let comments = &mut cx.sheet_mut(sheet)?.comments;
+        for (at, info) in notes.iter().zip(infos) {
+            if let Some(c) = comments.get_mut(at) {
+                *c = Comment { author: std::mem::take(&mut c.author), text: std::mem::take(&mut c.text), threaded: true, hidden: true, info, ..Default::default() };
+            }
+        }
+        Ok(json!({"converted": notes.len()}))
+    })
 }
 
 fn show_note(s: &mut Session, p: &Json) -> Result<Json> {

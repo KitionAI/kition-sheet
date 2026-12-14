@@ -1338,6 +1338,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     File: '文件',
     Export: '导出',
     'New Comment': '新建批注',
+    'Convert to Comments': '转换为批注',
     'Export as PDF': '导出为 PDF',
     'Export as CSV': '导出为 CSV',
     'Export as CSV UTF-8': '导出为 CSV UTF-8（带 BOM）',

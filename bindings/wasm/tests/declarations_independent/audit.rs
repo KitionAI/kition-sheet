@@ -174,6 +174,13 @@ const EDITOR: &[Evidence] = &[
         reason: "comment helpers share optional cell and target_sheet defaults",
     },
     Evidence {
+        commands: "comment.convertNotes",
+        states: "part,selection",
+        file: "insert",
+        anchors: &["fn convert_notes", "Some(target_ranges(s, p)?)"],
+        reason: "target_sheet defaults to the active sheet; a given cell or range resolves through target_ranges",
+    },
+    Evidence {
         commands: "conditionalFormat.clearRules",
         states: "part,selection",
         file: "insert",
@@ -264,7 +271,7 @@ fn every_reviewed_editor_union_has_handler_evidence() {
     for (id, states, _) in super::data_insert::REVIEWED_EDITOR.iter().chain(super::objects::REVIEWED_EDITOR) {
         inventory.insert(id, states.iter().copied().collect());
     }
-    assert_eq!(inventory.len(), 93);
+    assert_eq!(inventory.len(), 94);
     let mut audited = BTreeSet::new();
     for evidence in EDITOR {
         let text = source(evidence.file);

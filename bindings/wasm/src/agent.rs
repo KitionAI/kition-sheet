@@ -128,6 +128,7 @@ pub(crate) const OFFERED: &[&str] = &[
     "column.setWidth",
     "column.show",
     "comment.add",
+    "comment.convertNotes",
     "comment.delete",
     "comment.edit",
     "comment.list",

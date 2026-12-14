@@ -126,3 +126,39 @@ fn a_comment_keeps_its_id_through_edits_moves_and_saves_and_a_copy_gets_its_own(
     unique.dedup();
     assert_eq!(unique.len(), 4, "each id once: {all:?}");
 }
+
+#[test]
+fn a_comment_on_a_selected_range_goes_on_its_active_cell() {
+    let mut s = session();
+    run(&mut s, "select.set", json!({"range": "B3:D7", "active": "D7"}));
+    run(&mut s, "comment.add", json!({"body": "on the range", "anchor": {"page": "Sheet1", "label": "Sheet1!B3:D7"}}));
+    assert_eq!((comment(&s, "D7"), comment(&s, "B3")), (Some(vec!["on the range".to_owned()]), None), "a comment is on one cell, the active one");
+    // A range the selection is not on: its first cell.
+    run(&mut s, "comment.addNote", json!({"body": "elsewhere", "anchor": {"label": "Sheet1!F2:G4"}}));
+    assert_eq!(comment(&s, "F2"), Some(vec!["elsewhere".to_owned()]));
+}
+
+#[test]
+fn notes_convert_to_threads_that_take_replies() {
+    let mut s = session();
+    run(&mut s, "comment.addNote", json!({"cell": "B2", "body": "first note", "author": "Cy"}));
+    run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "second note", "author": "Di"}));
+    run(&mut s, "comment.addNote", json!({"cell": "E9", "body": "outside", "author": "Cy"}));
+    let answer = run(&mut s, "comment.convertNotes", json!({"range": "B2:C3"}));
+    assert_eq!(answer["converted"], json!(2));
+    let sheet = |s: &Session| s.doc().unwrap().wb.active().unwrap().comments.clone();
+    let comments = sheet(&s);
+    let b2 = &comments[&at("B2")];
+    assert!(b2.threaded && !b2.resolved && b2.replies.is_empty(), "{b2:?}");
+    assert_eq!((b2.author.as_str(), b2.text.as_str()), ("Cy", "first note"), "the note's writer and text");
+    assert!(!b2.info.id.is_empty() && !b2.info.created.is_empty(), "a new id and its time: {:?}", b2.info);
+    assert!(!comments[&at("E9")].threaded, "a note outside the range stays a note");
+    // Converted, it takes a reply.
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "now a thread", "author": "Bo"}));
+    assert_eq!(comment(&s, "B2"), Some(vec!["first note".to_owned(), "now a thread".to_owned()]));
+    // Without a range, every note on the sheet; one undo takes it back.
+    assert_eq!(run(&mut s, "comment.convertNotes", json!({}))["converted"], json!(1));
+    assert!(sheet(&s).values().all(|c| c.threaded));
+    run(&mut s, "edit.undo", json!({}));
+    assert!(!sheet(&s)[&at("E9")].threaded);
+}

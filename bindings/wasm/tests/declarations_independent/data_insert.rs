@@ -157,6 +157,7 @@ ROW data.consolidate | params={"sources":["Sheet2!A1:C5","Sheet3!A1:C5"],"destin
 ROW data.consolidate | params={"sources":["A1:C5"],"topRow":true,"leftColumn":true} | resolves=source active sheet; destination ACTIVE cell; labels matched case-insensitive first seen order | holds=source data and label display styles/numfmts/date system; all label-dependent output size/address cells/styles/protection; fitted rows; commit | reads=part,active | writes=labelled aggregate constants | note=whatif.rs:988; labels/default-destination path
 ROW comment.edit | params={"cell":"B2","body":"edited"} | resolves=target_sheet else active; cell else active | holds=addressed comment text and row/column windows | reads=part | writes=the first comment's text | note=insert.rs edit_comment
 ROW comment.move | params={"cell":"B2","anchor":{"label":"C3"}} | resolves=target_sheet else active; cell else active; destination the anchor's cell on the same sheet | holds=the comment at both cells and their row/column windows | reads=part | writes=moves the comment | note=insert.rs move_comment
+ROW comment.convertNotes | params={"range":"B2:C3"} | resolves=target_sheet else active; range body | holds=the comment of every cell of the range and their row/column windows | reads=part | writes=each note in the range becomes a threaded comment | note=insert.rs convert_notes
 "##;
 
 // Pinned from the declaration after review of handler defaults. These editor-only
@@ -207,6 +208,11 @@ pub const REVIEWED_EDITOR: &[(&str, &[&str], &str)] = &[
     ("comment.edit", &["part", "selection"], "insert.rs edit_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
     ("comment.move", &["part", "selection"], "insert.rs move_comment -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
     ("comment.showNote", &["part", "selection"], "insert.rs show_note -> target_sheet defaults to active sheet; omitted cell uses selection.active"),
+    (
+        "comment.convertNotes",
+        &["part", "selection"],
+        "insert.rs convert_notes -> target_sheet defaults to active sheet; a given cell or range goes through target_ranges, which reads selection.ranges when neither is given",
+    ),
     (
         "conditionalFormat.clearRules",
         &["part", "selection"],
@@ -344,7 +350,7 @@ fn blind_data_insert_rows_cover_owned_registry() {
         }
         commands.insert(fields[0].trim_start_matches("ROW "));
     }
-    assert_eq!(commands.len(), 98, "owned registry write count");
+    assert_eq!(commands.len(), 99, "owned registry write count");
     assert!(rows.len() > commands.len(), "branch readings must remain explicit");
 }
 
@@ -550,6 +556,7 @@ fn reviewed_reference_roles(id: &str) -> (Option<&'static str>, &'static [&'stat
         "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.move" | "comment.showNote" => {
             (Some("cell"), &["sheet", "range", "cell"], &[])
         }
+        "comment.convertNotes" => (Some("range"), &["sheet", "range", "cell"], &[]),
         // Pinned after helper review: target_ranges resolves cell when supplied; the blind
         // empty-params branch above recorded only the fallback to selection ranges. `range` clears
         // every thread in its cells (what Clear Comments did).
@@ -641,7 +648,7 @@ fn all_data_reference_roles_match_reviewed_handler_resolution_with_decreasing_fl
             );
         }
     }
-    assert_eq!(compared.len(), 94, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
+    assert_eq!(compared.len(), 95, "every registered data/insert/formula/pivot/trial write has an explicit role mapping");
     // Reviewed comparison: 37/93 commands differed, 35 LESS and 8 MORE (6 both).
     // The raw comparison's extra MORE commands omitted Agent sheet-prefix routing and
     // target_ranges' cell-body branch for comment deletion. Blind raw rows remain intact.

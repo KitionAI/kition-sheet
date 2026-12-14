@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-range-comment-first-cell
+feature: sheet.review.comments
+intent: "A comment is on one cell: a new comment or note anchored on the selected range goes on the selection's active cell, not on the range's first cell; anchored on a range the selection is not on, it goes on that range's first cell."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X10
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: a_comment_on_a_selected_range_goes_on_its_active_cell
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

@@ -292,6 +292,7 @@ impl SheetDocument {
                     | "sheet.unprotect"
                     | "comment.addNote"
                     | "comment.add"
+                    | "comment.convertNotes"
                     | "comment.reply"
                     | "comment.edit"
                     | "comment.resolve"

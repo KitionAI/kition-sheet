@@ -260,6 +260,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "comment.delete"
         | "comment.add"
         | "comment.addNote"
+        | "comment.convertNotes"
         | "comment.reply"
         | "comment.edit"
         | "comment.resolve"

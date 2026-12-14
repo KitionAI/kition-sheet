@@ -1,6 +1,6 @@
 format: 1
 kit: sheet
-updated: "2026-12-02"
+updated: "2026-12-14"
 gate_budget_s: 600
 protected: []
 features:
@@ -1120,7 +1120,7 @@ features:
     dimension: [function, collab]
     priority: P1
     status: partial
-    commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.list, comment.goto, comment.next, comment.previous, view.comments]
+    commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.convertNotes, comment.list, comment.goto, comment.next, comment.previous, view.comments]
     paths:
       - crates/engine/engine/src/cmd/insert.rs
       - crates/engine/engine/src/sample.rs
@@ -1146,6 +1146,8 @@ features:
       - regressions/issue-note-runs-flattened
       - sheet.review.comments/thread-placeholder
       - sheet.review.comments/scale-2000
+      - sheet.review.comments/convert-notes
+      - regressions/issue-range-comment-first-cell
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

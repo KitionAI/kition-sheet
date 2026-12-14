@@ -5812,6 +5812,29 @@
    }
   }
  },
+ "comment.convertNotes": {
+  "description": "Converts notes to threaded comments: each note in `cell` or `range`, else every note on the sheet, becomes a thread with the note's writer and text, dated now. A cell holds a note or a thread, and a note takes no reply until it is converted.",
+  "output": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "converted": {
+     "type": "integer",
+     "description": "How many notes became threads"
+    }
+   }
+  },
+  "params": {
+   "cell": {
+    "type": "string",
+    "description": "A cell in A1 notation, with its sheet (Sheet2!B2), whose note is converted"
+   },
+   "range": {
+    "type": "string",
+    "description": "A range in A1 notation (A1:D9, Sheet2!A1:D9) whose notes are converted; without `cell` or `range`, every note on the sheet"
+   }
+  }
+ },
  "comment.showNote": {
   "description": "Shows or hides a cell's note on the sheet.",
   "params": {

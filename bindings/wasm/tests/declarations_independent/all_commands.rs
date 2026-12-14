@@ -161,6 +161,7 @@ fn data_roles(id: &str) -> (Option<&'static str>, &'static [&'static str], &'sta
         "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.move" | "comment.showNote" => {
             (Some("cell"), &["sheet", "range", "cell"], &[])
         }
+        "comment.convertNotes" => (Some("range"), &["sheet", "range", "cell"], &[]),
         // Pinned after helper review: target_ranges resolves cell when supplied; the blind
         // empty-params branch above recorded only the fallback to selection ranges. `range` clears
         // every thread in its cells (what Clear Comments did).
@@ -493,6 +494,7 @@ spelling.change|part
 comment.delete|selection,part
 comment.add|selection,part
 comment.addNote|selection,part
+comment.convertNotes|selection,part
 comment.edit|selection,part
 comment.move|selection,part
 sheet.protect|part
@@ -730,10 +732,10 @@ fn baseline_types(command: &str) -> &'static [(&'static str, &'static [&'static 
 fn all_registered_writes_have_one_gating_metadata_census() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     let writes: Vec<_> = doc.commands().into_iter().filter(|command| command.mutates).collect();
-    assert_eq!(writes.len(), 258);
+    assert_eq!(writes.len(), 259);
     let editors = editor_expectations();
     let baseline_editors: BTreeMap<_, _> = BASELINE_EDITOR.lines().filter_map(|line| line.split_once('|')).collect();
-    assert_eq!(baseline_editors.len(), 258);
+    assert_eq!(baseline_editors.len(), 259);
     let (mut before, mut after) = (Census::default(), Census::default());
     for command in &writes {
         let mut wanted = expected_metadata(command);

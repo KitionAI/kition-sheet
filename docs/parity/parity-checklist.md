@@ -4,7 +4,7 @@
 
 Each entry is an Excel ribbon or menu command (feature names only). It counts as implemented when Kition Sheet registers a command with the same id. This measures breadth only; the overall assessment (depth, fidelity, effort) is in [target-app-parity.md](target-app-parity.md).
 
-**Overall: 258 / 285 commands implemented (90.5%).**
+**Overall: 259 / 285 commands implemented (90.9%).**
 
 | Tab | Implemented | Total | Parity |
 |---|---|---|---|
@@ -15,7 +15,7 @@ Each entry is an Excel ribbon or menu command (feature names only). It counts as
 | Page Layout | 23 | 23 | 100% |
 | Formulas | 23 | 23 | 100% |
 | Data | 19 | 27 | 70% |
-| Review | 11 | 17 | 65% |
+| Review | 12 | 17 | 71% |
 | View | 19 | 20 | 95% |
 | Table Design | 13 | 14 | 93% |
 | Chart Design | 8 | 8 | 100% |
@@ -273,7 +273,7 @@ Missing:
 - `data.solver` Solver (Analysis)
 - `data.analysisToolPak` Data Analysis (Analysis)
 
-## Review (11 / 17, 65%)
+## Review (12 / 17, 71%)
 
 Implemented:
 
@@ -286,6 +286,7 @@ Implemented:
 - `view.comments` Show Comments (Comments)
 - `comment.addNote` New Note (Notes)
 - `comment.showNote` Show/Hide Note (Notes)
+- `comment.convertNotes` Convert to Comments (Notes)
 - `sheet.unprotect` Unprotect Sheet (Protect)
 - `workbook.protect` Protect Workbook (Protect)
 
@@ -294,7 +295,6 @@ Missing:
 - `review.webLookup` Web Lookup (Insights)
 - `review.translate` Translate (Language)
 - `review.showAllNotes` Show All Notes (Notes)
-- `review.convertToComments` Convert to Comments (Notes)
 - `review.allowEditRanges` Allow Edit Ranges (Protect)
 - `review.showChanges` Show Changes (Changes)
 

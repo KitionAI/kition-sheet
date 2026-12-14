@@ -125,6 +125,7 @@ const EXTRA: &[(&str, &[(&str, Kind)])] = &[
     ("page.pageSetup", &[("cell", Kind::String), ("range", Kind::String)]),
     ("comment.add", &[("range", Kind::String), ("sheet", Kind::IndexOrName)]),
     ("comment.addNote", &[("range", Kind::String), ("sheet", Kind::IndexOrName)]),
+    ("comment.convertNotes", &[("sheet", Kind::IndexOrName)]),
     ("sheet.move", &[("cell", Kind::String), ("range", Kind::String)]),
     (
         "table.summarizePivot",
