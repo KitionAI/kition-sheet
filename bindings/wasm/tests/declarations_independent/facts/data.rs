@@ -115,7 +115,13 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
             cx.shared(&mut out, cx.active, None, false);
         }
         "link.insert" => link(&mut out, params, cx),
-        "comment.addNote" | "comment.add" | "comment.reply" | "comment.edit" | "comment.resolve" | "comment.delete" | "comment.move"
+        "comment.addNote"
+        | "comment.add"
+        | "comment.reply"
+        | "comment.edit"
+        | "comment.resolve"
+        | "comment.delete"
+        | "comment.move"
         | "comment.showNote"
         | "comment.convertNotes" => comments(&mut out, command, params, cx),
         "symbol.insert" => {

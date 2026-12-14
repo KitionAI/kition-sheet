@@ -1943,8 +1943,7 @@ fn comment_author(p: &Json) -> String {
 }
 
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
-const NOTE_TAKES_NO_COMMENT: &str =
-    "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
+const NOTE_TAKES_NO_COMMENT: &str = "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
 
 /// What a comment written now says besides its writer and text ([MS-XLSX] 2.6.208): its id and
 /// when it was written. The id is made from the time and what the comment is, so the same steps
@@ -2124,7 +2123,11 @@ fn convert_notes(s: &mut Session, p: &Json) -> Result<Json> {
             .wb
             .sheet(sheet)
             .map(|sh| {
-                sh.comments.iter().filter(|(at, c)| !c.threaded && ranges.as_ref().is_none_or(|rs| rs.iter().any(|r| r.contains(**at)))).map(|(at, _)| *at).collect()
+                sh.comments
+                    .iter()
+                    .filter(|(at, c)| !c.threaded && ranges.as_ref().is_none_or(|rs| rs.iter().any(|r| r.contains(**at))))
+                    .map(|(at, _)| *at)
+                    .collect()
             })
             .unwrap_or_default();
         let infos: Vec<CommentInfo> = notes
@@ -2137,7 +2140,14 @@ fn convert_notes(s: &mut Session, p: &Json) -> Result<Json> {
         let comments = &mut cx.sheet_mut(sheet)?.comments;
         for (at, info) in notes.iter().zip(infos) {
             if let Some(c) = comments.get_mut(at) {
-                *c = Comment { author: std::mem::take(&mut c.author), text: std::mem::take(&mut c.text), threaded: true, hidden: true, info, ..Default::default() };
+                *c = Comment {
+                    author: std::mem::take(&mut c.author),
+                    text: std::mem::take(&mut c.text),
+                    threaded: true,
+                    hidden: true,
+                    info,
+                    ..Default::default()
+                };
             }
         }
         Ok(json!({"converted": notes.len()}))
