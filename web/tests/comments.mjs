@@ -110,6 +110,24 @@ async function hostComments(seed) {
   await kit.getByTestId('sheet-cmd-comment.add').click()
   step('Review starts a second host thread', await until(async () => (await host()).created[1]?.anchor.label === 'Sheet1!D4'))
   await assert.rejects(run('comment.delete', { id: 'Sheet1!B4' }), /not allowed/)
+  const modelRefused = await page.evaluate(async sheet => {
+    const model = window.commentHost.connection().model
+    const target = `comment:${sheet.slice('sheet:'.length)}!B4`
+    const { loaded } = await model.batch({ ops: [], load: [{ target, fields: ['comments'] }] })
+    for (const op of [
+      { op: 'set', target, field: 'resolved', value: true },
+      { op: 'text.set', target: loaded[0].fields.comments[0], field: 'body', text: 'Changed' },
+    ]) {
+      try {
+        await model.batch({ ops: [op] })
+        return false
+      } catch (error) {
+        if (error.data?.code !== 'read-only') throw error
+      }
+    }
+    return true
+  }, first.ids[0])
+  step('the object model keeps both the thread and its message read-only', modelRefused)
   step('a file comment cannot be removed in host mode', (await threads()).length === 1 && JSON.stringify(await threads()).includes('Shortcut on B4'))
   step('both sources have cell markers', await until(async () => (await markers.count()) === 3), JSON.stringify(await ids()))
   const firstMarker = kit.locator('[data-thread="thread-1"]')

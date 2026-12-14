@@ -694,6 +694,9 @@ fn check_lines_protection(s: &Session, p: &Json, axis: Axis, at: u32, count: u32
 fn delete_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let i = target_sheet(s, p)?;
     let d = s.doc()?;
+    if s.file_comments_read_only() && d.wb.sheet(i).is_some_and(|sheet| !sheet.comments.is_empty()) {
+        return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+    }
     if d.wb.protected_structure {
         return Err(EngineError::Other("The workbook is protected and cannot be changed.".into()));
     }

@@ -368,6 +368,7 @@ impl Ctx<'_> {
 }
 
 pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) -> Result<R> {
+    let protected = s.file_comments_read_only();
     let expand = std::mem::take(&mut s.expand_tables);
     let prefix = s.prefs.column_prefix.clone();
     let d = s.doc_mut()?;
@@ -376,6 +377,11 @@ pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) ->
         cx.expand_tables = expand;
         cx.column_prefix = prefix;
         let r = f(cx)?;
+        // Lines and cells can move their comments, but deleting their anchors must not drop them.
+        let count = |wb: &Workbook| wb.sheets.iter().map(|sheet| sheet.comments.len()).sum::<usize>();
+        if protected && cx.structural && count(&before) != count(&cx.wb) {
+            return Err(EngineError::Other(crate::READ_ONLY_COMMENTS.into()));
+        }
         if cx.expand_tables {
             crate::tables::auto_expand(cx, &before);
         }

@@ -11,7 +11,7 @@
 //! after an undo, a redo or an import is recalculated ([`SheetModel`] stores no formula results)
 //! and keeps this person's own view state ([`crate::Known`]). Everything here is `Send`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, ObjectId, Origin, OriginKind, Replica, Tx, UndoOutcome, UndoScope, Version};
@@ -26,6 +26,9 @@ use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document,
 /// One open workbook as a KDM replica and the engine's view of it. See the module docs.
 pub struct SheetSession {
     live: bool,
+    /// Live history groups submissions independently of the editor's command stack.
+    /// Undo and redo depths already present when a local restriction took effect.
+    live_boundary: HashMap<UndoScope, HistoryBoundary>,
     received: u64,
     display_moves: Option<Vec<kition_kit::axis::AxisMove>>,
     replica: Replica,
@@ -48,6 +51,11 @@ pub struct SheetSession {
     /// (`settle::project_positions`). A change from elsewhere (an import, an undo, a redo, a
     /// repair) that may move lines forgets them.
     positioned: Vec<(ObjectId, [LineIds; 2])>,
+}
+
+struct HistoryBoundary {
+    undo: usize,
+    redo: usize,
 }
 
 /// A session's token for `by`: its actor, unique to the replica.
@@ -90,6 +98,7 @@ impl SheetSession {
         let token = token_of(&replica);
         Ok(Self {
             live: false,
+            live_boundary: HashMap::new(),
             received: 0,
             display_moves: None,
             replica,
@@ -113,6 +122,7 @@ impl SheetSession {
         let token = token_of(&replica);
         let mut session = Self {
             live: false,
+            live_boundary: HashMap::new(),
             received: 0,
             display_moves: None,
             replica,
@@ -302,7 +312,7 @@ impl SheetSession {
     /// which goes on to the step below in the same call ([`UndoOutcome`]); a call that finds only
     /// such steps changes nothing and still answers `true`.
     pub fn undo(&mut self) -> Result<(bool, Damage)> {
-        let had = self.index.undo_steps() > 0;
+        let had = self.can_undo_in(UndoScope::Person);
         self.undo_in(UndoScope::Person).map(|(_, damage)| (had, damage))
     }
 
@@ -316,7 +326,7 @@ impl SheetSession {
 
     /// Like [`SheetSession::undo`].
     pub fn redo(&mut self) -> Result<(bool, Damage)> {
-        let had = self.index.redo_steps() > 0;
+        let had = self.can_redo_in(UndoScope::Person);
         self.redo_in(UndoScope::Person).map(|(_, damage)| (had, damage))
     }
 
@@ -326,13 +336,13 @@ impl SheetSession {
     }
 
     fn step_in(&mut self, scope: UndoScope, undo: bool) -> Result<(UndoOutcome, Damage)> {
-        let (steps, can) = if undo {
-            (self.index.undo_steps(), self.replica.can_undo_in(scope))
-        } else {
-            (self.index.redo_steps(), self.replica.can_redo_in(scope))
-        };
-        if (!self.live && steps == 0) || !can {
+        let can = if undo { self.can_undo_in(scope) } else { self.can_redo_in(scope) };
+        if !can {
             return Ok((UndoOutcome::default(), Damage::None));
+        }
+        // A new edit drops the old redo stack. Its own undo must still be redoable.
+        if let Some(boundary) = self.live_boundary.get_mut(&scope) {
+            boundary.redo = boundary.redo.min(self.replica.redo_depth(scope));
         }
         let outcome = if undo { self.replica.undo_in(scope) } else { self.replica.redo_in(scope) }.map_err(kit_err)?;
         let (damage, moved) = self.settle();
@@ -372,20 +382,29 @@ impl SheetSession {
     }
 
     pub fn can_undo(&self) -> bool {
-        self.index.undo_steps() > 0
+        self.can_undo_in(UndoScope::Person)
     }
 
     pub fn can_redo(&self) -> bool {
-        self.index.redo_steps() > 0
+        self.can_redo_in(UndoScope::Person)
+    }
+
+    /// Keep live sessions from replaying submissions made before a restriction was enabled.
+    pub fn mark_live_history(&mut self) {
+        if self.live {
+            for scope in [UndoScope::Person, UndoScope::Agent] {
+                self.live_boundary.insert(scope, HistoryBoundary { undo: self.replica.undo_depth(scope), redo: self.replica.redo_depth(scope) });
+            }
+        }
     }
 
     /// Whether the replica holds a step of `scope` to undo (or redo), within the reachable steps.
     pub fn can_undo_in(&self, scope: UndoScope) -> bool {
-        (self.live || self.index.undo_steps() > 0) && self.replica.can_undo_in(scope)
+        (self.live || self.index.undo_steps() > 0) && self.replica.undo_depth(scope) > self.live_boundary.get(&scope).map_or(0, |b| b.undo)
     }
 
     pub fn can_redo_in(&self, scope: UndoScope) -> bool {
-        (self.live || self.index.redo_steps() > 0) && self.replica.can_redo_in(scope)
+        (self.live || self.index.redo_steps() > 0) && self.replica.redo_depth(scope) > self.live_boundary.get(&scope).map_or(0, |b| b.redo)
     }
 
     /// Keeps only the newest `undo` undo steps and the next `redo` redo steps reachable (the
@@ -480,6 +499,16 @@ impl SheetSession {
     /// equal. Refuses another document's snapshot. Add the blobs it references first. Answers the
     /// undo scope of the step (`None`: no step) and the damage.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
+        self.restore_state_checked(snapshot, origin, |_, _| Ok(()))
+    }
+
+    /// As [`SheetSession::restore_state`], checking the proposed state before the first write.
+    pub fn restore_state_checked(
+        &mut self,
+        snapshot: &[u8],
+        origin: &Origin,
+        check: impl FnOnce(&kition_kit::session::State, &kition_kit::session::State) -> Result<()>,
+    ) -> Result<(Option<UndoScope>, Damage)> {
         let schema = SheetModel::schema();
         let loaded = Replica::load(Arc::clone(&schema), snapshot, ActorId::random()).map_err(kit_err)?;
         if loaded.doc_id() != self.replica.doc_id() {
@@ -489,6 +518,7 @@ impl SheetSession {
         if now == then {
             return Ok((None, Damage::None));
         }
+        check(&now, &then)?;
         let changed: BTreeSet<ObjectId> =
             now.keys().chain(then.keys()).filter(|id| now.get(*id) != then.get(*id)).map(ObjectId::from_string).collect();
         let before = self.replica.version();

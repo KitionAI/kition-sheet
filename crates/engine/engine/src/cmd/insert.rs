@@ -11,7 +11,7 @@ use crate::selection::current_region;
 pub(super) fn can_write_comments(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
     if s.file_comments_read_only() {
-        return Err("Workbook comments are read-only.".into());
+        return Err(crate::READ_ONLY_COMMENTS.into());
     }
     Ok(())
 }

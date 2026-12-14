@@ -1,5 +1,5 @@
 //! The editor enables this policy at open. Workbook bytes, history and other sessions do not carry it.
-use kition_sheet_engine::{DocState, Session, io};
+use kition_sheet_engine::{DocState, Origin, Session, io};
 use serde_json::{Value, json};
 
 fn workbook() -> Session {
@@ -71,4 +71,82 @@ fn protected_threads_follow_their_cells_when_rows_move() {
     assert_eq!(threads(&mut s)[0]["id"], "Sheet1!B5");
     s.execute("edit.undo", json!({})).unwrap();
     assert_eq!(threads(&mut s)[0]["id"], "Sheet1!B4");
+    s.execute("sheet.insert", json!({"name":"Other"})).unwrap();
+    let version = s.version().unwrap();
+    for (id, args) in [
+        ("row.delete", json!({"sheet":"Sheet1", "rows":"4:4"})),
+        ("cell.delete", json!({"sheet":"Sheet1", "range":"C5"})),
+        ("sheet.delete", json!({"sheet":"Sheet1"})),
+    ] {
+        assert!(s.execute(id, args).unwrap_err().to_string().contains("read-only"), "{id}");
+        assert_eq!(s.version().unwrap(), version);
+    }
+}
+
+#[test]
+fn enabling_protection_keeps_cell_history_but_cannot_undo_or_redo_old_comments() {
+    let mut s = workbook();
+    s.execute("comment.edit", json!({"cell":"B4", "body":"Keep"})).unwrap();
+    s.execute("cell.set", json!({"cell":"A1", "input":"1"})).unwrap();
+    s.execute("comment.delete", json!({"cell":"B4"})).unwrap();
+    s.execute("edit.undo", json!({})).unwrap();
+    s.protect_file_comments();
+    assert!(s.execute("edit.redo", json!({})).is_err());
+    s.execute("edit.undo", json!({"steps":10})).unwrap();
+    assert_eq!(threads(&mut s)[0]["comments"][0]["body"], "Keep");
+    assert!(s.execute("edit.undo", json!({})).is_err());
+    s.protect_file_comments();
+    s.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"A1"})).unwrap()["value"], 1.0);
+}
+
+#[test]
+fn protection_starts_a_new_live_history_for_each_scope() {
+    use kdm_model::kition_kit::kdm::live_port::LiveRequest;
+    let mut s = workbook();
+    LiveRequest::Start(0).through(|key| s.import_changes(key).map_err(|e| e.to_string()), str::to_owned).unwrap();
+    s.execute("comment.edit", json!({"cell":"B4", "body":"Keep"})).unwrap();
+    s.execute("comment.delete", json!({"cell":"B4"})).unwrap();
+    s.execute("edit.undo", json!({})).unwrap();
+    let agent = Origin::agent("reviewer");
+    s.execute_as("comment.resolve", json!({"cell":"B4"}), &agent).unwrap();
+    s.protect_file_comments();
+    let protected = threads(&mut s);
+    for id in ["edit.undo", "edit.redo"] {
+        assert!(s.execute(id, json!({})).is_err());
+        assert!(s.execute_as(id, json!({}), &agent).is_err());
+    }
+    s.execute("cell.set", json!({"cell":"A1","input":"3"})).unwrap();
+    s.execute("edit.undo", json!({"steps":5})).unwrap();
+    assert_eq!(threads(&mut s), protected);
+    s.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"A1"})).unwrap()["value"], 3.0);
+}
+
+#[test]
+fn protection_rejects_local_comment_changes_but_keeps_cell_drafts_restores_and_sync() {
+    let mut s = workbook();
+    let version = s.version().unwrap();
+    let snapshot = s.snapshot().unwrap();
+    let mut draft = Session::new();
+    draft.open_snapshot(&snapshot, s.blobs().unwrap()).unwrap();
+    let origin = Origin::person("reviewer");
+    s.protect_file_comments();
+    draft.execute("cell.set", json!({"cell":"A1", "input":"21"})).unwrap();
+    draft.execute("row.insert", json!({"rows":"2:2"})).unwrap();
+    s.merge_changes(&draft.export_changes(&version).unwrap(), &origin).unwrap();
+    assert_eq!(s.execute("cell.get", json!({"cell":"A1"})).unwrap()["value"], 21.0);
+    assert_eq!(threads(&mut s)[0]["id"], "Sheet1!B5");
+    s.restore_state(&snapshot, &origin).unwrap();
+    assert_eq!(threads(&mut s)[0]["id"], "Sheet1!B4");
+    let before = s.version().unwrap();
+    draft.open_snapshot(&s.snapshot().unwrap(), s.blobs().unwrap()).unwrap();
+    draft.execute("comment.delete", json!({"cell":"B4"})).unwrap();
+    let changes = draft.export_changes(&before).unwrap();
+    assert!(s.merge_changes(&changes, &origin).unwrap_err().to_string().contains("read-only"));
+    assert!(s.restore_state(&draft.snapshot().unwrap(), &origin).unwrap_err().to_string().contains("read-only"));
+    assert_eq!(s.version().unwrap(), before);
+    assert_eq!(threads(&mut s).as_array().unwrap().len(), 2);
+    s.import_changes(&changes).unwrap();
+    assert_eq!(threads(&mut s).as_array().unwrap().len(), 1);
 }

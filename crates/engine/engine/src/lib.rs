@@ -299,6 +299,15 @@ pub struct Session {
     file_comments_read_only: bool,
 }
 
+const READ_ONLY_COMMENTS: &str = "Workbook comments are read-only.";
+
+fn file_comments_changed(before: &Workbook, after: &Workbook) -> bool {
+    fn comments(wb: &Workbook) -> impl Iterator<Item = (u32, &std::collections::BTreeMap<CellRef, model::Comment>)> {
+        wb.sheets.iter().filter(|sheet| !sheet.comments.is_empty()).map(|sheet| (sheet.sheet_id, &sheet.comments))
+    }
+    comments(before).ne(comments(after))
+}
+
 /// The largest file a command reads by path.
 const MAX_READ_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -310,7 +319,23 @@ impl Session {
     /// Keep the existing file threads and notes readable while the host owns new discussions.
     /// Structural edits can still move a comment with its cell.
     pub fn protect_file_comments(&mut self) {
+        if self.file_comments_read_only {
+            return;
+        }
         self.file_comments_read_only = true;
+        // A host can enable protection after editing. Keep the cell edits up to
+        // the first step in either direction that would change a thread or note.
+        for doc in &mut self.docs {
+            for stack in [&mut doc.undo, &mut doc.redo] {
+                if let Some(i) = stack.iter().rposition(|step| file_comments_changed(&step.wb, &doc.wb)) {
+                    stack.drain(..=i);
+                }
+            }
+            if let Some(kdm) = &mut doc.link.kdm {
+                kdm.mark_live_history();
+            }
+            doc.trim_kdm();
+        }
     }
 
     pub fn file_comments_read_only(&self) -> bool {
