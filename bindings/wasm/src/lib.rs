@@ -237,6 +237,7 @@ struct Paint {
 /// in `/workbook` instead.
 pub const EDITOR_STATE: &[&str] = &[
     "/sheet",
+    "/sheetId",
     "/used",
     "/active",
     "/selection",
@@ -2721,6 +2722,9 @@ impl KitDocument for SheetDocument {
         copy.session.clipboard = self.session.clipboard.clone();
         copy.session.format_painter = self.session.format_painter.clone();
         copy.session.set_hosted(true);
+        if self.session.file_comments_read_only() {
+            copy.session.protect_file_comments();
+        }
         Ok(copy)
     }
 
@@ -2899,6 +2903,7 @@ impl KitDocument for SheetDocument {
             "canUndo": st.undo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person),
             "canRedo": st.redo.iter().any(|u| u.scope == kition_sheet_engine::UndoScope::Person),
         });
+        out["sheetId"] = json!(ids::sheet_tool_id(sheet));
         // The active table's options (the Table Design tab), and the last dialog a command asked
         // for: how many were asked (the editor opens each once), its name and values, the command.
         out["tableInfo"] = table_info.unwrap_or(Json::Null);
@@ -3723,6 +3728,12 @@ pub mod web {
     // `crate::collab`).
     #[wasm_bindgen(js_class = "SheetDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {
+        /// Set once by the worker when it opens a document with host-managed discussions.
+        #[wasm_bindgen(js_name = protectFileComments)]
+        pub fn protect_file_comments(&mut self) {
+            self.0.session.protect_file_comments();
+        }
+
         #[wasm_bindgen(js_name = collaborationPresence)]
         pub fn collaboration_presence(&mut self) -> Result<String, JsError> {
             self.0.session.version().map_err(|e| error(e.to_string()))?;

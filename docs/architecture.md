@@ -375,6 +375,36 @@ comments part for readers without threaded comments. A note is a legacy comment 
 shape, `x:Visible` when it is shown. Ids in these parts are made from what they name, so the same
 workbook writes the same bytes. No Kition extension keeps comment state.
 
+### Host-managed discussions
+
+The editor keeps the workbook behavior by default, including when an embedding application
+only offers comment services. When both sides negotiate `host-comments`, the host owns new
+discussions and the editor shows the workbook's existing threads read-only. Creating a discussion
+requires both permission from the host and a `comment.create` service, independently of
+permission to edit cells. A reviewer in reading view can select a cell and press the button beside it.
+
+In a host-managed session the worker protects file threads and notes before it opens the
+editor. Paste Special omits Comments. Ordinary paste, Clear All and copying a worksheet do
+not duplicate or overwrite file threads. Structural edits still move a comment with its cell.
+The setting is local to the session and does not change the workbook format.
+
+New host anchors include the workbook's native worksheet id, name and A1 address, for example
+`{ "ids": ["sheet:1"], "page": "Sheet1", "label": "Sheet1!C3" }`. These addresses work across
+opens without a shared replica. A row insertion keeps the same address. A renamed worksheet
+becomes unavailable and a different sheet with its former name and a different id cannot
+inherit its threads. Earlier anchors without an id still resolve by worksheet name.
+
+Capture and New Comment read the selection after queued input. A drawing has no cell anchor.
+The engine resolves addresses for markers and `comments/locate`. Hidden cells have no visible
+marker. A `comments/reveal` request selects a visible range and brings its active cell into view,
+even on another sheet or for a resolved thread. During startup, the last request waits for the
+saved view to finish restoring and for the canvas to appear.
+
+Run `pnpm --dir web test:comments` for the default workbook behavior. With a build of the SDK
+that supports host comments, run `pnpm --dir web test:host-review` to exercise both modes in
+Chromium and WebKit. This adds `--host-comments` to each browser run and fails if the editor
+and host did not negotiate the feature.
+
 ## Pictures and parts as host assets
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as

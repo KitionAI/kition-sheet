@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Hosts can opt into external cell discussions, including in reading view. The editor can
+  reveal a cell on another worksheet and keeps existing workbook comments readable.
+- `kit.json` adds `extras.protectFileComments` to make workbook comments read-only for the
+  session. The editor state now includes `/sheetId` so an address can be checked against
+  the worksheet identity when another sheet takes its name.
+
 - The manifest declares KHP 202612. The document format is unchanged.
 
 ## 0.2.2

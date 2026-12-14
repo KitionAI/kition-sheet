@@ -2,12 +2,13 @@ import type { KitModuleManifest } from '@kition/sdk/editor'
 import kit from '../../kit.json'
 
 /** The engine, from this package's own folder. */
-export function engineManifest(): KitModuleManifest {
+export function engineManifest(hostComments = false): KitModuleManifest {
   return {
     kitId: 'kit.sheet',
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_sheet_kit',
     documentClass: 'SheetDocument',
+    ...(hostComments ? { setup: [{ method: 'protectFileComments', args: [] }] } : {}),
     // The web build embeds no CJK face: Chinese, and the metric-compatible stand-ins for the common
     // Windows fonts, so cell text takes the width those fonts give it, copied from
     // kition-fonts by build-engine.sh.

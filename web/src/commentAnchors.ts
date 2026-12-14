@@ -1,25 +1,29 @@
-/**
- * Where comment threads are marked on the grid (KitCommon CM-C8, a cell's corner). Comments are the
- * workbook's own threads only, on every host (Q3): `comment.list`, each anchored on its cell by its
- * reference and found again after rows and columns move (`editor.commentPlaces`). A new thread is
- * on the selected cells, named by the engine's anchor (`editor.commentAnchor`). The kit does not
- * hand threads to a host that offers to keep them (it does not list `comment-anchors`).
- */
+/** Workbook threads follow the file's cells. Host threads address a worksheet and an A1 range. */
+import type { HostConnection } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
+
+/** An anchor service alone does not change ownership of workbook comments. */
+export function hostOwnsComments(host: HostConnection) {
+  return 'hostComments' in host && host.hostComments === true
+}
 
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 
 /** What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in points). */
-export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: { x: number; y: number; width: number; height: number } }
+export type CommentPlace = { found: boolean; visible?: boolean; sheet?: string; sheetId?: string; range?: string; active?: boolean; area?: { x: number; y: number; width: number; height: number } }
 
 /** Document pixels in a point: a place's area is in points, the canvas draws pixels at 96 dpi. */
 const PX_PER_PT = 4 / 3
+// bindings/wasm/src/comments.rs limits each engine request, not a host list.
+const PLACES_LIMIT = 1000
+type Address = KitCommentAnchor & { sheetId?: string }
 
 /** A thread's marker: the document point of its range's top-right corner. */
-export type CommentMarker = { thread: string; x: number; y: number; count: number }
+type ThreadSource = 'file' | 'host'
+export type CommentMarker = { source: ThreadSource; id: string; x: number; y: number; count: number }
 
-/** A thread as the markers need it (the workbook's own, `comment.list`). */
-export type MarkedThread = { id: string; resolved: boolean; count: number }
+/** Thread ids are unique only within their source. */
+export type MarkedThread = { source: ThreadSource; id: string; resolved: boolean; count: number }
 
 /** The canvas view (`KitCanvasView`) and the document's pinned bands, as the canvas maps points. */
 export type MarkerView = { x: number; y: number; zoom: number; width: number; height: number }
@@ -43,16 +47,39 @@ export async function selectionAnchor(run: RunEngine): Promise<KitCommentAnchor>
   return answer.anchor
 }
 
-/**
- * Where the workbook's own threads are now: each anchored on its cell by its reference (`label`,
- * `Sheet1!B4`, and `page` its sheet), which `editor.commentPlaces` finds without ids.
- */
-export async function ownPlaces(run: RunEngine, anchors: readonly KitCommentAnchor[]): Promise<CommentPlace[]> {
-  if (anchors.length === 0) return []
-  const named = anchors.map((anchor) => ({ ...(anchor.label ? { label: anchor.label } : {}), ...(anchor.page !== undefined ? { page: anchor.page } : {}) }))
-  const answer = parse(await run('editor.commentPlaces', { anchors: named })) as { places?: unknown } | null
-  const places = Array.isArray(answer?.places) ? (answer.places as CommentPlace[]) : []
-  return anchors.map((_, index) => places[index] ?? { found: false })
+/** A host can reopen the file without a replica. Keep the sheet name and a cell address,
+ * including on blank cells. A disjoint selection anchors to its active cell. */
+export function hostAnchor({ sheet, sheetId, selection, active, shapes }: { sheet: string; sheetId: string; selection: string; active: string; shapes: readonly string[] }): KitCommentAnchor | null {
+  if (!sheet || !sheetId || !selection || shapes.length) return null
+  const range = selection.includes(',') ? active : selection
+  const name = /^[a-z_][a-z0-9_.]*$/i.test(sheet) ? sheet : `'${sheet.replaceAll("'", "''")}'`
+  return { ids: [sheetId], page: sheet, label: `${name}!${range}` }
+}
+
+/** Pass the engine the name and range separately. An incomplete or contradictory address must
+ * never resolve against the current sheet just because it happens to be active. */
+export function hostReference({ ids, page, label, field, point, range }: KitCommentAnchor): Address {
+  if (!page || !label || field || point || range) return {}
+  if (ids && (ids.length !== 1 || !/^sheet:[1-9]\d*$/.test(ids[0]))) return {}
+  const split = label.lastIndexOf('!')
+  const name = label.slice(0, split)
+  if (split >= 0 && name !== page && name !== `'${page.replaceAll("'", "''")}'`) return {}
+  return { page, label: label.slice(split + 1), ...(ids && { sheetId: ids[0] }) }
+}
+
+/** Keep the native sheetId separate from the engine's replica ids. Preserve each batch's
+ * indexes even when the engine returns a short or malformed answer. */
+export async function ownPlaces(run: RunEngine, anchors: readonly Address[]): Promise<CommentPlace[]> {
+  const result: CommentPlace[] = []
+  for (let start = 0; start < anchors.length; start += PLACES_LIMIT) {
+    const batch = anchors.slice(start, start + PLACES_LIMIT).map(({ label, page, sheetId }) => ({
+      ...(label && { label }), ...(page !== undefined && { page }), ...(sheetId && { sheetId }),
+    }))
+    const answer = parse(await run('editor.commentPlaces', { anchors: batch })) as { places?: unknown } | null
+    const places = Array.isArray(answer?.places) ? (answer.places as CommentPlace[]) : []
+    for (let index = 0; index < batch.length; index++) result.push(places[index] ?? { found: false })
+  }
+  return result
 }
 
 /**
@@ -64,9 +91,9 @@ export function commentMarkers(threads: readonly MarkedThread[], places: readonl
   threads.forEach((thread, index) => {
     const place = places[index]
     if (thread.resolved || !place?.found || !place.active || !place.area) return
-    const { x, y, width } = place.area
-    if (![x, y, width].every(Number.isFinite)) return
-    markers.push({ thread: thread.id, x: (x + width) * PX_PER_PT, y: y * PX_PER_PT, count: thread.count })
+    const { x, y, width, height } = place.area
+    if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return
+    markers.push({ source: thread.source, id: thread.id, x: (x + width) * PX_PER_PT, y: y * PX_PER_PT, count: thread.count })
   })
   return markers
 }

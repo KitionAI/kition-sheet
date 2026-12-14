@@ -1,13 +1,10 @@
 // Comments on a host that offers to keep comment threads (Kit UI protocol 2.6 section 7k), in a real
-// browser: node tests/comments.mjs [chromium|webkit]
-// A mocked host (tests/comments-host.html, as Kition One serves KitEmbed 1.7) offers comment anchors
-// and comment.create; the kit does not take them, since comments are the workbook's own threads on
-// every host (Q3). Review › New Comment writes the selected cell's thread into the workbook through
-// the comments panel, its marker sits at the cell's top-right corner and follows inserted rows and
-// columns, a click opens it in the panel, nothing reaches the host's comment.create or
-// comments/activated, the host's own threads are not drawn, and the saved .xlsx holds the comments.
-// A viewer sees and opens the saved threads but makes none; a commenter makes them in a read-only
-// workbook; a host that offers no comment threads behaves the same.
+// browser: node tests/comments.mjs [chromium|webkit] [--host-comments]
+// The test host offers comment services. By default New Comment still writes to the workbook.
+// With host mode negotiated, new threads and marker presses go to the host. The file's existing
+// threads remain readable in both modes.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
@@ -92,6 +89,166 @@ function zipEntries(zip, match) {
   return found
 }
 
+async function hostComments(seed) {
+  const { page, kit, errors, until, run, host, markers, select, threads, ids } = await open('role=editor&comments=host', { ...seed, threads: [] })
+  const capabilities = await page.evaluate(() => window.commentHost.connection().capabilities)
+  assert.equal(await page.evaluate(() => typeof window.commentHost.connection().hostComments?.reveal), 'function', 'Host review was not negotiated')
+  step('both sides agree to host comments', ['comment-anchors', 'host-comments', 'comment-reveal'].every(id => capabilities.includes(id)), capabilities.join(' '))
+  await kit.getByTestId('ribbon-tab-review').click()
+  const remove = kit.getByTestId('sheet-cmd-comment.delete')
+  step('Review cannot delete a file comment', !(await remove.count()) || await remove.isDisabled())
+  await select('C3')
+  const captured = await page.evaluate(() => window.commentHost.connection().hostComments.captureSelection())
+  step('capturing a selection does not create a thread', (await host()).created.length === 0)
+  await page.keyboard.press('ControlOrMeta+Alt+m')
+  const created = await until(async () => (await host()).created.length === 1)
+  const first = (await host()).created[0]?.anchor
+  step('the shortcut hands the host a portable worksheet address', created && first?.page === 'Sheet1' && first?.label === 'Sheet1!C3' && /^sheet:[1-9]\d*$/.test(first.ids?.[0]), JSON.stringify(first))
+  if (!created) throw new Error('the host composer did not open')
+  assert.deepEqual(captured, first, 'capture and New Comment use the same worksheet address')
+  await select('D4')
+  await kit.getByTestId('sheet-cmd-comment.add').click()
+  step('Review starts a second host thread', await until(async () => (await host()).created[1]?.anchor.label === 'Sheet1!D4'))
+  await assert.rejects(run('comment.delete', { id: 'Sheet1!B4' }), /not allowed/)
+  step('a file comment cannot be removed in host mode', (await threads()).length === 1 && JSON.stringify(await threads()).includes('Shortcut on B4'))
+  step('both sources have cell markers', await until(async () => (await markers.count()) === 3), JSON.stringify(await ids()))
+  const firstMarker = kit.locator('[data-thread="thread-1"]')
+  await firstMarker.click()
+  step('the host marker opens the external discussion', await until(async () => (await host()).activated[0] === 'thread-1'))
+  step('the file panel stays closed', !(await kit.getByTestId('sheet-comments-panel').isVisible()))
+
+  await page.evaluate(() => {
+    window.commentHost.threads[0].resolved = true
+    window.commentHost.show()
+  })
+  step('resolving the host thread removes its marker', await until(async () => !(await ids()).includes('thread-1')))
+
+  await select('C3')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ControlOrMeta+Alt+m')
+  step('the shortcut waits for the previous arrow key', await until(async () => (await host()).created[2]?.anchor.label === 'Sheet1!C4'))
+  const batch = await page.evaluate(anchor => window.commentHost.connection().locateComments(Array(1002).fill(anchor)), first)
+  assert.equal(batch.length, 1002)
+  assert.ok(batch.every(Boolean), 'all valid addresses beyond the first thousand are found')
+  await run('row.hide', { rows: '4:4' })
+  step('hidden rows have no markers', await until(async () => (await markers.count()) === 0))
+  await run('row.show', { rows: '4:4' })
+  step('showing the row restores the markers', await until(async () => (await markers.count()) === 3))
+
+  await select('B4')
+  await page.keyboard.press('ControlOrMeta+c')
+  await select('E6')
+  await page.keyboard.press('Control+Alt+v')
+  await kit.getByTestId('sheet-paste-special').waitFor()
+  assert.equal(await kit.locator('#param-what option[value="comments"]').count(), 0)
+  await kit.getByTestId('command-dialog-run').click()
+  await kit.getByTestId('sheet-paste-special').waitFor({ state: 'hidden' })
+  const paste = what => page.evaluate(value => window.commentHost.connection().ai.run([
+    { command: 'edit.copy', params: { range: 'B4' } },
+    { command: 'edit.pasteSpecial', params: { what: value, at: 'D5' } },
+  ], false), what)
+  await assert.rejects(paste('comments'), /read-only/)
+  await paste('all')
+  await run('edit.clearAll', { range: 'B4' })
+  step('paste and clear preserve the only workbook thread', (await threads()).length === 1 && (await threads())[0].id === 'Sheet1!B4')
+  await page.evaluate(() => window.commentHost.connection().save())
+  const edited = await page.evaluate(() => window.commentHost.saved())
+  assert.ok(edited, 'the edited workbook is saved')
+  const parts = zipEntries(Buffer.from(edited.file, 'base64'), /^xl\/threadedComments\/[^/]*\.xml$/)
+  assert.equal(Object.values(parts).join('').match(/Shortcut on B4/g)?.length, 1, 'one file comment survives saving')
+
+  await run('sheet.insert', { name: 'Second sheet' })
+  const other = { page: 'Second sheet', label: "'Second sheet'!B120" }
+  const missing = { page: 'Missing', label: 'Missing!B4' }
+  const located = await page.evaluate(anchors => window.commentHost.connection().locateComments(anchors), [first, other, missing, { page: 'Sheet1', label: 'Missing!B4' }])
+  step('only valid sheet addresses are located', JSON.stringify(located) === '[true,true,false,false]', JSON.stringify(located))
+  const reveal = anchor => page.evaluate(value => window.commentHost.connection().hostComments.reveal(value), anchor)
+  step('an unknown sheet cannot be revealed', !await reveal(missing))
+  step('a thread can be revealed without a marker', await reveal(first) && await until(async () => (await kit.getByTestId('sheet-status').textContent()).includes('C3')))
+  await page.evaluate(anchor => {
+    window.commentHost.threads.push({ id: 'far', anchor, count: 2, resolved: false })
+    window.commentHost.show()
+  }, other)
+  step('reveal selects and scrolls across sheets', await reveal(other) && await until(async () => {
+    const status = await kit.getByTestId('sheet-status').textContent()
+    return status.includes('Second sheet') && status.includes('B120') && (await ids()).includes('far')
+  }), await kit.getByTestId('sheet-status').textContent())
+  await run('sheet.rename', { sheet: 'Sheet1', name: 'Old' })
+  await run('sheet.insert', { name: 'Sheet1' })
+  assert.equal(await reveal(first), false, 'a new sheet cannot inherit threads from a namesake')
+  const reused = await page.evaluate(anchor => window.commentHost.connection().locateComments([anchor, { page: anchor.page, label: anchor.label }]), first)
+  assert.deepEqual(reused, [false, true], 'only legacy addresses resolve by name alone')
+  step('no page errors (host editor)', !errors.length, errors.join(' | '))
+  await page.context().close()
+
+  // Simulate a slow host restoring a saved viewport after the connection opens.
+  {
+    const slow = await open('role=viewer&comments=host&deferView=1', { ...edited, threads: [] })
+    const results = await slow.page.evaluate(async anchor => {
+      const controls = window.commentHost.connection().hostComments
+      const superseded = controls.reveal({ page: 'Sheet1', label: 'Sheet1!A30' })
+      const last = controls.reveal(anchor)
+      await window.commentHost.connection().locateComments([anchor])
+      window.commentHost.restoreView()
+      return Promise.all([superseded, last])
+    }, { page: 'Sheet1', label: 'Sheet1!B120' })
+    assert.deepEqual(results, [false, true])
+    step('the latest reveal wins over saved view restoration', await slow.until(async () => (await slow.kit.getByTestId('sheet-status').textContent()).includes('B120')))
+    assert.equal((await slow.threads())[0]?.id, 'Sheet1!B4')
+    await slow.page.context().close()
+  }
+
+  // A chart is a drawing. Its previous cell selection must not become a new thread.
+  {
+    const { default: init, SheetDocument } = await import('../public/engine/kition_sheet_kit.js')
+    await init({ module_or_path: await readFile(new URL('../public/engine/kition_sheet_kit_bg.wasm', import.meta.url)) })
+    const doc = SheetDocument.create('Chart.xlsx', 800, 600)
+    doc.execute('range.setValues', JSON.stringify({ range: 'B4', values: [['City', 'Cost'], ['London', 50], ['New York', 70]] }))
+    doc.execute('chart.insert', JSON.stringify({ range: 'B4:C6', kind: 'column', title: 'Budget', at: 'D4', width: 460, height: 270 }))
+    const file = Buffer.from(doc.bytesAs('Chart.xlsx')).toString('base64')
+    doc.free()
+    const chart = await open('role=commenter&comments=host', { ...seed, file, threads: [] })
+    await chart.kit.getByTestId('sheet-grid-workspace').click({ position: { x: 360, y: 175 } })
+    const capture = () => chart.page.evaluate(() => window.commentHost.connection().hostComments.captureSelection())
+    assert.equal(await capture(), null, 'a selected chart has no cell address')
+    assert.equal(await chart.kit.getByTestId('sheet-cell-comment').count(), 0)
+    await chart.page.keyboard.press('ControlOrMeta+Alt+m')
+    await capture()
+    assert.equal((await chart.host()).created.length, 0)
+    await chart.page.context().close()
+  }
+
+  // Reopen just the saved workbook and the host's threads, without the saved replica.
+  const saved = { ...seed, threads: [{ id: 'Sheet1!B4', anchor: { page: 'Sheet1', label: 'Sheet1!B4' }, count: 1, resolved: false }] }
+  for (const role of ['commenter', 'viewer']) {
+    const { page, kit, errors, until, host, markers, threads } = await open(`role=${role}&comments=host`, saved)
+    const cellButton = kit.getByTestId('sheet-cell-comment')
+    step(`the ${role} has no floating button before choosing a cell`, !await cellButton.isVisible())
+    step('matching host and file ids remain separate', await until(async () => (await markers.count()) === 2))
+    await markers.nth(1).click()
+    step('the external marker activates the matching host id', await until(async () => (await host()).activated[0] === 'Sheet1!B4'))
+    await kit.getByTestId('sheet-grid-workspace').click({ position: { x: 260, y: 150 } })
+    if (role === 'commenter') {
+      await cellButton.waitFor()
+      const selected = await page.evaluate(() => window.commentHost.connection().hostComments.captureSelection())
+      await cellButton.click()
+      step('a reading-view cell click can start a host thread', await until(async () => (await host()).created.length === 1))
+      const at = (await host()).created[0]?.anchor
+      assert.deepEqual(selected, at, 'capture and the reading-view button use the same cell')
+      step('the button uses the selected cell', at?.page === 'Sheet1' && at.label === `Sheet1!${await kit.getByTestId('sheet-name-box').inputValue()}`, JSON.stringify(at))
+    } else {
+      await page.keyboard.press('ControlOrMeta+Alt+m')
+      step('a viewer cannot start a host thread', !(await cellButton.count()) && (await host()).created.length === 0)
+    }
+    await markers.first().click()
+    const panel = kit.getByTestId('sheet-comments-panel')
+    step('the file thread still opens read-only', await until(async () => (await panel.textContent()).includes('Shortcut on B4')) && (await host()).activated.length === 1 && !(await panel.locator('textarea, [contenteditable=true]').count()))
+    step('no host thread entered the workbook', (await threads()).length === 1)
+    step(`no page errors (host ${role})`, !errors.length, errors.join(' | '))
+    await page.context().close()
+  }
+}
+
 let seed = null
 try {
   // The person who edits: New Comment writes the workbook's thread.
@@ -102,6 +259,7 @@ try {
     step('Review offers the file\'s New Comment', (await kit.getByTestId('sheet-cmd-comment.add').count()) === 1)
     step('and no New Comment for the host', (await kit.getByTestId('sheet-host-comment').count()) === 0)
     step('the file\'s other comment commands stay', (await kit.getByTestId('sheet-cmd-comment.delete').count()) === 1)
+    step('host operations require opt-in', await page.evaluate(() => !window.commentHost.connection().capabilities.some(id => ['host-comments', 'comment-reveal', 'comment-pick'].includes(id))))
     step('the kit does not list comment-anchors', await page.evaluate(() => !window.commentHost.connection().capabilities.includes('comment-anchors')))
 
     await select('B3')
@@ -216,6 +374,7 @@ try {
     step('no page errors (no comment host)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
+  if (process.argv.includes('--host-comments')) await hostComments(seed)
 } catch (error) {
   failures += 1
   console.log(`FAIL ${error.stack ?? error}`)

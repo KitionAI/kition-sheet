@@ -82,6 +82,7 @@ export type SheetInfo = {
   commentsKey?: string
   tabs: SheetTab[]
   sheet: string
+  sheetId: string
   /** The active cell (`B3`) and the selection (`B3:D7`). */
   active: string
   selection: string
@@ -171,6 +172,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
     // Each tab's colour as it shows (`shown`); `color` is the colour object sheet.tabColor takes.
     tabs: Array.isArray(inspected.tabs) ? inspected.tabs.map((tab: SheetTab & { shown?: string | null }) => ({ ...tab, color: tab.shown ?? null })) : [],
     sheet: inspected.sheet ?? '',
+    sheetId: inspected.sheetId ?? '',
     active: inspected.active ?? 'A1',
     selection: inspected.selection ?? 'A1',
     stats: inspected.stats ?? null,

@@ -1,0 +1,31 @@
+format: 1
+id: sheet.review.external-threads/worksheet-address
+feature: sheet.review.external-threads
+intent: >-
+  Only an explicit agreement with the host enables external discussions. Review, the shortcut
+  and the reading-view cell button start host discussions on a worksheet address. A viewer
+  without creation rights can still open a thread. The host can locate addresses and reveal
+  cells across worksheets, including a resolved discussion. Workbook and host markers can share
+  a cell and an id, and the file's thread stays readable and unchanged. A connection without
+  host-mode negotiation retains workbook comments.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/comments.mjs, web/tests/commentsHost.ts, web/src/commentAnchors.test.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/commentAnchors.test.mjs]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments.mjs, chromium, --host-comments]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments.mjs, webkit, --host-comments]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 180
+since: "2026-12-14"

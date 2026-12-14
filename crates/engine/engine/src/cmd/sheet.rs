@@ -942,6 +942,8 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
     sh.name = name.to_string();
     // A copy is a sheet of its own: the workbook numbers it (`Workbook::number_sheets`).
     sh.sheet_id = 0;
+    // The source keeps its sheet and axis identities when both sheets are saved.
+    sh.identities = Default::default();
     let mut next = wb.next_object_id();
     let mut id = || -> Result<u32> {
         let this = next.ok_or_else(object_id_exhausted)?;
@@ -1043,13 +1045,17 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         return Ok(json!({"index": i}));
     }
     let active_before = s.doc()?.wb.active_sheet;
+    let copy_comments = !s.file_comments_read_only();
     let mut copied = None;
     let at = edit(s, |cx| {
         let Some(src) = cx.wb.sheets.get(i).cloned() else { return Err(bad("sheet.move", "no such sheet")) };
         if copy {
             let base = src.name.clone();
             let name = copy_name(&cx.wb, &base)?;
-            let sh = sheet_copy(&cx.wb, &src, &name)?;
+            let mut sh = sheet_copy(&cx.wb, &src, &name)?;
+            if !copy_comments {
+                sh.comments.clear();
+            }
             copied = Some(name.clone());
             let at = to.min(n);
             // The copy gets its own copies of the sheet's names, referring to the copy.

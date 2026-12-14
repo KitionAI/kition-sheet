@@ -295,6 +295,8 @@ pub struct Session {
     pub(crate) expand_tables: bool,
     /// A host owns every file ([`Session::set_hosted`]).
     hosted: bool,
+    /// A session policy only. Never saved to a workbook or sent to another replica.
+    file_comments_read_only: bool,
 }
 
 /// The largest file a command reads by path.
@@ -303,6 +305,16 @@ const MAX_READ_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 impl Session {
     pub fn new() -> Session {
         Session::default()
+    }
+
+    /// Keep the existing file threads and notes readable while the host owns new discussions.
+    /// Structural edits can still move a comment with its cell.
+    pub fn protect_file_comments(&mut self) {
+        self.file_comments_read_only = true;
+    }
+
+    pub fn file_comments_read_only(&self) -> bool {
+        self.file_comments_read_only
     }
 
     /// Says that a host owns every file of this session (KHP A29, A42, A58, section 10.6; engine
