@@ -363,17 +363,27 @@ A cell's comment is a `CommentThread` (KitModel M23) anchored to the cell, `{ids
 col], page: sheet, label}` with the line objects `anchors.rs` names cells by
 (`crates/kdm/kdm-model/src/comments.rs`). Its `comments` are the comment and then its replies,
 each a `Comment` with its writer's principal (`author`, empty when the engine or a file wrote it),
-their name, its `body` and `created`; the thread has `resolved`, `kind` (`note`, an Office note;
-`thread`, a threaded comment) and `hidden` (a note shown only on hover; left out, hidden). Nothing in the content
+their name, its `body` and `created`, and what the file said of it (`uid`, its id there; `person`,
+its writer's person; `written`, the file's `dT`; `mentions`); the thread has `resolved`, `kind`
+(`note`, an Office note; `thread`, a threaded comment) and `hidden` (a note shown only on hover;
+left out, hidden), and a note its runs as the file gave them (`note`, with the writer's name line)
+and its box (`shape`). Nothing in the content
 points at a thread: a sheet's comments are the threads anchored on it, and a person who may only
 comment changes only these objects. Rows and columns moving keep the thread's tool id
 (`comment:<sheetId>!B7`) and label current; a comment on a deleted cell goes with it.
 
-An `.xlsx` carries a thread as Office does: the sheet's threaded comments part (its replies with
-`parentId`, `done` when resolved), the people in `xl/persons/person.xml`, and a placeholder in the
-comments part for readers without threaded comments. A note is a legacy comment with its VML
-shape, `x:Visible` when it is shown. Ids in these parts are made from what they name, so the same
-workbook writes the same bytes. No Kition extension keeps comment state.
+An `.xlsx` carries a thread as [MS-XLSX] gives it: the sheet's threaded comments part (each comment
+with its `id`, `personId`, `dT` and mentions, the replies with `parentId`, `done` when resolved),
+the people in `xl/persons/person.xml` (with their `userId` and `providerId`; a writer known only by
+name has `providerId="None"`), and a placeholder in the comments part for readers without threaded
+comments (author `tc=<id>`, `xr:uid` the thread's id). A note is a legacy comment (its runs and
+`xr:uid` as the file had them) with its VML shape (its anchor counted from the cell, so it moves
+with it, its size and fill), `x:Visible` when it is shown. What the file said is kept; an id a
+comment lacks is made from what it names when the file is written, so the same workbook writes the
+same bytes, and a comment written here gets its id and time when it is written. A cell holds a note
+or a thread: a note takes no reply until `comment.convertNotes` makes it a thread. Sorting and
+cutting move a cell's comment with it; copying gives the copy new ids. No Kition extension keeps
+comment state.
 
 ## Pictures and parts as host assets
 

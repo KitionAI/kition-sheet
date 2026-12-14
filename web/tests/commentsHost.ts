@@ -8,7 +8,8 @@
  *
  * `?role=viewer|commenter` opens the document as that person; `?comments=0` opens it in a host that
  * offers no comment threads. `window.commentHostSeed` (set before the page loads) opens a file,
- * replica and threads another page saved (`commentHost.saved()`).
+ * replica and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
+ * as an application that keeps no replica opens it.
  */
 import { mountKit, type KitConnection } from '@kition/sdk/host'
 import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
@@ -35,7 +36,7 @@ const activated: string[] = []
 let connection: KitConnection | null = null
 let file = seed ? decode(seed.file) : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
-let replica: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
+let replica: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('replica') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
 
 const show = () => connection?.showComments(threads.map((thread) => ({ ...thread, anchor: { ...thread.anchor } })))
 

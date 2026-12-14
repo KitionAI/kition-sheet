@@ -1,0 +1,23 @@
+format: 1
+id: sheet.review.comments/editor-round-trip
+feature: sheet.review.comments
+intent: "In the editor, Review › New Comment writes a thread on the selected cell through the comments panel; it takes a reply, the reply is edited, the thread is resolved, another thread is deleted, going to the thread selects its cell, and a note takes a reply only once converted. Saved, the .xlsx holds the threaded comments (ids, times, done), the persons and each placeholder; opened again from the file alone, every thread reads back and the open one is marked."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/comments-file.mjs, web/tests/comments-host.html
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-file.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-file.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 180
+since: "2026-12-14"
