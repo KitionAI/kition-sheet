@@ -13,7 +13,9 @@ use serde_json::{Value as Json, json};
 
 use crate::SheetDocument;
 
-/// At most this many anchors are looked for in one call (the host shows at most a few hundred).
+/// At most this many of a host's anchors (by their ids) are looked for in one call (the host
+/// shows at most a few hundred). The workbook's own threads, named by their cell, are all found:
+/// a workbook may hold thousands, and each is found without a search.
 const PLACES_LIMIT: usize = 1000;
 /// The protocol's limit on an anchor's ids, and on a label's characters.
 const IDS_LIMIT: usize = 256;
@@ -64,7 +66,16 @@ impl SheetDocument {
     /// its cells deleted, malformed, from another workbook) answers `found: false`.
     fn comment_places(&self, params: &Json) -> Json {
         let anchors = params.get("anchors").and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default();
-        let places: Vec<Json> = anchors.iter().take(PLACES_LIMIT).map(|anchor| self.comment_place(anchor)).collect();
+        let mut searched = 0;
+        let places: Vec<Json> = anchors
+            .iter()
+            .map_while(|anchor| {
+                if anchor.get("ids").is_some() {
+                    searched += 1;
+                }
+                (searched <= PLACES_LIMIT).then(|| self.comment_place(anchor))
+            })
+            .collect();
         json!({ "places": places })
     }
 

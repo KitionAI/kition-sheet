@@ -72,9 +72,18 @@ pub(crate) fn entries_of(replica: &Replica, sheet: &ObjectId) -> Vec<(String, Ob
     out
 }
 
-/// The thread on the cell `key` of `sheet`, if there is one.
-fn find(tx: &Tx<'_>, sheet: &ObjectId, key: &str) -> KdmResult<Option<ObjectId>> {
-    Ok(entries(tx, sheet)?.into_iter().find(|(k, _)| k == key).map(|(_, thread)| thread))
+/// The threads anchored on `sheet`'s cells by cell key, the first of each key's (see
+/// [`entries`]): what [`write`] and [`remove`] look a cell's thread up in, read once for a write of
+/// many comments rather than once for each.
+pub(crate) type Threads = std::collections::HashMap<String, ObjectId>;
+
+/// [`Threads`] of `sheet`.
+pub(crate) fn threads(tx: &Tx<'_>, sheet: &ObjectId) -> KdmResult<Threads> {
+    let mut out = Threads::new();
+    for (key, thread) in entries(tx, sheet)? {
+        out.entry(key).or_insert(thread);
+    }
+    Ok(out)
 }
 
 /// Makes `id`'s body read `new`, given that the view read `old` there (`None`: not known): only
@@ -165,8 +174,16 @@ fn put_note(tx: &mut Tx<'_>, id: &ObjectId, rich: Option<&RichText>) -> KdmResul
 /// Writes `after` as the comment on the cell `key` of `sheet`, whose view held `before` (`None`:
 /// none, or not known): its thread keeps its object, its registers set where they differ, its
 /// comments' bodies written by character, comments added and removed. Answers whether it wrote.
-pub(crate) fn write(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, address: &str, before: Option<&Comment>, after: &Comment) -> KdmResult<bool> {
-    let Some(id) = find(tx, sheet, key)? else {
+pub(crate) fn write(
+    tx: &mut Tx<'_>,
+    threads: &mut Threads,
+    sheet: &ObjectId,
+    key: &str,
+    address: &str,
+    before: Option<&Comment>,
+    after: &Comment,
+) -> KdmResult<bool> {
+    let Some(id) = threads.get(key).filter(|id| tx.exists(id)).cloned() else {
         let mut fields = registers(after);
         fields.insert("address".to_owned(), json!(address));
         fields.insert("anchor".to_owned(), anchor(sheet, key, address));
@@ -174,6 +191,7 @@ pub(crate) fn write(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, address: &str,
         let id = tx.create(THREAD, fields)?;
         put_note(tx, &id, after.rich.as_ref())?;
         write_messages(tx, &id, &[], &messages(after))?;
+        threads.insert(key.to_owned(), id);
         return Ok(true);
     };
     let mut wrote = set(tx, &id, "address", json!(address))?;
@@ -248,12 +266,22 @@ pub(crate) fn delete(tx: &mut Tx<'_>, id: &ObjectId) -> KdmResult<()> {
     Ok(())
 }
 
-/// Removes every thread on the cell `key` of `sheet`. Answers whether there was one.
-pub(crate) fn remove(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str) -> KdmResult<bool> {
+/// Removes the thread on the cell `key` of `sheet`, and any other a replica made on it at the same
+/// time. Answers whether there was one.
+pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, key: &str) -> KdmResult<bool> {
+    let Some(first) = threads.remove(key) else { return Ok(false) };
     let mut removed = false;
-    for (_, thread) in entries(tx, sheet)?.into_iter().filter(|(k, _)| k == key) {
-        delete(tx, &thread)?;
+    if tx.exists(&first) {
+        delete(tx, &first)?;
         removed = true;
+    }
+    // Two threads on one cell (two replicas commented on it at once) are rare: only then look for
+    // the others.
+    if tx.objects_of_type(THREAD).len() > threads.len() {
+        for (_, thread) in entries(tx, sheet)?.into_iter().filter(|(k, _)| k == key) {
+            delete(tx, &thread)?;
+            removed = true;
+        }
     }
     Ok(removed)
 }

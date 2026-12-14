@@ -1053,17 +1053,20 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             }
             // The view's comment at a key, by the lines before this write.
             let was = was.map(|(b, sid)| (b, BeforeLines::new(sid)));
+            let mut threads = if fresh { crate::comments::Threads::new() } else { crate::comments::threads(self.tx, &object)? };
             if !fresh {
-                for (key, _) in crate::comments::entries(self.tx, &object)? {
+                let mut keys: Vec<String> = threads.keys().cloned().collect();
+                keys.sort();
+                for key in keys {
                     match new.remove(&key) {
                         Some(c) => {
                             let old = was.as_ref().and_then(|(b, lines)| b.comments.get(&lines.position(&key)?));
                             if let Some(comment) = after.comments.get(&c) {
-                                self.wrote |= crate::comments::write(self.tx, &object, &key, &address(&c), old, comment)?;
+                                self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), old, comment)?;
                             }
                         }
                         None => {
-                            self.wrote |= crate::comments::remove(self.tx, &object, &key)?;
+                            self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
                         }
                     }
                 }
@@ -1072,7 +1075,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             rest.sort_by(|a, b| a.0.cmp(&b.0));
             for (key, c) in rest {
                 if let Some(comment) = after.comments.get(&c) {
-                    self.wrote |= crate::comments::write(self.tx, &object, &key, &address(&c), None, comment)?;
+                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), None, comment)?;
                 }
             }
             return Ok(());
@@ -1080,18 +1083,22 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         let Some(b) = before else { return Ok(()) };
         let all: HashSet<CellRef> = b.comments.keys().chain(after.comments.keys()).copied().collect();
         let mut changed: Vec<CellRef> = all.into_iter().filter(|c| b.comments.get(c) != after.comments.get(c)).collect();
+        if changed.is_empty() {
+            return Ok(());
+        }
         changed.sort_unstable();
+        let mut threads = crate::comments::threads(self.tx, &object)?;
         for c in changed {
             match after.comments.get(&c) {
                 Some(comment) => {
                     let key = self.key_of(j, c, true)?;
-                    self.wrote |= crate::comments::write(self.tx, &object, &key, &address(&c), b.comments.get(&c), comment)?;
+                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), b.comments.get(&c), comment)?;
                 }
                 None => {
                     let key = self.key_of(j, c, false)?;
                     let by_index = cell_key(&format!("#{}", c.row), &format!("#{}", c.col));
                     for key in [key, by_index] {
-                        self.wrote |= crate::comments::remove(self.tx, &object, &key)?;
+                        self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
                     }
                 }
             }
