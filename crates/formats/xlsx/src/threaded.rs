@@ -1,90 +1,214 @@
 //! Threaded comments (`xl/threadedComments/threadedComment<N>.xml`) and the people who wrote them
-//! (`xl/persons/person.xml`), written for the comments that are threads (kit-data sheet.md Q3): a
-//! thread is its comment and replies, each naming its writer by person, and `done` when it is
-//! resolved. Each thread also has its placeholder in the sheet's comments part (`tc=<id>`), which
-//! readers without threaded comments show. Ids are made from what they name, so the same workbook
-//! writes the same bytes.
+//! (`xl/persons/person.xml`), written for the comments that are threads (kit-data sheet.md Q3,
+//! [MS-XLSX] 2.1.17, 2.6.203 to 2.6.212): a thread is its comment and replies, each with its `id`,
+//! its writer's `personId`, when it was written (`dT`) and the people it mentions, the replies
+//! naming the first by `parentId`, and the first `done` when it is resolved. Each thread also has
+//! its placeholder in the sheet's comments part (`tc=<id>`), which readers without threaded
+//! comments show.
+//!
+//! What the file said is kept: ids, persons with their `userId` and `providerId`, times and
+//! mentions. What a comment made here lacks is made from what it names, so the same workbook
+//! writes the same bytes: a thread's id from its part and cell, a reply's from its place in the
+//! thread, and a writer's person from their name (`providerId="None"`, `userId` the name). Read
+//! back, such a made id is left out again.
 
 use std::fmt::Write as _;
 
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{Sheet, Workbook};
+use kition_sheet_model::{Comment, CommentInfo, Mention, Person, Sheet, Workbook, guid};
 
 use crate::write::XML_DECL;
-use crate::xml::{esc, esc_attr};
+use crate::xml::{El, esc, esc_attr};
 
 pub const CT_THREADED: &str = "application/vnd.ms-excel.threadedcomments+xml";
 pub const REL_THREADED: &str = "http://schemas.microsoft.com/office/2017/10/relationships/threadedComment";
 pub const CT_PERSON: &str = "application/vnd.ms-excel.person+xml";
 pub const REL_PERSON: &str = "http://schemas.microsoft.com/office/2017/10/relationships/person";
 const NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
+/// The `providerId` of a person known only by name.
+const NO_PROVIDER: &str = "None";
 
-/// A GUID (`{XXXXXXXX-XXXX-4XXX-8XXX-XXXXXXXXXXXX}`) made from `seed`.
-fn guid(seed: &str) -> String {
-    let hash = |basis: u64| seed.bytes().fold(basis, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
-    let (a, b) = (hash(0xcbf2_9ce4_8422_2325), hash(0x8422_2325_cbf2_9ce4));
-    format!("{{{:08X}-{:04X}-4{:03X}-8{:03X}-{:012X}}}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
-}
-
-/// The id of the thread on `cell` of the sheet whose comments are part `n`.
+/// The id made for the thread on `cell` of the sheet whose comments are part `n`.
 pub fn thread_id(n: u32, cell: CellRef) -> String {
     guid(&format!("thread/{n}/{}", cell.a1()))
 }
 
-/// The id of the person named `name`.
+/// The id made for reply `i` (0: the first reply) of that thread.
+fn reply_id(n: u32, cell: CellRef, i: usize) -> String {
+    guid(&format!("reply/{n}/{}/{i}", cell.a1()))
+}
+
+/// The id made for the person named `name`.
 fn person_id(name: &str) -> String {
     guid(&format!("person/{name}"))
 }
 
-/// The threaded comments part of `sheet`, whose comments are part `n`.
-pub fn threaded_xml(sheet: &Sheet, n: u32) -> String {
-    let mut s = format!("{XML_DECL}<ThreadedComments xmlns=\"{NS}\" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
-    for (cell, c) in sheet.comments.iter().filter(|(_, c)| c.threaded) {
-        let id = thread_id(n, *cell);
-        let done = if c.resolved { " done=\"1\"" } else { "" };
-        let _ = write!(
-            s,
-            "<threadedComment ref=\"{}\" personId=\"{}\" id=\"{id}\"{done}><text>{}</text></threadedComment>",
-            cell.a1(),
-            person_id(&c.author),
-            esc(&c.text)
-        );
-        for (i, (who, text)) in c.replies.iter().enumerate() {
+/// The id the thread on `cell` is written with.
+pub fn thread_id_of(c: &Comment, n: u32, cell: CellRef) -> String {
+    if c.info.id.is_empty() { thread_id(n, cell) } else { c.info.id.clone() }
+}
+
+/// The person a comment by `name` is written as: the one it names, else a person of the workbook
+/// known only by that name (`providerId="None"`), else the one made for the name.
+fn person_of(persons: &[Person], info: &CommentInfo, name: &str) -> String {
+    if !info.person.is_empty() {
+        return info.person.clone();
+    }
+    persons
+        .iter()
+        .find(|p| p.display_name == name && p.provider_id.as_deref() == Some(NO_PROVIDER) && p.user_id.as_deref().is_none_or(|u| u == name))
+        .map_or_else(|| person_id(name), |p| p.id.clone())
+}
+
+/// A `threadedComment` element.
+fn comment_xml(
+    s: &mut String,
+    persons: &[Person],
+    cell: CellRef,
+    (name, text): (&str, &str),
+    info: &CommentInfo,
+    id: &str,
+    parent: Option<&str>,
+    done: bool,
+) {
+    let _ = write!(s, "<threadedComment ref=\"{}\"", cell.a1());
+    if !info.created.is_empty() {
+        let _ = write!(s, " dT=\"{}\"", esc_attr(&info.created));
+    }
+    let _ = write!(s, " personId=\"{}\" id=\"{}\"", esc_attr(&person_of(persons, info, name)), esc_attr(id));
+    if let Some(parent) = parent {
+        let _ = write!(s, " parentId=\"{}\"", esc_attr(parent));
+    }
+    if done {
+        s.push_str(" done=\"1\"");
+    }
+    let _ = write!(s, "><text>{}</text>", esc(text));
+    if !info.mentions.is_empty() {
+        s.push_str("<mentions>");
+        for m in &info.mentions {
             let _ = write!(
                 s,
-                "<threadedComment ref=\"{}\" personId=\"{}\" id=\"{}\" parentId=\"{id}\"><text>{}</text></threadedComment>",
-                cell.a1(),
-                person_id(who),
-                guid(&format!("reply/{n}/{}/{i}", cell.a1())),
-                esc(text)
+                "<mention mentionpersonId=\"{}\" mentionId=\"{}\" startIndex=\"{}\" length=\"{}\"/>",
+                esc_attr(&m.person),
+                esc_attr(&m.id),
+                m.start,
+                m.length
             );
+        }
+        s.push_str("</mentions>");
+    }
+    s.push_str("</threadedComment>");
+}
+
+/// The threaded comments part of `sheet`, whose comments are part `n`.
+pub fn threaded_xml(wb: &Workbook, sheet: &Sheet, n: u32) -> String {
+    let mut s = format!("{XML_DECL}<ThreadedComments xmlns=\"{NS}\" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
+    for (cell, c) in sheet.comments.iter().filter(|(_, c)| c.threaded) {
+        let id = thread_id_of(c, n, *cell);
+        comment_xml(&mut s, &wb.persons, *cell, (&c.author, &c.text), &c.info, &id, None, c.resolved);
+        for (i, (who, text)) in c.replies.iter().enumerate() {
+            let info = c.reply_info(i);
+            let rid = if info.id.is_empty() { reply_id(n, *cell, i) } else { info.id.clone() };
+            comment_xml(&mut s, &wb.persons, *cell, (who, text), &info, &rid, Some(&id), false);
         }
     }
     s.push_str("</ThreadedComments>");
     s
 }
 
-/// The people who wrote the workbook's threaded comments (`xl/persons/person.xml`); `None` when it
-/// has none.
+/// The people of the workbook's threaded comments (`xl/persons/person.xml`): the ones the file
+/// listed, as it listed them, then the ones made for writers known only by name; `None` when there
+/// are none.
 pub fn persons_xml(wb: &Workbook) -> Option<String> {
-    let mut names: Vec<&str> = wb
+    let mut made: Vec<&str> = wb
         .sheets
         .iter()
         .flat_map(|sheet| sheet.comments.values().filter(|c| c.threaded))
-        .flat_map(|c| std::iter::once(c.author.as_str()).chain(c.replies.iter().map(|(who, _)| who.as_str())))
+        .flat_map(|c| {
+            std::iter::once((c.author.as_str(), c.info.clone()))
+                .chain(c.replies.iter().enumerate().map(|(i, (who, _))| (who.as_str(), c.reply_info(i))))
+        })
+        .filter(|(name, info)| {
+            let id = person_of(&wb.persons, info, name);
+            !wb.persons.iter().any(|p| p.id == id) && id == person_id(name)
+        })
+        .map(|(name, _)| name)
         .collect();
-    if names.is_empty() {
+    made.sort_unstable();
+    made.dedup();
+    if wb.persons.is_empty() && made.is_empty() {
         return None;
     }
-    names.sort_unstable();
-    names.dedup();
     let mut s = format!("{XML_DECL}<personList xmlns=\"{NS}\" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
-    for name in names {
-        let _ =
-            write!(s, "<person displayName=\"{}\" id=\"{}\" userId=\"{}\" providerId=\"None\"/>", esc_attr(name), person_id(name), esc_attr(name));
+    let made = made.into_iter().map(|name| Person {
+        display_name: name.to_owned(),
+        id: person_id(name),
+        user_id: Some(name.to_owned()),
+        provider_id: Some(NO_PROVIDER.to_owned()),
+    });
+    for p in wb.persons.iter().cloned().chain(made) {
+        let _ = write!(s, "<person displayName=\"{}\" id=\"{}\"", esc_attr(&p.display_name), esc_attr(&p.id));
+        if let Some(user) = &p.user_id {
+            let _ = write!(s, " userId=\"{}\"", esc_attr(user));
+        }
+        if let Some(provider) = &p.provider_id {
+            let _ = write!(s, " providerId=\"{}\"", esc_attr(provider));
+        }
+        s.push_str("/>");
     }
     s.push_str("</personList>");
     Some(s)
+}
+
+/// The persons part as read: every person, and those the writer would make for their name left
+/// out (they are made again).
+pub fn read_persons(x: &El) -> Vec<Person> {
+    x.kids("person")
+        .filter_map(|p| {
+            Some(Person {
+                display_name: p.attr("displayName")?.to_owned(),
+                id: p.attr("id")?.to_owned(),
+                user_id: p.attr("userId").map(str::to_owned),
+                provider_id: p.attr("providerId").map(str::to_owned),
+            })
+        })
+        .filter(|p| {
+            !(p.id == person_id(&p.display_name)
+                && p.user_id.as_deref() == Some(p.display_name.as_str())
+                && p.provider_id.as_deref() == Some(NO_PROVIDER))
+        })
+        .collect()
+}
+
+/// The number `n` of a threaded comments part named `…/threadedComment<n>.xml`.
+pub fn part_number(target: &str) -> Option<u32> {
+    target.rsplit('/').next()?.strip_prefix("threadedComment")?.strip_suffix(".xml")?.parse().ok()
+}
+
+/// What a `threadedComment` element says besides its writer and text. `made` is the id the writer
+/// would make for it, `name` its writer's name: an id or person equal to the one made is left out.
+pub fn read_info(t: &El, made: Option<&str>, name: &str) -> CommentInfo {
+    let id = t.attr("id").filter(|id| Some(*id) != made).unwrap_or_default().to_owned();
+    let person = t.attr("personId").filter(|p| *p != person_id(name)).unwrap_or_default().to_owned();
+    let mentions = t
+        .child("mentions")
+        .map(|m| {
+            m.kids("mention")
+                .map(|m| Mention {
+                    person: m.attr("mentionpersonId").unwrap_or_default().to_owned(),
+                    id: m.attr("mentionId").unwrap_or_default().to_owned(),
+                    start: m.attr_u32("startIndex").unwrap_or(0),
+                    length: m.attr_u32("length").unwrap_or(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    CommentInfo { id, person, created: t.attr("dT").unwrap_or_default().to_owned(), mentions }
+}
+
+/// The id the writer would make for reply `i` of the thread on `cell` in part `n`.
+pub fn made_reply_id(n: Option<u32>, cell: CellRef, i: usize) -> Option<String> {
+    n.map(|n| reply_id(n, cell, i))
 }
 
 #[cfg(test)]

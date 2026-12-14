@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-persons-overwritten
+feature: sheet.review.comments
+intent: "The persons part keeps each person's id, userId and providerId as the file gave them; a writer known only by name is added with providerId None and their name as userId, and no person is listed twice."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X4, D3 (hand-written from [MS-XLSX] 2.6.203)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_parts::a_thread_keeps_its_ids_persons_times_and_mentions
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_parts::a_reply_keeps_its_id_when_another_goes_and_new_writers_are_added_by_name
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

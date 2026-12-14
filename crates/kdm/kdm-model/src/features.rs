@@ -86,6 +86,9 @@ pub(crate) fn workbook_props(wb: &Workbook, default_style: Option<&str>) -> KdmR
     if !wb.kept.is_empty() {
         set(&mut v, "kept", to_json(&wb.kept)?);
     }
+    if !wb.persons.is_empty() {
+        set(&mut v, "persons", to_json(&wb.persons)?);
+    }
     if let Some(key) = default_style {
         set(&mut v, "defaultStyle", Json::String(key.to_owned()));
     }
@@ -109,6 +112,7 @@ pub(crate) fn read_workbook_props(v: &Json, wb: &mut Workbook) {
     wb.table_styles = field(v, "tableStyles").unwrap_or_default();
     wb.extensions = field(v, "extensions").unwrap_or_default();
     wb.kept = field(v, "kept").unwrap_or_default();
+    wb.persons = field(v, "persons").unwrap_or_default();
 }
 
 /// The workbook's `properties` register (KitCommon CM-P1): the shared document properties, with

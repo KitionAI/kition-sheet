@@ -222,6 +222,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
                 cx.persons.insert(id.to_string(), n.to_string());
             }
         }
+        wb.persons = crate::threaded::read_persons(&x);
     }
 
     // Workbook properties.

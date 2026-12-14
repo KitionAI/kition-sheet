@@ -8,6 +8,7 @@ use crate::stored;
 use kition_office_core::chart::{ChartKind, Grouping};
 use kition_office_core::ink::InkStroke;
 
+use crate::rich::RichText;
 use crate::style::{Color, Style};
 
 // ---------------------------------------------------------------- tables
@@ -396,8 +397,8 @@ impl Diagram {
 
 // ---------------------------------------------------------------- comments, links
 
-/// A note (classic comment) or a threaded comment.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// A note (a legacy comment, ISO/IEC 29500-1 18.7) or a threaded comment ([MS-XLSX] 2.6.208).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Comment {
     pub author: String,
@@ -409,6 +410,163 @@ pub struct Comment {
     pub resolved: bool,
     /// Shown only on hover (a note's usual state); `false`: always shown.
     pub hidden: bool,
+    /// What the file says of the first comment besides its writer and text.
+    #[serde(default, skip_serializing_if = "CommentInfo::is_empty")]
+    pub info: CommentInfo,
+    /// The same for each reply, in order; a reply past its end has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reply_info: Vec<CommentInfo>,
+    /// A note's text as the file's runs, when they set a font or hold more than [`Comment::text`]
+    /// (the writer's name line a note starts with, `Ann:`, which `text` leaves out); `None`: the
+    /// text as one plain run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rich: Option<RichText>,
+    /// A note's box as the legacy drawing places it; `None`: the default box beside the cell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<NoteShape>,
+}
+
+impl Comment {
+    /// What the file says of reply `i` (none past [`Comment::reply_info`]'s end).
+    pub fn reply_info(&self, i: usize) -> CommentInfo {
+        self.reply_info.get(i).cloned().unwrap_or_default()
+    }
+
+    /// Appends a reply.
+    pub fn push_reply(&mut self, author: String, text: String, info: CommentInfo) {
+        self.reply_info.resize(self.replies.len(), CommentInfo::default());
+        self.replies.push((author, text));
+        self.reply_info.push(info);
+        self.tidy();
+    }
+
+    /// Removes reply `i` (0: the first reply) with what the file said of it.
+    pub fn remove_reply(&mut self, i: usize) {
+        if i < self.replies.len() {
+            self.replies.remove(i);
+        }
+        if i < self.reply_info.len() {
+            self.reply_info.remove(i);
+        }
+        self.tidy();
+    }
+
+    /// Sets the first comment's text; a note's runs follow the edit (characters kept keep their
+    /// font, the writer's name line stays).
+    pub fn set_text(&mut self, text: String) {
+        if let Some(rich) = self.rich.take() {
+            let full = rich.text();
+            if let Some(head) = full.strip_suffix(self.text.as_str()) {
+                let new = format!("{head}{text}");
+                self.rich =
+                    rich.retext(&new).or_else(|| (!head.is_empty()).then(|| RichText { runs: vec![crate::TextRun::new(new, Default::default())] }));
+            }
+        }
+        self.text = text;
+    }
+
+    /// The copy a copy of the cell holds: the same writers, texts and times under new ids (a
+    /// file holds each id once).
+    pub fn copied(&self) -> Comment {
+        let mut c = self.clone();
+        c.info.id.clear();
+        for info in &mut c.reply_info {
+            info.id.clear();
+        }
+        c.tidy();
+        c
+    }
+
+    /// Drops trailing replies' info that says nothing, so a comment compares equal however it was
+    /// made.
+    pub fn tidy(&mut self) {
+        self.reply_info.truncate(self.replies.len());
+        while self.reply_info.last().is_some_and(CommentInfo::is_empty) {
+            self.reply_info.pop();
+        }
+    }
+}
+
+/// What a threaded comment's part says of one comment besides its writer's name and text
+/// ([MS-XLSX] 2.6.208 `CT_ThreadedComment`): its `id`, its writer's `personId`, when it was
+/// written (`dT`) and the people it mentions. For a note, `id` is the legacy comment's `xr:uid`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentInfo {
+    /// A GUID in braces (`{…}`); empty: made from the comment's place when the file is written.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    /// The writer's `id` in the workbook's persons; empty: the person the writer's name makes.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub person: String,
+    /// When it was written, `xsd:dateTime` as the file wrote it; empty: not known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mentions: Vec<Mention>,
+}
+
+impl CommentInfo {
+    pub fn is_empty(&self) -> bool {
+        *self == CommentInfo::default()
+    }
+}
+
+/// A person a threaded comment mentions ([MS-XLSX] 2.6.211 `CT_Mention`): the person, the
+/// mention's own id, and the characters of the text that name them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mention {
+    pub person: String,
+    pub id: String,
+    pub start: u32,
+    pub length: u32,
+}
+
+/// A note's box in the legacy drawing (`x:ClientData ObjectType="Note"`): its `x:Anchor` with
+/// the columns and rows counted from the note's cell, so the box moves with it, and the shape's
+/// `style` (place and size; its stacking order and visibility come from the note) and fill.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteShape {
+    /// Left column, its offset in pixels, top row, its offset, right column, offset, bottom row,
+    /// offset; the columns and rows less the cell's.
+    pub anchor: [i64; 8],
+    pub style: String,
+    pub fill: String,
+}
+
+impl NoteShape {
+    /// The box a new note gets beside its cell.
+    pub const ANCHOR: [i64; 8] = [1, 15, 0, 2, 3, 15, 4, 16];
+    pub const STYLE: &str = "position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt";
+    pub const FILL: &str = "#ffffe1";
+
+    /// Whether this is the box a new note gets.
+    pub fn is_default(&self) -> bool {
+        self.anchor == Self::ANCHOR && self.style == Self::STYLE && self.fill == Self::FILL
+    }
+}
+
+/// A person who wrote a threaded comment or is mentioned in one ([MS-XLSX] 2.6.203
+/// `CT_Person`), as the workbook's persons part lists them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub display_name: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_id: Option<String>,
+}
+
+/// A GUID in braces (`{XXXXXXXX-XXXX-4XXX-8XXX-XXXXXXXXXXXX}`) made from `seed`: the same seed
+/// makes the same id.
+pub fn guid(seed: &str) -> String {
+    let hash = |basis: u64| seed.bytes().fold(basis, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+    let (a, b) = (hash(0xcbf2_9ce4_8422_2325), hash(0x8422_2325_cbf2_9ce4));
+    format!("{{{:08X}-{:04X}-4{:03X}-8{:03X}-{:012X}}}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

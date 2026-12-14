@@ -40,6 +40,7 @@ mod tests {
                 threaded: true,
                 resolved: false,
                 hidden: true,
+                ..Default::default()
             },
         );
         s.hyperlinks.insert(c3, Hyperlink::new("Sheet1!A1".into(), Some("jump".into())));

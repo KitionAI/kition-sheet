@@ -1930,6 +1930,15 @@ fn comment_author(p: &Json) -> String {
 const NOTE_TAKES_NO_COMMENT: &str =
     "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first.";
 
+/// What a comment written now says besides its writer and text ([MS-XLSX] 2.6.208): its id and
+/// when it was written. The id is made from the time and what the comment is, so the same steps
+/// make the same ids.
+fn written_now(wb: &Workbook, sheet: usize, at: CellRef, index: usize, author: &str, text: &str) -> CommentInfo {
+    let created = kdm_model::kition_kit::comments::now();
+    let seed = format!("{created}/{}/{index}/{author}/{text}", comment_id(wb, sheet, at));
+    CommentInfo { id: kition_sheet_model::guid(&seed), created, ..Default::default() }
+}
+
 fn comment_text(p: &Json, cmd: &str) -> Result<String> {
     Ok(str_param(p, "body").ok_or_else(|| bad(cmd, "missing `body`"))?.to_string())
 }
@@ -1942,6 +1951,8 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     let text = comment_text(p, cmd)?;
     let author = comment_author(p);
     edit(s, |cx| {
+        let index = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(&at)).map_or(0, |c| c.replies.len() + 1);
+        let info = if threaded { written_now(&cx.wb, sheet, at, index, &author, &text) } else { CommentInfo::default() };
         let comments = &mut cx.sheet_mut(sheet)?.comments;
         match comments.get_mut(&at) {
             // A cell holds a note or a thread, never both (one legacy comment per cell, ISO/IEC
@@ -1949,11 +1960,14 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
             Some(c) if threaded && !c.threaded => Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into())),
             // A thread on the cell already: the new comment is its reply.
             Some(c) if threaded => {
-                c.replies.push((author.clone(), text.clone()));
+                c.push_reply(author.clone(), text.clone(), info);
                 Ok(())
             }
-            _ => {
-                comments.insert(at, Comment { author: author.clone(), text: text.clone(), replies: vec![], threaded, resolved: false, hidden: true });
+            old => {
+                // A note written again keeps its box.
+                let shape = old.filter(|c| !c.threaded).and_then(|c| c.shape.clone());
+                let c = Comment { author: author.clone(), text: text.clone(), threaded, hidden: true, info, shape, ..Default::default() };
+                comments.insert(at, c);
                 Ok(())
             }
         }
@@ -1974,7 +1988,10 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
         if !c.threaded {
             return Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into()));
         }
-        c.replies.push((author.clone(), text.clone()));
+        let index = c.replies.len() + 1;
+        let info = written_now(&cx.wb, sheet, at, index, &author, &text);
+        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        c.push_reply(author.clone(), text.clone(), info);
         let reply = c.replies.len();
         // The thread's id and the new reply's, as comment.list names them.
         Ok(json!({"id": comment_id(&cx.wb, sheet, at), "comment": reply.to_string()}))
@@ -2003,7 +2020,7 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         match index {
-            0 => c.text = text.clone(),
+            0 => c.set_text(text.clone()),
             n => c.replies.get_mut(n - 1).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?.1 = text.clone(),
         }
         Ok(Json::Null)
@@ -2038,7 +2055,7 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
                     if n > c.replies.len() {
                         return Err(EngineError::Other(format!("The thread has no comment {n}.")));
                     }
-                    c.replies.remove(n - 1);
+                    c.remove_reply(n - 1);
                 }
                 _ => {
                     comments.remove(&at);

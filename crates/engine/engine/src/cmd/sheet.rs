@@ -959,6 +959,8 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
     for c in sh.charts.iter_mut() {
         c.id = id()?;
     }
+    // Its notes and threads are copies, with ids of their own.
+    sh.comments = sh.comments.iter().map(|(at, c)| (*at, c.copied())).collect();
     for im in sh.images.iter_mut() {
         im.id = id()?;
     }

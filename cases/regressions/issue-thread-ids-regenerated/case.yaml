@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-thread-ids-regenerated
+feature: sheet.review.comments
+intent: "A threaded comment keeps the id, writer's person, time (dT) and mentions its file gave each comment, in the replica and on a peer too; a reply keeps its id when another reply is deleted; a comment written in the editor is dated and keeps its id through edits, sorting and saves, and a copied thread gets ids of its own, so a file never holds one id twice."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X3 (hand-written from [MS-XLSX] 2.6.208)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_parts::a_thread_keeps_its_ids_persons_times_and_mentions
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_parts::a_reply_keeps_its_id_when_another_goes
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: a_comment_keeps_its_id_through_edits_moves_and_saves_and_a_copy_gets_its_own
+  - cargo-test:
+      package: kdm-model
+      test: comment_threads
+      filter: what_the_file_says_of_a_comment_reaches_the_peer
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

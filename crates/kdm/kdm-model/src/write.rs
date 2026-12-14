@@ -426,6 +426,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 || b.table_styles != after.table_styles
                 || b.extensions != after.extensions
                 || b.kept != after.kept
+                || b.persons != after.persons
                 || b.styles.get(StyleId::DEFAULT) != after.styles.get(StyleId::DEFAULT)
         });
         if props_changed {

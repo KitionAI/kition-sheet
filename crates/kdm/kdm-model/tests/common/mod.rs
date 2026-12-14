@@ -312,6 +312,7 @@ pub fn rich() -> Workbook {
                 threaded: true,
                 resolved: false,
                 hidden: true,
+                ..Default::default()
             },
         );
         d.hyperlinks.insert(at("A3"), Hyperlink::new("https://example.com".into(), Some("site".into())));

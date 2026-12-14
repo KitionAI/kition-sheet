@@ -112,6 +112,11 @@ pub struct Workbook {
     /// Parts of the file Sheet does not model, written back as they were (see [`crate::kept`]).
     #[serde(default, skip_serializing_if = "crate::KeptParts::is_empty")]
     pub kept: crate::KeptParts,
+    /// The persons of the threaded comments part as the file listed them (`xl/persons`), each
+    /// kept with its `userId` and `providerId`; a person the writer would make for a name (the
+    /// writer's own, [`crate::Person`] for a name with `providerId="None"`) is not listed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub persons: Vec<crate::Person>,
 }
 
 /// The table styles of a workbook (SpreadsheetML `tableStyles`): the styles the file defines and
@@ -322,6 +327,7 @@ impl Workbook {
             table_styles: TableStyles::default(),
             extensions: Extensions::default(),
             kept: crate::KeptParts::default(),
+            persons: Vec::new(),
         }
     }
     pub fn sheet(&self, i: usize) -> Option<&Sheet> {

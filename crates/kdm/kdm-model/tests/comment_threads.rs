@@ -15,7 +15,15 @@ use kition_sheet_model::Comment;
 use serde_json::json;
 
 fn thread() -> Comment {
-    Comment { author: "Ann".into(), text: "Check".into(), replies: vec![("Bo".into(), "Done".into())], threaded: true, resolved: true, hidden: true }
+    Comment {
+        author: "Ann".into(),
+        text: "Check".into(),
+        replies: vec![("Bo".into(), "Done".into())],
+        threaded: true,
+        resolved: true,
+        hidden: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -85,8 +93,15 @@ fn a_thread_made_through_the_object_model_reads_as_the_cells_comment() {
     let mut b = peer(&a, 2, &blobs);
     sync(&mut a, &mut b);
     // A comment made with only a principal shows that.
-    let expected =
-        Comment { author: "principal-7".into(), text: "From an agent".into(), replies: vec![], threaded: true, resolved: false, hidden: true };
+    let expected = Comment {
+        author: "principal-7".into(),
+        text: "From an agent".into(),
+        replies: vec![],
+        threaded: true,
+        resolved: false,
+        hidden: true,
+        ..Default::default()
+    };
     assert_eq!(b.model().workbook.sheets[0].comments.get(&at("D2")), Some(&expected));
     let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
     assert_eq!(read.sheets[0].comments.get(&at("D2")), Some(&expected));
@@ -110,4 +125,54 @@ fn a_comment_a_collaborator_deletes_goes_from_the_view() {
     });
     sync(&mut b, &mut a);
     assert_eq!(a.model().workbook.sheets[0].comments.get(&at("F9")), None);
+}
+
+/// What a file says of a comment beyond its writer and text goes through the replica and to a
+/// peer: each comment's id, person, time and mentions, a note's runs (with its writer's name
+/// line) and its box, and the workbook's persons.
+#[test]
+fn what_the_file_says_of_a_comment_reaches_the_peer() {
+    use kition_sheet_model::{CommentInfo, Mention, NoteShape, Person, RichText, RunFont, TextRun};
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    let mut b = peer(&a, 2, &blobs);
+    let info = |id: &str, when: &str| CommentInfo { id: id.into(), person: format!("person-{id}"), created: when.into(), mentions: vec![] };
+    let mut thread = thread();
+    thread.info = info("{A}", "2026-03-04T05:06:07.89");
+    thread.reply_info = vec![CommentInfo {
+        mentions: vec![Mention { person: "person-{A}".into(), id: "{M}".into(), start: 0, length: 4 }],
+        ..info("{B}", "2026-03-04T06:00:00Z")
+    }];
+    let bold = RunFont { bold: Some(true), ..RunFont::default() };
+    let note = Comment {
+        author: "Cy".into(),
+        text: "Count them".into(),
+        hidden: false,
+        info: CommentInfo { id: "{N}".into(), ..CommentInfo::default() },
+        rich: Some(RichText { runs: vec![TextRun::new("Cy:", bold), TextRun::new("\nCount them", RunFont::default())] }),
+        shape: Some(NoteShape {
+            anchor: [2, 10, -1, 4, 5, 20, 5, 6],
+            style: "position:absolute;width:150pt;height:80pt".into(),
+            fill: "#e2efda".into(),
+        }),
+        ..Comment::default()
+    };
+    let persons =
+        vec![Person { display_name: "Ann".into(), id: "person-{A}".into(), user_id: Some("ann@example.org".into()), provider_id: Some("AD".into()) }];
+    edit(&mut a, &blobs, |wb| {
+        wb.persons = persons.clone();
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), thread.clone());
+        sheet.comments.insert(at("E2"), note.clone());
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    let seen = &b.model().workbook;
+    assert_eq!(seen.sheets[0].comments.get(&at("C5")), Some(&thread));
+    assert_eq!(seen.sheets[0].comments.get(&at("E2")), Some(&note));
+    assert_eq!(seen.persons, persons);
+    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
+    assert_eq!(read.sheets[0].comments.get(&at("E2")), Some(&note));
+    assert_replica_clean(a.replica());
 }

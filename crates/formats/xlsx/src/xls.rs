@@ -1367,9 +1367,10 @@ impl SheetReader<'_> {
         }
         for (at, id, author) in pending.notes {
             if let Some(text) = pending.texts.get(&id) {
-                sheet
-                    .comments
-                    .insert(at, Comment { author, text: text.clone(), replies: Vec::new(), threaded: false, resolved: false, hidden: true });
+                sheet.comments.insert(
+                    at,
+                    Comment { author, text: text.clone(), replies: Vec::new(), threaded: false, resolved: false, hidden: true, ..Default::default() },
+                );
             }
         }
         if !skipped.is_empty() {

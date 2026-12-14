@@ -7,8 +7,9 @@ use kition_sheet_core::date::{serial_from_ymd, time_fraction};
 use kition_sheet_core::{CellError, CellRef, DateSystem, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_formula::Expr;
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CondFormat, ErrorStyle, FilterCriterion, Formula, Hyperlink, LineInfo, Orientation,
-    Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TotalsFn, Validation, ValidationKind,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CommentInfo, CondFormat, ErrorStyle, FilterCriterion, Formula, Hyperlink, LineInfo,
+    Orientation, RichText, RunFont, Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TextRun, TotalsFn, Validation,
+    ValidationKind,
 };
 
 use crate::IoError;
@@ -63,7 +64,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     let filter_extra = if root.child("autoFilter").is_some() { xml::foreign_attrs(&bytes, "autoFilter") } else { vec![] };
     // Form controls' elements, as written (they come back verbatim on save).
     let control_elements = crate::controls::raw_elements(&String::from_utf8_lossy(&bytes), "control");
-    let mut visible_notes = Vec::new();
+    let mut note_shapes = Vec::new();
     drop(bytes);
 
     let mut fit_to_page = false;
@@ -223,7 +224,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                             }
                         }
                         sheet.form_controls = crate::controls::read(&vml, &control_elements, &|rid| parts.get(rid).cloned());
-                        visible_notes = crate::controls::visible_notes(&vml);
+                        note_shapes = crate::controls::note_shapes(&vml);
                     }
                 }
             }
@@ -236,15 +237,16 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
             read_comments(&x, &mut sheet);
         }
     }
-    // The notes the legacy drawing shows.
-    for cell in visible_notes {
+    // The notes the legacy drawing shows, and their boxes.
+    for (cell, visible, shape) in note_shapes {
         if let Some(note) = sheet.comments.get_mut(&cell) {
-            note.hidden = false;
+            note.hidden = !visible;
+            note.shape = shape;
         }
     }
     for rel in rels.iter().filter(|r| r.kind == "threadedComment") {
         if let Some(x) = cx.optional_xml(&rel.target)? {
-            read_threaded(cx, &x, &mut sheet);
+            read_threaded(cx, &x, crate::threaded::part_number(&rel.target), &mut sheet);
         }
     }
     Ok(sheet)
@@ -855,39 +857,49 @@ fn read_comments(x: &El, sheet: &mut Sheet) {
     for c in list.kids("comment") {
         let Some(cell) = c.attr("ref").and_then(CellRef::parse) else { continue };
         let author = c.attr_u32("authorId").and_then(|i| authors.get(i as usize)).cloned().unwrap_or_default();
-        let mut text = c.child("text").map(xml::rich_text).unwrap_or_default();
-        // A note in the file starts with a bold "Author:" line.
+        let (full, rich) = c.child("text").map(crate::rich::read_item).unwrap_or_default();
+        let mut text = full.to_string();
+        let mut rich = rich.map(|r| (*r).clone());
+        // A note in the file starts with a bold "Author:" line: the text leaves it out, the runs
+        // keep it.
         if !author.is_empty()
-            && let Some(rest) = text.strip_prefix(&format!("{author}:"))
+            && let Some(rest) = full.strip_prefix(&format!("{author}:"))
         {
             text = rest.strip_prefix('\n').unwrap_or(rest).to_string();
+            rich = rich.or_else(|| Some(RichText { runs: vec![TextRun::new(full.to_string(), RunFont::default())] }));
         }
-        sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: false, resolved: false, hidden: true });
+        let info = CommentInfo { id: c.attr("uid").unwrap_or_default().to_owned(), ..Default::default() };
+        sheet.comments.insert(cell, Comment { author, text, threaded: false, hidden: true, info, rich, ..Default::default() });
     }
 }
 
-fn read_threaded(cx: &Ctx<'_>, x: &El, sheet: &mut Sheet) {
+fn read_threaded(cx: &Ctx<'_>, x: &El, part: Option<u32>, sheet: &mut Sheet) {
     let mut by_id: HashMap<String, CellRef> = HashMap::new();
-    let mut replies: Vec<(String, String, String)> = vec![];
+    let mut replies: Vec<(String, String, String, &El)> = vec![];
     for t in x.kids("threadedComment") {
         let Some(cell) = t.attr("ref").and_then(CellRef::parse) else { continue };
         let author = t.attr("personId").and_then(|p| cx.persons.get(p)).cloned().unwrap_or_default();
         let text = t.child("text").map(|e| e.text.clone()).unwrap_or_default();
         match t.attr("parentId") {
-            Some(p) => replies.push((p.to_string(), author, text)),
+            Some(p) => replies.push((p.to_string(), author, text, t)),
             None => {
                 if let Some(id) = t.attr("id") {
                     by_id.insert(id.to_string(), cell);
                 }
-                sheet.comments.insert(cell, Comment { author, text, replies: vec![], threaded: true, resolved: t.flag("done", false), hidden: true });
+                let made = part.map(|n| crate::threaded::thread_id(n, cell));
+                let info = crate::threaded::read_info(t, made.as_deref(), &author);
+                let resolved = t.flag("done", false);
+                sheet.comments.insert(cell, Comment { author, text, threaded: true, resolved, hidden: true, info, ..Default::default() });
             }
         }
     }
-    for (parent, author, text) in replies {
+    for (parent, author, text, t) in replies {
         if let Some(c) = by_id.get(&parent)
             && let Some(cm) = sheet.comments.get_mut(c)
         {
-            cm.replies.push((author, text));
+            let made = crate::threaded::made_reply_id(part, *c, cm.replies.len());
+            let info = crate::threaded::read_info(t, made.as_deref(), &author);
+            cm.push_reply(author, text, info);
         }
     }
 }

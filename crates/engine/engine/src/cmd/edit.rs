@@ -1,7 +1,7 @@
 //! Cell entry, selection, undo/redo, clipboard, clear, fill, find & replace.
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
-use kition_sheet_model::{Cell, Formula, StyleId};
+use kition_sheet_model::{Cell, Comment, Formula, StyleId};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -1548,7 +1548,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                         }
                         match what {
                             What::Comments => {
-                                if let Some(cm) = src_sheet.comments.get(&sc).cloned() {
+                                if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
                                     cx.sheet_mut(dest_sheet)?.comments.insert(dest, cm);
                                 }
                             }
@@ -1557,18 +1557,17 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                     cx.sheet_mut(dest_sheet)?.cols.insert(dest.col, info);
                                 }
                             }
-                            // Moved, a cell takes its note or thread with it and the place it
-                            // lands on keeps none of its own; copied, it takes a copy.
+                            // Moved, a cell takes its note or thread with it (it replaces the
+                            // one where it lands); copied, it takes a copy.
                             What::All if cut_move => {
                                 let sh = cx.sheet_mut(dest_sheet)?;
-                                match moved_comments.remove(&sc) {
-                                    Some(cm) => sh.comments.insert(dest, cm),
-                                    None => sh.comments.remove(&dest),
-                                };
+                                if let Some(cm) = moved_comments.remove(&sc) {
+                                    sh.comments.insert(dest, cm);
+                                }
                                 sh.set_cell(dest, new);
                             }
                             What::All => {
-                                if let Some(cm) = src_sheet.comments.get(&sc).cloned() {
+                                if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
                                     cx.sheet_mut(dest_sheet)?.comments.insert(dest, cm);
                                 }
                                 cx.sheet_mut(dest_sheet)?.set_cell(dest, new);

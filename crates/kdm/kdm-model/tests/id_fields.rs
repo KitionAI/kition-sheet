@@ -227,6 +227,21 @@ const HANDLED: &[&str] = &[
     "features.rs: fmla: String",
     "features.rs: text_kept: Option<String>",
     "features.rs: style_refs: Option<String>",
+    // What a file says of a comment (`comments`): its id, its writer's person and the persons it
+    // mentions are the file's GUIDs, not the kit's ids; its time and a mention's characters are
+    // values. A note's box counts its columns and rows from the note's cell, so it moves with
+    // the cell's key and holds no position of its own; its style and fill are the file's words.
+    // The workbook's persons are names and the file's ids.
+    "features.rs: id: String",
+    "features.rs: person: String",
+    "features.rs: created: String",
+    "features.rs: start: u32",
+    "features.rs: length: u32",
+    "features.rs: anchor: [i64; 8]",
+    "features.rs: fill: String",
+    "features.rs: display_name: String",
+    "features.rs: user_id: Option<String>",
+    "features.rs: provider_id: Option<String>",
 ];
 
 const TYPES: &[&str] = &["u8", "u16", "u32", "u64", "usize", "i16", "i32", "i64", "CellRef", "RangeRef", "StyleId", "String"];

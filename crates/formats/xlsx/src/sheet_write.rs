@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use kition_sheet_core::{CellError, CellRef, RangeRef, Value};
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, LineInfo, Orientation, Sheet, SparklineKind,
-    Style, Table, TotalsFn, Validation, ValidationKind, Workbook,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, LineInfo, NoteShape, Orientation, Sheet,
+    SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook,
 };
 
 use crate::IoError;
@@ -556,7 +556,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             out.part(
                 &format!("xl/threadedComments/threadedComment{n}.xml"),
                 Some(crate::threaded::CT_THREADED),
-                crate::threaded::threaded_xml(sheet, n).into_bytes(),
+                crate::threaded::threaded_xml(wb, sheet, n).into_bytes(),
             );
             rels.add_uri(crate::threaded::REL_THREADED, &format!("../threadedComments/threadedComment{n}.xml"));
         }
@@ -1068,12 +1068,12 @@ fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, out: &mut Out) -> 
 }
 
 /// The comments part: notes as they are, and for each threaded comment the placeholder readers
-/// without threaded comments show (its text, then its replies, each after its writer's name),
-/// whose author names the thread (`tc=<id>`).
+/// without threaded comments show (its text, then its replies), whose author names the thread
+/// (`tc=<id>`) and whose `xr:uid` is the thread's id. A note's `xr:uid` is written when the file
+/// gave it one.
 fn comments_xml(sheet: &Sheet, n: u32) -> String {
-    let author_of = |cell: &CellRef, c: &kition_sheet_model::Comment| {
-        if c.threaded { format!("tc={}", crate::threaded::thread_id(n, *cell)) } else { c.author.clone() }
-    };
+    let thread = |cell: &CellRef, c: &kition_sheet_model::Comment| crate::threaded::thread_id_of(c, n, *cell);
+    let author_of = |cell: &CellRef, c: &kition_sheet_model::Comment| if c.threaded { format!("tc={}", thread(cell, c)) } else { c.author.clone() };
     let mut authors: Vec<String> = vec![];
     for (cell, c) in &sheet.comments {
         let author = author_of(cell, c);
@@ -1081,7 +1081,12 @@ fn comments_xml(sheet: &Sheet, n: u32) -> String {
             authors.push(author);
         }
     }
-    let mut s = format!("{XML_DECL}<comments xmlns=\"{NS_MAIN}\"><authors>");
+    let uid = |cell: &CellRef, c: &kition_sheet_model::Comment| if c.threaded { thread(cell, c) } else { c.info.id.clone() };
+    let mut s = format!("{XML_DECL}<comments xmlns=\"{NS_MAIN}\"");
+    if sheet.comments.iter().any(|(cell, c)| !uid(cell, c).is_empty()) {
+        s.push_str(" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" mc:Ignorable=\"xr\" xmlns:xr=\"http://schemas.microsoft.com/office/spreadsheetml/2014/revision\"");
+    }
+    s.push_str("><authors>");
     for a in &authors {
         let _ = write!(s, "<author>{}</author>", esc(a));
     }
@@ -1089,23 +1094,43 @@ fn comments_xml(sheet: &Sheet, n: u32) -> String {
     for (cell, c) in &sheet.comments {
         let author = author_of(cell, c);
         let aid = authors.iter().position(|a| *a == author).unwrap_or(0);
-        let text = if c.threaded {
-            let mut text = format!("[Threaded comment]\n\n{}:\n    {}", c.author, c.text);
-            for (who, reply) in &c.replies {
-                let _ = write!(text, "\n{who}:\n    {reply}");
-            }
-            text
+        let _ = write!(s, "<comment ref=\"{}\" authorId=\"{aid}\" shapeId=\"0\"", cell.a1());
+        let uid = uid(cell, c);
+        if !uid.is_empty() {
+            let _ = write!(s, " xr:uid=\"{}\"", esc_attr(&uid));
+        }
+        s.push_str("><text>");
+        if c.threaded {
+            crate::rich::write_item(&mut s, &placeholder(c), None);
         } else {
-            c.text.clone()
-        };
-        let _ = write!(s, "<comment ref=\"{}\" authorId=\"{aid}\"><text><r>{}</r></text></comment>", cell.a1(), crate::xml::t_el(&text));
+            // The note's runs when they still end in its text (the writer's name line before it).
+            match c.rich.as_ref().filter(|r| r.text().ends_with(c.text.as_str())) {
+                Some(rich) => crate::rich::write_item(&mut s, &rich.text(), Some(rich)),
+                None => crate::rich::write_item(&mut s, &c.text, None),
+            }
+        }
+        s.push_str("</text></comment>");
     }
     s.push_str("</commentList></comments>");
     s
 }
 
+/// The text a thread's placeholder holds: the notice that it is a threaded comment, then its
+/// comment and replies.
+fn placeholder(c: &kition_sheet_model::Comment) -> String {
+    let mut text = format!("{PLACEHOLDER}\nComment:\n    {}", c.text);
+    for (_, reply) in &c.replies {
+        let _ = write!(text, "\nReply:\n    {reply}");
+    }
+    text
+}
+
+/// The notice a thread's placeholder starts with, for readers without threaded comments.
+const PLACEHOLDER: &str = "[Threaded comment]\n\nYour version of Excel allows you to read this threaded comment; however, any edits to it will get removed if the file is opened in a newer version of Excel. Learn more: https://go.microsoft.com/fwlink/?linkid=870924\n";
+
 /// Legacy VML shapes readers use to display notes, and the form controls' shapes as the file had
-/// them. Notes take a block of 1024 shape ids the controls do not use.
+/// them. Notes take a block of 1024 shape ids the controls do not use; each note's box is the one
+/// the file gave it, moved with its cell, or the default box beside the cell.
 fn vml_xml(sheet: &Sheet, n: u32) -> String {
     let (control_types, control_shapes, mut blocks) = crate::controls::vml_parts(&sheet.form_controls);
     let mut note_block = n.max(1);
@@ -1125,14 +1150,29 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
     for (i, (cell, c)) in sheet.comments.iter().enumerate() {
         let id = u64::from(note_block) * 1024 + 1 + i as u64;
         let vis = if c.hidden { "hidden" } else { "visible" };
+        let (rel, style, fill) = match &c.shape {
+            Some(shape) => (shape.anchor, shape.style.as_str(), shape.fill.as_str()),
+            None => (NoteShape::ANCHOR, NoteShape::STYLE, NoteShape::FILL),
+        };
+        // Columns and rows from the cell's; offsets as they are.
+        let anchor: Vec<String> = rel
+            .iter()
+            .enumerate()
+            .map(|(k, v)| match k {
+                0 | 4 => (i64::from(cell.col) + v).max(0),
+                2 | 6 => (i64::from(cell.row) + v).max(0),
+                _ => *v,
+            })
+            .map(|v| v.to_string())
+            .collect();
         let _ = write!(
             s,
-            "<v:shape id=\"_x0000_s{id}\" type=\"#_x0000_t202\" style=\"position:absolute;margin-left:59.25pt;margin-top:1.5pt;width:108pt;height:59.25pt;z-index:{};visibility:{vis}\" fillcolor=\"#ffffe1\" o:insetmode=\"auto\"><v:fill color2=\"#ffffe1\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}, 15, {}, 2, {}, 15, {}, 16</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column>{}</x:ClientData></v:shape>",
+            "<v:shape id=\"_x0000_s{id}\" type=\"#_x0000_t202\" style=\"{};z-index:{};visibility:{vis}\" fillcolor=\"{}\" o:insetmode=\"auto\"><v:fill color2=\"{}\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column>{}</x:ClientData></v:shape>",
+            esc_attr(style),
             i + 1,
-            cell.col + 1,
-            cell.row,
-            cell.col + 3,
-            cell.row + 4,
+            esc_attr(fill),
+            esc_attr(fill),
+            anchor.join(", "),
             cell.row,
             cell.col,
             if c.hidden { "" } else { "<x:Visible/>" }

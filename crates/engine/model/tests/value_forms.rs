@@ -201,6 +201,7 @@ fn a_comment_writes_its_replies_as_objects() {
         threaded: true,
         resolved: false,
         hidden: true,
+        ..Default::default()
     };
     pins(&comment, r#"{"author":"Ann","text":"fresh","replies":[{"author":"Bo","text":"yes"}],"threaded":true,"resolved":false,"hidden":true}"#);
 }

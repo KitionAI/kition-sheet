@@ -139,6 +139,18 @@
               "description": "Parts of the file the kit does not model, written back as they were.",
               "optional": true
             },
+            "persons": {
+              "items": {
+                "members": {
+                  "displayName": { "kind": "string" },
+                  "id": { "kind": "string", "description": "The person's id in the file, which threaded comments name." },
+                  "userId": { "kind": "string", "optional": true },
+                  "providerId": { "kind": "string", "optional": true, "description": "Who knows the person by `userId`; `None`: known by name." }
+                }
+              },
+              "description": "The persons of the threaded comments as the file listed them, each with its user and provider ids. A person known only by the name a comment gives is not listed.",
+              "optional": true
+            },
             "defaultStyle": { "kind": "string", "description": "The `styles` key of the file's own Normal style; left out: the kit's default.", "optional": true }
           },
           "description": "The workbook's settings and what the file keeps."
@@ -822,7 +834,46 @@
         "comments": { "kind": "list", "of": "Comment" },
         "kind": { "kind": "enum", "values": ["note", "thread"], "optional": true, "label": "note or thread", "sample": false },
         "hidden": { "kind": "boolean", "optional": true, "label": "shown only on hover", "description": "Left out: hidden." },
-        "address": { "kind": "string", "optional": true, "readOnly": true, "sample": false }
+        "address": { "kind": "string", "optional": true, "readOnly": true, "sample": false },
+        "note": {
+          "kind": "text",
+          "label": "note as the file's runs",
+          "description": "A note's text as the file's runs, with the writer's name line a note starts with; empty: the first comment's body as one plain run.",
+          "marks": {
+            "bold": { "expand": "after", "kind": "boolean" },
+            "italic": { "expand": "after", "kind": "boolean" },
+            "underline": { "expand": "after", "values": ["none", "single", "double", "singleAccounting", "doubleAccounting"], "description": "The underline: an accounting one runs under the whole cell." },
+            "strikethrough": { "expand": "after", "values": ["none", "single", "double"] },
+            "fontFamily": { "expand": "after", "kind": "string" },
+            "fontSize": { "expand": "after", "unit": "pt" },
+            "color": { "expand": "after", "type": "kdm.Color" },
+            "baseline": { "expand": "after", "unit": "ratio" },
+            "fontClass": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font's class number (1 roman, 2 swiss, 3 modern, ...), as the file gives it." },
+            "charset": { "expand": "after", "kind": "integer", "minimum": 0, "description": "The font's character set, as the file gives it." },
+            "themeFont": { "expand": "after", "values": ["major", "minor"], "description": "The theme font it follows." },
+            "extra": {
+              "expand": "after",
+              "members": {
+                "outline": { "kind": "boolean", "optional": true },
+                "shadow": { "kind": "boolean", "optional": true },
+                "condense": { "kind": "boolean", "optional": true },
+                "extend": { "kind": "boolean", "optional": true }
+              },
+              "description": "The run's other font switches."
+            }
+          }
+        },
+        "shape": {
+          "kind": "json",
+          "optional": true,
+          "sample": false,
+          "members": {
+            "anchor": { "items": { "kind": "integer" }, "description": "The legacy drawing's anchor: left column, offset, top row, offset, right column, offset, bottom row, offset (pixels), the columns and rows counted from the note's cell." },
+            "style": { "kind": "string", "description": "The box's place and size as the legacy drawing's style." },
+            "fill": { "kind": "string", "description": "The box's fill colour as the legacy drawing writes it." }
+          },
+          "description": "A note's box; left out: the default box beside the cell."
+        }
       }
     },
     "Comment": {
@@ -831,7 +882,23 @@
         "author": { "kind": "string", "label": "author's principal" },
         "name": { "kind": "string", "optional": true, "label": "author's name" },
         "body": { "kind": "text", "label": "comment text" },
-        "created": { "kind": "string", "optional": true, "label": "when it was written" }
+        "created": { "kind": "string", "optional": true, "label": "when it was written" },
+        "written": { "kind": "string", "optional": true, "label": "when the file says it was written", "description": "The threaded comment's time as the file gives it (`dT`, `xsd:dateTime`); left out: none is written." },
+        "uid": { "kind": "string", "optional": true, "label": "id in the file", "description": "The comment's id in the threaded comments part (a note's `xr:uid`); left out: one is made when the file is written." },
+        "person": { "kind": "string", "optional": true, "label": "writer's person in the file", "description": "The writer's id in the workbook's persons; left out: the person the writer's name makes." },
+        "mentions": {
+          "kind": "json",
+          "optional": true,
+          "items": {
+            "members": {
+              "person": { "kind": "string", "description": "The person mentioned, by their id in the workbook's persons." },
+              "id": { "kind": "string", "description": "The mention's id." },
+              "start": { "kind": "integer", "minimum": 0, "description": "The first character of the text that names them." },
+              "length": { "kind": "integer", "minimum": 0, "description": "How many characters name them." }
+            }
+          },
+          "description": "The people the comment mentions."
+        }
       }
     },
     "Style": {

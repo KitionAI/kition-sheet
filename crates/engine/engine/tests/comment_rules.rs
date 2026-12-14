@@ -80,3 +80,49 @@ fn cutting_moves_a_note_or_thread_and_copying_copies_it() {
         "copied, both have it"
     );
 }
+
+/// The `id`s of the threaded comments the saved workbook holds, with their cells, in order.
+fn saved_ids(s: &Session) -> Vec<(String, String)> {
+    use std::io::Read;
+    let bytes = kition_sheet_engine::io::save_bytes(&s.doc().unwrap().wb, "book.xlsx").unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let mut xml = String::new();
+    zip.by_name("xl/threadedComments/threadedComment1.xml").unwrap().read_to_string(&mut xml).unwrap();
+    let attr = |element: &str, name: &str| element.split(&format!(" {name}=\"")).nth(1).and_then(|rest| rest.split('"').next()).map(str::to_owned);
+    xml.split("<threadedComment")
+        .skip(1)
+        .map(|element| {
+            assert!(attr(element, "dT").is_some_and(|t| t.len() >= 19), "a comment written here is dated: {element}");
+            (attr(element, "ref").unwrap(), attr(element, "id").unwrap())
+        })
+        .collect()
+}
+
+#[test]
+fn a_comment_keeps_its_id_through_edits_moves_and_saves_and_a_copy_gets_its_own() {
+    let mut s = session();
+    run(&mut s, "range.setValues", json!({"range": "A1:A3", "values": [[3], [1], [2]]}));
+    run(&mut s, "comment.add", json!({"cell": "A1", "body": "three", "author": "Ann"}));
+    run(&mut s, "comment.reply", json!({"cell": "A1", "body": "first reply", "author": "Bo"}));
+    run(&mut s, "comment.reply", json!({"cell": "A1", "body": "second reply", "author": "Ann"}));
+    let ids = saved_ids(&s);
+    assert_eq!(ids.len(), 3);
+    assert!(ids.iter().all(|(cell, id)| cell == "A1" && id.starts_with('{') && id.len() == 38), "{ids:?}");
+    // The first reply deleted, the second keeps its id.
+    run(&mut s, "comment.delete", json!({"id": "Sheet1!A1", "comment": "1"}));
+    assert_eq!(saved_ids(&s), [ids[0].clone(), ids[2].clone()]);
+    // Sorted to the last row, the thread keeps its ids.
+    run(&mut s, "data.sort", json!({"range": "A1:A3", "header": false, "keys": [{"column": "A", "order": "asc"}]}));
+    let moved: Vec<(String, String)> = [&ids[0], &ids[2]].iter().map(|(_, id)| ("A3".to_owned(), id.clone())).collect();
+    assert_eq!(saved_ids(&s), moved);
+    // Copied, the copy's comments get ids of their own.
+    run(&mut s, "edit.copy", json!({"range": "A3"}));
+    run(&mut s, "select.set", json!({"range": "C3"}));
+    run(&mut s, "edit.paste", json!({}));
+    let all = saved_ids(&s);
+    assert_eq!(all.len(), 4, "{all:?}");
+    let mut unique: Vec<&String> = all.iter().map(|(_, id)| id).collect();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), 4, "each id once: {all:?}");
+}

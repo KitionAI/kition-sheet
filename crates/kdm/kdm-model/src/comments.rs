@@ -4,8 +4,12 @@
 //! comment itself, the rest its replies. Each `Comment` has its writer's principal (`author`; empty
 //! for a comment read from a file or written by the engine), their display name (`name`), its
 //! `body` (a KDM `text`: two people editing it at once merge by character) and when it was written
-//! (`created`). The thread has `resolved`, `kind` (`note`, an Office note; `thread`, a threaded
-//! comment) and `hidden` (a note shown only on hover).
+//! (`created`), and what the file said of it: its id there (`uid`), its writer's person there
+//! (`person`), when the file says it was written (`written`, the threaded comment's `dT`; kept
+//! apart from `created`, which the file does not hold) and the people it mentions (`mentions`). The thread has `resolved`, `kind` (`note`,
+//! an Office note; `thread`, a threaded comment) and `hidden` (a note shown only on hover); a note
+//! also its text as the file's runs (`note`, marked as a cell's text is, with the writer's name
+//! line the file starts it with) and its box (`shape`).
 //!
 //! Nothing in the content points at a thread: a sheet's comments are the threads anchored on it,
 //! found by their anchors, and a principal that may only comment changes only these objects. A
@@ -17,8 +21,8 @@
 use std::collections::HashSet;
 
 use kition_kit::kdm::{ObjectId, Replica, Tx};
-use kition_kit::session::write_text;
-use kition_sheet_model::Comment;
+use kition_kit::session::{TextRun as Marked, write_rich_text, write_text};
+use kition_sheet_model::{Comment, CommentInfo, Mention, NoteShape, RichText, TextRun};
 use serde_json::{Map, Value, json};
 
 use crate::KdmResult;
@@ -26,6 +30,8 @@ use crate::KdmResult;
 pub(crate) const THREAD: &str = "CommentThread";
 pub(crate) const COMMENT: &str = "Comment";
 const BODY: &str = "body";
+/// A note's text as the file's runs.
+const NOTE: &str = "note";
 
 /// The cell key (`<row>:<col>`) of a thread anchored on a cell of `sheet`, from its anchor.
 fn key_of(anchor: &Value, sheet: &ObjectId) -> Option<String> {
@@ -107,15 +113,53 @@ fn registers(c: &Comment) -> Map<String, Value> {
         ("kind".to_owned(), json!(if c.threaded { "thread" } else { "note" })),
         ("resolved".to_owned(), json!(c.resolved)),
         ("hidden".to_owned(), json!(c.hidden)),
+        ("shape".to_owned(), c.shape.as_ref().map_or(Value::Null, |b| json!({ "anchor": b.anchor, "style": b.style, "fill": b.fill }))),
     ]
     .into_iter()
     .collect()
 }
 
-/// The thread's comments as the view holds them: the comment itself, then its replies, each
-/// `(name, text)`.
-fn messages(c: &Comment) -> Vec<(String, String)> {
-    std::iter::once((c.author.clone(), c.text.clone())).chain(c.replies.iter().cloned()).collect()
+/// One comment of a thread as the view holds it: its writer's name, its text and what the file
+/// said of it.
+type Message = (String, String, CommentInfo);
+
+/// The thread's comments as the view holds them: the comment itself, then its replies.
+fn messages(c: &Comment) -> Vec<Message> {
+    std::iter::once((c.author.clone(), c.text.clone(), c.info.clone()))
+        .chain(c.replies.iter().enumerate().map(|(i, (name, text))| (name.clone(), text.clone(), c.reply_info(i))))
+        .collect()
+}
+
+/// A string register: `null` when empty.
+fn string_or_null(s: &str) -> Value {
+    if s.is_empty() { Value::Null } else { json!(s) }
+}
+
+/// The registers a comment's `info` writes.
+fn info_registers(info: &CommentInfo) -> [(&'static str, Value); 4] {
+    let mentions = if info.mentions.is_empty() {
+        Value::Null
+    } else {
+        info.mentions.iter().map(|m| json!({ "person": m.person, "id": m.id, "start": m.start, "length": m.length })).collect()
+    };
+    [("uid", string_or_null(&info.id)), ("person", string_or_null(&info.person)), ("written", string_or_null(&info.created)), ("mentions", mentions)]
+}
+
+/// A note's runs as the marked runs of its `note` text (empty: none kept).
+fn note_runs(rich: Option<&RichText>) -> Vec<Marked> {
+    rich.map(|r| r.runs.iter().map(|run| Marked { insert: run.text.clone(), attributes: crate::marks::font_marks(&run.font) }).collect())
+        .unwrap_or_default()
+}
+
+/// Makes the thread's `note` text hold `rich`'s runs. Answers whether it wrote.
+fn put_note(tx: &mut Tx<'_>, id: &ObjectId, rich: Option<&RichText>) -> KdmResult<bool> {
+    let old = tx.text_delta(id, NOTE).unwrap_or_default();
+    let new = note_runs(rich);
+    if old == new {
+        return Ok(false);
+    }
+    write_rich_text(tx, id, NOTE, &old, &new).map_err(crate::kdm_err)?;
+    Ok(true)
 }
 
 /// Writes `after` as the comment on the cell `key` of `sheet`, whose view held `before` (`None`:
@@ -126,7 +170,9 @@ pub(crate) fn write(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, address: &str,
         let mut fields = registers(after);
         fields.insert("address".to_owned(), json!(address));
         fields.insert("anchor".to_owned(), anchor(sheet, key, address));
+        fields.retain(|_, v| !v.is_null());
         let id = tx.create(THREAD, fields)?;
+        put_note(tx, &id, after.rich.as_ref())?;
         write_messages(tx, &id, &[], &messages(after))?;
         return Ok(true);
     };
@@ -135,6 +181,7 @@ pub(crate) fn write(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, address: &str,
     for (field, v) in registers(after) {
         wrote |= set(tx, &id, &field, v)?;
     }
+    wrote |= put_note(tx, &id, after.rich.as_ref())?;
     wrote |= write_messages(tx, &id, &before.map(messages).unwrap_or_default(), &messages(after))?;
     Ok(wrote)
 }
@@ -142,7 +189,7 @@ pub(crate) fn write(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, address: &str,
 /// Makes `thread`'s comments `after`, given that the view held `before`: a comment equal to one
 /// before keeps that one's object, the others pair in order (an edited comment), the rest are made
 /// or deleted.
-fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[(String, String)], after: &[(String, String)]) -> KdmResult<bool> {
+fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after: &[Message]) -> KdmResult<bool> {
     let mut seen = HashSet::new();
     let old: Vec<ObjectId> = tx
         .list_items(thread, "comments")?
@@ -153,17 +200,24 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[(String, String)
     let partner = crate::list::pair_items(before, after, None, true);
     let mut wrote = false;
     let mut out = Vec::with_capacity(after.len());
-    for (k, (name, text)) in after.iter().enumerate() {
+    for (k, (name, text, info)) in after.iter().enumerate() {
         match partner.get(k).copied().flatten().and_then(|i| Some((i, old.get(i)?.clone()))) {
             Some((i, id)) => {
                 wrote |= set(tx, &id, "name", json!(name))?;
-                wrote |= put_text(tx, &id, before.get(i).map(|(_, t)| t.as_str()), text)?;
+                for (field, v) in info_registers(info) {
+                    wrote |= set(tx, &id, field, v)?;
+                }
+                wrote |= put_text(tx, &id, before.get(i).map(|(_, t, _)| t.as_str()), text)?;
                 out.push(id);
             }
             None => {
-                // Its time is not known: `created` is left out.
-                let fields = [("author".to_owned(), json!("")), ("name".to_owned(), json!(name))];
-                let id = tx.create(COMMENT, fields.into_iter().collect())?;
+                // An unknown time, id or person is left out.
+                let fields = [("author", json!("")), ("name", json!(name))]
+                    .into_iter()
+                    .chain(info_registers(info))
+                    .filter(|(_, v)| !v.is_null())
+                    .map(|(k, v)| (k.to_owned(), v));
+                let id = tx.create(COMMENT, fields.collect())?;
                 tx.text_insert(&id, BODY, 0, text)?;
                 wrote = true;
                 out.push(id);
@@ -220,16 +274,55 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
         .map(|c| {
             // The name the writer had; a comment made with only a principal shows that.
             let name = string(&c, "name").filter(|name| !name.is_empty()).or_else(|| string(&c, "author")).unwrap_or_default();
-            (name, replica.text(&c, BODY).unwrap_or_default())
+            let mentions = replica
+                .get(&c, "mentions")
+                .ok()
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default()
+                .iter()
+                .map(|m| Mention {
+                    person: m["person"].as_str().unwrap_or_default().to_owned(),
+                    id: m["id"].as_str().unwrap_or_default().to_owned(),
+                    start: m["start"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+                    length: m["length"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
+                })
+                .collect();
+            let info = CommentInfo {
+                id: string(&c, "uid").unwrap_or_default(),
+                person: string(&c, "person").unwrap_or_default(),
+                created: string(&c, "written").unwrap_or_default(),
+                mentions,
+            };
+            (name, replica.text(&c, BODY).unwrap_or_default(), info)
         });
-    let (author, text) = messages.next()?;
-    Some(Comment {
+    let (author, text, info) = messages.next()?;
+    let (replies, reply_info): (Vec<_>, Vec<_>) = messages.map(|(name, text, info)| ((name, text), info)).unzip();
+    let runs = replica.text_delta(id, NOTE).unwrap_or_default();
+    // A note's runs; a name line with no font is kept as one plain run.
+    let rich = (!runs.is_empty()).then(|| {
+        crate::marks::rich_of(&runs)
+            .unwrap_or_else(|| RichText { runs: vec![TextRun::new(runs.iter().map(|r| r.insert.as_str()).collect::<String>(), Default::default())] })
+    });
+    let shape = replica.get(id, "shape").ok().filter(|v| !v.is_null()).and_then(|v| {
+        Some(NoteShape {
+            anchor: serde_json::from_value(v.get("anchor")?.clone()).ok()?,
+            style: v.get("style")?.as_str()?.to_owned(),
+            fill: v.get("fill")?.as_str()?.to_owned(),
+        })
+    });
+    let mut comment = Comment {
         author,
         text,
-        replies: messages.collect(),
+        replies,
         threaded: string(id, "kind").as_deref() != Some("note"),
         resolved: flag("resolved"),
         // Left out, a note is hidden until hovered, as a new note is.
         hidden: replica.get(id, "hidden").ok().and_then(|v| v.as_bool()).unwrap_or(true),
-    })
+        info,
+        reply_info,
+        rich,
+        shape,
+    };
+    comment.tidy();
+    Some(comment)
 }

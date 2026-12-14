@@ -7,7 +7,7 @@
 //! written.
 
 use kition_sheet_core::CellRef;
-use kition_sheet_model::FormControl;
+use kition_sheet_model::{FormControl, NoteShape};
 
 /// Most controls read from one sheet.
 const MAX_CONTROLS: usize = 2000;
@@ -77,18 +77,38 @@ fn inner_text(element: &str, name: &str) -> Option<String> {
 
 /// The form controls of a sheet's legacy drawing, matched with the sheet's `control` elements
 /// (shape id → element) and their properties parts (relationship id → part).
-/// The cells whose notes the legacy drawing shows on the sheet (`x:Visible`).
-pub(crate) fn visible_notes(vml: &str) -> Vec<CellRef> {
+/// The notes' boxes of the legacy drawing, by cell: whether the note is shown on the sheet
+/// (`x:Visible`) and its box (`None`: the default box beside the cell).
+pub(crate) fn note_shapes(vml: &str) -> Vec<(CellRef, bool, Option<NoteShape>)> {
     let mut out = Vec::new();
     for shape in raw_elements(vml, "shape") {
         let Some(data) = raw_elements(&shape, "ClientData").into_iter().next() else { continue };
-        if attr(&data, "ObjectType").as_deref() != Some("Note") || raw_elements(&data, "Visible").is_empty() {
+        if attr(&data, "ObjectType").as_deref() != Some("Note") {
             continue;
         }
         let number = |name: &str| inner_text(&data, name).and_then(|n| n.trim().parse::<u32>().ok());
-        if let (Some(row), Some(col)) = (number("Row"), number("Column")) {
-            out.push(CellRef::new(row, col));
-        }
+        let (Some(row), Some(col)) = (number("Row"), number("Column")) else { continue };
+        let anchor: Vec<i64> =
+            inner_text(&data, "Anchor").map(|a| a.split(',').filter_map(|n| n.trim().parse::<i64>().ok()).collect()).unwrap_or_default();
+        let box_ = <[i64; 8]>::try_from(anchor).ok().map(|mut anchor| {
+            // Columns and rows from the cell's, so the box moves with it.
+            for k in [0, 4] {
+                anchor[k] -= i64::from(col);
+            }
+            for k in [2, 6] {
+                anchor[k] -= i64::from(row);
+            }
+            // Its place and size; the stacking order and visibility come from the note.
+            let style = attr(&shape, "style")
+                .unwrap_or_default()
+                .split(';')
+                .map(str::trim)
+                .filter(|p| !p.is_empty() && !p.starts_with("z-index") && !p.starts_with("visibility"))
+                .collect::<Vec<_>>()
+                .join(";");
+            NoteShape { anchor, style, fill: attr(&shape, "fillcolor").unwrap_or_else(|| NoteShape::FILL.to_owned()) }
+        });
+        out.push((CellRef::new(row, col), !raw_elements(&data, "Visible").is_empty(), box_.filter(|b| !b.is_default())));
     }
     out
 }

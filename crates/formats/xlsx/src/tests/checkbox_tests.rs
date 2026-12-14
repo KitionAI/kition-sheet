@@ -128,10 +128,10 @@ fn form_controls_are_kept_on_save() {
     assert_eq!((controls[1].kind.as_str(), controls[1].text.as_str(), controls[1].control.is_none()), ("Button", "Run", true));
 
     // A note beside them: its shape takes another block of ids.
-    wb.sheet_mut(0)
-        .unwrap()
-        .comments
-        .insert(at("A1"), Comment { author: "K".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, hidden: true });
+    wb.sheet_mut(0).unwrap().comments.insert(
+        at("A1"),
+        Comment { author: "K".into(), text: "note".into(), replies: vec![], threaded: false, resolved: false, hidden: true, ..Default::default() },
+    );
     let saved = write_xlsx(&wb).unwrap();
     let sheet = part(&saved, "xl/worksheets/sheet1.xml").unwrap();
     assert!(sheet.contains("<legacyDrawing r:id=") && sheet.contains("<controls>") && sheet.contains("name=\"Check Box 1\""), "{sheet}");

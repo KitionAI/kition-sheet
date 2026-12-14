@@ -208,10 +208,28 @@ fn sample() -> Workbook {
     s.hyperlinks.insert(at("A4"), Hyperlink::new("mailto:me@example.com".into(), None));
     s.comments.insert(
         at("B2"),
-        Comment { author: "Ann".into(), text: "Note & <stuff>\nline 2".into(), replies: vec![], threaded: false, resolved: false, hidden: true },
+        Comment {
+            author: "Ann".into(),
+            text: "Note & <stuff>\nline 2".into(),
+            replies: vec![],
+            threaded: false,
+            resolved: false,
+            hidden: true,
+            ..Default::default()
+        },
     );
-    s.comments
-        .insert(at("C3"), Comment { author: "Bob".into(), text: "second".into(), replies: vec![], threaded: false, resolved: false, hidden: true });
+    s.comments.insert(
+        at("C3"),
+        Comment {
+            author: "Bob".into(),
+            text: "second".into(),
+            replies: vec![],
+            threaded: false,
+            resolved: false,
+            hidden: true,
+            ..Default::default()
+        },
+    );
     s.autofilter = Some(AutoFilter {
         range: rr("K1:N20"),
         criteria: vec![

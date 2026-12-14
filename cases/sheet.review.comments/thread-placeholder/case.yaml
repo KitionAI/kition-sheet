@@ -1,0 +1,20 @@
+format: 1
+id: sheet.review.comments/thread-placeholder
+feature: sheet.review.comments
+intent: "Each threaded comment has its placeholder legacy comment for readers without threaded comments: its author is tc= and the thread's id, its xr:uid the thread's id (mc:Ignorable), its text the threaded comment notice, then the comment and each reply."
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X5 ([MS-XLSX] 2.1.17)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: comment_parts::a_threads_placeholder_names_the_thread
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"
