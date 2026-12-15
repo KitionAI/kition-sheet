@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-sheet-copy-identity
+feature: sheet.editor.sheet-menu
+intent: "A sheet copied with sheet.move {copy: true} gets an identity of its own: the saved .xlsx does not name the source sheet's object id (or its rows', columns' and cells') twice, so the file opens again with both sheets, whether the source was made in the session or read from a file."
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: the comment sample generator (crates/engine/engine/examples/comment-samples, scenario after-sheet-copy-rename-delete), kition-plan plans/2026-12-14-office-comments-ooxml.md V2
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: sheet_copy_reopens
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

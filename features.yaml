@@ -370,6 +370,7 @@ features:
       - crates/engine/engine/src/cmd/sheet.rs
       - crates/engine/formula/src/adjust.rs
       - crates/engine/model/src/workbook.rs
+      - crates/engine/engine/tests/sheet_copy_reopens.rs
     target: "WPS Office"
     gap: "The host orders co-edits and grants grid leases. The sheet menu has no merge-sheets or download action. A sheet name may hold a comma and the workbook has no fixed sheet limit."
     cases:
@@ -377,6 +378,7 @@ features:
       - sheet.editor.sheet-menu/copy-naming
       - regressions/issue-sheet-copy-references
       - regressions/issue-sheet-delete-references
+      - regressions/issue-sheet-copy-identity
     since: "2026-11-17"
   - id: sheet.editor.formula-input
     title: "Formula entry: point mode (click, drag, arrows, another sheet's cells), F4, the function list and argument hint in the cell and the formula bar"
