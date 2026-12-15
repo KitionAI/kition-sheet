@@ -107,22 +107,25 @@ pub fn comments(wb: &Workbook) -> Vec<String> {
                 line.push_str(&format!(" range={}", range.a1()));
             }
             out.push(line);
-            out.push(format!("  [0] {:?}: {:?}{}", c.author, c.text, mentioned(&c.info)));
+            out.push(format!("  [0] {:?}: {:?}", c.author, c.text));
+            out.extend(mentioned(&c.info));
             for (i, (author, text)) in c.replies.iter().enumerate() {
-                out.push(format!("  [{}] {author:?}: {text:?}{}", i + 1, mentioned(&c.reply_info(i))));
+                out.push(format!("  [{}] {author:?}: {text:?}", i + 1));
+                out.extend(mentioned(&c.reply_info(i)));
             }
         }
     }
     out
 }
 
-/// A comment's mentions in a summary line: ` mentions=[start+length person, …]`, or nothing.
-fn mentioned(info: &kition_sheet_model::CommentInfo) -> String {
+/// A comment's mentions as a summary line of their own (`    mentions=[start+length person, …]`),
+/// after the comment's line; none for a comment that mentions no one.
+fn mentioned(info: &kition_sheet_model::CommentInfo) -> Option<String> {
     if info.mentions.is_empty() {
-        return String::new();
+        return None;
     }
     let all: Vec<String> = info.mentions.iter().map(|m| format!("{}+{} {}", m.start, m.length, m.person)).collect();
-    format!(" mentions=[{}]", all.join(", "))
+    Some(format!("    mentions=[{}]", all.join(", ")))
 }
 
 /// The ids and times the session's comments already have, as `(place, id, time)`. A comment
