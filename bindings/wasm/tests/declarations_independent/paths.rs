@@ -264,9 +264,11 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
         }
     }
     if row.command.starts_with("comment.") {
-        run(&mut doc, "comment.add", json!({"cell":"B2","body":"original"}));
-        run(&mut doc, "comment.add", json!({"cell":"B3","body":"original"}));
-        run(&mut doc, "comment.add", json!({"cell":"Sheet2!B2","body":"original"}));
+        // A cell holds a note or a thread: New Note writes over a note.
+        let maker = if row.command == "comment.addNote" { "comment.addNote" } else { "comment.add" };
+        run(&mut doc, maker, json!({"cell":"B2","body":"original"}));
+        run(&mut doc, maker, json!({"cell":"B3","body":"original"}));
+        run(&mut doc, maker, json!({"cell":"Sheet2!B2","body":"original"}));
     }
     let object_path = row.family == "objects"
         && (row.command.starts_with("chart.")
