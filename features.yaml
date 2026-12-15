@@ -1120,7 +1120,7 @@ features:
     dimension: [function, collab]
     priority: P1
     status: has
-    commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.convertNotes, comment.list, comment.goto, comment.next, comment.previous, view.comments]
+    commands: [comment.addNote, comment.add, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move, comment.showNote, comment.convertNotes, comment.list, comment.goto, comment.next, comment.previous, view.comments, view.notes]
     paths:
       - crates/engine/engine/src/cmd/insert.rs
       - crates/engine/engine/src/sample.rs
@@ -1136,7 +1136,7 @@ features:
       - web/tests/comments-file.mjs
       - web/tests/commentsHost.ts
     target: "Excel"
-    gap: "A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`, and it does not check who may edit or delete a comment. A note's box is not drawn on the grid, notes have no hover preview and there is no Show All Notes."
+    gap: "A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`, and it does not check who may edit or delete a comment. A note's box on the grid is a plain box beside its cell: the place, size and fonts the file gives it are kept in the file but not drawn; a note shows on hovering its marker, not the whole cell."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts
@@ -1152,6 +1152,7 @@ features:
       - sheet.review.comments/convert-notes
       - regressions/issue-range-comment-first-cell
       - sheet.review.comments/editor-round-trip
+      - sheet.review.comments/notes-on-grid
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

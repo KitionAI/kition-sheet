@@ -1,0 +1,27 @@
+format: 1
+id: sheet.review.comments/notes-on-grid
+feature: sheet.review.comments
+intent: "A note shown by itself has its box beside its cell on the grid, Review › Show All Notes (view.notes, the person's view; the workbook is not changed) shows every note and toggles back, hovering a note's marker shows it and hovering a thread's marker previews its first comment; comment.list says whether each note shows."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: crates/engine/engine/tests/comment_rules.rs, web/src/commentAnchors.test.mjs, web/tests/comments-file.mjs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: show_all_notes_is_the_persons_view_and_a_listed_note_says_whether_it_shows
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/commentAnchors.test.mjs]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-file.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-14"

@@ -224,6 +224,9 @@ pub struct Prefs {
     pub column_prefix: String,
     /// Whether the comments panel shows (`view.comments`): the person's view, not the workbook's.
     pub comments_panel: bool,
+    /// Whether every note shows on the grid (Review › Show All Notes, `view.notes`): the person's
+    /// view; a note's own `hidden` is left as it is.
+    pub notes_shown: bool,
 }
 
 /// The highlight's colour until the person picks another (a light amber).
@@ -243,6 +246,7 @@ impl Default for Prefs {
             focus_cell: false,
             column_prefix: "Column".into(),
             comments_panel: false,
+            notes_shown: false,
             focus_color: DEFAULT_FOCUS_COLOR.into(),
         }
     }

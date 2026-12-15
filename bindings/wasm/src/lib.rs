@@ -2944,6 +2944,8 @@ impl KitDocument for SheetDocument {
         // A fingerprint of every comment thread of the workbook: the editor reads the threads
         // (`comment.list`) again only when it changes, not on a click that moves the selection.
         out["commentsKey"] = json!(comments_key(&st.wb));
+        // Review › Show All Notes (the person's): every note on the grid.
+        out["notesShown"] = json!(self.session.prefs.notes_shown);
         // Every sheet with its id, name and position, and its drawing objects by id: the
         // workbook's, whatever sheet is active (the editor's state above is left out for agents).
         out["workbook"] = ids::workbook_json(&st.wb);

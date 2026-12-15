@@ -176,3 +176,20 @@ fn a_thread_takes_no_note_and_keeps_its_replies() {
     run(&mut s, "comment.addNote", json!({"cell": "B2", "body": "A note", "author": "Cy"}));
     assert_eq!(comment(&s, "B2"), Some(vec!["A note".to_owned()]));
 }
+
+#[test]
+fn show_all_notes_is_the_persons_view_and_a_listed_note_says_whether_it_shows() {
+    let mut s = session();
+    run(&mut s, "comment.addNote", json!({"cell": "B2", "body": "hidden note"}));
+    run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "shown note"}));
+    run(&mut s, "comment.showNote", json!({"cell": "C3"}));
+    let listed = run(&mut s, "comment.list", json!({}));
+    let shown: Vec<(String, bool)> =
+        listed.as_array().unwrap().iter().map(|t| (t["id"].as_str().unwrap().to_owned(), t["shown"] == json!(true))).collect();
+    assert_eq!(shown, [("Sheet1!B2".to_owned(), false), ("Sheet1!C3".to_owned(), true)]);
+    let before = s.doc().unwrap().wb.active().unwrap().comments.clone();
+    assert_eq!(run(&mut s, "view.notes", json!({}))["value"], json!(true));
+    assert_eq!(run(&mut s, "view.notes", json!({"value": true}))["value"], json!(true));
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().comments, before, "the workbook is not changed");
+    assert_eq!(run(&mut s, "view.notes", json!({}))["value"], json!(false));
+}

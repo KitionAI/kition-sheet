@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommentMarker, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
-import { MARKER_TARGET, commentMarkers, markerTarget, ownPlaces, selectionAnchor, type CommentMarker as Marker, type Pins } from './commentAnchors'
+import { MARKER_TARGET, NOTE_BOX, commentMarkers, markerTarget, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type Pins } from './commentAnchors'
 
 /** The canvas's view, for the markers only (the editor around them does not re-render on a scroll). */
 export function createViewStore() {
@@ -52,10 +52,51 @@ export function useCommentMarks(doc: KitEngine | null) {
  * does not change, so clicking and moving the cursor do not place them again. Only open threads
  * are placed (a resolved thread has no marker).
  */
-export function CommentMarkers({ run, change, sheet, views, pins, label }: { run: (command: string, params: Record<string, unknown>) => Promise<string>; change: unknown; sheet: string | undefined; views: ViewStore; pins: Pins; label: (count: number) => string }) {
+/** A note or thread as its box or preview shows it: its first comment, its replies, where its cell is. */
+type Shown = { id: string; note: boolean; shown: boolean; text: string; replies: number; x: number; y: number }
+
+/** The open notes and threads of the active sheet, with their cell's top-right corner (`comment.list`). */
+async function shownThreads(run: (command: string, params: Record<string, unknown>) => Promise<string>): Promise<Shown[]> {
+  type Listed = { id: string; resolved?: boolean; note?: boolean; shown?: boolean; anchor: KitCommentAnchor; comments?: Array<{ body?: string }> }
+  let list: Listed[] = []
+  try {
+    const parsed = JSON.parse(await run('comment.list', {}))
+    list = Array.isArray(parsed) ? (parsed as Listed[]).filter((thread) => !thread.resolved) : []
+  } catch {
+    return []
+  }
+  const places = await ownPlaces(run, list.map((thread) => thread.anchor))
+  const out: Shown[] = []
+  list.forEach((thread, index) => {
+    const area = places[index]?.found && places[index]?.active ? places[index]?.area : undefined
+    if (!area) return
+    const comments = thread.comments ?? []
+    // The cell's top-right corner, in document pixels (an area is in points).
+    out.push({ id: thread.id, note: thread.note === true, shown: thread.shown === true, text: comments[0]?.body ?? '', replies: Math.max(0, comments.length - 1), x: ((area.x + area.width) * 4) / 3, y: (area.y * 4) / 3 })
+  })
+  return out
+}
+
+export function CommentMarkers({ run, change, sheet, views, pins, label, notesShown = false, repliesLabel }: { run: (command: string, params: Record<string, unknown>) => Promise<string>; change: unknown; sheet: string | undefined; views: ViewStore; pins: Pins; label: (count: number) => string; notesShown?: boolean; repliesLabel?: (count: number) => string }) {
   const comments = useFrameComments()
   const own = comments?.threads
   const [markers, setMarkers] = useState<Marker[]>([])
+  // Notes shown on the grid (by themselves, or all of them) and the hovered marker's preview.
+  const [shown, setShown] = useState<Shown[]>([])
+  const [hovered, setHovered] = useState<string | null>(null)
+  useEffect(() => {
+    let current = true
+    shownThreads(run)
+      .then((all) => {
+        if (current) setShown(all)
+      })
+      .catch(() => {
+        if (current) setShown([])
+      })
+    return () => {
+      current = false
+    }
+  }, [change, sheet, own, run])
   useEffect(() => {
     let current = true
     const ownThreads = (own ?? [])
@@ -73,10 +114,27 @@ export function CommentMarkers({ run, change, sheet, views, pins, label }: { run
     }
   }, [change, sheet, own, run])
   const view = useSyncExternalStore(views.subscribe, views.get)
-  if (!view || !markers.length || !comments) return null
+  if (!view) return null
+  const boxes = shown.filter((thread) => (thread.note ? noteShows(thread, notesShown, hovered === thread.id) : hovered === thread.id))
   return (
     <>
-      {markers.map((marker) => {
+      {boxes.map((thread) => {
+        const at = toScreen(view, pins, thread.x + NOTE_BOX.dx, thread.y + NOTE_BOX.dy)
+        if (at.x >= view.width || at.y >= view.height || at.x + NOTE_BOX.width * view.zoom <= 0 || at.y + NOTE_BOX.height * view.zoom <= 0) return null
+        return (
+          <div
+            key={`box-${thread.id}`}
+            className={thread.note ? 'sheet-note-box' : 'sheet-comment-preview'}
+            style={{ left: at.x, top: Math.max(0, at.y), width: NOTE_BOX.width * view.zoom, minHeight: NOTE_BOX.height * view.zoom, fontSize: 11 * view.zoom }}
+            data-testid={thread.note ? 'sheet-note-box' : 'sheet-comment-preview'}
+            data-thread={thread.id}
+          >
+            {thread.text}
+            {!thread.note && thread.replies > 0 && repliesLabel ? <div className="sheet-comment-preview-replies">{repliesLabel(thread.replies)}</div> : null}
+          </div>
+        )
+      })}
+      {comments && markers.map((marker) => {
         const at = markerTarget(view, pins, marker)
         const props = comments.markerProps(marker.thread)
         if (!at || !props) return null
@@ -87,6 +145,9 @@ export function CommentMarkers({ run, change, sheet, views, pins, label }: { run
             style={{ left: at.left, top: at.top, width: MARKER_TARGET, height: MARKER_TARGET }}
             data-testid="sheet-comment-marker"
             data-thread={marker.thread}
+            // Hovered, a note shows and a thread's first comment previews.
+            onPointerEnter={() => setHovered(marker.thread)}
+            onPointerLeave={() => setHovered((was) => (was === marker.thread ? null : was))}
             onPointerDown={(event) => event.stopPropagation()}
             // The whole target opens the thread, not only the corner the marker draws.
             onClick={(event) => {

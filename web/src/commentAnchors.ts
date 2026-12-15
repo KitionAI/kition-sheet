@@ -21,6 +21,14 @@ export type CommentMarker = { thread: string; x: number; y: number; count: numbe
 /** A thread as the markers need it (the workbook's own, `comment.list`). */
 export type MarkedThread = { id: string; resolved: boolean; count: number }
 
+/** A note's box beside its cell, in document pixels: 108 × 59.25 pt, a little right of the cell. */
+export const NOTE_BOX = { dx: 15, dy: -2, width: 144, height: 79 }
+
+/** Whether a note shows on the grid: shown by itself, all notes shown, or its cell hovered. */
+export function noteShows(note: { shown?: boolean }, allShown: boolean, hovered: boolean): boolean {
+  return note.shown === true || allShown || hovered
+}
+
 /** The canvas view (`KitCanvasView`) and the document's pinned bands, as the canvas maps points. */
 export type MarkerView = { x: number; y: number; zoom: number; width: number; height: number }
 export type Pins = { left: number; top: number }

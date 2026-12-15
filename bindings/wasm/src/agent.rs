@@ -299,6 +299,7 @@ pub(crate) const OFFERED: &[&str] = &[
     "view.headings",
     "view.hideWindow",
     "view.newWindow",
+    "view.notes",
     "view.rightToLeft",
     "view.ruler",
     "view.showZeros",

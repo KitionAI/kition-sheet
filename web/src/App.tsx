@@ -1034,7 +1034,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
             {doc ? <FilterMenu views={views} pins={doc.pinned} /> : null}
             {doc && host.init.capabilities.some(c => ['presence', 'lease', 'history-authors'].includes(c)) ? <SheetCollaboration doc={doc} views={views} revision={change.revision} /> : null}
             {doc ? (
-              <CommentMarkers run={comments.run} change={session.info?.revision ?? change.revision} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} />
+              <CommentMarkers run={comments.run} change={session.info?.revision ?? change.revision} sheet={state?.sheet} views={views} pins={doc.pinned} label={(count) => t('commentThread', { count })} notesShown={state?.notesShown === true} repliesLabel={(count) => t('commentReplies', { count })} />
             ) : null}
           </KitDocumentCanvas> : null}
           </div>

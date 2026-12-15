@@ -559,6 +559,34 @@
   outline-offset: -2px;
 }
 
+/* A note shown on the grid (by itself, Show All Notes or hovered) and a thread's hover preview:
+   a box beside the cell, as a note's legacy drawing places it. They take no presses: the cells
+   under them stay the person's. */
+.sheet-note-box,
+.sheet-comment-preview {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  padding: 4px 6px;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  color: #000;
+  border: 1px solid #000;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.25);
+}
+.sheet-note-box {
+  background: #ffffe1;
+}
+.sheet-comment-preview {
+  background: var(--kit-surface, #fff);
+}
+.sheet-comment-preview-replies {
+  margin-top: 4px;
+  opacity: 0.7;
+}
+
 /* The function list and argument hint while a formula is typed (under the cell or the formula bar).
    The box under the cell takes no presses of its own: where its argument hint shows, a press goes
    to the cell under it (FX-C6: a click just after Escape, before the hint went, landed on the box

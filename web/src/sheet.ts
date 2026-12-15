@@ -80,6 +80,8 @@ export type DialogAsk = { seq: number; name: string; params: Record<string, unkn
 export type SheetInfo = {
   sheets: string[]
   commentsKey?: string
+  /** Review › Show All Notes: every note shows on the grid (the person's view). */
+  notesShown?: boolean
   tabs: SheetTab[]
   sheet: string
   /** The active cell (`B3`) and the selection (`B3:D7`). */
@@ -168,6 +170,7 @@ export function describe(info: KitEngineInfo): SheetInfo {
   return {
     sheets: inspected.sheets ?? [],
     commentsKey: inspected.commentsKey,
+    notesShown: inspected.notesShown === true,
     // Each tab's colour as it shows (`shown`); `color` is the colour object sheet.tabColor takes.
     tabs: Array.isArray(inspected.tabs) ? inspected.tabs.map((tab: SheetTab & { shown?: string | null }) => ({ ...tab, color: tab.shown ?? null })) : [],
     sheet: inspected.sheet ?? '',

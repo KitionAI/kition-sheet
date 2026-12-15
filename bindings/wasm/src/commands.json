@@ -5978,5 +5978,23 @@
     "description": "Shown or hidden; without it the panel toggles"
    }
   }
+ },
+ "view.notes": {
+  "description": "Shows every note on the grid, or only the notes shown by themselves (Review > Show All Notes; the person's view, nothing in the workbook changes), and answers whether all show.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "value": {
+     "type": "boolean"
+    }
+   },
+   "type": "object"
+  },
+  "params": {
+   "value": {
+    "type": "boolean",
+    "description": "Every note shown or not; without it the setting toggles"
+   }
+  }
  }
 }

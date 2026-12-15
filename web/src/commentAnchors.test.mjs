@@ -3,7 +3,7 @@
 // target is placed only where the corner is in view and not under a pinned band.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MARKER_TARGET, commentMarkers, markerTarget, ownPlaces, selectionAnchor, toScreen } from './commentAnchors.ts'
+import { MARKER_TARGET, NOTE_BOX, commentMarkers, markerTarget, noteShows, ownPlaces, selectionAnchor, toScreen } from './commentAnchors.ts'
 
 const anchor = (...ids) => ({ ids, label: 'Sheet1!B3' })
 const thread = (id, extra = {}) => ({ id, anchor: anchor(`s-${id}`, 'r', 'c'), resolved: false, count: 1, ...extra })
@@ -56,4 +56,15 @@ test('places a marker\'s click target where the canvas draws its corner', () => 
   assert.equal(markerTarget({ ...view, y: 60 }, pins, marker), null)
   assert.equal(markerTarget({ ...view, x: 150 }, pins, marker), null)
   assert.equal(markerTarget({ ...view, width: 100 }, pins, marker), null)
+})
+
+test('a note shows by itself, with Show All Notes, or while its marker is hovered; its box is the note size beside the cell', () => {
+  assert.equal(noteShows({ shown: true }, false, false), true)
+  assert.equal(noteShows({ shown: false }, true, false), true)
+  assert.equal(noteShows({ shown: false }, false, true), true)
+  assert.equal(noteShows({ shown: false }, false, false), false)
+  assert.equal(noteShows({}, false, false), false)
+  // 108 x 59.25 pt in document pixels, to the right of the cell.
+  assert.deepEqual([NOTE_BOX.width, NOTE_BOX.height], [144, 79])
+  assert.ok(NOTE_BOX.dx > 0)
 })

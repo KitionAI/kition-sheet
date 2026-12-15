@@ -5,7 +5,8 @@
 // selects its cell. A note takes no reply until Convert to Comments makes it a thread. Saved, the
 // .xlsx holds the threaded comments part (ids, writers' persons, times, the resolved thread), the
 // persons part and each thread's placeholder; opened again from the file alone, every thread reads
-// back as it was saved and the open ones are marked on the grid.
+// back as it was saved and the open ones are marked on the grid. A note shown by itself has its box
+// on the grid, Show All Notes shows every note, and hovering a thread's marker previews it.
 import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
@@ -96,7 +97,7 @@ const texts = (t) => (t?.comments ?? []).map((c) => c.body)
 let seed = null
 try {
   {
-    const { page, kit, errors, until, run, select, threads, thread, write } = await open('role=editor&comments=0')
+    const { page, kit, errors, until, run, markers, select, threads, thread, write } = await open('role=editor&comments=0')
     await kit.getByTestId('ribbon-tab-review').click()
 
     // New Comment, through the comments panel, on the selected cell.
@@ -149,6 +150,29 @@ try {
     step('each comment has its id and time, the resolved thread is done', (threaded.match(/ dT="/g) ?? []).length === 4 && (threaded.match(/ id="\{/g) ?? []).length === 4 && threaded.includes('done="1"'), threaded)
     step('the persons part is written', Object.keys(parts).includes('xl/persons/person.xml'), Object.keys(parts).join(' '))
     step('each thread has its placeholder', (legacy.match(/<author>tc=\{/g) ?? []).length === 2 && legacy.includes('[Threaded comment]'), legacy)
+
+    // Notes on the grid: a note shown by itself has its box; Show All Notes shows the others too;
+    // hovering a thread's marker previews its first comment.
+    await run('comment.addNote', { cell: 'F2', body: 'Shown by itself' })
+    await run('comment.addNote', { cell: 'F6', body: 'Shown with all notes' })
+    await run('comment.showNote', { cell: 'F2' })
+    const boxes = kit.getByTestId('sheet-note-box')
+    await until(async () => (await boxes.count()) === 1)
+    step('a shown note has its box on the grid', (await boxes.count()) === 1 && (await boxes.first().textContent()) === 'Shown by itself', String(await boxes.count()))
+    await kit.getByTestId('ribbon-tab-review').click()
+    await kit.getByTestId('sheet-cmd-view.notes').click()
+    await until(async () => (await boxes.count()) === 2)
+    step('Show All Notes shows every note', (await boxes.count()) === 2, String(await boxes.count()))
+    await kit.getByTestId('sheet-cmd-view.notes').click()
+    await until(async () => (await boxes.count()) === 1)
+    step('and shows them no more when pressed again', (await boxes.count()) === 1, String(await boxes.count()))
+    const d2 = converted?.id
+    await until(async () => (await markers.count()) > 0)
+    await kit.locator(`[data-testid="sheet-comment-marker"][data-thread="${d2}"]`).hover()
+    const preview = kit.getByTestId('sheet-comment-preview')
+    await until(() => preview.isVisible())
+    step('hovering a thread\'s marker previews its first comment', (await preview.textContent())?.includes('A note to convert'), await preview.textContent().catch(() => ''))
+
     step('no page errors', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }

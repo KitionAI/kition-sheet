@@ -240,7 +240,7 @@ pub const CATALOG: &[(&str, &str, &str, &str)] = &[
     ("view.comments", "Review", "Comments", "Show Comments"),
     ("comment.addNote", "Review", "Notes", "New Note"),
     ("comment.showNote", "Review", "Notes", "Show/Hide Note"),
-    ("review.showAllNotes", "Review", "Notes", "Show All Notes"),
+    ("view.notes", "Review", "Notes", "Show All Notes"),
     ("comment.convertNotes", "Review", "Notes", "Convert to Comments"),
     ("sheet.protect", "Review", "Protect", "Protect Sheet"),
     ("sheet.unprotect", "Review", "Protect", "Unprotect Sheet"),

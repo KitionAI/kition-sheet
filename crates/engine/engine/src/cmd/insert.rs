@@ -292,6 +292,7 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
         cmd!(noundo "view.comments", "Comments", ["Review", "Comments"], None, "{value?: bool} → {value}: shows or hides the comments panel (without `value`: toggles)", has_doc, show_comments),
+        cmd!(noundo "view.notes", "Show All Notes", ["Review", "Notes"], None, "{value?: bool} → {value}: shows every note on the grid, or only those shown by themselves (without `value`: toggles); the workbook is not changed", has_doc, show_all_notes),
         cmd!(
             "symbol.insert",
             "Symbol",
@@ -2212,7 +2213,12 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         let one = |n: usize, who: &str, body: &str| json!({"id": n.to_string(), "author": who, "name": who, "body": body});
         let mut comments = vec![one(0, &c.author, &c.text)];
         comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, body)));
-        out.push(json!({"id": id, "anchor": anchor, "resolved": c.resolved, "note": !c.threaded, "comments": comments}));
+        let mut thread = json!({"id": id, "anchor": anchor, "resolved": c.resolved, "note": !c.threaded, "comments": comments});
+        // A note shown on the grid by itself (`comment.showNote`), not only on hover.
+        if !c.threaded {
+            thread["shown"] = json!(!c.hidden);
+        }
+        out.push(thread);
     }
     Ok(Json::Array(out))
 }
@@ -2258,6 +2264,13 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
 fn show_comments(s: &mut Session, p: &Json) -> Result<Json> {
     s.prefs.comments_panel = bool_param(p, "value").unwrap_or(!s.prefs.comments_panel);
     Ok(json!({"value": s.prefs.comments_panel}))
+}
+
+/// `view.notes` (Review › Show All Notes): every note on the grid, the person's view; each note's
+/// own shown or hidden state (`comment.showNote`) stays as the file has it.
+fn show_all_notes(s: &mut Session, p: &Json) -> Result<Json> {
+    s.prefs.notes_shown = bool_param(p, "value").unwrap_or(!s.prefs.notes_shown);
+    Ok(json!({"value": s.prefs.notes_shown}))
 }
 
 /// Appends `char` to the text of `cell` (default the active cell) on the sheet `sheet` or the
