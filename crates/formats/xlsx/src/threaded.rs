@@ -11,10 +11,15 @@
 //! writes the same bytes: a thread's id from its part and cell, a reply's from its place in the
 //! thread, and a writer's person from their name (`providerId="None"`, `userId` the name). Read
 //! back, such a made id is left out again.
+//!
+//! A thread about a range of cells, not only its own, has the range in its first comment's
+//! extension list (`extLst`, which [MS-XLSX] 2.6.205 leaves open for extensions), as Kition's
+//! extension ([`RANGE_URI`]): `<x:ext uri="https://kition.ai/sheet/comment-range"><k:range
+//! ref="B3:D7"/></x:ext>`. A reader without it sees a thread on its cell.
 
 use std::fmt::Write as _;
 
-use kition_sheet_core::CellRef;
+use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Comment, CommentInfo, Mention, Person, Sheet, Workbook, guid};
 
 use crate::write::XML_DECL;
@@ -25,6 +30,10 @@ pub const REL_THREADED: &str = "http://schemas.microsoft.com/office/2017/10/rela
 pub const CT_PERSON: &str = "application/vnd.ms-excel.person+xml";
 pub const REL_PERSON: &str = "http://schemas.microsoft.com/office/2017/10/relationships/person";
 const NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
+/// The extension that holds the range a thread is about.
+pub const RANGE_URI: &str = "https://kition.ai/sheet/comment-range";
+/// Kition Sheet's namespace for its extensions.
+const KITION_NS: &str = "https://kition.ai/sheet";
 /// The `providerId` of a person known only by name.
 const NO_PROVIDER: &str = "None";
 
@@ -69,7 +78,7 @@ fn comment_xml(
     info: &CommentInfo,
     id: &str,
     parent: Option<&str>,
-    done: bool,
+    (done, range): (bool, Option<RangeRef>),
 ) {
     let _ = write!(s, "<threadedComment ref=\"{}\"", cell.a1());
     if !info.created.is_empty() {
@@ -97,6 +106,9 @@ fn comment_xml(
         }
         s.push_str("</mentions>");
     }
+    if let Some(range) = range {
+        let _ = write!(s, "<extLst><x:ext uri=\"{RANGE_URI}\"><k:range xmlns:k=\"{KITION_NS}\" ref=\"{}\"/></x:ext></extLst>", range.a1());
+    }
     s.push_str("</threadedComment>");
 }
 
@@ -105,11 +117,12 @@ pub fn threaded_xml(wb: &Workbook, sheet: &Sheet, n: u32) -> String {
     let mut s = format!("{XML_DECL}<ThreadedComments xmlns=\"{NS}\" xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
     for (cell, c) in sheet.comments.iter().filter(|(_, c)| c.threaded) {
         let id = thread_id_of(c, n, *cell);
-        comment_xml(&mut s, &wb.persons, *cell, (&c.author, &c.text), &c.info, &id, None, c.resolved);
+        let range = c.range.filter(|r| r.contains(*cell) && !r.is_single());
+        comment_xml(&mut s, &wb.persons, *cell, (&c.author, &c.text), &c.info, &id, None, (c.resolved, range));
         for (i, (who, text)) in c.replies.iter().enumerate() {
             let info = c.reply_info(i);
             let rid = if info.id.is_empty() { reply_id(n, *cell, i) } else { info.id.clone() };
-            comment_xml(&mut s, &wb.persons, *cell, (who, text), &info, &rid, Some(&id), false);
+            comment_xml(&mut s, &wb.persons, *cell, (who, text), &info, &rid, Some(&id), (false, None));
         }
     }
     s.push_str("</ThreadedComments>");
@@ -204,6 +217,16 @@ pub fn read_info(t: &El, made: Option<&str>, name: &str) -> CommentInfo {
         })
         .unwrap_or_default();
     CommentInfo { id, person, created: t.attr("dT").unwrap_or_default().to_owned(), mentions, ..Default::default() }
+}
+
+/// The range a thread on `cell` is about, from its first comment's Kition extension; `None` when
+/// it has none, or one that does not hold its cell.
+pub fn read_range(t: &El, cell: CellRef) -> Option<RangeRef> {
+    t.child("extLst")?
+        .kids("ext")
+        .filter(|ext| ext.attr("uri") == Some(RANGE_URI))
+        .find_map(|ext| RangeRef::parse(ext.child("range")?.attr("ref")?))
+        .filter(|r| r.contains(cell) && !r.is_single())
 }
 
 /// The id the writer would make for reply `i` of the thread on `cell` in part `n`.

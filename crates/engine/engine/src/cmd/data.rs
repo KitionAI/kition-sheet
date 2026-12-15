@@ -326,7 +326,11 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
                     pictures.push((dst, picture.clone()));
                 }
                 if let Some(comment) = sh.comments.get(&src) {
-                    comments.push((dst, comment.clone()));
+                    // A range's rows do not stay together in a sort: a thread about one keeps its
+                    // cell alone.
+                    let mut comment = comment.clone();
+                    comment.range = None;
+                    comments.push((dst, comment));
                 }
                 moved.push((dst, cell));
             }

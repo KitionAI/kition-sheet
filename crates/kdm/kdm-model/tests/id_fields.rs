@@ -239,6 +239,9 @@ const HANDLED: &[&str] = &[
     "features.rs: start: u32",
     "features.rs: length: u32",
     "features.rs: anchor: [i64; 8]",
+    // The range a thread is about is written as its first and last cells' line objects (the
+    // thread's `range`, five ids) and read back from them.
+    "features.rs: range: Option<RangeRef>",
     "features.rs: fill: String",
     "features.rs: stroke: String",
     "features.rs: display_name: String",

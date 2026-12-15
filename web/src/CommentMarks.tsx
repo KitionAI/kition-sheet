@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommentMarker, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
-import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
+import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
 
 /** The canvas's view, for the markers only (the editor around them does not re-render on a scroll). */
 export function createViewStore() {
@@ -68,7 +68,8 @@ async function shownThreads(run: (command: string, params: Record<string, unknow
   const places = await ownPlaces(run, list.map((thread) => thread.anchor))
   const out: Shown[] = []
   list.forEach((thread, index) => {
-    const area = places[index]?.found && places[index]?.active ? places[index]?.area : undefined
+    // A thread about a range previews at its own cell.
+    const area = places[index]?.found && places[index]?.active ? (places[index]?.cell ?? places[index]?.area) : undefined
     if (!area) return
     const comments = thread.comments ?? []
     // The cell's top-right corner, in document pixels (an area is in points).
@@ -151,6 +152,20 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
               : thread.text}
             {!thread.note && thread.replies > 0 && repliesLabel ? <div className="sheet-comment-preview-replies">{repliesLabel(thread.replies)}</div> : null}
           </div>
+        )
+      })}
+      {comments && markers.map((marker) => {
+        // A thread about a range: the range outlined while its thread is hovered or selected.
+        if (!marker.range || (hovered !== marker.thread && !comments.markerProps(marker.thread)?.selected)) return null
+        const at = toScreen(view, pins, marker.range.x, marker.range.y)
+        return (
+          <div
+            key={`range-${marker.thread}`}
+            className="sheet-comment-range"
+            style={{ left: at.x, top: at.y, width: marker.range.width * view.zoom, height: marker.range.height * view.zoom }}
+            data-testid="sheet-comment-range"
+            data-thread={marker.thread}
+          />
         )
       })}
       {comments && markers.map((marker) => {

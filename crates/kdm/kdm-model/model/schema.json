@@ -870,9 +870,18 @@
           "members": {
             "anchor": { "items": { "kind": "integer" }, "description": "The legacy drawing's anchor: left column, offset, top row, offset, right column, offset, bottom row, offset (pixels), the columns and rows counted from the note's cell." },
             "style": { "kind": "string", "description": "The box's place and size as the legacy drawing's style." },
-            "fill": { "kind": "string", "description": "The box's fill colour as the legacy drawing writes it." }
+            "fill": { "kind": "string", "description": "The box's fill colour as the legacy drawing writes it." },
+            "stroke": { "kind": "string", "optional": true, "description": "The box's border colour as the legacy drawing writes it; left out: none given." }
           },
           "description": "A note's box; left out: the default box beside the cell."
+        },
+        "range": {
+          "kind": "json",
+          "optional": true,
+          "label": "the cells it is about",
+          "type": "kdm.CommentAnchor",
+          "sample": false,
+          "description": "A thread about a range of cells, not only its own: the range as five ids (`ids`: the sheet, then the range's top row, left column, bottom row and right column objects); left out: its cell alone."
         }
       }
     },

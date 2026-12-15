@@ -9,7 +9,9 @@
 //! apart from `created`, which the file does not hold) and the people it mentions (`mentions`). The thread has `resolved`, `kind` (`note`,
 //! an Office note; `thread`, a threaded comment) and `hidden` (a note shown only on hover); a note
 //! also its text as the file's runs (`note`, marked as a cell's text is, with the writer's name
-//! line the file starts it with) and its box (`shape`).
+//! line the file starts it with) and its box (`shape`). A thread about a range of cells, not only
+//! its own, has the range as a comment anchor of five ids (`range`: `{ids: [sheet, top, left,
+//! bottom, right]}`, the lines' objects, as [`crate::comment_anchor`] names a range).
 //!
 //! Nothing in the content points at a thread: a sheet's comments are the threads anchored on it,
 //! found by their anchors, and a principal that may only comment changes only these objects. A
@@ -46,6 +48,26 @@ fn anchor(sheet: &ObjectId, key: &str, address: &str) -> Value {
     let (row, col) = key.split_once(':').unwrap_or((key, ""));
     let label = address.rsplit_once('!').map_or(address, |(_, cell)| cell);
     json!({ "ids": [sheet.as_str(), row, col], "page": sheet.as_str(), "label": label })
+}
+
+/// The `range` of a thread about the cells from `first` to `last` (cell keys `<row>:<col>`) of
+/// `sheet`.
+fn range_value(sheet: &ObjectId, first: &str, last: &str) -> Value {
+    let (top, left) = first.split_once(':').unwrap_or((first, ""));
+    let (bottom, right) = last.split_once(':').unwrap_or((last, ""));
+    json!({ "ids": [sheet.as_str(), top, left, bottom, right], "page": sheet.as_str() })
+}
+
+/// The cell keys (`<row>:<col>`) of the first and last cells of `thread`'s range on `sheet`;
+/// `None` for a thread about its cell alone.
+pub(crate) fn range_keys(replica: &Replica, thread: &ObjectId, sheet: &ObjectId) -> Option<(String, String)> {
+    let v = replica.get(thread, "range").ok()?;
+    match v.get("ids")?.as_array()?.as_slice() {
+        [on, top, left, bottom, right] if on.as_str() == Some(sheet.as_str()) => {
+            Some((crate::write::cell_key(top.as_str()?, left.as_str()?), crate::write::cell_key(bottom.as_str()?, right.as_str()?)))
+        }
+        _ => None,
+    }
 }
 
 /// Every thread anchored on a cell of `sheet`, by its cell key, ordered by key then object (the
@@ -188,20 +210,23 @@ fn put_note(tx: &mut Tx<'_>, id: &ObjectId, rich: Option<&RichText>) -> KdmResul
 
 /// Writes `after` as the comment on the cell `key` of `sheet`, whose view held `before` (`None`:
 /// none, or not known): its thread keeps its object, its registers set where they differ, its
-/// comments' bodies written by character, comments added and removed. Answers whether it wrote.
+/// comments' bodies written by character, comments added and removed. `range`: the cell keys of
+/// the first and last cells of the range a thread is about. Answers whether it wrote.
 pub(crate) fn write(
     tx: &mut Tx<'_>,
     threads: &mut Threads,
     sheet: &ObjectId,
-    key: &str,
-    address: &str,
+    (key, address): (&str, &str),
+    range: Option<(&str, &str)>,
     before: Option<&Comment>,
     after: &Comment,
 ) -> KdmResult<bool> {
+    let range = range.map_or(Value::Null, |(first, last)| range_value(sheet, first, last));
     let Some(id) = threads.get(key).filter(|id| tx.exists(id)).cloned() else {
         let mut fields = registers(after);
         fields.insert("address".to_owned(), json!(address));
         fields.insert("anchor".to_owned(), anchor(sheet, key, address));
+        fields.insert("range".to_owned(), range);
         fields.retain(|_, v| !v.is_null());
         let id = tx.create(THREAD, fields)?;
         put_note(tx, &id, after.rich.as_ref())?;
@@ -211,6 +236,7 @@ pub(crate) fn write(
     };
     let mut wrote = set(tx, &id, "address", json!(address))?;
     wrote |= set(tx, &id, "anchor", anchor(sheet, key, address))?;
+    wrote |= set(tx, &id, "range", range)?;
     for (field, v) in registers(after) {
         wrote |= set(tx, &id, &field, v)?;
     }
@@ -371,6 +397,8 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
         reply_info,
         rich,
         shape,
+        // Its range, by its lines, is the reader's to find (see [`range_keys`]).
+        range: None,
     };
     comment.tidy();
     Some(comment)

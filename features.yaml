@@ -1150,7 +1150,7 @@ features:
       - web/tests/commentsHost.ts
       - web/src/engine.ts
     target: "Excel"
-    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
+    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel does not offer mentions or show a thread's range yet (they wait for a Tessera and Kition SDK release); comment.add and comment.list carry them. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts

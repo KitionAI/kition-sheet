@@ -263,7 +263,16 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     }
     sh.cell_pictures =
         std::mem::take(&mut sh.cell_pictures).into_iter().filter_map(|(c, v)| map_cell(c).filter(CellRef::is_valid).map(|c| (c, v))).collect();
-    sh.comments = std::mem::take(&mut sh.comments).into_iter().filter_map(|(c, v)| map_cell(c).map(|c| (c, v))).collect();
+    // A thread about a range: the range moves and resizes with its lines, as long as it still
+    // holds the thread's cell.
+    sh.comments = std::mem::take(&mut sh.comments)
+        .into_iter()
+        .filter_map(|(c, mut v)| {
+            let c = map_cell(c)?;
+            v.range = v.range.and_then(map_range).filter(|r| r.contains(c) && !r.is_single());
+            Some((c, v))
+        })
+        .collect();
     sh.hyperlinks = std::mem::take(&mut sh.hyperlinks).into_iter().filter_map(|(c, v)| map_cell(c).map(|c| (c, v))).collect();
     // Floating objects follow their anchor lines per their [`AnchorMode`]. Corners were snapshotted
     // as charts ++ images ++ shapes, matching the three slices below. New anchors are computed
@@ -1251,7 +1260,14 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) {
     }
     sh.cell_pictures =
         std::mem::take(&mut sh.cell_pictures).into_iter().filter_map(|(c, v)| map_cell(c).filter(CellRef::is_valid).map(|c| (c, v))).collect();
-    sh.comments = std::mem::take(&mut sh.comments).into_iter().filter_map(|(c, v)| map_cell(c).map(|c| (c, v))).collect();
+    sh.comments = std::mem::take(&mut sh.comments)
+        .into_iter()
+        .filter_map(|(c, mut v)| {
+            let c = map_cell(c)?;
+            v.range = v.range.and_then(|r| map_range(r, e)).filter(|r| r.contains(c) && !r.is_single());
+            Some((c, v))
+        })
+        .collect();
     sh.hyperlinks = std::mem::take(&mut sh.hyperlinks).into_iter().filter_map(|(c, v)| map_cell(c).map(|c| (c, v))).collect();
     for sp in sh.sparklines.iter_mut() {
         if let Some(c) = map_cell(sp.cell) {

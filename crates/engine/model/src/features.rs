@@ -424,6 +424,10 @@ pub struct Comment {
     /// A note's box as the legacy drawing places it; `None`: the default box beside the cell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<NoteShape>,
+    /// The cells a thread is about when more than its own cell (a range holding the thread's
+    /// cell); `None`: its cell alone. A note is always about its cell alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub range: Option<RangeRef>,
 }
 
 impl Comment {
@@ -463,6 +467,13 @@ impl Comment {
             }
         }
         self.text = text;
+    }
+
+    /// The comment as it lands `rows` and `cols` away from where it was, when the cells it is
+    /// about went with it (`moved_whole`): its range moves as far; otherwise it keeps only its cell.
+    pub fn moved(mut self, rows: i64, cols: i64, moved_whole: bool) -> Comment {
+        self.range = self.range.filter(|_| moved_whole).and_then(|r| Some(RangeRef::new(r.start.offset(rows, cols)?, r.end.offset(rows, cols)?)));
+        self
     }
 
     /// The copy a copy of the cell holds: the same writers, texts and times under new ids (a

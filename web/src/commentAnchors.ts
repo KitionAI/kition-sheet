@@ -21,14 +21,20 @@ export type NoteRun = { text: string; bold?: boolean; italic?: boolean; underlin
  */
 export type NoteLook = { box?: Area; fill?: string; stroke?: string; runs?: NoteRun[] }
 
-/** What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in points; a note's look). */
-export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: Area; note?: NoteLook }
+/**
+ * What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in
+ * points; a thread about a range: its own `cell`'s area; a note's look).
+ */
+export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: Area; cell?: Area; note?: NoteLook }
 
 /** Document pixels in a point: a place's area is in points, the canvas draws pixels at 96 dpi. */
 const PX_PER_PT = 4 / 3
 
-/** A thread's marker: the document point of its range's top-right corner. */
-export type CommentMarker = { thread: string; x: number; y: number; count: number }
+/**
+ * A thread's marker: the document point of its cell's top-right corner; a thread about a range
+ * has the range too (`range`, document pixels), outlined while the thread is hovered or selected.
+ */
+export type CommentMarker = { thread: string; x: number; y: number; count: number; range?: { x: number; y: number; width: number; height: number } }
 
 /** A thread as the markers need it (the workbook's own, `comment.list`). */
 export type MarkedThread = { id: string; resolved: boolean; count: number }
@@ -120,9 +126,15 @@ export function commentMarkers(threads: readonly MarkedThread[], places: readonl
   threads.forEach((thread, index) => {
     const place = places[index]
     if (thread.resolved || !place?.found || !place.active || !place.area) return
-    const { x, y, width } = place.area
+    // A thread about a range is marked on its own cell.
+    const { x, y, width } = place.cell ?? place.area
     if (![x, y, width].every(Number.isFinite)) return
-    markers.push({ thread: thread.id, x: (x + width) * PX_PER_PT, y: y * PX_PER_PT, count: thread.count })
+    const marker: CommentMarker = { thread: thread.id, x: (x + width) * PX_PER_PT, y: y * PX_PER_PT, count: thread.count }
+    if (place.cell) {
+      const range = place.area
+      marker.range = { x: range.x * PX_PER_PT, y: range.y * PX_PER_PT, width: range.width * PX_PER_PT, height: range.height * PX_PER_PT }
+    }
+    markers.push(marker)
   })
   return markers
 }

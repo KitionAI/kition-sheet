@@ -469,8 +469,17 @@ impl<'r> Reader<'r> {
         for (key, thread) in crate::comments::entries_of(replica, &object) {
             if let Some(at) = self.position(k, &key)
                 && !sheet.comments.contains_key(&at)
-                && let Some(c) = crate::comments::read(replica, &thread)
+                && let Some(mut c) = crate::comments::read(replica, &thread)
             {
+                // A thread about a range: the range its first and last cells' lines make now,
+                // while it still holds the thread's cell.
+                if c.threaded
+                    && let Some((first, last)) = crate::comments::range_keys(replica, &thread, &object)
+                    && let (Some(first), Some(last)) = (self.position(k, &first), self.position(k, &last))
+                {
+                    let range = kition_sheet_core::RangeRef::new(first, last);
+                    c.range = (range.contains(at) && !range.is_single()).then_some(range);
+                }
                 sheet.comments.insert(at, c);
             }
         }

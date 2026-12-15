@@ -367,6 +367,7 @@ tool id `comment:` + `address`.
 | `comments` | list | `Comment` |  |
 | `hidden` | boolean |  | optional, "shown only on hover", Left out: hidden. |
 | `kind` | enum | one of `note`, `thread` | optional, "note or thread" |
+| `range` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) | optional, "the cells it is about", A thread about a range of cells, not only its own: the range as five ids (`ids`: the sheet, then the range's top row, left column, bottom row and right column objects); left out: its cell alone. |
 | `resolved` | boolean |  | optional, "resolved" |
 
 ### `ConditionalFormat`

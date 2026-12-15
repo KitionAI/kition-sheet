@@ -211,7 +211,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Note",
             ["Review", "Notes"],
             None,
-            "{body, cell?, anchor?, author?, name?} → {id}: a note (a thread without replies, shown as the cell's note)",
+            "{body, cell?, anchor?, author?, name?} → {id}: a note (a thread without replies, shown as the cell's note; it mentions no one)",
             has_doc,
             |s, p| add_comment(s, p, false)
         ),
@@ -220,7 +220,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             None,
-            "{body, anchor?, cell?, author?, name?} → {id} (a cell that has a thread gets the comment as a reply)",
+            "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id} (a cell that has a thread gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`)",
             has_doc,
             |s, p| add_comment(s, p, true)
         ),
@@ -229,7 +229,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Reply",
             [],
             None,
-            "{id?, cell?, body, author?, name?} → {id, comment} (`cell`: the thread's cell, for `id`; the active cell's by default)",
+            "{id?, cell?, body, author?, name?, mentions?: [{person, name, start, length}]} → {id, comment} (`cell`: the thread's cell, or a cell of its range, for `id`; the active cell's by default)",
             has_doc,
             reply_comment
         ),
@@ -238,7 +238,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Edit Comment",
             [],
             None,
-            "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body} (`cell`: the thread's cell, for `id`)",
+            "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body, mentions?: [{person, name, start, length}]} (`cell`: the thread's cell, for `id`; `mentions` replaces the comment's, `[]` clears them; without it they move with the text)",
             has_doc,
             edit_comment
         ),
@@ -287,7 +287,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             show_note
         ),
-        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created}]}]", has_doc, list_comments),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one)", has_doc, list_comments),
         cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
@@ -2018,20 +2018,167 @@ fn comment_text(p: &Json, cmd: &str) -> Result<String> {
     Ok(str_param(p, "body").ok_or_else(|| bad(cmd, "missing `body`"))?.to_string())
 }
 
+/// Why a note takes no mentions: only a threaded comment names the people it mentions.
+const NOTE_TAKES_NO_MENTIONS: &str = "A note mentions no one: only a comment (a thread) has mentions. Write the text without `mentions`, or convert the note to a comment first (comment.convertNotes).";
+
+/// At most this many people are mentioned in one comment.
+const MENTIONS_LIMIT: usize = 256;
+
+/// A mention a call asks for: the person (the host's id of them), the name the text shows, and
+/// where `@Name` is in the text, in UTF-16 units.
+#[derive(Clone, Debug)]
+struct Asked {
+    person: String,
+    name: String,
+    start: u32,
+    length: u32,
+}
+
+/// The characters of `text` from `start`, `length` long, counted in UTF-16 units; `None` when
+/// they are not all in the text or cut a character in two.
+fn utf16_slice(text: &str, start: u32, length: u32) -> Option<String> {
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let end = usize::try_from(start.checked_add(length)?).ok()?;
+    String::from_utf16(units.get(usize::try_from(start).ok()?..end)?).ok()
+}
+
+/// The `mentions` a call gives for its `text` (`[{person, name, start, length}]`, `start` and
+/// `length` in UTF-16 units over `@Name`, the `@` included); `None` when it gives none. Each must
+/// cover `@` and its name in the text, and no two may overlap.
+fn mentions_param(p: &Json, text: &str, cmd: &str) -> Result<Option<Vec<Asked>>> {
+    let Some(v) = p.get("mentions") else { return Ok(None) };
+    let all = v.as_array().ok_or_else(|| bad(cmd, "`mentions` is a list of {person, name, start, length}"))?;
+    if all.len() > MENTIONS_LIMIT {
+        return Err(bad(cmd, format!("a comment mentions at most {MENTIONS_LIMIT} people")));
+    }
+    let mut out = Vec::with_capacity(all.len());
+    for (i, m) in all.iter().enumerate() {
+        let field = |key: &str| m.get(key).and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 256);
+        let number = |key: &str| m.get(key).and_then(Json::as_u64).and_then(|n| u32::try_from(n).ok());
+        let (Some(person), Some(name), Some(start), Some(length)) = (field("person"), field("name"), number("start"), number("length")) else {
+            return Err(bad(cmd, format!("mention {i} needs `person`, `name`, `start` and `length` (UTF-16 units over \"@Name\")")));
+        };
+        let wanted = format!("@{name}");
+        match utf16_slice(text, start, length) {
+            Some(found) if found == wanted => {}
+            found => {
+                let found = found.map_or_else(|| "nothing (the range is outside the text)".to_owned(), |f| format!("`{f}`"));
+                return Err(bad(
+                    cmd,
+                    format!("mention {i}: the text at {start}..{} is {found}, not `{wanted}`", u64::from(start) + u64::from(length)),
+                ));
+            }
+        }
+        out.push(Asked { person: person.to_owned(), name: name.to_owned(), start, length });
+    }
+    let mut spans: Vec<(u32, u32)> = out.iter().map(|m| (m.start, m.start + m.length)).collect();
+    spans.sort_unstable();
+    if spans.windows(2).any(|w| matches!(w, [a, b] if b.0 < a.1)) {
+        return Err(bad(cmd, "two mentions overlap"));
+    }
+    Ok(Some(out))
+}
+
+/// The workbook person a mention of `person` named `name` is: the one whose `userId` or `id` it
+/// is, else a new one made for the mention (`providerId="PeoplePicker"`, [MS-XLSX] 2.3.7.1,
+/// `userId` the host's id of the person).
+fn mentioned_person(persons: &mut Vec<Person>, person: &str, name: &str) -> String {
+    if let Some(p) = persons.iter().find(|p| p.user_id.as_deref() == Some(person) || p.id == person) {
+        return p.id.clone();
+    }
+    let id = kition_sheet_model::guid(&format!("mention/{person}"));
+    persons.push(Person {
+        display_name: name.to_owned(),
+        id: id.clone(),
+        user_id: Some(person.to_owned()),
+        provider_id: Some("PeoplePicker".to_owned()),
+    });
+    id
+}
+
+/// The mentions `asked` as a comment stores them, each with its person and an id of its own made
+/// from `seed` (the comment's place and time).
+fn to_mentions(persons: &mut Vec<Person>, asked: &[Asked], seed: &str) -> Vec<Mention> {
+    asked
+        .iter()
+        .enumerate()
+        .map(|(i, m)| Mention {
+            person: mentioned_person(persons, &m.person, &m.name),
+            id: kition_sheet_model::guid(&format!("{seed}/mention/{i}/{}", m.person)),
+            start: m.start,
+            length: m.length,
+        })
+        .collect()
+}
+
+/// A comment's mentions after its text went from `old` to `new` (the call gave none): those before
+/// the changed characters stay, those after move with the text, those in them go.
+fn shift_mentions(old: &str, new: &str, mentions: &[Mention]) -> Vec<Mention> {
+    if old == new {
+        return mentions.to_vec();
+    }
+    let (a, b): (Vec<u16>, Vec<u16>) = (old.encode_utf16().collect(), new.encode_utf16().collect());
+    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let most = a.len().min(b.len()) - prefix;
+    let suffix = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count().min(most);
+    // The old text's changed characters are `prefix..changed_end`.
+    let changed_end = a.len() - suffix;
+    let delta = b.len() as i64 - a.len() as i64;
+    mentions
+        .iter()
+        .filter_map(|m| {
+            let (start, end) = (m.start as usize, m.start as usize + m.length as usize);
+            if end <= prefix {
+                Some(m.clone())
+            } else if start >= changed_end {
+                Some(Mention { start: u32::try_from(start as i64 + delta).ok()?, ..m.clone() })
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The cell of the comment `at` names on `sheet`: `at` when it has a note or a thread, else the
+/// cell of a thread whose range holds `at` (the first by rows), so any cell of a range finds it.
+fn covering(s: &Session, sheet: usize, at: CellRef) -> Result<CellRef> {
+    let Some(sh) = s.doc()?.wb.sheet(sheet) else { return Ok(at) };
+    if sh.comments.contains_key(&at) {
+        return Ok(at);
+    }
+    Ok(sh.comments.iter().find(|(_, c)| c.range.is_some_and(|r| r.contains(at))).map_or(at, |(cell, _)| *cell))
+}
+
 fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     let cmd = if threaded { "comment.add" } else { "comment.addNote" };
+    if !threaded && p.get("mentions").is_some() {
+        return Err(bad(cmd, NOTE_TAKES_NO_MENTIONS));
+    }
+    // Neither a cell nor an anchor named: the comment is on the selection.
+    let on_selection = ["cell", "anchor", "id"].iter().all(|key| p.get(*key).is_none());
     let p = &thread_params(p, cmd)?;
     let sheet = target_sheet(s, p)?;
     let d = s.doc()?;
     // A comment is on one cell: anchored on a selected range, it is on the range's active cell.
     let active = (sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
     let at = active.or_else(|| cell_param(p, "cell")).unwrap_or(d.selection.active);
+    // A thread is about the range it is anchored on (the anchor's, else the selected one), kept
+    // beside its cell; a note is about its cell alone.
+    let selected = (on_selection && sheet == d.wb.active_sheet)
+        .then(|| d.selection.ranges.iter().rev().find(|r| r.contains(d.selection.active)).copied())
+        .flatten();
+    let range = anchor_range(p).or(selected).filter(|r| threaded && r.contains(at) && !r.is_single());
     let text = comment_text(p, cmd)?;
+    let asked = mentions_param(p, &text, cmd)?;
     let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
         let index = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(&at)).map_or(0, |c| c.replies.len() + 1);
         let mut info = if threaded { written_now(&cx.wb, sheet, at, index, &author, &text) } else { CommentInfo::default() };
         info.principal = principal.clone();
+        if let Some(asked) = &asked {
+            let seed = format!("{}/{}", info.created, comment_id(&cx.wb, sheet, at));
+            info.mentions = to_mentions(&mut cx.wb.persons, asked, &format!("{seed}/{index}"));
+        }
         let comments = &mut cx.sheet_mut(sheet)?.comments;
         match comments.get_mut(&at) {
             // A cell holds a note or a thread, never both (one legacy comment per cell, ISO/IEC
@@ -2047,7 +2194,7 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
             old => {
                 // A note written again keeps its box.
                 let shape = old.and_then(|c| c.shape.clone());
-                let c = Comment { author: author.clone(), text: text.clone(), threaded, hidden: true, info, shape, ..Default::default() };
+                let c = Comment { author: author.clone(), text: text.clone(), threaded, hidden: true, info, shape, range, ..Default::default() };
                 comments.insert(at, c);
                 Ok(())
             }
@@ -2061,7 +2208,9 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let p = &thread_params(p, "comment.reply")?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let at = covering(s, sheet, at)?;
     let text = comment_text(p, "comment.reply")?;
+    let asked = mentions_param(p, &text, "comment.reply")?;
     let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
@@ -2072,6 +2221,10 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
         let index = c.replies.len() + 1;
         let mut info = written_now(&cx.wb, sheet, at, index, &author, &text);
         info.principal = principal.clone();
+        if let Some(asked) = &asked {
+            let seed = format!("{}/{}/{index}", info.created, comment_id(&cx.wb, sheet, at));
+            info.mentions = to_mentions(&mut cx.wb.persons, asked, &seed);
+        }
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         c.push_reply(author.clone(), text.clone(), info);
         let reply = c.replies.len();
@@ -2097,8 +2250,11 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let p = &thread_params(p, "comment.edit")?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let at = covering(s, sheet, at)?;
     let text = comment_text(p, "comment.edit")?;
     let index = comment_index(p, "comment.edit")?.unwrap_or(0);
+    // `mentions` replaces the comment's (`[]`: none); without it they move with the text.
+    let asked = mentions_param(p, &text, "comment.edit")?;
     let owner = text_owner(s);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
@@ -2110,9 +2266,37 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
                 check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "edit")?;
             }
         }
+        if !c.threaded && asked.as_ref().is_some_and(|asked| !asked.is_empty()) {
+            return Err(EngineError::Other(NOTE_TAKES_NO_MENTIONS.into()));
+        }
+        let (old, mentions) = match index {
+            0 => (c.text.clone(), c.info.mentions.clone()),
+            n => (
+                c.replies.get(n - 1).map(|(_, text)| text.clone()).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?,
+                c.reply_info(n - 1).mentions,
+            ),
+        };
+        let mentions = match &asked {
+            Some(asked) => {
+                let seed = format!("{}/{}/{index}", kdm_model::kition_kit::comments::now(), comment_id(&cx.wb, sheet, at));
+                to_mentions(&mut cx.wb.persons, asked, &seed)
+            }
+            None => shift_mentions(&old, &text, &mentions),
+        };
+        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         match index {
-            0 => c.set_text(text.clone()),
-            n => c.replies.get_mut(n - 1).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?.1 = text.clone(),
+            0 => {
+                c.set_text(text.clone());
+                c.info.mentions = mentions;
+            }
+            n => {
+                c.replies.get_mut(n - 1).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?.1 = text.clone();
+                c.reply_info.resize(c.replies.len(), CommentInfo::default());
+                if let Some(info) = c.reply_info.get_mut(n - 1) {
+                    info.mentions = mentions;
+                }
+                c.tidy();
+            }
         }
         Ok(Json::Null)
     })
@@ -2122,6 +2306,7 @@ fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let p = &thread_params(p, "comment.resolve")?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let at = covering(s, sheet, at)?;
     let v = bool_param(p, "resolved").unwrap_or(true);
     let owner = thread_owner(s);
     edit(s, |cx| {
@@ -2139,6 +2324,7 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
         let p = &thread_params(p, "comment.delete")?;
         let sheet = target_sheet(s, p)?;
         let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+        let at = covering(s, sheet, at)?;
         let index = comment_index(p, "comment.delete")?;
         let owner = thread_owner(s);
         return edit(s, |cx| {
@@ -2182,6 +2368,7 @@ fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let p = &thread_params(p, C)?;
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    let at = covering(s, sheet, at)?;
     let to_ref = anchor_cell(p.get("anchor").ok_or_else(|| bad(C, "missing `anchor`"))?, C)?;
     let to_sheet = target_sheet(s, &json!({ "cell": to_ref }))?;
     let to = cell_param(&json!({ "cell": to_ref }), "cell").ok_or_else(|| bad(C, "the anchor names no cell"))?;
@@ -2196,6 +2383,8 @@ fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
         let c = cx.sheet_mut(sheet)?.comments.remove(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         // A commenter moves only their own threads (D4).
         check_owner(owner.as_ref(), &c.author, &c.info, "move")?;
+        // A thread about a range takes it along, as far as it moves.
+        let c = c.moved(i64::from(to.row) - i64::from(at.row), i64::from(to.col) - i64::from(at.col), true);
         cx.sheet_mut(to_sheet)?.comments.insert(to, c);
         Ok(())
     })?;
@@ -2289,7 +2478,12 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let id = comment_id(wb, si, at);
         let quote = crate::display::cell_text(wb, sheet, at);
-        let mut anchor = json!({"page": sheet.name, "label": id});
+        // A thread about a range is anchored on the range; its id stays its cell's.
+        let label = match c.range {
+            Some(range) => format!("{}!{}", crate::formula::printer::quote_sheet(&sheet.name), range.a1()),
+            None => id.clone(),
+        };
+        let mut anchor = json!({"page": sheet.name, "label": label});
         if !quote.is_empty() {
             anchor["quote"] = json!(quote);
         }
@@ -2297,7 +2491,11 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1).
         let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
             let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
-            json!({"id": n.to_string(), "author": author, "name": who, "body": body})
+            let mut comment = json!({"id": n.to_string(), "author": author, "name": who, "body": body});
+            if !info.mentions.is_empty() {
+                comment["mentions"] = mentions_json(wb, &info.mentions);
+            }
+            comment
         };
         let mut comments = vec![one(0, &c.author, &c.info, &c.text)];
         comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, &c.reply_info(i), body)));
@@ -2309,6 +2507,24 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         out.push(thread);
     }
     Ok(Json::Array(out))
+}
+
+/// A comment's mentions as `comment.list` gives them: each person (the host's id of them, their
+/// `userId`; else their id in the workbook), the name they have there, and where `@Name` is in the
+/// text (`start`, `length`, in UTF-16 units).
+fn mentions_json(wb: &Workbook, mentions: &[Mention]) -> Json {
+    mentions
+        .iter()
+        .map(|m| {
+            let person = wb.persons.iter().find(|p| p.id == m.person);
+            json!({
+                "person": person.and_then(|p| p.user_id.clone()).unwrap_or_else(|| m.person.clone()),
+                "name": person.map_or("", |p| p.display_name.as_str()),
+                "start": m.start,
+                "length": m.length,
+            })
+        })
+        .collect()
 }
 
 /// `comment.goto` (`step` 0), `comment.next` (1) and `comment.previous` (-1): selects a thread's

@@ -889,7 +889,8 @@ fn read_threaded(cx: &Ctx<'_>, x: &El, part: Option<u32>, sheet: &mut Sheet) {
                 let made = part.map(|n| crate::threaded::thread_id(n, cell));
                 let info = crate::threaded::read_info(t, made.as_deref(), &author);
                 let resolved = t.flag("done", false);
-                sheet.comments.insert(cell, Comment { author, text, threaded: true, resolved, hidden: true, info, ..Default::default() });
+                let range = crate::threaded::read_range(t, cell);
+                sheet.comments.insert(cell, Comment { author, text, threaded: true, resolved, hidden: true, info, range, ..Default::default() });
             }
         }
     }

@@ -7,10 +7,11 @@
 //! `anchors`), so it follows rows and columns inserted or deleted before it and its sheet's
 //! renames and moves. The workbook's own threads (`comment.list`) are anchored on their cell by
 //! its reference (`label`, `Sheet1!B4`), which `editor.commentPlaces` finds as well, for their
-//! markers, and a note's box: where the file places it and how it looks. Neither command changes
+//! markers (a thread about a range: its range, and its own cell's area for its marker), and a
+//! note's box: where the file places it and how it looks. Neither command changes
 //! the workbook.
 
-use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS};
+use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use kition_sheet_engine::model::{Comment, RichText, RunColor, Sheet, Underline, Workbook};
 use serde_json::{Value as Json, json};
 
@@ -118,6 +119,15 @@ impl SheetDocument {
             place["area"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
             if own && let Some(note) = shown.comments.get(&range.start).filter(|c| !c.threaded) {
                 place["note"] = Self::note_look(&st.wb, shown, range.start, note);
+            }
+            // A thread about a range (its anchor's label is the range): its own cell's area, where
+            // its marker goes.
+            if own
+                && !range.is_single()
+                && let Some((cell, _)) = shown.comments.iter().find(|(_, c)| c.threaded && c.range == Some(range))
+            {
+                let (x0, y0, x1, y1) = Self::cell_rect(shown, RangeRef::cell(*cell));
+                place["cell"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
             }
         }
         place

@@ -1040,6 +1040,15 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         Ok(())
     }
 
+    /// The cell keys of the first and last cells of the range `c` is about, when it is about one;
+    /// their lines get objects, so the range follows them.
+    fn range_keys(&mut self, j: usize, c: &kition_sheet_model::Comment) -> KdmResult<Option<(String, String)>> {
+        match c.range.filter(|r| !r.is_single()) {
+            Some(r) => Ok(Some((self.key_of(j, r.start, true)?, self.key_of(j, r.end, true)?))),
+            None => Ok(None),
+        }
+    }
+
     /// Writes sheet `j`'s comments (see `comments`). `full`: every comment of `after` is written
     /// and the rest go; otherwise only those that differ from `before`'s. `fresh`: the map is new.
     fn write_comments(&mut self, j: usize, full: bool, fresh: bool, was: Option<(&Sheet, &SheetIds)>, after: &Sheet, sheet_id: u32) -> KdmResult<()> {
@@ -1062,7 +1071,9 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                         Some(c) => {
                             let old = was.as_ref().and_then(|(b, lines)| b.comments.get(&lines.position(&key)?));
                             if let Some(comment) = after.comments.get(&c) {
-                                self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), old, comment)?;
+                                let range = self.range_keys(j, comment)?;
+                                let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+                                self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, old, comment)?;
                             }
                         }
                         None => {
@@ -1075,7 +1086,9 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             rest.sort_by(|a, b| a.0.cmp(&b.0));
             for (key, c) in rest {
                 if let Some(comment) = after.comments.get(&c) {
-                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), None, comment)?;
+                    let range = self.range_keys(j, comment)?;
+                    let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, None, comment)?;
                 }
             }
             return Ok(());
@@ -1092,7 +1105,9 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             match after.comments.get(&c) {
                 Some(comment) => {
                     let key = self.key_of(j, c, true)?;
-                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, &key, &address(&c), b.comments.get(&c), comment)?;
+                    let range = self.range_keys(j, comment)?;
+                    let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
+                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, b.comments.get(&c), comment)?;
                 }
                 None => {
                     let key = self.key_of(j, c, false)?;

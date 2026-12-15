@@ -151,9 +151,12 @@ A command acts on what its parameters name, never on the person's selection or a
   `Table` with its `columns`), `pivots`, `merges`, `conditionalFormats`, `validations` and `sparklines`,
   and its filter in `autoFilter`; their ranges name rows and columns by their objects.
 - **Comments** are `CommentThread` objects: `anchor`, `kind` (`note` or `thread`), `resolved`,
-  `hidden` and `comments` (each with `author`, `name`, `body` and `created`). Add one with
-  `comment.add {cell, body}`. A cell holds a note or a thread; a note takes no reply until
-  `comment.convertNotes {cell}` makes it a thread.
+  `hidden`, `range` (a thread about a range of cells) and `comments` (each with `author`, `name`,
+  `body`, `created` and `mentions`). Add one with `comment.add {cell, body}`; anchored on a range
+  (`anchor: {label: "Sheet1!B3:D7"}`), a thread is on the active cell and about the range. To
+  mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
+  (`start`, `length` in UTF-16 units over `@Name`). A cell holds a note or a thread; a note takes no
+  reply or mentions until `comment.convertNotes {cell}` makes it a thread.
 - **Links** are in a sheet's `hyperlinks`, by cell: `{"link": {"kind": "url", "url": "https://…"}}`
   or, to a place in the workbook, `{"link": {"kind": "place", "sheet": "sheet:2", "range": …}}`
   (the range follows rows and columns inserted before it). Add one with `link.insert {cell, target}`.

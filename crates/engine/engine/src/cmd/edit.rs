@@ -1399,6 +1399,12 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
             }
             moved_formulas = taken;
         }
+        // A thread about a range lands with it as far as its cell moved, when the whole range went
+        // and was not turned; otherwise it keeps only its cell.
+        let land = |cm: Comment, sc: CellRef, dest: CellRef| {
+            let whole = !transpose && cm.range.is_some_and(|r| src.contains(r.start) && src.contains(r.end));
+            cm.moved(i64::from(dest.row) - i64::from(sc.row), i64::from(dest.col) - i64::from(sc.col), whole)
+        };
         for tr in 0..tiles_r {
             for tc in 0..tiles_c {
                 for r in 0..src.height() {
@@ -1553,7 +1559,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                         match what {
                             What::Comments => {
                                 if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
-                                    cx.sheet_mut(dest_sheet)?.comments.insert(dest, cm);
+                                    cx.sheet_mut(dest_sheet)?.comments.insert(dest, land(cm, sc, dest));
                                 }
                             }
                             What::ColumnWidths => {
@@ -1566,13 +1572,13 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                             What::All if cut_move => {
                                 let sh = cx.sheet_mut(dest_sheet)?;
                                 if let Some(cm) = moved_comments.remove(&sc) {
-                                    sh.comments.insert(dest, cm);
+                                    sh.comments.insert(dest, land(cm, sc, dest));
                                 }
                                 sh.set_cell(dest, new);
                             }
                             What::All => {
                                 if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
-                                    cx.sheet_mut(dest_sheet)?.comments.insert(dest, cm);
+                                    cx.sheet_mut(dest_sheet)?.comments.insert(dest, land(cm, sc, dest));
                                 }
                                 cx.sheet_mut(dest_sheet)?.set_cell(dest, new);
                             }

@@ -579,6 +579,14 @@
 .sheet-note-box {
   background: #ffffe1;
 }
+/* The range a comment thread is about, while its thread is hovered or selected. */
+.sheet-comment-range {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px dashed var(--kit-accent, #c27c0e);
+}
 .sheet-comment-preview {
   background: var(--kit-surface, #fff);
 }
