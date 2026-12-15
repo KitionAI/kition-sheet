@@ -230,7 +230,8 @@ const HANDLED: &[&str] = &[
     // What a file says of a comment (`comments`): its id, its writer's person and the persons it
     // mentions are the file's GUIDs, not the kit's ids; its time and a mention's characters are
     // values. A note's box counts its columns and rows from the note's cell, so it moves with
-    // the cell's key and holds no position of its own; its style and fill are the file's words.
+    // the cell's key and holds no position of its own; its style, fill and border colour are the
+    // file's words.
     // The workbook's persons are names and the file's ids.
     "features.rs: id: String",
     "features.rs: person: String",
@@ -239,6 +240,7 @@ const HANDLED: &[&str] = &[
     "features.rs: length: u32",
     "features.rs: anchor: [i64; 8]",
     "features.rs: fill: String",
+    "features.rs: stroke: String",
     "features.rs: display_name: String",
     "features.rs: user_id: Option<String>",
     "features.rs: provider_id: Option<String>",
