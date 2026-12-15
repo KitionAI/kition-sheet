@@ -380,6 +380,16 @@
       "model.batch"
     ]
   },
+  "extras": {
+    "setCommentIdentity": {
+      "params": ["me: string", "name: string"],
+      "returns": "void"
+    },
+    "setCommentOnly": {
+      "params": ["on: boolean"],
+      "returns": "void"
+    }
+  },
   "model": {
     "schema": "crates/kdm/kdm-model/model/schema.json",
     "schemaVersion": 1

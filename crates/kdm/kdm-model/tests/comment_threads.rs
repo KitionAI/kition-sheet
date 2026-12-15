@@ -136,7 +136,13 @@ fn what_the_file_says_of_a_comment_reaches_the_peer() {
     let blobs = SharedBlobs::default();
     let mut a = first(&rich(), &blobs);
     let mut b = peer(&a, 2, &blobs);
-    let info = |id: &str, when: &str| CommentInfo { id: id.into(), person: format!("person-{id}"), created: when.into(), mentions: vec![] };
+    let info = |id: &str, when: &str| CommentInfo {
+        id: id.into(),
+        person: format!("person-{id}"),
+        created: when.into(),
+        mentions: vec![],
+        principal: format!("user:{id}"),
+    };
     let mut thread = thread();
     thread.info = info("{A}", "2026-03-04T05:06:07.89");
     thread.reply_info = vec![CommentInfo {

@@ -385,6 +385,12 @@ or a thread: a note takes no reply until `comment.convertNotes` makes it a threa
 cutting move a cell's comment with it; copying gives the copy new ids. No Kition extension keeps
 comment state.
 
+Who may change a comment follows the host's `document.comments` (`setCommentIdentity`,
+`setCommentOnly`, from `web/src/engine.ts`): the person writes as themselves whatever a call
+names; only a comment's author edits its text (by principal for one written here, by name for
+one read from a file); an editor deletes and resolves any thread, a commenter only their own and
+none in bulk. An agent or the host keeps its rights; a session that knows no one checks nothing.
+
 ## Pictures and parts as host assets
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as

@@ -242,6 +242,8 @@ const HANDLED: &[&str] = &[
     "features.rs: display_name: String",
     "features.rs: user_id: Option<String>",
     "features.rs: provider_id: Option<String>",
+    // A comment's writer's principal: Kition's id of a person, a value, not a position.
+    "features.rs: principal: String",
 ];
 
 const TYPES: &[&str] = &["u8", "u16", "u32", "u64", "usize", "i16", "i32", "i64", "CellRef", "RangeRef", "StyleId", "String"];

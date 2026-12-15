@@ -1135,13 +1135,15 @@ features:
       - web/src/CommentMarks.tsx
       - web/tests/comments-file.mjs
       - web/tests/commentsHost.ts
+      - web/src/engine.ts
     target: "Excel"
-    gap: "A comment's writer is kept by name; the engine does not know the writer's principal, so comments it writes have an empty `author`, and it does not check who may edit or delete a comment. A note's box on the grid is a plain box beside its cell: the place, size and fonts the file gives it are kept in the file but not drawn; a note shows on hovering its marker, not the whole cell."
+    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note's box on the grid is a plain box beside its cell: the place, size and fonts the file gives it are kept in the file but not drawn; a note shows on hovering its marker, not the whole cell."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts
       - regressions/issue-note-reply-lost
       - regressions/issue-note-over-thread
+      - regressions/issue-comment-permissions
       - regressions/issue-sort-leaves-comments
       - regressions/issue-cut-copies-comments
       - regressions/issue-thread-ids-regenerated

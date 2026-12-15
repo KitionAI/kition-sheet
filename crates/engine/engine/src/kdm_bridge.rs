@@ -485,6 +485,18 @@ impl Session {
         self.origin.clone().unwrap_or_else(local_person)
     }
 
+    /// Who the person is (the host's `document.comments`: `me` their principal, `name` their
+    /// display name): the writer of the comments they write and the author whose comments alone
+    /// they edit. Both empty: no one known.
+    pub fn set_comment_identity(&mut self, me: &str, name: &str) {
+        self.comment_identity = (!me.is_empty() || !name.is_empty()).then(|| (me.to_owned(), name.to_owned()));
+    }
+
+    /// The person may only comment (`true`: a commenter): see [`Session::set_comment_identity`].
+    pub fn set_comment_only(&mut self, on: bool) {
+        self.comment_only = on;
+    }
+
     /// Sets who the following commands act for (`None`: the local person); answers the previous
     /// setting, to put back.
     pub fn set_origin(&mut self, origin: Option<Origin>) -> Option<Origin> {

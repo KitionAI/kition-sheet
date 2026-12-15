@@ -3725,6 +3725,20 @@ pub mod web {
     // `crate::collab`).
     #[wasm_bindgen(js_class = "SheetDocument", wasm_bindgen = kition_kit::wasm_bindgen)]
     impl WebDocument {
+        /// Who the person is (the host's `document.comments`: `me` their principal, `name` their
+        /// display name): they write comments as themselves and edit only their own (D4, D5).
+        #[wasm_bindgen(js_name = setCommentIdentity)]
+        pub fn set_comment_identity(&mut self, me: String, name: String) {
+            self.0.session.set_comment_identity(&me, &name);
+        }
+
+        /// The person may only comment (a commenter of a read-only workbook): they delete and
+        /// resolve only their own comments and clear none in bulk (D4).
+        #[wasm_bindgen(js_name = setCommentOnly)]
+        pub fn set_comment_only(&mut self, on: bool) {
+            self.0.session.set_comment_only(on);
+        }
+
         #[wasm_bindgen(js_name = collaborationPresence)]
         pub fn collaboration_presence(&mut self) -> Result<String, JsError> {
             self.0.session.version().map_err(|e| error(e.to_string()))?;

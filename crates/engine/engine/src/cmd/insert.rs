@@ -1943,8 +1943,64 @@ fn comment_author(p: &Json) -> String {
     str_param(p, "name").filter(|name| !name.is_empty()).or_else(|| str_param(p, "author")).unwrap_or("").to_string()
 }
 
+/// Whether the call is an agent's or the host's (an `agent` or `system` origin), who keep their
+/// rights and name the writer themselves.
+fn on_behalf(s: &Session) -> bool {
+    matches!(s.origin().kind, kdm_model::kition_kit::kdm::OriginKind::Agent | kdm_model::kition_kit::kdm::OriginKind::System)
+}
+
+/// Who writes a comment: `(display name, principal)`. The person writes as themselves, the
+/// identity the host gave the session, whatever `author` and `name` the call gives (decision D5);
+/// an agent, the host and a session that knows no one name the writer (`name`, else `author`).
+fn comment_writer(s: &Session, p: &Json) -> (String, String) {
+    match &s.comment_identity {
+        Some((me, name)) if !on_behalf(s) => (if name.is_empty() { me.clone() } else { name.clone() }, me.clone()),
+        _ => (comment_author(p), String::new()),
+    }
+}
+
+/// Whether the person `(principal, display name)` wrote a comment: by its principal when it has
+/// one, else by name (a comment read from a file is its writer's by name).
+fn owns(who: &(String, String), name: &str, info: &CommentInfo) -> bool {
+    let (me, my_name) = who;
+    if !info.principal.is_empty() {
+        return info.principal == *me;
+    }
+    (!my_name.is_empty() && name == my_name) || (!me.is_empty() && name == me)
+}
+
+/// The person who may edit only their own comments' text: everyone, editor or commenter (D4,
+/// revised 2026-12-14); an agent or the host keeps its rights, a commenter's agent too only its
+/// person's own. `None`: nothing checked (no one known).
+fn text_owner(s: &Session) -> Option<(String, String)> {
+    if on_behalf(s) && !s.comment_only {
+        return None;
+    }
+    s.comment_identity.clone()
+}
+
+/// The person who may delete, resolve and move only their own threads and comments: a commenter
+/// (D4); an editor any. `None`: nothing checked.
+fn thread_owner(s: &Session) -> Option<(String, String)> {
+    if !s.comment_only {
+        return None;
+    }
+    s.comment_identity.clone()
+}
+
+/// Refuses a comment `who` did not write.
+fn check_owner(who: Option<&(String, String)>, name: &str, info: &CommentInfo, what: &str) -> Result<()> {
+    match who {
+        Some(who) if !owns(who, name, info) => Err(EngineError::Other(format!("Only its author may {what} this comment."))),
+        _ => Ok(()),
+    }
+}
+
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
 const NOTE_TAKES_NO_COMMENT: &str = "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
+
+/// Why a commenter clears no comments in bulk (D4).
+pub(crate) const BULK_CLEAR: &str = "Only an editor may delete the comments of a range: delete your own one by one.";
 
 /// Why a thread takes no note: a cell holds a note or a thread.
 const THREAD_TAKES_NO_NOTE: &str = "This cell has a comment. A cell holds a note or a comment, not both: delete the comment first to write a note.";
@@ -1971,10 +2027,11 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     let active = (sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
     let at = active.or_else(|| cell_param(p, "cell")).unwrap_or(d.selection.active);
     let text = comment_text(p, cmd)?;
-    let author = comment_author(p);
+    let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
         let index = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(&at)).map_or(0, |c| c.replies.len() + 1);
-        let info = if threaded { written_now(&cx.wb, sheet, at, index, &author, &text) } else { CommentInfo::default() };
+        let mut info = if threaded { written_now(&cx.wb, sheet, at, index, &author, &text) } else { CommentInfo::default() };
+        info.principal = principal.clone();
         let comments = &mut cx.sheet_mut(sheet)?.comments;
         match comments.get_mut(&at) {
             // A cell holds a note or a thread, never both (one legacy comment per cell, ISO/IEC
@@ -2005,7 +2062,7 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let text = comment_text(p, "comment.reply")?;
-    let author = comment_author(p);
+    let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         // A note has no replies: only a thread does.
@@ -2013,7 +2070,8 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into()));
         }
         let index = c.replies.len() + 1;
-        let info = written_now(&cx.wb, sheet, at, index, &author, &text);
+        let mut info = written_now(&cx.wb, sheet, at, index, &author, &text);
+        info.principal = principal.clone();
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         c.push_reply(author.clone(), text.clone(), info);
         let reply = c.replies.len();
@@ -2041,8 +2099,17 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let text = comment_text(p, "comment.edit")?;
     let index = comment_index(p, "comment.edit")?.unwrap_or(0);
+    let owner = text_owner(s);
     edit(s, |cx| {
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        // A comment's text is its author's to change (D4).
+        match index {
+            0 => check_owner(owner.as_ref(), &c.author, &c.info, "edit")?,
+            n => {
+                let name = c.replies.get(n - 1).map(|(name, _)| name.clone()).unwrap_or_default();
+                check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "edit")?;
+            }
+        }
         match index {
             0 => c.set_text(text.clone()),
             n => c.replies.get_mut(n - 1).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?.1 = text.clone(),
@@ -2056,8 +2123,11 @@ fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let v = bool_param(p, "resolved").unwrap_or(true);
+    let owner = thread_owner(s);
     edit(s, |cx| {
         if let Some(c) = cx.sheet_mut(sheet)?.comments.get_mut(&at) {
+            // A commenter resolves only their own threads (D4).
+            check_owner(owner.as_ref(), &c.author, &c.info, "resolve")?;
             c.resolved = v;
         }
         Ok(Json::Null)
@@ -2070,6 +2140,7 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
         let sheet = target_sheet(s, p)?;
         let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
         let index = comment_index(p, "comment.delete")?;
+        let owner = thread_owner(s);
         return edit(s, |cx| {
             let comments = &mut cx.sheet_mut(sheet)?.comments;
             match index {
@@ -2079,14 +2150,24 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
                     if n > c.replies.len() {
                         return Err(EngineError::Other(format!("The thread has no comment {n}.")));
                     }
+                    // A commenter deletes only their own comments (D4).
+                    let name = c.replies.get(n - 1).map(|(name, _)| name.clone()).unwrap_or_default();
+                    check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "delete")?;
                     c.remove_reply(n - 1);
                 }
                 _ => {
+                    if let Some(c) = comments.get(&at) {
+                        check_owner(owner.as_ref(), &c.author, &c.info, "delete")?;
+                    }
                     comments.remove(&at);
                 }
             }
             Ok(Json::Null)
         });
+    }
+    // Every thread of a range at once: an editor's (D4).
+    if s.comment_only {
+        return Err(EngineError::Other(BULK_CLEAR.into()));
     }
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
@@ -2107,11 +2188,14 @@ fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
     if (to_sheet, to) == (sheet, at) {
         return Ok(json!({"id": comment_id(&s.doc()?.wb, sheet, at)}));
     }
+    let owner = thread_owner(s);
     edit(s, |cx| {
         if cx.wb.sheet(to_sheet).is_some_and(|sh| sh.comments.contains_key(&to)) {
             return Err(EngineError::Other(format!("{} has a comment already.", to.a1())));
         }
         let c = cx.sheet_mut(sheet)?.comments.remove(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        // A commenter moves only their own threads (D4).
+        check_owner(owner.as_ref(), &c.author, &c.info, "move")?;
         cx.sheet_mut(to_sheet)?.comments.insert(to, c);
         Ok(())
     })?;
@@ -2210,9 +2294,13 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
             anchor["quote"] = json!(quote);
         }
         // A comment's time is not kept: `created` is left out.
-        let one = |n: usize, who: &str, body: &str| json!({"id": n.to_string(), "author": who, "name": who, "body": body});
-        let mut comments = vec![one(0, &c.author, &c.text)];
-        comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, body)));
+        // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1).
+        let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
+            let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
+            json!({"id": n.to_string(), "author": author, "name": who, "body": body})
+        };
+        let mut comments = vec![one(0, &c.author, &c.info, &c.text)];
+        comments.extend(c.replies.iter().enumerate().map(|(i, (who, body))| one(i + 1, who, &c.reply_info(i), body)));
         let mut thread = json!({"id": id, "anchor": anchor, "resolved": c.resolved, "note": !c.threaded, "comments": comments});
         // A note shown on the grid by itself (`comment.showNote`), not only on hover.
         if !c.threaded {

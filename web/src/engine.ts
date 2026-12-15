@@ -1,8 +1,14 @@
-import type { KitModuleManifest } from '@kition/sdk/editor'
+import type { HostConnection, KitModuleManifest } from '@kition/sdk/editor'
 import kit from '../../kit.json'
 
-/** The engine, from this package's own folder. */
-export function engineManifest(): KitModuleManifest {
+/**
+ * The engine, from this package's own folder. The host's `document.comments` says who the person
+ * is and whether they may only comment: they write comments as themselves, edit only their own
+ * text, and a commenter deletes and resolves only their own threads (decisions D4, D5).
+ */
+export function engineManifest(host?: HostConnection): KitModuleManifest {
+  const comments = host?.init.document.comments
+  const commenter = host?.readOnly === true && comments?.canComment === true
   return {
     kitId: 'kit.sheet',
     base: new URL('./engine/', document.baseURI).href,
@@ -32,5 +38,9 @@ export function engineManifest(): KitModuleManifest {
     ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
+    setup: [
+      ...(comments?.me || comments?.name ? [{ method: 'setCommentIdentity', args: [comments.me ?? '', comments.name ?? ''] }] : []),
+      ...(commenter ? [{ method: 'setCommentOnly', args: [true] }] : []),
+    ],
   }
 }

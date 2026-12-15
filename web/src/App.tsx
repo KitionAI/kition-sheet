@@ -119,7 +119,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // A workbook that does not open says why in the editor's language too: the host hears the
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
   const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
-  const manifest = useMemo(engineManifest, [])
+  const manifest = useMemo(() => engineManifest(host), [host])
   const moves = useLeaseMoves()
   // The person's view (viewState.ts), written after each save too.
   const keptView = useRef<SheetViewStateKeeper | null>(null)
@@ -950,10 +950,12 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   }
   // Comments (KitCommon CM-C): the workbook's own threads on every host (Q3). A thread is on a cell
   // (its corner, CommentMarks.tsx); a new one goes on the selection, named by the engine's anchor. The
-  // person's own comments are theirs to edit and delete: the file keeps an author's name, which is
-  // the host's identity or display name.
+  // person's own comments are theirs to edit: a comment written here names its author's principal,
+  // one from the file its author's name. An editor deletes any comment, a commenter only their own
+  // (decision D4); the engine checks the same.
   const me = host.init.document.comments?.me ?? null
   const myName = host.init.document.comments?.name ?? null
+  const commenter = host.readOnly === true && host.init.document.comments?.canComment === true
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
   const commentOptions: CommentsOptions = {
     revisionKey: state?.commentsKey,
@@ -961,7 +963,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     selectionAnchor: comments.anchor,
     markerVariant: () => 'cell',
     canEdit: mine,
-    canDelete: mine,
+    canDelete: (comment) => !commenter || mine(comment),
   }
   const findOptions = useSheetFind(editor)
 

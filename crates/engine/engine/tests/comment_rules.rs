@@ -193,3 +193,73 @@ fn show_all_notes_is_the_persons_view_and_a_listed_note_says_whether_it_shows() 
     assert_eq!(s.doc().unwrap().wb.active().unwrap().comments, before, "the workbook is not changed");
     assert_eq!(run(&mut s, "view.notes", json!({}))["value"], json!(false));
 }
+
+/// The comment of `cell` as comment.list gives it: each comment's `(author, name, body)`.
+fn listed(s: &mut Session, cell: &str) -> Vec<(String, String, String)> {
+    let all = run(s, "comment.list", json!({}));
+    let thread = all.as_array().unwrap().iter().find(|t| t["id"] == json!(format!("Sheet1!{cell}"))).cloned().unwrap_or_default();
+    let field = |c: &Json, key: &str| c[key].as_str().unwrap_or_default().to_owned();
+    thread["comments"]
+        .as_array()
+        .map(|all| all.iter().map(|c| (field(c, "author"), field(c, "name"), field(c, "body"))).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_their_own() {
+    use kition_sheet_engine::Origin;
+    let mut s = session();
+    // A note from the file is its writer's by name.
+    run(&mut s, "comment.addNote", json!({"cell": "D4", "body": "file note", "author": "Cy"}));
+    // Ann, an editor: she writes as herself, whatever the call names (D5).
+    s.set_comment_identity("user:ann", "Ann");
+    run(&mut s, "comment.add", json!({"cell": "B2", "body": "Ann asks", "author": "user:mallory", "name": "Mallory"}));
+    assert_eq!(listed(&mut s, "B2"), [("user:ann".to_owned(), "Ann".to_owned(), "Ann asks".to_owned())]);
+    // Bo, an editor: he replies as himself, may not change Ann's text, may resolve her thread.
+    s.set_comment_identity("user:bo", "Bo");
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Bo answers"}));
+    let refused = s.execute("comment.edit", json!({"cell": "B2", "comment": "0", "body": "changed"})).expect_err("Ann's text is hers");
+    assert!(refused.to_string().contains("Only its author"), "{refused}");
+    run(&mut s, "comment.edit", json!({"cell": "B2", "comment": "1", "body": "Bo answers, edited"}));
+    run(&mut s, "comment.resolve", json!({"cell": "B2"}));
+    run(&mut s, "comment.resolve", json!({"cell": "B2", "resolved": false}));
+    // An agent keeps its rights and names its writer.
+    s.execute_as("comment.edit", json!({"cell": "B2", "comment": "0", "body": "Ann asks, tidied"}), &Origin::agent("agent:helper")).unwrap();
+    s.execute_as("comment.reply", json!({"cell": "B2", "body": "agent note", "name": "Helper"}), &Origin::agent("agent:helper")).unwrap();
+    let names: Vec<String> = listed(&mut s, "B2").into_iter().map(|(_, name, _)| name).collect();
+    assert_eq!(names, ["Ann", "Bo", "Helper"]);
+    // Cy edits the note the file says Cy wrote.
+    s.set_comment_identity("user:cy", "Cy");
+    run(&mut s, "comment.edit", json!({"cell": "D4", "body": "file note, edited"}));
+    // Bo, a commenter: only his own comments and threads; nothing in bulk.
+    s.set_comment_identity("user:bo", "Bo");
+    s.set_comment_only(true);
+    for (command, params) in [
+        ("comment.resolve", json!({"cell": "B2"})),
+        ("comment.delete", json!({"id": "Sheet1!B2"})),
+        ("comment.move", json!({"cell": "B2", "anchor": {"label": "Sheet1!F9"}})),
+        ("comment.delete", json!({"id": "Sheet1!B2", "comment": "2"})),
+    ] {
+        assert!(s.execute(command, params.clone()).is_err(), "{command} {params}: not his");
+    }
+    for (command, params) in [("comment.delete", json!({"range": "A1:Z9"})), ("edit.clearAll", json!({"range": "A1:Z9"}))] {
+        let refused = s.execute(command, params.clone()).expect_err("an editor's");
+        assert!(refused.to_string().contains("Only an editor"), "{command}: {refused}");
+    }
+    run(&mut s, "comment.delete", json!({"id": "Sheet1!B2", "comment": "1"}));
+    run(&mut s, "comment.add", json!({"cell": "C3", "body": "Bo's own"}));
+    run(&mut s, "comment.resolve", json!({"cell": "C3"}));
+    run(&mut s, "comment.delete", json!({"id": "Sheet1!C3"}));
+    assert_eq!(listed(&mut s, "B2").len(), 2, "Ann's thread keeps her comment and the agent's");
+    assert!(listed(&mut s, "C3").is_empty());
+}
+
+#[test]
+fn a_session_that_knows_no_one_checks_nothing() {
+    let mut s = session();
+    run(&mut s, "comment.add", json!({"cell": "B2", "body": "Ann asks", "author": "Ann"}));
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Bo answers", "author": "Bo"}));
+    run(&mut s, "comment.edit", json!({"cell": "B2", "comment": "0", "body": "anyone edits"}));
+    run(&mut s, "comment.delete", json!({"range": "A1:C3"}));
+    assert!(listed(&mut s, "B2").is_empty());
+}

@@ -1340,6 +1340,10 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
             ));
         }
     };
+    // Pasted comments replace the ones there: an editor's (D4).
+    if s.comment_only && matches!(what, What::All | What::Comments) {
+        return Err(EngineError::Other(super::insert::BULK_CLEAR.into()));
+    }
     let op = word_param(
         "edit.pasteSpecial",
         p,
@@ -1653,6 +1657,10 @@ pub(crate) fn rewrite_all_formulas(wb: &mut kition_sheet_model::Workbook, target
 // ---------------------------------------------------------------- clear
 
 fn clear(s: &mut Session, p: &Json, what: &str) -> Result<Json> {
+    // Clearing comments with the cells is an editor's (D4).
+    if s.comment_only && matches!(what, "all" | "comments") {
+        return Err(EngineError::Other(super::insert::BULK_CLEAR.into()));
+    }
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
     edit(s, |cx| {

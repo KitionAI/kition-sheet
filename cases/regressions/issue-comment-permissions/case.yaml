@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-comment-permissions
+feature: sheet.review.comments
+intent: "With the host's identity, the person writes comments as themselves whatever a call names; only a comment's author edits its text, editor or commenter; a commenter deletes, resolves and moves only their own and clears no comments in bulk (a range, Clear All); an agent keeps its rights; a session that knows no one checks nothing."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X11, D4 (revised), D5
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_their_own
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_rules
+      filter: a_session_that_knows_no_one_checks_nothing
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-14"

@@ -145,13 +145,19 @@ fn string_or_null(s: &str) -> Value {
 }
 
 /// The registers a comment's `info` writes.
-fn info_registers(info: &CommentInfo) -> [(&'static str, Value); 4] {
+fn info_registers(info: &CommentInfo) -> [(&'static str, Value); 5] {
     let mentions = if info.mentions.is_empty() {
         Value::Null
     } else {
         info.mentions.iter().map(|m| json!({ "person": m.person, "id": m.id, "start": m.start, "length": m.length })).collect()
     };
-    [("uid", string_or_null(&info.id)), ("person", string_or_null(&info.person)), ("written", string_or_null(&info.created)), ("mentions", mentions)]
+    [
+        ("author", json!(info.principal)),
+        ("uid", string_or_null(&info.id)),
+        ("person", string_or_null(&info.person)),
+        ("written", string_or_null(&info.created)),
+        ("mentions", mentions),
+    ]
 }
 
 /// A note's runs as the marked runs of its `note` text (empty: none kept).
@@ -223,6 +229,10 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after:
             Some((i, id)) => {
                 wrote |= set(tx, &id, "name", json!(name))?;
                 for (field, v) in info_registers(info) {
+                    // A comment that names only its principal shows it as its name: kept.
+                    if field == "author" && info.principal.is_empty() {
+                        continue;
+                    }
                     wrote |= set(tx, &id, field, v)?;
                 }
                 wrote |= put_text(tx, &id, before.get(i).map(|(_, t, _)| t.as_str()), text)?;
@@ -230,11 +240,8 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after:
             }
             None => {
                 // An unknown time, id or person is left out.
-                let fields = [("author", json!("")), ("name", json!(name))]
-                    .into_iter()
-                    .chain(info_registers(info))
-                    .filter(|(_, v)| !v.is_null())
-                    .map(|(k, v)| (k.to_owned(), v));
+                let fields =
+                    [("name", json!(name))].into_iter().chain(info_registers(info)).filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.to_owned(), v));
                 let id = tx.create(COMMENT, fields.collect())?;
                 tx.text_insert(&id, BODY, 0, text)?;
                 wrote = true;
@@ -315,7 +322,11 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
                     length: m["length"].as_u64().and_then(|n| u32::try_from(n).ok()).unwrap_or(0),
                 })
                 .collect();
+            // The writer's principal beside the name they wrote with; a comment with only a
+            // principal is that principal's by name.
+            let principal = string(&c, "name").filter(|name| !name.is_empty()).and(string(&c, "author")).unwrap_or_default();
             let info = CommentInfo {
+                principal,
                 id: string(&c, "uid").unwrap_or_default(),
                 person: string(&c, "person").unwrap_or_default(),
                 created: string(&c, "written").unwrap_or_default(),

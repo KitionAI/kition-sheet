@@ -291,6 +291,13 @@ pub struct Session {
     pub selected_shape: Option<u32>,
     /// Who the commands act for on the replicas ([`kdm_bridge`]); `None`: the local person.
     origin: Option<Origin>,
+    /// The person the host says runs this session (`document.comments`: their principal and
+    /// display name): the writer of the comments they write, whatever a command names (decision
+    /// D5), and the author whose comments alone they edit (D4). `None`: no one known, nothing checked.
+    pub(crate) comment_identity: Option<(String, String)>,
+    /// The person may only comment (a commenter of a read-only workbook): they delete and resolve
+    /// only their own comments, and clear none in bulk (D4).
+    pub(crate) comment_only: bool,
     /// An undoable command is running: the commands it runs itself are part of its one undo
     /// step (they push none of their own) and their replica writes are counted for it.
     capturing: bool,

@@ -203,7 +203,7 @@ pub fn read_info(t: &El, made: Option<&str>, name: &str) -> CommentInfo {
                 .collect()
         })
         .unwrap_or_default();
-    CommentInfo { id, person, created: t.attr("dT").unwrap_or_default().to_owned(), mentions }
+    CommentInfo { id, person, created: t.attr("dT").unwrap_or_default().to_owned(), mentions, ..Default::default() }
 }
 
 /// The id the writer would make for reply `i` of the thread on `cell` in part `n`.

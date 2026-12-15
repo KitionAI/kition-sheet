@@ -504,6 +504,10 @@ pub struct CommentInfo {
     pub created: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub mentions: Vec<Mention>,
+    /// The writer's principal (Kition's id of the person), when a known person wrote it here;
+    /// empty for a comment read from a file, which is its writer's by name. Not written to the file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub principal: String,
 }
 
 impl CommentInfo {
