@@ -1133,6 +1133,9 @@ features:
       - crates/formats/xlsx/src/tests/comment_parts.rs
       - crates/engine/engine/tests/comment_rules.rs
       - crates/engine/engine/tests/comment_samples.rs
+      - crates/engine/engine/tests/comment_mentions_ranges.rs
+      - bindings/wasm/tests/comment_ranges.rs
+      - crates/kdm/kdm-model/src/read.rs
       - crates/engine/engine/examples/comment-samples/main.rs
       - crates/engine/engine/examples/comment-samples/scenarios.rs
       - crates/engine/engine/examples/comment-samples/spec.rs
@@ -1167,6 +1170,8 @@ features:
       - sheet.review.comments/notes-on-grid
       - sheet.review.comments/sample-matrix
       - sheet.review.comments/note-box-geometry
+      - sheet.review.comments/mentions
+      - sheet.review.comments/range-threads
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

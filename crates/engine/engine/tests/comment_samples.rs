@@ -48,6 +48,10 @@ fn the_matrix_names_each_scenario_once() {
         "role-editor",
         "roundtrip-spec-threads",
         "roundtrip-spec-notes",
+        "mention-only-person",
+        "range-thread",
+        "range-after-row-insert-delete",
+        "range-after-sort",
     ] {
         scenario(name);
     }
@@ -63,6 +67,9 @@ fn sampled_scenarios_reopen_with_the_same_comments() {
         "after-sort",
         "after-cut-paste",
         "after-copy-paste",
+        "thread-mentions",
+        "range-thread",
+        "range-after-row-insert-delete",
         "text-xml-special",
         "role-commenter",
         "roundtrip-spec-threads",

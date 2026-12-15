@@ -93,3 +93,8 @@ test('a note\'s runs keep their weight, slant, lines, colour, size and face; onl
   assert.equal(noteColor('infoBackground'), undefined)
   assert.equal(noteColor(undefined), undefined)
 })
+
+test('a thread about a range is marked on its own cell, with its range to outline', () => {
+  const places = [{ found: true, active: true, area: { x: 60, y: 30, width: 90, height: 45 }, cell: { x: 120, y: 60, width: 30, height: 15 } }]
+  assert.deepEqual(commentMarkers([thread('t1')], places), [{ thread: 't1', x: 200, y: 80, count: 1, range: { x: 80, y: 40, width: 120, height: 60 } }])
+})

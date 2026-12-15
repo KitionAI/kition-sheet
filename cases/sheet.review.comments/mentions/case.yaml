@@ -1,0 +1,21 @@
+format: 1
+id: sheet.review.comments/mentions
+feature: sheet.review.comments
+intent: "comment.add, comment.reply and comment.edit take `mentions` ({person, name, start, length}, the range of `@Name` in the text in UTF-16 units) and refuse one whose text is not `@` and the name; comment.list gives them back; they follow the text through edits (`[]` clears them) and the comment through sorts, cuts and copies; the .xlsx holds them as [MS-XLSX] mentions, a person known only from a mention with providerId PeoplePicker; a note mentions no one."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: kition-plan plans/2026-12-14-office-comments-ooxml.md section 12, I1 (N4)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_mentions_ranges
+      filter: mention
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-15"

@@ -49,6 +49,10 @@ pub const SCENARIOS: &[Scenario] = &[
     sc("scale-2000-threads-2000-notes", scale_2000),
     sc("role-commenter", role_commenter),
     sc("role-editor", role_editor),
+    sc("mention-only-person", mention_only_person),
+    sc("range-thread", range_thread),
+    sc("range-after-row-insert-delete", range_after_row_insert_delete),
+    sc("range-after-sort", range_after_sort),
     sc("roundtrip-spec-threads", |s| round_trip(s, "spec-threads.xlsx", &crate::spec::threads()?)),
     sc("roundtrip-spec-notes", |s| round_trip(s, "spec-notes.xlsx", &crate::spec::notes()?)),
 ];
@@ -99,14 +103,26 @@ pub fn comments(wb: &Workbook) -> Vec<String> {
             } else {
                 line.push_str(&format!("note hidden={}", c.hidden));
             }
+            if let Some(range) = c.range {
+                line.push_str(&format!(" range={}", range.a1()));
+            }
             out.push(line);
-            out.push(format!("  [0] {:?}: {:?}", c.author, c.text));
+            out.push(format!("  [0] {:?}: {:?}{}", c.author, c.text, mentioned(&c.info)));
             for (i, (author, text)) in c.replies.iter().enumerate() {
-                out.push(format!("  [{}] {author:?}: {text:?}", i + 1));
+                out.push(format!("  [{}] {author:?}: {text:?}{}", i + 1, mentioned(&c.reply_info(i))));
             }
         }
     }
     out
+}
+
+/// A comment's mentions in a summary line: ` mentions=[start+length person, …]`, or nothing.
+fn mentioned(info: &kition_sheet_model::CommentInfo) -> String {
+    if info.mentions.is_empty() {
+        return String::new();
+    }
+    let all: Vec<String> = info.mentions.iter().map(|m| format!("{}+{} {}", m.start, m.length, m.person)).collect();
+    format!(" mentions=[{}]", all.join(", "))
 }
 
 /// The ids and times the session's comments already have, as `(place, id, time)`. A comment
@@ -254,9 +270,68 @@ fn thread_resolved(s: &mut Session) -> Result<(), String> {
 }
 
 /// A person types @name in a comment: the text names them (commands write no mention ids).
+/// A person types @name in a comment and picks the person: the comment mentions them.
 fn thread_mentions(s: &mut Session) -> Result<(), String> {
-    thread(s, "B2", "@Bo Chen can you confirm this?", "Ann Lee")?;
-    reply(s, "B2", "@Ann Lee confirmed, and @Cy Park agrees", "Bo Chen")
+    let mention =
+        |person: &str, name: &str, start: u32| json!({"person": person, "name": name, "start": start, "length": name.encode_utf16().count() + 1});
+    run(
+        s,
+        "comment.add",
+        json!({"cell": "B2", "body": "@Bo Chen can you confirm this?", "author": "Ann Lee", "mentions": [mention("user:bo", "Bo Chen", 0)]}),
+    )?;
+    run(
+        s,
+        "comment.reply",
+        json!({"cell": "B2", "body": "@Ann Lee confirmed, and @Cy Park agrees", "author": "Bo Chen", "mentions": [mention("user:ann", "Ann Lee", 0), mention("user:cy", "Cy Park", 24)]}),
+    )?;
+    // Text typed before a mention moves it; `mentions` given again replaces them.
+    run(s, "comment.edit", json!({"cell": "B2", "body": "Hi, @Bo Chen can you confirm this?"}))?;
+    run(s, "comment.add", json!({"cell": "D4", "body": "Ping 🙂 @Bo Chen", "author": "Ann Lee", "mentions": [mention("user:bo", "Bo Chen", 8)]}))?;
+    Ok(())
+}
+
+/// A person who writes nothing, only mentioned: a person the people picker gave.
+fn mention_only_person(s: &mut Session) -> Result<(), String> {
+    run(
+        s,
+        "comment.add",
+        json!({"cell": "B2", "body": "@Dana Ruiz please review the totals", "author": "Ann Lee", "mentions": [{"person": "dana.ruiz@example.org", "name": "Dana Ruiz", "start": 0, "length": 10}]}),
+    )?;
+    Ok(())
+}
+
+/// A thread about a range: on the active cell, about the range; any of its cells finds it.
+fn range_thread(s: &mut Session) -> Result<(), String> {
+    values(s, "B3:D7", json!([[1, 2, 3], [4, 5, 6], [7, 8, 9], [10, 11, 12], [13, 14, 15]]))?;
+    run(s, "select.set", json!({"range": "B3:D7", "active": "D7"}))?;
+    run(s, "comment.add", json!({"body": "Check this block", "author": "Ann Lee", "anchor": {"page": "Sheet1", "label": "Sheet1!B3:D7"}}))?;
+    reply(s, "C4", "Replied from a cell of the range", "Bo Chen")?;
+    run(s, "select.set", json!({"range": "F2:G3", "active": "F2"}))?;
+    run(s, "comment.add", json!({"body": "On the selected range", "author": "Cy Park"}))?;
+    thread(s, "J2", "About its cell alone", "Ann Lee")?;
+    Ok(())
+}
+
+/// A range thread after rows inserted inside and above it and a column deleted inside it.
+fn range_after_row_insert_delete(s: &mut Session) -> Result<(), String> {
+    run(s, "select.set", json!({"range": "B3:D7", "active": "B3"}))?;
+    run(s, "comment.add", json!({"body": "Grows, moves and narrows", "author": "Ann Lee", "anchor": {"label": "Sheet1!B3:D7"}}))?;
+    run(s, "row.insert", json!({"rows": "5:6"}))?;
+    run(s, "row.insert", json!({"rows": "1:1"}))?;
+    run(s, "column.delete", json!({"cols": "C:C"}))?;
+    run(s, "row.delete", json!({"rows": "6:6"}))?;
+    Ok(())
+}
+
+/// A range thread in sorted rows: it keeps its cell alone.
+fn range_after_sort(s: &mut Session) -> Result<(), String> {
+    values(s, "A1:C5", json!([[5, "e", 50], [3, "c", 30], [1, "a", 10], [4, "d", 40], [2, "b", 20]]))?;
+    run(s, "select.set", json!({"range": "B2:C3", "active": "B2"}))?;
+    run(s, "comment.add", json!({"body": "Sorted away from its range", "author": "Ann Lee"}))?;
+    run(s, "select.set", json!({"range": "E1:F2", "active": "E1"}))?;
+    run(s, "comment.add", json!({"body": "Outside the sorted cells, keeps its range", "author": "Bo Chen"}))?;
+    run(s, "data.sort", json!({"range": "A1:C5", "header": false, "keys": [{"column": "A", "order": "asc"}]}))?;
+    Ok(())
 }
 
 fn thread_edited(s: &mut Session) -> Result<(), String> {
