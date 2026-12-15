@@ -9,8 +9,20 @@ import type { KitCommentAnchor } from '@kition/sdk/protocol'
 
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 
-/** What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in points). */
-export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: { x: number; y: number; width: number; height: number } }
+/** A rectangle on the canvas, in points. */
+export type Area = { x: number; y: number; width: number; height: number }
+
+/** A run of a note's text as its box draws it (`editor.commentPlaces`, a note's `runs`). */
+export type NoteRun = { text: string; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; color?: string; size?: number; font?: string }
+
+/**
+ * A note's box as the file gives it (`editor.commentPlaces`, `note`): its rectangle (`box`, in
+ * points; absent: the default box beside the cell), its fill and border colours, its text's runs.
+ */
+export type NoteLook = { box?: Area; fill?: string; stroke?: string; runs?: NoteRun[] }
+
+/** What `editor.commentPlaces` answers for one anchor (its read-only `area` on the canvas, in points; a note's look). */
+export type CommentPlace = { found: boolean; sheet?: string; range?: string; active?: boolean; area?: Area; note?: NoteLook }
 
 /** Document pixels in a point: a place's area is in points, the canvas draws pixels at 96 dpi. */
 const PX_PER_PT = 4 / 3
@@ -23,6 +35,42 @@ export type MarkedThread = { id: string; resolved: boolean; count: number }
 
 /** A note's box beside its cell, in document pixels: 108 × 59.25 pt, a little right of the cell. */
 export const NOTE_BOX = { dx: 15, dy: -2, width: 144, height: 79 }
+
+/** A note box's place on the canvas, in CSS pixels; `placed`: where the file put it (else the default box). */
+export type NoteRect = { left: number; top: number; width: number; height: number; placed: boolean }
+
+/**
+ * Where a note's box is on the canvas: the rectangle the file gives it (`box`, in points), which
+ * moves and scales with the cells it covers, else the default box beside its cell's top-right
+ * corner (`corner`, in document pixels).
+ */
+export function noteBoxRect(view: MarkerView, pins: Pins, corner: { x: number; y: number }, box?: Area): NoteRect {
+  if (box && [box.x, box.y, box.width, box.height].every(Number.isFinite) && box.width > 0 && box.height > 0) {
+    const at = toScreen(view, pins, box.x * PX_PER_PT, box.y * PX_PER_PT)
+    return { left: at.x, top: at.y, width: box.width * PX_PER_PT * view.zoom, height: box.height * PX_PER_PT * view.zoom, placed: true }
+  }
+  const at = toScreen(view, pins, corner.x + NOTE_BOX.dx, corner.y + NOTE_BOX.dy)
+  return { left: at.x, top: at.y, width: NOTE_BOX.width * view.zoom, height: NOTE_BOX.height * view.zoom, placed: false }
+}
+
+/** A colour the box may use: `#rrggbb` only (the engine's answer), else none. */
+export function noteColor(color: unknown): string | undefined {
+  return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : undefined
+}
+
+/** The CSS of one run of a note's text at `zoom` (a size in points; a face, quoted). */
+export function noteRunStyle(run: NoteRun, zoom: number): Record<string, string> {
+  const style: Record<string, string> = {}
+  if (run.bold) style.fontWeight = 'bold'
+  if (run.italic) style.fontStyle = 'italic'
+  const lines = [run.underline ? 'underline' : '', run.strike ? 'line-through' : ''].filter(Boolean)
+  if (lines.length) style.textDecoration = lines.join(' ')
+  const color = noteColor(run.color)
+  if (color) style.color = color
+  if (typeof run.size === 'number' && Number.isFinite(run.size) && run.size > 0) style.fontSize = `${run.size * PX_PER_PT * zoom}px`
+  if (typeof run.font === 'string' && run.font) style.fontFamily = `"${run.font.replace(/["\\]/g, '')}"`
+  return style
+}
 
 /** Whether a note shows on the grid: shown by itself, all notes shown, or its cell hovered. */
 export function noteShows(note: { shown?: boolean }, allShown: boolean, hovered: boolean): boolean {

@@ -1150,10 +1150,12 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
     for (i, (cell, c)) in sheet.comments.iter().enumerate() {
         let id = u64::from(note_block) * 1024 + 1 + i as u64;
         let vis = if c.hidden { "hidden" } else { "visible" };
-        let (rel, style, fill) = match &c.shape {
-            Some(shape) => (shape.anchor, shape.style.as_str(), shape.fill.as_str()),
-            None => (NoteShape::ANCHOR, NoteShape::STYLE, NoteShape::FILL),
+        let (rel, style, fill, stroke) = match &c.shape {
+            Some(shape) => (shape.anchor, shape.style.as_str(), shape.fill.as_str(), shape.stroke.as_str()),
+            None => (NoteShape::ANCHOR, NoteShape::STYLE, NoteShape::FILL, ""),
         };
+        // The border's colour only when the file gave one (else VML's default).
+        let stroke = if stroke.is_empty() { String::new() } else { format!(" strokecolor=\"{}\"", esc_attr(stroke)) };
         // Columns and rows from the cell's; offsets as they are.
         let anchor: Vec<String> = rel
             .iter()
@@ -1167,7 +1169,7 @@ fn vml_xml(sheet: &Sheet, n: u32) -> String {
             .collect();
         let _ = write!(
             s,
-            "<v:shape id=\"_x0000_s{id}\" type=\"#_x0000_t202\" style=\"{};z-index:{};visibility:{vis}\" fillcolor=\"{}\" o:insetmode=\"auto\"><v:fill color2=\"{}\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column>{}</x:ClientData></v:shape>",
+            "<v:shape id=\"_x0000_s{id}\" type=\"#_x0000_t202\" style=\"{};z-index:{};visibility:{vis}\" fillcolor=\"{}\"{stroke} o:insetmode=\"auto\"><v:fill color2=\"{}\"/><v:shadow on=\"t\" color=\"black\" obscured=\"t\"/><v:path o:connecttype=\"none\"/><v:textbox style=\"mso-direction-alt:auto\"><div style=\"text-align:left\"></div></v:textbox><x:ClientData ObjectType=\"Note\"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column>{}</x:ClientData></v:shape>",
             esc_attr(style),
             i + 1,
             esc_attr(fill),

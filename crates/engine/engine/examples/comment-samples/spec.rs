@@ -84,12 +84,14 @@ fn package(sheet: &str, rows: &str, comments: String, vml: String, threads: Opti
     zip(&parts)
 }
 
-/// A note's VML shape on `(row, column)` (0-based), shown or hidden, with its box.
-fn shape(n: usize, row: u32, column: u32, visible: bool, anchor: &str, style: &str, fill: &str) -> String {
+/// A note's VML shape on `(row, column)` (0-based), shown or hidden, with its box and its border
+/// colour when one is given.
+fn shape(n: usize, row: u32, column: u32, visible: bool, anchor: &str, style: &str, fill: &str, stroke: Option<&str>) -> String {
     let visibility = if visible { "visible" } else { "hidden" };
     let shown = if visible { "<x:Visible/>" } else { "" };
+    let stroke = stroke.map(|color| format!(" strokecolor=\"{color}\"")).unwrap_or_default();
     format!(
-        r##"<v:shape id="_x0000_s{id}" type="#_x0000_t202" style="{style};z-index:{n};visibility:{visibility}" fillcolor="{fill}" o:insetmode="auto"><v:fill color2="{fill}"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{anchor}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{row}</x:Row><x:Column>{column}</x:Column>{shown}</x:ClientData></v:shape>"##,
+        r##"<v:shape id="_x0000_s{id}" type="#_x0000_t202" style="{style};z-index:{n};visibility:{visibility}" fillcolor="{fill}"{stroke} o:insetmode="auto"><v:fill color2="{fill}"/><v:shadow on="t" color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>{anchor}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>{row}</x:Row><x:Column>{column}</x:Column>{shown}</x:ClientData></v:shape>"##,
         id = 1024 + n
     )
 }
@@ -119,10 +121,19 @@ pub fn threads() -> Result<Vec<u8>, String> {
 The total leaves out </t></r><r><rPr><i/><sz val="10"/><color rgb="FFB00020"/><rFont val="Arial"/><family val="2"/></rPr><t>returns</t></r></text></comment><comment ref="F6" authorId="2" shapeId="0" xr:uid="{{52C4E8A0-9F13-4B7A-A2D6-0000000000E2}}"><text><t>Seven boxes counted twice</t></text></comment></commentList></comments>"#
     );
     let shapes = [
-        shape(1, 1, 1, false, "2, 15, 0, 10, 4, 15, 4, 4", BOX, "#ffffe1"),
-        shape(2, 2, 2, false, "3, 15, 1, 10, 5, 15, 5, 4", BOX, "#ffffe1"),
-        shape(3, 3, 3, true, "5, 10, 1, 4, 8, 20, 8, 6", "position:absolute;margin-left:300pt;margin-top:40pt;width:150pt;height:80pt", "#dbe8f5"),
-        shape(4, 5, 5, false, "6, 15, 4, 10, 8, 15, 8, 4", BOX, "#ffffe1"),
+        shape(1, 1, 1, false, "2, 15, 0, 10, 4, 15, 4, 4", BOX, "#ffffe1", None),
+        shape(2, 2, 2, false, "3, 15, 1, 10, 5, 15, 5, 4", BOX, "#ffffe1", None),
+        shape(
+            3,
+            3,
+            3,
+            true,
+            "5, 10, 1, 4, 8, 20, 8, 6",
+            "position:absolute;margin-left:300pt;margin-top:40pt;width:150pt;height:80pt",
+            "#dbe8f5",
+            Some("#1f3864"),
+        ),
+        shape(4, 5, 5, false, "6, 15, 4, 10, 8, 15, 8, 4", BOX, "#ffffe1", None),
     ];
     package("Review", rows, comments, vml(&shapes), Some((threaded, persons)))
 }
@@ -138,9 +149,18 @@ Line two
 Line three</t></text></comment></commentList></comments>"#
     );
     let shapes = [
-        shape(1, 0, 0, true, "1, 15, 0, 5, 4, 30, 6, 10", "position:absolute;margin-left:80pt;margin-top:4pt;width:180pt;height:90pt", "#e2efda"),
-        shape(2, 2, 1, false, "2, 15, 1, 10, 4, 15, 5, 4", BOX, "#ffffe1"),
-        shape(3, 4, 2, false, "3, 15, 3, 10, 5, 15, 7, 4", BOX, "#ffffe1"),
+        shape(
+            1,
+            0,
+            0,
+            true,
+            "1, 15, 0, 5, 4, 30, 6, 10",
+            "position:absolute;margin-left:80pt;margin-top:4pt;width:180pt;height:90pt",
+            "#e2efda",
+            None,
+        ),
+        shape(2, 2, 1, false, "2, 15, 1, 10, 4, 15, 5, 4", BOX, "#ffffe1", None),
+        shape(3, 4, 2, false, "3, 15, 3, 10, 5, 15, 7, 4", BOX, "#ffffe1", None),
     ];
     package("Notes", rows, comments, vml(&shapes), None)
 }

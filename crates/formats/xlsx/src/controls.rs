@@ -106,7 +106,12 @@ pub(crate) fn note_shapes(vml: &str) -> Vec<(CellRef, bool, Option<NoteShape>)> 
                 .filter(|p| !p.is_empty() && !p.starts_with("z-index") && !p.starts_with("visibility"))
                 .collect::<Vec<_>>()
                 .join(";");
-            NoteShape { anchor, style, fill: attr(&shape, "fillcolor").unwrap_or_else(|| NoteShape::FILL.to_owned()) }
+            NoteShape {
+                anchor,
+                style,
+                fill: attr(&shape, "fillcolor").unwrap_or_else(|| NoteShape::FILL.to_owned()),
+                stroke: attr(&shape, "strokecolor").unwrap_or_default(),
+            }
         });
         out.push((CellRef::new(row, col), !raw_elements(&data, "Visible").is_empty(), box_.filter(|b| !b.is_default())));
     }

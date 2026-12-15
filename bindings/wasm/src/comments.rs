@@ -7,8 +7,11 @@
 //! `anchors`), so it follows rows and columns inserted or deleted before it and its sheet's
 //! renames and moves. The workbook's own threads (`comment.list`) are anchored on their cell by
 //! its reference (`label`, `Sheet1!B4`), which `editor.commentPlaces` finds as well, for their
-//! markers. Neither command changes the workbook.
+//! markers, and a note's box: where the file places it and how it looks. Neither command changes
+//! the workbook.
 
+use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS};
+use kition_sheet_engine::model::{Comment, RichText, RunColor, Sheet, Underline, Workbook};
 use serde_json::{Value as Json, json};
 
 use crate::SheetDocument;
@@ -101,6 +104,8 @@ impl SheetDocument {
             }),
             None => None,
         };
+        // A workbook's own thread or note (named by its cell), not a host's anchor.
+        let own = anchor.get("ids").is_none();
         let Some((sheet, range)) = found else { return json!({ "found": false }) };
         let Some(shown) = st.wb.sheets.get(sheet) else { return json!({ "found": false }) };
         let active = sheet == st.wb.active_sheet;
@@ -111,7 +116,153 @@ impl SheetDocument {
             let (x0, y0, x1, y1) = Self::cell_rect(shown, range);
             let pt = |px: f64| px * 0.75;
             place["area"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
+            if own && let Some(note) = shown.comments.get(&range.start).filter(|c| !c.threaded) {
+                place["note"] = Self::note_look(&st.wb, shown, range.start, note);
+            }
         }
         place
+    }
+
+    /// A note's box as the grid draws it: `box`, its rectangle in points (as `area`) where the
+    /// file's legacy drawing places it (`x:Anchor`, counted from the note's cell, so it moves with
+    /// the cell), left out for a note without one (the default box beside its cell); `fill` and
+    /// `stroke`, its colours (`#rrggbb`) when the file gives them; `runs`, its text's runs when it
+    /// has them (the writer's line, fonts, colours).
+    fn note_look(wb: &Workbook, sheet: &Sheet, at: CellRef, note: &Comment) -> Json {
+        let mut look = json!({});
+        if let Some(shape) = &note.shape {
+            if let Some((x0, y0, x1, y1)) = Self::note_rect(sheet, at, shape.anchor) {
+                let pt = |px: f64| px * 0.75;
+                look["box"] = json!({ "x": pt(x0), "y": pt(y0), "width": pt(x1 - x0), "height": pt(y1 - y0) });
+            }
+            if let Some(fill) = vml_color(&shape.fill) {
+                look["fill"] = json!(fill);
+            }
+            if let Some(stroke) = vml_color(&shape.stroke) {
+                look["stroke"] = json!(stroke);
+            }
+        }
+        if let Some(rich) = &note.rich {
+            look["runs"] = runs(wb, rich);
+        }
+        look
+    }
+
+    /// The rectangle (document pixels) a note's `x:Anchor` names: left column and its offset, top
+    /// row and its offset, right column and its offset, bottom row and its offset (the columns and
+    /// rows counted from the note's cell, the offsets in pixels). An offset stays inside its column
+    /// or row, so a hidden one adds nothing; `None` when nothing is left of the box.
+    fn note_rect(sheet: &Sheet, at: CellRef, anchor: [i64; 8]) -> Option<(f64, f64, f64, f64)> {
+        let [left, left_off, top, top_off, right, right_off, bottom, bottom_off] = anchor;
+        let col = |rel: i64| u32::try_from((i64::from(at.col) + rel).clamp(0, i64::from(MAX_COLS - 1))).ok();
+        let row = |rel: i64| u32::try_from((i64::from(at.row) + rel).clamp(0, i64::from(MAX_ROWS - 1))).ok();
+        let x = |c: u32, off: i64| {
+            let start = Self::col_x(sheet, c);
+            start + (off as f64).clamp(0.0, (Self::col_x(sheet, c + 1) - start).max(0.0))
+        };
+        let y = |r: u32, off: i64| {
+            let start = Self::row_y(sheet, r);
+            start + (off as f64).clamp(0.0, (Self::row_y(sheet, r + 1) - start).max(0.0))
+        };
+        let (x0, y0, x1, y1) = (x(col(left)?, left_off), y(row(top)?, top_off), x(col(right)?, right_off), y(row(bottom)?, bottom_off));
+        (x1 > x0 && y1 > y0).then_some((x0, y0, x1, y1))
+    }
+}
+
+/// A note's runs as its box draws them: each run's text, and what it sets: `bold`, `italic`,
+/// `underline`, `strike`, `color` (`#rrggbb`, the workbook's theme resolved), `size` (points),
+/// `font` (the face).
+fn runs(wb: &Workbook, rich: &RichText) -> Json {
+    let all = rich.runs.iter().map(|run| {
+        let font = &run.font;
+        let mut out = json!({ "text": run.text });
+        if font.bold == Some(true) {
+            out["bold"] = json!(true);
+        }
+        if font.italic == Some(true) {
+            out["italic"] = json!(true);
+        }
+        if font.underline.is_some_and(|u| u != Underline::None) {
+            out["underline"] = json!(true);
+        }
+        if font.strike == Some(true) {
+            out["strike"] = json!(true);
+        }
+        if let Some([r, g, b, _]) = font.color.as_ref().and_then(RunColor::to_color).and_then(|c| crate::resolve(c, wb)) {
+            out["color"] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
+        }
+        if let Some(size) = font.size.filter(|size| size.is_finite() && *size > 0.0) {
+            out["size"] = json!(size);
+        }
+        if let Some(name) = font.name.as_deref().filter(|name| !name.is_empty()) {
+            out["font"] = json!(plain(name));
+        }
+        out
+    });
+    Json::Array(all.collect())
+}
+
+/// A VML colour (`fillcolor`, `strokecolor`) as `#rrggbb`: `#rgb`, `#rrggbb`, `rgb(r,g,b)` or one
+/// of the sixteen named colours, with or without a trailing palette index (`#ffffe1 [80]`).
+/// `None` for anything else (a system colour such as `infoBackground`, a colour made from
+/// another): the box keeps its default colour.
+fn vml_color(text: &str) -> Option<String> {
+    let value = text.split('[').next().unwrap_or_default().trim().to_ascii_lowercase();
+    if let Some(hex) = value.strip_prefix('#') {
+        if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return None;
+        }
+        return match hex.len() {
+            6 => Some(format!("#{hex}")),
+            3 => Some(hex.chars().fold(String::from("#"), |mut out, c| {
+                out.push(c);
+                out.push(c);
+                out
+            })),
+            _ => None,
+        };
+    }
+    if let Some(inner) = value.strip_prefix("rgb(").and_then(|rest| rest.strip_suffix(')')) {
+        let parts: Vec<u8> = inner.split(',').filter_map(|n| n.trim().parse::<u8>().ok()).collect();
+        return match parts.as_slice() {
+            [r, g, b] => Some(format!("#{r:02x}{g:02x}{b:02x}")),
+            _ => None,
+        };
+    }
+    const NAMED: [(&str, &str); 16] = [
+        ("black", "#000000"),
+        ("silver", "#c0c0c0"),
+        ("gray", "#808080"),
+        ("white", "#ffffff"),
+        ("maroon", "#800000"),
+        ("red", "#ff0000"),
+        ("purple", "#800080"),
+        ("fuchsia", "#ff00ff"),
+        ("green", "#008000"),
+        ("lime", "#00ff00"),
+        ("olive", "#808000"),
+        ("yellow", "#ffff00"),
+        ("navy", "#000080"),
+        ("blue", "#0000ff"),
+        ("teal", "#008080"),
+        ("aqua", "#00ffff"),
+    ];
+    NAMED.iter().find(|(name, _)| *name == value).map(|(_, hex)| (*hex).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::vml_color;
+
+    #[test]
+    fn vml_colours_read_as_hex_and_system_colours_keep_the_default() {
+        assert_eq!(vml_color("#DBE8F5").as_deref(), Some("#dbe8f5"));
+        assert_eq!(vml_color("#ffffe1 [80]").as_deref(), Some("#ffffe1"));
+        assert_eq!(vml_color("#c00").as_deref(), Some("#cc0000"));
+        assert_eq!(vml_color("rgb(192, 0, 0)").as_deref(), Some("#c00000"));
+        assert_eq!(vml_color("Navy").as_deref(), Some("#000080"));
+        for kept in ["", "infoBackground [80]", "fill darken(118)", "#12345", "#gg0000", "rgb(300,0,0)"] {
+            assert_eq!(vml_color(kept), None, "{kept}");
+        }
     }
 }

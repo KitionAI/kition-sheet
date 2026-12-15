@@ -1147,7 +1147,7 @@ features:
       - web/tests/commentsHost.ts
       - web/src/engine.ts
     target: "Excel"
-    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note's box on the grid is a plain box beside its cell: the place, size and fonts the file gives it are kept in the file but not drawn; a note shows on hovering its marker, not the whole cell."
+    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts

@@ -378,7 +378,8 @@ the people in `xl/persons/person.xml` (with their `userId` and `providerId`; a w
 name has `providerId="None"`), and a placeholder in the comments part for readers without threaded
 comments (author `tc=<id>`, `xr:uid` the thread's id). A note is a legacy comment (its runs and
 `xr:uid` as the file had them) with its VML shape (its anchor counted from the cell, so it moves
-with it, its size and fill), `x:Visible` when it is shown. What the file said is kept; an id a
+with it, its size, fill and border colour), `x:Visible` when it is shown; the grid draws a shown
+note's box where its anchor places it, with its fill, border and runs. What the file said is kept; an id a
 comment lacks is made from what it names when the file is written, so the same workbook writes the
 same bytes, and a comment written here gets its id and time when it is written. A cell holds a note
 or a thread: a note takes no reply until `comment.convertNotes` makes it a thread. Sorting and

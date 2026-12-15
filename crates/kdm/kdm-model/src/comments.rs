@@ -117,12 +117,21 @@ fn set(tx: &mut Tx<'_>, id: &ObjectId, field: &str, v: Value) -> KdmResult<bool>
     Ok(true)
 }
 
+/// A note's box as the replica stores it; its border colour only when the file gave one.
+fn shape_value(b: &NoteShape) -> Value {
+    let mut v = json!({ "anchor": b.anchor, "style": b.style, "fill": b.fill });
+    if !b.stroke.is_empty() {
+        v["stroke"] = json!(b.stroke);
+    }
+    v
+}
+
 fn registers(c: &Comment) -> Map<String, Value> {
     [
         ("kind".to_owned(), json!(if c.threaded { "thread" } else { "note" })),
         ("resolved".to_owned(), json!(c.resolved)),
         ("hidden".to_owned(), json!(c.hidden)),
-        ("shape".to_owned(), c.shape.as_ref().map_or(Value::Null, |b| json!({ "anchor": b.anchor, "style": b.style, "fill": b.fill }))),
+        ("shape".to_owned(), c.shape.as_ref().map_or(Value::Null, shape_value)),
     ]
     .into_iter()
     .collect()
@@ -347,6 +356,7 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
             anchor: serde_json::from_value(v.get("anchor")?.clone()).ok()?,
             style: v.get("style")?.as_str()?.to_owned(),
             fill: v.get("fill")?.as_str()?.to_owned(),
+            stroke: v.get("stroke").and_then(Value::as_str).unwrap_or_default().to_owned(),
         })
     });
     let mut comment = Comment {

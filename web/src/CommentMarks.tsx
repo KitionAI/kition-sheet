@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CommentMarker, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
-import { MARKER_TARGET, NOTE_BOX, commentMarkers, markerTarget, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type Pins } from './commentAnchors'
+import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
 
 /** The canvas's view, for the markers only (the editor around them does not re-render on a scroll). */
 export function createViewStore() {
@@ -52,8 +52,8 @@ export function useCommentMarks(doc: KitEngine | null) {
  * does not change, so clicking and moving the cursor do not place them again. Only open threads
  * are placed (a resolved thread has no marker).
  */
-/** A note or thread as its box or preview shows it: its first comment, its replies, where its cell is. */
-type Shown = { id: string; note: boolean; shown: boolean; text: string; replies: number; x: number; y: number }
+/** A note or thread as its box or preview shows it: its first comment, its replies, where its cell is, a note's look from the file. */
+type Shown = { id: string; note: boolean; shown: boolean; text: string; replies: number; x: number; y: number; look?: NoteLook }
 
 /** The open notes and threads of the active sheet, with their cell's top-right corner (`comment.list`). */
 async function shownThreads(run: (command: string, params: Record<string, unknown>) => Promise<string>): Promise<Shown[]> {
@@ -72,7 +72,7 @@ async function shownThreads(run: (command: string, params: Record<string, unknow
     if (!area) return
     const comments = thread.comments ?? []
     // The cell's top-right corner, in document pixels (an area is in points).
-    out.push({ id: thread.id, note: thread.note === true, shown: thread.shown === true, text: comments[0]?.body ?? '', replies: Math.max(0, comments.length - 1), x: ((area.x + area.width) * 4) / 3, y: (area.y * 4) / 3 })
+    out.push({ id: thread.id, note: thread.note === true, shown: thread.shown === true, text: comments[0]?.body ?? '', replies: Math.max(0, comments.length - 1), x: ((area.x + area.width) * 4) / 3, y: (area.y * 4) / 3, look: places[index]?.note })
   })
   return out
 }
@@ -119,17 +119,36 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
   return (
     <>
       {boxes.map((thread) => {
-        const at = toScreen(view, pins, thread.x + NOTE_BOX.dx, thread.y + NOTE_BOX.dy)
-        if (at.x >= view.width || at.y >= view.height || at.x + NOTE_BOX.width * view.zoom <= 0 || at.y + NOTE_BOX.height * view.zoom <= 0) return null
+        // A note's box where the file places it, with its colours and runs; else the default box.
+        const look = thread.note ? thread.look : undefined
+        const rect = noteBoxRect(view, pins, thread, look?.box)
+        if (rect.left >= view.width || rect.top >= view.height || rect.left + rect.width <= 0 || rect.top + rect.height <= 0) return null
+        const fill = noteColor(look?.fill)
+        const stroke = noteColor(look?.stroke)
         return (
           <div
             key={`box-${thread.id}`}
             className={thread.note ? 'sheet-note-box' : 'sheet-comment-preview'}
-            style={{ left: at.x, top: Math.max(0, at.y), width: NOTE_BOX.width * view.zoom, minHeight: NOTE_BOX.height * view.zoom, fontSize: 11 * view.zoom }}
+            style={{
+              left: rect.left,
+              top: rect.placed ? rect.top : Math.max(0, rect.top),
+              width: rect.width,
+              ...(rect.placed ? { height: rect.height } : { minHeight: rect.height }),
+              fontSize: 11 * view.zoom,
+              ...(fill ? { background: fill } : {}),
+              ...(stroke ? { borderColor: stroke } : {}),
+            }}
             data-testid={thread.note ? 'sheet-note-box' : 'sheet-comment-preview'}
             data-thread={thread.id}
+            data-placed={rect.placed ? 'file' : undefined}
           >
-            {thread.text}
+            {look?.runs?.length
+              ? look.runs.map((run, index) => (
+                  <span key={index} style={noteRunStyle(run, view.zoom)}>
+                    {run.text}
+                  </span>
+                ))
+              : thread.text}
             {!thread.note && thread.replies > 0 && repliesLabel ? <div className="sheet-comment-preview-replies">{repliesLabel(thread.replies)}</div> : null}
           </div>
         )

@@ -529,7 +529,8 @@ pub struct Mention {
 
 /// A note's box in the legacy drawing (`x:ClientData ObjectType="Note"`): its `x:Anchor` with
 /// the columns and rows counted from the note's cell, so the box moves with it, and the shape's
-/// `style` (place and size; its stacking order and visibility come from the note) and fill.
+/// `style` (place and size; its stacking order and visibility come from the note), fill and
+/// border colour.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteShape {
@@ -538,6 +539,10 @@ pub struct NoteShape {
     pub anchor: [i64; 8],
     pub style: String,
     pub fill: String,
+    /// The border's colour (`strokecolor`) as the file wrote it; empty: none given (the default
+    /// border).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub stroke: String,
 }
 
 impl NoteShape {
@@ -548,7 +553,7 @@ impl NoteShape {
 
     /// Whether this is the box a new note gets.
     pub fn is_default(&self) -> bool {
-        self.anchor == Self::ANCHOR && self.style == Self::STYLE && self.fill == Self::FILL
+        self.anchor == Self::ANCHOR && self.style == Self::STYLE && self.fill == Self::FILL && self.stroke.is_empty()
     }
 }
 

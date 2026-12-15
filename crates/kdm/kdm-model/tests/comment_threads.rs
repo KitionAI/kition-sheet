@@ -160,6 +160,7 @@ fn what_the_file_says_of_a_comment_reaches_the_peer() {
             anchor: [2, 10, -1, 4, 5, 20, 5, 6],
             style: "position:absolute;width:150pt;height:80pt".into(),
             fill: "#e2efda".into(),
+            stroke: String::new(),
         }),
         ..Comment::default()
     };
