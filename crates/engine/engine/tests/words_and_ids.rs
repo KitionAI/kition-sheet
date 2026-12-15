@@ -38,7 +38,7 @@ fn an_unknown_word_is_refused_with_the_words_it_takes() {
     refused(&mut s, "format.orientation", json!({"range": "A2", "angle": "diagonal"}), &["`angle`", "-90 to 90", "vertical"]);
     refused(&mut s, "cell.insert", json!({"range": "A2", "shift": "entireRow"}), &["`shift`", "right, down, row or column"]);
     refused(&mut s, "page.orientation", json!({"orientation": "wide"}), &["portrait or landscape"]);
-    refused(&mut s, "page.size", json!({"paper": "Foolscap"}), &["`paper`", "A4"]);
+    refused(&mut s, "page.size", json!({"paper": "Foolscap"}), &["`paper`", "a4"]);
     refused(&mut s, "page.margins", json!({"preset": "tight"}), &["normal, wide or narrow"]);
     refused(&mut s, "formula.calculationOptions", json!({"mode": "auto"}), &["automatic, automaticExceptTables or manual"]);
     refused(
