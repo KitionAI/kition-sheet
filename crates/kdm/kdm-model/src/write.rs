@@ -1062,7 +1062,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             }
             // The view's comment at a key, by the lines before this write.
             let was = was.map(|(b, sid)| (b, BeforeLines::new(sid)));
-            let mut threads = if fresh { crate::comments::Threads::new() } else { crate::comments::threads(self.tx, &object)? };
+            let mut threads = if fresh { crate::comments::Threads::new() } else { self.threads_of(j, &object)? };
             if !fresh {
                 let mut keys: Vec<String> = threads.keys().cloned().collect();
                 keys.sort();
@@ -1091,6 +1091,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, None, comment)?;
                 }
             }
+            self.keep_threads(j, threads);
             return Ok(());
         }
         let Some(b) = before else { return Ok(()) };
@@ -1100,7 +1101,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             return Ok(());
         }
         changed.sort_unstable();
-        let mut threads = crate::comments::threads(self.tx, &object)?;
+        let mut threads = self.threads_of(j, &object)?;
         for c in changed {
             match after.comments.get(&c) {
                 Some(comment) => {
@@ -1118,7 +1119,24 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 }
             }
         }
+        self.keep_threads(j, threads);
         Ok(())
+    }
+
+    /// Sheet `j`'s threads by cell key: the index its ids keep (taken, to be given back with
+    /// [`Writer::keep_threads`]), else read from the replica.
+    fn threads_of(&mut self, j: usize, object: &ObjectId) -> KdmResult<crate::comments::Threads> {
+        match self.sheets.get_mut(j).and_then(|s| s.threads.0.take()) {
+            Some(threads) => Ok(threads),
+            None => crate::comments::threads(self.tx, object),
+        }
+    }
+
+    /// Keeps `threads`, as this write left sheet `j`'s, in its ids for the next write.
+    fn keep_threads(&mut self, j: usize, threads: crate::comments::Threads) {
+        if let Some(s) = self.sheets.get_mut(j) {
+            s.threads = crate::ids::ThreadIndex(Some(threads));
+        }
     }
 
     /// Writes one of a sheet's maps keyed by cell. `full`: `entries` are every entry the map

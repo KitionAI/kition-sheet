@@ -466,7 +466,9 @@ impl<'r> Reader<'r> {
             sheet.cells.set(at, read.cell);
         }
         // The first thread on a cell is its comment.
+        let mut threads: HashMap<String, ObjectId> = HashMap::new();
         for (key, thread) in crate::comments::entries_of(replica, &object) {
+            threads.entry(key.clone()).or_insert_with(|| thread.clone());
             if let Some(at) = self.position(k, &key)
                 && !sheet.comments.contains_key(&at)
                 && let Some(mut c) = crate::comments::read(replica, &thread)
@@ -539,7 +541,8 @@ impl<'r> Reader<'r> {
             Some(s) => (s.rows.live.clone(), s.cols.live.clone()),
             None => (Vec::new(), Vec::new()),
         };
-        Ok((sheet, SheetIds { object, rows: rows.into(), cols: cols.into(), images, shapes, charts, features, texts }))
+        let threads = crate::ids::ThreadIndex(Some(threads));
+        Ok((sheet, SheetIds { object, rows: rows.into(), cols: cols.into(), images, shapes, charts, features, texts, threads }))
     }
 }
 
@@ -548,6 +551,13 @@ impl<'r> Reader<'r> {
 /// inside a feature object, a comment or a drawing changes that object, which the caller tells). Two equal shapes, before and after a change of the
 /// sheet's object, mean only its `cells` map and lines changed ([`reread_cells`] checks the lines).
 pub(crate) fn sheet_shape(replica: &Replica, object: &ObjectId) -> KdmResult<u64> {
+    sheet_shape_with(replica, object, None)
+}
+
+/// [`sheet_shape`], with the sheet's comment threads from `threads` (its ids' index, as a write
+/// just left it) when given, instead of reading every thread's anchor: the same hash while each
+/// cell has one thread.
+pub(crate) fn sheet_shape_with(replica: &Replica, object: &ObjectId, threads: Option<&HashMap<String, ObjectId>>) -> KdmResult<u64> {
     let mut h = DefaultHasher::new();
     for field in ["name", "props", "autoFilter"] {
         replica.get(object, field)?.to_string().hash(&mut h);
@@ -558,7 +568,15 @@ pub(crate) fn sheet_shape(replica: &Replica, object: &ObjectId) -> KdmResult<u64
         }
         0xfeu8.hash(&mut h);
     }
-    for (key, thread) in crate::comments::entries_of(replica, object) {
+    let entries = match threads {
+        Some(threads) => {
+            let mut all: Vec<(String, ObjectId)> = threads.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+            all.sort();
+            all
+        }
+        None => crate::comments::entries_of(replica, object),
+    };
+    for (key, thread) in entries {
         (key, thread.as_str()).hash(&mut h);
     }
     0xffu8.hash(&mut h);

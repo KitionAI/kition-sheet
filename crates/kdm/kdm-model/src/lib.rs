@@ -262,9 +262,20 @@ impl SheetModel {
         // A write that made, changed or deleted no thread or comment leaves the set as it was; only
         // one that did reads every object's type again (rule P1: one cell's edit reads no other).
         let is_thread = |id: &ObjectId| replica.object_type(id).is_ok_and(|ty| ty == comments::THREAD || ty == comments::COMMENT);
+        // A write that did: the threads and comments it made join the set and the ones it deleted
+        // leave it, without reading every object's type.
         match threads {
-            Some(threads) if !changed.iter().any(|id| threads.contains(id) || is_thread(id)) => self.threads = Some(threads),
-            _ => self.note_threads(replica),
+            Some(mut threads) => {
+                for id in changed {
+                    if is_thread(id) {
+                        threads.insert(id.clone());
+                    } else if !replica.exists(id) {
+                        threads.remove(id);
+                    }
+                }
+                self.threads = Some(threads);
+            }
+            None => self.note_threads(replica),
         }
         // The cell index stays for the sheets whose map and lines the write left as they were: a
         // write of only existing cells' objects. Anything else (a line, a sheet added) drops it.
@@ -283,11 +294,14 @@ impl SheetModel {
     }
 
     /// Records the shape of every sheet in `changed` (all of them for `None`) or without one.
+    /// After this view's own write (`changed` given), a sheet's threads are the ones its ids'
+    /// index holds, so they are not read from every thread's anchor again.
     pub(crate) fn note_shapes(&mut self, replica: &Replica, changed: Option<&BTreeSet<ObjectId>>) {
         let mut shapes = HashMap::with_capacity(self.ids.sheets.len());
         for sheet in &self.ids.sheets {
             let known = self.shapes.get(&sheet.object).filter(|_| changed.is_some_and(|c| !c.contains(&sheet.object)));
-            if let Some(shape) = known.copied().or_else(|| read::sheet_shape(replica, &sheet.object).ok()) {
+            let threads = sheet.threads.0.as_ref().filter(|_| changed.is_some());
+            if let Some(shape) = known.copied().or_else(|| read::sheet_shape_with(replica, &sheet.object, threads).ok()) {
                 shapes.insert(sheet.object.clone(), shape);
             }
         }

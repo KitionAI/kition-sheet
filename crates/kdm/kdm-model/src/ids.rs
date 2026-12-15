@@ -85,6 +85,30 @@ pub struct SheetIds {
     /// The `Cell` objects whose `text` differs from what their view's cell writes, with the text
     /// they hold (see `cells`; usually none): the writer diffs a cell's new text against it.
     pub texts: HashMap<ObjectId, String>,
+    /// The sheet's comment threads by cell key, as the last read or write left them (see
+    /// [`ThreadIndex`]).
+    pub threads: ThreadIndex,
+}
+
+/// A sheet's comment threads by cell key (`<row>:<col>`, the first thread of each cell), as the
+/// last read of the sheet or write of its comments left them; `None`: not known (it is read from
+/// the replica when needed). A write of one comment looks its thread up here instead of reading
+/// every thread's anchor. It is a cache, not what the ids say: two indexes compare equal.
+#[derive(Clone, Default)]
+pub struct ThreadIndex(pub(crate) Option<HashMap<String, ObjectId>>);
+
+impl PartialEq for ThreadIndex {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for ThreadIndex {}
+
+impl std::fmt::Debug for ThreadIndex {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ThreadIndex")
+    }
 }
 
 impl SheetIds {
