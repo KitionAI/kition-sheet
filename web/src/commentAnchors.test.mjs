@@ -3,7 +3,7 @@
 // target is placed only where the corner is in view and not under a pinned band.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MARKER_TARGET, NOTE_BOX, commentMarkers, markerTarget, noteShows, ownPlaces, selectionAnchor, toScreen } from './commentAnchors.ts'
+import { MARKER_TARGET, NOTE_BOX, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, toScreen } from './commentAnchors.ts'
 
 const anchor = (...ids) => ({ ids, label: 'Sheet1!B3' })
 const thread = (id, extra = {}) => ({ id, anchor: anchor(`s-${id}`, 'r', 'c'), resolved: false, count: 1, ...extra })
@@ -67,4 +67,29 @@ test('a note shows by itself, with Show All Notes, or while its marker is hovere
   // 108 x 59.25 pt in document pixels, to the right of the cell.
   assert.deepEqual([NOTE_BOX.width, NOTE_BOX.height], [144, 79])
   assert.ok(NOTE_BOX.dx > 0)
+})
+
+test('a note\'s box is where the file places it, scrolled, zoomed and under the pinned bands as the cells are', () => {
+  const view = { x: 0, y: 0, zoom: 1, width: 800, height: 600 }
+  const pins = { left: 46, top: 21 }
+  const corner = { x: 174, y: 61 }
+  // The file's rectangle, in points: 150 x 75 pt is 200 x 100 document pixels.
+  const box = { x: 150, y: 30, width: 150, height: 75 }
+  assert.deepEqual(noteBoxRect(view, pins, corner, box), { left: 200, top: 40, width: 200, height: 100, placed: true })
+  // Scrolled and zoomed, it moves and scales with the cells.
+  assert.deepEqual(noteBoxRect({ ...view, x: 20, y: 10, zoom: 2 }, pins, corner, box), { left: 360, top: 60, width: 400, height: 200, placed: true })
+  // In the frozen panes (left of and above the pinned bands' end) it does not scroll.
+  assert.deepEqual(noteBoxRect({ ...view, x: 100, y: 100, zoom: 1 }, { left: 300, top: 300 }, corner, box), { left: 200, top: 40, width: 200, height: 100, placed: true })
+  // Without one (a new note), the default box beside the cell's top-right corner.
+  assert.deepEqual(noteBoxRect(view, pins, corner, undefined), { left: 174 + NOTE_BOX.dx, top: 61 + NOTE_BOX.dy, width: NOTE_BOX.width, height: NOTE_BOX.height, placed: false })
+  assert.equal(noteBoxRect(view, pins, corner, { x: 1, y: 1, width: 0, height: 5 }).placed, false, 'an empty rectangle is not a place')
+})
+
+test('a note\'s runs keep their weight, slant, lines, colour, size and face; only #rrggbb colours are used', () => {
+  assert.deepEqual(noteRunStyle({ text: 'Cy:', bold: true, color: '#1f3864', size: 9, font: 'Arial' }, 1), { fontWeight: 'bold', color: '#1f3864', fontSize: '12px', fontFamily: '"Arial"' })
+  assert.deepEqual(noteRunStyle({ text: 'x', italic: true, underline: true, strike: true, size: 9 }, 2), { fontStyle: 'italic', textDecoration: 'underline line-through', fontSize: '24px' })
+  assert.deepEqual(noteRunStyle({ text: 'x', color: 'red;background:url(x)', font: 'A"B' }, 1), { fontFamily: '"AB"' })
+  assert.equal(noteColor('#DBE8F5'), '#DBE8F5')
+  assert.equal(noteColor('infoBackground'), undefined)
+  assert.equal(noteColor(undefined), undefined)
 })

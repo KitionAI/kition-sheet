@@ -6,8 +6,11 @@
 // .xlsx holds the threaded comments part (ids, writers' persons, times, the resolved thread), the
 // persons part and each thread's placeholder; opened again from the file alone, every thread reads
 // back as it was saved and the open ones are marked on the grid. A note shown by itself has its box
-// on the grid, Show All Notes shows every note, and hovering a thread's marker previews it.
-import { inflateRawSync } from 'node:zlib'
+// on the grid, Show All Notes shows every note, and hovering a thread's marker previews it. A note
+// whose file places its box (the VML note shape's x:Anchor) is drawn there, over the columns and
+// rows the anchor names, with the file's fill, border and text runs; it follows a hidden column and
+// moves with its cell.
+import { crc32, inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -93,6 +96,81 @@ function zipEntries(zip, match) {
 }
 
 const texts = (t) => (t?.comments ?? []).map((c) => c.body)
+
+/** A zip archive of stored (uncompressed) entries, `[name, text]`. */
+function storedZip(entries) {
+  const parts = []
+  const central = []
+  let offset = 0
+  for (const [name, text] of entries) {
+    const data = Buffer.from(text, 'utf8')
+    const file = Buffer.from(name, 'utf8')
+    const crc = crc32(data)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(0x0800, 6)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(data.length, 18)
+    local.writeUInt32LE(data.length, 22)
+    local.writeUInt16LE(file.length, 26)
+    const entry = Buffer.alloc(46)
+    entry.writeUInt32LE(0x02014b50, 0)
+    entry.writeUInt16LE(20, 4)
+    entry.writeUInt16LE(20, 6)
+    entry.writeUInt16LE(0x0800, 8)
+    entry.writeUInt32LE(crc, 16)
+    entry.writeUInt32LE(data.length, 20)
+    entry.writeUInt32LE(data.length, 24)
+    entry.writeUInt16LE(file.length, 28)
+    entry.writeUInt32LE(offset, 42)
+    parts.push(local, file, data)
+    central.push(entry, file)
+    offset += 30 + file.length + data.length
+  }
+  const directory = Buffer.concat(central)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(entries.length, 8)
+  end.writeUInt16LE(entries.length, 10)
+  end.writeUInt32LE(directory.length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...parts, directory, end])
+}
+
+/**
+ * A workbook written by hand from the specifications (ISO/IEC 29500-1 18.7 comments, 29500-4 the
+ * VML note shape): on sheet Review, a shown note on B2 whose box covers D2 (10 px in, 4 px down) to
+ * F6 (20 px across, 6 px down), in runs (a bold blue writer's line, plain text, a red italic word),
+ * filled #dbe8f5 with a #c00000 border; and hidden plain notes on A6, C9, D9 and E9, whose markers
+ * show where columns D, E and F and row 6 begin.
+ */
+function placedNoteWorkbook() {
+  const main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'
+  const rels = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+  const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships'
+  const plain = [['A6', 5, 0], ['C9', 8, 2], ['D9', 8, 3], ['E9', 8, 4]]
+  const comments = [
+    `<comment ref="B2" authorId="0"><text><r><rPr><b/><sz val="9"/><color rgb="FF1F3864"/><rFont val="Arial"/></rPr><t>Cy Park:</t></r><r><rPr><sz val="9"/><rFont val="Arial"/></rPr><t xml:space="preserve">\nThe total leaves out </t></r><r><rPr><i/><sz val="9"/><color rgb="FFB00020"/><rFont val="Arial"/></rPr><t>returns</t></r></text></comment>`,
+    ...plain.map(([ref]) => `<comment ref="${ref}" authorId="1"><text><t>Edge ${ref}</t></text></comment>`),
+  ].join('')
+  const shape = (n, row, column, anchor, visible, fill, stroke) =>
+    `<v:shape id="_x0000_s${1024 + n}" type="#_x0000_t202" style="position:absolute;margin-left:100pt;margin-top:10pt;width:120pt;height:60pt;z-index:${n};visibility:${visible ? 'visible' : 'hidden'}" fillcolor="${fill}"${stroke ? ` strokecolor="${stroke}"` : ''} o:insetmode="auto"><v:fill color2="${fill}"/><v:textbox style="mso-direction-alt:auto"><div style="text-align:left"></div></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/><x:Anchor>${anchor}</x:Anchor><x:AutoFill>False</x:AutoFill><x:Row>${row}</x:Row><x:Column>${column}</x:Column>${visible ? '<x:Visible/>' : ''}</x:ClientData></v:shape>`
+  const shapes = [
+    shape(1, 1, 1, '3, 10, 1, 4, 5, 20, 5, 6', true, '#dbe8f5', '#c00000'),
+    ...plain.map(([, row, column], i) => shape(i + 2, row, column, `${column + 1}, 15, ${row}, 2, ${column + 3}, 15, ${row + 4}, 16`, false, '#ffffe1', '')),
+  ].join('')
+  return storedZip([
+    ['[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/></Types>`],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${pkg}"><Relationship Id="rId1" Type="${rels}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${main}" xmlns:r="${rels}"><sheets><sheet name="Review" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${pkg}"><Relationship Id="rId1" Type="${rels}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+    ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${main}" xmlns:r="${rels}"><sheetData><row r="2"><c r="B2"><v>120</v></c></row></sheetData><legacyDrawing r:id="rId2"/></worksheet>`],
+    ['xl/worksheets/_rels/sheet1.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${pkg}"><Relationship Id="rId1" Type="${rels}/comments" Target="../comments1.xml"/><Relationship Id="rId2" Type="${rels}/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>`],
+    ['xl/comments1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><comments xmlns="${main}"><authors><author>Cy Park</author><author>Edge</author></authors><commentList>${comments}</commentList></comments>`],
+    ['xl/drawings/vmlDrawing1.vml', `<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/><v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>${shapes}</xml>`],
+  ])
+}
 
 let seed = null
 try {
@@ -189,6 +267,61 @@ try {
     step('the open thread is marked, the resolved one is not', (await markers.count()) === 1 && (await markers.first().getAttribute('data-thread')) === second?.id, String(await markers.count()))
     await kit.getByTestId('ribbon-tab-review').click()
     step('no page errors (reopened)', errors.length === 0, errors.join(' | '))
+    await page.context().close()
+  }
+
+  // A note whose file places its box: drawn over the columns and rows its anchor names, with the
+  // file's fill, border and runs. The plain notes' markers (each at its cell's top-right corner)
+  // say where columns D, E and F and rows 2 and 6 begin on the canvas.
+  {
+    const placed = { file: placedNoteWorkbook().toString('base64'), version: '1', snapshot: '', blobs: '', threads: [] }
+    const { page, kit, errors, until, run, markers } = await open('role=editor&comments=0&replica=0', placed)
+    const box = kit.locator('[data-testid="sheet-note-box"][data-thread="Review!B2"]')
+    await until(async () => (await markers.count()) === 5 && (await box.count()) === 1)
+    const px = (value) => Number.parseFloat(value ?? '')
+    // The canvas point a marker stands for: its cell's top-right corner (the target hangs left of it).
+    const corner = async (cell) => {
+      const at = await kit.locator(`[data-testid="sheet-comment-marker"][data-thread="Review!${cell}"]`).evaluate((el) => [el.style.left, el.style.top])
+      return { x: px(at[0]) + 16, y: px(at[1]) }
+    }
+    const rect = async () => {
+      const r = await box.evaluate((el) => [el.style.left, el.style.top, el.style.width, el.style.height])
+      return r.map(px)
+    }
+    const near = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 0.6)
+    const [d, e, f, row2, row6] = [(await corner('C9')).x, (await corner('D9')).x, (await corner('E9')).x, (await corner('B2')).y, (await corner('A6')).y]
+    const want = [d + 10, row2 + 4, f + 20 - (d + 10), row6 + 6 - (row2 + 4)]
+    const got = await rect()
+    step('a note placed by its file is drawn over the columns and rows its anchor names', near(got, want) && (await box.getAttribute('data-placed')) === 'file', `${JSON.stringify(got)} vs ${JSON.stringify(want)}`)
+    const look = await box.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const spans = [...el.querySelectorAll('span')].map((span) => {
+        const s = getComputedStyle(span)
+        return { text: span.textContent, weight: s.fontWeight, slant: s.fontStyle, color: s.color, family: s.fontFamily }
+      })
+      return { fill: style.backgroundColor, border: style.borderTopColor, text: el.textContent, spans }
+    })
+    step('with the file\'s fill and border', look.fill === 'rgb(219, 232, 245)' && look.border === 'rgb(192, 0, 0)', JSON.stringify(look))
+    const [writer, , stressed] = look.spans
+    step(
+      'and its text in the file\'s runs',
+      look.text === 'Cy Park:\nThe total leaves out returns' && look.spans.length === 3 && Number(writer?.weight) >= 700 && writer?.color === 'rgb(31, 56, 100)' && stressed?.slant === 'italic' && stressed?.color === 'rgb(176, 0, 32)' && /Arial/.test(writer?.family ?? ''),
+      JSON.stringify(look.spans),
+    )
+    // Column E hidden: the box narrows by its width.
+    await run('column.hide', { cols: 'E' })
+    await until(async () => Math.abs((await rect())[2] - (want[2] - (f - e))) < 0.6)
+    const narrowed = await rect()
+    step('a hidden column inside the box narrows it by its width', Math.abs(narrowed[2] - (want[2] - (f - e))) < 0.6 && Math.abs(narrowed[0] - want[0]) < 0.6, `${JSON.stringify(narrowed)}, column E ${f - e} px`)
+    await run('column.show', { cols: 'E' })
+    // A row inserted above: the note is on B3 and its box goes down with it.
+    await run('row.insert', { rows: '1:1' })
+    const moved = kit.locator('[data-testid="sheet-note-box"][data-thread="Review!B3"]')
+    await until(async () => (await moved.count()) === 1)
+    const top = px(await moved.evaluate((el) => el.style.top))
+    const row3 = (await corner('B3')).y
+    step('a row inserted above moves the box with its cell', Math.abs(top - (row3 + 4)) < 0.6 && top > want[1], `top ${top}, the note's row at ${row3}`)
+    step('no page errors (placed note)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
 } catch (error) {

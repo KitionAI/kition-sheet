@@ -1,6 +1,6 @@
 format: 1
 kit: sheet
-updated: "2026-12-14"
+updated: "2026-12-15"
 gate_budget_s: 600
 protected: []
 features:
@@ -1138,7 +1138,11 @@ features:
       - crates/engine/engine/examples/comment-samples/spec.rs
       - bindings/wasm/src/comments.rs
       - bindings/wasm/tests/comment_scale.rs
+      - bindings/wasm/tests/note_boxes.rs
+      - crates/formats/xlsx/src/controls.rs
       - web/src/CommentMarks.tsx
+      - web/src/commentAnchors.ts
+      - web/src/commentAnchors.test.mjs
       - web/tests/comments-file.mjs
       - web/tests/commentsHost.ts
       - web/src/engine.ts
@@ -1162,6 +1166,7 @@ features:
       - sheet.review.comments/editor-round-trip
       - sheet.review.comments/notes-on-grid
       - sheet.review.comments/sample-matrix
+      - sheet.review.comments/note-box-geometry
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"
