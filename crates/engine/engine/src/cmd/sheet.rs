@@ -940,8 +940,11 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
     let mut sh = src.clone();
     let base = src.name.clone();
     sh.name = name.to_string();
-    // A copy is a sheet of its own: the workbook numbers it (`Workbook::number_sheets`).
+    // A copy is a sheet of its own: the workbook numbers it (`Workbook::number_sheets`), and it
+    // has no object ids yet, as a new sheet has none: its source's (the sheet's, its rows',
+    // columns' and cells') stay its source's, or a saved file would name them twice.
     sh.sheet_id = 0;
+    sh.identities = Default::default();
     let mut next = wb.next_object_id();
     let mut id = || -> Result<u32> {
         let this = next.ok_or_else(object_id_exhausted)?;
