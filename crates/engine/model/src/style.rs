@@ -730,8 +730,9 @@ pub enum VAlign {
     Distributed,
 }
 
-/// A cell format's alignment. Written with `rotation` in degrees, -90 to 90, and stacked text
-/// (one letter under another) as `textDirection: "stacked"`, not the file's 255.
+/// A cell format's alignment. Written with `rotation` in degrees clockwise, -90 to 90 (the field
+/// holds the file's counterclockwise degrees), and stacked text (one letter under another) as
+/// `textDirection: "stacked"`, not the file's 255.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(into = "AlignmentForm", try_from = "AlignmentForm")]
 pub struct Alignment {
@@ -740,7 +741,8 @@ pub struct Alignment {
     pub wrap: bool,
     pub shrink: bool,
     pub indent: u8,
-    /// Degrees -90..=90, or [`Alignment::STACKED`] for vertical stacked text (the file's code).
+    /// Degrees counterclockwise -90..=90, as the file counts them, or [`Alignment::STACKED`] for
+    /// vertical stacked text (the file's code). Its JSON form turns the other way: clockwise.
     pub rotation: i16,
 }
 
@@ -759,6 +761,7 @@ struct AlignmentForm {
     shrink: bool,
     /// Indent levels (each about three characters).
     indent_level: u8,
+    /// Degrees clockwise, -90 to 90.
     rotation: i16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text_direction: Option<TextDirection>,
@@ -780,7 +783,7 @@ impl From<Alignment> for AlignmentForm {
             wrap: a.wrap,
             shrink: a.shrink,
             indent_level: a.indent,
-            rotation: if stacked { 0 } else { a.rotation },
+            rotation: if stacked { 0 } else { -a.rotation },
             text_direction: stacked.then_some(TextDirection::Stacked),
         }
     }
@@ -791,8 +794,13 @@ impl TryFrom<AlignmentForm> for Alignment {
     fn try_from(f: AlignmentForm) -> Result<Self, String> {
         let rotation = match f.text_direction {
             Some(TextDirection::Stacked) => Alignment::STACKED,
-            None if (-90..=90).contains(&f.rotation) => f.rotation,
-            None => return Err(format!("`rotation` is degrees from -90 to 90, got {} (stacked text is `textDirection: \"stacked\"`)", f.rotation)),
+            None if (-90..=90).contains(&f.rotation) => -f.rotation,
+            None => {
+                return Err(format!(
+                    "`rotation` is degrees clockwise from -90 to 90, got {} (stacked text is `textDirection: \"stacked\"`)",
+                    f.rotation
+                ));
+            }
         };
         Ok(Alignment { h: f.horizontal, v: f.vertical, wrap: f.wrap, shrink: f.shrink, indent: f.indent_level, rotation })
     }

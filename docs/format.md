@@ -123,7 +123,7 @@ tool id `` + `key`.
 | `key` | string |  | optional, read-only |
 | `names` | list | `Name` |  |
 | `properties` | json | [`office.DocProps`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officedocprops); members `customXml` | optional, "document properties" |
-| `props` | json | members `dateSystem`, `calc`, `protectedStructure`, `palette`, `cellStyleInfo`, `view`, `fileVersion`, `tableStyles` and 3 more | optional, The workbook's settings and what the file keeps. |
+| `props` | json | members `dateSystem`, `calc`, `protectedStructure`, `palette`, `cellStyleInfo`, `view`, `fileVersion`, `tableStyles` and 4 more | optional, The workbook's settings and what the file keeps. |
 | `sheets` | list | `Sheet` |  |
 | `styleObjects` | list | `Style` | read-only |
 | `styles` | map | members `*` |  |
@@ -162,6 +162,7 @@ tool id `` + `key`.
 | `tableStyles` | object: `defaultTable`, `defaultPivot`, `styles` |  |  | The table and pivot table styles the file defines. |
 | `extensions` | object: `workbook`, `styles` |  |  | Extension elements kept as written (XML). |
 | `kept` | object: `parts`, `package`, `workbook`, `workbookXml`, `codeName` |  |  | Parts of the file the kit does not model, written back as they were. |
+| `persons` | array of object: `displayName`, `id`, `userId`, `providerId` |  |  | The persons of the threaded comments as the file listed them, each with its user and provider ids. A person known only by the name a comment gives is not listed. |
 | `defaultStyle` | string |  |  | The `styles` key of the file's own Normal style; left out: the kit's default. |
 
 `Workbook.props.calc` members:
@@ -240,6 +241,15 @@ tool id `` + `key`.
 | `workbookXml` | array of string |  |  |  |
 | `codeName` | string |  |  |  |
 
+`Workbook.props.persons[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `displayName` | string |  | required |  |
+| `id` | string |  | required | The person's id in the file, which threaded comments name. |
+| `userId` | string |  |  |  |
+| `providerId` | string |  |  | Who knows the person by `userId`; `None`: known by name. |
+
 `Workbook.styles` entries:
 
 | Member | Value | Unit | Default | Meaning |
@@ -285,7 +295,7 @@ tool id `cell:` + `address`.
 | `input` | string |  | optional, "cell entry" |
 | `key` | string |  | optional, read-only |
 | `label` | string |  | optional, read-only |
-| `picture` | json | [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref); members `alt` | optional |
+| `picture` | json | [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref); members `altText` | optional |
 | `style` | string |  | optional |
 | `text` | text | rich text (marks below) | "cell text" |
 
@@ -293,7 +303,7 @@ tool id `cell:` + `address`.
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `alt` | string |  | required | The picture's alternative text. |
+| `altText` | string |  | required | The picture's alternative text. |
 
 `Cell.text` marks:
 
@@ -354,7 +364,20 @@ tool id `column:` + `key`.
 | `author` | string |  | "author's principal" |
 | `body` | text | plain text | "comment text" |
 | `created` | string |  | optional, "when it was written" |
+| `mentions` | json | array of object: `person`, `id`, `start`, `length` | optional, The people the comment mentions. |
 | `name` | string |  | optional, "author's name" |
+| `person` | string |  | optional, "writer's person in the file", The writer's id in the workbook's persons; left out: the person the writer's name makes. |
+| `uid` | string |  | optional, "id in the file", The comment's id in the threaded comments part (a note's `xr:uid`); left out: one is made when the file is written. |
+| `written` | string |  | optional, "when the file says it was written", The threaded comment's time as the file gives it (`dT`, `xsd:dateTime`); left out: none is written. |
+
+`Comment.mentions[]` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `person` | string |  | required | The person mentioned, by their id in the workbook's persons. |
+| `id` | string |  | required | The mention's id. |
+| `start` | integer (≥ 0) |  | required | The first character of the text that names them. |
+| `length` | integer (≥ 0) |  | required | How many characters name them. |
 
 ### `CommentThread`
 
@@ -367,8 +390,36 @@ tool id `comment:` + `address`.
 | `comments` | list | `Comment` |  |
 | `hidden` | boolean |  | optional, "shown only on hover", Left out: hidden. |
 | `kind` | enum | one of `note`, `thread` | optional, "note or thread" |
+| `note` | text | rich text (marks below) | "note as the file's runs", A note's text as the file's runs, with the writer's name line a note starts with; empty: the first comment's body as one plain run. |
 | `range` | json | [`kdm.CommentAnchor`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcommentanchor) | optional, "the cells it is about", A thread about a range of cells, not only its own: the range as five ids (`ids`: the sheet, then the range's top row, left column, bottom row and right column objects); left out: its cell alone. |
 | `resolved` | boolean |  | optional, "resolved" |
+| `shape` | json | members `anchor`, `style`, `fill`, `stroke` | optional, A note's box; left out: the default box beside the cell. |
+
+`CommentThread.note` marks:
+
+| Mark | Grows | Value | Unit |
+| --- | --- | --- | --- |
+| `baseline` | after | number | fraction |
+| `bold` | after | boolean |  |
+| `charset` | after | integer (≥ 0) |  |
+| `color` | after | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |
+| `extra` | after | object: `outline`, `shadow`, `condense`, `extend` |  |
+| `fontClass` | after | integer (≥ 0) |  |
+| `fontFamily` | after | string |  |
+| `fontSize` | after | number | points |
+| `italic` | after | boolean |  |
+| `strikethrough` | after | one of `none`, `single`, `double` |  |
+| `themeFont` | after | one of `major`, `minor` |  |
+| `underline` | after | one of `none`, `single`, `double`, `singleAccounting`, `doubleAccounting` |  |
+
+`CommentThread.shape` members:
+
+| Member | Value | Unit | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `anchor` | array of integer |  | required | The legacy drawing's anchor: left column, offset, top row, offset, right column, offset, bottom row, offset (pixels), the columns and rows counted from the note's cell. |
+| `style` | string |  | required | The box's place and size as the legacy drawing's style. |
+| `fill` | string |  | required | The box's fill colour as the legacy drawing writes it. |
+| `stroke` | string |  |  | The box's border colour as the legacy drawing writes it; left out: none given. |
 
 ### `ConditionalFormat`
 
@@ -427,14 +478,14 @@ tool id `drawing:` + `id`.
 | `asset` | json | [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmassetref) | optional |
 | `frame` | json | [`Anchor`](#anchor) | optional, position, "picture anchor" |
 | `id` | integer |  | optional, read-only, The drawing id, unique in the workbook (`drawing:<id>`): the object's one id. |
-| `props` | json | members `mime`, `alt`, `blipExt`, `crop`, `adjust` | optional |
+| `props` | json | members `mime`, `altText`, `blipExt`, `crop`, `adjust` | optional |
 
 `Image.props` members:
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `mime` | string |  | required |  |
-| `alt` | string |  | required |  |
+| `altText` | string |  | required |  |
 | `blipExt` | string |  |  | The picture's extension elements, kept as written. |
 | `crop` | [`office.Crop`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officecrop) |  |  |  |
 | `adjust` | [`office.Picture.Adjust`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#officepictureadjust) |  |  |  |
@@ -935,7 +986,7 @@ A cell format's alignment.
 | `wrap` | boolean |  | required |  |
 | `shrink` | boolean |  | required |  |
 | `indentLevel` | integer (≥ 0) |  | required | Indent levels. |
-| `rotation` | integer (≥ -90, ≤ 90) |  | required | Text rotation in degrees, counterclockwise. |
+| `rotation` | integer (≥ -90, ≤ 90) |  | required | Text rotation in degrees, clockwise. |
 | `textDirection` | one of `stacked` |  |  | `stacked`: one letter under another. Left out: along the rotation. |
 
 ### `Anchor`
@@ -952,7 +1003,7 @@ Also has every member of [`Placement`](#placement).
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
-| `cell` | [[`LineToken`](#linetoken), [`LineToken`](#linetoken)] |  | required | The top-left cell as `[row, column]` line tokens. |
+| `cell` | object: `row`, `column` |  | required | The top-left cell by its row and column line tokens. |
 | `dx` | number | points | required | Offset from the cell's left edge. |
 | `dy` | number | points | required | Offset from the cell's top edge. |
 

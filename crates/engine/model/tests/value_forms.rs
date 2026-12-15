@@ -69,7 +69,7 @@ fn a_cell_style_and_its_parts() {
             "borders":{"left":{"style":"mediumDashDot"},"right":{"style":"none"},"top":{"style":"thin"},
                        "bottom":{"style":"double","color":{"theme":"accent1","mods":[{"kind": "luminanceMultiply", "amount": 0.75}]}},"diagonalDown":{"style":"none"},"diagonalUp":{"style":"none"},
                        "horizontal":{"style":"hair"}},
-            "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indentLevel":2,"rotation":45},
+            "align":{"horizontal":"centerAcross","vertical":"top","wrap":true,"shrink":false,"indentLevel":2,"rotation":-45},
             "numberFormat":"0.0%","protection":{"locked":false,"hidden":true},"checkbox":true}"##,
     );
     pins(&PatternType::Gray0625, r#""gray0625""#);
@@ -666,7 +666,7 @@ fn stacked_text_is_a_text_direction_not_a_rotation_code() {
         r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":0,"textDirection":"stacked"}"#,
     );
     let turned = Alignment { rotation: -45, ..Alignment::default() };
-    pins(&turned, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":-45}"#);
+    pins(&turned, r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":45}"#);
     let code = serde_json::from_str::<Alignment>(
         r#"{"horizontal":"general","vertical":"bottom","wrap":false,"shrink":false,"indentLevel":0,"rotation":255}"#,
     );

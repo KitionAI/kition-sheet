@@ -674,10 +674,10 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         if let Some(v) = self.pictures.get(&Arc::as_ptr(p)) {
             return Ok(v.clone());
         }
-        // An asset reference (M30), the picture's own `alt` beside it.
+        // An asset reference (M30), the picture's own `altText` beside it.
         let mut v = crate::assets::value(&crate::assets::put(self.blobs, &p.data, &p.mime));
         if let Some(map) = v.as_object_mut() {
-            map.insert("alt".into(), json!(p.alt));
+            map.insert("altText".into(), json!(p.alt));
         }
         self.pictures.insert(Arc::as_ptr(p), v.clone());
         Ok(v)

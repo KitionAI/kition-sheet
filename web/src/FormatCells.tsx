@@ -29,6 +29,8 @@ export const openFormatCells = () => {
 }
 
 const hexOf = (color: Color) => color?.rgb?.toUpperCase()
+/** The orientation the dialog shows: degrees counterclockwise, as a person types them; `align.rotation` is clockwise. */
+const shownRotation = (align: Full['align']) => (align?.textDirection === 'stacked' ? 0 : 0 - (align?.rotation ?? 0))
 
 const TABS = ['number', 'alignment', 'font', 'border', 'fill', 'protection'] as const
 type Tab = (typeof TABS)[number]
@@ -148,7 +150,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
       setH(st.align?.horizontal ?? 'general')
       setV(st.align?.vertical ?? 'bottom')
       setIndent(st.align?.indentLevel ?? 0)
-      setRotation(st.align?.textDirection === 'stacked' ? 0 : (st.align?.rotation ?? 0))
+      setRotation(shownRotation(st.align))
       setWrap(st.align?.wrap === true)
       setShrink(st.align?.shrink === true)
       setMerge(false)
@@ -215,7 +217,7 @@ export function FormatCellsDialog({ info }: { info: SheetInfo }) {
     if (h !== (start.align?.horizontal ?? 'general')) align.horizontal = h
     if (v !== (start.align?.vertical ?? 'bottom')) align.vertical = v
     if (indent !== (start.align?.indentLevel ?? 0)) align.indentLevel = indent
-    if (rotation !== (start.align?.textDirection === 'stacked' ? 0 : (start.align?.rotation ?? 0))) align.rotation = Math.max(-90, Math.min(90, rotation))
+    if (rotation !== shownRotation(start.align)) align.rotation = 0 - Math.max(-90, Math.min(90, rotation))
     if (wrap !== (start.align?.wrap === true)) align.wrap = wrap
     if (shrink !== (start.align?.shrink === true)) align.shrink = shrink
     if (Object.keys(align).length) style.align = align

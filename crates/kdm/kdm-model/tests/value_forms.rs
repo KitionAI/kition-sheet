@@ -60,7 +60,7 @@ const FREE_TEXT: &[&str] = &[
     "display",
     "author",
     "body",
-    "alt",
+    "altText",
     "mime",
     "vml",
     "values",

@@ -528,7 +528,7 @@
           "kind": "json",
           "optional": true,
           "type": "kdm.AssetRef",
-          "members": { "alt": { "kind": "string", "description": "The picture's alternative text." } }
+          "members": { "altText": { "kind": "string", "description": "The picture's alternative text." } }
         },
         "by": { "kind": "string", "optional": true, "readOnly": true },
         "key": { "kind": "string", "optional": true, "readOnly": true }
@@ -941,7 +941,7 @@
           "optional": true,
           "members": {
             "mime": { "kind": "string" },
-            "alt": { "kind": "string" },
+            "altText": { "kind": "string" },
             "blipExt": { "kind": "string", "description": "The picture's extension elements, kept as written.", "optional": true },
             "crop": { "type": "office.Crop", "optional": true },
             "adjust": { "type": "office.Picture.Adjust", "optional": true }
@@ -1071,7 +1071,7 @@
         "wrap": { "kind": "boolean" },
         "shrink": { "kind": "boolean" },
         "indentLevel": { "kind": "integer", "minimum": 0, "description": "Indent levels." },
-        "rotation": { "kind": "integer", "minimum": -90, "maximum": 90, "description": "Text rotation in degrees, counterclockwise." },
+        "rotation": { "kind": "integer", "minimum": -90, "maximum": 90, "description": "Text rotation in degrees, clockwise." },
         "textDirection": { "values": ["stacked"], "optional": true, "description": "`stacked`: one letter under another. Left out: along the rotation." }
       },
       "description": "A cell format's alignment."
@@ -1082,8 +1082,8 @@
         "from": {
           "members": {
             "cell": {
-              "tuple": [{ "type": "LineToken", "description": "The row." }, { "type": "LineToken", "description": "The column." }],
-              "description": "The top-left cell as `[row, column]` line tokens."
+              "members": { "row": { "type": "LineToken", "description": "The row." }, "column": { "type": "LineToken", "description": "The column." } },
+              "description": "The top-left cell by its row and column line tokens."
             },
             "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
             "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." }

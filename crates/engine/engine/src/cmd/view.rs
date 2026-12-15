@@ -114,7 +114,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Size",
             ["Page Layout", "Page Setup"],
             None,
-            "{paper: Letter|Legal|A4|A3|A5|Tabloid|Ledger|Executive|B5|B4, sheet?}",
+            "{paper: letter|legal|a4|a3|a5|tabloid|ledger|executive|b5|b4, sheet?}",
             has_doc,
             paper
         ),
@@ -429,8 +429,7 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn paper(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
-    const PAPERS: [&str; 10] = ["Letter", "Legal", "A4", "A3", "A5", "Tabloid", "Ledger", "Executive", "B5", "B4"];
-    let paper = word_param("page.size", p, "paper", &PAPERS.map(|name| (name, name)), "A4")?.to_string();
+    let paper = word_param("page.size", p, "paper", super::print::PAPERS, "A4")?.to_owned();
     edit(s, |cx| {
         cx.sheet_mut(si)?.print.paper = paper.clone();
         Ok(Json::Null)

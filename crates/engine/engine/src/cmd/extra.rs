@@ -220,13 +220,13 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!("style.add", "New Cell Style…", ["Home", "Styles"], None, "{name, fromCell?: \"A1\" (default: active cell)}", has_doc, new_cell_style),
         cmd!(query "addIn.manage", "Add-ins", ["Home", "Add-ins"], None, "{} → Kition Sheet extends through the agent instead of add-ins", always, |_, _| Ok(json!({"addIns": [], "hint": "Use Kition's agent"}))),
         cmd!(query "formula.recentlyUsed", "Recently Used", ["Formulas", "Function Library"], None, "{} → recently used functions in this workbook", has_doc, recently_used),
-        cmd!(query "formula.financial", "Financial", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Financial"}))),
-        cmd!(query "formula.logical", "Logical", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Logical"}))),
-        cmd!(query "formula.text", "Text", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Text"}))),
-        cmd!(query "formula.dateTime", "Date & Time", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "DateTime"}))),
-        cmd!(query "formula.lookupReference", "Lookup & Reference", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "Lookup"}))),
-        cmd!(query "formula.mathTrig", "Math & Trig", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "MathTrig"}))),
-        cmd!(query "formula.moreFunctions", "More Functions", ["Formulas", "Function Library"], None, "{category?: Statistical|Engineering|Information|Database|Compatibility|Web|Cube}", always, |s, p| s.execute("formula.functions", json!({"category": str_param(p, "category").unwrap_or("Statistical")}))),
+        cmd!(query "formula.financial", "Financial", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "financial"}))),
+        cmd!(query "formula.logical", "Logical", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "logical"}))),
+        cmd!(query "formula.text", "Text", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "text"}))),
+        cmd!(query "formula.dateTime", "Date & Time", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "dateTime"}))),
+        cmd!(query "formula.lookupReference", "Lookup & Reference", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "lookup"}))),
+        cmd!(query "formula.mathTrig", "Math & Trig", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "mathTrig"}))),
+        cmd!(query "formula.moreFunctions", "More Functions", ["Formulas", "Function Library"], None, "{category?: statistical|engineering|information|database|compatibility|web|cube}", always, |s, p| s.execute("formula.functions", json!({"category": str_param(p, "category").unwrap_or("statistical")}))),
         cmd!(
             "formula.useInFormula",
             "Use in Formula",
@@ -1085,7 +1085,7 @@ fn background(s: &mut Session, p: &Json) -> Result<Json> {
         });
     }
     let mut params = p.clone();
-    params["alt"] = json!("Sheet background");
+    params["altText"] = json!("Sheet background");
     params["at"] = json!("A1");
     super::insert::insert_picture_at(s, &params, CellRef::new(0, 0))
 }

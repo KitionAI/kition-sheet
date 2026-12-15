@@ -133,7 +133,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Picture",
             ["Insert", "Illustrations"],
             None,
-            "{path? | base64?: \"...\", mime?, at?: \"B2\", sheet?, width?, height?, alt?, mode?: moveOnly|moveAndSize|absolute, placement?: cell|overCells}",
+            "{path? | base64?: \"...\", mime?, at?: \"B2\", sheet?, width?, height?, altText?, mode?: moveOnly|moveAndSize|absolute, placement?: cell|overCells}",
             has_doc,
             insert_picture
         ),
@@ -1622,7 +1622,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         if sh.is_protected() && d.wb.styles.get(style).protection.locked {
             return Err(EngineError::Other("The cell you're trying to change is on a protected sheet.".into()));
         }
-        let picture = CellPicture { data, mime: mime.into(), alt: str_param(p, "alt").unwrap_or("").into() };
+        let picture = CellPicture { data, mime: mime.into(), alt: str_param(p, "altText").unwrap_or("").into() };
         return edit(s, |cx| {
             cx.sheet_mut(sheet)?.set_picture(at, std::sync::Arc::new(picture));
             cx.touch(sheet, at);
@@ -1650,7 +1650,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         },
         data,
         mime,
-        alt: str_param(p, "alt").unwrap_or("").into(),
+        alt: str_param(p, "altText").unwrap_or("").into(),
         blip_ext: None,
         crop: Default::default(),
         adjust: Default::default(),

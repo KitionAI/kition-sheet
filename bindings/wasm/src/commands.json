@@ -2697,7 +2697,7 @@
   }
  },
  "formula.moreFunctions": {
-  "description": "Lists the worksheet functions of another category (Statistical, Engineering, Information, Database…).",
+  "description": "Lists the worksheet functions of another category (`statistical`, `engineering`, `information`, `database`…).",
   "output": {
    "items": {
     "additionalProperties": true,
@@ -3529,7 +3529,7 @@
    "angle": {
     "oneOf": [
      {
-      "description": "degrees from -90 to 90",
+      "description": "degrees clockwise from -90 to 90",
       "type": "number"
      },
      {
@@ -3744,7 +3744,7 @@
  "image.insert": {
   "description": "Inserts a picture from a file path or base64 bytes at a cell, with size, alternative text and how it moves with cells.",
   "params": {
-   "alt": {
+   "altText": {
     "type": "string"
    },
    "mime": {
@@ -3985,7 +3985,7 @@
   }
  },
  "page.size": {
-  "description": "Sets a sheet's paper size (`sheet`, default the active sheet; Letter, Legal, A4, A3…)."
+  "description": "Sets a sheet's paper size (`sheet`, default the active sheet; `paper` is `letter`, `legal`, `a4`, `a3`…)."
  },
  "theme.set": {
   "description": "Applies a document theme (colours and fonts), by name or with custom colours and fonts; styles that use theme colours change with it.",

@@ -22,7 +22,7 @@ export const openInsertFunction = (request: Request = { onChoose: () => undefine
 
 /** The functions offered first, as 常用函数 (Most Used). */
 const COMMON = ['SUM', 'AVERAGE', 'IF', 'COUNT', 'MAX', 'MIN', 'VLOOKUP', 'SUMIF', 'COUNTIF', 'ROUND', 'IFERROR', 'TODAY']
-const CATEGORIES = ['Financial', 'DateTime', 'MathTrig', 'Statistical', 'Lookup', 'Database', 'Text', 'Logical', 'Information', 'Engineering', 'Compatibility', 'Web', 'Cube']
+const CATEGORIES = ['financial', 'dateTime', 'mathTrig', 'statistical', 'lookup', 'database', 'text', 'logical', 'information', 'engineering', 'compatibility', 'web', 'cube']
 
 /**
  * Insert Function: search for a function or choose a category, choose a function

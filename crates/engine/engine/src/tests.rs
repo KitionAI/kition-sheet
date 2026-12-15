@@ -1673,7 +1673,7 @@ fn original_cell_picture() -> Vec<u8> {
 }
 
 fn insert_cell_picture(s: &mut Session, at: &str, alt: &str) {
-    s.execute("image.insert", json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "alt": alt}))
+    s.execute("image.insert", json!({"placement": "cell", "at": at, "base64": crate::io::base64_encode(&original_cell_picture()), "altText": alt}))
         .unwrap();
 }
 
@@ -1696,7 +1696,7 @@ fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo(
     assert_eq!(state["kind"], "picture");
     assert_eq!(state["text"], "#VALUE!");
     assert_eq!(state["input"], "");
-    assert_eq!(state["picture"]["alt"], "Original picture");
+    assert_eq!(state["picture"]["altText"], "Original picture");
     assert!(state["picture"].get("data").is_none());
     assert_eq!(state["style"]["font"]["bold"], true);
     assert!(s.doc().unwrap().wb.active().unwrap().images.is_empty());

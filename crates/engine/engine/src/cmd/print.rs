@@ -1517,7 +1517,7 @@ const PAGE_SETUP_KEYS: &[&str] = &[
 ];
 
 /// The paper words `paper` takes, as stored, with the model's name for each.
-const PAPERS: &[(&str, &str)] = &[
+pub(crate) const PAPERS: &[(&str, &str)] = &[
     ("a4", "A4"),
     ("letter", "Letter"),
     ("legal", "Legal"),
@@ -1790,7 +1790,7 @@ mod tests {
         let mut s = s();
         pin_grid(&mut s);
         // Letter, as the case says (sheets print on A4 unless they say otherwise).
-        s.execute("page.size", json!({"paper": "Letter"})).unwrap();
+        s.execute("page.size", json!({"paper": "letter"})).unwrap();
         let rows: Vec<Vec<Json>> = (1..=300).map(|i| vec![json!(i)]).collect();
         s.execute("range.setValues", json!({"range": "A1", "values": rows})).unwrap();
         // 684pt of printable height / 15pt rows = 45 rows per page → 7 pages.
@@ -1836,7 +1836,7 @@ mod tests {
     fn wide_sheet_goes_down_then_over() {
         let mut s = s();
         pin_grid(&mut s);
-        s.execute("page.size", json!({"paper": "Letter"})).unwrap();
+        s.execute("page.size", json!({"paper": "letter"})).unwrap();
         let rows: Vec<Vec<Json>> = (0..60).map(|r| (0..15).map(|c| json!(r * 100 + c)).collect()).collect();
         s.execute("range.setValues", json!({"range": "A1", "values": rows})).unwrap();
         let pv = s.execute("file.printPreview", json!({})).unwrap();

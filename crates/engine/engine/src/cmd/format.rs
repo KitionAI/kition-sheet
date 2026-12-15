@@ -128,7 +128,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Orientation",
             ["Home", "Alignment"],
             None,
-            "{range?, angle: -90..90 | \"vertical\" | \"counterclockwise\" | \"clockwise\" | \"up\" | \"down\" | 0}",
+            "{range?, angle: -90..90 (degrees clockwise) | \"vertical\" | \"counterclockwise\" | \"clockwise\" | \"up\" | \"down\" | 0}",
             has_doc,
             orientation
         ),
@@ -828,7 +828,8 @@ fn indent(s: &mut Session, p: &Json, d: i32) -> Result<Json> {
 
 fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
     let angle: i16 = match p.get("angle") {
-        Some(Json::Number(n)) => n.as_f64().unwrap_or(0.0).clamp(-90.0, 90.0) as i16,
+        // Degrees clockwise, as `align.rotation` stores them; the model counts counterclockwise.
+        Some(Json::Number(n)) => -(n.as_f64().unwrap_or(0.0).clamp(-90.0, 90.0) as i16),
         Some(Json::String(t)) => match t.as_str() {
             "vertical" => 255,
             "counterclockwise" => 45,
@@ -838,7 +839,9 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
             other => {
                 return Err(bad(
                     "format.orientation",
-                    format!("unknown angle `{other}`: `angle` is degrees from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down"),
+                    format!(
+                        "unknown angle `{other}`: `angle` is degrees clockwise from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down"
+                    ),
                 ));
             }
         },
@@ -846,7 +849,7 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
         Some(other) => {
             return Err(bad(
                 "format.orientation",
-                format!("`angle` is degrees from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down; got {other}"),
+                format!("`angle` is degrees clockwise from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down; got {other}"),
             ));
         }
     };

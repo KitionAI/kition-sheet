@@ -374,7 +374,7 @@ impl<'r> Reader<'r> {
         let Some(reference) = v.get("asset").and_then(Value::as_str) else { return Ok(None) };
         let hash = kition_kit::kdm::asset::asset_hash_of(reference).unwrap_or("").to_owned();
         let mime = v.get("mime").and_then(Value::as_str).unwrap_or("image/png").to_owned();
-        let alt = v.get("alt").and_then(Value::as_str).unwrap_or("").to_owned();
+        let alt = v.get("altText").and_then(Value::as_str).unwrap_or("").to_owned();
         let cache = format!("{hash}\u{0}{mime}\u{0}{alt}");
         if let Some(p) = self.pictures.get(&cache) {
             return Ok(Some(p.clone()));

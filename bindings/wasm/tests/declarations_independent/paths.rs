@@ -136,7 +136,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
             run(&mut doc, "view.gridlines", json!({"showGridlines":false}));
         }
         "page.size" => {
-            run(&mut doc, "page.size", json!({"paper":"Letter"}));
+            run(&mut doc, "page.size", json!({"paper":"letter"}));
         }
         "page.printArea" if params.get("clear").is_some() => {
             run(&mut doc, "page.printArea", json!({"range":"A1:C5"}));
@@ -160,7 +160,7 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
             );
         }
         "page.background" if params.get("clear").is_some() => {
-            run(&mut doc, "image.insert", json!({"base64":picture(),"at":"A1","alt":"Sheet background"}));
+            run(&mut doc, "image.insert", json!({"base64":picture(),"at":"A1","altText":"Sheet background"}));
         }
         "data.ungroup" | "data.hideDetail" | "data.showDetail" => {
             run(&mut doc, "data.group", json!({"rows":"2:4"}));

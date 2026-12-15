@@ -454,7 +454,7 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> 
     let mut params = source;
     params["placement"] = json!("overCells");
     if let Some(alt) = picture.description {
-        params["alt"] = json!(alt);
+        params["altText"] = json!(alt);
     }
     if let Some(mode) = o.placement.extra.get("mode").and_then(Json::as_str) {
         if anchor_mode(mode).is_none() {
@@ -1282,7 +1282,7 @@ mod tests {
     fn a_picture_describes_by_its_media_inserts_as_described_and_changes_through_drawing() {
         let mut s = session();
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
-        let made = s.execute("image.insert", json!({ "base64": png, "at": "B3", "alt": "Logo", "width": 40, "height": 30 })).unwrap();
+        let made = s.execute("image.insert", json!({ "base64": png, "at": "B3", "altText": "Logo", "width": 40, "height": 30 })).unwrap();
         let id = made["id"].as_u64().unwrap().to_string();
         let describe = |s: &mut Session, id: &str| s.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0].clone();
         let read = describe(&mut s, &id);

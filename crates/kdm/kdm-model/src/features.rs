@@ -539,13 +539,13 @@ fn ranges<E: Encode + ?Sized>(e: &mut E, s: usize, ranges: &[RangeRef], purpose:
 }
 
 /// Where an object sits, as the members of its `frame`: `from` (the cell it
-/// starts in, `[row, column]` by line references as separate JSON values so SDK reread pairing can
+/// starts in, `{row, column}` by line references as separate JSON values so SDK reread pairing can
 /// translate each id without interpreting text, and its offset `dx`, `dy` there), `width`,
 /// `height`, `mode` and `oneCell`.
 pub(crate) fn anchor_value<E: Encode + ?Sized>(e: &mut E, s: usize, a: &kition_sheet_model::Anchor) -> KdmResult<Json> {
     let mut v = to_json(a)?;
     if let Some(from) = v.get_mut("from") {
-        set(from, "cell", json!([e.line(s, Axis::Rows, a.cell.row, Use::Ref)?, e.line(s, Axis::Cols, a.cell.col, Use::Ref)?]));
+        set(from, "cell", json!({"row": e.line(s, Axis::Rows, a.cell.row, Use::Ref)?, "column": e.line(s, Axis::Cols, a.cell.col, Use::Ref)?}));
     }
     Ok(v)
 }
@@ -568,11 +568,10 @@ pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Opti
     let from = v.get("from")?;
     let cell = from
         .get("cell")
-        .and_then(Json::as_array)
-        .and_then(|parts| {
+        .and_then(|cell| {
             Some(kition_sheet_core::CellRef::new(
-                decode_line(d, s, Axis::Rows, parts.first()?.as_str()?)?,
-                decode_line(d, s, Axis::Cols, parts.get(1)?.as_str()?)?,
+                decode_line(d, s, Axis::Rows, cell.get("row")?.as_str()?)?,
+                decode_line(d, s, Axis::Cols, cell.get("column")?.as_str()?)?,
             ))
         })
         .or_else(|| from.get("cell").and_then(Json::as_str).and_then(|token| decode_cell(d, s, token)))
@@ -1107,7 +1106,7 @@ pub(crate) fn read_hyperlink<D: Decode + ?Sized>(d: &D, _s: usize, v: Json) -> O
 /// `frame`, [`anchor_value`]).
 pub(crate) fn image_props(img: &Image) -> KdmResult<Json> {
     // Its id is the object's `id` field, not a prop.
-    let mut v = json!({ "mime": img.mime, "alt": img.alt });
+    let mut v = json!({ "mime": img.mime, "altText": img.alt });
     // Additive: a reader that does not know it leaves it out.
     if let Some(ext) = &img.blip_ext {
         set(&mut v, "blipExt", Json::String(ext.clone()));
@@ -1131,7 +1130,7 @@ pub(crate) fn read_image<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, v: &
         anchor: read_anchor(d, s, frame).unwrap_or_default(),
         data,
         mime: field(v, "mime").unwrap_or_else(|| "image/png".to_owned()),
-        alt: field(v, "alt").unwrap_or_default(),
+        alt: field(v, "altText").unwrap_or_default(),
         blip_ext: field(v, "blipExt"),
         crop: v.get("crop").and_then(|c| kition_sheet_model::stored::ratio_sides::deserialize(c.clone()).ok()).unwrap_or_default(),
         adjust: field(v, "adjust").unwrap_or_default(),

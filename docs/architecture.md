@@ -290,7 +290,7 @@ fractions) and `adjust` (brightness, contrast, recolouring) in its `props`, left
 change nothing; the `.xlsx` reader takes them from the picture's `a:srcRect` and its `a:blip`
 effects (`a:lum`, `a:grayscl`, `a:biLevel`, `a:duotone`, `a:clrChange`, `a:alphaModFix`) and the
 writer writes them back. Its bytes are an asset reference (`asset`, KitModel M30), as are a
-picture in a cell's (with its `alt` beside it) and the kept and smart-graphic parts' (`asset` and
+picture in a cell's (with its `altText` beside it) and the kept and smart-graphic parts' (`asset` and
 `mime` in place of `data` and `contentType`).
 
 A drawing shape (`Shape`, `crates/engine/model/src/features.rs`) is the shared drawing object
@@ -396,7 +396,7 @@ none in bulk. An agent or the host keeps its rights; a session that knows no one
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as
 `kition-asset:<sha256>` references (`crates/kdm/kdm-model/src/assets.rs`): an `Image`'s `asset`
-(`{ref, mime}`), a `Cell`'s `picture` (`{asset, mime, alt}`), and `asset` in place of `data` in
+(`{ref, mime}`), a `Cell`'s `picture` (`{asset, mime, altText}`), and `asset` in place of `data` in
 the parts inside the workbook's and the sheets' `props`. Smart graphics (`diagrams`) and form
 controls (`formControls`) are in the sheets' `props`, so they survive a collaborator's change, a
 merged draft and a reopen from a replica. The engine keeps the bytes it has in its session blob

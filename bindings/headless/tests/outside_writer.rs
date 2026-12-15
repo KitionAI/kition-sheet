@@ -760,7 +760,7 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
     for change in ["unrelated", "other-name", "before", "rename-sheet", "destination", "definition", "delete", "rename-name", "picture"] {
         let f = Fixture::new();
         f.colleague(&[("name.define", json!({"name":"Destination","refersTo":"=Data!$B$7"}))]);
-        let picture = json!({"at":"B7","base64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","placement":"cell","alt":"before"});
+        let picture = json!({"at":"B7","base64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==","placement":"cell","altText":"before"});
         if change == "picture" {
             f.colleague(&[("image.insert", picture.clone())]);
         }
@@ -774,7 +774,7 @@ async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
             "delete" | "rename-name" => ("name.delete", json!({"name":"Destination"})),
             "picture" => {
                 let mut updated = picture;
-                updated["alt"] = json!("theirs");
+                updated["altText"] = json!("theirs");
                 ("image.insert", updated)
             }
             _ => ("name.define", json!({"name":"Destination","refersTo":"=Data!$B$8"})),

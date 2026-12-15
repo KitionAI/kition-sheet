@@ -650,7 +650,7 @@ mod tests {
         assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own replica");
 
         a.execute("row.insert", json!({ "rows": "2:2" })).unwrap();
-        a.execute("image.insert", json!({ "placement": "cell", "at": "D2", "base64": picture(), "alt": "dot" })).unwrap();
+        a.execute("image.insert", json!({ "placement": "cell", "at": "D2", "base64": picture(), "altText": "dot" })).unwrap();
 
         let since = b.version().unwrap();
         let changes = a.export_changes(&since).unwrap();

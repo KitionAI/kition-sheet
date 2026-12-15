@@ -126,6 +126,27 @@ pub enum Category {
     Cube,
 }
 
+impl Category {
+    /// The category as commands take and answer it: a lower camel case word.
+    pub fn word(self) -> &'static str {
+        match self {
+            Category::Financial => "financial",
+            Category::Logical => "logical",
+            Category::Text => "text",
+            Category::DateTime => "dateTime",
+            Category::Lookup => "lookup",
+            Category::MathTrig => "mathTrig",
+            Category::Statistical => "statistical",
+            Category::Engineering => "engineering",
+            Category::Information => "information",
+            Category::Database => "database",
+            Category::Compatibility => "compatibility",
+            Category::Web => "web",
+            Category::Cube => "cube",
+        }
+    }
+}
+
 pub struct FnSpec {
     /// Upper-case, without any `_xlfn.` prefix.
     pub name: &'static str,

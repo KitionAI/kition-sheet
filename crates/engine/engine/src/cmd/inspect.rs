@@ -161,7 +161,7 @@ fn cell_get(s: &mut Session, p: &Json) -> Result<Json> {
         "input": sh.input_text(c),
         // A text cell's rich text runs (`range.setValues` takes them back as {runs}).
         "runs": cell.and_then(kition_sheet_model::Cell::runs).map(|r| &r.runs),
-        "picture": sh.cell_pictures.get(&c).map(|picture| json!({"mime": picture.mime, "alt": picture.alt, "bytes": picture.data.len()})),
+        "picture": sh.cell_pictures.get(&c).map(|picture| json!({"mime": picture.mime, "altText": picture.alt, "bytes": picture.data.len()})),
         "spilledFrom": sh.spill_ranges.iter().find(|(a, r)| **a != c && r.contains(c)).map(|(a, _)| a.a1()),
         "spill": sh.spill_ranges.get(&c).map(|r| r.a1()),
         "style": style,
