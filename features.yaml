@@ -1154,7 +1154,7 @@ features:
       - web/src/App.tsx
       - bindings/wasm/src/place.rs
     target: "Excel"
-    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel offers mentions only on a host that finds people (`people.mention`), and outlines a thread's range while its marker is hovered or it is selected, not while its row in the panel is hovered. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
+    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel offers mentions only on a host that finds people (`people.mention`), and outlines a thread's range while its marker is hovered or it is selected, not while its row in the panel is hovered. comment.list gives no comment times, so the panel's newest-first sort keeps the workbook's order. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts

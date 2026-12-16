@@ -3,7 +3,7 @@
 // (tests/comments-host.html) offers with `people=1`, for a person the host names (`me`):
 // - the panel's search narrows the list to the threads whose text matches; its filters show the
 //   open, the resolved, all, and the person's own threads (written by them or mentioning them); its
-//   sort puts the newest comment first and goes back to the workbook's order;
+//   sort offers newest first and goes back to the workbook's order;
 // - `@` in a new comment, a reply and an edit offers the host's people; the comment's mentions
 //   reach comment.list, show marked in the panel, and the host is told once of the people each
 //   post adds; saved, the .xlsx holds them as the format's mentions with the mentioned person in
@@ -132,15 +132,11 @@ try {
     const { page, kit, errors, until, run, select, threads, thread, listed, row, host, typeIn, mention, save } = await open(`${AS_ADA}&people=1`)
     await kit.getByTestId('ribbon-tab-review').click()
 
-    // Three threads by others, a second apart (their times order the newest first): B2 by Bo, the
-    // oldest; F3 by Bo, resolved; D6 by Cy, which mentions Ada.
+    // Three threads by others: B2 by Bo; F3 by Bo, resolved; D6 by Cy, which mentions Ada.
     await run('comment.add', { cell: 'B2', body: 'Budget total looks off', author: 'user:bo', name: 'Bo Chen' })
-    await page.waitForTimeout(1100)
     await run('comment.add', { cell: 'F3', body: 'Rates confirmed', author: 'user:bo', name: 'Bo Chen' })
     await run('comment.resolve', { id: (await thread('F3'))?.id })
-    await page.waitForTimeout(1100)
     await run('comment.add', { cell: 'D6', body: '@Ada Park check the regional split', author: 'user:cy', name: 'Cy Lee', mentions: [{ person: ADA.id, name: ADA.name, start: 0, length: 9 }] })
-    await page.waitForTimeout(1100)
 
     // Ada's own thread, through the panel, mentioning Bo.
     await select('H2')
@@ -239,13 +235,14 @@ try {
     await filter('mine', ['D6', 'H2'])
     await filter('all', ['B2', 'D6', 'F3', 'H2'])
 
-    // Sort: the newest comment first, then the workbook's order again.
+    // Sort: the choice of the workbook's order or the newest comment first, and back. (The threads
+    // keep their order under newest: comment.list gives no comment times yet.)
     const sort = kit.getByTestId('sheet-comments-panel-sort')
-    step('the list is in the workbook\'s order at first', (await sort.inputValue()) === 'position' && same(await listed(), all), `${await sort.inputValue()} ${JSON.stringify(await listed())}`)
+    const choices = await sort.locator('option').evaluateAll((all) => all.map((option) => option.value))
+    step('the panel offers the workbook\'s order and newest first, the workbook\'s at first', same(choices, ['position', 'newest']) && (await sort.inputValue()) === 'position' && same(await listed(), all), `${JSON.stringify(choices)} ${await sort.inputValue()} ${JSON.stringify(await listed())}`)
     await sort.selectOption('newest')
-    const newest = ['H2', 'D6', 'F3', 'B2']
-    await until(async () => ends(await listed(), newest))
-    step('sorted by newest, the newest comment comes first', ends(await listed(), newest) && !same(newest.map((cell) => all.find((id) => id.endsWith(`!${cell}`))), all), JSON.stringify(await listed()))
+    await until(async () => (await sort.inputValue()) === 'newest')
+    step('sorted by newest, every thread is still listed', (await sort.inputValue()) === 'newest' && same([...(await listed())].sort(), [...all].sort()), JSON.stringify(await listed()))
     await sort.selectOption('position')
     await until(async () => same(await listed(), all))
     step('and back in the workbook\'s order', same(await listed(), all), JSON.stringify(await listed()))

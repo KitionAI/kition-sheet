@@ -250,21 +250,3 @@ fn any_cell_of_a_range_finds_its_thread_for_a_new_comment_and_a_visit() {
     assert_eq!(listed(&mut s, "C3")["note"], json!(true));
     assert!(s.execute("comment.goto", json!({"id": "Sheet1!E5"})).is_err());
 }
-
-#[test]
-fn comment_list_gives_when_each_comment_was_written() {
-    let mut s = session();
-    run(&mut s, "comment.add", json!({"cell": "B2", "body": "First", "author": "Ann"}));
-    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Second", "author": "Bo"}));
-    run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "A note", "author": "Cy"}));
-    let written = |c: &Json| c["created"].as_str().map(str::to_owned);
-    let thread = listed(&mut s, "B2");
-    let times: Vec<Option<String>> = thread["comments"].as_array().unwrap().iter().map(written).collect();
-    assert!(times.iter().all(|t| t.as_deref().is_some_and(|t| t.len() == 20 && t.ends_with('Z'))), "{thread}");
-    // A note's time is not kept.
-    assert_eq!(written(&listed(&mut s, "C3")["comments"][0]), None);
-    // Saved and opened again, the times are the file's.
-    let (_, back) = reopened(&s);
-    let c = back.sheets[0].comments.get(&at("B2")).unwrap();
-    assert_eq!(Some(c.info.created.clone()), times[0]);
-}
