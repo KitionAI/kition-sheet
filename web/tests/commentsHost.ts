@@ -10,6 +10,10 @@
  * offers no comment threads. `window.commentHostSeed` (set before the page loads) opens a file,
  * replica and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
  * as an application that keeps no replica opens it.
+ *
+ * `?me=<id>&name=<name>` gives an editor the host's identity (`document.comments`); `?people=1`
+ * offers the people services: `people.mention` finds the document's people (`commentHost.people`)
+ * whose name holds the query, and `people.notify` records each notice (`commentHost.notices`).
  */
 import { mountKit, type KitConnection } from '@kition/sdk/host'
 import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
@@ -19,6 +23,8 @@ type Seed = { file: string; version: string; snapshot: string; blobs: string; th
 const query = new URLSearchParams(location.search)
 const role = query.get('role')
 const keepsComments = query.get('comments') !== '0'
+const me = query.get('me')
+const offersPeople = query.get('people') === '1'
 const status = document.getElementById('status') as HTMLElement
 const frame = document.getElementById('kit') as HTMLIFrameElement
 const seed = (window as unknown as { commentHostSeed?: Seed }).commentHostSeed
@@ -33,6 +39,13 @@ const decode = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt
 const threads: KitShownThread[] = seed?.threads ?? []
 const created: Array<{ anchor: KitCommentAnchor; text?: string }> = []
 const activated: string[] = []
+const people = [
+  { id: 'user:ada', name: 'Ada Park' },
+  { id: 'user:bo', name: 'Bo Chen' },
+  { id: 'user:cy', name: 'Cy Lee' },
+]
+const mentionQueries: string[] = []
+const notices: Array<{ people: string[]; message: string; anchor?: KitCommentAnchor }> = []
 let connection: KitConnection | null = null
 let file = seed ? decode(seed.file) : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
@@ -44,6 +57,9 @@ const host = {
   threads,
   created,
   activated,
+  people,
+  mentionQueries,
+  notices,
   connection: () => connection,
   show,
   /** The file, its replica and the threads, for another page to open (`commentHostSeed`). */
@@ -62,6 +78,7 @@ connection = await mountKit(frame, {
     bytes: file.slice(0),
     version,
     ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: role === 'commenter', othersReadOnly: true } } : {}),
+    ...(!readOnly && me ? { comments: { me, name: query.get('name') ?? me, canComment: true, othersReadOnly: true } } : {}),
   },
   theme: { colorScheme: 'light', tokens: {} },
   locale: 'en-US',
@@ -80,9 +97,9 @@ connection = await mountKit(frame, {
       replica = { snapshot, blobs, fileStamp }
     },
     changed: () => {},
-    ...(keepsComments
-      ? {
-          services: {
+    services: {
+      ...(keepsComments
+        ? {
             'comment.create': ({ anchor, text }) => {
               created.push({ anchor, text })
               const id = `thread-${threads.length + 1}`
@@ -91,10 +108,23 @@ connection = await mountKit(frame, {
               queueMicrotask(show)
               return { thread: id }
             },
-          },
-          comments: { activated: (id: string) => activated.push(id) },
-        }
-      : {}),
+          }
+        : {}),
+      ...(offersPeople
+        ? {
+            'people.mention': ({ query: asked, limit }) => {
+              mentionQueries.push(asked)
+              const found = people.filter((person) => person.name.toLowerCase().includes(asked.toLowerCase()))
+              return { people: found.slice(0, limit ?? found.length) }
+            },
+            'people.notify': ({ people: told, message, anchor }) => {
+              notices.push({ people: [...told], message, ...(anchor ? { anchor } : {}) })
+              return { notified: [...told] }
+            },
+          }
+        : {}),
+    },
+    ...(keepsComments ? { comments: { activated: (id: string) => activated.push(id) } } : {}),
   },
 })
 // As One's editor does after every read: the open threads, to a kit opened again too.

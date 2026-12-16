@@ -964,6 +964,11 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     markerVariant: () => 'cell',
     canEdit: mine,
     canDelete: (comment) => !commenter || mine(comment),
+    // The panel's search, its filters (the person's own threads and those that mention them) and
+    // its order: the workbook's (sheet by sheet, cell by cell), or the newest comment first.
+    searchable: true,
+    filters: ['open', 'resolved', 'all', 'mine'],
+    sort: 'position',
   }
   const findOptions = useSheetFind(editor)
 

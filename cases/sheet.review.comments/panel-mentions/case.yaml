@@ -1,0 +1,30 @@
+format: 1
+id: sheet.review.comments/panel-mentions
+feature: sheet.review.comments
+intent: "In the editor's comments panel, search narrows the list to the threads whose text matches; the open, resolved, all and mine filters show the right threads (mine: the person's own and those that mention them); sorting by newest puts the newest comment first (comment.list gives each comment's time). On a host that offers people.mention and people.notify, @ in a new comment, a reply and an edit offers the host's people; the mentions reach comment.list, show marked, and the host is told once of the people each post adds; the saved .xlsx holds them as the format's mentions with the mentioned person in the persons part, and the file alone reads them back. A thread lives its whole life through the panel: new, reply, edit, go to, resolve, delete, save, reopen."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/comments-panel.mjs, web/tests/comments-host.html, kition-plan plans/2026-12-14-office-comments-ooxml.md section 12 (I1, I5; N7)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_mentions_ranges
+      filter: when_each_comment_was_written
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-panel.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-panel.mjs, webkit]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 180
+since: "2026-12-15"
