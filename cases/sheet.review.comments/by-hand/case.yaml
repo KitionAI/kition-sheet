@@ -1,0 +1,23 @@
+format: 1
+id: sheet.review.comments/by-hand
+feature: sheet.review.comments
+intent: "A person comments on exactly the cells they select, with the mouse and the keyboard: a pressed cell or a dragged range, New Comment from the cell's context menu (also for a person who may only comment), the panel's New or the shortcut, the cells marked while the comment is written and scrolled; the thread on that range, its corner marked; pressing the thread in the panel brings its sheet and range back into view, selected, its mark stronger, even when its cell is already the active one; the thread stays when its cell is typed over, moves with a row inserted above, goes with its row and comes back with undo; saved and opened again it is the same; a viewer sees and opens it and is offered no New Comment."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/comments-by-hand.mjs, web/tests/comments-host.html, kition-plan plans/2026-12-16-comments-by-hand.md (H1-H10)
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-by-hand.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-by-hand.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 240
+since: "2026-12-16"

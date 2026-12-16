@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-comment-goto-place
+feature: sheet.review.comments
+intent: "Going to a comment thread about a range (the panel, the next or previous comment) selects the range with the thread's cell active, not the thread's cell alone; and the editor shows it even when the thread's cell is already the active one, scrolled out of view, or on another sheet."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: web/tests/comments-by-hand.mjs step 5, kition-plan plans/2026-12-16-comments-by-hand.md H7
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: comment_mentions_ranges
+      filter: going_to_a_range_thread_selects_its_range_with_its_cell_active
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-by-hand.mjs, chromium]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 240
+since: "2026-12-16"

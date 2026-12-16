@@ -1,6 +1,6 @@
 format: 1
 kit: sheet
-updated: "2026-12-15"
+updated: "2026-12-16"
 gate_budget_s: 600
 protected: []
 features:
@@ -1149,6 +1149,7 @@ features:
       - web/tests/comments-file.mjs
       - web/tests/comments-panel.mjs
       - web/tests/comments-range.mjs
+      - web/tests/comments-by-hand.mjs
       - web/tests/commentsHost.ts
       - web/src/engine.ts
       - web/src/App.tsx
@@ -1178,6 +1179,8 @@ features:
       - sheet.review.comments/range-threads
       - sheet.review.comments/panel-mentions
       - sheet.review.comments/range-by-hand
+      - sheet.review.comments/by-hand
+      - regressions/issue-comment-goto-place
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"
