@@ -250,3 +250,21 @@ fn any_cell_of_a_range_finds_its_thread_for_a_new_comment_and_a_visit() {
     assert_eq!(listed(&mut s, "C3")["note"], json!(true));
     assert!(s.execute("comment.goto", json!({"id": "Sheet1!E5"})).is_err());
 }
+
+#[test]
+fn going_to_a_range_thread_selects_its_range_with_its_cell_active() {
+    let mut s = session();
+    run(&mut s, "select.set", json!({"range": "B2:D4", "active": "B2"}));
+    run(&mut s, "comment.add", json!({"body": "About the block", "author": "Ann", "anchor": {"label": "Sheet1!B2:D4"}}));
+    run(&mut s, "comment.add", json!({"body": "One cell", "author": "Ann", "anchor": {"label": "Sheet1!F7"}}));
+    // From a cell far away, from the panel or the next and previous comment: the place is the range.
+    run(&mut s, "select.set", json!({"range": "A20"}));
+    run(&mut s, "comment.goto", json!({"id": "Sheet1!B2"}));
+    let selection = s.doc().unwrap().selection.clone();
+    assert_eq!((selection.active, selection.ranges.clone()), (at("B2"), vec![RangeRef::parse("B2:D4").unwrap()]));
+    run(&mut s, "comment.next", json!({}));
+    assert_eq!(s.doc().unwrap().selection.ranges, vec![RangeRef::cell(at("F7"))], "a thread on one cell selects the cell");
+    run(&mut s, "comment.previous", json!({}));
+    let selection = s.doc().unwrap().selection.clone();
+    assert_eq!((selection.active, selection.ranges), (at("B2"), vec![RangeRef::parse("B2:D4").unwrap()]));
+}

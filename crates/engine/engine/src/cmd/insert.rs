@@ -288,7 +288,7 @@ pub fn specs() -> Vec<CommandSpec> {
             show_note
         ),
         cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one)", has_doc, list_comments),
-        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell (`id` may name any cell of a thread's range)", has_doc, |s, p| goto_comment(s, p, 0)),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell, and a range thread's range (`id` may name any cell of a thread's range)", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
         cmd!(noundo "view.comments", "Comments", ["Review", "Comments"], None, "{value?: bool} → {value}: shows or hides the comments panel (without `value`: toggles)", has_doc, show_comments),
@@ -2570,7 +2570,7 @@ fn mentions_json(wb: &Workbook, mentions: &[Mention]) -> Json {
 }
 
 /// `comment.goto` (`step` 0), `comment.next` (1) and `comment.previous` (-1): selects a thread's
-/// cell, on its sheet.
+/// cell, on its sheet; a thread about a range selects the range, its cell active.
 fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
     let cmd = match step {
         0 => "comment.goto",
@@ -2604,9 +2604,14 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
         },
     };
     let id = comment_id(&d.wb, target.0, target.1);
+    // A thread about a range: the range is selected, its cell active.
+    let range = d.wb.sheet(target.0).and_then(|sh| sh.comments.get(&target.1)).and_then(|c| c.range).filter(|r| r.contains(target.1));
     let dd = s.doc_mut()?;
     dd.wb_switch_sheet(target.0);
-    dd.selection = crate::Selection::at(target.1);
+    dd.selection = match range {
+        Some(range) => crate::Selection { active: target.1, anchor: target.1, ranges: vec![range] },
+        None => crate::Selection::at(target.1),
+    };
     Ok(json!({"id": id}))
 }
 

@@ -5954,7 +5954,7 @@
   }
  },
  "comment.goto": {
-  "description": "Selects the cell of a comment thread, on its sheet, and answers its id.",
+  "description": "Selects the cell of a comment thread, on its sheet (a thread about a range: the range, its cell active), and answers its id.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5972,7 +5972,7 @@
   }
  },
  "comment.next": {
-  "description": "Selects the next comment thread's cell (after `id`, else after the active cell; round to the first) and answers its id.",
+  "description": "Selects the next comment thread's cell (a thread about a range: the range, its cell active; after `id`, else after the active cell; round to the first) and answers its id.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5990,7 +5990,7 @@
   }
  },
  "comment.previous": {
-  "description": "Selects the previous comment thread's cell (before `id`, else before the active cell; round to the last) and answers its id.",
+  "description": "Selects the previous comment thread's cell (a thread about a range: the range, its cell active; before `id`, else before the active cell; round to the last) and answers its id.",
   "output": {
    "additionalProperties": true,
    "properties": {
