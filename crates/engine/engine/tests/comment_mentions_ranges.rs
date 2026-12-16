@@ -224,3 +224,47 @@ fn a_threads_range_resizes_with_its_lines_stays_put_in_a_sort_and_moves_with_a_c
         s.doc().unwrap().wb.active().unwrap().comments.values().filter(|c| c.text == "Sorted away").map(|c| c.range).collect();
     assert_eq!(ranges, [None]);
 }
+
+#[test]
+fn any_cell_of_a_range_finds_its_thread_for_a_new_comment_and_a_visit() {
+    let mut s = session();
+    run(&mut s, "select.set", json!({"range": "B2:D4", "active": "B2"}));
+    run(&mut s, "comment.add", json!({"body": "About the block", "author": "Ann", "anchor": {"label": "Sheet1!B2:D4"}}));
+    // A new comment on a cell of the range is the thread's reply, as on the thread's own cell.
+    run(&mut s, "select.set", json!({"range": "D4"}));
+    let added = run(&mut s, "comment.add", json!({"body": "From D4", "author": "Bo"}));
+    assert_eq!(added["id"], json!("Sheet1!B2"), "{added}");
+    let all = run(&mut s, "comment.list", json!({}));
+    assert_eq!(all.as_array().map(Vec::len), Some(1), "no thread of its own on D4: {all}");
+    assert_eq!(listed(&mut s, "B2")["comments"][1]["body"], json!("From D4"));
+    // The same through an anchor on a cell of the range.
+    run(&mut s, "comment.add", json!({"body": "From C3", "author": "Cy", "anchor": {"label": "Sheet1!C3"}}));
+    assert_eq!(listed(&mut s, "B2")["comments"].as_array().map(Vec::len), Some(3));
+    // Going to a cell of the range goes to the thread: its cell is selected.
+    run(&mut s, "select.set", json!({"range": "A9"}));
+    let went = run(&mut s, "comment.goto", json!({"id": "Sheet1!C4"}));
+    assert_eq!(went["id"], json!("Sheet1!B2"));
+    assert_eq!(s.doc().unwrap().selection.active, at("B2"));
+    // A note stays on its own cell, and a cell outside the range has no thread.
+    run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "A note", "author": "Ann"}));
+    assert_eq!(listed(&mut s, "C3")["note"], json!(true));
+    assert!(s.execute("comment.goto", json!({"id": "Sheet1!E5"})).is_err());
+}
+
+#[test]
+fn comment_list_gives_when_each_comment_was_written() {
+    let mut s = session();
+    run(&mut s, "comment.add", json!({"cell": "B2", "body": "First", "author": "Ann"}));
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Second", "author": "Bo"}));
+    run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "A note", "author": "Cy"}));
+    let written = |c: &Json| c["created"].as_str().map(str::to_owned);
+    let thread = listed(&mut s, "B2");
+    let times: Vec<Option<String>> = thread["comments"].as_array().unwrap().iter().map(written).collect();
+    assert!(times.iter().all(|t| t.as_deref().is_some_and(|t| t.len() == 20 && t.ends_with('Z'))), "{thread}");
+    // A note's time is not kept.
+    assert_eq!(written(&listed(&mut s, "C3")["comments"][0]), None);
+    // Saved and opened again, the times are the file's.
+    let (_, back) = reopened(&s);
+    let c = back.sheets[0].comments.get(&at("B2")).unwrap();
+    assert_eq!(Some(c.info.created.clone()), times[0]);
+}

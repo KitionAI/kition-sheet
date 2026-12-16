@@ -153,7 +153,8 @@ A command acts on what its parameters name, never on the person's selection or a
 - **Comments** are `CommentThread` objects: `anchor`, `kind` (`note` or `thread`), `resolved`,
   `hidden`, `range` (a thread about a range of cells) and `comments` (each with `author`, `name`,
   `body`, `created` and `mentions`). Add one with `comment.add {cell, body}`; anchored on a range
-  (`anchor: {label: "Sheet1!B3:D7"}`), a thread is on the active cell and about the range. To
+  (`anchor: {label: "Sheet1!B3:D7"}`), a thread is on the active cell and about the range, and a
+  comment added on any cell of the range is that thread's reply. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
   (`start`, `length` in UTF-16 units over `@Name`). A cell holds a note or a thread; a note takes no
   reply or mentions until `comment.convertNotes {cell}` makes it a thread.

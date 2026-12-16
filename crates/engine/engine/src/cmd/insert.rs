@@ -220,7 +220,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             None,
-            "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id} (a cell that has a thread gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`)",
+            "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id} (a cell that has a thread, or is in a thread's range, gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`)",
             has_doc,
             |s, p| add_comment(s, p, true)
         ),
@@ -287,8 +287,8 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             show_note
         ),
-        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one)", has_doc, list_comments),
-        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell", has_doc, |s, p| goto_comment(s, p, 0)),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell (`id` may name any cell of a thread's range)", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
         cmd!(noundo "view.comments", "Comments", ["Review", "Comments"], None, "{value?: bool} → {value}: shows or hides the comments panel (without `value`: toggles)", has_doc, show_comments),
@@ -2201,11 +2201,14 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     // A comment is on one cell: anchored on a selected range, it is on the range's active cell.
     let active = (sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
     let at = active.or_else(|| cell_param(p, "cell")).unwrap_or(d.selection.active);
-    // A thread is about the range it is anchored on (the anchor's, else the selected one), kept
-    // beside its cell; a note is about its cell alone.
     let selected = (on_selection && sheet == d.wb.active_sheet)
         .then(|| d.selection.ranges.iter().rev().find(|r| r.contains(d.selection.active)).copied())
         .flatten();
+    // A comment on a cell of a thread's range goes to that thread, as one on the thread's own
+    // cell does (any cell of a range finds its thread); a note is about its cell alone.
+    let at = if threaded { covering(s, sheet, at)? } else { at };
+    // A thread is about the range it is anchored on (the anchor's, else the selected one), kept
+    // beside its cell; a note is about its cell alone.
     let range = anchor_range(p).or(selected).filter(|r| threaded && r.contains(at) && !r.is_single());
     let text = comment_text(p, cmd)?;
     let asked = mentions_param(p, &text, cmd)?;
@@ -2526,11 +2529,14 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         if !quote.is_empty() {
             anchor["quote"] = json!(quote);
         }
-        // A comment's time is not kept: `created` is left out.
-        // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1).
+        // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1);
+        // `created` when the comment was written, if known (a note's time is not kept).
         let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
             let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
             let mut comment = json!({"id": n.to_string(), "author": author, "name": who, "body": body});
+            if !info.created.is_empty() {
+                comment["created"] = json!(info.created);
+            }
             if !info.mentions.is_empty() {
                 comment["mentions"] = mentions_json(wb, &info.mentions);
             }
@@ -2586,7 +2592,11 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
     };
     let order = |(si, c): (usize, CellRef)| (si, c.row, c.col);
     let target = match step {
-        0 => all.iter().copied().find(|t| *t == from).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?,
+        // Any cell of a thread's range finds the thread.
+        0 => {
+            let from = (from.0, covering(s, from.0, from.1)?);
+            all.iter().copied().find(|t| *t == from).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?
+        }
         1 => match all.iter().copied().find(|t| order(*t) > order(from)).or_else(|| all.first().copied()) {
             Some(t) => t,
             None => return Ok(json!({})),

@@ -48,3 +48,26 @@ fn a_range_threads_place_is_its_range_and_its_marker_is_on_its_cell() {
     let one = run(&mut doc, "editor.commentPlaces", json!({ "anchors": [{ "label": "Sheet1!H2" }] }))["places"][0].clone();
     assert!(one.get("cell").is_none(), "{one}");
 }
+
+#[test]
+fn a_cell_of_a_range_threads_range_anchors_a_new_comment_on_the_range() {
+    let mut doc = SheetDocument::create("Ranges.xlsx", 0, 0).unwrap();
+    run(&mut doc, "select.set", json!({ "range": "B2:D4", "active": "B2" }));
+    let anchor = run(&mut doc, "editor.commentAnchor", json!({}))["anchor"].clone();
+    assert_eq!(anchor["label"], json!("Sheet1!B2:D4"), "{anchor}");
+    run(&mut doc, "comment.add", json!({ "body": "About the block", "author": "Ann", "anchor": anchor }));
+    // One cell of the range: the selection's anchor is the thread's range, and a comment there is its reply.
+    run(&mut doc, "select.set", json!({ "range": "D4" }));
+    let inside = run(&mut doc, "editor.commentAnchor", json!({}))["anchor"].clone();
+    assert_eq!(inside["label"], json!("Sheet1!B2:D4"), "{inside}");
+    assert_eq!(run(&mut doc, "comment.add", json!({ "body": "From D4", "author": "Bo", "anchor": inside }))["id"], json!("Sheet1!B2"));
+    let threads = run(&mut doc, "comment.list", json!({}));
+    assert_eq!(threads.as_array().map(Vec::len), Some(1), "{threads}");
+    assert_eq!(threads[0]["comments"].as_array().map(Vec::len), Some(2), "{threads}");
+    // A cell outside the range, and a cell with a comment of its own, anchor on themselves.
+    run(&mut doc, "select.set", json!({ "range": "E5" }));
+    assert_eq!(run(&mut doc, "editor.commentAnchor", json!({}))["anchor"]["label"], json!("Sheet1!E5"));
+    run(&mut doc, "comment.addNote", json!({ "cell": "C3", "body": "A note", "author": "Ann" }));
+    run(&mut doc, "select.set", json!({ "range": "C3" }));
+    assert_eq!(run(&mut doc, "editor.commentAnchor", json!({}))["anchor"]["label"], json!("Sheet1!C3"));
+}

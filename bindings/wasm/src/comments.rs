@@ -43,15 +43,20 @@ impl SheetDocument {
     }
 
     /// The anchor of the selected range that holds the active cell, on the active sheet: its ids
-    /// and a label (`Sheet1!B3:D7`). Makes the workbook's replica if it has none yet.
+    /// and a label (`Sheet1!B3:D7`). One cell of a thread's range (not a cell with a comment of
+    /// its own) answers the thread's range, as a new comment there goes to that thread. Makes the
+    /// workbook's replica if it has none yet.
     fn comment_anchor(&mut self) -> Result<Json, String> {
         let (sheet, range, name) = {
             let st = self.doc_state()?;
             let selection = &st.selection;
             let range = selection.ranges.iter().rev().find(|range| range.contains(selection.active)).or(selection.ranges.last()).copied();
             let range = range.ok_or("nothing is selected")?;
-            let name = st.wb.sheets.get(st.wb.active_sheet).map(|sheet| sheet.name.clone()).ok_or("the workbook has no sheets")?;
-            (st.wb.active_sheet, range, name)
+            let shown = st.wb.sheets.get(st.wb.active_sheet).ok_or("the workbook has no sheets")?;
+            let covered = range.is_single() && !shown.comments.contains_key(&range.start);
+            let thread = covered.then(|| shown.comments.values().find_map(|c| c.range.filter(|r| c.threaded && r.contains(range.start)))).flatten();
+            let range = thread.unwrap_or(range);
+            (st.wb.active_sheet, range, shown.name.clone())
         };
         // The replica names the range's lines; it is made lazily, so make it now.
         self.session.version().map_err(crate::engine_error)?;

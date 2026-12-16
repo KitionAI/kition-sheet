@@ -945,6 +945,13 @@ impl SheetDocument {
                     .map(|range| range.start)
                     .unwrap_or(state.selection.active);
                 let mut ranges = vec![RangeRef::new(at, at)];
+                // A cell of a thread's range (with no comment of its own) writes that thread: its
+                // cell is held as well.
+                if (command != "comment.addNote" && !sheet.comments.contains_key(&at))
+                    && let Some((cell, _)) = sheet.comments.iter().find(|(_, c)| c.range.is_some_and(|r| r.contains(at)))
+                {
+                    ranges.push(RangeRef::new(*cell, *cell));
+                }
                 // A thread moved within its sheet holds the cell it goes to as well.
                 if command == "comment.move" {
                     let split =
