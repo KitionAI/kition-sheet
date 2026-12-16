@@ -587,6 +587,20 @@
   pointer-events: none;
   border: 2px dashed var(--kit-accent, #c27c0e);
 }
+/* The cells a comment being written goes on, while it is written. */
+.sheet-comment-pending {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 2px dashed var(--kit-primary, #2f6fde);
+  background: color-mix(in srgb, var(--kit-primary, #2f6fde) 8%, transparent);
+}
+/* A thread's cells, where the thread shown beside its marker is anchored: nothing drawn. */
+.sheet-comment-area {
+  position: absolute;
+  pointer-events: none;
+}
 .sheet-comment-preview {
   background: var(--kit-surface, #fff);
 }

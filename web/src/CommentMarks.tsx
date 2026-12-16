@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Popover, PopoverAnchor, PopoverContent } from '@kition/tessera/ui'
 import { CommentMarker, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
 import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
@@ -43,15 +44,6 @@ export function useCommentMarks(doc: KitEngine | null) {
   return { anchor, run }
 }
 
-/**
- * The comment threads marked on the grid (KitCommon CM-C8, Tessera's cell corner), each at its
- * cell's top-right where the canvas draws the cell now: the workbook's own (the editor frame's
- * `comment.list`). Pressing one opens the thread in the comments panel.
- * The markers follow the threads, every change of the workbook (rows and columns inserted, deleted,
- * resized), and the sheet shown: `change` is the workbook's revision, which moving the selection
- * does not change, so clicking and moving the cursor do not place them again. Only open threads
- * are placed (a resolved thread has no marker).
- */
 /** A note or thread as its box or preview shows it: its first comment, its replies, where its cell is, a note's look from the file. */
 type Shown = { id: string; note: boolean; shown: boolean; text: string; replies: number; x: number; y: number; look?: NoteLook }
 
@@ -78,13 +70,34 @@ async function shownThreads(run: (command: string, params: Record<string, unknow
   return out
 }
 
+/**
+ * The comment threads marked on the grid (KitCommon CM-C8, Tessera's cell corner), each at its
+ * cell's top-right where the canvas draws the cell now: the workbook's own (the editor frame's
+ * `comment.list`). Pressing one shows its thread: beside the thread's cells when the frame's
+ * markers show threads (`markers: 'kit'`), else in the comments panel.
+ * The markers follow the threads, every change of the workbook (rows and columns inserted, deleted,
+ * resized), and the sheet shown: `change` is the workbook's revision, which moving the selection
+ * does not change, so clicking and moving the cursor do not place them again. Open threads are
+ * placed, and a resolved one only while it is selected (in the panel). The cells a comment being
+ * written goes on are marked (dashed) until it is sent or cancelled.
+ */
 export function CommentMarkers({ run, change, sheet, views, pins, label, notesShown = false, repliesLabel }: { run: (command: string, params: Record<string, unknown>) => Promise<string>; change: unknown; sheet: string | undefined; views: ViewStore; pins: Pins; label: (count: number) => string; notesShown?: boolean; repliesLabel?: (count: number) => string }) {
   const comments = useFrameComments()
   const own = comments?.threads
+  const selected = comments?.selected ?? null
   const [markers, setMarkers] = useState<Marker[]>([])
+  // Each marked thread's cells (its range, or its cell), in document pixels: a thread shown beside
+  // its marker is placed beside them, so that it covers none of them.
+  const [areas, setAreas] = useState<ReadonlyMap<string, Rect>>(new Map())
   // Notes shown on the grid (by themselves, or all of them) and the hovered marker's preview.
   const [shown, setShown] = useState<Shown[]>([])
   const [hovered, setHovered] = useState<string | null>(null)
+  // The thread shown beside its marker (when the frame's markers show threads, `markers: 'kit'`).
+  const [opened, setOpened] = useState<string | null>(null)
+  // The cells a comment being written goes on (the new thread's field's place, fixed when New
+  // Comment was pressed): marked while it is written, wherever the person scrolls or selects.
+  const writing = comments?.shown ? ((comments.panelProps.newThread as KitCommentAnchor | null | undefined)?.label ?? null) : null
+  const [pending, setPending] = useState<Rect | null>(null)
   useEffect(() => {
     let current = true
     shownThreads(run)
@@ -100,12 +113,20 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
   }, [change, sheet, own, run])
   useEffect(() => {
     let current = true
+    // Open threads, and a resolved one while it is selected (in the panel).
     const ownThreads = (own ?? [])
-      .filter((thread) => !thread.resolved)
+      .filter((thread) => !thread.resolved || thread.id === selected)
       .map((thread) => ({ id: thread.id, anchor: thread.anchor as KitCommentAnchor, resolved: thread.resolved, count: thread.comments.length }))
     ownPlaces(run, ownThreads.map((thread) => thread.anchor))
       .then((places) => {
-        if (current) setMarkers(commentMarkers(ownThreads, places))
+        if (!current) return
+        setMarkers(commentMarkers(ownThreads, places, selected))
+        const found = new Map<string, Rect>()
+        ownThreads.forEach((thread, index) => {
+          const area = places[index]?.found && places[index]?.active ? places[index]?.area : undefined
+          if (area) found.set(thread.id, pixels(area))
+        })
+        setAreas(found)
       })
       .catch(() => {
         if (current) setMarkers([])
@@ -113,10 +134,31 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
     return () => {
       current = false
     }
-  }, [change, sheet, own, run])
+  }, [change, sheet, own, run, selected])
+  useEffect(() => {
+    let current = true
+    if (!writing) {
+      setPending(null)
+      return undefined
+    }
+    ownPlaces(run, [{ label: writing }])
+      .then(([place]) => {
+        if (current) setPending(place?.found && place.active && place.area ? pixels(place.area) : null)
+      })
+      .catch(() => {
+        if (current) setPending(null)
+      })
+    return () => {
+      current = false
+    }
+  }, [writing, change, sheet, run])
   const view = useSyncExternalStore(views.subscribe, views.get)
   if (!view) return null
-  const boxes = shown.filter((thread) => (thread.note ? noteShows(thread, notesShown, hovered === thread.id) : hovered === thread.id))
+  const boxes = shown.filter((thread) => opened !== thread.id && (thread.note ? noteShows(thread, notesShown, hovered === thread.id) : hovered === thread.id))
+  const onCanvas = (rect: Rect) => {
+    const at = toScreen(view, pins, rect.x, rect.y)
+    return { left: at.x, top: at.y, width: rect.width * view.zoom, height: rect.height * view.zoom }
+  }
   return (
     <>
       {boxes.map((thread) => {
@@ -154,44 +196,86 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
           </div>
         )
       })}
+      {pending ? <div className="sheet-comment-pending" style={onCanvas(pending)} data-testid="sheet-comment-pending" /> : null}
       {comments && markers.map((marker) => {
         // A thread about a range: the range outlined while its thread is hovered or selected.
         if (!marker.range || (hovered !== marker.thread && !comments.markerProps(marker.thread)?.selected)) return null
-        const at = toScreen(view, pins, marker.range.x, marker.range.y)
-        return (
-          <div
-            key={`range-${marker.thread}`}
-            className="sheet-comment-range"
-            style={{ left: at.x, top: at.y, width: marker.range.width * view.zoom, height: marker.range.height * view.zoom }}
-            data-testid="sheet-comment-range"
-            data-thread={marker.thread}
-          />
-        )
+        return <div key={`range-${marker.thread}`} className="sheet-comment-range" style={onCanvas(marker.range)} data-testid="sheet-comment-range" data-thread={marker.thread} />
       })}
       {comments && markers.map((marker) => {
         const at = markerTarget(view, pins, marker)
         const props = comments.markerProps(marker.thread)
-        if (!at || !props) return null
+        if (!props) return null
+        // The frame's thread for this marker (`markers: 'kit'`): shown beside the thread's cells,
+        // anchored to all of them, so that it covers none (a thread's own popover would sit beside
+        // its corner, over the rest of its range).
+        const { renderThread, onPress, ...marked } = props
+        const area = areas.get(marker.thread)
+        const beside =
+          renderThread && area ? (
+            <Popover
+              key={`thread-${marker.thread}`}
+              open={opened === marker.thread}
+              onOpenChange={(open) => {
+                if (!open) setOpened((was) => (was === marker.thread ? null : was))
+              }}
+            >
+              <PopoverAnchor asChild>
+                <div className="sheet-comment-area" style={onCanvas(area)} aria-hidden="true" />
+              </PopoverAnchor>
+              <PopoverContent
+                className="kui-comment-popover"
+                side="right"
+                align="start"
+                sideOffset={6}
+                // A press on the thread's own marker toggles it (below), not a press outside.
+                onInteractOutside={(event) => {
+                  if (event.target instanceof Element && event.target.closest('.sheet-comment-marker')?.getAttribute('data-thread') === marker.thread) event.preventDefault()
+                }}
+                data-testid={props.testId ? `${props.testId}-popover` : undefined}
+              >
+                {opened === marker.thread ? renderThread(() => setOpened(null)) : null}
+              </PopoverContent>
+            </Popover>
+          ) : null
+        if (!at) return beside
         return (
-          <div
-            key={marker.thread}
-            className="sheet-comment-marker"
-            style={{ left: at.left, top: at.top, width: MARKER_TARGET, height: MARKER_TARGET }}
-            data-testid="sheet-comment-marker"
-            data-thread={marker.thread}
-            // Hovered, a note shows and a thread's first comment previews.
-            onPointerEnter={() => setHovered(marker.thread)}
-            onPointerLeave={() => setHovered((was) => (was === marker.thread ? null : was))}
-            onPointerDown={(event) => event.stopPropagation()}
-            // The whole target opens the thread, not only the corner the marker draws.
-            onClick={(event) => {
-              if (event.target === event.currentTarget) event.currentTarget.querySelector('button')?.click()
-            }}
-          >
-            <CommentMarker {...props} label={label(marker.count)} />
-          </div>
+          <Fragment key={marker.thread}>
+            {beside}
+            <div
+              className="sheet-comment-marker"
+              style={{ left: at.left, top: at.top, width: MARKER_TARGET, height: MARKER_TARGET }}
+              data-testid="sheet-comment-marker"
+              data-thread={marker.thread}
+              // Hovered, a note shows and a thread's first comment previews.
+              onPointerEnter={() => setHovered(marker.thread)}
+              onPointerLeave={() => setHovered((was) => (was === marker.thread ? null : was))}
+              onPointerDown={(event) => event.stopPropagation()}
+              // The whole target opens the thread, not only the corner the marker draws.
+              onClick={(event) => {
+                if (event.target === event.currentTarget) event.currentTarget.querySelector('button')?.click()
+              }}
+            >
+              <CommentMarker
+                {...marked}
+                onPress={(event) => {
+                  onPress?.(event)
+                  if (renderThread) setOpened((was) => (was === marker.thread ? null : marker.thread))
+                }}
+                label={label(marker.count)}
+              />
+            </div>
+          </Fragment>
         )
       })}
     </>
   )
+}
+
+/** A rectangle in document pixels. */
+type Rect = { x: number; y: number; width: number; height: number }
+
+/** A place's area (points) in document pixels, as the canvas draws the cells. */
+function pixels(area: { x: number; y: number; width: number; height: number }): Rect {
+  return { x: (area.x * 4) / 3, y: (area.y * 4) / 3, width: (area.width * 4) / 3, height: (area.height * 4) / 3 }
 }

@@ -119,13 +119,13 @@ export async function ownPlaces(run: RunEngine, anchors: readonly KitCommentAnch
 
 /**
  * The markers to draw: one per open thread whose anchor is on the active sheet (resolved threads
- * are not marked unless the person shows them, CM-C8).
+ * are not marked unless the person shows them, CM-C8: a resolved thread while it is `selected`).
  */
-export function commentMarkers(threads: readonly MarkedThread[], places: readonly CommentPlace[]): CommentMarker[] {
+export function commentMarkers(threads: readonly MarkedThread[], places: readonly CommentPlace[], selected: string | null = null): CommentMarker[] {
   const markers: CommentMarker[] = []
   threads.forEach((thread, index) => {
     const place = places[index]
-    if (thread.resolved || !place?.found || !place.active || !place.area) return
+    if ((thread.resolved && thread.id !== selected) || !place?.found || !place.active || !place.area) return
     // A thread about a range is marked on its own cell.
     const { x, y, width } = place.cell ?? place.area
     if (![x, y, width].every(Number.isFinite)) return

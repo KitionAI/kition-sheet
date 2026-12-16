@@ -98,3 +98,11 @@ test('a thread about a range is marked on its own cell, with its range to outlin
   const places = [{ found: true, active: true, area: { x: 60, y: 30, width: 90, height: 45 }, cell: { x: 120, y: 60, width: 30, height: 15 } }]
   assert.deepEqual(commentMarkers([thread('t1')], places), [{ thread: 't1', x: 200, y: 80, count: 1, range: { x: 80, y: 40, width: 120, height: 60 } }])
 })
+
+test('a resolved thread is marked while it is selected, and only then', () => {
+  const places = [{ found: true, active: true, area: { x: 82.5, y: 45.75, width: 48, height: 15 } }]
+  const resolved = [thread('t1', { resolved: true })]
+  assert.deepEqual(commentMarkers(resolved, places), [])
+  assert.deepEqual(commentMarkers(resolved, places, 't2'), [])
+  assert.deepEqual(commentMarkers(resolved, places, 't1'), [{ thread: 't1', x: 174, y: 61, count: 1 }])
+})

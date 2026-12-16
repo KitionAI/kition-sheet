@@ -135,10 +135,27 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const owed = useMemo(() => repaintFor(handed.current, opened.change, drawnNow()), [opened.change])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as above
   useLayoutEffect(() => { handed.current = { change: opened.change.revision, drawn: drawnNow() } }, [opened.change])
+  // Going to a comment thread (the comments panel, a marker, the next or previous comment) shows
+  // its cell even when the active cell does not move or the thread is on another sheet, which a
+  // move of the active cell alone does not (below): the thread the person went to, by its id.
+  const [wentTo, setWentTo] = useState<{ sheet: string; cell: string } | null>(null)
   // The editor shows why a workbook did not open in its own language too.
   const session = useMemo(() => {
     const shown = owed === opened.change ? opened : { ...opened, change: owed }
-    return opened.failure ? { ...shown, failure: localizeError(phrase, t, opened.failure) } : shown
+    const base = opened.failure ? { ...shown, failure: localizeError(phrase, t, opened.failure) } : shown
+    const run: typeof base.run = (command, params, damage, options) => {
+      const ran = base.run(command, params, damage, options)
+      if (command === 'comment.goto' || command === 'comment.next' || command === 'comment.previous') {
+        void ran
+          .then((answer) => {
+            const at = threadCell(answer)
+            if (at) setWentTo(at)
+          })
+          .catch(() => undefined)
+      }
+      return ran
+    }
+    return { ...base, run }
   }, [opened, owed, phrase, t])
   // A command refused says why in the editor's language (the engine's messages are English).
   const editor = useKitEditorState(session, host, t, 'sheet', phrase, undefined, {
@@ -557,14 +574,14 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // show it, past the frozen rows and columns; a click on a cell in view leaves the view where it is (one partly in view is brought in
   // whole). Showing another sheet keeps the place that sheet was left at.
   const followed = useRef<{ sheet: string; active: string; received: number } | null>(null)
-  const reveal = (rect: [number, number, number, number]) => {
+  const reveal = (rect: [number, number, number, number], from?: { x: number; y: number }) => {
     const view = views.get()
     if (!view || !doc) return
     const [x0, y0, x1, y1] = rect
     const { left, top } = doc.pinned ?? { left: 0, top: 0 }
     const width = view.width / view.zoom
     const height = view.height / view.zoom
-    let { x, y } = view
+    let { x, y } = from ?? view
     if (x0 >= left) {
       if (x0 - x < left) x = x0 - left
       else if (x1 - x > width) x = Math.min(x0 - left, x1 - width)
@@ -593,6 +610,15 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     reveal(state.activeRect)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the active cell moves
   }, [state?.sheet, state?.active, state?.activeRect?.join(), state?.received])
+  // A thread gone to: once the workbook shows its sheet and cell, the view shows the cell, from
+  // where that sheet is scrolled (a sheet shown again returns to its place first, above).
+  useEffect(() => {
+    if (!wentTo || !state?.activeRect || state.sheet !== wentTo.sheet || state.active !== wentTo.cell) return
+    setWentTo(null)
+    // Where the sheet is scrolled: kept as the view moves, and where a sheet shown again returns.
+    reveal(state.activeRect, sheetViews.current.get(state.sheet))
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when the thread's cell is shown
+  }, [wentTo, state?.sheet, state?.active, state?.activeRect?.join()])
   // Typing in (or F2 on) an active cell scrolled out of view brings it back first:
   // the first character shows where it goes.
   const typing = useRef(false)
@@ -959,6 +985,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
   const commentOptions: CommentsOptions = {
     revisionKey: state?.commentsKey,
+    // A press on a marker opens the thread in the panel. With `kit` the thread shows beside its
+    // cells instead (CommentMarks.tsx), as the comments-by-hand rule H6 asks; tests/comments.mjs
+    // still fixes the panel (a viewer's press), which the owner decides on.
     markers: 'panel',
     selectionAnchor: comments.anchor,
     markerVariant: () => 'cell',
@@ -1069,6 +1098,22 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
 }
 
 /** A figure as the status bar shows it: up to 15 significant digits, without float noise. */
+/** The sheet and cell of the thread a `comment.goto` (`next`, `previous`) answer names (`{id: "Sheet1!B3"}`). */
+function threadCell(answer: string | null): { sheet: string; cell: string } | null {
+  let id: unknown
+  try {
+    id = answer ? (JSON.parse(answer) as { id?: unknown }).id : null
+  } catch {
+    return null
+  }
+  if (typeof id !== 'string') return null
+  const at = id.lastIndexOf('!')
+  if (at <= 0) return null
+  const name = id.slice(0, at)
+  const sheet = /^'.*'$/.test(name) ? name.slice(1, -1).replace(/''/g, "'") : name
+  return { sheet, cell: id.slice(at + 1) }
+}
+
 function figure(value: number) {
   return String(Number(value.toPrecision(15)))
 }

@@ -392,6 +392,15 @@ names; only a comment's author edits its text (by principal for one written here
 one read from a file); an editor deletes and resolves any thread, a commenter only their own and
 none in bulk. An agent or the host keeps its rights; a session that knows no one checks nothing.
 
+In the editor (`web/src/CommentMarks.tsx`) a thread is marked by its cell's corner; a thread about
+a range is outlined while its marker is hovered or it is selected. A resolved thread is marked only
+while it is selected in the comments panel. New Comment (the Review and Insert tabs, the cell's
+context menu, also for a person who may only comment, the panel's New, Cmd+Alt+M) opens the
+panel's new thread on the selection, whose cells stay marked (dashed) until it is sent or
+cancelled, wherever the grid is scrolled. Going to a thread (the panel, a marker, the next or
+previous comment) selects its cell, or its range with its cell active, and shows it, from another
+sheet or with the cell already active.
+
 ## Pictures and parts as host assets
 
 The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as

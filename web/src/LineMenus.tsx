@@ -156,14 +156,23 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
     else go('cell.merge')
   }
   // A workbook open read-only (a viewer): only what reads, Copy and Select All, on a cell, a
-  // heading or the corner alike; none of the rows that edit, not even greyed.
+  // heading or the corner alike; none of the rows that edit, not even greyed. A person who may
+  // comment also gets New Comment on a cell's menu (the comments panel's new thread on the
+  // selection), as an editor does.
   if (readOnly) {
+    const comment = (menu?.target === 'cell' || menu?.target === 'all') && enabled('comment.add')
     return (
       <ContextMenu at={menu?.at ?? null} onClose={close} label={t('gridMenu')} testId="sheet-grid-menu">
         {menu ? (
           <>
             {clipboardItems({ cut: false, copy: { onSelect: () => onClipboard('copy'), disabled: !enabled('edit.copy') }, paste: false, delete: false })}
             <CommandItem command="edit.selectAll" />
+            {comment ? (
+              <>
+                <MenuSeparator />
+                <MenuItem label={t('commonNewComment')} onSelect={() => void run('comment.add')} testId="sheet-grid-menu-comment" />
+              </>
+            ) : null}
           </>
         ) : null}
       </ContextMenu>
