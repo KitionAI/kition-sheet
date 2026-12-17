@@ -1242,6 +1242,10 @@
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
     "type": "string"
+   },
+   "column": {
+    "description": "the column to sort by: its letter (\"B\") or its offset in the range from 0; default: the active cell's column",
+    "oneOf": [{ "type": "string" }, { "type": "integer" }]
    }
   }
  },
@@ -1251,6 +1255,10 @@
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
     "type": "string"
+   },
+   "column": {
+    "description": "the column to sort by: its letter (\"B\") or its offset in the range from 0; default: the active cell's column",
+    "oneOf": [{ "type": "string" }, { "type": "integer" }]
    }
   }
  },
@@ -3250,7 +3258,13 @@
   }
  },
  "row.delete": {
-  "description": "Deletes whole rows (default: the selection's rows), shifting the rows below up; formulas that pointed into them become #REF!."
+  "description": "Deletes whole rows (default: the selection's rows), shifting the rows below up; formulas that pointed into them become #REF!.",
+  "params": {
+   "rows": {
+    "description": "row spans such as 3:5 or Data!3:5, or a single row number such as \"4\"; default: the selection's rows",
+    "type": "string"
+   }
+  }
  },
  "sheet.delete": {
   "description": "Deletes a sheet (default: the active one) with all its data; the last remaining sheet cannot be deleted.",

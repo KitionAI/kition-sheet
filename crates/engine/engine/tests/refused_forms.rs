@@ -127,3 +127,13 @@ fn a_link_or_a_picture_refuses_text_in_another_form() {
     refused(&mut s, "image.insert", json!({"base64": png, "at": "B2", "altText": 5}), "`altText` is text");
     refused(&mut s, "image.insert", json!({"base64": png, "at": "B2", "width": "40"}), "`width` is a number");
 }
+
+#[test]
+fn a_sort_column_outside_the_range_is_refused_not_clamped() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "A1:B3", "values": [["x", "y"], ["b", 1], ["a", 2]]})).unwrap();
+    refused(&mut s, "data.sortAscending", json!({"range": "A1:B3", "column": "D"}), "`column` is a column of A1:B3");
+    refused(&mut s, "data.sortDescending", json!({"range": "A1:B3", "column": 5}), "`column` is a column of A1:B3");
+    refused(&mut s, "data.sortDescending", json!({"range": "A1:B3", "column": true}), "`column`");
+    s.execute("data.sortAscending", json!({"range": "A1:B3", "column": "A"})).unwrap();
+}

@@ -1392,7 +1392,9 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
     // Every value in the form it is read in, checked before anything changes: a value in another
     // form is refused, never taken as absent.
     let kind = given_text(C, p, "kind")?.flatten();
-    let title = given_text(C, p, "title")?;
+    // Text, or null for none: checked here, read below.
+    given_text(C, p, "title")?;
+    let title = p.get("title");
     let legend = given_text(C, p, "legend")?.flatten();
     let data_labels = given_bool(C, p, "dataLabels")?;
     let gridlines = given_bool(C, p, "gridlines")?;
@@ -1438,7 +1440,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
             first.totals = totals;
         }
         if let Some(t) = title {
-            c.title = t.map(str::to_string);
+            c.title = t.as_str().map(str::to_string);
         }
         if let Some(l) = legend {
             use kition_office_core::chart::LegendPos;

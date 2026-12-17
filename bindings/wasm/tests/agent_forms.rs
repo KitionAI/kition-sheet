@@ -23,4 +23,6 @@ fn an_agents_value_in_another_form_is_refused_before_it_runs() {
     assert_eq!(doc.inspect().unwrap(), before, "a refused step changed the workbook");
     // The declared forms run.
     doc.execute_as("row.setHeight", json!({ "rows": "2:3", "height": 20 }), &agent).unwrap();
+    // A row span is text, as row.delete reads it.
+    doc.execute_as("row.delete", json!({ "rows": "3:3" }), &agent).unwrap();
 }

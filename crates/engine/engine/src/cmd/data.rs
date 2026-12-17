@@ -180,7 +180,15 @@ struct SortKey {
 
 fn quick_sort(s: &mut Session, p: &Json, asc: bool) -> Result<Json> {
     let r = data_range(s, p)?;
-    let col = col_param(p.get("column"), r.start.col).unwrap_or(s.doc()?.selection.active.col).clamp(r.start.col, r.end.col);
+    let col = match p.get("column") {
+        None | Some(Json::Null) => s.doc()?.selection.active.col.clamp(r.start.col, r.end.col),
+        Some(given) => col_param(Some(given), r.start.col).filter(|col| (r.start.col..=r.end.col).contains(col)).ok_or_else(|| {
+            bad(
+                if asc { "data.sortAscending" } else { "data.sortDescending" },
+                format!("`column` is a column of {} by its letter (\"B\") or its offset from 0, got {given}", r.a1()),
+            )
+        })?,
+    };
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let header = guess_header(&d.wb, sh, r);
