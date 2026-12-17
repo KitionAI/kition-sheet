@@ -317,7 +317,8 @@ pub(crate) fn active_style(s: &Session) -> Result<Style> {
 /// Sets a switch of the cells' format named `key` (`bold`, `wrap`, …) to the parameter of that
 /// name, or flips the active cell's when it is left out, and answers it under the same name.
 fn toggle(s: &mut Session, p: &Json, key: &str, get: fn(&Style) -> bool, set: fn(&mut Style, bool)) -> Result<Json> {
-    let on = match bool_param(p, key) {
+    // `bool_param` would take `"true"` as left out and flip the cells instead.
+    let on = match given_bool("", p, key)? {
         Some(v) => v,
         None => !get(&active_style(s)?),
     };
@@ -340,7 +341,7 @@ fn underline(s: &mut Session, p: &Json) -> Result<Json> {
         Underline::Single,
     )?;
     let cur = active_style(s)?.font.underline;
-    let on = bool_param(p, "underline").unwrap_or(cur != style);
+    let on = given_bool("format.underline", p, "underline")?.unwrap_or(cur != style);
     let u = if on { style } else { Underline::None };
     apply_style(s, p, |st| st.font.underline = u)?;
     Ok(json!({"underline": on}))
@@ -711,6 +712,34 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
         }
         Ok(())
     }
+    /// A list where the style has an object (`align: ["center", "top"]`) is refused: its members
+    /// are named, never read by their place. Colours are checked as colours.
+    fn no_lists(command: &str, path: &str, v: &Json) -> Result<()> {
+        match v {
+            Json::Array(_) => Err(bad(
+                command,
+                format!(
+                    "`{path}` is an object with named members, as cell.get reads it (such as {{\"align\": {{\"horizontal\": \"center\", \"vertical\": \"top\"}}}}), got a list {v}"
+                ),
+            )),
+            Json::Object(map) => {
+                for (key, value) in map {
+                    if !matches!(key.as_str(), "color" | "fg" | "bg") {
+                        no_lists(command, &format!("{path}.{key}"), value)?;
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    if !patch.is_object() {
+        return Err(bad(
+            command,
+            format!("`style` is a partial Style object, as cell.get reads it (such as {{\"font\": {{\"bold\": true}}}}), got {patch}"),
+        ));
+    }
+    no_lists(command, "style", patch)?;
     let mut patch = patch.clone();
     if let Some(fill) = patch.get_mut("fill")
         && !fill.is_object()
@@ -727,8 +756,21 @@ pub(crate) fn style_patch(command: &str, patch: &Json) -> Result<Json> {
 }
 
 fn format_cells(s: &mut Session, p: &Json) -> Result<Json> {
-    let edges = p.get("edges").and_then(Json::as_array).cloned().unwrap_or_default();
-    let merge = bool_param(p, "merge");
+    const C: &str = "format.set";
+    let edges = match p.get("edges") {
+        None | Some(Json::Null) => Vec::new(),
+        Some(Json::Array(edges)) => edges.clone(),
+        Some(other) => return Err(bad(C, format!("`edges` is a list of border presets, such as [{{\"preset\": \"outside\"}}], got {other}"))),
+    };
+    for (index, edge) in edges.iter().enumerate() {
+        let Some(members) = edge.as_object() else {
+            return Err(bad(C, format!("`edges[{index}]` is an object {{preset, style?, color?}}, such as {{\"preset\": \"outside\"}}, got {edge}")));
+        };
+        if let Some(other) = members.keys().find(|key| !matches!(key.as_str(), "preset" | "style" | "color")) {
+            return Err(bad(C, format!("`edges[{index}].{other}` is not a member of a border preset: it takes preset, style and color")));
+        }
+    }
+    let merge = given_bool(C, p, "merge")?;
     let Some(patch) = p.get("style") else {
         if edges.is_empty() && merge.is_none() {
             // Menu invocation without params: the UI opens the dialog.
@@ -829,7 +871,15 @@ fn indent(s: &mut Session, p: &Json, d: i32) -> Result<Json> {
 fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
     let angle: i16 = match p.get("angle") {
         // Degrees clockwise, as `align.rotation` stores them; the model counts counterclockwise.
-        Some(Json::Number(n)) => -(n.as_f64().unwrap_or(0.0).clamp(-90.0, 90.0) as i16),
+        Some(Json::Number(n)) => match n.as_f64() {
+            Some(degrees) if (-90.0..=90.0).contains(&degrees) => -(degrees as i16),
+            _ => {
+                return Err(bad(
+                    "format.orientation",
+                    format!("`angle` is degrees clockwise from -90 to 90 (45), or vertical, counterclockwise, clockwise, up or down; got {n}"),
+                ));
+            }
+        },
         Some(Json::String(t)) => match t.as_str() {
             "vertical" => 255,
             "counterclockwise" => 45,

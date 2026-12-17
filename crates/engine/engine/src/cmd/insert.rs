@@ -1387,26 +1387,60 @@ fn find_chart(s: &Session, p: &Json) -> Result<(usize, usize)> {
 }
 
 fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
+    const C: &str = "chart.set";
     let (si, ci) = find_chart(s, p)?;
+    // Every value in the form it is read in, checked before anything changes: a value in another
+    // form is refused, never taken as absent.
+    let kind = given_text(C, p, "kind")?.flatten();
+    let title = given_text(C, p, "title")?;
+    let legend = given_text(C, p, "legend")?.flatten();
+    let data_labels = given_bool(C, p, "dataLabels")?;
+    let gridlines = given_bool(C, p, "gridlines")?;
+    let style = match p.get("style") {
+        None | Some(Json::Null) => None,
+        Some(v) => Some(
+            v.as_i64()
+                .or_else(|| v.as_f64().filter(|n| n.fract() == 0.0 && n.is_finite()).map(|n| n as i64))
+                .ok_or_else(|| bad(C, format!("`style` is a chart style number, a whole number from 1 to 16, got {v}")))?,
+        ),
+    };
+    let x_title = given_text(C, p, "xTitle")?;
+    let y_title = given_text(C, p, "yTitle")?;
+    let at = match given_text(C, p, "at")?.flatten() {
+        Some(text) => Some(
+            CellRef::parse(split_sheet(text).1)
+                .ok_or_else(|| bad(C, format!("`at` is the chart's top-left cell in A1 notation, such as \"C3\", got `{text}`")))?,
+        ),
+        None => None,
+    };
+    let size = |key: &str| -> Result<Option<f32>> {
+        match given_f64(C, p, key)? {
+            Some(n) if !(20.0..=10000.0).contains(&n) => Err(bad(C, format!("`{key}` is points from 20 to 10000, got {n}"))),
+            other => Ok(other.map(|n| n as f32)),
+        }
+    };
+    let (width, height) = (size("width")?, size("height")?);
+    let (dx, dy) = (given_f64(C, p, "dx")?, given_f64(C, p, "dy")?);
+    let stored_style = style.map(|n| n.clamp(1, 16) as u32);
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
         if sh.is_protected() {
             return Err(EngineError::Other(PROTECTED.into()));
         }
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
-        if let Some(t) = str_param(p, "kind") {
-            let unknown = || bad("chart.set", format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
-            retype(c, chart_kind(t, chart_subtype("chart.set", t, p)?).ok_or_else(unknown)?);
+        if let Some(t) = kind {
+            let unknown = || bad(C, format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
+            retype(c, chart_kind(t, chart_subtype(C, t, p)?).ok_or_else(unknown)?);
         }
-        if let Some(totals) = totals_param("chart.set", p, Plot::of(c))?
+        if let Some(totals) = totals_param(C, p, Plot::of(c))?
             && let Some(first) = c.series.first_mut()
         {
             first.totals = totals;
         }
-        if let Some(t) = p.get("title") {
-            c.title = t.as_str().map(str::to_string);
+        if let Some(t) = title {
+            c.title = t.map(str::to_string);
         }
-        if let Some(l) = str_param(p, "legend") {
+        if let Some(l) = legend {
             use kition_office_core::chart::LegendPos;
             c.legend = match l {
                 "none" => None,
@@ -1414,40 +1448,41 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
                 "left" => Some(LegendPos::Left),
                 "right" => Some(LegendPos::Right),
                 "bottom" => Some(LegendPos::Bottom),
-                other => return Err(bad("chart.set", format!("unknown legend `{other}`: `legend` is none, top, left, right or bottom"))),
+                other => return Err(bad(C, format!("unknown legend `{other}`: `legend` is none, top, left, right or bottom"))),
             };
         }
-        if let Some(v) = bool_param(p, "dataLabels") {
+        if let Some(v) = data_labels {
             c.labels.value = v;
         }
-        if let Some(v) = bool_param(p, "gridlines") {
+        if let Some(v) = gridlines {
             c.set_gridlines(v);
         }
-        if let Some(v) = u32_param(p, "style") {
-            c.style = Some(v.clamp(1, 16));
+        if let Some(v) = stored_style {
+            c.style = Some(v);
         }
-        if let Some(t) = p.get("xTitle") {
-            c.set_x_title(t.as_str().map(str::to_string));
+        if let Some(t) = x_title {
+            c.set_x_title(t.map(str::to_string));
         }
-        if let Some(t) = p.get("yTitle") {
-            c.set_y_title(t.as_str().map(str::to_string));
+        if let Some(t) = y_title {
+            c.set_y_title(t.map(str::to_string));
         }
-        if let Some(at) = cell_param(p, "at") {
+        if let Some(at) = at {
             c.anchor.cell = at;
         }
-        if let Some(w) = f64_param(p, "width") {
-            c.anchor.width = w.clamp(20.0, 10000.0) as f32;
+        if let Some(w) = width {
+            c.anchor.width = w;
         }
-        if let Some(h) = f64_param(p, "height") {
-            c.anchor.height = h.clamp(20.0, 10000.0) as f32;
+        if let Some(h) = height {
+            c.anchor.height = h;
         }
-        if let Some(v) = f64_param(p, "dx") {
+        if let Some(v) = dx {
             c.anchor.dx = v as f32;
         }
-        if let Some(v) = f64_param(p, "dy") {
+        if let Some(v) = dy {
             c.anchor.dy = v as f32;
         }
-        Ok(Json::Null)
+        // The style is clamped to 1 through 16, as the parameter says: the answer is the one stored.
+        Ok(stored_style.map_or(Json::Null, |style| json!({ "style": style })))
     })
 }
 
@@ -1612,6 +1647,7 @@ pub(super) fn insert_picture_at(s: &mut Session, p: &Json, at: CellRef) -> Resul
 
 fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: CellRef) -> Result<Json> {
     let PictureInput { data, cell_mime } = input;
+    let alt = given_text("image.insert", p, "altText")?.flatten().unwrap_or("");
     // The sheet `sheet` names, else the one `at` names, else the active one.
     let sheet = sheet_of(s, p, "at")?;
     if let Some(mime) = cell_mime {
@@ -1622,7 +1658,7 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
         if sh.is_protected() && d.wb.styles.get(style).protection.locked {
             return Err(EngineError::Other("The cell you're trying to change is on a protected sheet.".into()));
         }
-        let picture = CellPicture { data, mime: mime.into(), alt: str_param(p, "altText").unwrap_or("").into() };
+        let picture = CellPicture { data, mime: mime.into(), alt: alt.into() };
         return edit(s, |cx| {
             cx.sheet_mut(sheet)?.set_picture(at, std::sync::Arc::new(picture));
             cx.touch(sheet, at);
@@ -1642,15 +1678,15 @@ fn insert_picture_input(s: &mut Session, p: &Json, input: PictureInput, at: Cell
             cell: at,
             dx: 0.0,
             dy: 0.0,
-            width: f64_param(p, "width").map(|v| v as f32).unwrap_or(w as f32 * scale),
-            height: f64_param(p, "height").map(|v| v as f32).unwrap_or(h as f32 * scale),
+            width: given_f64("image.insert", p, "width")?.map(|v| v as f32).unwrap_or(w as f32 * scale),
+            height: given_f64("image.insert", p, "height")?.map(|v| v as f32).unwrap_or(h as f32 * scale),
             // Pictures are inserted as "Move but don't size with cells" (`editAs="oneCell"`).
             mode: anchor_mode_param("image.insert", p)?.unwrap_or(kition_sheet_model::AnchorMode::MoveOnly),
             one_cell: false,
         },
         data,
         mime,
-        alt: str_param(p, "altText").unwrap_or("").into(),
+        alt: alt.into(),
         blip_ext: None,
         crop: Default::default(),
         adjust: Default::default(),
@@ -1859,7 +1895,8 @@ fn set_anchor_mode(s: &mut Session, p: &Json) -> Result<Json> {
 fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    if bool_param(p, "remove").unwrap_or(false) {
+    const C: &str = "link.insert";
+    if given_bool(C, p, "remove")?.unwrap_or(false) {
         return edit(s, |cx| {
             cx.sheet_mut(sheet)?.hyperlinks.remove(&at);
             Ok(Json::Null)
@@ -1869,12 +1906,12 @@ fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
     if crate::cmd::extra::is_checkbox(&s.doc()?.wb, sheet, at) {
         return Err(EngineError::Other("A checkbox cell can't hold a link.".into()));
     }
-    let Some(target) = str_param(p, "target").map(str::to_string) else {
+    let Some(target) = given_text(C, p, "target")?.flatten().map(str::to_string) else {
         s.ui_requests.push(crate::UiRequest::Dialog("insertLink".into(), json!({})));
         return ok();
     };
-    let text = str_param(p, "text").map(str::to_string);
-    let tooltip = str_param(p, "tooltip").map(str::to_string);
+    let text = given_text(C, p, "text")?.flatten().map(str::to_string);
+    let tooltip = given_text(C, p, "tooltip")?.flatten().map(str::to_string);
     edit(s, |cx| {
         let link_style = cx.wb.styles.derive(cx.wb.sheet(sheet).map(|sh| sh.style_id(at)).unwrap_or_default(), |st| {
             st.font.color = Color::Theme(10, 0);

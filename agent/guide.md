@@ -222,6 +222,8 @@ Without a sheet it draws the first sheet, never the active one; without a range,
 range, cut to 5000 cells (`preview.capped` says so). The picture has the row numbers and column
 letters. `scale` (at most 4) and `maxSize` (the longest side in pixels) set its size. A range of
 more than 5000 cells is refused: ask for a smaller one, and read values with `sheet.read`.
+A `sheet_check` diagnostic's `target` (`{"sheet": "Data", "cell": "B7"}`) previews as it is given;
+a target with a `path` names a defined name, which has no picture.
 
 ## What a call changed, and what others changed
 

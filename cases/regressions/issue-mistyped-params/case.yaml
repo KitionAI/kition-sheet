@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-mistyped-params
+feature: sheet.agent.recover
+intent: >-
+  A command never answers OK for something it did not do: a parameter given in a form the command
+  does not read is refused before anything changes, naming the parameter, what was given and the
+  form to send. chart.set answered changed for `dataLabels: {value: true}` and `gridlines: "no"`
+  and set neither; format.set read `style.align` given as a list by position; a range, cell or
+  sheet in another form was taken as the selection or the active sheet; `bold: "true"` flipped the
+  cells; an angle beyond 90 was clamped. An agent's step in the page's editor is checked against
+  the parameter schema as the headless gate checks it. A parameter left out still takes its
+  default.
+layer: gate
+source:
+  kind: probe
+  from: silent-parameter audit of the released kits
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms }
+  - cargo-test: { package: kition-sheet-kit, test: agent_forms }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-16"

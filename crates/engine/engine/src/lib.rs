@@ -430,6 +430,31 @@ impl Session {
         let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
         let logged: Vec<(u64, usize)> = self.docs.iter().map(|d| (d.uid, d.structure.len())).collect();
         let params = if params.is_null() { Json::Object(Default::default()) } else { params };
+        // Where a call acts, given in a form the helpers do not read (`range: 5`, `cell: ["A1"]`,
+        // `sheet: {..}`), is refused, not taken as the selection or the active sheet.
+        for key in ["range", "cell", "at", "location", "fromCell"] {
+            match params.get(key) {
+                None | Some(Json::Null | Json::String(_)) => {}
+                Some(other) => {
+                    return Err(EngineError::BadParams {
+                        cmd: id.to_string(),
+                        msg: format!("`{key}` is cells in A1 notation as a string, such as \"B3\" or \"Sheet2!B3:D9\", got {other}"),
+                    });
+                }
+            }
+        }
+        match params.get("sheet") {
+            None | Some(Json::Null | Json::String(_)) => {}
+            Some(Json::Number(n)) if n.is_u64() => {}
+            // `conditionalFormat.clearRules {sheet: true}` clears the whole sheet's rules.
+            Some(Json::Bool(_)) if id == "conditionalFormat.clearRules" => {}
+            Some(other) => {
+                return Err(EngineError::BadParams {
+                    cmd: id.to_string(),
+                    msg: format!("`sheet` is a sheet's name (\"Sheet2\") or its index from 0, got {other}"),
+                });
+            }
+        }
         // A cell parameter that names no cell is refused, not taken as "the selection".
         for key in ["cell", "at", "location", "fromCell"] {
             if let Some(Json::String(text)) = params.get(key) {
@@ -469,6 +494,11 @@ impl Session {
                 return Err(EngineError::Internal(id.to_string(), msg));
             }
         };
+        // A helper shared by several commands refuses without knowing which one runs: it is this one.
+        let result = result.map_err(|error| match error {
+            EngineError::BadParams { cmd, msg } if cmd.is_empty() => EngineError::BadParams { cmd: id.to_string(), msg },
+            other => other,
+        });
         if result.is_ok()
             && let Some((uid, old, _)) = &before
             && let Some(state) = self.docs.iter_mut().find(|state| state.uid == *uid)

@@ -349,6 +349,7 @@ impl SheetDocument {
             return self.execute_unchecked(command, params);
         }
         agent::refuse(command, &params)?;
+        self.refuse_mistyped(command, &params)?;
         let answer = self.execute_unchecked(command, params)?;
         Ok(match self.doc_state() {
             Ok(state) => agent::show(&state.wb, command, answer),
@@ -588,6 +589,22 @@ impl SheetDocument {
         static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Json>> = std::sync::OnceLock::new();
         let schemas = SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect());
         schemas.get(command).map_or(Ok(()), |schema| kition_kit::schema::refuse_unknown(command, schema, params))
+    }
+
+    /// Refuses an agent's parameter whose value is not of the form its schema declares (a list
+    /// where an object is declared, a string where a number is, a word outside its enum), before
+    /// anything runs, the way kition-headless's gate refuses it: in the page's editor an agent's
+    /// call reaches the kit without that gate, and a command would read such a value as absent or
+    /// as its default. Each error names the parameter, what was given and the form to send.
+    fn refuse_mistyped(&self, command: &str, params: &Json) -> Result<(), String> {
+        let (Some(schema), Some(given)) = (self.command_schema(command), params.as_object()) else { return Ok(()) };
+        let mut errors = kition_kit::schema::param_errors(&schema, given);
+        // Only values given: a parameter left out takes its default, or the command says it lacks it.
+        errors.retain(|error| {
+            let key = error.path.trim_start_matches('/').split('/').next().unwrap_or_default().replace("~1", "/").replace("~0", "~");
+            given.get(&key).is_some_and(|value| !value.is_null())
+        });
+        if errors.is_empty() { Ok(()) } else { Err(kition_kit::schema::refusal(&errors)) }
     }
 
     fn from_session(mut session: Session) -> Result<Self, String> {
@@ -2977,7 +2994,10 @@ impl KitDocument for SheetDocument {
                 KitCommand {
                     id: "file.render".into(),
                     title: "Render Sheet Range".into(),
-                    params: Some("{target?: {sheet?: string, range?: string}, scale?: number, maxSize?: number}".into()),
+                    params: Some(
+                        "{target?: {id?: string, sheet?: string, range?: string, cell?: string, path?: string}, scale?: number, maxSize?: number}"
+                            .into(),
+                    ),
                     mutates: false,
                     enabled: true,
                     ..Default::default()

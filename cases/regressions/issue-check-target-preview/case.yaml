@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-check-target-preview
+feature: sheet.agent.context
+intent: >-
+  A sheet_check diagnostic's target previews as the check gives it: file.render takes `{sheet,
+  cell}` (the sheet's name, a cell or range in A1) and draws the same picture as `{id, range}` of
+  that sheet and cells; a target with `path` (`names.<name>`, a defined name) names nothing drawn
+  and is refused naming `target.path`. Before, the render command took only `{id, range}`, so every
+  check target was refused.
+layer: gate
+source:
+  kind: probe
+  from: check-target preview sweep of the kits' render commands
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: render
+      filter: a_checks_target_draws_what_it_names
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-16"

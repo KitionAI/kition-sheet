@@ -8,6 +8,10 @@
 //!   without it the sheet's used range (A1 on an empty sheet), cut to [`MAX_CELLS`] cells (whole
 //!   rows from the top, at most [`MAX_COLUMNS`] columns) and said so (`capped`, `usedRange`). A
 //!   range asked for beyond the cap is refused: the picture is what was asked or nothing.
+//! - A `sheet_check` diagnostic's target as the check gives it: `target.sheet` (the sheet's name)
+//!   in place of `id`, `target.cell` (a cell or range in A1 notation) in place of `range`, so
+//!   `{sheet, cell}` draws what `{id, range}` of the same sheet and cells draws. `target.path`
+//!   (`names.<name>`, a defined name) names nothing drawn and is refused, naming it.
 //! - `scale`: pixels per document pixel (a point at 100 %), more than 0 and at most [`MAX_SCALE`],
 //!   default 1; brought down so the longest side is at most `maxSize` (16 to 8192) and the
 //!   renderer's largest side.
@@ -53,26 +57,48 @@ impl SheetDocument {
         let target = match params.get("target") {
             None | Some(Json::Null) => serde_json::Map::new(),
             Some(Json::Object(target)) => target.clone(),
-            Some(other) => return Err(bad(format!("`target` is {other}: an object `{{id?, range?}}`"))),
+            Some(other) => return Err(bad(format!("`target` is {other}: an object `{{id?, sheet?, range?, cell?}}`"))),
         };
-        if let Some(other) = target.keys().find(|key| !matches!(key.as_str(), "id" | "range")) {
+        // `id` and `range` are the view's own members; `sheet` (the sheet's name), `cell` (A1) and
+        // `path` are a `sheet_check` diagnostic's target, taken as the check gives it.
+        let given = |key: &str| target.get(key).filter(|value| !value.is_null());
+        if let Some(other) = target.keys().find(|key| !matches!(key.as_str(), "id" | "sheet" | "range" | "cell" | "path")) {
             return Err(bad(format!(
-                "`target.{other}` is not a view it draws: `target` takes `id` (the sheet's `sheet:<id>`) and `range` (A1 notation)"
+                "`target.{other}` is not a view it draws: `target` takes `id` (the sheet's `sheet:<id>`) or `sheet` (its name), and `range` or `cell` (A1 notation)"
             )));
         }
+        if let Some(path) = given("path") {
+            return Err(bad(format!(
+                "`target.path` is {path}, a defined name (`names.<name>`), not a view it draws: a name has no picture (sheet_query reads the workbook's `names`); `target` takes `id` or `sheet`, and `range` or `cell`"
+            )));
+        }
+        if given("id").is_some() && given("sheet").is_some() {
+            return Err(bad("`target.id` and `target.sheet` both name a sheet: give one of them"));
+        }
+        if given("range").is_some() && given("cell").is_some() {
+            return Err(bad("`target.range` and `target.cell` both name the cells: give one of them"));
+        }
         let listed = "the sheets' ids are in sheet_inspect's `workbook.sheets`";
-        let index = match target.get("id") {
-            None | Some(Json::Null) => 0,
-            Some(Json::String(text)) => match ToolId::parse(text) {
+        let index = match (given("id"), given("sheet")) {
+            (None, None) => 0,
+            (Some(Json::String(text)), _) => match ToolId::parse(text) {
                 Some(ToolId::Sheet(id)) => ids::sheet_index(wb, id).ok_or_else(|| bad(format!("no sheet has the id `{text}`: {listed}")))?,
                 _ => return Err(bad(format!("`target.id` is `{text}`, not a sheet's id `sheet:<id>`: {listed}"))),
             },
-            Some(other) => return Err(bad(format!("`target.id` is {other}: a sheet's id `sheet:<id>` ({listed})"))),
+            (Some(other), _) => return Err(bad(format!("`target.id` is {other}: a sheet's id `sheet:<id>` ({listed})"))),
+            (None, Some(Json::String(name))) => wb
+                .sheet_index(name)
+                .ok_or_else(|| bad(format!("`target.sheet` is `{name}`, and no sheet has that name: {listed}, with their names")))?,
+            (None, Some(other)) => return Err(bad(format!("`target.sheet` is {other}: a sheet's name, like `Sheet1` ({listed}, with their names)"))),
         };
         let sheet = wb.sheet(index).ok_or_else(|| bad("the workbook has no sheets"))?;
         let used = sheet.used_range();
-        let (range, capped) = match target.get("range") {
-            None | Some(Json::Null) => {
+        let (member, cells) = match given("cell") {
+            Some(cell) => ("cell", Some(cell)),
+            None => ("range", given("range")),
+        };
+        let (range, capped) = match cells {
+            None => {
                 let whole = used.unwrap_or(RangeRef::cell(CellRef::new(0, 0)));
                 let cols = whole.width().min(MAX_COLUMNS);
                 let rows = u32::try_from((MAX_CELLS / u64::from(cols.max(1))).max(1)).unwrap_or(u32::MAX).min(whole.height());
@@ -88,13 +114,13 @@ impl SheetDocument {
                     && wb.sheet_index(&named) != Some(index)
                 {
                     return Err(bad(format!(
-                        "`target.range` names sheet `{named}`, and the picture is of sheet `{}`: give that sheet's id in `target.id`",
+                        "`target.{member}` names sheet `{named}`, and the picture is of sheet `{}`: give that sheet's id in `target.id`",
                         sheet.name
                     )));
                 }
                 let range = RangeRef::parse(body).ok_or_else(|| {
                     bad(format!(
-                        "`target.range` `{text}` is not a range in A1 notation within the sheet (columns A to XFD, rows 1 to 1048576), like `A1:D20`"
+                        "`target.{member}` `{text}` is not a range in A1 notation within the sheet (columns A to XFD, rows 1 to 1048576), like `A1:D20`"
                     ))
                 })?;
                 // Whole rows or columns are drawn as far as the sheet is used.
@@ -105,13 +131,13 @@ impl SheetDocument {
                 };
                 if range.count() > MAX_CELLS {
                     return Err(bad(format!(
-                        "`target.range` `{text}` has {} cells, and a picture draws at most {MAX_CELLS} cells: ask for a smaller range (sheet.read reads any size)",
+                        "`target.{member}` `{text}` has {} cells, and a picture draws at most {MAX_CELLS} cells: ask for a smaller range (sheet.read reads any size)",
                         range.count()
                     )));
                 }
                 (range, false)
             }
-            Some(other) => return Err(bad(format!("`target.range` is {other}: a range in A1 notation, like `A1:D20`"))),
+            Some(other) => return Err(bad(format!("`target.{member}` is {other}: a range in A1 notation, like `A1:D20`"))),
         };
         let mut scale = match params.get("scale") {
             None | Some(Json::Null) => 1.0,

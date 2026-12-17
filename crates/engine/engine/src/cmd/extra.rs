@@ -226,7 +226,10 @@ pub fn specs() -> Vec<CommandSpec> {
         cmd!(query "formula.dateTime", "Date & Time", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "dateTime"}))),
         cmd!(query "formula.lookupReference", "Lookup & Reference", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "lookup"}))),
         cmd!(query "formula.mathTrig", "Math & Trig", ["Formulas", "Function Library"], None, "{}", always, |s, _| s.execute("formula.functions", json!({"category": "mathTrig"}))),
-        cmd!(query "formula.moreFunctions", "More Functions", ["Formulas", "Function Library"], None, "{category?: statistical|engineering|information|database|compatibility|web|cube}", always, |s, p| s.execute("formula.functions", json!({"category": str_param(p, "category").unwrap_or("statistical")}))),
+        cmd!(query "formula.moreFunctions", "More Functions", ["Formulas", "Function Library"], None, "{category?: statistical|engineering|information|database|compatibility|web|cube}", always, |s, p| {
+            let category = given_text("formula.moreFunctions", p, "category")?.flatten().unwrap_or("statistical");
+            s.execute("formula.functions", json!({ "category": category }))
+        }),
         cmd!(
             "formula.useInFormula",
             "Use in Formula",

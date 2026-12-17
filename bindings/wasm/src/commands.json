@@ -1,6 +1,6 @@
 {
  "file.render": {
-  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`; default the first sheet, never the active one) and `target.range` (A1; default the used range, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. Changes nothing; the same call answers the same bytes.",
+  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`) or `target.sheet` (its name; default the first sheet, never the active one) and `target.range` or `target.cell` (A1; default the used range, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. A sheet_check diagnostic's target ({sheet, cell}) is taken as given; its `path` (a defined name) has no picture and is refused. Changes nothing; the same call answers the same bytes.",
   "output": {
    "type": "object",
    "additionalProperties": true,
@@ -46,7 +46,7 @@
   "params": {
    "target": {
     "type": "object",
-    "description": "the view to draw: `id` and `range`",
+    "description": "the view to draw: `id` or `sheet`, and `range` or `cell`; a sheet_check diagnostic's target as given",
     "additionalProperties": false,
     "properties": {
      "id": {
@@ -56,6 +56,18 @@
      "range": {
       "type": "string",
       "description": "a range in A1 notation, like `A1:D20` (default: the sheet's used range, cut to 5000 cells)"
+     },
+     "sheet": {
+      "type": "string",
+      "description": "the sheet's name, as a sheet_check diagnostic's target gives it (in place of `id`)"
+     },
+     "cell": {
+      "type": "string",
+      "description": "a cell or range in A1 notation, as a sheet_check diagnostic's target gives it (in place of `range`)"
+     },
+     "path": {
+      "type": "string",
+      "description": "a sheet_check diagnostic's `path` (`names.<name>`, a defined name): it has no picture, and the call is refused"
      }
     }
    },
@@ -933,7 +945,23 @@
   "params": {
    "style": {
     "type": "integer",
-    "description": "a chart style number, clamped to 1 through 16"
+    "description": "a chart style number, clamped to 1 through 16; the answer's `style` is the one stored"
+   },
+   "dataLabels": {
+    "type": "boolean",
+    "description": "true shows the value labels on the points, false hides them"
+   },
+   "gridlines": {
+    "type": "boolean",
+    "description": "true shows the value axis's major gridlines, false hides them"
+   },
+   "width": {
+    "type": "number",
+    "description": "the chart's width in points, 20 to 10000"
+   },
+   "height": {
+    "type": "number",
+    "description": "the chart's height in points, 20 to 10000"
    },
    "totals": {
     "type": "array",
@@ -3738,6 +3766,10 @@
    },
    "tooltip": {
     "type": "string"
+   },
+   "text": {
+    "type": "string",
+    "description": "the text the cell shows; default: the cell's own text, or the link's target in an empty cell"
    }
   }
  },

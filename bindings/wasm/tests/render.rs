@@ -127,7 +127,11 @@ fn what_it_cannot_draw_is_refused_saying_what_it_takes() {
     let mut book = book();
     for (target, says) in [
         (json!({ "id": "Nowhere" }), "not a sheet's id"),
-        (json!({ "sheet": "Data" }), "`target.sheet` is not a view it draws"),
+        (json!({ "sheet": "Nowhere" }), "no sheet has that name"),
+        (json!({ "id": "sheet:1", "sheet": "Data" }), "give one of them"),
+        (json!({ "range": "A1", "cell": "A1" }), "give one of them"),
+        (json!({ "sheet": "Data", "cell": "B2:" }), "`target.cell` `B2:` is not a range"),
+        (json!({ "path": "names.Rate" }), "`target.path`"),
         (json!({ "id": "sheet:99" }), "no sheet has the id `sheet:99`"),
         (json!({ "id": "sheet:1", "range": "B2:" }), "not a range"),
         (json!({ "id": "sheet:1", "range": "A1:XFE3" }), "not a range"),
@@ -141,4 +145,42 @@ fn what_it_cannot_draw_is_refused_saying_what_it_takes() {
         let error = book.execute("file.render", params.clone()).unwrap_err();
         assert!(error.contains(says), "{params}: {error}");
     }
+}
+
+/// A `sheet_check` diagnostic's target, taken as the check gives it: `{sheet, cell}` (the sheet's
+/// name, a cell or range) draws what `{id, range}` of that sheet and cells draws; `{path}` (a
+/// defined name) names nothing drawn and is refused, naming `target.path`.
+#[test]
+fn a_checks_target_draws_what_it_names() {
+    let conformance = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../conformance"));
+    let mut fixtures: Vec<_> = std::fs::read_dir(conformance)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.file_name().unwrap().to_str().unwrap().starts_with("check-"))
+        .collect();
+    fixtures.sort();
+    let (mut drawn, mut refused) = (0, 0);
+    for fixture in fixtures {
+        let name = fixture.file_name().unwrap().to_str().unwrap().to_owned();
+        let mut book = SheetDocument::open(&name, &std::fs::read(&fixture).unwrap()).unwrap();
+        for diagnostic in book.check() {
+            let target = serde_json::to_value(&diagnostic.target).unwrap();
+            let call = json!({ "target": target });
+            if target.get("path").is_some() {
+                let error = book.execute("file.render", call.clone()).unwrap_err();
+                assert!(error.contains("`target.path`"), "{name} {}: {error}", diagnostic.code);
+                refused += 1;
+                continue;
+            }
+            let answer = render(&mut book, call);
+            assert!(png(&answer).starts_with(b"\x89PNG"), "{name} {}", diagnostic.code);
+            if let (Some(sheet), Some(cell)) = (target.get("sheet"), target.get("cell")) {
+                assert_eq!(&answer["sheet"], sheet, "{name} {}", diagnostic.code);
+                let same = render(&mut book, json!({ "target": { "id": answer["sheetId"].clone(), "range": cell.clone() } }));
+                assert_eq!(answer, same, "{name} {}: {{sheet, cell}} drew another picture than {{id, range}}", diagnostic.code);
+                drawn += 1;
+            }
+        }
+    }
+    assert!(drawn > 0 && refused > 0, "drawn {drawn}, refused {refused}");
 }

@@ -233,7 +233,9 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
         assert!(kition_sheet_kit::editor_only().iter().any(|(editor, _)| editor == id), "{id}");
     }
     assert!(params("file.render").get("x-khp-reads").is_none());
-    let view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
-    assert_eq!(view, ["id", "range"]);
+    // The view's own members and a sheet_check diagnostic's target members, as the check gives them.
+    let mut view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    view.sort();
+    assert_eq!(view, ["cell", "id", "path", "range", "sheet"]);
     let _ = std::fs::remove_dir_all(root);
 }

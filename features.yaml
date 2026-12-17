@@ -884,7 +884,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params]
+    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params]
     since: "2026-11-17"
   - id: sheet.agent.draft
     title: An agent works in a draft over a conversation
@@ -902,7 +902,7 @@ features:
     commands: [file.render, sheet.read, select.set, sheet.activate]
     paths: [bindings/wasm/src/context.rs, bindings/wasm/src/render.rs, bindings/wasm/src/acts.rs, crates/engine/engine/src/context.rs, bindings/headless/src/main.rs]
     requirements: [AX13]
-    cases: [sheet.agent.context/check-context, sheet.agent.context/editor-state-hidden, sheet.agent.context/explicit-targets, sheet.agent.context/failed-run, sheet.agent.context/headless-run, sheet.agent.context/published-commands, sheet.agent.context/reads-declared, sheet.agent.context/refused-contexts, sheet.agent.context/render-explicit-view, sheet.agent.context/render-named-view, sheet.agent.context/saved-person-view, sheet.agent.context/tool-refusals, sheet.agent.context/two-sheets-one-run]
+    cases: [sheet.agent.context/check-context, sheet.agent.context/editor-state-hidden, sheet.agent.context/explicit-targets, sheet.agent.context/failed-run, sheet.agent.context/headless-run, sheet.agent.context/published-commands, sheet.agent.context/reads-declared, sheet.agent.context/refused-contexts, sheet.agent.context/render-explicit-view, sheet.agent.context/render-named-view, sheet.agent.context/saved-person-view, sheet.agent.context/tool-refusals, sheet.agent.context/two-sheets-one-run, regressions/issue-check-target-preview]
     since: "2026-11-17"
   - id: sheet.agent.ids
     title: One id space for sheets and drawing objects that survives reopening

@@ -197,9 +197,37 @@ pub fn function_list() -> Vec<Json> {
 }
 
 fn list_functions(_: &mut Session, p: &Json) -> Result<Json> {
-    let cat = str_param(p, "category").map(str::to_ascii_lowercase);
-    let q = str_param(p, "search").map(str::to_ascii_lowercase);
-    let v: Vec<Json> = function_list()
+    const C: &str = "formula.functions";
+    let list = function_list();
+    let cat = given_text(C, p, "category")?.flatten().map(str::to_ascii_lowercase);
+    // A word that is no category would list nothing, as if the library had none: refused.
+    const CATEGORIES: [&str; 13] = [
+        "financial",
+        "logical",
+        "text",
+        "dateTime",
+        "lookup",
+        "mathTrig",
+        "statistical",
+        "engineering",
+        "information",
+        "database",
+        "compatibility",
+        "web",
+        "cube",
+    ];
+    if let Some(c) = &cat
+        && !CATEGORIES.iter().any(|word| word.to_ascii_lowercase() == *c)
+    {
+        return Err(bad(
+            C,
+            format!(
+                "unknown category `{c}`: `category` is financial, logical, text, dateTime, lookup, mathTrig, statistical, engineering, information, database, compatibility, web or cube"
+            ),
+        ));
+    }
+    let q = given_text(C, p, "search")?.flatten().map(str::to_ascii_lowercase);
+    let v: Vec<Json> = list
         .into_iter()
         .filter(|f| cat.as_ref().is_none_or(|c| f["category"].as_str().is_some_and(|x| x.to_ascii_lowercase() == *c)))
         .filter(|f| {

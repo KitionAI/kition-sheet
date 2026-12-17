@@ -198,6 +198,36 @@ pub(crate) fn id_param(cmd: &str, p: &Json, key: &str) -> Result<Option<u32>> {
     }
 }
 
+/// A parameter that is a boolean: absent or null is `None`; any other value is refused, naming the
+/// parameter, what was given and the form, never read as absent.
+pub(crate) fn given_bool(cmd: &str, p: &Json, key: &str) -> Result<Option<bool>> {
+    match p.get(key) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Bool(on)) => Ok(Some(*on)),
+        Some(other) => Err(bad(cmd, format!("`{key}` is true or false, got {other}"))),
+    }
+}
+
+/// A parameter that is a number: absent or null is `None`; any other value is refused.
+pub(crate) fn given_f64(cmd: &str, p: &Json, key: &str) -> Result<Option<f64>> {
+    match p.get(key) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Number(n)) => n.as_f64().map(Some).ok_or_else(|| bad(cmd, format!("`{key}` is a number, got {n}"))),
+        Some(other) => Err(bad(cmd, format!("`{key}` is a number, such as 12, got {other}"))),
+    }
+}
+
+/// A parameter that is text: absent is `None` and null is `Some(None)` (none, where a command
+/// clears with null); any other value is refused.
+pub(crate) fn given_text<'a>(cmd: &str, p: &'a Json, key: &str) -> Result<Option<Option<&'a str>>> {
+    match p.get(key) {
+        None => Ok(None),
+        Some(Json::Null) => Ok(Some(None)),
+        Some(Json::String(text)) => Ok(Some(Some(text))),
+        Some(other) => Err(bad(cmd, format!("`{key}` is text (a string), or null for none, got {other}"))),
+    }
+}
+
 pub(crate) fn str_param<'a>(p: &'a Json, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Json::as_str)
 }

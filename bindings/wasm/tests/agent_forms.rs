@@ -1,0 +1,26 @@
+//! An agent's step in the page's editor reaches the kit without kition-headless's gate: the kit
+//! refuses a value that is not of the form its parameter schema declares, before anything runs, in
+//! the gate's words (the parameter, what was given, the form), instead of the command reading it as
+//! absent (strict-1216).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use kition_kit::KitDocument;
+use kition_sheet_engine::Origin;
+use kition_sheet_kit::SheetDocument;
+use serde_json::json;
+
+#[test]
+fn an_agents_value_in_another_form_is_refused_before_it_runs() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1:B3", "values": [["x", "y"], ["a", 1], ["b", 2]] })).unwrap();
+    let agent = Origin::agent("agent:test");
+    let before = doc.inspect().unwrap();
+    // The engine would read a string height as left out ("missing `height`").
+    let error = doc.execute_as("row.setHeight", json!({ "rows": "2:3", "height": "20" }), &agent).unwrap_err();
+    assert!(error.contains("`height`") && error.contains("expected") && error.contains("got a string"), "{error}");
+    let error = doc.execute_as("column.setWidth", json!({ "cols": "B", "width": "30" }), &agent).unwrap_err();
+    assert!(error.contains("`width`") && error.contains("got a string"), "{error}");
+    assert_eq!(doc.inspect().unwrap(), before, "a refused step changed the workbook");
+    // The declared forms run.
+    doc.execute_as("row.setHeight", json!({ "rows": "2:3", "height": 20 }), &agent).unwrap();
+}
