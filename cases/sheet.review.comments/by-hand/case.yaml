@@ -1,7 +1,7 @@
 format: 1
 id: sheet.review.comments/by-hand
 feature: sheet.review.comments
-intent: "A person comments on exactly the cells they select, with the mouse and the keyboard: a pressed cell or a dragged range, New Comment from the cell's context menu (also for a person who may only comment), the panel's New or the shortcut, the cells marked while the comment is written and scrolled; the thread on that range, its corner marked; pressing the thread in the panel brings its sheet and range back into view, selected, its mark stronger, even when its cell is already the active one; the thread stays when its cell is typed over, moves with a row inserted above, goes with its row and comes back with undo; saved and opened again it is the same; a viewer sees and opens it and is offered no New Comment."
+intent: "A person comments on exactly the cells they select, with the mouse and the keyboard: a pressed cell or a dragged range, New Comment from the cell's context menu (also for a person who may only comment), the panel's New or the shortcut, the cells marked while the comment is written and scrolled; the thread on that range, its corner marked; pressing the mark shows the thread beside the range, clear of it, and selects it in the panel when the panel is open; pressing the thread in the panel brings its sheet and range back into view, selected, its mark stronger, even when its cell is already the active one; the thread stays when its cell is typed over, moves with a row inserted above, goes with its row and comes back with undo; saved and opened again it is the same; a viewer sees it and opens it beside its mark and is offered no New Comment."
 layer: gate
 dimension: function
 source:

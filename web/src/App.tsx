@@ -985,10 +985,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
   const commentOptions: CommentsOptions = {
     revisionKey: state?.commentsKey,
-    // A press on a marker opens the thread in the panel. With `kit` the thread shows beside its
-    // cells instead (CommentMarks.tsx), as the comments-by-hand rule H6 asks; tests/comments.mjs
-    // still fixes the panel (a viewer's press), which the owner decides on.
-    markers: 'panel',
+    // A press on a marker shows the thread beside its cells (CommentMarks.tsx); with the panel open
+    // the thread is also the one selected there.
+    markers: 'kit',
     selectionAnchor: comments.anchor,
     markerVariant: () => 'cell',
     canEdit: mine,

@@ -18,7 +18,8 @@
 //  1 a press selects the cell A3, a drag selects B3:E4;
 //  2 the context menu's New Comment starts a comment: the range stays marked, the field names it;
 //  3 a sentence is sent, the panel closed: the range's cell has its corner mark;
-//  4 the mark pressed shows the thread beside it, clear of the cells it is about;
+//  4 the mark pressed shows the thread beside it, clear of the cells it is about; with the panel
+//    open, the thread is also the one selected there;
 //  5 scrolled away, then on another sheet, the thread pressed in the panel brings the range back,
 //    selected, and its mark stronger;
 //  6 the cell's value typed over keeps the thread; a row inserted above moves it; its row deleted
@@ -385,8 +386,6 @@ const LABEL = 'Sheet1!B3:E4'
 let first = null
 let seed = null
 let theirs = null
-/** Why a press on a mark opens the panel and does not show the thread beside it (H6, for the owner). */
-const PANEL_TEST = 'tests/comments.mjs (a viewer\'s "clicking it opens the thread in the comments panel") fixes that a press on a mark opens the panel'
 /** Why a range is not outlined at rest (H5, for the owner). */
 const RANGE_TEST = 'tests/comments-range.mjs ("the range is not outlined at rest") fixes that a range is outlined only while hovered or selected'
 
@@ -452,13 +451,19 @@ try {
       await wait(600)
       const box = await popoverBox(first?.id)
       check('and stays open, clear of the cells it is about', box != null && apart(box, await cellsRect(...RANGE)), JSON.stringify({ box, cells: await cellsRect(...RANGE) }))
-    } else {
-      const inPanel = (await panelShown()) && ((await panel().textContent().catch(() => '')) ?? '').includes('South and East')
-      if (inPanel) blocked('the thread shows beside the mark', PANEL_TEST)
-      else check('the thread shows beside the mark', false)
-    }
+    } else check('the thread shows beside the mark', false)
     check('the mark is stronger while its thread is open', (await corner(first?.id).getAttribute('data-selected').catch(() => null)) != null)
     await snap('thread', true)
+    await key('Escape', 300)
+    // With the panel open, the thread shows beside the mark and is the one selected in the panel.
+    await showPanel(true)
+    await mark(first?.id).click()
+    await wait(400)
+    const card = panel().locator(`[data-testid="sheet-comments-panel-thread"][data-thread="${first?.id}"]`)
+    check('with the panel open, the thread shows beside the mark', await until(() => popover(first?.id).isVisible(), 20))
+    check('and is the one selected in the panel', await until(async () => (await card.getAttribute('data-selected').catch(() => null)) != null, 20))
+    await wait(600)
+    await snap('with-panel')
     await key('Escape', 300)
     await showPanel(false)
   })
@@ -689,8 +694,7 @@ try {
       await wait(600)
       const box = await popoverBox(first?.id)
       check('and opens a thread beside its mark, clear of its cells', box != null && apart(box, await cellsRect('B4', 'E5')), JSON.stringify(box))
-    } else if ((await panelShown()) && ((await panel().textContent().catch(() => '')) ?? '').includes('South and East')) blocked('the thread shows beside the mark', PANEL_TEST)
-    else check('and opens a thread beside its mark', false)
+    } else check('and opens a thread beside its mark', false)
     await snap('thread', true)
     await key('Escape')
     await kit.getByTestId('ribbon-tab-review').click().catch(() => undefined)

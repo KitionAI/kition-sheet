@@ -6,7 +6,7 @@
 // the comments panel, its marker sits at the cell's top-right corner and follows inserted rows and
 // columns, a click opens it in the panel, nothing reaches the host's comment.create or
 // comments/activated, the host's own threads are not drawn, and the saved .xlsx holds the comments.
-// A viewer sees and opens the saved threads but makes none; a commenter makes them in a read-only
+// A viewer sees the saved threads and opens them beside their markers but makes none; a commenter makes them in a read-only
 // workbook; a host that offers no comment threads behaves the same.
 import { inflateRawSync } from 'node:zlib'
 import { chromium, webkit } from 'playwright'
@@ -186,7 +186,9 @@ try {
     step('a viewer sees the saved thread, not the one whose cell was deleted', (await markers.count()) === 1 && (await markers.first().getAttribute('data-thread')) === saved?.id && JSON.stringify(saved).includes('Shortcut on B4'), JSON.stringify(saved))
     await markers.first().click()
     await page.waitForTimeout(300)
-    step('and clicking it opens the thread in the comments panel', (await kit.getByTestId('sheet-comments-panel').textContent({ timeout: 1000 }).catch(() => ''))?.includes('Shortcut on B4') && (await host()).activated.length === 0, JSON.stringify((await host()).activated))
+    // The thread shows beside its mark (comments-by-hand-1216, plan section 5.2 D1).
+    const beside = kit.getByTestId(`sheet-comment-marker-${saved?.id}-popover`)
+    step('and clicking it shows the thread beside its mark', (await beside.textContent({ timeout: 1000 }).catch(() => ''))?.includes('Shortcut on B4') && (await host()).activated.length === 0, JSON.stringify((await host()).activated))
     step('no page errors (viewer)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }

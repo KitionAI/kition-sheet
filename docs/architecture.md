@@ -397,7 +397,9 @@ a range is outlined while its marker is hovered or it is selected. A resolved th
 while it is selected in the comments panel. New Comment (the Review and Insert tabs, the cell's
 context menu, also for a person who may only comment, the panel's New, Cmd+Alt+M) opens the
 panel's new thread on the selection, whose cells stay marked (dashed) until it is sent or
-cancelled, wherever the grid is scrolled. Going to a thread (the panel, a marker, the next or
+cancelled, wherever the grid is scrolled. Pressing a marker shows its thread beside the thread's
+cells (`markers: 'kit'`), clear of them; with the comments panel open the thread is also the one
+selected there. Going to a thread (the panel, a marker, the next or
 previous comment) selects its cell, or its range with its cell active, and shows it, from another
 sheet or with the cell already active.
 
