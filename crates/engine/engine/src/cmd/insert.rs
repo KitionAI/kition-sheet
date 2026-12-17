@@ -287,7 +287,7 @@ pub fn specs() -> Vec<CommandSpec> {
             has_doc,
             show_note
         ),
-        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one)", has_doc, list_comments),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
         cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell, and a range thread's range (`id` may name any cell of a thread's range)", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
@@ -2529,11 +2529,14 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         if !quote.is_empty() {
             anchor["quote"] = json!(quote);
         }
-        // A comment's time is not kept: `created` is left out.
-        // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1).
+        // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1);
+        // `created` when the comment was written, if known (a note's time is not kept).
         let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
             let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
             let mut comment = json!({"id": n.to_string(), "author": author, "name": who, "body": body});
+            if !info.created.is_empty() {
+                comment["created"] = json!(info.created);
+            }
             if !info.mentions.is_empty() {
                 comment["mentions"] = mentions_json(wb, &info.mentions);
             }

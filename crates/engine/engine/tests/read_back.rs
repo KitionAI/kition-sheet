@@ -95,6 +95,19 @@ fn threads(s: &mut Session) -> Json {
     s.execute("comment.list", json!({})).unwrap()
 }
 
+/// The threads as read, without each comment's `created`: a comment written again is written now,
+/// a second later when a second boundary falls inside the test (comments-by-hand-1216, plan
+/// section 5.2 D1).
+fn threads_without_times(s: &mut Session) -> Json {
+    let mut read = threads(s);
+    for thread in read.as_array_mut().unwrap() {
+        for comment in thread["comments"].as_array_mut().unwrap() {
+            comment.as_object_mut().unwrap().remove("created");
+        }
+    }
+    read
+}
+
 #[test]
 fn comment_threads_read_go_back_to_the_comment_commands_unchanged() {
     let mut s = session();
@@ -105,6 +118,7 @@ fn comment_threads_read_go_back_to_the_comment_commands_unchanged() {
     s.execute("comment.addNote", json!({"cell": "D5", "body": "A note", "author": "Cy"})).unwrap();
     let read = threads(&mut s);
     assert_eq!(read.as_array().map(Vec::len), Some(2), "{read}");
+    let read_without_times = threads_without_times(&mut s);
     s.execute("comment.delete", json!({"range": "A1:Z99"})).unwrap();
     assert_eq!(threads(&mut s), json!([]), "deleted");
     for thread in read.as_array().unwrap() {
@@ -117,5 +131,5 @@ fn comment_threads_read_go_back_to_the_comment_commands_unchanged() {
             s.execute("comment.resolve", json!({"id": thread["id"]})).unwrap();
         }
     }
-    assert_eq!(threads(&mut s), read);
+    assert_eq!(threads_without_times(&mut s), read_without_times);
 }
