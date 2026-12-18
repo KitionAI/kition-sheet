@@ -176,7 +176,7 @@ so a write over something another writer has since changed is refused. The agent
 
 ## Maturity
 
-Version 0.2.4 · KHP 202612, conformance level `basic`.
+Version 0.2.5 · KHP 202612, conformance level `basic`.
 
 | Works today | Partly there | Not yet |
 | --- | --- | --- |
