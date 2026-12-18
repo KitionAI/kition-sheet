@@ -959,3 +959,459 @@ fn autosum_and_library_functions_survive_save_and_reopen() {
         assert_eq!(exec(&mut reopened, command, params.clone()), listed, "{command} lists the same functions after the reopen");
     }
 }
+
+/// The drawing object `id` (as a command answers it, a number or a string) as Describe Drawing
+/// Objects reads it.
+fn described(doc: &mut SheetDocument, id: &Value) -> Value {
+    let id = id.as_str().map_or_else(|| id.to_string(), str::to_string);
+    exec(doc, "drawing.describe", json!({ "ids": [id] }))["objects"][0].clone()
+}
+
+/// The shape, text box or ink stroke `id` of the first sheet, as the workbook model holds it.
+fn stored_shape(doc: &mut SheetDocument, id: &Value) -> Value {
+    let id = id.as_u64().or_else(|| id.as_str().and_then(|text| text.parse().ok()));
+    let shapes = model(doc)["sheets"][0]["shapes"].clone();
+    shapes.as_array().into_iter().flatten().find(|shape| id.is_some() && shape["id"].as_u64() == id).cloned().unwrap_or(Value::Null)
+}
+
+/// The ids of the first sheet's shapes, text boxes and ink strokes, from back to front.
+fn shape_order(doc: &mut SheetDocument) -> Vec<u64> {
+    model(doc)["sheets"][0]["shapes"].as_array().into_iter().flatten().filter_map(|shape| shape["id"].as_u64()).collect()
+}
+
+/// The chart `id` on the sheet at index `sheet`, as the workbook model holds it.
+fn chart_on(doc: &mut SheetDocument, sheet: usize, id: &Value) -> Value {
+    let charts = model(doc)["sheets"][sheet]["charts"].clone();
+    charts.as_array().into_iter().flatten().find(|chart| chart["id"] == *id).cloned().unwrap_or(Value::Null)
+}
+
+/// Four regions' sales in two quarters, with their headings, at A1:C5.
+fn quarterly_sales(doc: &mut SheetDocument) {
+    exec(
+        doc,
+        "range.setValues",
+        json!({ "range": "A1", "values": [["Region", "Q1", "Q2"], ["East", 10, 14], ["West", 20, 18], ["North", 15, 25], ["South", 12, 9]] }),
+    );
+}
+
+#[test]
+fn inserted_objects_links_and_checkboxes_survive_save_and_reopen() {
+    let mut doc = new_workbook();
+    quarterly_sales(&mut doc);
+    exec(&mut doc, "table.insert", json!({ "range": "A1:C5", "name": "Sales", "style": "TableStyleMedium4" }));
+    let inspect = exec(&mut doc, "file.inspect", json!({}));
+    assert_eq!(
+        inspect["sheets"][0]["tables"],
+        json!([{ "columns": ["Region", "Q1", "Q2"], "name": "Sales", "range": "A1:C5", "style": "TableStyleMedium4", "totals": false }]),
+        "{inspect}"
+    );
+
+    let chart = exec(
+        &mut doc,
+        "chart.insert",
+        json!({ "range": "A1:C5", "kind": "column", "title": "Sales", "at": "E2", "width": 300, "height": 200 }),
+    )["id"]
+        .clone();
+    let recommended = exec(&mut doc, "chart.recommended", json!({ "range": "A1:B5" }))["id"].clone();
+    let spare = exec(&mut doc, "chart.insert", json!({ "range": "A1:B5", "kind": "pie", "at": "M20" }))["id"].clone();
+    let charts = exec(&mut doc, "file.inspect", json!({}))["sheets"][0]["charts"].clone();
+    assert_eq!(charts.as_array().map(Vec::len), Some(3), "{charts}");
+    assert_eq!(
+        (charts[0]["kind"].clone(), charts[0]["title"].clone(), charts[0]["series"].clone()),
+        (json!("column"), json!("Sales"), json!(2)),
+        "{charts}"
+    );
+    assert_eq!((charts[1]["id"].clone(), charts[1]["series"].clone()), (recommended.clone(), json!(1)), "the recommended chart plots Q1: {charts}");
+    exec(&mut doc, "object.move", json!({ "kind": "chart", "id": chart, "at": "E3" }));
+    exec(&mut doc, "object.delete", json!({ "kind": "chart", "id": spare }));
+    let charts = exec(&mut doc, "file.inspect", json!({}))["sheets"][0]["charts"].clone();
+    let ids: Vec<Value> = charts.as_array().into_iter().flatten().map(|each| each["id"].clone()).collect();
+    assert_eq!(ids, [chart, recommended], "the spare chart is deleted: {charts}");
+    assert_eq!(charts[0]["at"], json!("E3"), "{charts}");
+
+    exec(&mut doc, "sparkline.insert", json!({ "range": "B2:C2", "location": "D2", "kind": "column", "markers": true }));
+    exec(&mut doc, "sparkline.insert", json!({ "range": "B3:C3", "location": "D3" }));
+    let sparklines = model(&mut doc)["sheets"][0]["sparklines"].clone();
+    assert_eq!((sparklines[0]["kind"].clone(), sparklines[0]["markers"].clone()), (json!("column"), json!(true)), "{sparklines}");
+    assert_eq!(sparklines[0]["source"], json!("Sheet1!B2:C2"), "{sparklines}");
+    assert_eq!((sparklines[1]["kind"].clone(), sparklines[1]["source"].clone()), (json!("line"), json!("Sheet1!B3:C3")), "{sparklines}");
+
+    let picture = kition_sheet_engine::io::base64_encode(&png());
+    let image = exec(&mut doc, "image.insert", json!({ "base64": picture, "at": "E16", "width": 40, "height": 30, "altText": "Logo" }))["id"].clone();
+    exec(&mut doc, "object.setAnchorMode", json!({ "kind": "image", "id": image, "mode": "absolute" }));
+    let stored = model(&mut doc)["sheets"][0]["images"][0].clone();
+    assert_eq!(stored["alt"], json!("Logo"));
+    assert_eq!(stored["anchor"]["mode"], json!("absolute"), "{}", stored["anchor"]);
+    assert_eq!(stored["anchor"]["width"], json!(30.0), "40 pixels are 30 points: {}", stored["anchor"]);
+
+    let shape =
+        exec(&mut doc, "shape.insert", json!({ "kind": "roundedRectangle", "at": "H16", "width": 120, "height": 60, "text": "Shape" }))["id"].clone();
+    exec(&mut doc, "object.move", json!({ "kind": "shape", "id": shape, "at": "H17", "width": 130, "height": 70 }));
+    exec(&mut doc, "object.setAnchorMode", json!({ "kind": "shape", "id": shape, "mode": "moveOnly" }));
+    let read = described(&mut doc, &shape);
+    assert_eq!(read["geometry"]["preset"], json!("roundRect"), "{read}");
+    assert_eq!(read["text"]["paragraphs"][0]["runs"][0]["text"], json!("Shape"), "{read}");
+    assert_eq!((read["placement"]["cell"].clone(), read["placement"]["mode"].clone()), (json!("H17"), json!("moveOnly")), "{read}");
+    assert_eq!((read["frame"]["width"].clone(), read["frame"]["height"].clone()), (json!(130.0), json!(70.0)), "{read}");
+    let arrow = exec(&mut doc, "shape.insert", json!({ "kind": "arrow", "at": "H22", "width": 100 }))["id"].clone();
+    let stored = stored_shape(&mut doc, &arrow);
+    assert_eq!(stored["geometry"]["preset"], json!("line"), "{stored}");
+    assert_eq!(stored["stroke"]["tail"]["kind"], json!("triangle"), "an arrow is a line with an arrowhead: {stored}");
+
+    let text_box = exec(&mut doc, "textBox.insert", json!({ "at": "E20", "width": 150, "height": 40, "text": "Draft" }))["id"].clone();
+    assert_eq!(described(&mut doc, &text_box)["text"]["paragraphs"][0]["runs"][0]["text"], json!("Draft"));
+    exec(&mut doc, "shape.setText", json!({ "id": text_box, "text": "Final" }));
+    let read = described(&mut doc, &text_box);
+    assert_eq!(read["kind"], json!("textBox"), "{read}");
+    assert_eq!(read["text"]["paragraphs"][0]["runs"][0]["text"], json!("Final"), "{read}");
+    let art = exec(&mut doc, "artText.insert", json!({ "at": "H26", "text": "Kition", "warp": "textArchUp" }))["id"].clone();
+    let read = described(&mut doc, &art);
+    assert_eq!(read["text"]["warp"]["preset"], json!("textArchUp"), "{read}");
+    assert_eq!(read["text"]["paragraphs"][0]["runs"][0]["text"], json!("Kition"), "{read}");
+    assert_eq!(read["text"]["paragraphs"][0]["runs"][0]["fontSize"], json!(36.0), "{read}");
+
+    exec(&mut doc, "link.insert", json!({ "cell": "A8", "target": "https://example.com/", "text": "Site", "tooltip": "Open the site" }));
+    exec(&mut doc, "link.insert", json!({ "cell": "A9", "target": "Sheet1!A1", "text": "Top" }));
+    exec(&mut doc, "link.insert", json!({ "cell": "A11", "target": "mailto:team@example.com" }));
+    assert_eq!(cell(&mut doc, "A11")["hyperlink"], json!({ "target": "mailto:team@example.com" }));
+    exec(&mut doc, "link.insert", json!({ "cell": "A11", "remove": true }));
+    assert_eq!(cell(&mut doc, "A8")["hyperlink"], json!({ "target": "https://example.com/", "tooltip": "Open the site" }));
+    assert_eq!(cell(&mut doc, "A8")["value"], json!("Site"));
+    assert_eq!(cell(&mut doc, "A9")["hyperlink"], json!({ "target": "Sheet1!A1" }));
+    assert!(cell(&mut doc, "A11")["hyperlink"].is_null(), "the link is removed");
+    assert_eq!(cell(&mut doc, "A11")["value"], json!("mailto:team@example.com"), "the removed link's text stays");
+
+    exec(&mut doc, "cell.set", json!({ "cell": "A10", "input": "Price " }));
+    exec(&mut doc, "symbol.insert", json!({ "cell": "A10", "char": "€" }));
+    assert_eq!(cell(&mut doc, "A10")["value"], json!("Price €"));
+    exec(&mut doc, "checkbox.insert", json!({ "range": "B8:B9" }));
+    let checkbox = cell(&mut doc, "B9");
+    assert_eq!((checkbox["value"].clone(), checkbox["style"]["checkbox"].clone()), (json!(false), json!(true)), "{checkbox}");
+
+    let made = exec(
+        &mut doc,
+        "pivot.insert",
+        json!({ "source": "Sales", "destination": "Sheet1!M2", "name": "By region", "rows": ["Region"], "values": ["Q1"] }),
+    );
+    assert_eq!(made["range"], json!("M2:N7"), "{made}");
+    assert_eq!(model(&mut doc)["sheets"][0]["pivots"][0]["source"], json!("Sales"));
+    assert_eq!(value_on(&mut doc, "Sheet1", "N7"), json!(57.0), "the grand total of Q1");
+    let suggest = json!({ "source": "Sheet1!$A$1:$C$5" });
+    let suggestions = exec(&mut doc, "pivot.recommended", suggest.clone());
+    assert_eq!(suggestions["suggestions"][0]["title"], json!("Sum of Q1"), "{suggestions}");
+    let applied = exec(&mut doc, "pivot.recommended", json!({ "source": "Sheet1!$A$1:$C$5", "apply": 0, "destination": "Sheet1!Q2" }));
+    assert_eq!(applied["range"], json!("Q2:Q3"), "{applied}");
+    assert_eq!(value_on(&mut doc, "Sheet1", "Q3"), json!(57.0));
+
+    assert_survives_save_and_reopen(&mut doc);
+    let mut reopened = save_and_reopen(&mut doc);
+    assert_eq!(exec(&mut reopened, "pivot.recommended", suggest), suggestions, "Recommended Pivot Tables suggests the same after the reopen");
+}
+
+#[test]
+fn chart_types_layouts_colours_and_data_survive_save_and_reopen() {
+    let mut doc = new_workbook();
+    quarterly_sales(&mut doc);
+    exec(&mut doc, "sheet.insert", json!({ "name": "Charts" }));
+    exec(&mut doc, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    let insert =
+        |doc: &mut SheetDocument, kind: &str, at: &str| exec(doc, "chart.insert", json!({ "range": "A1:C5", "kind": kind, "at": at }))["id"].clone();
+    let (column, pie, line) = (insert(&mut doc, "column", "E2"), insert(&mut doc, "pie", "E20"), insert(&mut doc, "line", "M2"));
+    let (bar, area, spare) = (insert(&mut doc, "bar", "M20"), insert(&mut doc, "area", "E40"), insert(&mut doc, "area", "M40"));
+
+    exec(
+        &mut doc,
+        "chart.set",
+        json!({ "chart": column, "title": "Quarterly", "legend": "bottom", "dataLabels": true, "gridlines": false, "style": 5,
+                "xTitle": "Region", "yTitle": "Amount", "at": "F3", "width": 360, "height": 220 }),
+    );
+    let chart = chart_on(&mut doc, 0, &column);
+    assert_eq!((chart["title"].clone(), chart["legend"].clone(), chart["style"].clone()), (json!("Quarterly"), json!("bottom"), json!(5)), "{chart}");
+    assert_eq!(chart["labels"]["value"], json!(true), "{chart}");
+    assert_eq!((chart["axes"][0]["title"].clone(), chart["axes"][1]["title"].clone()), (json!("Region"), json!("Amount")), "{chart}");
+    assert!(chart["axes"][1]["majorGridlines"].is_null(), "{chart}");
+    assert_eq!(chart["anchor"]["from"]["cell"], json!({ "column": 5, "row": 2 }), "{chart}");
+    assert_eq!((chart["anchor"]["width"].clone(), chart["anchor"]["height"].clone()), (json!(270.0), json!(165.0)), "360 by 220 pixels: {chart}");
+    exec(&mut doc, "chart.addElement", json!({ "chart": column, "element": "legend", "shown": true, "position": "right" }));
+    exec(&mut doc, "chart.addElement", json!({ "chart": column, "element": "gridlines", "shown": true }));
+    let chart = chart_on(&mut doc, 0, &column);
+    assert_eq!(chart["legend"], json!("right"), "{chart}");
+    assert_eq!(chart["axes"][1]["majorGridlines"], json!({}), "{chart}");
+    exec(&mut doc, "chart.changeType", json!({ "chart": column, "kind": "line", "subtype": "markers" }));
+    assert_eq!(chart_on(&mut doc, 0, &column)["kind"], json!("lineMarkers"), "a line chart with markers");
+    exec(&mut doc, "chart.changeType", json!({ "chart": column, "kind": "column", "subtype": "stacked" }));
+    let chart = chart_on(&mut doc, 0, &column);
+    assert_eq!((chart["kind"].clone(), chart["grouping"].clone()), (json!("column"), json!("stacked")), "{chart}");
+    let colors = |doc: &mut SheetDocument, id: &Value| -> Vec<Value> {
+        chart_on(doc, 0, id)["series"].as_array().into_iter().flatten().map(|series| series["color"].clone()).collect()
+    };
+    exec(&mut doc, "chart.changeColors", json!({ "chart": column, "colors": [{ "rgb": "#C00000" }, { "rgb": "#00B050" }] }));
+    assert_eq!(colors(&mut doc, &column), [json!({ "rgb": "#C00000" }), json!({ "rgb": "#00B050" })]);
+    exec(&mut doc, "chart.formatSelection", json!({ "chart": column, "series": 0, "color": { "rgb": "#7030A0" } }));
+    exec(&mut doc, "chart.shapeFill", json!({ "chart": column, "series": 1, "color": { "rgb": "#FFC000" } }));
+    assert_eq!(colors(&mut doc, &column), [json!({ "rgb": "#7030A0" }), json!({ "rgb": "#FFC000" })]);
+
+    exec(&mut doc, "chart.quickLayout", json!({ "chart": pie, "layout": 2 }));
+    let chart = chart_on(&mut doc, 0, &pie);
+    assert_eq!(
+        (chart["legend"].clone(), chart["labels"]["value"].clone()),
+        (json!("top"), json!(true)),
+        "layout 2: legend on top, values shown: {chart}"
+    );
+    exec(&mut doc, "chart.changeColors", json!({ "chart": pie, "palette": "monochrome" }));
+    let points = chart_on(&mut doc, 0, &pie)["series"][0]["points"].clone();
+    assert_eq!(points.as_array().map(Vec::len), Some(4), "each slice has its own shade: {points}");
+    assert_eq!(points[2]["fill"]["color"], json!({ "theme": "accent1" }), "{points}");
+
+    exec(&mut doc, "chart.selectData", json!({ "chart": line, "range": "Sheet1!A1:B5" }));
+    let chart = chart_on(&mut doc, 0, &line);
+    assert_eq!(chart["source"]["ref"], json!("Sheet1!A1:B5"), "{chart}");
+    assert_eq!(chart["series"].as_array().map(Vec::len), Some(1), "{chart}");
+    exec(&mut doc, "chart.selectData", json!({ "chart": area, "range": "Sheet1!A1:C3", "byRows": true }));
+    let chart = chart_on(&mut doc, 0, &area);
+    assert_eq!(chart["byRows"], json!(true), "{chart}");
+    assert_eq!(chart["series"][1]["name"], json!({ "ref": "Sheet1!$A$3" }), "the second series is West's row: {chart}");
+    exec(&mut doc, "chart.switchRowColumn", json!({ "chart": bar }));
+    let chart = chart_on(&mut doc, 0, &bar);
+    assert_eq!(chart["byRows"], json!(true), "{chart}");
+    assert_eq!(chart["series"].as_array().map(Vec::len), Some(4), "a series per region: {chart}");
+    exec(&mut doc, "chart.move", json!({ "chart": line, "at": "N4" }));
+    assert_eq!(chart_on(&mut doc, 0, &line)["anchor"]["from"]["cell"], json!({ "column": 13, "row": 3 }));
+    exec(&mut doc, "chart.delete", json!({ "chart": spare }));
+    assert!(chart_on(&mut doc, 0, &spare).is_null(), "the chart is deleted");
+
+    let shape = exec(&mut doc, "shape.insert", json!({ "kind": "rectangle", "at": "B12", "width": 80, "height": 40 }))["id"].clone();
+    exec(&mut doc, "chart.shapeFill", json!({ "kind": "shape", "id": shape, "color": { "rgb": "#92D050" } }));
+    exec(&mut doc, "chart.shapeOutline", json!({ "kind": "shape", "id": shape, "color": { "rgb": "#002060" } }));
+    let read = described(&mut doc, &shape);
+    assert_eq!(read["fill"]["color"], json!({ "rgb": "#92D050" }), "{read}");
+    assert_eq!(read["stroke"]["color"], json!({ "rgb": "#002060" }), "{read}");
+
+    exec(&mut doc, "chart.move", json!({ "chart": bar, "sheet": "Charts" }));
+    assert!(chart_on(&mut doc, 0, &bar).is_null(), "the bar chart left Sheet1");
+    assert_eq!(chart_on(&mut doc, 1, &bar)["kind"], json!("bar"), "the bar chart is on Charts");
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
+fn drawing_objects_connectors_groups_and_order_survive_save_and_reopen() {
+    let mut doc = new_workbook();
+    quarterly_sales(&mut doc);
+    let place = |doc: &mut SheetDocument, preset: &str, x: f64, y: f64, width: f64, height: f64| {
+        exec(doc, "drawing.insert", json!({ "geometry": { "preset": preset }, "frame": { "x": x, "y": y, "width": width, "height": height } }))["id"]
+            .clone()
+    };
+    let number = |id: &Value| -> u64 { id.as_str().and_then(|text| text.parse().ok()).unwrap_or_else(|| panic!("an id: {id}")) };
+    let close = |a: &Value, b: &Value| (a.as_f64().unwrap_or(f64::NAN) - b.as_f64().unwrap_or(f64::NAN)).abs() < 0.01;
+    let start = exec(
+        &mut doc,
+        "drawing.insert",
+        json!({ "geometry": { "preset": "rect" }, "frame": { "x": 40, "y": 140, "width": 100, "height": 50 }, "fill": { "color": { "rgb": "#5645D4" } } }),
+    )["id"]
+        .clone();
+    let end = place(&mut doc, "ellipse", 400.0, 300.0, 100.0, 50.0);
+    let line = place(&mut doc, "line", 200.0, 250.0, 80.0, 40.0);
+    let note = exec(
+        &mut doc,
+        "drawing.insert",
+        json!({ "kind": "textBox", "text": "Note", "frame": { "x": 600, "y": 140, "width": 120, "height": 40 } }),
+    )["id"]
+        .clone();
+    let (triangle, diamond) = (place(&mut doc, "triangle", 40.0, 400.0, 60.0, 60.0), place(&mut doc, "diamond", 140.0, 430.0, 60.0, 60.0));
+    let (star, hexagon, spare) = (
+        place(&mut doc, "star5", 240.0, 400.0, 60.0, 60.0),
+        place(&mut doc, "hexagon", 340.0, 400.0, 60.0, 60.0),
+        place(&mut doc, "rect", 440.0, 400.0, 60.0, 60.0),
+    );
+    let chart = exec(
+        &mut doc,
+        "drawing.insert",
+        json!({ "kind": "chart", "range": "A1:C5", "chart": { "kind": "column" }, "frame": { "x": 600, "y": 300, "width": 300, "height": 200 } }),
+    )["id"]
+        .clone();
+    let read = described(&mut doc, &start);
+    assert_eq!((read["kind"].clone(), read["geometry"]["preset"].clone()), (json!("shape"), json!("rect")), "{read}");
+    assert_eq!(read["fill"]["color"], json!({ "rgb": "#5645D4" }), "{read}");
+    assert_eq!(read["frame"], json!({ "x": 40.0, "y": 140.0, "width": 100.0, "height": 50.0 }), "{read}");
+    assert_eq!(described(&mut doc, &note)["text"]["paragraphs"][0]["runs"][0]["text"], json!("Note"));
+    assert_eq!(described(&mut doc, &chart)["chart"]["series"].as_array().map(Vec::len), Some(2));
+
+    exec(&mut doc, "drawing.transform", json!({ "ids": [start], "frame": { "x": 50, "y": 150, "width": 120, "height": 60 } }));
+    assert_eq!(described(&mut doc, &start)["frame"], json!({ "x": 50.0, "y": 150.0, "width": 120.0, "height": 60.0 }));
+    exec(&mut doc, "drawing.transform", json!({ "ids": [end], "dx": 20, "dy": 10 }));
+    exec(&mut doc, "drawing.transform", json!({ "ids": [end], "rotateBy": 30 }));
+    assert_eq!(described(&mut doc, &end)["frame"], json!({ "x": 420.0, "y": 310.0, "width": 100.0, "height": 50.0, "rotation": 30.0 }));
+    exec(&mut doc, "drawing.transform", json!({ "ids": [triangle], "flipH": true }));
+    exec(&mut doc, "drawing.transform", json!({ "ids": [diamond], "flipV": true }));
+    assert_eq!(described(&mut doc, &triangle)["frame"]["flipH"], json!(true));
+    assert_eq!(described(&mut doc, &diamond)["frame"]["flipV"], json!(true));
+
+    exec(
+        &mut doc,
+        "drawing.format",
+        json!({ "ids": [start], "fill": { "color": { "rgb": "#C00000" } }, "stroke": { "color": { "rgb": "#000000" }, "width": 2 }, "geometry": { "preset": "roundRect" } }),
+    );
+    let read = described(&mut doc, &start);
+    assert_eq!((read["geometry"]["preset"].clone(), read["fill"]["color"].clone()), (json!("roundRect"), json!({ "rgb": "#C00000" })), "{read}");
+    assert_eq!((read["stroke"]["color"].clone(), read["stroke"]["width"].clone()), (json!({ "rgb": "#000000" }), json!(2.0)), "{read}");
+    let darker = json!({ "theme": "accent2", "mods": [{ "kind": "luminanceMultiply", "amount": 0.75 }] });
+    exec(&mut doc, "drawing.format", json!({ "ids": [end], "fill": { "color": darker } }));
+    assert_eq!(described(&mut doc, &end)["fill"]["color"], darker);
+    exec(&mut doc, "drawing.text", json!({ "ids": [start], "text": "Start" }));
+    assert_eq!(described(&mut doc, &start)["text"]["paragraphs"][0]["runs"][0]["text"], json!("Start"));
+    exec(
+        &mut doc,
+        "drawing.text",
+        json!({ "ids": [note], "text": { "paragraphs": [{ "runs": [{ "text": "Bold", "bold": true }, { "text": " note" }] }] } }),
+    );
+    exec(&mut doc, "drawing.text", json!({ "ids": [note], "warp": { "preset": "textArchUp" } }));
+    let text = described(&mut doc, &note)["text"].clone();
+    assert_eq!(
+        (text["paragraphs"][0]["runs"][0]["text"].clone(), text["paragraphs"][0]["runs"][0]["bold"].clone()),
+        (json!("Bold"), json!(true)),
+        "{text}"
+    );
+    assert_eq!(text["paragraphs"][0]["runs"][1]["text"], json!(" note"), "{text}");
+    assert_eq!(text["warp"]["preset"], json!("textArchUp"), "{text}");
+
+    let connector = exec(&mut doc, "drawing.connect", json!({ "from": start, "to": end, "geometry": { "preset": "bentConnector3" } }))["id"].clone();
+    let read = described(&mut doc, &connector);
+    assert_eq!(read["geometry"]["preset"], json!("bentConnector3"), "{read}");
+    assert_eq!((read["connection"]["start"]["id"].clone(), read["connection"]["end"]["id"].clone()), (start.clone(), end.clone()), "{read}");
+    let straight = exec(&mut doc, "drawing.connect", json!({ "from": triangle, "to": diamond, "fromSite": 1, "toSite": 3 }))["id"].clone();
+    assert_eq!(described(&mut doc, &straight)["connection"], json!({ "start": { "id": triangle, "site": 1 }, "end": { "id": diamond, "site": 3 } }));
+    exec(&mut doc, "drawing.reconnect", json!({ "ids": [line], "end": "start", "to": start, "site": 3 }));
+    exec(&mut doc, "drawing.reconnect", json!({ "ids": [line], "end": "end", "to": end, "site": 1 }));
+    assert_eq!(described(&mut doc, &line)["connection"], json!({ "start": { "id": start, "site": 3 }, "end": { "id": end, "site": 1 } }));
+    exec(&mut doc, "drawing.reconnect", json!({ "ids": [connector], "end": "end", "to": note, "site": 2 }));
+    assert_eq!(described(&mut doc, &connector)["connection"]["end"], json!({ "id": note, "site": 2 }));
+
+    let group = exec(&mut doc, "drawing.group", json!({ "ids": [star, hexagon] }))["id"].clone();
+    assert_eq!(stored_shape(&mut doc, &star)["groups"], json!([number(&group)]));
+    assert_eq!(stored_shape(&mut doc, &hexagon)["groups"], json!([number(&group)]));
+    let grouped = exec(&mut doc, "drawing.group", json!({ "ids": [triangle, diamond] }))["id"].clone();
+    assert_eq!(stored_shape(&mut doc, &triangle)["groups"], json!([number(&grouped)]));
+    let apart = exec(&mut doc, "drawing.ungroup", json!({ "ids": [grouped] }));
+    assert_eq!(apart["ids"], json!([triangle, diamond]), "{apart}");
+    assert!(stored_shape(&mut doc, &triangle)["groups"].is_null(), "{}", stored_shape(&mut doc, &triangle));
+    exec(&mut doc, "drawing.arrange", json!({ "ids": [start], "order": "front" }));
+    assert_eq!(shape_order(&mut doc).last(), Some(&number(&start)), "{:?}", shape_order(&mut doc));
+    exec(&mut doc, "drawing.arrange", json!({ "ids": [note], "order": "back" }));
+    assert_eq!(shape_order(&mut doc).first(), Some(&number(&note)), "{:?}", shape_order(&mut doc));
+
+    exec(
+        &mut doc,
+        "drawing.chart",
+        json!({ "ids": [chart], "title": "Drawn", "legend": "bottom", "labels": { "value": true }, "axes": [{ "id": 2, "title": "USD", "max": 40, "major": 10 }] }),
+    );
+    exec(&mut doc, "drawing.chart", json!({ "ids": [chart], "seriesFormat": [{ "index": 1, "kind": "line", "secondary": true }] }));
+    let drawn = described(&mut doc, &chart)["chart"].clone();
+    assert_eq!(
+        (drawn["title"].clone(), drawn["legend"].clone(), drawn["labels"].clone()),
+        (json!("Drawn"), json!("bottom"), json!({ "value": true })),
+        "{drawn}"
+    );
+    assert_eq!(
+        (drawn["axes"][1]["title"].clone(), drawn["axes"][1]["max"].clone(), drawn["axes"][1]["major"].clone()),
+        (json!("USD"), json!(40.0), json!(10.0)),
+        "{drawn}"
+    );
+    assert_eq!((drawn["series"][1]["kind"].clone(), drawn["series"][1]["secondary"].clone()), (json!("line"), json!(true)), "{drawn}");
+    let deleted = exec(&mut doc, "drawing.delete", json!({ "ids": [spare] }));
+    assert_eq!(deleted["deleted"], json!(1), "{deleted}");
+    assert!(stored_shape(&mut doc, &spare).is_null(), "the spare rectangle is deleted");
+
+    let inked = exec(
+        &mut doc,
+        "drawing.ink",
+        json!({ "strokes": [{ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 3, "points": [[100, 600], [150, 620], [200, 610]] },
+                            { "tool": "highlighter", "points": [[100, 700], [200, 700]] }] }),
+    );
+    let (pen, highlighter) = (inked["ids"][0].clone(), inked["ids"][1].clone());
+    assert_eq!(
+        described(&mut doc, &pen)["ink"],
+        json!([{ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 3.0, "points": [[100.0, 600.0, 0.5], [150.0, 620.0, 0.5], [200.0, 610.0, 0.5]] }])
+    );
+    assert_eq!(described(&mut doc, &highlighter)["ink"][0]["tool"], json!("highlighter"));
+    let erased = exec(&mut doc, "drawing.erase", json!({ "path": [[150, 690], [150, 710]] }));
+    assert_eq!(erased, json!({ "erased": 1, "ids": [highlighter] }));
+    assert!(stored_shape(&mut doc, &highlighter).is_null(), "the highlighter stroke is erased");
+
+    exec(&mut doc, "arrange.bringForward", json!({ "kind": "shape", "id": number(&note), "toFront": true }));
+    assert_eq!(shape_order(&mut doc).last(), Some(&number(&note)), "{:?}", shape_order(&mut doc));
+    let place_of = |order: Vec<u64>, id: u64| order.iter().position(|each| *each == id);
+    let before = place_of(shape_order(&mut doc), number(&start)).unwrap_or_default();
+    exec(&mut doc, "arrange.sendBackward", json!({ "kind": "shape", "id": number(&start) }));
+    assert_eq!(place_of(shape_order(&mut doc), number(&start)), Some(before - 1), "one step back");
+    exec(&mut doc, "arrange.sendBackward", json!({ "kind": "shape", "id": number(&end), "toBack": true }));
+    assert_eq!(shape_order(&mut doc).first(), Some(&number(&end)), "{:?}", shape_order(&mut doc));
+    exec(&mut doc, "arrange.align", json!({ "kind": "shape", "ids": [number(&triangle), number(&diamond)], "vertical": "top" }));
+    exec(&mut doc, "arrange.align", json!({ "kind": "shape", "ids": [number(&triangle), number(&diamond)], "horizontal": "center" }));
+    let (a, b) = (described(&mut doc, &triangle)["frame"].clone(), described(&mut doc, &diamond)["frame"].clone());
+    assert!(close(&a["y"], &json!(400.0)) && close(&b["y"], &json!(400.0)), "both tops at the higher one's: {a} {b}");
+    assert!(close(&a["x"], &json!(90.0)) && close(&b["x"], &json!(90.0)), "both centred between them: {a} {b}");
+    exec(&mut doc, "arrange.group", json!({ "kind": "shape", "ids": [number(&start), number(&note)] }));
+    let (a, b) = (described(&mut doc, &start)["frame"].clone(), described(&mut doc, &note)["frame"].clone());
+    assert!(close(&a["x"], &json!(50.0)) && close(&b["x"], &json!(50.0)), "the note moves to the rectangle's left edge: {a} {b}");
+    exec(&mut doc, "arrange.rotate", json!({ "kind": "shape", "id": number(&end) }));
+    let frame = described(&mut doc, &end)["frame"].clone();
+    assert_eq!((frame["width"].clone(), frame["height"].clone()), (json!(50.0), json!(100.0)), "a quarter turn swaps width and height: {frame}");
+    exec(&mut doc, "arrange.rotate", json!({ "kind": "shape", "id": number(&triangle), "flip": "vertical" }));
+    exec(&mut doc, "arrange.rotate", json!({ "kind": "shape", "id": number(&diamond), "flip": "horizontal" }));
+    assert_eq!(described(&mut doc, &triangle)["frame"]["flipV"], json!(true));
+    assert_eq!(described(&mut doc, &diamond)["frame"]["flipH"], json!(true));
+
+    let pane = exec(&mut doc, "arrange.selectionPane", json!({}));
+    assert!(pane.as_array().into_iter().flatten().any(|object| object["kind"] == json!("chart") && object["title"] == json!("Drawn")), "{pane}");
+    let everything = json!({ "ids": [start, end, line, note, triangle, diamond, group, chart, connector, straight, pen] });
+    let objects = exec(&mut doc, "drawing.describe", everything.clone());
+    assert_eq!(objects["objects"].as_array().map(Vec::len), Some(11), "{objects}");
+
+    assert_survives_save_and_reopen(&mut doc);
+    let mut reopened = save_and_reopen(&mut doc);
+    assert_eq!(exec(&mut reopened, "arrange.selectionPane", json!({})), pane, "Selection Pane lists the same objects after the reopen");
+    assert_eq!(exec(&mut reopened, "drawing.describe", everything), objects, "Describe Drawing Objects reads the same after the reopen");
+}
+
+#[test]
+fn ink_strokes_and_ink_to_shape_survive_save_and_reopen() {
+    let mut doc = new_workbook();
+    let stroke = |doc: &mut SheetDocument, points: Value, color: Value, width: f64, tool: &str| {
+        exec(doc, "ink.stroke", json!({ "points": points, "color": color, "width": width, "tool": tool }))["id"].clone()
+    };
+    let pen = stroke(&mut doc, json!([[40, 40], [90, 60], [140, 50]]), json!({ "rgb": "#C00000" }), 3.0, "pen");
+    let pencil = stroke(&mut doc, json!([[40, 100], [140, 120]]), json!({ "theme": "accent1" }), 1.5, "pencil");
+    let highlighter = stroke(&mut doc, json!([[40, 160], [140, 160]]), json!({ "rgb": "#FFFF00" }), 12.0, "highlighter");
+    let ink = |doc: &mut SheetDocument, id: &Value| described(doc, id)["ink"][0].clone();
+    assert_eq!(
+        ink(&mut doc, &pen),
+        json!({ "tool": "pen", "color": { "rgb": "#C00000" }, "width": 3.0, "points": [[40.0, 40.0, 0.5], [90.0, 60.0, 0.5], [140.0, 50.0, 0.5]] })
+    );
+    let read = ink(&mut doc, &pencil);
+    assert_eq!(
+        (read["tool"].clone(), read["color"].clone(), read["width"].clone()),
+        (json!("pencil"), json!({ "theme": "accent1" }), json!(1.5)),
+        "{read}"
+    );
+    let read = ink(&mut doc, &highlighter);
+    assert_eq!(
+        (read["tool"].clone(), read["color"].clone(), read["width"].clone()),
+        (json!("highlighter"), json!({ "rgb": "#FFFF00" }), json!(12.0)),
+        "{read}"
+    );
+
+    let square = stroke(&mut doc, json!([[300, 40], [400, 40], [400, 120], [300, 120], [300, 42]]), json!({ "rgb": "#00B050" }), 2.5, "pen");
+    let line = stroke(&mut doc, json!([[300, 200], [420, 260]]), json!({ "theme": "accent1" }), 4.0, "pencil");
+    assert_eq!(exec(&mut doc, "ink.toShape", json!({ "id": square })), json!({ "id": square, "kind": "shape", "preset": "rect" }));
+    let read = described(&mut doc, &square);
+    assert_eq!((read["kind"].clone(), read["geometry"]["preset"].clone()), (json!("shape"), json!("rect")), "{read}");
+    assert_eq!(exec(&mut doc, "ink.toShape", json!({})), json!({ "id": line, "kind": "shape", "preset": "line" }), "the last stroke by default");
+    let read = described(&mut doc, &line);
+    assert_eq!((read["kind"].clone(), read["geometry"]["preset"].clone()), (json!("shape"), json!("line")), "{read}");
+
+    let all = json!({ "ids": [pen, pencil, highlighter, square, line] });
+    let strokes = exec(&mut doc, "drawing.describe", all.clone());
+    assert_survives_save_and_reopen(&mut doc);
+    let mut reopened = save_and_reopen(&mut doc);
+    assert_eq!(exec(&mut reopened, "drawing.describe", all), strokes, "Describe Drawing Objects reads the same strokes and shapes after the reopen");
+}

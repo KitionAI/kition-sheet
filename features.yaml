@@ -1085,7 +1085,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs, web/src/pastePicture.ts]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-paste-picture]
+    cases: [regressions/issue-paste-picture, sheet.insert.objects/save-reopen]
     since: "2026-11-17"
   - id: sheet.tables.design
     title: "Table styles, style options, totals, resizing and conversion"
@@ -1107,7 +1107,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-2]
+    cases: [regressions/issue-2, sheet.charts.design/save-reopen]
     since: "2026-11-17"
   - id: sheet.pivot.tables
     title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"
@@ -1374,6 +1374,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.drawing.objects/save-reopen]
     since: "2026-11-17"
   - id: sheet.insert.smart-graphic
     title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"
@@ -1399,7 +1400,7 @@ features:
     paths: [crates/engine/engine/src/cmd/draw.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/ink.rs, bindings/wasm/src/describe.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-ink-tool-leave]
+    cases: [regressions/issue-ink-tool-leave, sheet.draw.ink-tools/save-reopen]
     since: "2026-11-17"
   - id: sheet.collab.live
     title: "Ordered co-editing, personal undo, cell and object leases, and peer colours"
