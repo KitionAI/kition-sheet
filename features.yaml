@@ -1096,6 +1096,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/pivot.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.tables.design/save-reopen]
     since: "2026-11-17"
   - id: sheet.charts.design
     title: "Chart type, data, layout, elements, colours and formatting"
@@ -1117,6 +1118,7 @@ features:
     paths: [crates/engine/engine/src/cmd/pivot.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.pivot.tables/save-reopen]
     since: "2026-11-17"
   - id: sheet.review.comments
     title: "Notes and threaded comments"
@@ -1213,6 +1215,7 @@ features:
     paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/engine/src/cmd/spelling.rs, bindings/wasm/src/describe.rs, crates/engine/engine/src/cmd/format.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.review.protect-proof/save-reopen]
     since: "2026-11-17"
   - id: sheet.data.sort-filter
     title: "Sort, filter, advanced filter and remove duplicates"
@@ -1255,6 +1258,7 @@ features:
     paths: [crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.data.what-if/save-reopen]
     since: "2026-11-17"
   - id: sheet.formulas.functions
     title: "AutoSum, function library and recently used functions"
@@ -1265,7 +1269,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/formulas.rs, web/src/ribbon/HomeTab.tsx]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-5]
+    cases: [regressions/issue-5, sheet.formulas.functions/save-reopen]
     since: "2026-11-17"
   - id: sheet.formulas.results
     title: "Formula results: common functions, coercion, 15-digit precision, errors"
