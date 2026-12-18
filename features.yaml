@@ -997,7 +997,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/fill.rs, web/src/ribbon/HomeTab.tsx, bindings/wasm/src/lib.rs, bindings/wasm/src/filling.rs, crates/engine/engine/examples/perf.rs]
     target: "Excel"
     gap: "AutoFill and clearing contents are shown in the editor by the fill handle's browser tests (sheet.editor.fill-handle), Cmd+R fill right by the shortcuts test; fill down, up, left, series and smart fill are run by engine tests only, and no case shows them surviving save and reopen. No right-drag fill menu and no AutoFill Options button (cut)."
-    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click]
+    cases: [regressions/issue-fill-handle, regressions/issue-fill-double-click, sheet.edit.fill-clear/save-reopen]
     since: "2026-11-17"
   - id: sheet.edit.find-replace
     title: "Find and replace"
@@ -1008,6 +1008,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/spelling.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.edit.find-replace/save-reopen]
     since: "2026-11-17"
   - id: sheet.format.font
     title: "Font, size, colour, fill, borders and character styles"
@@ -1029,7 +1030,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cf.rs, bindings/wasm/src/icons.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/sample.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-1]
+    cases: [regressions/issue-1, sheet.format.conditional/save-reopen]
     since: "2026-11-17"
   - id: sheet.format.alignment
     title: "Alignment, wrapping, indent, orientation and merging"
@@ -1222,6 +1223,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.data.sort-filter/save-reopen]
     since: "2026-11-17"
   - id: sheet.data.tools
     title: "Text to columns, data validation, outline, subtotals and consolidate"
@@ -1232,7 +1234,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-8]
+    cases: [regressions/issue-8, sheet.data.tools/save-reopen]
     since: "2026-11-17"
   - id: sheet.data.import
     title: "Import from text and CSV, tables and ranges; queries and refresh"
@@ -1346,6 +1348,7 @@ features:
     paths: [crates/engine/engine/src/cmd/view.rs, crates/engine/engine/src/cmd/print.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.page.setup/save-reopen]
     since: "2026-11-17"
   - id: sheet.page.themes
     title: "Themes, theme colours, fonts and effects; sheet background"
@@ -1356,6 +1359,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/view.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
+    cases: [sheet.page.themes/save-reopen]
     since: "2026-11-17"
   - id: sheet.drawing.objects
     title: "Drawing objects: describe, insert, transform, format, connect, group, arrange; ink"
