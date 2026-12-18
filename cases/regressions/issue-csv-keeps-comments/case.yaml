@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-csv-keeps-comments
+feature: sheet.review.comments
+intent: >-
+  A .csv has no place for comments (nor do TSV, a page, or ODS and XLSB, which are imported for
+  their data), so the stored comments are the workbook's whatever such a file says: a file
+  changed elsewhere, opened with its stored replica, brings its new values and every stored
+  comment stays on its cell. Saving the file writes no comment into it. The changed file used to
+  be recorded whole, which deleted every comment.
+layer: gate
+dimension: collab
+source:
+  kind: issue
+  from: comments-by-hand-1216 (view formats without comments, data model 7.3)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      filter: a_csv_changed_elsewhere_keeps_the_stored_comments
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 300
+since: "2026-12-18"

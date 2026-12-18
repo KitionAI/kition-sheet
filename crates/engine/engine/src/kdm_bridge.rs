@@ -759,7 +759,8 @@ impl Session {
     /// its comments and is taken as holding the file (its view state from the file, nothing
     /// recorded). A commenter's comments live in the replica alone, since a read-only document's
     /// file is never written (Kit UI protocol UI-R7); recording the file would delete them. A
-    /// file changed since wins whole, its comments with it.
+    /// file changed since wins whole, its comments with it; a file that has no place for comments
+    /// (`.csv`, [`crate::io::reads_comments`]) brings its content, and the replica's comments stay.
     pub fn open_with_replica_keeping(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs, file_unchanged: bool) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
         // The replica holds asset references only (Q6): the file's own pictures and parts give
@@ -774,6 +775,11 @@ impl Session {
         let st = self.doc_mut()?;
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+            // A file that has no place for comments (`.csv`): the replica's comments are the
+            // workbook's whatever the file says (data model 7.3), so they go into what it brings.
+            if !crate::io::reads_comments(name, file) {
+                keep_comments(kdm.workbook(), &mut wb);
+            }
             if file_unchanged || file_matches(kdm, name, &wb)? {
                 kdm.restore_file_view(&wb);
                 st.wb = Arc::new(kdm.workbook().clone());
@@ -791,6 +797,18 @@ impl Session {
         }
         Ok(index)
     }
+}
+
+/// `held`'s comments (each sheet's, by its place in the workbook, and the persons they name) put
+/// into `file`, a workbook read from a file that has no place for comments, in place of the none
+/// it has.
+fn keep_comments(held: &Workbook, file: &mut Workbook) {
+    for (sheet, kept) in file.sheets.iter_mut().zip(&held.sheets) {
+        if sheet.comments != kept.comments {
+            Arc::make_mut(sheet).comments = kept.comments.clone();
+        }
+    }
+    file.persons = held.persons.clone();
 }
 
 /// Whether `file` (read from the file `name`) is what the replica holds: its content, or (`.xlsx`

@@ -623,6 +623,37 @@ mod tests {
         assert_eq!(bodies(&mut file_wins), ["In the file"], "a file changed since wins, its comments with it");
     }
 
+    /// A `.csv` (a view format) has no place for comments, so the stored replica's are the
+    /// workbook's whatever the file says (data model 7.3): a file changed elsewhere brings its new
+    /// values and every stored comment stays; the file's bytes never hold a comment.
+    #[test]
+    fn a_csv_changed_elsewhere_keeps_the_stored_comments() {
+        const NAME: &str = "Budget.csv";
+        let mut editor = SheetDocument::open(NAME, b"Item,Cost\nRent,1200\nFood,450\n").unwrap();
+        editor.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
+        let file = editor.save(Some(NAME)).unwrap();
+        let (snapshot, blobs) = (editor.snapshot().unwrap(), editor.blobs().unwrap());
+        assert!(!String::from_utf8_lossy(&file).contains("Due monthly"), "the file holds no comment");
+        let bodies = |doc: &mut SheetDocument| -> Vec<String> {
+            let listed = doc.execute("comment.list", json!({})).unwrap();
+            listed.as_array().unwrap().iter().map(|thread| thread["comments"][0]["body"].as_str().unwrap().to_owned()).collect()
+        };
+
+        let mut same = SheetDocument::open_with_replica(NAME, &file, &snapshot, &blobs).unwrap();
+        assert_eq!(bodies(&mut same), ["Due monthly"], "the unchanged file keeps the comment");
+
+        // The file changed elsewhere (another program wrote it): its values win, the comment stays.
+        let edited = String::from_utf8_lossy(&file).replace("1200", "1300");
+        assert!(edited.contains("1300"), "the file was changed");
+        let mut reopened = SheetDocument::open_with_replica_keeping(NAME, edited.as_bytes(), &snapshot, &blobs, false).unwrap();
+        assert_eq!(cell(&mut reopened, "B2")["value"], json!(1300.0), "the file's own change is taken");
+        assert_eq!(bodies(&mut reopened), ["Due monthly"], "the stored comment stays");
+        let listed = reopened.execute("comment.list", json!({})).unwrap();
+        assert!(listed[0]["anchor"]["label"].as_str().is_some_and(|label| label.ends_with("A2")), "on its cell: {listed}");
+        let saved = reopened.save(Some(NAME)).unwrap();
+        assert!(!String::from_utf8_lossy(&saved).contains("Due monthly"), "saving the file writes no comment into it");
+    }
+
     /// An `.xlsx` saved with its replica reopens as that replica: same version, same rendered
     /// pixels, not dirty, and it takes new edits (which undo) at once.
     #[test]

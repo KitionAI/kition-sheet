@@ -209,6 +209,25 @@ pub fn is_macro_enabled(path: &str) -> bool {
 
 /// Encodes a workbook in the format chosen by `path`'s extension.
 /// Whether the file `name` with `bytes` is a `.ksheet` (by its extension or its first entry).
+/// Whether [`open_bytes`] reads comments from the file `name` (`bytes`): Kition Sheet's own file,
+/// an Excel workbook (`.xlsx` and its kin, `.xls`) and the JSON workbook. The others (CSV, TSV, a
+/// page, and ODS and XLSB, imported for their data) give none, so the stored comments are the
+/// workbook's whatever such a file says (data model 7.3, [`crate::Session::open_with_replica_keeping`]).
+pub fn reads_comments(name: &str, bytes: &[u8]) -> bool {
+    if is_ksheet(name, bytes) {
+        return true;
+    }
+    let kind = FileKind::from_path(name);
+    let sniffed = kition_sheet_xlsx::sniff(bytes);
+    if sniffed == kition_sheet_xlsx::Format::Xls {
+        return true;
+    }
+    if matches!(sniffed, kition_sheet_xlsx::Format::Ods | kition_sheet_xlsx::Format::Xlsb) || matches!(kind, Some(FileKind::Ods | FileKind::Xlsb)) {
+        return false;
+    }
+    sniffed == kition_sheet_xlsx::Format::Xlsx || matches!(kind, Some(FileKind::Xlsx | FileKind::Json))
+}
+
 pub fn is_ksheet(name: &str, bytes: &[u8]) -> bool {
     std::path::Path::new(name).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("ksheet"))
         || kdm_model::ksheet::is_ksheet(bytes)
