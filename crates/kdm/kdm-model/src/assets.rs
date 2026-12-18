@@ -8,7 +8,7 @@
 //! - A `Cell`'s `picture`: an asset reference with the picture's own `alt` beside it.
 //! - Inside the workbook's and the sheets' `props`, every part with `data` and `contentType`
 //!   (the parts kept as written, a smart graphic's parts) is an asset reference: `asset` in place
-//!   of `data`, `mime` in place of `contentType`, its other members (`name`, `role`, `relType`,
+//!   of `data`, `mime` in place of `contentType`, its other members (`name`, `role`, `relationshipType`,
 //!   `ext`, `rels`) beside them.
 //!
 //! A reference whose bytes this session does not have yet reads as no bytes (an empty picture):

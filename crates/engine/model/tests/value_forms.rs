@@ -167,8 +167,11 @@ fn an_image_and_a_smart_graphic() {
     pins(
         &diagram,
         r#"{"id":7,"from":{"cell":{"row":0,"column":0},"dx":0.0,"dy":0.0},"width":0.0,"height":0.0,"mode":"moveAndSize","name":"Diagram 1",
-            "parts":[{"role":"data","relType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}]}"#,
+            "parts":[{"role":"data","relationshipType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}]}"#,
     );
+    // The relationship type is stored as `relationshipType`; the abbreviated name is not read.
+    let abbreviated = r#"{"role":"data","relType":"http://example.com/rel","contentType":"application/xml","ext":"xml","data":"AQID"}"#;
+    assert!(serde_json::from_str::<DiagramPart>(abbreviated).is_err(), "a part stored as `relType` is refused");
 }
 
 #[test]

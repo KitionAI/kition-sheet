@@ -1097,7 +1097,7 @@ Also has every member of [`kdm.AssetRef`](https://github.com/KitionAI/kition-sdk
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `role` | string |  | required | What the part is to the graphic (`data`, `layout`, `quickStyle`, `colors`, `drawing`). |
-| `relType` | string |  | required | Its relationship type. |
+| `relationshipType` | string |  | required | Its relationship type. |
 | `ext` | string |  | required | Its file extension. |
 
 ### `FilterColumn`

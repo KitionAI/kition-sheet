@@ -380,6 +380,7 @@ pub struct DiagramPart {
     /// part, the relationship id the drawing names it by.
     pub role: String,
     /// The relationship type (a URI) and the part's content type.
+    #[serde(rename = "relationshipType")]
     pub rel_type: String,
     pub content_type: String,
     /// The part's file name extension (`xml`, `png`…).

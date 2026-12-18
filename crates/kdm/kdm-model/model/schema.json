@@ -1176,7 +1176,7 @@
       "type": "kdm.AssetRef",
       "members": {
         "role": { "kind": "string", "description": "What the part is to the graphic (`data`, `layout`, `quickStyle`, `colors`, `drawing`)." },
-        "relType": { "kind": "string", "description": "Its relationship type." },
+        "relationshipType": { "kind": "string", "description": "Its relationship type." },
         "ext": { "kind": "string", "description": "Its file extension." }
       },
       "description": "One part of a smart graphic, its bytes as an asset reference."
