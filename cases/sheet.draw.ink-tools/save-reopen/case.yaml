@@ -1,0 +1,21 @@
+format: 1
+id: sheet.draw.ink-tools/save-reopen
+feature: sheet.draw.ink-tools
+intent: Pen, pencil and highlighter ink strokes with their colours and widths, and strokes Ink to Shape turned into a rectangle and a line, survive saving as .xlsx and opening it again.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: ink_strokes_and_ink_to_shape_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-19"

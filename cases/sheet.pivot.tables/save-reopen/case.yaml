@@ -1,0 +1,21 @@
+format: 1
+id: sheet.pivot.tables/save-reopen
+feature: sheet.pivot.tables
+intent: Pivot table fields added, removed and moved, value field settings, item filters, sorting, collapsed items, date grouping, layout, subtotals, grand totals, style, refreshed data and a changed source survive saving as .xlsx and opening it again, and Pivot Table Fields and the list of pivot tables answer the same after the reopen.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: pivot_tables_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"

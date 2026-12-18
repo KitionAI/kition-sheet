@@ -1,0 +1,21 @@
+format: 1
+id: sheet.drawing.objects/save-reopen
+feature: sheet.drawing.objects
+intent: Drawing objects moved, rotated, flipped, formatted and given text, connectors joined and reconnected, a group, the stacking order, aligned objects, a chart changed through drawing.chart, and ink strokes with one erased survive saving as .xlsx and opening it again, and Selection Pane and Describe Drawing Objects answer the same after the reopen.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: drawing_objects_connectors_groups_and_order_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-19"

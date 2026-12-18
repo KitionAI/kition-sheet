@@ -1,0 +1,21 @@
+format: 1
+id: sheet.data.what-if/save-reopen
+feature: sheet.data.what-if
+intent: The value Goal Seek finds, scenarios added, shown and deleted, one- and two-variable data tables and the scenario summary sheet survive saving as .xlsx and opening it again, and Scenario Manager lists the same scenarios after the reopen.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: goal_seek_scenarios_and_data_tables_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
