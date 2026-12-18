@@ -33,11 +33,23 @@ impl SheetDocument {
     /// Empty `bytes` mean there is no file yet, only the replica (a host opening a shared workbook
     /// for the first time from its sync room's snapshot, to save it as a new file): the workbook
     /// is the replica's alone.
+    ///
+    /// The file wins in the comments too: [`SheetDocument::open_with_replica_keeping`] keeps the
+    /// replica's when the file is unchanged since.
     pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+        Self::open_with_replica_keeping(name, bytes, snapshot, blobs, false)
+    }
+
+    /// [`SheetDocument::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`,
+    /// the fifth argument of `openWithReplica`): the file is as it was when the replica was
+    /// stored, so the replica's comment threads and comments are the workbook's and stay. A
+    /// commenter's live there alone, since a read-only document's file is never written (Kit UI
+    /// protocol UI-R7). A file changed since wins whole, its comments with it.
+    pub fn open_with_replica_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
         let restored = (|| -> Result<Session, String> {
             let blobs = decode_blobs(blobs)?;
             let mut session = Session::new();
-            session.open_with_replica(name, bytes, snapshot, blobs).map_err(engine_error)?;
+            session.open_with_replica_keeping(name, bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
             // Titled as `open` titles it.
             let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
             session.doc_mut().map_err(engine_error)?.title = title;
@@ -578,6 +590,37 @@ mod tests {
         let mut malformed = "a".repeat(64).into_bytes();
         malformed.extend_from_slice(&u64::MAX.to_le_bytes());
         assert!(decode_blobs(&malformed).is_err(), "a length claiming more data than exists");
+    }
+
+    /// A commenter's thread lives in the stored replica alone (a read-only document's file is
+    /// never written, Kit UI protocol UI-R7): opened again with the file unchanged since
+    /// (`fileUnchanged`), the replica's threads stay; with a file changed since, the file wins, its
+    /// comments with it.
+    #[test]
+    fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged() {
+        let mut editor = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
+        editor.execute("comment.add", json!({ "cell": "A2", "body": "In the file", "author": "Ann" })).unwrap();
+        let bytes = editor.save(None).unwrap();
+        let (snapshot, blobs) = (editor.snapshot().unwrap(), editor.blobs().unwrap());
+
+        let mut commenter = SheetDocument::open_with_replica("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
+        commenter.session.set_comment_only(true);
+        commenter.execute("comment.add", json!({ "cell": "B3", "body": "Can it wait?", "author": "Bo" })).unwrap();
+        let (stored, stored_blobs) = (commenter.snapshot().unwrap(), commenter.blobs().unwrap());
+        let bodies = |doc: &mut SheetDocument| -> Vec<String> {
+            let listed = doc.execute("comment.list", json!({})).unwrap();
+            let mut bodies: Vec<String> =
+                listed.as_array().unwrap().iter().map(|thread| thread["comments"][0]["body"].as_str().unwrap().to_owned()).collect();
+            bodies.sort();
+            bodies
+        };
+
+        let mut kept = SheetDocument::open_with_replica_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, true).unwrap();
+        assert_eq!(bodies(&mut kept), ["Can it wait?", "In the file"], "the commenter's thread stays while the file is unchanged");
+        assert!(!kept.dirty(), "the workbook opens clean");
+
+        let mut file_wins = SheetDocument::open_with_replica_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, false).unwrap();
+        assert_eq!(bodies(&mut file_wins), ["In the file"], "a file changed since wins, its comments with it");
     }
 
     /// An `.xlsx` saved with its replica reopens as that replica: same version, same rendered

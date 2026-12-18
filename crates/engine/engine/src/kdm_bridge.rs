@@ -748,7 +748,19 @@ impl Session {
     /// `import` transaction (not an undo step) under the replica's own identity, so collaborators
     /// get it as ordinary changes. Either way the file's own view state (its active sheet, each
     /// sheet's zoom, active cell and scroll position) is this person's. The document opens clean.
+    /// The file wins in the comments too: [`Session::open_with_replica_keeping`] keeps the
+    /// replica's when the file is unchanged since.
     pub fn open_with_replica(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
+        self.open_with_replica_keeping(name, file, snapshot, blobs, false)
+    }
+
+    /// [`Session::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`): the
+    /// file is as it was when the replica was stored, so the replica is the file's content plus
+    /// its comments and is taken as holding the file (its view state from the file, nothing
+    /// recorded). A commenter's comments live in the replica alone, since a read-only document's
+    /// file is never written (Kit UI protocol UI-R7); recording the file would delete them. A
+    /// file changed since wins whole, its comments with it.
+    pub fn open_with_replica_keeping(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs, file_unchanged: bool) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
         // The replica holds asset references only (Q6): the file's own pictures and parts give
         // their bytes, until the host's asset store answers for the rest.
@@ -762,7 +774,7 @@ impl Session {
         let st = self.doc_mut()?;
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
-            if file_matches(kdm, name, &wb)? {
+            if file_unchanged || file_matches(kdm, name, &wb)? {
                 kdm.restore_file_view(&wb);
                 st.wb = Arc::new(kdm.workbook().clone());
             } else {
