@@ -47,7 +47,7 @@
         "xltx"
       ],
       "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
-      "role": "view",
+      "role": "edit",
       "instantiatesAs": "xlsx"
     },
     {

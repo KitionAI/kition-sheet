@@ -1,0 +1,21 @@
+format: 1
+id: sheet.platform.templates/xls-comments
+feature: sheet.platform.templates
+intent: >-
+  instantiate_format on an Excel 97-2003 workbook, a format the kit only reads: one with a note is
+  refused as template_unsupported when its comments are to be left out (the kit cannot write an
+  .xls without them), and is its own bytes when they are kept; one without comments is its own
+  bytes.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (an_xls_with_comments_is_refused_unless_they_are_kept)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: templates, filter: an_xls_with_comments_is_refused_unless_they_are_kept }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

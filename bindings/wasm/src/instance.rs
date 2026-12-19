@@ -11,7 +11,9 @@
 //!   revision number starts again, the author and the title are the ones given (TI5), and its
 //!   comments, notes and threaded comments with their people, are left out unless they are kept. A
 //!   `.xltm`'s VBA project cannot go into an `.xlsx`: it is reported as `macros_dropped` (TF3).
-//! - Every other file (`.csv`, and the formats the kit only reads) comes back as it is.
+//! - Every other file (`.csv`, and the formats the kit only reads) comes back as it is, since the
+//!   kit cannot write it; one that holds comments (an `.xls` or `.xlt` with notes) is refused as
+//!   `template_unsupported` unless its comments are kept, so none is carried silently (TI5).
 
 use kition_kit::template::{InstantiateFormatParams, InstantiatedFormat, Lossy, TemplateError, TemplateProperties};
 
@@ -49,6 +51,13 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     if !EXCEL.contains(&format) {
         if written != format {
             return Err(TemplateError::unsupported(format!("a .{format} file is not written as .{written}")));
+        }
+        // The kit only reads these formats: a file it cannot write keeps whatever it holds, so one
+        // whose comments are to be left out is refused rather than given back with them (TI5).
+        if params.comments.is_drop() && holds_comments(bytes, format)? {
+            return Err(TemplateError::unsupported(format!(
+                "this .{format} file holds comments, and the kit cannot write a .{format} file without them; keep them (comments: \"keep\") or save the template as .xlsx"
+            )));
         }
         return Ok(InstantiatedFormat::unchanged(bytes, format));
     }
@@ -90,4 +99,14 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     let bytes =
         kition_sheet_engine::io::save_bytes(&wb, &format!("instance.{written}")).map_err(|error| TemplateError::invalid(error.to_string()))?;
     Ok(InstantiatedFormat { bytes, format: written.to_owned(), lossy, properties })
+}
+
+/// Whether the file `bytes` (manifest format `format`, one the kit only reads) holds comments.
+fn holds_comments(bytes: &[u8], format: &str) -> Result<bool, TemplateError> {
+    let name = format!("template.{format}");
+    if !kition_sheet_engine::io::reads_comments(&name, bytes) {
+        return Ok(false);
+    }
+    let (wb, _warnings) = kition_sheet_engine::io::open_bytes(&name, bytes).map_err(|error| TemplateError::invalid(error.to_string()))?;
+    Ok(wb.sheets.iter().any(|sheet| !sheet.comments.is_empty()))
 }

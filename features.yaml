@@ -568,12 +568,12 @@ features:
     cases: [sheet.platform.document-identity/no-kdm-state, sheet.platform.document-identity/names-its-document]
     since: "2026-11-20"
   - id: sheet.platform.templates
-    title: "A workbook is a template: template.instantiate writes an .xltx or .xltm as an .xlsx (an .xltm reports macros_dropped), with the creation and modification times of now, no revision, the author and title given, and its comments left out unless kept; forks a .ksheet under a new internal id with no history; refuses other files (KitTemplates 1.0)"
+    title: "A workbook is a template: template.instantiate writes an .xltx or .xltm as an .xlsx (an .xltm reports macros_dropped), with the creation and modification times of now, no revision, the author and title given, and its comments left out unless kept; forks a .ksheet under a new internal id with no history; refuses an .xls whose comments would have to be left out, and other files; saving an .xltx writes a template (KitTemplates 1.0)"
     dimension: [platform, data-safety]
     priority: P1
     status: has
     paths: [kit.json, bindings/wasm/src/instance.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, bindings/headless/tests/templates.rs]
-    cases: [sheet.platform.templates/instantiate, sheet.platform.templates/core-properties]
+    cases: [sheet.platform.templates/instantiate, sheet.platform.templates/core-properties, sheet.platform.templates/xls-comments, sheet.platform.templates/save-xltx]
     since: "2026-12-19"
   - id: sheet.platform.common
     title: "Sheet conforms to KitCommon 1.0: the common commands (file.export with pages and cells, file.saveCopy, file.print, file.properties, edit.find and edit.replace, comment.* and view.comments, view.zoom*), the SDK's export dialog, File menu, find bar, comments panel and cell markers, properties and zoom, and a context menu that starts with Cut, Copy, Paste"
