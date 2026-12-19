@@ -20,9 +20,10 @@
 //! comment's GUID the file keeps), a `CommentThread`'s is made from its first comment's
 //! ([`kition_sheet_model::thread_key`]): the ids the engine's comment commands, `comment.list` and
 //! the comments part name them by, so the embed's comment events (`thread:<id>`, `comment:<id>`)
-//! name them alike. A thread moved to another cell keeps its object. A thread's tool id is its cell's address (`comment:<sheetId>!B7`, its `address`, kept by the
-//! writer as rows and columns move): others' changes of it are told under that id, so a write
-//! holding one cell's comment is not touched by a comment made or changed on another cell.
+//! name them alike, and the tool ids are the same (`thread:<id>`, `comment:<id>`): others' changes
+//! of a thread or a comment are told under its id, so a write holding one cell's comment is not
+//! touched by a comment made or changed on another cell. A thread moved to another cell keeps its
+//! object, and so its id; its `address` is kept current by the writer as rows and columns move.
 //! Deleting a thread deletes its comments.
 
 use std::collections::HashSet;

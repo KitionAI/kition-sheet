@@ -88,7 +88,7 @@ colour it is.
 A link to a sheet document names, in its `view`, the `sheet` (by name) and the `cell` (an A1
 address or range). The objects an agent addresses have tool ids: `sheet:<id>`, `cell:<address>`,
 `name:<key>`, `drawing:<id>` (images, shapes, charts, groups), `table:<key>`, `pivot:<key>`,
-`style:<key>`, `comment:<address>`, `row:<key>`, `column:<key>`.
+`style:<key>`, `thread:<id>`, `comment:<id>`, `row:<key>`, `column:<key>`.
 
 ## Round trip
 

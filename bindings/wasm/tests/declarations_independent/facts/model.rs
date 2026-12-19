@@ -221,7 +221,7 @@ impl Facts {
         false
     }
 
-    /// A sheet's tables, pivot tables and comments are `Table`, `Pivot` and `CommentThread` objects
+    /// A sheet's tables, pivot tables and comments are `Table`, `Pivot`, `CommentThread` and `Comment` objects
     /// with tool ids of their own: what a fact holds of a sheet's `tables` or `pivots` (the list, or an item by name and
     /// a path inside it) it holds of those objects too.
     fn feature_objects(&self, cx: &Context) -> Facts {
@@ -230,17 +230,27 @@ impl Facts {
         let mut more: Vec<(String, Vec<String>)> = Vec::new();
         for fact in self.0.iter().filter(|fact| fact.kind == "field") {
             let Some((si, sheet)) = cx.wb.sheets.iter().enumerate().find(|(_, s)| format!("sheet:{}", s.sheet_id) == fact.object) else { continue };
-            // A cell's comment is a `CommentThread` with a tool id of its own (`comment:<sheetId>!B7`).
+            // A cell's comment is a `CommentThread` and its `Comment`s, with tool ids of their own
+            // (`thread:<id>`, `comment:<id>`), found here in the KDM state by the thread's `address`.
             if let Some((row, col)) = fact.field.strip_prefix("comments.row:").and_then(|key| key.split_once(":column:"))
                 && let Some(axes) = cx.ids.sheets.get(si)
                 && let (Some(r), Some(c)) = (axes.rows.iter().position(|o| o.as_str() == row), axes.cols.iter().position(|o| o.as_str() == col))
             {
                 let at = CellRef::new(r as u32, c as u32);
-                if sheet.comments.contains_key(&at) {
-                    more.push((
-                        format!("comment:{}!{at}", sheet.sheet_id),
-                        ["anchor", "resolved", "comments", "kind", "hidden"].map(str::to_owned).to_vec(),
-                    ));
+                let address = serde_json::json!(format!("{}!{at}", sheet.sheet_id));
+                let tools = ToolIds::of_kdm_state(&cx.kdm_state);
+                let tool = |object: &kition_kit::kdm::ObjectId| tools.tool_id(object).unwrap_or_else(|| panic!("{object} has no tool id")).to_owned();
+                for thread in cx.kdm_state.objects_of_type("CommentThread") {
+                    if cx.kdm_state.get(&thread, "address").ok() != Some(address.clone()) {
+                        continue;
+                    }
+                    more.push((tool(&thread), ["anchor", "resolved", "comments", "kind", "hidden"].map(str::to_owned).to_vec()));
+                    for comment in cx.kdm_state.list(&thread, "comments").unwrap_or_default() {
+                        more.push((
+                            tool(&comment),
+                            ["author", "name", "body", "created", "written", "uid", "person", "mentions"].map(str::to_owned).to_vec(),
+                        ));
+                    }
                 }
             }
             for (list, prefix, all) in [("tables", "table", &TABLE[..]), ("pivots", "pivot", &PIVOT[..])] {

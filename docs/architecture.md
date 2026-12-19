@@ -367,8 +367,9 @@ its writer's person; `written`, the file's `dT`; `mentions`); the thread has `re
 left out, hidden), and a note its runs as the file gave them (`note`, with the writer's name line)
 and its box (`shape`). Nothing in the content
 points at a thread: a sheet's comments are the threads anchored on it, and a person who may only
-comment changes only these objects. Rows and columns moving keep the thread's tool id
-(`comment:<sheetId>!B7`) and label current; a comment on a deleted cell goes with it.
+comment changes only these objects. A thread's tool id is `thread:<id>` and a comment's
+`comment:<id>`, the ids `comment.list` and the comment commands give; rows and columns moving keep
+the thread's `address` and label current; a comment on a deleted cell goes with it.
 
 An `.xlsx` carries a thread as [MS-XLSX] gives it: the sheet's threaded comments part (each comment
 with its `id`, `personId`, `dT` and mentions, the replies with `parentId`, `done` when resolved),

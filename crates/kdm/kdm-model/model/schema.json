@@ -827,7 +827,7 @@
     },
     "CommentThread": {
       "batchOps": { "*": { "direct": true } },
-      "toolId": { "field": "address", "prefix": "comment:" },
+      "toolId": { "field": "$id", "prefix": "thread:" },
       "fields": {
         "anchor": { "kind": "json", "label": "where the thread is", "type": "kdm.CommentAnchor" },
         "resolved": { "kind": "boolean", "optional": true, "label": "resolved" },
@@ -887,6 +887,7 @@
     },
     "Comment": {
       "batchOps": { "*": { "direct": true } },
+      "toolId": { "field": "$id", "prefix": "comment:" },
       "fields": {
         "author": { "kind": "string", "label": "author's principal" },
         "name": { "kind": "string", "optional": true, "label": "author's name" },

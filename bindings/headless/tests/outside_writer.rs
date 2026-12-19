@@ -54,6 +54,19 @@ impl Fixture {
             .unwrap_or_else(|| panic!("no table {name}"))
     }
 
+    /// The id an agent names the thread on `cell` (`Data!B7`) by, `thread:<id>`, as comment.list lists it.
+    fn thread(&self, cell: &str) -> String {
+        let mut doc = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
+        let threads = doc.execute("comment.list", json!({})).unwrap();
+        threads
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|thread| thread["anchor"]["label"] == cell)
+            .and_then(|thread| thread["id"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| panic!("no thread on {cell}: {threads}"))
+    }
+
     fn colleague(&self, steps: &[(&str, Value)]) {
         let mut other = SheetDocument::open("Book.xlsx", &self.bytes()).unwrap();
         for (command, params) in steps {
@@ -1777,14 +1790,20 @@ async fn a_defined_cell_style_is_named_by_its_id_and_a_built_in_by_its_name() {
 // ---- Every kept write family holds what it reads, by the typed id the guard sees ----
 
 /// What a family's write and the other writer's change are built from, as the agent read the
-/// workbook after the setup: the table `Observed` (`table:<sheet>:<n>`), when the setup made one.
+/// workbook after the setup: the table `Observed` (`table:<sheet>:<n>`), when the setup made one, and the
+/// thread on `Data!B7` (`thread:<id>`), when it made one.
 struct Seen {
     table: Option<String>,
+    thread: Option<String>,
 }
 
 impl Seen {
     fn table(&self) -> String {
         self.table.clone().unwrap_or_else(|| panic!("the setup made no table Observed"))
+    }
+
+    fn thread(&self) -> String {
+        self.thread.clone().unwrap_or_else(|| panic!("the setup made no comment on Data!B7"))
     }
 }
 
@@ -1935,7 +1954,7 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
                     ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
                 ]
             },
-            names: |_| named("comment:1!B7"),
+            names: |seen| seen.thread(),
         },
         Held {
             family: "comment.resolve",
@@ -1947,7 +1966,7 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
                     ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
                 ]
             },
-            names: |_| named("comment:1!B7"),
+            names: |seen| seen.thread(),
         },
         Held {
             family: "name.define",
@@ -2065,7 +2084,8 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
             }
             let basis = f.basis().await;
             let table = setup.iter().any(|(command, _)| *command == "table.insert").then(|| f.table("Observed"));
-            let seen = Seen { table };
+            let thread = setup.iter().any(|(command, _)| *command == "comment.add").then(|| f.thread("Data!B7"));
+            let seen = Seen { table, thread };
             let (command, params) = (held.write)(&seen);
             if same {
                 f.colleague(&(held.same)(&seen));

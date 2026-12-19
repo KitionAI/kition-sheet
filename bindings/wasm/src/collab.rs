@@ -723,6 +723,17 @@ mod tests {
         let mut comments: Vec<String> = thread["comments"].as_array().unwrap().iter().map(|c| strip(&c["id"], "comment:")).collect();
         comments.sort();
         assert_eq!(objects("Comment"), comments);
+        // Their tool ids, which receipts and premises name, are the same ids with the prefixes.
+        let tools = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm);
+        let named = |ty: &str| -> Vec<String> {
+            let mut ids: Vec<String> = kdm.objects_of_type(ty).iter().filter_map(|id| tools.tool_id(id).map(str::to_owned)).collect();
+            ids.sort();
+            ids
+        };
+        assert_eq!(named("CommentThread"), [thread["id"].as_str().unwrap().to_owned()]);
+        let mut listed_ids: Vec<String> = thread["comments"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect();
+        listed_ids.sort();
+        assert_eq!(named("Comment"), listed_ids);
         // An event's id works in the commands: Cy edits her reply by it.
         doc.execute("comment.edit", json!({ "id": reply["comment"], "body": "Cy agrees, twice" })).unwrap();
         let bytes = doc.save(None).unwrap();

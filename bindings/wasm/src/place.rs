@@ -194,7 +194,9 @@ fn property_fields(command: &str, params: &Value) -> Option<Vec<String>> {
 }
 
 /// The fields of a `CommentThread` a premise on all of it holds.
-const COMMENT_FIELDS: [&str; 5] = ["anchor", "resolved", "comments", "kind", "hidden"];
+const THREAD_FIELDS: [&str; 5] = ["anchor", "resolved", "comments", "kind", "hidden"];
+/// The fields of a `Comment` a premise on all of it holds.
+const COMMENT_FIELDS: [&str; 8] = ["author", "name", "body", "created", "written", "uid", "person", "mentions"];
 
 /// The cell a `comments` key in tool ids (`row:<id>:column:<id>`) names on sheet `si`.
 fn comment_place(objects: Option<&kdm_model::Ids>, si: usize, key: &str) -> Option<kition_sheet_engine::core::CellRef> {
@@ -216,16 +218,23 @@ const PIVOT_OBJECT_FIELDS: [&str; 6] = ["key", "name", "at", "source", "lastRang
 /// pivot table) of the sheet for the whole list, the named one for an item, with the path inside.
 pub(super) fn feature_object_premises(wb: &kition_sheet_engine::model::Workbook, objects: Option<&kdm_model::Ids>, under: &mut Under) {
     let mut more = Vec::new();
+    let mut threads = None;
     for p in &under.premises {
         let Some((si, sheet)) = p.id.as_str().and_then(|id| wb.sheets.iter().enumerate().find(|(_, s)| ids::sheet_tool_id(s) == id)) else {
             continue;
         };
         for field in p.fields.iter().flatten() {
-            // A cell's comment (`comments.row:<id>:column:<id>`) is a `CommentThread` with its own tool id.
+            // A cell's comment (`comments.row:<id>:column:<id>`) is a `CommentThread` and its
+            // `Comment`s, each with a tool id of its own (`thread:<id>`, `comment:<id>`, as
+            // `comment.list` names them): others' changes of them are told under those ids.
             if let Some(at) = field.strip_prefix("comments.").and_then(|key| comment_place(objects, si, key))
                 && sheet.comments.contains_key(&at)
             {
-                more.push(premise(format!("comment:{}!{at}", sheet.sheet_id), COMMENT_FIELDS));
+                let threads = threads.get_or_insert_with(|| kition_sheet_engine::cmd::insert::named_threads(wb));
+                if let Some(thread) = threads.iter().find(|t| (t.sheet, t.at) == (si, at)) {
+                    more.push(premise(thread.id.clone(), THREAD_FIELDS));
+                    more.extend(thread.comments.iter().map(|comment| premise(comment.clone(), COMMENT_FIELDS)));
+                }
             }
             for (list, prefix, all) in [("tables", "table", &FEATURE_OBJECT_FIELDS[..]), ("pivots", "pivot", &PIVOT_OBJECT_FIELDS[..])] {
                 let named: Vec<(String, u32)> = if list == "tables" {
