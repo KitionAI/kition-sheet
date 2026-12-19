@@ -1,5 +1,5 @@
 //! How the model's values are written as JSON (the stored form of a `.ksheet`'s content and of the
-//! replica, and what commands answer): member names in lower camel case, a word of a fixed set in
+//! KDM state, and what commands answer): member names in lower camel case, a word of a fixed set in
 //! lower camel case, a value of several shapes an object with a `kind`, nothing unset written as
 //! `null` (KitModel M28), and lengths in points, ratios as fractions (M29).
 //!

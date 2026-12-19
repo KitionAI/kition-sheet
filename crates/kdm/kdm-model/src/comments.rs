@@ -22,7 +22,7 @@
 
 use std::collections::HashSet;
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::{TextRun as Marked, write_rich_text, write_text};
 use kition_sheet_model::{Comment, CommentInfo, Mention, NoteShape, RichText, TextRun};
 use serde_json::{Map, Value, json};
@@ -60,8 +60,8 @@ fn range_value(sheet: &ObjectId, first: &str, last: &str) -> Value {
 
 /// The cell keys (`<row>:<col>`) of the first and last cells of `thread`'s range on `sheet`;
 /// `None` for a thread about its cell alone.
-pub(crate) fn range_keys(replica: &Replica, thread: &ObjectId, sheet: &ObjectId) -> Option<(String, String)> {
-    let v = replica.get(thread, "range").ok()?;
+pub(crate) fn range_keys(kdm_state: &KdmState, thread: &ObjectId, sheet: &ObjectId) -> Option<(String, String)> {
+    let v = kdm_state.get(thread, "range").ok()?;
     match v.get("ids")?.as_array()?.as_slice() {
         [on, top, left, bottom, right] if on.as_str() == Some(sheet.as_str()) => {
             Some((crate::write::cell_key(top.as_str()?, left.as_str()?), crate::write::cell_key(bottom.as_str()?, right.as_str()?)))
@@ -83,12 +83,12 @@ pub(crate) fn entries(tx: &Tx<'_>, sheet: &ObjectId) -> KdmResult<Vec<(String, O
     Ok(out)
 }
 
-/// [`entries`] as `replica` holds them.
-pub(crate) fn entries_of(replica: &Replica, sheet: &ObjectId) -> Vec<(String, ObjectId)> {
-    let mut out: Vec<(String, ObjectId)> = replica
+/// [`entries`] as `kdm_state` holds them.
+pub(crate) fn entries_of(kdm_state: &KdmState, sheet: &ObjectId) -> Vec<(String, ObjectId)> {
+    let mut out: Vec<(String, ObjectId)> = kdm_state
         .objects_of_type(THREAD)
         .into_iter()
-        .filter_map(|thread| Some((key_of(&replica.get(&thread, "anchor").ok()?, sheet)?, thread)))
+        .filter_map(|thread| Some((key_of(&kdm_state.get(&thread, "anchor").ok()?, sheet)?, thread)))
         .collect();
     out.sort();
     out
@@ -139,7 +139,7 @@ fn set(tx: &mut Tx<'_>, id: &ObjectId, field: &str, v: Value) -> KdmResult<bool>
     Ok(true)
 }
 
-/// A note's box as the replica stores it; its border colour only when the file gave one.
+/// A note's box as the KDM state stores it; its border colour only when the file gave one.
 fn shape_value(b: &NoteShape) -> Value {
     let mut v = json!({ "anchor": b.anchor, "style": b.style, "fill": b.fill });
     if !b.stroke.is_empty() {
@@ -308,7 +308,7 @@ pub(crate) fn delete(tx: &mut Tx<'_>, id: &ObjectId) -> KdmResult<()> {
     Ok(())
 }
 
-/// Removes the thread on the cell `key` of `sheet`, and any other a replica made on it at the same
+/// Removes the thread on the cell `key` of `sheet`, and any other a KDM state made on it at the same
 /// time. Answers whether there was one.
 pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, key: &str) -> KdmResult<bool> {
     let Some(first) = threads.remove(key) else { return Ok(false) };
@@ -317,7 +317,7 @@ pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, k
         delete(tx, &first)?;
         removed = true;
     }
-    // Two threads on one cell (two replicas commented on it at once) are rare: only then look for
+    // Two threads on one cell (two KDM states commented on it at once) are rare: only then look for
     // the others.
     if tx.objects_of_type(THREAD).len() > threads.len() {
         for (_, thread) in entries(tx, sheet)?.into_iter().filter(|(k, _)| k == key) {
@@ -329,22 +329,22 @@ pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, k
 }
 
 /// A comment from a thread; `None` when it names none, or holds no comment.
-pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
-    if replica.object_type(id).ok().as_deref() != Some(THREAD) {
+pub(crate) fn read(kdm_state: &KdmState, id: &ObjectId) -> Option<Comment> {
+    if kdm_state.object_type(id).ok().as_deref() != Some(THREAD) {
         return None;
     }
-    let string = |id: &ObjectId, field: &str| replica.get(id, field).ok().and_then(|v| v.as_str().map(str::to_owned));
-    let flag = |field: &str| replica.get(id, field).ok().and_then(|v| v.as_bool()).unwrap_or(false);
+    let string = |id: &ObjectId, field: &str| kdm_state.get(id, field).ok().and_then(|v| v.as_str().map(str::to_owned));
+    let flag = |field: &str| kdm_state.get(id, field).ok().and_then(|v| v.as_bool()).unwrap_or(false);
     let mut seen = HashSet::new();
-    let mut messages = replica
+    let mut messages = kdm_state
         .list(id, "comments")
         .unwrap_or_default()
         .into_iter()
-        .filter(|c| seen.insert(c.clone()) && replica.object_type(c).ok().as_deref() == Some(COMMENT))
+        .filter(|c| seen.insert(c.clone()) && kdm_state.object_type(c).ok().as_deref() == Some(COMMENT))
         .map(|c| {
             // The name the writer had; a comment made with only a principal shows that.
             let name = string(&c, "name").filter(|name| !name.is_empty()).or_else(|| string(&c, "author")).unwrap_or_default();
-            let mentions = replica
+            let mentions = kdm_state
                 .get(&c, "mentions")
                 .ok()
                 .and_then(|v| v.as_array().cloned())
@@ -367,17 +367,17 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
                 created: string(&c, "written").unwrap_or_default(),
                 mentions,
             };
-            (name, replica.text(&c, BODY).unwrap_or_default(), info)
+            (name, kdm_state.text(&c, BODY).unwrap_or_default(), info)
         });
     let (author, text, info) = messages.next()?;
     let (replies, reply_info): (Vec<_>, Vec<_>) = messages.map(|(name, text, info)| ((name, text), info)).unzip();
-    let runs = replica.text_delta(id, NOTE).unwrap_or_default();
+    let runs = kdm_state.text_delta(id, NOTE).unwrap_or_default();
     // A note's runs; a name line with no font is kept as one plain run.
     let rich = (!runs.is_empty()).then(|| {
         crate::marks::rich_of(&runs)
             .unwrap_or_else(|| RichText { runs: vec![TextRun::new(runs.iter().map(|r| r.insert.as_str()).collect::<String>(), Default::default())] })
     });
-    let shape = replica.get(id, "shape").ok().filter(|v| !v.is_null()).and_then(|v| {
+    let shape = kdm_state.get(id, "shape").ok().filter(|v| !v.is_null()).and_then(|v| {
         Some(NoteShape {
             anchor: serde_json::from_value(v.get("anchor")?.clone()).ok()?,
             style: v.get("style")?.as_str()?.to_owned(),
@@ -392,7 +392,7 @@ pub(crate) fn read(replica: &Replica, id: &ObjectId) -> Option<Comment> {
         threaded: string(id, "kind").as_deref() != Some("note"),
         resolved: flag("resolved"),
         // Left out, a note is hidden until hovered, as a new note is.
-        hidden: replica.get(id, "hidden").ok().and_then(|v| v.as_bool()).unwrap_or(true),
+        hidden: kdm_state.get(id, "hidden").ok().and_then(|v| v.as_bool()).unwrap_or(true),
         info,
         reply_info,
         rich,

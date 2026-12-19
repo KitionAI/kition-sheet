@@ -6,7 +6,7 @@ intent: >-
   meanwhile, so the repair drops its cell) recorded an undo step that changed nothing, so the
   person's next Undo passed over it. Now such a merge records nothing (kition-sdk
   regressions/issue-merge-changing-nothing): it answers no scope and an empty summary, the state
-  hash, the version, the replica's undo depth, the engine's history with its labels and the
+  hash, the version, the KDM state's undo depth, the engine's history with its labels and the
   selection stay, and the next Undo takes back the person's row delete to the exact state before
   it. The view's repair after a merge or a restore joins its undo step instead of a change of its
   own.

@@ -27,7 +27,7 @@
 
 use std::collections::BTreeMap;
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::{TextRun, write_rich_text};
 use kition_sheet_model::Shape;
 use kition_sheet_model::stored::{Paragraph, Run, RunKind, RunProps, TextBody};
@@ -195,7 +195,7 @@ pub(crate) fn write_members(tx: &mut Tx, object: &ObjectId, before: Option<&Json
     Ok(wrote)
 }
 
-/// A shape's other members: its member fields that are set, by `get` (a replica's or a
+/// A shape's other members: its member fields that are set, by `get` (a KDM state's or a
 /// transaction's read of one field).
 pub(crate) fn members_of(get: impl Fn(&str) -> KdmResult<Json>) -> KdmResult<Json> {
     let mut members = Map::new();
@@ -226,12 +226,12 @@ pub(crate) fn read<D: Decode + ?Sized>(d: &D, s: usize, frame: &Json, props: &Js
 }
 
 /// The live `Shape` objects of sheet `sheet`, bottom to top.
-pub(crate) fn of_sheet(replica: &Replica, sheet: &ObjectId) -> Vec<ObjectId> {
-    let mut found: Vec<(f64, ObjectId)> = replica
+pub(crate) fn of_sheet(kdm_state: &KdmState, sheet: &ObjectId) -> Vec<ObjectId> {
+    let mut found: Vec<(f64, ObjectId)> = kdm_state
         .objects_of_type(SHAPE)
         .into_iter()
-        .filter(|id| replica.get(id, "sheet").ok().as_ref().and_then(Json::as_str) == Some(sheet.as_str()))
-        .map(|id| (replica.get(&id, "z").ok().and_then(|z| z.as_f64()).filter(|z| z.is_finite()).unwrap_or(0.0), id))
+        .filter(|id| kdm_state.get(id, "sheet").ok().as_ref().and_then(Json::as_str) == Some(sheet.as_str()))
+        .map(|id| (kdm_state.get(&id, "z").ok().and_then(|z| z.as_f64()).filter(|z| z.is_finite()).unwrap_or(0.0), id))
         .collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.as_str().cmp(b.1.as_str())));
     found.into_iter().map(|(_, id)| id).collect()

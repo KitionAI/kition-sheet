@@ -224,7 +224,7 @@ impl Agent {
 fn act(root: &Path) -> Vec<String> {
     let mut wrong = Vec::new();
     let kit = KitInfo::from_manifest(MANIFEST, &[], kition_sheet_kit::EDITOR_STATE).unwrap();
-    let mut agent = Agent { kit: Headless::with_replica_port(kit), folder: HostFolder::new(&root.join("workspace")).unwrap(), answers: Vec::new() };
+    let mut agent = Agent { kit: Headless::with_kdm_state_port(kit), folder: HostFolder::new(&root.join("workspace")).unwrap(), answers: Vec::new() };
     agent.kit.set_host(agent.folder.host());
     let id = agent.open("basic.xlsx");
     if agent.run(&id, "range.setValues", json!({ "range":"H1", "values":[["Typed by the agent"]] })).is_err() {

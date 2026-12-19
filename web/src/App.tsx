@@ -76,7 +76,7 @@ import { edgeScrolling } from './edgeScroll'
 import { bothDecorations, useCaret } from './caret'
 import { useSteadyDecoration } from './steadyOverlays'
 
-/** How long after a file opens its replica is made (the first frame is drawn by then). */
+/** How long after a file opens its KDM state is made (the first frame is drawn by then). */
 const PREPARE_AFTER_MS = 300
 
 const TABS: Array<[string, string]> = [
@@ -98,9 +98,9 @@ const TABS: Array<[string, string]> = [
  * nothing" must not replace a repaint the person's edit still owes when React takes both in one
  * render: `repaintFor` (`src/repaint.ts`) sees to that.
  *
- * A workbook changed outside Kition opens with its stored replica whatever the file's stamp (Kit
+ * A workbook changed outside Kition opens with its stored KDM state whatever the file's stamp (Kit
  * UI protocol UI-R1): the engine records what the file changed as one `import` change onto the
- * replica (`open_with_replica`), so the sheets, rows, columns and cells keep their object ids and
+ * KDM state (`open_with_kdm_state`), so the sheets, rows, columns and cells keep their object ids and
  * the history goes on (tests/reopen-changed.mjs).
  */
 /** The keys the editor's own code handles that the frame would take otherwise (kit.json `ui.keys`, CM-T4). */
@@ -210,9 +210,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     take()
     return () => window.cancelAnimationFrame(frame)
   }, [doc])
-  // The workbook's replica is made once the file is open and drawn, not at the first entry, which
+  // The workbook's KDM state is made once the file is open and drawn, not at the first entry, which
   // waited 2.6 s for it in a sheet of 100,000 cells. A workbook opened read-only is never entered
-  // into: it makes no replica here, which its read-only session would take for an edit and refuse
+  // into: it makes no KDM state here, which its read-only session would take for an edit and refuse
   // with a "view only" notice before the person did anything.
   useEffect(() => {
     if (!doc || host.readOnly) return

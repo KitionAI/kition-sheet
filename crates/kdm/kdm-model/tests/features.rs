@@ -1,6 +1,6 @@
 //! A sheet's features and comments are objects of their own (schema freeze, 2026-11-22): two
 //! changes of different ones, or of different parts of one, made one after the other, both reach a
-//! peer, and the replicas end identical. One test per container field: the `Sheet`'s `merges`,
+//! peer, and the KDM states end identical. One test per container field: the `Sheet`'s `merges`,
 //! `conditionalFormats`, `validations`, `tables`, `sparklines`, `pivots` and `comments`, a `Table`'s
 //! `columns`, a `Comment`'s `replies`. A draft merged in (data model 6.6) can still make two
 //! merged areas overlap, and make a link while rows go in above its target.
@@ -8,7 +8,7 @@
 mod common;
 
 use common::{
-    Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, draft, edit, first, merge, peer, range, rich, sync,
+    Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, draft, edit, first, merge, peer, range, rich, sync,
 };
 use kition_sheet_model::{CfRule, Comment, CondFormat, PivotTable, Sheet, Sparkline, Table, TableColumn, Validation, ValidationKind, Workbook};
 
@@ -31,11 +31,11 @@ fn both(f: impl FnOnce(&mut Sheet), g: impl FnOnce(&mut Sheet)) -> (Session, Ses
         vec![]
     });
     sync(&mut a, &mut b);
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "the replicas are identical");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "the KDM states are identical");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    assert_kdm_state_clean(a.kdm_state());
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("a fresh read", &a.model().workbook, &read);
     (a, b)
 }
@@ -218,9 +218,9 @@ fn overlapping_merges_made_in_a_draft_and_meanwhile_read_as_the_documents() {
     let mut expected = before.clone();
     expected.push(range("C3:D4"));
     assert_eq!(sheet(&a).merges, expected, "the document's merged area stays, the draft's overlapping one is not read");
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("a fresh read", &a.model().workbook, &read);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
     let reopened = peer(&a, 8, &blobs);
     assert_eq!(sheet(&reopened).merges, expected, "a reopened snapshot reads the same");
     let saved = a.export("Book.xlsx").unwrap_or_else(|e| panic!("export: {e}"));
@@ -230,7 +230,7 @@ fn overlapping_merges_made_in_a_draft_and_meanwhile_read_as_the_documents() {
 
 /// A link to a place in the workbook made in a draft while the person inserted rows above its
 /// cell and its target: merged, the link moved with its cell and names the moved target (the
-/// replica holds the target by row and column objects).
+/// KDM state holds the target by row and column objects).
 #[test]
 fn an_internal_link_made_in_a_draft_while_rows_are_inserted_above_its_target_follows_them() {
     let (blobs, mut a, _) = pair();
@@ -251,7 +251,7 @@ fn an_internal_link_made_in_a_draft_while_rows_are_inserted_above_its_target_fol
         Some("Data!B6"),
         "the link moved with its cell and names the moved cell"
     );
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("a fresh read", &a.model().workbook, &read);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }

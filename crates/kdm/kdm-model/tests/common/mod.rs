@@ -1,6 +1,6 @@
 //! Shared test helpers: a workbook exercising every replicated kind of content, a blob store
-//! shared between replicas, the engine's structural edits replayed on a workbook (with the log
-//! entry the engine would record), and a multi-replica harness over `KitSession<SheetModel>`.
+//! shared between KDM states, the engine's structural edits replayed on a workbook (with the log
+//! entry the engine would record), and a multi-KDM-state harness over `KitSession<SheetModel>`.
 //! Each `tests/*.rs` binary uses only some.
 #![allow(dead_code)]
 
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 
 use kdm_model::{Ids, SheetModel, StructuralEdit, normalize, write_changes, write_document};
 use kition_kit::kdm::asset::AssetRef;
-use kition_kit::kdm::{ActorId, DocId, ObjectId, Origin, Replica, Version};
+use kition_kit::kdm::{ActorId, DocId, KdmState, ObjectId, Origin, Version};
 use kition_kit::session::{BlobSink, BlobSource, KitError, KitModel, KitSession, sha256_hex};
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_formula::adjust::{Axis, Edit, adjust};
@@ -21,7 +21,7 @@ use kition_sheet_model::{
 
 pub type Session = KitSession<SheetModel>;
 
-/// One blob store every replica of a test shares (blobs live outside the replica).
+/// One blob store every KDM state of a test shares (blobs live outside the KDM state).
 #[derive(Clone, Default)]
 pub struct SharedBlobs(pub Arc<Mutex<HashMap<String, Arc<[u8]>>>>);
 
@@ -348,20 +348,20 @@ pub fn rich() -> Workbook {
     wb
 }
 
-/// A fresh replica of `wb` (its creating transaction, not an undo step) and its objects.
-pub fn new_replica(wb: &Workbook, blobs: &SharedBlobs) -> (Replica, Ids) {
+/// A fresh KDM state of `wb` (its creating transaction, not an undo step) and its objects.
+pub fn new_kdm_state(wb: &Workbook, blobs: &SharedBlobs) -> (KdmState, Ids) {
     let mut ids = Ids::default();
     let mut sink = blobs.clone();
-    let (replica, ()) = Replica::create_with(SheetModel::schema(), DocId::new(), actor(1), &Origin::system("create"), |tx| {
+    let (kdm_state, ()) = KdmState::create_with(SheetModel::schema(), DocId::new(), actor(1), &Origin::system("create"), |tx| {
         write_document(tx, wb, &mut ids, &mut sink).map(|_| ())
     })
     .unwrap_or_else(|error| panic!("create: {error}"));
-    (replica, ids)
+    (kdm_state, ids)
 }
 
 pub fn first(wb: &Workbook, blobs: &SharedBlobs) -> Session {
-    let (replica, _) = new_replica(wb, blobs);
-    KitSession::from_replica(replica, Box::new(blobs.clone())).unwrap_or_else(|error| panic!("attach: {error}"))
+    let (kdm_state, _) = new_kdm_state(wb, blobs);
+    KitSession::from_kdm_state(kdm_state, Box::new(blobs.clone())).unwrap_or_else(|error| panic!("attach: {error}"))
 }
 
 pub fn peer(of: &Session, value: u64, blobs: &SharedBlobs) -> Session {
@@ -383,7 +383,7 @@ pub fn edit(session: &mut Session, blobs: &SharedBlobs, f: impl FnOnce(&mut Work
     session.model_mut().adopt(after, ids);
 }
 
-/// A draft of `of` (`KitSession::fork`, an agent's replica of actor `value`) and the version it
+/// A draft of `of` (`KitSession::fork`, an agent's KDM state of actor `value`) and the version it
 /// was made at.
 pub fn draft(of: &Session, value: u64, blobs: &SharedBlobs) -> (Session, Version) {
     let at = of.version();
@@ -417,7 +417,7 @@ pub fn sync_all(sessions: &mut [Session]) {
             return;
         }
     }
-    panic!("the replicas did not converge");
+    panic!("the KDM states did not converge");
 }
 
 pub fn sync(a: &mut Session, b: &mut Session) {
@@ -428,7 +428,7 @@ pub fn sync(a: &mut Session, b: &mut Session) {
             return;
         }
     }
-    panic!("the replicas did not converge");
+    panic!("the KDM states did not converge");
 }
 
 /// Panics with where `a` and `b` first differ unless they normalize to the same workbook.
@@ -467,38 +467,38 @@ pub fn assert_same(what: &str, a: &Workbook, b: &Workbook) {
     assert_eq!(x, y, "{what}: workbook");
 }
 
-/// The replica holds no list entry naming a deleted object, and no cell, comment or link keyed by
+/// The KDM state holds no list entry naming a deleted object, and no cell, comment or link keyed by
 /// a deleted row or column.
-pub fn assert_replica_clean(replica: &Replica) {
+pub fn assert_kdm_state_clean(kdm_state: &KdmState) {
     let root = ObjectId::from_string("workbook");
     for field in ["sheets", "names"] {
-        for item in replica.list(&root, field).unwrap_or_default() {
-            assert!(replica.exists(&item), "workbook.{field} lists deleted {item}");
+        for item in kdm_state.list(&root, field).unwrap_or_default() {
+            assert!(kdm_state.exists(&item), "workbook.{field} lists deleted {item}");
         }
     }
-    for sheet in replica.list(&root, "sheets").unwrap_or_default() {
+    for sheet in kdm_state.list(&root, "sheets").unwrap_or_default() {
         let mut live: [HashSet<String>; 2] = [HashSet::new(), HashSet::new()];
         for (k, field) in ["rows", "columns"].into_iter().enumerate() {
-            let items = replica.list(&sheet, field).unwrap_or_default();
+            let items = kdm_state.list(&sheet, field).unwrap_or_default();
             let distinct: HashSet<&ObjectId> = items.iter().collect();
             assert_eq!(distinct.len(), items.len(), "sheet {sheet}.{field} lists a line twice");
             for item in items {
-                assert!(replica.exists(&item), "sheet {sheet}.{field} lists deleted {item}");
-                if replica.get(&item, "gone").unwrap_or(serde_json::Value::Null) != serde_json::Value::Bool(true) {
+                assert!(kdm_state.exists(&item), "sheet {sheet}.{field} lists deleted {item}");
+                if kdm_state.get(&item, "gone").unwrap_or(serde_json::Value::Null) != serde_json::Value::Bool(true) {
                     live[k].insert(item.as_str().to_owned());
                 }
             }
         }
         let token = |t: &str, set: &HashSet<String>| t.strip_prefix('#').map_or_else(|| set.contains(t), |n| n.parse::<u32>().is_ok());
         for field in ["cells", "hyperlinks"] {
-            for (key, _) in replica.map_entries(&sheet, field).unwrap_or_default() {
+            for (key, _) in kdm_state.map_entries(&sheet, field).unwrap_or_default() {
                 let ok = key.match_indices(':').any(|(i, _)| token(&key[..i], &live[0]) && token(&key[i + 1..], &live[1]));
                 assert!(ok, "sheet {sheet}.{field} holds {key}, keyed by a deleted line");
             }
         }
         // A comment is a thread anchored on a cell (`[sheet, row, col]`).
-        for thread in replica.objects_of_type("CommentThread") {
-            let anchor = replica.get(&thread, "anchor").unwrap_or_default();
+        for thread in kdm_state.objects_of_type("CommentThread") {
+            let anchor = kdm_state.get(&thread, "anchor").unwrap_or_default();
             let ids: Vec<&str> = anchor["ids"].as_array().into_iter().flatten().filter_map(serde_json::Value::as_str).collect();
             if let [on, row, col] = ids.as_slice()
                 && *on == sheet.as_str()

@@ -30,7 +30,7 @@ pub struct Sheet {
     /// (task card C4/C5/C6-sheet). 0 until the workbook numbers it ([`crate::Workbook::number_sheets`]).
     #[serde(default)]
     pub sheet_id: u32,
-    /// Saved row/column identities, in live axis order. Populated from the replica at save.
+    /// Saved row/column identities, in live axis order. Populated from the KDM state at save.
     #[serde(default)]
     pub identities: SheetIdentities,
     pub cells: CellStore,

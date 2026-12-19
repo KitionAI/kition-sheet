@@ -122,7 +122,7 @@ impl SheetDocument {
                         }
                     }
                 }
-            } else if state.kdm().is_some_and(|kdm| kdm.replica().map_entries(&axes.object, "constraints").is_ok()) {
+            } else if state.kdm().is_some_and(|kdm| kdm.kdm_state().map_entries(&axes.object, "constraints").is_ok()) {
                 fields.extend(kdm_model::constraint_fields(range));
             } else {
                 fields.extend(["merges", "tables"].map(str::to_owned));

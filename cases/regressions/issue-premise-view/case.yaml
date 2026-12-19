@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-premise-view
 feature: sheet.agent.premises
 intent: >-
-  Entry normalization does not detach unchanged view state or create a replica when switching
+  Entry normalization does not detach unchanged view state or create a KDM state when switching
   sheets in a saved workbook. The existing October regression remains unchanged.
 layer: gate
 source:
@@ -13,10 +13,10 @@ input: []
 steps:
   - cargo-test:
       package: kition-sheet-kit
-      filter: switching_sheets_makes_no_replica_and_no_change
+      filter: switching_sheets_makes_no_kdm_state_and_no_change
   - cargo-test:
       package: kition-sheet-kit
-      filter: grouped_rows_keep_a_loadable_replica
+      filter: grouped_rows_keep_a_loadable_kdm_state
   - cargo-test:
       package: kition-sheet-kit
       test: comment_anchors

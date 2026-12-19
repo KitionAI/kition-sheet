@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{SharedBlobs, assert_replica_clean, at, edit, first, insert_rows, peer, rich, sync};
+use common::{SharedBlobs, assert_kdm_state_clean, at, edit, first, insert_rows, peer, rich, sync};
 use kition_kit::kdm::Origin;
 use kition_sheet_model::Comment;
 use serde_json::json;
@@ -36,41 +36,41 @@ fn a_comment_is_a_thread_anchored_to_its_cell_and_moves_with_it() {
         sheet.comments.insert(at("C5"), thread());
         vec![]
     });
-    let replica = a.replica();
-    let sheet = replica.list(&replica.root_id().unwrap(), "sheets").unwrap()[0].clone();
-    assert!(replica.map_entries(&sheet, "comments").is_err(), "the sheet holds no comments");
-    let threads = replica.objects_of_type("CommentThread");
+    let kdm_state = a.kdm_state();
+    let sheet = kdm_state.list(&kdm_state.root_id().unwrap(), "sheets").unwrap()[0].clone();
+    assert!(kdm_state.map_entries(&sheet, "comments").is_err(), "the sheet holds no comments");
+    let threads = kdm_state.objects_of_type("CommentThread");
     assert_eq!(threads.len(), 1);
     let id = &threads[0];
-    let anchor = replica.get(id, "anchor").unwrap();
+    let anchor = kdm_state.get(id, "anchor").unwrap();
     let ids = a.model().ids().sheets[0].clone();
     assert_eq!(
         anchor,
         json!({ "ids": [ids.object.as_str(), ids.rows[4].as_str(), ids.cols[2].as_str()], "page": ids.object.as_str(), "label": "C5" })
     );
-    assert_eq!(replica.get(id, "kind").unwrap(), json!("thread"));
-    assert_eq!(replica.get(id, "resolved").unwrap(), json!(true));
-    let comments = replica.list(id, "comments").unwrap();
+    assert_eq!(kdm_state.get(id, "kind").unwrap(), json!("thread"));
+    assert_eq!(kdm_state.get(id, "resolved").unwrap(), json!(true));
+    let comments = kdm_state.list(id, "comments").unwrap();
     assert_eq!(comments.len(), 2);
-    assert_eq!(replica.get(&comments[0], "author").unwrap(), json!(""), "the engine wrote it: no principal");
-    assert_eq!(replica.get(&comments[0], "name").unwrap(), json!("Ann"));
-    assert_eq!(replica.text(&comments[1], "body").unwrap(), "Done");
+    assert_eq!(kdm_state.get(&comments[0], "author").unwrap(), json!(""), "the engine wrote it: no principal");
+    assert_eq!(kdm_state.get(&comments[0], "name").unwrap(), json!("Ann"));
+    assert_eq!(kdm_state.text(&comments[1], "body").unwrap(), "Done");
 
     // Two rows inserted above: the thread is the same object, on C7.
     edit(&mut a, &blobs, |wb| vec![insert_rows(wb, 0, 1, 2)]);
     assert_eq!(a.model().workbook.sheets[0].comments.get(&at("C7")), Some(&thread()));
-    assert_eq!(a.replica().objects_of_type("CommentThread"), threads);
-    assert_eq!(a.replica().get(id, "anchor").unwrap()["label"], json!("C7"));
-    assert_eq!(a.replica().get(id, "address").unwrap(), json!(format!("{}!C7", a.model().workbook.sheets[0].sheet_id)));
-    assert_replica_clean(a.replica());
+    assert_eq!(a.kdm_state().objects_of_type("CommentThread"), threads);
+    assert_eq!(a.kdm_state().get(id, "anchor").unwrap()["label"], json!("C7"));
+    assert_eq!(a.kdm_state().get(id, "address").unwrap(), json!(format!("{}!C7", a.model().workbook.sheets[0].sheet_id)));
+    assert_kdm_state_clean(a.kdm_state());
 
     // Deleted from the view: the thread and its comments go.
     edit(&mut a, &blobs, |wb| {
         wb.sheet_mut(0).unwrap().comments.clear();
         vec![]
     });
-    assert!(a.replica().objects_of_type("CommentThread").is_empty());
-    assert!(a.replica().objects_of_type("Comment").is_empty());
+    assert!(a.kdm_state().objects_of_type("CommentThread").is_empty());
+    assert!(a.kdm_state().objects_of_type("Comment").is_empty());
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn a_thread_made_through_the_object_model_reads_as_the_cells_comment() {
         ..Default::default()
     };
     assert_eq!(b.model().workbook.sheets[0].comments.get(&at("D2")), Some(&expected));
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap();
     assert_eq!(read.sheets[0].comments.get(&at("D2")), Some(&expected));
 }
 
@@ -127,7 +127,7 @@ fn a_comment_a_collaborator_deletes_goes_from_the_view() {
     assert_eq!(a.model().workbook.sheets[0].comments.get(&at("F9")), None);
 }
 
-/// What a file says of a comment beyond its writer and text goes through the replica and to a
+/// What a file says of a comment beyond its writer and text goes through the KDM state and to a
 /// peer: each comment's id, person, time and mentions, a note's runs (with its writer's name
 /// line) and its box, and the workbook's persons.
 #[test]
@@ -179,7 +179,7 @@ fn what_the_file_says_of_a_comment_reaches_the_peer() {
     assert_eq!(seen.sheets[0].comments.get(&at("C5")), Some(&thread));
     assert_eq!(seen.sheets[0].comments.get(&at("E2")), Some(&note));
     assert_eq!(seen.persons, persons);
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap();
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap();
     assert_eq!(read.sheets[0].comments.get(&at("E2")), Some(&note));
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }

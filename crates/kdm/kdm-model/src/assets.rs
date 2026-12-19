@@ -1,4 +1,4 @@
-//! Attachments as references (kit-assets standard, KitModel M30): the replica holds an asset
+//! Attachments as references (kit-assets standard, KitModel M30): the KDM state holds an asset
 //! reference (`kition_kdm::asset::AssetRef`, `{"asset": "kition-asset:<sha256>", "mime": …}`)
 //! and never the bytes of a picture, a picture in a cell, a smart graphic's part or a part kept
 //! as the file had it. The bytes live in the host's asset store; this session keeps the ones it
@@ -105,7 +105,7 @@ pub fn hashes(value: &Value, out: &mut Vec<String>) {
 }
 
 /// The bytes of every asset a workbook read from a file holds (its pictures, pictures in cells,
-/// smart graphics' parts, parts kept as written), by hash: what a replica opened beside that file
+/// smart graphics' parts, parts kept as written), by hash: what a KDM state opened beside that file
 /// can show and save before the host's store answers.
 pub fn of_workbook(wb: &Workbook) -> MemoryBlobs {
     let mut out = MemoryBlobs::default();

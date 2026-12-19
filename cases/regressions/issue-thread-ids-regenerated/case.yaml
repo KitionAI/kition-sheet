@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-thread-ids-regenerated
 feature: sheet.review.comments
-intent: "A threaded comment keeps the id, writer's person, time (dT) and mentions its file gave each comment, in the replica and on a peer too; a reply keeps its id when another reply is deleted; a comment written in the editor is dated and keeps its id through edits, sorting and saves, and a copied thread gets ids of its own, so a file never holds one id twice."
+intent: "A threaded comment keeps the id, writer's person, time (dT) and mentions its file gave each comment, in the KDM state and on a peer too; a reply keeps its id when another reply is deleted; a comment written in the editor is dated and keeps its id through edits, sorting and saves, and a copied thread gets ids of its own, so a file never holds one id twice."
 layer: gate
 dimension: conversion
 source:

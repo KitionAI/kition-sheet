@@ -1,10 +1,10 @@
-//! Charts through the replica, as `Chart` objects: changes to different charts of a sheet, and to
+//! Charts through the KDM state, as `Chart` objects: changes to different charts of a sheet, and to
 //! different members of one chart, made one after the other, all reach a peer (`KitDrawing` DR14),
 //! a row insert that moves a chart's ranges among them.
 
 mod common;
 
-use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, insert_rows, peer, put, sync};
+use common::{Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, edit, first, insert_rows, peer, put, sync};
 use kition_sheet_model::{Anchor, Chart, ChartKind, LegendPos, Plot, Workbook, stored};
 
 fn cell_ref(f: &str) -> stored::CellRef {
@@ -43,10 +43,10 @@ fn chart(id: u32, a1: &str) -> Chart {
 }
 
 fn assert_converged(a: &Session, b: &Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn changes_to_two_charts_and_to_one_charts_members_all_stay() {
     }
     let mut a = first(&wb, &blobs);
     let mut b = peer(&a, 2, &blobs);
-    assert_eq!(a.replica().objects_of_type("Chart").len(), 2, "each chart is an object");
+    assert_eq!(a.kdm_state().objects_of_type("Chart").len(), 2, "each chart is an object");
     edit(&mut a, &blobs, |wb| {
         if let Some(s) = wb.sheet_mut(0) {
             s.charts[0].title = Some("From A".into());
@@ -87,8 +87,8 @@ fn changes_to_two_charts_and_to_one_charts_members_all_stay() {
         }
         vec![]
     });
-    assert_eq!(a.replica().objects_of_type("Chart").len(), 1);
-    assert_replica_clean(a.replica());
+    assert_eq!(a.kdm_state().objects_of_type("Chart").len(), 1);
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 #[test]

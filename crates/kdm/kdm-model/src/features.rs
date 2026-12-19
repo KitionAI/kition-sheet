@@ -19,7 +19,7 @@
 //!
 //! Not stored (G4): the sheet's zoom, active cell and scroll position.
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_core::RangeRef;
 use kition_sheet_model::{
     AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet, SheetProtection, Sparkline,
@@ -585,7 +585,7 @@ pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Opti
 
 // ---------------------------------------------------------------- feature objects
 
-/// What a reader needs of the store a sheet's feature objects are in: a replica, or a
+/// What a reader needs of the store a sheet's feature objects are in: a KDM state, or a
 /// transaction's view of one.
 pub(crate) trait Store {
     /// A register field's value (`null` when the object or the field has none).
@@ -596,7 +596,7 @@ pub(crate) trait Store {
     fn is(&self, id: &ObjectId, ty: &str) -> bool;
 }
 
-impl Store for Replica {
+impl Store for KdmState {
     fn field(&self, id: &ObjectId, field: &str) -> Json {
         self.get(id, field).unwrap_or(Json::Null)
     }

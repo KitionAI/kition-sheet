@@ -2,11 +2,11 @@ format: 1
 id: regressions/issue-undo-passed-over-history
 feature: sheet.collab.drafts
 intent: >-
-  A person's undo whose last step's sheet an agent deleted since: the replica passes that step
+  A person's undo whose last step's sheet an agent deleted since: the KDM state passes that step
   over and takes back the one below in the same call (UndoOutcome). The engine's history takes
-  both of its steps back together, so the history and the replica's undo steps stay in line, the
-  workbook keeps its replica, and the redo brings the step below back. Before, the history kept a
-  step the replica had already taken back, and every later undo took back the step below the one
+  both of its steps back together, so the history and the KDM state's undo steps stay in line, the
+  workbook keeps its KDM state, and the redo brings the step below back. Before, the history kept a
+  step the KDM state had already taken back, and every later undo took back the step below the one
   it named.
 layer: gate
 dimension: data-safety

@@ -11,10 +11,10 @@ try {
     window.agreed = seq
     await host.connection().save()
     const path = [...host.files.keys()].find(p => p.endsWith('.xlsx'))
-    const { snapshot, blobs } = host.history.replica(path)
+    const { snapshot, blobs } = host.history.kdmState(path)
     const { default: init, SheetDocument } = await import('/engine/kition_sheet_kit.js')
     await init()
-    const peer = SheetDocument.openWithReplica(path, new Uint8Array(), new Uint8Array(snapshot), new Uint8Array(blobs))
+    const peer = SheetDocument.openWithKdmState(path, new Uint8Array(), new Uint8Array(snapshot), new Uint8Array(blobs))
     peer.startLive(BigInt(seq))
     peer.execute('row.insert', JSON.stringify({ rows: '3' }))
     const batch = peer.exportLiveBatch?.() ?? { changes: peer.exportLive() }

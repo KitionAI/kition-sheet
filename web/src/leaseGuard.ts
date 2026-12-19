@@ -22,7 +22,7 @@ export function commandTarget(command: string, params: Params): Target | null {
 }
 
 /**
- * The scope of a request the engine could not compute (no replica yet, an unknown sheet or
+ * The scope of a request the engine could not compute (no KDM state yet, an unknown sheet or
  * object). It is never granted while the host coordinates leases: running the edit unleased could
  * overwrite another person's change unseen (L4). `null` means the request needs no lease.
  */

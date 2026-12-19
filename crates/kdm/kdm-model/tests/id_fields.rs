@@ -1,5 +1,5 @@
 //! Every position, local id or formula stored as data must be written in a form that survives a
-//! structural edit on another replica (an object id, a line token, id-form formula text) and
+//! structural edit on another KDM state (an object id, a line token, id-form formula text) and
 //! translated back (`kdm_model`'s `codec`, `features`, `write` and `read`). Kition Sheet's
 //! positions are integers (`CellRef`, `RangeRef`, line indexes), its style ids `StyleId`s and its
 //! formulas strings, so this lists every model field typed with an integer, a position, a style id
@@ -198,7 +198,7 @@ const HANDLED: &[&str] = &[
     "workbook.rs: code_name: String",
     // Form controls kept from the file: their VML shape, control element and
     // properties part verbatim, and their place as the file gave it. The bridge does not carry
-    // them (a replica has none); the session that opened the file writes them back on save.
+    // them (a KDM state has none); the session that opened the file writes them back on save.
     "features.rs: vml: String",
     "features.rs: shape_type: String",
     "features.rs: control: Option<String>",

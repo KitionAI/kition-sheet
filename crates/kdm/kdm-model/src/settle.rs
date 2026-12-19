@@ -14,7 +14,7 @@ use crate::{KdmResult, root_id};
 /// content diff, and commit their consequences in the session's same transaction.
 /// `before` is the view the write started from, with its objects: a sheet whose lines and id are
 /// as they were has every address right already. `positioned`: lists of lines whose `index`
-/// fields the replica holds right (the session's, from its last write), which are not read again,
+/// fields the KDM state holds right (the session's, from its last write), which are not read again,
 /// so typing into one cell reads none of the sheet's lines.
 pub(crate) fn project_positions(
     tx: &mut Tx<'_>,

@@ -1,4 +1,4 @@
-//! What the replica stores for a cell's input, a formula and a position (G2).
+//! What the KDM state stores for a cell's input, a formula and a position (G2).
 //!
 //! **Cell inputs** are one string: `=` and a formula, or a literal. A number is Rust's shortest
 //! round-trip form (`3.5`, `1e300`), `TRUE`/`FALSE` a boolean, `#DIV/0!`… an error, the empty
@@ -9,7 +9,7 @@
 //! `⟦@<sheet>|<kind>|<lines>⟧` naming the referenced sheet by its object id and every row and
 //! column by its line object (`$` keeps an anchor absolute; `#n` is a line by index, below the
 //! materialised part of the sheet), the rest is the formula's own text. So inserting rows changes
-//! no formula in the replica, and a formula written concurrently with an insert still names the
+//! no formula in the KDM state, and a formula written concurrently with an insert still names the
 //! rows it meant. Reading renders each token back to A1 with the current positions: a reference to
 //! a deleted sheet, row or column reads `#REF!`; a range whose first or last line was deleted
 //! shrinks to the lines left. Kinds: `c` a cell (`r,c`), `r` a range (`r,c;r,c`), `R` whole rows

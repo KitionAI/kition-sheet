@@ -305,7 +305,7 @@ const SHEET_TAB_COMMANDS: &[&str] = &[
 /// them anyway).
 const STRUCTURE_COMMANDS: &[&str] = &["row.insert", "column.insert", "row.delete", "column.delete", "cell.insert", "cell.delete"];
 
-/// Undoable commands that only change the view (the zoom is not part of the replica).
+/// Undoable commands that only change the view (the zoom is not part of the KDM state).
 const VIEW_ONLY: &[&str] = &["view.zoom", "view.zoomToSelection"];
 
 /// Whether running a command changes the workbook (the catalog's `mutates`): its edits (the
@@ -399,7 +399,7 @@ impl SheetDocument {
             }
             return Ok(json!({ "width": self.width(), "height": self.height() }));
         }
-        // The workbook's replica, made now rather than at the first edit: the editor asks once a
+        // The workbook's KDM state, made now rather than at the first edit: the editor asks once a
         // file is open and drawn, so the first entry in a large sheet does not wait for it (2.6 s in a sheet of 100,000 cells). Nothing in the workbook,
         // its revision or the file changes.
         if command == "editor.prepareReplica" {
@@ -2733,9 +2733,9 @@ impl KitDocument for SheetDocument {
 
     fn fork_for_premises(&self) -> Result<Self, String> {
         let state = self.doc_state()?;
-        let kdm = state.kdm().ok_or("premise planning needs an observed replica")?;
+        let kdm = state.kdm().ok_or("premise planning needs an observed KDM state")?;
         let mut session = Session::new();
-        session.open_with_replica("Book.xlsx", &[], &kdm.snapshot().map_err(engine_error)?, kdm.blobs().clone()).map_err(engine_error)?;
+        session.open_with_kdm_state("Book.xlsx", &[], &kdm.snapshot().map_err(engine_error)?, kdm.blobs().clone()).map_err(engine_error)?;
         let mut copy = Self::from_session(session)?;
         copy.restore_editor_state(&self.editor_state())?;
         copy.session.clipboard = self.session.clipboard.clone();
@@ -3021,7 +3021,7 @@ impl KitDocument for SheetDocument {
             for (id, title, params) in [
                 ("editor.viewport", "Set Visible Grid Extent", "{right: number, bottom: number, x?: number, y?: number}"),
                 ("editor.wording", "Set the Editor's Wording", "{columnPrefix?: string}"),
-                ("editor.prepareReplica", "Prepare the Workbook's Replica", "{}"),
+                ("editor.prepareReplica", "Prepare the Workbook's KDM state", "{}"),
                 ("editor.scheme", "Draw the Grid in the Host's Color Scheme", "{scheme: string}"),
                 ("editor.formula", "Type in the Formula Bar", "{text?: string, start?: number, end?: number, enter?: string, peek?: boolean}"),
                 ("editor.cycleReference", "Cycle Reference Type (F4)", "{text?: string, start?: number, end?: number}"),
@@ -3079,12 +3079,12 @@ impl KitDocument for SheetDocument {
     /// The workbook as Excel `.xlsx`, or in the format `name`'s extension asks for.
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         let state = self.doc_state()?;
-        // Kition Sheet's own file: the replica's content (every command wrote its edit there);
-        // a workbook that has made no replica yet writes one made from it now.
+        // Kition Sheet's own file: the KDM state's content (every command wrote its edit there);
+        // a workbook that has made no KDM state yet writes one made from it now.
         if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
             let bytes = match state.kdm() {
-                Some(kdm) => kdm_model::ksheet::encode(kdm.replica()),
-                None => kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::encode(kdm.replica())),
+                Some(kdm) => kdm_model::ksheet::encode(kdm.kdm_state()),
+                None => kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::encode(kdm.kdm_state())),
             };
             return bytes.map_err(|error| error.to_string());
         }
@@ -3115,15 +3115,15 @@ impl KitDocument for SheetDocument {
                         .collect(),
                 };
                 for (axis, field) in ["rows", "columns"].iter().enumerate() {
-                    for (index, object) in kdm.replica().list(&ids.object, field).map_err(|error| error.to_string())?.iter().enumerate() {
-                        if kdm.replica().get(object, "gone").ok() == Some(json!(true))
+                    for (index, object) in kdm.kdm_state().list(&ids.object, field).map_err(|error| error.to_string())?.iter().enumerate() {
+                        if kdm.kdm_state().get(object, "gone").ok() == Some(json!(true))
                             && let Some(gone) = sheet.identities.tombstones.get_mut(axis)
                         {
                             gone.insert(index, object.to_string());
                         }
                     }
                 }
-                for (key, value) in kdm.replica().map_entries(&ids.object, "cells").map_err(|e| e.to_string())? {
+                for (key, value) in kdm.kdm_state().map_entries(&ids.object, "cells").map_err(|e| e.to_string())? {
                     let Some(object) = value.as_str() else { continue };
                     let Some(at) =
                         key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))
@@ -3131,7 +3131,7 @@ impl KitDocument for SheetDocument {
                         continue;
                     };
                     let id = kition_kit::kdm::ObjectId::from_string(object);
-                    let field = |name| kdm.replica().get(&id, name).ok().and_then(|value| value.as_str().map(str::to_owned));
+                    let field = |name| kdm.kdm_state().get(&id, name).ok().and_then(|value| value.as_str().map(str::to_owned));
                     sheet
                         .identities
                         .cells
@@ -3715,7 +3715,7 @@ kition_kit::export_kit_tools!(SheetDocument as "SheetDocument");
 
 /// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese in a
 /// web build, which has no system fonts to fall back on (standard E9). Returns the faces added.
-pub use collab::{embedded_replica, replace_replica};
+pub use collab::{embedded_kdm_state, replace_kdm_state};
 pub use describe::NO_OUTPUT;
 pub use kdm_model;
 
@@ -3849,7 +3849,7 @@ pub mod web {
             self.0.bytes_as(name).map_err(error)
         }
 
-        /// The assets the replica references, as JSON `[{hash, mime, have}]` (Q6).
+        /// The assets the KDM state references, as JSON `[{hash, mime, have}]` (Q6).
         pub fn assets(&mut self) -> Result<String, JsError> {
             self.0.assets_json().map_err(error)
         }
@@ -3883,29 +3883,29 @@ pub mod web {
             self.0.kdm_resets()
         }
 
-        /// Opens a file with the replica a host stored for it (the Kit UI protocol's `replica`
-        /// capability); a replica that does not open is ignored and the file opens plainly.
-        /// `fileUnchanged`: the file is as it was when the replica was stored, so the replica's
+        /// Opens a file with the KDM state a host stored for it (the Kit UI protocol's `kdm-state`
+        /// capability); a KDM state that does not open is ignored and the file opens plainly.
+        /// `fileUnchanged`: the file is as it was when the KDM state was stored, so the KDM state's
         /// comments (a commenter's among them) stay.
-        #[wasm_bindgen(js_name = openWithReplica)]
-        pub fn open_with_replica(
+        #[wasm_bindgen(js_name = openWithKdmState)]
+        pub fn open_with_kdm_state(
             name: &str,
             bytes: &[u8],
             snapshot: &[u8],
             blobs: &[u8],
             file_unchanged: Option<bool>,
         ) -> Result<WebDocument, JsError> {
-            crate::SheetDocument::open_with_replica_keeping(name, bytes, snapshot, blobs, file_unchanged == Some(true)).map(Self).map_err(error)
+            crate::SheetDocument::open_with_kdm_state_keeping(name, bytes, snapshot, blobs, file_unchanged == Some(true)).map(Self).map_err(error)
         }
 
-        /// Whether the workbook has made its replica yet (it makes one on the first shared edit).
-        #[wasm_bindgen(getter, js_name = hasReplica)]
-        pub fn has_replica(&self) -> bool {
-            self.0.has_replica()
+        /// Whether the workbook has made its KDM state yet (it makes one on the first shared edit).
+        #[wasm_bindgen(getter, js_name = hasKdmState)]
+        pub fn has_kdm_state(&self) -> bool {
+            self.0.has_kdm_state()
         }
 
-        /// The replica's own document id, for the Kit UI protocol's `replica/info` message.
-        /// `undefined` before the workbook has made a replica yet.
+        /// The KDM state's own document id, for the Kit UI protocol's `kdmState/info` message.
+        /// `undefined` before the workbook has made a KDM state yet.
         #[wasm_bindgen(getter, js_name = docId)]
         pub fn doc_id(&self) -> Option<String> {
             self.0.doc_id()
@@ -3940,7 +3940,7 @@ pub mod web {
         }
 
         /// What changed since the version `since` (a receipt): `{"changes": StateDiff}`, or
-        /// `{"changes": null, "unavailable"}` when the replica's log does not hold it.
+        /// `{"changes": null, "unavailable"}` when the KDM state's log does not hold it.
         #[wasm_bindgen(js_name = changesSince)]
         pub fn changes_since(&self, since: &[u8]) -> String {
             self.0.changes_since(since).to_string()

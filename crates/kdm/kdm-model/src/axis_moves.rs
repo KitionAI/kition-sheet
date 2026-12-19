@@ -3,7 +3,7 @@
 //! The KDM list orders concurrent insertions and its projection gives each exported
 //! transaction a before-image, including after live rebase and partial acceptance.
 use kition_kit::axis::{Axis, AxisMove, MoveKind};
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_formula::adjust::{Axis as FormulaAxis, Edit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -213,29 +213,29 @@ pub fn live_axis_moves(bytes: &[u8]) -> Result<Vec<AxisMove>, String> {
 pub(super) struct DisplayAxes(Vec<(String, Axis, Vec<Change>)>);
 
 impl DisplayAxes {
-    pub(super) fn before(replica: &Replica, incoming: &[u8]) -> KdmResult<Option<Self>> {
+    pub(super) fn before(kdm_state: &KdmState, incoming: &[u8]) -> KdmResult<Option<Self>> {
         let incoming = live_axis_moves(incoming).map_err(kdm_err)?;
         if incoming.is_empty() {
             return Ok(None);
         }
-        let local = live_axis_moves(&replica.export_live()?).map_err(kdm_err)?;
+        let local = live_axis_moves(&kdm_state.export_live()?).map_err(kdm_err)?;
         if !incoming.iter().any(|m| local.iter().any(|l| l.scope == m.scope && l.axis == m.axis)) {
             return Ok(None);
         }
         let mut axes = Vec::new();
         for m in incoming {
             if !axes.iter().any(|(s, a, _)| s == &m.scope && *a == m.axis) {
-                let old = replica.get(&ObjectId::from_string(m.scope.as_str()), "axisHistory").unwrap_or(Value::Null);
+                let old = kdm_state.get(&ObjectId::from_string(m.scope.as_str()), "axisHistory").unwrap_or(Value::Null);
                 axes.push((m.scope, m.axis, history(&old)?));
             }
         }
         Ok(Some(Self(axes)))
     }
 
-    pub(super) fn after(self, replica: &Replica) -> Vec<AxisMove> {
+    pub(super) fn after(self, kdm_state: &KdmState) -> Vec<AxisMove> {
         let mut output = Vec::new();
         for (scope, axis, old) in self.0 {
-            let Ok(new) = replica.get(&ObjectId::from_string(scope.as_str()), "axisHistory").and_then(|v| history(&v)) else { continue };
+            let Ok(new) = kdm_state.get(&ObjectId::from_string(scope.as_str()), "axisHistory").and_then(|v| history(&v)) else { continue };
             for kind in [MoveKind::Delete, MoveKind::Insert] {
                 if let Ok(mut moves) = movements(&scope, axis, kind, &old, &new) {
                     output.append(&mut moves);

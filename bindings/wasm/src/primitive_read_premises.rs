@@ -165,7 +165,7 @@ impl SheetDocument {
         let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
         let Some(kdm) = state.kdm() else { return Ok(None) };
         let Some(axes) = kdm.model().ids().sheets.get(si) else { return Ok(None) };
-        if kdm.replica().map_entries(&axes.object, "constraints").is_err() {
+        if kdm.kdm_state().map_entries(&axes.object, "constraints").is_err() {
             return Ok(None);
         }
         let explicit = params.get("cell").and_then(Value::as_str).and_then(|cell| cell.rsplit('!').next()).and_then(CellRef::parse);

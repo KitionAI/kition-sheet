@@ -1,4 +1,4 @@
-//! Ordered lists: making a replica list hold exactly the objects a view holds with as few
+//! Ordered lists: making a KDM state list hold exactly the objects a view holds with as few
 //! operations as possible ([`sync_list`]; ported from Kition Word's `kdm-model`, same owner and
 //! licence).
 
@@ -127,12 +127,13 @@ pub(crate) fn longest_increasing(values: &[usize]) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kition_kit::kdm::{ActorId, DocId, Origin, Replica};
+    use kition_kit::kdm::{ActorId, DocId, KdmState, Origin};
     use serde_json::{Map, json};
 
-    fn with_list(n: usize) -> (Replica, Vec<ObjectId>) {
+    fn with_list(n: usize) -> (KdmState, Vec<ObjectId>) {
         let schema = <crate::SheetModel as kition_kit::session::KitModel>::schema();
-        let mut r = Replica::create(schema, DocId::new(), ActorId::from_u64(1).unwrap_or_else(|_| panic!("actor"))).unwrap_or_else(|e| panic!("{e}"));
+        let mut r =
+            KdmState::create(schema, DocId::new(), ActorId::from_u64(1).unwrap_or_else(|_| panic!("actor"))).unwrap_or_else(|e| panic!("{e}"));
         let root = crate::root_id();
         let objects = r
             .transact(&Origin::system("t"), |tx| {
@@ -149,7 +150,7 @@ mod tests {
         (r, objects)
     }
 
-    fn sync(r: &mut Replica, target: &[ObjectId]) -> usize {
+    fn sync(r: &mut KdmState, target: &[ObjectId]) -> usize {
         let root = crate::root_id();
         let ops = r.transact(&Origin::system("t"), |tx| sync_list(tx, &root, "sheets", target)).unwrap_or_else(|error| panic!("{error}"));
         assert_eq!(r.list(&root, "sheets").unwrap_or_default(), target);

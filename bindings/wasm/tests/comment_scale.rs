@@ -1,5 +1,5 @@
 //! Many comments (kition-plan office-comments-1214, section 5): a workbook of 2,000 threads, a
-//! third with a reply and a quarter resolved, opens, makes its replica, lists its threads, finds every thread's
+//! third with a reply and a quarter resolved, opens, makes its KDM state, lists its threads, finds every thread's
 //! place for its marker, takes an ordinary edit, lists them again and saves, each within a
 //! generous time (the times are printed; the weekly report keeps the real numbers).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
@@ -51,8 +51,8 @@ fn run(doc: &mut SheetDocument, command: &str, params: Value) -> Value {
 fn two_thousand_threads_open_list_mark_edit_and_save() {
     let bytes = workbook();
     let mut doc = timed("open", || SheetDocument::open("Scale.xlsx", &bytes).unwrap());
-    // The workbook's replica, which holds each thread as objects, made as the editor makes it.
-    timed("the replica", || run(&mut doc, "editor.commentAnchor", json!({})));
+    // The workbook's KDM state, which holds each thread as objects, made as the editor makes it.
+    timed("the KDM state", || run(&mut doc, "editor.commentAnchor", json!({})));
     let threads = timed("comment.list", || run(&mut doc, "comment.list", json!({})));
     let threads = threads.as_array().unwrap();
     assert_eq!(threads.len(), THREADS as usize);

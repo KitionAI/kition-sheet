@@ -1,4 +1,4 @@
-// Pictures travel as host assets (kit-data sheet.md Q6): the replica and the live batches hold
+// Pictures travel as host assets (kit-data sheet.md Q6): the KDM state and the live batches hold
 // `kition-asset:` references, never the bytes; a peer lists what it lacks and takes the bytes the
 // host keeps, checked against their hash.
 import assert from 'node:assert/strict'
@@ -19,7 +19,7 @@ test('a picture is a reference: no bytes in snapshots, blobs or live batches; a 
   const a = SheetDocument.create(name, 800, 600)
   t.after(() => a.free())
   run(a, 'cell.set', { cell: 'A1', input: 'logo' })
-  const b = SheetDocument.openWithReplica(name, new Uint8Array(), a.snapshot(), a.blobs())
+  const b = SheetDocument.openWithKdmState(name, new Uint8Array(), a.snapshot(), a.blobs())
   t.after(() => b.free())
   for (const doc of [a, b]) doc.startLive(0n)
   run(a, 'image.insert', { base64: png.toString('base64'), mime: 'image/png', at: 'B2' })

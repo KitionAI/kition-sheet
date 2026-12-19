@@ -15,7 +15,7 @@ impl SheetDocument {
         let wb = &state.wb;
         if !state
             .kdm()
-            .is_some_and(|kdm| kdm.replica().map_entries(&kition_kit::kdm::ObjectId::from_string("workbook"), "cellStyleDefinitions").is_ok())
+            .is_some_and(|kdm| kdm.kdm_state().map_entries(&kition_kit::kdm::ObjectId::from_string("workbook"), "cellStyleDefinitions").is_ok())
         {
             return Ok(None);
         }

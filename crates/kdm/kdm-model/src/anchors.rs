@@ -15,7 +15,7 @@
 //! list's end have no objects: an insert between the list's end and such a line does not move
 //! the anchor (`<object>+<n>` keeps its distance from its object).
 
-use kition_kit::kdm::{ObjectId, Replica};
+use kition_kit::kdm::{KdmState, ObjectId};
 use kition_sheet_core::{CellRef, RangeRef};
 
 use crate::Ids;
@@ -72,10 +72,10 @@ fn resolve(lines: &Lines, axis: Axis, a: &str, b: &str) -> Option<(u32, u32)> {
 
 /// The anchor ids of `range` on sheet `sheet` (its index in `ids`); `None` when the sheet has no
 /// object or its lines cannot be read.
-pub fn comment_anchor(replica: &Replica, ids: &Ids, sheet: usize, range: RangeRef) -> Option<Vec<String>> {
+pub fn comment_anchor(kdm_state: &KdmState, ids: &Ids, sheet: usize, range: RangeRef) -> Option<Vec<String>> {
     let object = &ids.sheets.get(sheet)?.object;
-    let rows = sheet_lines(replica, object, Axis::Rows).ok()?;
-    let cols = sheet_lines(replica, object, Axis::Cols).ok()?;
+    let rows = sheet_lines(kdm_state, object, Axis::Rows).ok()?;
+    let cols = sheet_lines(kdm_state, object, Axis::Cols).ok()?;
     let (top, bottom) = tokens(&rows, Axis::Rows, range.start.row, range.end.row);
     let (left, right) = tokens(&cols, Axis::Cols, range.start.col, range.end.col);
     let mut anchor = vec![object.as_str().to_owned(), top, left];
@@ -87,7 +87,7 @@ pub fn comment_anchor(replica: &Replica, ids: &Ids, sheet: usize, range: RangeRe
 
 /// Where the anchor `anchor` ([`comment_anchor`]) is now: its sheet's index in `ids` and its
 /// range. `None` when its sheet is gone or nothing is left of its range.
-pub fn find_comment_anchor(replica: &Replica, ids: &Ids, anchor: &[String]) -> Option<(usize, RangeRef)> {
+pub fn find_comment_anchor(kdm_state: &KdmState, ids: &Ids, anchor: &[String]) -> Option<(usize, RangeRef)> {
     let (sheet, top, left, bottom, right) = match anchor {
         [sheet, row, col] => (sheet, row, col, row, col),
         [sheet, top, left, bottom, right] => (sheet, top, left, bottom, right),
@@ -95,8 +95,8 @@ pub fn find_comment_anchor(replica: &Replica, ids: &Ids, anchor: &[String]) -> O
     };
     let object = ObjectId::from_string(sheet.as_str());
     let index = ids.sheet_of(&object)?;
-    let rows = sheet_lines(replica, &object, Axis::Rows).ok()?;
-    let cols = sheet_lines(replica, &object, Axis::Cols).ok()?;
+    let rows = sheet_lines(kdm_state, &object, Axis::Rows).ok()?;
+    let cols = sheet_lines(kdm_state, &object, Axis::Cols).ok()?;
     let (r0, r1) = resolve(&rows, Axis::Rows, top, bottom)?;
     let (c0, c1) = resolve(&cols, Axis::Cols, left, right)?;
     Some((index, RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1))))

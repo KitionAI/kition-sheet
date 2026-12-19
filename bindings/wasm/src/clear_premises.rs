@@ -59,7 +59,7 @@ impl SheetDocument {
             window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
             window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             if cells {
-                if !state.kdm().is_some_and(|kdm| kdm.replica().map_entries(&axes.object, "constraints").is_ok()) {
+                if !state.kdm().is_some_and(|kdm| kdm.kdm_state().map_entries(&axes.object, "constraints").is_ok()) {
                     return Ok(None);
                 }
                 fields.extend(kdm_model::constraint_fields(range));

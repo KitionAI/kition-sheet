@@ -1,5 +1,5 @@
 //! What the kit stores conforms to its schema (`KitModel` M31): a workbook using every feature the
-//! replica stores, the same workbook after rows are inserted and deleted (its axis history), and
+//! KDM state stores, the same workbook after rows are inserted and deleted (its axis history), and
 //! every `.xlsx` the repository commits, opened, each checked with
 //! `kition_kdm::testing::conformance`: every object's type and field is declared, every value has
 //! the described shape, and the schema leaves nothing undescribed.
@@ -8,9 +8,9 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::{SharedBlobs, actor, at, delete_rows, edit, first, insert_rows, new_replica, range, rich};
+use common::{SharedBlobs, actor, at, delete_rows, edit, first, insert_rows, new_kdm_state, range, rich};
 use kdm_model::SheetModel;
-use kition_kit::kdm::Replica;
+use kition_kit::kdm::KdmState;
 use kition_kit::kdm::testing::conformance;
 use kition_kit::session::KitModel;
 use kition_sheet_core::{DateSystem, Value};
@@ -23,10 +23,10 @@ use kition_sheet_model::{
     Underline, VAlign, Validation, ValidationKind, Workbook, WorkbookView,
 };
 
-/// Asserts that `replica`'s content conforms: the schema describes every value, every type it
+/// Asserts that `kdm_state`'s content conforms: the schema describes every value, every type it
 /// names resolves, and the content holds what it describes.
-fn assert_conforms(what: &str, replica: &Replica) {
-    let report = conformance(replica).unwrap_or_else(|error| panic!("{what}: {error}"));
+fn assert_conforms(what: &str, kdm_state: &KdmState) {
+    let report = conformance(kdm_state).unwrap_or_else(|error| panic!("{what}: {error}"));
     assert!(report.is_clean(), "{what}:\n{report}");
 }
 
@@ -345,8 +345,8 @@ fn every_feature() -> Workbook {
 #[test]
 fn a_workbook_with_every_feature_conforms_to_the_schema() {
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&every_feature(), &blobs);
-    assert_conforms("every feature", &replica);
+    let (kdm_state, _) = new_kdm_state(&every_feature(), &blobs);
+    assert_conforms("every feature", &kdm_state);
 }
 
 #[test]
@@ -355,7 +355,7 @@ fn a_workbook_after_rows_are_inserted_and_deleted_conforms_to_the_schema() {
     let mut session = first(&every_feature(), &blobs);
     edit(&mut session, &blobs, |wb| vec![insert_rows(wb, 0, 2, 3)]);
     edit(&mut session, &blobs, |wb| vec![delete_rows(wb, 0, 8, 1)]);
-    assert_conforms("rows inserted and deleted", session.replica());
+    assert_conforms("rows inserted and deleted", session.kdm_state());
 }
 
 /// Every `.xlsx` under `dir` and its subfolders.
@@ -383,8 +383,8 @@ fn every_committed_workbook_opens_as_content_that_conforms_to_the_schema() {
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("workbook.xlsx").to_owned();
         let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let mut blobs = SharedBlobs::default();
-        let replica = SheetModel::import(&name, &bytes, &mut blobs, actor(1)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
-        assert_conforms(&path.display().to_string(), &replica);
+        let kdm_state = SheetModel::import(&name, &bytes, &mut blobs, actor(1)).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        assert_conforms(&path.display().to_string(), &kdm_state);
     }
 }
 
@@ -422,8 +422,8 @@ fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
     let mut wb = Workbook::new();
     common::put(&mut wb, 0, "A1", "42");
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&wb, &blobs);
-    let file = kdm_model::ksheet::encode(&replica).unwrap_or_else(|error| panic!("encode: {error}"));
+    let (kdm_state, _) = new_kdm_state(&wb, &blobs);
+    let file = kdm_model::ksheet::encode(&kdm_state).unwrap_or_else(|error| panic!("encode: {error}"));
     let content = kdm_model::ksheet::content(&file).unwrap_or_else(|error| panic!("content: {error}"));
     let stored: serde_json::Value = serde_json::from_slice(&content).unwrap_or_else(|error| panic!("content.json: {error}"));
     let page = minimal_file_on_the_format_page();
@@ -446,5 +446,5 @@ fn the_minimal_file_on_the_format_page_is_what_the_kit_stores() {
     let stored: serde_json::Value = serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}"));
     let pretty = serde_json::to_string_pretty(&stored).unwrap_or_default();
     assert!(stored == page, "docs/format.md's minimal file is not what the kit stores; the kit stores:\n{pretty}");
-    assert_conforms("the minimal file", &replica);
+    assert_conforms("the minimal file", &kdm_state);
 }

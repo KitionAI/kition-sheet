@@ -1,7 +1,7 @@
 format: 1
 id: sheet.review.comments/range-threads
 feature: sheet.review.comments
-intent: "A thread anchored on a range (or added on a selected range) is on the active cell and about the range: comment.list anchors it on the range, any cell of the range finds it, rows and columns inserted and deleted resize it, a sort leaves the thread its cell alone, a cut of the whole range moves it; the .xlsx keeps it in the thread's extension list and the replica as the range's lines; the editor marks the thread on its own cell and outlines the range."
+intent: "A thread anchored on a range (or added on a selected range) is on the active cell and about the range: comment.list anchors it on the range, any cell of the range finds it, rows and columns inserted and deleted resize it, a sort leaves the thread its cell alone, a cut of the whole range moves it; the .xlsx keeps it in the thread's extension list and the KDM state as the range's lines; the editor marks the thread on its own cell and outlines the range."
 layer: gate
 dimension: function
 source:

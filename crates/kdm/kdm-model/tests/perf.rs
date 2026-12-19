@@ -1,6 +1,6 @@
 //! Timings of the bridge on large workbooks, ignored by default: run with
 //! `cargo test --release -p kdm-model --test perf -- --ignored --nocapture --test-threads=1`.
-//! Each prints the import (a new replica), the snapshot's size and time, opening it, one cell
+//! Each prints the import (a new KDM state), the snapshot's size and time, opening it, one cell
 //! edit (text, number, a new cell: the median of 21), a 1,000-cell paste, and on a peer one cell edit
 //! imported (typing in a cell, a new cell, a new row past the data) and undone (the medians of 21).
 //! Native only (the clock).
@@ -120,7 +120,7 @@ fn measure(name: &str, wb: &Workbook, text_cell: &str, number_cell: &str, empty_
         typed_new.push(t.elapsed());
     }
 
-    // A collaborator's replica: one cell edit of the other's, imported (its typing in an existing
+    // A collaborator's KDM state: one cell edit of the other's, imported (its typing in an existing
     // cell, then a value in a new cell), and an undo of one's own.
     let mut peer = SheetSession::open_snapshot(&after, s.blobs().clone()).unwrap_or_else(|e| panic!("open: {e}"));
     let send_edit = |s: &mut SheetSession, peer: &mut SheetSession, cell: &str, input: &str| {
@@ -187,7 +187,7 @@ fn perf_100000_cells() {
 }
 
 /// A million cells imported as one sheet (20,000 rows of 50 numbers), run by CI on every push (the
-/// schema freeze's benchmark, 2026-11-22): the import (a new replica), the snapshot's size and
+/// schema freeze's benchmark, 2026-11-22): the import (a new KDM state), the snapshot's size and
 /// time, opening it, how much of the snapshot the `cells` map's keys take, one cell edited (the
 /// median of 5) and a peer's import of one such edit (the median of 5). It prints to the test's
 /// own stderr (not captured, so the numbers show in CI's log). CI builds tests without
@@ -217,7 +217,7 @@ fn a_million_cells() {
     let import = t.elapsed();
     drop(wb);
     let sheet = created.model().ids().sheets[0].object.clone();
-    let entries = created.replica().map_entries(&sheet, "cells").unwrap_or_else(|e| panic!("cells: {e}"));
+    let entries = created.kdm_state().map_entries(&sheet, "cells").unwrap_or_else(|e| panic!("cells: {e}"));
     assert_eq!(entries.len(), (ROWS * COLS) as usize, "one entry per cell");
     let key_bytes: usize = entries.iter().map(|(k, v)| k.len() + v.as_str().map_or(0, str::len)).sum();
     drop(entries);

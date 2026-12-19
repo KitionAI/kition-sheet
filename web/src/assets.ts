@@ -1,9 +1,9 @@
 /**
  * Pictures and kept parts as host assets (kit-assets standard, kit-data sheet.md Q6): the
- * workbook's replica holds `kition-asset:<sha256>` references and never their bytes, and nothing
+ * workbook's KDM state holds `kition-asset:<sha256>` references and never their bytes, and nothing
  * sends bytes with a change. The engine keeps the bytes it has (a file's own pictures, a picture
  * just inserted); this editor puts those into the host's asset store, and fetches from it the ones
- * a collaborator's change or a stored replica references that the engine lacks (`assets`,
+ * a collaborator's change or a stored KDM state references that the engine lacks (`assets`,
  * `assetBytes`, `addAsset` of the engine).
  */
 import { useEffect, useMemo, useRef } from 'react'
@@ -22,7 +22,7 @@ export function useSheetAssets(host: HostConnection, session: Session) {
   const put = useRef(new Set<string>())
   const asked = useRef(new Set<string>())
   const { doc, change, run } = session
-  const content = `${doc?.info.dirty}|${doc?.info.replica?.join(',') ?? 'none'}`
+  const content = `${doc?.info.dirty}|${doc?.info.kdmState?.join(',') ?? 'none'}`
   useEffect(() => {
     if (!doc || !hostKeepsAssets(host)) return
     let current = true
@@ -49,7 +49,7 @@ export function useSheetAssets(host: HostConnection, session: Session) {
     return () => {
       current = false
     }
-  // After each change of the document's content (its replica's version: an edit, a peer's batch),
+  // After each change of the document's content (its KDM state's version: an edit, a peer's batch),
   // not each selection move, which moves the revision but writes nothing.
   }, [host, doc, content, run])
 }

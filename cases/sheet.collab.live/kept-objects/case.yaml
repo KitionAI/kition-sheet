@@ -1,7 +1,7 @@
 format: 1
 id: sheet.collab.live/kept-objects
 feature: sheet.collab.live
-intent: "Smart graphics and form controls are in the replica: after a collaborator's change, and in a fresh read, they are still there, so saving after co-editing keeps them; their parts' bytes are asset references."
+intent: "Smart graphics and form controls are in the KDM state: after a collaborator's change, and in a fresh read, they are still there, so saving after co-editing keeps them; their parts' bytes are asset references."
 layer: gate
 dimension: collab
 source:

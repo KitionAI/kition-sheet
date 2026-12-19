@@ -14,7 +14,7 @@
 //! `KITION_FIDELITY_BASELINE=<file>` fails when the corpus scores below such a scorecard: fewer
 //! files keeping a class, fewer leaves kept, or less XML retained (the non-regression gate).
 //! Skipped when the corpus variable is unset. The KDM leg of the product's path (import into a
-//! replica, read back) is covered by `kdm-model`'s `tests/roundtrip.rs`. Cells are compared by
+//! KDM state, read back) is covered by `kdm-model`'s `tests/roundtrip.rs`. Cells are compared by
 //! address with their style resolved, so a renumbered style table is not a loss.
 //!
 //! The package layer is also compared canonically (`fidelity/canonical.rs`, Sheet only): both

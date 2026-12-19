@@ -1,12 +1,12 @@
 //! The `.ksheet` file, Kition Sheet's own format (kit-data sheet.md Q1, Q8): its content is the
-//! workbook's replica content, so opened it is the same document with the same ids; it holds no
+//! workbook's KDM state content, so opened it is the same document with the same ids; it holds no
 //! formula results (calculated again on open) and no rows or columns deleted (the record of row
 //! and column moves: `crates/kdm/kdm-model/tests/ksheet.rs`); the same state saves to the same bytes; and a workbook goes `.xlsx` → `.ksheet` →
 //! `.xlsx` keeping its cells.
 
 use kdm_model::SheetModel;
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::KitModel;
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
@@ -21,16 +21,16 @@ fn value(doc: &mut SheetDocument, cell: &str) -> Value {
     run(doc, "cell.get", json!({ "cell": cell }))["value"].clone()
 }
 
-fn replica_of(doc: &mut SheetDocument) -> Replica {
+fn kdm_state_of(doc: &mut SheetDocument) -> KdmState {
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
-    Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"))
+    KdmState::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"))
 }
 
 /// A workbook with a label, numbers, a formula, and a row inserted and one deleted.
 fn budget() -> SheetDocument {
     let mut doc = SheetDocument::create(NAME, 0, 0).unwrap_or_else(|error| panic!("create: {error}"));
-    // The replica first, so it records every edit (a shared workbook's).
+    // The KDM state first, so it records every edit (a shared workbook's).
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
     run(&mut doc, "cell.set", json!({ "cell": "A1", "input": "Rent" }));
     run(&mut doc, "cell.set", json!({ "cell": "B1", "input": "1200" }));
@@ -45,7 +45,7 @@ fn budget() -> SheetDocument {
 #[test]
 fn a_ksheet_opens_as_the_same_document_with_its_values_calculated() {
     let mut doc = budget();
-    let original = replica_of(&mut doc);
+    let original = kdm_state_of(&mut doc);
     let bytes = doc.save(Some(NAME)).unwrap_or_else(|error| panic!("save: {error}"));
     assert!(kition_sheet_ksheet::is_container(&bytes));
     let parts = kition_sheet_ksheet::read(&bytes).unwrap_or_else(|error| panic!("read: {error}"));
@@ -56,11 +56,12 @@ fn a_ksheet_opens_as_the_same_document_with_its_values_calculated() {
     assert_eq!(value(&mut opened, "A1"), json!("Rent"));
     assert_eq!(value(&mut opened, "C1"), json!(1500.0), "the formula is calculated again on open");
     assert_eq!(value(&mut opened, "B2"), json!(300.0), "the deleted row is gone");
-    let reopened = replica_of(&mut opened);
+    let reopened = kdm_state_of(&mut opened);
     assert_eq!(reopened.doc_id(), original.doc_id(), "the same document");
-    let sheets = |replica: &Replica| replica.list(&replica.root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"));
+    let sheets =
+        |kdm_state: &KdmState| kdm_state.list(&kdm_state.root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(sheets(&reopened), sheets(&original), "the same object ids");
-    let cells = |replica: &Replica| replica.map_entries(&sheets(replica)[0], "cells").unwrap_or_else(|e| panic!("{e}"));
+    let cells = |kdm_state: &KdmState| kdm_state.map_entries(&sheets(kdm_state)[0], "cells").unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(cells(&reopened), cells(&original));
     // Saved again unchanged: the same bytes.
     assert_eq!(opened.save(Some(NAME)).unwrap_or_else(|error| panic!("save: {error}")), bytes);
@@ -69,7 +70,7 @@ fn a_ksheet_opens_as_the_same_document_with_its_values_calculated() {
 #[test]
 fn a_ksheet_holds_no_formula_results_and_no_deleted_rows() {
     let mut doc = budget();
-    let live = replica_of(&mut doc);
+    let live = kdm_state_of(&mut doc);
     let sheet = live.list(&live.root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"))[0].clone();
     assert!(
         live.list(&sheet, "rows").unwrap_or_default().iter().any(|line| live.get(line, "gone").ok() == Some(json!(true))),
@@ -79,7 +80,7 @@ fn a_ksheet_holds_no_formula_results_and_no_deleted_rows() {
     let content = kition_sheet_ksheet::read(&bytes).unwrap_or_else(|error| panic!("read: {error}")).content;
     let text = String::from_utf8_lossy(&content);
     assert!(!text.contains("1500"), "no formula result");
-    let file = Replica::load(SheetModel::schema(), &content, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
+    let file = KdmState::load(SheetModel::schema(), &content, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
     for field in ["rows", "columns"] {
         for line in file.list(&sheet, field).unwrap_or_default() {
             assert_ne!(file.get(&line, "gone").ok(), Some(json!(true)), "no deleted {field}");
@@ -100,7 +101,7 @@ fn a_workbook_goes_xlsx_to_ksheet_to_xlsx_keeping_its_cells() {
         assert_eq!(value(&mut back, cell), expected, "{cell}");
     }
     assert_eq!(run(&mut back, "cell.get", json!({ "cell": "C1" }))["formula"], run(&mut doc, "cell.get", json!({ "cell": "C1" }))["formula"]);
-    assert_eq!(replica_of(&mut back).doc_id(), replica_of(&mut from_ksheet).doc_id(), "the .xlsx names the document");
+    assert_eq!(kdm_state_of(&mut back).doc_id(), kdm_state_of(&mut from_ksheet).doc_id(), "the .xlsx names the document");
 }
 
 #[test]

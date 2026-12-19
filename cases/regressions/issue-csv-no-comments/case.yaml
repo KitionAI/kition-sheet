@@ -7,7 +7,7 @@ intent: >-
   comment.addNote, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move,
   comment.convertNotes and comment.showNote are refused with "The CSV format doesn't support
   comments. Save the workbook as .xlsx to comment." (TSV for a .tsv), comment.list is empty, and
-  comments a stored replica still holds for the file are taken out. In the editor New Comment is off
+  comments a stored KDM state still holds for the file are taken out. In the editor New Comment is off
   in the ribbon and the comments panel's New Comment says why instead of opening the field. An
   .xlsx still takes comments.
 layer: gate

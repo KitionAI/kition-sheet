@@ -63,8 +63,8 @@ ROW edit.goTo | params={"reference":"Destination"} | resolves=defined name in ac
 ROW edit.goTo | params={"reference":"Data!B2"} | resolves=A1 sheet prefix Data | holds=sheet-name lookup and destination merges | reads=none | writes=active sheet and selection | note=edit.rs:658 A1 branch
 ROW edit.goToSpecial | params={"kind":"visible"} | resolves=active sheet; single selection expands to used range else selection bounds | holds=used-range if expanded;row/column hidden flags in scope;axis windows | reads=part,selection | writes=matching cell ranges | note=edit.rs:688 kind-specific predicate
 ROW edit.goToSpecial | params={"kind":"formulas"} | resolves=active sheet; used-range or selection bounds | holds=scope cell input/formula/type/spill and membership for matching constants/formulas/errors/numbers/text/blanks;comments/CF/DV only for their respective kinds | reads=part,selection | writes=matching cells coalesced/truncated 2000 ranges | note=edit.rs:688 lastCell uses used end; currentRegion uses occupancy frontier
-ROW edit.undo | params={} | resolves=active document/history scope from origin or explicit scope | holds=current workbook and replica/history entries for selected scope;undo stack | reads=part,selection,history,origin | writes=workbook/selection/history/revision/calculation | note=edit.rs:760 undo by snapshot or replica replay preserving other scope
-ROW edit.redo | params={} | resolves=active document/history scope from origin | holds=current workbook and redo replica/history entries | reads=part,selection,history,origin | writes=workbook/selection/history/revision/calculation | note=edit.rs:760 redo branch
+ROW edit.undo | params={} | resolves=active document/history scope from origin or explicit scope | holds=current workbook and KDM state/history entries for selected scope;undo stack | reads=part,selection,history,origin | writes=workbook/selection/history/revision/calculation | note=edit.rs:760 undo by snapshot or KDM state replay preserving other scope
+ROW edit.redo | params={} | resolves=active document/history scope from origin | holds=current workbook and redo KDM state/history entries | reads=part,selection,history,origin | writes=workbook/selection/history/revision/calculation | note=edit.rs:760 redo branch
 ROW edit.copy | params={"range":"B2:C3"} | resolves=target_sheet from sheet or range prefix else active; single source range | holds=source cell inputs/computed display/number formats/date system and source features carried by clipboard snapshot | reads=part | writes=session clipboard snapshot/text | note=edit.rs:829 finite source; html false
 ROW edit.copy | params={"range":"B:B","html":true} | resolves=source full line clipped to used range union its start | holds=source used-range;cell display/styles/theme/merges/comments/links/row+column dimensions/defaults;HTML payload | reads=part | writes=session clipboard snapshot/text/html | note=edit.rs:829 whole-line and HTML paths
 ROW edit.cut | params={"range":"B2:C3"} | resolves=same copy_impl source resolution | holds=source displayed cells/styles and snapshot feature facts | reads=part | writes=session cut clipboard, NO cell deletion yet | note=edit.rs:829 cut true
@@ -423,7 +423,7 @@ fn independently_read_edit_reference_roles_have_only_decreasing_missing_floor() 
 #[test]
 fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() {
     use kition_kit::KitDocument;
-    use kition_kit::kdm::{ActorId, Replica, tool_ids::ToolIds};
+    use kition_kit::kdm::{ActorId, KdmState, tool_ids::ToolIds};
     use kition_kit::session::KitModel;
     use kition_sheet_engine::core::RangeRef;
     use kition_sheet_kit::SheetDocument;
@@ -446,8 +446,8 @@ fn all_edit_read_footprints_have_only_decreasing_missing_and_excessive_floors() 
     doc.execute("edit.copy", json!({"range":"B2:C3"})).expect("clipboard snapshot");
     doc.execute("edit.formatPainter", json!({"sticky":true})).expect("painter snapshot");
     doc.version().expect("observed identities");
-    let model = Replica::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("fixture model");
-    let names = ToolIds::of_replica(&model);
+    let model = KdmState::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("fixture model");
+    let names = ToolIds::of_kdm_state(&model);
     let named_sheet = names.resolve("sheet:2", |id| model.exists(id)).expect("named destination sheet");
     let named_rows = model.list(&named_sheet, "rows").expect("named destination rows");
     let named_row = format!("row:{}", named_rows.get(1).expect("named destination row 2"));

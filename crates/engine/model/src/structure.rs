@@ -4,7 +4,7 @@
 //! The engine records one [`StructuralEdit`] wherever it shifts a sheet's cells and features and
 //! rewrites the workbook's formulas for an insert, a delete or a move (`cmd/sheet.rs`,
 //! `cmd/edit.rs`). Kition's KDM bridge (`kdm-model`) reads them after each command to turn row
-//! and column inserts and deletes into list edits of the replica's stable row and column objects,
+//! and column inserts and deletes into list edits of the KDM state's stable row and column objects,
 //! so an insert writes the new rows only, not every row below.
 
 pub use kition_sheet_formula::adjust::{Axis, Edit};

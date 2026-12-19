@@ -1,7 +1,7 @@
 format: 1
 id: sheet.review.comments/scale-2000
 feature: sheet.review.comments
-intent: "A workbook of 2,000 threads (a third with a reply, a quarter resolved) opens, makes its replica, lists its threads, finds every open thread's place for its marker (no thread is left without one), takes an edit, lists them again and saves; each step stays far below a generous limit, so work that grows with the square of the threads fails here."
+intent: "A workbook of 2,000 threads (a third with a reply, a quarter resolved) opens, makes its KDM state, lists its threads, finds every open thread's place for its marker (no thread is left without one), takes an edit, lists them again and saves; each step stays far below a generous limit, so work that grows with the square of the threads fails here."
 layer: gate
 dimension: performance
 source:

@@ -1,7 +1,7 @@
 format: 1
 id: sheet.editor.workbook-files/unknown-parts
 feature: sheet.editor.workbook-files
-intent: "Parts Sheet does not model (VBA project and signature, custom XML, a link to another workbook, printer settings, a background picture, a thumbnail) come back byte for byte, with their relationships under their own ids and the markup naming them, and travel with the replica; the calculation chain is never kept."
+intent: "Parts Sheet does not model (VBA project and signature, custom XML, a link to another workbook, printer settings, a background picture, a thumbnail) come back byte for byte, with their relationships under their own ids and the markup naming them, and travel with the KDM state; the calculation chain is never kept."
 layer: gate
 dimension: conversion
 source:

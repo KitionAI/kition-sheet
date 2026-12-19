@@ -1,14 +1,14 @@
 format: 1
-id: sheet.platform.file-changed-outside/merge-into-replica
+id: sheet.platform.file-changed-outside/merge-into-kdm-state
 feature: sheet.platform.file-changed-outside
 intent: >-
-  A workbook changed by another program while it was closed opens with the replica the host
+  A workbook changed by another program while it was closed opens with the KDM state the host
   stored at its last save (Kit UI protocol UI-R1): the outside change shows,
-  the edits of the last save stay, the replica keeps its id and records the file as one import
+  the edits of the last save stay, the KDM state keeps its id and records the file as one import
   after the stored version, and the sheets' and rows' object ids survive. When the other program
-  kept xl/kition/identities.json the file's ids and the replica's agree; when it dropped the part
-  the ids come back from the stored replica, while the same file opened alone gets a new
-  replica under the docId the file names (owner approved 2026-12-04) whose ids are made from
+  kept xl/kition/identities.json the file's ids and the KDM state's agree; when it dropped the part
+  the ids come back from the stored KDM state, while the same file opened alone gets a new
+  KDM state under the docId the file names (owner approved 2026-12-04) whose ids are made from
   positions. Undo steps belong to the session and are not
   expected after a reopen.
 layer: gate

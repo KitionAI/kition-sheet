@@ -1,5 +1,5 @@
 // An agent's draft and a restored version in the editor (Kit UI protocol sections 7d and 7m), on the
-// sample workbook through the development host with `?checkpoints=1` (replica and checkpoints):
+// sample workbook through the development host with `?checkpoints=1` (KDM state and checkpoints):
 // node tests/drafts.mjs [chromium|webkit]
 // DR-C1 the person types into a cell; the agent's draft changes another one; the comparison lists
 // it and leaves the document as it is; the person types into a third cell meanwhile; the draft is
@@ -74,7 +74,7 @@ try {
     const saved = await page.evaluate((path) => window.devHost.files.get(path)?.version ?? 0, path)
     await kit.getByTestId('sheet-save').click()
     if (!(await until(async () => (await page.evaluate((path) => window.devHost.files.get(path)?.version ?? 0, path)) > saved))) throw new Error('the save did not reach the host')
-    if (!(await until(() => page.evaluate((path) => window.devHost.history.replica(path) !== null, path)))) throw new Error('no replica stored with the save')
+    if (!(await until(() => page.evaluate((path) => window.devHost.history.kdmState(path) !== null, path)))) throw new Error('no KDM state stored with the save')
     const checkpoint = await page.evaluate(() => window.devHost.recordCheckpoint({ origin: 'save', label: 'Before the later edit' }))
     const listed = await page.evaluate((path) => window.devHost.history.checkpoints(path), path)
     step('DR-C3 带标签的检查点已记录', Boolean(checkpoint?.id) && listed.some((c) => c.id === checkpoint.id && c.label === 'Before the later edit'), JSON.stringify(listed).slice(0, 300))

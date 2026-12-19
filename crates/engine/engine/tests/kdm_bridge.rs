@@ -1,11 +1,11 @@
-//! The command bridge to each workbook's KDM replica (Kition phase 3f, Task 2): every mutating
+//! The command bridge to each workbook's KDM state (Kition phase 3f, Task 2): every mutating
 //! command replicates as one transaction that reproduces the workbook in a peer (cell edits, fill,
 //! sort, paste, row and column inserts and deletes, formulas, styles, sheet add/rename/delete);
 //! undo of a step a peer's later edits followed keeps those edits; selection-only and view changes
 //! write nothing; the history limit never loses an edit; the selection follows remote row inserts
 //! and deletes; formatting characters of one cell keeps every format and undo takes back the last;
 //! and two sessions taking turns at random commands hold the same workbook, equal to its own
-//! replica after every command.
+//! KDM state after every command.
 
 use kition_sheet_engine::model::Workbook;
 use kition_sheet_engine::{MemoryBlobs, Origin, Session, UndoScope, Version};
@@ -38,7 +38,7 @@ fn run(s: &mut Session, id: &str, params: Value) -> Value {
     s.execute(id, params).unwrap_or_else(|e| panic!("{id}: {e}"))
 }
 
-/// A second session holding a replica of `a`'s active workbook.
+/// A second session holding a KDM state of `a`'s active workbook.
 fn peer(a: &mut Session) -> Session {
     let mut b = Session::new();
     let blobs = a.blobs_since(&Version::empty()).unwrap();
@@ -63,7 +63,7 @@ fn sync(a: &mut Session, b: &mut Session) {
             return;
         }
     }
-    panic!("the replicas did not converge");
+    panic!("the KDM states did not converge");
 }
 
 fn wb(s: &Session) -> &Workbook {
@@ -76,25 +76,25 @@ fn canonical(wb: &Workbook) -> Value {
 
 /// `a` and `b` hold the same replicated state and the same workbook (view state aside).
 fn assert_same(a: &mut Session, b: &mut Session, what: &str) {
-    assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap(), "{what}: replicas differ");
+    assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap(), "{what}: KDM states differ");
     let (x, y) = (canonical(wb(a)), canonical(wb(b)));
     assert!(x == y, "{what}: workbooks differ:\n{:#?}", differences(&x, &y));
 }
 
-/// The workbook as read back fresh from the session's replica, without flushing anything.
-fn replica_wb(s: &Session) -> Workbook {
-    let kdm = s.kdm().expect("an edit made the replica");
-    kdm_model::read_document(kdm.replica(), kdm.blobs()).unwrap().0
+/// The workbook as read back fresh from the session's KDM state, without flushing anything.
+fn kdm_state_wb(s: &Session) -> Workbook {
+    let kdm = s.kdm().expect("an edit made the KDM state");
+    kdm_model::read_document(kdm.kdm_state(), kdm.blobs()).unwrap().0
 }
 
-/// The engine's workbook is exactly what its replica holds.
+/// The engine's workbook is exactly what its KDM state holds.
 fn assert_holds(s: &Session, what: &str) {
-    let (mine, held) = (canonical(wb(s)), canonical(&replica_wb(s)));
-    assert!(mine == held, "{what}: the workbook is not what its replica holds:\n{:#?}", differences(&mine, &held));
+    let (mine, held) = (canonical(wb(s)), canonical(&kdm_state_wb(s)));
+    assert!(mine == held, "{what}: the workbook is not what its KDM state holds:\n{:#?}", differences(&mine, &held));
 }
 
-/// The replica's own undo steps (one per undoable transaction).
-fn replica_steps(s: &Session) -> usize {
+/// The KDM state's own undo steps (one per undoable transaction).
+fn kdm_state_steps(s: &Session) -> usize {
     s.kdm().map_or(0, |k| k.steps().0)
 }
 
@@ -171,14 +171,14 @@ fn one_command_one_transaction_reproduces_in_a_peer() {
     for (name, case) in cases {
         let mut a = new_session();
         let mut b = peer(&mut a);
-        let steps = replica_steps(&a);
+        let steps = kdm_state_steps(&a);
         let entries = history(&a);
         case(&mut a);
         let commands = history(&a) - entries;
         assert!(commands >= 1, "{name}: an undo step");
         assert_eq!(last_steps(&a), 1, "{name}: exactly one transaction for the last step");
-        assert_eq!(replica_steps(&a) - steps, commands, "{name}: one transaction per step, nothing else");
-        assert_eq!(a.kdm_resets(), 0, "{name}: the replica took every write");
+        assert_eq!(kdm_state_steps(&a) - steps, commands, "{name}: one transaction per step, nothing else");
+        assert_eq!(a.kdm_resets(), 0, "{name}: the KDM state took every write");
         assert_holds(&a, name);
         send(&mut a, &mut b);
         assert_same(&mut a, &mut b, name);
@@ -242,7 +242,7 @@ fn undo_back_to_the_saved_workbook_is_clean() {
     run(&mut s, "cell.set", json!({"cell": "A2", "input": "Dirty"}));
     assert!(s.active().unwrap().is_dirty());
     run(&mut s, "edit.undo", json!({}));
-    assert!(!s.active().unwrap().is_dirty(), "the replica's undo result is the saved workbook");
+    assert!(!s.active().unwrap().is_dirty(), "the KDM state's undo result is the saved workbook");
 }
 
 #[test]
@@ -274,13 +274,13 @@ fn every_edit_replicates_at_the_history_limit() {
     let mut s = new_session();
     for i in 0..105 {
         run(&mut s, "cell.set", json!({"cell": "A10", "input": format!("{i}")}));
-        let held = replica_wb(&s);
+        let held = kdm_state_wb(&s);
         let text = held.sheets[0].input_text(kition_sheet_engine::core::CellRef::new(9, 0));
         assert_eq!(text, format!("{i}"), "edit {i} replicated");
-        assert_eq!(last_steps(&s), 1, "edit {i}: one replica step");
+        assert_eq!(last_steps(&s), 1, "edit {i}: one KDM state step");
     }
     assert_eq!(history(&s), 100);
-    assert_eq!(s.kdm().unwrap().steps().0, 100, "the replica keeps only the steps the history can take");
+    assert_eq!(s.kdm().unwrap().steps().0, 100, "the KDM state keeps only the steps the history can take");
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(value(&mut s, "A10"), json!(103.0), "undo reverts the last edit only");
     assert_holds(&s, "after the undo");
@@ -327,10 +327,10 @@ fn a_remote_deletion_of_the_active_sheet_moves_the_selection_on() {
     assert_holds(&a, "an edit after the import");
 }
 
-/// A person's undo whose last step's sheet an agent deleted since: the replica passes that step
+/// A person's undo whose last step's sheet an agent deleted since: the KDM state passes that step
 /// over and takes back the one below in the same call (`UndoOutcome`), so the history takes both
-/// of its steps back together and the replica's undo steps and the history's stay in line; the
-/// redo brings the step below back. Before, the history kept a step the replica had already taken
+/// of its steps back together and the KDM state's undo steps and the history's stay in line; the
+/// redo brings the step below back. Before, the history kept a step the KDM state had already taken
 /// back, and every later undo took back the step below the one it named.
 #[test]
 fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
@@ -346,7 +346,7 @@ fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(value(&mut s, "B2"), json!(1200.0), "the step below the rename is taken back");
     assert_eq!(person(&s), entries - 2, "both history steps are taken back together");
-    assert_eq!(s.kdm().unwrap().steps(), (undo - 2, redo + 1), "the replica's steps, as the index counts them");
+    assert_eq!(s.kdm().unwrap().steps(), (undo - 2, redo + 1), "the KDM state's steps, as the index counts them");
     assert_eq!(s.kdm_resets(), 0);
     assert_eq!(wb(&s).sheets.len(), 1, "the deleted sheet does not come back");
     assert_holds(&s, "after the undo");
@@ -357,7 +357,7 @@ fn an_undo_that_passes_over_a_step_takes_the_one_below_with_it() {
 }
 
 #[test]
-fn agent_edits_record_their_origin_and_undo_on_this_replica() {
+fn agent_edits_record_their_origin_and_undo_on_this_kdm_state() {
     let mut s = new_session();
     let agent = Origin::agent("test");
     s.execute_as("cell.set", json!({"cell": "A2", "input": "Agent"}), &agent).unwrap();
@@ -378,7 +378,7 @@ fn agent_edits_record_their_origin_and_undo_on_this_replica() {
 }
 
 #[test]
-fn a_file_newer_than_its_stored_replica_wins_on_open() {
+fn a_file_newer_than_its_stored_kdm_state_wins_on_open() {
     let mut a = new_session();
     let snapshot = a.snapshot().unwrap();
     let blobs = a.blobs_since(&Version::empty()).unwrap();
@@ -387,30 +387,30 @@ fn a_file_newer_than_its_stored_replica_wins_on_open() {
     let file = kition_sheet_engine::io::save_bytes(wb(&a), "Book.xlsx").unwrap();
 
     let mut b = Session::new();
-    b.open_with_replica("Book.xlsx", &file, &snapshot, blobs.clone()).unwrap();
+    b.open_with_kdm_state("Book.xlsx", &file, &snapshot, blobs.clone()).unwrap();
     assert_eq!(value(&mut b, "A2"), json!("Newer"), "the file's content");
     let opened = kition_sheet_engine::io::open_bytes("Book.xlsx", &file).unwrap().0;
     assert!(canonical(wb(&b)) == canonical(&opened), "the whole file");
-    assert_holds(&b, "recorded onto the replica");
-    assert_eq!(b.doc_id().unwrap(), doc_id, "the replica's own identity");
+    assert_holds(&b, "recorded onto the KDM state");
+    assert_eq!(b.doc_id().unwrap(), doc_id, "the KDM state's own identity");
     assert!(!b.active().unwrap().is_dirty(), "opening is clean");
     assert!(b.active().unwrap().undo.is_empty(), "opening is not an undo step");
 
     let mut c = Session::new();
-    c.open_with_replica("Book.xlsx", &[], &snapshot, blobs).unwrap();
+    c.open_with_kdm_state("Book.xlsx", &[], &snapshot, blobs).unwrap();
     send(&mut b, &mut c);
-    assert_same(&mut b, &mut c, "a peer of the older replica gets the file's content");
+    assert_same(&mut b, &mut c, "a peer of the older KDM state gets the file's content");
 }
 
 #[test]
-fn a_file_its_replica_holds_opens_as_that_replica() {
+fn a_file_its_kdm_state_holds_opens_as_that_kdm_state() {
     let mut a = new_session();
     run(&mut a, "sheet.insert", json!({"name": "Second"}));
     let file = kition_sheet_engine::io::save_bytes(wb(&a), "Book.xlsx").unwrap();
     let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs_since(&Version::empty()).unwrap());
     let version = a.version().unwrap();
     let mut b = Session::new();
-    b.open_with_replica("Book.xlsx", &file, &snapshot, blobs).unwrap();
+    b.open_with_kdm_state("Book.xlsx", &file, &snapshot, blobs).unwrap();
     assert_eq!(b.version().unwrap(), version, "nothing recorded");
     assert_eq!(wb(&b).active_sheet, wb(&a).active_sheet, "the file's active sheet");
     assert!(!b.active().unwrap().is_dirty());
@@ -420,7 +420,7 @@ fn a_file_its_replica_holds_opens_as_that_replica() {
 fn passthroughs_answer_before_any_edit() {
     let mut s = Session::new();
     s.new_workbook();
-    assert!(s.doc_id().is_none(), "no replica before anything asks for one");
+    assert!(s.doc_id().is_none(), "no KDM state before anything asks for one");
     let version = s.version().unwrap();
     assert!(s.doc_id().is_some());
     assert_eq!(s.kdm_resets(), 0);
@@ -503,10 +503,10 @@ fn random_command(s: &mut Session, rng: &mut Rng) -> String {
 }
 
 /// Two sessions take turns at random commands, four at a time, exchanging changes after each turn
-/// (one line of changes). After every command the workbook is exactly what its own replica holds;
+/// (one line of changes). After every command the workbook is exactly what its own KDM state holds;
 /// after every exchange both hold the same replicated state and the same workbook.
 #[test]
-fn random_commands_keep_workbook_and_replica_equal_and_follow_on_a_peer() {
+fn random_commands_keep_workbook_and_kdm_state_equal_and_follow_on_a_peer() {
     for seed in [3u64, 11, 2026] {
         let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
         let mut a = new_session();
@@ -519,8 +519,8 @@ fn random_commands_keep_workbook_and_replica_equal_and_follow_on_a_peer() {
                 log.push(format!("{name}: {what}"));
                 let context = || format!("seed {seed}, step {step}, {name}; last commands:\n{}", log[log.len().saturating_sub(6)..].join("\n"));
                 assert_eq!(s.kdm_resets(), 0, "{}", context());
-                let (mine, held) = (canonical(wb(s)), canonical(&replica_wb(s)));
-                assert!(mine == held, "the workbook is not what its replica holds: {}\n{:#?}", context(), differences(&mine, &held));
+                let (mine, held) = (canonical(wb(s)), canonical(&kdm_state_wb(s)));
+                assert!(mine == held, "the workbook is not what its KDM state holds: {}\n{:#?}", context(), differences(&mine, &held));
                 let st = s.active().unwrap();
                 assert!(st.wb.active_sheet < st.wb.sheets.len(), "active sheet out of range: {}", context());
             }
@@ -588,7 +588,7 @@ fn runs(s: &Session, a1: &str) -> Vec<(String, Option<bool>)> {
 }
 
 /// Formatting different characters of one cell through `cell.formatText` (and the same
-/// characters with different properties): every format lands on both replicas, as marks.
+/// characters with different properties): every format lands on both KDM states, as marks.
 #[test]
 fn formatting_characters_of_one_cell_keeps_every_format() {
     let mut a = rich_session();

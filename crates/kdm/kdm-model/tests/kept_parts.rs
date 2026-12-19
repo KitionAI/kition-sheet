@@ -1,5 +1,5 @@
 //! Parts of the file Sheet does not model (a VBA project, custom XML, printer settings…) travel
-//! with the replica: a peer and a fresh read have them, and an edit of the workbook keeps them
+//! with the KDM state: a peer and a fresh read have them, and an edit of the workbook keeps them
 //! (kit-data sheet.md Q4).
 
 mod common;
@@ -32,7 +32,7 @@ fn with_kept() -> Workbook {
 }
 
 #[test]
-fn kept_parts_travel_with_the_replica_and_survive_an_edit() {
+fn kept_parts_travel_with_the_kdm_state_and_survive_an_edit() {
     let blobs = SharedBlobs::default();
     let wb = with_kept();
     let mut a = first(&wb, &blobs);
@@ -48,14 +48,14 @@ fn kept_parts_travel_with_the_replica_and_survive_an_edit() {
     sync(&mut a, &mut b);
     assert_eq!(b.model().workbook.sheets[0].name, "Renamed");
     assert_eq!(b.model().workbook.kept, wb.kept);
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_eq!(read.kept, wb.kept);
     assert_eq!(read.sheets[0].kept, wb.sheets[0].kept);
 }
 
-/// Q5: a replica made from a file is of the document the file names; the file it saves names it.
+/// Q5: a KDM state made from a file is of the document the file names; the file it saves names it.
 #[test]
-fn a_replica_made_from_a_file_is_of_the_document_the_file_names() {
+fn a_kdm_state_made_from_a_file_is_of_the_document_the_file_names() {
     let mut wb = rich();
     wb.identities.document = Some("0192f3a4-5b6c-7d8e-9f01-23456789abcd".into());
     let session = kdm_model::SheetSession::create(&wb).unwrap_or_else(|e| panic!("create: {e}"));
@@ -64,9 +64,9 @@ fn a_replica_made_from_a_file_is_of_the_document_the_file_names() {
     assert_ne!(other.doc_id(), session.doc_id());
 }
 
-/// Q7: smart graphics and form controls are in the replica: a peer that takes a change, and a
+/// Q7: smart graphics and form controls are in the KDM state: a peer that takes a change, and a
 /// fresh read, have them, so saving after a co-edit keeps them. Q6: their parts' bytes are not in
-/// the replica, only `kition-asset:` references.
+/// the KDM state, only `kition-asset:` references.
 #[test]
 fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_references() {
     use kition_sheet_model::{Anchor, Diagram, DiagramPart, FormControl};
@@ -119,14 +119,14 @@ fn smart_graphics_and_form_controls_survive_a_co_edit_with_their_bytes_as_refere
         assert_eq!(workbook.sheets[0].diagrams, wb.sheets[0].diagrams);
         assert_eq!(workbook.sheets[0].form_controls, wb.sheets[0].form_controls);
     }
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_eq!(read.sheets[0].diagrams, wb.sheets[0].diagrams);
-    let sheet = a.replica().list(&a.replica().root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"))[0].clone();
-    let props = a.replica().get(&sheet, "props").unwrap_or_else(|e| panic!("{e}")).to_string();
+    let sheet = a.kdm_state().list(&a.kdm_state().root_id().unwrap_or_else(|| panic!("root")), "sheets").unwrap_or_else(|e| panic!("{e}"))[0].clone();
+    let props = a.kdm_state().get(&sheet, "props").unwrap_or_else(|e| panic!("{e}")).to_string();
     assert!(props.contains("kition-asset:") && !props.contains("\"data\":"), "{props}");
 }
 
-/// Q6: a picture is a `kition-asset:` reference in the replica; a session opened without its bytes
+/// Q6: a picture is a `kition-asset:` reference in the KDM state; a session opened without its bytes
 /// shows it empty and lists it to fetch, and the bytes handed in (checked against the hash) bring
 /// it back.
 #[test]
@@ -149,9 +149,9 @@ fn a_picture_is_a_reference_and_its_bytes_come_from_the_host() {
     let session = kdm_model::SheetSession::create(&wb).unwrap_or_else(|e| panic!("create: {e}"));
     let hash = kition_kit::session::sha256_hex(&png);
     assert!(session.assets().contains(&(hash.clone(), true)), "{:?}", session.assets());
-    let replica = session.replica();
+    let kdm_state = session.kdm_state();
     let expected = serde_json::json!({ "asset": format!("kition-asset:{hash}"), "mime": "image/png", "size": png.len() });
-    assert!(replica.objects_of_type("Image").iter().any(|image| replica.get(image, "asset").ok() == Some(expected.clone())));
+    assert!(kdm_state.objects_of_type("Image").iter().any(|image| kdm_state.get(image, "asset").ok() == Some(expected.clone())));
     let snapshot = session.snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
     let mut joined =
         kdm_model::SheetSession::open_snapshot(&snapshot, kition_kit::session::MemoryBlobs::default()).unwrap_or_else(|e| panic!("open: {e}"));

@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-viewer-sheet-switch
 feature: sheet.editor.sheet-tabs
 intent: >-
-  Switching sheets is view state: it makes no replica and leaves the workbook saved. Before, the
-  first switch made the replica, which a viewer's read-only session takes for an edit: the first
+  Switching sheets is view state: it makes no KDM state and leaves the workbook saved. Before, the
+  first switch made the KDM state, which a viewer's read-only session takes for an edit: the first
   click on another tab was refused with "view only".
 layer: gate
 dimension: function
@@ -15,7 +15,7 @@ input: []
 steps:
   - cargo-test:
       package: kition-sheet-kit
-      filter: switching_sheets_makes_no_replica_and_no_change
+      filter: switching_sheets_makes_no_kdm_state_and_no_change
 expected:
   - actual: exit
     compare: exit

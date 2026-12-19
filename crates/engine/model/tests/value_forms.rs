@@ -2,7 +2,7 @@
 //! representative value writes exactly the JSON written here by hand (member names in lower camel
 //! case, words in lower camel case, a value of several shapes with its `kind`, nothing unset as
 //! `null`, lengths in points, ratios as fractions) and reads back equal. This JSON is what a
-//! `.ksheet`'s `content.json` and the replica hold, and what commands answer and take.
+//! `.ksheet`'s `content.json` and the KDM state hold, and what commands answer and take.
 //!
 //! A colour is the shared office colour (`kition_sheet_model::stored::Color`): `{"rgb": "#C00000"}`
 //! or a theme slot by name with a tint as luminance transforms; automatic is left out.

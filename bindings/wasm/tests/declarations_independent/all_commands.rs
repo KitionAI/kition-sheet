@@ -813,7 +813,7 @@ fn data_probe() -> (Set, Set, Set) {
 
 fn edit_probe() -> (Set, Set, Set) {
     use kition_kit::KitDocument;
-    use kition_kit::kdm::{ActorId, Replica, tool_ids::ToolIds};
+    use kition_kit::kdm::{ActorId, KdmState, tool_ids::ToolIds};
     use kition_kit::session::KitModel;
     use kition_sheet_engine::core::RangeRef;
     use kition_sheet_kit::SheetDocument;
@@ -836,8 +836,8 @@ fn edit_probe() -> (Set, Set, Set) {
     doc.execute("edit.copy", json!({"range":"B2:C3"})).expect("clipboard snapshot");
     doc.execute("edit.formatPainter", json!({"sticky":true})).expect("painter snapshot");
     doc.version().expect("observed identities");
-    let model = Replica::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("fixture model");
-    let names = ToolIds::of_replica(&model);
+    let model = KdmState::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("fixture model");
+    let names = ToolIds::of_kdm_state(&model);
     let named_sheet = names.resolve("sheet:2", |id| model.exists(id)).expect("named destination sheet");
     let named_rows = model.list(&named_sheet, "rows").expect("named destination rows");
     let named_row = format!("row:{}", named_rows.get(1).expect("named destination row 2"));

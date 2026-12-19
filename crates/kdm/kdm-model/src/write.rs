@@ -1,4 +1,4 @@
-//! `Workbook` -> replica: a full write (a new replica, an import) and an incremental diff (the
+//! `Workbook` -> KDM state: a full write (a new KDM state, an import) and an incremental diff (the
 //! engine command bridge) that writes only what changed. A full write is a diff from nothing.
 //!
 //! **Sheets** have no ids in the engine: they are paired with the view's by `Arc` identity (an
@@ -6,19 +6,19 @@
 //! **Structural edits** (G3, the engine's log) are applied first: an insert of `n` rows or columns
 //! creates `n` line objects in the sheet's list, a delete marks the lines `gone` (see `lines`).
 //! Then, with the shifted index -> object maps, cells, comments and links are diffed by key:
-//! after a structural edit the whole sheet is compared with what the replica holds (keys are
+//! after a structural edit the whole sheet is compared with what the KDM state holds (keys are
 //! line objects, so the cells below an insert keep their keys and values and are not written);
 //! otherwise only the cells the engine's copy-on-write store says changed are. Formulas are
 //! written in id form, so a formula the insert moved has the same stored form and is not
 //! written either. Line info, the sheet's `props` and `features`, images, names, styles and the
 //! workbook's registers follow.
 //!
-//! **Objects other replicas may create too** (padding lines and `Cell` objects, whose ids are
+//! **Objects other KDM states may create too** (padding lines and `Cell` objects, whose ids are
 //! derived from their place) are logged as [`Created`]: `SheetSession::record` creates them
 //! ahead of a person's write, in a `system` transaction, so undoing that person's step never
 //! deletes an object a collaborator created at the same time and wrote into.
 //!
-//! A register or map entry is written only when its new value differs from what the replica
+//! A register or map entry is written only when its new value differs from what the KDM state
 //! holds. A cell that has a `Cell` object keeps it: its registers are set where they differ and
 //! its `text` gets the character edits from the view's old text to the new one (see `cells`).
 
@@ -48,7 +48,7 @@ use crate::{KdmResult, root_id};
 /// by position, as without a structural log.
 const MAX_INSERT: u32 = 1 << 16;
 
-/// Writes a whole workbook into a fresh replica's creating transaction. Answers the `Workbook`
+/// Writes a whole workbook into a fresh KDM state's creating transaction. Answers the `Workbook`
 /// object's id.
 pub fn write_document(tx: &mut Tx<'_>, wb: &Workbook, ids: &mut Ids, blobs: &mut dyn BlobSink) -> KdmResult<ObjectId> {
     let root = root_id();
@@ -148,7 +148,7 @@ pub(crate) fn create_ahead(tx: &mut Tx<'_>, created: &[Created], by: &str, befor
     Ok(())
 }
 
-/// Look up the cell on the axes before the person's edit. Older replicas can have a missing
+/// Look up the cell on the axes before the person's edit. Older KDM states can have a missing
 /// or stale stored index, so verify it against the live lines before using it.
 fn ahead_cell_position(tx: &Tx<'_>, sheet: &SheetIds, key: &str) -> Option<CellRef> {
     let index = |lines: &[ObjectId], token: &str| -> Option<u32> {
@@ -188,7 +188,7 @@ struct Writer<'w, 'tx> {
     numbers: Vec<u32>,
     /// `after`'s sheets' objects, their lines as they are being written.
     sheets: Vec<SheetIds>,
-    /// Each sheet's replica lists (rows, cols) with every entry, read when first needed.
+    /// Each sheet's KDM state lists (rows, cols) with every entry, read when first needed.
     raw: Vec<[Option<Vec<ObjectId>>; 2]>,
     restored_lines: Vec<[Vec<String>; 2]>,
     restoring: bool,
@@ -286,7 +286,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         Ok(())
     }
 
-    /// The replica's list of a sheet's lines, every entry (gone, repeated) included.
+    /// The KDM state's list of a sheet's lines, every entry (gone, repeated) included.
     fn raw_list(&mut self, sheet: usize, axis: Axis) -> KdmResult<&mut Vec<ObjectId>> {
         let object = self.sheets.get(sheet).map(|s| s.object.clone()).ok_or_else(|| crate::kdm_err("no such sheet"))?;
         let slot = self.raw.get_mut(sheet).and_then(|r| r.get_mut(axis.slot())).ok_or_else(|| crate::kdm_err("no such sheet"))?;
@@ -606,7 +606,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
     }
 
     /// Every style of `after`'s table in the `styles` map (`{order, style}` under its key), the
-    /// ones the replica lacks written; answers each style's key. Styles are never removed: a cell
+    /// ones the KDM state lacks written; answers each style's key. Styles are never removed: a cell
     /// written concurrently may still name one.
     fn write_styles(&mut self, before: Option<&Workbook>, after: &Workbook, old: &[String]) -> KdmResult<Vec<String>> {
         let root = root_id();
@@ -1124,7 +1124,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
     }
 
     /// Sheet `j`'s threads by cell key: the index its ids keep (taken, to be given back with
-    /// [`Writer::keep_threads`]), else read from the replica.
+    /// [`Writer::keep_threads`]), else read from the KDM state.
     fn threads_of(&mut self, j: usize, object: &ObjectId) -> KdmResult<crate::comments::Threads> {
         match self.sheets.get_mut(j).and_then(|s| s.threads.0.take()) {
             Some(threads) => Ok(threads),
@@ -1528,7 +1528,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     if i != place {
                         self.set(&existing, "z", json!(place))?;
                     }
-                    // The view's text is the replica's as last read or written.
+                    // The view's text is the KDM state's as last read or written.
                     self.wrote |= crate::shapes::write_text(self.tx, &existing, &b.text, &shape.text)?;
                     out.push(existing);
                 }
@@ -1724,7 +1724,7 @@ fn same_stored(a: Option<&kition_sheet_model::Cell>, b: Option<&kition_sheet_mod
     }
 }
 
-/// Whether two JSON values are equal, numbers by value: the replica keeps a whole float as an
+/// Whether two JSON values are equal, numbers by value: the KDM state keeps a whole float as an
 /// integer (`36.0` reads back as `36`).
 pub(crate) fn same_json(a: &Value, b: &Value) -> bool {
     match (a, b) {

@@ -2,10 +2,10 @@ format: 1
 id: regressions/issue-commenter-reopen
 feature: sheet.review.comments
 intent: >-
-  A commenter's thread lives in the stored replica alone (a read-only document's file is never
-  written). Opened again while the file is unchanged since the replica was stored (the frame's
-  fileUnchanged), the replica's threads stay and the workbook opens clean; a file changed since
-  wins, its comments with it. Opening used to find that the replica did not match the file and
+  A commenter's thread lives in the stored KDM state alone (a read-only document's file is never
+  written). Opened again while the file is unchanged since the KDM state was stored (the frame's
+  fileUnchanged), the KDM state's threads stay and the workbook opens clean; a file changed since
+  wins, its comments with it. Opening used to find that the KDM state did not match the file and
   record the file as an import, which deleted the commenter's thread.
 layer: gate
 dimension: collab
@@ -17,7 +17,7 @@ input: []
 steps:
   - cargo-test:
       package: kition-sheet-kit
-      filter: a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged
+      filter: a_commenters_thread_in_the_stored_kdm_state_stays_while_the_file_is_unchanged
 expected:
   - actual: out:cargo-test
     compare: exit

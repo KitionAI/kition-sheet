@@ -1,4 +1,4 @@
-//! Drawing shapes through the replica, as `Shape` objects: groups, preset and
+//! Drawing shapes through the KDM state, as `Shape` objects: groups, preset and
 //! custom geometry, rotation and mirroring, transparency, gradients, pens, kept text bodies and
 //! style references, and one-cell anchors reach a peer; later changes to different shapes, and to
 //! one shape's text body, frame and each of its other members, all reach it too (`KitDrawing 1.0`
@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, peer, sync};
+use common::{Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, edit, first, peer, sync};
 use kition_sheet_model::stored::{
     Color, ColorMod, CustomPath, Dash, DashPreset, Fill, Geom, Gradient, GradientStop, Line, LineCap, Paragraph, Rgb, Run, RunProps, SchemeSlot,
     TextBody, VerticalAlign, Warp,
@@ -87,10 +87,10 @@ fn shapes() -> Vec<Shape> {
 }
 
 fn assert_converged(a: &Session, b: &Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 #[test]

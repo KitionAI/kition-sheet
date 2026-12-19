@@ -13,7 +13,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{SharedBlobs, at, new_replica, range, rich};
+use common::{SharedBlobs, at, new_kdm_state, range, rich};
 use kdm_model::ksheet;
 use kition_sheet_model::{
     Anchor, CellStyleInfo, CfRule, CfValueKind, Color, CondFormat, Diagram, DiagramPart, Extensions, FileVersion, FilterCriterion, FormControl,
@@ -406,8 +406,8 @@ fn every_feature() -> Workbook {
 
 fn content_of(wb: &Workbook) -> Value {
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(wb, &blobs);
-    let bytes = ksheet::encode(&replica).unwrap();
+    let (kdm_state, _) = new_kdm_state(wb, &blobs);
+    let bytes = ksheet::encode(&kdm_state).unwrap();
     let container = kition_sheet_ksheet::read(&bytes).unwrap();
     serde_json::from_slice(&container.content).unwrap()
 }
@@ -520,11 +520,11 @@ fn a_cells_link_is_stored_as_the_shared_hyperlink() {
     data.hyperlinks.insert(at("A1"), Hyperlink::new("'Other Sheet'!B4:C5".into(), Some("Totals".into())));
     data.hyperlinks.insert(at("A2"), Hyperlink::new("https://example.com".into(), None));
     let blobs = SharedBlobs::default();
-    let (stored_replica, _) = new_replica(&wb, &blobs);
-    let links: Vec<Value> = stored_replica
+    let (stored_kdm_state, _) = new_kdm_state(&wb, &blobs);
+    let links: Vec<Value> = stored_kdm_state
         .objects_of_type("Sheet")
         .iter()
-        .flat_map(|sheet| stored_replica.map_entries(sheet, "hyperlinks").unwrap())
+        .flat_map(|sheet| stored_kdm_state.map_entries(sheet, "hyperlinks").unwrap())
         .map(|(_, value)| value)
         .collect();
     let place = links.iter().find(|l| l["link"]["kind"] == "place").unwrap_or_else(|| panic!("{links:?}"));
@@ -535,8 +535,8 @@ fn a_cells_link_is_stored_as_the_shared_hyperlink() {
     let url = links.iter().find(|l| l["link"]["kind"] == "url").unwrap_or_else(|| panic!("{links:?}"));
     assert_eq!(url["link"], serde_json::json!({ "kind": "url", "url": "https://example.com" }));
     let blobs = SharedBlobs::default();
-    let (replica, _) = new_replica(&wb, &blobs);
-    let (read, _) = kdm_model::read_document(&replica, &blobs).unwrap();
+    let (kdm_state, _) = new_kdm_state(&wb, &blobs);
+    let (read, _) = kdm_model::read_document(&kdm_state, &blobs).unwrap();
     let links = &read.sheets[at_data].hyperlinks;
     assert_eq!(links.get(&at("A1")).map(|h| h.target.as_str()), Some("'Other Sheet'!B4:C5"));
     assert_eq!(links.get(&at("A2")).map(|h| (h.target.as_str(), h.external)), Some(("https://example.com", false)));
@@ -774,7 +774,7 @@ fn a_shapes_text_is_marked_characters_a_frame_and_paragraphs() {
 
 /// A chart's `parts` in `content.json`: one entry per member of the shared chart
 /// (`kition_office_core::stored::Chart`) and its id, its data as references (`{"ref": …}`) whose
-/// formulas are in the replica's id form (the sheet's and its rows' and columns' object ids, so a
+/// formulas are in the KDM state's id form (the sheet's and its rows' and columns' object ids, so a
 /// row inserted above the data moves them), and its anchor in its `frame`.
 #[test]
 fn a_charts_parts_are_the_shared_chart_with_references() {

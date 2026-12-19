@@ -620,8 +620,8 @@ impl crate::DocState {
             *slot = self.selection.clone();
         }
         // The active sheet is view state: change it without making the workbook dirty, and
-        // without recording it in the replica (the replica holds no active sheet): neither makes
-        // a replica (a viewer's first switch would read as an edit) nor records a step, which
+        // without recording it in the KDM state (the KDM state holds no active sheet): neither makes
+        // a KDM state (a viewer's first switch would read as an edit) nor records a step, which
         // settles every cell's position and took a second on a sheet of 200,000 cells.
         let dirty = self.is_dirty();
         let in_sync = std::sync::Arc::ptr_eq(&self.link.synced, &self.wb);
@@ -869,16 +869,16 @@ fn redo(s: &mut Session, p: &Json) -> Result<Json> {
     step_history(s, p, true)
 }
 
-/// Undo or redo `steps` steps of one undo scope (Kition: on a workbook with a replica, the replica
+/// Undo or redo `steps` steps of one undo scope (Kition: on a workbook with a KDM state, the KDM state
 /// steps back, or forward, the transactions the steps took and the workbook becomes its result,
 /// which keeps every collaborator's edit since; `crate::kdm_bridge`). The scope is the one `scope`
 /// names, else that of who runs the command (engine rule E14a, KitModel M12a); a step under the
-/// other scope's later ones is taken back through the replica, keeping those. A workbook undone
+/// other scope's later ones is taken back through the KDM state, keeping those. A workbook undone
 /// back to its saved content is clean again.
 fn step_history(s: &mut Session, p: &Json, redo: bool) -> Result<Json> {
     if s.capturing() {
         // The running command's own step is not on the history yet: undoing below it would take
-        // the replica's wrong steps.
+        // the KDM state's wrong steps.
         return Err(EngineError::Other("Undo and Redo can't run inside another command.".into()));
     }
     let steps = u32_param(p, "steps").unwrap_or(1).max(1);
@@ -906,13 +906,13 @@ fn step_history(s: &mut Session, p: &Json, redo: bool) -> Result<Json> {
     Ok(if redo { json!({"redone": label}) } else { json!({"undone": label}) })
 }
 
-/// One step of `scope`: the history's own snapshot when it is on top, else the replica's. `None`
+/// One step of `scope`: the history's own snapshot when it is on top, else the KDM state's. `None`
 /// when there is none to take.
 fn step_once(d: &mut crate::DocState, redo: bool, scope: crate::UndoScope) -> Option<String> {
     let from = if redo { &d.redo } else { &d.undo };
     let i = from.iter().rposition(|u| u.scope == scope)?;
     if i + 1 < from.len() {
-        // The other scope has steps after this one: only the replica can take this one back and
+        // The other scope has steps after this one: only the KDM state can take this one back and
         // keep theirs.
         let steps = from.get(i)?.steps;
         let before = d.wb.clone();

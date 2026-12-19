@@ -8,7 +8,7 @@ use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn image_creation_sampling_honors_container_sample_false() {
-    use kition_kit::session::model::ReplicaPort;
+    use kition_kit::session::model::KdmStatePort;
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("name.define", json!({"name":"Rate","refersTo":"0.2"})).unwrap();
     assert_eq!(doc.model_schema().types["Sheet"].fields["images"].sample, Some(false));

@@ -18,7 +18,7 @@ fn params(value: Value) -> Map<String, Value> {
 
 /// The headless kit as the `kition-sheet` executable makes it.
 fn kit() -> Headless<SheetDocument> {
-    Headless::<SheetDocument>::with_replica_port(
+    Headless::<SheetDocument>::with_kdm_state_port(
         KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_sheet_kit::EDITOR_STATE).unwrap(),
     )
 }

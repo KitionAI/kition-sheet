@@ -1,9 +1,9 @@
 //! A saved `.xlsx` names the KDM document it is a copy of (kit-data sheet.md Q5): opened again
-//! without the replica (in another workspace, say), it is the same document.
+//! without the KDM state (in another workspace, say), it is the same document.
 
 use kdm_model::SheetModel;
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::KitModel;
 use kition_sheet_kit::SheetDocument;
 use serde_json::json;
@@ -13,7 +13,7 @@ const NAME: &str = "Carried.xlsx";
 fn doc_id(doc: &mut SheetDocument) -> String {
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
-    Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}")).doc_id().to_string()
+    KdmState::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}")).doc_id().to_string()
 }
 
 #[test]

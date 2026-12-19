@@ -1,5 +1,5 @@
 format: 1
-id: sheet.platform.document-identity/no-replica
+id: sheet.platform.document-identity/no-kdm-state
 feature: sheet.platform.document-identity
 intent: >-
   Through the real kition-sheet process: the kit serves file.identity, and an .xlsx another
@@ -10,11 +10,11 @@ intent: >-
 layer: gate
 source:
   kind: synthetic
-  from: bindings/headless/tests/identity.rs (a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_unchanged)
+  from: bindings/headless/tests/identity.rs (a_workbook_file_embeds_no_kdm_state_so_it_carries_no_identity_and_forks_unchanged)
   license: Apache-2.0
 input: []
 steps:
-  - cargo-test: { package: kition-sheet, test: identity, filter: a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_unchanged }
+  - cargo-test: { package: kition-sheet, test: identity, filter: a_workbook_file_embeds_no_kdm_state_so_it_carries_no_identity_and_forks_unchanged }
 expected:
   - actual: out:cargo-test
     compare: exit

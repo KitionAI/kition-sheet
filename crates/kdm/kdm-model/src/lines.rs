@@ -15,7 +15,7 @@
 //!   even when the delete was concurrent;
 //! - writing below the list's end appends the rows down to the one written ("padding"). Padding
 //!   objects get ids derived from the sheet and their place in the list, so two people typing
-//!   below the data at once create the *same* row objects, and the replica's list (read once per
+//!   below the data at once create the *same* row objects, and the KDM state's list (read once per
 //!   object, at its first place) lines their cells up again.
 //!
 //! The choice against the alternatives: a list of only the materialised rows with an `index`
@@ -106,8 +106,8 @@ pub(crate) enum Use {
     Ref,
 }
 
-/// The id of the padding line at `raw` (its place in the replica's list, entries of every kind
-/// counted) of `sheet`'s `axis`: replicas padding the same list from the same state make the
+/// The id of the padding line at `raw` (its place in the KDM state's list, entries of every kind
+/// counted) of `sheet`'s `axis`: KDM states padding the same list from the same state make the
 /// same objects.
 pub(crate) fn pad_id(sheet: &ObjectId, axis: Axis, raw: usize) -> ObjectId {
     let hash = sha256_hex(format!("{}/{}/{raw}", sheet.as_str(), axis.field()).as_bytes());

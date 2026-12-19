@@ -35,7 +35,7 @@
 
 use std::collections::HashMap;
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::{TextRun, sha256_hex};
 use kition_sheet_core::Value as CellValue;
 use kition_sheet_model::Cell;
@@ -146,7 +146,7 @@ pub(crate) fn mark(tx: &mut Tx<'_>, id: &ObjectId, runs: &[TextRun]) -> KdmResul
     Ok(())
 }
 
-/// The id a cell's object is created under: derived from its sheet and key, so replicas that
+/// The id a cell's object is created under: derived from its sheet and key, so KDM states that
 /// create one cell concurrently create one object, not two that one map entry chooses between.
 ///
 /// The id is `c` and 96 bits of the hash in base 62 (18 characters): every cell stores its id
@@ -181,7 +181,7 @@ pub(crate) fn object_of(tx: &Tx<'_>, value: &Value) -> Option<ObjectId> {
 /// Creates the `Cell` object of `key` in `sheet`'s `cells` map, holding `stored`, and names it in
 /// the map. `address`: its tool address (`<sheet id>!A1`), written with its `label`, when the
 /// writer knows it (else positions are projected later). Answers its id, and whether it is the
-/// derived one ([`cell_id`]: another replica may create the same object).
+/// derived one ([`cell_id`]: another KDM state may create the same object).
 pub(crate) fn create(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str, stored: &Stored, address: Option<String>) -> KdmResult<(ObjectId, bool)> {
     let mut fields = stored.registers();
     if let Some(address) = address {
@@ -243,24 +243,24 @@ pub(crate) fn remove(tx: &mut Tx<'_>, sheet: &ObjectId, key: &str) -> KdmResult<
 }
 
 /// A cell's `Cell` object and what it stores. `None`: the entry names no live `Cell`.
-pub(crate) fn read_entry(replica: &Replica, v: &Value) -> Option<(ObjectId, Stored)> {
+pub(crate) fn read_entry(kdm_state: &KdmState, v: &Value) -> Option<(ObjectId, Stored)> {
     let id = ObjectId::from_string(v.as_str()?);
     // Each read is a lookup of the object (rule P1: a large workbook reads every cell on open):
     // `object_type` fails for a missing object, and only a formula has an array range.
-    if replica.object_type(&id).ok().as_deref() != Some(CELL) {
+    if kdm_state.object_type(&id).ok().as_deref() != Some(CELL) {
         return None;
     }
-    let string = |field: &str| replica.get(&id, field).ok().and_then(|v| v.as_str().map(str::to_owned));
+    let string = |field: &str| kdm_state.get(&id, field).ok().and_then(|v| v.as_str().map(str::to_owned));
     let input = string("input");
     let array = if input.as_deref().is_some_and(|i| i.starts_with('=')) { string("array") } else { None };
-    let (text, runs) = text_runs(replica, &id);
-    let stored = Stored { input, text, style: string("style"), array, picture: replica.get(&id, "picture").ok().filter(|p| !p.is_null()), runs };
+    let (text, runs) = text_runs(kdm_state, &id);
+    let stored = Stored { input, text, style: string("style"), array, picture: kdm_state.get(&id, "picture").ok().filter(|p| !p.is_null()), runs };
     Some((id, stored))
 }
 
 /// A `Cell`'s text, and its runs when any has a mark (empty otherwise).
-fn text_runs(replica: &Replica, id: &ObjectId) -> (String, Vec<TextRun>) {
-    let runs = replica.text_delta(id, TEXT).unwrap_or_default();
+fn text_runs(kdm_state: &KdmState, id: &ObjectId) -> (String, Vec<TextRun>) {
+    let runs = kdm_state.text_delta(id, TEXT).unwrap_or_default();
     if runs.iter().all(|r| r.attributes.is_empty()) {
         // One run at most (adjacent runs differ in their marks).
         return (runs.into_iter().map(|r| r.insert).collect(), Vec::new());

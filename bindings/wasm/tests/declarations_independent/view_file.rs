@@ -309,7 +309,7 @@ fn every_view_file_editor_declaration_matches_the_reviewed_handler_union() {
 mod footprint {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use kition_kit::kdm::{ActorId, Replica, tool_ids::ToolIds};
+    use kition_kit::kdm::{ActorId, KdmState, tool_ids::ToolIds};
     use kition_kit::session::KitModel;
     use kition_kit::{KitDocument, Under};
     use kition_sheet_engine::core::{CellRef, RangeRef};
@@ -337,10 +337,10 @@ mod footprint {
             fields.positions.as_mut().expect("bounded positions").extend(positions.iter().map(|s| (*s).into()));
         }
 
-        fn address(&mut self, replica: &Replica, sid: &str, field: &str, first: usize, last: usize) {
-            let names = ToolIds::of_replica(replica);
-            let sheet = names.resolve(sid, |id| replica.exists(id)).expect("fixture sheet");
-            let lines = replica.list(&sheet, field).expect("fixture lines");
+        fn address(&mut self, kdm_state: &KdmState, sid: &str, field: &str, first: usize, last: usize) {
+            let names = ToolIds::of_kdm_state(kdm_state);
+            let sheet = names.resolve(sid, |id| kdm_state.exists(id)).expect("fixture sheet");
+            let lines = kdm_state.list(&sheet, field).expect("fixture lines");
             assert!(last < lines.len(), "fixture must materialize every expected line");
             for (index, raw) in lines.iter().enumerate().take(last + 1).skip(first) {
                 self.windows.insert((sid.into(), field.into(), index));
@@ -348,11 +348,11 @@ mod footprint {
             }
         }
 
-        fn whole_document(&mut self, replica: &Replica) {
+        fn whole_document(&mut self, kdm_state: &KdmState) {
             self.whole_document = true;
-            let names = ToolIds::of_replica(replica);
-            for ty in replica.schema().types.keys() {
-                for id in replica.objects_of_type(ty) {
+            let names = ToolIds::of_kdm_state(kdm_state);
+            for ty in kdm_state.schema().types.keys() {
+                for id in kdm_state.objects_of_type(ty) {
                     self.objects.insert(names.show(&id), Fields::default());
                 }
             }
@@ -445,8 +445,8 @@ mod footprint {
         ancestor == field || field.strip_prefix(ancestor).is_some_and(|tail| tail.starts_with('.') || tail.starts_with('['))
     }
 
-    fn replica(doc: &mut SheetDocument) -> Replica {
-        Replica::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("replica")
+    fn kdm_state(doc: &mut SheetDocument) -> KdmState {
+        KdmState::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("KDM state")
     }
 
     fn fixture() -> SheetDocument {
@@ -482,7 +482,7 @@ mod footprint {
         }
     }
 
-    fn expected(command: &str, params: &Value, holds: &str, model: &Replica) -> Facts {
+    fn expected(command: &str, params: &Value, holds: &str, model: &KdmState) -> Facts {
         let mut facts = Facts::default();
         let sid = sheet_id(command, params);
         if holds == "whole workbook" {
@@ -565,7 +565,7 @@ mod footprint {
         facts
     }
 
-    fn spelling(facts: &mut Facts, model: &Replica, sid: &str, all: bool) {
+    fn spelling(facts: &mut Facts, model: &KdmState, sid: &str, all: bool) {
         let sheet = if sid == "sheet:2" { 2 } else { 1 };
         facts.add(&format!("cell:{sheet}!C3"), ["input", "text", "style", "array", "picture"], &[]);
         // Pinned after reviewing edit.rs:1680-1725 and Sheet::input_text:
@@ -586,7 +586,7 @@ mod footprint {
         facts.add("workbook", ["props.dateSystem", "props.defaultStyle"], &[]);
         facts.address(model, sid, "rows", 2, 2);
         facts.address(model, sid, "columns", 2, 2);
-        let names = ToolIds::of_replica(model);
+        let names = ToolIds::of_kdm_state(model);
         let sheet = names.resolve(sid, |id| model.exists(id)).expect("sheet");
         let rows = model.list(&sheet, "rows").expect("rows");
         let cols = model.list(&sheet, "columns").expect("columns");
@@ -601,7 +601,7 @@ mod footprint {
     // declaration algorithm, not an additional blind reading or a production
     // reader for old formats. Property commands were narrow; all other commands
     // in this family fell through to document_premises.
-    fn baseline(command: &str, params: &Value, model: &Replica) -> Facts {
+    fn baseline(command: &str, params: &Value, model: &KdmState) -> Facts {
         let mut facts = Facts::default();
         let fields: &[&str] = match command {
             "view.gridlines" => &["props.showGridlines"],
@@ -652,7 +652,7 @@ mod footprint {
     fn every_registered_view_file_write_has_a_gating_premise_comparison() {
         let mut doc = fixture();
         let commands = doc.commands();
-        let model = replica(&mut doc);
+        let model = kdm_state(&mut doc);
         let (mut less, mut more, mut compared) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         let (mut baseline_less, mut baseline_more) = (BTreeSet::new(), BTreeSet::new());
         for row in super::READINGS.lines().filter(|line| line.starts_with("ROW ")) {
@@ -796,14 +796,14 @@ mod footprint {
         let width = sizes[0].as_f64().expect("default width");
         let height = sizes[1].as_f64().expect("default height");
         doc.execute("editor.viewport", json!({"right":12,"bottom":12,"x":width*2.0,"y":height*2.0})).expect("scroll");
-        let model = replica(&mut doc);
+        let model = kdm_state(&mut doc);
         let mut wanted = Facts::default();
         // same-field decision: explicit/default origins are replacement destinations.
         wanted.add("sheet:1", ["props.freeze", "~freezeOrigin", "props.defaultRowHeight", "props.defaultColumnWidth"], &[]);
         wanted.address(&model, "sheet:1", "rows", 2, 2);
         wanted.address(&model, "sheet:1", "columns", 2, 2);
         wanted.address(&model, "sheet:1", "rows", 7, 7);
-        let names = ToolIds::of_replica(&model);
+        let names = ToolIds::of_kdm_state(&model);
         let sheet = names.resolve("sheet:1", |id| model.exists(id)).expect("sheet");
         for (field, size) in [("rows", "info.height"), ("columns", "info.width")] {
             for line in model.list(&sheet, field).expect("axes").iter().take(3) {

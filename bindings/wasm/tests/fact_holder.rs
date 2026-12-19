@@ -1,11 +1,11 @@
 //! The private fact holder (an `AxisFacts` object, tool id `axis:all`, named by the workbook's
-//! `axisFacts`) is part of the workbook from its first replica: undo and redo of every edit keep
-//! it, and a replica following the workbook on one line of changes holds the same state after each
+//! `axisFacts`) is part of the workbook from its first KDM state: undo and redo of every edit keep
+//! it, and a KDM state following the workbook on one line of changes holds the same state after each
 //! (case regressions/issue-fact-holder-undo).
 
 use kdm_model::SheetModel;
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::KitModel;
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
@@ -16,11 +16,11 @@ fn run(doc: &mut SheetDocument, command: &str, params: Value) {
     doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
 }
 
-/// The replica's objects, by id.
+/// The KDM state's objects, by id.
 fn objects(doc: &mut SheetDocument) -> Value {
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
-    let replica = Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
-    replica.state_json().unwrap_or_else(|error| panic!("state: {error}"))["objects"].clone()
+    let kdm_state = KdmState::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
+    kdm_state.state_json().unwrap_or_else(|error| panic!("state: {error}"))["objects"].clone()
 }
 
 /// The object the workbook names as its fact holder, with its id.
@@ -42,9 +42,9 @@ fn follow(doc: &mut SheetDocument, follower: &mut SheetDocument) {
 #[test]
 fn undo_redo_and_a_follower_keep_the_private_fact_holder() {
     let mut doc = SheetDocument::create(NAME, 0, 0).unwrap_or_else(|error| panic!("create: {error}"));
-    // The replica first, so every edit below is one of its steps.
+    // The KDM state first, so every edit below is one of its steps.
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
-    let mut follower = SheetDocument::open_with_replica(NAME, &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+    let mut follower = SheetDocument::open_with_kdm_state(NAME, &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
     let first = holder(&objects(&mut doc));
     assert_eq!((first.1["$type"].clone(), first.1["key"].clone()), (json!("AxisFacts"), json!("all")), "{first:?}");
     let check = |doc: &mut SheetDocument, follower: &mut SheetDocument, what: &str| {

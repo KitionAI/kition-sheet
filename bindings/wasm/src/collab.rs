@@ -1,14 +1,14 @@
 //! Kition's collaboration members (engine contract 2, Kition phase 3f Task 2): the workbook as a
-//! KDM replica.
+//! KDM state.
 //!
-//! The engine keeps its own `Session` (the command bridge to the replica,
+//! The engine keeps its own `Session` (the command bridge to the KDM state,
 //! `kition_sheet_engine::kdm_bridge`), not a `kition_kit::session::KitSession` directly, so
 //! `kition_kit::export_kit_session!` does not apply here; these members are added by hand with
 //! the exact JS names and shapes `kition-sdk`'s `session::web` gives
 //! (`crates/kition-kit/src/session/web.rs`), as Kition Slide's are, so Kition's host code is the
 //! same for every kit. The wasm bindings live in [`crate::web`].
 //!
-//! Workbooks embed pictures (images on a sheet, pictures in cells) in the replica, so
+//! Workbooks embed pictures (images on a sheet, pictures in cells) in the KDM state, so
 //! [`SheetDocument::blobs`], [`SheetDocument::add_blobs`] and [`SheetDocument::blobs_since`] move
 //! real content, encoded the same way Kition Slide's and Photo's do:
 //! `(64-char ASCII-hex sha256, u64 LE length, bytes) * N`.
@@ -23,33 +23,33 @@ use serde_json::{Value, json};
 use crate::{SheetDocument, engine_error};
 
 impl SheetDocument {
-    /// Opens a file with the replica a host stored for it (the Kit UI protocol's `replica`
-    /// capability: `.xlsx` cannot carry its own replica): the workbook is the replica's, so it
-    /// keeps its KDM identity across saves. The host vouches that the replica was saved with these
-    /// bytes; when they disagree (an older save, a workbook edited outside the replica) the engine
-    /// records the file on top as one import. A replica that does not open (damaged, a newer
+    /// Opens a file with the KDM state a host stored for it (the Kit UI protocol's `kdm-state`
+    /// capability: `.xlsx` cannot carry its own KDM state): the workbook is the KDM state's, so it
+    /// keeps its KDM identity across saves. The host vouches that the KDM state was saved with these
+    /// bytes; when they disagree (an older save, a workbook edited outside the KDM state) the engine
+    /// records the file on top as one import. A KDM state that does not open (damaged, a newer
     /// schema) is ignored and the file opens as [`SheetDocument::open`] opens it.
     ///
-    /// Empty `bytes` mean there is no file yet, only the replica (a host opening a shared workbook
+    /// Empty `bytes` mean there is no file yet, only the KDM state (a host opening a shared workbook
     /// for the first time from its sync room's snapshot, to save it as a new file): the workbook
-    /// is the replica's alone.
+    /// is the KDM state's alone.
     ///
-    /// The file wins in the comments too: [`SheetDocument::open_with_replica_keeping`] keeps the
-    /// replica's when the file is unchanged since.
-    pub fn open_with_replica(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
-        Self::open_with_replica_keeping(name, bytes, snapshot, blobs, false)
+    /// The file wins in the comments too: [`SheetDocument::open_with_kdm_state_keeping`] keeps the
+    /// KDM state's when the file is unchanged since.
+    pub fn open_with_kdm_state(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+        Self::open_with_kdm_state_keeping(name, bytes, snapshot, blobs, false)
     }
 
-    /// [`SheetDocument::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`,
-    /// the fifth argument of `openWithReplica`): the file is as it was when the replica was
-    /// stored, so the replica's comment threads and comments are the workbook's and stay. A
+    /// [`SheetDocument::open_with_kdm_state`], with `file_unchanged` (the frame's `fileUnchanged`,
+    /// the fifth argument of `openWithKdmState`): the file is as it was when the KDM state was
+    /// stored, so the KDM state's comment threads and comments are the workbook's and stay. A
     /// commenter's live there alone, since a read-only document's file is never written (Kit UI
     /// protocol UI-R7). A file changed since wins whole, its comments with it.
-    pub fn open_with_replica_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
+    pub fn open_with_kdm_state_keeping(name: &str, bytes: &[u8], snapshot: &[u8], blobs: &[u8], file_unchanged: bool) -> Result<Self, String> {
         let restored = (|| -> Result<Session, String> {
             let blobs = decode_blobs(blobs)?;
             let mut session = Session::new();
-            session.open_with_replica_keeping(name, bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
+            session.open_with_kdm_state_keeping(name, bytes, snapshot, blobs, file_unchanged).map_err(engine_error)?;
             // Titled as `open` titles it.
             let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
             session.doc_mut().map_err(engine_error)?.title = title;
@@ -61,22 +61,22 @@ impl SheetDocument {
         }
     }
 
-    /// Whether the workbook has made its replica yet: it makes one lazily, on the first shared
+    /// Whether the workbook has made its KDM state yet: it makes one lazily, on the first shared
     /// edit or when asked for it ([`SheetDocument::version`] and the rest).
-    pub fn has_replica(&self) -> bool {
+    pub fn has_kdm_state(&self) -> bool {
         self.session.active().is_some_and(|state| state.kdm().is_some())
     }
 
-    /// The replica's own document id (a `kition-sdk` `DocId`, stable across saves and across
-    /// opening another replica of the same workbook, never the file's name): Kit UI's generic
-    /// runtime reads this for the Kit UI protocol's `replica/info` message. `None` (`undefined`
-    /// in JS, through [`crate::web`]) before the workbook has made a replica
-    /// ([`SheetDocument::has_replica`]).
+    /// The KDM state's own document id (a `kition-sdk` `DocId`, stable across saves and across
+    /// opening another KDM state of the same workbook, never the file's name): Kit UI's generic
+    /// runtime reads this for the Kit UI protocol's `kdmState/info` message. `None` (`undefined`
+    /// in JS, through [`crate::web`]) before the workbook has made a KDM state
+    /// ([`SheetDocument::has_kdm_state`]).
     pub fn doc_id(&self) -> Option<String> {
         self.session.doc_id()
     }
 
-    /// The workbook's replica version.
+    /// The workbook's KDM state version.
     pub fn version(&mut self) -> Result<Vec<u8>, String> {
         Ok(self.session.version().map_err(engine_error)?.encode())
     }
@@ -132,14 +132,14 @@ impl SheetDocument {
         Ok(damage)
     }
 
-    /// The workbook's replica as a snapshot, for a peer to open as a new replica of the same
+    /// The workbook's KDM state as a snapshot, for a peer to open as a new KDM state of the same
     /// workbook ([`SheetDocument::open`]'ing the saved bytes does not: `.xlsx` carries no
-    /// replica).
+    /// KDM state).
     pub fn snapshot(&mut self) -> Result<Vec<u8>, String> {
         self.session.snapshot().map_err(engine_error)
     }
 
-    /// Undoes the person's last step on the workbook's replica. `done` is `false`, not an error,
+    /// Undoes the person's last step on the workbook's KDM state. `done` is `false`, not an error,
     /// when there is nothing to undo.
     pub fn undo(&mut self) -> Result<(bool, Damage), String> {
         let done = self.can_undo();
@@ -172,8 +172,8 @@ impl SheetDocument {
         })
     }
 
-    /// Runs a command as `origin` (a person, an agent): the replica records it as theirs, and it
-    /// undoes as this replica's own step. Contract 1's
+    /// Runs a command as `origin` (a person, an agent): the KDM state records it as theirs, and it
+    /// undoes as this KDM state's own step. Contract 1's
     /// [`SheetDocument::execute`](kition_kit::KitDocument::execute) is this with the local
     /// person (`command.runLine` included).
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
@@ -183,7 +183,7 @@ impl SheetDocument {
         result
     }
 
-    /// Every blob the workbook's replica references or can still bring back, as one buffer a peer
+    /// Every blob the workbook's KDM state references or can still bring back, as one buffer a peer
     /// feeds straight into [`SheetDocument::add_blobs`].
     pub fn blobs(&mut self) -> Result<Vec<u8>, String> {
         let blobs = self.session.blobs().map_err(engine_error)?;
@@ -197,7 +197,7 @@ impl SheetDocument {
         self.session.add_blobs(&blobs).map_err(engine_error)
     }
 
-    /// The blobs the workbook's replica has newly needed since `since` (empty bytes: every blob
+    /// The blobs the workbook's KDM state has newly needed since `since` (empty bytes: every blob
     /// the current state references), encoded the same way as [`SheetDocument::blobs`]: for live
     /// sync, so one change ships only the blobs it needs rather than the whole store.
     pub fn blobs_since(&mut self, since: &[u8]) -> Result<Vec<u8>, String> {
@@ -215,7 +215,7 @@ impl SheetDocument {
         serde_json::to_string(&pages).map_err(|e| e.to_string())
     }
 
-    /// The assets the replica references (Q6), as JSON `[{hash, mime, have}]`: the editor puts
+    /// The assets the KDM state references (Q6), as JSON `[{hash, mime, have}]`: the editor puts
     /// the ones this session has into the host's asset store and fetches the others.
     pub fn assets_json(&mut self) -> Result<String, String> {
         let assets = self.session.assets().map_err(engine_error)?;
@@ -244,7 +244,7 @@ impl SheetDocument {
         Ok(filled)
     }
 
-    /// The workbook as a file named `name` (`.ksheet`: its replica's content, the replica made
+    /// The workbook as a file named `name` (`.ksheet`: its KDM state's content, the KDM state made
     /// first if there is none yet), for a copy written beside it.
     pub fn bytes_as(&mut self, name: &str) -> Result<Vec<u8>, String> {
         if kition_sheet_engine::io::is_ksheet(name, &[]) {
@@ -253,18 +253,18 @@ impl SheetDocument {
         kition_kit::KitDocument::save(self, Some(name))
     }
 
-    /// The replicated state, the replica made first if there is none yet.
+    /// The replicated state, the KDM state made first if there is none yet.
     fn replicated_state(&mut self) -> Result<Value, String> {
         self.session.version().map_err(engine_error)?;
-        let kdm = self.session.kdm().ok_or("the workbook has no replica")?;
-        kdm.replica().state_json().map_err(engine_error)
+        let kdm = self.session.kdm().ok_or("the workbook has no KDM state")?;
+        kdm.kdm_state().state_json().map_err(engine_error)
     }
 
-    /// Takes a draft's changes (from a replica forked from this one) in as one undo step of the
+    /// Takes a draft's changes (from a KDM state forked from this one) in as one undo step of the
     /// person (`mergeChanges`, as `kition-sdk`'s `export_kit_session!` answers it): the
     /// engine's workbook follows, and one Undo takes the whole draft back. Add the draft's blobs
     /// first. Answers `{"damage", "summary", "scope"}`, `summary` the `StateDiff` of the replicated
-    /// state before and after, `scope` the undo scope the replica recorded the step in (`"person"`,
+    /// state before and after, `scope` the undo scope the KDM state recorded the step in (`"person"`,
     /// also for an agent's draft; `null` for none). A refused merge changes nothing and fails with
     /// the KDM's message.
     pub fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<Value, String> {
@@ -282,12 +282,12 @@ impl SheetDocument {
     /// merge's repair included (`SheetSession::compare_changes`), so the preview is what accepting
     /// the draft gives; nothing changes. Refuses what [`SheetDocument::merge_changes`] refuses.
     pub fn compare_changes(&self, bytes: &[u8]) -> Result<Value, String> {
-        let kdm = self.session.kdm().ok_or("the workbook has no replica, so no draft of it")?;
+        let kdm = self.session.kdm().ok_or("the workbook has no KDM state, so no draft of it")?;
         Ok(kdm.compare_changes(bytes).map_err(engine_error)?.to_json())
     }
 
     /// Writes the state a snapshot holds (a checkpoint of this workbook, the Kit UI protocol's
-    /// `replica/restore`) over the workbook by object id, as one undo step of `origin`'s scope:
+    /// `kdmState/restore`) over the workbook by object id, as one undo step of `origin`'s scope:
     /// the engine's workbook follows. Add the blobs it references first. Nothing changes when the
     /// states are equal; another document's snapshot is refused.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage, String> {
@@ -295,31 +295,31 @@ impl SheetDocument {
     }
 
     /// An agent's reply (JSON text) with every object id it holds as a value or a key named as
-    /// the tool interface names it (its tool id, KitObjectModel OM9); unchanged without a replica
+    /// the tool interface names it (its tool id, KitObjectModel OM9); unchanged without a KDM state
     /// or when the schema declares no tool ids. The workbook keeps its own ids.
     ///
     /// The editor asks this for every agent reply (each `ai/inspect`, `document/check` and
     /// `ai/run`): the tool ids are read for the objects the reply names alone
-    /// (`ToolIds::show_reply`, through `Replica::tool_ids_of`), not for the whole workbook, whose
+    /// (`ToolIds::show_reply`, through `KdmState::tool_ids_of`), not for the whole workbook, whose
     /// hundreds of thousands of cells would take a walk of every object each time. Only a reply
     /// naming an object the SDK cannot name on its own (one named by where it is held) takes the
     /// whole workbook's, read once per version.
     pub fn model_reply(&self, value: &str) -> Result<String, String> {
         let value: Value = serde_json::from_str(value).map_err(|error| format!("the reply is not JSON: {error}"))?;
         let Some(kdm) = self.session.kdm() else { return Ok(value.to_string()) };
-        Ok(kition_kit::kdm::tool_ids::ToolIds::show_reply(kdm.replica(), &value).to_string())
+        Ok(kition_kit::kdm::tool_ids::ToolIds::show_reply(kdm.kdm_state(), &value).to_string())
     }
 
-    /// What changed since the version `since` (empty bytes: since the replica began), a receipt as
+    /// What changed since the version `since` (empty bytes: since the KDM state began), a receipt as
     /// `kition-sdk`'s `changesSince` answers it: `{"changes": StateDiff}`, or `{"changes": null,
-    /// "unavailable": "<why>"}` when the replica's log does not hold `since` (or there is no
-    /// replica yet).
+    /// "unavailable": "<why>"}` when the KDM state's log does not hold `since` (or there is no
+    /// KDM state yet).
     pub fn changes_since(&self, since: &[u8]) -> Value {
-        let Some(kdm) = self.session.kdm() else { return json!({ "changes": null, "unavailable": "the workbook has no replica yet" }) };
-        let replica = kdm.replica();
+        let Some(kdm) = self.session.kdm() else { return json!({ "changes": null, "unavailable": "the workbook has no KDM state yet" }) };
+        let kdm_state = kdm.kdm_state();
         let since = if since.is_empty() { Ok(Version::empty()) } else { Version::decode(since) };
-        match since.and_then(|since| replica.changes_since(&since)) {
-            Ok(changes) => json!({ "changes": changes.to_recorded_json(replica.schema()) }),
+        match since.and_then(|since| kdm_state.changes_since(&since)) {
+            Ok(changes) => json!({ "changes": changes.to_recorded_json(kdm_state.schema()) }),
             Err(error) => json!({ "changes": null, "unavailable": error.to_string() }),
         }
     }
@@ -335,9 +335,9 @@ impl SheetDocument {
         kition_kit::session::model::Exchange::new().batch(self, request, false).map_err(|error| error.to_json().to_string())
     }
 
-    /// How many times the workbook left its replica because it refused a write or an undo (a
+    /// How many times the workbook left its KDM state because it refused a write or an undo (a
     /// workbook it cannot hold, or a bug). The workbook keeps working, undoing from its own
-    /// history; the next shared edit makes a fresh replica, which collaborators must resync (its
+    /// history; the next shared edit makes a fresh KDM state, which collaborators must resync (its
     /// full [`SheetDocument::snapshot`]). Hosts watch this.
     pub fn kdm_resets(&self) -> u32 {
         u32::try_from(self.session.kdm_resets()).unwrap_or(u32::MAX)
@@ -380,7 +380,7 @@ fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
 
 /// The object model (`KitObjectModel 1.0`) over the document's change exchange: `kition-sheet` serves
 /// `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`.
-impl kition_kit::session::model::ReplicaPort for SheetDocument {
+impl kition_kit::session::model::KdmStatePort for SheetDocument {
     fn model_schema(&self) -> std::sync::Arc<kition_kit::kdm::Schema> {
         <kdm_model::SheetModel as kition_kit::session::KitModel>::schema()
     }
@@ -402,11 +402,11 @@ impl kition_kit::session::model::ReplicaPort for SheetDocument {
     }
 
     /// A shared workbook with no file yet (a server's headless kit opening a sync room): the
-    /// replica alone, failing rather than falling back to an empty workbook.
-    fn model_open_replica(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
+    /// KDM state alone, failing rather than falling back to an empty workbook.
+    fn model_open_kdm_state(name: &str, snapshot: &[u8], blobs: &[u8]) -> Result<Self, String> {
         let blobs = decode_blobs(blobs)?;
         let mut session = Session::new();
-        session.open_with_replica(name, &[], snapshot, blobs).map_err(engine_error)?;
+        session.open_with_kdm_state(name, &[], snapshot, blobs).map_err(engine_error)?;
         let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
         session.doc_mut().map_err(engine_error)?.title = title;
         Self::from_session(session)
@@ -428,40 +428,40 @@ fn sniff_mime(bytes: &[u8]) -> &'static str {
     }
 }
 
-/// The replica a file of this kit embeds (`file.identity`, `file.fork`): a `.ksheet` holds it (its
+/// The KDM state a file of this kit embeds (`file.identity`, `file.fork`): a `.ksheet` holds it (its
 /// content). An Excel package that names its document (Kition's custom XML part, Q5) holds no
-/// replica, only that id: its identity is a replica that holds only the id (no content: the file
-/// is the content; the replica is made when it opens). An Excel package naming none (another
+/// KDM state, only that id: its identity is a KDM state that holds only the id (no content: the file
+/// is the content; the KDM state is made when it opens). An Excel package naming none (another
 /// program's), an empty file and other files carry none.
-pub fn embedded_replica(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+pub fn embedded_kdm_state(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     if kdm_model::ksheet::is_ksheet(file) {
         return kdm_model::ksheet::content(file).map(Some).map_err(|error| error.to_string());
     }
     let Some(id) = kdm_model::xlsx_doc_id(file) else { return Ok(None) };
     let doc_id = kition_kit::kdm::DocId::parse(&id).map_err(|error| error.to_string())?;
     let schema = <kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
-    let replica = kition_kit::kdm::Replica::create(schema, doc_id, kition_kit::kdm::ActorId::random()).map_err(|error| error.to_string())?;
-    replica.content_snapshot().map(Some).map_err(|error| error.to_string())
+    let kdm_state = kition_kit::kdm::KdmState::create(schema, doc_id, kition_kit::kdm::ActorId::random()).map_err(|error| error.to_string())?;
+    kdm_state.content_snapshot().map(Some).map_err(|error| error.to_string())
 }
 
 /// `file` holding the document `snapshot` (KDM content) instead (`file.fork`): a `.ksheet`'s
 /// content and `meta.json`'s docId are the snapshot's; an Excel package's Kition part names the
 /// snapshot's document id, every other part as it was; any other file is the same bytes.
-pub fn replace_replica(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
+pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
     let is_ksheet = kdm_model::ksheet::is_ksheet(file);
     if !is_ksheet && kdm_model::xlsx_doc_id(file).is_none() {
         return Ok(file.to_vec());
     }
-    let replica = kition_kit::kdm::Replica::load(
+    let kdm_state = kition_kit::kdm::KdmState::load(
         <kdm_model::SheetModel as kition_kit::session::KitModel>::schema(),
         snapshot,
         kition_kit::kdm::ActorId::random(),
     )
     .map_err(|error| error.to_string())?;
     if !is_ksheet {
-        return kdm_model::xlsx_with_doc_id(file, &replica.doc_id().to_string()).map_err(|error| error.to_string());
+        return kdm_model::xlsx_with_doc_id(file, &kdm_state.doc_id().to_string()).map_err(|error| error.to_string());
     }
-    kdm_model::ksheet::encode(&replica).map_err(|error| error.to_string())
+    kdm_model::ksheet::encode(&kdm_state).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -494,12 +494,12 @@ mod tests {
     }
 
     #[test]
-    fn version_and_snapshot_force_a_replica_lazily() {
+    fn version_and_snapshot_force_a_kdm_state_lazily() {
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
-        assert!(!doc.has_replica(), "opening an .xlsx plainly makes no replica");
+        assert!(!doc.has_kdm_state(), "opening an .xlsx plainly makes no KDM state");
         let version = doc.version().unwrap();
-        assert!(doc.has_replica());
-        assert_eq!(doc.version().unwrap(), version, "asking twice makes no further replica");
+        assert!(doc.has_kdm_state());
+        assert_eq!(doc.version().unwrap(), version, "asking twice makes no further KDM state");
         let snap = doc.snapshot().unwrap();
         assert!(!snap.is_empty());
     }
@@ -537,38 +537,38 @@ mod tests {
         assert_eq!(doc.session.origin(), kition_sheet_engine::kdm_bridge::local_person(), "the origin is restored after the call");
     }
 
-    /// `docId` is `None` before any replica exists, and the replica's own id (not the file's
-    /// `name`, and stable across a save/reopen with that same replica) once one does.
+    /// `docId` is `None` before any KDM state exists, and the KDM state's own id (not the file's
+    /// `name`, and stable across a save/reopen with that same KDM state) once one does.
     #[test]
-    fn doc_id_is_none_until_a_replica_exists_then_the_replicas_own_id() {
+    fn doc_id_is_none_until_a_kdm_state_exists_then_the_kdm_states_own_id() {
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
-        assert_eq!(doc.doc_id(), None, "no replica yet");
-        doc.version().unwrap(); // makes the replica lazily
-        let id = doc.doc_id().unwrap_or_else(|| panic!("doc_id should be set once a replica exists"));
+        assert_eq!(doc.doc_id(), None, "no KDM state yet");
+        doc.version().unwrap(); // makes the KDM state lazily
+        let id = doc.doc_id().unwrap_or_else(|| panic!("doc_id should be set once a KDM state exists"));
         assert!(!id.is_empty());
         assert_eq!(doc.doc_id().as_deref(), Some(id.as_str()), "stable across further asks");
 
         let bytes = doc.save(None).unwrap();
         let snapshot = doc.snapshot().unwrap();
         let blobs = doc.blobs().unwrap();
-        let reopened = SheetDocument::open_with_replica("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
-        assert_eq!(reopened.doc_id(), Some(id), "the reopened replica keeps the same document id");
+        let reopened = SheetDocument::open_with_kdm_state("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
+        assert_eq!(reopened.doc_id(), Some(id), "the reopened KDM state keeps the same document id");
     }
 
-    /// With no file yet (empty bytes), the replica alone opens: a peer's full change export
+    /// With no file yet (empty bytes), the KDM state alone opens: a peer's full change export
     /// becomes the same workbook, same identity, and it saves as a new `.xlsx`.
     #[test]
-    fn a_replica_opens_without_a_file() {
+    fn a_kdm_state_opens_without_a_file() {
         let mut a = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         extra_edit(&mut a);
         let changes = a.export_changes(&[]).unwrap();
-        let mut b = SheetDocument::open_with_replica("Shared.xlsx", &[], &changes, &a.blobs().unwrap()).unwrap();
+        let mut b = SheetDocument::open_with_kdm_state("Shared.xlsx", &[], &changes, &a.blobs().unwrap()).unwrap();
         assert_eq!(b.doc_id(), a.doc_id());
         assert_eq!(b.version().unwrap(), a.version().unwrap());
         assert!(!b.dirty());
         assert_eq!(cell(&mut b, "C2")["value"], json!(14400.0), "the view is recalculated");
         assert!(SheetDocument::open("Shared.xlsx", &b.save(None).unwrap()).is_ok());
-        assert!(SheetDocument::open_with_replica("Shared.xlsx", &[], b"not a replica", &[]).is_err());
+        assert!(SheetDocument::open_with_kdm_state("Shared.xlsx", &[], b"not a KDM state", &[]).is_err());
     }
 
     #[test]
@@ -592,18 +592,18 @@ mod tests {
         assert!(decode_blobs(&malformed).is_err(), "a length claiming more data than exists");
     }
 
-    /// A commenter's thread lives in the stored replica alone (a read-only document's file is
+    /// A commenter's thread lives in the stored KDM state alone (a read-only document's file is
     /// never written, Kit UI protocol UI-R7): opened again with the file unchanged since
-    /// (`fileUnchanged`), the replica's threads stay; with a file changed since, the file wins, its
+    /// (`fileUnchanged`), the KDM state's threads stay; with a file changed since, the file wins, its
     /// comments with it.
     #[test]
-    fn a_commenters_thread_in_the_stored_replica_stays_while_the_file_is_unchanged() {
+    fn a_commenters_thread_in_the_stored_kdm_state_stays_while_the_file_is_unchanged() {
         let mut editor = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         editor.execute("comment.add", json!({ "cell": "A2", "body": "In the file", "author": "Ann" })).unwrap();
         let bytes = editor.save(None).unwrap();
         let (snapshot, blobs) = (editor.snapshot().unwrap(), editor.blobs().unwrap());
 
-        let mut commenter = SheetDocument::open_with_replica("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
+        let mut commenter = SheetDocument::open_with_kdm_state("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
         commenter.session.set_comment_only(true);
         commenter.execute("comment.add", json!({ "cell": "B3", "body": "Can it wait?", "author": "Bo" })).unwrap();
         let (stored, stored_blobs) = (commenter.snapshot().unwrap(), commenter.blobs().unwrap());
@@ -615,17 +615,17 @@ mod tests {
             bodies
         };
 
-        let mut kept = SheetDocument::open_with_replica_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, true).unwrap();
+        let mut kept = SheetDocument::open_with_kdm_state_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, true).unwrap();
         assert_eq!(bodies(&mut kept), ["Can it wait?", "In the file"], "the commenter's thread stays while the file is unchanged");
         assert!(!kept.dirty(), "the workbook opens clean");
 
-        let mut file_wins = SheetDocument::open_with_replica_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, false).unwrap();
+        let mut file_wins = SheetDocument::open_with_kdm_state_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, false).unwrap();
         assert_eq!(bodies(&mut file_wins), ["In the file"], "a file changed since wins, its comments with it");
     }
 
     /// A `.csv` or `.tsv` has no place for comments, so a workbook opened from one takes none
     /// (owner 2026-12-18): every command that writes comments is refused, naming the format and
-    /// `.xlsx`, and `comment.list` is empty. Opened with a stored replica that still holds
+    /// `.xlsx`, and `comment.list` is empty. Opened with a stored KDM state that still holds
     /// comments (written before), they are taken out of it.
     #[test]
     fn a_csv_or_tsv_takes_no_comment() {
@@ -660,24 +660,24 @@ mod tests {
         let mut tsv = SheetDocument::open("Budget.tsv", b"Item\tCost\nRent\t1200\n").unwrap();
         refuses(&mut tsv, "TSV");
 
-        // With its stored replica, unchanged or changed since: still no comment.
+        // With its stored KDM state, unchanged or changed since: still no comment.
         let (snapshot, blobs) = (csv.snapshot().unwrap(), csv.blobs().unwrap());
-        let mut same = SheetDocument::open_with_replica_keeping("Budget.csv", CSV, &snapshot, &blobs, true).unwrap();
+        let mut same = SheetDocument::open_with_kdm_state_keeping("Budget.csv", CSV, &snapshot, &blobs, true).unwrap();
         refuses(&mut same, "CSV");
-        let mut changed = SheetDocument::open_with_replica_keeping("Budget.csv", b"Item,Cost\nRent,1300\n", &snapshot, &blobs, false).unwrap();
+        let mut changed = SheetDocument::open_with_kdm_state_keeping("Budget.csv", b"Item,Cost\nRent,1300\n", &snapshot, &blobs, false).unwrap();
         assert_eq!(cell(&mut changed, "B2")["value"], json!(1300.0), "the file's own change is taken");
         refuses(&mut changed, "CSV");
 
-        // A replica that holds a comment (written before this rule) for the same text: the
-        // comment is taken out of the workbook and of the replica.
+        // A KDM state that holds a comment (written before this rule) for the same text: the
+        // comment is taken out of the workbook and of the KDM state.
         let mut before = SheetDocument::open("Budget", CSV).unwrap();
         before.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
         let (held, held_blobs) = (before.snapshot().unwrap(), before.blobs().unwrap());
-        let mut reopened = SheetDocument::open_with_replica_keeping("Budget.csv", CSV, &held, &held_blobs, true).unwrap();
+        let mut reopened = SheetDocument::open_with_kdm_state_keeping("Budget.csv", CSV, &held, &held_blobs, true).unwrap();
         refuses(&mut reopened, "CSV");
         assert!(reopened.session.active().unwrap().wb.sheets.iter().all(|sheet| sheet.comments.is_empty()), "no comment is left in the workbook");
-        let mut replica = SheetDocument::open_with_replica("Budget", &[], &reopened.snapshot().unwrap(), &reopened.blobs().unwrap()).unwrap();
-        assert_eq!(replica.execute("comment.list", json!({})).unwrap(), json!([]), "nor in the replica");
+        let mut kdm_state = SheetDocument::open_with_kdm_state("Budget", &[], &reopened.snapshot().unwrap(), &reopened.blobs().unwrap()).unwrap();
+        assert_eq!(kdm_state.execute("comment.list", json!({})).unwrap(), json!([]), "nor in the KDM state");
         assert!(!String::from_utf8_lossy(&reopened.save(Some("Budget.csv")).unwrap()).contains("Due monthly"), "the file gets none");
 
         // An Excel workbook still takes comments.
@@ -685,19 +685,19 @@ mod tests {
         xlsx.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
     }
 
-    /// An `.xlsx` saved with its replica reopens as that replica: same version, same rendered
+    /// An `.xlsx` saved with its KDM state reopens as that KDM state: same version, same rendered
     /// pixels, not dirty, and it takes new edits (which undo) at once.
     #[test]
-    fn a_workbook_reopens_with_its_stored_replica() {
+    fn a_workbook_reopens_with_its_stored_kdm_state() {
         let mut a = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         extra_edit(&mut a);
         let bytes = a.save(None).unwrap();
         let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs().unwrap());
         let version = a.version().unwrap();
 
-        let mut b = SheetDocument::open_with_replica("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
-        assert!(b.has_replica());
-        assert_eq!(b.version().unwrap(), version, "the file is what the replica saves: nothing recorded");
+        let mut b = SheetDocument::open_with_kdm_state("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
+        assert!(b.has_kdm_state());
+        assert_eq!(b.version().unwrap(), version, "the file is what the KDM state saves: nothing recorded");
         assert_eq!(b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap(), a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap());
         assert!(!b.dirty());
         assert!(!b.can_undo());
@@ -709,16 +709,16 @@ mod tests {
         assert!(SheetDocument::open("Budget.xlsx", &b.save(None).unwrap()).is_ok(), "it still saves as .xlsx");
     }
 
-    /// A file changed outside its stored replica wins: it opens with the file's content, recorded
-    /// onto the replica (same identity), clean and with nothing to undo.
+    /// A file changed outside its stored KDM state wins: it opens with the file's content, recorded
+    /// onto the KDM state (same identity), clean and with nothing to undo.
     #[test]
-    fn a_file_changed_elsewhere_is_recorded_onto_its_replica() {
+    fn a_file_changed_elsewhere_is_recorded_onto_its_kdm_state() {
         let mut a = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         let (snapshot, blobs) = (a.snapshot().unwrap(), a.blobs().unwrap());
         let mut other = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         other.execute("cell.set", json!({ "cell": "A2", "input": "Mortgage" })).unwrap();
         let changed = other.save(None).unwrap();
-        let mut b = SheetDocument::open_with_replica("Budget.xlsx", &changed, &snapshot, &blobs).unwrap();
+        let mut b = SheetDocument::open_with_kdm_state("Budget.xlsx", &changed, &snapshot, &blobs).unwrap();
         assert_eq!(b.doc_id(), a.doc_id());
         assert_eq!(cell(&mut b, "A2")["value"], json!("Mortgage"));
         assert!(!b.dirty());
@@ -726,20 +726,20 @@ mod tests {
         assert_ne!(b.version().unwrap(), a.version().unwrap(), "the file was recorded");
     }
 
-    /// A damaged (or missing) stored replica never stops the file from opening: it opens plainly,
+    /// A damaged (or missing) stored KDM state never stops the file from opening: it opens plainly,
     /// never as a blank workbook.
     #[test]
-    fn a_damaged_stored_replica_opens_the_file_plainly() {
+    fn a_damaged_stored_kdm_state_opens_the_file_plainly() {
         let bytes = fixture();
         for (snapshot, blobs) in [(&b"not a snapshot"[..], &[][..]), (&[][..], &[1u8, 2, 3][..])] {
-            let mut doc = SheetDocument::open_with_replica("Budget.xlsx", &bytes, snapshot, blobs).unwrap();
-            assert!(!doc.has_replica(), "the file opened plainly");
+            let mut doc = SheetDocument::open_with_kdm_state("Budget.xlsx", &bytes, snapshot, blobs).unwrap();
+            assert!(!doc.has_kdm_state(), "the file opened plainly");
             assert_eq!(cell(&mut doc, "A2")["value"], json!("Rent"));
         }
-        assert!(SheetDocument::open_with_replica("Budget.xlsx", b"not a workbook", b"not a snapshot", &[]).is_err());
+        assert!(SheetDocument::open_with_kdm_state("Budget.xlsx", b"not a workbook", b"not a snapshot", &[]).is_err());
     }
 
-    /// `a` saves with its replica; `b` opens with it, so both start from the same replica
+    /// `a` saves with its KDM state; `b` opens with it, so both start from the same KDM state
     /// identity. `a` edits further (a row insert, a picture in a cell);
     /// `b.importChanges(a.exportChanges(b.version()))` brings `b` to the same replicated state as
     /// `a`, through the public SDK surface alone.
@@ -751,8 +751,8 @@ mod tests {
         let snapshot = a.snapshot().unwrap();
         let blobs = a.blobs().unwrap();
 
-        let mut b = SheetDocument::open_with_replica("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
-        assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own replica");
+        let mut b = SheetDocument::open_with_kdm_state("Budget.xlsx", &bytes, &snapshot, &blobs).unwrap();
+        assert_eq!(b.version().unwrap(), a.version().unwrap(), "b starts from a's own KDM state");
 
         a.execute("row.insert", json!({ "rows": "2:2" })).unwrap();
         a.execute("image.insert", json!({ "placement": "cell", "at": "D2", "base64": picture(), "altText": "dot" })).unwrap();
@@ -768,7 +768,7 @@ mod tests {
         assert_eq!(
             a.render(0.0, 0.0, 1.0, a.width(), a.height()).unwrap(),
             b.render(0.0, 0.0, 1.0, b.width(), b.height()).unwrap(),
-            "both replicas render the same workbook"
+            "both KDM states render the same workbook"
         );
     }
 
@@ -796,17 +796,17 @@ mod tests {
         names
     }
 
-    /// A draft (a replica forked from the workbook's) merges in as one step of the person's Undo:
+    /// A draft (a KDM state forked from the workbook's) merges in as one step of the person's Undo:
     /// the comparison beforehand names what the merge does and changes nothing, the engine's
     /// workbook follows the merge, an edit made here meanwhile stays (a name defined on each side:
     /// both are in the workbook's list of names), Undo gives back the exact state before (the
-    /// replica's objects and the engine's workbook) and Redo the merged one, and a refused merge
+    /// KDM state's objects and the engine's workbook) and Redo the merged one, and a refused merge
     /// changes nothing.
     #[test]
     fn a_draft_merges_in_as_one_undo_step_and_the_workbook_follows() {
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         let base = doc.version().unwrap();
-        let mut draft = SheetDocument::open_with_replica("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SheetDocument::open_with_kdm_state("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("cell.set", json!({ "cell": "B3", "input": "500" })).unwrap();
         draft.execute("name.define", json!({ "name": "Rate", "refersTo": "=Sheet1!$B$3" })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
@@ -840,25 +840,25 @@ mod tests {
 
     /// KitModel M12a: a draft an agent made is one undo step of the person who accepts it (the
     /// host merges with the agent's origin): the person's Undo takes it back, the agent's history
-    /// holds nothing, and the replica's histories say the same.
+    /// holds nothing, and the KDM state's histories say the same.
     #[test]
     fn an_agents_draft_merges_as_the_persons_undo_step() {
         use kition_kit::kdm::UndoScope;
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         let base = doc.version().unwrap();
-        let mut draft = SheetDocument::open_with_replica("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SheetDocument::open_with_kdm_state("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("cell.set", json!({ "cell": "C2", "input": "=B2*12" })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         let before = whole(&mut doc);
         let agent = Origin::agent("user:agent");
         let answer = doc.merge_changes(&changes, &agent).unwrap();
-        assert_eq!(answer["scope"], json!("person"), "the replica answers the person's scope: {answer}");
+        assert_eq!(answer["scope"], json!("person"), "the KDM state answers the person's scope: {answer}");
         assert_eq!(value(&mut doc, "C2"), json!(14400.0));
         let scopes =
             |doc: &SheetDocument| doc.session.active().map(|state| state.undo.iter().map(|u| u.scope).collect::<Vec<_>>()).unwrap_or_default();
         assert_eq!(scopes(&doc), [UndoScope::Person], "the engine's history holds the merge as the person's step");
-        let replica = doc.session.kdm().unwrap().replica();
-        assert!(replica.can_undo_in(UndoScope::Person) && !replica.can_undo_in(UndoScope::Agent), "the replica's history agrees");
+        let kdm_state = doc.session.kdm().unwrap().kdm_state();
+        assert!(kdm_state.can_undo_in(UndoScope::Person) && !kdm_state.can_undo_in(UndoScope::Agent), "the KDM state's history agrees");
         assert!(doc.undo().unwrap().0, "the person's Undo takes the draft back");
         assert!(whole(&mut doc) == before, "exactly");
     }
@@ -867,7 +867,7 @@ mod tests {
     /// regressions/issue-merge-changing-nothing): the agent's draft typed into row 4 while the
     /// person deleted it (their named step, Delete Sheet Rows), so the repair drops the draft's
     /// cell. The merge answers no scope and an empty summary; the state hash, the version, the
-    /// replica's undo depth, the engine's history (its steps and labels) and the selection stay;
+    /// KDM state's undo depth, the engine's history (its steps and labels) and the selection stay;
     /// the next Undo is the person's row delete and gives back the exact state before it
     /// (regressions/issue-sheet-merge-changing-nothing).
     #[test]
@@ -875,7 +875,7 @@ mod tests {
         use kition_kit::kdm::UndoScope;
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         let base = doc.version().unwrap();
-        let mut draft = SheetDocument::open_with_replica("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+        let mut draft = SheetDocument::open_with_kdm_state("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
         draft.execute("cell.set", json!({ "cell": "A4", "input": "the draft's" })).unwrap();
         let changes = draft.export_changes(&base).unwrap();
         let start = whole(&mut doc);
@@ -891,7 +891,7 @@ mod tests {
         let recorded = history(&doc);
         assert_eq!(recorded.0.last().map(|u| u.0.as_str()), Some("Delete Sheet Rows"), "{:?}", recorded.0);
         let (hash, version) = (doc.session.state_hash().unwrap(), doc.version().unwrap());
-        let depth = doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person);
+        let depth = doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person);
         let answer = doc.merge_changes(&changes, &Origin::agent("user:agent")).unwrap();
         assert_eq!(answer["scope"], Value::Null, "the merge recorded no step: {answer}");
         for part in ["changed", "created", "deleted", "moved", "texts"] {
@@ -899,7 +899,7 @@ mod tests {
         }
         assert_eq!(doc.session.state_hash().unwrap(), hash, "the state is as it was");
         assert_eq!(doc.version().unwrap(), version, "no change was logged");
-        assert_eq!(doc.session.kdm().unwrap().replica().undo_depth(UndoScope::Person), depth, "the replica's undo depth stays");
+        assert_eq!(doc.session.kdm().unwrap().kdm_state().undo_depth(UndoScope::Person), depth, "the KDM state's undo depth stays");
         assert_eq!(history(&doc), recorded, "the engine's history, its labels and the selection stay");
         assert_ne!(value(&mut doc, "A4"), json!("the draft's"), "the draft's cell is not there");
         assert!(doc.undo().unwrap().0, "the next Undo is the person's row delete");
@@ -907,12 +907,12 @@ mod tests {
     }
 
     /// An earlier state (a checkpoint's snapshot) is written over the workbook by object id as one
-    /// undo step: the replica holds that state again, with the same ids; Undo gives back the exact
-    /// state before the restore (the replica's objects and the engine's workbook), and Redo the
+    /// undo step: the KDM state holds that state again, with the same ids; Undo gives back the exact
+    /// state before the restore (the KDM state's objects and the engine's workbook), and Redo the
     /// restored one.
     #[test]
     fn a_restored_state_keeps_the_ids_and_undoes_as_one_step() {
-        use kition_kit::kdm::{ActorId, Replica};
+        use kition_kit::kdm::{ActorId, KdmState};
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         doc.version().unwrap();
         let checkpoint = doc.snapshot().unwrap();
@@ -923,7 +923,7 @@ mod tests {
         let damage = doc.restore_state(&checkpoint, &origin).unwrap();
         assert_ne!(damage, Damage::None);
         assert_eq!(value(&mut doc, "B2"), json!(1200.0), "the engine's workbook follows the restore");
-        let then = Replica::load(<kdm_model::SheetModel as kition_kit::session::KitModel>::schema(), &checkpoint, ActorId::random())
+        let then = KdmState::load(<kdm_model::SheetModel as kition_kit::session::KitModel>::schema(), &checkpoint, ActorId::random())
             .unwrap()
             .state_json()
             .unwrap();
@@ -964,7 +964,7 @@ mod tests {
         let reply = json!({ "objects": every });
         let alone: Value = serde_json::from_str(&doc.model_reply(&reply.to_string()).unwrap()).unwrap();
         let kdm = doc.session.kdm().unwrap();
-        assert_eq!(alone, kition_kit::kdm::tool_ids::ToolIds::of_replica(kdm.replica()).show_json(&reply), "the same tool ids");
+        assert_eq!(alone, kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm.kdm_state()).show_json(&reply), "the same tool ids");
         let plain = json!({ "summary": "Budget", "cells": ["A1", "B2"], "sheet": 1 });
         assert_eq!(serde_json::from_str::<Value>(&doc.model_reply(&plain.to_string()).unwrap()).unwrap(), plain, "a reply naming no object stays");
         // A sheet made since is named too.
@@ -995,7 +995,7 @@ mod tests {
             state["objects"].as_object().unwrap().iter().filter(|(_, object)| object["$type"] == "Cell").map(|(id, _)| id.clone()).collect();
         assert_eq!(cells.len(), 4000, "one object per cell");
         let kdm = doc.session.kdm().unwrap();
-        let every = kition_kit::kdm::tool_ids::ToolIds::of_replica(kdm.replica());
+        let every = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm.kdm_state());
         for id in [&cells[0], &cells[1999], &cells[3999]] {
             // A cell's id is the kit's own (not a UUID): a reply names it under `target` or a
             // member ending in `Id` (kition-sdk 68dd08b); elsewhere it is text.
@@ -1049,7 +1049,7 @@ mod tests {
     /// workbook as it was and still editable.
     #[test]
     fn changes_needing_a_newer_schema_are_refused_clearly() {
-        use kition_kit::kdm::{ActorId, Replica, Schema};
+        use kition_kit::kdm::{ActorId, KdmState, Schema};
 
         let mut a = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         let snapshot = a.snapshot().unwrap();
@@ -1057,7 +1057,7 @@ mod tests {
         let newer = raw["schemaVersion"].as_u64().unwrap() + 1;
         raw["schemaVersion"] = json!(newer);
         let schema = Arc::new(Schema::parse(&raw.to_string()).unwrap());
-        let mut peer = Replica::load(schema, &snapshot, ActorId::from_u64(77).unwrap()).unwrap();
+        let mut peer = KdmState::load(schema, &snapshot, ActorId::from_u64(77).unwrap()).unwrap();
         let since = peer.version();
         peer.transact(&Origin::system("migrate"), |tx| tx.raise_schema_version(u32::try_from(newer).unwrap()).map(|_| ())).unwrap();
         let changes = peer.export_changes(&since).unwrap();
@@ -1070,7 +1070,7 @@ mod tests {
         a.execute("cell.set", json!({ "cell": "A2", "input": "Rent and bills" })).unwrap();
         assert_eq!(cell(&mut a, "A2")["value"], json!("Rent and bills"), "the workbook is still editable");
     }
-    /// `kition-sheet` serves the object model through `ReplicaPort`: a command and a model edit in
+    /// `kition-sheet` serves the object model through `KdmStatePort`: a command and a model edit in
     /// batches reach the engine, and a read-only batch refuses writes.
     #[test]
     fn serves_the_object_model_over_its_change_exchange() {

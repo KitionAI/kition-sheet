@@ -1,7 +1,7 @@
-//! Bridges Kition Sheet's [`Workbook`] ([`kition_sheet_model`]) to a `kit.sheet` KDM replica
+//! Bridges Kition Sheet's [`Workbook`] ([`kition_sheet_model`]) to a `kit.sheet` KDM state
 //! (phase 3f).
 //!
-//! [`SheetModel`] implements [`KitModel`]: the engine's materialised view of a replica, the same
+//! [`SheetModel`] implements [`KitModel`]: the engine's materialised view of a KDM state, the same
 //! [`Workbook`] the rest of the engine already knows. Sheets, defined names, rows, columns and
 //! images become KDM objects with their own identity, and every cell is its own map entry keyed by
 //! its row and column objects, so concurrent edits of different cells, a row insert and an edit
@@ -33,7 +33,7 @@
 //!   content), whose bytes the host keeps, so no `Media` type exists.
 //!
 //! **Formulas (G2)** name sheets, rows and columns by object, so a row insert changes no formula
-//! in the replica. **Structural edits (G3)** come from the engine's log ([`StructuralEdit`]):
+//! in the KDM state. **Structural edits (G3)** come from the engine's log ([`StructuralEdit`]):
 //! [`write_changes`] applies them as list edits first, so inserting `n` rows writes `n` row
 //! objects and the cells in them, not the sheet below. **Per-person state (G4)** (the active
 //! sheet, a sheet's zoom, active cell and scroll position) is never written; [`Known`] keeps it
@@ -70,7 +70,7 @@ mod write;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use kition_kit::kdm::{ActorId, DocId, KdmError, ObjectId, Origin, Replica, Schema, Tx};
+use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Schema, Tx};
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
 use kition_sheet_model::Workbook;
 
@@ -98,7 +98,7 @@ pub(crate) type KdmResult<T> = std::result::Result<T, KdmError>;
 
 const SCHEMA: &str = include_str!("../model/schema.json");
 
-/// The `Workbook` object's id: one per replica, minted by [`write_document`] with
+/// The `Workbook` object's id: one per KDM state, minted by [`write_document`] with
 /// [`Tx::create_with_id`], so every reader finds it without an index.
 pub(crate) fn root_id() -> ObjectId {
     ObjectId::from_string("workbook")
@@ -194,7 +194,7 @@ pub use kition_sheet_xlsx::{doc_id_of as xlsx_doc_id, with_doc_id as xlsx_with_d
 /// name with no other format), the engine's JSON, or the active sheet as CSV/TSV.
 pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {
     match ext_of(name).as_str() {
-        "ksheet" => Err(kit_err(format!("{name}: a .ksheet file is written from the workbook's replica (ksheet::encode)"))),
+        "ksheet" => Err(kit_err(format!("{name}: a .ksheet file is written from the workbook's KDM state (ksheet::encode)"))),
         "json" | "scjson" => serde_json::to_vec_pretty(wb).map_err(kit_err),
         "csv" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b',')).unwrap_or_default()),
         "tsv" | "tab" | "txt" => Ok(wb.sheet(wb.active_sheet).map(|sh| kition_sheet_xlsx::write_csv(sh, wb, b'\t')).unwrap_or_default()),
@@ -204,8 +204,8 @@ pub fn encode(name: &str, wb: &Workbook) -> Result<Vec<u8>> {
     }
 }
 
-/// The engine's view of a `kit.sheet` replica: the same [`Workbook`] the rest of the engine knows
-/// (recalculated: the replica stores no formula results), plus the objects [`write_changes`]
+/// The engine's view of a `kit.sheet` KDM state: the same [`Workbook`] the rest of the engine knows
+/// (recalculated: the KDM state stores no formula results), plus the objects [`write_changes`]
 /// needs to find each piece again and each person's own view state ([`Known`]).
 pub struct SheetModel {
     pub workbook: Workbook,
@@ -230,7 +230,7 @@ impl SheetModel {
         Self { workbook, ids, known, shapes: HashMap::new(), cell_index: Vec::new(), threads: None }
     }
 
-    /// Replaces the view after the caller wrote `workbook` to the replica itself (a diff bridge's
+    /// Replaces the view after the caller wrote `workbook` to the KDM state itself (a diff bridge's
     /// [`write_changes`]), with the ids that write left.
     pub fn adopt(&mut self, workbook: Workbook, ids: Ids) {
         self.known.remember(&workbook, &ids);
@@ -242,26 +242,26 @@ impl SheetModel {
         self.threads = None;
     }
 
-    /// Notes the comment threads and comments `replica` holds ([`SheetModel::threads`]).
-    pub(crate) fn note_threads(&mut self, replica: &Replica) {
-        let mut threads: HashSet<ObjectId> = replica.objects_of_type(comments::THREAD).into_iter().collect();
-        threads.extend(replica.objects_of_type(comments::COMMENT));
+    /// Notes the comment threads and comments `kdm_state` holds ([`SheetModel::threads`]).
+    pub(crate) fn note_threads(&mut self, kdm_state: &KdmState) {
+        let mut threads: HashSet<ObjectId> = kdm_state.objects_of_type(comments::THREAD).into_iter().collect();
+        threads.extend(kdm_state.objects_of_type(comments::COMMENT));
         self.threads = Some(threads);
     }
 
     /// [`SheetModel::adopt`] for a write whose changed objects are known (`changed`, the
-    /// replica's): the shapes of the sheets it did not change stay.
-    pub(crate) fn adopt_written(&mut self, replica: &Replica, workbook: Workbook, ids: Ids, changed: &BTreeSet<ObjectId>) {
+    /// KDM state's): the shapes of the sheets it did not change stay.
+    pub(crate) fn adopt_written(&mut self, kdm_state: &KdmState, workbook: Workbook, ids: Ids, changed: &BTreeSet<ObjectId>) {
         let shapes = std::mem::take(&mut self.shapes);
         let mut index = std::mem::take(&mut self.cell_index);
         let sheets_before: Vec<ObjectId> = self.ids.sheets.iter().map(|s| s.object.clone()).collect();
         let threads = self.threads.take();
         self.adopt(workbook, ids);
         self.shapes = shapes;
-        self.note_shapes(replica, Some(changed));
+        self.note_shapes(kdm_state, Some(changed));
         // A write that made, changed or deleted no thread or comment leaves the set as it was; only
         // one that did reads every object's type again (rule P1: one cell's edit reads no other).
-        let is_thread = |id: &ObjectId| replica.object_type(id).is_ok_and(|ty| ty == comments::THREAD || ty == comments::COMMENT);
+        let is_thread = |id: &ObjectId| kdm_state.object_type(id).is_ok_and(|ty| ty == comments::THREAD || ty == comments::COMMENT);
         // A write that did: the threads and comments it made join the set and the ones it deleted
         // leave it, without reading every object's type.
         match threads {
@@ -269,20 +269,20 @@ impl SheetModel {
                 for id in changed {
                     if is_thread(id) {
                         threads.insert(id.clone());
-                    } else if !replica.exists(id) {
+                    } else if !kdm_state.exists(id) {
                         threads.remove(id);
                     }
                 }
                 self.threads = Some(threads);
             }
-            None => self.note_threads(replica),
+            None => self.note_threads(kdm_state),
         }
         // The cell index stays for the sheets whose map and lines the write left as they were: a
         // write of only existing cells' objects. Anything else (a line, a sheet added) drops it.
         let same_sheets = sheets_before.iter().eq(self.ids.sheets.iter().map(|s| &s.object));
         let only_cells = same_sheets
             && changed.len() <= 256
-            && changed.iter().all(|id| self.ids.sheet_of(id).is_some() || replica.object_type(id).is_ok_and(|ty| ty == cells::CELL));
+            && changed.iter().all(|id| self.ids.sheet_of(id).is_some() || kdm_state.object_type(id).is_ok_and(|ty| ty == cells::CELL));
         if only_cells {
             for id in changed {
                 if let Some(slot) = self.ids.sheet_of(id).and_then(|k| index.get_mut(k)) {
@@ -296,12 +296,12 @@ impl SheetModel {
     /// Records the shape of every sheet in `changed` (all of them for `None`) or without one.
     /// After this view's own write (`changed` given), a sheet's threads are the ones its ids'
     /// index holds, so they are not read from every thread's anchor again.
-    pub(crate) fn note_shapes(&mut self, replica: &Replica, changed: Option<&BTreeSet<ObjectId>>) {
+    pub(crate) fn note_shapes(&mut self, kdm_state: &KdmState, changed: Option<&BTreeSet<ObjectId>>) {
         let mut shapes = HashMap::with_capacity(self.ids.sheets.len());
         for sheet in &self.ids.sheets {
             let known = self.shapes.get(&sheet.object).filter(|_| changed.is_some_and(|c| !c.contains(&sheet.object)));
             let threads = sheet.threads.0.as_ref().filter(|_| changed.is_some());
-            if let Some(shape) = known.copied().or_else(|| read::sheet_shape_with(replica, &sheet.object, threads).ok()) {
+            if let Some(shape) = known.copied().or_else(|| read::sheet_shape_with(kdm_state, &sheet.object, threads).ok()) {
                 shapes.insert(sheet.object.clone(), shape);
             }
         }
@@ -312,7 +312,7 @@ impl SheetModel {
     /// whose shape is unchanged, and new lines at the end of theirs): those cells read again,
     /// recalculated. `false`, the view unchanged, when the change is anything else (a full read
     /// is needed).
-    fn apply_cells(&mut self, replica: &Replica, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> bool {
+    fn apply_cells(&mut self, kdm_state: &KdmState, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> bool {
         let mut sheets = HashSet::new();
         let mut objects = HashSet::new();
         let mut lines = HashSet::new();
@@ -321,7 +321,7 @@ impl SheetModel {
                 sheets.insert(k);
                 continue;
             }
-            match replica.object_type(id) {
+            match kdm_state.object_type(id) {
                 Ok(ty) if ty == cells::CELL => {
                     objects.insert(id.clone());
                 }
@@ -331,7 +331,7 @@ impl SheetModel {
                 // Deleted (a cleared cell's object): its entry's removal changed its sheet. Read
                 // as a cell too: an entry may still name it (a merge kept the entry, not the
                 // object), and that cell is no cell any more.
-                Err(_) if !replica.exists(id) && *id != root_id() => {
+                Err(_) if !kdm_state.exists(id) && *id != root_id() => {
                     objects.insert(id.clone());
                 }
                 _ => return false,
@@ -339,7 +339,7 @@ impl SheetModel {
         }
         // A deleted object the view holds other than a cell (a line, a name, an image, a sheet: an
         // undo of the step that made it, which may not change what listed it) needs a full read.
-        let deleted: HashSet<&ObjectId> = objects.iter().filter(|id| !replica.exists(id)).collect();
+        let deleted: HashSet<&ObjectId> = objects.iter().filter(|id| !kdm_state.exists(id)).collect();
         // A comment thread deleted: its sheet did not change, so a full read finds it gone.
         let thread_gone = match &self.threads {
             Some(threads) => deleted.iter().any(|id| threads.contains(*id)),
@@ -358,7 +358,7 @@ impl SheetModel {
         let mut shapes = Vec::with_capacity(sheets.len());
         for &k in &sheets {
             let Some(object) = self.ids.sheets.get(k).map(|s| s.object.clone()) else { return false };
-            match (self.shapes.get(&object), read::sheet_shape(replica, &object)) {
+            match (self.shapes.get(&object), read::sheet_shape(kdm_state, &object)) {
                 (Some(before), Ok(now)) if *before == now => shapes.push((object, now)),
                 _ => return false,
             }
@@ -367,7 +367,7 @@ impl SheetModel {
         let mut ids = self.ids.clone();
         // Taken: a full reload (when this fails) starts a new one anyway.
         let mut index = std::mem::take(&mut self.cell_index);
-        match read::reread_cells(replica, blobs, &mut workbook, &mut ids, &mut index, &sheets, &objects, &lines) {
+        match read::reread_cells(kdm_state, blobs, &mut workbook, &mut ids, &mut index, &sheets, &objects, &lines) {
             Ok(true) => {}
             _ => return false,
         }
@@ -391,20 +391,20 @@ impl SheetModel {
         &self.known
     }
 
-    fn reload(&mut self, replica: &Replica, blobs: &dyn BlobSource) -> Result<()> {
+    fn reload(&mut self, kdm_state: &KdmState, blobs: &dyn BlobSource) -> Result<()> {
         self.known.remember(&self.workbook, &self.ids);
-        let (mut workbook, ids) = read_document_known(replica, blobs, &self.known).map_err(kit_err)?;
+        let (mut workbook, ids) = read_document_known(kdm_state, blobs, &self.known).map_err(kit_err)?;
         recalc(&mut workbook);
         self.workbook = workbook;
         self.ids = ids;
-        self.note_shapes(replica, None);
-        self.note_threads(replica);
+        self.note_shapes(kdm_state, None);
+        self.note_threads(kdm_state);
         self.cell_index.clear();
         Ok(())
     }
 }
 
-/// Recalculates every formula (results are not stored in the replica).
+/// Recalculates every formula (results are not stored in the KDM state).
 fn recalc(wb: &mut Workbook) {
     kition_sheet_calc::Calc::new().recalc_all(wb);
 }
@@ -421,20 +421,20 @@ impl KitModel for SheetModel {
         Arc::new(Schema::parse(SCHEMA).expect("model/schema.json is a fixed, tested file"))
     }
 
-    fn load(replica: &Replica, blobs: &dyn BlobSource) -> Result<Self> {
-        let (mut workbook, ids) = read_document(replica, blobs).map_err(kit_err)?;
+    fn load(kdm_state: &KdmState, blobs: &dyn BlobSource) -> Result<Self> {
+        let (mut workbook, ids) = read_document(kdm_state, blobs).map_err(kit_err)?;
         recalc(&mut workbook);
         let mut model = Self::from_parts(workbook, ids);
-        model.note_shapes(replica, None);
-        model.note_threads(replica);
+        model.note_shapes(kdm_state, None);
+        model.note_threads(kdm_state);
         Ok(model)
     }
 
     /// Reads again only the cells that changed when nothing else did; otherwise reloads
     /// the whole view. Either way each person's own state stays (G4).
-    fn apply(&mut self, replica: &Replica, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> Result<Damage> {
-        if !self.apply_cells(replica, changed, blobs) {
-            self.reload(replica, blobs)?;
+    fn apply(&mut self, kdm_state: &KdmState, changed: &BTreeSet<ObjectId>, blobs: &dyn BlobSource) -> Result<Damage> {
+        if !self.apply_cells(kdm_state, changed, blobs) {
+            self.reload(kdm_state, blobs)?;
         }
         Ok(Damage::Full)
     }
@@ -443,28 +443,28 @@ impl KitModel for SheetModel {
         validate::validate(tx, changed).map_err(kit_err)
     }
 
-    fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<Replica> {
+    fn import(name: &str, bytes: &[u8], blobs: &mut dyn BlobSink, actor: ActorId) -> Result<KdmState> {
         // A `.ksheet` is the workbook's content: the same document, same ids.
         if ext_of(name) == "ksheet" || ksheet::is_ksheet(bytes) {
             return ksheet::open(bytes, actor);
         }
         let workbook = decode(name, bytes)?;
         let mut ids = Ids::default();
-        let (replica, ()) = Replica::create_with(Self::schema(), file_doc_id(&workbook), actor, &Origin::system("import"), |tx| {
+        let (kdm_state, ()) = KdmState::create_with(Self::schema(), file_doc_id(&workbook), actor, &Origin::system("import"), |tx| {
             write_document(tx, &workbook, &mut ids, blobs)?;
             Ok(())
         })
         .map_err(kit_err)?;
-        Ok(replica)
+        Ok(kdm_state)
     }
 
-    fn export(&self, replica: &Replica, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
+    fn export(&self, kdm_state: &KdmState, name: &str, _blobs: &dyn BlobSource) -> Result<Vec<u8>> {
         if ext_of(name) == "ksheet" {
-            return ksheet::encode(replica);
+            return ksheet::encode(kdm_state);
         }
         // The file carries the document it is a copy of (Q5).
         let mut workbook = self.workbook.clone();
-        workbook.identities.document = Some(replica.doc_id().to_string());
+        workbook.identities.document = Some(kdm_state.doc_id().to_string());
         encode(name, &workbook)
     }
 }

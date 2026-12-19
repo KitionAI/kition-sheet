@@ -1,7 +1,7 @@
 format: 1
 id: sheet.collab.live/two-writers
 feature: sheet.collab.live
-intent: "Two Sheet replicas enter text in different cells from one save point. Both see both entries and personal undo preserves the other entry."
+intent: "Two Sheet KDM states enter text in different cells from one save point. Both see both entries and personal undo preserves the other entry."
 layer: gate
 dimension: collab
 source:

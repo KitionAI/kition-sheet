@@ -1,10 +1,10 @@
 //! The bridge's costs at 10,000, 100,000 and 1,000,000 cells (plain model), ignored by default. Each size runs in a process of its own, so the peak
 //! memory is that size's alone:
 //! `cargo test --release -p kdm-model --test perf_scale -- --ignored --nocapture --exact cells_10k`
-//! (and `cells_100k`, `cells_1m`). Each prints one line: the import (a new replica), the
+//! (and `cells_100k`, `cells_1m`). Each prints one line: the import (a new KDM state), the
 //! snapshot's and the content's bytes, opening each, one cell edited (the median of 5, split into
 //! the diff written, the positions projected, the bare commit and the view adopted), the size of
-//! that change, its import by another replica (the median of 5), the `.xlsx` the kit writes, and
+//! that change, its import by another KDM state (the median of 5), the `.xlsx` the kit writes, and
 //! the process's peak resident memory (Linux; `n/a` elsewhere); at a million cells the edit must
 //! stay under 50 ms. One test runs in every (debug) CI build: an edit costs about the same in a
 //! sheet a hundred times longer. Native only (the clock).
@@ -77,7 +77,7 @@ fn measure(name: &str, rows: u32) -> Duration {
     let import = t.elapsed();
     drop(wb);
     let snapshot = created.snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
-    let content = created.replica().content_snapshot().unwrap_or_else(|e| panic!("content: {e}"));
+    let content = created.kdm_state().content_snapshot().unwrap_or_else(|e| panic!("content: {e}"));
     drop(created);
     let t = Instant::now();
     let from_content = SheetSession::open_snapshot(&content, MemoryBlobs::default()).unwrap_or_else(|e| panic!("open content: {e}"));

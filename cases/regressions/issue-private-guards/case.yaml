@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-private-guards
 feature: sheet.agent.independent-reading
-intent: Private derived guards stay out of public receipts while continuing to refuse stale writes, and replica operations follow document replacement.
+intent: Private derived guards stay out of public receipts while continuing to refuse stale writes, and KDM state operations follow document replacement.
 layer: gate
 dimension: collab
 source: {kind: synthetic, from: a code review, license: Apache-2.0}

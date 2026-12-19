@@ -1,10 +1,10 @@
-//! The command bridge to each workbook's KDM replica (Kition phase 3f, Task 2), the design of
+//! The command bridge to each workbook's KDM state (Kition phase 3f, Task 2), the design of
 //! Kition Slide's, Film's and Photo's.
 //!
-//! A document's replica ([`kdm_model::SheetSession`]) is its shared source of truth;
+//! A document's KDM state ([`kdm_model::SheetSession`]) is its shared source of truth;
 //! [`DocState::wb`] is the engine's own view of it. Commands run exactly as before on the
 //! in-memory [`Workbook`]; at the end of every [`Session::execute`] (a command run by another
-//! included) the bridge writes what changed since the replica last saw it ([`Link::synced`]) as
+//! included) the bridge writes what changed since the KDM state last saw it ([`Link::synced`]) as
 //! one transaction, with the structural edits the command logged
 //! ([`DocState::take_structural_edits`]: taken after every command, so each edit's sheet index is
 //! the workbook's as the command left it). An undoable command's commands are part of its one
@@ -15,19 +15,19 @@
 //! the redo steps survive. The panic guard's rollback after commands that already wrote is
 //! written too, as part of the step below it.
 //!
-//! Undo is per person: each history step remembers how many replica undo steps it took
-//! ([`crate::HistoryEntry::steps`]); undo and redo step the replica that many times and take the
-//! replica's result (with every collaborator's edit since, recalculated: formula results are
+//! Undo is per person: each history step remembers how many KDM state undo steps it took
+//! ([`crate::HistoryEntry::steps`]); undo and redo step the KDM state that many times and take the
+//! KDM state's result (with every collaborator's edit since, recalculated: formula results are
 //! derived) as the workbook, not the engine's own snapshot; the active sheet follows the
 //! snapshot's by name. The selection, each sheet's remembered selection, the clipboard, the edit
 //! mode, the active sheet, and each sheet's zoom, active cell and scroll position are this
-//! person's own: never written ([`kdm_model::Known`] keeps them across the replica's reads).
+//! person's own: never written ([`kdm_model::Known`] keeps them across the KDM state's reads).
 //! After an import the selection follows its sheet and its rows and columns by object (a row
 //! inserted above moves it down; a deleted one leaves it on the line now in its place), and each
 //! sheet's remembered selection follows its sheet ([`DocState::follow_kdm`]).
 //!
-//! A replica that refuses a write or an undo is left ([`Session::kdm_resets`]): the document keeps
-//! working from its own history snapshots, and the next edit makes a fresh replica.
+//! A KDM state that refuses a write or an undo is left ([`Session::kdm_resets`]): the document keeps
+//! working from its own history snapshots, and the next edit makes a fresh KDM state.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -47,26 +47,26 @@ pub fn local_person() -> Origin {
 }
 
 fn kdm_error(error: impl std::fmt::Display) -> EngineError {
-    EngineError::Other(format!("workbook replica: {error}"))
+    EngineError::Other(format!("workbook KDM state: {error}"))
 }
 
-fn no_replica() -> EngineError {
-    EngineError::Other("the workbook has no replica and none could be made".into())
+fn no_kdm_state() -> EngineError {
+    EngineError::Other("the workbook has no KDM state and none could be made".into())
 }
 
 /// One document's bridge state.
 #[derive(Debug)]
 pub struct Link {
-    /// The replica, made lazily (the first edit or passthrough); `None` again after a reset.
+    /// The KDM state, made lazily (the first edit or passthrough); `None` again after a reset.
     pub(crate) kdm: Option<SheetSession>,
-    /// The workbook as last written to (or read from) the replica.
+    /// The workbook as last written to (or read from) the KDM state.
     pub(crate) synced: Arc<Workbook>,
     pub(crate) resets: u64,
     /// How many undo steps [`DocState::push_undo`] ever pushed (only grows).
     pub(crate) pushed: u64,
     /// [`Link::pushed`] when the bridge last looked.
     pub(crate) mark: u64,
-    /// Replica steps the commands an undoable command ran have written: they belong to the step
+    /// KDM state steps the commands an undoable command ran have written: they belong to the step
     /// it pushes when it ends.
     pub(crate) pending: u32,
 }
@@ -87,12 +87,12 @@ pub(crate) struct Place {
 }
 
 impl DocState {
-    /// The document's replica, if it has made one.
+    /// The document's KDM state, if it has made one.
     pub fn kdm(&self) -> Option<&SheetSession> {
         self.link.kdm.as_ref()
     }
 
-    /// The workbook as a file of it holds it: naming the document its replica is of, so the file
+    /// The workbook as a file of it holds it: naming the document its KDM state is of, so the file
     /// opened in another workspace is the same document (kit-data sheet.md Q5).
     pub fn file_workbook(&self) -> Workbook {
         let mut wb = (*self.wb).clone();
@@ -102,12 +102,12 @@ impl DocState {
         wb
     }
 
-    /// How many times the document left its replica (a write or undo the replica refused).
+    /// How many times the document left its KDM state (a write or undo the KDM state refused).
     pub fn kdm_resets(&self) -> u64 {
         self.link.resets
     }
 
-    /// Writes what the workbook changed since the replica last saw it, at the end of a command
+    /// Writes what the workbook changed since the KDM state last saw it, at the end of a command
     /// (see the module docs). `captured`: the command ran inside an undoable one, whose step its
     /// writes belong to.
     pub(crate) fn sync_kdm(&mut self, origin: &Origin, captured: bool) {
@@ -135,7 +135,7 @@ impl DocState {
             let _ = self.record_kdm(&Origin::system("view"), &edits);
         } else {
             // A command rolled back after the commands it ran had written: those writes and the
-            // rollback net nothing, and undo with the step below; they cleared the replica's redo
+            // rollback net nothing, and undo with the step below; they cleared the KDM state's redo
             // steps, so the history's go too.
             let steps = if changed { self.record_kdm(origin, &edits).map_or(0, |n| pending.saturating_add(n)) } else { pending };
             if let Some(top) = self.undo.last_mut() {
@@ -147,8 +147,8 @@ impl DocState {
         self.trim_kdm();
     }
 
-    /// Writes the workbook on top of the replica (made now, baselined on [`Link::synced`], if
-    /// there is none) and answers the undo steps that took; `None` when the replica refused and
+    /// Writes the workbook on top of the KDM state (made now, baselined on [`Link::synced`], if
+    /// there is none) and answers the undo steps that took; `None` when the KDM state refused and
     /// was left.
     fn record_kdm(&mut self, origin: &Origin, edits: &[StructuralEdit]) -> Option<u32> {
         let after = self.wb.clone();
@@ -156,7 +156,7 @@ impl DocState {
             match SheetSession::create(&self.link.synced) {
                 Ok(kdm) => self.link.kdm = Some(kdm),
                 Err(error) => {
-                    log::warn!("the workbook can't be held in a replica: {error}");
+                    log::warn!("the workbook can't be held in a KDM state: {error}");
                     self.link.synced = after;
                     return Some(0);
                 }
@@ -169,14 +169,14 @@ impl DocState {
                 Some(steps)
             }
             Err(error) => {
-                log::warn!("the workbook replica refused an edit: {error}");
+                log::warn!("the workbook KDM state refused an edit: {error}");
                 self.detach_kdm();
                 None
             }
         }
     }
 
-    /// The replica, made now from the current workbook if there is none yet (anything not written
+    /// The KDM state, made now from the current workbook if there is none yet (anything not written
     /// yet is written first).
     pub(crate) fn ensure_kdm(&mut self, origin: &Origin) -> Option<&mut SheetSession> {
         self.sync_kdm(origin, false);
@@ -187,7 +187,7 @@ impl DocState {
                     self.link.synced = self.wb.clone();
                 }
                 Err(error) => {
-                    log::warn!("the workbook can't be held in a replica: {error}");
+                    log::warn!("the workbook can't be held in a KDM state: {error}");
                     return None;
                 }
             }
@@ -195,7 +195,7 @@ impl DocState {
         self.link.kdm.as_mut()
     }
 
-    /// Leaves the replica: every step's replica steps were the dropped replica's, and a fresh
+    /// Leaves the KDM state: every step's KDM state steps were the dropped KDM state's, and a fresh
     /// one never holds them.
     pub(crate) fn detach_kdm(&mut self) {
         self.link.kdm = None;
@@ -209,16 +209,16 @@ impl DocState {
     }
 
     /// In an ordered session each accepted submission, including a group of commands,
-    /// is one personal history step. The replica owns that boundary.
+    /// is one personal history step. The KDM state owns that boundary.
     pub(crate) fn step_live(&mut self, undo: bool, scope: UndoScope) -> Result<bool> {
         let place = self.place();
-        let kdm = self.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = self.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         let (outcome, _) = if undo { kdm.undo_in(scope) } else { kdm.redo_in(scope) }.map_err(kdm_error)?;
         self.follow_kdm(place);
         Ok(outcome.steps() != 0)
     }
 
-    /// Lets the replica forget the steps the history can no longer take, and their blobs.
+    /// Lets the KDM state forget the steps the history can no longer take, and their blobs.
     pub(crate) fn trim_kdm(&mut self) {
         let sum = |v: &[HistoryEntry]| v.iter().map(|e| e.steps as usize).sum::<usize>();
         let undo = sum(&self.undo).saturating_add(self.link.pending as usize);
@@ -228,23 +228,23 @@ impl DocState {
         }
     }
 
-    /// After undo or redo set the workbook to the step's own snapshot: steps the replica too
+    /// After undo or redo set the workbook to the step's own snapshot: steps the KDM state too
     /// (`steps` times) and takes its view (with every collaborator's edit since) instead, on the
-    /// snapshot's active sheet. Without a replica the snapshot stays.
+    /// snapshot's active sheet. Without a KDM state the snapshot stays.
     ///
-    /// The replica passes over a step whose objects are gone since (say an agent deleted the sheet
+    /// The KDM state passes over a step whose objects are gone since (say an agent deleted the sheet
     /// a person's step edited) and goes on to the one below in the same call (`UndoOutcome`): so
-    /// the calls may take back fewer of this step's replica steps than they took off the stack, or
+    /// the calls may take back fewer of this step's KDM state steps than they took off the stack, or
     /// reach below it into the scope's next history steps. The history step, now on the other
-    /// stack, counts the replica steps the calls left there, and the history steps below whose
-    /// replica steps went with it leave their stack ([`absorb`]). A replica with nothing left to
-    /// take stays as it is; only a replica that refuses is left.
+    /// stack, counts the KDM state steps the calls left there, and the history steps below whose
+    /// KDM state steps went with it leave their stack ([`absorb`]). A KDM state with nothing left to
+    /// take stays as it is; only a KDM state that refuses is left.
     pub(crate) fn step_kdm(&mut self, steps: u32, undo: bool, scope: UndoScope) {
         if steps > 0
             && let Some(kdm) = self.link.kdm.as_mut()
         {
             let Some((made, beyond)) = take_steps(kdm, steps, undo, scope) else {
-                log::warn!("the workbook replica refused an undo or redo");
+                log::warn!("the workbook KDM state refused an undo or redo");
                 self.detach_kdm();
                 return;
             };
@@ -263,7 +263,7 @@ impl DocState {
                 wb.active_sheet = i;
                 // This person's own: the view remembers it, and nothing is written.
                 if let Err(error) = kdm.record(&Origin::system("view"), &wb, &[]) {
-                    log::warn!("the workbook replica refused the active sheet: {error}");
+                    log::warn!("the workbook KDM state refused the active sheet: {error}");
                 }
             }
             self.wb = Arc::new(wb);
@@ -273,10 +273,10 @@ impl DocState {
         self.trim_kdm();
     }
 
-    /// A step under the other scope's later ones: the replica undoes (or redoes) the step's
+    /// A step under the other scope's later ones: the KDM state undoes (or redoes) the step's
     /// `steps` transactions of `scope` and the workbook becomes its view, with the other scope's
-    /// later edits and every collaborator's. `None`, changing nothing, when the replica does not
-    /// hold them; else the replica steps the calls left on the other stack, and how many they
+    /// later edits and every collaborator's. `None`, changing nothing, when the KDM state does not
+    /// hold them; else the KDM state steps the calls left on the other stack, and how many they
     /// took off beyond this step's (passed over, [`DocState::step_kdm`]), for the caller, which
     /// moves the step to the other stack, gives the steps beyond to [`absorb`], then trims
     /// ([`DocState::trim_kdm`]).
@@ -287,7 +287,7 @@ impl DocState {
             return None;
         }
         let Some(taken) = take_steps(kdm, steps, undo, scope) else {
-            log::warn!("the workbook replica refused an undo or redo");
+            log::warn!("the workbook KDM state refused an undo or redo");
             self.detach_kdm();
             return None;
         };
@@ -299,7 +299,7 @@ impl DocState {
             wb.active_sheet = i;
             // This person's own: the view remembers it, and nothing is written.
             if let Err(error) = kdm.record(&Origin::system("view"), &wb, &[]) {
-                log::warn!("the workbook replica refused the active sheet: {error}");
+                log::warn!("the workbook KDM state refused the active sheet: {error}");
             }
         }
         self.wb = Arc::new(wb);
@@ -308,7 +308,7 @@ impl DocState {
         Some(taken)
     }
 
-    /// Where the selection is, by object (the replica's view is the workbook as of the last sync).
+    /// Where the selection is, by object (the KDM state's view is the workbook as of the last sync).
     fn place(&self) -> Option<Place> {
         let ids = self.link.kdm.as_ref()?.model().ids();
         let active = self.wb.active_sheet;
@@ -321,7 +321,7 @@ impl DocState {
         })
     }
 
-    /// After an import: the workbook follows the replica (its view, recalculated), and the
+    /// After an import: the workbook follows the KDM state (its view, recalculated), and the
     /// selection follows its sheet, rows and columns; each sheet's remembered selection follows
     /// its sheet.
     pub(crate) fn follow_kdm(&mut self, before: Option<Place>) {
@@ -352,7 +352,7 @@ impl DocState {
     }
 }
 
-/// Undoes (or redoes) `steps` replica steps of `scope`: calls the replica until the steps it took
+/// Undoes (or redoes) `steps` KDM state steps of `scope`: calls the KDM state until the steps it took
 /// off its stack (passed over or taken back, `UndoOutcome`) reach `steps`, or it has none left.
 /// Answers how many it took back and how many it took off beyond `steps`; `None` when it refused.
 fn take_steps(kdm: &mut SheetSession, steps: u32, undo: bool, scope: UndoScope) -> Option<(u32, usize)> {
@@ -372,8 +372,8 @@ fn take_steps(kdm: &mut SheetSession, steps: u32, undo: bool, scope: UndoScope) 
     Some((made, consumed.saturating_sub(want)))
 }
 
-/// Replica steps of `scope` taken off beyond a history step's own (the replica passed over its
-/// step and went on below): the history steps of `scope` below, from the top, whose replica steps
+/// KDM state steps of `scope` taken off beyond a history step's own (the KDM state passed over its
+/// step and went on below): the history steps of `scope` below, from the top, whose KDM state steps
 /// went with it leave `stack`, and one only partly taken keeps the rest.
 pub(crate) fn absorb(stack: &mut Vec<HistoryEntry>, scope: UndoScope, mut beyond: usize) {
     while beyond > 0 {
@@ -454,11 +454,11 @@ fn follow_lines(sel: &mut Selection, rows: (&[ObjectId], &[ObjectId]), cols: (&[
 }
 
 impl Session {
-    /// Imports a file difference without replacing this session's replica or undo histories.
+    /// Imports a file difference without replacing this session's KDM state or undo histories.
     pub fn reconcile_workbook(&mut self, fresh: &Workbook) -> Result<()> {
         let st = self.doc_mut()?;
         let place = st.place();
-        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         kdm.reconcile_file(fresh).map_err(kdm_error)?;
         st.follow_kdm(place);
         for sheet in &mut Arc::make_mut(&mut st.wb).sheets {
@@ -508,8 +508,8 @@ impl Session {
         self.capturing
     }
 
-    /// [`Session::execute`] as `origin` (a person, an agent): the replica records the edit as
-    /// theirs, and it undoes as this replica's own step.
+    /// [`Session::execute`] as `origin` (a person, an agent): the KDM state records the edit as
+    /// theirs, and it undoes as this KDM state's own step.
     pub fn execute_as(&mut self, id: &str, params: serde_json::Value, origin: &Origin) -> Result<serde_json::Value> {
         let previous = self.set_origin(Some(origin.clone()));
         let r = self.execute(id, params);
@@ -517,7 +517,7 @@ impl Session {
         r
     }
 
-    /// After a command: replicates every document's changes. A replica whose write panicked is
+    /// After a command: replicates every document's changes. A KDM state whose write panicked is
     /// left (a reset), never the session.
     pub(crate) fn sync_all_kdm(&mut self, captured: bool) {
         let origin = self.origin();
@@ -529,38 +529,38 @@ impl Session {
         }
     }
 
-    /// The active document's replica, if it has made one (never makes one).
+    /// The active document's KDM state, if it has made one (never makes one).
     pub fn kdm(&self) -> Option<&SheetSession> {
         self.active()?.kdm()
     }
 
-    /// How many times the active document left its replica. Hosts watch this: the next edit's
-    /// fresh replica is a new KDM document collaborators must join from its snapshot.
+    /// How many times the active document left its KDM state. Hosts watch this: the next edit's
+    /// fresh KDM state is a new KDM document collaborators must join from its snapshot.
     pub fn kdm_resets(&self) -> u64 {
         self.active().map_or(0, DocState::kdm_resets)
     }
 
-    /// The active document's KDM identity, `None` before it has made a replica.
+    /// The active document's KDM identity, `None` before it has made a KDM state.
     pub fn doc_id(&self) -> Option<String> {
         Some(self.kdm()?.doc_id().to_string())
     }
 
     fn active_kdm(&mut self) -> Result<&mut SheetSession> {
         let origin = self.origin();
-        self.doc_mut()?.ensure_kdm(&origin).ok_or_else(no_replica)
+        self.doc_mut()?.ensure_kdm(&origin).ok_or_else(no_kdm_state)
     }
 
-    /// The active document's replica version.
+    /// The active document's KDM state version.
     pub fn version(&mut self) -> Result<Version> {
         Ok(self.active_kdm()?.version())
     }
 
-    /// The active document's replica as a snapshot, for a peer ([`Session::open_snapshot`]).
+    /// The active document's KDM state as a snapshot, for a peer ([`Session::open_snapshot`]).
     pub fn snapshot(&mut self) -> Result<Vec<u8>> {
         self.active_kdm()?.snapshot().map_err(kdm_error)
     }
 
-    /// SHA-256 of the active document's replicated state: equal on replicas that converged.
+    /// SHA-256 of the active document's replicated state: equal on KDM states that converged.
     pub fn state_hash(&mut self) -> Result<String> {
         self.active_kdm()?.state_hash().map_err(kdm_error)
     }
@@ -570,7 +570,7 @@ impl Session {
         self.active_kdm()?.export_changes(since).map_err(kdm_error)
     }
 
-    /// Every blob the active document's replica references or can still bring back.
+    /// Every blob the active document's KDM state references or can still bring back.
     pub fn blobs(&mut self) -> Result<MemoryBlobs> {
         Ok(self.active_kdm()?.blobs().clone())
     }
@@ -579,18 +579,18 @@ impl Session {
     pub fn add_blobs(&mut self, blobs: &MemoryBlobs) -> Result<()> {
         let origin = self.origin();
         let st = self.doc_mut()?;
-        st.ensure_kdm(&origin).ok_or_else(no_replica)?;
+        st.ensure_kdm(&origin).ok_or_else(no_kdm_state)?;
         let place = st.place();
-        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         kdm.add_blobs(blobs);
-        // A view left stale by changes that arrived before their blobs follows the replica now.
+        // A view left stale by changes that arrived before their blobs follows the KDM state now.
         if kdm.view_stale() && kdm.retry_view().unwrap_or(false) {
             st.follow_kdm(place);
         }
         Ok(())
     }
 
-    /// The assets the active document's replica references, each with whether this session has
+    /// The assets the active document's KDM state references, each with whether this session has
     /// its bytes (kit-data sheet.md Q6: the editor puts what it has into the host's asset store
     /// and fetches what it lacks).
     pub fn assets(&mut self) -> Result<Vec<(String, bool)>> {
@@ -606,9 +606,9 @@ impl Session {
     pub fn add_assets(&mut self, assets: &MemoryBlobs) -> Result<bool> {
         let origin = self.origin();
         let st = self.doc_mut()?;
-        st.ensure_kdm(&origin).ok_or_else(no_replica)?;
+        st.ensure_kdm(&origin).ok_or_else(no_kdm_state)?;
         let place = st.place();
-        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         let filled = kdm.add_assets(assets).map_err(kdm_error)?;
         if filled {
             st.follow_kdm(place);
@@ -622,16 +622,16 @@ impl Session {
         Ok(MemoryBlobs(self.active_kdm()?.blobs_since(since).into_iter().collect()))
     }
 
-    /// Imports a collaborator's (or stored) changes into the active document's replica (their
+    /// Imports a collaborator's (or stored) changes into the active document's KDM state (their
     /// blobs added first, [`Session::add_blobs`]). Local edits not written yet are written first.
-    /// The workbook (recalculated) and the selection follow the replica; one whose view could not
+    /// The workbook (recalculated) and the selection follow the KDM state; one whose view could not
     /// be loaded from it leaves it (a reset) rather than diff against it later.
     pub fn import_changes(&mut self, bytes: &[u8]) -> Result<Damage> {
         let origin = self.origin();
         let st = self.doc_mut()?;
-        st.ensure_kdm(&origin).ok_or_else(no_replica)?;
+        st.ensure_kdm(&origin).ok_or_else(no_kdm_state)?;
         let place = st.place();
-        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         let before = kdm.version();
         let result = kdm.import_changes(bytes);
         let changed = kdm.version() != before;
@@ -644,7 +644,7 @@ impl Session {
                 st.sync_kdm(&Origin::system("file units"), false);
             }
         } else if changed && kdm.view_stale() && kdm.missing_blobs() {
-            // The changes reference blobs still on their way: the replica keeps them and the view
+            // The changes reference blobs still on their way: the KDM state keeps them and the view
             // stays as it was until `add_blobs` brings what it lacks (architecture section 16,
             // "missing blobs arrive late without corrupting the document").
             st.trim_kdm();
@@ -656,27 +656,27 @@ impl Session {
         result.map_err(kdm_error)
     }
 
-    /// Takes a draft's changes (made on a replica forked from this one, `mergeChanges`) into the
+    /// Takes a draft's changes (made on a KDM state forked from this one, `mergeChanges`) into the
     /// active workbook as one undo step of the person who accepts it, even when `origin` is an
-    /// agent's (KitModel M12a: the replica records it in the person's history too), as a command's
+    /// agent's (KitModel M12a: the KDM state records it in the person's history too), as a command's
     /// edit is: local edits not written yet are written first, the workbook (recalculated) and its
-    /// selection follow the replica, and one Undo takes the whole draft back. Add the draft's blobs
+    /// selection follow the KDM state, and one Undo takes the whole draft back. Add the draft's blobs
     /// first ([`Session::add_blobs`]). A refused merge changes nothing. Answers the undo scope of
     /// the step (`None`: the draft changed nothing) and the damage.
     pub fn merge_changes(&mut self, bytes: &[u8], origin: &Origin) -> Result<(Option<UndoScope>, Damage)> {
         self.take_in("Merge Draft", |kdm| kdm.merge_changes(bytes, origin))
     }
 
-    /// Writes the state a snapshot holds (a checkpoint of this workbook, `replica/restore`) over
+    /// Writes the state a snapshot holds (a checkpoint of this workbook, `kdmState/restore`) over
     /// the active workbook by object id, as one undo step of `origin`'s scope, taken in as a
     /// merged draft is ([`Session::merge_changes`]). Nothing changes when the states are equal.
     pub fn restore_state(&mut self, snapshot: &[u8], origin: &Origin) -> Result<Damage> {
         self.take_in("Restore Version", |kdm| kdm.restore_state(snapshot, origin)).map(|(_, damage)| damage)
     }
 
-    /// One transaction `write` makes on the active workbook's replica, taken into the workbook as
-    /// a command's step: the workbook follows the replica, and the history gets the step (its undo
-    /// steps the replica's) when the transaction is one.
+    /// One transaction `write` makes on the active workbook's KDM state, taken into the workbook as
+    /// a command's step: the workbook follows the KDM state, and the history gets the step (its undo
+    /// steps the KDM state's) when the transaction is one.
     fn take_in(
         &mut self,
         label: &str,
@@ -685,10 +685,10 @@ impl Session {
         let now = self.origin();
         let st = self.doc_mut()?;
         st.sync_kdm(&now, false);
-        st.ensure_kdm(&now).ok_or_else(no_replica)?;
+        st.ensure_kdm(&now).ok_or_else(no_kdm_state)?;
         let place = st.place();
         let (before, selection) = (st.wb.clone(), st.selection.clone());
-        let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
+        let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         let version = kdm.version();
         let result = write(kdm);
         let changed = kdm.version() != version;
@@ -698,7 +698,7 @@ impl Session {
         } else if changed {
             st.detach_kdm();
         }
-        // The step goes in the scope the replica recorded it in (a merged draft: the person's,
+        // The step goes in the scope the KDM state recorded it in (a merged draft: the person's,
         // even when an agent made it).
         if follow && let Ok((Some(scope), _)) = &result {
             st.push_undo(HistoryEntry { label: label.to_owned(), wb: before, selection, steps: 1, scope: *scope });
@@ -715,8 +715,8 @@ impl Session {
         format!("Book{n}")
     }
 
-    /// Opens another replica's snapshot (with the blobs it references) as a new document, a
-    /// replica of the same KDM document under a fresh actor, and makes it active: clean, with an
+    /// Opens another KDM state's snapshot (with the blobs it references) as a new document, a
+    /// KDM state of the same KDM document under a fresh actor, and makes it active: clean, with an
     /// empty history.
     pub fn open_snapshot(&mut self, bytes: &[u8], blobs: MemoryBlobs) -> Result<usize> {
         let kdm = SheetSession::open_snapshot(bytes, blobs).map_err(kdm_error)?;
@@ -727,7 +727,7 @@ impl Session {
     }
 
     /// Opens a `.ksheet` file (Kition Sheet's own, kit-data sheet.md Q1): its content is the
-    /// replica, so the workbook is the same document with the same ids. Opens clean.
+    /// KDM state, so the workbook is the same document with the same ids. Opens clean.
     pub fn open_ksheet(&mut self, bytes: &[u8]) -> Result<usize> {
         let content = kdm_model::ksheet::content(bytes).map_err(kdm_error)?;
         let index = self.open_snapshot(&content, MemoryBlobs::default())?;
@@ -736,37 +736,44 @@ impl Session {
         Ok(index)
     }
 
-    /// The active workbook's `.ksheet` file: its replica's content (made now if there is none
+    /// The active workbook's `.ksheet` file: its KDM state's content (made now if there is none
     /// yet), without row and column history (`kdm_model::ksheet::encode`).
     pub fn ksheet_bytes(&mut self) -> Result<Vec<u8>> {
-        kdm_model::ksheet::encode(self.active_kdm()?.replica()).map_err(kdm_error)
+        kdm_model::ksheet::encode(self.active_kdm()?.kdm_state()).map_err(kdm_error)
     }
 
-    /// [`Session::open_snapshot`] for a host that keeps a document's replica beside its saved
-    /// file `name`. The file is what the person saved: when `file` is not empty and the replica
-    /// does not hold its content (id-blind), the file wins, recorded onto the replica as one
-    /// `import` transaction (not an undo step) under the replica's own identity, so collaborators
+    /// [`Session::open_snapshot`] for a host that keeps a document's KDM state beside its saved
+    /// file `name`. The file is what the person saved: when `file` is not empty and the KDM state
+    /// does not hold its content (id-blind), the file wins, recorded onto the KDM state as one
+    /// `import` transaction (not an undo step) under the KDM state's own identity, so collaborators
     /// get it as ordinary changes. Either way the file's own view state (its active sheet, each
     /// sheet's zoom, active cell and scroll position) is this person's. The document opens clean.
-    /// The file wins in the comments too: [`Session::open_with_replica_keeping`] keeps the
-    /// replica's when the file is unchanged since.
-    pub fn open_with_replica(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
-        self.open_with_replica_keeping(name, file, snapshot, blobs, false)
+    /// The file wins in the comments too: [`Session::open_with_kdm_state_keeping`] keeps the
+    /// KDM state's when the file is unchanged since.
+    pub fn open_with_kdm_state(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs) -> Result<usize> {
+        self.open_with_kdm_state_keeping(name, file, snapshot, blobs, false)
     }
 
-    /// [`Session::open_with_replica`], with `file_unchanged` (the frame's `fileUnchanged`): the
-    /// file is as it was when the replica was stored, so the replica is the file's content plus
+    /// [`Session::open_with_kdm_state`], with `file_unchanged` (the frame's `fileUnchanged`): the
+    /// file is as it was when the KDM state was stored, so the KDM state is the file's content plus
     /// its comments and is taken as holding the file (its view state from the file, nothing
-    /// recorded). A commenter's comments live in the replica alone, since a read-only document's
+    /// recorded). A commenter's comments live in the KDM state alone, since a read-only document's
     /// file is never written (Kit UI protocol UI-R7); recording the file would delete them. A
     /// file changed since wins whole, its comments with it; a file imported for its data that the
     /// format could hold comments in (ODS, XLSB, [`crate::io::reads_comments`]) brings its content,
-    /// and the replica's comments stay. A plain-text file (`.csv`, `.tsv`, [`crate::io::plain_text`])
-    /// takes no comment at all (owner 2026-12-18): comments a replica stored for it before are
+    /// and the KDM state's comments stay. A plain-text file (`.csv`, `.tsv`, [`crate::io::plain_text`])
+    /// takes no comment at all (owner 2026-12-18): comments a KDM state stored for it before are
     /// taken out, and the comment commands are refused on it.
-    pub fn open_with_replica_keeping(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs, file_unchanged: bool) -> Result<usize> {
+    pub fn open_with_kdm_state_keeping(
+        &mut self,
+        name: &str,
+        file: &[u8],
+        snapshot: &[u8],
+        blobs: MemoryBlobs,
+        file_unchanged: bool,
+    ) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
-        // The replica holds asset references only (Q6): the file's own pictures and parts give
+        // The KDM state holds asset references only (Q6): the file's own pictures and parts give
         // their bytes, until the host's asset store answers for the rest.
         let mut blobs = blobs;
         if let Some(wb) = &loaded {
@@ -779,15 +786,15 @@ impl Session {
         let st = self.doc_mut()?;
         st.plain_text = plain_text;
         if let Some(mut wb) = loaded {
-            let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
-            // A file imported for its data (ODS, XLSB): the replica's comments are the workbook's
+            let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
+            // A file imported for its data (ODS, XLSB): the KDM state's comments are the workbook's
             // whatever the file says (data model 7.3), so they go into what it brings.
             if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
             if file_unchanged || file_matches(kdm, name, &wb)? {
                 kdm.restore_file_view(&wb);
-                // A plain-text file holds no comment: those a replica stored for it before go.
+                // A plain-text file holds no comment: those a KDM state stored for it before go.
                 if plain_text.is_some() && kdm.workbook().sheets.iter().any(|sheet| !sheet.comments.is_empty()) {
                     let mut held = kdm.workbook().clone();
                     for sheet in held.sheets.iter_mut().filter(|sheet| !sheet.comments.is_empty()) {
@@ -824,9 +831,9 @@ fn keep_comments(held: &Workbook, file: &mut Workbook) {
     file.persons = held.persons.clone();
 }
 
-/// Whether `file` (read from the file `name`) is what the replica holds: its content, or (`.xlsx`
-/// and the other formats keep less than the replica, and lose nothing it holds twice) what the
-/// replica's view saves as `name` and reads back, compared id-blind without formula results or
+/// Whether `file` (read from the file `name`) is what the KDM state holds: its content, or (`.xlsx`
+/// and the other formats keep less than the KDM state, and lose nothing it holds twice) what the
+/// KDM state's view saves as `name` and reads back, compared id-blind without formula results or
 /// view state ([`kdm_model::normalize`]).
 fn file_matches(kdm: &SheetSession, name: &str, file: &Workbook) -> Result<bool> {
     if kdm.holds(file).map_err(kdm_error)? {

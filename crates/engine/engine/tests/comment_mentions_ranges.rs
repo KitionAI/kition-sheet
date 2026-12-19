@@ -10,7 +10,7 @@
 //! A thread may be about a range of cells: anchored on one, it is on the active cell and about the
 //! range, which `comment.list` names, any of its cells finds, rows and columns inserted and deleted
 //! resize, a sort leaves as the thread's cell alone, and a cut of the whole range moves. The .xlsx
-//! holds it in the thread's extension list; the replica as the range's lines.
+//! holds it in the thread's extension list; the KDM state as the range's lines.
 
 use std::io::Read;
 
@@ -182,7 +182,7 @@ fn a_thread_anchored_on_a_range_is_about_the_range_and_any_cell_of_it_finds_it()
     let threaded = part(&bytes, "xl/threadedComments/threadedComment1.xml");
     assert!(threaded.contains("<extLst><x:ext uri=\"https://kition.ai/sheet/comment-range\"><k:range xmlns:k=\"https://kition.ai/sheet\" ref=\"B3:D7\"/></x:ext></extLst>"), "{threaded}");
     assert_eq!(back.sheets[0].comments.get(&at("D7")).unwrap().range, RangeRef::parse("B3:D7"));
-    // The replica keeps it: a .ksheet opened again has the range.
+    // The KDM state keeps it: a .ksheet opened again has the range.
     let ksheet = s.ksheet_bytes().unwrap();
     let mut again = Session::new();
     again.open_ksheet(&ksheet).unwrap();

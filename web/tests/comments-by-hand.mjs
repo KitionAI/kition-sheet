@@ -11,7 +11,7 @@
 // writes <dir>/result.json ({kit, browser, commit, steps: [{id, rule, title, status, note, shot}]}).
 // A step is `missing` when the editor has no way at all to do it (no such entry, no such mark).
 //
-// On the comments test host (tests/comments-host.html, which keeps the replica and opens the saved
+// On the comments test host (tests/comments-host.html, which keeps the KDM state and opens the saved
 // workbook again as an editor, a commenter or a viewer), on the sample workbook (regions by
 // quarter in A1:F6). In a spreadsheet a person comments on a cell or a range, as the .xlsx format
 // stores it; text selected inside a cell being edited puts the thread on the cell.
@@ -571,14 +571,14 @@ try {
   await step('8-reopen', ['H5', 'H8'], 'Save, open again: the threads, their places and their marks', async () => {
     let before = (await threads()).map((t) => ({ id: t.id, label: t.anchor?.label, comments: t.comments?.map((c) => c.body) }))
     // The commenter's save: the document is read-only for them, so their comment lives in the
-    // replica alone (UI-R7). An SDK that writes a commenter's replica (0.2.6 and later) has written
-    // it by now, under the file's stamp; one that keeps the replica only with a save of its file
+    // KDM state alone (UI-R7). An SDK that writes a commenter's KDM state (0.2.6 and later) has written
+    // it by now, under the file's stamp; one that keeps the KDM state only with a save of its file
     // has not, and then the comment cannot be kept.
     const saved = await save()
     const refused = saved.answer?.saved !== true && /read-only|readOnly|read only/i.test(JSON.stringify(saved.answer ?? ''))
-    const replicaKept = saved.seed?.snapshot != null && saved.seed.snapshot !== seed?.snapshot
-    if ((refused || saved.seed?.version === seed?.version) && !replicaKept) {
-      skip('the commenter\'s comment is kept', 'the installed SDK writes the replica only with a save of the file, which a commenter may not make')
+    const kdmStateKept = saved.seed?.snapshot != null && saved.seed.snapshot !== seed?.snapshot
+    if ((refused || saved.seed?.version === seed?.version) && !kdmStateKept) {
+      skip('the commenter\'s comment is kept', 'the installed SDK writes the KDM state only with a save of the file, which a commenter may not make')
       before = before.filter((t) => t.id !== theirs?.id)
       theirs = null
     } else {

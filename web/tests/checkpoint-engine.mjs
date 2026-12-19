@@ -41,7 +41,7 @@ function room(t, count) {
     doc.startLive(seq)
     return doc
   }
-  const join = pair => track(SheetDocument.openWithReplica(name, ...pair))
+  const join = pair => track(SheetDocument.openWithKdmState(name, ...pair))
   const host = track(SheetDocument.create(name, 800, 600))
   while (docs.length < count) join([empty, host.snapshot(), host.blobs()])
   const submit = writer => {
@@ -83,7 +83,7 @@ test('a late editor opens at the agreed version after concurrent edits and perso
   }
 })
 
-test('three writers reopen the exact replica bytes after grid and drawing edits', t => {
+test('three writers reopen the exact KDM state bytes after grid and drawing edits', t => {
   const { docs: [host, peer, third], join, submit } = room(t, 3)
   set(host, 'B2', '7')
   submit(host)
@@ -106,7 +106,7 @@ test('three writers reopen the exact replica bytes after grid and drawing edits'
   for (const writer of [host, peer, third]) submit(writer)
   const version = host.version()
   const snapshot = host.snapshot()
-  for (const doc of [peer, third]) sameBytes(doc.snapshot(), snapshot, 'all live replicas agree before save')
+  for (const doc of [peer, third]) sameBytes(doc.snapshot(), snapshot, 'all live KDM states agree before save')
   const pair = save(host)
   const reopened = join(pair)
   assert.equal(value(reopened, 'C3'), 7)
@@ -136,10 +136,10 @@ test('joining a saved pair from before every line carried an index keeps its rev
   const sheet = content.objects[content.objects.workbook.sheets[0]]
   delete content.objects[sheet.rows[0]].index
   // Loading the snapshot alone gives the canonical bytes for this older checkpoint.
-  const older = SheetDocument.openWithReplica(name, empty, new TextEncoder().encode(JSON.stringify(content)), blobs)
+  const older = SheetDocument.openWithKdmState(name, empty, new TextEncoder().encode(JSON.stringify(content)), blobs)
   t.after(() => older.free())
   const agreed = older.snapshot()
-  const reopened = SheetDocument.openWithReplica(name, file, agreed, blobs)
+  const reopened = SheetDocument.openWithKdmState(name, file, agreed, blobs)
   t.after(() => reopened.free())
   assert.equal(value(reopened, 'B2'), 'saved')
   sameBytes(reopened.version(), older.version(), 'opening keeps the older checkpoint version')
@@ -154,7 +154,7 @@ test('an outside cell edit opens as exactly one system import', t => {
   const outside = SheetDocument.open(name, file)
   t.after(() => outside.free())
   set(outside, 'A1', 'changed outside')
-  const reopened = SheetDocument.openWithReplica(name, outside.save(name), snapshot, blobs)
+  const reopened = SheetDocument.openWithKdmState(name, outside.save(name), snapshot, blobs)
   t.after(() => reopened.free())
   assert.equal(value(reopened, 'A1'), 'changed outside')
   const changes = changesSince(reopened, version)

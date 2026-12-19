@@ -168,7 +168,7 @@ try {
     await page.evaluate(() => window.commentHost.connection().save())
     await until(async () => (await page.evaluate(() => window.commentHost.saved())) != null)
     seed = await page.evaluate(() => window.commentHost.saved())
-    step('the workbook is saved with its replica', seed != null)
+    step('the workbook is saved with its KDM state', seed != null)
     const parts = seed ? zipEntries(Buffer.from(seed.file, 'base64'), /^xl\/(threadedComments\/|comments)[^/]*\.xml$/) : {}
     step('the saved .xlsx holds the comment', Object.values(parts).some((part) => part.includes('Shortcut on B4')) && !Object.values(parts).some((part) => part.includes('Check B3')), Object.keys(parts).join(' '))
     step('no page errors', errors.length === 0, errors.join(' | '))

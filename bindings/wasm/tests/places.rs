@@ -7,7 +7,7 @@ use serde_json::json;
 #[test]
 fn cells_are_owned_and_drawing_frames_are_positions() {
     let doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    use kition_kit::session::model::ReplicaPort;
+    use kition_kit::session::model::KdmStatePort;
     let schema = doc.model_schema();
     let sheet = schema.types.get("Sheet").unwrap();
     assert!(sheet.fields.get("cells").unwrap().owns);

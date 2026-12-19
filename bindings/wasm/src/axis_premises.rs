@@ -47,14 +47,14 @@ fn at(value: &Value, path: &str) -> Value {
 impl SheetDocument {
     pub(crate) fn axis_order(&self, si: usize) -> Result<Value, String> {
         let state = self.doc_state()?;
-        let kdm = state.kdm().ok_or("logical axes need an observed replica")?;
+        let kdm = state.kdm().ok_or("logical axes need an observed KDM state")?;
         let axes = kdm.model().ids().sheets.get(si).ok_or("logical sheet is unavailable")?;
         let mut order = serde_json::Map::new();
         for field in ["rows", "columns"] {
             let mut anchors = serde_json::Map::new();
             let mut live = 0usize;
-            for id in kdm.replica().list(&axes.object, field).map_err(|error| error.to_string())? {
-                let gone = kdm.replica().get(&id, "gone").map_err(|error| error.to_string())? == true;
+            for id in kdm.kdm_state().list(&axes.object, field).map_err(|error| error.to_string())? {
+                let gone = kdm.kdm_state().get(&id, "gone").map_err(|error| error.to_string())? == true;
                 let padding = id.as_str().starts_with('p') && id.as_str().len() == 33;
                 if gone || !padding {
                     anchors.insert(format!("{}:{id}", if field == "rows" { "row" } else { "column" }), json!({"index":live,"gone":gone}));
@@ -86,7 +86,7 @@ impl SheetDocument {
             return Ok(under);
         }
         let state = self.doc_state()?;
-        let kdm = state.kdm().ok_or("logical axes need an observed replica")?;
+        let kdm = state.kdm().ok_or("logical axes need an observed KDM state")?;
         let mut owners = std::collections::BTreeMap::new();
         for (si, axes) in kdm.model().ids().sheets.iter().enumerate() {
             let Some(sheet) = state.wb.sheet(si) else { continue };
@@ -244,7 +244,7 @@ impl SheetDocument {
                     for raw in ids {
                         let axis = format!("{prefix}:{raw}");
                         let mut fields =
-                            serde_json::Map::from_iter([("info".into(), kdm.replica().get(raw, "info").map_err(|error| error.to_string())?)]);
+                            serde_json::Map::from_iter([("info".into(), kdm.kdm_state().get(raw, "info").map_err(|error| error.to_string())?)]);
                         if let Some(values) = by_axis.get(&axis) {
                             fields.extend(values.clone());
                         }

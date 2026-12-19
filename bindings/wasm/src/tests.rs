@@ -106,17 +106,17 @@ fn grid_viewport_extends_a_blank_sheet_without_changing_the_workbook() {
     assert!(!get(&doc, "canUndo").as_bool().unwrap());
 }
 
-/// The editor makes the replica once a file is open, so the
+/// The editor makes the KDM state once a file is open, so the
 /// first entry does not; nothing in the workbook, its revision or the undo history moves, and the
 /// first entry after it is one undo step as before.
 #[test]
-fn the_replica_is_made_before_the_first_edit_without_changing_the_workbook() {
+fn the_kdm_state_is_made_before_the_first_edit_without_changing_the_workbook() {
     let mut doc = SheetDocument::create("Large.xlsx", 0, 0).unwrap();
-    assert!(doc.session.kdm().is_none(), "no replica before the editor asks");
+    assert!(doc.session.kdm().is_none(), "no KDM state before the editor asks");
     let revision = doc.revision();
     let inspected = doc.inspect();
     assert_eq!(doc.execute("editor.prepareReplica", json!({})).unwrap(), json!({ "ready": true }));
-    assert!(doc.session.kdm().is_some(), "the replica is made");
+    assert!(doc.session.kdm().is_some(), "the KDM state is made");
     assert_eq!(doc.revision(), revision);
     assert_eq!(doc.inspect(), inspected);
     assert!(!doc.dirty());
@@ -361,7 +361,7 @@ fn the_catalog_flags_as_mutating_exactly_what_changes_the_workbook() {
 }
 
 #[test]
-fn commands_flagged_as_not_mutating_never_commit_to_the_replica() {
+fn commands_flagged_as_not_mutating_never_commit_to_the_kdm_state() {
     let bytes = fixture();
     let commands = SheetDocument::open("Budget.xlsx", &bytes).unwrap().commands();
     // Commands that write files are left out: the test must not write any.
@@ -370,7 +370,7 @@ fn commands_flagged_as_not_mutating_never_commit_to_the_replica() {
         doc.execute("edit.selectAll", json!({})).unwrap();
         let before = doc.version().unwrap();
         let _ = doc.execute(&command.id, json!({}));
-        assert_eq!(doc.version().unwrap(), before, "{} committed to the replica", command.id);
+        assert_eq!(doc.version().unwrap(), before, "{} committed to the KDM state", command.id);
     }
 }
 
@@ -676,25 +676,25 @@ fn inspect_gives_the_tabs_and_the_selection_statistics() {
     assert_eq!(get(&doc, "stats"), Json::Null, "one cell has no statistics");
 }
 
-/// Switching sheets is view state: it neither marks the workbook unsaved nor makes the replica a
+/// Switching sheets is view state: it neither marks the workbook unsaved nor makes the KDM state a
 /// viewer's session would read as an edit (the first switch in a read-only document was refused as "view only").
 #[test]
-fn switching_sheets_makes_no_replica_and_no_change() {
+fn switching_sheets_makes_no_kdm_state_and_no_change() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("sheet.insert", json!({ "name": "Two" })).unwrap();
     let bytes = doc.save(Some("Book.xlsx")).unwrap();
     let mut doc = SheetDocument::open("Book.xlsx", &bytes).unwrap();
-    assert!(!doc.has_replica());
+    assert!(!doc.has_kdm_state());
     for sheet in ["Sheet1", "Two", "Sheet1"] {
         doc.execute("sheet.activate", json!({ "sheet": sheet })).unwrap();
         doc.execute("sheet.next", json!({})).unwrap();
     }
-    assert!(!doc.has_replica(), "a sheet switch made a replica");
+    assert!(!doc.has_kdm_state(), "a sheet switch made a KDM state");
     assert!(!doc.dirty(), "a sheet switch made the workbook unsaved");
 }
 
 #[test]
-fn grouped_rows_keep_a_loadable_replica() {
+fn grouped_rows_keep_a_loadable_kdm_state() {
     let mut doc = SheetDocument::open("Book.xlsx", include_bytes!("../../../conformance/basic.xlsx")).unwrap();
     doc.execute("range.setValues", json!({"range":"X1:Y3","values":[["Item","Amount"],["First",12],["Second",24]]})).unwrap();
     doc.execute("data.group", json!({"rows":"5:6"})).unwrap();
@@ -986,7 +986,7 @@ fn inspect_gives_the_show_settings() {
     assert_eq!((get(&doc, "formulaBar"), get(&doc, "gridlines"), get(&doc, "headings")), (json!(true), json!(true), json!(true)));
     doc.execute("view.formulaBar", json!({})).unwrap();
     assert_eq!(get(&doc, "formulaBar"), json!(false));
-    assert!(!doc.dirty() && !doc.has_replica(), "the formula bar is not the workbook's");
+    assert!(!doc.dirty() && !doc.has_kdm_state(), "the formula bar is not the workbook's");
     doc.execute("view.gridlines", json!({ "showGridlines": false })).unwrap();
     assert_eq!((get(&doc, "formulaBar"), get(&doc, "gridlines")), (json!(false), json!(false)));
     // View › Zoom: the editor zooms the view each time it is set, even to the same percentage.
@@ -1809,7 +1809,7 @@ fn the_affordances_and_objects_follow_the_dark_scheme() {
 fn the_engine_members_leave_a_cell_being_typed_alone() {
     let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
     let since = doc.version().unwrap();
-    let mut draft = SheetDocument::open_with_replica("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
+    let mut draft = SheetDocument::open_with_kdm_state("Budget.xlsx", &[], &doc.snapshot().unwrap(), &doc.blobs().unwrap()).unwrap();
     draft.execute("cell.set", json!({ "cell": "D1", "input": "draft" })).unwrap();
     let changes = draft.export_changes(&since).unwrap();
     click(&mut doc, centre(2, 1), false);
@@ -2697,7 +2697,7 @@ fn a_bad_formula_stays_typed_and_autosum_waits_for_enter() {
 }
 
 /// New (Kition Desktop's create menu): a new workbook saves as an `.xlsx` that names its document,
-/// and that file reopens, saves again and becomes a replica as the same document.
+/// and that file reopens, saves again and becomes a KDM state as the same document.
 #[test]
 fn a_new_workbook_saves_as_xlsx_and_reopens_as_the_same_document() {
     let name = "Untitled sheet.xlsx";
@@ -2710,7 +2710,7 @@ fn a_new_workbook_saves_as_xlsx_and_reopens_as_the_same_document() {
     reopened.execute("cell.set", json!({ "cell": "A1", "input": "kept" })).unwrap();
     let second = reopened.save(Some(name)).unwrap();
     assert_eq!(doc_id(&second).as_deref(), Some(id.as_str()), "an edit and a save keep the document id");
-    assert_eq!(reopened.doc_id().as_deref(), Some(id.as_str()), "the replica is the file's document");
+    assert_eq!(reopened.doc_id().as_deref(), Some(id.as_str()), "the KDM state is the file's document");
 
     let mut again = SheetDocument::open(name, &second).unwrap();
     assert_eq!(value(&mut again, "A1")["value"], json!("kept"));

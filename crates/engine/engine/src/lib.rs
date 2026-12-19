@@ -69,8 +69,8 @@ pub struct HistoryEntry {
     pub label: String,
     pub wb: Arc<Workbook>,
     pub selection: Selection,
-    /// How many of the workbook's KDM replica undo steps this step took ([`kdm_bridge`]): 0 for
-    /// a step that changed nothing the replica keeps, or that was taken before a reset.
+    /// How many of the workbook's KDM state undo steps this step took ([`kdm_bridge`]): 0 for
+    /// a step that changed nothing the KDM state keeps, or that was taken before a reset.
     pub steps: u32,
     /// Whose history the step is in (KitModel M12a): the person's, or the agents' working for
     /// them, as the origin of the command that made it.
@@ -121,7 +121,7 @@ pub struct DocState {
     pub sheet_selections: Vec<Selection>,
     /// Structural edits committed since the last [`DocState::take_structural_edits`] (Kition).
     structure: Vec<kition_sheet_model::StructuralEdit>,
-    /// The workbook's KDM replica and what it last saw ([`kdm_bridge`]).
+    /// The workbook's KDM state and what it last saw ([`kdm_bridge`]).
     pub(crate) link: kdm_bridge::Link,
 }
 
@@ -132,7 +132,7 @@ impl DocState {
     pub fn new(wb: Workbook, path: Option<String>, title: String) -> DocState {
         DocState::build(wb, path, title, true)
     }
-    /// A document on `wb` whose formula results are already calculated (a replica's view).
+    /// A document on `wb` whose formula results are already calculated (a KDM state's view).
     pub(crate) fn calculated(wb: Workbook, path: Option<String>, title: String) -> DocState {
         DocState::build(wb, path, title, false)
     }
@@ -294,7 +294,7 @@ pub struct Session {
     /// The drawing object (shape or text box) selected on the active sheet, by id: the select
     /// tool's object selection, which `drawing.describe` reads when given no ids.
     pub selected_shape: Option<u32>,
-    /// Who the commands act for on the replicas ([`kdm_bridge`]); `None`: the local person.
+    /// Who the commands act for on the KDM states ([`kdm_bridge`]); `None`: the local person.
     origin: Option<Origin>,
     /// The person the host says runs this session (`document.comments`: their principal and
     /// display name): the writer of the comments they write, whatever a command names (decision
@@ -304,7 +304,7 @@ pub struct Session {
     /// only their own comments, and clear none in bulk (D4).
     pub(crate) comment_only: bool,
     /// An undoable command is running: the commands it runs itself are part of its one undo
-    /// step (they push none of their own) and their replica writes are counted for it.
+    /// step (they push none of their own) and their KDM state writes are counted for it.
     capturing: bool,
     /// The next edit types or pastes entries: a table they land right under or right of grows to
     /// take them (`tables::auto_expand`).
@@ -418,7 +418,7 @@ impl Session {
     /// one for everything the command did, the commands it runs itself included (Kition: a
     /// command run by an undoable one pushes no step of its own). Panics inside commands are
     /// caught and reported; the workbook is restored. Afterwards what the command changed is
-    /// written to the document's KDM replica ([`kdm_bridge`]).
+    /// written to the document's KDM state ([`kdm_bridge`]).
     pub fn execute(&mut self, id: &str, params: Json) -> Result<Json> {
         let captured = self.capturing;
         let result = self.execute_command(id, params, captured);

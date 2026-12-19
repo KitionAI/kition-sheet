@@ -20,7 +20,7 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
 | L2 | `xlsx` | ~22.2k | XLSX read/write (transitional and strict read), CSV/TSV, XLSB and ODS data import, pivot table caches, DrawingML charts and drawings; byte slices only (WASM-safe); lenient reader that reports warnings |
 | L2 | `pdf` | ~1.6k | Small PDF 1.7 writer (14 standard fonts, vectors, images) for print and export |
 | L3 | `chart` | ~4.3k | Toolkit-free chart layout to drawing primitives, a rasterizer, sparklines |
-| L4 | `kdm-model` | ~12.2k | Kition: the workbook as a `kit.sheet` KDM replica (kition-sdk session): schema, full and incremental writes (row/column inserts as list edits of stable line objects, formulas with id-based references), reads, merge repair |
+| L4 | `kdm-model` | ~12.2k | Kition: the workbook as a `kit.sheet` KDM state (kition-sdk session): schema, full and incremental writes (row/column inserts as list edits of stable line objects, formulas with id-based references), reads, merge repair |
 | L5 | `engine` | ~34k | `Session`: open workbooks, selection, history (COW snapshots), clipboard, fill, sort, filter, pivot tables, what-if, print, file I/O (`io.rs`), and the command registry (`cmd/*`) with the Excel ribbon catalog (`catalog.rs`) |
 | L6 | `kition-sheet-kit` (`bindings/wasm`) | ~29.6k | Kition's in-page editor engine (Apache-2.0): the workbook as a `KitDocument` with its own cell painting, and the editor's tools as `KitTools` in this crate: the grid's hit tests, selection, typing and the cell editor, the fill handle, moving cells by their border, edge scrolling's held point, the marching ants and every overlay the editor draws. `web/` forwards pointer events, keys and text to them and draws the overlays they answer |
 | app | `kition-sheet` | — | The headless kit executable for Kition's agent, on kition-sdk's `kition-headless` |
@@ -54,14 +54,14 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    `<folder>/kept/`. An `.xlsm` is written with its VBA project and the macro-enabled content
    type; an `.xlsx` leaves the VBA project out. Kept parts bound to cell positions (links to
    other workbooks, slicers, timelines, connections, the data model) are not updated when rows or
-   columns move, and opening says so. The kept parts travel with the replica in the workbook's and
+   columns move, and opening says so. The kept parts travel with the KDM state in the workbook's and
    the sheets' `props`.
    An `.xlsx` names the KDM document it is a copy of in `customXml/item<N>.xml`
    (`<kition xmlns="urn:kition:sheet:1"><docId>…</docId></kition>`, with its properties part,
    `crates/formats/xlsx/src/docid.rs`, `WorkbookIdentities::document`), numbered after the custom
-   XML parts it keeps. Opening a file without its replica makes the replica under that id
+   XML parts it keeps. Opening a file without its KDM state makes the KDM state under that id
    (`kdm_model::file_doc_id`), so a workbook carried to another workspace is the same document;
-   every save writes the replica's id. Object ids stay in `xl/kition/identities.json`.
+   every save writes the KDM state's id. Object ids stay in `xl/kition/identities.json`.
 
 ## Never crash
 
@@ -142,11 +142,11 @@ same-field decision. Conditional shape fill requires its branch's explicit
 parameter rather than a static target shared by both branches.
 
 Outside rereads pair the canonical imported file model with the retained
-replica, then apply changed fields as an import transaction. Persisted row and
+KDM state, then apply changed fields as an import transaction. Persisted row and
 object identities, editor state and undo histories are retained. New objects
 are created in reference dependency order. Saved pane origins and zoom are
-restored from the file separately from replica content. Deleted active editor
-targets are refused. Dependent premise planning reopens a replica snapshot with
+restored from the file separately from KDM state content. Deleted active editor
+targets are refused. Dependent premise planning reopens a KDM state snapshot with
 blobs, editor state, clipboard content and the captured painter source in an
 isolated session.
 
@@ -176,25 +176,25 @@ its custom XML part (`urn:kition:sheet:1`) carries, so the file reopens as the s
 `kition.sheet`, `kit.sheet`, the error codes `not-a-sheet`, `damaged`, `newer-version`) to
 kition-sdk's `kition-container`, the one reader and writer of the Kition document file (KitModel
 M25 to M27): a ZIP whose first entry is a stored `mimetype`, then `meta.json` (format, kit, KDM and
-schema versions, the document id) and `content.json`, the `kit.sheet` replica's KDM content;
+schema versions, the document id) and `content.json`, the `kit.sheet` KDM state's KDM content;
 entries it does not know are kept when read, and refused names, encryption, ZIP64 and oversize
 entries are `damaged`.
 
 `kdm_model::ksheet` reads and writes it. The file holds the state and no history: no formula
-results (the workbook is calculated again on open, as from a replica), no picture bytes (asset
+results (the workbook is calculated again on open, as from a KDM state), no picture bytes (asset
 references), no view state, no record of row and column moves (`axisChanges`, `axisHistory`), and
 no deleted row or column nothing names; a deleted line a stored reference still ends on (a print
 area, a range) stays, since that reference resolves through it. The same state writes the same
-bytes. Opening a `.ksheet` opens its content as the replica (`Session::open_ksheet`): the same
-document id and object ids. Saving one writes the replica's content (`Session::ksheet_bytes`, or a
-replica made from the workbook when it has none yet). The headless kit answers `file.identity` and
-`file.fork` from it; an `.xlsx` embeds no replica. The File menu writes the other format beside
+bytes. Opening a `.ksheet` opens its content as the KDM state (`Session::open_ksheet`): the same
+document id and object ids. Saving one writes the KDM state's content (`Session::ksheet_bytes`, or a
+KDM state made from the workbook when it has none yet). The headless kit answers `file.identity` and
+`file.fork` from it; an `.xlsx` embeds no KDM state. The File menu writes the other format beside
 the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with
 an Excel workbook open, Export › Excel Workbook with a `.ksheet` open.
 
 ### Stored values
 
-Every value inside a register, a map entry or a mark of the replica, and so of `content.json`,
+Every value inside a register, a map entry or a mark of the KDM state, and so of `content.json`,
 follows KitModel's value rules (M28, M29), and commands answer and take the same JSON and units
 (`cell.get`'s `style`, `format.set`, a rule in `format.manageConditional`, `page.pageSetup` and
 `page.margins` (margins in points, the scale a fraction), `file.inspect`'s row heights and column
@@ -260,8 +260,8 @@ colours are its first series' `points[].fill`; a waterfall's totals are its firs
 `kition_sheet_model::Plot`, which tells these apart and is never stored. `drawing.describe` and the
 `chart.*` commands read a chart through `stored::Chart::resolved` over the workbook's cells
 (`kition_sheet_chart::WorkbookCells`, the shared `Cells`) and the shared conversion to `ChartSpec`.
-In the replica a `Chart` object's `parts` map has one entry per member of the shared chart (and
-the chart's `id`), each reference's formula in the replica's id form, so rows inserted above the
+In the KDM state a `Chart` object's `parts` map has one entry per member of the shared chart (and
+the chart's `id`), each reference's formula in the KDM state's id form, so rows inserted above the
 data move it.
 
 The `.xlsx` chart reader keeps, beyond the description's members: a legend at the top right, the
@@ -314,7 +314,7 @@ alignment and alignment. A shape made in Kition (not a text box) stores the kit'
 text (`Shape::kit_text`: vertically centred, paragraphs `align: center`), so what is stored, and the
 `.xlsx` written (`anchor="ctr"`, `algn="ctr"`), says how it is drawn. Plain text put into a shape
 (typing, `shape.setText`, `drawing.text` with `text`) keeps the looks of the characters it keeps
-(`shape_text::retext`). `connection` and `styleRefs` stay the kit's own members. In the replica,
+(`shape_text::retext`). `connection` and `styleRefs` stay the kit's own members. In the KDM state,
 `frame` holds `from`, `width`, `height`, `mode`, `rotation` and the flips, and every other member
 is a field of its own, named as stored.
 
@@ -355,7 +355,7 @@ engine's `pages`). Read as a workbook opens, before the grid draws: the kept vie
 an `.xlsx` carries, which the engine restored as it opened the file; a kept sheet that is gone
 leaves the file's view, its camera and cell with it. Written a second after the view rests, at once
 when another sheet is shown and when the page goes away, and after each save. A `.ksheet` and the
-replica hold no view; an `.xlsx` is written with the current person's view, as the format does.
+KDM state hold no view; an `.xlsx` is written with the current person's view, as the format does.
 
 ## Comments
 
@@ -405,25 +405,25 @@ sheet or with the cell already active.
 
 ## Pictures and parts as host assets
 
-The replica holds pictures, pictures in cells, smart graphics' parts and parts kept as written as
+The KDM state holds pictures, pictures in cells, smart graphics' parts and parts kept as written as
 `kition-asset:<sha256>` references (`crates/kdm/kdm-model/src/assets.rs`): an `Image`'s `asset`
 (`{ref, mime}`), a `Cell`'s `picture` (`{asset, mime, altText}`), and `asset` in place of `data` in
 the parts inside the workbook's and the sheets' `props`. Smart graphics (`diagrams`) and form
 controls (`formControls`) are in the sheets' `props`, so they survive a collaborator's change, a
-merged draft and a reopen from a replica. The engine keeps the bytes it has in its session blob
+merged draft and a reopen from a KDM state. The engine keeps the bytes it has in its session blob
 store under the same hash (a file's own pictures, a picture just inserted), for drawing and for
 writing files; a reference whose bytes it lacks reads as an empty picture. No bytes travel with
 changes, snapshots or checkpoints: the engine's `blobs` and `blobsSince` answer none. The editor
 (`web/src/assets.ts`) puts what the engine has into the host's asset store (`assets`,
 `assetBytes`, `putAsset`) and fetches what it lacks (`getAsset`, `addAsset`, checked against the
-hash; the view is read again and the canvas repaints). A file opened beside its replica gives its
+hash; the view is read again and the canvas repaints). A file opened beside its KDM state gives its
 own pictures' bytes first. A host that keeps no assets cannot take a picture: `image.insert` is
 refused with a notice. The headless kit has no host asset service yet: it writes a picture whose
 bytes it lacks as an empty one.
 
 ## Live co-editing
 
-When the host offers ordered editing, every editor opens the same replica save point.
+When the host offers ordered editing, every editor opens the same KDM state save point.
 Opening the XLSX with its matching snapshot preserves the version and snapshot bytes. Sheet
 restores the personal view from the file. An outside content edit becomes one system import.
 The host orders submissions. Sheet applies each incoming batch to its workbook and keeps the
@@ -451,7 +451,7 @@ Scopes on different sheets never collide, a whole sheet’s included. A new draw
 (a shape, chart, picture, equation or pen stroke) takes no lease: its id is new, so nobody else
 can be editing it; the eraser and the lasso lease the sheet. The engine’s `collaborationScope`
 answers `null` when a request needs no lease and throws when it cannot compute the scope (no
-replica yet, no request kind, a sheet without an object id); the editor refuses such a request
+KDM state yet, no request kind, a sheet without an object id); the editor refuses such a request
 while the host coordinates leases instead of running it unleased (`web/src/leaseGuard.ts`), and
 an agent’s step gets a scope the lease store always refuses. A refusal always tells the person:
 who holds the scope, or that the other editors cannot be reached (the host answers

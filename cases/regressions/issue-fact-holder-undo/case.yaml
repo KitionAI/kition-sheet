@@ -3,7 +3,7 @@ id: regressions/issue-fact-holder-undo
 feature: sheet.agent.independent-reading
 intent: >-
   Undo and redo of every edit keep the private fact holder (the workbook's AxisFacts object), and a
-  replica following the workbook on one line of changes holds the same state after each step.
+  KDM state following the workbook on one line of changes holds the same state after each step.
 layer: gate
 dimension: collab
 source:

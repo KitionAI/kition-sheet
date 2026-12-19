@@ -3,13 +3,13 @@
  * section 7k, `KitEmbed 1.7` EM29 and EM30), for `tests/comments.mjs`: it serves `comment.create`
  * (a new thread), shows its threads to the kit (`comments/show`) and hears a marker clicked
  * (`comments/activated`). The Sheet kit takes no part in it: comments are the workbook's own (Q3).
- * It keeps the workbook's replica beside the file (capability `replica`), as One's managed
+ * It keeps the workbook's KDM state beside the file (capability `kdm-state`), as One's managed
  * documents always have one, and the bytes a save writes.
  *
  * `?role=viewer|commenter` opens the document as that person; `?comments=0` opens it in a host that
  * offers no comment threads. `window.commentHostSeed` (set before the page loads) opens a file,
- * replica and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
- * as an application that keeps no replica opens it.
+ * KDM state and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
+ * as an application that keeps no KDM state opens it.
  *
  * `?file=csv` opens `Budget.csv`, a plain-text file that takes no comment, in place of `Sample.xlsx`.
  *
@@ -53,7 +53,7 @@ const csv = query.get('file') === 'csv'
 const fileName = csv ? 'Budget.csv' : 'Sample.xlsx'
 let file = seed ? decode(seed.file) : csv ? new TextEncoder().encode('Item,Cost\nRent,1200\nFood,450\n').buffer : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
-let replica: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('replica') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
+let kdmState: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('replica') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
 
 const show = () => connection?.showComments(threads.map((thread) => ({ ...thread, anchor: { ...thread.anchor } })))
 
@@ -66,8 +66,8 @@ const host = {
   notices,
   connection: () => connection,
   show,
-  /** The file, its replica and the threads, for another page to open (`commentHostSeed`). */
-  saved: (): Seed | null => (replica ? { file: encode(file), version, snapshot: encode(replica.snapshot), blobs: encode(replica.blobs), threads } : null),
+  /** The file, its KDM state and the threads, for another page to open (`commentHostSeed`). */
+  saved: (): Seed | null => (kdmState ? { file: encode(file), version, snapshot: encode(kdmState.snapshot), blobs: encode(kdmState.blobs), threads } : null),
 }
 ;(window as unknown as { commentHost: typeof host }).commentHost = host
 
@@ -96,9 +96,9 @@ connection = await mountKit(frame, {
       version = String(Number(version) + 1)
       return { path, version }
     },
-    replicaRead: () => replica,
-    replicaWrite: ({ snapshot, blobs, fileStamp }) => {
-      replica = { snapshot, blobs, fileStamp }
+    kdmStateRead: () => kdmState,
+    kdmStateWrite: ({ snapshot, blobs, fileStamp }) => {
+      kdmState = { snapshot, blobs, fileStamp }
     },
     changed: () => {},
     services: {

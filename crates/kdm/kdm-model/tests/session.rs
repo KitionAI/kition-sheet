@@ -1,4 +1,4 @@
-//! `SheetSession`: the engine bridge's replica (phase 3f Task 2): `Send`, record/undo/redo with
+//! `SheetSession`: the engine bridge's KDM state (phase 3f Task 2): `Send`, record/undo/redo with
 //! the command's structural edits and the exchange with a peer, cell pictures and images shipped
 //! through `blobs_since`, and their blobs garbage-collected once no reachable undo step needs them.
 
@@ -197,7 +197,7 @@ fn exchange(a: &mut SheetSession, b: &mut SheetSession) {
     assert_eq!(a.version(), b.version(), "the exchange settles");
     assert_eq!(a.state_hash().unwrap(), b.state_hash().unwrap());
     for s in [&*a, &*b] {
-        let fresh = kdm_model::read_document(s.replica(), s.blobs()).unwrap().0;
+        let fresh = kdm_model::read_document(s.kdm_state(), s.blobs()).unwrap().0;
         assert_same("a fresh read", s.workbook(), &fresh);
     }
 }
@@ -224,7 +224,7 @@ fn objects_created_ahead_are_not_an_undo_step() {
         vec![]
     });
     assert_eq!(a.record(&Origin::person("user:a"), &wb, &e).unwrap(), 1);
-    let fresh = kdm_model::read_document(a.replica(), a.blobs()).unwrap().0;
+    let fresh = kdm_model::read_document(a.kdm_state(), a.blobs()).unwrap().0;
     assert_same("a fresh read", a.workbook(), &fresh);
 }
 
@@ -271,7 +271,7 @@ fn an_image_whose_row_moves_or_goes_reads_where_the_view_has_it() {
     assert_eq!(b.workbook().sheets[0].images[0].anchor.cell, CellRef::new(14, 13));
 }
 
-/// A draft (an agent's replica of the workbook) that typed into a new cell the person typed into
+/// A draft (an agent's KDM state of the workbook) that typed into a new cell the person typed into
 /// meanwhile names another `Cell` object for the cell's entry (each session creates its own
 /// object ahead): the merge is refused (data model 6.6) and changes nothing, so one cell's
 /// entry never has two objects to choose between.
@@ -294,7 +294,7 @@ fn a_draft_typing_into_a_new_cell_the_person_typed_into_is_refused() {
     let changes = d.export_changes(&at).unwrap();
     let ids = &a.model().ids().sheets[0];
     let key = format!("{}:{}", ids.rows[2].as_str(), ids.cols[1].as_str());
-    let conflicts = a.replica().merge_conflicts(&changes).unwrap();
+    let conflicts = a.kdm_state().merge_conflicts(&changes).unwrap();
     assert!(
         conflicts
             .iter()
@@ -329,13 +329,13 @@ fn a_draft_and_the_person_typing_below_the_last_row_merge() {
     });
     a.record(&Origin::person("user:a"), &wb, &e).unwrap();
     let changes = d.export_changes(&at).unwrap();
-    let conflicts = a.replica().merge_conflicts(&changes).unwrap();
+    let conflicts = a.kdm_state().merge_conflicts(&changes).unwrap();
     assert!(conflicts.is_empty(), "the same padding rows do not collide: {conflicts:?}");
     let before = a.state_hash().unwrap();
     a.merge_changes(&changes, &Origin::person("user:a")).unwrap();
     assert_eq!(input(a.workbook(), 0, "B7"), "the draft's");
     assert_eq!(input(a.workbook(), 0, "B9"), "mine");
-    let fresh = kdm_model::read_document(a.replica(), a.blobs()).unwrap().0;
+    let fresh = kdm_model::read_document(a.kdm_state(), a.blobs()).unwrap().0;
     assert_same("a fresh read", a.workbook(), &fresh);
     let merged = a.state_hash().unwrap();
     assert!(a.undo().unwrap().0);
@@ -367,7 +367,7 @@ fn a_draft_typing_into_the_same_new_cell_below_the_last_row_is_refused() {
     let changes = d.export_changes(&at).unwrap();
     let ids = &a.model().ids().sheets[0];
     let key = format!("{}:{}", ids.rows[6].as_str(), ids.cols[1].as_str());
-    let conflicts = a.replica().merge_conflicts(&changes).unwrap();
+    let conflicts = a.kdm_state().merge_conflicts(&changes).unwrap();
     assert!(
         conflicts.iter().any(|c| c.rule == "D4" && c.object == ids.object && c.field.as_deref() == Some("cells")),
         "the cell's entry ({key}) collides: {conflicts:?}"
@@ -397,19 +397,19 @@ fn a_drafts_preview_is_the_repaired_merge() {
     let changes = d.export_changes(&at).unwrap();
     let version = a.version();
     let preview = a.merged_state(&changes).unwrap();
-    let unrepaired = a.replica().merged_state(&changes).unwrap();
+    let unrepaired = a.kdm_state().merged_state(&changes).unwrap();
     assert_ne!(preview["objects"], unrepaired["objects"], "the repair changes this merge");
     let compared = a.compare_changes(&changes).unwrap().to_json().to_string();
     assert!(!compared.contains("the draft's"), "the comparison does not show the dropped cell: {compared}");
     assert_eq!(a.version(), version, "previewing changes nothing");
     a.merge_changes(&changes, &Origin::person("user:a")).unwrap();
-    assert_eq!(a.replica().state_json().unwrap()["objects"], preview["objects"], "the preview is the state accepting gives");
+    assert_eq!(a.kdm_state().state_json().unwrap()["objects"], preview["objects"], "the preview is the state accepting gives");
     assert!(!a.workbook().sheets[0].cells.iter().any(|(_, c)| c.value == kition_sheet_core::Value::Text("the draft's".into())));
 }
 
 /// A draft whose merge the repair cancels completely records nothing (kition-sdk
 /// regressions/issue-merge-changing-nothing): the draft typed into row 3 while the person deleted
-/// it (their named step), so the repair removes the draft's cell and the merge leaves the replica
+/// it (their named step), so the repair removes the draft's cell and the merge leaves the KDM state
 /// exactly as it was. It answers no undo scope; the state hash, the version, the person's undo
 /// depth and the reachable steps stay; and the next Undo takes back the person's row delete, to
 /// the exact state before it (regressions/issue-sheet-merge-changing-nothing).
@@ -428,13 +428,13 @@ fn a_draft_the_repair_cancels_records_nothing() {
     let (wb, e) = edited(&a, |wb| vec![common::delete_rows(wb, 0, 2, 1)]);
     assert_eq!(a.record(&Origin::person("user:a"), &wb, &e).unwrap(), 1, "the person's row delete is one step");
     let changes = d.export_changes(&at).unwrap();
-    let (hash, version, depth, steps) = (a.state_hash().unwrap(), a.version(), a.replica().undo_depth(UndoScope::Person), a.steps());
+    let (hash, version, depth, steps) = (a.state_hash().unwrap(), a.version(), a.kdm_state().undo_depth(UndoScope::Person), a.steps());
     let (scope, damage) = a.merge_changes(&changes, &Origin::agent("user:agent")).unwrap();
     assert_eq!(scope, None, "the merge recorded no step");
     assert_eq!(damage, kition_kit::session::Damage::None);
     assert_eq!(a.state_hash().unwrap(), hash, "the state is as it was");
     assert_eq!(a.version(), version, "no change was logged");
-    assert_eq!(a.replica().undo_depth(UndoScope::Person), depth, "the person's undo depth stays");
+    assert_eq!(a.kdm_state().undo_depth(UndoScope::Person), depth, "the person's undo depth stays");
     assert_eq!(a.steps(), steps, "the reachable steps stay");
     assert!(!a.workbook().sheets[0].cells.iter().any(|(_, c)| c.value == kition_sheet_core::Value::Text("the draft's".into())));
     assert!(a.undo().unwrap().0);

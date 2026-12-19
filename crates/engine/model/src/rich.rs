@@ -6,7 +6,7 @@
 //! plain text (what formulas, sorting and search see), and the runs say how its characters look.
 //! [`RichText::new`] keeps runs in one canonical form (no empty run, adjacent runs with the same
 //! font merged, no runs at all when none sets anything), so a text read from a file, from a
-//! replica and back compares equal.
+//! KDM state and back compares equal.
 
 use serde::{Deserialize, Serialize};
 

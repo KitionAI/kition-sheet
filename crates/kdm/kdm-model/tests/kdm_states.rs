@@ -1,4 +1,4 @@
-//! Two replicas through `KitSession<SheetModel>`, one following the other's changes: an undone
+//! Two KDM states through `KitSession<SheetModel>`, one following the other's changes: an undone
 //! row delete brings the row back on both, and what a workbook keeps of its fonts, theme, palette,
 //! window, styles, links, extensions and outline reaches the peer. A draft merged in (data model
 //! 6.6) while the person edited is repaired after the merge (`validate`): an edit the draft made in
@@ -8,7 +8,7 @@
 mod common;
 
 use common::{
-    Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, delete_rows, draft, edit, first, input, merge, peer, put, sync,
+    Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, delete_rows, draft, edit, first, input, merge, peer, put, sync,
 };
 use kition_sheet_core::Value;
 use kition_sheet_model::{DefinedName, Workbook};
@@ -35,10 +35,10 @@ fn pair() -> (SharedBlobs, Session, Session) {
 }
 
 fn assert_converged(a: &Session, b: &Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 fn data(s: &Session, a1: &str) -> String {
@@ -62,7 +62,7 @@ fn an_edit_a_draft_made_in_a_row_deleted_meanwhile_is_dropped() {
     assert!(!wb.sheets[0].cells.iter().any(|(_, c)| c.value == Value::Text("lost".into())), "the edit in the deleted row is gone");
     assert_eq!(data(&a, "C3"), "kept", "the edit below moved up with its row");
     assert_eq!(data(&a, "A3"), "row 4");
-    let (read, _) = kdm_model::read_document(a.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("a fresh read", &a.model().workbook, &read);
 }
 
@@ -186,7 +186,7 @@ fn the_workbook_window_file_version_and_built_in_styles_reach_the_peer_and_a_0_4
 
     // The props register is JSON (no schema change): a 0.4.x reader takes the keys it knows and
     // leaves the new ones alone.
-    let props = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "props").unwrap_or_else(|e| panic!("props: {e}"));
+    let props = b.kdm_state().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "props").unwrap_or_else(|e| panic!("props: {e}"));
     assert!(["view", "fileVersion", "cellStyleInfo"].iter().all(|k| props.get(k).is_some()), "{props}");
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -198,7 +198,8 @@ fn the_workbook_window_file_version_and_built_in_styles_reach_the_peer_and_a_0_4
     }
     let _: Props04 = serde_json::from_value(props).unwrap_or_else(|e| panic!("a 0.4.x reader reads the props: {e}"));
     // The document properties are the shared DocProps in their own `properties` register.
-    let properties = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
+    let properties =
+        b.kdm_state().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
     let doc_props: kition_sheet_model::DocProps =
         serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
     assert_eq!(doc_props, wb.props);
@@ -253,7 +254,7 @@ fn a_files_own_normal_style_reaches_the_peer_and_follows_a_change() {
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
     assert_eq!(b.model().workbook.styles.get(StyleId::DEFAULT).font.name, "Georgia");
-    // A workbook on Kition's default names none: its replica reads as before.
+    // A workbook on Kition's default names none: its KDM state reads as before.
     let plain = first(&base(), &blobs);
     assert_eq!(plain.model().workbook.styles.get(StyleId::DEFAULT), &kition_sheet_model::Style::default());
 }
@@ -314,7 +315,7 @@ fn what_a_file_keeps_of_its_links_styles_extensions_and_outline_reaches_the_peer
     assert_eq!(sheet.images.first().and_then(|i| i.blip_ext.as_deref()), Some("<a:ext uri=\"{2}\"/>"));
 
     // Additive keys of JSON registers (no schema change): a 0.4.x reader reads the props.
-    let props = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "props").unwrap_or_else(|e| panic!("props: {e}"));
+    let props = b.kdm_state().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "props").unwrap_or_else(|e| panic!("props: {e}"));
     assert!(["tableStyles", "extensions"].iter().all(|k| props.get(k).is_some()), "{props}");
     #[derive(serde::Deserialize)]
     #[serde(rename_all = "camelCase")]
@@ -326,7 +327,8 @@ fn what_a_file_keeps_of_its_links_styles_extensions_and_outline_reaches_the_peer
     }
     let _: Props04 = serde_json::from_value(props).unwrap_or_else(|e| panic!("a 0.4.x reader reads the props: {e}"));
     // The document properties are the shared DocProps in their own `properties` register.
-    let properties = b.replica().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
+    let properties =
+        b.kdm_state().get(&kition_kit::kdm::ObjectId::from_string("workbook"), "properties").unwrap_or_else(|e| panic!("properties: {e}"));
     let doc_props: kition_sheet_model::DocProps =
         serde_json::from_value(properties).unwrap_or_else(|e| panic!("the properties register reads as DocProps: {e}"));
     assert_eq!(doc_props, wb.props);

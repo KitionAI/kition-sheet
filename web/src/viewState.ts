@@ -3,7 +3,7 @@
  * kit-data sheet.md Q9): the sheet shown (`page`, the sheet's id), where the grid is scrolled to
  * and its zoom (`camera`: `x`, `y`, the view's top-left corner in document points; `zoom`), and
  * the active cell (`active`). Kept by the host per person and device, never in a `.ksheet` or the
- * replica. Read when the workbook opens, before the grid draws: this person's view wins over the
+ * KDM state. Read when the workbook opens, before the grid draws: this person's view wins over the
  * one an `.xlsx` carries (which the engine restored as it opened the file); a remembered sheet that
  * is gone leaves the sheet the file opens on, and its camera and cell go with it. Written a second
  * after the view stops changing, when the sheet shown changes, when the page goes away and after

@@ -3,12 +3,12 @@
 //! random edits (cell values, formulas within and across sheets, typing in text cells by
 //! character, styles, row and column inserts and deletes, sheet renames and deletes, merges,
 //! defined names, row heights) on one session, with its changes sent on one line to two others
-//! now and then. At the end every replica has the same state hash and the same (id-blind) view,
-//! and the replicas hold nothing dangling.
+//! now and then. At the end every KDM state has the same state hash and the same (id-blind) view,
+//! and the KDM states hold nothing dangling.
 
 mod common;
 
-use common::{assert_replica_clean, assert_same, lines, put, rich};
+use common::{assert_kdm_state_clean, assert_same, lines, put, rich};
 use kdm_model::{SheetSession, StructuralEdit};
 use kition_kit::kdm::{Origin, Version};
 use kition_kit::session::MemoryBlobs;
@@ -196,9 +196,9 @@ fn sheet_send(from: &SheetSession, to: &mut SheetSession) {
     to.import_changes(&from.export_changes(&since).unwrap_or_else(|e| panic!("export: {e}"))).unwrap_or_else(|e| panic!("import: {e}"));
 }
 
-/// The view equals a fresh read of the session's own replica.
+/// The view equals a fresh read of the session's own KDM state.
 fn assert_view_is_read(what: &str, s: &SheetSession) {
-    let fresh = kdm_model::read_document(s.replica(), s.blobs()).unwrap_or_else(|e| panic!("{what}: read: {e}")).0;
+    let fresh = kdm_model::read_document(s.kdm_state(), s.blobs()).unwrap_or_else(|e| panic!("{what}: read: {e}")).0;
     assert_same(what, s.workbook(), &fresh);
 }
 
@@ -254,7 +254,7 @@ fn run_sessions(seed: u64, ops: usize, appending: bool) {
         assert_eq!(s.state_hash().unwrap_or_else(|e| panic!("hash: {e}")), hash, "seed {seed}: session {k} has another state");
         assert_view_is_read(&format!("seed {seed}: session {k} at the end"), s);
         assert_same(&format!("seed {seed}: session {k}"), all[0].workbook(), s.workbook());
-        assert_replica_clean(s.replica());
+        assert_kdm_state_clean(s.kdm_state());
     }
 }
 

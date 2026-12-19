@@ -205,7 +205,7 @@ try {
     await page.context().close()
   }
 
-  // Search, filters and sort, on the saved workbook and its replica opened again with no thread
+  // Search, filters and sort, on the saved workbook and its KDM state opened again with no thread
   // selected (the panel shows all threads again when a filter would hide the selected one).
   {
     const { page, kit, errors, until, threads, listed } = await open(`${AS_ADA}&people=1`, seed)

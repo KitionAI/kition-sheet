@@ -292,16 +292,16 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let mut under = Under::default();
         if let Some(kdm) = state.kdm() {
-            let replica = kdm.replica();
-            let names = kition_kit::kdm::tool_ids::ToolIds::of_replica(replica);
-            for ty in replica.schema().types.keys() {
+            let kdm_state = kdm.kdm_state();
+            let names = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm_state);
+            for ty in kdm_state.schema().types.keys() {
                 // Parts of an object held without tool ids of their own (a sheet's merged areas,
                 // rules, validations and sparklines, a table's columns, a thread's comments): the
                 // premise on what holds them holds them.
                 if matches!(ty.as_str(), "Merge" | "ConditionalFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
                     continue;
                 }
-                for object in replica.objects_of_type(ty) {
+                for object in kdm_state.objects_of_type(ty) {
                     if under.premises.len() >= 100_000 {
                         return Err("document dependencies exceed the premise limit".into());
                     }
@@ -1181,7 +1181,7 @@ impl SheetDocument {
                             }
                         }
                     } else {
-                        // Keep traversing chart sources even before a replica exists.
+                        // Keep traversing chart sources even before a KDM state exists.
                         let fallback = self.document_premises()?;
                         under.premises.extend(fallback.premises);
                     }
@@ -1301,7 +1301,7 @@ impl SheetDocument {
                         self.entry_row_premises(&mut under, si, *range);
                     }
                     if state.kdm().is_none_or(|kdm| {
-                        kdm.model().ids().sheets.get(si).is_some_and(|ids| kdm.replica().map_entries(&ids.object, "constraints").is_ok())
+                        kdm.model().ids().sheets.get(si).is_some_and(|ids| kdm.kdm_state().map_entries(&ids.object, "constraints").is_ok())
                     }) {
                         sheet_fields.extend(kdm_model::constraint_fields(*range));
                     } else {
@@ -1520,9 +1520,9 @@ impl SheetDocument {
                                     under.premises.push(premise(id, ["cells"]));
                                     if let Some(kdm) = state.kdm() {
                                         let prefix = format!("{}!", owner.sheet_id);
-                                        for object in kdm.replica().objects_of_type("Cell") {
+                                        for object in kdm.kdm_state().objects_of_type("Cell") {
                                             if let Some(address) =
-                                                kdm.replica().get(&object, "address").ok().and_then(|v| v.as_str().map(str::to_owned))
+                                                kdm.kdm_state().get(&object, "address").ok().and_then(|v| v.as_str().map(str::to_owned))
                                                 && let Some(at) = address.strip_prefix(&prefix).and_then(kition_sheet_engine::core::CellRef::parse)
                                                 && range.contains(at)
                                             {

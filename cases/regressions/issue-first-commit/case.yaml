@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-first-commit
 feature: sheet.editor.responsiveness
-intent: "The first entry in a large file just opened takes no more than 5 times the next ones: the workbook's replica is made once the file is open and drawn (`editor.prepareReplica`), not at the first entry, which waited 2.6 s for it in a sheet of 100,000 cells."
+intent: "The first entry in a large file just opened takes no more than 5 times the next ones: the workbook's KDM state is made once the file is open and drawn (`editor.prepareReplica`), not at the first entry, which waited 2.6 s for it in a sheet of 100,000 cells."
 layer: gate
 dimension: performance
 source:

@@ -8,7 +8,7 @@ are written by hand. The layers this page builds on are in kition-sdk's
 ## The file and its entries
 
 A workbook is an Excel workbook, `.xlsx` (and `.xlsm`, `.xltx`, `.xltm`): a new workbook is one,
-and the `.xlsx` is read into the model and written from it. An `.xlsx` embeds no replica; it
+and the `.xlsx` is read into the model and written from it. An `.xlsx` embeds no KDM state; it
 carries the document's id in a custom XML part (`urn:kition:sheet:1`), so the file reopens as the
 same document. `.xlsb`, `.ods`, `.csv` and the other formats `kit.json` lists are read only.
 
@@ -17,14 +17,14 @@ Sheet) and by Kition One. It is the Kition document file of `KitModel` M25 to M2
 
 - media type `application/vnd.kition.sheet+zip`, `meta.json` format `kition.sheet`, kit `kit.sheet`;
 - a ZIP whose first entry is the stored `mimetype`, then `meta.json` (format, kit, KDM and schema
-  versions, the document id) and `content.json`, the replica's content in the shape this page
+  versions, the document id) and `content.json`, the KDM state's content in the shape this page
   describes; other entries with safe names are kept byte for byte. The kit adds no entry;
 - refused as `not-a-sheet` (no `mimetype` naming this media type, or a `meta.json` naming another
   format), `newer-version` (a newer format version) or `damaged`.
 
 `content.json` holds the state and no history: no formula results (they are calculated again on
 open), no picture bytes (asset references), no view state (active sheet, zoom, selection, scroll),
-no record of row and column moves (`axisChanges`, `axisHistory`, which the live replica keeps to
+no record of row and column moves (`axisChanges`, `axisHistory`, which the live KDM state keeps to
 order collaborators' changes), and no deleted row or column that nothing names.
 
 ## The kit's own value types

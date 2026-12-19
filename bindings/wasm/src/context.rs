@@ -281,8 +281,8 @@ impl SheetDocument {
                 && let Some(text) = value.as_str().filter(|text| text.starts_with("name:"))
             {
                 let kdm = self.doc_state()?.kdm().ok_or("name tool ids require an object model")?;
-                let names = kition_kit::kdm::tool_ids::ToolIds::of_replica(kdm.replica());
-                let raw = names.resolve(text, |id| kdm.replica().exists(id)).map_err(|_| format!("no defined name has the tool id {text}"))?;
+                let names = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm.kdm_state());
+                let raw = names.resolve(text, |id| kdm.kdm_state().exists(id)).map_err(|_| format!("no defined name has the tool id {text}"))?;
                 let definition = kdm
                     .model()
                     .ids()
@@ -312,15 +312,15 @@ impl SheetDocument {
                 && let Some(text) = value.as_str().filter(|text| text.starts_with("style:"))
             {
                 let kdm = self.doc_state()?.kdm().ok_or("style tool ids require an object model")?;
-                let replica = kdm.replica();
-                let names = kition_kit::kdm::tool_ids::ToolIds::of_replica(replica);
-                let object = names.resolve(text, |id| replica.exists(id)).map_err(|_| format!("no named style has the tool id {text}"))?;
-                if replica.object_type(&object).ok().as_deref() != Some("Style")
-                    || replica.get(&object, "kind").map_err(|error| error.to_string())?.as_str() != Some(kind)
+                let kdm_state = kdm.kdm_state();
+                let names = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm_state);
+                let object = names.resolve(text, |id| kdm_state.exists(id)).map_err(|_| format!("no named style has the tool id {text}"))?;
+                if kdm_state.object_type(&object).ok().as_deref() != Some("Style")
+                    || kdm_state.get(&object, "kind").map_err(|error| error.to_string())?.as_str() != Some(kind)
                 {
                     return Err(format!("{text} is not a named {kind} style"));
                 }
-                let name = replica.get(&object, "name").map_err(|error| error.to_string())?;
+                let name = kdm_state.get(&object, "name").map_err(|error| error.to_string())?;
                 if agent && name.as_str().is_some_and(|name| built_in(kind, name)) {
                     return Err(format!("{command}: `{key}` holds {text}, the built-in style {name}: a built-in style is named by its name, {name}"));
                 }
@@ -332,11 +332,11 @@ impl SheetDocument {
                 && let Some(name) = value.as_str().filter(|name| !built_in(kind, name))
                 && let Some(kdm) = self.doc_state()?.kdm()
             {
-                let replica = kdm.replica();
-                let tools = kition_kit::kdm::tool_ids::ToolIds::of_replica(replica);
-                let defined = replica.objects_of_type("Style").into_iter().find(|object| {
-                    replica.get(object, "kind").ok().as_ref().and_then(Json::as_str) == Some(kind)
-                        && replica.get(object, "name").ok().as_ref().and_then(Json::as_str).is_some_and(|stored| stored.eq_ignore_ascii_case(name))
+                let kdm_state = kdm.kdm_state();
+                let tools = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm_state);
+                let defined = kdm_state.objects_of_type("Style").into_iter().find(|object| {
+                    kdm_state.get(object, "kind").ok().as_ref().and_then(Json::as_str) == Some(kind)
+                        && kdm_state.get(object, "name").ok().as_ref().and_then(Json::as_str).is_some_and(|stored| stored.eq_ignore_ascii_case(name))
                 });
                 if let Some(object) = defined {
                     return Err(format!(

@@ -1,7 +1,7 @@
 //! [`normalize`]: an id-blind form of a [`Workbook`], for comparing views. Style ids are local to
 //! each view (the order a table interned its styles), formula results are derived (never
 //! stored), and the per-person state is each person's own (G4), so two views of the same content
-//! (a round trip, or two replicas that converged) need not share them.
+//! (a round trip, or two KDM states that converged) need not share them.
 
 use std::collections::HashMap;
 use std::sync::Arc;

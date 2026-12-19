@@ -683,7 +683,7 @@ fn all_data_reference_roles_match_reviewed_handler_resolution_with_decreasing_fl
 /// unrelated-cell exclusions for the same commands remain in the all93 projection above.
 #[test]
 fn reviewed_narrowed_table_and_outline_inputs_are_held() {
-    use kition_kit::kdm::{ActorId, Replica, tool_ids::ToolIds};
+    use kition_kit::kdm::{ActorId, KdmState, tool_ids::ToolIds};
     use kition_kit::session::KitModel;
     use kition_kit::{KitDocument, Under};
     use kition_sheet_kit::SheetDocument;
@@ -700,8 +700,8 @@ fn reviewed_narrowed_table_and_outline_inputs_are_held() {
     doc.execute("data.group", json!({"cols":"B:C"})).expect("column outline");
     doc.execute("select.set", json!({"range":"B3"})).expect("table and outline selection");
     doc.version().expect("identities");
-    let model = Replica::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("model");
-    let names = ToolIds::of_replica(&model);
+    let model = KdmState::load(kdm_model::SheetModel::schema(), &doc.snapshot().expect("snapshot"), ActorId::random()).expect("model");
+    let names = ToolIds::of_kdm_state(&model);
     let sheet = names.resolve("sheet:1", |id| model.exists(id)).expect("source sheet");
     let rows = model.list(&sheet, "rows").expect("source rows");
     let cols = model.list(&sheet, "columns").expect("source columns");

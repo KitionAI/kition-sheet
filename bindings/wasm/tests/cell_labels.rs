@@ -1,6 +1,6 @@
 //! Renaming a sheet must not manufacture edits to all of its cell descriptions.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use kition_kit::session::model::ReplicaPort;
+use kition_kit::session::model::KdmStatePort;
 use kition_kit::{KitDocument, session::model::Exchange};
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};

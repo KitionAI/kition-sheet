@@ -41,7 +41,7 @@ impl SheetDocument {
             let Some(kdm) = state.kdm() else { return Ok(false) };
             let Some(axes) = kdm.model().ids().sheets.get(si) else { return Ok(false) };
             under.premises.push(kition_kit::Premise::on(ids::sheet_tool_id(sheet)));
-            let names = kition_kit::kdm::tool_ids::ToolIds::of_replica(kdm.replica());
+            let names = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm.kdm_state());
             for raw in axes.rows.iter().chain(&axes.cols).chain(&axes.images).chain(&axes.shapes).chain(&axes.charts) {
                 if under.premises.len() >= 100_000 {
                     return Ok(false);

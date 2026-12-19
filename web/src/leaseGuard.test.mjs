@@ -91,7 +91,7 @@ test('a refusal for another person names them', async () => {
 test('a scope the engine cannot compute is refused, not run unleased (L4)', async () => {
   const h = host()
   const { leases, asked } = store()
-  const guard = new EditLease(h, leases, engine(() => new Error('cannot compute the lease scope: no replica')), t)
+  const guard = new EditLease(h, leases, engine(() => new Error('cannot compute the lease scope: no KDM state')), t)
   let ran = false
   assert.equal(await guard.dispatch({ kind: 'range' }, async () => { ran = true }, false), null)
   assert.equal(ran, false)

@@ -1,4 +1,4 @@
-//! File identities and provenance, separate from workbook content and replica history.
+//! File identities and provenance, separate from workbook content and KDM state history.
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};

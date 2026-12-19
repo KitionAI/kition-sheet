@@ -1,5 +1,5 @@
 //! Comparison algebra. Expected footprints never receive a declaration or Under.
-use kition_kit::kdm::{ActorId, Replica, tool_ids::ToolIds};
+use kition_kit::kdm::{ActorId, KdmState, tool_ids::ToolIds};
 use kition_kit::session::{KitModel, MemoryBlobs};
 use kition_kit::{KitDocument, Under};
 use kition_sheet_engine::core::{CellRef, RangeRef};
@@ -98,9 +98,9 @@ impl Facts {
 
     pub fn validate(&self, cx: &Context) {
         let schema: Value = serde_json::from_str(include_str!("../../../../../crates/kdm/kdm-model/model/schema.json")).unwrap();
-        let names = ToolIds::of_replica(&cx.replica);
+        let names = ToolIds::of_kdm_state(&cx.kdm_state);
         for (ty, definition) in schema["types"].as_object().unwrap() {
-            for object in cx.replica.objects_of_type(ty) {
+            for object in cx.kdm_state.objects_of_type(ty) {
                 let id = names.show(&object);
                 for fact in self.0.iter().filter(|fact| fact.object == id && fact.kind == "field" && fact.field.starts_with('~')) {
                     let root = fact.field.trim_start_matches('~').split(['.', '[']).next().unwrap();
@@ -294,7 +294,7 @@ impl Facts {
 pub(super) struct Context {
     pub wb: Workbook,
     pub ids: kdm_model::Ids,
-    pub replica: Replica,
+    pub kdm_state: KdmState,
     pub ownership: BTreeMap<String, (String, String)>,
     pub active: usize,
     pub selected: RangeRef,
@@ -304,7 +304,7 @@ pub(super) struct Context {
 
 impl Context {
     pub fn new(doc: &mut SheetDocument) -> Self {
-        let replica = Replica::load(kdm_model::SheetModel::schema(), &doc.snapshot().unwrap(), ActorId::random()).unwrap();
+        let kdm_state = KdmState::load(kdm_model::SheetModel::schema(), &doc.snapshot().unwrap(), ActorId::random()).unwrap();
         let mut blobs = MemoryBlobs::default();
         let bytes = doc.blobs().unwrap();
         let mut offset = 0;
@@ -313,8 +313,8 @@ impl Context {
             blobs.0.insert(String::from_utf8(bytes[offset..offset + 64].to_vec()).unwrap(), bytes[offset + 72..offset + 72 + len].into());
             offset += 72 + len;
         }
-        let (wb, ids) = kdm_model::read_document(&replica, &blobs).unwrap();
-        let names = ToolIds::of_replica(&replica);
+        let (wb, ids) = kdm_model::read_document(&kdm_state, &blobs).unwrap();
+        let names = ToolIds::of_kdm_state(&kdm_state);
         let mut ownership = BTreeMap::new();
         for (si, axes) in ids.sheets.iter().enumerate() {
             let sid = format!("sheet:{}", wb.sheets[si].sheet_id);
@@ -329,7 +329,7 @@ impl Context {
         let state: kition_sheet_engine::EditorState = serde_json::from_value(doc.editor_state()["engine"].clone()).unwrap();
         let active = wb.sheets.iter().position(|sheet| sheet.sheet_id == state.sheet).unwrap();
         let selected = state.selection.current();
-        Self { wb, ids, replica, ownership, active, selected, active_cell: state.selection.active, editor: state }
+        Self { wb, ids, kdm_state, ownership, active, selected, active_cell: state.selection.active, editor: state }
     }
 
     pub fn route(&mut self, command: &str, params: &Value) {
@@ -435,13 +435,13 @@ impl Context {
         }
     }
     pub fn whole(&self, out: &mut Facts) {
-        let names = ToolIds::of_replica(&self.replica);
-        for ty in self.replica.schema().types.keys() {
+        let names = ToolIds::of_kdm_state(&self.kdm_state);
+        for ty in self.kdm_state.schema().types.keys() {
             // Parts held without tool ids of their own are held by what holds them.
             if matches!(ty.as_str(), "Merge" | "ConditionalFormat" | "Validation" | "Sparkline" | "TableColumn" | "Comment") {
                 continue;
             }
-            for id in self.replica.objects_of_type(ty) {
+            for id in self.kdm_state.objects_of_type(ty) {
                 let id = names.show(&id);
                 out.add(&id, ["*"]);
                 out.position(&id, &["*"]);

@@ -2,7 +2,7 @@
 //! Kition Slide's and Photo's `kdm-model`, same owner and licence; only [`object_blobs`] is
 //! Sheet's own).
 //!
-//! A blob is kept while the replica's current state references it, while an undo or redo step
+//! A blob is kept while the KDM state's current state references it, while an undo or redo step
 //! this session can still take might bring it back, or while it waits to be imported (blobs a
 //! peer sent before its changes). Everything else (the bytes of a picture deleted and its undo
 //! step trimmed from history) is garbage: without this a long session keeps every picture it
@@ -20,11 +20,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 
-use kition_kit::kdm::{ObjectId, Replica};
+use kition_kit::kdm::{KdmState, ObjectId};
 use kition_kit::session::MemoryBlobs;
 use serde_json::Value;
 
-/// The blob hashes one replica operation stopped and started referencing.
+/// The blob hashes one KDM state operation stopped and started referencing.
 #[derive(Default)]
 pub(crate) struct Moved {
     pub displaced: HashSet<String>,
@@ -58,25 +58,25 @@ fn collect(value: &Value, out: &mut Vec<String>) {
 
 /// The assets object `id` references (none if it no longer exists): an `Image`'s `asset`, a
 /// `Cell`'s `picture`, the parts in a workbook's or a sheet's `props`.
-fn object_blobs(replica: &Replica, id: &ObjectId) -> Vec<String> {
+fn object_blobs(kdm_state: &KdmState, id: &ObjectId) -> Vec<String> {
     let mut out = Vec::new();
-    if !replica.exists(id) {
+    if !kdm_state.exists(id) {
         return out;
     }
-    match replica.object_type(id).as_deref() {
+    match kdm_state.object_type(id).as_deref() {
         Ok("Image") => {
-            if let Ok(value) = replica.get(id, "asset") {
+            if let Ok(value) = kdm_state.get(id, "asset") {
                 collect(&value, &mut out);
             }
         }
         Ok("Cell") => {
-            if let Ok(value) = replica.get(id, "picture") {
+            if let Ok(value) = kdm_state.get(id, "picture") {
                 collect(&value, &mut out);
             }
         }
         // Parts kept as written and smart graphics' parts, in the props.
         Ok("Workbook" | "Sheet") => {
-            if let Ok(value) = replica.get(id, "props") {
+            if let Ok(value) = kdm_state.get(id, "props") {
                 collect(&value, &mut out);
             }
         }
@@ -86,25 +86,25 @@ fn object_blobs(replica: &Replica, id: &ObjectId) -> Vec<String> {
 }
 
 impl BlobIndex {
-    /// Indexes a freshly loaded or created replica: its sheets (the workbook's `sheets` list),
+    /// Indexes a freshly loaded or created KDM state: its sheets (the workbook's `sheets` list),
     /// their images (each sheet's `images` list), and the `Cell` objects of the sheets `cells`
     /// says may hold cell pictures (see the module docs). Rule P1: nothing here walks every
     /// object or every cell of a large workbook (`objects_of_type` reads each object's type; the
     /// view's own read is the one pass over the cells). An object no list names is not shown,
     /// and is indexed when a change names it again.
-    pub fn build(replica: &Replica, cells: &dyn Fn(&ObjectId) -> bool) -> Self {
+    pub fn build(kdm_state: &KdmState, cells: &dyn Fn(&ObjectId) -> bool) -> Self {
         let mut index = Self::default();
         let mut all = BTreeSet::new();
         all.insert(crate::root_id());
-        for sheet in replica.list(&crate::root_id(), "sheets").unwrap_or_default() {
-            all.extend(replica.list(&sheet, "images").unwrap_or_default());
+        for sheet in kdm_state.list(&crate::root_id(), "sheets").unwrap_or_default() {
+            all.extend(kdm_state.list(&sheet, "images").unwrap_or_default());
             if cells(&sheet) {
-                let entries = replica.map_entries(&sheet, "cells").unwrap_or_default();
+                let entries = kdm_state.map_entries(&sheet, "cells").unwrap_or_default();
                 all.extend(entries.iter().filter_map(|(_, v)| v.as_str()).map(ObjectId::from_string));
             }
             all.insert(sheet);
         }
-        index.update(replica, &all);
+        index.update(kdm_state, &all);
         index
     }
 
@@ -114,11 +114,11 @@ impl BlobIndex {
     /// `now` are counted as multisets, and only a hash's *net* change in how many times this one
     /// object lists it touches `refs`, so a hash an object keeps listing never drops to a
     /// transient zero and looks "added" again.
-    pub fn update(&mut self, replica: &Replica, changed: &BTreeSet<ObjectId>) -> Moved {
+    pub fn update(&mut self, kdm_state: &KdmState, changed: &BTreeSet<ObjectId>) -> Moved {
         let mut dropped = Vec::new();
         let mut gained = Vec::new();
         for id in changed {
-            let now = object_blobs(replica, id);
+            let now = object_blobs(kdm_state, id);
             let before = if now.is_empty() { self.by_object.remove(id) } else { self.by_object.insert(id.clone(), now.clone()) }.unwrap_or_default();
             let mut before_counts: HashMap<&str, i64> = HashMap::new();
             for hash in &before {
@@ -169,7 +169,7 @@ impl BlobIndex {
         self.redo.clear();
     }
 
-    /// An undo (`undo`) or a redo took `taken` steps off the replica's stack: the steps it passed
+    /// An undo (`undo`) or a redo took `taken` steps off the KDM state's stack: the steps it passed
     /// over (their objects gone since) and, when `done`, the one it took back. They leave this
     /// stack too; with one taken back, they become the one next step on the other stack, keeping
     /// what any of them can bring back and what the call moved.

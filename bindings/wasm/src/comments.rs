@@ -3,7 +3,7 @@
 //! with `comment.create` (`editor.commentAnchor`), and where the host's threads' anchors are now,
 //! to mark them and to answer `comments/locate` (`editor.commentPlaces`).
 //!
-//! An anchor names its range by the replica's sheet, row and column objects (`kdm-model`'s
+//! An anchor names its range by the KDM state's sheet, row and column objects (`kdm-model`'s
 //! `anchors`), so it follows rows and columns inserted or deleted before it and its sheet's
 //! renames and moves. The workbook's own threads (`comment.list`) are anchored on their cell by
 //! its reference (`label`, `Sheet1!B4`), which `editor.commentPlaces` finds as well, for their
@@ -45,7 +45,7 @@ impl SheetDocument {
     /// The anchor of the selected range that holds the active cell, on the active sheet: its ids
     /// and a label (`Sheet1!B3:D7`). One cell of a thread's range (not a cell with a comment of
     /// its own) answers the thread's range, as a new comment there goes to that thread. Makes the
-    /// workbook's replica if it has none yet.
+    /// workbook's KDM state if it has none yet.
     fn comment_anchor(&mut self) -> Result<Json, String> {
         let (sheet, range, name) = {
             let st = self.doc_state()?;
@@ -58,7 +58,7 @@ impl SheetDocument {
             let range = thread.unwrap_or(range);
             (st.wb.active_sheet, range, shown.name.clone())
         };
-        // The replica names the range's lines; it is made lazily, so make it now.
+        // The KDM state names the range's lines; it is made lazily, so make it now.
         self.session.version().map_err(crate::engine_error)?;
         let ids = self
             .session

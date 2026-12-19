@@ -1,4 +1,4 @@
-//! Kition's optional identity part carries no workbook content or replica history: the object ids
+//! Kition's optional identity part carries no workbook content or KDM state history: the object ids
 //! of the sheets, their rows, columns, cells and drawings, and of the defined names, so a workbook
 //! saved and opened again keeps them. Each sheet's ids are written with a fingerprint of the
 //! worksheet part they were written beside, and the names' with one of the workbook part: when

@@ -55,13 +55,13 @@ async fn private_derived_facts_stay_out_of_receipts_and_still_guard_sources() {
 }
 
 #[test]
-fn replica_exports_and_saved_bytes_follow_a_replaced_document() {
+fn kdm_state_exports_and_saved_bytes_follow_a_replaced_document() {
     let dir = tempfile::tempdir().unwrap();
     let mut old = SheetDocument::create("Old.xlsx", 0, 0).unwrap();
     old.execute("range.setValues", json!({"range":"A1","values":[["old"]]})).unwrap();
     std::fs::write(dir.path().join("Old.xlsx"), old.save(None).unwrap()).unwrap();
     let folder = HostFolder::new(dir.path()).unwrap();
-    let mut kit = Headless::<SheetDocument>::with_replica_port(
+    let mut kit = Headless::<SheetDocument>::with_kdm_state_port(
         KitInfo::from_manifest(include_str!("../../../kit.json"), &[], kition_sheet_kit::EDITOR_STATE).unwrap(),
     );
     kit.set_host(folder.host());

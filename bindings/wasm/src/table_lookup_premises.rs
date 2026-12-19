@@ -24,14 +24,14 @@ impl SheetDocument {
     fn table_lookups(&self) -> Result<Option<BTreeMap<String, Lookup>>, String> {
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(None) };
-        let replica = kdm.replica();
+        let kdm_state = kdm.kdm_state();
         let mut result = BTreeMap::new();
-        let objects = replica.objects_of_type("Table");
+        let objects = kdm_state.objects_of_type("Table");
         if objects.len().saturating_add(state.wb.names.len()) > 100_000 {
             return Ok(None);
         }
         let indexed: BTreeSet<_> =
-            objects.iter().filter_map(|object| replica.get(object, "key").ok().and_then(|value| value.as_str().map(str::to_owned))).collect();
+            objects.iter().filter_map(|object| kdm_state.get(object, "key").ok().and_then(|value| value.as_str().map(str::to_owned))).collect();
         for sheet in &state.wb.sheets {
             for table in &sheet.tables {
                 let key = format!("{}:{}", sheet.sheet_id, table.id);

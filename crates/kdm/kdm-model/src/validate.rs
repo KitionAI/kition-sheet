@@ -1,14 +1,14 @@
 //! Deterministic repair after a merge, an undo or a redo ([`kition_kit::session::KitModel::validate`],
-//! G5): state only, so every replica writes the same repair for the same merged state.
+//! G5): state only, so every KDM state writes the same repair for the same merged state.
 //!
-//! - List entries naming deleted objects, and repeated entries (two replicas padding a sheet with
+//! - List entries naming deleted objects, and repeated entries (two KDM states padding a sheet with
 //!   the same line objects), are removed; the first entry stays, where the reader reads it.
 //! - A name scoped to a deleted sheet becomes a workbook name.
 //! - A cell, comment or link keyed by a deleted (`gone`) or unknown row or column is removed
 //!   (a cell with its `Cell` object, a comment with its `Comment`), on every sheet whose cells or
 //!   lines changed. (Formulas naming a deleted line read `#REF!`,
 //!   and feature ranges shrink to their live lines, as they are read: neither needs a repair.)
-//! - A workbook left without sheets gets one, under an id derived from the state, so replicas
+//! - A workbook left without sheets gets one, under an id derived from the state, so KDM states
 //!   repairing the same state create the same object.
 //!
 //! A change of only cells and sheets (`Cell` objects, sheets, lines those sheets list, and deleted

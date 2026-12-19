@@ -1,10 +1,10 @@
-//! [`Ids`]: which replica object each piece of the view is, so [`crate::write_changes`] can find
+//! [`Ids`]: which KDM state object each piece of the view is, so [`crate::write_changes`] can find
 //! the objects a command changed. Sheets, names, rows, columns and images have no ids in the
 //! engine: their objects are kept here parallel to the view, rebuilt by every read and every
 //! write.
 //!
 //! [`Known`] keeps what each person has of their own (G4): the active sheet, and each sheet's zoom,
-//! active cell and scroll position. They are never written to the replica; a read with
+//! active cell and scroll position. They are never written to the KDM state; a read with
 //! [`crate::read_document_known`] gives them back to the sheets they belonged to.
 
 use std::collections::HashMap;
@@ -73,10 +73,10 @@ pub struct SheetIds {
     pub cols: LineIds,
     /// The `Image` objects, parallel to the sheet's `images`.
     pub images: Vec<ObjectId>,
-    /// The `Shape` objects, parallel to the sheet's `shapes` (empty while a replica older than
+    /// The `Shape` objects, parallel to the sheet's `shapes` (empty while a KDM state older than
     /// schema version 3 keeps them in `features`).
     pub shapes: Vec<ObjectId>,
-    /// The `Chart` objects, parallel to the sheet's `charts` (empty while a replica older than
+    /// The `Chart` objects, parallel to the sheet's `charts` (empty while a KDM state older than
     /// schema version 4 keeps them in `features`).
     pub charts: Vec<ObjectId>,
     /// The feature objects, parallel to the sheet's merges, conditional formats, validations,
@@ -92,7 +92,7 @@ pub struct SheetIds {
 
 /// A sheet's comment threads by cell key (`<row>:<col>`, the first thread of each cell), as the
 /// last read of the sheet or write of its comments left them; `None`: not known (it is read from
-/// the replica when needed). A write of one comment looks its thread up here instead of reading
+/// the KDM state when needed). A write of one comment looks its thread up here instead of reading
 /// every thread's anchor. It is a cache, not what the ids say: two indexes compare equal.
 #[derive(Clone, Default)]
 pub struct ThreadIndex(pub(crate) Option<HashMap<String, ObjectId>>);

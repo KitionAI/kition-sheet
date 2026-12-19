@@ -1,5 +1,5 @@
 //! A workbook saved twice without a change in between writes the same bytes, and the file opened
-//! again (no stored replica: a new replica of the file) saves those bytes again and keeps the
+//! again (no stored KDM state: a new KDM state of the file) saves those bytes again and keeps the
 //! object ids of its sheets, rows, columns and cells (the file's `xl/kition/identities.json`).
 //! Plan 2026-11-24, plain model, section 9.3.
 
@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use kdm_model::SheetModel;
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::KitModel;
 use kition_sheet_kit::SheetDocument;
 use serde_json::json;
@@ -18,14 +18,14 @@ fn run(doc: &mut SheetDocument, command: &str, params: serde_json::Value) {
     doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
 }
 
-/// The ids of the replica's objects of each kind that the file keeps.
+/// The ids of the KDM state's objects of each kind that the file keeps.
 fn ids(doc: &mut SheetDocument) -> BTreeMap<&'static str, BTreeSet<String>> {
     doc.version().unwrap_or_else(|error| panic!("version: {error}"));
     let snapshot = doc.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
-    let replica = Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
+    let kdm_state = KdmState::load(SheetModel::schema(), &snapshot, ActorId::random()).unwrap_or_else(|error| panic!("load: {error}"));
     ["Sheet", "Row", "Column", "Cell"]
         .into_iter()
-        .map(|ty| (ty, replica.objects_of_type(ty).into_iter().map(|id| id.as_str().to_owned()).collect()))
+        .map(|ty| (ty, kdm_state.objects_of_type(ty).into_iter().map(|id| id.as_str().to_owned()).collect()))
         .collect()
 }
 

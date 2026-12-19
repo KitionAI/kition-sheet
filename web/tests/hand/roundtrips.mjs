@@ -2,7 +2,7 @@
 // grid is drawn (a frame starts where the rendered grid is copied onto the canvas) and how many
 // messages go to the engine's worker, per click, per arrow key, per typed character and per move of
 // a drag; that the editor draws nothing while nothing happens; and that the first entry in a large
-// file just opened takes no longer than the next ones (its replica is made once the file is drawn, not at that entry). A person's mouse and keyboard; the counts are read in the
+// file just opened takes no longer than the next ones (its KDM state is made once the file is drawn, not at that entry). A person's mouse and keyboard; the counts are read in the
 // editor's frame. Counts and ratios, never milliseconds.
 // node tests/hand/roundtrips.mjs [chromium|webkit] [segment…]   (ROUNDTRIPS_DETAIL=1 lists each message)
 import assert from 'node:assert/strict'
@@ -159,7 +159,7 @@ const list = [
     assert.equal(got.frames, 0, 'nothing is drawn while nothing happens')
   }],
   ['first-entry-round-trips', async (e) => {
-    // Setup: 4,000 rows × 5 columns of numbers, saved, and the file opened again (a fresh replica).
+    // Setup: 4,000 rows × 5 columns of numbers, saved, and the file opened again (a fresh KDM state).
     const values = Array.from({ length: 4000 }, (_, row) => Array.from({ length: 5 }, (_, col) => row * 5 + col))
     await e.agent([{ command: 'range.setValues', params: { range: 'A1', values } }])
     const was = await e.page.evaluate(() => window.devHost.files.get('Sample.xlsx')?.version ?? 0)

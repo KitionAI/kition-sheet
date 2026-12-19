@@ -1,5 +1,5 @@
 //! The `.ksheet` file holds the workbook's state and no history (kit-data sheet.md Q8): the
-//! record of row and column moves a shared replica keeps (`axisChanges`, `axisHistory`) and the
+//! record of row and column moves a shared KDM state keeps (`axisChanges`, `axisHistory`) and the
 //! rows and columns deleted that nothing names are left out; a deleted line a reference still
 //! ends on (a print area, a range) stays, as that reference resolves through it. The document, its
 //! sheets and its cells keep their ids, and the same state writes the same bytes.
@@ -8,24 +8,24 @@
 
 mod common;
 
-use common::{SharedBlobs, new_replica, rich};
+use common::{SharedBlobs, new_kdm_state, rich};
 use kdm_model::{SheetModel, ksheet};
-use kition_kit::kdm::{ActorId, Origin, Replica};
+use kition_kit::kdm::{ActorId, KdmState, Origin};
 use kition_kit::session::KitModel;
 use serde_json::{Value, json};
 
 #[test]
 fn a_ksheet_leaves_the_move_record_and_deleted_lines_out_and_keeps_the_ids() {
     let blobs = SharedBlobs::default();
-    let (mut replica, _) = new_replica(&rich(), &blobs);
-    let root = replica.root_id().unwrap();
-    let sheet = replica.list(&root, "sheets").unwrap()[0].clone();
-    let rows = replica.list(&sheet, "rows").unwrap();
+    let (mut kdm_state, _) = new_kdm_state(&rich(), &blobs);
+    let root = kdm_state.root_id().unwrap();
+    let sheet = kdm_state.list(&root, "sheets").unwrap()[0].clone();
+    let rows = kdm_state.list(&sheet, "rows").unwrap();
     // The last row is where the print area ends; a row added after it is named by nothing.
     let named = rows.last().unwrap().clone();
     let mut doomed = None;
-    // A move record and deleted rows, as a shared workbook's replica holds them.
-    replica
+    // A move record and deleted rows, as a shared workbook's KDM state holds them.
+    kdm_state
         .transact(&Origin::system("test"), |tx| {
             let row = tx.create("Row", Default::default())?;
             tx.list_insert(&sheet, "rows", rows.len(), &row)?;
@@ -39,19 +39,19 @@ fn a_ksheet_leaves_the_move_record_and_deleted_lines_out_and_keeps_the_ids() {
         })
         .unwrap();
     let doomed = doomed.unwrap();
-    let bytes = ksheet::encode(&replica).unwrap();
-    assert_eq!(ksheet::encode(&replica).unwrap(), bytes, "the same state writes the same bytes");
+    let bytes = ksheet::encode(&kdm_state).unwrap();
+    assert_eq!(ksheet::encode(&kdm_state).unwrap(), bytes, "the same state writes the same bytes");
     let file = ksheet::open(&bytes, ActorId::random()).unwrap();
-    assert_eq!(file.doc_id(), replica.doc_id());
-    assert_eq!(file.list(&root, "sheets").unwrap(), replica.list(&root, "sheets").unwrap());
+    assert_eq!(file.doc_id(), kdm_state.doc_id());
+    assert_eq!(file.list(&root, "sheets").unwrap(), kdm_state.list(&root, "sheets").unwrap());
     assert!(file.list(&sheet, "axisChanges").unwrap().is_empty());
     assert_eq!(file.get(&sheet, "axisHistory").unwrap_or(Value::Null), Value::Null);
     assert_eq!(file.list(&sheet, "rows").unwrap(), rows, "the deleted row nothing names is left out, the others keep their ids");
     assert!(!file.exists(&doomed));
     assert_eq!(file.get(&named, "gone").unwrap(), json!(true), "a deleted row the print area ends on stays");
     // Opened, it is the same workbook.
-    let read = |replica: &Replica| kdm_model::normalize(&kdm_model::read_document(replica, &blobs).unwrap().0);
-    assert_eq!(read(&file), read(&replica));
+    let read = |kdm_state: &KdmState| kdm_model::normalize(&kdm_model::read_document(kdm_state, &blobs).unwrap().0);
+    assert_eq!(read(&file), read(&kdm_state));
     // The schema it is of is the kit's.
     assert_eq!(file.schema().schema_version, SheetModel::schema().schema_version);
 }

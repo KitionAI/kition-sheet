@@ -561,12 +561,12 @@ features:
     cases: [sheet.editor.insert-content/gate-insert, sheet.editor.insert-content/checkboxes, regressions/issue-checkbox-number-format, regressions/issue-checkbox-click, regressions/issue-symbol-at-caret, regressions/issue-text-box-fonts, regressions/issue-shape-text-escape, regressions/issue-checkbox-paint-lost]
     since: "2026-11-17"
   - id: sheet.platform.document-identity
-    title: "A host asks a workbook file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): an .xlsx embeds no replica, so it carries none and forks unchanged"
+    title: "A host asks a workbook file for its document id and forks it (file.identity, file.fork; Kit Process Protocol 5.6): an .xlsx embeds no KDM state, so it carries none and forks unchanged"
     dimension: [platform, data-safety]
     priority: P1
     status: has
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
-    cases: [sheet.platform.document-identity/no-replica, sheet.platform.document-identity/names-its-document]
+    cases: [sheet.platform.document-identity/no-kdm-state, sheet.platform.document-identity/names-its-document]
     since: "2026-11-20"
   - id: sheet.platform.common
     title: "Sheet conforms to KitCommon 1.0: the common commands (file.export with pages and cells, file.saveCopy, file.print, file.properties, edit.find and edit.replace, comment.* and view.comments, view.zoom*), the SDK's export dialog, File menu, find bar, comments panel and cell markers, properties and zoom, and a context menu that starts with Cut, Copy, Paste"
@@ -578,12 +578,12 @@ features:
     cases: [sheet.platform.common/editor, sheet.platform.common/commands]
     since: "2026-12-01"
   - id: sheet.platform.file-changed-outside
-    title: "A workbook changed outside Kition opens with its stored replica (Kit UI protocol UI-R1): the engine records the file as one import, so the replica, its history and the object ids go on"
+    title: "A workbook changed outside Kition opens with its stored KDM state (Kit UI protocol UI-R1): the engine records the file as one import, so the KDM state, its history and the object ids go on"
     dimension: [platform, data-safety]
     priority: P1
     status: has
     paths: [web/src/App.tsx, web/tests/reopen-changed.mjs, crates/engine/engine/src/kdm_bridge.rs, bindings/wasm/src/collab.rs, crates/formats/xlsx/src/identities.rs]
-    cases: [sheet.platform.file-changed-outside/merge-into-replica]
+    cases: [sheet.platform.file-changed-outside/merge-into-kdm-state]
     since: "2026-11-24"
   - id: sheet.collab.drafts
     title: "Drafts merge in and earlier versions restore as one undo step; the engine answers receipts, agent replies in tool ids and the object model (engine contract K3a)"
@@ -591,7 +591,7 @@ features:
     priority: P1
     status: partial
     paths: [bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/kdm_bridge.rs, crates/kdm/kdm-model/src/session.rs, web/package.json, web/tests/drafts.mjs]
-    target: "Kit UI protocol section 7 (replica/restore); engine contract members mergeChanges, compareChanges, restoreState, changesSince, modelReply, modelDescribe, modelBatch"
+    target: "Kit UI protocol section 7 (kdmState/restore); engine contract members mergeChanges, compareChanges, restoreState, changesSince, modelReply, modelDescribe, modelBatch"
     gap: Engine tests merge a draft, compare it first, restore a version, answer a receipt, name reply ids and serve the object model, and test:contract checks the built engine has every member; test:drafts drives a merged draft, its Undo and Redo, and a restore in the editor. No case yet drives a refused (colliding) draft or a reload keeping checkpoints in the editor.
     cases: [sheet.collab.drafts/editor, regressions/issue-undo-passed-over-history, regressions/issue-agent-draft-person-undo, regressions/issue-sheet-same-new-rows, regressions/issue-draft-preview-repaired, regressions/issue-sheet-merge-changing-nothing]
     since: "2026-11-25"
@@ -842,7 +842,7 @@ features:
     cases: [regressions/issue-edge-auto-scroll, regressions/issue-press-in-frozen-pane]
     since: "2026-11-27"
   - id: sheet.editor.viewer
-    title: "A read-only workbook opens quietly in an embedded viewer or attachment preview because the editor creates no replica. The formula bar shows selectable cell text or formulas without a field frame, caret, ✕, ✓ or fx. Viewers can switch sheets using the tabs or sheet list. The add-sheet button and active tab's editing menu arrow are absent. Cmd+X cuts and marks nothing. Cmd+C copies and Escape ends the copy. The grid menu offers Copy and Select All on cells, headings and the corner. Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow."
+    title: "A read-only workbook opens quietly in an embedded viewer or attachment preview because the editor creates no KDM state. The formula bar shows selectable cell text or formulas without a field frame, caret, ✕, ✓ or fx. Viewers can switch sheets using the tabs or sheet list. The add-sheet button and active tab's editing menu arrow are absent. Cmd+X cuts and marks nothing. Cmd+C copies and Escape ends the copy. The grid menu offers Copy and Select All on cells, headings and the corner. Cmd+1, Cmd+Shift+= on cells and Alt+↓ open no window, and a cell's list of entries shows no arrow."
     dimension: [function]
     priority: P1
     status: partial
@@ -851,14 +851,14 @@ features:
     cases: [regressions/issue-viewer-open-notice, regressions/issue-viewer-formula-bar, regressions/issue-viewer-cut, regressions/issue-viewer-menus, regressions/issue-viewer-tab-controls]
     since: "2026-12-02"
   - id: sheet.editor.responsiveness
-    title: "What one event costs the editor: a click draws the grid at most 3 times and sends the engine at most 5 messages, an arrow key draws it at most twice, a typed character at most 3 times, a move of a drag at most twice, and nothing is drawn or sent while nothing happens; the workbook's replica is made once a file is open and drawn, so the first entry in a large sheet takes as long as the next (0.15 s in a sheet of 100,000 cells, 2.6 s before)"
+    title: "What one event costs the editor: a click draws the grid at most 3 times and sends the engine at most 5 messages, an arrow key draws it at most twice, a typed character at most 3 times, a move of a drag at most twice, and nothing is drawn or sent while nothing happens; the workbook's KDM state is made once a file is open and drawn, so the first entry in a large sheet takes as long as the next (0.15 s in a sheet of 100,000 cells, 2.6 s before)"
     dimension: [performance, function]
     priority: P1
     status: partial
     commands: [editor.prepareReplica]
     paths: [web/src/steadyOverlays.ts, web/src/App.tsx, bindings/wasm/src/lib.rs, web/tests/hand/roundtrips.mjs]
     target: "WPS Office"
-    gap: "A click sends 5 messages, not 4: kit-editor asks for the tool's state again after every change, the person's own gesture included. The engine tool's answers are still kept in the editor's top component, which renders again on each. Typing in a cell repaints the whole view, not the cell's area. Typing within about a second and a half of opening a file of 100,000 cells waits for its replica. Counted in the development host; milliseconds measured on a loaded machine."
+    gap: "A click sends 5 messages, not 4: kit-editor asks for the tool's state again after every change, the person's own gesture included. The engine tool's answers are still kept in the editor's top component, which renders again on each. Typing in a cell repaints the whole view, not the cell's area. Typing within about a second and a half of opening a file of 100,000 cells waits for its KDM state. Counted in the development host; milliseconds measured on a loaded machine."
     cases: [regressions/issue-redraws-per-event, regressions/issue-first-commit]
     since: "2026-11-28"
   - id: sheet.agent.observe
@@ -1155,7 +1155,7 @@ features:
       - web/src/App.tsx
       - bindings/wasm/src/place.rs
     target: "Excel"
-    gap: "A comment's writer's principal is kept in the workbook's replica but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel offers mentions only on a host that finds people (`people.mention`), and outlines a thread's range while its marker is hovered or it is selected, not while its row in the panel is hovered. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
+    gap: "A comment's writer's principal is kept in the workbook's KDM state but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel offers mentions only on a host that finds people (`people.mention`), and outlines a thread's range while its marker is hovered or it is selected, not while its row in the panel is hovered. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
     cases:
       - sheet.review.comments/threads
       - sheet.review.comments/office-parts

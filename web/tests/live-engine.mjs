@@ -7,10 +7,10 @@ const first = SheetDocument.create('Shared.xlsx', 800, 600)
 const run = (doc, command, params) => JSON.parse(doc.execute(command, JSON.stringify(params)))
 const set = (doc, cell, input) => run(doc, 'cell.set', { cell, input })
 const value = (doc, cell) => run(doc, 'cell.get', { cell }).value
-// Give both replicas the same cells and line identities before either starts typing.
+// Give both KDM states the same cells and line identities before either starts typing.
 set(first, 'B2', 'before B2')
 set(first, 'C3', 'before C3')
-const second = SheetDocument.openWithReplica('Shared.xlsx', new Uint8Array(), first.snapshot(), first.blobs())
+const second = SheetDocument.openWithKdmState('Shared.xlsx', new Uint8Array(), first.snapshot(), first.blobs())
 try {
   assert.equal(typeof first.startLive, 'function', 'Sheet exposes ordered editing through its document export')
   first.startLive(0n)

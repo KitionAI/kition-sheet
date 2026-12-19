@@ -12,7 +12,7 @@ function room(t) {
   const a = SheetDocument.create(name, 800, 600)
   t.after(() => a.free())
   run(a, 'cell.set', { cell: 'H16', input: 'boundary' })
-  const b = SheetDocument.openWithReplica(name, empty, a.snapshot(), a.blobs())
+  const b = SheetDocument.openWithKdmState(name, empty, a.snapshot(), a.blobs())
   t.after(() => b.free())
   for (const doc of [a, b]) doc.startLive(0n)
   const sheet = scope(a, 'edit', '', {}).sheet
@@ -125,7 +125,7 @@ test('a sparse open edit and host lease follow the same batch and checkpoint', a
   assert.deepEqual({ ...dest, rows: lease.rows, cols: lease.cols }, dest)
   assert.deepEqual(scope(b, 'range', 'cell.set', { cell: 'C10' }), dest)
   assert.deepEqual(a.snapshot(), b.snapshot())
-  const reopened = SheetDocument.openWithReplica(name, b.save(name), b.snapshot(), b.blobs())
+  const reopened = SheetDocument.openWithKdmState(name, b.save(name), b.snapshot(), b.blobs())
   t.after(() => reopened.free())
   assert.deepEqual(reopened.snapshot(), b.snapshot())
   assert.deepEqual(reopened.version(), b.version())

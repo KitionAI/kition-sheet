@@ -8,7 +8,7 @@
 //! and the source range are position tokens, so a row inserted above the data moves the chart's
 //! ranges with it.
 
-use kition_kit::kdm::{ObjectId, Replica, Tx};
+use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_model::Chart;
 use serde_json::{Map, Value as Json};
 
@@ -59,12 +59,12 @@ pub(crate) fn write_parts(tx: &mut Tx<'_>, object: &ObjectId, now: &Map<String, 
 }
 
 /// The live `Chart` objects of sheet `sheet`, bottom to top.
-pub(crate) fn of_sheet(replica: &Replica, sheet: &ObjectId) -> Vec<ObjectId> {
-    let mut found: Vec<(f64, ObjectId)> = replica
+pub(crate) fn of_sheet(kdm_state: &KdmState, sheet: &ObjectId) -> Vec<ObjectId> {
+    let mut found: Vec<(f64, ObjectId)> = kdm_state
         .objects_of_type(CHART)
         .into_iter()
-        .filter(|id| replica.get(id, "sheet").ok().as_ref().and_then(Json::as_str) == Some(sheet.as_str()))
-        .map(|id| (replica.get(&id, "z").ok().and_then(|z| z.as_f64()).filter(|z| z.is_finite()).unwrap_or(0.0), id))
+        .filter(|id| kdm_state.get(id, "sheet").ok().as_ref().and_then(Json::as_str) == Some(sheet.as_str()))
+        .map(|id| (kdm_state.get(&id, "z").ok().and_then(|z| z.as_f64()).filter(|z| z.is_finite()).unwrap_or(0.0), id))
         .collect();
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.as_str().cmp(b.1.as_str())));
     found.into_iter().map(|(_, id)| id).collect()

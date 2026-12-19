@@ -30,7 +30,7 @@ impl SheetDocument {
             let cell = range.start;
             let token = |lines: &[ObjectId], index: u32| lines.get(index as usize).map_or_else(|| format!("#{index}"), |id| id.as_str().to_owned());
             let key = format!("{}:{}", token(&ids.rows, cell.row), token(&ids.cols, cell.col));
-            if let Some(id) = kdm.replica().map_get(&ids.object, "cells", &key).ok()?.as_str() {
+            if let Some(id) = kdm.kdm_state().map_get(&ids.object, "cells", &key).ok()?.as_str() {
                 return Some(id.to_owned());
             }
         }
@@ -54,11 +54,11 @@ impl SheetDocument {
             return Some(object.as_str().to_owned());
         }
         let group = kdm
-            .replica()
+            .kdm_state()
             .list(&ids.object, "groups")
             .ok()?
             .into_iter()
-            .find(|o| kdm.replica().get(o, "key").is_ok_and(|v| v.as_u64() == Some(u64::from(id))))?;
+            .find(|o| kdm.kdm_state().get(o, "key").is_ok_and(|v| v.as_u64() == Some(u64::from(id))))?;
         Some(group.as_str().to_owned())
     }
 
@@ -126,10 +126,10 @@ impl SheetDocument {
         }
         let object = ObjectId::from_string(id);
         let range = |r0, c0, r1, c1| RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1));
-        if id == ids.object.as_str() || id == "*" || kdm.replica().root_id().as_ref() == Some(&object) {
+        if id == ids.object.as_str() || id == "*" || kdm.kdm_state().root_id().as_ref() == Some(&object) {
             return Some(range(0, 0, MAX_ROWS - 1, MAX_COLS - 1));
         }
-        if let Ok(address) = kdm.replica().get(&object, "address")
+        if let Ok(address) = kdm.kdm_state().get(&object, "address")
             && let Some((sid, at)) = address.as_str().and_then(|value| value.split_once('!'))
             && sid.parse::<u32>().ok() == Some(sheet.sheet_id)
         {
@@ -221,7 +221,7 @@ impl SheetDocument {
             let (x, y, right, bottom) = Self::cell_rect(sheet, r);
             [x, y, right - x, bottom - y]
         };
-        match kdm.replica().object_type(&object).ok().as_deref() {
+        match kdm.kdm_state().object_type(&object).ok().as_deref() {
             Some("ConditionalFormat") => {
                 let i = ids.features.cond_formats.iter().position(|o| o == &object)?;
                 return Some(sheet.cond_formats.get(i)?.ranges.iter().copied().map(rect).collect());
@@ -232,21 +232,21 @@ impl SheetDocument {
             }
             Some("TableColumn") => {
                 for (table, tid) in sheet.tables.iter().zip(&ids.features.tables) {
-                    if let Some(i) = kdm.replica().list(tid, "columns").ok()?.iter().position(|o| o == &object) {
+                    if let Some(i) = kdm.kdm_state().list(tid, "columns").ok()?.iter().position(|o| o == &object) {
                         let col = table.range.start.col.checked_add(u32::try_from(i).ok()?)?;
                         return Some(vec![rect(RangeRef::new(CellRef::new(table.range.start.row, col), CellRef::new(table.range.end.row, col)))]);
                     }
                 }
             }
-            Some("Group") if kdm.replica().get(&object, "sheet").ok()?.as_str() == Some(ids.object.as_str()) => {
-                let key = u32::try_from(kdm.replica().get(&object, "key").ok()?.as_u64()?).ok()?;
+            Some("Group") if kdm.kdm_state().get(&object, "sheet").ok()?.as_str() == Some(ids.object.as_str()) => {
+                let key = u32::try_from(kdm.kdm_state().get(&object, "key").ok()?.as_u64()?).ok()?;
                 let frame = kition_sheet_engine::cmd::drawing::group_object(sheet, key)?.frame;
                 return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.width, frame.height]]);
             }
             // A thread's comment is drawn where its thread is.
             Some("Comment") => {
-                for thread in kdm.replica().objects_of_type("CommentThread") {
-                    if kdm.replica().list(&thread, "comments").is_ok_and(|items| items.contains(&object)) {
+                for thread in kdm.kdm_state().objects_of_type("CommentThread") {
+                    if kdm.kdm_state().list(&thread, "comments").is_ok_and(|items| items.contains(&object)) {
                         return self.visible_range(thread.as_str()).map(|r| vec![rect(r)]);
                     }
                 }
@@ -315,7 +315,7 @@ impl SheetDocument {
 
     /// The lease a request needs: `Ok(None)` when it needs none (a query, a plain move of the
     /// cell cursor, a new object that nobody else can be editing), `Err` when the scope cannot be
-    /// computed (no replica yet, an unknown sheet or object). The editor refuses an `Err` while
+    /// computed (no KDM state yet, an unknown sheet or object). The editor refuses an `Err` while
     /// the host coordinates leases rather than running the edit unleased (L4).
     pub(super) fn lease_target(&self, params: &Json) -> Result<Option<String>, String> {
         let unknown = |what: &str| format!("cannot compute the lease scope: {what}");
@@ -350,7 +350,7 @@ impl SheetDocument {
             .or(named)
             .unwrap_or(wb.active_sheet);
         let sheet = wb.sheet(si).ok_or_else(|| unknown("no such sheet"))?;
-        let kdm = self.session.kdm().ok_or_else(|| unknown("no replica"))?;
+        let kdm = self.session.kdm().ok_or_else(|| unknown("no KDM state"))?;
         let ids = kdm.model().ids().sheets.get(si).ok_or_else(|| unknown("no sheet object"))?;
         let sid = ids.object.as_str();
         let whole = || json!({"type":"sheet","sheet":sid}).to_string();

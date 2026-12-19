@@ -1,8 +1,8 @@
 //! `file.identity` and `file.fork` (Kit Process Protocol section 5.6, KitModel M7a)
-//! through the real `kition-sheet` process: a `.ksheet` holds the workbook's replica (its content);
-//! an `.xlsx` is written from the workbook and embeds no replica. Its `xl/kition/identities.json` part keeps object ids for the next open, but no
+//! through the real `kition-sheet` process: a `.ksheet` holds the workbook's KDM state (its content);
+//! an `.xlsx` is written from the workbook and embeds no KDM state. Its `xl/kition/identities.json` part keeps object ids for the next open, but no
 //! document id and no history, so the file carries no document id and opening it makes a new
-//! replica each time. A host learns that without parsing the file, and a fork of a workbook is the
+//! KDM state each time. A host learns that without parsing the file, and a fork of a workbook is the
 //! same bytes, with no id.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -49,7 +49,7 @@ fn foreign_workbook() -> Vec<u8> {
 }
 
 /// An `.xlsx` Kition saved names its document (the custom XML docId part, Q5) though it embeds no
-/// replica: it and a byte copy are that document; its fork is an `.xlsx` naming a new id, every
+/// KDM state: it and a byte copy are that document; its fork is an `.xlsx` naming a new id, every
 /// other part as it was, that opens as the same workbook.
 #[tokio::test]
 async fn an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id() {
@@ -73,7 +73,7 @@ async fn an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id()
     let mut opened = SheetDocument::open("Fork.xlsx", &forked).unwrap();
     assert_eq!(opened.execute("cell.get", json!({ "cell": "C1" })).unwrap()["value"], json!(2400.0));
     opened.version().unwrap();
-    assert_eq!(opened.doc_id().as_deref(), Some(fork_id.as_str()), "opened, its replica is the fork's document");
+    assert_eq!(opened.doc_id().as_deref(), Some(fork_id.as_str()), "opened, its KDM state is the fork's document");
     kit.shutdown(Duration::from_secs(5)).await;
     let _ = std::fs::remove_dir_all(dir);
 }
@@ -95,7 +95,7 @@ fn parts_but_ours(package: &[u8]) -> Vec<(String, Vec<u8>)> {
 }
 
 #[tokio::test]
-async fn a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_unchanged() {
+async fn a_workbook_file_embeds_no_kdm_state_so_it_carries_no_identity_and_forks_unchanged() {
     let dir = workspace("plain");
     let bytes = foreign_workbook();
     std::fs::write(dir.join("Budget.xlsx"), &bytes).unwrap();
@@ -103,7 +103,7 @@ async fn a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_u
     assert!(kit.serves("file.identity"), "{}", kit.capabilities());
 
     // A workbook, a byte copy of it and an empty file (made for the kit before it saved one)
-    // carry no identity: the file holds the workbook, not its replica.
+    // carry no identity: the file holds the workbook, not its KDM state.
     std::fs::copy(dir.join("Budget.xlsx"), dir.join("Copy.xlsx")).unwrap();
     std::fs::write(dir.join("New.xlsx"), b"").unwrap();
     for path in ["Budget.xlsx", "Copy.xlsx", "New.xlsx"] {
@@ -115,7 +115,7 @@ async fn a_workbook_file_embeds_no_replica_so_it_carries_no_identity_and_forks_u
     assert_eq!(fork.doc_id, None);
     assert_eq!(fork.name, "Fork.xlsx");
     assert!(!fork.version.is_empty());
-    assert_eq!(std::fs::read(dir.join("Fork.xlsx")).unwrap(), bytes, "a file without a replica forks unchanged");
+    assert_eq!(std::fs::read(dir.join("Fork.xlsx")).unwrap(), bytes, "a file without a KDM state forks unchanged");
     assert_eq!(std::fs::read(dir.join("Budget.xlsx")).unwrap(), bytes, "the source is unchanged");
     let mut opened = SheetDocument::open("Fork.xlsx", &std::fs::read(dir.join("Fork.xlsx")).unwrap()).unwrap();
     assert_eq!(opened.execute("cell.get", json!({ "cell": "C1" })).unwrap()["value"], json!(2400.0));
@@ -162,11 +162,11 @@ async fn a_ksheet_file_is_its_document_and_forks_under_a_new_id() {
 
 /// The document a `.ksheet` holds.
 fn kition_sheet_ksheet_id(bytes: &[u8]) -> String {
-    kition_sheet_kit::embedded_replica(bytes)
+    kition_sheet_kit::embedded_kdm_state(bytes)
         .unwrap()
         .map(|content| {
             let schema = <kition_sheet_kit::kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
-            kition_kit::kdm::Replica::load(schema, &content, kition_kit::kdm::ActorId::random()).unwrap().doc_id().to_string()
+            kition_kit::kdm::KdmState::load(schema, &content, kition_kit::kdm::ActorId::random()).unwrap().doc_id().to_string()
         })
-        .expect("a .ksheet holds a replica")
+        .expect("a .ksheet holds a KDM state")
 }

@@ -1,8 +1,8 @@
-//! The `.ksheet` file as a replica (kit-data sheet.md Q1, Q8): the file holds the workbook's KDM
+//! The `.ksheet` file as a KDM state (kit-data sheet.md Q1, Q8): the file holds the workbook's KDM
 //! content (`content.json`, `kition-sheet-ksheet`), its state and nothing else. No formula
-//! results (they are calculated again on open, as for the replica), no picture bytes (asset
+//! results (they are calculated again on open, as for the KDM state), no picture bytes (asset
 //! references, [`crate::assets`]), no view state, and no history: the record of row and column
-//! moves (`axisChanges`, `axisHistory`) the live replica keeps for ordering collaborators' changes
+//! moves (`axisChanges`, `axisHistory`) the live KDM state keeps for ordering collaborators' changes
 //! is left out of the file, and so is every deleted row and column (its tombstone) nothing else
 //! names. A deleted line a reference still names (a range ending on it, say) stays: it is where
 //! that reference resolves, so it is state. Opening a file gives the same document: its id, and
@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use kition_kit::kdm::{ActorId, KDM_VERSION, KdmError, ObjectId, Origin, Replica, Tx};
+use kition_kit::kdm::{ActorId, KDM_VERSION, KdmError, KdmState, ObjectId, Origin, Tx};
 use kition_kit::session::{KitModel, MemoryBlobs};
 use kition_sheet_ksheet::{self as ksheet, Container, Meta};
 use kition_sheet_model::Workbook;
@@ -26,46 +26,46 @@ pub fn is_ksheet(bytes: &[u8]) -> bool {
     ksheet::is_container(bytes)
 }
 
-fn load(content: &[u8], actor: ActorId) -> Result<Replica> {
-    Replica::load(SheetModel::schema(), content, actor).map_err(|error| match error {
+fn load(content: &[u8], actor: ActorId) -> Result<KdmState> {
+    KdmState::load(SheetModel::schema(), content, actor).map_err(|error| match error {
         KdmError::NewerSchema { .. } => kit_err(format!("newer-version: {error}")),
         KdmError::Schema(_) => kit_err(format!("not-a-sheet: {error}")),
         other => kit_err(format!("damaged: {other}")),
     })
 }
 
-/// The document a `.ksheet` file holds, as a replica of `actor`: `not-a-sheet: …`, `damaged: …`
+/// The document a `.ksheet` file holds, as a KDM state of `actor`: `not-a-sheet: …`, `damaged: …`
 /// or `newer-version: …` for bytes it does not open.
-pub fn open(bytes: &[u8], actor: ActorId) -> Result<Replica> {
+pub fn open(bytes: &[u8], actor: ActorId) -> Result<KdmState> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
-    let replica = load(&parts.content, actor)?;
-    let doc_id = replica.doc_id().to_string();
+    let kdm_state = load(&parts.content, actor)?;
+    let doc_id = kdm_state.doc_id().to_string();
     if parts.meta.doc_id != doc_id {
         return Err(kit_err(format!("damaged: meta.json names document {}, the content {doc_id}", parts.meta.doc_id)));
     }
-    Ok(replica)
+    Ok(kdm_state)
 }
 
-/// The content a `.ksheet` file holds (`content.json`), for opening it as a replica.
+/// The content a `.ksheet` file holds (`content.json`), for opening it as a KDM state.
 pub fn content(bytes: &[u8]) -> Result<Vec<u8>> {
-    let replica = open(bytes, ActorId::random())?;
-    replica.content_snapshot().map_err(kit_err)
+    let kdm_state = open(bytes, ActorId::random())?;
+    kdm_state.content_snapshot().map_err(kit_err)
 }
 
 /// The workbook a `.ksheet` file holds, naming its document (`identities.document`). Pictures
 /// whose bytes are in the host's asset store read as empty until the editor hands them in.
 pub fn decode(bytes: &[u8]) -> Result<Workbook> {
-    let replica = open(bytes, ActorId::random())?;
-    let (mut workbook, _) = read_document(&replica, &MemoryBlobs::default()).map_err(kit_err)?;
+    let kdm_state = open(bytes, ActorId::random())?;
+    let (mut workbook, _) = read_document(&kdm_state, &MemoryBlobs::default()).map_err(kit_err)?;
     crate::recalc(&mut workbook);
-    workbook.identities.document = Some(replica.doc_id().to_string());
+    workbook.identities.document = Some(kdm_state.doc_id().to_string());
     Ok(workbook)
 }
 
-/// The `.ksheet` file of `replica`'s state: its content without row and column history. The same
+/// The `.ksheet` file of `kdm_state`'s state: its content without row and column history. The same
 /// state gives the same bytes.
-pub fn encode(replica: &Replica) -> Result<Vec<u8>> {
-    let content = replica.content_snapshot().map_err(kit_err)?;
+pub fn encode(kdm_state: &KdmState) -> Result<Vec<u8>> {
+    let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let droppable = unnamed_gone_lines(&content)?;
     let mut scratch = load(&content, ActorId::random())?;
     let mut failed = None;

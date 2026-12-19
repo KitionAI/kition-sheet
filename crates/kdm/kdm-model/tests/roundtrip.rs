@@ -1,4 +1,4 @@
-//! Round trips: a workbook written to a replica reads back with the same content (style ids,
+//! Round trips: a workbook written to a KDM state reads back with the same content (style ids,
 //! formula results and per-person state aside), for a workbook exercising every replicated kind
 //! of content (directly and through `.xlsx`), the web editor's sample, and (when
 //! `KITION_SHEET_CORPUS=<dir>` is set) up to 40 `.xlsx`/`.xlsm` files of a local corpus. Each
@@ -8,7 +8,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, new_replica, rich};
+use common::{SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, new_kdm_state, rich};
 use kdm_model::{Known, SheetModel, decode, encode, read_document, read_document_known, write_changes};
 use kition_kit::session::{KitModel, KitSession};
 use kition_sheet_model::{Sheet, Workbook};
@@ -24,17 +24,17 @@ fn deep(wb: &Workbook) -> Workbook {
 /// that diffing the read view against a deep copy of itself writes nothing.
 fn round_trip(wb: &Workbook) -> Workbook {
     let blobs = SharedBlobs::default();
-    let (mut replica, _) = new_replica(wb, &blobs);
-    replica.take_changed();
-    assert_replica_clean(&replica);
-    let (read, mut ids) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    let (mut kdm_state, _) = new_kdm_state(wb, &blobs);
+    kdm_state.take_changed();
+    assert_kdm_state_clean(&kdm_state);
+    let (read, mut ids) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
     assert_workbook_valid(&read);
     let copy = deep(&read);
     let mut sink = blobs.clone();
-    let wrote = replica
+    let wrote = kdm_state
         .transact(&common::person("t"), |tx| write_changes(tx, &read, &copy, &[], &mut ids, &mut sink))
         .unwrap_or_else(|error| panic!("write_changes: {error}"));
-    let changed: Vec<String> = replica.take_changed().iter().map(|o| format!("{} {}", replica.object_type(o).unwrap_or_default(), o)).collect();
+    let changed: Vec<String> = kdm_state.take_changed().iter().map(|o| format!("{} {}", kdm_state.object_type(o).unwrap_or_default(), o)).collect();
     assert!(!wrote, "an unchanged view wrote changes: {changed:?}");
     read
 }
@@ -59,15 +59,15 @@ fn rich_workbook_round_trips() {
 fn per_person_state_is_not_written_but_kept_on_read() {
     let wb = rich();
     let blobs = SharedBlobs::default();
-    let (replica, ids) = new_replica(&wb, &blobs);
-    let (read, _) = read_document(&replica, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
-    assert_eq!(read.sheets[0].zoom, 100, "zoom is not in the replica");
+    let (kdm_state, ids) = new_kdm_state(&wb, &blobs);
+    let (read, _) = read_document(&kdm_state, &blobs).unwrap_or_else(|error| panic!("read: {error}"));
+    assert_eq!(read.sheets[0].zoom, 100, "zoom is not in the KDM state");
     assert_eq!(read.sheets[0].view_active, Default::default());
     let mut known = Known::default();
     let mut mine = wb.clone();
     mine.active_sheet = 1;
     known.remember(&mine, &ids);
-    let (read, _) = read_document_known(&replica, &blobs, &known).unwrap_or_else(|error| panic!("read: {error}"));
+    let (read, _) = read_document_known(&kdm_state, &blobs, &known).unwrap_or_else(|error| panic!("read: {error}"));
     assert_eq!((read.active_sheet, read.sheets[0].zoom, read.sheets[0].view_active), (1, 130, common::at("B3")));
 }
 

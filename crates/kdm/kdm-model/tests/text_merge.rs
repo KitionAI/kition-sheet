@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, input, peer, put, sync};
+use common::{Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, edit, first, input, peer, put, sync};
 use kition_kit::kdm::{ObjectId, Origin};
 use kition_kit::session::{KitError, TextRun};
 use kition_sheet_core::Value;
@@ -33,10 +33,10 @@ fn pair() -> (SharedBlobs, Session, Session) {
 }
 
 fn assert_converged(a: &Session, b: &Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 fn data(s: &Session, a1: &str) -> String {
@@ -59,7 +59,7 @@ fn cell_object(s: &Session, a1: &str) -> ObjectId {
     let ids = s.model().ids();
     let sheet = &ids.sheets[0];
     let key = format!("{}:{}", sheet.rows[c.row as usize].as_str(), sheet.cols[c.col as usize].as_str());
-    let v = s.replica().map_get(&sheet.object, "cells", &key).unwrap_or_else(|e| panic!("cells: {e}"));
+    let v = s.kdm_state().map_get(&sheet.object, "cells", &key).unwrap_or_else(|e| panic!("cells: {e}"));
     ObjectId::from_string(v.as_str().unwrap_or_else(|| panic!("{a1} names a Cell object, not {v}")))
 }
 
@@ -79,7 +79,7 @@ fn a_peers_marks_stay_through_edits_and_grow_by_expand() {
     });
     sync(&mut a, &mut b);
     assert_converged(&a, &b);
-    let runs = a.replica().text_delta(&object, "text").unwrap_or_else(|e| panic!("delta: {e}"));
+    let runs = a.kdm_state().text_delta(&object, "text").unwrap_or_else(|e| panic!("delta: {e}"));
     assert_eq!(runs, vec![TextRun::new("Hello,").with("bold", json!(true)), TextRun::new(" world.")]);
     assert_eq!(data(&a, "A1"), "Hello, world.", "the view reads the text");
     let bold = kition_sheet_model::RunFont { bold: Some(true), ..Default::default() };
@@ -97,7 +97,7 @@ fn bold_and_italic_on_overlapping_ranges_both_apply() {
         .unwrap_or_else(|e| panic!("italic: {e}"));
     sync(&mut a, &mut b);
     assert_eq!(a.state_hash().ok(), b.state_hash().ok());
-    let runs = a.replica().text_delta(&object, "text").unwrap_or_else(|e| panic!("delta: {e}"));
+    let runs = a.kdm_state().text_delta(&object, "text").unwrap_or_else(|e| panic!("delta: {e}"));
     assert_eq!(
         runs,
         vec![
@@ -124,7 +124,7 @@ fn a_cleared_cell_is_no_cell() {
     for s in [&a, &b] {
         assert!(s.model().workbook.sheets[0].cells.get(at("A1")).is_none());
         assert!(s.model().workbook.sheets[0].cells.get(at("B2")).is_none());
-        let fresh = kdm_model::read_document(s.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}")).0;
+        let fresh = kdm_model::read_document(s.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}")).0;
         assert_same("a fresh read", &s.model().workbook, &fresh);
     }
     let mut expected = base();

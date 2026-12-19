@@ -1,15 +1,15 @@
 //! Rich text cells through the KDM (plan K5): a cell's runs are marks on its `text` field, one key
 //! per run property. A rich cell reads back with every property; two formattings of one run, one
 //! after the other, both reach a peer; replacing the text with plain text unmarks it; and a 0.4.x
-//! replica, whose schema lacks the newer mark keys (`fontClass`, `charset`, `scheme`, `extra`), reads
+//! KDM state, whose schema lacks the newer mark keys (`fontClass`, `charset`, `scheme`, `extra`), reads
 //! the cell with the marks it knows and its typing leaves the others in place.
 
 mod common;
 
 use std::sync::Arc;
 
-use common::{Session, SharedBlobs, assert_replica_clean, assert_same, assert_workbook_valid, at, edit, first, peer, rich_runs, sync};
-use kition_kit::kdm::{ActorId, ObjectId, Origin, Replica, Schema};
+use common::{Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, edit, first, peer, rich_runs, sync};
+use kition_kit::kdm::{ActorId, KdmState, ObjectId, Origin, Schema};
 use kition_kit::session::{KitModel, TextRun as Marked};
 use kition_sheet_core::Value;
 use kition_sheet_model::{Cell, RichText, RunFont, StyleId, TextRun, Workbook};
@@ -32,10 +32,10 @@ fn pair() -> (SharedBlobs, Session, Session) {
 }
 
 fn assert_converged(a: &Session, b: &Session) {
-    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same replica state");
+    assert_eq!(a.state_hash().ok(), b.state_hash().ok(), "same KDM state state");
     assert_same("views", &a.model().workbook, &b.model().workbook);
     assert_workbook_valid(&a.model().workbook);
-    assert_replica_clean(a.replica());
+    assert_kdm_state_clean(a.kdm_state());
 }
 
 fn cell(s: &Session, a1: &str) -> Cell {
@@ -71,7 +71,7 @@ fn split(runs: &mut Vec<TextRun>, k: usize, at: usize) {
 fn a_rich_cell_reads_back_with_every_property() {
     let blobs = SharedBlobs::default();
     let s = first(&common::rich(), &blobs);
-    let (read, _) = kdm_model::read_document(s.replica(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
+    let (read, _) = kdm_model::read_document(s.kdm_state(), &blobs).unwrap_or_else(|e| panic!("read: {e}"));
     assert_same("rich text round trip", &common::rich(), &read);
     let c = read.sheets[0].cell(at("E6")).unwrap_or_else(|| panic!("E6"));
     // A run's colour reads back as the colour it is (the stored shared colour), not the file's
@@ -82,9 +82,9 @@ fn a_rich_cell_reads_back_with_every_property() {
     }
     assert_eq!(c.runs(), Some(&expected));
 
-    // In the replica: one mark per property, the newer ones included.
+    // In the KDM state: one mark per property, the newer ones included.
     let s = first(&base(), &blobs);
-    let marked = s.replica().text_delta(&object_of(&s, "A1"), "text").unwrap_or_else(|e| panic!("delta: {e}"));
+    let marked = s.kdm_state().text_delta(&object_of(&s, "A1"), "text").unwrap_or_else(|e| panic!("delta: {e}"));
     assert_eq!(marked.len(), 3);
     let keys: Vec<&str> = marked[0].attributes.keys().map(String::as_str).collect();
     assert_eq!(
@@ -101,7 +101,7 @@ fn object_of(s: &Session, a1: &str) -> ObjectId {
     let ids = s.model().ids();
     let sheet = &ids.sheets[0];
     let key = format!("{}:{}", sheet.rows[c.row as usize].as_str(), sheet.cols[c.col as usize].as_str());
-    let v = s.replica().map_get(&sheet.object, "cells", &key).unwrap_or_else(|e| panic!("cells: {e}"));
+    let v = s.kdm_state().map_get(&sheet.object, "cells", &key).unwrap_or_else(|e| panic!("cells: {e}"));
     ObjectId::from_string(v.as_str().unwrap_or_else(|| panic!("{a1} names a Cell object, not {v}")))
 }
 
@@ -145,7 +145,7 @@ fn plain_text_over_a_rich_cell_unmarks_it_and_new_runs_mark_a_plain_cell() {
             TextRun::new("ain", RunFont::default()),
         ]
     );
-    let delta = b.replica().text_delta(&object_of(&b, "A1"), "text").unwrap_or_else(|e| panic!("delta: {e}"));
+    let delta = b.kdm_state().text_delta(&object_of(&b, "A1"), "text").unwrap_or_else(|e| panic!("delta: {e}"));
     assert_eq!(delta, vec![Marked::new("Total due now")], "no mark left behind");
 }
 
@@ -164,9 +164,9 @@ fn schema_0_4() -> Arc<Schema> {
 fn a_0_4_peer_reads_rich_cells_and_its_typing_keeps_the_newer_marks() {
     let (_blobs, a, _) = pair();
     let actor = ActorId::from_u64(44).unwrap_or_else(|_| panic!("actor"));
-    let snapshot = a.replica().snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
-    let mut old = Replica::load(schema_0_4(), &snapshot, actor).unwrap_or_else(|e| panic!("a 0.4 kit opens the replica: {e}"));
-    assert_eq!(old.min_schema_version(), a.replica().min_schema_version(), "no schema version raised");
+    let snapshot = a.kdm_state().snapshot().unwrap_or_else(|e| panic!("snapshot: {e}"));
+    let mut old = KdmState::load(schema_0_4(), &snapshot, actor).unwrap_or_else(|e| panic!("a 0.4 kit opens the KDM state: {e}"));
+    assert_eq!(old.min_schema_version(), a.kdm_state().min_schema_version(), "no schema version raised");
 
     // It reads the marks it declares, and the text.
     let object = object_of(&a, "A1");
@@ -191,7 +191,7 @@ fn a_0_4_peer_reads_rich_cells_and_its_typing_keeps_the_newer_marks() {
 
     // It types into the first run (a 0.4 bridge writes characters, then its own marks).
     old.transact(&Origin::person("user:old"), |tx| tx.text_insert(&object, "text", 5, " sum")).unwrap_or_else(|e| panic!("old typing: {e}"));
-    let mut new = Replica::load(kdm_model::SheetModel::schema(), &snapshot, ActorId::from_u64(45).unwrap_or_else(|_| panic!("actor")))
+    let mut new = KdmState::load(kdm_model::SheetModel::schema(), &snapshot, ActorId::from_u64(45).unwrap_or_else(|_| panic!("actor")))
         .unwrap_or_else(|e| panic!("load: {e}"));
     new.import_changes(&old.export_changes(&new.version()).unwrap_or_else(|e| panic!("export: {e}"))).unwrap_or_else(|e| panic!("import: {e}"));
     let (read, _) = kdm_model::read_document(&new, a.blobs()).unwrap_or_else(|e| panic!("read: {e}"));

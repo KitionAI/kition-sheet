@@ -210,8 +210,8 @@ impl SheetDocument {
             }
             let tid = format!("table:{}:{}", sheet.sheet_id, table.id);
             let present = state.kdm().is_some_and(|kdm| {
-                kdm.replica().objects_of_type("Table").iter().any(|object| {
-                    kdm.replica().get(object, "key").ok().and_then(|value| value.as_str().map(str::to_owned))
+                kdm.kdm_state().objects_of_type("Table").iter().any(|object| {
+                    kdm.kdm_state().get(object, "key").ok().and_then(|value| value.as_str().map(str::to_owned))
                         == Some(format!("{}:{}", sheet.sheet_id, table.id))
                 })
             });

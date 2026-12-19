@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-premise-legacy
 feature: sheet.agent.premises
 intent: >-
-  Drawing ownership and structured anchors must preserve the October version-2 replica
+  Drawing ownership and structured anchors must preserve the October version-2 KDM state
   migration tests, including their B2 anchor, concurrent migration, and undo behavior.
 layer: gate
 source:

@@ -46,7 +46,7 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
         return Err(EngineError::Other(format!("'{name}' is empty (0 bytes): there is no workbook in it.")));
     }
     // Kition Sheet's own file: the workbook its KDM content holds. A session opening it to edit
-    // opens the content as its replica ([`crate::Session::open_ksheet`]), keeping its ids.
+    // opens the content as its KDM state ([`crate::Session::open_ksheet`]), keeping its ids.
     if is_ksheet(name, bytes) {
         let wb = kdm_model::ksheet::decode(bytes).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?;
         return Ok((wb, Vec::new()));
@@ -211,7 +211,7 @@ pub fn is_macro_enabled(path: &str) -> bool {
 /// an Excel workbook (`.xlsx` and its kin, `.xls`) and the JSON workbook. The others (CSV, TSV, a
 /// page, and ODS and XLSB, imported for their data) give none. A plain-text file ([`plain_text`])
 /// takes no comment at all; for the others the stored comments are the workbook's whatever such a
-/// file says (data model 7.3, [`crate::Session::open_with_replica_keeping`]).
+/// file says (data model 7.3, [`crate::Session::open_with_kdm_state_keeping`]).
 pub fn reads_comments(name: &str, bytes: &[u8]) -> bool {
     if is_ksheet(name, bytes) {
         return true;
@@ -252,7 +252,7 @@ pub fn is_ksheet(name: &str, bytes: &[u8]) -> bool {
 pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     let sheet = wb.active_sheet;
     if is_ksheet(path, &[]) {
-        return Err(EngineError::Other("a .ksheet file is written from the workbook's replica (Session::ksheet_bytes)".into()));
+        return Err(EngineError::Other("a .ksheet file is written from the workbook's KDM state (Session::ksheet_bytes)".into()));
     }
     match FileKind::from_path(path).unwrap_or(FileKind::Xlsx) {
         FileKind::Xlsx if is_template(path) => kition_sheet_xlsx::write_xltx(wb).map_err(|e| EngineError::Other(e.to_string())),

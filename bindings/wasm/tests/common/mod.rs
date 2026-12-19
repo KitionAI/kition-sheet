@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use kdm_model::SheetModel;
 use kition_convergence::{Blobs, KitAdapter, Rng, Script};
 use kition_kit::KitDocument;
-use kition_kit::kdm::{ActorId, Replica};
+use kition_kit::kdm::{ActorId, KdmState};
 use kition_kit::session::{KitModel, MemoryBlobs};
 use kition_sheet_engine::core::CellRef;
 use kition_sheet_engine::model::Workbook;
@@ -47,17 +47,17 @@ fn strip(mut wb: Workbook) -> Workbook {
     kdm_model::normalize(&wb)
 }
 
-fn replica(doc: &mut SheetDocument) -> Result<(Replica, MemoryBlobs), String> {
+fn kdm_state(doc: &mut SheetDocument) -> Result<(KdmState, MemoryBlobs), String> {
     let snapshot = doc.snapshot()?;
     let blobs = decode_blobs(&doc.blobs()?)?;
-    let replica = Replica::load(SheetModel::schema(), &snapshot, ActorId::random()).map_err(|error| error.to_string())?;
-    Ok((replica, blobs))
+    let kdm_state = KdmState::load(SheetModel::schema(), &snapshot, ActorId::random()).map_err(|error| error.to_string())?;
+    Ok((kdm_state, blobs))
 }
 
-/// The workbook as a fresh read of the replica.
+/// The workbook as a fresh read of the KDM state.
 fn read(doc: &mut SheetDocument) -> Result<Workbook, String> {
-    let (replica, blobs) = replica(doc)?;
-    let (wb, _) = kdm_model::read_document(&replica, &blobs).map_err(|error| error.to_string())?;
+    let (kdm_state, blobs) = kdm_state(doc)?;
+    let (wb, _) = kdm_model::read_document(&kdm_state, &blobs).map_err(|error| error.to_string())?;
     Ok(strip(wb))
 }
 
@@ -177,9 +177,9 @@ impl KitAdapter for SheetKit {
     }
 
     fn join(&self, snapshot: &[u8], blobs: &Blobs) -> Result<SheetDocument, String> {
-        let mut doc = SheetDocument::open_with_replica(NAME, &[], snapshot, &encode_blobs(blobs))?;
-        if !doc.has_replica() {
-            return Err("the snapshot did not open as a replica".into());
+        let mut doc = SheetDocument::open_with_kdm_state(NAME, &[], snapshot, &encode_blobs(blobs))?;
+        if !doc.has_kdm_state() {
+            return Err("the snapshot did not open as a KDM state".into());
         }
         doc.version()?;
         Ok(doc)
@@ -202,7 +202,7 @@ impl KitAdapter for SheetKit {
     }
 
     fn state(&self, doc: &mut SheetDocument) -> Result<Value, String> {
-        replica(doc)?.0.state_json().map_err(|error| error.to_string())
+        kdm_state(doc)?.0.state_json().map_err(|error| error.to_string())
     }
 
     fn undo(&self, doc: &mut SheetDocument) -> Result<bool, String> {
@@ -300,11 +300,11 @@ impl KitAdapter for SheetKit {
     fn check_view(&self, doc: &mut SheetDocument) -> Result<(), String> {
         let (view, fresh) = (view(doc)?, read(doc)?);
         if view.sheets.len() != fresh.sheets.len() {
-            return Err(format!("the view has {} sheets, the replica {}", view.sheets.len(), fresh.sheets.len()));
+            return Err(format!("the view has {} sheets, the KDM state {}", view.sheets.len(), fresh.sheets.len()));
         }
         for (a, b) in view.sheets.iter().zip(&fresh.sheets) {
             if a.name != b.name {
-                return Err(format!("sheet {} in the view is {} in the replica", a.name, b.name));
+                return Err(format!("sheet {} in the view is {} in the KDM state", a.name, b.name));
             }
             let cells_a: BTreeMap<CellRef, String> = a.cells.iter().map(|(at, _)| (at, a.input_text(at))).collect();
             let cells_b: BTreeMap<CellRef, String> = b.cells.iter().map(|(at, _)| (at, b.input_text(at))).collect();
@@ -316,7 +316,7 @@ impl KitAdapter for SheetKit {
                     .or_else(|| cells_b.keys().find(|at| !cells_a.contains_key(at)).copied());
                 let show = |sheet: &kition_sheet_engine::model::Sheet| at.and_then(|at| sheet.cell(at).cloned());
                 return Err(format!(
-                    "sheet {}: the view and the replica differ at {}: {:?} in the view, {:?} in the replica",
+                    "sheet {}: the view and the KDM state differ at {}: {:?} in the view, {:?} in the KDM state",
                     a.name,
                     at.map(|at| at.a1()).unwrap_or_default(),
                     show(a),
@@ -325,7 +325,7 @@ impl KitAdapter for SheetKit {
             }
         }
         if view != fresh {
-            return Err("the view and a fresh read of the replica differ (beyond cell inputs)".into());
+            return Err("the view and a fresh read of the KDM state differ (beyond cell inputs)".into());
         }
         Ok(())
     }

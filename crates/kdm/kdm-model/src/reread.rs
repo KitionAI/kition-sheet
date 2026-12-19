@@ -1,4 +1,4 @@
-//! Import a file's canonical model into the retained replica, preserving identities and history.
+//! Import a file's canonical model into the retained KDM state, preserving identities and history.
 use kition_kit::kdm::{FieldKind, KdmError, ObjectId, Schema, Tx, reread::pair};
 use kition_kit::session::{TextRun, write_rich_text, write_text};
 use serde_json::{Map, Value};

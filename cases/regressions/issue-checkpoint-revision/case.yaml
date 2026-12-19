@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-checkpoint-revision
 feature: sheet.collab.live
-intent: A saved workbook and its replica reopen at the agreed revision, with identical bytes, and accept the next ordered edit.
+intent: A saved workbook and its KDM state reopen at the agreed revision, with identical bytes, and accept the next ordered edit.
 layer: gate
 dimension: collab
 source:

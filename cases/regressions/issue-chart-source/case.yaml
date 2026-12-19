@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-chart-source
 feature: sheet.agent.independent-reading
-intent: Drawing transforms retain explicit chart formula-source premises before replica initialization and allow an unrelated cell edit after the host initializes the replica.
+intent: Drawing transforms retain explicit chart formula-source premises before KDM state initialization and allow an unrelated cell edit after the host initializes the KDM state.
 layer: gate
 dimension: data-safety
 source:

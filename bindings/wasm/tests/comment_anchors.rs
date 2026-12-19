@@ -1,7 +1,7 @@
 //! Comment anchors for a host that keeps comment threads itself (Kit UI protocol 2.6 section 7k):
-//! `editor.commentAnchor` names the selection by the replica's objects, and `editor.commentPlaces`
+//! `editor.commentAnchor` names the selection by the KDM state's objects, and `editor.commentPlaces`
 //! finds it again after rows and columns are inserted and deleted, the sheet is renamed or moved,
-//! and on another replica of the workbook. Neither changes the workbook.
+//! and on another KDM state of the workbook. Neither changes the workbook.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_kit::KitDocument;
@@ -167,12 +167,12 @@ fn anchors_keep_their_sheet_through_renames_moves_and_new_sheets() {
 }
 
 #[test]
-fn another_replica_finds_the_anchor_after_its_own_edits() {
+fn another_kdm_state_finds_the_anchor_after_its_own_edits() {
     let mut mine = workbook();
     let cell = anchor(&mut mine, "C3");
     let snapshot = mine.snapshot().unwrap();
     let blobs = mine.blobs().unwrap();
-    let mut theirs = SheetDocument::open_with_replica("Comments.xlsx", &[], &snapshot, &blobs).unwrap();
+    let mut theirs = SheetDocument::open_with_kdm_state("Comments.xlsx", &[], &snapshot, &blobs).unwrap();
     assert_eq!(place(&mut theirs, &cell).as_deref(), Some("Sheet1!C3"));
     let since = theirs.version().unwrap();
     run(&mut theirs, "row.insert", json!({ "rows": "1:1" }));

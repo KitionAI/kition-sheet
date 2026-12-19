@@ -2,15 +2,15 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use kition_kit::{
     KitDocument,
-    kdm::{ActorId, Replica, reread::diff_read_again},
-    session::model::{Exchange, ReplicaPort},
+    kdm::{ActorId, KdmState, reread::diff_read_again},
+    session::model::{Exchange, KdmStatePort},
 };
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
 
 fn state(doc: &mut SheetDocument) -> Value {
     let bytes = doc.model_export(&[]).unwrap();
-    let raw = Replica::load(doc.model_schema(), &bytes, ActorId::random()).unwrap().state_json().unwrap();
+    let raw = KdmState::load(doc.model_schema(), &bytes, ActorId::random()).unwrap().state_json().unwrap();
     let loads: Vec<_> = raw["objects"].as_object().unwrap().keys().map(|id| json!({"target":id})).collect();
     let loaded = Exchange::new().batch(doc, &json!({"load":loads}), true).unwrap();
     let objects: serde_json::Map<_, _> = loaded["loaded"]
@@ -421,11 +421,11 @@ fn the_paths_a_receipt_names_are_written_by_set() {
     let mut problems = Vec::new();
     for (command, params) in steps {
         let mut exchange = Exchange::new();
-        let version = exchange.replica(&mut doc).unwrap().version();
+        let version = exchange.kdm_state(&mut doc).unwrap().version();
         let before = state(&mut doc);
         doc.execute(command, params.clone()).unwrap();
         let after = state(&mut doc);
-        let receipt = exchange.replica(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
+        let receipt = exchange.kdm_state(&mut doc).unwrap().changes_since(&version).unwrap().to_json();
         let changed = receipt["changed"].as_array().cloned().unwrap_or_default();
         if changed.is_empty() {
             problems.push(format!("{command}: the receipt names no change: {receipt}"));

@@ -1,4 +1,4 @@
-//! Replica -> `Workbook`. First every sheet's lines (rows and columns, deleted ones included, each
+//! KDM state -> `Workbook`. First every sheet's lines (rows and columns, deleted ones included, each
 //! object read once at its first place in the list), so every token can be resolved; then the
 //! content, every position and formula rendered with the current positions (see `codec`). A
 //! list entry whose object is gone is skipped; a cell, comment or link keyed by a deleted row or
@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use kition_kit::kdm::{KdmError, ObjectId, Replica};
+use kition_kit::kdm::{KdmError, KdmState, ObjectId};
 use kition_kit::session::BlobSource;
 use kition_sheet_core::Value as CellValue;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS};
@@ -26,25 +26,25 @@ use crate::{KdmResult, kdm_err, root_id};
 
 /// Reads the whole workbook. The per-person state (active sheet, zoom, active cell, scroll) is
 /// the default.
-pub fn read_document(replica: &Replica, blobs: &dyn BlobSource) -> KdmResult<(Workbook, Ids)> {
-    read_document_known(replica, blobs, &Known::default())
+pub fn read_document(kdm_state: &KdmState, blobs: &dyn BlobSource) -> KdmResult<(Workbook, Ids)> {
+    read_document_known(kdm_state, blobs, &Known::default())
 }
 
 /// Reads the whole workbook, giving each sheet `known` remembers its per-person state back.
-pub fn read_document_known(replica: &Replica, blobs: &dyn BlobSource, known: &Known) -> KdmResult<(Workbook, Ids)> {
-    let (mut wb, ids) = Reader::read(replica, blobs)?;
+pub fn read_document_known(kdm_state: &KdmState, blobs: &dyn BlobSource, known: &Known) -> KdmResult<(Workbook, Ids)> {
+    let (mut wb, ids) = Reader::read(kdm_state, blobs)?;
     known.restore(&mut wb, &ids);
     Ok((wb, ids))
 }
 
-/// A sheet's rows or columns as `replica` holds them, deleted ones included.
-pub(crate) fn sheet_lines(replica: &Replica, sheet: &ObjectId, axis: Axis) -> KdmResult<Lines> {
+/// A sheet's rows or columns as `kdm_state` holds them, deleted ones included.
+pub(crate) fn sheet_lines(kdm_state: &KdmState, sheet: &ObjectId, axis: Axis) -> KdmResult<Lines> {
     let mut order = Vec::new();
-    for object in replica.list(sheet, axis.field())? {
-        if !replica.exists(&object) || replica.object_type(&object).ok().as_deref() != Some(axis.ty()) {
+    for object in kdm_state.list(sheet, axis.field())? {
+        if !kdm_state.exists(&object) || kdm_state.object_type(&object).ok().as_deref() != Some(axis.ty()) {
             continue;
         }
-        let gone = replica.get(&object, "gone").unwrap_or(Value::Null) == Value::Bool(true);
+        let gone = kdm_state.get(&object, "gone").unwrap_or(Value::Null) == Value::Bool(true);
         order.push((object, gone));
     }
     Ok(Lines::new(order))
@@ -69,7 +69,7 @@ struct ReadCell {
 }
 
 struct Reader<'r> {
-    replica: &'r Replica,
+    kdm_state: &'r KdmState,
     blobs: &'r dyn BlobSource,
     sheets: Vec<ReadSheet>,
     by_object: HashMap<String, usize>,
@@ -124,25 +124,25 @@ pub(crate) fn unique_name(name: &str, used: &HashSet<String>) -> String {
 }
 
 impl<'r> Reader<'r> {
-    fn read(replica: &'r Replica, blobs: &'r dyn BlobSource) -> KdmResult<(Workbook, Ids)> {
+    fn read(kdm_state: &'r KdmState, blobs: &'r dyn BlobSource) -> KdmResult<(Workbook, Ids)> {
         let root = root_id();
-        if !replica.exists(&root) {
+        if !kdm_state.exists(&root) {
             return Err(KdmError::NotFound(root.to_string()));
         }
-        let mut r = Reader::new(replica, blobs);
+        let mut r = Reader::new(kdm_state, blobs);
         let mut wb = Workbook::new();
         wb.sheets.clear();
-        let mut props = replica.get(&root, "props")?;
+        let mut props = kdm_state.get(&root, "props")?;
         crate::assets::refs_to_data(&mut props, r.blobs);
         read_workbook_props(&props, &mut wb);
-        crate::features::read_properties(&replica.get(&root, "properties")?, &mut wb);
-        if let Some(theme) = from_json(replica.get(&root, "theme")?) {
+        crate::features::read_properties(&kdm_state.get(&root, "properties")?, &mut wb);
+        if let Some(theme) = from_json(kdm_state.get(&root, "theme")?) {
             wb.theme = theme;
         }
-        if let Some(lists) = from_json(replica.get(&root, "customLists")?) {
+        if let Some(lists) = from_json(kdm_state.get(&root, "customLists")?) {
             wb.custom_lists = lists;
         }
-        if let Ok(styles) = kition_sheet_model::forms::named_styles::deserialize(replica.get(&root, "cellStyles")?) {
+        if let Ok(styles) = kition_sheet_model::forms::named_styles::deserialize(kdm_state.get(&root, "cellStyles")?) {
             wb.cell_styles = styles;
         }
         let (table, keys) = r.read_styles()?;
@@ -158,7 +158,7 @@ impl<'r> Reader<'r> {
         }
         if wb.sheets.is_empty() {
             // Every sheet was deleted (concurrently): the engine needs one. The repair creates it
-            // in the replica; until then the view has one of its own (written as new).
+            // in the KDM state; until then the view has one of its own (written as new).
             wb.sheets.push(Arc::new(Sheet::new("Sheet1")));
             ids.sheets.push(SheetIds::new(ObjectId::from_string("absent-sheet")));
         }
@@ -173,20 +173,20 @@ impl<'r> Reader<'r> {
         // Defined names (one per name and scope: a name defined twice concurrently is read once).
         let mut seen = HashSet::new();
         let mut defined: HashSet<(String, Option<usize>)> = HashSet::new();
-        for object in replica.list(&root, "names")? {
-            if !replica.exists(&object) || !seen.insert(object.clone()) || replica.object_type(&object).ok().as_deref() != Some("Name") {
+        for object in kdm_state.list(&root, "names")? {
+            if !kdm_state.exists(&object) || !seen.insert(object.clone()) || kdm_state.object_type(&object).ok().as_deref() != Some("Name") {
                 continue;
             }
-            let name = replica.get(&object, "name")?.as_str().unwrap_or("").to_owned();
-            let stored = replica.get(&object, "formula")?.as_str().unwrap_or("").to_owned();
-            let scope = match replica.get(&object, "scope")? {
+            let name = kdm_state.get(&object, "name")?.as_str().unwrap_or("").to_owned();
+            let stored = kdm_state.get(&object, "formula")?.as_str().unwrap_or("").to_owned();
+            let scope = match kdm_state.get(&object, "scope")? {
                 Value::String(s) => r.by_object.get(&s).copied(),
                 _ => None,
             };
             if !defined.insert((name.to_lowercase(), scope)) {
                 continue;
             }
-            let props = replica.get(&object, "props")?;
+            let props = kdm_state.get(&object, "props")?;
             wb.names.push(DefinedName {
                 name,
                 scope,
@@ -202,34 +202,34 @@ impl<'r> Reader<'r> {
         Ok((wb, ids))
     }
 
-    fn new(replica: &'r Replica, blobs: &'r dyn BlobSource) -> Self {
-        Reader { replica, blobs, sheets: Vec::new(), by_object: HashMap::new(), styles: HashMap::new(), pictures: HashMap::new() }
+    fn new(kdm_state: &'r KdmState, blobs: &'r dyn BlobSource) -> Self {
+        Reader { kdm_state, blobs, sheets: Vec::new(), by_object: HashMap::new(), styles: HashMap::new(), pictures: HashMap::new() }
     }
 
     /// The sheets and their lines, read first: every token resolves against them.
     fn read_sheets(&mut self) -> KdmResult<()> {
-        let replica = self.replica;
+        let kdm_state = self.kdm_state;
         let mut seen = HashSet::new();
         let mut used = HashSet::new();
-        for object in replica.list(&root_id(), "sheets")? {
-            if !replica.exists(&object) || !seen.insert(object.clone()) || replica.object_type(&object).ok().as_deref() != Some("Sheet") {
+        for object in kdm_state.list(&root_id(), "sheets")? {
+            if !kdm_state.exists(&object) || !seen.insert(object.clone()) || kdm_state.object_type(&object).ok().as_deref() != Some("Sheet") {
                 continue;
             }
-            let name = unique_name(replica.get(&object, "name")?.as_str().unwrap_or(""), &used);
+            let name = unique_name(kdm_state.get(&object, "name")?.as_str().unwrap_or(""), &used);
             used.insert(name.to_ascii_lowercase());
             let rows = self.lines(&object, Axis::Rows)?;
             let cols = self.lines(&object, Axis::Cols)?;
             self.by_object.insert(object.as_str().to_owned(), self.sheets.len());
-            let number = replica.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
+            let number = kdm_state.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
             self.sheets.push(ReadSheet { object, name, number, rows, cols });
         }
         Ok(())
     }
 
-    /// The sheets and their lines as the view holds them (`wb`, `ids`): every sheet the replica
+    /// The sheets and their lines as the view holds them (`wb`, `ids`): every sheet the KDM state
     /// lists, in order, with the view's name; a line the view does not hold live is a deleted one,
     /// or for a sheet of `changed`, one of `new` (lines made since) at the end of its list. Answers
-    /// each sheet's new rows and columns; `None` when the replica's sheets or lines are not the
+    /// each sheet's new rows and columns; `None` when the KDM state's sheets or lines are not the
     /// view's.
     #[allow(clippy::type_complexity)]
     fn view_sheets(
@@ -239,12 +239,12 @@ impl<'r> Reader<'r> {
         changed: &HashSet<usize>,
         new: &HashSet<ObjectId>,
     ) -> KdmResult<Option<Vec<[Vec<ObjectId>; 2]>>> {
-        let replica = self.replica;
+        let kdm_state = self.kdm_state;
         let mut seen = HashSet::new();
-        let listed: Vec<ObjectId> = replica
+        let listed: Vec<ObjectId> = kdm_state
             .list(&root_id(), "sheets")?
             .into_iter()
-            .filter(|o| replica.exists(o) && seen.insert(o.clone()) && replica.object_type(o).ok().as_deref() == Some("Sheet"))
+            .filter(|o| kdm_state.exists(o) && seen.insert(o.clone()) && kdm_state.object_type(o).ok().as_deref() == Some("Sheet"))
             .collect();
         if listed.len() != ids.sheets.len() || listed.len() != wb.sheets.len() {
             return Ok(None);
@@ -277,7 +277,7 @@ impl<'r> Reader<'r> {
         let known: HashSet<&ObjectId> = live.iter().collect();
         let mut order = Vec::new();
         let mut added = Vec::new();
-        for object in self.replica.list(sheet, axis.field())? {
+        for object in self.kdm_state.list(sheet, axis.field())? {
             if known.contains(&object) {
                 if !added.is_empty() {
                     return Ok(None);
@@ -285,10 +285,10 @@ impl<'r> Reader<'r> {
                 order.push((object, false));
                 continue;
             }
-            if !self.replica.exists(&object) || self.replica.object_type(&object).ok().as_deref() != Some(axis.ty()) {
+            if !self.kdm_state.exists(&object) || self.kdm_state.object_type(&object).ok().as_deref() != Some(axis.ty()) {
                 continue;
             }
-            let gone = self.replica.get(&object, "gone").unwrap_or(Value::Null) == Value::Bool(true);
+            let gone = self.kdm_state.get(&object, "gone").unwrap_or(Value::Null) == Value::Bool(true);
             match (gone, new.contains(&object)) {
                 (true, false) if added.is_empty() => order.push((object, true)),
                 (false, true) => {
@@ -311,7 +311,7 @@ impl<'r> Reader<'r> {
     fn read_styles(&mut self) -> KdmResult<(StyleTable, Vec<String>)> {
         let root = root_id();
         let mut entries: Vec<(f64, String, kition_sheet_model::Style)> = self
-            .replica
+            .kdm_state
             .map_entries(&root, "styles")?
             .into_iter()
             .filter_map(|(key, v)| {
@@ -324,7 +324,7 @@ impl<'r> Reader<'r> {
         let mut keys = vec![style_key(&to_json(&kition_sheet_model::Style::default())?)];
         self.styles.insert(keys.first().cloned().unwrap_or_default(), StyleId::DEFAULT);
         // A file's own Normal style, when the workbook's props name one, is the default.
-        let props = self.replica.get(&root, "props")?;
+        let props = self.kdm_state.get(&root, "props")?;
         if let Some(at) = props.get("defaultStyle").and_then(Value::as_str).and_then(|wanted| entries.iter().position(|(_, key, _)| key == wanted)) {
             let (_, key, style) = entries.remove(at);
             table.set_default(style);
@@ -345,7 +345,7 @@ impl<'r> Reader<'r> {
 
     /// A sheet's rows or columns, deleted ones included.
     fn lines(&self, sheet: &ObjectId, axis: Axis) -> KdmResult<Lines> {
-        sheet_lines(self.replica, sheet, axis)
+        sheet_lines(self.kdm_state, sheet, axis)
     }
 
     /// The position of a `cells` (or `comments`, `hyperlinks`) key of sheet `k`: `None` when its
@@ -388,7 +388,7 @@ impl<'r> Reader<'r> {
     /// One `cells` entry of sheet `k`: a `Cell` object (see `cells`).
     /// `None`: the entry names no live `Cell`.
     fn cell(&mut self, k: usize, v: &Value) -> KdmResult<Option<ReadCell>> {
-        let Some((object, stored)) = cells::read_entry(self.replica, v) else { return Ok(None) };
+        let Some((object, stored)) = cells::read_entry(self.kdm_state, v) else { return Ok(None) };
         let object = Some(object);
         let (value, formula) = match &stored.input {
             Some(input) => decode_input(&*self, input, k),
@@ -417,18 +417,18 @@ impl<'r> Reader<'r> {
     }
 
     fn sheet(&mut self, k: usize) -> KdmResult<(Sheet, SheetIds)> {
-        let replica = self.replica;
+        let kdm_state = self.kdm_state;
         let (object, name) = match self.sheets.get(k) {
             Some(s) => (s.object.clone(), s.name.clone()),
             None => return Err(kdm_err("no such sheet")),
         };
         let mut sheet = Sheet::new(name);
-        // The sheet's id (its tool id `sheet:<id>`); a replica without one is numbered below.
-        sheet.sheet_id = replica.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
-        let mut props = replica.get(&object, "props")?;
+        // The sheet's id (its tool id `sheet:<id>`); a KDM state without one is numbered below.
+        sheet.sheet_id = kdm_state.get(&object, "sheetId")?.as_u64().and_then(|id| u32::try_from(id).ok()).unwrap_or(0);
+        let mut props = kdm_state.get(&object, "props")?;
         crate::assets::refs_to_data(&mut props, self.blobs);
         read_sheet_props(&*self, k, &props, &mut sheet);
-        let features = read_features(replica, &*self, k, &object, &mut sheet);
+        let features = read_features(kdm_state, &*self, k, &object, &mut sheet);
 
         // Line info, by the lines' places.
         for axis in Axis::BOTH {
@@ -439,7 +439,7 @@ impl<'r> Reader<'r> {
                 if i >= axis.max() {
                     break;
                 }
-                let v = replica.get(line, "info").unwrap_or(Value::Null);
+                let v = kdm_state.get(line, "info").unwrap_or(Value::Null);
                 if v.is_null() {
                     continue;
                 }
@@ -454,7 +454,7 @@ impl<'r> Reader<'r> {
 
         // Cells.
         let mut texts = OddTexts::new();
-        for (key, v) in replica.map_entries(&object, "cells")? {
+        for (key, v) in kdm_state.map_entries(&object, "cells")? {
             let Some(at) = self.position(k, &key) else { continue };
             let Some(read) = self.cell(k, &v)? else { continue };
             if let (Some(id), Some(text)) = (read.object, read.odd_text) {
@@ -467,16 +467,16 @@ impl<'r> Reader<'r> {
         }
         // The first thread on a cell is its comment.
         let mut threads: HashMap<String, ObjectId> = HashMap::new();
-        for (key, thread) in crate::comments::entries_of(replica, &object) {
+        for (key, thread) in crate::comments::entries_of(kdm_state, &object) {
             threads.entry(key.clone()).or_insert_with(|| thread.clone());
             if let Some(at) = self.position(k, &key)
                 && !sheet.comments.contains_key(&at)
-                && let Some(mut c) = crate::comments::read(replica, &thread)
+                && let Some(mut c) = crate::comments::read(kdm_state, &thread)
             {
                 // A thread about a range: the range its first and last cells' lines make now,
                 // while it still holds the thread's cell.
                 if c.threaded
-                    && let Some((first, last)) = crate::comments::range_keys(replica, &thread, &object)
+                    && let Some((first, last)) = crate::comments::range_keys(kdm_state, &thread, &object)
                     && let (Some(first), Some(last)) = (self.position(k, &first), self.position(k, &last))
                 {
                     let range = kition_sheet_core::RangeRef::new(first, last);
@@ -485,7 +485,7 @@ impl<'r> Reader<'r> {
                 sheet.comments.insert(at, c);
             }
         }
-        for (key, v) in replica.map_entries(&object, "hyperlinks")? {
+        for (key, v) in kdm_state.map_entries(&object, "hyperlinks")? {
             if let (Some(at), Some(h)) = (self.position(k, &key), read_hyperlink(&*self, k, v)) {
                 sheet.hyperlinks.insert(at, h);
             }
@@ -494,44 +494,50 @@ impl<'r> Reader<'r> {
         // Images.
         let mut images = Vec::new();
         let mut seen = HashSet::new();
-        for image in replica.list(&object, "images")? {
-            if !replica.exists(&image) || !seen.insert(image.clone()) || replica.object_type(&image).ok().as_deref() != Some("Image") {
+        for image in kdm_state.list(&object, "images")? {
+            if !kdm_state.exists(&image) || !seen.insert(image.clone()) || kdm_state.object_type(&image).ok().as_deref() != Some("Image") {
                 continue;
             }
-            let asset = replica.get(&image, "asset")?;
+            let asset = kdm_state.get(&image, "asset")?;
             let data = self.bytes(asset.get("asset").and_then(Value::as_str));
-            let mut props = replica.get(&image, "props")?;
+            let mut props = kdm_state.get(&image, "props")?;
             // Its id is the object's one `id`, not a prop.
-            if let (Some(props), Some(id)) = (props.as_object_mut(), replica.get(&image, "id")?.as_u64()) {
+            if let (Some(props), Some(id)) = (props.as_object_mut(), kdm_state.get(&image, "id")?.as_u64()) {
                 props.insert("id".into(), serde_json::json!(id));
             }
-            sheet.images.push(read_image(&*self, k, &replica.get(&image, "frame")?, &props, data));
+            sheet.images.push(read_image(&*self, k, &kdm_state.get(&image, "frame")?, &props, data));
             images.push(image);
         }
 
         // Shapes and charts: the `Shape` and `Chart` objects naming the sheet.
         let mut shapes = Vec::new();
         let mut seen = HashSet::new();
-        for shape in crate::shapes::of_sheet(replica, &object) {
-            if !replica.exists(&shape) || !seen.insert(shape.clone()) || replica.object_type(&shape).ok().as_deref() != Some(crate::shapes::SHAPE) {
+        for shape in crate::shapes::of_sheet(kdm_state, &object) {
+            if !kdm_state.exists(&shape) || !seen.insert(shape.clone()) || kdm_state.object_type(&shape).ok().as_deref() != Some(crate::shapes::SHAPE)
+            {
                 continue;
             }
-            let text = replica.text_delta(&shape, "text").unwrap_or_default();
-            if let Some(s) =
-                crate::shapes::read(&*self, k, &replica.get(&shape, "frame")?, &crate::shapes::members_of(|name| replica.get(&shape, name))?, &text)
-            {
+            let text = kdm_state.text_delta(&shape, "text").unwrap_or_default();
+            if let Some(s) = crate::shapes::read(
+                &*self,
+                k,
+                &kdm_state.get(&shape, "frame")?,
+                &crate::shapes::members_of(|name| kdm_state.get(&shape, name))?,
+                &text,
+            ) {
                 sheet.shapes.push(s);
                 shapes.push(shape);
             }
         }
         let mut charts = Vec::new();
         let mut seen = HashSet::new();
-        for chart in crate::charts::of_sheet(replica, &object) {
-            if !replica.exists(&chart) || !seen.insert(chart.clone()) || replica.object_type(&chart).ok().as_deref() != Some(crate::charts::CHART) {
+        for chart in crate::charts::of_sheet(kdm_state, &object) {
+            if !kdm_state.exists(&chart) || !seen.insert(chart.clone()) || kdm_state.object_type(&chart).ok().as_deref() != Some(crate::charts::CHART)
+            {
                 continue;
             }
-            let members = replica.map_entries(&chart, "parts")?.into_iter().collect();
-            if let Some(c) = crate::charts::read(&*self, k, &replica.get(&chart, "frame")?, members) {
+            let members = kdm_state.map_entries(&chart, "parts")?.into_iter().collect();
+            if let Some(c) = crate::charts::read(&*self, k, &kdm_state.get(&chart, "frame")?, members) {
                 sheet.charts.push(c);
                 charts.push(chart);
             }
@@ -550,20 +556,20 @@ impl<'r> Reader<'r> {
 /// which feature objects it lists, comments, hyperlinks, images, shapes and charts (a change
 /// inside a feature object, a comment or a drawing changes that object, which the caller tells). Two equal shapes, before and after a change of the
 /// sheet's object, mean only its `cells` map and lines changed ([`reread_cells`] checks the lines).
-pub(crate) fn sheet_shape(replica: &Replica, object: &ObjectId) -> KdmResult<u64> {
-    sheet_shape_with(replica, object, None)
+pub(crate) fn sheet_shape(kdm_state: &KdmState, object: &ObjectId) -> KdmResult<u64> {
+    sheet_shape_with(kdm_state, object, None)
 }
 
 /// [`sheet_shape`], with the sheet's comment threads from `threads` (its ids' index, as a write
 /// just left it) when given, instead of reading every thread's anchor: the same hash while each
 /// cell has one thread.
-pub(crate) fn sheet_shape_with(replica: &Replica, object: &ObjectId, threads: Option<&HashMap<String, ObjectId>>) -> KdmResult<u64> {
+pub(crate) fn sheet_shape_with(kdm_state: &KdmState, object: &ObjectId, threads: Option<&HashMap<String, ObjectId>>) -> KdmResult<u64> {
     let mut h = DefaultHasher::new();
     for field in ["name", "props", "autoFilter"] {
-        replica.get(object, field)?.to_string().hash(&mut h);
+        kdm_state.get(object, field)?.to_string().hash(&mut h);
     }
     for (field, _) in crate::features::FEATURE_LISTS {
-        for id in replica.list(object, field)? {
+        for id in kdm_state.list(object, field)? {
             id.as_str().hash(&mut h);
         }
         0xfeu8.hash(&mut h);
@@ -574,23 +580,23 @@ pub(crate) fn sheet_shape_with(replica: &Replica, object: &ObjectId, threads: Op
             all.sort();
             all
         }
-        None => crate::comments::entries_of(replica, object),
+        None => crate::comments::entries_of(kdm_state, object),
     };
     for (key, thread) in entries {
         (key, thread.as_str()).hash(&mut h);
     }
     0xffu8.hash(&mut h);
-    for (key, v) in replica.map_entries(object, "hyperlinks")? {
+    for (key, v) in kdm_state.map_entries(object, "hyperlinks")? {
         (key, v.to_string()).hash(&mut h);
     }
     0xffu8.hash(&mut h);
-    for id in replica.list(object, "images")? {
+    for id in kdm_state.list(object, "images")? {
         id.as_str().hash(&mut h);
     }
-    for id in crate::shapes::of_sheet(replica, object) {
+    for id in crate::shapes::of_sheet(kdm_state, object) {
         id.as_str().hash(&mut h);
     }
-    for id in crate::charts::of_sheet(replica, object) {
+    for id in crate::charts::of_sheet(kdm_state, object) {
         id.as_str().hash(&mut h);
     }
     Ok(h.finish())
@@ -614,7 +620,7 @@ struct CellPatch {
     appended: [Vec<(ObjectId, Option<LineInfo>)>; 2],
 }
 
-/// Brings `wb`'s cells up to the replica after a change of only cells (rule P1: a remote edit, an
+/// Brings `wb`'s cells up to the KDM state after a change of only cells (rule P1: a remote edit, an
 /// undo or a redo of one cell must not read every cell of a large workbook again): `sheets` are
 /// the sheets whose `cells` map or lines changed (and nothing else of theirs: [`sheet_shape`]),
 /// `objects` the `Cell` objects and `lines` the `Row` and `Col` objects that changed, each of which
@@ -625,7 +631,7 @@ struct CellPatch {
 /// the caller to recalculate. Answers `false`, having changed nothing, when the sheets or their
 /// lines are not the view's but for such new lines (a full read is needed).
 pub(crate) fn reread_cells(
-    replica: &Replica,
+    kdm_state: &KdmState,
     blobs: &dyn BlobSource,
     wb: &mut Workbook,
     ids: &mut Ids,
@@ -634,7 +640,7 @@ pub(crate) fn reread_cells(
     objects: &HashSet<ObjectId>,
     lines: &HashSet<ObjectId>,
 ) -> KdmResult<bool> {
-    let mut r = Reader::new(replica, blobs);
+    let mut r = Reader::new(kdm_state, blobs);
     r.read_styles()?;
     let Some(appended) = r.view_sheets(wb, ids, sheets, lines)? else { return Ok(false) };
     if appended.iter().map(|[rows, cols]| rows.len() + cols.len()).sum::<usize>() != lines.len() {
@@ -654,14 +660,14 @@ pub(crate) fn reread_cells(
     // ([`delta_places`]), otherwise every entry against the view.
     let mut whole: Vec<usize> = sheets.iter().copied().collect();
     whole.sort_unstable();
-    let delta = delta_places(replica, &r, index, &whole, objects)?;
+    let delta = delta_places(kdm_state, &r, index, &whole, objects)?;
     for &k in &whole {
         let object = r.sheets[k].object.clone();
         let view = &wb.sheets[k];
         let mut patch = CellPatch::default();
         for (axis, new) in Axis::BOTH.into_iter().zip(&appended[k]) {
             for line in new {
-                let info = replica.get(line, "info").unwrap_or(Value::Null);
+                let info = kdm_state.get(line, "info").unwrap_or(Value::Null);
                 let info = if info.is_null() { None } else { read_line_info(&r, axis, &info) };
                 patch.appended[axis.slot()].push((line.clone(), info));
             }
@@ -694,7 +700,7 @@ pub(crate) fn reread_cells(
             patches.push((k, patch));
             continue;
         }
-        let entries = replica.map_entries(&object, "cells")?;
+        let entries = kdm_state.map_entries(&object, "cells")?;
         let mut places = HashMap::with_capacity(entries.len());
         let mut present: HashSet<CellRef> = HashSet::with_capacity(entries.len());
         for (key, v) in &entries {
@@ -741,7 +747,7 @@ pub(crate) fn reread_cells(
             // cell is no cell any more. Rare: a sheet's map is read for it only then.
             let object = r.sheets[k].object.clone();
             let mut places = HashMap::new();
-            for (key, v) in replica.map_entries(&object, "cells")? {
+            for (key, v) in kdm_state.map_entries(&object, "cells")? {
                 if let (Some(id), Some(at)) = (v.as_str(), r.position(k, &key)) {
                     places.insert(ObjectId::from_string(id), at);
                 }
@@ -821,7 +827,7 @@ pub(crate) fn reread_cells(
 /// its object (a cell is emptied, `cells::clear`), and a repair that removes entries changes
 /// lines.
 fn delta_places(
-    replica: &Replica,
+    kdm_state: &KdmState,
     r: &Reader<'_>,
     index: &CellIndex,
     whole: &[usize],
@@ -835,14 +841,14 @@ fn delta_places(
     ids.sort_unstable();
     for id in ids {
         let known = whole.iter().find_map(|&k| index.get(k)?.as_ref()?.get(id).map(|at| (k, *at)));
-        let live = replica.object_type(id).is_ok_and(|ty| ty == cells::CELL);
+        let live = kdm_state.object_type(id).is_ok_and(|ty| ty == cells::CELL);
         if let Some((k, at)) = known {
             out.insert(id.clone(), (k, live.then_some(at)));
             continue;
         }
         if !live {
             // Deleted, never in these sheets' views (or another sheet's: the caller looks there).
-            if replica.exists(id) {
+            if kdm_state.exists(id) {
                 return Ok(None);
             }
             continue;
@@ -851,10 +857,10 @@ fn delta_places(
         if index.iter().enumerate().any(|(k, places)| !whole.contains(&k) && places.as_ref().is_some_and(|p| p.contains_key(id))) {
             continue;
         }
-        let Some(key) = replica.get(id, "key").ok().and_then(|v| v.as_str().map(str::to_owned)) else { return Ok(None) };
+        let Some(key) = kdm_state.get(id, "key").ok().and_then(|v| v.as_str().map(str::to_owned)) else { return Ok(None) };
         let mut placed = false;
         for &k in whole {
-            let named = replica.map_get(&r.sheets[k].object, "cells", &key)?;
+            let named = kdm_state.map_get(&r.sheets[k].object, "cells", &key)?;
             if named.as_str() == Some(id.as_str()) {
                 if let Some(at) = r.position(k, &key) {
                     out.insert(id.clone(), (k, Some(at)));
@@ -872,7 +878,7 @@ fn delta_places(
 }
 
 /// Gives repeated local ids (made concurrently: two charts both numbered 5) fresh ones above every
-/// id in use, and repeated table names fresh names, in reading order, so every replica reads the
+/// id in use, and repeated table names fresh names, in reading order, so every KDM state reads the
 /// same. Charts, images, shapes and tables share one numbering; pivot tables have their own.
 fn dedupe_local_ids(wb: &mut Workbook) {
     let objects = |s: &Sheet| -> Vec<u32> {

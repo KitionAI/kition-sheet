@@ -70,7 +70,7 @@ impl SheetDocument {
         let Some(axes) = kdm.model().ids().sheets.get(si) else { return Ok(None) };
         if axes.rows.get(target.end.row as usize).is_none()
             || axes.cols.get(target.end.col as usize).is_none()
-            || kdm.replica().map_entries(&axes.object, "constraints").is_err()
+            || kdm.kdm_state().map_entries(&axes.object, "constraints").is_err()
         {
             return Ok(None);
         }
