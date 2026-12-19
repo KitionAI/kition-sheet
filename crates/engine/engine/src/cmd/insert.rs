@@ -257,7 +257,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Delete Comment",
             ["Review", "Comments"],
             None,
-            "{id?, comment?, cell?, range?} — the comment `id` (`comment:…`; the thread's first takes the thread with it) or the thread `id` (`thread:…`, its reply `comment`), else every thread in `cell`, `range` or the selection",
+            "{id?, comment?, cell?, range?} — the comment `id` (`comment:…`; the thread's first takes the thread with it) or the thread `id` (`thread:…`, its reply `comment`), else every thread in `cell`, `range` or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs",
             can_comment,
             delete_comment
         ),
@@ -266,7 +266,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Move Comment",
             [],
             None,
-            "{id?, cell?, anchor} → {id, cell} (`id`: the thread's, `thread:…`; or `cell`: the thread's cell): the thread goes to the anchor's cell (`anchor.label`: \"Sheet1!C5\")",
+            "{id?, cell?, anchor} → {id, cell} (`id`: the thread's, `thread:…`; or `cell`: the thread's cell): the thread goes to the anchor's cell (`anchor.label`: \"Sheet1!C5\"); one who may only comment moves a thread only when every comment in it is theirs",
             can_comment,
             move_comment
         ),
@@ -2140,6 +2140,14 @@ fn check_owner(who: Option<&(String, String)>, name: &str, info: &CommentInfo, w
     }
 }
 
+/// Refuses a thread `who` did not write every comment of: one who may only comment deletes and
+/// moves only such a thread (KitCommon CM-C12).
+fn check_thread_owner(who: Option<&(String, String)>, c: &Comment, what: &str) -> Result<()> {
+    let Some(who) = who else { return Ok(()) };
+    let every = owns(who, &c.author, &c.info) && c.replies.iter().enumerate().all(|(i, (name, _))| owns(who, name, &c.reply_info(i)));
+    if every { Ok(()) } else { Err(EngineError::Other(format!("Only its author may {what} this thread: someone else wrote a comment in it."))) }
+}
+
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
 const NOTE_TAKES_NO_COMMENT: &str = "This cell has a note. A note has no replies and a cell holds a note or a comment, not both: convert the note to a comment first (comment.convertNotes).";
 
@@ -2490,9 +2498,11 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
                     check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "delete")?;
                     c.remove_reply(n - 1);
                 }
+                // The thread, which one who may only comment deletes only when every comment in it
+                // is theirs (CM-C12).
                 _ => {
                     if let Some(c) = comments.get(&at) {
-                        check_owner(owner.as_ref(), &c.author, &c.info, "delete")?;
+                        check_thread_owner(owner.as_ref(), c, "delete")?;
                     }
                     comments.remove(&at);
                 }
@@ -2531,8 +2541,8 @@ fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(EngineError::Other(format!("{} has a comment already.", to.a1())));
         }
         let c = cx.sheet_mut(sheet)?.comments.remove(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
-        // A commenter moves only their own threads (D4).
-        check_owner(owner.as_ref(), &c.author, &c.info, "move")?;
+        // One who may only comment moves a thread only when every comment in it is theirs (CM-C12).
+        check_thread_owner(owner.as_ref(), &c, "move")?;
         // A thread about a range takes it along, as far as it moves.
         let c = c.moved(i64::from(to.row) - i64::from(at.row), i64::from(to.col) - i64::from(at.col), true);
         cx.sheet_mut(to_sheet)?.comments.insert(to, c);

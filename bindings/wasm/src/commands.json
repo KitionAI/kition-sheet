@@ -4668,7 +4668,7 @@
   }
  },
  "comment.delete": {
-  "description": "Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection.",
+  "description": "Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs.",
   "params": {
    "id": {
     "type": "string",
@@ -5841,7 +5841,7 @@
   }
  },
  "comment.move": {
-  "description": "Moves a comment thread to another cell, which must have none.",
+  "description": "Moves a comment thread to another cell, which must have none. One who may only comment moves a thread only when every comment in it is theirs.",
   "params": {
    "id": {
     "type": "string",

@@ -265,3 +265,37 @@ fn a_session_that_knows_no_one_checks_nothing() {
     run(&mut s, "comment.delete", json!({"range": "A1:C3"}));
     assert!(listed(&mut s, "B2").is_empty());
 }
+
+/// One who may only comment deletes or moves a thread only when every comment in it is theirs
+/// (KitCommon CM-C12): their own first comment is not enough when someone else replied; once the
+/// reply is gone, the thread is theirs.
+#[test]
+fn a_commenter_deletes_or_moves_a_thread_only_when_every_comment_in_it_is_theirs() {
+    let mut s = session();
+    s.set_comment_identity("user:bo", "Bo");
+    run(&mut s, "comment.add", json!({"cell": "B2", "body": "Bo asks"}));
+    s.set_comment_identity("user:ann", "Ann");
+    run(&mut s, "comment.reply", json!({"cell": "B2", "body": "Ann answers"}));
+    s.set_comment_identity("user:bo", "Bo");
+    s.set_comment_only(true);
+    let all = run(&mut s, "comment.list", json!({}));
+    let (thread, first) = (all[0]["id"].clone(), all[0]["comments"][0]["id"].clone());
+    assert!(thread.as_str().is_some_and(|id| id.starts_with("thread:")) && first.as_str().is_some_and(|id| id.starts_with("comment:")), "{all}");
+    for (command, params) in [
+        ("comment.delete", json!({"id": thread})),
+        ("comment.delete", json!({"id": first})),
+        ("comment.move", json!({"id": thread, "anchor": {"label": "Sheet1!F9"}})),
+    ] {
+        let refused = s.execute(command, params.clone()).expect_err("Ann replied in it");
+        assert!(refused.to_string().contains("Only its author"), "{command} {params}: {refused}");
+    }
+    assert_eq!(listed(&mut s, "B2").len(), 2, "the thread stays whole");
+    // An editor deletes Ann's reply; the thread is then all Bo's.
+    s.set_comment_only(false);
+    run(&mut s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "1"}));
+    s.set_comment_only(true);
+    let moved = run(&mut s, "comment.move", json!({"id": thread, "anchor": {"label": "Sheet1!F9"}}));
+    assert_eq!((moved["id"].clone(), moved["cell"].clone()), (thread.clone(), json!("Sheet1!F9")), "a moved thread keeps its id");
+    run(&mut s, "comment.delete", json!({"id": thread}));
+    assert!(listed(&mut s, "F9").is_empty());
+}
