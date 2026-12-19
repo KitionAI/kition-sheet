@@ -231,12 +231,16 @@ fn people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_the
     // Cy edits the note the file says Cy wrote.
     s.set_comment_identity("user:cy", "Cy");
     run(&mut s, "comment.edit", json!({"cell": "D4", "body": "file note, edited"}));
-    // Bo, a commenter: only his own comments and threads; nothing in bulk.
+    // Bo, a commenter: he resolves and reopens anyone's thread (KitCommon CM-C12), deletes and
+    // moves only his own comments and threads; nothing in bulk.
     s.set_comment_identity("user:bo", "Bo");
     s.set_comment_only(true);
+    run(&mut s, "comment.resolve", json!({"cell": "B2"}));
+    assert!(s.doc().unwrap().wb.active().unwrap().comments[&at("B2")].resolved, "Bo resolves Ann's thread");
+    run(&mut s, "comment.resolve", json!({"cell": "B2", "resolved": false}));
+    assert!(!s.doc().unwrap().wb.active().unwrap().comments[&at("B2")].resolved, "and reopens it");
     let b2 = run(&mut s, "comment.goto", json!({"cell": "Sheet1!B2"}))["id"].clone();
     for (command, params) in [
-        ("comment.resolve", json!({"cell": "B2"})),
         ("comment.delete", json!({"id": b2})),
         ("comment.move", json!({"cell": "B2", "anchor": {"label": "Sheet1!F9"}})),
         ("comment.delete", json!({"cell": "Sheet1!B2", "comment": "2"})),

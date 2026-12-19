@@ -4,7 +4,8 @@ import kit from '../../kit.json'
 /**
  * The engine, from this package's own folder. The host's `document.comments` says who the person
  * is and whether they may only comment: they write comments as themselves, edit only their own
- * text, and a commenter deletes and resolves only their own threads (decisions D4, D5).
+ * text, and a commenter deletes and moves only their own threads (decisions D4, D5) but resolves
+ * and reopens any (KitCommon CM-C12).
  */
 export function engineManifest(host?: HostConnection): KitModuleManifest {
   const comments = host?.init.document.comments

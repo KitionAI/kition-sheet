@@ -2114,8 +2114,9 @@ fn text_owner(s: &Session) -> Option<(String, String)> {
     person(s)
 }
 
-/// The person who may delete, resolve and move only their own threads and comments: a commenter
-/// (D4); an editor any. `None`: nothing checked.
+/// The person who may delete and move only their own threads and comments: a commenter (D4,
+/// KitCommon CM-C12; resolving and reopening are anyone's who may comment); an editor any. `None`:
+/// nothing checked.
 fn thread_owner(s: &Session) -> Option<(String, String)> {
     if !s.comment_only {
         return None;
@@ -2433,11 +2434,9 @@ fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
     let at = covering(s, sheet, at)?;
     let v = bool_param(p, "resolved").unwrap_or(true);
-    let owner = thread_owner(s);
     edit(s, |cx| {
         if let Some(c) = cx.sheet_mut(sheet)?.comments.get_mut(&at) {
-            // A commenter resolves only their own threads (D4).
-            check_owner(owner.as_ref(), &c.author, &c.info, "resolve")?;
+            // Anyone who may comment resolves and reopens any thread (KitCommon CM-C12).
             c.resolved = v;
         }
         Ok(Json::Null)

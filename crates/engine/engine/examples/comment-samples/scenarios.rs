@@ -529,8 +529,9 @@ fn scale_2000(s: &mut Session) -> Result<(), String> {
     Ok(())
 }
 
-/// Bo, a commenter: he writes and replies as himself, resolves and deletes only his own, edits
-/// only his own text; another's thread he may not resolve, delete or move.
+/// Bo, a commenter: he writes and replies as himself, resolves and reopens any thread (KitCommon
+/// CM-C12), deletes only his own, edits only his own text; another's thread he may not delete or
+/// move.
 fn role_commenter(s: &mut Session) -> Result<(), String> {
     s.set_comment_identity("user:ann", "Ann Lee");
     thread(s, "B2", "Ann asks", "ignored")?;
@@ -539,7 +540,8 @@ fn role_commenter(s: &mut Session) -> Result<(), String> {
     reply(s, "B2", "Bo answers", "ignored")?;
     run(s, "comment.edit", json!({"cell": "B2", "comment": "1", "body": "Bo answers, edited"}))?;
     refused(s, "comment.edit", json!({"cell": "B2", "comment": "0", "body": "not his"}))?;
-    refused(s, "comment.resolve", json!({"cell": "B2"}))?;
+    run(s, "comment.resolve", json!({"cell": "B2"}))?;
+    run(s, "comment.resolve", json!({"cell": "B2", "resolved": false}))?;
     refused(s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "0"}))?;
     refused(s, "comment.move", json!({"cell": "B2", "anchor": {"label": "Sheet1!F9"}}))?;
     refused(s, "comment.delete", json!({"range": "A1:Z9"}))?;

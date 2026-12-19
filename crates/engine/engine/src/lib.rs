@@ -302,8 +302,9 @@ pub struct Session {
     /// display name): the writer of the comments they write, whatever a command names (decision
     /// D5), and the author whose comments alone they edit (D4). `None`: no one known, nothing checked.
     pub(crate) comment_identity: Option<(String, String)>,
-    /// The person may only comment (a commenter of a read-only workbook): they delete and resolve
-    /// only their own comments, and clear none in bulk (D4).
+    /// The person may only comment (a commenter of a read-only workbook): they delete and move
+    /// only their own comments and threads, and clear none in bulk (D4); they resolve and reopen
+    /// any thread (KitCommon CM-C12).
     pub(crate) comment_only: bool,
     /// The person may not even comment (the comment role `view`, KitCommon CM-C12): every comment
     /// write is refused ([`cmd::can_comment`]).

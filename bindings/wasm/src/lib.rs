@@ -3756,8 +3756,9 @@ pub mod web {
             self.0.session.set_comment_identity(&me, &name);
         }
 
-        /// The person may only comment (a commenter of a read-only workbook): they delete and
-        /// resolve only their own comments and clear none in bulk (D4).
+        /// The person may only comment (a commenter of a read-only workbook): they delete and move
+        /// only their own comments and threads, resolve and reopen any (KitCommon CM-C12), and
+        /// clear none in bulk (D4).
         #[wasm_bindgen(js_name = setCommentOnly)]
         pub fn set_comment_only(&mut self, on: bool) {
             self.0.session.set_comment_only(on);
