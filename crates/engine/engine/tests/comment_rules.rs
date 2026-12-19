@@ -303,3 +303,22 @@ fn a_commenter_deletes_or_moves_a_thread_only_when_every_comment_in_it_is_theirs
     run(&mut s, "comment.delete", json!({"id": thread}));
     assert!(listed(&mut s, "F9").is_empty());
 }
+
+/// A step the kit editor runs for its person (an agent origin labelled `ai/run`,
+/// `kition_kit::comments::RUN_LABEL`) names no agent: its comment carries the name of the person
+/// the session serves, never "ai/run"; any other agent keeps its own name, and a name the call
+/// gives wins (document-data-1218 R6, `kition_kit::comments::Caller::serving`).
+#[test]
+fn a_step_run_for_the_person_writes_with_the_persons_name() {
+    use kition_sheet_engine::Origin;
+    let mut s = session();
+    s.set_comment_identity("user:ann", "");
+    s.set_comment_name("Ann Lee");
+    let run_for_ann = Origin::agent("person:local").with_label(kdm_model::kition_kit::comments::RUN_LABEL);
+    s.execute_as("comment.add", json!({"cell": "B2", "body": "From the page"}), &run_for_ann).unwrap();
+    s.execute_as("comment.reply", json!({"cell": "B2", "body": "From an agent"}), &Origin::agent("person:local").with_label("claude-code-x3k9"))
+        .unwrap();
+    s.execute_as("comment.reply", json!({"cell": "B2", "body": "Named", "name": "Helper"}), &run_for_ann).unwrap();
+    let names: Vec<String> = listed(&mut s, "B2").into_iter().map(|(_, name, _)| name).collect();
+    assert_eq!(names, ["Ann Lee", "claude-code-x3k9", "Helper"]);
+}

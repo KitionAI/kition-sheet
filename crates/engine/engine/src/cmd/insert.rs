@@ -2086,12 +2086,27 @@ fn on_behalf(s: &Session) -> bool {
 
 /// Who writes a comment: `(display name, principal)`. The person writes as themselves, the
 /// identity the host gave the session, whatever `author` and `name` the call gives (decision D5);
-/// an agent, the host and a session that knows no one name the writer (`name`, else `author`).
+/// an agent, the host and a session that knows no one name the writer (`name`, else `author`),
+/// else the caller's name by the shared rule (`kition_kit::comments::Caller::serving`): an agent's
+/// own (its origin's label), and for a step the kit editor runs for its person (`ai/run`, which
+/// names no agent) the person's.
 fn comment_writer(s: &Session, p: &Json) -> (String, String) {
     match &s.comment_identity {
         Some((me, name)) if !on_behalf(s) => (if name.is_empty() { me.clone() } else { name.clone() }, me.clone()),
-        _ => (comment_author(p), String::new()),
+        _ => {
+            let named = comment_author(p);
+            let named = if named.is_empty() { caller_name(s).unwrap_or_default() } else { named };
+            (named, String::new())
+        }
     }
+}
+
+/// The display name of the caller of a comment command that names none
+/// (`kition_kit::comments::Caller::serving`, with the name of the person the session serves).
+fn caller_name(s: &Session) -> Option<String> {
+    let person = person(s).map(|(_, name)| name).filter(|name| !name.trim().is_empty()).or_else(|| s.comment_name.clone());
+    let role = kdm_model::kition_kit::comments::Role::Edit;
+    kdm_model::kition_kit::comments::Caller::serving(&s.origin(), role, person.as_deref()).name
 }
 
 /// Whether the person `(principal, display name)` wrote a comment: by its principal when it has
