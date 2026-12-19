@@ -590,7 +590,8 @@ pub fn guid(seed: &str) -> String {
     format!("{{{:08X}-{:04X}-4{:03X}-8{:03X}-{:012X}}}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
 }
 
-/// A GUID ([`guid`]) as an object id: lowercase, without braces.
+/// A GUID ([`guid`]) without braces, in lowercase: how a comment's id is read whatever case and
+/// braces the file wrote it in.
 fn bare(guid: &str) -> String {
     guid.trim_start_matches('{').trim_end_matches('}').to_ascii_lowercase()
 }
@@ -604,24 +605,27 @@ fn is_lower_uuid(s: &str) -> bool {
 }
 
 /// The id of a comment as the comment commands, `comment.list`, the comments part and the KDM state
-/// name it (`comment:<id>`; the KDM state's `Comment` object): its own id ([`CommentInfo::id`], the
-/// threaded comment's GUID, a note's `xr:uid`) in lowercase without braces, so it stays with the
-/// comment in the file; an id that is no GUID makes one. A comment without an id (a note the file
-/// gave none) is named by its place, `place()`: its sheet's id, its cell and its place in its
-/// thread (`<sheet id>!<cell>/<n>`).
+/// name it (`comment:<id>`; the KDM state's `Comment` object): the KDM object id
+/// ([`kition_kdm::ObjectId::derived`], 22 characters, like any id the KDM mints) of its own id
+/// ([`CommentInfo::id`], the threaded comment's GUID, a note's `xr:uid`, read in lowercase
+/// without braces), so the same file read again names the comment the same. A comment without an
+/// id (a note the file gave none) is named by its place, `place()`: its sheet's id, its cell and
+/// its place in its thread (`<sheet id>!<cell>/<n>`). The GUID itself stays the file's.
 pub fn comment_key(id: &str, place: impl FnOnce() -> String) -> String {
-    if id.is_empty() {
-        return bare(&guid(&format!("comment/{}", place())));
-    }
-    let lower = bare(id);
-    if is_lower_uuid(&lower) { lower } else { bare(&guid(&format!("uid/{id}"))) }
+    let key = if id.is_empty() {
+        format!("place/{}", place())
+    } else {
+        let lower = bare(id);
+        if is_lower_uuid(&lower) { lower } else { format!("uid/{id}") }
+    };
+    kition_kdm::ObjectId::derived("Comment", &key).to_string()
 }
 
-/// The id of a thread (`thread:<id>`; the KDM state's `CommentThread` object), made from its first
-/// comment's ([`comment_key`]): a thread's first comment goes only with the thread, so the id stays
-/// as long as the thread does.
+/// The id of a thread (`thread:<id>`; the KDM state's `CommentThread` object): the KDM object id
+/// ([`kition_kdm::ObjectId::derived`]) of its first comment's ([`comment_key`]): a thread's first
+/// comment goes only with the thread, so the id stays as long as the thread does.
 pub fn thread_key(first: &str) -> String {
-    bare(&guid(&format!("thread/{first}")))
+    kition_kdm::ObjectId::derived("CommentThread", first).to_string()
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

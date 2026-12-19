@@ -16,8 +16,9 @@
 //! Nothing in the content points at a thread: a sheet's comments are the threads anchored on it,
 //! found by their anchors, and a principal that may only comment changes only these objects.
 //!
-//! A `Comment` object's id is the comment's own ([`kition_sheet_model::comment_key`]: the threaded
-//! comment's GUID the file keeps), a `CommentThread`'s is made from its first comment's
+//! A `Comment` object's id is made from the comment's own ([`kition_sheet_model::comment_key`]: a
+//! KDM object id derived from the threaded comment's GUID the file keeps, so the same file read
+//! again names it the same), a `CommentThread`'s from its first comment's
 //! ([`kition_sheet_model::thread_key`]): the ids the engine's comment commands, `comment.list` and
 //! the comments part name them by, so the embed's comment events (`thread:<id>`, `comment:<id>`)
 //! name them alike, and the tool ids are the same (`thread:<id>`, `comment:<id>`): others' changes

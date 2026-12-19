@@ -381,8 +381,8 @@ fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
 /// The object model (`KitObjectModel 1.0`) over the document's change exchange: `kition-sheet` serves
 /// `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`.
 /// The comments as a `mirror` comments part matches them (Kit UI protocol UI-R8): by the id
-/// `comment.list` gives (`comment:<id>`, the comment's own id, the threaded comment's GUID the file
-/// keeps, so a comment deleted or added elsewhere moves no other one's). The file holds the comments; the part gives back only the writers' and mentioned people's user ids,
+/// `comment.list` gives (`comment:<id>`, the KDM object id derived from the comment's own id, the
+/// threaded comment's GUID the file keeps, so a comment deleted or added elsewhere moves no other one's). The file holds the comments; the part gives back only the writers' and mentioned people's user ids,
 /// which an `.xlsx` holds no place for.
 impl kition_kit::comments::OwnComments for SheetDocument {
     fn comment_list(&self) -> kition_kit::session::Result<Value> {
@@ -693,12 +693,13 @@ mod tests {
         assert_eq!(again.reconcile_comments(&part).unwrap(), serde_json::to_value(Damage::None).unwrap(), "nothing left to give back");
     }
 
-    /// A comment is named by its own id, the threaded comment's GUID the file keeps, the same in
-    /// `comment.list`, the commands and the KDM state's objects (the ids the embed's comment events
-    /// give): a reply deleted elsewhere moves no other one's id, so a `mirror` part gives each its
-    /// own writer back, not the writer of the one that was at its place.
+    /// A comment is named by the KDM object id derived from its own id, the threaded comment's
+    /// GUID the file keeps (`ObjectId::derived`: 22 characters, like any id the KDM mints), the
+    /// same in `comment.list`, the commands and the KDM state's objects (the ids the embed's comment
+    /// events give): a reply deleted elsewhere moves no other one's id, so a `mirror` part gives
+    /// each its own writer back, not the writer of the one that was at its place.
     #[test]
-    fn comment_ids_are_the_files_guids_and_the_kdm_states_object_ids() {
+    fn comment_ids_are_derived_from_the_files_guids_and_are_the_kdm_states_object_ids() {
         use kition_kit::comments::CommentMembers;
         let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
         doc.session.set_comment_identity("user:ann", "Ann");
@@ -723,6 +724,20 @@ mod tests {
         let mut comments: Vec<String> = thread["comments"].as_array().unwrap().iter().map(|c| strip(&c["id"], "comment:")).collect();
         comments.sort();
         assert_eq!(objects("Comment"), comments);
+        // Each is the derived id of the comment's GUID (the thread's, of its first comment's id),
+        // in the compact form; the GUIDs stay the file's.
+        let wb = &doc.session.doc().unwrap().wb;
+        let cell = wb.sheet(0).unwrap().comments.values().next().unwrap();
+        let guids: Vec<String> = std::iter::once(cell.info.id.clone()).chain((0..cell.replies.len()).map(|i| cell.reply_info(i).id)).collect();
+        assert!(guids.iter().all(|g| g.starts_with('{') && g.len() == 38), "{guids:?}");
+        let derived: Vec<String> = guids
+            .iter()
+            .map(|g| kition_kit::kdm::ObjectId::derived("Comment", &g.trim_matches(['{', '}']).to_ascii_lowercase()).to_string())
+            .collect();
+        let listed: Vec<String> = thread["comments"].as_array().unwrap().iter().map(|c| strip(&c["id"], "comment:")).collect();
+        assert_eq!(listed, derived);
+        assert_eq!(strip(&thread["id"], "thread:"), kition_kit::kdm::ObjectId::derived("CommentThread", &derived[0]).to_string());
+        assert!(listed.iter().chain([&strip(&thread["id"], "thread:")]).all(|id| id.len() == 22 && kition_kit::kdm::ObjectId::is_minted_form(id)));
         // Their tool ids, which receipts and premises name, are the same ids with the prefixes.
         let tools = kition_kit::kdm::tool_ids::ToolIds::of_kdm_state(kdm);
         let named = |ty: &str| -> Vec<String> {

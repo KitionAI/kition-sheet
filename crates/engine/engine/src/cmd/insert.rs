@@ -1957,9 +1957,9 @@ pub struct NamedThread {
 }
 
 /// Every thread of the workbook in order ([`threads`]), named as `comment.list`, the comment
-/// commands and the comments part name them: a comment by its own id
-/// ([`kition_sheet_model::comment_key`], the threaded comment's GUID the file keeps), a thread by
-/// its first comment's ([`kition_sheet_model::thread_key`]). They are the ids of the KDM state's
+/// commands and the comments part name them: a comment by the KDM object id derived from its own
+/// id ([`kition_sheet_model::comment_key`], the threaded comment's GUID the file keeps), a thread by
+/// one derived from its first comment's ([`kition_sheet_model::thread_key`]). They are the ids of the KDM state's
 /// `CommentThread` and `Comment` objects, so the embed's comment events (`thread:<id>`,
 /// `comment:<id>`) name them alike. A comment whose id a comment before it has (a file that names
 /// one twice) is named by one made from its place, so the workbook names each comment once.
