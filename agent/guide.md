@@ -158,7 +158,8 @@ A command acts on what its parameters name, never on the person's selection or a
   range, the thread's cell active. A thread's id is `thread:…` and a comment's `comment:…`, as
   `comment.list` gives them; `cell` names a thread by its cell instead. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
-  (`start`, `length` in UTF-16 units over `@Name`). A cell holds a note or a thread; a note takes no
+  (`start`, `length` in UTF-16 units over `@Name`); `comment.edit` replaces them, so give them
+  again to keep them. A cell holds a note or a thread; a note takes no
   reply or mentions until `comment.convertNotes {cell}` makes it a thread.
 - **Links** are in a sheet's `hyperlinks`, by cell: `{"link": {"kind": "url", "url": "https://…"}}`
   or, to a place in the workbook, `{"link": {"kind": "place", "sheet": "sheet:2", "range": …}}`

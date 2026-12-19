@@ -221,7 +221,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "New Comment",
             ["Review", "Comments"],
             None,
-            "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id, cell} (`id`: the thread's, `thread:…`; a cell that has a thread, or is in a thread's range, gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`)",
+            "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id, cell} (`id`: the thread's, `thread:…`; a cell that has a thread, or is in a thread's range, gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`, letter case aside)",
             can_comment,
             |s, p| add_comment(s, p, true)
         ),
@@ -239,7 +239,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Edit Comment",
             [],
             None,
-            "{id?, cell?, comment?, body, mentions?: [{person, name, start, length}]} (`id`: the comment's, `comment:…` as comment.list gives it, or its thread's, `thread:…`; or `cell`: the thread's cell; `comment`: the comment's id, or its place, \"0\" the thread's first comment and \"1\" its first reply, the first by default; `mentions` replaces the comment's, `[]` clears them; without it they move with the text)",
+            "{id?, cell?, comment?, body, mentions?: [{person, name, start, length}]} (`id`: the comment's, `comment:…` as comment.list gives it, or its thread's, `thread:…`; or `cell`: the thread's cell; `comment`: the comment's id, or its place, \"0\" the thread's first comment and \"1\" its first reply, the first by default; `mentions` replaces the comment's: give them again to keep them, without it the comment mentions no one)",
             can_comment,
             edit_comment
         ),
@@ -2212,7 +2212,8 @@ fn mentions_param(p: &Json, text: &str, cmd: &str) -> Result<Option<Vec<Asked>>>
         };
         let wanted = format!("@{name}");
         match utf16_slice(text, start, length) {
-            Some(found) if found == wanted => {}
+            // `@` and the name, letter case aside (KitCommon CM-C13).
+            Some(found) if found.chars().flat_map(char::to_lowercase).eq(wanted.chars().flat_map(char::to_lowercase)) => {}
             found => {
                 let found = found.map_or_else(|| "nothing (the range is outside the text)".to_owned(), |f| format!("`{f}`"));
                 return Err(bad(
@@ -2259,34 +2260,6 @@ fn to_mentions(persons: &mut Vec<Person>, asked: &[Asked], seed: &str) -> Vec<Me
             id: kition_sheet_model::guid(&format!("{seed}/mention/{i}/{}", m.person)),
             start: m.start,
             length: m.length,
-        })
-        .collect()
-}
-
-/// A comment's mentions after its text went from `old` to `new` (the call gave none): those before
-/// the changed characters stay, those after move with the text, those in them go.
-fn shift_mentions(old: &str, new: &str, mentions: &[Mention]) -> Vec<Mention> {
-    if old == new {
-        return mentions.to_vec();
-    }
-    let (a, b): (Vec<u16>, Vec<u16>) = (old.encode_utf16().collect(), new.encode_utf16().collect());
-    let prefix = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
-    let most = a.len().min(b.len()) - prefix;
-    let suffix = a.iter().rev().zip(b.iter().rev()).take_while(|(x, y)| x == y).count().min(most);
-    // The old text's changed characters are `prefix..changed_end`.
-    let changed_end = a.len() - suffix;
-    let delta = b.len() as i64 - a.len() as i64;
-    mentions
-        .iter()
-        .filter_map(|m| {
-            let (start, end) = (m.start as usize, m.start as usize + m.length as usize);
-            if end <= prefix {
-                Some(m.clone())
-            } else if start >= changed_end {
-                Some(Mention { start: u32::try_from(start as i64 + delta).ok()?, ..m.clone() })
-            } else {
-                None
-            }
         })
         .collect()
 }
@@ -2409,7 +2382,7 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
     let at = covering(s, sheet, at)?;
     let text = comment_text(p, "comment.edit")?;
     let index = comment_index(p, "comment.edit")?.unwrap_or(0);
-    // `mentions` replaces the comment's (`[]`: none); without it they move with the text.
+    // `mentions` replaces the comment's; without it the comment mentions no one (KitCommon CM-C13).
     let asked = mentions_param(p, &text, "comment.edit")?;
     let owner = text_owner(s);
     edit(s, |cx| {
@@ -2425,19 +2398,15 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
         if !c.threaded && asked.as_ref().is_some_and(|asked| !asked.is_empty()) {
             return Err(EngineError::Other(NOTE_TAKES_NO_MENTIONS.into()));
         }
-        let (old, mentions) = match index {
-            0 => (c.text.clone(), c.info.mentions.clone()),
-            n => (
-                c.replies.get(n - 1).map(|(_, text)| text.clone()).ok_or_else(|| EngineError::Other(format!("The thread has no comment {n}.")))?,
-                c.reply_info(n - 1).mentions,
-            ),
-        };
-        let mentions = match &asked {
-            Some(asked) => {
+        if index > c.replies.len() {
+            return Err(EngineError::Other(format!("The thread has no comment {index}.")));
+        }
+        let mentions = match asked.as_deref() {
+            Some(asked) if !asked.is_empty() => {
                 let seed = format!("{}/{}/{index}", kdm_model::kition_kit::comments::now(), cell_id(&cx.wb, sheet, at));
                 to_mentions(&mut cx.wb.persons, asked, &seed)
             }
-            None => shift_mentions(&old, &text, &mentions),
+            _ => Vec::new(),
         };
         let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         match index {

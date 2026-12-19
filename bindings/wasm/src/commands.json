@@ -5820,7 +5820,7 @@
   }
  },
  "comment.edit": {
-  "description": "Changes the text of one comment of a thread: its first comment, or a reply.",
+  "description": "Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one.",
   "params": {
    "id": {
     "type": "string",

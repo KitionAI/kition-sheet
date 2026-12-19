@@ -124,10 +124,13 @@ fn a_mention_must_cover_at_and_the_name_and_a_note_mentions_no_one() {
     run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "@Ann", "author": "Cy"}));
     assert!(s.execute("comment.edit", json!({"cell": "C3", "body": "@Ann", "mentions": [mention("u", "Ann", 0, 4)]})).is_err());
     run(&mut s, "comment.edit", json!({"cell": "C3", "body": "@Ann, edited"}));
+    // A mention covers `@` and the name, letter case aside.
+    run(&mut s, "comment.add", json!({"cell": "D4", "body": "@ann hi", "author": "Cy", "mentions": [mention("u", "Ann", 0, 4)]}));
+    assert_eq!(listed(&mut s, "D4")["comments"][0]["mentions"][0]["start"], json!(0));
 }
 
 #[test]
-fn mentions_follow_the_text_through_edits_and_the_comment_through_sorts_cuts_and_copies() {
+fn an_edit_gives_the_mentions_again_and_they_follow_the_comment_through_sorts_cuts_and_copies() {
     let mut s = session();
     run(&mut s, "range.setValues", json!({"range": "A1:A3", "values": [[3], [1], [2]]}));
     run(
@@ -135,8 +138,12 @@ fn mentions_follow_the_text_through_edits_and_the_comment_through_sorts_cuts_and
         "comment.add",
         json!({"cell": "A1", "body": "Hi @Ann and @Bo", "author": "Cy", "mentions": [mention("a", "Ann", 3, 4), mention("b", "Bo", 12, 3)]}),
     );
-    // Text added before both: they move with it.
-    run(&mut s, "comment.edit", json!({"cell": "A1", "body": "Hello, hi @Ann and @Bo"}));
+    // An edit names the people its text mentions again (KitCommon CM-C13).
+    run(
+        &mut s,
+        "comment.edit",
+        json!({"cell": "A1", "body": "Hello, hi @Ann and @Bo", "mentions": [mention("a", "Ann", 10, 4), mention("b", "Bo", 19, 3)]}),
+    );
     let starts = |s: &mut Session, cell: &str| -> Vec<u64> {
         listed(s, cell)["comments"][0]["mentions"]
             .as_array()
@@ -144,8 +151,8 @@ fn mentions_follow_the_text_through_edits_and_the_comment_through_sorts_cuts_and
             .unwrap_or_default()
     };
     assert_eq!(starts(&mut s, "A1"), [10, 19]);
-    // One of them typed over: it goes, the other stays.
-    run(&mut s, "comment.edit", json!({"cell": "A1", "body": "Hello, hi Ann and @Bo"}));
+    // One of them typed over: only the other is given.
+    run(&mut s, "comment.edit", json!({"cell": "A1", "body": "Hello, hi Ann and @Bo", "mentions": [mention("b", "Bo", 18, 3)]}));
     assert_eq!(starts(&mut s, "A1"), [18]);
     // Sorted to the last row, cut and copied, the comment keeps them.
     run(&mut s, "data.sort", json!({"range": "A1:A3", "header": false, "keys": [{"column": "A", "order": "asc"}]}));
@@ -157,9 +164,12 @@ fn mentions_follow_the_text_through_edits_and_the_comment_through_sorts_cuts_and
     run(&mut s, "select.set", json!({"range": "E5"}));
     run(&mut s, "edit.paste", json!({}));
     assert_eq!((starts(&mut s, "C3"), starts(&mut s, "E5")), (vec![18], vec![18]));
-    // `mentions: []` clears them; given, they replace them.
+    // `mentions: []` clears them, and so does an edit without them, the text unchanged too; given,
+    // they replace them.
     run(&mut s, "comment.edit", json!({"cell": "C3", "body": "Hello, hi Ann and @Bo", "mentions": []}));
     assert!(listed(&mut s, "C3")["comments"][0].get("mentions").is_none());
+    run(&mut s, "comment.edit", json!({"cell": "E5", "body": "Hello, hi Ann and @Bo"}));
+    assert!(listed(&mut s, "E5")["comments"][0].get("mentions").is_none(), "an edit without `mentions` mentions no one");
     run(&mut s, "comment.edit", json!({"cell": "E5", "body": "@Bo", "mentions": [mention("b", "Bo", 0, 3)]}));
     assert_eq!(starts(&mut s, "E5"), [0]);
 }

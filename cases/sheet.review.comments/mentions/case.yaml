@@ -1,7 +1,7 @@
 format: 1
 id: sheet.review.comments/mentions
 feature: sheet.review.comments
-intent: "comment.add, comment.reply and comment.edit take `mentions` ({person, name, start, length}, the range of `@Name` in the text in UTF-16 units) and refuse one whose text is not `@` and the name; comment.list gives them back; they follow the text through edits (`[]` clears them) and the comment through sorts, cuts and copies; the .xlsx holds them as [MS-XLSX] mentions, a person known only from a mention with providerId PeoplePicker; a note mentions no one."
+intent: "comment.add, comment.reply and comment.edit take `mentions` ({person, name, start, length}, the range of `@Name` in the text in UTF-16 units) and refuse one whose text is not `@` and the name (letter case aside); comment.list gives them back; an edit replaces them (none when it gives none); they follow the comment through sorts, cuts and copies; the .xlsx holds them as [MS-XLSX] mentions, a person known only from a mention with providerId PeoplePicker; a note mentions no one."
 layer: gate
 dimension: function
 source:
