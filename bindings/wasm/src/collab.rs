@@ -629,20 +629,21 @@ mod tests {
     /// comments (written before), they are taken out of it.
     #[test]
     fn a_csv_or_tsv_takes_no_comment() {
-        const WRITERS: [&str; 9] = [
-            "comment.add",
-            "comment.addNote",
-            "comment.reply",
-            "comment.edit",
-            "comment.resolve",
-            "comment.delete",
-            "comment.move",
-            "comment.convertNotes",
-            "comment.showNote",
+        // Each command with parameters it takes: the refusal is the format's, not the parameters'.
+        let writers = [
+            ("comment.add", json!({ "cell": "A2", "body": "Due monthly" })),
+            ("comment.addNote", json!({ "cell": "A2", "body": "Due monthly" })),
+            ("comment.reply", json!({ "cell": "A2", "body": "Due monthly" })),
+            ("comment.edit", json!({ "cell": "A2", "body": "Due monthly" })),
+            ("comment.resolve", json!({ "cell": "A2" })),
+            ("comment.delete", json!({ "cell": "A2" })),
+            ("comment.move", json!({ "cell": "A2", "anchor": { "label": "Sheet1!C5" } })),
+            ("comment.convertNotes", json!({ "cell": "A2" })),
+            ("comment.showNote", json!({ "cell": "A2" })),
         ];
         let refuses = |doc: &mut SheetDocument, format: &str| {
-            for id in WRITERS {
-                let error = doc.execute(id, json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap_err().to_string();
+            for (id, params) in &writers {
+                let error = doc.execute(id, params.clone()).unwrap_err().to_string();
                 assert!(
                     error.contains(&format!("The {format} format doesn't support comments")) && error.contains(".xlsx"),
                     "{id} is refused: {error}"
