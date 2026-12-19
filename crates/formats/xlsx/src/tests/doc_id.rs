@@ -26,7 +26,7 @@ fn names(package: &[u8]) -> Vec<String> {
 /// A workbook that names a document (a `.ksheet`'s) is written with no document id and no custom
 /// XML part of Kition's; read back, it names none.
 #[test]
-fn the_document_id_is_written_in_custom_xml_and_read_back() {
+fn no_document_id_is_written_in_custom_xml_or_read_back() {
     let mut wb = Workbook::new();
     wb.identities.document = Some(ID.into());
     let out = write_xlsx(&wb).unwrap();
@@ -46,7 +46,7 @@ fn a_workbook_without_a_document_writes_no_custom_xml() {
 }
 
 #[test]
-fn another_programs_custom_xml_is_kept_and_the_id_takes_the_next_number() {
+fn another_programs_custom_xml_is_kept_and_no_kition_part_is_added() {
     let item = r#"<?xml version="1.0"?><data xmlns="urn:example:data"/>"#;
     let bytes = minimal(
         "<sheetData/>",
@@ -69,7 +69,7 @@ fn another_programs_custom_xml_is_kept_and_the_id_takes_the_next_number() {
 /// not kept: the workbook names no document and the next save drops the part, another program's
 /// custom XML kept as it was.
 #[test]
-fn the_document_id_is_read_and_replaced_without_the_workbook() {
+fn an_older_files_document_id_is_not_read_and_is_dropped_on_save() {
     let item = r#"<?xml version="1.0"?><data xmlns="urn:example:data"/>"#;
     let ours = format!(r#"<?xml version="1.0"?><kition xmlns="urn:kition:sheet:1"><docId>{ID}</docId></kition>"#);
     let bytes = minimal(

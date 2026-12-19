@@ -380,6 +380,47 @@ fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
 
 /// The object model (`KitObjectModel 1.0`) over the document's change exchange: `kition-sheet` serves
 /// `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`.
+/// The comments as a `mirror` comments part matches them (Kit UI protocol UI-R8): by the id
+/// `comment.list` gives (`Sheet1!B2#1`: the thread's cell and the comment's place in it). The
+/// file holds the comments; the part gives back only the writers' and mentioned people's user ids,
+/// which an `.xlsx` holds no place for.
+impl kition_kit::comments::OwnComments for SheetDocument {
+    fn comment_list(&self) -> kition_kit::session::Result<Value> {
+        Ok(kition_sheet_engine::cmd::insert::comments_listed(&self.session).map_err(engine_error)?)
+    }
+
+    fn restore_comments(&mut self, restorations: &[kition_kit::comments::Restoration]) -> kition_kit::session::Result<()> {
+        self.session.restore_comments(|wb| kition_sheet_engine::cmd::insert::give_back_comments(wb, restorations)).map_err(engine_error)?;
+        Ok(())
+    }
+}
+
+impl kition_kit::comments::CommentMembers for SheetDocument {
+    /// A `.csv` or `.tsv` workbook (a comments `home`) holds no comments: its part has nothing to
+    /// bring.
+    fn reconcile_comments(&mut self, part: &kition_kit::kdm::comments_part::KitionComments) -> Result<Value, String> {
+        let plain = self.session.doc().is_ok_and(|d| d.plain_text.is_some());
+        if plain && part.role == kition_kit::kdm::comments_part::CommentsRole::Home {
+            return serde_json::to_value(Damage::None).map_err(engine_error);
+        }
+        let changed = kition_kit::comments::reconcile_own(self, part).map_err(engine_error)?;
+        serde_json::to_value(if changed { Damage::Full } else { Damage::None }).map_err(engine_error)
+    }
+
+    /// `edit`: no limit beyond the engine's own; `comment`: only one's own comments change
+    /// (`setCommentOnly`); `view`: no comment is written.
+    fn set_comment_role(&mut self, role: kition_kit::comments::Role) {
+        use kition_kit::comments::Role;
+        self.session.set_comment_only(role != Role::Edit);
+        self.session.set_comment_view(role == Role::View);
+    }
+
+    /// The person's display name: a comment read from the file under that name is theirs.
+    fn set_comment_name(&mut self, name: &str) {
+        self.session.set_comment_name(name);
+    }
+}
+
 impl kition_kit::session::model::KdmStatePort for SheetDocument {
     fn model_schema(&self) -> std::sync::Arc<kition_kit::kdm::Schema> {
         <kdm_model::SheetModel as kition_kit::session::KitModel>::schema()
@@ -610,6 +651,44 @@ mod tests {
 
         let mut file_wins = SheetDocument::open_with_kdm_state_keeping("Budget.xlsx", &bytes, &stored, &stored_blobs, false).unwrap();
         assert_eq!(bodies(&mut file_wins), ["In the file"], "a file changed since wins, its comments with it");
+    }
+
+    /// An `.xlsx` opened alone names its comments' writers and mentioned people by name only; the
+    /// `mirror` comments part stored with it gives their user ids back by comment id
+    /// (`Sheet1!B2#1`), the mentions only while the body is the part's. Nothing is made or deleted,
+    /// and the workbook stays clean.
+    #[test]
+    fn a_mirror_comments_part_gives_back_the_user_ids_the_xlsx_has_no_place_for() {
+        use kition_kit::comments::CommentMembers;
+        let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
+        doc.session.set_comment_identity("user:cy", "Cy");
+        let mention = json!([{ "person": "user:ann", "name": "Ann", "start": 4, "length": 4 }]);
+        doc.execute("comment.add", json!({ "cell": "A2", "body": "Ask @Ann", "mentions": mention })).unwrap();
+        doc.execute("comment.reply", json!({ "cell": "A2", "body": "Ask @Ann again", "mentions": mention })).unwrap();
+        let threads = doc.execute("comment.list", json!({})).unwrap();
+        assert_eq!(threads[0]["comments"][1]["id"], "Sheet1!A2#1", "{threads}");
+        let bytes = doc.save(None).unwrap();
+        let part = json!({ "format": "kition-comments/1", "role": "mirror", "file": { "sha256": "0".repeat(64) }, "threads": threads });
+        let part = kition_kit::kdm::comments_part::parse(part.to_string().as_bytes()).unwrap();
+
+        let mut again = SheetDocument::open("Budget.xlsx", &bytes).unwrap();
+        // The reply's body changed since the part was taken: it keeps its mention by name.
+        again.execute("comment.edit", json!({ "cell": "A2", "comment": "Sheet1!A2#1", "body": "Ask @Ann later" })).unwrap();
+        let edited = again.save(None).unwrap();
+        let mut again = SheetDocument::open("Budget.xlsx", &edited).unwrap();
+        let comments = |doc: &mut SheetDocument| doc.execute("comment.list", json!({})).unwrap()[0]["comments"].clone();
+        let before = comments(&mut again);
+        assert_eq!(before[0]["author"], "Cy", "the file names the writer only");
+
+        again.reconcile_comments(&part).unwrap();
+        let after = comments(&mut again);
+        assert_eq!(after.as_array().map(Vec::len), Some(2), "a mirror part makes and deletes nothing");
+        assert_eq!(after[0]["author"], "user:cy");
+        assert_eq!(after[0]["name"], "Cy");
+        assert_eq!(after[0]["mentions"][0]["person"], "user:ann");
+        assert_eq!(after[1]["mentions"], before[1]["mentions"], "a changed body keeps its mentions as they are");
+        assert!(!again.dirty(), "the ids are no edit of the file");
+        assert_eq!(again.reconcile_comments(&part).unwrap(), serde_json::to_value(Damage::None).unwrap(), "nothing left to give back");
     }
 
     /// A `.csv` or `.tsv` has no place for comments, so a workbook opened from one takes none

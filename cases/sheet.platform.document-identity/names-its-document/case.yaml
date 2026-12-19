@@ -8,11 +8,11 @@ intent: >-
 layer: gate
 source:
   kind: synthetic
-  from: bindings/headless/tests/identity.rs (an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id)
+  from: bindings/headless/tests/identity.rs (an_xlsx_names_no_document_and_forks_as_the_same_bytes)
   license: Apache-2.0
 input: []
 steps:
-  - cargo-test: { package: kition-sheet, test: identity, filter: an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id }
+  - cargo-test: { package: kition-sheet, test: identity, filter: an_xlsx_names_no_document_and_forks_as_the_same_bytes }
 expected:
   - actual: out:cargo-test
     compare: exit

@@ -3711,6 +3711,7 @@ fn scale_prim(prim: &kition_sheet_chart::Prim, s: f32) -> kition_sheet_chart::Pr
 }
 
 kition_kit::export_kit_document!(SheetDocument as "SheetDocument");
+kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "SheetDocument");
 kition_kit::export_kit_tools!(SheetDocument as "SheetDocument");
 
 /// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese in a

@@ -84,6 +84,9 @@ pub fn has_doc(s: &Session) -> std::result::Result<(), String> {
 /// `.tsv`), which has no place for them (owner 2026-12-18).
 pub fn can_comment(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
+    if s.comment_view {
+        return Err("The workbook is open for viewing only: comments can't be written.".into());
+    }
     match s.active().and_then(|d| d.plain_text) {
         Some(format) => Err(format!("The {format} format doesn't support comments. Save the workbook as .xlsx to comment.")),
         None => Ok(()),

@@ -7,6 +7,9 @@
 - The comments panel follows the SDK's one permission rule (KitCommon CM-C12); Sheet's own `canEdit`/`canDelete` are gone.
 - `kit.json` declares `collaboration.comments.home: [".csv"]`: a `.csv`'s comments part is their home.
 - The test hosts use `?kdm-state=` (was `?replica=`) and no longer send `othersReadOnly`.
+- `comment.list` names each comment `<thread id>#<place>` (`Sheet1!B2#1`; was its place alone, `"1"`, which repeated across threads), so the comments part names each comment once; `comment.reply` answers the new reply that way, and `comment.edit` and `comment.delete` take either form.
+- The engine exports `reconcileComments`, `setCommentRole` and `setCommentName` (`kition_kit::export_comment_members!`). On opening, a `mirror` comments part gives the comments of the `.xlsx` back their writers' user ids and, while a comment's body is the part's, the mentioned people's, matched by comment id, as one `system` change that no undo takes back; the workbook stays clean. `setCommentRole`: `comment` = commenting only, `view` refuses every comment write. `setCommentName` gives the person's display name, by which a comment read from a file under that name is theirs.
+- `web/public/sample/Sample.xlsx` no longer holds an old Kition document id part.
 
 ## 0.2.5
 

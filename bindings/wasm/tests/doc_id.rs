@@ -17,7 +17,7 @@ fn doc_id(doc: &mut SheetDocument) -> String {
 }
 
 #[test]
-fn a_saved_workbook_opens_elsewhere_as_the_same_document() {
+fn a_saved_workbook_names_no_document_and_opens_elsewhere_as_a_new_one() {
     let mut doc = SheetDocument::create(NAME, 0, 0).unwrap_or_else(|error| panic!("create: {error}"));
     doc.execute("cell.set", json!({ "cell": "A1", "input": "kept" })).unwrap_or_else(|error| panic!("cell.set: {error}"));
     let id = doc_id(&mut doc);

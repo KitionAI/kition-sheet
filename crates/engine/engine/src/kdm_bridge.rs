@@ -454,6 +454,38 @@ fn follow_lines(sel: &mut Selection, rows: (&[ObjectId], &[ObjectId]), cols: (&[
 }
 
 impl Session {
+    /// Gives the active workbook's comments back what their file holds no place for (a `mirror`
+    /// comments part's writers' and mentioned people's user ids, on opening): `edit` changes the
+    /// workbook's comments and answers whether it changed any. Written as one `system` change
+    /// labelled `comments` that no undo takes back: every undo and redo snapshot gets the same
+    /// edit. Answers whether anything changed.
+    pub fn restore_comments(&mut self, edit: impl Fn(&mut Workbook) -> bool) -> Result<bool> {
+        let origin = self.origin();
+        let st = self.doc_mut()?;
+        st.sync_kdm(&origin, false);
+        let mut wb = (*st.wb).clone();
+        if !edit(&mut wb) {
+            return Ok(false);
+        }
+        for entry in st.undo.iter_mut().chain(st.redo.iter_mut()) {
+            edit(Arc::make_mut(&mut entry.wb));
+        }
+        // The file holds no place for what comes back: a workbook clean before stays clean.
+        let clean = !st.is_dirty();
+        st.wb = Arc::new(wb);
+        if clean {
+            st.saved = st.wb.clone();
+        }
+        if st.link.kdm.is_some() {
+            let edits = st.take_structural_edits();
+            let _ = st.record_kdm(&Origin::system("comments"), &edits);
+        } else {
+            // The KDM state made later is made from what it last saw: with the ids.
+            st.link.synced = st.wb.clone();
+        }
+        Ok(true)
+    }
+
     /// Imports a file difference without replacing this session's KDM state or undo histories.
     pub fn reconcile_workbook(&mut self, fresh: &Workbook) -> Result<()> {
         let st = self.doc_mut()?;
@@ -495,6 +527,17 @@ impl Session {
     /// The person may only comment (`true`: a commenter): see [`Session::set_comment_identity`].
     pub fn set_comment_only(&mut self, on: bool) {
         self.comment_only = on;
+    }
+
+    /// The person may not write comments at all (the comment role `view`).
+    pub fn set_comment_view(&mut self, on: bool) {
+        self.comment_view = on;
+    }
+
+    /// The person's display name (`setCommentName`; empty clears it): a comment whose writer is
+    /// only this name is theirs ([`Session::set_comment_identity`] without a name takes it).
+    pub fn set_comment_name(&mut self, name: &str) {
+        self.comment_name = (!name.trim().is_empty()).then(|| name.to_owned());
     }
 
     /// Sets who the following commands act for (`None`: the local person); answers the previous

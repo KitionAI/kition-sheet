@@ -61,7 +61,7 @@ fn holds_doc_id(package: &[u8]) -> bool {
 /// An `.xlsx` Kition saved carries no Kition identity (document-data A1): it and a byte copy name
 /// no document, and its fork is the same bytes with no id, that opens as the same workbook.
 #[tokio::test]
-async fn an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id() {
+async fn an_xlsx_names_no_document_and_forks_as_the_same_bytes() {
     let dir = workspace("xlsx");
     let bytes = workbook();
     assert!(!holds_doc_id(&bytes), "a saved workbook names no document");

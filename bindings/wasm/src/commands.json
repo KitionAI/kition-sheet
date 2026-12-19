@@ -4680,7 +4680,7 @@
    },
    "comment": {
     "type": "string",
-    "description": "Only this reply of the thread: \"1\" its first reply; \"0\" deletes the thread"
+    "description": "Only this comment of the thread, its id as comment.list gives it (\"Sheet1!B2#1\") or its place: \"1\" its first reply; \"0\" deletes the thread"
    },
    "range": {
     "type": "string",
@@ -5832,7 +5832,7 @@
    },
    "comment": {
     "type": "string",
-    "description": "Which comment: \"0\" the thread's first, \"1\" its first reply, …; default \"0\""
+    "description": "Which comment: its id as comment.list gives it (\"Sheet1!B2#1\"), or its place, \"0\" the thread's first and \"1\" its first reply, …; default \"0\""
    },
    "body": {
     "type": "string",

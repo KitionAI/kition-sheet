@@ -86,7 +86,7 @@ fn a_command_that_makes_something_answers_its_id() {
     assert_eq!(rule["index"], json!(0), "{rule}");
     s.execute("comment.add", json!({"cell": "B2", "body": "First"})).unwrap();
     let reply = s.execute("comment.reply", json!({"cell": "B2", "body": "Second"})).unwrap();
-    assert_eq!(reply, json!({"id": "Sheet1!B2", "comment": "1"}));
+    assert_eq!(reply, json!({"id": "Sheet1!B2", "comment": "Sheet1!B2#1"}));
     let listed = s.execute("comment.list", json!({})).unwrap();
     assert_eq!(listed[0]["comments"][1]["id"], reply["comment"], "{listed}");
     let copy = s.execute("sheet.move", json!({"sheet": "Sheet1", "copy": true, "to": 1})).unwrap();

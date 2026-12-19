@@ -238,7 +238,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Edit Comment",
             [],
             None,
-            "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body, mentions?: [{person, name, start, length}]} (`cell`: the thread's cell, for `id`; `mentions` replaces the comment's, `[]` clears them; without it they move with the text)",
+            "{id?, cell?, comment?: its id as comment.list gives it, \"Sheet1!B2#1\", or its place, \"0\" the thread's first comment and \"1\" its first reply, body, mentions?: [{person, name, start, length}]} (`cell`: the thread's cell, for `id`; `mentions` replaces the comment's, `[]` clears them; without it they move with the text)",
             can_comment,
             edit_comment
         ),
@@ -287,7 +287,7 @@ pub fn specs() -> Vec<CommandSpec> {
             can_comment,
             show_note
         ),
-        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`comments[].id`: the thread's id, `#` and the comment's place, Sheet1!B2#1; `anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
         cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id} → {id}: selects the thread's cell, and a range thread's range (`id` may name any cell of a thread's range)", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread after `id` (else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id}: the thread before `id` (else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
@@ -2015,7 +2015,7 @@ fn text_owner(s: &Session) -> Option<(String, String)> {
     if on_behalf(s) && !s.comment_only {
         return None;
     }
-    s.comment_identity.clone()
+    person(s)
 }
 
 /// The person who may delete, resolve and move only their own threads and comments: a commenter
@@ -2024,7 +2024,16 @@ fn thread_owner(s: &Session) -> Option<(String, String)> {
     if !s.comment_only {
         return None;
     }
-    s.comment_identity.clone()
+    person(s)
+}
+
+/// The person the host gave the session, their display name the editor's (`setCommentName`) when
+/// the identity gives none: by it a comment read from a file is theirs (KitCommon CM-C12).
+fn person(s: &Session) -> Option<(String, String)> {
+    s.comment_identity.clone().map(|(me, name)| match (name.is_empty(), &s.comment_name) {
+        (true, Some(given)) => (me, given.clone()),
+        _ => (me, name),
+    })
 }
 
 /// Refuses a comment `who` did not write.
@@ -2271,20 +2280,33 @@ fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
         c.push_reply(author.clone(), text.clone(), info);
         let reply = c.replies.len();
         // The thread's id and the new reply's, as comment.list names them.
-        Ok(json!({"id": comment_id(&cx.wb, sheet, at), "comment": reply.to_string()}))
+        let thread = comment_id(&cx.wb, sheet, at);
+        Ok(json!({"comment": comment_key(&thread, reply), "id": thread}))
     })
 }
 
-/// Which comment of a thread `comment` names: 0 the first, 1 its first reply, ….
+/// A comment's id as `comment.list` gives it: its thread's id, `#` and its place in the thread
+/// (0 the first, 1 its first reply, …), so no two comments of a workbook share one (the comments
+/// part, Kit UI protocol UI-R8, names each comment once).
+pub fn comment_key(thread: &str, index: usize) -> String {
+    format!("{thread}#{index}")
+}
+
+/// The place in its thread of the comment `key` names (`comment_key`, or the place alone).
+pub fn comment_place(key: &str) -> Option<usize> {
+    key.rsplit_once('#').map_or(key, |(_, place)| place).parse().ok()
+}
+
+/// Which comment of a thread `comment` names: 0 the first, 1 its first reply, … (its id as
+/// `comment.list` gives it, `Sheet1!B2#1`, or the place alone, `"1"`).
 fn comment_index(p: &Json, cmd: &str) -> Result<Option<usize>> {
     match p.get("comment") {
         None => Ok(None),
-        Some(v) => v
-            .as_str()
-            .and_then(|text| text.parse::<usize>().ok())
-            .or_else(|| v.as_u64().map(|n| n as usize))
-            .map(Some)
-            .ok_or_else(|| bad(cmd, "`comment` is a comment's id in its thread: \"0\" the first, \"1\" its first reply")),
+        Some(v) => {
+            v.as_str().and_then(comment_place).or_else(|| v.as_u64().map(|n| n as usize)).map(Some).ok_or_else(|| {
+                bad(cmd, "`comment` is a comment's id (Sheet1!B2#1), or its place in its thread: \"0\" the first, \"1\" its first reply")
+            })
+        }
     }
 }
 
@@ -2498,6 +2520,103 @@ fn threads(wb: &Workbook) -> Vec<(usize, CellRef)> {
     out
 }
 
+/// Every comment of the active workbook as a `mirror` comments part is matched with (Kit UI
+/// protocol UI-R8, `kition_kit::comments::reconcile_own`): `{threads: [{comments: [{id, author,
+/// name, body, mentions?}]}]}`, ids as `comment.list` gives them, no anchors. A mentioned person
+/// the workbook knows by name only (a file names people so, CM-C13) is that name.
+pub fn comments_listed(s: &Session) -> Result<Json> {
+    let d = s.doc()?;
+    let wb = &d.wb;
+    let mut comments = Vec::new();
+    if d.plain_text.is_none() {
+        for (si, at) in threads(wb) {
+            let Some(c) = wb.sheet(si).and_then(|sheet| sheet.comments.get(&at)) else { continue };
+            let thread = comment_id(wb, si, at);
+            let each = std::iter::once((&c.author, c.info.clone(), &c.text))
+                .chain(c.replies.iter().enumerate().map(|(i, (who, body))| (who, c.reply_info(i), body)));
+            for (n, (who, info, body)) in each.enumerate() {
+                let author = if info.principal.is_empty() { who.clone() } else { info.principal.clone() };
+                let mut comment = json!({"id": comment_key(&thread, n), "author": author, "name": who, "body": body});
+                if !info.mentions.is_empty() {
+                    let mentions: Vec<Json> = info
+                        .mentions
+                        .iter()
+                        .map(|m| {
+                            let name = wb.persons.iter().find(|p| p.id == m.person).map_or("", |p| p.display_name.as_str());
+                            json!({"person": listed_person(&wb.persons, m), "name": name, "start": m.start, "length": m.length})
+                        })
+                        .collect();
+                    comment["mentions"] = json!(mentions);
+                }
+                comments.push(comment);
+            }
+        }
+    }
+    Ok(json!({"threads": [{"comments": comments}]}))
+}
+
+/// Gives the comments of `wb` what a `mirror` comments part gives back (`restorations`, by the
+/// ids [`comments_listed`] gives): a writer's principal, and the people a comment mentions by
+/// their user ids (each mention then names the workbook's person made for that id, which a file is
+/// written with by name only). Answers whether anything changed.
+pub fn give_back_comments(wb: &mut Workbook, restorations: &[kdm_model::kition_kit::comments::Restoration]) -> bool {
+    let places: std::collections::HashMap<String, (usize, CellRef)> =
+        threads(wb).into_iter().map(|(si, at)| (comment_id(wb, si, at), (si, at))).collect();
+    let mut changed = false;
+    for restored in restorations {
+        let Some((thread, place)) = restored.id.rsplit_once('#') else { continue };
+        let (Some(&(si, at)), Ok(place)) = (places.get(thread), place.parse::<usize>()) else { continue };
+        let Some(c) = wb.sheet(si).and_then(|sheet| sheet.comments.get(&at)).filter(|c| place <= c.replies.len()) else { continue };
+        let held = if place == 0 { c.info.clone() } else { c.reply_info(place - 1) };
+        // Each mention: the one held at that place when the part names the same person there as
+        // `comments_listed` does, else one naming the workbook's person for the user id given.
+        let mentions: Option<Vec<Mention>> = restored.mentions.as_ref().map(|mentions| {
+            mentions
+                .iter()
+                .enumerate()
+                .map(|(i, m)| {
+                    let (start, length) = (u32::try_from(m.start).unwrap_or(u32::MAX), u32::try_from(m.length).unwrap_or(u32::MAX));
+                    let kept = held.mentions.get(i).filter(|h| h.start == start && h.length == length);
+                    if let Some(h) = kept
+                        && listed_person(&wb.persons, h) == m.person
+                    {
+                        return h.clone();
+                    }
+                    Mention {
+                        person: mentioned_person(&mut wb.persons, &m.person, &m.name),
+                        id: kept.map_or_else(|| kition_sheet_model::guid(&format!("{}/mention/{i}/{}", restored.id, m.person)), |h| h.id.clone()),
+                        start,
+                        length,
+                    }
+                })
+                .collect()
+        });
+        let Some(c) = wb.sheet_mut(si).and_then(|sheet| sheet.comments.get_mut(&at)) else { continue };
+        let info = if place == 0 {
+            &mut c.info
+        } else {
+            c.reply_info.resize(c.replies.len(), CommentInfo::default());
+            &mut c.reply_info[place - 1]
+        };
+        if let Some(author) = restored.author.as_ref().filter(|author| **author != info.principal) {
+            info.principal = author.clone();
+            changed = true;
+        }
+        if let Some(mentions) = mentions.filter(|mentions| *mentions != info.mentions) {
+            info.mentions = mentions;
+            changed = true;
+        }
+    }
+    changed
+}
+
+/// The person a mention names as [`comments_listed`] gives it: their user id, else their name.
+fn listed_person(persons: &[Person], m: &Mention) -> String {
+    let person = persons.iter().find(|p| p.id == m.person);
+    let name = person.map_or("", |p| p.display_name.as_str());
+    person.and_then(|p| p.user_id.clone()).filter(|user| !user.is_empty()).unwrap_or_else(|| name.to_owned())
+}
+
 /// `comment.list`: the threads in the shape of KitCommon section 3.1, each anchored on its cell
 /// (`page` the sheet, `label` the cell with its sheet, `quote` what the cell shows).
 fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
@@ -2537,7 +2656,7 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         // `created` when the comment was written, if known (a note's time is not kept).
         let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
             let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
-            let mut comment = json!({"id": n.to_string(), "author": author, "name": who, "body": body});
+            let mut comment = json!({"id": comment_key(&id, n), "author": author, "name": who, "body": body});
             if !info.created.is_empty() {
                 comment["created"] = json!(info.created);
             }

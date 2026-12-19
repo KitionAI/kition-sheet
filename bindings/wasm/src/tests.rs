@@ -2699,7 +2699,7 @@ fn a_bad_formula_stays_typed_and_autosum_waits_for_enter() {
 /// New (Kition Desktop's create menu): a new workbook saves as an `.xlsx` that names no document
 /// (document-data A1), and that file reopens, saves again and keeps the edit.
 #[test]
-fn a_new_workbook_saves_as_xlsx_and_reopens_as_the_same_document() {
+fn a_new_workbook_saves_as_xlsx_naming_no_document_and_reopens() {
     let name = "Untitled sheet.xlsx";
     let first = SheetDocument::create(name, 1710, 2021).unwrap().save(Some(name)).unwrap();
     assert!(first.starts_with(b"PK"), "a new workbook saves as an Excel package");

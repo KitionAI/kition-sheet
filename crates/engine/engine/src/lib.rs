@@ -303,6 +303,13 @@ pub struct Session {
     /// The person may only comment (a commenter of a read-only workbook): they delete and resolve
     /// only their own comments, and clear none in bulk (D4).
     pub(crate) comment_only: bool,
+    /// The person may not even comment (the comment role `view`, KitCommon CM-C12): every comment
+    /// write is refused ([`cmd::can_comment`]).
+    pub(crate) comment_view: bool,
+    /// The person's display name as the editor gives it (`document.comments.name`,
+    /// `setCommentName`): a comment read from a file, its writer only a name, is theirs under it
+    /// when the identity the host gave names no one.
+    pub(crate) comment_name: Option<String>,
     /// An undoable command is running: the commands it runs itself are part of its one undo
     /// step (they push none of their own) and their KDM state writes are counted for it.
     capturing: bool,

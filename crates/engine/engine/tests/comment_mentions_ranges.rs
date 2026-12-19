@@ -58,7 +58,7 @@ fn part(bytes: &[u8], name: &str) -> String {
 }
 
 #[test]
-fn a_comment_names_the_people_it_mentions_and_the_file_keeps_them() {
+fn a_comment_names_the_people_it_mentions_and_the_file_keeps_their_names() {
     let mut s = session();
     // "@Ann Lee" at 0..8; an emoji before "@Bo" counts two UTF-16 units.
     let body = "@Ann Lee please check 🙂 @Bo";
