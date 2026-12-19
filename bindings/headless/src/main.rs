@@ -30,7 +30,10 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::from(2);
         }
     };
+    // The comments part kept beside a workbook (an `.xlsx`'s writers' user ids), served to
+    // `kition mcp` and `kition serve`.
     let backend = Headless::<kition_sheet_kit::SheetDocument>::with_kdm_state_port(kit.clone())
+        .with_comment_members()
         .with_file_identity(FileIdentity::Embedded(Arc::new(SheetFiles)));
     kition_headless::serve_backend(&kit, backend)
 }
