@@ -983,12 +983,16 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const myName = host.init.document.comments?.name ?? null
   const commenter = host.readOnly === true && host.init.document.comments?.canComment === true
   const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
+  // A .csv or .tsv has no place for comments (owner 2026-12-18): the engine refuses the comment
+  // commands, so New Comment's buttons and menu rows are off, and New Comment from the comments
+  // panel or a shortcut says why instead of opening the field.
+  const plainText = plainTextFormat(host.init.document.name || host.init.document.path)
   const commentOptions: CommentsOptions = {
     revisionKey: state?.commentsKey,
     // A press on a marker shows the thread beside its cells (CommentMarks.tsx); with the panel open
     // the thread is also the one selected there.
     markers: 'kit',
-    selectionAnchor: comments.anchor,
+    selectionAnchor: plainText ? () => ({ refused: t('commentsUnsupported', { format: plainText }) }) : comments.anchor,
     markerVariant: () => 'cell',
     canEdit: mine,
     canDelete: (comment) => !commenter || mine(comment),
@@ -1097,6 +1101,12 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
 }
 
 /** A figure as the status bar shows it: up to 15 significant digits, without float noise. */
+/** The plain-text format of the file `name` (`CSV`, `TSV`), which holds no comments; `null` for any other (the engine's `io::plain_text`). */
+function plainTextFormat(name: string): 'CSV' | 'TSV' | null {
+  const extension = /\.([^./\\]+)$/.exec(name)?.[1]?.toLowerCase()
+  return extension === 'csv' ? 'CSV' : extension === 'tsv' || extension === 'tab' || extension === 'txt' ? 'TSV' : null
+}
+
 /** The sheet and cell of the thread a `comment.goto` (`next`, `previous`) answer names (`{id: "Sheet1!B3"}`). */
 function threadCell(answer: string | null): { sheet: string; cell: string } | null {
   let id: unknown

@@ -80,6 +80,15 @@ pub fn always(_: &Session) -> std::result::Result<(), String> {
 pub fn has_doc(s: &Session) -> std::result::Result<(), String> {
     s.active().map(|_| ()).ok_or_else(|| "no workbook open".into())
 }
+/// A command that writes comments: refused on a workbook opened from a plain-text file (`.csv`,
+/// `.tsv`), which has no place for them (owner 2026-12-18).
+pub fn can_comment(s: &Session) -> std::result::Result<(), String> {
+    has_doc(s)?;
+    match s.active().and_then(|d| d.plain_text) {
+        Some(format) => Err(format!("The {format} format doesn't support comments. Save the workbook as .xlsx to comment.")),
+        None => Ok(()),
+    }
+}
 pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
     has_doc(s)?;
     if s.active().is_some_and(|d| match d.kdm() {

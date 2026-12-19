@@ -324,6 +324,27 @@ try {
     step('no page errors (placed note)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
+  {
+    // A .csv takes no comment (owner 2026-12-18): New Comment is off in the ribbon and on the
+    // cell's menu, the comments panel's New Comment says why, and the comment commands are refused.
+    const { page, kit, errors, until, run, select, threads } = await open('role=editor&comments=0&file=csv')
+    await kit.getByTestId('ribbon-tab-review').click()
+    await select('A2')
+    const ribbonNew = kit.getByTestId('sheet-cmd-comment.add')
+    step('CSV: New Comment is off in the ribbon', await until(() => ribbonNew.isDisabled()))
+    await kit.getByTestId('sheet-comments').click()
+    const emptyNew = kit.getByTestId('sheet-comments-panel-empty-new')
+    await until(() => emptyNew.isVisible())
+    await emptyNew.click()
+    const note = kit.locator('.kui-toast').filter({ hasText: "The CSV format doesn't support comments" })
+    step('CSV: the panel\'s New Comment says the format takes no comment', await until(() => note.first().isVisible()))
+    step('CSV: no new thread field opens', (await kit.getByTestId('sheet-comments-panel-composer-input').count()) === 0)
+    const refused = await run('comment.add', { cell: 'A2', body: 'Due monthly' })
+    step('CSV: comment.add is refused, naming the format', /CSV format doesn't support comments/.test(JSON.stringify(refused)), JSON.stringify(refused))
+    step('CSV: comment.list is empty', (await threads()).length === 0 && Array.isArray(await run('comment.list', {})), JSON.stringify(await run('comment.list', {})))
+    step('no page errors (csv)', errors.length === 0, errors.join(' | '))
+    await page.context().close()
+  }
 } catch (error) {
   failures += 1
   console.log(`FAIL ${error.stack ?? error}`)

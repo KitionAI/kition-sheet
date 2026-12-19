@@ -1182,7 +1182,7 @@ features:
       - sheet.review.comments/by-hand
       - regressions/issue-comment-goto-place
       - regressions/issue-commenter-reopen
-      - regressions/issue-csv-keeps-comments
+      - regressions/issue-csv-no-comments
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

@@ -207,12 +207,11 @@ pub fn is_macro_enabled(path: &str) -> bool {
     std::path::Path::new(path).extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("xlsm"))
 }
 
-/// Encodes a workbook in the format chosen by `path`'s extension.
-/// Whether the file `name` with `bytes` is a `.ksheet` (by its extension or its first entry).
 /// Whether [`open_bytes`] reads comments from the file `name` (`bytes`): Kition Sheet's own file,
 /// an Excel workbook (`.xlsx` and its kin, `.xls`) and the JSON workbook. The others (CSV, TSV, a
-/// page, and ODS and XLSB, imported for their data) give none, so the stored comments are the
-/// workbook's whatever such a file says (data model 7.3, [`crate::Session::open_with_replica_keeping`]).
+/// page, and ODS and XLSB, imported for their data) give none. A plain-text file ([`plain_text`])
+/// takes no comment at all; for the others the stored comments are the workbook's whatever such a
+/// file says (data model 7.3, [`crate::Session::open_with_replica_keeping`]).
 pub fn reads_comments(name: &str, bytes: &[u8]) -> bool {
     if is_ksheet(name, bytes) {
         return true;
@@ -228,11 +227,28 @@ pub fn reads_comments(name: &str, bytes: &[u8]) -> bool {
     sniffed == kition_sheet_xlsx::Format::Xlsx || matches!(kind, Some(FileKind::Xlsx | FileKind::Json))
 }
 
+/// The plain-text format the file `name` (`bytes`) is read as, `"CSV"` or `"TSV"`, when it is one:
+/// such a file has no place for comments, so a workbook opened from it takes none (owner
+/// 2026-12-18: the comment commands are refused, `comment.list` is empty). `None` for a file whose
+/// bytes are a workbook package or Kition Sheet's own file, whatever it is called.
+pub fn plain_text(name: &str, bytes: &[u8]) -> Option<&'static str> {
+    if is_ksheet(name, bytes) || !matches!(kition_sheet_xlsx::sniff(bytes), kition_sheet_xlsx::Format::Csv | kition_sheet_xlsx::Format::Unknown) {
+        return None;
+    }
+    match FileKind::from_path(name)? {
+        FileKind::Csv => Some("CSV"),
+        FileKind::Tsv => Some("TSV"),
+        _ => None,
+    }
+}
+
+/// Whether the file `name` with `bytes` is a `.ksheet` (by its extension or its first entry).
 pub fn is_ksheet(name: &str, bytes: &[u8]) -> bool {
     std::path::Path::new(name).extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("ksheet"))
         || kdm_model::ksheet::is_ksheet(bytes)
 }
 
+/// Encodes a workbook in the format chosen by `path`'s extension.
 pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     let sheet = wb.active_sheet;
     if is_ksheet(path, &[]) {

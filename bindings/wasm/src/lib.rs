@@ -2598,7 +2598,10 @@ impl KitDocument for SheetDocument {
         }
         let (wb, _warnings) = kition_sheet_engine::io::open_bytes(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
-        session.add_document(DocState::new(wb, None, title));
+        let mut st = DocState::new(wb, None, title);
+        // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
+        st.plain_text = kition_sheet_engine::io::plain_text(name, bytes);
+        session.add_document(st);
         Self::from_session(session)
     }
 

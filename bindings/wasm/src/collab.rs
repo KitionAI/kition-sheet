@@ -623,35 +623,65 @@ mod tests {
         assert_eq!(bodies(&mut file_wins), ["In the file"], "a file changed since wins, its comments with it");
     }
 
-    /// A `.csv` (a view format) has no place for comments, so the stored replica's are the
-    /// workbook's whatever the file says (data model 7.3): a file changed elsewhere brings its new
-    /// values and every stored comment stays; the file's bytes never hold a comment.
+    /// A `.csv` or `.tsv` has no place for comments, so a workbook opened from one takes none
+    /// (owner 2026-12-18): every command that writes comments is refused, naming the format and
+    /// `.xlsx`, and `comment.list` is empty. Opened with a stored replica that still holds
+    /// comments (written before), they are taken out of it.
     #[test]
-    fn a_csv_changed_elsewhere_keeps_the_stored_comments() {
-        const NAME: &str = "Budget.csv";
-        let mut editor = SheetDocument::open(NAME, b"Item,Cost\nRent,1200\nFood,450\n").unwrap();
-        editor.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
-        let file = editor.save(Some(NAME)).unwrap();
-        let (snapshot, blobs) = (editor.snapshot().unwrap(), editor.blobs().unwrap());
-        assert!(!String::from_utf8_lossy(&file).contains("Due monthly"), "the file holds no comment");
-        let bodies = |doc: &mut SheetDocument| -> Vec<String> {
-            let listed = doc.execute("comment.list", json!({})).unwrap();
-            listed.as_array().unwrap().iter().map(|thread| thread["comments"][0]["body"].as_str().unwrap().to_owned()).collect()
+    fn a_csv_or_tsv_takes_no_comment() {
+        const WRITERS: [&str; 9] = [
+            "comment.add",
+            "comment.addNote",
+            "comment.reply",
+            "comment.edit",
+            "comment.resolve",
+            "comment.delete",
+            "comment.move",
+            "comment.convertNotes",
+            "comment.showNote",
+        ];
+        let refuses = |doc: &mut SheetDocument, format: &str| {
+            for id in WRITERS {
+                let error = doc.execute(id, json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap_err().to_string();
+                assert!(
+                    error.contains(&format!("The {format} format doesn't support comments")) && error.contains(".xlsx"),
+                    "{id} is refused: {error}"
+                );
+            }
+            let add = doc.session.commands().into_iter().find(|info| info.id == "comment.add").unwrap();
+            assert!(!add.enabled && add.disabled_reason.is_some_and(|why| why.contains(format)), "New Comment is off, and says why");
+            assert_eq!(doc.execute("comment.list", json!({})).unwrap(), json!([]), "comment.list is empty, not an error");
         };
+        const CSV: &[u8] = b"Item,Cost\nRent,1200\nFood,450\n";
+        let mut csv = SheetDocument::open("Budget.csv", CSV).unwrap();
+        refuses(&mut csv, "CSV");
+        assert!(!csv.dirty(), "nothing was written");
+        let mut tsv = SheetDocument::open("Budget.tsv", b"Item\tCost\nRent\t1200\n").unwrap();
+        refuses(&mut tsv, "TSV");
 
-        let mut same = SheetDocument::open_with_replica(NAME, &file, &snapshot, &blobs).unwrap();
-        assert_eq!(bodies(&mut same), ["Due monthly"], "the unchanged file keeps the comment");
+        // With its stored replica, unchanged or changed since: still no comment.
+        let (snapshot, blobs) = (csv.snapshot().unwrap(), csv.blobs().unwrap());
+        let mut same = SheetDocument::open_with_replica_keeping("Budget.csv", CSV, &snapshot, &blobs, true).unwrap();
+        refuses(&mut same, "CSV");
+        let mut changed = SheetDocument::open_with_replica_keeping("Budget.csv", b"Item,Cost\nRent,1300\n", &snapshot, &blobs, false).unwrap();
+        assert_eq!(cell(&mut changed, "B2")["value"], json!(1300.0), "the file's own change is taken");
+        refuses(&mut changed, "CSV");
 
-        // The file changed elsewhere (another program wrote it): its values win, the comment stays.
-        let edited = String::from_utf8_lossy(&file).replace("1200", "1300");
-        assert!(edited.contains("1300"), "the file was changed");
-        let mut reopened = SheetDocument::open_with_replica_keeping(NAME, edited.as_bytes(), &snapshot, &blobs, false).unwrap();
-        assert_eq!(cell(&mut reopened, "B2")["value"], json!(1300.0), "the file's own change is taken");
-        assert_eq!(bodies(&mut reopened), ["Due monthly"], "the stored comment stays");
-        let listed = reopened.execute("comment.list", json!({})).unwrap();
-        assert!(listed[0]["anchor"]["label"].as_str().is_some_and(|label| label.ends_with("A2")), "on its cell: {listed}");
-        let saved = reopened.save(Some(NAME)).unwrap();
-        assert!(!String::from_utf8_lossy(&saved).contains("Due monthly"), "saving the file writes no comment into it");
+        // A replica that holds a comment (written before this rule) for the same text: the
+        // comment is taken out of the workbook and of the replica.
+        let mut before = SheetDocument::open("Budget", CSV).unwrap();
+        before.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
+        let (held, held_blobs) = (before.snapshot().unwrap(), before.blobs().unwrap());
+        let mut reopened = SheetDocument::open_with_replica_keeping("Budget.csv", CSV, &held, &held_blobs, true).unwrap();
+        refuses(&mut reopened, "CSV");
+        assert!(reopened.session.active().unwrap().wb.sheets.iter().all(|sheet| sheet.comments.is_empty()), "no comment is left in the workbook");
+        let mut replica = SheetDocument::open_with_replica("Budget", &[], &reopened.snapshot().unwrap(), &reopened.blobs().unwrap()).unwrap();
+        assert_eq!(replica.execute("comment.list", json!({})).unwrap(), json!([]), "nor in the replica");
+        assert!(!String::from_utf8_lossy(&reopened.save(Some("Budget.csv")).unwrap()).contains("Due monthly"), "the file gets none");
+
+        // An Excel workbook still takes comments.
+        let mut xlsx = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
+        xlsx.execute("comment.add", json!({ "cell": "A2", "body": "Due monthly", "author": "Ann" })).unwrap();
     }
 
     /// An `.xlsx` saved with its replica reopens as that replica: same version, same rendered

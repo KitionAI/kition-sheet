@@ -109,6 +109,10 @@ pub struct DocState {
     pub undo: Vec<HistoryEntry>,
     pub redo: Vec<HistoryEntry>,
     pub path: Option<String>,
+    /// The plain-text format the workbook was opened from (`"CSV"`, `"TSV"`, [`io::plain_text`]):
+    /// such a file has no place for comments, so the comment commands are refused and
+    /// `comment.list` is empty (owner 2026-12-18). `None` for every other workbook.
+    pub plain_text: Option<&'static str>,
     pub saved: Arc<Workbook>,
     pub revision: u64,
     pub uid: u64,
@@ -151,6 +155,7 @@ impl DocState {
             undo: vec![],
             redo: vec![],
             path,
+            plain_text: None,
             revision: 1,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,

@@ -759,8 +759,11 @@ impl Session {
     /// its comments and is taken as holding the file (its view state from the file, nothing
     /// recorded). A commenter's comments live in the replica alone, since a read-only document's
     /// file is never written (Kit UI protocol UI-R7); recording the file would delete them. A
-    /// file changed since wins whole, its comments with it; a file that has no place for comments
-    /// (`.csv`, [`crate::io::reads_comments`]) brings its content, and the replica's comments stay.
+    /// file changed since wins whole, its comments with it; a file imported for its data that the
+    /// format could hold comments in (ODS, XLSB, [`crate::io::reads_comments`]) brings its content,
+    /// and the replica's comments stay. A plain-text file (`.csv`, `.tsv`, [`crate::io::plain_text`])
+    /// takes no comment at all (owner 2026-12-18): comments a replica stored for it before are
+    /// taken out, and the comment commands are refused on it.
     pub fn open_with_replica_keeping(&mut self, name: &str, file: &[u8], snapshot: &[u8], blobs: MemoryBlobs, file_unchanged: bool) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
         // The replica holds asset references only (Q6): the file's own pictures and parts give
@@ -772,16 +775,26 @@ impl Session {
             }
         }
         let index = self.open_snapshot(snapshot, blobs)?;
+        let plain_text = if file.is_empty() { None } else { crate::io::plain_text(name, file) };
         let st = self.doc_mut()?;
+        st.plain_text = plain_text;
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_replica)?;
-            // A file that has no place for comments (`.csv`): the replica's comments are the
-            // workbook's whatever the file says (data model 7.3), so they go into what it brings.
-            if !crate::io::reads_comments(name, file) {
+            // A file imported for its data (ODS, XLSB): the replica's comments are the workbook's
+            // whatever the file says (data model 7.3), so they go into what it brings.
+            if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
             if file_unchanged || file_matches(kdm, name, &wb)? {
                 kdm.restore_file_view(&wb);
+                // A plain-text file holds no comment: those a replica stored for it before go.
+                if plain_text.is_some() && kdm.workbook().sheets.iter().any(|sheet| !sheet.comments.is_empty()) {
+                    let mut held = kdm.workbook().clone();
+                    for sheet in held.sheets.iter_mut().filter(|sheet| !sheet.comments.is_empty()) {
+                        Arc::make_mut(sheet).comments.clear();
+                    }
+                    kdm.record(&Origin::system("import"), &held, &[]).map_err(kdm_error)?;
+                }
                 st.wb = Arc::new(kdm.workbook().clone());
             } else {
                 st.calc.recalc_all(&mut wb);

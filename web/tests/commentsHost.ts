@@ -11,6 +11,8 @@
  * replica and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
  * as an application that keeps no replica opens it.
  *
+ * `?file=csv` opens `Budget.csv`, a plain-text file that takes no comment, in place of `Sample.xlsx`.
+ *
  * `?me=<id>&name=<name>` gives an editor the host's identity (`document.comments`); `?people=1`
  * offers the people services: `people.mention` finds the document's people (`commentHost.people`)
  * whose name holds the query, and `people.notify` records each notice (`commentHost.notices`).
@@ -47,7 +49,9 @@ const people = [
 const mentionQueries: string[] = []
 const notices: Array<{ people: string[]; message: string; anchor?: KitCommentAnchor }> = []
 let connection: KitConnection | null = null
-let file = seed ? decode(seed.file) : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
+const csv = query.get('file') === 'csv'
+const fileName = csv ? 'Budget.csv' : 'Sample.xlsx'
+let file = seed ? decode(seed.file) : csv ? new TextEncoder().encode('Item,Cost\nRent,1200\nFood,450\n').buffer : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
 let replica: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('replica') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
 
@@ -73,8 +77,8 @@ connection = await mountKit(frame, {
   origin: location.origin,
   host: { name: 'Comment test host', version: '1' },
   document: {
-    path: 'Sample.xlsx',
-    name: 'Sample.xlsx',
+    path: fileName,
+    name: fileName,
     bytes: file.slice(0),
     version,
     ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: role === 'commenter', othersReadOnly: true } } : {}),

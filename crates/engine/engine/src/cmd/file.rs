@@ -85,7 +85,9 @@ fn open(s: &mut Session, p: &Json) -> Result<Json> {
     {
         s.close_document(0);
     }
-    let i = s.add_document(DocState::new(wb, path, title));
+    let mut st = DocState::new(wb, path, title);
+    st.plain_text = crate::io::plain_text(&name, &bytes);
+    let i = s.add_document(st);
     if !warnings.is_empty() {
         let mut message = warnings.iter().take(5).cloned().collect::<Vec<_>>().join("\n\n");
         if warnings.len() > 5 {

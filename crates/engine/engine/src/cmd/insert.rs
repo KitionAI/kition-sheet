@@ -212,7 +212,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Notes"],
             None,
             "{body, cell?, anchor?, author?, name?} → {id}: a note (a thread without replies, shown as the cell's note; it mentions no one)",
-            has_doc,
+            can_comment,
             |s, p| add_comment(s, p, false)
         ),
         cmd!(
@@ -221,7 +221,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Comments"],
             None,
             "{body, anchor?, cell?, author?, name?, mentions?: [{person, name, start, length}]} → {id} (a cell that has a thread, or is in a thread's range, gets the comment as a reply; anchored on a range (`anchor.label` Sheet1!B3:D7, else the selected range), the thread is on the active cell and about the range; `mentions`: the people `@Name` in `body` names, `start` and `length` in UTF-16 units over `@Name`)",
-            has_doc,
+            can_comment,
             |s, p| add_comment(s, p, true)
         ),
         cmd!(
@@ -230,7 +230,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, body, author?, name?, mentions?: [{person, name, start, length}]} → {id, comment} (`cell`: the thread's cell, or a cell of its range, for `id`; the active cell's by default)",
-            has_doc,
+            can_comment,
             reply_comment
         ),
         cmd!(
@@ -239,7 +239,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, comment?: \"0\" (the thread's first comment; \"1\" its first reply), body, mentions?: [{person, name, start, length}]} (`cell`: the thread's cell, for `id`; `mentions` replaces the comment's, `[]` clears them; without it they move with the text)",
-            has_doc,
+            can_comment,
             edit_comment
         ),
         cmd!(
@@ -248,7 +248,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, resolved?: true} (`cell`: the thread's cell, for `id`; the active cell's by default)",
-            has_doc,
+            can_comment,
             resolve_comment
         ),
         cmd!(
@@ -257,7 +257,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Comments"],
             None,
             "{id?, comment?, cell?, range?} — the thread `id` (its reply `comment`), else every thread in `cell`, `range` or the selection",
-            has_doc,
+            can_comment,
             delete_comment
         ),
         cmd!(
@@ -266,7 +266,7 @@ pub fn specs() -> Vec<CommandSpec> {
             [],
             None,
             "{id?, cell?, anchor} (`cell`: the thread's cell, for `id`): the thread goes to the anchor's cell (`anchor.label`: \"Sheet1!C5\")",
-            has_doc,
+            can_comment,
             move_comment
         ),
         cmd!(
@@ -275,7 +275,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Notes"],
             None,
             "{cell?, range?, sheet?} → {converted}: each note in `cell` or `range`, else every note on the sheet, becomes a threaded comment with the note's writer and text",
-            has_doc,
+            can_comment,
             convert_notes
         ),
         cmd!(
@@ -284,7 +284,7 @@ pub fn specs() -> Vec<CommandSpec> {
             ["Review", "Notes"],
             None,
             "{id?, cell?} (the active cell's by default): shows or hides the note on the grid",
-            has_doc,
+            can_comment,
             show_note
         ),
         cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
@@ -2502,6 +2502,10 @@ fn threads(wb: &Workbook) -> Vec<(usize, CellRef)> {
 /// (`page` the sheet, `label` the cell with its sheet, `quote` what the cell shows).
 fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
+    // A workbook opened from a plain-text file has no comments (owner 2026-12-18).
+    if d.plain_text.is_some() {
+        return Ok(json!([]));
+    }
     let wb = &d.wb;
     let resolved = bool_param(p, "resolved");
     let author = str_param(p, "author");

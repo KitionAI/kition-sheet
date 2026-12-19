@@ -1,0 +1,35 @@
+format: 1
+id: regressions/issue-csv-no-comments
+feature: sheet.review.comments
+intent: >-
+  A .csv or .tsv has no place for comments, so a workbook opened from one takes none (owner
+  2026-12-18; this replaces the case that kept such comments outside the file): comment.add,
+  comment.addNote, comment.reply, comment.edit, comment.resolve, comment.delete, comment.move,
+  comment.convertNotes and comment.showNote are refused with "The CSV format doesn't support
+  comments. Save the workbook as .xlsx to comment." (TSV for a .tsv), comment.list is empty, and
+  comments a stored replica still holds for the file are taken out. In the editor New Comment is off
+  in the ribbon and the comments panel's New Comment says why instead of opening the field. An
+  .xlsx still takes comments.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: comments-by-hand-1216 (owner 2026-12-18, CSV takes no comment)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      filter: a_csv_or_tsv_takes_no_comment
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/comments-file.mjs, chromium]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2026-12-18"
