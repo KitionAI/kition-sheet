@@ -403,7 +403,7 @@ impl SheetDocument {
         // The workbook's KDM state, made now rather than at the first edit: the editor asks once a
         // file is open and drawn, so the first entry in a large sheet does not wait for it (2.6 s in a sheet of 100,000 cells). Nothing in the workbook,
         // its revision or the file changes.
-        if command == "editor.prepareReplica" {
+        if command == "editor.prepareKdmState" {
             return Ok(json!({ "ready": self.session.version().is_ok() }));
         }
         if command == "editor.wording" {
@@ -3036,7 +3036,7 @@ impl KitDocument for SheetDocument {
             for (id, title, params) in [
                 ("editor.viewport", "Set Visible Grid Extent", "{right: number, bottom: number, x?: number, y?: number}"),
                 ("editor.wording", "Set the Editor's Wording", "{columnPrefix?: string}"),
-                ("editor.prepareReplica", "Prepare the Workbook's KDM state", "{}"),
+                ("editor.prepareKdmState", "Prepare the Workbook's KDM state", "{}"),
                 ("editor.scheme", "Draw the Grid in the Host's Color Scheme", "{scheme: string}"),
                 ("editor.formula", "Type in the Formula Bar", "{text?: string, start?: number, end?: number, enter?: string, peek?: boolean}"),
                 ("editor.cycleReference", "Cycle Reference Type (F4)", "{text?: string, start?: number, end?: number}"),

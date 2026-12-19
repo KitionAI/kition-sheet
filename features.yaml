@@ -861,7 +861,7 @@ features:
     dimension: [performance, function]
     priority: P1
     status: partial
-    commands: [editor.prepareReplica]
+    commands: [editor.prepareKdmState]
     paths: [web/src/steadyOverlays.ts, web/src/App.tsx, bindings/wasm/src/lib.rs, web/tests/hand/roundtrips.mjs]
     target: "WPS Office"
     gap: "A click sends 5 messages, not 4: kit-editor asks for the tool's state again after every change, the person's own gesture included. The engine tool's answers are still kept in the editor's top component, which renders again on each. Typing in a cell repaints the whole view, not the cell's area. Typing within about a second and a half of opening a file of 100,000 cells waits for its KDM state. Counted in the development host; milliseconds measured on a loaded machine."

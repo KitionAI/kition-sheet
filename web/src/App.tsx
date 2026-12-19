@@ -215,7 +215,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // with a "view only" notice before the person did anything.
   useEffect(() => {
     if (!doc || host.readOnly) return
-    const timer = window.setTimeout(() => void editor.run('editor.prepareReplica', {}).catch(() => undefined), PREPARE_AFTER_MS)
+    const timer = window.setTimeout(() => void editor.run('editor.prepareKdmState', {}).catch(() => undefined), PREPARE_AFTER_MS)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per document opened
   }, [doc])

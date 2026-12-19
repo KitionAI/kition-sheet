@@ -349,7 +349,7 @@
    }
   }
  },
- "editor.prepareReplica": {
+ "editor.prepareKdmState": {
   "description": "Makes the active workbook's KDM state (its KDM document) now instead of at its first edit, without editing or saving the workbook. Answers whether the workbook has one.",
   "output": {
    "type": "object",

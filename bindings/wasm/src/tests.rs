@@ -115,7 +115,7 @@ fn the_kdm_state_is_made_before_the_first_edit_without_changing_the_workbook() {
     assert!(doc.session.kdm().is_none(), "no KDM state before the editor asks");
     let revision = doc.revision();
     let inspected = doc.inspect();
-    assert_eq!(doc.execute("editor.prepareReplica", json!({})).unwrap(), json!({ "ready": true }));
+    assert_eq!(doc.execute("editor.prepareKdmState", json!({})).unwrap(), json!({ "ready": true }));
     assert!(doc.session.kdm().is_some(), "the KDM state is made");
     assert_eq!(doc.revision(), revision);
     assert_eq!(doc.inspect(), inspected);
