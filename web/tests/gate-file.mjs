@@ -1,13 +1,13 @@
-// Workbook files (module M9: import, export, file preview, save as template), in a
+// Workbook files (module M9: import, export, file preview, saving an Excel template), in a
 // real browser through the development host: node tests/gate-file.mjs [chromium|webkit]
 // Opening workbook files (.xlsx, .xlsm, .xls, .xlt, .et, .csv in UTF-8 or GBK, templates, a web
 // page named .xls) and refusing what is not a workbook (empty, damaged, encrypted, a picture
 // renamed); a workbook with every feature the cases check, saved and opened again; File › Export
 // (PDF of the whole workbook with its Chinese text, a picture of the sheet, an Excel workbook, CSV,
-// a web page), File › Save as Template; a copy pasted into another workbook with its formats and
+// a web page, an Excel template); a copy pasted into another workbook with its formats and
 // checkboxes; a file opened to view (preview: nothing edits it, selecting, copying, switching
 // sheets, zooming and exporting still work). Each step names its case (IMP-C27 for import,
-// EXP-C6 for export, PRV-C49 for file preview, TPL-C5 for save as template); `GATE_ONLY=IMP-C27` runs some.
+// EXP-C6 for export, PRV-C49 for file preview, TPL-C5 for an Excel template written through File › Export); `GATE_ONLY=IMP-C27` runs some.
 import fs from 'node:fs'
 import { startGate } from './gate-harness.mjs'
 import { biffWorkbook, compound, zip } from './file-builders.mjs'
@@ -63,13 +63,6 @@ async function openFile(name, bytes, { role = null } = {}) {
 
 /** The open workbook's bytes as an Excel workbook (File › Save a Copy's), or as a template (File › Export's XLTX). */
 const workbookBytes = async (format = 'xlsx') => new Uint8Array(Buffer.from((await exec(format === 'xlsx' ? 'file.saveCopy' : 'file.export', format === 'xlsx' ? {} : { format })).data, 'base64'))
-
-/** File › Save as Template…: File is a menu, opened first when its rows are not shown. */
-async function saveTemplateRow() {
-  const row = kit.getByTestId('sheet-control-saveTemplate')
-  if (!(await row.isVisible())) await kit.getByTestId('ribbon-tab-File').click()
-  await row.click()
-}
 
 /** The export dialog (File › Export › More Export Options…) and its parts. */
 const exportDialog = (part = '') => kit.getByTestId(`sheet-export-dialog${part ? `-${part}` : ''}`)
@@ -614,8 +607,8 @@ try {
     await openFile('入口.xlsx', await workbookBytes())
     await kit.getByTestId('ribbon-tab-File').click()
     // Export is the File menu's Export › submenu (a row per format, then More Export Options…).
-    const labels = await Promise.all(['sheet-cmd-file.saveCopy', 'sheet-file-export-menu', 'sheet-control-saveTemplate'].map((id) => kit.getByTestId(id).textContent()))
-    step('EXP-C27/C35 文件选项卡列出保存副本、导出与保存为模板，中文文案', JSON.stringify(labels) === JSON.stringify(['保存副本…', '导出', '保存为模板…']), JSON.stringify(labels))
+    const labels = await Promise.all(['sheet-cmd-file.saveCopy', 'sheet-file-export-menu'].map((id) => kit.getByTestId(id).textContent()))
+    step('EXP-C27/C35 文件选项卡列出保存副本与导出，中文文案', JSON.stringify(labels) === JSON.stringify(['保存副本…', '导出']), JSON.stringify(labels))
     await kit.getByTestId('sheet-file-export-menu').focus()
     await page.keyboard.press('Enter')
     await kit.getByTestId('sheet-file-export-more').focus()
@@ -650,80 +643,21 @@ try {
     })
   })
 
-  // ———————————————— Save as template (TPL) ————————————————
+  // ———————————————— An Excel template (TPL: File › Export's XLTX) ————————————————
 
-  await section('TPL-C4/C6 入口与命名弹窗', async () => {
+  let template = null
+  await section('TPL-C5 导出对话框存为 Excel 模板（.xltx）', async () => {
     await openFile('B.xlsx', featureBytes ?? (await workbookBytes()))
     await dismiss()
-    await kit.getByTestId('ribbon-tab-File').click()
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    step('TPL-C4 文件选项卡有「保存为模板」，点击弹出模态命名窗', (await kit.getByTestId('sheet-template-dialog').count()) === 1)
-    const field = kit.getByTestId('sheet-template-name')
-    const selected = await field.evaluate((input) => input.selectionStart === 0 && input.selectionEnd === input.value.length)
-    step('TPL-C6 默认带入表格名称并全选，可直接覆盖', (await field.inputValue()) === 'B' && selected, await field.inputValue())
-    step('TPL-C6 有取消与确定按钮', (await kit.getByTestId('sheet-template-ok').count()) === 1 && (await kit.getByTestId('sheet-template-cancel').count()) === 1)
-  })
-
-  await section('TPL-C7 取消不生成模板', async () => {
-    const before = await files()
-    await kit.getByTestId('sheet-template-cancel').click()
-    await settle(300)
-    step('TPL-C7 弹窗关闭且没有新文件', (await kit.getByTestId('sheet-template-dialog').count()) === 0 && (await files()).length === before.length && !(await toasts('success')).includes('模板'))
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await page.keyboard.press('Escape')
-    await settle(300)
-    step('TPL-C7 Esc 同样不保存', (await kit.getByTestId('sheet-template-dialog').count()) === 0 && (await files()).length === before.length)
-  })
-
-  await section('TPL-C8 名称为空或只有空格时不能保存', async () => {
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await kit.getByTestId('sheet-template-name').fill('   ')
-    step('TPL-C8 确定置灰并提示「请输入模板名称」', (await kit.getByTestId('sheet-template-ok').isDisabled()) && ((await kit.getByTestId('sheet-template-required').textContent()) ?? '').includes('请输入模板名称'))
-    await page.keyboard.press('Enter')
-    await settle(200)
-    step('TPL-C8 回车也不保存', (await kit.getByTestId('sheet-template-dialog').count()) === 1)
-  })
-
-  await section('TPL-C5/C9 保存成功，名称去首尾空格、特殊字符替换', async () => {
-    const before = new Set(await files())
-    await kit.getByTestId('sheet-template-name').fill('  月报/模板*  ')
-    await kit.getByTestId('sheet-template-ok').click()
-    await until(async () => (await files()).some((n) => !before.has(n) && n.endsWith('.xltx')), 100)
-    const added = (await files()).find((n) => !before.has(n) && n.endsWith('.xltx'))
-    step('TPL-C9 首尾空格去掉、不能用于文件名的字符替换为 _', added === '月报_模板_.xltx', added)
-    await until(async () => (await toasts('success')).includes('模板保存成功'), 40)
-    step('TPL-C5 提示「模板保存成功」', (await toasts('success')).includes('模板保存成功'), await toasts('success'))
-    const types = await zipText(await fileBytes(added), '[Content_Types].xml')
+    const added = await exportVia('xltx', 'xltx')
+    step('TPL-C5 写出一个新的 .xltx 文件', added != null, `${added} ${await toasts('error')}`)
+    template = added ? await fileBytes(added) : null
+    const types = template ? await zipText(template, '[Content_Types].xml') : null
     step('TPL-C5 存为 Excel 模板（.xltx）', (types ?? '').includes('spreadsheetml.template.main+xml'))
     step('TPL-C5 原表格内容与格式不变', (await cellOf('A1')).value === '宋体加粗红' && (await cellOf('A1')).style.font.bold === true)
   })
 
-  await section('TPL-C9/C10 超长名称截断、同名重复保存', async () => {
-    await dismiss()
-    for (let i = 0; i < 2; i += 1) {
-      await saveTemplateRow()
-      await kit.getByTestId('sheet-template-dialog').waitFor()
-      await kit.getByTestId('sheet-template-name').fill('A')
-      await kit.getByTestId('sheet-template-ok').click()
-      await settle(600)
-    }
-    const names = (await files()).filter((n) => /^A( \d+)?\.xltx$/.test(n))
-    step('TPL-C10 同名再存生成第二份、不覆盖', names.includes('A.xltx') && names.includes('A 2.xltx'), JSON.stringify(names))
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await kit.getByTestId('sheet-template-name').fill('长'.repeat(120))
-    const before = new Set(await files())
-    await kit.getByTestId('sheet-template-ok').click()
-    await until(async () => (await files()).some((n) => !before.has(n) && n.endsWith('.xltx')), 100)
-    const long = (await files()).find((n) => !before.has(n) && n.endsWith('.xltx')) ?? ''
-    step('TPL-C9 超长名称截到 80 个字符、不报错', long === `${'长'.repeat(80)}.xltx`, long)
-  })
-
-  await section('TPL-C13/C14 用模板新建：内容与保存时一致，可重复使用', async () => {
-    const template = await fileBytes('A.xltx')
+  await section('TPL-C13/C14 打开模板：内容与保存时一致，可重复使用', async () => {
     await openFile('A.xltx', template)
     const first = JSON.stringify((await exec('sheet.read', {})).values)
     step('TPL-C13 打开模板，内容与保存时一致', (await cellOf('A1')).value === '宋体加粗红' && (await cellOf('A1')).style.font.bold === true)
@@ -731,7 +665,7 @@ try {
     step('TPL-C14 再次使用结果一致', JSON.stringify((await exec('sheet.read', {})).values) === first)
   })
 
-  await section('TPL-C21 保存失败时提示、不产生模板', async () => {
+  await section('TPL-C21 写入失败时提示、不产生模板', async () => {
     await dismiss()
     await page.evaluate(() => {
       window.devHost.files.set = () => {
@@ -739,23 +673,15 @@ try {
       }
     })
     const before = (await files()).length
-    await kit.getByTestId('ribbon-tab-File').click()
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await kit.getByTestId('sheet-template-ok').click()
-    await until(async () => (await toasts('error')).includes('网络中断'), 60)
-    step('TPL-C21 提示模板保存失败与原因，不出现成功提示', (await toasts('error')).includes('模板保存失败') && !(await toasts('success')).includes('模板保存成功'), await toasts('error'))
+    await exportVia('xltx', 'xltx')
+    const error = async () => ((await exportDialog('error').count()) > 0 ? await exportDialog('error').innerText() : '')
+    await until(async () => (await error()).includes('网络中断'), 60)
+    step('TPL-C21 提示写入失败与原因', (await error()).includes('网络中断'), await error())
     step('TPL-C21 不产生模板文件', (await files()).length === before)
+    await exportDialog('cancel').click()
     await page.evaluate(() => {
       delete window.devHost.files.set
     })
-    await dismiss()
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await kit.getByTestId('sheet-template-name').fill('重试')
-    await kit.getByTestId('sheet-template-ok').click()
-    await until(async () => (await files()).includes('重试.xltx'), 100)
-    step('TPL-C21 恢复后重试成功', (await files()).includes('重试.xltx'))
   })
 
   // ———————————————— Pasting across workbooks (left over from M8) ————————————————
@@ -823,15 +749,11 @@ try {
     await kit.getByRole('button', { name: '缩小' }).first().click()
   })
 
-  await section('PRV-C17/C19 预览时可以下载（导出）与另存为模板', async () => {
+  await section('PRV-C17/C19 预览时可以下载（导出）与导出为模板', async () => {
     const pdf = await exportVia('pdf', 'pdf', 'workbook')
     step('PRV-C17 只读预览下文件选项卡可用，导出 PDF 成功', pdf != null && (await fileBytes(pdf))?.[0] === 0x25, `${pdf} ${await toasts('error')}`)
-    await saveTemplateRow()
-    await kit.getByTestId('sheet-template-dialog').waitFor()
-    await kit.getByTestId('sheet-template-name').fill('预览模板')
-    await kit.getByTestId('sheet-template-ok').click()
-    await until(async () => (await files()).includes('预览模板.xltx'), 100)
-    step('TPL-C19 只读文档也能另存为模板（另存为不受只读限制）', (await files()).includes('预览模板.xltx'))
+    const template = await exportVia('xltx', 'xltx')
+    step('TPL-C19 只读文档也能导出为模板（导出不受只读限制）', template != null && (await files()).includes(template), `${template} ${await toasts('error')}`)
   })
 
   await section('PRV-C55 预览不提示未保存', async () => {

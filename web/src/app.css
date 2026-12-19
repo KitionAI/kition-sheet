@@ -851,19 +851,6 @@
   font-size: var(--kui-font-size-sm);
 }
 
-/* Save as Template's name field (File › Template). */
-.sheet-template-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: var(--kui-font-size-md);
-}
-.sheet-template-hint {
-  margin: 6px 0 0;
-  color: var(--kit-danger);
-  font-size: var(--kui-font-size-sm);
-}
-
 /* A filter button's list (FilterMenu.tsx), under the button. */
 .sheet-filter-menu {
   position: absolute;

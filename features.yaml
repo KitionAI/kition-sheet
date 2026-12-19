@@ -306,7 +306,6 @@ features:
       - web/src/CommentMarks.tsx
       - web/src/sheet.ts
       - web/src/ribbon/HomeTab.tsx
-      - web/src/SaveTemplate.tsx
       - web/tests/modes.mjs
     cases: [sheet.editor.display-modes/mode-smoke, regressions/issue-no-automate]
     since: "2026-11-17"
@@ -568,13 +567,21 @@ features:
     paths: [bindings/headless/src/main.rs, bindings/headless/tests/identity.rs, kit.json]
     cases: [sheet.platform.document-identity/no-kdm-state, sheet.platform.document-identity/names-its-document]
     since: "2026-11-20"
+  - id: sheet.platform.templates
+    title: "A workbook is a template: template.instantiate writes an .xltx or .xltm as an .xlsx (an .xltm reports macros_dropped), with the creation and modification times of now, no revision, the author and title given, and its comments left out unless kept; forks a .ksheet under a new internal id with no history; refuses other files (KitTemplates 1.0)"
+    dimension: [platform, data-safety]
+    priority: P1
+    status: has
+    paths: [kit.json, bindings/wasm/src/instance.rs, bindings/headless/src/lib.rs, bindings/headless/src/main.rs, bindings/headless/tests/templates.rs]
+    cases: [sheet.platform.templates/instantiate, sheet.platform.templates/core-properties]
+    since: "2026-12-19"
   - id: sheet.platform.common
     title: "Sheet conforms to KitCommon 1.0: the common commands (file.export with pages and cells, file.saveCopy, file.print, file.properties, edit.find and edit.replace, comment.* and view.comments, view.zoom*), the SDK's export dialog, File menu, find bar, comments panel and cell markers, properties and zoom, and a context menu that starts with Cut, Copy, Paste"
     dimension: [function, platform]
     priority: P1
     status: has
     commands: [file.export, file.saveCopy, file.print, file.properties, edit.find, edit.replace, edit.findOptions, comment.add, comment.list, comment.move, comment.goto, view.comments, view.zoomIn, view.zoomOut, view.zoomToFit, view.zoomToActual]
-    paths: [kit.json, web/src/App.tsx, web/src/CommentMarks.tsx, web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/SaveTemplate.tsx, web/src/LineMenus.tsx, web/tests/common.mjs, bindings/wasm/tests/common_commands.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/edit.rs]
+    paths: [kit.json, web/src/App.tsx, web/src/CommentMarks.tsx, web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/LineMenus.tsx, web/tests/common.mjs, bindings/wasm/tests/common_commands.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/edit.rs]
     cases: [sheet.platform.common/editor, sheet.platform.common/commands]
     since: "2026-12-01"
   - id: sheet.platform.file-changed-outside
@@ -596,7 +603,7 @@ features:
     cases: [sheet.collab.drafts/editor, regressions/issue-undo-passed-over-history, regressions/issue-agent-draft-person-undo, regressions/issue-sheet-same-new-rows, regressions/issue-draft-preview-repaired, regressions/issue-sheet-merge-changing-nothing]
     since: "2026-11-25"
   - id: sheet.editor.workbook-files
-    title: "Workbook files: open xlsx, xlsm, templates, Excel 97-2003 .xls, .xlsb, ODS, CSV (UTF-8 or GBK) and web pages named .xls, with the default column and row sizes; refuse empty, damaged and non-spreadsheet files saying what they are; File › Export as PDF (Chinese text embedded, A4), picture, Excel workbook, CSV of what cells show and web page; Save as Template (.xltx); a read-only preview; copy and paste between workbooks with formats; form controls kept on save"
+    title: "Workbook files: open xlsx, xlsm, templates, Excel 97-2003 .xls, .xlsb, ODS, CSV (UTF-8 or GBK) and web pages named .xls, with the default column and row sizes; refuse empty, damaged and non-spreadsheet files saying what they are; File › Export as PDF (Chinese text embedded, A4), picture, Excel workbook, CSV of what cells show and web page; an Excel template (.xltx) through File › Export; a read-only preview; copy and paste between workbooks with formats; form controls kept on save"
     dimension: [function, conversion, fidelity]
     priority: P1
     status: has
@@ -627,7 +634,6 @@ features:
       - bindings/wasm/examples/corpus_render.rs
       - bindings/wasm/examples/corpus_compare.rs
       - web/src/exportFile.ts
-      - web/src/SaveTemplate.tsx
       - web/src/App.tsx
       - web/src/strings.ts
       - web/tests/gate-file.mjs
@@ -950,7 +956,7 @@ features:
     priority: P1
     status: partial
     commands: [file.export, file.saveCopy, file.print, file.printPreview]
-    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/SaveTemplate.tsx, web/src/App.tsx]
+    paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/App.tsx]
     target: "Excel"
     gap: Export as PDF, CSV and web page run in the editor through the host (regressions/issue-export-through-host); Print and Print Preview have no editor case, and no case reopens an exported file.
     cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host]

@@ -202,7 +202,7 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
             let bytes = with_bom(crate::io::save_bytes(&wb, &format!("x.{format}"))?, format == "csv" && bool_param(p, "bom") == Some(true));
             (bytes, mime, None)
         }
-        // The whole workbook as a template (保存为模板, `.xltx`).
+        // The whole workbook as an Excel template (`.xltx`).
         "xltx" => {
             let d = s.doc()?;
             (crate::io::save_bytes(&d.wb, "x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None)

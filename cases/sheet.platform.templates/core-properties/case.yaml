@@ -1,0 +1,20 @@
+format: 1
+id: sheet.platform.templates/core-properties
+feature: sheet.platform.templates
+intent: >-
+  The engine's instantiate_format on an .xltx: the new .xlsx has the workbook's main part content
+  type, no comment parts, the creation and modification times given as now, no revision number, and
+  the author and title given, which the answer names.
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/headless/tests/templates.rs (an_xltx_becomes_a_workbook_with_new_core_properties)
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: templates, filter: an_xltx_becomes_a_workbook_with_new_core_properties }
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-19"

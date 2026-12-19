@@ -89,7 +89,7 @@ fn the_manifest_declares_the_exports() {
             ("pdf", "application/pdf", "file.export"),
             ("csv", "text/csv", "file.export"),
             ("html", "text/html", "file.export"),
-            // File › Export as Picture and Save as Template.
+            // File › Export as Picture and as an Excel template.
             ("png", "image/png", "file.export"),
             ("xltx", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "file.export"),
         ]

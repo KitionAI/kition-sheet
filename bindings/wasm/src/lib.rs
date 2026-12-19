@@ -41,6 +41,7 @@ mod formula;
 mod gesture;
 mod icons;
 mod ids;
+mod instance;
 mod live;
 mod live_selection;
 #[cfg(target_arch = "wasm32")]
@@ -2603,6 +2604,20 @@ impl KitDocument for SheetDocument {
         st.plain_text = kition_sheet_engine::io::plain_text(name, bytes);
         session.add_document(st);
         Self::from_session(session)
+    }
+
+    /// A `.ksheet` under a new internal id; any other file as it is (`KitTemplates 1.0` TI1).
+    fn fork_file(bytes: &[u8], format: &str) -> Result<Vec<u8>, String> {
+        instance::fork_file(bytes, format)
+    }
+
+    /// A new workbook from a given one (`KitTemplates 1.0` TF2): see [`instance`].
+    fn instantiate_format(
+        bytes: &[u8],
+        format: &str,
+        params: &kition_kit::template::InstantiateFormatParams,
+    ) -> Result<kition_kit::template::InstantiatedFormat, kition_kit::template::TemplateError> {
+        instance::instantiate_format(bytes, format, params)
     }
 
     /// A new workbook.

@@ -52,7 +52,7 @@ fn inspect(s: &mut Session, _: &Json) -> Result<Json> {
                 "shapes": sh.shapes.len(),
                 "conditionalFormats": sh.cond_formats.len(),
                 "validations": sh.validations.len(),
-                "comments": sh.comments.len(),
+                "commentCount": sh.comments.len(),
                 "sparklines": sh.sparklines.iter().map(|sp| {
                     let (owner, body) = split_sheet(&sp.source);
                     let source = if owner.as_deref().is_some_and(|name| name.eq_ignore_ascii_case(&sh.name)) { body } else { &sp.source };

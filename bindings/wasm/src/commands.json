@@ -1414,7 +1414,7 @@
        "charts": {
         "type": "array"
        },
-       "comments": {
+       "commentCount": {
         "type": "number"
        },
        "conditionalFormats": {
@@ -4860,7 +4860,7 @@
       "charts": {
        "type": "number"
       },
-      "comments": {
+      "commentCount": {
        "type": "number"
       },
       "endOfSheet": {

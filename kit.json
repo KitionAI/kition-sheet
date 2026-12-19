@@ -44,11 +44,20 @@
     {
       "id": "xltx",
       "extensions": [
-        "xltx",
-        "xltm"
+        "xltx"
       ],
       "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
-      "role": "view"
+      "role": "view",
+      "instantiatesAs": "xlsx"
+    },
+    {
+      "id": "xltm",
+      "extensions": [
+        "xltm"
+      ],
+      "mime": "application/vnd.ms-excel.template.macroEnabled.12",
+      "role": "view",
+      "instantiatesAs": "xlsx"
     },
     {
       "id": "xls",
@@ -372,6 +381,7 @@
       "view.describe",
       "file.check",
       "file.identity",
+      "template.instantiate",
       "model.open",
       "model.import",
       "model.export",

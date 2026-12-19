@@ -53,7 +53,6 @@ import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
 import { GoToDialog, openGoTo } from './GoTo'
 import { useSheetFind } from './FindOptions'
-import { SaveTemplateDialog, openSaveTemplate } from './SaveTemplate'
 import { COPY_ROWS, copyRows, writeCopy, type CopyRow } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
@@ -903,7 +902,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     ),
   }
   const tabs: FrameTab[] = [
-    // File: Save a Copy…, Export…, Print…, the kit's Save as Template… and Options, Properties…
+    // File: Save a Copy…, Export…, Print…, the kit's Options, Properties…
     // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
     // keeps File (exporting), Review and View.
     {
@@ -914,11 +913,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           ...copyRows(host.init.document.path).map(function label(row: CopyRow): FileMenuRow {
             return 'rows' in row ? { label: t(row.label), rows: row.rows.map(label) } : { label: t(row.label), command: row.command }
           }),
-          { label: t('templateRow'), command: 'kit:saveTemplate' },
           { label: phrase('Options'), command: 'file.options' },
         ],
         onKitCommand: (command) => {
-          if (command === 'kit:saveTemplate') openSaveTemplate()
           const extension = COPY_ROWS.get(command)
           if (extension && doc) {
             writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension)
@@ -1080,7 +1077,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         {state ? <GridMenu info={state} onClipboard={(action) => void clipboard(action)} onPasteSpecial={pasteSpecial} pasteSpecialOff={pasteSpecialOff} /> : null}
         <InsertFunctionDialog />
         {state ? <GoToDialog /> : null}
-        <SaveTemplateDialog />
         {state ? <SortDialog /> : null}
         {state ? <PasteSpecialDialog /> : null}
         <ValidationAlert />
