@@ -345,7 +345,7 @@
       "file.close": "nothing: the server opens and closes workbooks itself",
       "editor.viewport": "nothing: the editor's view",
       "editor.wording": "nothing: the editor's language",
-      "editor.prepareReplica": "nothing: the editor's preparation",
+      "editor.prepareKdmState": "nothing: the editor's preparation",
       "editor.scheme": "nothing: the editor's colour scheme",
       "editor.formula": "range.setValues {range, values}",
       "editor.cycleReference": "range.setValues {range, values} with the reference written as wanted",
@@ -414,8 +414,7 @@
         "comment.resolve",
         "comment.delete",
         "comment.move"
-      ],
-      "home": [".csv"]
+      ]
     }
   },
   "objectModel": {
