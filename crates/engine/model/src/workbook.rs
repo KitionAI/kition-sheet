@@ -374,6 +374,47 @@ impl Workbook {
             }
         }
     }
+    /// Gives every threaded comment that has no id (a copy), and every comment or note whose id a
+    /// comment before it has (a file that names one twice), an id of its own, made from where it is
+    /// and what it says: the comment commands, the comments part and the KDM state name a comment
+    /// by its id ([`crate::comment_key`]), which the file keeps. A note without one is named by its
+    /// place, as the file keeps no id for it.
+    pub fn number_comments(&mut self) {
+        let mut seen = std::collections::HashSet::new();
+        for sheet in &mut self.sheets {
+            let mut cells: Vec<kition_sheet_core::CellRef> = sheet.comments.keys().copied().collect();
+            cells.sort_by_key(|c| (c.row, c.col));
+            for at in cells {
+                let Some(c) = sheet.comments.get(&at) else { continue };
+                let said = std::iter::once((&c.author, &c.text, c.info.id.clone()))
+                    .chain(c.replies.iter().enumerate().map(|(i, (who, text))| (who, text, c.reply_info(i).id)));
+                let mut fresh = Vec::new();
+                for (n, (who, text, id)) in said.enumerate() {
+                    if (id.is_empty() && c.threaded) || (!id.is_empty() && !seen.insert(id.clone())) {
+                        let made = crate::guid(&format!("comment/{}!{}/{n}/{id}/{who}/{text}", sheet.name, at.a1()));
+                        seen.insert(made.clone());
+                        fresh.push((n, made));
+                    }
+                }
+                if fresh.is_empty() {
+                    continue;
+                }
+                let Some(c) = Arc::make_mut(sheet).comments.get_mut(&at) else { continue };
+                c.reply_info.resize(c.replies.len(), crate::CommentInfo::default());
+                for (n, id) in fresh {
+                    match n {
+                        0 => c.info.id = id,
+                        n => {
+                            if let Some(info) = c.reply_info.get_mut(n - 1) {
+                                info.id = id;
+                            }
+                        }
+                    }
+                }
+                c.tidy();
+            }
+        }
+    }
     pub fn active(&self) -> Option<&Sheet> {
         self.sheet(self.active_sheet)
     }

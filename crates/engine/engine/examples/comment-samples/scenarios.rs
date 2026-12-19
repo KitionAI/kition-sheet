@@ -351,9 +351,9 @@ fn thread_reply_deleted(s: &mut Session) -> Result<(), String> {
     thread(s, "B2", "Keep this thread", "Ann Lee")?;
     reply(s, "B2", "This reply goes", "Bo Chen")?;
     reply(s, "B2", "This reply stays", "Cy Park")?;
-    run(s, "comment.delete", json!({"id": "Sheet1!B2", "comment": "1"}))?;
+    run(s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "1"}))?;
     thread(s, "C3", "This whole thread goes", "Ann Lee")?;
-    run(s, "comment.delete", json!({"id": "Sheet1!C3"}))?;
+    run(s, "comment.delete", json!({"cell": "Sheet1!C3", "comment": "0"}))?;
     note(s, "D4", "This note goes", "Ann Lee")?;
     run(s, "comment.delete", json!({"cell": "D4"}))?;
     Ok(())
@@ -540,13 +540,13 @@ fn role_commenter(s: &mut Session) -> Result<(), String> {
     run(s, "comment.edit", json!({"cell": "B2", "comment": "1", "body": "Bo answers, edited"}))?;
     refused(s, "comment.edit", json!({"cell": "B2", "comment": "0", "body": "not his"}))?;
     refused(s, "comment.resolve", json!({"cell": "B2"}))?;
-    refused(s, "comment.delete", json!({"id": "Sheet1!B2"}))?;
+    refused(s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "0"}))?;
     refused(s, "comment.move", json!({"cell": "B2", "anchor": {"label": "Sheet1!F9"}}))?;
     refused(s, "comment.delete", json!({"range": "A1:Z9"}))?;
     thread(s, "C3", "Bo's own thread, resolved", "ignored")?;
     run(s, "comment.resolve", json!({"cell": "C3"}))?;
     thread(s, "D4", "Bo's own thread, deleted", "ignored")?;
-    run(s, "comment.delete", json!({"id": "Sheet1!D4"}))?;
+    run(s, "comment.delete", json!({"cell": "Sheet1!D4", "comment": "0"}))?;
     Ok(())
 }
 
@@ -563,7 +563,7 @@ fn role_editor(s: &mut Session) -> Result<(), String> {
     run(s, "comment.move", json!({"cell": "C3", "anchor": {"label": "Sheet1!E6"}}))?;
     note(s, "F2", "Bo's note", "ignored")?;
     s.set_comment_identity("user:ann", "Ann Lee");
-    run(s, "comment.delete", json!({"id": "Sheet1!F2"}))?;
+    run(s, "comment.delete", json!({"cell": "Sheet1!F2", "comment": "0"}))?;
     note(s, "G3", "Ann's note", "ignored")?;
     Ok(())
 }

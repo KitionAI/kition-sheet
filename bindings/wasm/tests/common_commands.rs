@@ -119,9 +119,10 @@ fn a_thread_on_a_cell_through_its_whole_life() {
     run(&mut doc, "select.set", json!({ "range": "B2" }));
     let added = run(&mut doc, "comment.add", json!({ "body": "Check this", "author": "user:ann", "name": "Ann" }));
     let id = added["id"].as_str().unwrap().to_owned();
-    assert_eq!(id, "Sheet1!B2", "a thread's id is its cell's reference");
+    assert!(id.starts_with("thread:") && added["cell"] == "B2", "a thread's id, and its cell: {added}");
     let listed = run(&mut doc, "comment.list", json!({}));
     let thread = &listed[0];
+    assert_eq!(thread["id"], id.as_str(), "comment.list names it alike");
     assert_eq!(
         (thread["anchor"]["page"].as_str(), thread["anchor"]["label"].as_str(), thread["anchor"]["quote"].as_str()),
         (Some("Sheet1"), Some("Sheet1!B2"), Some("12"))
@@ -131,27 +132,29 @@ fn a_thread_on_a_cell_through_its_whole_life() {
         (Some("Ann"), Some("Check this")),
         "the host's display name is the author"
     );
-    run(&mut doc, "comment.reply", json!({ "id": id, "body": "Done", "author": "user:bo", "name": "Bo" }));
-    run(&mut doc, "comment.edit", json!({ "id": id, "comment": "1", "body": "Done, checked" }));
+    let reply = run(&mut doc, "comment.reply", json!({ "id": id, "body": "Done", "author": "user:bo", "name": "Bo" }));
+    assert!(reply["comment"].as_str().is_some_and(|c| c.starts_with("comment:")), "{reply}");
+    run(&mut doc, "comment.edit", json!({ "id": reply["comment"], "body": "Done, checked" }));
     run(&mut doc, "comment.resolve", json!({ "id": id }));
     let thread = run(&mut doc, "comment.list", json!({}))[0].clone();
     assert_eq!((thread["resolved"].as_bool(), thread["comments"][1]["body"].as_str()), (Some(true), Some("Done, checked")));
     assert_eq!(run(&mut doc, "comment.list", json!({ "resolved": false })).as_array().map(Vec::len), Some(0));
     // An anchor names a cell on another sheet; goto, next and previous select threads' cells.
     let other = run(&mut doc, "comment.add", json!({ "body": "There", "anchor": { "page": "Second", "label": "A1" } }));
-    assert_eq!(other["id"], "Second!A1");
+    assert_eq!(other["cell"], "A1");
     run(&mut doc, "select.set", json!({ "range": "A1" }));
-    assert_eq!(run(&mut doc, "comment.next", json!({}))["id"], "Sheet1!B2");
-    assert_eq!(run(&mut doc, "comment.next", json!({ "id": "Sheet1!B2" }))["id"], "Second!A1");
-    assert_eq!(run(&mut doc, "comment.goto", json!({ "id": id }))["id"], "Sheet1!B2");
+    let next = run(&mut doc, "comment.next", json!({}));
+    assert_eq!((next["id"].as_str(), next["cell"].as_str()), (Some(id.as_str()), Some("Sheet1!B2")));
+    assert_eq!(run(&mut doc, "comment.next", json!({ "id": id }))["id"], other["id"]);
+    assert_eq!(run(&mut doc, "comment.goto", json!({ "id": id }))["cell"], "Sheet1!B2");
     assert_eq!(doc.inspect().unwrap()["sheet"], "Sheet1");
     // Moved to another cell, the thread keeps its comments; deleted, it is gone.
     let moved = run(&mut doc, "comment.move", json!({ "id": id, "anchor": { "label": "Sheet1!C3" } }));
-    assert_eq!(moved["id"], "Sheet1!C3");
-    assert!(doc.execute("comment.move", json!({ "id": "Sheet1!C3", "anchor": { "label": "Second!A1" } })).is_err(), "a cell holds one thread");
-    run(&mut doc, "comment.delete", json!({ "id": "Sheet1!C3", "comment": "1" }));
+    assert_eq!((moved["id"].as_str(), moved["cell"].as_str()), (Some(id.as_str()), Some("Sheet1!C3")), "a moved thread keeps its id");
+    assert!(doc.execute("comment.move", json!({ "id": id, "anchor": { "label": "Second!A1" } })).is_err(), "a cell holds one thread");
+    run(&mut doc, "comment.delete", json!({ "id": reply["comment"] }));
     assert_eq!(run(&mut doc, "comment.list", json!({}))[0]["comments"].as_array().map(Vec::len), Some(1), "one reply deleted");
-    run(&mut doc, "comment.delete", json!({ "id": "Sheet1!C3" }));
+    run(&mut doc, "comment.delete", json!({ "id": id }));
     assert_eq!(run(&mut doc, "comment.list", json!({})).as_array().map(Vec::len), Some(1), "the thread deleted");
     assert_eq!(run(&mut doc, "view.comments", json!({ "value": true }))["value"], true);
 }

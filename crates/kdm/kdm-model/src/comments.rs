@@ -14,8 +14,13 @@
 //! bottom, right]}`, the lines' objects, as [`crate::comment_anchor`] names a range).
 //!
 //! Nothing in the content points at a thread: a sheet's comments are the threads anchored on it,
-//! found by their anchors, and a principal that may only comment changes only these objects. A
-//! thread's tool id is its cell's address (`comment:<sheetId>!B7`, its `address`, kept by the
+//! found by their anchors, and a principal that may only comment changes only these objects.
+//!
+//! A `Comment` object's id is the comment's own ([`kition_sheet_model::comment_key`]: the threaded
+//! comment's GUID the file keeps), a `CommentThread`'s is made from its first comment's
+//! ([`kition_sheet_model::thread_key`]): the ids the engine's comment commands, `comment.list` and
+//! the comments part name them by, so the embed's comment events (`thread:<id>`, `comment:<id>`)
+//! name them alike. A thread moved to another cell keeps its object. A thread's tool id is its cell's address (`comment:<sheetId>!B7`, its `address`, kept by the
 //! writer as rows and columns move): others' changes of it are told under that id, so a write
 //! holding one cell's comment is not touched by a comment made or changed on another cell.
 //! Deleting a thread deletes its comments.
@@ -208,13 +213,37 @@ fn put_note(tx: &mut Tx<'_>, id: &ObjectId, rich: Option<&RichText>) -> KdmResul
     Ok(true)
 }
 
+/// The object id of comment `n` of a thread (0 its first) with `info`, on the cell `address`
+/// (`<sheet id>!<cell>`): [`kition_sheet_model::comment_key`].
+fn comment_object(info: &CommentInfo, address: &str, n: usize) -> ObjectId {
+    ObjectId::from_string(kition_sheet_model::comment_key(&info.id, || format!("{address}/{n}")))
+}
+
+/// The object id of the thread `c` on the cell `address`: [`kition_sheet_model::thread_key`].
+fn thread_object(c: &Comment, address: &str) -> ObjectId {
+    ObjectId::from_string(kition_sheet_model::thread_key(comment_object(&c.info, address, 0).as_str()))
+}
+
+/// Makes an object of type `ty` under the id `wanted`, else (the id taken) under a new one.
+fn create_named(tx: &mut Tx<'_>, ty: &str, wanted: &ObjectId, fields: Map<String, Value>) -> KdmResult<ObjectId> {
+    match tx.create_with_id(ty, wanted, fields.clone()) {
+        Ok(id) => Ok(id),
+        Err(_) => Ok(tx.create(ty, fields)?),
+    }
+}
+
 /// Writes `after` as the comment on the cell `key` of `sheet`, whose view held `before` (`None`:
-/// none, or not known): its thread keeps its object, its registers set where they differ, its
-/// comments' bodies written by character, comments added and removed. `range`: the cell keys of
-/// the first and last cells of the range a thread is about. Answers whether it wrote.
+/// none, or not known): its thread keeps its object (one moved from another cell of the sheet
+/// too), its registers set where they differ, its comments' bodies written by character, comments
+/// added and removed. A thread on the cell that is another's (one moved away, one replaced) is set
+/// aside in `spare`, for the cell it moved to; [`delete_spare`] deletes those left at the end of
+/// the write. `range`: the cell keys of the first and last cells of the range a thread is about.
+/// Answers whether it wrote.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn write(
     tx: &mut Tx<'_>,
     threads: &mut Threads,
+    spare: &mut Vec<ObjectId>,
     sheet: &ObjectId,
     (key, address): (&str, &str),
     range: Option<(&str, &str)>,
@@ -222,17 +251,38 @@ pub(crate) fn write(
     after: &Comment,
 ) -> KdmResult<bool> {
     let range = range.map_or(Value::Null, |(first, last)| range_value(sheet, first, last));
-    let Some(id) = threads.get(key).filter(|id| tx.exists(id)).cloned() else {
-        let mut fields = registers(after);
-        fields.insert("address".to_owned(), json!(address));
-        fields.insert("anchor".to_owned(), anchor(sheet, key, address));
-        fields.insert("range".to_owned(), range);
-        fields.retain(|_, v| !v.is_null());
-        let id = tx.create(THREAD, fields)?;
-        put_note(tx, &id, after.rich.as_ref())?;
-        write_messages(tx, &id, &[], &messages(after))?;
-        threads.insert(key.to_owned(), id);
-        return Ok(true);
+    let wanted = thread_object(after, address);
+    let mut before = before;
+    let held = match threads.get(key).filter(|id| tx.exists(id)).cloned() {
+        Some(id) if id != wanted => {
+            threads.remove(key);
+            spare.push(id);
+            None
+        }
+        held => held,
+    };
+    let id = match held {
+        Some(id) => id,
+        // The thread moved here from another cell: its object comes with it.
+        None if tx.exists(&wanted) && tx.object_type(&wanted).ok().as_deref() == Some(THREAD) => {
+            threads.retain(|_, id| *id != wanted);
+            spare.retain(|id| *id != wanted);
+            threads.insert(key.to_owned(), wanted.clone());
+            before = None;
+            wanted
+        }
+        None => {
+            let mut fields = registers(after);
+            fields.insert("address".to_owned(), json!(address));
+            fields.insert("anchor".to_owned(), anchor(sheet, key, address));
+            fields.insert("range".to_owned(), range);
+            fields.retain(|_, v| !v.is_null());
+            let id = create_named(tx, THREAD, &wanted, fields)?;
+            put_note(tx, &id, after.rich.as_ref())?;
+            write_messages(tx, &id, address, &[], &messages(after))?;
+            threads.insert(key.to_owned(), id);
+            return Ok(true);
+        }
     };
     let mut wrote = set(tx, &id, "address", json!(address))?;
     wrote |= set(tx, &id, "anchor", anchor(sheet, key, address))?;
@@ -241,14 +291,26 @@ pub(crate) fn write(
         wrote |= set(tx, &id, &field, v)?;
     }
     wrote |= put_note(tx, &id, after.rich.as_ref())?;
-    wrote |= write_messages(tx, &id, &before.map(messages).unwrap_or_default(), &messages(after))?;
+    wrote |= write_messages(tx, &id, address, &before.map(messages).unwrap_or_default(), &messages(after))?;
     Ok(wrote)
 }
 
-/// Makes `thread`'s comments `after`, given that the view held `before`: a comment equal to one
-/// before keeps that one's object, the others pair in order (an edited comment), the rest are made
+/// Deletes the threads [`write`] set aside that no cell took. Answers whether it deleted any.
+pub(crate) fn delete_spare(tx: &mut Tx<'_>, spare: Vec<ObjectId>) -> KdmResult<bool> {
+    let mut deleted = false;
+    for id in spare {
+        if tx.exists(&id) {
+            delete(tx, &id)?;
+            deleted = true;
+        }
+    }
+    Ok(deleted)
+}
+
+/// Makes `thread`'s comments `after`, given that the view held `before`: a comment keeps the
+/// object of its id ([`comment_object`], on the cell `address`), the rest are made under theirs
 /// or deleted.
-fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after: &[Message]) -> KdmResult<bool> {
+fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, address: &str, before: &[Message], after: &[Message]) -> KdmResult<bool> {
     let mut seen = HashSet::new();
     let old: Vec<ObjectId> = tx
         .list_items(thread, "comments")?
@@ -256,11 +318,13 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after:
         .filter(|o| tx.exists(o) && seen.insert(o.clone()) && tx.object_type(o).ok().as_deref() == Some(COMMENT))
         .collect();
     let before = if before.len() == old.len() { before } else { &[] };
-    let partner = crate::list::pair_items(before, after, None, true);
     let mut wrote = false;
     let mut out = Vec::with_capacity(after.len());
+    let mut taken = HashSet::new();
     for (k, (name, text, info)) in after.iter().enumerate() {
-        match partner.get(k).copied().flatten().and_then(|i| Some((i, old.get(i)?.clone()))) {
+        let wanted = comment_object(info, address, k);
+        let kept = old.iter().position(|o| *o == wanted).filter(|i| taken.insert(*i));
+        match kept.map(|i| (i, wanted.clone())) {
             Some((i, id)) => {
                 wrote |= set(tx, &id, "name", json!(name))?;
                 for (field, v) in info_registers(info) {
@@ -277,7 +341,7 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, before: &[Message], after:
                 // An unknown time, id or person is left out.
                 let fields =
                     [("name", json!(name))].into_iter().chain(info_registers(info)).filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.to_owned(), v));
-                let id = tx.create(COMMENT, fields.collect())?;
+                let id = create_named(tx, COMMENT, &wanted, fields.collect())?;
                 tx.text_insert(&id, BODY, 0, text)?;
                 wrote = true;
                 out.push(id);
@@ -313,7 +377,9 @@ pub(crate) fn delete(tx: &mut Tx<'_>, id: &ObjectId) -> KdmResult<()> {
 pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, key: &str) -> KdmResult<bool> {
     let Some(first) = threads.remove(key) else { return Ok(false) };
     let mut removed = false;
-    if tx.exists(&first) {
+    // A thread [`write`] moved to another cell (of another sheet too) is no longer on this one.
+    let here = tx.exists(&first) && tx.get(&first, "anchor").ok().and_then(|anchor| key_of(&anchor, sheet)).as_deref() == Some(key);
+    if here {
         delete(tx, &first)?;
         removed = true;
     }

@@ -109,7 +109,7 @@ fn a_comment_keeps_its_id_through_edits_moves_and_saves_and_a_copy_gets_its_own(
     assert_eq!(ids.len(), 3);
     assert!(ids.iter().all(|(cell, id)| cell == "A1" && id.starts_with('{') && id.len() == 38), "{ids:?}");
     // The first reply deleted, the second keeps its id.
-    run(&mut s, "comment.delete", json!({"id": "Sheet1!A1", "comment": "1"}));
+    run(&mut s, "comment.delete", json!({"cell": "Sheet1!A1", "comment": "1"}));
     assert_eq!(saved_ids(&s), [ids[0].clone(), ids[2].clone()]);
     // Sorted to the last row, the thread keeps its ids.
     run(&mut s, "data.sort", json!({"range": "A1:A3", "header": false, "keys": [{"column": "A", "order": "asc"}]}));
@@ -185,7 +185,7 @@ fn show_all_notes_is_the_persons_view_and_a_listed_note_says_whether_it_shows() 
     run(&mut s, "comment.showNote", json!({"cell": "C3"}));
     let listed = run(&mut s, "comment.list", json!({}));
     let shown: Vec<(String, bool)> =
-        listed.as_array().unwrap().iter().map(|t| (t["id"].as_str().unwrap().to_owned(), t["shown"] == json!(true))).collect();
+        listed.as_array().unwrap().iter().map(|t| (t["anchor"]["label"].as_str().unwrap().to_owned(), t["shown"] == json!(true))).collect();
     assert_eq!(shown, [("Sheet1!B2".to_owned(), false), ("Sheet1!C3".to_owned(), true)]);
     let before = s.doc().unwrap().wb.active().unwrap().comments.clone();
     assert_eq!(run(&mut s, "view.notes", json!({}))["value"], json!(true));
@@ -197,7 +197,7 @@ fn show_all_notes_is_the_persons_view_and_a_listed_note_says_whether_it_shows() 
 /// The comment of `cell` as comment.list gives it: each comment's `(author, name, body)`.
 fn listed(s: &mut Session, cell: &str) -> Vec<(String, String, String)> {
     let all = run(s, "comment.list", json!({}));
-    let thread = all.as_array().unwrap().iter().find(|t| t["id"] == json!(format!("Sheet1!{cell}"))).cloned().unwrap_or_default();
+    let thread = all.as_array().unwrap().iter().find(|t| t["anchor"]["label"] == json!(format!("Sheet1!{cell}"))).cloned().unwrap_or_default();
     let field = |c: &Json, key: &str| c[key].as_str().unwrap_or_default().to_owned();
     thread["comments"]
         .as_array()
@@ -234,11 +234,12 @@ fn people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_the
     // Bo, a commenter: only his own comments and threads; nothing in bulk.
     s.set_comment_identity("user:bo", "Bo");
     s.set_comment_only(true);
+    let b2 = run(&mut s, "comment.goto", json!({"cell": "Sheet1!B2"}))["id"].clone();
     for (command, params) in [
         ("comment.resolve", json!({"cell": "B2"})),
-        ("comment.delete", json!({"id": "Sheet1!B2"})),
+        ("comment.delete", json!({"id": b2})),
         ("comment.move", json!({"cell": "B2", "anchor": {"label": "Sheet1!F9"}})),
-        ("comment.delete", json!({"id": "Sheet1!B2", "comment": "2"})),
+        ("comment.delete", json!({"cell": "Sheet1!B2", "comment": "2"})),
     ] {
         assert!(s.execute(command, params.clone()).is_err(), "{command} {params}: not his");
     }
@@ -246,10 +247,11 @@ fn people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_the
         let refused = s.execute(command, params.clone()).expect_err("an editor's");
         assert!(refused.to_string().contains("Only an editor"), "{command}: {refused}");
     }
-    run(&mut s, "comment.delete", json!({"id": "Sheet1!B2", "comment": "1"}));
+    run(&mut s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "1"}));
     run(&mut s, "comment.add", json!({"cell": "C3", "body": "Bo's own"}));
     run(&mut s, "comment.resolve", json!({"cell": "C3"}));
-    run(&mut s, "comment.delete", json!({"id": "Sheet1!C3"}));
+    let c3 = run(&mut s, "comment.goto", json!({"cell": "Sheet1!C3"}))["id"].clone();
+    run(&mut s, "comment.delete", json!({"id": c3}));
     assert_eq!(listed(&mut s, "B2").len(), 2, "Ann's thread keeps her comment and the agent's");
     assert!(listed(&mut s, "C3").is_empty());
 }

@@ -35,8 +35,10 @@ fn at(a1: &str) -> CellRef {
 
 /// `comment.list`'s thread on `cell` of Sheet1.
 fn listed(s: &mut Session, cell: &str) -> Json {
+    let id =
+        kition_sheet_engine::cmd::insert::named_threads(&s.doc().unwrap().wb).into_iter().find(|t| (t.sheet, t.at) == (0, at(cell))).map(|t| t.id);
     let all = run(s, "comment.list", json!({}));
-    all.as_array().unwrap().iter().find(|t| t["id"] == json!(format!("Sheet1!{cell}"))).cloned().unwrap_or(Json::Null)
+    all.as_array().unwrap().iter().find(|t| id.as_deref().is_some_and(|id| t["id"] == json!(id))).cloned().unwrap_or(Json::Null)
 }
 
 fn mention(person: &str, name: &str, start: u32, length: u32) -> Json {
@@ -168,11 +170,12 @@ fn a_thread_anchored_on_a_range_is_about_the_range_and_any_cell_of_it_finds_it()
     run(&mut s, "select.set", json!({"range": "B3:D7", "active": "D7"}));
     run(&mut s, "comment.add", json!({"body": "About the block", "author": "Ann", "anchor": {"page": "Sheet1", "label": "Sheet1!B3:D7"}}));
     let thread = listed(&mut s, "D7");
-    assert_eq!((thread["id"].clone(), thread["anchor"]["label"].clone()), (json!("Sheet1!D7"), json!("Sheet1!B3:D7")), "{thread}");
+    assert!(thread["id"].as_str().is_some_and(|id| id.starts_with("thread:")), "{thread}");
+    assert_eq!(thread["anchor"]["label"], json!("Sheet1!B3:D7"), "{thread}");
     // Any cell of the range finds the thread.
     run(&mut s, "comment.reply", json!({"cell": "C4", "body": "Seen from C4", "author": "Bo"}));
     assert_eq!(listed(&mut s, "D7")["comments"].as_array().unwrap().len(), 2);
-    run(&mut s, "comment.resolve", json!({"id": "Sheet1!B3"}));
+    run(&mut s, "comment.resolve", json!({"cell": "Sheet1!B3"}));
     assert_eq!(listed(&mut s, "D7")["resolved"], json!(true));
     // Without an anchor, the selected range; a note is about its cell alone.
     run(&mut s, "select.set", json!({"range": "F2:G3", "active": "F2"}));
@@ -239,7 +242,7 @@ fn any_cell_of_a_range_finds_its_thread_for_a_new_comment_and_a_visit() {
     // A new comment on a cell of the range is the thread's reply, as on the thread's own cell.
     run(&mut s, "select.set", json!({"range": "D4"}));
     let added = run(&mut s, "comment.add", json!({"body": "From D4", "author": "Bo"}));
-    assert_eq!(added["id"], json!("Sheet1!B2"), "{added}");
+    assert_eq!((added["id"].clone(), added["cell"].clone()), (listed(&mut s, "B2")["id"].clone(), json!("B2")), "{added}");
     let all = run(&mut s, "comment.list", json!({}));
     assert_eq!(all.as_array().map(Vec::len), Some(1), "no thread of its own on D4: {all}");
     assert_eq!(listed(&mut s, "B2")["comments"][1]["body"], json!("From D4"));
@@ -248,13 +251,13 @@ fn any_cell_of_a_range_finds_its_thread_for_a_new_comment_and_a_visit() {
     assert_eq!(listed(&mut s, "B2")["comments"].as_array().map(Vec::len), Some(3));
     // Going to a cell of the range goes to the thread: its cell is selected.
     run(&mut s, "select.set", json!({"range": "A9"}));
-    let went = run(&mut s, "comment.goto", json!({"id": "Sheet1!C4"}));
-    assert_eq!(went["id"], json!("Sheet1!B2"));
+    let went = run(&mut s, "comment.goto", json!({"cell": "Sheet1!C4"}));
+    assert_eq!(went["cell"], json!("Sheet1!B2"));
     assert_eq!(s.doc().unwrap().selection.active, at("B2"));
     // A note stays on its own cell, and a cell outside the range has no thread.
     run(&mut s, "comment.addNote", json!({"cell": "C3", "body": "A note", "author": "Ann"}));
     assert_eq!(listed(&mut s, "C3")["note"], json!(true));
-    assert!(s.execute("comment.goto", json!({"id": "Sheet1!E5"})).is_err());
+    assert!(s.execute("comment.goto", json!({"cell": "Sheet1!E5"})).is_err());
 }
 
 #[test]
@@ -265,7 +268,7 @@ fn going_to_a_range_thread_selects_its_range_with_its_cell_active() {
     run(&mut s, "comment.add", json!({"body": "One cell", "author": "Ann", "anchor": {"label": "Sheet1!F7"}}));
     // From a cell far away, from the panel or the next and previous comment: the place is the range.
     run(&mut s, "select.set", json!({"range": "A20"}));
-    run(&mut s, "comment.goto", json!({"id": "Sheet1!B2"}));
+    run(&mut s, "comment.goto", json!({"cell": "Sheet1!B2"}));
     let selection = s.doc().unwrap().selection.clone();
     assert_eq!((selection.active, selection.ranges.clone()), (at("B2"), vec![RangeRef::parse("B2:D4").unwrap()]));
     run(&mut s, "comment.next", json!({}));

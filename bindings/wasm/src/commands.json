@@ -4672,15 +4672,15 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "comment": {
     "type": "string",
-    "description": "Only this comment of the thread, its id as comment.list gives it (\"Sheet1!B2#1\") or its place: \"1\" its first reply; \"0\" deletes the thread"
+    "description": "Only this comment of the thread, its id as comment.list gives it (`comment:…`) or its place: \"1\" its first reply; \"0\" deletes the thread"
    },
    "range": {
     "type": "string",
@@ -4702,7 +4702,7 @@
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "author": {
     "type": "string",
@@ -4757,11 +4757,11 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "body": {
     "type": "string",
@@ -4782,11 +4782,11 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "resolved": {
     "type": "boolean",
@@ -5807,7 +5807,7 @@
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "author": {
     "type": "string",
@@ -5824,15 +5824,15 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "comment": {
     "type": "string",
-    "description": "Which comment: its id as comment.list gives it (\"Sheet1!B2#1\"), or its place, \"0\" the thread's first and \"1\" its first reply, …; default \"0\""
+    "description": "Which comment: its id as comment.list gives it (`comment:…`), or its place, \"0\" the thread's first and \"1\" its first reply, …; default \"0\""
    },
    "body": {
     "type": "string",
@@ -5845,11 +5845,11 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    },
    "anchor": {
     "type": "object",
@@ -5886,11 +5886,11 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    },
    "cell": {
     "type": "string",
-    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell"
+    "description": "The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell"
    }
   }
  },
@@ -5954,7 +5954,7 @@
   }
  },
  "comment.goto": {
-  "description": "Selects the cell of a comment thread, on its sheet (a thread about a range: the range, its cell active), and answers its id.",
+  "description": "Selects the cell of a comment thread, on its sheet (a thread about a range: the range, its cell active), and answers its id and its cell.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -5967,7 +5967,11 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
+   },
+   "cell": {
+    "type": "string",
+    "description": "The thread's cell, or any cell of its range, in A1 notation with its sheet (Sheet2!B2), instead of its `id`"
    }
   }
  },
@@ -5985,7 +5989,7 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    }
   }
  },
@@ -6003,7 +6007,7 @@
   "params": {
    "id": {
     "type": "string",
-    "description": "The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it"
+    "description": "The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)"
    }
   }
  },

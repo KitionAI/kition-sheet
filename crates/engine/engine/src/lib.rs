@@ -139,6 +139,8 @@ impl DocState {
     fn build(mut wb: Workbook, path: Option<String>, title: String, recalc: bool) -> DocState {
         // Every sheet has its id from the start (task card C4/C5/C6-sheet).
         wb.number_sheets();
+        // And every threaded comment its own id, by which the comment commands name it.
+        wb.number_comments();
         kition_sheet_xlsx::normalize_file_units(&mut wb);
         let mut calc = Calc::new();
         if recalc {

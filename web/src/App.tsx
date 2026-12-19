@@ -1100,20 +1100,20 @@ function plainTextFormat(name: string): 'CSV' | 'TSV' | null {
   return extension === 'csv' ? 'CSV' : extension === 'tsv' || extension === 'tab' || extension === 'txt' ? 'TSV' : null
 }
 
-/** The sheet and cell of the thread a `comment.goto` (`next`, `previous`) answer names (`{id: "Sheet1!B3"}`). */
+/** The sheet and cell of the thread a `comment.goto` (`next`, `previous`) answer names (`{id: "thread:…", cell: "Sheet1!B3"}`). */
 function threadCell(answer: string | null): { sheet: string; cell: string } | null {
-  let id: unknown
+  let cell: unknown
   try {
-    id = answer ? (JSON.parse(answer) as { id?: unknown }).id : null
+    cell = answer ? (JSON.parse(answer) as { cell?: unknown }).cell : null
   } catch {
     return null
   }
-  if (typeof id !== 'string') return null
-  const at = id.lastIndexOf('!')
+  if (typeof cell !== 'string') return null
+  const at = cell.lastIndexOf('!')
   if (at <= 0) return null
-  const name = id.slice(0, at)
+  const name = cell.slice(0, at)
   const sheet = /^'.*'$/.test(name) ? name.slice(1, -1).replace(/''/g, "'") : name
-  return { sheet, cell: id.slice(at + 1) }
+  return { sheet, cell: cell.slice(at + 1) }
 }
 
 function figure(value: number) {

@@ -95,14 +95,16 @@ fn threads(s: &mut Session) -> Json {
     s.execute("comment.list", json!({})).unwrap()
 }
 
-/// The threads as read, without each comment's `created`: a comment written again is written now,
-/// a second later when a second boundary falls inside the test (comments-by-hand-1216, plan
-/// section 5.2 D1).
+/// The threads as read, without each comment's `created` and the threads' and comments' ids: a
+/// comment written again is written now, a second later when a second boundary falls inside the
+/// test (comments-by-hand-1216, plan section 5.2 D1), and is a new comment, with an id of its own.
 fn threads_without_times(s: &mut Session) -> Json {
     let mut read = threads(s);
     for thread in read.as_array_mut().unwrap() {
+        thread.as_object_mut().unwrap().remove("id");
         for comment in thread["comments"].as_array_mut().unwrap() {
             comment.as_object_mut().unwrap().remove("created");
+            comment.as_object_mut().unwrap().remove("id");
         }
     }
     read
@@ -128,7 +130,7 @@ fn comment_threads_read_go_back_to_the_comment_commands_unchanged() {
                 .unwrap();
         }
         if thread["resolved"] == json!(true) {
-            s.execute("comment.resolve", json!({"id": thread["id"]})).unwrap();
+            s.execute("comment.resolve", json!({"anchor": thread["anchor"]})).unwrap();
         }
     }
     assert_eq!(threads_without_times(&mut s), read_without_times);

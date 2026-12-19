@@ -458,6 +458,8 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     let Ctx { mut wb, changed, structural, mut fit_rows, protection_checked, structure, .. } = ctx;
     // A sheet the edit added (inserted, copied, made by a feature) gets its id.
     wb.number_sheets();
+    // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
+    wb.number_comments();
     if !protection_checked {
         check_protection(&d.wb, &wb)?;
     }

@@ -155,7 +155,8 @@ A command acts on what its parameters name, never on the person's selection or a
   `body`, `created` and `mentions`). Add one with `comment.add {cell, body}`; anchored on a range
   (`anchor: {label: "Sheet1!B3:D7"}`), a thread is on the active cell and about the range, and a
   comment added on any cell of the range is that thread's reply; `comment.goto {id}` selects the
-  range, the thread's cell active. To
+  range, the thread's cell active. A thread's id is `thread:…` and a comment's `comment:…`, as
+  `comment.list` gives them; `cell` names a thread by its cell instead. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
   (`start`, `length` in UTF-16 units over `@Name`). A cell holds a note or a thread; a note takes no
   reply or mentions until `comment.convertNotes {cell}` makes it a thread.

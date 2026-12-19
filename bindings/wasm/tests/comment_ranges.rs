@@ -60,8 +60,10 @@ fn a_cell_of_a_range_threads_range_anchors_a_new_comment_on_the_range() {
     run(&mut doc, "select.set", json!({ "range": "D4" }));
     let inside = run(&mut doc, "editor.commentAnchor", json!({}))["anchor"].clone();
     assert_eq!(inside["label"], json!("Sheet1!B2:D4"), "{inside}");
-    assert_eq!(run(&mut doc, "comment.add", json!({ "body": "From D4", "author": "Bo", "anchor": inside }))["id"], json!("Sheet1!B2"));
+    let added = run(&mut doc, "comment.add", json!({ "body": "From D4", "author": "Bo", "anchor": inside }));
+    assert_eq!(added["cell"], json!("B2"), "{added}");
     let threads = run(&mut doc, "comment.list", json!({}));
+    assert_eq!(threads[0]["id"], added["id"], "{threads}");
     assert_eq!(threads.as_array().map(Vec::len), Some(1), "{threads}");
     assert_eq!(threads[0]["comments"].as_array().map(Vec::len), Some(2), "{threads}");
     // A cell outside the range, and a cell with a comment of its own, anchor on themselves.

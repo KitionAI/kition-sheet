@@ -1063,6 +1063,10 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             // The view's comment at a key, by the lines before this write.
             let was = was.map(|(b, sid)| (b, BeforeLines::new(sid)));
             let mut threads = if fresh { crate::comments::Threads::new() } else { self.threads_of(j, &object)? };
+            // Threads are written first, then the cells that lost theirs cleared, so a thread moved
+            // to another cell keeps its object (and its id).
+            let mut spare = Vec::new();
+            let mut gone = Vec::new();
             if !fresh {
                 let mut keys: Vec<String> = threads.keys().cloned().collect();
                 keys.sort();
@@ -1073,12 +1077,11 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                             if let Some(comment) = after.comments.get(&c) {
                                 let range = self.range_keys(j, comment)?;
                                 let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
-                                self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, old, comment)?;
+                                self.wrote |=
+                                    crate::comments::write(self.tx, &mut threads, &mut spare, &object, (&key, &address(&c)), range, old, comment)?;
                             }
                         }
-                        None => {
-                            self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
-                        }
+                        None => gone.push(key),
                     }
                 }
             }
@@ -1088,9 +1091,13 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 if let Some(comment) = after.comments.get(&c) {
                     let range = self.range_keys(j, comment)?;
                     let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
-                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, None, comment)?;
+                    self.wrote |= crate::comments::write(self.tx, &mut threads, &mut spare, &object, (&key, &address(&c)), range, None, comment)?;
                 }
             }
+            for key in gone {
+                self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
+            }
+            self.wrote |= crate::comments::delete_spare(self.tx, spare)?;
             self.keep_threads(j, threads);
             return Ok(());
         }
@@ -1102,23 +1109,30 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         }
         changed.sort_unstable();
         let mut threads = self.threads_of(j, &object)?;
+        // Threads are written first, then the cells that lost theirs cleared, so a thread moved
+        // to another cell keeps its object (and its id).
+        let mut spare = Vec::new();
+        let mut gone = Vec::new();
         for c in changed {
             match after.comments.get(&c) {
                 Some(comment) => {
                     let key = self.key_of(j, c, true)?;
                     let range = self.range_keys(j, comment)?;
                     let range = range.as_ref().map(|(a, b)| (a.as_str(), b.as_str()));
-                    self.wrote |= crate::comments::write(self.tx, &mut threads, &object, (&key, &address(&c)), range, b.comments.get(&c), comment)?;
+                    self.wrote |=
+                        crate::comments::write(self.tx, &mut threads, &mut spare, &object, (&key, &address(&c)), range, b.comments.get(&c), comment)?;
                 }
-                None => {
-                    let key = self.key_of(j, c, false)?;
-                    let by_index = cell_key(&format!("#{}", c.row), &format!("#{}", c.col));
-                    for key in [key, by_index] {
-                        self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
-                    }
-                }
+                None => gone.push(c),
             }
         }
+        for c in gone {
+            let key = self.key_of(j, c, false)?;
+            let by_index = cell_key(&format!("#{}", c.row), &format!("#{}", c.col));
+            for key in [key, by_index] {
+                self.wrote |= crate::comments::remove(self.tx, &mut threads, &object, &key)?;
+            }
+        }
+        self.wrote |= crate::comments::delete_spare(self.tx, spare)?;
         self.keep_threads(j, threads);
         Ok(())
     }

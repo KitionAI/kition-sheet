@@ -447,7 +447,7 @@ impl SheetDocument {
 
     pub(crate) fn call_premises(&self, command: &str, given: &Value) -> Result<Option<Under>, String> {
         let mut params = given.clone();
-        thread_cell(command, &mut params);
+        thread_cell(command, &mut params, &self.doc_state()?.wb);
         let schema = self.command_schema(command);
         let implied = self.take_tool_ids(command, &mut params, schema.as_ref())?;
         let state = self.doc_state()?;
@@ -1645,9 +1645,10 @@ impl SheetDocument {
     }
 }
 
-/// A comment command's thread as the premises read it: its `id` (its cell's reference) or its
-/// anchor's cell becomes `cell`, and the cell `comment.move` moves it to becomes `to`.
-fn thread_cell(command: &str, params: &mut Value) {
+/// A comment command's thread as the premises read it: the cell of the thread or comment its `id`
+/// or `comment` names (`thread:…`, `comment:…`), or its anchor's cell, becomes `cell`, and the cell
+/// `comment.move` moves it to becomes `to`.
+fn thread_cell(command: &str, params: &mut Value, wb: &kition_sheet_engine::model::Workbook) {
     if !command.starts_with("comment.") {
         return;
     }
@@ -1659,8 +1660,9 @@ fn thread_cell(command: &str, params: &mut Value) {
         Some(sheet.map_or(first.clone(), |sheet| format!("{sheet}!{first}")))
     });
     let Some(map) = params.as_object_mut() else { return };
-    if let Some(id) = map.get("id").and_then(Value::as_str).map(str::to_owned) {
-        map.insert("cell".into(), Value::String(id));
+    let named = |key: &str| map.get(key).and_then(Value::as_str).and_then(|id| kition_sheet_engine::cmd::insert::cell_named(wb, id));
+    if let Some(cell) = named("id").or_else(|| named("comment")) {
+        map.insert("cell".into(), Value::String(cell));
     } else if command != "comment.move"
         && let Some(cell) = anchor.clone()
     {

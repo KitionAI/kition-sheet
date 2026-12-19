@@ -381,8 +381,8 @@ fn decode_blobs(bytes: &[u8]) -> Result<MemoryBlobs, String> {
 /// The object model (`KitObjectModel 1.0`) over the document's change exchange: `kition-sheet` serves
 /// `model.describe` and `model.batch` headless through `kition_kit::session::model::Exchange`.
 /// The comments as a `mirror` comments part matches them (Kit UI protocol UI-R8): by the id
-/// `comment.list` gives (`Sheet1!B2#1`: the thread's cell and the comment's place in it). The
-/// file holds the comments; the part gives back only the writers' and mentioned people's user ids,
+/// `comment.list` gives (`comment:<id>`, the comment's own id, the threaded comment's GUID the file
+/// keeps, so a comment deleted or added elsewhere moves no other one's). The file holds the comments; the part gives back only the writers' and mentioned people's user ids,
 /// which an `.xlsx` holds no place for.
 impl kition_kit::comments::OwnComments for SheetDocument {
     fn comment_list(&self) -> kition_kit::session::Result<Value> {
@@ -655,7 +655,7 @@ mod tests {
 
     /// An `.xlsx` opened alone names its comments' writers and mentioned people by name only; the
     /// `mirror` comments part stored with it gives their user ids back by comment id
-    /// (`Sheet1!B2#1`), the mentions only while the body is the part's. Nothing is made or deleted,
+    /// (`comment:<id>`), the mentions only while the body is the part's. Nothing is made or deleted,
     /// and the workbook stays clean.
     #[test]
     fn a_mirror_comments_part_gives_back_the_user_ids_the_xlsx_has_no_place_for() {
@@ -666,14 +666,16 @@ mod tests {
         doc.execute("comment.add", json!({ "cell": "A2", "body": "Ask @Ann", "mentions": mention })).unwrap();
         doc.execute("comment.reply", json!({ "cell": "A2", "body": "Ask @Ann again", "mentions": mention })).unwrap();
         let threads = doc.execute("comment.list", json!({})).unwrap();
-        assert_eq!(threads[0]["comments"][1]["id"], "Sheet1!A2#1", "{threads}");
+        let reply = threads[0]["comments"][1]["id"].clone();
+        assert!(reply.as_str().is_some_and(|id| id.starts_with("comment:")), "{threads}");
         let bytes = doc.save(None).unwrap();
         let part = json!({ "format": "kition-comments/1", "role": "mirror", "file": { "sha256": "0".repeat(64) }, "threads": threads });
         let part = kition_kit::kdm::comments_part::parse(part.to_string().as_bytes()).unwrap();
 
         let mut again = SheetDocument::open("Budget.xlsx", &bytes).unwrap();
         // The reply's body changed since the part was taken: it keeps its mention by name.
-        again.execute("comment.edit", json!({ "cell": "A2", "comment": "Sheet1!A2#1", "body": "Ask @Ann later" })).unwrap();
+        let by_name = json!([{ "person": "Ann", "name": "Ann", "start": 4, "length": 4 }]);
+        again.execute("comment.edit", json!({ "id": reply, "body": "Ask @Ann later", "mentions": by_name })).unwrap();
         let edited = again.save(None).unwrap();
         let mut again = SheetDocument::open("Budget.xlsx", &edited).unwrap();
         let comments = |doc: &mut SheetDocument| doc.execute("comment.list", json!({})).unwrap()[0]["comments"].clone();
@@ -689,6 +691,54 @@ mod tests {
         assert_eq!(after[1]["mentions"], before[1]["mentions"], "a changed body keeps its mentions as they are");
         assert!(!again.dirty(), "the ids are no edit of the file");
         assert_eq!(again.reconcile_comments(&part).unwrap(), serde_json::to_value(Damage::None).unwrap(), "nothing left to give back");
+    }
+
+    /// A comment is named by its own id, the threaded comment's GUID the file keeps, the same in
+    /// `comment.list`, the commands and the KDM state's objects (the ids the embed's comment events
+    /// give): a reply deleted elsewhere moves no other one's id, so a `mirror` part gives each its
+    /// own writer back, not the writer of the one that was at its place.
+    #[test]
+    fn comment_ids_are_the_files_guids_and_the_kdm_states_object_ids() {
+        use kition_kit::comments::CommentMembers;
+        let mut doc = SheetDocument::open("Budget.xlsx", &fixture()).unwrap();
+        doc.session.set_comment_identity("user:ann", "Ann");
+        doc.execute("comment.add", json!({ "cell": "A2", "body": "Is rent right?" })).unwrap();
+        doc.session.set_comment_identity("user:bo", "Bo");
+        doc.execute("comment.reply", json!({ "cell": "A2", "body": "Bo checks" })).unwrap();
+        doc.session.set_comment_identity("user:cy", "Cy");
+        let reply = doc.execute("comment.reply", json!({ "cell": "A2", "body": "Cy agrees" })).unwrap();
+        let listed = doc.execute("comment.list", json!({})).unwrap();
+        let thread = listed[0].clone();
+        assert_eq!((&thread["id"], &thread["comments"][2]["id"]), (&reply["id"], &reply["comment"]), "{listed}");
+        // The KDM state's objects have the same ids.
+        doc.snapshot().unwrap();
+        let kdm = doc.session.kdm().unwrap().kdm_state();
+        let objects = |ty: &str| -> Vec<String> {
+            let mut ids: Vec<String> = kdm.objects_of_type(ty).iter().map(|id| id.as_str().to_owned()).collect();
+            ids.sort();
+            ids
+        };
+        let strip = |id: &Value, prefix: &str| id.as_str().and_then(|id| id.strip_prefix(prefix)).unwrap().to_owned();
+        assert_eq!(objects("CommentThread"), [strip(&thread["id"], "thread:")]);
+        let mut comments: Vec<String> = thread["comments"].as_array().unwrap().iter().map(|c| strip(&c["id"], "comment:")).collect();
+        comments.sort();
+        assert_eq!(objects("Comment"), comments);
+        // An event's id works in the commands: Cy edits her reply by it.
+        doc.execute("comment.edit", json!({ "id": reply["comment"], "body": "Cy agrees, twice" })).unwrap();
+        let bytes = doc.save(None).unwrap();
+        let part = json!({ "format": "kition-comments/1", "role": "mirror", "file": { "sha256": "0".repeat(64) }, "threads": doc.execute("comment.list", json!({})).unwrap() });
+        let part = kition_kit::kdm::comments_part::parse(part.to_string().as_bytes()).unwrap();
+
+        // Elsewhere, Bo's reply is deleted from the file.
+        let mut elsewhere = SheetDocument::open("Budget.xlsx", &bytes).unwrap();
+        elsewhere.execute("comment.delete", json!({ "cell": "A2", "comment": "1" })).unwrap();
+        let mut again = SheetDocument::open("Budget.xlsx", &elsewhere.save(None).unwrap()).unwrap();
+        again.reconcile_comments(&part).unwrap();
+        let comments = again.execute("comment.list", json!({})).unwrap()[0]["comments"].clone();
+        let writers: Vec<(&str, &str)> =
+            comments.as_array().unwrap().iter().map(|c| (c["author"].as_str().unwrap(), c["body"].as_str().unwrap())).collect();
+        assert_eq!(writers, [("user:ann", "Is rent right?"), ("user:cy", "Cy agrees, twice")], "Cy's reply is hers, not Bo's");
+        assert_eq!(comments[1]["id"], reply["comment"], "the file keeps the reply's id");
     }
 
     /// A `.csv` or `.tsv` has no place for comments, so a workbook opened from one takes none

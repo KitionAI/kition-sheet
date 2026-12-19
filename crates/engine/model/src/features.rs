@@ -590,6 +590,40 @@ pub fn guid(seed: &str) -> String {
     format!("{{{:08X}-{:04X}-4{:03X}-8{:03X}-{:012X}}}", a >> 32, (a >> 16) & 0xFFFF, a & 0xFFF, (b >> 48) & 0xFFF, b & 0xFFFF_FFFF_FFFF)
 }
 
+/// A GUID ([`guid`]) as an object id: lowercase, without braces.
+fn bare(guid: &str) -> String {
+    guid.trim_start_matches('{').trim_end_matches('}').to_ascii_lowercase()
+}
+
+/// Whether `s` is a UUID in the lowercase hyphenated form.
+fn is_lower_uuid(s: &str) -> bool {
+    s.len() == 36
+        && s.bytes()
+            .enumerate()
+            .all(|(i, b)| if matches!(i, 8 | 13 | 18 | 23) { b == b'-' } else { b.is_ascii_digit() || (b'a'..=b'f').contains(&b) })
+}
+
+/// The id of a comment as the comment commands, `comment.list`, the comments part and the KDM state
+/// name it (`comment:<id>`; the KDM state's `Comment` object): its own id ([`CommentInfo::id`], the
+/// threaded comment's GUID, a note's `xr:uid`) in lowercase without braces, so it stays with the
+/// comment in the file; an id that is no GUID makes one. A comment without an id (a note the file
+/// gave none) is named by its place, `place()`: its sheet's id, its cell and its place in its
+/// thread (`<sheet id>!<cell>/<n>`).
+pub fn comment_key(id: &str, place: impl FnOnce() -> String) -> String {
+    if id.is_empty() {
+        return bare(&guid(&format!("comment/{}", place())));
+    }
+    let lower = bare(id);
+    if is_lower_uuid(&lower) { lower } else { bare(&guid(&format!("uid/{id}"))) }
+}
+
+/// The id of a thread (`thread:<id>`; the KDM state's `CommentThread` object), made from its first
+/// comment's ([`comment_key`]): a thread's first comment goes only with the thread, so the id stays
+/// as long as the thread does.
+pub fn thread_key(first: &str) -> String {
+    bare(&guid(&format!("thread/{first}")))
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hyperlink {
     /// URL, `mailto:`, or an in-workbook location like `Sheet2!A1`.
