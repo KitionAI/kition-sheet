@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- An `.xlsx` carries no Kition identity: the document id is no longer written into a custom XML part, and one an older file holds is not read and is dropped on save. An `.xlsx` opens as a new KDM state; only a `.ksheet` answers `file.identity` and `file.fork` with its document.
+- A person mentioned in a comment is written into the `.xlsx` persons part by name only (`userId` the name, an id made from the name): no user id of the host goes into the file (KitCommon CM-C13).
+- The comments panel follows the SDK's one permission rule (KitCommon CM-C12); Sheet's own `canEdit`/`canDelete` are gone.
+- `kit.json` declares `collaboration.comments.home: [".csv"]`: a `.csv`'s comments part is their home.
+- The test hosts use `?kdm-state=` (was `?replica=`) and no longer send `othersReadOnly`.
+
 ## 0.2.5
 
 - Changes since 0.2.4.

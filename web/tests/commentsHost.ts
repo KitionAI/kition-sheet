@@ -8,7 +8,7 @@
  *
  * `?role=viewer|commenter` opens the document as that person; `?comments=0` opens it in a host that
  * offers no comment threads. `window.commentHostSeed` (set before the page loads) opens a file,
- * KDM state and threads another page saved (`commentHost.saved()`); with `?replica=0`, the file alone,
+ * KDM state and threads another page saved (`commentHost.saved()`); with `?kdm-state=0`, the file alone,
  * as an application that keeps no KDM state opens it.
  *
  * `?file=csv` opens `Budget.csv`, a plain-text file that takes no comment, in place of `Sample.xlsx`.
@@ -53,7 +53,7 @@ const csv = query.get('file') === 'csv'
 const fileName = csv ? 'Budget.csv' : 'Sample.xlsx'
 let file = seed ? decode(seed.file) : csv ? new TextEncoder().encode('Item,Cost\nRent,1200\nFood,450\n').buffer : await (await fetch('../sample/Sample.xlsx')).arrayBuffer()
 let version = seed?.version ?? '1'
-let kdmState: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('replica') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
+let kdmState: { snapshot: ArrayBuffer; blobs: ArrayBuffer; fileStamp: string } | null = seed && query.get('kdm-state') !== '0' ? { snapshot: decode(seed.snapshot), blobs: decode(seed.blobs), fileStamp: seed.version } : null
 
 const show = () => connection?.showComments(threads.map((thread) => ({ ...thread, anchor: { ...thread.anchor } })))
 
@@ -81,8 +81,8 @@ connection = await mountKit(frame, {
     name: fileName,
     bytes: file.slice(0),
     version,
-    ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: role === 'commenter', othersReadOnly: true } } : {}),
-    ...(!readOnly && me ? { comments: { me, name: query.get('name') ?? me, canComment: true, othersReadOnly: true } } : {}),
+    ...(readOnly ? { readOnly: true, comments: { me: `test-${role}`, name: role ?? '', canComment: role === 'commenter' } } : {}),
+    ...(!readOnly && me ? { comments: { me, name: query.get('name') ?? me, canComment: true } } : {}),
   },
   theme: { colorScheme: 'light', tokens: {} },
   locale: 'en-US',

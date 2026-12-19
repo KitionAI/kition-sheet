@@ -5,7 +5,7 @@ intent: >-
   Through the real kition-sheet process: the kit serves file.identity, and an .xlsx another
   program wrote (no Kition docId part) or an empty file carries no document id; file.fork writes
   the same bytes with no id, leaves the source as it was, and never replaces an existing file
-  (file_conflict). An .xlsx Kition saved names its document (owner approved 2026-12-04; see
+  (file_conflict). An .xlsx Kition saved names no document either (document-data A1; see
   names-its-document).
 layer: gate
 source:

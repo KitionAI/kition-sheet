@@ -4,7 +4,8 @@
 //! `mentions` (`{person, name, start, length}`, the range of `@Name` in the text in UTF-16 units),
 //! refuse one whose text is not `@` and the name, and `comment.list` gives them back; they follow
 //! the text through edits and the comment through sorting, cutting and copying, and the .xlsx holds
-//! them as [MS-XLSX] mentions, a person known only from a mention with `providerId="PeoplePicker"`.
+//! them as [MS-XLSX] mentions, a person known only from a mention with `providerId="PeoplePicker"`,
+//! written by name only (no user id of the host).
 //! A note mentions no one.
 //!
 //! A thread may be about a range of cells: anchored on one, it is on the active cell and about the
@@ -74,13 +75,18 @@ fn a_comment_names_the_people_it_mentions_and_the_file_keeps_them() {
     let persons = &s.doc().unwrap().wb.persons;
     let ann = persons.iter().find(|p| p.user_id.as_deref() == Some("ann@example.org")).expect("Ann is a person");
     assert_eq!((ann.display_name.as_str(), ann.provider_id.as_deref()), ("Ann Lee", Some("PeoplePicker")));
-    // Saved: standard mentions on the persons; opened again, the same.
+    // Saved: standard mentions on the persons, by name only (no user id of the host, KitCommon
+    // CM-C13); opened again, the same mentions.
     let (bytes, back) = reopened(&s);
     let threaded = part(&bytes, "xl/threadedComments/threadedComment1.xml");
     assert_eq!(threaded.matches("<mention ").count(), 3, "{threaded}");
-    assert!(threaded.contains(&format!("mentionpersonId=\"{}\"", ann.id)) && threaded.contains("startIndex=\"25\" length=\"3\""), "{threaded}");
+    let ann_in_file = kition_sheet_engine::model::guid("mention/Ann Lee");
+    assert!(threaded.contains(&format!("mentionpersonId=\"{ann_in_file}\"")) && threaded.contains("startIndex=\"25\" length=\"3\""), "{threaded}");
     let people = part(&bytes, "xl/persons/person.xml");
-    assert!(people.contains("userId=\"ann@example.org\" providerId=\"PeoplePicker\""), "{people}");
+    assert!(people.contains("userId=\"Ann Lee\" providerId=\"PeoplePicker\""), "{people}");
+    for user in ["ann@example.org", "user:bo", "user:cy"] {
+        assert!(!people.contains(user) && !threaded.contains(user), "no user id in the file: {user}");
+    }
     let c = back.sheets[0].comments.get(&at("B2")).unwrap();
     assert_eq!(c.info.mentions.len(), 2);
     assert_eq!(c.reply_info(0).mentions.len(), 1);

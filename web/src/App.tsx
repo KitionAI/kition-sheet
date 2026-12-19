@@ -975,14 +975,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     },
   }
   // Comments (KitCommon CM-C): the workbook's own threads on every host (Q3). A thread is on a cell
-  // (its corner, CommentMarks.tsx); a new one goes on the selection, named by the engine's anchor. The
-  // person's own comments are theirs to edit: a comment written here names its author's principal,
-  // one from the file its author's name. An editor deletes any comment, a commenter only their own
-  // (decision D4); the engine checks the same.
-  const me = host.init.document.comments?.me ?? null
-  const myName = host.init.document.comments?.name ?? null
-  const commenter = host.readOnly === true && host.init.document.comments?.canComment === true
-  const mine = (comment: { author: string; name?: string }) => (me !== null && comment.author === me) || (myName !== null && (comment.author === myName || comment.name === myName))
+  // (its corner, CommentMarks.tsx); a new one goes on the selection, named by the engine's anchor.
+  // Who edits and deletes which comment is the one rule of the shared comment commands (CM-C12),
+  // the panel's default: Sheet gives no canEdit or canDelete of its own.
   // A .csv or .tsv has no place for comments (owner 2026-12-18): the engine refuses the comment
   // commands, so New Comment's buttons and menu rows are off, and New Comment from the comments
   // panel or a shortcut says why instead of opening the field.
@@ -994,8 +989,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     markers: 'kit',
     selectionAnchor: plainText ? () => ({ refused: t('commentsUnsupported', { format: plainText }) }) : comments.anchor,
     markerVariant: () => 'cell',
-    canEdit: mine,
-    canDelete: (comment) => !commenter || mine(comment),
     // The panel's search, its filters (the person's own threads and those that mention them) and
     // its order: the workbook's (sheet by sheet, cell by cell), or the newest comment first.
     searchable: true,

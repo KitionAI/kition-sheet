@@ -88,7 +88,7 @@ function kept(before, after) {
 }
 
 try {
-  await page.goto(`${origin}/dev.html?modes=classic&replica=1`)
+  await page.goto(`${origin}/dev.html?modes=classic&kdm-state=1`)
   const opened = () => page.waitForFunction(() => document.getElementById('status')?.textContent?.includes(' open in '), null, { timeout: 60000 })
   await opened()
   const kit = page.frameLocator('#kit')

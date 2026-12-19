@@ -53,7 +53,8 @@ fn kept_parts_travel_with_the_kdm_state_and_survive_an_edit() {
     assert_eq!(read.sheets[0].kept, wb.sheets[0].kept);
 }
 
-/// Q5: a KDM state made from a file is of the document the file names; the file it saves names it.
+/// A KDM state made from a workbook is of the document the workbook names (a `.ksheet`'s); an Excel
+/// package names none (document-data A1), so one made from it is a new document.
 #[test]
 fn a_kdm_state_made_from_a_file_is_of_the_document_the_file_names() {
     let mut wb = rich();

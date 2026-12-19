@@ -429,27 +429,19 @@ fn sniff_mime(bytes: &[u8]) -> &'static str {
 }
 
 /// The KDM state a file of this kit embeds (`file.identity`, `file.fork`): a `.ksheet` holds it (its
-/// content). An Excel package that names its document (Kition's custom XML part, Q5) holds no
-/// KDM state, only that id: its identity is a KDM state that holds only the id (no content: the file
-/// is the content; the KDM state is made when it opens). An Excel package naming none (another
-/// program's), an empty file and other files carry none.
+/// content). An Excel package carries no Kition identity (document-data A1), nor do an empty file
+/// and other files.
 pub fn embedded_kdm_state(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     if kdm_model::ksheet::is_ksheet(file) {
         return kdm_model::ksheet::content(file).map(Some).map_err(|error| error.to_string());
     }
-    let Some(id) = kdm_model::xlsx_doc_id(file) else { return Ok(None) };
-    let doc_id = kition_kit::kdm::DocId::parse(&id).map_err(|error| error.to_string())?;
-    let schema = <kdm_model::SheetModel as kition_kit::session::KitModel>::schema();
-    let kdm_state = kition_kit::kdm::KdmState::create(schema, doc_id, kition_kit::kdm::ActorId::random()).map_err(|error| error.to_string())?;
-    kdm_state.content_snapshot().map(Some).map_err(|error| error.to_string())
+    Ok(None)
 }
 
 /// `file` holding the document `snapshot` (KDM content) instead (`file.fork`): a `.ksheet`'s
-/// content and `meta.json`'s docId are the snapshot's; an Excel package's Kition part names the
-/// snapshot's document id, every other part as it was; any other file is the same bytes.
+/// content and `meta.json`'s docId are the snapshot's; any other file is the same bytes.
 pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
-    let is_ksheet = kdm_model::ksheet::is_ksheet(file);
-    if !is_ksheet && kdm_model::xlsx_doc_id(file).is_none() {
+    if !kdm_model::ksheet::is_ksheet(file) {
         return Ok(file.to_vec());
     }
     let kdm_state = kition_kit::kdm::KdmState::load(
@@ -458,9 +450,6 @@ pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String
         kition_kit::kdm::ActorId::random(),
     )
     .map_err(|error| error.to_string())?;
-    if !is_ksheet {
-        return kdm_model::xlsx_with_doc_id(file, &kdm_state.doc_id().to_string()).map_err(|error| error.to_string());
-    }
     kdm_model::ksheet::encode(&kdm_state).map_err(|error| error.to_string())
 }
 

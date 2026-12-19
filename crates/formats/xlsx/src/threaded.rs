@@ -10,7 +10,10 @@
 //! mentions. What a comment made here lacks is made from what it names, so the same workbook
 //! writes the same bytes: a thread's id from its part and cell, a reply's from its place in the
 //! thread, and a writer's person from their name (`providerId="None"`, `userId` the name). Read
-//! back, such a made id is left out again.
+//! back, such a made id is left out again. A person Kition made for a mention
+//! (`providerId="PeoplePicker"`, named by the host's user id in the workbook) is written by name
+//! only, its `userId` the name and its id made from the name: no user id of the host goes into
+//! the file (KitCommon CM-C13); the document's comments part keeps the ids.
 //!
 //! A thread about a range of cells, not only its own, has the range in its first comment's
 //! extension list (`extLst`, which [MS-XLSX] 2.6.205 leaves open for extensions), as Kition's
@@ -36,6 +39,8 @@ pub const RANGE_URI: &str = "https://kition.ai/sheet/comment-range";
 const KITION_NS: &str = "https://kition.ai/sheet";
 /// The `providerId` of a person known only by name.
 const NO_PROVIDER: &str = "None";
+/// The `providerId` of a person Kition made for a mention ([MS-XLSX] 2.3.7.1).
+const PEOPLE_PICKER: &str = "PeoplePicker";
 
 /// The id made for the thread on `cell` of the sheet whose comments are part `n`.
 pub fn thread_id(n: u32, cell: CellRef) -> String {
@@ -50,6 +55,23 @@ fn reply_id(n: u32, cell: CellRef, i: usize) -> String {
 /// The id made for the person named `name`.
 fn person_id(name: &str) -> String {
     guid(&format!("person/{name}"))
+}
+
+/// A person as the file holds them: one Kition made for a mention (`providerId="PeoplePicker"`, its
+/// id made from the host's user id, `mention/<user id>`) by name only, its `userId` the name and its
+/// id made from the name (CM-C13); any other as it is.
+fn in_file(p: &Person) -> Person {
+    match p.user_id.as_deref() {
+        Some(user) if p.provider_id.as_deref() == Some(PEOPLE_PICKER) && p.id == guid(&format!("mention/{user}")) => {
+            Person { id: guid(&format!("mention/{}", p.display_name)), user_id: Some(p.display_name.clone()), ..p.clone() }
+        }
+        _ => p.clone(),
+    }
+}
+
+/// The id the file names the workbook person `id` by ([`in_file`]).
+fn id_in_file(persons: &[Person], id: &str) -> String {
+    persons.iter().find(|p| p.id == id).map_or_else(|| id.to_owned(), |p| in_file(p).id)
 }
 
 /// The id the thread on `cell` is written with.
@@ -84,7 +106,7 @@ fn comment_xml(
     if !info.created.is_empty() {
         let _ = write!(s, " dT=\"{}\"", esc_attr(&info.created));
     }
-    let _ = write!(s, " personId=\"{}\" id=\"{}\"", esc_attr(&person_of(persons, info, name)), esc_attr(id));
+    let _ = write!(s, " personId=\"{}\" id=\"{}\"", esc_attr(&id_in_file(persons, &person_of(persons, info, name))), esc_attr(id));
     if let Some(parent) = parent {
         let _ = write!(s, " parentId=\"{}\"", esc_attr(parent));
     }
@@ -98,7 +120,7 @@ fn comment_xml(
             let _ = write!(
                 s,
                 "<mention mentionpersonId=\"{}\" mentionId=\"{}\" startIndex=\"{}\" length=\"{}\"/>",
-                esc_attr(&m.person),
+                esc_attr(&id_in_file(persons, &m.person)),
                 esc_attr(&m.id),
                 m.start,
                 m.length
@@ -159,7 +181,9 @@ pub fn persons_xml(wb: &Workbook) -> Option<String> {
         user_id: Some(name.to_owned()),
         provider_id: Some(NO_PROVIDER.to_owned()),
     });
-    for p in wb.persons.iter().cloned().chain(made) {
+    let mut written = std::collections::HashSet::new();
+    // Two people Kition made for mentions of one name are one person of the file.
+    for p in wb.persons.iter().map(in_file).chain(made).filter(|p| written.insert(p.id.clone())) {
         let _ = write!(s, "<person displayName=\"{}\" id=\"{}\"", esc_attr(&p.display_name), esc_attr(&p.id));
         if let Some(user) = &p.user_id {
             let _ = write!(s, " userId=\"{}\"", esc_attr(user));

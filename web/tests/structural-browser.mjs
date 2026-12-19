@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { open } from './hand/harness.mjs'
 
-const e = await open({ query: 'locale=en-US&live=1&replica=1&presence=1&leases=1' })
+const e = await open({ query: 'locale=en-US&live=1&kdm-state=1&presence=1&leases=1' })
 try {
   await e.ask('cell.set', { cell: 'D8', input: 'saved' })
   await e.page.evaluate(async () => {

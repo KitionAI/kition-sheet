@@ -1,7 +1,7 @@
 format: 1
 id: sheet.file.workbooks/doc-id
 feature: sheet.file.workbooks
-intent: "A saved .xlsx names the KDM document it is a copy of in a custom XML part (urn:kition:sheet:1); opened again without its KDM state it is the same document, and other custom XML parts are kept beside it."
+intent: "A saved .xlsx carries no Kition identity (document-data A1): no document id is written, the urn:kition:sheet:1 part an older file holds is not read and is dropped on save, opened again without its KDM state it is a new KDM state of the same workbook, and other custom XML parts are kept as they were."
 layer: gate
 dimension: data-safety
 source:

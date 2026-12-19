@@ -404,7 +404,8 @@
         "comment.resolve",
         "comment.delete",
         "comment.move"
-      ]
+      ],
+      "home": [".csv"]
     }
   },
   "objectModel": {

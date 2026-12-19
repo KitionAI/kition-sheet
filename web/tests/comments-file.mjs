@@ -257,7 +257,7 @@ try {
 
   // Opened again from the .xlsx alone: the threads are as they were saved.
   {
-    const { page, kit, errors, until, markers, threads, thread } = await open('role=editor&comments=0&replica=0', seed)
+    const { page, kit, errors, until, markers, threads, thread } = await open('role=editor&comments=0&kdm-state=0', seed)
     await until(async () => (await threads()).length === 2)
     const first = await thread('B3')
     const second = await thread('D2')
@@ -275,7 +275,7 @@ try {
   // say where columns D, E and F and rows 2 and 6 begin on the canvas.
   {
     const placed = { file: placedNoteWorkbook().toString('base64'), version: '1', snapshot: '', blobs: '', threads: [] }
-    const { page, kit, errors, until, run, markers } = await open('role=editor&comments=0&replica=0', placed)
+    const { page, kit, errors, until, run, markers } = await open('role=editor&comments=0&kdm-state=0', placed)
     const box = kit.locator('[data-testid="sheet-note-box"][data-thread="Review!B2"]')
     await until(async () => (await markers.count()) === 5 && (await box.count()) === 1)
     const px = (value) => Number.parseFloat(value ?? '')

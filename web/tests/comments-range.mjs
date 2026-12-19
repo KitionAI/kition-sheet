@@ -196,7 +196,7 @@ try {
 
   // Opened again from the .xlsx alone: the thread is about the range.
   {
-    const { page, errors, until, threads, marker, outline, covers, away } = await open(`${AS_ADA}&replica=0`, seed)
+    const { page, errors, until, threads, marker, outline, covers, away } = await open(`${AS_ADA}&kdm-state=0`, seed)
     await until(async () => (await threads()).length === 1)
     const [thread] = await threads()
     step('reopened, the thread is about B3:D5 again', /!B3$/.test(thread?.id ?? '') && /!B3:D5$/.test(thread?.anchor?.label ?? '') && same(texts(thread), ['About the block', 'Seen from D4']), JSON.stringify(thread))

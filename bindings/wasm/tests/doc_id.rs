@@ -1,5 +1,5 @@
-//! A saved `.xlsx` names the KDM document it is a copy of (kit-data sheet.md Q5): opened again
-//! without the KDM state (in another workspace, say), it is the same document.
+//! A saved `.xlsx` carries no Kition identity (document-data A1): opened again without the KDM
+//! state (in another workspace, say), it is a new KDM state of the same workbook.
 
 use kdm_model::SheetModel;
 use kition_kit::KitDocument;
@@ -22,11 +22,10 @@ fn a_saved_workbook_opens_elsewhere_as_the_same_document() {
     doc.execute("cell.set", json!({ "cell": "A1", "input": "kept" })).unwrap_or_else(|error| panic!("cell.set: {error}"));
     let id = doc_id(&mut doc);
     let saved = doc.save(Some(NAME)).unwrap_or_else(|error| panic!("save: {error}"));
+    assert!(!saved.windows(id.len()).any(|window| window == id.as_bytes()), "the file does not name the document");
     let mut opened = SheetDocument::open(NAME, &saved).unwrap_or_else(|error| panic!("open: {error}"));
-    assert_eq!(doc_id(&mut opened), id);
-    // Saved again unchanged, the file is the same bytes and names the same document.
+    assert_ne!(doc_id(&mut opened), id, "opened from the file alone, a new KDM state");
+    assert_eq!(opened.execute("cell.get", json!({ "cell": "A1" })).unwrap_or_else(|error| panic!("cell.get: {error}"))["value"], json!("kept"));
+    // Saved again unchanged, the file is the same bytes.
     assert_eq!(opened.save(Some(NAME)).unwrap_or_else(|error| panic!("save: {error}")), saved);
-    // A new workbook is another document.
-    let mut other = SheetDocument::create("Other.xlsx", 0, 0).unwrap_or_else(|error| panic!("create: {error}"));
-    assert_ne!(doc_id(&mut other), id);
 }

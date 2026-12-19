@@ -17,8 +17,8 @@ fn every_persistence_identity_field_is_handled() {
         fields,
         [
             "names: Vec<String>",
-            // Q5: the document a file is a copy of; written from the KDM state's id on save, and
-            // the KDM state made under it on open (`kdm_model::file_doc_id`, tests/kept_parts.rs).
+            // The document a `.ksheet` holds (its KDM state's id), the KDM state made under it on
+            // open (`kdm_model::file_doc_id`, tests/kept_parts.rs); never written into an `.xlsx`.
             "document: Option<String>",
             "object: String",
             "axes: [Vec<String>; 2]",

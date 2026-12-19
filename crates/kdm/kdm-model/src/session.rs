@@ -72,8 +72,8 @@ fn may_hold_pictures(model: &SheetModel, exact: bool, id: &ObjectId) -> bool {
 
 impl SheetSession {
     /// A new KDM state holding `workbook`, written in its creating transaction (not an undo step).
-    /// The view is `workbook` itself. The KDM state is of the document the file names
-    /// (`identities.document`, Q5), or of a new one.
+    /// The view is `workbook` itself. The KDM state is of the document the workbook names (a
+    /// `.ksheet`'s, `identities.document`), or of a new one: an Excel package names none.
     pub fn create(workbook: &Workbook) -> Result<Self> {
         let mut blobs = MemoryBlobs::default();
         let mut ids = Ids::default();

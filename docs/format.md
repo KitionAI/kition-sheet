@@ -8,9 +8,8 @@ are written by hand. The layers this page builds on are in kition-sdk's
 ## The file and its entries
 
 A workbook is an Excel workbook, `.xlsx` (and `.xlsm`, `.xltx`, `.xltm`): a new workbook is one,
-and the `.xlsx` is read into the model and written from it. An `.xlsx` embeds no KDM state; it
-carries the document's id in a custom XML part (`urn:kition:sheet:1`), so the file reopens as the
-same document. `.xlsb`, `.ods`, `.csv` and the other formats `kit.json` lists are read only.
+and the `.xlsx` is read into the model and written from it. An `.xlsx` embeds no KDM state and
+carries no Kition identity: no document id and no user id of the host. `.xlsb`, `.ods`, `.csv` and the other formats `kit.json` lists are read only.
 
 The kit's own file, `.ksheet`, is written only when a person asks for it (File > Save as Kition
 Sheet) and by Kition One. It is the Kition document file of `KitModel` M25 to M27:

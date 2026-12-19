@@ -39,59 +39,47 @@ fn workbook() -> Vec<u8> {
     doc.save(Some("Budget.xlsx")).unwrap()
 }
 
-/// That workbook as another program writes it: no Kition part naming a document.
+/// That workbook as another program writes it: re-encoded from the workbook.
 fn foreign_workbook() -> Vec<u8> {
-    let mut wb = kition_sheet_kit::kdm_model::decode("Budget.xlsx", &workbook()).unwrap();
-    wb.identities.document = None;
+    let wb = kition_sheet_kit::kdm_model::decode("Budget.xlsx", &workbook()).unwrap();
     let bytes = kition_sheet_kit::kdm_model::encode("Budget.xlsx", &wb).unwrap();
-    assert_eq!(kition_sheet_kit::kdm_model::xlsx_doc_id(&bytes), None, "no Kition part");
+    assert!(!holds_doc_id(&bytes), "no Kition document id");
     bytes
 }
 
-/// An `.xlsx` Kition saved names its document (the custom XML docId part, Q5) though it embeds no
-/// KDM state: it and a byte copy are that document; its fork is an `.xlsx` naming a new id, every
-/// other part as it was, that opens as the same workbook.
+/// Whether a package holds a Kition document id anywhere (a `<docId>` part).
+fn holds_doc_id(package: &[u8]) -> bool {
+    use std::io::Read;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    (0..zip.len()).any(|i| {
+        let mut bytes = Vec::new();
+        zip.by_index(i).unwrap().read_to_end(&mut bytes).unwrap();
+        bytes.windows(b"<docId>".len()).any(|window| window == b"<docId>")
+    })
+}
+
+/// An `.xlsx` Kition saved carries no Kition identity (document-data A1): it and a byte copy name
+/// no document, and its fork is the same bytes with no id, that opens as the same workbook.
 #[tokio::test]
 async fn an_xlsx_naming_its_document_is_that_document_and_forks_under_a_new_id() {
     let dir = workspace("xlsx");
     let bytes = workbook();
-    let id = kition_sheet_kit::kdm_model::xlsx_doc_id(&bytes).expect("a saved workbook names its document");
+    assert!(!holds_doc_id(&bytes), "a saved workbook names no document");
     std::fs::write(dir.join("Budget.xlsx"), &bytes).unwrap();
     std::fs::copy(dir.join("Budget.xlsx"), dir.join("Copy.xlsx")).unwrap();
     let kit = launch(&dir).await;
     for path in ["Budget.xlsx", "Copy.xlsx"] {
-        assert_eq!(kit.identity(path, LIMIT).await.unwrap().doc_id.map(|id| id.to_string()), Some(id.clone()), "{path}");
+        assert_eq!(kit.identity(path, LIMIT).await.unwrap().doc_id, None, "{path}");
     }
     let fork = kit.fork("Budget.xlsx", "Fork.xlsx", LIMIT).await.unwrap();
-    let fork_id = fork.doc_id.map(|id| id.to_string()).expect("the fork has an id");
-    assert_ne!(fork_id, id);
+    assert_eq!(fork.doc_id, None, "the fork names no document");
     let forked = std::fs::read(dir.join("Fork.xlsx")).unwrap();
-    assert_eq!(kition_sheet_kit::kdm_model::xlsx_doc_id(&forked).as_deref(), Some(fork_id.as_str()));
-    assert_eq!(kit.identity("Fork.xlsx", LIMIT).await.unwrap().doc_id.map(|id| id.to_string()), Some(fork_id.clone()));
-    assert_eq!(parts_but_ours(&forked), parts_but_ours(&bytes), "every other part as it was");
+    assert_eq!(forked, bytes, "the fork is the same bytes");
     assert_eq!(std::fs::read(dir.join("Budget.xlsx")).unwrap(), bytes, "the source is unchanged");
     let mut opened = SheetDocument::open("Fork.xlsx", &forked).unwrap();
     assert_eq!(opened.execute("cell.get", json!({ "cell": "C1" })).unwrap()["value"], json!(2400.0));
-    opened.version().unwrap();
-    assert_eq!(opened.doc_id().as_deref(), Some(fork_id.as_str()), "opened, its KDM state is the fork's document");
     kit.shutdown(Duration::from_secs(5)).await;
     let _ = std::fs::remove_dir_all(dir);
-}
-
-/// Every entry of a package but Kition's document id part, with its bytes.
-fn parts_but_ours(package: &[u8]) -> Vec<(String, Vec<u8>)> {
-    use std::io::Read;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
-    let mut parts = Vec::new();
-    for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).unwrap();
-        let mut bytes = Vec::new();
-        entry.read_to_end(&mut bytes).unwrap();
-        if !bytes.windows(b"<docId>".len()).any(|window| window == b"<docId>") {
-            parts.push((entry.name().to_owned(), bytes));
-        }
-    }
-    parts
 }
 
 #[tokio::test]

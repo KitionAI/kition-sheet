@@ -56,12 +56,11 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    other workbooks, slicers, timelines, connections, the data model) are not updated when rows or
    columns move, and opening says so. The kept parts travel with the KDM state in the workbook's and
    the sheets' `props`.
-   An `.xlsx` names the KDM document it is a copy of in `customXml/item<N>.xml`
-   (`<kition xmlns="urn:kition:sheet:1"><docId>…</docId></kition>`, with its properties part,
-   `crates/formats/xlsx/src/docid.rs`, `WorkbookIdentities::document`), numbered after the custom
-   XML parts it keeps. Opening a file without its KDM state makes the KDM state under that id
-   (`kdm_model::file_doc_id`), so a workbook carried to another workspace is the same document;
-   every save writes the KDM state's id. Object ids stay in `xl/kition/identities.json`.
+   An `.xlsx` carries no Kition identity (document-data A1): no document id is written, and the
+   `customXml` part an older build wrote (`<kition xmlns="urn:kition:sheet:1"><docId>`) is not read
+   and is dropped on save (`crates/formats/xlsx/src/docid.rs`). Opening a file without its KDM
+   state makes a new KDM state. `WorkbookIdentities::document` is only a `.ksheet`'s id. Object ids
+   stay in `xl/kition/identities.json`.
 
 ## Never crash
 
@@ -170,8 +169,7 @@ Conservative fallbacks still prevent a complete precision claim.
 
 Kition Sheet's own format, for when a person asks for it (File › Save as Kition Sheet) and for
 Kition One. A new workbook is an `.xlsx` (`kit.json` `creates` lists it first; the second entry
-makes a `.ksheet` for that explicit choice): `Session::new_workbook` gives it a document id, which
-its custom XML part (`urn:kition:sheet:1`) carries, so the file reopens as the same document.
+makes a `.ksheet` for that explicit choice); the `.xlsx` carries no document id.
 `crates/formats/ksheet` gives the format's parameters (media type `application/vnd.kition.sheet+zip`,
 `kition.sheet`, `kit.sheet`, the error codes `not-a-sheet`, `damaged`, `newer-version`) to
 kition-sdk's `kition-container`, the one reader and writer of the Kition document file (KitModel
@@ -375,7 +373,9 @@ comment changes only these objects. Rows and columns moving keep the thread's to
 An `.xlsx` carries a thread as [MS-XLSX] gives it: the sheet's threaded comments part (each comment
 with its `id`, `personId`, `dT` and mentions, the replies with `parentId`, `done` when resolved),
 the people in `xl/persons/person.xml` (with their `userId` and `providerId`; a writer known only by
-name has `providerId="None"`), and a placeholder in the comments part for readers without threaded
+name has `providerId="None"`; a person Kition made for a mention, `providerId="PeoplePicker"`, is
+written by name only, its `userId` the name: no user id of the host goes into the file, KitCommon
+CM-C13, and the document's comments part keeps the ids), and a placeholder in the comments part for readers without threaded
 comments (author `tc=<id>`, `xr:uid` the thread's id). A note is a legacy comment (its runs and
 `xr:uid` as the file had them) with its VML shape (its anchor counted from the cell, so it moves
 with it, its size, fill and border colour), `x:Visible` when it is shown; the grid draws a shown

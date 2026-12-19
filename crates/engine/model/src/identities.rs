@@ -6,8 +6,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorkbookIdentities {
     pub names: Vec<String>,
-    /// The KDM document the file is a copy of (kit-data sheet.md Q5): an `.xlsx` carries it in a
-    /// custom XML part, so the same workbook opened in another workspace is the same document.
+    /// The KDM document a `.ksheet` holds (its KDM state's own id), so the workbook it decodes to
+    /// makes a KDM state of that document. Never written into an Excel package (document-data A1).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub document: Option<String>,
 }

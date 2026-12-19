@@ -2,9 +2,9 @@ format: 1
 id: sheet.platform.document-identity/names-its-document
 feature: sheet.platform.document-identity
 intent: >-
-  Through the real kition-sheet process: an .xlsx Kition saved carries its document id in its
-  customXml part, so file.identity answers that id for the file and for a byte copy of it, and
-  file.fork writes the copy under a new id with every other part of the package unchanged.
+  Through the real kition-sheet process: an .xlsx Kition saved carries no Kition identity
+  (document-data A1), so file.identity answers none for the file and for a byte copy of it, and
+  file.fork writes the same bytes with no id, which open as the same workbook.
 layer: gate
 source:
   kind: synthetic

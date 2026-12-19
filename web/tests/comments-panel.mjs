@@ -7,7 +7,8 @@
 // - `@` in a new comment, a reply and an edit offers the host's people; the comment's mentions
 //   reach comment.list, show marked in the panel, and the host is told once of the people each
 //   post adds; saved, the .xlsx holds them as the format's mentions with the mentioned person in
-//   the persons part, and opened again from the file alone they read back the same;
+//   the persons part by name only (no user id, KitCommon CM-C13), and opened again from the file
+//   alone they read back the same, each named by its name;
 // - a thread lives its whole life through the panel: new, reply, edit, go to, resolve, delete,
 //   save and reopen.
 import { inflateRawSync } from 'node:zlib'
@@ -190,13 +191,14 @@ try {
     await until(async () => (await host()).notices.length === 3)
     step('and the host is told of Bo only', (await host()).notices.length === 3 && same((await host()).notices[2]?.people, ['user:bo']), JSON.stringify((await host()).notices))
 
-    // Saved: the format's mentions, the mentioned person in the persons part.
+    // Saved: the format's mentions, the mentioned person in the persons part by name only.
     seed = await save()
     const parts = seed ? zipEntries(Buffer.from(seed.file, 'base64'), /^xl\/(threadedComments\/|persons\/)[^/]*\.xml$/) : {}
     const threaded = Object.entries(parts).filter(([name]) => name.startsWith('xl/threadedComments/')).map(([, part]) => part).join('')
     const persons = (parts['xl/persons/person.xml'] ?? '').match(/<person\b[^>]*>/g)?.map(attributes) ?? []
-    const bo = persons.find((person) => person.userId === 'user:bo')
-    step('the persons part holds Bo, found by the people picker', bo?.displayName === 'Bo Chen' && bo?.providerId === 'PeoplePicker' && Boolean(bo?.id), JSON.stringify(persons))
+    const bo = persons.find((person) => person.displayName === 'Bo Chen')
+    step('the persons part holds Bo, found by the people picker, by name only', bo?.userId === 'Bo Chen' && bo?.providerId === 'PeoplePicker' && Boolean(bo?.id), JSON.stringify(persons))
+    step('and no user id of the host', !/user:/.test(parts['xl/persons/person.xml'] ?? '') && !/user:/.test(threaded), parts['xl/persons/person.xml'])
     const marks = (threaded.match(/<mention\b[^>]*>/g) ?? []).map(attributes)
     const first = marks.find((mark) => mark.mentionpersonId === bo?.id && mark.startIndex === '14')
     step('the threaded comment holds the mention of Bo at 14, 8 units long', first?.length === '8' && /^\{[0-9A-F-]+\}$/i.test(first?.mentionId ?? ''), JSON.stringify(marks))
@@ -254,18 +256,19 @@ try {
     await page.context().close()
   }
 
-  // Opened again from the .xlsx alone: the mentions read back, marked in the panel.
+  // Opened again from the .xlsx alone: the mentions read back, each named by its name (the file
+  // holds no user id), marked in the panel.
   {
-    const { page, kit, errors, until, thread, row } = await open(`${AS_ADA}&people=1&replica=0`, seed)
+    const { page, kit, errors, until, thread, row } = await open(`${AS_ADA}&people=1&kdm-state=0`, seed)
     await until(async () => (await thread('H2'))?.comments?.length === 2)
     const back = await thread('H2')
-    step('reopened, the comment\'s mention is the same', sameMarks(back?.comments?.[0]?.mentions, [mentioned]), JSON.stringify(back))
-    step('and the reply\'s', sameMarks(back?.comments?.[1]?.mentions, [{ person: 'user:cy', name: 'Cy Lee', start: 8, length: 7 }, { person: 'user:bo', name: 'Bo Chen', start: 20, length: 8 }]), JSON.stringify(back?.comments?.[1]))
-    step('and Cy\'s mention of Ada', sameMarks((await thread('D6'))?.comments?.[0]?.mentions, [{ person: ADA.id, name: ADA.name, start: 0, length: 9 }]), JSON.stringify(await thread('D6')))
+    step('reopened, the comment\'s mention is the same', sameMarks(back?.comments?.[0]?.mentions, [{ ...mentioned, person: mentioned.name }]), JSON.stringify(back))
+    step('and the reply\'s', sameMarks(back?.comments?.[1]?.mentions, [{ person: 'Cy Lee', name: 'Cy Lee', start: 8, length: 7 }, { person: 'Bo Chen', name: 'Bo Chen', start: 20, length: 8 }]), JSON.stringify(back?.comments?.[1]))
+    step('and Cy\'s mention of Ada', sameMarks((await thread('D6'))?.comments?.[0]?.mentions, [{ person: ADA.name, name: ADA.name, start: 0, length: 9 }]), JSON.stringify(await thread('D6')))
     await kit.getByTestId('sheet-comments').click()
     const marked = row('H2').locator('.kui-comment-mention')
     await until(async () => (await marked.count()) === 1)
-    step('the mention is marked in the panel again', (await marked.count()) === 1 && (await marked.getAttribute('data-person')) === 'user:bo')
+    step('the mention is marked in the panel again', (await marked.count()) === 1 && (await marked.getAttribute('data-person')) === 'Bo Chen')
     step('no page errors (reopened)', errors.length === 0, errors.join(' | '))
     await page.context().close()
   }
@@ -322,7 +325,7 @@ try {
     step('no page errors (life)', errors.length === 0, errors.join(' | '))
     await page.context().close()
 
-    const again = await open(`${AS_ADA}&replica=0`, saved)
+    const again = await open(`${AS_ADA}&kdm-state=0`, saved)
     await again.until(async () => (await again.thread('C4')) != null)
     const back = await again.thread('C4')
     step('reopened, the thread is as it was: its reply edited, resolved', same(texts(back), ['Life of a thread', 'First reply, edited']) && back?.resolved === true && (await again.thread('E4')) == null, JSON.stringify(back))
