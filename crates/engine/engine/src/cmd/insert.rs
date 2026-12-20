@@ -629,6 +629,15 @@ fn table_styles(s: &mut Session, p: &Json) -> Result<Json> {
     }))
 }
 
+/// A new table style's `xr9:uid`: a GUID (`{8-4-4-4-12}` hexadecimal digits) of a newly minted
+/// object id's 128 bits. An object id's text is not a GUID since SDK 0.2.10 (22 base-62 digits),
+/// so its value is written in the GUID form.
+fn new_style_guid() -> String {
+    let value = kdm_model::kition_kit::kdm::ObjectId::new().to_u128().unwrap_or_default();
+    let hex = format!("{value:032x}");
+    format!("{{{}-{}-{}-{}-{}}}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
+
 fn table_new_style(s: &mut Session, p: &Json) -> Result<Json> {
     let name = str_param(p, "name").map(str::trim).filter(|n| !n.is_empty()).ok_or_else(|| bad("table.newStyle", "missing `name`"))?.to_string();
     if name.chars().count() > 255 {
@@ -665,7 +674,7 @@ fn table_new_style(s: &mut Session, p: &Json) -> Result<Json> {
         .as_ref()
         .and_then(|old| wb.table_styles.styles.iter().find(|style| style.name.eq_ignore_ascii_case(old)))
         .map(kdm_model::table_style_uid)
-        .unwrap_or_else(|| format!("{{{}}}", kdm_model::kition_kit::kdm::ObjectId::new()));
+        .unwrap_or_else(new_style_guid);
     edit(s, |cx| {
         let ts = &mut cx.wb.table_styles;
         let def = TableStyleDef { name: name.clone(), table: None, pivot: Some(false), uid: Some(uid), elements };

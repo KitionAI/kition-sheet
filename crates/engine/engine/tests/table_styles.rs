@@ -366,6 +366,27 @@ fn custom(s: &mut Session) {
     );
 }
 
+/// Whether `uid` is a GUID as an `.xlsx` writes one: `{8-4-4-4-12}` hexadecimal digits.
+fn is_guid(uid: &str) -> bool {
+    let Some(inner) = uid.strip_prefix('{').and_then(|rest| rest.strip_suffix('}')) else { return false };
+    inner.len() == 36 && inner.char_indices().all(|(at, c)| if matches!(at, 8 | 13 | 18 | 23) { c == '-' } else { c.is_ascii_hexdigit() })
+}
+
+/// A new table style's `xr9:uid` is a GUID, also since object ids are 22 base-62 digits (SDK
+/// 0.2.10), and the saved file keeps it.
+#[test]
+fn a_new_table_styles_uid_is_a_guid() {
+    let mut s = session();
+    custom(&mut s);
+    let uid = s.doc().unwrap().wb.table_styles.styles.iter().find(|style| style.name == "我的样式").and_then(|style| style.uid.clone());
+    let uid = uid.unwrap_or_else(|| panic!("the new style has a uid"));
+    assert!(is_guid(&uid), "a GUID: {uid}");
+    let bytes = save_bytes(&s.doc().unwrap().wb, "Book.xlsx").unwrap();
+    let wb: Workbook = open_bytes("Book.xlsx", &bytes).unwrap().0;
+    let reopened = wb.table_styles.styles.iter().find(|style| style.name == "我的样式").and_then(|style| style.uid.clone());
+    assert_eq!(reopened.as_deref(), Some(uid.as_str()), "the file keeps it");
+}
+
 #[test]
 fn styles_of_the_workbooks_own_are_kept_and_saved() {
     let mut s = session();
