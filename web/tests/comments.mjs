@@ -109,7 +109,7 @@ try {
     await write('Check B3')
     await until(async () => (await threads()).length === 1)
     const first = (await threads())[0]
-    step('New Comment writes the thread into the workbook on B3', /!B3$/.test(first?.id ?? '') && JSON.stringify(first).includes('Check B3'), JSON.stringify(await threads()))
+    step('New Comment writes the thread into the workbook on B3', /!B3$/.test(first?.anchor?.label ?? '') && JSON.stringify(first).includes('Check B3'), JSON.stringify(await threads()))
     step('nothing goes to the host\'s comment.create', (await host()).created.length === 0, JSON.stringify((await host()).created))
     await until(async () => (await markers.count()) === 1)
     step('the thread shows as a marker', (await markers.count()) === 1)
@@ -131,7 +131,7 @@ try {
     const after = await markers.first().boundingBox()
     step('the marker follows inserted rows and columns', after && before && after.y > before.y + 30 && after.x > before.x + 30, `${JSON.stringify(before)} -> ${JSON.stringify(after)}`)
     const moved = (await threads())[0]
-    step('the thread is at C5 now', /!C5$/.test(moved?.id ?? ''), JSON.stringify(moved))
+    step('the thread is at C5 now', /!C5$/.test(moved?.anchor?.label ?? ''), JSON.stringify(moved))
     const located = await page.evaluate(async () => window.commentHost.connection().locateComments([{ ids: ['nowhere', 'r', 'c'], label: 'Sheet1!C5' }]))
     step('comments/locate finds no host anchor (the kit keeps none)', JSON.stringify(located) === '[false]', JSON.stringify(located))
 
@@ -140,11 +140,14 @@ try {
     await page.keyboard.press('ControlOrMeta+Alt+m')
     await write('Shortcut on B4')
     await until(async () => (await threads()).length === 2)
-    step('the shortcut writes a thread on B4', (await threads()).some((thread) => /!B4$/.test(thread.id) && JSON.stringify(thread).includes('Shortcut on B4')), JSON.stringify(await threads()))
+    step('the shortcut writes a thread on B4', (await threads()).some((thread) => /!B4$/.test(thread.anchor?.label ?? '') && JSON.stringify(thread).includes('Shortcut on B4')), JSON.stringify(await threads()))
     step('still nothing goes to comment.create, and no error', (await host()).created.length === 0 && (await toasts()) === '', `${JSON.stringify((await host()).created)} ${await toasts()}`)
     await until(async () => (await markers.count()) === 2)
 
-    // A resolved thread is not marked.
+    // A resolved thread is not marked (once it is not the selected one: the B3 thread stays
+    // selected since its marker was clicked, and its id no longer changes as its cell moves).
+    const other = (await threads()).find((thread) => thread.id !== moved.id)
+    await markers.and(kit.locator(`[data-thread="${other?.id}"]`)).click()
     await run('comment.resolve', { id: moved.id })
     await until(async () => !(await ids()).includes(moved.id))
     step('a resolved thread has no marker', !(await ids()).includes(moved.id), JSON.stringify(await ids()))
@@ -203,7 +206,7 @@ try {
     await add.click()
     await write('A commenter asks')
     await until(async () => (await threads()).length === 2)
-    step('a commenter\'s comment is the workbook\'s thread', (await threads()).some((thread) => /!C4$/.test(thread.id) && JSON.stringify(thread).includes('A commenter asks')) && (await host()).created.length === 0, `${JSON.stringify(await threads())} ${JSON.stringify((await host()).created)} ${await toasts()}`)
+    step('a commenter\'s comment is the workbook\'s thread', (await threads()).some((thread) => /!C4$/.test(thread.anchor?.label ?? '') && JSON.stringify(thread).includes('A commenter asks')) && (await host()).created.length === 0, `${JSON.stringify(await threads())} ${JSON.stringify((await host()).created)} ${await toasts()}`)
     await until(async () => (await markers.count()) === 2)
     step('and shows as a marker beside the editor\'s', (await markers.count()) === 2)
     step('no page errors (commenter)', errors.length === 0, errors.join(' | '))

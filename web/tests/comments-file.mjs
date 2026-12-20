@@ -62,7 +62,8 @@ async function open(query, seed = null) {
     const list = await run('comment.list', {})
     return Array.isArray(list) ? list : []
   }
-  const thread = async (cell) => (await threads()).find((t) => t.id.endsWith(`!${cell}`))
+  // A thread by its cell: its anchor's label (`Sheet1!B3`); its id is `thread:<object id>`.
+  const thread = async (cell) => (await threads()).find((t) => t.anchor?.label?.endsWith(`!${cell}`))
   const write = async (text) => {
     const field = kit.getByTestId('sheet-comments-panel-composer-input')
     await until(() => field.isVisible())
@@ -275,13 +276,15 @@ try {
   // say where columns D, E and F and rows 2 and 6 begin on the canvas.
   {
     const placed = { file: placedNoteWorkbook().toString('base64'), version: '1', snapshot: '', blobs: '', threads: [] }
-    const { page, kit, errors, until, run, markers } = await open('role=editor&comments=0&kdm-state=0', placed)
-    const box = kit.locator('[data-testid="sheet-note-box"][data-thread="Review!B2"]')
-    await until(async () => (await markers.count()) === 5 && (await box.count()) === 1)
+    const { page, kit, errors, until, run, markers, thread } = await open('role=editor&comments=0&kdm-state=0', placed)
+    await until(async () => (await markers.count()) === 5)
+    const placedNote = (await thread('B2'))?.id
+    const box = kit.locator(`[data-testid="sheet-note-box"][data-thread="${placedNote}"]`)
+    await until(async () => (await box.count()) === 1)
     const px = (value) => Number.parseFloat(value ?? '')
     // The canvas point a marker stands for: its cell's top-right corner (the target hangs left of it).
     const corner = async (cell) => {
-      const at = await kit.locator(`[data-testid="sheet-comment-marker"][data-thread="Review!${cell}"]`).evaluate((el) => [el.style.left, el.style.top])
+      const at = await kit.locator(`[data-testid="sheet-comment-marker"][data-thread="${(await thread(cell))?.id}"]`).evaluate((el) => [el.style.left, el.style.top])
       return { x: px(at[0]) + 16, y: px(at[1]) }
     }
     const rect = async () => {
@@ -316,7 +319,9 @@ try {
     await run('column.show', { cols: 'E' })
     // A row inserted above: the note is on B3 and its box goes down with it.
     await run('row.insert', { rows: '1:1' })
-    const moved = kit.locator('[data-testid="sheet-note-box"][data-thread="Review!B3"]')
+    // The note is on B3 now (a note the file gave no id is named by its place, so its id follows it).
+    await until(async () => (await thread('B3')) != null)
+    const moved = kit.locator(`[data-testid="sheet-note-box"][data-thread="${(await thread('B3'))?.id}"]`)
     await until(async () => (await moved.count()) === 1)
     const top = px(await moved.evaluate((el) => el.style.top))
     const row3 = (await corner('B3')).y

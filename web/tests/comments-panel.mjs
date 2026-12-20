@@ -65,10 +65,11 @@ async function open(query, seed = null) {
     const list = await run('comment.list', {})
     return Array.isArray(list) ? list : []
   }
-  const thread = async (cell) => (await threads()).find((t) => t.id.endsWith(`!${cell}`))
+  // A thread by its cell, its anchor's first cell (`Sheet1!H2`): its id is `thread:<object id>`.
+  const thread = async (cell) => (await threads()).find((t) => cellOf(t) === cell)
   // The threads the panel lists, in its order (their ids).
   const listed = () => kit.getByTestId('sheet-comments-panel-thread').evaluateAll((all) => all.map((row) => row.getAttribute('data-thread')))
-  const row = (cell) => kit.locator(`[data-testid="sheet-comments-panel-thread"][data-thread$="!${cell}"]`)
+  const row = async (cell) => kit.locator(`[data-testid="sheet-comments-panel-thread"][data-thread="${(await thread(cell))?.id}"]`)
   const host = () => page.evaluate(() => ({ notices: window.commentHost.notices, queries: window.commentHost.mentionQueries }))
   // Types `text` at the end of a comment field, a key at a time (the field follows the caret).
   const typeIn = async (field, text) => {
@@ -123,7 +124,10 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /** Mentions in one key order, to compare them. */
 const marksOf = (list) => (list ?? []).map(({ person, name, start, length }) => ({ person, name, start, length }))
 const sameMarks = (a, b) => same(marksOf(a), marksOf(b))
-const ends = (ids, cells) => ids.length === cells.length && ids.every((id, i) => id?.endsWith(`!${cells[i]}`))
+/** A thread's cell: its anchor's first cell (`Sheet1!B2:D4` is on B2). */
+const cellOf = (thread) => (thread?.anchor?.label ?? '').split('!').pop()?.split(':')[0]
+/** Whether the threads `ids` are on `cells`, in that order (`cellAt`: each thread's cell by its id). */
+const ends = (ids, cells, cellAt) => ids.length === cells.length && ids.every((id, i) => cellAt.get(id) === cells[i])
 
 let seed = null
 let mentioned = null
@@ -161,17 +165,17 @@ try {
     await until(async () => (await host()).notices.length === 1)
     const [notice] = (await host()).notices
     step('the host is told once, of Bo', (await host()).notices.length === 1 && same(notice?.people, ['user:bo']) && notice?.message === 'Please review @Bo Chen today', JSON.stringify((await host()).notices))
-    const marked = row('H2').locator('.kui-comment-mention')
+    const marked = (await row('H2')).locator('.kui-comment-mention')
     await until(async () => (await marked.count()) === 1)
     step('the mention is marked in the panel', (await marked.count()) === 1 && (await marked.textContent()) === '@Bo Chen' && (await marked.getAttribute('data-person')) === 'user:bo', String(await marked.count()))
 
     // A reply that mentions Cy.
-    await row('H2').getByTestId('sheet-comments-panel-thread-body').first().click()
-    const reply = row('H2').getByTestId('sheet-comments-panel-thread-reply-input')
+    await (await row('H2')).getByTestId('sheet-comments-panel-thread-body').first().click()
+    const reply = (await row('H2')).getByTestId('sheet-comments-panel-thread-reply-input')
     await until(() => reply.isVisible())
     await typeIn(reply, 'Thanks, ')
     await mention(reply, '@Cy', 'Cy Lee')
-    await row('H2').getByTestId('sheet-comments-panel-thread-reply-send').click()
+    await (await row('H2')).getByTestId('sheet-comments-panel-thread-reply-send').click()
     await until(async () => (await thread('H2'))?.comments?.length === 2)
     const replied = await thread('H2')
     step('a reply\'s mention reaches comment.list', replied?.comments?.[1]?.body === 'Thanks, @Cy Lee' && sameMarks(replied?.comments?.[1]?.mentions, [{ person: 'user:cy', name: 'Cy Lee', start: 8, length: 7 }]), JSON.stringify(replied?.comments?.[1]))
@@ -179,12 +183,12 @@ try {
     step('and the host is told of Cy', (await host()).notices.length === 2 && same((await host()).notices[1]?.people, ['user:cy']), JSON.stringify((await host()).notices))
 
     // The reply edited to mention Bo as well: only Bo, whom the edit adds, is told.
-    await row('H2').getByTestId('sheet-comments-panel-thread-edit').last().click()
-    const editor = row('H2').getByTestId('sheet-comments-panel-thread-editor-input')
+    await (await row('H2')).getByTestId('sheet-comments-panel-thread-edit').last().click()
+    const editor = (await row('H2')).getByTestId('sheet-comments-panel-thread-editor-input')
     await until(() => editor.isVisible())
     await typeIn(editor, ' and ')
     await mention(editor, '@Bo', 'Bo Chen')
-    await row('H2').getByTestId('sheet-comments-panel-thread-editor-send').click()
+    await (await row('H2')).getByTestId('sheet-comments-panel-thread-editor-send').click()
     await until(async () => (await thread('H2'))?.comments?.[1]?.mentions?.length === 2)
     const edited = (await thread('H2'))?.comments?.[1]
     step('an edit\'s mention reaches comment.list, the earlier one kept', edited?.body === 'Thanks, @Cy Lee and @Bo Chen' && sameMarks(edited?.mentions, [{ person: 'user:cy', name: 'Cy Lee', start: 8, length: 7 }, { person: 'user:bo', name: 'Bo Chen', start: 20, length: 8 }]), JSON.stringify(edited))
@@ -217,20 +221,21 @@ try {
 
     // Search: the threads whose text matches.
     const all = (await threads()).map((t) => t.id)
+    const cellAt = new Map((await threads()).map((t) => [t.id, cellOf(t)]))
     const search = kit.getByTestId('sheet-comments-panel-search')
     await search.fill('regional')
-    await until(async () => ends(await listed(), ['D6']))
-    step('search narrows the list to the matching thread', ends(await listed(), ['D6']), JSON.stringify(await listed()))
+    await until(async () => ends(await listed(), ['D6'], cellAt))
+    step('search narrows the list to the matching thread', ends(await listed(), ['D6'], cellAt), JSON.stringify(await listed()))
     await search.fill('bo chen')
     await until(async () => (await listed()).length === 3)
-    step('and searches the writers\' names', same([...(await listed())].sort(), all.filter((id) => !id.endsWith('!D6')).sort()), JSON.stringify(await listed()))
+    step('and searches the writers\' names', same([...(await listed())].sort(), all.filter((id) => cellAt.get(id) !== 'D6').sort()), JSON.stringify(await listed()))
     await search.fill('')
     await until(async () => (await listed()).length === 4)
 
     // Filters.
     const filter = async (name, cells) => {
       await kit.getByTestId(`sheet-comments-panel-filter-${name}`).click()
-      const want = all.filter((id) => cells.some((cell) => id.endsWith(`!${cell}`)))
+      const want = all.filter((id) => cells.includes(cellAt.get(id)))
       await until(async () => same(await listed(), want))
       const pressed = await kit.locator('[data-testid^="sheet-comments-panel-filter-"][aria-pressed="true"]').evaluateAll((all) => all.map((b) => b.getAttribute('data-testid')))
       step(`the ${name} filter shows ${cells.join(', ')}`, same(await listed(), want), `${JSON.stringify(await listed())} pressed ${JSON.stringify(pressed)}`)
@@ -246,8 +251,8 @@ try {
     step('the list is in the workbook\'s order at first', (await sort.inputValue()) === 'position' && same(await listed(), all), `${await sort.inputValue()} ${JSON.stringify(await listed())}`)
     await sort.selectOption('newest')
     const newest = ['H2', 'D6', 'F3', 'B2']
-    await until(async () => ends(await listed(), newest))
-    step('sorted by newest, the newest comment comes first', ends(await listed(), newest) && !same(newest.map((cell) => all.find((id) => id.endsWith(`!${cell}`))), all), JSON.stringify(await listed()))
+    await until(async () => ends(await listed(), newest, cellAt))
+    step('sorted by newest, the newest comment comes first', ends(await listed(), newest, cellAt) && !same(newest.map((cell) => all.find((id) => cellAt.get(id) === cell)), all), JSON.stringify(await listed()))
     await sort.selectOption('position')
     await until(async () => same(await listed(), all))
     step('and back in the workbook\'s order', same(await listed(), all), JSON.stringify(await listed()))
@@ -266,7 +271,7 @@ try {
     step('and the reply\'s', sameMarks(back?.comments?.[1]?.mentions, [{ person: 'Cy Lee', name: 'Cy Lee', start: 8, length: 7 }, { person: 'Bo Chen', name: 'Bo Chen', start: 20, length: 8 }]), JSON.stringify(back?.comments?.[1]))
     step('and Cy\'s mention of Ada', sameMarks((await thread('D6'))?.comments?.[0]?.mentions, [{ person: ADA.name, name: ADA.name, start: 0, length: 9 }]), JSON.stringify(await thread('D6')))
     await kit.getByTestId('sheet-comments').click()
-    const marked = row('H2').locator('.kui-comment-mention')
+    const marked = (await row('H2')).locator('.kui-comment-mention')
     await until(async () => (await marked.count()) === 1)
     step('the mention is marked in the panel again', (await marked.count()) === 1 && (await marked.getAttribute('data-person')) === 'Bo Chen')
     step('no page errors (reopened)', errors.length === 0, errors.join(' | '))
@@ -289,27 +294,27 @@ try {
     await until(async () => (await thread('C4')) != null)
     step('New Comment starts the thread on C4', same(texts(await thread('C4')), ['Life of a thread']), JSON.stringify(await thread('C4')))
 
-    await row('C4').getByTestId('sheet-comments-panel-thread-body').first().click()
-    const reply = row('C4').getByTestId('sheet-comments-panel-thread-reply-input')
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-body').first().click()
+    const reply = (await row('C4')).getByTestId('sheet-comments-panel-thread-reply-input')
     await until(() => reply.isVisible())
     await reply.fill('First reply')
-    await row('C4').getByTestId('sheet-comments-panel-thread-reply-send').click()
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-reply-send').click()
     await until(async () => (await thread('C4'))?.comments?.length === 2)
     step('Reply adds to it', same(texts(await thread('C4')), ['Life of a thread', 'First reply']), JSON.stringify(await thread('C4')))
 
-    await row('C4').getByTestId('sheet-comments-panel-thread-edit').last().click()
-    const editor = row('C4').getByTestId('sheet-comments-panel-thread-editor-input')
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-edit').last().click()
+    const editor = (await row('C4')).getByTestId('sheet-comments-panel-thread-editor-input')
     await until(() => editor.isVisible())
     await editor.fill('First reply, edited')
-    await row('C4').getByTestId('sheet-comments-panel-thread-editor-send').click()
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-editor-send').click()
     await until(async () => (await thread('C4'))?.comments?.[1]?.body === 'First reply, edited')
     step('Edit changes the reply', same(texts(await thread('C4')), ['Life of a thread', 'First reply, edited']), JSON.stringify(await thread('C4')))
 
     await select('A1')
-    await row('C4').getByTestId('sheet-comments-panel-thread-body').first().click()
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-body').first().click()
     step('going to the thread selects C4', await until(async () => (await kit.getByTestId('sheet-name-box').inputValue()) === 'C4'), await kit.getByTestId('sheet-name-box').inputValue())
 
-    await row('C4').getByTestId('sheet-comments-panel-thread-resolve').click()
+    await (await row('C4')).getByTestId('sheet-comments-panel-thread-resolve').click()
     await until(async () => (await thread('C4'))?.resolved === true)
     step('Resolve resolves it', (await thread('C4'))?.resolved === true)
 
@@ -317,9 +322,10 @@ try {
     await kit.getByTestId('sheet-cmd-comment.add').click()
     await write('To be deleted')
     await until(async () => (await thread('E4')) != null)
-    await row('E4').getByTestId('sheet-comments-panel-thread-delete').first().click()
+    const doomed = await row('E4')
+    await doomed.getByTestId('sheet-comments-panel-thread-delete').first().click()
     await until(async () => (await thread('E4')) == null)
-    step('Delete removes another thread', (await thread('E4')) == null && (await row('E4').count()) === 0)
+    step('Delete removes another thread', (await thread('E4')) == null && (await doomed.count()) === 0)
 
     const saved = await save()
     step('no page errors (life)', errors.length === 0, errors.join(' | '))
@@ -330,8 +336,8 @@ try {
     const back = await again.thread('C4')
     step('reopened, the thread is as it was: its reply edited, resolved', same(texts(back), ['Life of a thread', 'First reply, edited']) && back?.resolved === true && (await again.thread('E4')) == null, JSON.stringify(back))
     await again.kit.getByTestId('sheet-comments').click()
-    await again.until(() => again.row('C4').isVisible())
-    step('and listed in the panel', (await again.row('C4').count()) === 1 && (await again.row('C4').textContent())?.includes('Life of a thread'))
+    await again.until(async () => (await again.row('C4')).isVisible())
+    step('and listed in the panel', (await (await again.row('C4')).count()) === 1 && (await (await again.row('C4')).textContent())?.includes('Life of a thread'))
     step('no page errors (life, reopened)', again.errors.length === 0, again.errors.join(' | '))
     await again.page.context().close()
   }

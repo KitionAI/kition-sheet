@@ -196,8 +196,9 @@ try {
   const ids3 = idsOf(third)
   step('DROPPED: the ids come back from the stored KDM state', kept(ids2, ids3), JSON.stringify(ids3)?.slice(0, 200))
 
-  // The same file opened alone (no stored KDM state): a new KDM state under the docId the file names
-  // (160f1cd, owner approved 2026-12-04), whose object ids are made from positions.
+  // The same file opened alone (no stored KDM state): an .xlsx names no document (5364899d,
+  // document-data-1218: a standard format carries no Kition identity), so a new KDM state, whose
+  // object ids are made from positions.
   const alone = [...zip(dropped)]
   await page.evaluate(async ([path, bytes]) => {
     document.getElementById('status').textContent = ''
@@ -209,7 +210,7 @@ try {
   await exec('cell.set', { cell: 'C3', input: '8' })
   const fourth = await save()
   const at4 = await kdmStateInfo()
-  step('ALONE: the docId the file names, in a new KDM state', at4.docId === at1.docId, `${at4.docId}`)
+  step('ALONE: a new KDM state, under a new docId (the file names none)', at4.docId && at4.docId !== at1.docId, `${at4.docId}`)
   step('ALONE: without the KDM state the ids of the rows after the inserted one are not kept', !kept(ids2, idsOf(fourth)))
   step('no page errors', errors.length === 0, errors.join(' | '))
 } catch (error) {

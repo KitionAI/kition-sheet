@@ -425,7 +425,7 @@ try {
     if (!(await composerOpen())) await newCommentKey()
     first = await send('Are Q1 to Q4 of South and East final?')
     check('the thread is made', first != null)
-    check('on exactly the selected range, at its first cell', first?.anchor?.label === LABEL && /!B3$/.test(first?.id ?? ''), JSON.stringify(first?.anchor))
+    check('on exactly the selected range, at its first cell', first?.anchor?.label === LABEL && /^thread:/.test(first?.id ?? ''), JSON.stringify(first?.anchor))
     await showPanel(false)
     check('the pending mark is gone', !(await pending().isVisible().catch(() => false)))
     await press('B12')
@@ -522,7 +522,7 @@ try {
     await kit.getByTestId('sheet-grid-insert-rows-above').click({ position: { x: 14, y: 10 } })
     await wait(600)
     const moved = await threadOn('Sheet1!B4:E5')
-    check('a row inserted above moves the thread', moved != null && /!B4$/.test(moved.id), JSON.stringify((await threads()).map((t) => t.anchor?.label)))
+    check('a row inserted above moves the thread', moved != null && moved.id === was, JSON.stringify((await threads()).map((t) => t.anchor?.label)))
     if (moved) {
       check('and its mark', await until(async () => {
         const at = await pageBox(mark(moved.id))

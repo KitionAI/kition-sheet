@@ -63,12 +63,18 @@ async function open(query, seed = null) {
     const list = await run('comment.list', {})
     return Array.isArray(list) ? list.filter((t) => t.note !== true) : []
   }
-  const marker = (cell) => kit.locator(`[data-testid="sheet-comment-marker"][data-thread$="!${cell}"]`)
+  // The id of the note or thread on `cell` (its anchor's first cell): an id is `thread:<object
+  // id>`, not its place.
+  const idAt = async (cell) => {
+    const list = await run('comment.list', {})
+    return (Array.isArray(list) ? list : []).find((t) => (t.anchor?.label ?? '').split('!').pop()?.split(':')[0] === cell)?.id
+  }
+  const marker = async (cell) => kit.locator(`[data-testid="sheet-comment-marker"][data-thread="${await idAt(cell)}"]`)
   const outline = kit.getByTestId('sheet-comment-range')
   const px = (value) => Number.parseFloat(value ?? '')
   // A marker's cell's top-right corner on the canvas (its target hangs left of it).
   const corner = async (cell) => {
-    const [left, top] = await marker(cell).evaluate((el) => [el.style.left, el.style.top])
+    const [left, top] = await (await marker(cell)).evaluate((el) => [el.style.left, el.style.top])
     return { x: px(left) + 16, y: px(top) }
   }
   const box = async () => (await outline.evaluate((el) => [el.style.left, el.style.top, el.style.width, el.style.height])).map(px)
@@ -80,7 +86,7 @@ async function open(query, seed = null) {
     const got = await box()
     return { ok: got.length === 4 && got.every((v, i) => Math.abs(v - want[i]) < 0.6), detail: `${JSON.stringify(got)} vs ${JSON.stringify(want)}` }
   }
-  const row = (cell) => kit.locator(`[data-testid="sheet-comments-panel-thread"][data-thread$="!${cell}"]`)
+  const row = async (cell) => kit.locator(`[data-testid="sheet-comments-panel-thread"][data-thread="${await idAt(cell)}"]`)
   const write = async (text) => {
     const field = kit.getByTestId('sheet-comments-panel-composer-input')
     await until(() => field.isVisible())
@@ -134,22 +140,22 @@ try {
     await write('About the block')
     await until(async () => (await threads()).length === 1)
     const [thread] = await threads()
-    step('New Comment makes one thread about B2:D4, on B2', /!B2$/.test(thread?.id ?? '') && /!B2:D4$/.test(thread?.anchor?.label ?? '') && same(texts(thread), ['About the block']), JSON.stringify(await threads()))
-    const label = row('B2').getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label')
+    step('New Comment makes one thread about B2:D4, on B2', /^thread:/.test(thread?.id ?? '') && /!B2:D4$/.test(thread?.anchor?.label ?? '') && same(texts(thread), ['About the block']), JSON.stringify(await threads()))
+    const label = (await row('B2')).getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label')
     await until(() => label.isVisible())
     step('the panel names the thread\'s range', /!B2:D4$/.test((await label.textContent()) ?? ''), await label.textContent())
 
     // Outlined while hovered, and while selected in the panel.
     await away()
-    await until(async () => (await marker('B2').count()) === 1 && (await outline.count()) === 0)
+    await until(async () => (await (await marker('B2')).count()) === 1 && (await outline.count()) === 0)
     step('the range is not outlined at rest', (await outline.count()) === 0, String(await outline.count()))
-    await marker('B2').hover()
+    await (await marker('B2')).hover()
     await until(async () => (await outline.count()) === 1)
     let covered = await covers('A2', 'D5')
     step('hovering the thread\'s marker outlines B2:D4', (await outline.count()) === 1 && covered.ok, covered.detail)
     await away()
     await until(async () => (await outline.count()) === 0)
-    await row('B2').getByTestId('sheet-comments-panel-thread-body').first().click()
+    await (await row('B2')).getByTestId('sheet-comments-panel-thread-body').first().click()
     await until(async () => (await outline.count()) === 1)
     covered = await covers('A2', 'D5')
     step('selecting the thread in the panel outlines B2:D4', (await outline.count()) === 1 && covered.ok, covered.detail)
@@ -163,19 +169,19 @@ try {
     await until(async () => (await threads())[0]?.comments?.length === 2)
     step('and the comment goes to the range\'s thread', (await threads()).length === 1 && same(texts((await threads())[0]), ['About the block', 'Seen from D4']), JSON.stringify(await threads()))
     // Going to the comment of C3, a cell inside the range, finds the thread.
-    const went = await run('comment.goto', { id: `${thread.anchor.page}!C3` })
-    step('going to its comment from C3 finds the thread', /!B2$/.test(went?.id ?? ''), JSON.stringify(went))
+    const went = await run('comment.goto', { cell: `${thread.anchor.page}!C3` })
+    step('going to its comment from C3 finds the thread', went?.id === thread.id, JSON.stringify(went))
 
     // A row inserted above: the thread is on B3 about B3:D5; its label and outline follow.
     await run('row.insert', { rows: '1:1' })
     await until(async () => /!B3:D5$/.test((await threads())[0]?.anchor?.label ?? ''))
     const moved = (await threads())[0]
-    step('a row inserted above moves the range', /!B3$/.test(moved?.id ?? '') && /!B3:D5$/.test(moved?.anchor?.label ?? ''), JSON.stringify(moved))
-    await until(async () => /!B3:D5$/.test((await row('B3').getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label').textContent()) ?? ''))
-    step('and the panel\'s label', /!B3:D5$/.test((await row('B3').getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label').textContent()) ?? ''))
+    step('a row inserted above moves the range', moved?.id === thread.id && /!B3:D5$/.test(moved?.anchor?.label ?? ''), JSON.stringify(moved))
+    await until(async () => /!B3:D5$/.test((await (await row('B3')).getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label').textContent()) ?? ''))
+    step('and the panel\'s label', /!B3:D5$/.test((await (await row('B3')).getByTestId('sheet-comments-panel-thread-anchor').locator('.kui-comment-anchor-label').textContent()) ?? ''))
     await away()
-    await until(async () => (await marker('B3').count()) === 1 && (await marker('D6').count()) === 1)
-    await marker('B3').hover()
+    await until(async () => (await (await marker('B3')).count()) === 1 && (await (await marker('D6')).count()) === 1)
+    await (await marker('B3')).hover()
     await until(async () => (await outline.count()) === 1)
     covered = await covers('A3', 'D6')
     step('and the outline', (await outline.count()) === 1 && covered.ok, covered.detail)
@@ -199,10 +205,10 @@ try {
     const { page, errors, until, threads, marker, outline, covers, away } = await open(`${AS_ADA}&kdm-state=0`, seed)
     await until(async () => (await threads()).length === 1)
     const [thread] = await threads()
-    step('reopened, the thread is about B3:D5 again', /!B3$/.test(thread?.id ?? '') && /!B3:D5$/.test(thread?.anchor?.label ?? '') && same(texts(thread), ['About the block', 'Seen from D4']), JSON.stringify(thread))
+    step('reopened, the thread is about B3:D5 again', /^thread:/.test(thread?.id ?? '') && /!B3:D5$/.test(thread?.anchor?.label ?? '') && same(texts(thread), ['About the block', 'Seen from D4']), JSON.stringify(thread))
     await away()
-    await until(async () => (await marker('B3').count()) === 1 && (await marker('D6').count()) === 1)
-    await marker('B3').hover()
+    await until(async () => (await (await marker('B3')).count()) === 1 && (await (await marker('D6')).count()) === 1)
+    await (await marker('B3')).hover()
     await until(async () => (await outline.count()) === 1)
     const covered = await covers('A3', 'D6')
     step('and its range is outlined', (await outline.count()) === 1 && covered.ok, covered.detail)
