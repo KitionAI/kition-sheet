@@ -6,7 +6,7 @@ layer: gate
 dimension: conversion
 source:
   kind: synthetic
-  from: kition-plan plans/2026-12-14-office-comments-ooxml.md X5 ([MS-XLSX] 2.1.17)
+  from: crates/formats/xlsx/src/tests/comment_parts.rs (from [MS-XLSX] 2.1.17)
   license: owned
 input: []
 steps:

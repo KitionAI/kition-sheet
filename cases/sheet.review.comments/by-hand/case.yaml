@@ -6,7 +6,7 @@ layer: gate
 dimension: function
 source:
   kind: probe
-  from: web/tests/comments-by-hand.mjs, web/tests/comments-host.html, kition-plan plans/2026-12-16-comments-by-hand.md (H1-H10)
+  from: web/tests/comments-by-hand.mjs, web/tests/comments-host.html
   license: owned
 input: []
 steps:

@@ -1,7 +1,7 @@
-//! Many comments (kition-plan office-comments-1214, section 5): a workbook of 2,000 threads, a
-//! third with a reply and a quarter resolved, opens, makes its KDM state, lists its threads, finds every thread's
-//! place for its marker, takes an ordinary edit, lists them again and saves, each within a
-//! generous time (the times are printed; the weekly report keeps the real numbers).
+//! Many comments: a workbook of 2,000 threads, a third with a reply and a quarter resolved, opens,
+//! makes its KDM state, lists its threads, finds every thread's place for its marker, takes an
+//! ordinary edit, lists them again and saves, each within a generous time (the times are printed;
+//! the weekly report keeps the real numbers).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use std::time::{Duration, Instant};

@@ -6,7 +6,7 @@ layer: gate
 dimension: conversion
 source:
   kind: synthetic
-  from: kition-plan plans/2026-12-14-office-comments-ooxml.md section 11, V2
+  from: crates/engine/engine/tests/comment_samples.rs
   license: owned
 input: []
 steps:

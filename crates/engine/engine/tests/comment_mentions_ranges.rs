@@ -1,4 +1,4 @@
-//! Mentions and threads about a range (kition-plan office-comments-1214, section 12: I1, I3).
+//! Mentions and threads about a range.
 //!
 //! A comment names the people it mentions: `comment.add`, `comment.reply` and `comment.edit` take
 //! `mentions` (`{person, name, start, length}`, the range of `@Name` in the text in UTF-16 units),

@@ -1,6 +1,6 @@
-//! One way per thing (kition-plan `standards/agent-interface.md`, section 4): what an agent is
-//! offered is what the kit takes, through the kits' MCP server's tools on the `kition-sheet`
-//! executable, as an agent calls them.
+//! One way per thing (the agent interface standard, kition-sdk `docs/standards/agent-interface.md`,
+//! tests T1-T8): what an agent is offered is what the kit takes, through the kits' MCP server's
+//! tools on the `kition-sheet` executable, as an agent calls them.
 //!
 //! - The guide's start section stays within 3,500 characters, and its example runs as written.
 //! - Written forms: each member `format.set` lists for a cell's `style` is taken written alone; a

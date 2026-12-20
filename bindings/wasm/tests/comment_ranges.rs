@@ -1,6 +1,6 @@
-//! A thread about a range (kition-plan office-comments-1214, I3): `comment.list` anchors it on the
-//! range, and `editor.commentPlaces` answers the range's area with its own cell's (`cell`), where
-//! the editor puts its marker; rows inserted above move both.
+//! A thread about a range: `comment.list` anchors it on the range, and `editor.commentPlaces`
+//! answers the range's area with its own cell's (`cell`), where the editor puts its marker; rows
+//! inserted above move both.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use kition_kit::KitDocument;

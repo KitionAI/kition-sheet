@@ -6,7 +6,7 @@ layer: gate
 dimension: function
 source:
   kind: synthetic
-  from: kition-plan plans/2026-12-14-office-comments-ooxml.md section 12, I1 (N4)
+  from: crates/engine/engine/tests/comment_mentions_ranges.rs
   license: owned
 input: []
 steps:
