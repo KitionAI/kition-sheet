@@ -108,10 +108,10 @@ pub fn comments(wb: &Workbook) -> Vec<String> {
             }
             out.push(line);
             out.push(format!("  [0] {:?}: {:?}", c.author, c.text));
-            out.extend(mentioned(&c.info));
+            out.extend(mentioned(wb, &c.info));
             for (i, (author, text)) in c.replies.iter().enumerate() {
                 out.push(format!("  [{}] {author:?}: {text:?}", i + 1));
-                out.extend(mentioned(&c.reply_info(i)));
+                out.extend(mentioned(wb, &c.reply_info(i)));
             }
         }
     }
@@ -119,12 +119,15 @@ pub fn comments(wb: &Workbook) -> Vec<String> {
 }
 
 /// A comment's mentions as a summary line of their own (`    mentions=[start+length person, …]`),
-/// after the comment's line; none for a comment that mentions no one.
-fn mentioned(info: &kition_sheet_model::CommentInfo) -> Option<String> {
+/// after the comment's line; none for a comment that mentions no one. A person is named by their
+/// display name in the workbook's persons: an .xlsx keeps a person Kition made for a mention by name
+/// only, under an id made from the name (CM-C13), so the id differs once the file is read again.
+fn mentioned(wb: &Workbook, info: &kition_sheet_model::CommentInfo) -> Option<String> {
     if info.mentions.is_empty() {
         return None;
     }
-    let all: Vec<String> = info.mentions.iter().map(|m| format!("{}+{} {}", m.start, m.length, m.person)).collect();
+    let name = |id: &str| wb.persons.iter().find(|p| p.id == id).map_or_else(|| id.to_owned(), |p| p.display_name.clone());
+    let all: Vec<String> = info.mentions.iter().map(|m| format!("{}+{} {}", m.start, m.length, name(&m.person))).collect();
     Some(format!("    mentions=[{}]", all.join(", ")))
 }
 
@@ -178,24 +181,15 @@ pub fn check(s: &Session, bytes: &[u8]) -> Result<(), String> {
 /// and one new note (on the first cell without a comment), and leaves it to be saved.
 pub fn round_trip(s: &mut Session, name: &str, bytes: &[u8]) -> Result<(), String> {
     run(s, "file.open", json!({"name": name, "base64": kition_sheet_engine::io::base64_encode(bytes)}))?;
-    // comment.list gives every thread and note, sheet by sheet; the first threaded one takes the reply.
+    // comment.list gives every thread and note, sheet by sheet; the first thread (not a note) takes the reply.
     let listed = run(s, "comment.list", json!({}))?;
-    let ids: Vec<String> = listed.as_array().into_iter().flatten().filter_map(|t| t["id"].as_str().map(str::to_owned)).collect();
-    if let Some(id) = ids.iter().find(|id| is_thread(s, id)) {
+    let first = listed.as_array().into_iter().flatten().find(|t| t["note"] == false).and_then(|t| t["id"].as_str()).map(str::to_owned);
+    if let Some(id) = first {
         run(s, "comment.reply", json!({"id": id, "body": "Checked again after opening", "author": "Kition Reviewer"}))?;
     }
     let free = free_cell(s)?;
     run(s, "comment.addNote", json!({"cell": free, "body": "A note added after opening", "author": "Kition Reviewer"}))?;
     Ok(())
-}
-
-/// Whether the comment `id` (`Sheet1!B2`, `'My Sheet'!B2`) is a threaded comment, not a note.
-fn is_thread(s: &Session, id: &str) -> bool {
-    let Ok(d) = s.doc() else { return false };
-    let Some((sheet, cell)) = id.rsplit_once('!') else { return false };
-    let sheet = sheet.strip_prefix('\'').and_then(|q| q.strip_suffix('\'')).map_or(sheet.to_owned(), |q| q.replace("''", "'"));
-    let Some(at) = CellRef::parse(cell) else { return false };
-    d.wb.sheets.iter().filter(|sh| sh.name == sheet).any(|sh| sh.comments.get(&at).is_some_and(|c| c.threaded))
 }
 
 /// The first cell of the active sheet, by rows of columns A to Z, without a comment.

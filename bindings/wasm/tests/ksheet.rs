@@ -101,7 +101,8 @@ fn a_workbook_goes_xlsx_to_ksheet_to_xlsx_keeping_its_cells() {
         assert_eq!(value(&mut back, cell), expected, "{cell}");
     }
     assert_eq!(run(&mut back, "cell.get", json!({ "cell": "C1" }))["formula"], run(&mut doc, "cell.get", json!({ "cell": "C1" }))["formula"]);
-    assert_eq!(kdm_state_of(&mut back).doc_id(), kdm_state_of(&mut from_ksheet).doc_id(), "the .xlsx names the document");
+    // An .xlsx carries no Kition identity (5364899d): opened, it is a document of its own.
+    assert_ne!(kdm_state_of(&mut back).doc_id(), kdm_state_of(&mut from_ksheet).doc_id(), "the .xlsx names no document");
 }
 
 #[test]

@@ -11,11 +11,14 @@ mod common;
 
 use common::{SharedBlobs, assert_kdm_state_clean, at, edit, first, insert_rows, peer, rich, sync};
 use kition_kit::kdm::Origin;
-use kition_sheet_model::Comment;
+use kition_sheet_model::{Comment, CommentInfo};
 use serde_json::json;
 
+/// A thread the engine made: it has its own id (a GUID), which names its objects wherever its cell
+/// moves (a comment a file gave no id is named by its place, `comment_key`).
 fn thread() -> Comment {
     Comment {
+        info: CommentInfo { id: "{5A1D7C00-0000-4000-8000-0000000000A1}".into(), ..Default::default() },
         author: "Ann".into(),
         text: "Check".into(),
         replies: vec![("Bo".into(), "Done".into())],

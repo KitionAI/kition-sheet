@@ -1948,24 +1948,18 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
             family: "comment.reply",
             setup: a_comment,
             write: |_| ("comment.reply", json!({ "cell": "Data!B7", "body": "A reply" })),
-            same: |_| {
-                vec![
-                    ("comment.delete", json!({ "cell": "Data!B7" })),
-                    ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
-                ]
-            },
+            // The thread itself changed: a thread deleted and another made in its cell is another
+            // object, with an id of its own (5c4e1df1).
+            same: |_| vec![("comment.edit", json!({ "cell": "Data!B7", "body": "Changed" }))],
             names: |seen| seen.thread(),
         },
         Held {
             family: "comment.resolve",
             setup: a_comment,
             write: |_| ("comment.resolve", json!({ "cell": "Data!B7", "resolved": true })),
-            same: |_| {
-                vec![
-                    ("comment.delete", json!({ "cell": "Data!B7" })),
-                    ("comment.addNote", json!({ "sheet": "Data", "cell": "B7", "body": "Changed" })),
-                ]
-            },
+            // The thread itself changed: a thread deleted and another made in its cell is another
+            // object, with an id of its own (5c4e1df1).
+            same: |_| vec![("comment.edit", json!({ "cell": "Data!B7", "body": "Changed" }))],
             names: |seen| seen.thread(),
         },
         Held {
