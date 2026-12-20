@@ -39,8 +39,8 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
-    // The editor reads `comments.home` from it: none, a CSV or TSV keeps no comments, so every part is a mirror.
-    collaboration: kit.collaboration,
+    // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps
+    // no comments), so every comments part is a mirror.
     setup: [
       ...(comments?.me || comments?.name ? [{ method: 'setCommentIdentity', args: [comments.me ?? '', comments.name ?? ''] }] : []),
       ...(commenter ? [{ method: 'setCommentOnly', args: [true] }] : []),
