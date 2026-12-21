@@ -727,6 +727,7 @@ fn split(s: &mut Session, _: &Json) -> Result<Json> {
 fn new_window(s: &mut Session, _: &Json) -> Result<Json> {
     let d = s.doc()?;
     let mut copy = crate::DocState::new((*d.wb).clone(), d.path.clone(), format!("{}:2", d.display_title()));
+    copy.share_ksheet(d);
     copy.selection = d.selection.clone();
     copy.plain_text = d.plain_text;
     let i = s.add_document(copy);

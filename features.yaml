@@ -882,7 +882,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties]
+    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties, regressions/issue-agent-paste-special]
     since: "2026-11-17"
   - id: sheet.agent.recover
     title: An agent fixes what the check reports
@@ -947,7 +947,7 @@ features:
     status: has
     commands: [file.save, file.saveAs]
     paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
-    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values]
+    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values, regressions/issue-ksheet-unknown-entries]
     target: "Kition"
     since: "2026-12-03"
   - id: sheet.file.export-print

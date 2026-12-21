@@ -480,18 +480,13 @@ pub fn embedded_kdm_state(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
 }
 
 /// `file` holding the document `snapshot` (KDM content) instead (`file.fork`): a `.ksheet`'s
-/// content and `meta.json`'s docId are the snapshot's; any other file is the same bytes.
+/// content and `meta.json`'s docId are the snapshot's and its other entries as they were; any
+/// other file is the same bytes.
 pub fn replace_kdm_state(file: &[u8], snapshot: &[u8]) -> Result<Vec<u8>, String> {
     if !kdm_model::ksheet::is_ksheet(file) {
         return Ok(file.to_vec());
     }
-    let kdm_state = kition_kit::kdm::KdmState::load(
-        <kdm_model::SheetModel as kition_kit::session::KitModel>::schema(),
-        snapshot,
-        kition_kit::kdm::ActorId::random(),
-    )
-    .map_err(|error| error.to_string())?;
-    kdm_model::ksheet::encode(&kdm_state).map_err(|error| error.to_string())
+    kdm_model::ksheet::replace_kdm_state(file, snapshot).map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

@@ -183,8 +183,10 @@ results (the workbook is calculated again on open, as from a KDM state), no pict
 references), no view state, no record of row and column moves (`axisChanges`, `axisHistory`), and
 no deleted row or column nothing names; a deleted line a stored reference still ends on (a print
 area, a range) stays, since that reference resolves through it. The same state writes the same
-bytes. Opening a `.ksheet` opens its content as the KDM state (`Session::open_ksheet`): the same
-document id and object ids. Saving one writes the KDM state's content (`Session::ksheet_bytes`, or a
+bytes. Entries of the file the kit does not know are kept with the open document
+(`DocState::ksheet`) and written back after the content by every save of the same document;
+`file.fork` replaces the KDM state in the file's bytes and leaves them too. Opening a `.ksheet`
+opens its content as the KDM state (`Session::open_ksheet`): the same document id and object ids. Saving one writes the KDM state's content (`Session::ksheet_bytes`, or a
 KDM state made from the workbook when it has none yet). The headless kit answers `file.identity` and
 `file.fork` from it; an `.xlsx` embeds no KDM state. The File menu writes the other format beside
 the open workbook through the host (`bytesAs`, `web/src/exportFile.ts`): Save as Kition Sheet with

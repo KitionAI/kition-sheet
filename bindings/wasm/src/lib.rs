@@ -3098,8 +3098,10 @@ impl KitDocument for SheetDocument {
         // a workbook that has made no KDM state yet writes one made from it now.
         if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
             let bytes = match state.kdm() {
-                Some(kdm) => kdm_model::ksheet::encode(kdm.kdm_state()),
-                None => kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::encode(kdm.kdm_state())),
+                Some(kdm) => kdm_model::ksheet::save_file(kdm.kdm_state(), state.ksheet.as_ref()),
+                None => {
+                    kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::save_file(kdm.kdm_state(), state.ksheet.as_ref()))
+                }
             };
             return bytes.map_err(|error| error.to_string());
         }

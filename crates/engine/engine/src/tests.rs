@@ -2482,3 +2482,20 @@ fn makers_take_their_sheet_from_the_parameters() {
     s.execute("page.background", json!({"sheet": "Data", "clear": true})).unwrap();
     assert_eq!(backgrounds(&s, data), 0);
 }
+
+/// A workbook that leaves its KDM state (one that refused a write) stays the document of the
+/// `.ksheet` it was opened from, with the entries that file holds.
+#[test]
+fn a_ksheet_that_leaves_its_kdm_state_stays_its_document_with_its_entries() {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("cell.set", json!({"cell": "A1", "input": "kept"})).unwrap();
+    let mut parts = kition_sheet_ksheet::read(&s.ksheet_bytes().unwrap()).unwrap();
+    parts.extra.push(("later.json".into(), b"{}".to_vec()));
+    let mut s = Session::new();
+    s.open_ksheet(&kition_sheet_ksheet::write(&parts).unwrap()).unwrap();
+    s.doc_mut().unwrap().detach_kdm();
+    s.execute("cell.set", json!({"cell": "A2", "input": "more"})).unwrap();
+    let saved = kition_sheet_ksheet::read(&s.ksheet_bytes().unwrap()).unwrap();
+    assert_eq!((saved.meta.doc_id, saved.extra), (parts.meta.doc_id, parts.extra));
+}

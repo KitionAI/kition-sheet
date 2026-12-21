@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-agent-paste-special
+feature: sheet.agent.act
+intent: >-
+  Paste Special reads a clipboard no parameter sets, so it is the person's (agent-interface standard
+  R5): an agent's call is refused naming the commands that do the same, and those commands paste
+  values without formulas, turn rows into columns and copy a cell's format. Before, it was offered.
+layer: gate
+dimension: ai
+source:
+  kind: probe
+  from: agent-interface standard R5
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: closed_to_agents
+      filter: paste_special_is_the_persons_and_the_commands_it_names_do_its_work
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-21"

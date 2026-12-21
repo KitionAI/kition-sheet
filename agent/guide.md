@@ -105,6 +105,8 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 | write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them; a text with no font in its runs is the plain string, an empty cell `null` |
 | format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads |
 | merge cells | `cell.merge {range}`, `cell.unmerge {range}` |
+| move or copy a block on its sheet with everything on it | `edit.moveCells {from, to}`, `edit.moveCells {from, to, copy: true}` |
+| paste only values, formulas or formats, or turn rows into columns | `range.setValues {range, values}` with what `sheet.read` answers, `format.set {range, style}` with the style `cell.get` reads |
 | copy a cell down or across | `edit.autoFill {source, target, mode: "copy"}` |
 | make, change, move, order, group, delete shapes, text boxes, pictures and charts | `drawing.insert`, `drawing.format`, `drawing.text`, `drawing.chart`, `drawing.transform`, `drawing.arrange`, `drawing.group`, `drawing.delete` |
 | a waterfall, histogram, funnel, treemap, sunburst, box and whisker, stock or bubble chart | `chart.insert {range, kind}` (the other types: `drawing.insert`) |

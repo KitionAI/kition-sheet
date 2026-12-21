@@ -7,6 +7,9 @@
 //! names. A deleted line a reference still names (a range ending on it, say) stays: it is where
 //! that reference resolves, so it is state. Opening a file gives the same document: its id, and
 //! the ids of its objects.
+//!
+//! Entries of the container this build does not know are kept beside the document they were read
+//! with ([`FileBase`]) and written back as they were (KitModel M25).
 
 use std::collections::HashSet;
 
@@ -34,22 +37,58 @@ fn load(content: &[u8], actor: ActorId) -> Result<KdmState> {
     })
 }
 
-/// The document a `.ksheet` file holds, as a KDM state of `actor`: `not-a-sheet: …`, `damaged: …`
-/// or `newer-version: …` for bytes it does not open.
-pub fn open(bytes: &[u8], actor: ActorId) -> Result<KdmState> {
+/// What a `.ksheet` file holds besides its content.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileBase {
+    /// The document the file holds.
+    doc_id: String,
+    /// Entries this build does not know, in the order read, written back as they were.
+    extra: Vec<(String, Vec<u8>)>,
+}
+
+impl FileBase {
+    /// The document the file holds.
+    pub fn doc_id(&self) -> &str {
+        &self.doc_id
+    }
+}
+
+/// A `.ksheet` file, read: its content (`content.json`, for opening as a KDM state) and what else
+/// it holds.
+#[derive(Clone, Debug)]
+pub struct OpenedFile {
+    pub content: Vec<u8>,
+    pub base: FileBase,
+}
+
+/// The container's parts with the KDM state its content loads as, checked against `meta.json`.
+fn read(bytes: &[u8], actor: ActorId) -> Result<(Container, KdmState)> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
     let kdm_state = load(&parts.content, actor)?;
     let doc_id = kdm_state.doc_id().to_string();
     if parts.meta.doc_id != doc_id {
         return Err(kit_err(format!("damaged: meta.json names document {}, the content {doc_id}", parts.meta.doc_id)));
     }
-    Ok(kdm_state)
+    Ok((parts, kdm_state))
+}
+
+/// The document a `.ksheet` file holds, as a KDM state of `actor`: `not-a-sheet: …`, `damaged: …`
+/// or `newer-version: …` for bytes it does not open.
+pub fn open(bytes: &[u8], actor: ActorId) -> Result<KdmState> {
+    read(bytes, actor).map(|(_, kdm_state)| kdm_state)
+}
+
+/// Reads a `.ksheet` file to edit and save again: its content, and what a save of the same
+/// document writes back ([`save_file`]). Refuses what [`open`] refuses.
+pub fn open_file(bytes: &[u8]) -> Result<OpenedFile> {
+    let (parts, kdm_state) = read(bytes, ActorId::random())?;
+    let content = kdm_state.content_snapshot().map_err(kit_err)?;
+    Ok(OpenedFile { content, base: FileBase { doc_id: parts.meta.doc_id, extra: parts.extra } })
 }
 
 /// The content a `.ksheet` file holds (`content.json`), for opening it as a KDM state.
 pub fn content(bytes: &[u8]) -> Result<Vec<u8>> {
-    let kdm_state = open(bytes, ActorId::random())?;
-    kdm_state.content_snapshot().map_err(kit_err)
+    open_file(bytes).map(|opened| opened.content)
 }
 
 /// The workbook a `.ksheet` file holds, naming its document (`identities.document`). Pictures
@@ -62,9 +101,30 @@ pub fn decode(bytes: &[u8]) -> Result<Workbook> {
     Ok(workbook)
 }
 
-/// The `.ksheet` file of `kdm_state`'s state: its content without row and column history. The same
-/// state gives the same bytes.
+/// The `.ksheet` file of `kdm_state`'s state, for a document no file was opened for: its content
+/// without row and column history. The same state gives the same bytes.
 pub fn encode(kdm_state: &KdmState) -> Result<Vec<u8>> {
+    write(kdm_state, Vec::new())
+}
+
+/// The `.ksheet` file `kdm_state` saves to. `base` is what its file held: when it is the same
+/// document, the entries this build does not know are written back after the content; another
+/// document's are not.
+pub fn save_file(kdm_state: &KdmState, base: Option<&FileBase>) -> Result<Vec<u8>> {
+    let doc_id = kdm_state.doc_id().to_string();
+    write(kdm_state, base.filter(|base| base.doc_id == doc_id).map(|base| base.extra.clone()).unwrap_or_default())
+}
+
+/// `bytes` (a `.ksheet` file) holding the document `snapshot` instead of its own (`file.fork`,
+/// KitModel M7a): the content and `meta.json`'s docId are the snapshot's, everything else is as it
+/// was, so a copy of the file keeps the entries this build does not know.
+pub fn replace_kdm_state(bytes: &[u8], snapshot: &[u8]) -> Result<Vec<u8>> {
+    let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
+    write(&load(snapshot, ActorId::random())?, parts.extra)
+}
+
+/// The file of `kdm_state`'s state with the entries `extra` after its content.
+fn write(kdm_state: &KdmState, extra: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>> {
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let droppable = unnamed_gone_lines(&content)?;
     let mut scratch = load(&content, ActorId::random())?;
@@ -89,7 +149,7 @@ pub fn encode(kdm_state: &KdmState) -> Result<Vec<u8>> {
             ..Meta::default()
         },
         content: scratch.content_snapshot().map_err(kit_err)?,
-        extra: Vec::new(),
+        extra,
     };
     ksheet::write(&parts).map_err(|error| kit_err(error.to_string()))
 }

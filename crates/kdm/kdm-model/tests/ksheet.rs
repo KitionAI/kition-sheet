@@ -55,3 +55,21 @@ fn a_ksheet_leaves_the_move_record_and_deleted_lines_out_and_keeps_the_ids() {
     // The schema it is of is the kit's.
     assert_eq!(file.schema().schema_version, SheetModel::schema().schema_version);
 }
+
+/// Entries this build does not know are written back after the content, in the order read, for the
+/// same document only (KitModel M25).
+#[test]
+fn unknown_entries_are_written_back_for_the_same_document_only() {
+    let blobs = SharedBlobs::default();
+    let (kdm_state, _) = new_kdm_state(&rich(), &blobs);
+    let mut parts = kition_sheet_ksheet::read(&ksheet::encode(&kdm_state).unwrap()).unwrap();
+    parts.extra = vec![("later/z.json".into(), b"{\"kept\":true}".to_vec()), ("a.bin".into(), vec![0, 159, 146, 150])];
+    let bytes = kition_sheet_ksheet::write(&parts).unwrap();
+    let base = ksheet::open_file(&bytes).unwrap().base;
+    let file = ksheet::open(&bytes, ActorId::random()).unwrap();
+    assert_eq!(ksheet::save_file(&file, Some(&base)).unwrap(), bytes, "an unchanged document saves to the same bytes");
+    let (other, _) = new_kdm_state(&rich(), &blobs);
+    assert_ne!(other.doc_id().to_string(), base.doc_id());
+    let saved = ksheet::save_file(&other, Some(&base)).unwrap();
+    assert!(kition_sheet_ksheet::read(&saved).unwrap().extra.is_empty(), "another document takes none");
+}

@@ -102,6 +102,16 @@ impl DocState {
         wb
     }
 
+    /// Makes a new window on `of`'s workbook the same document when that is a `.ksheet`'s, with what
+    /// its file holds.
+    pub(crate) fn share_ksheet(&mut self, of: &DocState) {
+        let (Some(base), Some(kdm)) = (&of.ksheet, of.kdm()) else { return };
+        self.ksheet = Some(base.clone());
+        Arc::make_mut(&mut self.wb).identities.document = Some(kdm.doc_id().to_string());
+        self.saved = self.wb.clone();
+        self.link.synced = self.wb.clone();
+    }
+
     /// How many times the document left its KDM state (a write or undo the KDM state refused).
     pub fn kdm_resets(&self) -> u64 {
         self.link.resets
@@ -198,6 +208,10 @@ impl DocState {
     /// Leaves the KDM state: every step's KDM state steps were the dropped KDM state's, and a fresh
     /// one never holds them.
     pub(crate) fn detach_kdm(&mut self) {
+        // A `.ksheet` stays its document, with what its file holds.
+        if self.ksheet.is_some() {
+            self.wb = Arc::new(self.file_workbook());
+        }
         self.link.kdm = None;
         self.link.resets = self.link.resets.saturating_add(1);
         self.link.synced = self.wb.clone();
@@ -772,17 +786,22 @@ impl Session {
     /// Opens a `.ksheet` file (Kition Sheet's own, kit-data sheet.md Q1): its content is the
     /// KDM state, so the workbook is the same document with the same ids. Opens clean.
     pub fn open_ksheet(&mut self, bytes: &[u8]) -> Result<usize> {
-        let content = kdm_model::ksheet::content(bytes).map_err(kdm_error)?;
-        let index = self.open_snapshot(&content, MemoryBlobs::default())?;
+        let file = kdm_model::ksheet::open_file(bytes).map_err(kdm_error)?;
+        let index = self.open_snapshot(&file.content, MemoryBlobs::default())?;
         let st = self.doc_mut()?;
+        st.ksheet = Some(file.base);
         st.saved = st.wb.clone();
         Ok(index)
     }
 
     /// The active workbook's `.ksheet` file: its KDM state's content (made now if there is none
-    /// yet), without row and column history (`kdm_model::ksheet::encode`).
+    /// yet), without row and column history, with the entries of the `.ksheet` it was opened from
+    /// that this build does not know (`kdm_model::ksheet::save_file`).
     pub fn ksheet_bytes(&mut self) -> Result<Vec<u8>> {
-        kdm_model::ksheet::encode(self.active_kdm()?.kdm_state()).map_err(kdm_error)
+        self.active_kdm()?;
+        let st = self.doc()?;
+        let kdm = st.kdm().ok_or_else(no_kdm_state)?;
+        kdm_model::ksheet::save_file(kdm.kdm_state(), st.ksheet.as_ref()).map_err(kdm_error)
     }
 
     /// [`Session::open_snapshot`] for a host that keeps a document's KDM state beside its saved
@@ -807,6 +826,7 @@ impl Session {
     /// and the KDM state's comments stay. A plain-text file (`.csv`, `.tsv`, [`crate::io::plain_text`])
     /// takes no comment at all (owner 2026-12-18): comments a KDM state stored for it before are
     /// taken out, and the comment commands are refused on it.
+    /// A `.ksheet` of another document than the KDM state's is refused, for the caller to open alone.
     pub fn open_with_kdm_state_keeping(
         &mut self,
         name: &str,
@@ -816,6 +836,11 @@ impl Session {
         file_unchanged: bool,
     ) -> Result<usize> {
         let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
+        let ksheet = if !file.is_empty() && crate::io::is_ksheet(name, file) {
+            Some(kdm_model::ksheet::open_file(file).map_err(kdm_error)?.base)
+        } else {
+            None
+        };
         // The KDM state holds asset references only (Q6): the file's own pictures and parts give
         // their bytes, until the host's asset store answers for the rest.
         let mut blobs = blobs;
@@ -827,6 +852,14 @@ impl Session {
         let index = self.open_snapshot(snapshot, blobs)?;
         let plain_text = if file.is_empty() { None } else { crate::io::plain_text(name, file) };
         let st = self.doc_mut()?;
+        // A `.ksheet` of another document than the stored KDM state's (a file copied over this one)
+        // is that document: the caller opens it alone.
+        if let (Some(base), Some(kdm)) = (&ksheet, st.kdm())
+            && base.doc_id() != kdm.doc_id().to_string()
+        {
+            return Err(EngineError::Other(format!("the file is document {}, the stored KDM state {}", base.doc_id(), kdm.doc_id())));
+        }
+        st.ksheet = ksheet;
         st.plain_text = plain_text;
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;

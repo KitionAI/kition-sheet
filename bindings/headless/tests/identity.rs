@@ -158,3 +158,33 @@ fn kition_sheet_ksheet_id(bytes: &[u8]) -> String {
         })
         .expect("a .ksheet holds a KDM state")
 }
+
+/// Entries of a `.ksheet` the kit does not know (KitModel M25) come through an agent's edit by the
+/// real process, and a fork, a copy of the file under a new id, keeps everything else as it was.
+#[tokio::test(flavor = "multi_thread")]
+async fn entries_a_ksheet_holds_besides_its_content_survive_an_agents_edit_and_a_fork() {
+    let dir = workspace("entries");
+    let mut doc = SheetDocument::create("Kept.ksheet", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "Rent" })).unwrap();
+    let mut parts = kition_sheet_ksheet::read(&doc.save(Some("Kept.ksheet")).unwrap()).unwrap();
+    parts.extra.push(("later/notes.json".into(), b"{\"kept\":true}".to_vec()));
+    std::fs::write(dir.join("Kept.ksheet"), kition_sheet_ksheet::write(&parts).unwrap()).unwrap();
+
+    let definition = kition_kits::KitDefinition::from_manifest_text(include_str!("../../../kit.json")).unwrap();
+    let kits = kition_kits::KitManager::new(Some(dir.clone()), vec![(definition, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-sheet"))))]);
+    let input = json!({ "path": "Kept.ksheet", "steps": [{ "command": "range.setValues", "params": { "range": "A2", "values": [["Food"]] } }] });
+    kition_kits::tools::call_as(&kits, "sheet_run", &input, Default::default(), "entries-agent").await.unwrap().unwrap();
+    kits.shutdown().await;
+    let edited = std::fs::read(dir.join("Kept.ksheet")).unwrap();
+    let mut opened = SheetDocument::open("Kept.ksheet", &edited).unwrap();
+    assert_eq!(opened.execute("cell.get", json!({ "cell": "A2" })).unwrap()["value"], json!("Food"), "the edit is in the file");
+    assert_eq!(kition_sheet_ksheet::read(&edited).unwrap().extra, parts.extra, "with the entry as it was");
+
+    let kit = launch(&dir).await;
+    let fork = kit.fork("Kept.ksheet", "Fork.ksheet", LIMIT).await.unwrap();
+    let forked = kition_sheet_ksheet::read(&std::fs::read(dir.join("Fork.ksheet")).unwrap()).unwrap();
+    assert_eq!(Some(forked.meta.doc_id.clone()), fork.doc_id.map(|id| id.to_string()));
+    assert_eq!(forked.extra, parts.extra, "a fork replaces the KDM state alone");
+    kit.shutdown(Duration::from_secs(5)).await;
+    let _ = std::fs::remove_dir_all(dir);
+}

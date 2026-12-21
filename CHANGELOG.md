@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A `.ksheet` keeps the entries this version does not know: they are written back as they were (KitModel M25), also in a fork. A `.ksheet` whose document is not the stored KDM state's opens as its own document.
+- `edit.pasteSpecial` is no longer offered to agents: use `range.setValues`, `format.set`, `data.validation` and `column.setWidth`, or `edit.moveCells {from, to, copy: true}` for a whole block.
+
 ## 0.2.6
 
 - An `.xlsx` carries no Kition identity: the document id is no longer written into a custom XML part, and one an older file holds is not read and is dropped on save. An `.xlsx` opens as a new KDM state; only a `.ksheet` answers `file.identity` and `file.fork` with its document.

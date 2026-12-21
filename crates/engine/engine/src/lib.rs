@@ -113,6 +113,10 @@ pub struct DocState {
     /// such a file has no place for comments, so the comment commands are refused and
     /// `comment.list` is empty (owner 2026-12-18). `None` for every other workbook.
     pub plain_text: Option<&'static str>,
+    /// What the `.ksheet` file the workbook was opened from holds besides its content: a save
+    /// writes the entries this build does not know back (KitModel M25). `None` for every other
+    /// workbook.
+    pub ksheet: Option<kdm_model::ksheet::FileBase>,
     pub saved: Arc<Workbook>,
     pub revision: u64,
     pub uid: u64,
@@ -158,6 +162,7 @@ impl DocState {
             redo: vec![],
             path,
             plain_text: None,
+            ksheet: None,
             revision: 1,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,

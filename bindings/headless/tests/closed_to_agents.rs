@@ -69,3 +69,41 @@ async fn each_command_and_parameter_kept_for_a_person_is_refused_naming_the_kept
     assert_eq!(std::fs::read(&file).unwrap(), before, "a refused call leaves the file as it was");
     kits.shutdown().await;
 }
+
+/// Paste Special reads a clipboard no parameter sets (agent-interface standard R5), so it is the
+/// person's; what it does an agent does by the commands the refusal names: values without their
+/// formulas, turned rows and columns, and a cell's format alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn paste_special_is_the_persons_and_the_commands_it_names_do_its_work() {
+    let workspace = tempfile::tempdir().unwrap();
+    let mut doc = SheetDocument::create(NAME, 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [[2, 3], ["=A1*10", "=B1*10"]] })).unwrap();
+    doc.execute("format.set", json!({ "range": "A1", "style": { "font": { "bold": true }, "numberFormat": "0.00" } })).unwrap();
+    std::fs::write(workspace.path().join(NAME), doc.save(None).unwrap()).unwrap();
+    let kits = KitManager::new(Some(workspace.path().to_path_buf()), vec![(kit(), Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-sheet"))))]);
+    let steps = json!([
+        { "command": "edit.copy", "params": { "range": "A1:B2" } },
+        { "command": "edit.pasteSpecial", "params": { "at": "D1", "what": "values" } }
+    ]);
+    let refused = tools::call_as(&kits, "sheet_run", &json!({ "path": NAME, "steps": steps }), CallOptions::default(), "closed-agent").await.unwrap();
+    let message = refused.expect_err("edit.pasteSpecial is refused to an agent").message;
+    for instead in ["range.setValues", "sheet.read", "format.set", "cell.get"] {
+        assert!(message.contains(instead), "{message:?} names {instead}");
+    }
+
+    let run = async |command: &str, params: Value| {
+        let input = json!({ "path": NAME, "steps": [{ "command": command, "params": params }] });
+        let ran = tools::call_as(&kits, "sheet_run", &input, CallOptions::default(), "closed-agent").await.unwrap();
+        ran.unwrap_or_else(|error| panic!("{command}: {}", error.message)).output["completed"][0]["result"].clone()
+    };
+    let read = run("sheet.read", json!({ "range": "A1:B2" })).await["values"].clone();
+    let turned = json!([[read[0][0], read[1][0]], [read[0][1], read[1][1]]]);
+    run("range.setValues", json!({ "range": "D1", "values": turned })).await;
+    let style = run("cell.get", json!({ "cell": "A1" })).await["style"].clone();
+    run("format.set", json!({ "range": "D1:E2", "style": style })).await;
+    assert_eq!(run("sheet.read", json!({ "range": "D1:E2" })).await["values"], json!([[2.0, 20.0], [3.0, 30.0]]), "values, turned");
+    let pasted = run("cell.get", json!({ "cell": "E2" })).await;
+    assert_eq!(pasted["formula"], Value::Null, "no formula");
+    assert_eq!(pasted["style"], style, "the format");
+    kits.shutdown().await;
+}

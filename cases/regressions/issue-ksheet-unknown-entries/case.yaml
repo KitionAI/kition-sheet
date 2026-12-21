@@ -1,0 +1,37 @@
+format: 1
+id: regressions/issue-ksheet-unknown-entries
+feature: sheet.file.ksheet
+intent: >-
+  Entries of a .ksheet this build does not know are kept byte for byte and written back after the
+  content, in the order read (KitModel M25), through the editor's and the headless kit's open, edit
+  and save and in a copy written beside the file. A save of another document or of a new workbook
+  takes none; file.fork replaces only the KDM state in the file's bytes, so it leaves them. Before,
+  any save dropped them.
+layer: gate
+dimension: data-safety
+source:
+  kind: probe
+  from: KitModel M25
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kdm-model
+      test: ksheet
+      filter: unknown_entries_are_written_back_for_the_same_document_only
+  - cargo-test:
+      package: kition-sheet-kit
+      test: ksheet
+      filter: entries_the_kit_does_not_know
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_ksheet_that_leaves_its_kdm_state_stays_its_document_with_its_entries
+  - cargo-test:
+      package: kition-sheet
+      test: identity
+      filter: entries_a_ksheet_holds_besides_its_content_survive_an_agents_edit_and_a_fork
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-21"

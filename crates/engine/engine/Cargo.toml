@@ -30,4 +30,5 @@ image = { workspace = true }
 ab_glyph = "0.2"
 
 [dev-dependencies]
+kition-sheet-ksheet = { workspace = true }
 zip = { workspace = true }

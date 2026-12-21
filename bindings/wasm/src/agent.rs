@@ -195,7 +195,6 @@ pub(crate) const OFFERED: &[&str] = &[
     "edit.goToSpecial",
     "edit.moveCells",
     "edit.paste",
-    "edit.pasteSpecial",
     "edit.redo",
     "edit.replace",
     "edit.smartFill",

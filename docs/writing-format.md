@@ -55,7 +55,6 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `mode` | `moveAndSize`, `moveOnly`, `absolute` | `object.setAnchorMode` |
 | `mode` | `table`, `format` | `table.formatAs` |
 | `name` | `Classic`, `Slate`, `Meadow`, `Ember`, `Ocean`, `Orchid`, `Graphite` | `theme.set` |
-| `operation` | `none`, `add`, `subtract`, `multiply`, `divide` | `edit.pasteSpecial` |
 | `operator` | `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual` | `data.validation` |
 | `order` | `front`, `back`, `forward`, `backward` | `drawing.arrange` |
 | `order` | `asc`, `desc`, `none` | `pivot.sort` |
@@ -68,7 +67,6 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `showAs` | `normal`, `percentOfGrandTotal`, `percentOfColumnTotal`, `percentOfRowTotal`, `runningTotal`, `rank` | `pivot.valueSettings` |
 | `subtype` | `clustered`, `stacked`, `stacked100`, `markers` | `chart.insert` |
 | `to` | `rows`, `columns`, `values`, `filters` | `pivot.moveField` |
-| `what` | `all`, `formulas`, `values`, `formats`, `comments`, `validation`, `allExceptBorders`, `columnWidths`, `formulasAndNumberFormats`, `valuesAndNumberFormats` | `edit.pasteSpecial` |
 | `within` | `sheet`, `workbook` | `edit.find`, `edit.replace` |
 
 ## Defaults
@@ -94,7 +92,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-202 commands, by menu.
+203 commands, by menu.
 
 ### File
 
@@ -149,22 +147,24 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `mode` string, one of `moveAndSize` | `moveOnly` | `absolute`
 - `comment.reply` (writes): Adds a reply to the comment thread on a cell.
   - `body` string, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
+  - `mentions` object[], [{person, name, start, length}]
   - `name` string, Their display name, written into the file as the comment's author
-- `comment.edit` (writes): Changes the text of one comment of a thread: its first comment, or a reply.
+- `comment.edit` (writes): Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one.
   - `body` string, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `comment` string, Which comment: "0" the thread's first, "1" its first reply, …; default "0"
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `comment` string, Which comment: its id as comment.list gives it (`comment:…`), or its place, "0" the thread's first and "1" its first reply, …; default "0"
+  - `id` string, The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)
+  - `mentions` object[], [{person, name, start, length}]
 - `comment.resolve` (writes): Marks the comment thread on a cell as resolved, or reopens it.
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
   - `resolved` boolean, Resolved (the default) or open
-- `comment.move` (writes): Moves a comment thread to another cell, which must have none.
+- `comment.move` (writes): Moves a comment thread to another cell, which must have none. One who may only comment moves a thread only when every comment in it is theirs.
   - `anchor` object, The cell the thread goes to: `label` ("Sheet1!C5" or "C5") and `page` its sheet
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
 - `comment.list` (reads): Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments.
   - `author` string, Only threads this author wrote in
   - `resolved` boolean, Only resolved (true) or only open (false) threads
@@ -381,14 +381,6 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `html` string, like the HTML beside it, whose first table (merged cells, line breaks in a cell, formatting, column widths) is pasted instead
   - `sheet` integer or string, read by the command beside its listed parameters
   - `text` string, like tab-separated text from the system clipboard
-- `edit.pasteSpecial` (writes): Pastes only part of the copied cells (values, formulas, formats, comments, validation…), optionally combining with an arithmetic operation, skipping blanks or transposing.
-  - `at` string, read by the command beside its listed parameters
-  - `link` boolean
-  - `operation` string, one of `none` | `add` | `subtract` | `multiply` | `divide`
-  - `sheet` integer or string, read by the command beside its listed parameters
-  - `skipBlanks` boolean
-  - `transpose` boolean
-  - `what` string, one of `all` | `formulas` | `values` | `formats` | `comments` | `validation` | `allExceptBorders` | `columnWidths` | `formulasAndNumberFormats` | `valuesAndNumberFormats`
 
 ### Home > Editing > Clear
 
@@ -533,7 +525,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `cell` string, read by the command beside its listed parameters
   - `count` integer, read by the command beside its listed parameters
   - `range` string, read by the command beside its listed parameters
-  - `rows` integer
+  - `rows` string, row spans such as 3:5 or Data!3:5, or a single row number such as "4"; default: the selection's rows
   - `sheet` integer or string, read by the command beside its listed parameters
 - `column.delete` (writes): Deletes whole columns (default: the selection's columns), shifting the others left; formulas that pointed into them become #REF!.
   - `cell` string, read by the command beside its listed parameters
@@ -639,17 +631,17 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `chart.set` (writes): Changes a chart's properties in one call: type, title, legend, data labels, gridlines, style, axis titles, position and size, and a waterfall's totals.
   - `at` string, the top-left cell in A1 notation such as C3
   - `chart` integer or string, an id
-  - `dataLabels` json
+  - `dataLabels` boolean, true shows the value labels on the points, false hides them
   - `dx` number
   - `dy` number
-  - `gridlines` json
-  - `height` number
+  - `gridlines` boolean, true shows the value axis's major gridlines, false hides them
+  - `height` number, the chart's height in points, 20 to 10000
   - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)
   - `legend` string, one of `none` | `bottom` | `top` | `left` | `right`
-  - `style` integer, a chart style number, clamped to 1 through 16
+  - `style` integer, a chart style number, clamped to 1 through 16; the answer's `style` is the one stored
   - `title` string
   - `totals` integer[], a waterfall's points (by index from 0) set as totals; [] sets none
-  - `width` number
+  - `width` number, the chart's width in points, 20 to 10000
   - `xTitle` string
   - `yTitle` string
 
@@ -685,7 +677,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `link.insert` (writes): Adds a hyperlink to a cell (to a web address, a place in the workbook, or an email address) or removes it. An agent gives no `remove`: remove links with edit.clearHyperlinks {range}.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell
   - `target` json, a web address, mailto:, or a place in the workbook such as Sheet2!A1
-  - `text` json
+  - `text` string, the text the cell shows; default: the cell's own text, or the link's target in an empty cell
   - `tooltip` string
 
 ### Review > Comments
@@ -693,23 +685,30 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `comment.add` (writes): Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the thread's id.
   - `anchor` object, Where the thread goes (KitCommon CM-C3): `label` names the cell ("Sheet1!B4" or "B4") and `page` its sheet; default: the active cell
   - `body` string, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `mentions` object[], [{person, name, start, length}]
   - `name` string, Their display name, written into the file as the comment's author
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string, read by the command beside its listed parameters
-- `comment.delete` (writes): Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection.
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `comment` string, Only this reply of the thread: "1" its first reply; "0" deletes the thread
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+- `comment.delete` (writes): Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs.
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `comment` string, Only this comment of the thread, its id as comment.list gives it (`comment:…`) or its place: "1" its first reply; "0" deletes the thread
+  - `id` string, The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)
   - `range` string, Every thread in these cells, in A1 notation such as B2:D10; default: the selection
 - `view.comments` (reads): Shows or hides the comments panel (the person's view; nothing in the workbook changes) and answers whether it shows.
   - `value` boolean, Shown or hidden; without it the panel toggles
 
 ### Review > Notes
 
+- `comment.convertNotes` (writes): Converts notes to threaded comments: each note in `cell` or `range`, else every note on the sheet, becomes a thread with the note's writer and text, dated now. A cell holds a note or a thread, and a note takes no reply until it is converted.
+  - `cell` string, A cell in A1 notation, with its sheet (Sheet2!B2), whose note is converted
+  - `range` string, A range in A1 notation (A1:D9, Sheet2!A1:D9) whose notes are converted; without `cell` or `range`, every note on the sheet
+  - `sheet` json
 - `comment.showNote` (writes): Shows or hides a cell's note on the sheet.
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), the same as its `id`; default: the active cell
-  - `id` string, The thread's id (its cell with its sheet, such as Sheet1!B4), as comment.list answers it
+  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
+  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
+- `view.notes` (reads): Shows every note on the grid, or only the notes shown by themselves (Review > Show All Notes; the person's view, nothing in the workbook changes), and answers whether all show.
+  - `value` boolean, Every note shown or not; without it the setting toggles
 
 ### Home > Styles > Conditional Formatting
 
