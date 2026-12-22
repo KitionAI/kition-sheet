@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-ksheet-other-document
+feature: sheet.file.ksheet
+intent: >-
+  A .ksheet opened with a stored KDM state of another document is refused before the session takes
+  that state: the open workbooks and the active one stay as they were. Before, the stored document
+  was added and made active, then the mismatch was found.
+layer: gate
+dimension: data-safety
+source:
+  kind: probe
+  from: KitModel M7a
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_ksheet_of_another_document_than_the_stored_state_leaves_the_session_as_it_was
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-21"

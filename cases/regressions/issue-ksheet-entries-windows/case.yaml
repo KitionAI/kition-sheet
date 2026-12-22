@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-ksheet-entries-windows
+feature: sheet.file.ksheet
+intent: >-
+  Entries of a .ksheet this build does not know are kept (KitModel M25) when file.open opens the
+  file, and in every window on it, also one opened on a window that has made no KDM state yet.
+  Before, file.open kept the workbook alone, and the second of two windows opened in a row dropped
+  the entries and the document's id.
+layer: gate
+dimension: data-safety
+source:
+  kind: probe
+  from: KitModel M25
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_ksheet_opened_by_command_and_in_a_second_window_keeps_its_entries
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-21"

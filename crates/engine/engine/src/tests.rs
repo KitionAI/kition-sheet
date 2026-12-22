@@ -2499,3 +2499,56 @@ fn a_ksheet_that_leaves_its_kdm_state_stays_its_document_with_its_entries() {
     let saved = kition_sheet_ksheet::read(&s.ksheet_bytes().unwrap()).unwrap();
     assert_eq!((saved.meta.doc_id, saved.extra), (parts.meta.doc_id, parts.extra));
 }
+
+/// A `.ksheet` with an entry this build does not know, and that entry.
+fn ksheet_with_an_entry() -> (Vec<u8>, kition_sheet_ksheet::Container) {
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("cell.set", json!({"cell": "A1", "input": "kept"})).unwrap();
+    let mut parts = kition_sheet_ksheet::read(&s.ksheet_bytes().unwrap()).unwrap();
+    parts.extra.push(("later.json".into(), b"{}".to_vec()));
+    (kition_sheet_ksheet::write(&parts).unwrap(), parts)
+}
+
+/// `file.open` of a `.ksheet` opens its document, and a window opened on a window (which has made no
+/// KDM state yet) is that document too: each saves the entries the file holds.
+#[test]
+fn a_ksheet_opened_by_command_and_in_a_second_window_keeps_its_entries() {
+    let (bytes, parts) = ksheet_with_an_entry();
+    let mut s = Session::new();
+    s.new_workbook();
+    let base64 = crate::io::base64_encode(&bytes);
+    let opened = s.execute("file.open", json!({"name": "Plan.ksheet", "base64": base64})).unwrap();
+    assert_eq!((opened["index"].clone(), s.documents().len()), (json!(0), 1), "in place of the untouched blank workbook");
+    assert_eq!((s.doc().unwrap().title.as_str(), s.doc().unwrap().is_dirty()), ("Plan.ksheet", false));
+    for window in ["the file", "a window", "a window on the window"] {
+        let index = s.active_index();
+        s.execute("cell.set", json!({"cell": "A2", "input": "more"})).unwrap();
+        let saved = kition_sheet_ksheet::read(&s.ksheet_bytes().unwrap()).unwrap();
+        assert_eq!((&saved.meta.doc_id, &saved.extra), (&parts.meta.doc_id, &parts.extra), "{window}");
+        // Two windows in a row: the one between has no KDM state.
+        s.set_active(index);
+        s.execute("view.newWindow", json!({})).unwrap();
+        s.execute("view.newWindow", json!({})).unwrap();
+        assert!(s.doc().unwrap().kdm().is_none());
+    }
+    let error = s.execute("file.open", json!({"name": "Bad.ksheet", "base64": "AAAA"})).unwrap_err().to_string();
+    assert!(error.contains("'Bad.ksheet'"), "{error}");
+}
+
+/// A `.ksheet` of another document than the stored KDM state's is refused before the session takes
+/// the stored one: the workbook that was open stays the active one, alone.
+#[test]
+fn a_ksheet_of_another_document_than_the_stored_state_leaves_the_session_as_it_was() {
+    let (bytes, _) = ksheet_with_an_entry();
+    let mut other = Session::new();
+    other.new_workbook();
+    let stored = other.snapshot().unwrap();
+    let mut s = Session::new();
+    s.new_workbook();
+    s.execute("cell.set", json!({"cell": "A1", "input": "mine"})).unwrap();
+    let error = s.open_with_kdm_state("Plan.ksheet", &bytes, &stored, Default::default()).unwrap_err().to_string();
+    assert!(error.contains("the stored KDM state"), "{error}");
+    assert_eq!((s.documents().len(), s.active_index()), (1, 0));
+    assert_eq!(s.doc().unwrap().wb.sheets[0].value(CellRef::new(0, 0)).display(), "mine");
+}

@@ -102,12 +102,30 @@ impl DocState {
         wb
     }
 
+    /// `kdm`'s workbook, clean.
+    fn of_kdm_state(kdm: SheetSession, title: String) -> Self {
+        let mut st = Self::calculated(kdm.workbook().clone(), None, title);
+        st.link.kdm = Some(kdm);
+        st
+    }
+
+    /// A `.ksheet` file's workbook with its KDM state and what else the file holds.
+    pub(crate) fn of_ksheet(bytes: &[u8], title: String) -> Result<Self> {
+        let file = kdm_model::ksheet::open_file(bytes).map_err(kdm_error)?;
+        let kdm = SheetSession::open_snapshot(&file.content, MemoryBlobs::default()).map_err(kdm_error)?;
+        let mut st = Self::of_kdm_state(kdm, title);
+        st.ksheet = Some(file.base);
+        Ok(st)
+    }
+
     /// Makes a new window on `of`'s workbook the same document when that is a `.ksheet`'s, with what
-    /// its file holds.
+    /// its file holds. A workbook without a KDM state yet (itself a window just opened) is its
+    /// file's document.
     pub(crate) fn share_ksheet(&mut self, of: &DocState) {
-        let (Some(base), Some(kdm)) = (&of.ksheet, of.kdm()) else { return };
+        let Some(base) = &of.ksheet else { return };
+        let document = of.kdm().map_or_else(|| base.doc_id().to_owned(), |kdm| kdm.doc_id().to_string());
         self.ksheet = Some(base.clone());
-        Arc::make_mut(&mut self.wb).identities.document = Some(kdm.doc_id().to_string());
+        Arc::make_mut(&mut self.wb).identities.document = Some(document);
         self.saved = self.wb.clone();
         self.link.synced = self.wb.clone();
     }
@@ -778,20 +796,14 @@ impl Session {
     pub fn open_snapshot(&mut self, bytes: &[u8], blobs: MemoryBlobs) -> Result<usize> {
         let kdm = SheetSession::open_snapshot(bytes, blobs).map_err(kdm_error)?;
         let title = self.next_untitled();
-        let mut st = DocState::calculated(kdm.workbook().clone(), None, title);
-        st.link.kdm = Some(kdm);
-        Ok(self.add_document(st))
+        Ok(self.add_document(DocState::of_kdm_state(kdm, title)))
     }
 
     /// Opens a `.ksheet` file (Kition Sheet's own, kit-data sheet.md Q1): its content is the
     /// KDM state, so the workbook is the same document with the same ids. Opens clean.
     pub fn open_ksheet(&mut self, bytes: &[u8]) -> Result<usize> {
-        let file = kdm_model::ksheet::open_file(bytes).map_err(kdm_error)?;
-        let index = self.open_snapshot(&file.content, MemoryBlobs::default())?;
-        let st = self.doc_mut()?;
-        st.ksheet = Some(file.base);
-        st.saved = st.wb.clone();
-        Ok(index)
+        let st = DocState::of_ksheet(bytes, self.next_untitled())?;
+        Ok(self.add_document(st))
     }
 
     /// The active workbook's `.ksheet` file: its KDM state's content (made now if there is none
@@ -849,16 +861,18 @@ impl Session {
                 blobs.0.entry(hash).or_insert(bytes);
             }
         }
-        let index = self.open_snapshot(snapshot, blobs)?;
-        let plain_text = if file.is_empty() { None } else { crate::io::plain_text(name, file) };
-        let st = self.doc_mut()?;
+        let kdm = SheetSession::open_snapshot(snapshot, blobs).map_err(kdm_error)?;
         // A `.ksheet` of another document than the stored KDM state's (a file copied over this one)
-        // is that document: the caller opens it alone.
-        if let (Some(base), Some(kdm)) = (&ksheet, st.kdm())
+        // is that document: the caller opens it alone. Refused before the session takes either.
+        if let Some(base) = &ksheet
             && base.doc_id() != kdm.doc_id().to_string()
         {
             return Err(EngineError::Other(format!("the file is document {}, the stored KDM state {}", base.doc_id(), kdm.doc_id())));
         }
+        let title = self.next_untitled();
+        let index = self.add_document(DocState::of_kdm_state(kdm, title));
+        let plain_text = if file.is_empty() { None } else { crate::io::plain_text(name, file) };
+        let st = self.doc_mut()?;
         st.ksheet = ksheet;
         st.plain_text = plain_text;
         if let Some(mut wb) = loaded {
