@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-formula-bar-late-content
+feature: sheet.editor.formula-bar
+intent: >-
+  Going to a cell and selecting all of the formula bar's text at once, before the engine has sent
+  that cell's content, and then typing entered the old content with the typing after it: 12001300
+  for 1300 over 1200 (found by Kition Desktop's embedded Sheet test on a loaded runner). When the
+  content comes the whole text stays selected, so what is typed replaces it; a caret in the field
+  goes on after the content, as before.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/formula-bar-late.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/formula-bar-late.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2026-12-22"

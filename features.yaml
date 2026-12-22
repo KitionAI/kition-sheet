@@ -419,9 +419,10 @@ features:
       - web/src/strings.ts
       - web/src/app.css
       - web/tests/gate-formula-bar.mjs
+      - web/tests/formula-bar-late.mjs
     target: "WPS Office"
     gap: WPS cloud's separate views (独立视图) are not planned.
-    cases: [sheet.editor.formula-bar/gate-formula-bar, sheet.editor.formula-bar/bar-editing, regressions/issue-insert-function-and-f2, regressions/issue-alt-enter-line-break, regressions/issue-view-zoom, regressions/issue-formula-bar-quick-toggle]
+    cases: [sheet.editor.formula-bar/gate-formula-bar, sheet.editor.formula-bar/bar-editing, regressions/issue-insert-function-and-f2, regressions/issue-alt-enter-line-break, regressions/issue-view-zoom, regressions/issue-formula-bar-quick-toggle, regressions/issue-formula-bar-late-content]
     since: "2026-11-17"
   - id: sheet.editor.rows-columns
     title: "Inserting and deleting rows and columns: Home › Insert/Delete with counts, the grid's right-click menus (cell, row and column headings), shortcuts, and what moves with the lines"

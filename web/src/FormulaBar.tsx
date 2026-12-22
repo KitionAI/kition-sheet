@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon as Check, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, SquareFunctionIcon as FunctionSquare, XIcon as X } from '@kition/tessera/icons/react'
 import { IconButton, TextInput, useKitEditor, useReadOnly } from '@kition/sdk/editor'
 import { backToGrid, type SheetInfo } from './sheet'
@@ -67,6 +67,13 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
   const typed = info.editText ?? ''
   const shownTyping = info.preedit ? typed.slice(0, info.preedit.at) + info.preedit.text + typed.slice(info.preedit.at) : typed
   const text = draft ?? (info.editing ? shownTyping : info.content)
+  // The cell just gone to answers a moment later: its content replaces what the field shows, and the
+  // browser then drops a selection of the whole text, so typing over it went after the new content.
+  const old = field.current
+  const allSelected = draft == null && focused.current && old != null && old.value !== text && old.value !== '' && old.selectionStart === 0 && old.selectionEnd === old.value.length
+  useLayoutEffect(() => {
+    if (allSelected) field.current?.select()
+  })
   const references = info.formulaText === text ? info.formulaReferences : []
   const [scroll, setScroll] = useState({ left: 0, top: 0 })
   // The function list and argument hint for the formula being typed here, and the function chosen.
