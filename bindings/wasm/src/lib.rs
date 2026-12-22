@@ -163,6 +163,8 @@ pub struct SheetDocument {
     shape_edit: Option<objects::ShapeEdit>,
     /// Drawing objects added to the selection with Shift (for Group), besides the selected one.
     also_selected: Vec<u32>,
+    /// What an agent's call copied, apart from the person's clipboard ([`copying`]).
+    call_clipboard: copying::CallClipboard,
     /// The pointer is on the line after a row's heading (`true`) or a column's.
     edge_hover: Option<bool>,
     /// The reference being pointed at while a formula is typed (`pointing`).
@@ -468,7 +470,11 @@ impl SheetDocument {
             }
             return self.insert_text(&text, params.get("append").and_then(Json::as_bool) == Some(true));
         }
+        self.refuse_empty_paste(command, &params)?;
         let person = self.session.undo_scope() == kition_sheet_engine::UndoScope::Person;
+        if person && command == "edit.pasteSpecial" {
+            self.end_changed_cut();
+        }
         // A person's paste of the copy that ended pastes nothing (Cmd+V does nothing after
         // Escape, Enter's paste or a cut pasted once).
         if person && command == "edit.paste" && self.paste_ended(&params) {
@@ -627,6 +633,7 @@ impl SheetDocument {
             drag: Drag::None,
             shape_edit: None,
             also_selected: Vec::new(),
+            call_clipboard: Default::default(),
             edge_hover: None,
             point: None,
             edit_home: None,
@@ -2683,7 +2690,7 @@ impl KitDocument for SheetDocument {
     /// Another's command that changes what the grid draws moves the revision ([`drawn`]).
     fn execute(&mut self, command: &str, params: Json) -> Result<Json, String> {
         let before = drawn::Drawn::before(self);
-        let result = self.execute_step(command, params);
+        let result = self.with_call_clipboard(|doc| doc.execute_step(command, params));
         // The person's copy (Cmd+C, Cmd+X, the menus): the grid marks it (`copying`).
         let person = self.session.undo_scope() == kition_sheet_engine::UndoScope::Person;
         if result.is_ok() && matches!(command, "edit.copy" | "edit.cut") && person {
@@ -2713,7 +2720,10 @@ impl KitDocument for SheetDocument {
     /// active sheet by id, the selection there and on the other sheets, the selected drawing
     /// objects, the editing and view modes, the pen), opaque to hosts.
     fn editor_state(&self) -> Json {
-        self.editor_snapshot().and_then(|state| serde_json::to_value(state).ok()).unwrap_or(Json::Null)
+        self.editor_snapshot()
+            .map(|state| context::Snapshot { call_clipboard: self.call_clipboard.id(), ..state })
+            .and_then(|state| serde_json::to_value(state).ok())
+            .unwrap_or(Json::Null)
     }
 
     /// Puts back what [`KitDocument::editor_state`] answered; no edit. A sheet or object the run
@@ -2724,6 +2734,7 @@ impl KitDocument for SheetDocument {
         }
         let state: context::Snapshot =
             serde_json::from_value(saved.clone()).map_err(|error| format!("this is not the editor state this kit answered: {error}"))?;
+        self.call_clipboard.restore(state.call_clipboard);
         self.put_back(&state)
     }
 
@@ -2752,8 +2763,9 @@ impl KitDocument for SheetDocument {
         let mut session = Session::new();
         session.open_with_kdm_state("Book.xlsx", &[], &kdm.snapshot().map_err(engine_error)?, kdm.blobs().clone()).map_err(engine_error)?;
         let mut copy = Self::from_session(session)?;
+        // An agent's call is planned on the copy: with its own clipboard, not the person's.
+        copy.call_clipboard = self.call_clipboard.clone();
         copy.restore_editor_state(&self.editor_state())?;
-        copy.session.clipboard = self.session.clipboard.clone();
         copy.session.format_painter = self.session.format_painter.clone();
         copy.session.set_hosted(true);
         Ok(copy)

@@ -36,7 +36,8 @@ async function scopeOf(doc: KitEngine, target: Target): Promise<string | null> {
 }
 export function agentLeaseScope(command: string, params: Params, doc: KitEngine) {
   const target = commandTarget(command, params)
-  return target ? scopeOf(doc, target) : null
+  // The agent's call has a clipboard of its own: a paste is scoped by what that call copied.
+  return target ? scopeOf(doc, { ...target, asAgent: true }) : null
 }
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string

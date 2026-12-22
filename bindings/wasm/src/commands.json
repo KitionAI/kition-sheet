@@ -1897,7 +1897,7 @@
   }
  },
  "edit.copy": {
-  "description": "Copies a range (default: the selection) to the clipboard and answers it as tab-separated text, plus styled HTML when asked; paste it with edit.paste.",
+  "description": "Copies a range (default: the selection) to the clipboard and answers it as tab-separated text, plus styled HTML when asked; paste it with edit.paste. An agent's call has a clipboard of its own: the paste is a later step of the same call.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -2117,7 +2117,7 @@
   }
  },
  "edit.paste": {
-  "description": "Pastes the copied or cut cells at a cell (default: the active cell), or pastes the given tab-separated text."
+  "description": "Pastes the copied or cut cells at a cell (default: the active cell; an agent's paste takes what its own call copied or cut before), or pastes the given tab-separated text."
  },
  "edit.pasteSpecial": {
   "description": "Pastes only part of the copied cells (values, formulas, formats, comments, validation…), optionally combining with an arithmetic operation, skipping blanks or transposing.",

@@ -757,7 +757,7 @@ features:
     commands: [edit.copy, edit.cut, edit.paste, edit.clearClipboard, edit.moveCells, select.move]
     paths: [bindings/wasm/src/copying.rs, bindings/wasm/src/moving.rs, bindings/wasm/src/resize.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/objects.rs, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/harness.mjs, web/tests/hand/clipboard-marks.mjs, web/tests/hand/move.mjs]
     target: "WPS Office"
-    gap: "The ants are a still dashed frame: animating them would repaint the grid every frame while nothing happens. Only the person's copy is marked; an agent's edit.copy fills the same clipboard and leaves the grid alone. A copy made in another application after Cmd+C is not seen until a paste, so Enter still pastes the sheet's copy. On a Mac a Ctrl press is the system's secondary click; elsewhere Ctrl is the main modifier and Ctrl dragging copies. The readout is numbers only (no words to translate), beside the line by the headings rather than at the pointer; the name box does not show the dragged selection's size (5R × 3C), and the headings keep the cell cursor."
+    gap: "The ants are a still dashed frame: animating them would repaint the grid every frame while nothing happens. Only the person's copy is marked; an agent's call copies into a clipboard of its own. A copy made in another application after Cmd+C is not seen until a paste, so Enter still pastes the sheet's copy. On a Mac a Ctrl press is the system's secondary click; elsewhere Ctrl is the main modifier and Ctrl dragging copies. The readout is numbers only (no words to translate), beside the line by the headings rather than at the pointer; the name box does not show the dragged selection's size (5R × 3C), and the headings keep the cell cursor."
     cases: [regressions/issue-selection-outline, regressions/issue-marching-ants, regressions/issue-enter-pastes, regressions/issue-cmd-drag-copies, sheet.editor.clipboard-marks/tool-outline, sheet.editor.clipboard-marks/tool-copy, sheet.editor.clipboard-marks/tool-border, sheet.editor.clipboard-marks/tool-readout, regressions/issue-menu-paste-blocked]
     since: "2026-11-28"
   - id: sheet.editor.find-replace
@@ -882,7 +882,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties, regressions/issue-agent-paste-special]
+    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties, regressions/issue-agent-paste-special, regressions/issue-agent-clipboard]
     since: "2026-11-17"
   - id: sheet.agent.recover
     title: An agent fixes what the check reports
@@ -992,7 +992,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"

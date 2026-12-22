@@ -176,7 +176,7 @@ impl SheetDocument {
             }
             "edit.paste" | "edit.pasteSpecial" => {
                 let sheets = &self.session.kdm()?.model().ids().sheets;
-                let areas = edit::paste_areas(&self.session, params, command == "edit.paste").ok()?;
+                let areas = edit::paste_areas(&self.session, self.lease_clipboard(params), params, command == "edit.paste").ok()?;
                 return scopes(areas.iter().filter_map(|(i, r)| Some(rectangle(sheets.get(*i)?.object.as_str(), *r))).collect());
             }
             "edit.moveCells" => {

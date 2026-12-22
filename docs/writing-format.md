@@ -92,7 +92,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-203 commands, by menu.
+202 commands, by menu.
 
 ### File
 
@@ -118,7 +118,6 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, like A1
   - `sheet` integer or string, read by the command beside its listed parameters
   - `values` array[], rows of numbers/strings/bools/null; strings starting with = are formulas; a rich text is {runs: [{text, font}]} as cell.get reads it; an array formula is {formula: "=…", array: "C1:C3"}, the cells it fills from its own, as cell.get reads it
-- `edit.clearClipboard` (reads): Cancels the pending copy or cut so a later paste does nothing; changes no cells. No parameters.
 - `edit.autoFill` (writes): Extends a source range over a target range as the fill handle does: continues series (1, 2, 3…; months), with `extend` a single number counting on too (5, 6, 7, as a person's fill handle drag does), or copies values or formats only.
   - `mode` string, one of `series` | `extend` | `copy` | `formats` | `values`
   - `source` string, like A1:A2
@@ -370,13 +369,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Clipboard
 
-- `edit.copy` (reads): Copies a range (default: the selection) to the clipboard and answers it as tab-separated text, plus styled HTML when asked; paste it with edit.paste.
+- `edit.copy` (reads): Copies a range (default: the selection) to the clipboard and answers it as tab-separated text, plus styled HTML when asked; paste it with edit.paste. An agent's call has a clipboard of its own: the paste is a later step of the same call.
   - `html` boolean
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
 - `edit.cut` (reads): Marks a range for moving and answers its text; the cells move when edit.paste runs.
   - `html` boolean
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
-- `edit.paste` (writes): Pastes the copied or cut cells at a cell (default: the active cell), or pastes the given tab-separated text.
+- `edit.paste` (writes): Pastes the copied or cut cells at a cell (default: the active cell; an agent's paste takes what its own call copied or cut before), or pastes the given tab-separated text.
   - `at` string, like C3
   - `html` string, like the HTML beside it, whose first table (merged cells, line breaks in a cell, formatting, column widths) is pasted instead
   - `sheet` integer or string, read by the command beside its listed parameters

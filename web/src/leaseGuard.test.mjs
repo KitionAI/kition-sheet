@@ -4,7 +4,7 @@
 // it commits. Scopes on different sheets never collide.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { EditLease, gridLeases, overlaps, UNKNOWN_SCOPE } from './leaseGuard.ts'
+import { agentLeaseScope, EditLease, gridLeases, overlaps, UNKNOWN_SCOPE } from './leaseGuard.ts'
 
 const t = (key, params) => (params?.name ? `${key}:${params.name}` : key)
 const cell = (sheet, row, col) => JSON.stringify({ type: 'range', sheet, rows: [row, row + 1], cols: [col, col + 1] })
@@ -66,6 +66,13 @@ test('scopes on different sheets never collide, a whole sheet included', () => {
   assert.equal(overlaps(whole('a'), cell('b', 3, 3)), false)
   assert.equal(overlaps(cell('a', 1, 1), cell('a', 1, 1)), true)
   assert.equal(overlaps(cell('a', 1, 1), cell('a', 1, 2)), false)
+})
+
+test("an agent's step asks for the scope of its own call's paste, not of the person's clipboard", async () => {
+  const asked = []
+  const doc = engine((request) => (asked.push(request), whole('a')))
+  assert.equal(await agentLeaseScope('edit.paste', { at: 'E7', asAgent: false }, doc), whole('a'))
+  assert.deepEqual(asked, [{ at: 'E7', command: 'edit.paste', kind: 'range', asAgent: true }])
 })
 
 test('a refusal because the host cannot be reached tells the person (L1)', async () => {

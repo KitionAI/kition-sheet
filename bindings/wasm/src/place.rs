@@ -519,7 +519,7 @@ impl SheetDocument {
 
         if command == "edit.paste"
             && params.get("html").is_none()
-            && self.session.clipboard.is_none()
+            && self.call_clipboard.current().is_none()
             && let Some(text) = params.get("text").and_then(Value::as_str)
         {
             let at = params.get("at").and_then(Value::as_str).and_then(area).map(|range| range.start).unwrap_or(state.selection.current().start);

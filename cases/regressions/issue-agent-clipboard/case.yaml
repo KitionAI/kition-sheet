@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-agent-clipboard
+feature: sheet.edit.clipboard
+intent: >-
+  The clipboard is the person's (agent-interface standard R5). An agent's call has one of its own,
+  empty when the call starts and gone when it ends: a paste takes only what the same call copied or
+  cut, and one in a call that copied nothing is refused naming edit.copy and range.setValues. What
+  the person copied or cut is as it was after the call, also when a step failed. Before, an agent's
+  paste moved the cells the person had cut, and its copy or edit.clearClipboard replaced theirs.
+layer: gate
+dimension: data-safety
+source:
+  kind: probe
+  from: agent-interface standard R5
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: agent_clipboard
+  - cargo-test:
+      package: kition-sheet
+      test: agent_clipboard
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-21"

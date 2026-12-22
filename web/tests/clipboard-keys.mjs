@@ -51,7 +51,8 @@ try {
   const [a1, b2] = [(await cell('A1')).input, (await cell('B2')).input]
   await page.keyboard.press('ControlOrMeta+c')
   await page.waitForTimeout(300)
-  await run([{ command: 'edit.clearClipboard', params: {} }])
+  // Rows inserted by the person empty the workbook's own clipboard, so the text comes from the system's.
+  await page.evaluate(async () => window.devHost.connection().ai.run([{ command: 'row.insert', params: { rows: '40:40' } }], false, { origin: 'system' }))
   await select('D20')
   await page.keyboard.press('ControlOrMeta+v')
   await until(async () => (await cell('D20')).input === a1, 'the copied cells pasted at D20')

@@ -2474,18 +2474,20 @@ fn insert_text_typing_only_types_into_what_is_typed() {
     assert_eq!(value(&mut doc, "B2")["value"], json!("a b"));
 }
 
-/// The person's copy emptied by an agent (`edit.clearClipboard`): the system clipboard's text still
-/// pastes, as any other (web/tests/clipboard-keys.mjs pastes after an agent cleared the clipboard).
+/// The person's copy emptied by an edit of theirs (rows inserted elsewhere): the system clipboard's
+/// text still pastes, as any other. An agent's copy leaves the person's, marked as it was.
 #[test]
-fn clipboard_marks_an_agents_clear_leaves_the_system_text_pasting() {
+fn clipboard_marks_an_emptied_copy_leaves_the_system_text_pasting() {
     let mut doc = SheetDocument::create("Ants.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "A1", "input": "q" })).unwrap();
     doc.execute("select.set", json!({ "range": "A1" })).unwrap();
     doc.execute("edit.copy", json!({})).unwrap();
     let text = doc.session.clipboard.as_ref().unwrap().text.clone();
-    // An agent empties the clipboard: the person's copy is not ended by them.
+    // An agent's copy is its own: the person's stays marked.
     let agent = kition_sheet_engine::Origin::agent("agent:test");
-    doc.execute_as("edit.clearClipboard", json!({}), &agent).unwrap();
+    doc.execute_as("edit.copy", json!({ "range": "D4" }), &agent).unwrap();
+    assert_eq!(get(&doc, "copied")["range"], json!("A1"));
+    doc.execute("row.insert", json!({ "rows": "9:9" })).unwrap();
     assert!(doc.session.clipboard.is_none());
     doc.execute("select.set", json!({ "range": "D4" })).unwrap();
     doc.execute("edit.paste", json!({ "text": text })).unwrap();

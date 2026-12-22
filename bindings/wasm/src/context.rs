@@ -40,6 +40,10 @@ pub(crate) struct Snapshot {
     pub also_selected: Vec<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grid_anchors: Vec<Vec<String>>,
+    /// The clipboard of the agent's call whose state this is (`copying::CallClipboard`), told and
+    /// put back with the call's state only (`KitDocument::editor_state`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub call_clipboard: Option<u64>,
 }
 
 /// Commands whose work is moving the editor: they keep their effect for an agent too.
@@ -131,7 +135,7 @@ impl SheetDocument {
                 grid_anchors.push(kdm.comment_anchor(si, r).unwrap_or_default());
             }
         }
-        Some(Snapshot { engine, also_selected: self.also_selected.clone(), grid_anchors })
+        Some(Snapshot { engine, also_selected: self.also_selected.clone(), grid_anchors, call_clipboard: None })
     }
 
     pub(crate) fn put_back(&mut self, snapshot: &Snapshot) -> Result<(), String> {

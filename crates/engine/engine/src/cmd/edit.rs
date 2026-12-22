@@ -1062,8 +1062,8 @@ enum What {
     ValuesAndNumberFormats,
 }
 
-/// The clipboard footprint used before requesting a grid lease.
-pub fn paste_areas(s: &Session, p: &Json, normal: bool) -> Result<Vec<(usize, RangeRef)>> {
+/// What a paste of `clipboard` (the caller's) writes, used before requesting a grid lease.
+pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal: bool) -> Result<Vec<(usize, RangeRef)>> {
     let state = s.doc()?;
     let sel = state.selection.current();
     let given = cell_param(p, "at");
@@ -1072,9 +1072,7 @@ pub fn paste_areas(s: &Session, p: &Json, normal: bool) -> Result<Vec<(usize, Ra
     let text = str_param(p, "text");
     let dest_sheet = target_sheet(s, p)?;
     let external = normal
-        && text.is_none_or(|text| {
-            s.clipboard.as_ref().is_none_or(|clip| clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n']))
-        });
+        && text.is_none_or(|text| clipboard.is_none_or(|clip| clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])));
     let html = str_param(p, "html").filter(|_| external);
     let embedded = html.and_then(|html| clip_from_html(html, text.unwrap_or_default()));
     if external && embedded.is_none() {
@@ -1090,7 +1088,7 @@ pub fn paste_areas(s: &Session, p: &Json, normal: bool) -> Result<Vec<(usize, Ra
             return Ok(vec![(dest_sheet, area(rows.len() as u32, rows.iter().map(Vec::len).max().unwrap_or(0) as u32))]);
         }
     }
-    let clip = embedded.as_ref().or(s.clipboard.as_ref()).ok_or_else(|| bad("edit.paste", "nothing to paste"))?;
+    let clip = embedded.as_ref().or(clipboard).ok_or_else(|| bad("edit.paste", "nothing to paste"))?;
     let src = clip.range;
     let (h, w) = if !normal && bool_param(p, "transpose").unwrap_or(false) { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let tile =

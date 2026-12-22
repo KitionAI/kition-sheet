@@ -184,7 +184,6 @@ pub(crate) const OFFERED: &[&str] = &[
     "drawing.ungroup",
     "edit.autoFill",
     "edit.clearAll",
-    "edit.clearClipboard",
     "edit.clearContents",
     "edit.clearFormats",
     "edit.clearHyperlinks",

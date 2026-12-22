@@ -107,6 +107,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 | merge cells | `cell.merge {range}`, `cell.unmerge {range}` |
 | move or copy a block on its sheet with everything on it | `edit.moveCells {from, to}`, `edit.moveCells {from, to, copy: true}` |
 | paste only values, formulas or formats, or turn rows into columns | `range.setValues {range, values}` with what `sheet.read` answers, `format.set {range, style}` with the style `cell.get` reads |
+| paste cells, also on another sheet | `edit.copy {range}` (or `edit.cut {range}` to move them), then `edit.paste {at}` in the same `sheet_run`: the clipboard is the call's own, empty when it starts and gone when it ends |
 | copy a cell down or across | `edit.autoFill {source, target, mode: "copy"}` |
 | make, change, move, order, group, delete shapes, text boxes, pictures and charts | `drawing.insert`, `drawing.format`, `drawing.text`, `drawing.chart`, `drawing.transform`, `drawing.arrange`, `drawing.group`, `drawing.delete` |
 | a waterfall, histogram, funnel, treemap, sunburst, box and whisker, stock or bubble chart | `chart.insert {range, kind}` (the other types: `drawing.insert`) |

@@ -190,6 +190,11 @@ test('a cut between sheets guards its source and its destination', t => {
   assert.deepEqual(areas.find(r => r.sheet === sheet), { type: 'range', sheet, rows: [14, 16], cols: [6, 8] })
   assert.deepEqual(areas.find(r => r.sheet === second), { type: 'range', sheet: second, rows: [6, 8], cols: [4, 6] })
   assert.equal(areas.length, 2)
+  // An agent's paste is scoped by what its own call copied, not by what the person cut.
+  const person = a.editorState()
+  a.executeAs('edit.copy', JSON.stringify({ range: 'A1:B1' }), JSON.stringify(['agent', 'agent:test', 'ai/run']))
+  a.restoreEditorState(person)
+  assert.deepEqual(scope(a, 'range', 'edit.paste', { at: 'E7', asAgent: true }), { type: 'range', sheet: second, rows: [6, 7], cols: [4, 6] })
 })
 
 test('a new drawing object takes no lease, and an unknown sheet is an error, not an unleased edit', t => {
