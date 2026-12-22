@@ -8,9 +8,9 @@
 //!   without it the sheet's used range (A1 on an empty sheet), cut to [`MAX_CELLS`] cells (whole
 //!   rows from the top, at most [`MAX_COLUMNS`] columns) and said so (`capped`, `usedRange`). A
 //!   range asked for beyond the cap is refused: the picture is what was asked or nothing.
-//! - A `sheet_check` diagnostic's target as the check gives it: `target.sheet` (the sheet's name)
-//!   in place of `id`, `target.cell` (a cell or range in A1 notation) in place of `range`, so
-//!   `{sheet, cell}` draws what `{id, range}` of the same sheet and cells draws. `target.path`
+//! - A `sheet_check` diagnostic's target as the check gives it: `target.part` (the sheet's id) in
+//!   place of `id`, `target.cell` (a cell or range in A1 notation) in place of `range`, so
+//!   `{part, cell}` draws what `{id, range}` of the same sheet and cells draws. `target.path`
 //!   (`names.<name>`, a defined name) names nothing drawn and is refused, naming it.
 //! - `scale`: pixels per document pixel (a point at 100 %), more than 0 and at most [`MAX_SCALE`],
 //!   default 1; brought down so the longest side is at most `maxSize` (16 to 8192) and the
@@ -57,39 +57,38 @@ impl SheetDocument {
         let target = match params.get("target") {
             None | Some(Json::Null) => serde_json::Map::new(),
             Some(Json::Object(target)) => target.clone(),
-            Some(other) => return Err(bad(format!("`target` is {other}: an object `{{id?, sheet?, range?, cell?}}`"))),
+            Some(other) => return Err(bad(format!("`target` is {other}: an object `{{id?, part?, range?, cell?}}`"))),
         };
-        // `id` and `range` are the view's own members; `sheet` (the sheet's name), `cell` (A1) and
+        // `id` and `range` are the view's own members; `part` (the sheet's id), `cell` (A1) and
         // `path` are a `sheet_check` diagnostic's target, taken as the check gives it.
         let given = |key: &str| target.get(key).filter(|value| !value.is_null());
-        if let Some(other) = target.keys().find(|key| !matches!(key.as_str(), "id" | "sheet" | "range" | "cell" | "path")) {
+        if let Some(other) = target.keys().find(|key| !matches!(key.as_str(), "id" | "part" | "range" | "cell" | "path")) {
             return Err(bad(format!(
-                "`target.{other}` is not a view it draws: `target` takes `id` (the sheet's `sheet:<id>`) or `sheet` (its name), and `range` or `cell` (A1 notation)"
+                "`target.{other}` is not a view it draws: `target` takes the sheet's `sheet:<id>` as `id` or `part`, and `range` or `cell` (A1 notation)"
             )));
         }
         if let Some(path) = given("path") {
             return Err(bad(format!(
-                "`target.path` is {path}, a defined name (`names.<name>`), not a view it draws: a name has no picture (sheet_query reads the workbook's `names`); `target` takes `id` or `sheet`, and `range` or `cell`"
+                "`target.path` is {path}, a defined name (`names.<name>`), not a view it draws: a name has no picture (sheet_query reads the workbook's `names`); `target` takes `id` or `part`, and `range` or `cell`"
             )));
         }
-        if given("id").is_some() && given("sheet").is_some() {
-            return Err(bad("`target.id` and `target.sheet` both name a sheet: give one of them"));
+        if given("id").is_some() && given("part").is_some() {
+            return Err(bad("`target.id` and `target.part` both name a sheet: give one of them"));
         }
         if given("range").is_some() && given("cell").is_some() {
             return Err(bad("`target.range` and `target.cell` both name the cells: give one of them"));
         }
         let listed = "the sheets' ids are in sheet_inspect's `workbook.sheets`";
-        let index = match (given("id"), given("sheet")) {
-            (None, None) => 0,
-            (Some(Json::String(text)), _) => match ToolId::parse(text) {
-                Some(ToolId::Sheet(id)) => ids::sheet_index(wb, id).ok_or_else(|| bad(format!("no sheet has the id `{text}`: {listed}")))?,
-                _ => return Err(bad(format!("`target.id` is `{text}`, not a sheet's id `sheet:<id>`: {listed}"))),
+        let sheet = given("id").map(|id| ("id", id)).or_else(|| given("part").map(|part| ("part", part)));
+        let index = match sheet {
+            None => 0,
+            Some((member, Json::String(text))) => match ToolId::parse(text) {
+                Some(ToolId::Sheet(id)) => {
+                    ids::sheet_index(wb, id).ok_or_else(|| bad(format!("`target.{member}`: no sheet has the id `{text}`: {listed}")))?
+                }
+                _ => return Err(bad(format!("`target.{member}` is `{text}`, not a sheet's id `sheet:<id>`: {listed}"))),
             },
-            (Some(other), _) => return Err(bad(format!("`target.id` is {other}: a sheet's id `sheet:<id>` ({listed})"))),
-            (None, Some(Json::String(name))) => wb
-                .sheet_index(name)
-                .ok_or_else(|| bad(format!("`target.sheet` is `{name}`, and no sheet has that name: {listed}, with their names")))?,
-            (None, Some(other)) => return Err(bad(format!("`target.sheet` is {other}: a sheet's name, like `Sheet1` ({listed}, with their names)"))),
+            Some((member, other)) => return Err(bad(format!("`target.{member}` is {other}: a sheet's id `sheet:<id>` ({listed})"))),
         };
         let sheet = wb.sheet(index).ok_or_else(|| bad("the workbook has no sheets"))?;
         let used = sheet.used_range();

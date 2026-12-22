@@ -127,10 +127,12 @@ fn what_it_cannot_draw_is_refused_saying_what_it_takes() {
     let mut book = book();
     for (target, says) in [
         (json!({ "id": "Nowhere" }), "not a sheet's id"),
-        (json!({ "sheet": "Nowhere" }), "no sheet has that name"),
-        (json!({ "id": "sheet:1", "sheet": "Data" }), "give one of them"),
+        (json!({ "part": "sheet:98" }), "no sheet has the id `sheet:98`"),
+        (json!({ "part": "Nowhere" }), "`target.part` is `Nowhere`, not a sheet's id"),
+        (json!({ "sheet": "Data" }), "`target.sheet`"),
+        (json!({ "id": "sheet:1", "part": "sheet:1" }), "give one of them"),
         (json!({ "range": "A1", "cell": "A1" }), "give one of them"),
-        (json!({ "sheet": "Data", "cell": "B2:" }), "`target.cell` `B2:` is not a range"),
+        (json!({ "part": "sheet:1", "cell": "B2:" }), "`target.cell` `B2:` is not a range"),
         (json!({ "path": "names.Rate" }), "`target.path`"),
         (json!({ "id": "sheet:99" }), "no sheet has the id `sheet:99`"),
         (json!({ "id": "sheet:1", "range": "B2:" }), "not a range"),
@@ -147,8 +149,8 @@ fn what_it_cannot_draw_is_refused_saying_what_it_takes() {
     }
 }
 
-/// A `sheet_check` diagnostic's target, taken as the check gives it: `{sheet, cell}` (the sheet's
-/// name, a cell or range) draws what `{id, range}` of that sheet and cells draws; `{path}` (a
+/// A `sheet_check` diagnostic's target, taken as the check gives it: `{part, cell}` (the sheet's
+/// id, a cell or range) draws what `{id, range}` of that sheet and cells draws; `{path}` (a
 /// defined name) names nothing drawn and is refused, naming `target.path`.
 #[test]
 fn a_checks_target_draws_what_it_names() {
@@ -174,10 +176,11 @@ fn a_checks_target_draws_what_it_names() {
             }
             let answer = render(&mut book, call);
             assert!(png(&answer).starts_with(b"\x89PNG"), "{name} {}", diagnostic.code);
-            if let (Some(sheet), Some(cell)) = (target.get("sheet"), target.get("cell")) {
-                assert_eq!(&answer["sheet"], sheet, "{name} {}", diagnostic.code);
+            assert_eq!(target.get("part").is_some(), target.get("cell").is_some(), "{name} {}: a cell is named with its sheet", diagnostic.code);
+            if let (Some(part), Some(cell)) = (target.get("part"), target.get("cell")) {
+                assert_eq!(&answer["sheetId"], part, "{name} {}", diagnostic.code);
                 let same = render(&mut book, json!({ "target": { "id": answer["sheetId"].clone(), "range": cell.clone() } }));
-                assert_eq!(answer, same, "{name} {}: {{sheet, cell}} drew another picture than {{id, range}}", diagnostic.code);
+                assert_eq!(answer, same, "{name} {}: {{part, cell}} drew another picture than {{id, range}}", diagnostic.code);
                 drawn += 1;
             }
         }

@@ -305,3 +305,35 @@ async fn ids_from_an_earlier_inspect_name_the_same_sheets_and_objects_after_a_ne
     assert!(chart.starts_with("drawing:"), "{chart}");
     f.shutdown().await;
 }
+
+/// A `sheet_check` diagnostic's `target`, given back to `sheet_inspect` as it is, is previewed: the
+/// sheet by its id (`part`) and the cells it names. Over every diagnostic of the conformance
+/// fixtures; a target with a `path` names a defined name, which has no picture.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_checks_target_given_back_unchanged_is_previewed() {
+    let conformance = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../conformance"));
+    let checks: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(conformance.join("../agent/checks.json")).unwrap()).unwrap();
+    let (mut drawn, mut names) = (0, 0);
+    for fixture in checks.iter().map(|entry| entry["fixture"].as_str().unwrap()) {
+        let f = Fixture::new();
+        std::fs::copy(conformance.join(fixture), f.workspace.path().join("Book.xlsx")).unwrap();
+        let found = f.ok("check", json!({})).await["diagnostics"].as_array().unwrap().clone();
+        assert!(!found.is_empty(), "{fixture}");
+        // One of each code: a fixture may hold a hundred of the same.
+        let mut seen = std::collections::BTreeSet::new();
+        for diagnostic in found.iter().filter(|diagnostic| seen.insert(diagnostic["code"].to_string())) {
+            let target = &diagnostic["target"];
+            if target.get("path").is_some() {
+                names += 1;
+                continue;
+            }
+            let answer = f.ok("inspect", json!({ "target": target, "preview": true })).await;
+            if target.get("cell").is_some() {
+                assert_eq!((&answer["preview"]["sheetId"], &answer["preview"]["range"]), (&target["part"], &target["cell"]), "{fixture}: {answer}");
+                drawn += 1;
+            }
+        }
+        f.shutdown().await;
+    }
+    assert!(drawn >= 6 && names > 0, "drawn {drawn}, names {names}");
+}

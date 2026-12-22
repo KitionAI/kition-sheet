@@ -61,10 +61,27 @@ pub struct OpenedFile {
     pub base: FileBase,
 }
 
-/// The container's parts with the KDM state its content loads as, checked against `meta.json`.
+/// Whether `content`, which loads, is a host's snapshot: its header has a `version`.
+/// [`KdmState::load`] takes both and does not say which it read.
+fn holds_version(content: &[u8]) -> Result<bool> {
+    #[derive(serde::Deserialize)]
+    struct Header {
+        version: Option<serde::de::IgnoredAny>,
+    }
+    let header: Header = serde_json::from_slice(content).map_err(|error| kit_err(format!("damaged: {error}")))?;
+    Ok(header.version.is_some())
+}
+
+/// The container's parts with the KDM state its content loads as, checked against `meta.json`. A
+/// file holds content, never a host's snapshot (data model 7.4, C10): one with a `version` is
+/// `damaged`, since read as a snapshot it would keep another session's line of changes and list
+/// items naming no object (C13).
 fn read(bytes: &[u8], actor: ActorId) -> Result<(Container, KdmState)> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
     let kdm_state = load(&parts.content, actor)?;
+    if holds_version(&parts.content)? {
+        return Err(kit_err("damaged: content.json holds a `version`: it is a host's snapshot, not a file's content"));
+    }
     let doc_id = kdm_state.doc_id().to_string();
     if parts.meta.doc_id != doc_id {
         return Err(kit_err(format!("damaged: meta.json names document {}, the content {doc_id}", parts.meta.doc_id)));

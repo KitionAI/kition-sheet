@@ -216,7 +216,7 @@ fn the_editor_state_hooks_pass_the_sdks_contract_check() {
 
 /// What the kit publishes for the agent: the editor state each command reads (`x-khp-reads`), the
 /// parameter `on` fills where kition-sdk takes it (`x-khp-role`), and the view the render command
-/// draws (`target.sheet`, `target.range`).
+/// draws (`target.id`, `target.range`).
 #[test]
 fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     let (mut kit, id, root) = open("published");
@@ -236,6 +236,6 @@ fn the_agents_commands_say_what_they_read_and_the_view_the_render_takes() {
     // The view's own members and a sheet_check diagnostic's target members, as the check gives them.
     let mut view = params("file.render")["properties"]["target"]["properties"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
     view.sort();
-    assert_eq!(view, ["cell", "id", "path", "range", "sheet"]);
+    assert_eq!(view, ["cell", "id", "part", "path", "range"]);
     let _ = std::fs::remove_dir_all(root);
 }

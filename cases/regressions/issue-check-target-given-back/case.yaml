@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-check-target-given-back
+feature: sheet.agent.context
+intent: >-
+  A sheet_check diagnostic's `target`, given back to sheet_inspect with `preview` as it is, is
+  drawn: it names its sheet by id (`part`, `sheet:<id>`) and its cells (`cell`), and the picture
+  is of that sheet and those cells. It named the sheet by its name (`sheet`), which the inspect
+  tool refuses. Every fixture of agent/checks.json is tried.
+layer: gate
+source:
+  kind: probe
+  from: a code audit
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: premise
+      filter: a_checks_target_given_back_unchanged_is_previewed
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+timeout_s: 900
+since: "2026-12-22"

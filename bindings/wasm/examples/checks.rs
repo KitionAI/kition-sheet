@@ -148,19 +148,36 @@ fn main() -> Result<(), String> {
     Ok(())
 }
 
-/// `expected/basic.png` and `expected/basic-scale-2.png`: the engine's own render of `basic.xlsx`, at 1
-/// and 2 pixels per point, which `<prefix>_inspect { preview }` must match.
+/// `expected/basic.png` and `expected/basic-scale-2.png`: `basic.xlsx`'s first sheet at 1 and 2 pixels
+/// per point, as `file.render`, the manifest's render command, draws it for `<prefix>_inspect
+/// { preview }`, which must match.
 fn expected_previews(dir: &Path, bytes: &[u8]) -> Result<(), String> {
     use kition_kit::KitDocument;
-    let doc = kition_sheet_kit::SheetDocument::open("basic.xlsx", bytes)?;
+    let mut doc = kition_sheet_kit::SheetDocument::open("basic.xlsx", bytes)?;
     let expected = dir.join("expected");
     std::fs::create_dir_all(&expected).map_err(|error| error.to_string())?;
     for (file, scale) in [("basic.png", 1.0), ("basic-scale-2.png", 2.0)] {
-        let (width, height) = ((f64::from(doc.width().min(1200)) * scale) as u32, (f64::from(doc.height().min(900)) * scale) as u32);
-        let rgba = doc.render(0.0, 0.0, scale, width, height)?;
-        let picture = image::RgbaImage::from_raw(width, height, rgba).ok_or("a render of the wrong size")?;
-        picture.save(expected.join(file)).map_err(|error| error.to_string())?;
+        let answer = doc.execute("file.render", serde_json::json!({ "scale": scale }))?;
+        let png = decoded(answer["png"].as_str().ok_or("no picture")?);
+        std::fs::write(expected.join(file), png).map_err(|error| error.to_string())?;
         println!("wrote expected/{file}");
     }
     Ok(())
+}
+
+/// The bytes of a base64 text (standard alphabet, padded).
+fn decoded(text: &str) -> Vec<u8> {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let (mut buffer, mut bits) = (0u32, 0u32);
+    for value in text.bytes().filter_map(|byte| ALPHABET.iter().position(|c| *c == byte)) {
+        buffer = (buffer << 6) | value as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buffer >> bits) as u8);
+            buffer &= (1 << bits) - 1;
+        }
+    }
+    out
 }

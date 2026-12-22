@@ -1,7 +1,32 @@
-//! What the `kition-sheet` executable and its tests share: where a workbook's file keeps its
-//! document's identity (`file.identity`, `file.fork`, `template.instantiate`).
+//! What the `kition-sheet` executable and its tests share: the backend it serves, and
+//! where a workbook's file keeps its document's identity (`file.identity`, `file.fork`,
+//! `template.instantiate`).
 
 use std::sync::Arc;
+
+use kition_headless::{FileIdentity, Headless, KitInfo};
+use kition_sheet_kit::SheetDocument;
+
+/// The kit's manifest.
+pub const MANIFEST: &str = include_str!("../../../kit.json");
+/// The commands whose files an agent names: the host lends each, inside the workspace, and refuses
+/// a path outside it (`x-khp-file`). A picture is inserted from a file, and CSV text is read from
+/// one.
+const SANDBOXED: &[&str] = &["drawing.insert", "data.fromTextCsv"];
+
+/// The kit as `kit.json` declares it, with the `inspect()` keys about the editing session rather
+/// than the file.
+pub fn kit() -> Result<KitInfo, String> {
+    KitInfo::from_manifest(MANIFEST, SANDBOXED, kition_sheet_kit::EDITOR_STATE)
+}
+
+/// The backend the executable serves, with the comments part kept beside a workbook (an `.xlsx`'s
+/// writers' user ids), served to `kition mcp` and `kition serve`.
+pub fn backend(kit: &KitInfo) -> Headless<SheetDocument> {
+    Headless::<SheetDocument>::with_kdm_state_port(kit.clone())
+        .with_comment_members()
+        .with_file_identity(FileIdentity::Embedded(Arc::new(SheetFiles)))
+}
 
 /// Where a file of this kit keeps its document's identity: a `.ksheet` holds the KDM state's content
 /// (`kition_sheet_kit::embedded_kdm_state`); any other file holds none and forks unchanged.

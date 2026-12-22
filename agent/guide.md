@@ -229,7 +229,7 @@ Without a sheet it draws the first sheet, never the active one; without a range,
 range, cut to 5000 cells (`preview.capped` says so). The picture has the row numbers and column
 letters. `scale` (at most 4) and `maxSize` (the longest side in pixels) set its size. A range of
 more than 5000 cells is refused: ask for a smaller one, and read values with `sheet.read`.
-A `sheet_check` diagnostic's `target` (`{"sheet": "Data", "cell": "B7"}`) previews as it is given;
+A `sheet_check` diagnostic's `target` (`{"part": "sheet:1", "cell": "B7"}`) previews as it is given;
 a target with a `path` names a defined name, which has no picture.
 
 ## What a call changed, and what others changed
@@ -268,7 +268,7 @@ After `range.setValues {"range": "C3", "values": [[0]]}`, `sheet_check` answers:
 
 ```json
 { "diagnostics": [{ "code": "sheet.formula-error", "severity": "error",
-  "message": "Data!D3 evaluates to #DIV/0!: =B3/C3", "target": { "sheet": "Data", "cell": "D3" } }] }
+  "message": "Data!D3 evaluates to #DIV/0!: =B3/C3", "target": { "part": "sheet:1", "cell": "D3" } }] }
 ```
 
 Guard the formula instead of deleting it:

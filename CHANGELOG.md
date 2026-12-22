@@ -5,6 +5,8 @@
 - A `.ksheet` keeps the entries this version does not know: they are written back as they were (KitModel M25), also in a fork. A `.ksheet` whose document is not the stored KDM state's opens as its own document.
 - `edit.pasteSpecial` is no longer offered to agents: use `range.setValues`, `format.set`, `data.validation` and `column.setWidth`, or `edit.moveCells {from, to, copy: true}` for a whole block.
 - An agent's call has a clipboard of its own: `edit.paste` takes only what an `edit.copy` or `edit.cut` step of the same call put there, and the person's copy or cut stays as it was. `edit.clearClipboard` is no longer offered to agents.
+- A `sheet_check` diagnostic's `target` names its sheet by its id, as `part` (`{"part": "sheet:1", "cell": "B7"}`; was `sheet`, the sheet's name), and `file.render` takes `target.part` (was `target.sheet`), so `sheet_inspect` previews a diagnostic's target as it is given.
+- A `.ksheet` whose content is a host's snapshot (it has a `version`) is refused as damaged.
 
 ## 0.2.6
 

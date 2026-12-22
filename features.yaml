@@ -908,7 +908,7 @@ features:
     commands: [file.render, sheet.read, select.set, sheet.activate]
     paths: [bindings/wasm/src/context.rs, bindings/wasm/src/render.rs, bindings/wasm/src/acts.rs, crates/engine/engine/src/context.rs, bindings/headless/src/main.rs]
     requirements: [AX13]
-    cases: [sheet.agent.context/check-context, sheet.agent.context/editor-state-hidden, sheet.agent.context/explicit-targets, sheet.agent.context/failed-run, sheet.agent.context/headless-run, sheet.agent.context/published-commands, sheet.agent.context/reads-declared, sheet.agent.context/refused-contexts, sheet.agent.context/render-explicit-view, sheet.agent.context/render-named-view, sheet.agent.context/saved-person-view, sheet.agent.context/tool-refusals, sheet.agent.context/two-sheets-one-run, regressions/issue-check-target-preview]
+    cases: [sheet.agent.context/check-context, sheet.agent.context/editor-state-hidden, sheet.agent.context/explicit-targets, sheet.agent.context/failed-run, sheet.agent.context/headless-run, sheet.agent.context/published-commands, sheet.agent.context/reads-declared, sheet.agent.context/refused-contexts, sheet.agent.context/render-explicit-view, sheet.agent.context/render-named-view, sheet.agent.context/saved-person-view, sheet.agent.context/tool-refusals, sheet.agent.context/two-sheets-one-run, regressions/issue-check-target-preview, regressions/issue-check-target-given-back]
     since: "2026-11-17"
   - id: sheet.agent.ids
     title: One id space for sheets and drawing objects that survives reopening
@@ -947,7 +947,7 @@ features:
     status: has
     commands: [file.save, file.saveAs]
     paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
-    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values, regressions/issue-ksheet-unknown-entries, regressions/issue-ksheet-other-document, regressions/issue-ksheet-entries-windows]
+    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values, regressions/issue-ksheet-unknown-entries, regressions/issue-ksheet-other-document, regressions/issue-ksheet-entries-windows, regressions/issue-ksheet-host-snapshot]
     target: "Kition"
     since: "2026-12-03"
   - id: sheet.file.export-print

@@ -1114,7 +1114,7 @@ After `range.setValues {"range": "C3", "values": [[0]]}`, `sheet_check` answers:
 
 ```json
 { "diagnostics": [{ "code": "sheet.formula-error", "severity": "error",
-  "message": "Data!D3 evaluates to #DIV/0!: =B3/C3", "target": { "sheet": "Data", "cell": "D3" } }] }
+  "message": "Data!D3 evaluates to #DIV/0!: =B3/C3", "target": { "part": "sheet:1", "cell": "D3" } }] }
 ```
 
 Guard the formula instead of deleting it:

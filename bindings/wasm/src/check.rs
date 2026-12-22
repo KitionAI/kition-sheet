@@ -1,7 +1,8 @@
 //! What [`KitDocument::check`](kition_kit::KitDocument::check) reports on a workbook (Kit
 //! Standard 2.0 A21): formulas that end in an error or go round in a circle, defined names that
 //! point nowhere, merged ranges that overlap or hide values, and formulas that read a single cell
-//! beyond the data of its sheet. Targets name the sheet and the cell or range in A1 notation.
+//! beyond the data of its sheet. A target names the sheet by its id (`part`, `sheet:<id>`)
+//! and the cell or range in A1 notation.
 //!
 //! Codes: `sheet.formula-error`, `sheet.circular-reference`, `sheet.broken-name`,
 //! `sheet.overlapping-merges`, `sheet.merge-hides-data`,
@@ -18,6 +19,7 @@ use kition_sheet_engine::model::{Sheet, Workbook};
 use serde_json::json;
 
 use crate::draw::Faces;
+use crate::ids;
 
 /// At most this many diagnostics of one code; the rest are counted in one `sheet.truncated`.
 pub const PER_CODE: usize = 100;
@@ -47,7 +49,7 @@ fn check_with(wb: &Workbook, faces: &Faces, added: bool) -> Vec<Diagnostic> {
 /// is.
 fn fonts(wb: &Workbook, faces: &Faces, added: bool, found: &mut Found) {
     // Per font name: how many cells use it and the first one.
-    let mut used: BTreeMap<String, (usize, String, String)> = BTreeMap::new();
+    let mut used: BTreeMap<String, (usize, &Sheet, String)> = BTreeMap::new();
     let mut picked: BTreeMap<String, ab_glyph::FontArc> = BTreeMap::new();
     for sheet in &wb.sheets {
         for (cell, content) in sheet.cells.iter() {
@@ -61,7 +63,7 @@ fn fonts(wb: &Workbook, faces: &Faces, added: bool, found: &mut Found) {
                 names.extend(runs.runs.iter().filter_map(|run| run.font.name.as_deref()));
             }
             for name in &names {
-                let entry = used.entry((*name).to_string()).or_insert_with(|| (0, sheet.name.clone(), cell.a1()));
+                let entry = used.entry((*name).to_string()).or_insert_with(|| (0, sheet, cell.a1()));
                 entry.0 += 1;
             }
             // Characters of text no face draws.
@@ -115,9 +117,9 @@ fn fonts(wb: &Workbook, faces: &Faces, added: bool, found: &mut Found) {
             Diagnostic::new(
                 "sheet.font-substituted",
                 Severity::Info,
-                format!("{name} ({cells}, first {sheet}!{cell}) is drawn in the built-in {face} face, so its text takes other widths than in its own font: {add}."),
+                format!("{name} ({cells}, first {}!{cell}) is drawn in the built-in {face} face, so its text takes other widths than in its own font: {add}.", sheet.name),
             )
-            .on(Target { sheet: Some(sheet), cell: Some(cell), ..Target::default() }),
+            .on(at(sheet, cell)),
         );
     }
 }
@@ -158,7 +160,7 @@ impl Found {
 }
 
 fn at(sheet: &Sheet, cell: String) -> Target {
-    Target { sheet: Some(sheet.name.clone()), cell: Some(cell), ..Target::default() }
+    Target { part: Some(ids::sheet_tool_id(sheet)), cell: Some(cell), ..Target::default() }
 }
 
 /// Formula results that are errors, and single-cell references past the data of their sheet.
@@ -263,7 +265,8 @@ fn names(wb: &Workbook, found: &mut Found) {
             missing_sheet.map(|sheet| format!("refers to a sheet named \"{sheet}\" that the workbook does not have"))
         };
         if let Some(why) = why {
-            let scope = name.scope.and_then(|scope| wb.sheets.get(scope)).map(|sheet| sheet.name.clone());
+            let on = name.scope.and_then(|scope| wb.sheets.get(scope));
+            let scope = on.map(|sheet| sheet.name.clone());
             let mut diagnostic = Diagnostic::new("sheet.broken-name", Severity::Error, format!("The defined name {} {why}.", name.name)).fix(
                 "name.delete",
                 Some(match &scope {
@@ -271,7 +274,8 @@ fn names(wb: &Workbook, found: &mut Found) {
                     None => json!({ "name": name.name, "scope": "Workbook" }),
                 }),
             );
-            diagnostic.target = Target { path: Some(format!("names.{}", name.name)), sheet: scope, ..Target::default() };
+            diagnostic.target =
+                Target { path: Some(format!("names.{}", name.name)), part: on.map(|sheet| ids::sheet_tool_id(sheet)), ..Target::default() };
             found.push(diagnostic);
         }
     }
@@ -337,7 +341,7 @@ mod tests {
         let b2 = found.iter().find(|diagnostic| diagnostic.target.cell.as_deref() == Some("B2")).map(|diagnostic| diagnostic.code.as_str());
         assert_eq!(b2, Some("sheet.formula-error"));
         assert!(codes(&found).contains(&"sheet.circular-reference"));
-        assert_eq!(found[0].target.sheet.as_deref(), Some("Data"));
+        assert_eq!(found[0].target.part, Some(ids::sheet_tool_id(&wb.sheets[0])));
         assert!(kition_kit::diagnostics::check_diagnostics(&found).is_ok());
     }
 

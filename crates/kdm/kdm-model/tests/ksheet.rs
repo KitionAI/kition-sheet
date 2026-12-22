@@ -73,3 +73,27 @@ fn unknown_entries_are_written_back_for_the_same_document_only() {
     let saved = ksheet::save_file(&other, Some(&base)).unwrap();
     assert!(kition_sheet_ksheet::read(&saved).unwrap().extra.is_empty(), "another document takes none");
 }
+
+/// A file holds content, never a host's snapshot (data model C10): one whose `content.json` has a
+/// `version` is refused as damaged, also when it names an object it does not hold, which only a
+/// snapshot may (C13). The same state as content opens.
+#[test]
+fn a_file_holding_a_hosts_snapshot_is_refused() {
+    let blobs = SharedBlobs::default();
+    let (kdm_state, _) = new_kdm_state(&rich(), &blobs);
+    let bytes = ksheet::encode(&kdm_state).unwrap();
+    ksheet::open(&bytes, ActorId::random()).unwrap();
+    let mut parts = kition_sheet_ksheet::read(&bytes).unwrap();
+    parts.content = kdm_state.snapshot().unwrap();
+    let whole = kition_sheet_ksheet::write(&parts).unwrap();
+    let mut dangling: Value = serde_json::from_slice(&parts.content).unwrap();
+    let root = kdm_state.root_id().unwrap().to_string();
+    dangling["objects"][&root]["sheets"].as_array_mut().unwrap().push(json!("0000000000000000000gone"));
+    parts.content = serde_json::to_vec(&dangling).unwrap();
+    for file in [whole, kition_sheet_ksheet::write(&parts).unwrap()] {
+        for refused in [ksheet::open(&file, ActorId::random()).err(), ksheet::open_file(&file).err(), ksheet::decode(&file).err()] {
+            let said = refused.expect("a snapshot is no file").to_string();
+            assert!(said.contains("damaged") && said.contains("version"), "{said}");
+        }
+    }
+}

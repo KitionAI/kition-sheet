@@ -2,8 +2,8 @@ format: 1
 id: regressions/issue-check-target-preview
 feature: sheet.agent.context
 intent: >-
-  A sheet_check diagnostic's target previews as the check gives it: file.render takes `{sheet,
-  cell}` (the sheet's name, a cell or range in A1) and draws the same picture as `{id, range}` of
+  A sheet_check diagnostic's target previews as the check gives it: file.render takes `{part,
+  cell}` (the sheet's id `sheet:<id>`, a cell or range in A1) and draws the same picture as `{id, range}` of
   that sheet and cells; a target with `path` (`names.<name>`, a defined name) names nothing drawn
   and is refused naming `target.path`. Before, the render command took only `{id, range}`, so every
   check target was refused.

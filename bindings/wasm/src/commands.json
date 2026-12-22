@@ -1,6 +1,6 @@
 {
  "file.render": {
-  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`) or `target.sheet` (its name; default the first sheet, never the active one) and `target.range` or `target.cell` (A1; default the used range, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. A sheet_check diagnostic's target ({sheet, cell}) is taken as given; its `path` (a defined name) has no picture and is refused. Changes nothing; the same call answers the same bytes.",
+  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`; default the first sheet, never the active one) and `target.range` or `target.cell` (A1; default the used range, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. A sheet_check diagnostic's target ({part, cell}, the sheet by its id) is taken as given; its `path` (a defined name) has no picture and is refused. Changes nothing; the same call answers the same bytes.",
   "output": {
    "type": "object",
    "additionalProperties": true,
@@ -46,7 +46,7 @@
   "params": {
    "target": {
     "type": "object",
-    "description": "the view to draw: `id` or `sheet`, and `range` or `cell`; a sheet_check diagnostic's target as given",
+    "description": "the view to draw: `id` or `part`, and `range` or `cell`; a sheet_check diagnostic's target as given",
     "additionalProperties": false,
     "properties": {
      "id": {
@@ -57,9 +57,9 @@
       "type": "string",
       "description": "a range in A1 notation, like `A1:D20` (default: the sheet's used range, cut to 5000 cells)"
      },
-     "sheet": {
+     "part": {
       "type": "string",
-      "description": "the sheet's name, as a sheet_check diagnostic's target gives it (in place of `id`)"
+      "description": "the sheet's id `sheet:<id>`, as a sheet_check diagnostic's target gives it (in place of `id`)"
      },
      "cell": {
       "type": "string",
