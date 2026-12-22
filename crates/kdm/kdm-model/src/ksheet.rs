@@ -29,12 +29,19 @@ pub fn is_ksheet(bytes: &[u8]) -> bool {
     ksheet::is_container(bytes)
 }
 
-fn load(content: &[u8], actor: ActorId) -> Result<KdmState> {
-    KdmState::load(SheetModel::schema(), content, actor).map_err(|error| match error {
+/// Why a file's content or a host's snapshot does not load: `newer-version: …`,
+/// `not-a-sheet: …` or `damaged: …`.
+fn refused(error: KdmError) -> crate::KitError {
+    match error {
         KdmError::NewerSchema { .. } => kit_err(format!("newer-version: {error}")),
         KdmError::Schema(_) => kit_err(format!("not-a-sheet: {error}")),
         other => kit_err(format!("damaged: {other}")),
-    })
+    }
+}
+
+/// A file's content loaded as a KDM state of `actor`; a host's snapshot is refused.
+fn load_content(content: &[u8], actor: ActorId) -> Result<KdmState> {
+    KdmState::load_content(SheetModel::schema(), content, actor).map_err(refused)
 }
 
 /// What a `.ksheet` file holds besides its content.
@@ -61,27 +68,13 @@ pub struct OpenedFile {
     pub base: FileBase,
 }
 
-/// Whether `content`, which loads, is a host's snapshot: its header has a `version`.
-/// [`KdmState::load`] takes both and does not say which it read.
-fn holds_version(content: &[u8]) -> Result<bool> {
-    #[derive(serde::Deserialize)]
-    struct Header {
-        version: Option<serde::de::IgnoredAny>,
-    }
-    let header: Header = serde_json::from_slice(content).map_err(|error| kit_err(format!("damaged: {error}")))?;
-    Ok(header.version.is_some())
-}
-
 /// The container's parts with the KDM state its content loads as, checked against `meta.json`. A
 /// file holds content, never a host's snapshot (data model 7.4, C10): one with a `version` is
 /// `damaged`, since read as a snapshot it would keep another session's line of changes and list
 /// items naming no object (C13).
 fn read(bytes: &[u8], actor: ActorId) -> Result<(Container, KdmState)> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
-    let kdm_state = load(&parts.content, actor)?;
-    if holds_version(&parts.content)? {
-        return Err(kit_err("damaged: content.json holds a `version`: it is a host's snapshot, not a file's content"));
-    }
+    let kdm_state = load_content(&parts.content, actor)?;
     let doc_id = kdm_state.doc_id().to_string();
     if parts.meta.doc_id != doc_id {
         return Err(kit_err(format!("damaged: meta.json names document {}, the content {doc_id}", parts.meta.doc_id)));
@@ -137,14 +130,14 @@ pub fn save_file(kdm_state: &KdmState, base: Option<&FileBase>) -> Result<Vec<u8
 /// was, so a copy of the file keeps the entries this build does not know.
 pub fn replace_kdm_state(bytes: &[u8], snapshot: &[u8]) -> Result<Vec<u8>> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
-    write(&load(snapshot, ActorId::random())?, parts.extra)
+    write(&KdmState::load(SheetModel::schema(), snapshot, ActorId::random()).map_err(refused)?, parts.extra)
 }
 
 /// The file of `kdm_state`'s state with the entries `extra` after its content.
 fn write(kdm_state: &KdmState, extra: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>> {
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let droppable = unnamed_gone_lines(&content)?;
-    let mut scratch = load(&content, ActorId::random())?;
+    let mut scratch = load_content(&content, ActorId::random())?;
     let mut failed = None;
     let result = scratch.transact(&Origin::system("file"), |tx| {
         without_history(tx, &droppable).map_err(|error| {
