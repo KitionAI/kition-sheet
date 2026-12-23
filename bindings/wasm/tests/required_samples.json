@@ -15,7 +15,6 @@
   {"command": "data.scenarioAdd", "params": {"name": "Best", "changing": "C2:C3"}},
   {"command": "data.scenarioDelete", "setup": [["data.scenarioAdd", {"name": "Best", "changing": "C2:C3"}]], "params": {"name": "Best"}},
   {"command": "data.scenarioShow", "setup": [["data.scenarioAdd", {"name": "Best", "changing": "C2:C3"}]], "params": {"name": "Best"}},
-  {"command": "data.sort", "params": {"range": "A1:C6", "keys": [{"column": "C", "order": "desc"}]}},
   {"command": "drawing.arrange", "setup": [["drawing.insert", {"geometry": {"preset": "rect"}}], ["drawing.insert", {"geometry": {"preset": "rect"}, "frame": {"x": 300, "y": 20, "width": 60, "height": 40}}]], "params": {"ids": ["drawing:1"], "order": "front"}},
   {"command": "drawing.chart", "setup": [["drawing.insert", {"kind": "chart", "range": "B1:C6", "chart": {"kind": "column"}}]], "params": {"ids": ["drawing:1"], "title": "Sales"}},
   {"command": "drawing.connect", "setup": [["drawing.insert", {"geometry": {"preset": "rect"}}], ["drawing.insert", {"geometry": {"preset": "rect"}, "frame": {"x": 300, "y": 20, "width": 60, "height": 40}}]], "params": {"from": "drawing:1", "to": "drawing:2"}},

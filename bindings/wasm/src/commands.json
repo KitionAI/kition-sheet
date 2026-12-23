@@ -1237,6 +1237,11 @@
  "data.sort": {
   "description": "Sorts a range by several keys, each a column with an order, by values or by cell or font colour, optionally by rows instead of columns.",
   "params": {
+   "keys": {
+    "description": "[{column: \"B\", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]; default for an agent: the range's first column (its first row when sorting columns), ascending",
+    "type": "array",
+    "items": { "type": "object" }
+   },
    "matchCase": {
     "type": "boolean"
    },

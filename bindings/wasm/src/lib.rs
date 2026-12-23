@@ -99,7 +99,8 @@ const MORE_ROWS: u32 = 30;
 /// At least this many columns and rows, so a new sheet fills a window.
 const MIN_COLS: u32 = 26;
 const MIN_ROWS: u32 = 100;
-/// Text more than this many columns past the area drawn is not looked for.
+/// Text that runs on is followed at most this many columns past the area drawn, and looked for as
+/// far beside it.
 const OVERFLOW_COLS: u32 = 20;
 
 pub(crate) const WHITE: Rgba = [255, 255, 255, 255];
@@ -366,7 +367,7 @@ impl SheetDocument {
         // A misspelt parameter first, so it is named rather than reported missing.
         self.refuse_unknown(command, &params)?;
         self.refuse_mistyped(command, &params)?;
-        let answer = self.execute_unchecked(command, params)?;
+        let answer = self.execute_unchecked(command, agent::complete(command, params))?;
         Ok(match self.doc_state() {
             Ok(state) => agent::show(&state.wb, command, answer),
             Err(_) => answer,
@@ -925,11 +926,13 @@ impl SheetDocument {
         let r1 = view::row_at(sheet, (y1 - head_h).max(0.0)).min(rows - 1);
         let (grid_right, grid_bottom) = (to_x(Self::col_x(sheet, c1 + 1)), to_y(Self::row_y(sheet, r1 + 1)));
         let line = scale.clamp(1.0, 2.0).round();
-        let area = RangeRef::new(CellRef::new(r0, c0), CellRef::new(r1, c1));
-        let merges: Vec<RangeRef> = sheet.merges.iter().filter(|m| m.intersects(&area)).copied().collect();
+        // The cells drawn, with the columns beside them whose text can run into the area.
+        let beside = RangeRef::new(CellRef::new(r0, c0.saturating_sub(OVERFLOW_COLS)), CellRef::new(r1, (c1 + OVERFLOW_COLS).min(cols - 1)));
+        let merges: Vec<RangeRef> = sheet.merges.iter().filter(|m| m.intersects(&beside)).copied().collect();
         let merge_of = |c: CellRef| merges.iter().find(|m| m.contains(c)).copied();
         // Conditional formats, evaluated as Kition Sheet's grid does (`apply_conditional`).
         let mut conditional = kition_sheet_engine::cf::CfCache::new();
+        let empty = |c: CellRef| sheet.value_ref(c).is_none_or(Value::is_empty) && merge_of(c).is_none();
 
         // Gridlines, in the sheet's gridline colour when it has one.
         let gridline = sheet.grid_color.map_or(palette.gridline, |c| [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]);
@@ -953,7 +956,12 @@ impl SheetDocument {
             if view::row_h(sheet, r) == 0.0 {
                 continue;
             }
-            for c in c0..=c1 {
+            // The nearest cell with content on either side too, while the row is empty at that edge:
+            // its text may run on into the area. A picture of a range shows its own cells only.
+            let full = |c: &u32| !empty(CellRef::new(r, *c));
+            let left = (!plain && !full(&c0)).then(|| (beside.start.col..c0).rev().find(full)).flatten();
+            let right = (!plain && !full(&c1)).then(|| (c1 + 1..=beside.end.col).find(full)).flatten();
+            for c in left.into_iter().chain(c0..=c1).chain(right) {
                 if view::col_w(sheet, c) == 0.0 {
                     continue;
                 }
@@ -1033,7 +1041,7 @@ impl SheetDocument {
                         scale,
                         (palette.auto_text(fill), palette),
                         (c0, c1),
-                        &|c| sheet.value_ref(c).is_none_or(Value::is_empty) && merge_of(c).is_none(),
+                        &empty,
                         &|col| to_x(Self::col_x(sheet, col)),
                     );
                 }

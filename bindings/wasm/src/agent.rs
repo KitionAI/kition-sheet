@@ -15,7 +15,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// The editor's commands an agent is not offered, each with what an agent uses instead: the
 /// manifest's `agent.editorOnly`, the one list. Kition's tools leave them out of an agent's
@@ -88,7 +88,6 @@ const REQUIRED: &[(&str, &[&str])] = &[
     ("data.scenarioAdd", &["name", "changing"]),
     ("data.scenarioDelete", &["name"]),
     ("data.scenarioShow", &["name"]),
-    ("data.sort", &["keys"]),
     ("drawing.arrange", &["ids", "order"]),
     ("drawing.chart", &["ids"]),
     ("drawing.connect", &["from", "to"]),
@@ -139,6 +138,19 @@ const REQUIRED: &[(&str, &[&str])] = &[
     ("view.zoom", &["zoom"]),
     ("window.activate", &["index"]),
 ];
+
+/// An agent's call with what it left out and the command would ask a person for in its dialog:
+/// `data.sort` without `keys` sorts by the range's first column (its first row when sorting
+/// columns), ascending, as its description says.
+pub(crate) fn complete(command: &str, mut params: Value) -> Value {
+    if command == "data.sort"
+        && let Some(params) = params.as_object_mut()
+        && !params.contains_key("keys")
+    {
+        params.insert("keys".into(), json!([{ "column": 0, "order": "asc" }]));
+    }
+    params
+}
 
 /// What an agent's call lacks when its command asks the editor for the dialog `name`: no dialog
 /// opens for an agent, so the call is refused with this instead of answering that it is done.
@@ -557,14 +569,22 @@ fn pivot_id(wb: &kition_sheet_engine::model::Workbook, pivot: &mut Value) {
     }
 }
 
-/// A table as `table.insert` answers it, named by its id, `table:<sheet>:<n>`.
-fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value) {
+/// A sheet a command made, as it answers it, named by its id, `sheet:<n>`.
+fn sheet_id(sheet: &mut Value) {
+    if let Some(id) = sheet.get("id").and_then(Value::as_u64) {
+        sheet["id"] = Value::String(format!("sheet:{id}"));
+    }
+}
+
+/// A table as `table.insert` answers it, named by its id, `table:<sheet>:<n>`, in the member
+/// `id_member`; the member `name` holds its name.
+fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value, name: &str, id_member: &str) {
     let found = table
-        .get("table")
+        .get(name)
         .and_then(Value::as_str)
         .and_then(|name| wb.sheets.iter().find_map(|sheet| sheet.tables.iter().find(|t| t.name.eq_ignore_ascii_case(name)).map(|t| (sheet, t.id))));
     if let Some((sheet, id)) = found {
-        table["id"] = Value::String(crate::ids::table_tool_id(sheet, id));
+        table[id_member] = Value::String(crate::ids::table_tool_id(sheet, id));
     }
 }
 
@@ -580,7 +600,12 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
     }
     match command {
         "pivot.insert" => pivot_id(wb, &mut answer),
-        "table.insert" => table_id(wb, &mut answer),
+        "table.insert" => table_id(wb, &mut answer, "table", "id"),
+        "sheet.insert" | "sheet.move" => sheet_id(&mut answer),
+        "data.fromTextCsv" => {
+            sheet_id(&mut answer);
+            table_id(wb, &mut answer, "tableName", "table");
+        }
         "pivot.list" => answer.as_array_mut().into_iter().flatten().for_each(|pivot| pivot_id(wb, pivot)),
         "drawing.describe" => described_ids(&mut answer),
         _ => {}

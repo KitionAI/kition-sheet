@@ -4,8 +4,9 @@ feature: sheet.editor.color-scheme
 intent: >-
   In the host's dark scheme the empty cells a long text runs over, to its right or to its left, keep
   the grid's dark background, as every other empty cell; a fill the text's own cell sets still runs
-  on with it. Before, the gridlines under the text were covered with white, so the rest of a long
-  title was light text on a white patch.
+  on with it, and so does a text whose cell is scrolled out of view beside them. Before, the
+  gridlines under the text were covered with white, so the rest of a long title was light text on a
+  white patch, and it was gone once its cell was scrolled away.
 layer: gate
 source:
   kind: issue

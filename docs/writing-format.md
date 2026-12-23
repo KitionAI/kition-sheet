@@ -725,7 +725,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `data.sort` (writes): Sorts a range by several keys, each a column with an order, by values or by cell or font colour, optionally by rows instead of columns.
   - `header` boolean
-  - `keys` object[], required, [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]
+  - `keys` object[], [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]; default for an agent: the range's first column (its first row when sorting columns), ascending
   - `matchCase` boolean
   - `orientation` string, one of `rows` | `columns`
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection

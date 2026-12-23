@@ -367,7 +367,7 @@ async fn an_export_writes_the_sheet_named_by_its_id() {
     let path = "Import.xlsx";
     ws.ok("sheet_create", json!({ "path": path })).await;
     let made = ws.step(path, "data.fromTextCsv", json!({ "text": "Region,Sales\nNorth,12\n" })).await;
-    assert_eq!(made["id"], json!("sheet:2"), "{made}");
+    assert_eq!((&made["id"], &made["table"]), (&json!("sheet:2"), &json!("table:2:1")), "{made}");
     ws.ok("sheet_export", json!({ "path": path, "to": "north.csv", "options": { "sheet": made["id"] } })).await;
     let written = std::fs::read_to_string(ws.path("north.csv")).unwrap();
     assert!(written.starts_with("Region,Sales") && written.contains("North,12"), "{written}");
@@ -381,6 +381,11 @@ async fn an_export_writes_the_sheet_named_by_its_id() {
         assert!(refused.contains("sheet:2"), "{options}: {refused}");
     }
     assert!(!ws.path("other.csv").exists());
+    // A sheet another command makes is named the same way.
+    let made = ws.step(path, "sheet.insert", json!({ "name": "Notes" })).await;
+    assert_eq!(made["id"], json!("sheet:3"), "{made}");
+    let copied = ws.step(path, "sheet.move", json!({ "sheet": "Notes", "to": 0, "copy": true })).await;
+    assert_eq!(copied["id"], json!("sheet:4"), "{copied}");
     ws.close().await;
 }
 

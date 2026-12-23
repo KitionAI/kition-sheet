@@ -6,7 +6,8 @@ intent: >-
   run without parameters reports a missing one its schema shows as optional, a call without a
   required one is refused before it runs, and what a command needs one way or another (a path or the
   text, a kind or clear) is named in the refusal. A command that opens a dialog for a person tells
-  an agent what it lacks instead of answering that it is done. Before, formula.evaluate showed
+  an agent what it lacks instead of answering that it is done; data.sort without keys sorts by the
+  range's first column, as its description says. Before, formula.evaluate showed
   `formula` as optional and refused the call without it, data.validation without a kind did nothing
   and answered nothing, edit.replace without a replacement deleted the text it found, and
   drawing.erase took no path an agent could write.

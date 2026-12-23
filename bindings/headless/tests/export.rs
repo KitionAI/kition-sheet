@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use kition_headless::{Headless, HostFolder, KitInfo};
+use kition_kit::KitDocument;
 use kition_kit_server::protocol::Origin;
 use kition_kit_server::{KitBackend, OpenRequest};
 use kition_sheet_kit::SheetDocument;

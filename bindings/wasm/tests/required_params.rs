@@ -121,6 +121,19 @@ fn a_call_that_would_open_a_dialog_says_what_it_lacks() {
     assert_eq!(doc.inspect().unwrap()["dialog"]["name"], json!("dataValidation"), "a person's call opens the dialog");
 }
 
+/// A sort without keys is by the range's first column, ascending, as the description says; it used
+/// to answer an agent that it was done and sort nothing.
+#[test]
+fn an_agents_sort_without_keys_is_by_the_first_column() {
+    let mut doc = book();
+    doc.execute_as("data.sort", json!({ "range": "B1:C6", "header": true }), &agent()).unwrap();
+    let mut column = |letter: &str| -> Vec<Value> {
+        (2..=6).map(|row| doc.execute("cell.get", json!({ "cell": format!("{letter}{row}") })).unwrap()["input"].clone()).collect()
+    };
+    assert_eq!(column("B"), ["Ink", "Ink", "Pen", "Pen", "Pen"].map(Value::from));
+    assert_eq!(column("C"), ["20", "30", "10", "40", "50"].map(Value::from), "rows stay together, equal ones in their order");
+}
+
 /// The eraser's path is a list of points, which the schema says: an agent's path was refused as no
 /// text, whichever way it was given.
 #[test]
