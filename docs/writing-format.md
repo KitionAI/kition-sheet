@@ -470,7 +470,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `columnPrefix` string, the generic name for empty headers, numbered (Column1, 列1)
   - `filter` boolean, with mode table: whether the header shows filter buttons (default true)
   - `header` boolean
-  - `mode` string, one of `format`, table (a table with a header row, filter buttons and bands) or format (only the look, written into the cells)
+  - `mode` string, one of `format`, not `table`: use table.insert {range, style}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `style` string, a table style name: TableStyleLight1…21, TableStyleMedium1…28, TableStyleDark1…11, or one the workbook defines; default: the workbook's default table style
   - `titleRows` integer, with mode format: how many rows on top take the header's format (0 for none)
@@ -514,7 +514,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `cell.insert` (writes): Inserts blank cells at a range, shifting existing cells right or down, or inserting entire rows or columns. An agent gives no `shift` `row`: use row.insert {range}. An agent gives no `shift` `column`: use column.insert {range}.
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `shift` string, one of `right` | `down`
+  - `shift` string, one of `right` | `down`, not `row`: use row.insert {range}; not `column`: use column.insert {range}
 - `sheet.insert` (writes): Adds a new worksheet, optionally named and placed before the sheet at a 0-based index.
   - `before` integer, a position counted from 0 (the first is 0)
   - `name` string
@@ -536,7 +536,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `cell.delete` (writes): Deletes the cells of a range, shifting the cells beside them left or up, or deleting entire rows or columns. An agent gives no `shift` `row`: use row.delete {range}. An agent gives no `shift` `column`: use column.delete {range}.
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `shift` string, one of `left` | `up`
+  - `shift` string, one of `left` | `up`, not `row`: use row.delete {range}; not `column`: use column.delete {range}
 - `sheet.delete` (writes): Deletes a sheet (default: the active one) with all its data; the last remaining sheet cannot be deleted.
   - `sheet` integer or string
 
@@ -617,7 +617,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `chart.insert` (writes): Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals. An agent gives no `kind` `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}. An agent gives no `kind` `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}.
   - `at` string, like H2
   - `height` number
-  - `kind` string, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, or a kind drawing.describe reads, such as stackedColumn
+  - `kind` string, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, not `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}; not `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondary` integer[], kind: combo: the series (by index from 0) drawn against a second value axis
   - `seriesKinds` string[], kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line

@@ -372,7 +372,8 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
 }
 
 /// Takes the values an agent may not give ([`WITHHELD_VALUES`]) out of the lists its parameters
-/// state, and says what gives each instead.
+/// state, and says what gives each instead: in the command's description, and in the parameter's,
+/// which a refusal of such a value repeats.
 fn withhold_values(command: &mut kition_kit::KitCommand) {
     let withheld: Vec<_> = WITHHELD_VALUES.iter().filter(|(id, ..)| *id == command.id).collect();
     if let Some(properties) = command.schema.as_mut().and_then(Value::as_object_mut) {
@@ -383,10 +384,21 @@ fn withhold_values(command: &mut kition_kit::KitCommand) {
         }
     }
     // The values one command replaces are told together, in the list's order.
+    let mut told: Vec<(&str, Vec<String>)> = Vec::new();
     for group in withheld.chunk_by(|(_, param, _, instead), (_, next, _, same)| param == next && instead == same) {
         let Some((_, param, _, instead)) = group.first() else { continue };
         let values: Vec<String> = group.iter().map(|(_, _, value, _)| format!("`{value}`")).collect();
         command.description = format!("{} An agent gives no `{param}` {}: use {instead}.", command.description, values.join(", "));
+        let says = format!("not {}: use {instead}", values.join(", "));
+        match told.last_mut().filter(|(last, _)| last == param) {
+            Some((_, parts)) => parts.push(says),
+            None => told.push((*param, vec![says])),
+        }
+    }
+    for (param, parts) in told {
+        if let Some(node) = command.schema.as_mut().and_then(|schema| schema.get_mut(param)).and_then(Value::as_object_mut) {
+            node.insert("description".into(), Value::String(parts.join("; ")));
+        }
     }
 }
 
