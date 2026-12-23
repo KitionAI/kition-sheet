@@ -229,3 +229,15 @@ fn a_merge_answers_the_cells_it_cleared_and_the_merges_it_took_apart() {
     let again = s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
     assert_eq!(again, json!({"cleared": [], "clearedCount": 0, "unmerged": []}));
 }
+
+/// The default column width has one unit, points: what `column.setDefaultWidth` is given is what
+/// `file.inspect` reads. One the sheet cannot have is refused, not cut down.
+#[test]
+fn the_default_column_width_is_set_and_read_in_points() {
+    let mut s = session();
+    s.execute("column.setDefaultWidth", json!({"width": 60})).unwrap();
+    let read = s.execute("file.inspect", json!({})).unwrap();
+    assert_eq!(read["sheets"][0]["defaultColumnWidth"].as_f64(), Some(60.0), "{read}");
+    refused(&mut s, "column.setDefaultWidth", json!({"width": 2000}), "1350");
+    refused(&mut s, "column.setDefaultWidth", json!({"width": -1}), "1350");
+}

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-default-width-points
+feature: sheet.cells.rows-columns
+intent: >-
+  column.setDefaultWidth takes the default column width in points, the unit column.setWidth takes
+  and file.inspect and the file read it in, and refuses one the sheet cannot have. Before, it took
+  pixels, so a width written as 64 was read back as 48, and a width over the limit was cut down
+  without a word.
+layer: gate
+source:
+  kind: probe
+  from: the units of the agent catalogue's parameters (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: the_default_column_width_is_set_and_read_in_points }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

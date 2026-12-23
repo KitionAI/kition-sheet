@@ -184,7 +184,7 @@ pub fn specs() -> Vec<CommandSpec> {
         ),
         cmd!("row.autofitHeight", "AutoFit Row Height", ["Home", "Cells", "Format"], None, "{rows?}", has_doc, autofit_rows),
         cmd!("column.autofitWidth", "AutoFit Column Width", ["Home", "Cells", "Format"], None, "{cols?}", has_doc, autofit_cols),
-        cmd!("column.setDefaultWidth", "Default Width…", ["Home", "Cells", "Format"], None, "{width: 64}", has_doc, default_width),
+        cmd!("column.setDefaultWidth", "Default Width…", ["Home", "Cells", "Format"], None, "{width: 48 (points)}", has_doc, default_width),
         cmd!("row.hide", "Hide Rows", ["Home", "Cells", "Format", "Hide & Unhide"], Some("Cmd+9"), "{rows?}", has_doc, |s, p| hide(s, p, true, true)),
         cmd!("column.hide", "Hide Columns", ["Home", "Cells", "Format", "Hide & Unhide"], Some("Cmd+0"), "{cols?}", has_doc, |s, p| hide(
             s, p, false, true
@@ -1516,11 +1516,16 @@ fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// `column.setDefaultWidth`: `width` in points, as `column.setWidth` takes it and `file.inspect`
+/// reads it back (`defaultColumnWidth`).
 fn default_width(s: &mut Session, p: &Json) -> Result<Json> {
-    let w = f64_param(p, "width").ok_or_else(|| bad("column.setDefaultWidth", "missing `width`"))?;
+    let pt = f64_param(p, "width").ok_or_else(|| bad("column.setDefaultWidth", "missing `width`"))?;
+    if !(0.0..=MAX_COL_WIDTH).contains(&pt) {
+        return Err(EngineError::Other(format!("Column width must be between 0 and {MAX_COL_WIDTH} points.")));
+    }
     edit(s, |cx| {
         let si = cx.sheet_index();
-        cx.sheet_mut(si)?.default_col_width = w.clamp(0.0, 1800.0) as f32;
+        cx.sheet_mut(si)?.default_col_width = kition_sheet_model::forms::pt_to_px(pt);
         Ok(Json::Null)
     })
 }

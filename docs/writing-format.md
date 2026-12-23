@@ -432,7 +432,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `cols` string, a column span such as B:D; default: the selection's columns
 - `column.setDefaultWidth` (writes): Sets the default column width of the sheet for columns without their own width.
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `width` number, required, the width in pixels at 100% zoom, not in points as column.setWidth takes it
+  - `width` number, required, points, 0 to 1350
 - `sheet.rename` (writes): Renames a sheet (default: the active one); formulas that refer to it follow the new name.
   - `name` string, required
   - `sheet` integer or string

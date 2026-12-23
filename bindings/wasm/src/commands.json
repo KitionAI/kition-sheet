@@ -3272,7 +3272,7 @@
   "params": {
    "width": {
     "type": "number",
-    "description": "the width in pixels at 100% zoom, not in points as column.setWidth takes it"
+    "description": "points, 0 to 1350"
    }
   }
  },
