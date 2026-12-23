@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-korean-drawn
+feature: sheet.editor.format-font
+intent: >-
+  Korean text in a cell is drawn with real glyphs, on the grid, in a picture and in a PDF: the kit
+  serves Nanum Gothic beside Droid Sans Fallback, and the engine takes it right after a workbook
+  opens and draws the grid again. Only what no other face has is drawn in it, so Chinese and the
+  arrows, stars and box lines keep their faces. Before, every Korean syllable was the same empty box.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: two Korean words of one length in a cell (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: korean }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/korean.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/korean.mjs, webkit]
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 120
+since: "2026-12-23"

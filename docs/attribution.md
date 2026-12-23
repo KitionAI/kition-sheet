@@ -43,3 +43,9 @@ Generated-in-code art is original and has no file to list: themes (`crates/engin
 | `assets/fonts/OFL-NotoEmoji.txt` | (licence text) | the licence text shipped with the font | OFL-1.1 | The licence of `NotoEmoji-Regular.ttf` |
 | `assets/fonts/emoji-icon-font.ttf` (emoji-icon-font 1.1) | Copyright (c) 2014 John Slegers | https://github.com/jslegers/emoji-icon-font (by John Slegers), unmodified (SHA-256 f426bec3…18ca) | MIT (`assets/fonts/emoji-icon-font-mit-license.txt`) | A symbol face tried after Noto Emoji |
 | `assets/fonts/emoji-icon-font-mit-license.txt` | John Slegers | the licence text shipped with the font | MIT | The licence of `emoji-icon-font.ttf` |
+
+Copied from [kition-fonts](https://github.com/KitionAI/kition-fonts) into the editor's `fonts/` when it is built (`web/scripts/build-engine.sh`), not kept in this repository:
+
+| Font | License | Used for |
+|---|---|---|
+| Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 (`nanum-gothic-OFL.txt`) | Korean text, given to the engine right after a workbook opens |

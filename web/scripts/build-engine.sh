@@ -22,6 +22,15 @@ if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
 else
   echo "warning: no kition-fonts checkout at $fonts; Chinese text will show as boxes" >&2
 fi
+# Korean, which Droid Sans Fallback lacks: the editor gives the engine this one after a workbook opens.
+korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
+if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
+  mkdir -p "$web/public/fonts"
+  cp "$korean/NanumGothic-Regular.ttf" "$web/public/fonts/"
+  cp "$korean/OFL.txt" "$web/public/fonts/nanum-gothic-OFL.txt"
+else
+  echo "warning: no Nanum Gothic in the kition-fonts checkout; Korean text will show as boxes" >&2
+fi
 # An open Kai face for cells set in 楷体 (kition-fonts has no open Song or FangSong face).
 kai="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/ma-shan-zheng"
 if [ -f "$kai/MaShanZheng-Regular.ttf" ]; then

@@ -492,9 +492,13 @@ features:
       - web/src/App.tsx
       - web/src/sheet.ts
       - web/tests/gate-format.mjs
+      - bindings/wasm/src/draw.rs
+      - bindings/wasm/tests/korean.rs
+      - web/src/engine.ts
+      - web/tests/korean.mjs
     target: "WPS Office"
     gap: Sheet shares cell leases and collaborator colours. Cloud font services and mobile remain outside the editor; 楷体 draws in Ma Shan Zheng, and the Song and FangSong fonts in Droid Sans Fallback (no open Song or FangSong face in kition-fonts); read-only shows no Home tab, so the font of a cell is not shown to a viewer.
-    cases: [sheet.editor.format-font/gate-format, sheet.editor.format-font/painter-and-fonts, regressions/issue-format-painter-never-painted, regressions/issue-font-size-steps, regressions/issue-command-click-selection]
+    cases: [sheet.editor.format-font/gate-format, sheet.editor.format-font/painter-and-fonts, regressions/issue-format-painter-never-painted, regressions/issue-font-size-steps, regressions/issue-command-click-selection, regressions/issue-korean-drawn]
     since: "2026-11-17"
   - id: sheet.editor.table-styles
     title: "Table styles and Format Cells: Home › 套用表格样式 with Preset Styles by theme colour (light, medium and dark designs of our own), the workbook's own styles (New Table Style, Modify, Delete, Set As Default), the Format As Table dialog (the data around one cell, Only Format As Table with title rows, or Convert to a table), the Table Design tab's options taking effect at once, Resize Table, Convert to Range and Clear; tables growing as entries are typed or pasted beside them, bands that skip hidden rows, a cell's own format over the style, the format painter carrying a table's look; the Format Cells dialog (Cmd/Ctrl+1, the cell menu, Home › Format) with Number, Alignment, Font, Border, Patterns and Protection; command dialogs reaching the editor"

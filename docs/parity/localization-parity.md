@@ -20,7 +20,8 @@ right-to-left sheets and full complex-script support. Part of
   localized function names and `;` separators.
 - **Script support.** The web build has no system fonts: `web/scripts/build-engine.sh` copies
   Droid Sans Fallback from a kition-fonts checkout, and the engine adds it at run time for
-  characters its built-in faces lack (Chinese text). There is no complex-text shaping: Arabic and
+  characters its built-in faces lack (Chinese text), and Nanum Gothic for Korean, which Droid Sans
+  Fallback lacks (`regressions/issue-korean-drawn`; regular weight). There is no complex-text shaping: Arabic and
   Devanagari don't join or reorder, and there is no bidirectional layout. **Sheet Right-to-Left**
   is a stored flag (`view.rightToLeft`) but the grid doesn't mirror. An input method composes
   in the cell being typed, underlined at the caret, with its candidate window beside the cell
@@ -47,7 +48,7 @@ separators, number/date formats, machine translation with agent review, and scri
 | Indonesian | id | 0 (0%) | no | Latin: yes | no | none |
 | Japanese | ja | 0 (0%; no Japanese catalog in `web/`) | no | Droid Sans Fallback added at run time, unverified for Japanese; IME unverified; no furigana display | no | none |
 | German | de | 0 (0%) | no | Latin: yes | no | none |
-| Korean | ko | 266 (~12%) | no | Droid Sans Fallback added at run time, unverified for Hangul; IME unverified | no | menus only |
+| Korean | ko | 266 (~12%) | no | Nanum Gothic added at run time (`regressions/issue-korean-drawn`); IME unverified | no | menus only |
 | Vietnamese | vi | 0 (0%) | no | Latin with stacked diacritics: unverified | no | none |
 
 Other shipped languages: Russian (ru), 266 labels (~12%), menus only.

@@ -37,6 +37,9 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
       // 楷体's open counterpart: a Kai face (kition-fonts has no open Song or FangSong face).
       'MaShanZheng-Regular.ttf',
     ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
+    // Korean, given to the engine right after a workbook opens (opening does not wait for it), so a
+    // sheet not shown yet has it too in an export; the grid is then painted once more.
+    lazyFonts: [new URL('./fonts/NanumGothic-Regular.ttf', document.baseURI).href],
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
     // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps

@@ -191,6 +191,13 @@ fn styled(bytes: &[u8], (family, bold, italic): (String, bool, bool)) -> Vec<Sty
 /// has no system fonts), tried in the order added.
 static FALLBACKS: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
 
+/// Faces added at run time for one script, tried after the built-in ones: Nanum Gothic (Korean) has
+/// arrows, stars and box lines too, which keep the built-in symbol faces.
+static LAST: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
+
+/// The families of [`LAST`], as their font files name them.
+const ONE_SCRIPT: &[&str] = &["nanumgothic"];
+
 /// Adds a font file (TTF or OTF): a stand-in for a proprietary font joins its family; any other
 /// face draws the cells set in its family (JetBrains Mono for `JetBrains Mono`) and is a fallback for
 /// characters other faces lack. Answers how many faces it added.
@@ -200,12 +207,15 @@ pub fn add_fallback(bytes: Vec<u8>) -> usize {
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(added);
         return count;
     }
-    if let Some(named) = family_of(&bytes) {
+    let named = family_of(&bytes);
+    let last = named.as_ref().is_some_and(|(family, ..)| ONE_SCRIPT.contains(&family.as_str()));
+    if let Some(named) = named {
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(styled(&bytes, named));
     }
     match FontArc::try_from_vec(bytes) {
         Ok(face) => {
-            FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face);
+            let faces = if last { &LAST } else { &FALLBACKS };
+            faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face);
             1
         }
         Err(_) => 0,
@@ -219,9 +229,11 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
         return (0, primary.clone());
     }
     let fallbacks = FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     fallbacks
         .iter()
         .chain(built_in())
+        .chain(last.iter())
         .enumerate()
         .find(|(_, face)| face.glyph_id(c).0 != 0)
         .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))
