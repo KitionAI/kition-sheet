@@ -9,6 +9,7 @@
 - A `sheet_check` diagnostic's `target` names its sheet by its id, as `part` (`{"part": "sheet:1", "cell": "B7"}`; was `sheet`, the sheet's name), and `file.render` takes `target.part` (was `target.sheet`), so `sheet_inspect` previews a diagnostic's target as it is given.
 - A `.ksheet` whose content is a host's snapshot (it has a `version`) is refused as damaged.
 - Typing over all of the formula bar's text right after going to a cell replaces that cell's content also when the content came late; it was entered after the content (`12001300` for `1300`).
+- The File menu no longer ends with Options, always grey: the kit has no such command.
 
 ## 0.2.6
 

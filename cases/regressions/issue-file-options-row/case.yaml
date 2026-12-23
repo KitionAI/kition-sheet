@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-file-options-row
+feature: sheet.platform.common
+intent: >-
+  Every row of the File menu runs something: a row whose command the engine does not have is not
+  shown. Before, the menu ended with Options, always grey, for a command that does not exist.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/file-menu.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/file-menu.mjs, chromium]
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/file-menu.mjs, webkit]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium, webkit]
+timeout_s: 120
+since: "2026-12-23"

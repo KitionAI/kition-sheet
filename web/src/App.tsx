@@ -902,7 +902,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     ),
   }
   const tabs: FrameTab[] = [
-    // File: Save a Copy…, Export…, Print…, the kit's Options, Properties…
+    // File: Save a Copy…, Export…, Print…, the workbook in its other format, Properties…
     // (the host keeps New, Open, Save, Save As and Close). A document opened to view (a preview)
     // keeps File (exporting), Review and View.
     {
@@ -913,7 +913,6 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           ...copyRows(host.init.document.path).map(function label(row: CopyRow): FileMenuRow {
             return 'rows' in row ? { label: t(row.label), rows: row.rows.map(label) } : { label: t(row.label), command: row.command }
           }),
-          { label: phrase('Options'), command: 'file.options' },
         ],
         onKitCommand: (command) => {
           const extension = COPY_ROWS.get(command)

@@ -582,8 +582,8 @@ features:
     priority: P1
     status: has
     commands: [file.export, file.saveCopy, file.print, file.properties, edit.find, edit.replace, edit.findOptions, comment.add, comment.list, comment.move, comment.goto, view.comments, view.zoomIn, view.zoomOut, view.zoomToFit, view.zoomToActual]
-    paths: [kit.json, web/src/App.tsx, web/src/CommentMarks.tsx, web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/LineMenus.tsx, web/tests/common.mjs, bindings/wasm/tests/common_commands.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/edit.rs]
-    cases: [sheet.platform.common/editor, sheet.platform.common/commands]
+    paths: [kit.json, web/src/App.tsx, web/src/CommentMarks.tsx, web/src/GoTo.tsx, web/src/FindOptions.tsx, web/src/LineMenus.tsx, web/tests/common.mjs, web/tests/file-menu.mjs, bindings/wasm/tests/common_commands.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/edit.rs]
+    cases: [sheet.platform.common/editor, sheet.platform.common/commands, regressions/issue-file-options-row]
     since: "2026-12-01"
   - id: sheet.platform.file-changed-outside
     title: "A workbook changed outside Kition opens with its stored KDM state (Kit UI protocol UI-R1): the engine records the file as one import, so the KDM state, its history and the object ids go on"

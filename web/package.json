@@ -26,6 +26,7 @@
     "test:comments-range": "node tests/comments-range.mjs chromium && node tests/comments-range.mjs webkit",
     "test:comments-by-hand": "node tests/comments-by-hand.mjs chromium && node tests/comments-by-hand.mjs webkit",
     "test:export": "node tests/export.mjs chromium && node tests/export.mjs webkit",
+    "test:file-menu": "node tests/file-menu.mjs chromium && node tests/file-menu.mjs webkit",
     "test:gate-sheet-ui": "node tests/gate-sheet-ui.mjs chromium && node tests/gate-sheet-ui.mjs webkit",
     "test:gate-sheet-menu": "node tests/gate-sheet-menu.mjs chromium && node tests/gate-sheet-menu.mjs webkit",
     "test:gate-formula-input": "node tests/gate-formula-input.mjs chromium && node tests/gate-formula-input.mjs webkit",
