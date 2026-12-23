@@ -1083,7 +1083,17 @@
   }
  },
  "data.filterBy": {
-  "description": "Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, blanks, a custom comparison or top/bottom items; rows that do not match are hidden."
+  "description": "Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, blanks, a custom comparison or top/bottom items; rows that do not match are hidden.",
+  "params": {
+   "column": {
+    "type": "string",
+    "description": "the column, by its letters such as B; an agent gives this or `cell`"
+   },
+   "cell": {
+    "type": "string",
+    "description": "a filter's header cell such as B3: which filter, the sheet's or a table's, and the column"
+   }
+  }
  },
  "data.fromTableRange": {
   "description": "Copies a table or range (default: the current region) to a new sheet as a table.",
@@ -1095,7 +1105,7 @@
   }
  },
  "data.fromTextCsv": {
-  "description": "Imports CSV or delimited text (from a path or inline text) into a new sheet as a table.",
+  "description": "Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`.",
   "params": {
    "sheet": {
     "oneOf": [
@@ -1366,7 +1376,8 @@
      "textLength",
      "custom"
     ],
-    "type": "string"
+    "type": "string",
+    "description": "what the rule checks; every rule needs it (`clear: true` removes the range's rules instead)"
    }
   }
  },
@@ -1778,7 +1789,14 @@
   "description": "Deletes the ink strokes that a path or a circle touches.",
   "params": {
    "path": {
-    "type": "string"
+    "type": "array",
+    "description": "the points the eraser passes, each [x, y] in points on the sheet; or one point, `x` and `y`",
+    "items": {
+     "type": "array",
+     "items": {
+      "type": "number"
+     }
+    }
    }
   }
  },
@@ -3250,7 +3268,13 @@
   }
  },
  "column.setDefaultWidth": {
-  "description": "Sets the default column width of the sheet for columns without their own width."
+  "description": "Sets the default column width of the sheet for columns without their own width.",
+  "params": {
+   "width": {
+    "type": "number",
+    "description": "the width in pixels at 100% zoom, not in points as column.setWidth takes it"
+   }
+  }
  },
  "cell.delete": {
   "description": "Deletes the cells of a range, shifting the cells beside them left or up, or deleting entire rows or columns.",
@@ -3666,6 +3690,10 @@
    "rows": {
     "description": "rows: a span such as 2:5, one row such as 9, or a list such as 2:3,7; default: the selection's rows",
     "type": "string"
+   },
+   "height": {
+    "type": "number",
+    "description": "the height in points, 0 to 409.5; 0 hides the rows"
    }
   }
  },
@@ -3953,7 +3981,7 @@
   "description": "Sets how a chart, image or shape follows its cells: move and size with them, move only, or stay fixed."
  },
  "page.background": {
-  "description": "Sets a picture file as a sheet's background (`sheet`, default the active one), or clears it."
+  "description": "Sets a picture file (`path`) as a sheet's background (`sheet`, default the active one), or takes it away (`clear: true`)."
  },
  "page.breaks": {
   "description": "Inserts or removes a manual page break at a cell, or resets all page breaks of the sheet (`sheet`, default the active sheet).",
@@ -4709,14 +4737,16 @@
   "description": "Replaces a misspelled word in a cell, or in every cell when all is true.",
   "params": {
    "cell": {
-    "description": "one cell in A1 notation such as B2; default: the active cell",
+    "description": "the cell to change, in A1 notation such as B2; not needed with `all: true`",
     "type": "string"
    },
    "to": {
-    "type": "string"
+    "type": "string",
+    "description": "what replaces it"
    },
    "word": {
-    "type": "string"
+    "type": "string",
+    "description": "the misspelled word, as the cell has it"
    }
   }
  },
@@ -4893,7 +4923,8 @@
   },
   "params": {
    "word": {
-    "type": "string"
+    "type": "string",
+    "description": "the word, of at least three letters"
    }
   }
  },

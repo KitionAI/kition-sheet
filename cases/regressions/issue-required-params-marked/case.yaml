@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-required-params-marked
+feature: sheet.agent.act
+intent: >-
+  A parameter an agent's call has to give is marked required in the catalogue it reads: no command
+  run without parameters reports a missing one its schema shows as optional, a call without a
+  required one is refused before it runs, and what a command needs one way or another (a path or the
+  text, a kind or clear) is named in the refusal. A command that opens a dialog for a person tells
+  an agent what it lacks instead of answering that it is done. Before, formula.evaluate showed
+  `formula` as optional and refused the call without it, data.validation without a kind did nothing
+  and answered nothing, edit.replace without a replacement deleted the text it found, and
+  drawing.erase took no path an agent could write.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: an agent's formula.evaluate with only a cell (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: required_params }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

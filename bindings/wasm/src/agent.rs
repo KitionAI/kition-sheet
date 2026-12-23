@@ -66,6 +66,97 @@ const WITHHELD_VALUES: &[(&str, &str, &str, &str)] = &[
     ),
 ];
 
+/// Parameters an agent's call has to give: the command has no default for them, or what it does
+/// without them is a person's (it opens its dialog, or takes a value only the editor gives). The
+/// agent's catalogue marks them `required`, so a call without one is refused before it runs; a
+/// person's call may leave them out. What a command needs one way or another (`path` or `text`,
+/// `kind` or `clear: true`) is not here: its description says it, and [`needs`].
+const REQUIRED: &[(&str, &[&str])] = &[
+    ("chart.insert", &["kind"]),
+    ("chart.selectData", &["range"]),
+    ("column.setDefaultWidth", &["width"]),
+    ("column.setWidth", &["width"]),
+    ("comment.add", &["body"]),
+    ("comment.edit", &["body"]),
+    ("comment.move", &["anchor"]),
+    ("comment.reply", &["body"]),
+    ("conditionalFormat.apply", &["rule"]),
+    ("data.advancedFilter", &["criteria"]),
+    ("data.consolidate", &["sources"]),
+    ("data.dataTable", &["range"]),
+    ("data.goalSeek", &["set", "to", "changing"]),
+    ("data.scenarioAdd", &["name", "changing"]),
+    ("data.scenarioDelete", &["name"]),
+    ("data.scenarioShow", &["name"]),
+    ("data.sort", &["keys"]),
+    ("drawing.arrange", &["ids", "order"]),
+    ("drawing.chart", &["ids"]),
+    ("drawing.connect", &["from", "to"]),
+    ("drawing.delete", &["ids"]),
+    ("drawing.format", &["ids"]),
+    ("drawing.group", &["ids"]),
+    ("drawing.ink", &["strokes"]),
+    ("drawing.reconnect", &["ids", "end"]),
+    ("drawing.text", &["ids"]),
+    ("drawing.transform", &["ids"]),
+    ("drawing.ungroup", &["ids"]),
+    ("edit.autoFill", &["target"]),
+    ("edit.find", &["text"]),
+    ("edit.moveCells", &["to"]),
+    ("edit.replace", &["text", "replacement"]),
+    ("file.saveAs", &["path"]),
+    ("formula.evaluate", &["formula"]),
+    ("link.insert", &["target"]),
+    ("name.define", &["name"]),
+    ("name.delete", &["name"]),
+    ("object.setAnchorMode", &["kind", "id", "mode"]),
+    ("pivot.addField", &["field", "area"]),
+    ("pivot.changeSource", &["source"]),
+    ("pivot.collapse", &["field"]),
+    ("pivot.filter", &["field"]),
+    ("pivot.group", &["field"]),
+    ("pivot.moveField", &["field", "from", "to"]),
+    ("pivot.removeField", &["field"]),
+    ("pivot.sort", &["field"]),
+    ("range.setValues", &["values"]),
+    ("row.setHeight", &["height"]),
+    ("sheet.move", &["to"]),
+    ("sheet.rename", &["name"]),
+    ("sheet.unhide", &["sheet"]),
+    ("sparkline.insert", &["range", "location"]),
+    ("spelling.addToDictionary", &["word"]),
+    ("spelling.change", &["word", "to"]),
+    ("spelling.thesaurus", &["word"]),
+    ("style.add", &["name"]),
+    ("table.deleteStyle", &["name"]),
+    ("table.formatAs", &["mode"]),
+    ("table.newStyle", &["name"]),
+    ("table.rename", &["name"]),
+    ("table.resize", &["range"]),
+    ("table.setDefaultStyle", &["name"]),
+    ("table.totalFunction", &["column"]),
+    ("view.gridlineColor", &["color"]),
+    ("view.zoom", &["zoom"]),
+    ("window.activate", &["index"]),
+];
+
+/// What an agent's call lacks when its command asks the editor for the dialog `name`: no dialog
+/// opens for an agent, so the call is refused with this instead of answering that it is done.
+/// `None` for a call that has nothing to say: `format.set` without a format changes nothing, and
+/// `file.save` without a path leaves the file to the host, which writes it after the run.
+pub(crate) fn needs(name: &str) -> Option<&'static str> {
+    match name {
+        "formatCells" | "saveAs" | "saveChanges" => None,
+        "dataValidation" => {
+            Some("give the rule's `kind` (whole, decimal, list, date, time, textLength, custom or any), or `clear: true` to remove the range's rules")
+        }
+        "insertPicture" => Some("give `path`, a picture file in the workspace, or `clear: true` to take the picture away"),
+        "open" => Some("give `path`, a .csv file in the workspace, or `text`, the CSV itself"),
+        "sort" => Some("give `keys`, a list with at least one column, such as [{\"column\": \"B\", \"order\": \"desc\"}]"),
+        _ => Some("a parameter it needs is missing: sheet_commands lists its parameters"),
+    }
+}
+
 /// What makes a chart of a type the shared description has.
 const INSERT_CHART: &str = "drawing.insert {kind: \"chart\", range, chart: {kind, grouping, title}, frame}";
 
@@ -345,12 +436,13 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
 }
 
 /// The commands an agent is offered: the catalogue's [`OFFERED`] and [`SHARED`] commands (never
-/// [`editor_only`]), without the parameters kept for the editor, and with each kept command found by
-/// the ids it replaces (`keywords`).
+/// [`editor_only`]), without the parameters kept for the editor, with those its call has to give
+/// marked ([`REQUIRED`]), and with each kept command found by the ids it replaces (`keywords`).
 pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     commands.retain(|command| allowed(&command.id));
     for command in commands.iter_mut() {
         withhold_values(command);
+        require(command);
         for (id, param, instead) in withheld_params() {
             if command.id != id {
                 continue;
@@ -367,6 +459,17 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
             if instead.split([' ', ',']).next() == Some(command.id.as_str()) && !command.keywords.iter().any(|keyword| keyword == old) {
                 command.keywords.push(old.clone());
             }
+        }
+    }
+}
+
+/// Marks the parameters an agent's call has to give ([`REQUIRED`]), which have no default then.
+fn require(command: &mut kition_kit::KitCommand) {
+    let Some(schema) = command.schema.as_mut() else { return };
+    for name in REQUIRED.iter().filter(|(id, _)| *id == command.id).flat_map(|(_, names)| *names) {
+        if let Some(node) = schema.get_mut(*name).and_then(Value::as_object_mut) {
+            node.insert("required".into(), Value::Bool(true));
+            node.remove("default");
         }
     }
 }

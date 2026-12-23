@@ -79,8 +79,6 @@ Defaults the engine states in its schemas (other defaults are named in the param
 | `edit.undo` | `steps` | `1` |
 | `edit.redo` | `steps` | `1` |
 | `edit.fillSeries` | `step` | `1` |
-| `row.setHeight` | `height` | `15` |
-| `column.setDefaultWidth` | `width` | `64` |
 | `table.insert` | `header` | `true` |
 | `icon.insert` | `size` | `48` |
 | `data.subtotal` | `header` | `true` |
@@ -100,7 +98,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `file.save` (writes): Saves the workbook to its path, or to the given path; the format follows the extension (xlsx by default, also csv, tsv, json, html).
   - `path` file
 - `file.saveAs` (writes): Saves the workbook under a new path and makes that the workbook's path; the extension picks the format.
-  - `path` file
+  - `path` file, required
 - `file.saveCopy` (reads): Writes a copy of the workbook in its own format (.xlsx) to `path`, or answers it as base64 `data` without one; the open workbook keeps its file and its unsaved state.
   - `path` file
 - `file.properties` (reads, writes with `set`): Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.
@@ -118,41 +116,41 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `range.setValues` (writes): Writes a block of values starting at the range's top-left cell, one inner list per row; strings starting with = become formulas. The fastest way to fill a table.
   - `range` string, like A1
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `values` array[], rows of numbers/strings/bools/null; strings starting with = are formulas; a rich text is {runs: [{text, font}]} as cell.get reads it; an array formula is {formula: "=…", array: "C1:C3"}, the cells it fills from its own, as cell.get reads it
+  - `values` array[], required, rows of numbers/strings/bools/null; strings starting with = are formulas; a rich text is {runs: [{text, font}]} as cell.get reads it; an array formula is {formula: "=…", array: "C1:C3"}, the cells it fills from its own, as cell.get reads it
 - `edit.autoFill` (writes): Extends a source range over a target range as the fill handle does: continues series (1, 2, 3…; months), with `extend` a single number counting on too (5, 6, 7, as a person's fill handle drag does), or copies values or formats only.
   - `mode` string, one of `series` | `extend` | `copy` | `formats` | `values`
   - `source` string, like A1:A2
-  - `target` string, like A1:A10
+  - `target` string, required, like A1:A10
 - `edit.moveCells` (writes): Moves (or copies) a block of cells to a new top-left cell, as dragging the selection's border does: values, formulas, formats, merged areas, notes, links, conditional formats, validation and tables go with the cells, and formulas that refer to them follow. With insert the cells at the destination make room (down or right) and the place left behind closes up; whole rows and columns move as rows and columns. Answers the range where the block landed (it is selected).
   - `copy` boolean, leave the block where it is and paste a copy (a drag with Cmd/Ctrl held)
   - `from` string, the block in A1 notation such as B2:C4, whole rows such as 3:4 or columns such as C:D; default: the selection
   - `insert` string, one of `down` | `right`, make room at `to` instead of overwriting (a drag with Shift held): down moves the cells there down, right moves them right
   - `right` number, the cells at `to` make room, as a drag with Shift held: down moves them down, right moves them right; whole rows and columns always make room as rows or columns; one of several alternative parameters
-  - `to` string, the block's new top-left cell such as E5 (a row's or a column's first cell for whole lines)
+  - `to` string, required, the block's new top-left cell such as E5 (a row's or a column's first cell for whole lines)
 - `sheet.activate` (reads): Makes the sheet with the given 0-based index or name the active sheet; answers its name and index.
   - `sheet` integer or string
 - `table.styles` (reads): Answers the table style gallery: the theme colours (Text 1, Accent 1–6), the built-in styles in light, medium and dark groups for one of them with a 5×5 preview each, the workbook's own styles, the default style, the active table's style, and the range Format as Table would take.
   - `slot` integer, the gallery's theme colour: 0 Text 1, 1–6 Accent 1–6; default: the active table's, else Accent 1
 - `table.deleteStyle` (writes): Deletes a table style the workbook defines; tables that used it take the default style.
-  - `name` string, the style's name
+  - `name` string, required, the style's name
 - `table.setDefaultStyle` (writes): Makes a table style the workbook's default, the one Format as Table and new tables take ("" goes back to Kition Sheet's).
-  - `name` string, a table style name, or ""
+  - `name` string, required, a table style name, or ""
 - `table.totalFunction` (writes): Sets the function shown in a table column's total row (sum, average, count, max, min…) or removes it with none.
-  - `column` string, like Sales
+  - `column` string, required, like Sales
   - `function` string
   - `table` string, a table name; default: the table at the active cell
 - `object.setAnchorMode` (writes): Sets how a chart, image or shape follows its cells: move and size with them, move only, or stay fixed.
-  - `id` integer or string, an id
-  - `kind` string, one of `chart` | `image` | `shape`
-  - `mode` string, one of `moveAndSize` | `moveOnly` | `absolute`
+  - `id` integer or string, required, an id
+  - `kind` string, required, one of `chart` | `image` | `shape`
+  - `mode` string, required, one of `moveAndSize` | `moveOnly` | `absolute`
 - `comment.reply` (writes): Adds a reply to the comment thread on a cell.
-  - `body` string, The comment's text
+  - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
   - `mentions` object[], [{person, name, start, length}]
   - `name` string, Their display name, written into the file as the comment's author
 - `comment.edit` (writes): Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one.
-  - `body` string, The comment's text
+  - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `comment` string, Which comment: its id as comment.list gives it (`comment:…`), or its place, "0" the thread's first and "1" its first reply, …; default "0"
   - `id` string, The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)
@@ -162,16 +160,16 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
   - `resolved` boolean, Resolved (the default) or open
 - `comment.move` (writes): Moves a comment thread to another cell, which must have none. One who may only comment moves a thread only when every comment in it is theirs.
-  - `anchor` object, The cell the thread goes to: `label` ("Sheet1!C5" or "C5") and `page` its sheet
+  - `anchor` object, required, The cell the thread goes to: `label` ("Sheet1!C5" or "C5") and `page` its sheet
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
 - `comment.list` (reads): Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments.
   - `author` string, Only threads this author wrote in
   - `resolved` boolean, Only resolved (true) or only open (false) threads
 - `data.filterBy` (writes): Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, blanks, a custom comparison or top/bottom items; rows that do not match are hidden. An agent gives no `aboveAverage`: give `criterion: {kind: "average", above}`. An agent gives no `blanks`: give `criterion: {kind: "values", values, blanks}`. An agent gives no `custom`: give `criterion: {kind: "custom", operator, value, secondOperator?, secondValue?, and}`. An agent gives no `top`: give `criterion: {kind: "top", bottom, percent, count}`. An agent gives no `values`: give `criterion: {kind: "values", values, blanks}`.
-  - `cell` string, like B3; a filter's header cell: which filter, the sheet's or a table's, and the column
+  - `cell` string, a filter's header cell such as B3: which filter, the sheet's or a table's, and the column
   - `clear` boolean
-  - `column` string, like B; or 0-based offset
+  - `column` string, the column, by its letters such as B; an agent gives this or `cell`
   - `criterion` json, the criterion as data.filterValues reads it
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string, read by the command beside its listed parameters
@@ -185,11 +183,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `category` string
   - `search` string
 - `name.delete` (writes): Deletes a defined name in one scope, or in every scope when none is given; formulas that used it show #NAME?.
-  - `name` string
+  - `name` string, required
   - `scope` string, Workbook or a sheet name
 - `formula.evaluate` (reads): Calculates a formula as if it were in a cell (default: the active cell) and answers its value without writing anything to the sheet.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell
-  - `formula` string, like =SUM(A1:A3)
+  - `formula` string, required, like =SUM(A1:A3)
 - `view.showZeros` (writes): Shows zero values as 0 or as empty cells on a sheet (`sheet`, default the active sheet).
   - `sheet` json
   - `showZeros` boolean, true turns it on, false off; left out, it toggles
@@ -204,9 +202,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `history.list` (reads): Answers the labels of the undo and redo steps. No parameters.
 - `drawing.ink` (writes): Adds ink strokes (pen, pencil or highlighter) through points in sheet points; use drawing.describe to read them back.
   - `sheet` json
-  - `strokes` object[], [{tool?: pen|pencil|highlighter, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?, points: [[x, y, pressure?], …]}]
+  - `strokes` object[], required, [{tool?: pen|pencil|highlighter, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}, width?, points: [[x, y, pressure?], …]}]
 - `drawing.erase` (writes): Deletes the ink strokes that a path or a circle touches.
-  - `path` string
+  - `path` array[], the points the eraser passes, each [x, y] in points on the sheet; or one point, `x` and `y`
   - `radius` number
   - `sheet` json
   - `x` number, read by the command beside its listed parameters
@@ -228,49 +226,49 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `text` json
   - `warp` json, read by the command beside its listed parameters
 - `drawing.delete` (writes): Deletes drawing objects by their ids from drawing.describe.
-  - `ids` array
+  - `ids` array, required
 - `drawing.transform` (writes): Sets the frame of the one object `ids` names ({ids: [one id], frame}), or moves (dx, dy), rotates or flips the objects `ids` names.
   - `dx` number
   - `dy` number
   - `flipH` boolean
   - `flipV` boolean
   - `frame` object
-  - `ids` array
+  - `ids` array, required
   - `rotateBy` number, degrees
 - `drawing.format` (writes): Changes the fill, stroke, effects or geometry of drawing objects by id; colours take transforms with fractional amounts ({"kind": "luminanceMultiply", "amount": 0.75}).
   - `effects` json, read by the command beside its listed parameters
   - `fill` json
   - `geometry` json
-  - `ids` array
+  - `ids` array, required
   - `stroke` json
 - `drawing.text` (writes): Replaces the text of the drawing objects in `ids`: `text` is the text object drawing.describe reads ({"paragraphs": [...]}, with its frame members), written back by the same names.
-  - `ids` array
+  - `ids` array, required
   - `text` object, {paragraphs, verticalAlign?, insets?, wrap?, autofit?, warp?, textDirection?, columns?, columnSpacing?} (the text object drawing.describe reads); the text object drawing.describe reads
   - `warp` json
 - `drawing.reconnect` (writes): Moves one end of a connector to another object's connection site or to a point.
-  - `end` string, one of `start` | `end`
-  - `ids` json[], [one connector]
+  - `end` string, required, one of `start` | `end`
+  - `ids` json[], required, [one connector]
   - `point` number[]
   - `site` integer
   - `to` integer or string, an id
 - `drawing.connect` (writes): Draws a connector between two objects, straight, bent or curved, attached to their connection sites.
-  - `from` integer or string, an object id from drawing.describe
+  - `from` integer or string, required, an object id from drawing.describe
   - `fromSite` integer
   - `geometry` object
-  - `to` integer or string, an object id from drawing.describe
+  - `to` integer or string, required, an object id from drawing.describe
   - `toSite` integer
 - `drawing.group` (writes): Groups two or more top-level drawing objects into one group.
-  - `ids` array
+  - `ids` array, required
 - `drawing.ungroup` (writes): Splits groups back into their objects.
-  - `ids` array
+  - `ids` array, required
 - `drawing.arrange` (writes): Moves drawing objects to the front, back, or one step in the stacking order; charts stay above shapes.
-  - `ids` array
-  - `order` string, one of `front` | `back` | `forward` | `backward`
+  - `ids` array, required
+  - `order` string, required, one of `front` | `back` | `forward` | `backward`
 - `drawing.chart` (writes): Changes the charts in `ids` as drawing.describe writes them: kind and grouping, title, legend, data labels (labels), text (size, colour, font, weight), axes by id (1 the category axis, 2 the value axis, 4 the secondary value axis once a series is secondary; bounds, unit, number format, title, gridlines), series colours and point colours, and each series' format (seriesFormat).
   - `axes` object[], the axes changed, each by the id drawing.describe gives (1 the category or X axis, 2 the value axis): {id, min?, max?, major?, numberFormat?, hidden?, title?: text|null, majorGridlines?: {} (shown) or null (hidden)}; a category axis has no bounds
   - `categories` json, read by the command beside its listed parameters
   - `grouping` string, one of `clustered` | `stacked` | `percentStacked`, how a column, bar, line or area chart's series stand
-  - `ids` array
+  - `ids` array, required
   - `kind` string, a chart kind such as column, bar, line, pie
   - `labels` object, the data labels: {value?: bool (show the values), position?: center|insideBase|insideEnd|outsideEnd|bestFit|left|right|top|bottom (null: the type's), numberFormat?: a format code (null: the values')}
   - `legend` string or null
@@ -279,18 +277,18 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `text` json, office.Chart.TextMarks {fontSize?: pt, color?, fontFamily?, bold?} | null (all of its text; the members given change, the others stay); all of its text; the members given change, the others stay
   - `title` string or null
 - `spelling.addToDictionary` (reads): Adds a word to the dictionary so spelling no longer reports it.
-  - `word` string
+  - `word` string, required
 - `spelling.change` (writes): Replaces a misspelled word in a cell, or in every cell when all is true.
   - `all` boolean
-  - `cell` string, one cell in A1 notation such as B2; default: the active cell
-  - `to` string
-  - `word` string
+  - `cell` string, the cell to change, in A1 notation such as B2; not needed with `all: true`
+  - `to` string, required, what replaces it
+  - `word` string, required, the misspelled word, as the cell has it
 - `pivot.fields` (reads): Answers a pivot table's source fields (name, numeric, date, sample values) and its current layout; select a cell in the pivot table or name it.
   - `pivot` string or integer, default: the pivot table at the active cell
 - `pivot.list` (reads): Lists every pivot table in the workbook with its name, sheet, location and source. No parameters.
 - `pivot.addField` (writes): Adds a source field to a pivot table's rows, columns, values or filters, with the summary function for values.
-  - `area` string, one of `rows` | `columns` | `values` | `filters`
-  - `field` string, a source field name or a value field caption
+  - `area` string, required, one of `rows` | `columns` | `values` | `filters`
+  - `field` string, required, a source field name or a value field caption
   - `function` string
   - `name` string
   - `pivot` string or integer, default: the pivot table at the active cell
@@ -298,43 +296,43 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `replace` boolean, replace the existing pivot table output in place
 - `pivot.removeField` (writes): Removes a field (or a value caption) from a pivot table area.
   - `area` string, one of `rows` | `columns` | `values` | `filters`
-  - `field` string, a source field name or a value field caption
+  - `field` string, required, a source field name or a value field caption
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 - `pivot.moveField` (writes): Moves a field between pivot table areas or to a position within one.
-  - `field` string, a source field name or a value field caption
-  - `from` string, one of `rows` | `columns` | `values` | `filters`
+  - `field` string, required, a source field name or a value field caption
+  - `from` string, required, one of `rows` | `columns` | `values` | `filters`
   - `pivot` string or integer, default: the pivot table at the active cell
   - `position` integer, a position counted from 0 (the first is 0)
   - `replace` boolean, replace the existing pivot table output in place
-  - `to` string, one of `rows` | `columns` | `values` | `filters`
+  - `to` string, required, one of `rows` | `columns` | `values` | `filters`
 - `pivot.filter` (writes): Shows only the chosen items of a pivot table field, or all items with null.
-  - `field` string, a source field name or a value field caption
+  - `field` string, required, a source field name or a value field caption
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
   - `selected` array or null
 - `pivot.sort` (writes): Sorts a pivot table field's items ascending or descending, or back to source order.
-  - `field` string, a source field name or a value field caption
+  - `field` string, required, a source field name or a value field caption
   - `order` string, one of `asc` | `desc` | `none`
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 - `data.scenarioAdd` (writes): Saves a what-if scenario: a name, up to 32 changing cells and their values (default: the current values).
-  - `changing` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1)
+  - `changing` string, required, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1)
   - `comment` string
-  - `name` string
+  - `name` string, required
   - `replace` boolean
   - `values` json[], [..] (default: the cells' current values); default: the cells' current values
 - `data.scenarioShow` (writes): Writes a scenario's values into its changing cells.
-  - `name` string
+  - `name` string, required
 - `data.scenarioDelete` (writes): Deletes a scenario by name.
-  - `name` string
+  - `name` string, required
 - `data.scenarioSummary` (writes): Inserts a Scenario Summary sheet comparing each scenario's changing cells and the given result cells.
   - `resultCells` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1)
 
 ### Window
 
 - `window.activate` (reads): Brings the open window with the given index (from view.switchWindows) to the front.
-  - `index` integer, a position counted from 0 (the first is 0)
+  - `index` integer, required, a position counted from 0 (the first is 0)
 
 ### Home > Editing > Find & Select
 
@@ -346,7 +344,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `byColumns` boolean, Search column by column
   - `lookIn` string, one of `formulas` | `values`
   - `matchCase` boolean, Match upper and lower case
-  - `text` string, The text to find; * and ? are wildcards
+  - `text` string, required, The text to find; * and ? are wildcards
   - `wholeCell` boolean, Only cells whose whole content is the text
   - `wholeWord` boolean, Only the text as a whole word
   - `within` string, one of `sheet` | `workbook`
@@ -355,8 +353,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `byColumns` boolean
   - `lookIn` string, one of `formulas` | `values`
   - `matchCase` boolean, Match upper and lower case
-  - `replacement` string, What replaces it
-  - `text` string, The text to replace; * and ? are wildcards
+  - `replacement` string, required, What replaces it
+  - `text` string, required, The text to replace; * and ? are wildcards
   - `wholeCell` boolean, Only cells whose whole content is the text
   - `wholeWord` boolean, Only the text as a whole word
   - `within` string, one of `sheet` | `workbook`
@@ -421,29 +419,29 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` integer or string, read by the command beside its listed parameters
   - `style` json, a partial Style, such as {font: {bold: true, color: {rgb: "#1F3864"}}, fill: {color: {rgb: "#DDEBF7"}}, borders: {bottom: {style: thin, color: {rgb: "#808080"}}}, numberFormat: "0.0%", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)
 - `row.setHeight` (writes): Sets the height in points of rows given as a row span such as 2:5, one row such as 9, or a list such as 2:3,7 (default: the selection's rows).
-  - `height` integer, default `15`, points
+  - `height` number, required, the height in points, 0 to 409.5; 0 hides the rows
   - `rows` string, rows: a span such as 2:5, one row such as 9, or a list such as 2:3,7; default: the selection's rows
   - `sheet` json, name | index
 - `column.setWidth` (writes): Sets the width of columns given as a column span such as B:D, one column such as C, or a list such as A,C:D (default: the selection's columns), in points.
   - `cols` string, columns: a span such as B:D, one column such as C, or a list such as A,C:D; default: the selection's columns
   - `sheet` json, name | index
-  - `width` number, points
+  - `width` number, required, points
 - `row.autofitHeight` (writes): Fits the height of rows to their content (default: the selection's rows).
   - `rows` string or integer, row spans such as 2:5 or Data!7, or a one-based row number; default: the selection's rows
 - `column.autofitWidth` (writes): Fits the width of columns to their widest content (default: the selection's columns).
   - `cols` string, a column span such as B:D; default: the selection's columns
 - `column.setDefaultWidth` (writes): Sets the default column width of the sheet for columns without their own width.
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `width` integer, default `64`
+  - `width` number, required, the width in pixels at 100% zoom, not in points as column.setWidth takes it
 - `sheet.rename` (writes): Renames a sheet (default: the active one); formulas that refer to it follow the new name.
-  - `name` string
+  - `name` string, required
   - `sheet` integer or string
 - `sheet.move` (writes): Moves a sheet to a new 0-based position, or copies it there when copy is true (the copy is named Sheet1(2), and answers its name).
   - `cell` string, read by the command beside its listed parameters
   - `copy` boolean
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string
-  - `to` integer, a position counted from 0 (the first is 0)
+  - `to` integer, required, a position counted from 0 (the first is 0)
 - `sheet.tabColor` (writes): Sets or clears the colour of a sheet's tab.
   - `color` object
   - `sheet` integer or string
@@ -470,16 +468,16 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `columnPrefix` string, the generic name for empty headers, numbered (Column1, 列1)
   - `filter` boolean, with mode table: whether the header shows filter buttons (default true)
   - `header` boolean
-  - `mode` string, one of `format`, not `table`: use table.insert {range, style}
+  - `mode` string, required, one of `format`, not `table`: use table.insert {range, style}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `style` string, a table style name: TableStyleLight1…21, TableStyleMedium1…28, TableStyleDark1…11, or one the workbook defines; default: the workbook's default table style
   - `titleRows` integer, with mode format: how many rows on top take the header's format (0 for none)
 - `conditionalFormat.apply` (writes): Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at equal shares of the min–max span). An agent gives no `rule.preset`: give the format in `rule.style` ({fill: {color: {rgb}}, font: {color: {rgb}}}).
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
-  - `rule` object, the rule; it refuses keys its kind does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).
+  - `rule` object, required, the rule; it refuses keys its kind does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).
 - `style.add` (writes): Creates a named cell style from a cell's formatting (default: the active cell) for use with style.apply.
   - `fromCell` string, like A1; default: active cell
-  - `name` string
+  - `name` string, required
 
 ### Home > Cells > Format > Hide & Unhide
 
@@ -495,7 +493,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` integer or string
 - `sheet.unhide` (writes): Shows a hidden sheet by name or index, and shows it in view unless activate is false.
   - `activate` boolean, default true
-  - `sheet` integer or string
+  - `sheet` integer or string, required
 
 ### Home > Cells > Insert
 
@@ -568,7 +566,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `table.newStyle` (writes): Defines a table style of the workbook's own (New Table Style), saved with the file: each part (whole table, header row, total row, first or last column, row or column stripes) with its fill, text colour, bold, italic, border and inside lines; or modifies one (replace).
   - `default` boolean, make it the workbook's default table style
   - `elements` json, by part (wholeTable, headerRow, totalRow, firstColumn, lastColumn, firstRowStripe, secondRowStripe, firstColumnStripe, secondColumnStripe): {fill, color, bold, italic, border, lines, size}, colours as colour objects ({"rgb": "#123456"}, {"theme": "accent1"}), as table.styles reads them back
-  - `name` string, the style's name
+  - `name` string, required, the style's name
   - `replace` string, the name of the workbook's style to modify
 
 ### Table > Table Style Options
@@ -604,7 +602,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 ### Table > Properties
 
 - `table.rename` (writes): Renames a table; structured references to it follow the new name.
-  - `name` string
+  - `name` string, required
   - `table` string, a table name; default: the table at the active cell
 
 ### Table > Tools
@@ -617,7 +615,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `chart.insert` (writes): Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals. An agent gives no `kind` `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}. An agent gives no `kind` `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}.
   - `at` string, like H2
   - `height` number
-  - `kind` string, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, not `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}; not `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}
+  - `kind` string, required, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, not `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}; not `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondary` integer[], kind: combo: the series (by index from 0) drawn against a second value axis
   - `seriesKinds` string[], kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line
@@ -652,15 +650,15 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `chart.selectData` (writes): Changes the data range a chart plots, optionally with series by rows.
   - `byRows` boolean
   - `chart` integer or string, a chart id from file.inspect; default: the selected chart
-  - `range` string, like Sheet1!A1:D7
+  - `range` string, required, like Sheet1!A1:D7
 
 ### Insert > Sparklines
 
 - `sparkline.insert` (writes): Adds sparklines (tiny line, column or win/loss charts) for a data range into location cells.
   - `kind` string, one of `line` | `column` | `winLoss`
-  - `location` string, like N2
+  - `location` string, required, like N2
   - `markers` boolean
-  - `range` string, like B2:M2
+  - `range` string, required, like B2:M2
   - `sheet` json
 
 ### Insert > Illustrations
@@ -676,7 +674,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `link.insert` (writes): Adds a hyperlink to a cell (to a web address, a place in the workbook, or an email address) or removes it. An agent gives no `remove`: remove links with edit.clearHyperlinks {range}.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell
-  - `target` json, a web address, mailto:, or a place in the workbook such as Sheet2!A1
+  - `target` json, required, a web address, mailto:, or a place in the workbook such as Sheet2!A1
   - `text` string, the text the cell shows; default: the cell's own text, or the link's target in an empty cell
   - `tooltip` string
 
@@ -684,7 +682,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `comment.add` (writes): Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the thread's id.
   - `anchor` object, Where the thread goes (KitCommon CM-C3): `label` names the cell ("Sheet1!B4" or "B4") and `page` its sheet; default: the active cell
-  - `body` string, The comment's text
+  - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `mentions` object[], [{person, name, start, length}]
   - `name` string, Their display name, written into the file as the comment's author
@@ -727,7 +725,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `data.sort` (writes): Sorts a range by several keys, each a column with an order, by values or by cell or font colour, optionally by rows instead of columns.
   - `header` boolean
-  - `keys` object[], [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]
+  - `keys` object[], required, [{column: "B", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]
   - `matchCase` boolean
   - `orientation` string, one of `rows` | `columns`
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
@@ -740,7 +738,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` json
 - `data.advancedFilter` (writes): Filters a list in place, or copies matching rows elsewhere, using a criteria range of headers and conditions.
   - `copyTo` string, like K1; else filter in place by hiding rows
-  - `criteria` string, like H1:I3; header row of field names; rows OR'ed, columns AND'ed; ">100", "=abc", "a*", "<>"; blank-headed formula cells are computed criteria for the first data row
+  - `criteria` string, required, like H1:I3; header row of field names; rows OR'ed, columns AND'ed; ">100", "=abc", "a*", "<>"; blank-headed formula cells are computed criteria for the first data row
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `unique` boolean
 
@@ -767,7 +765,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `ignoreBlank` boolean
   - `inputMessage` string
   - `inputTitle` string
-  - `kind` string, one of `any` | `whole` | `decimal` | `list` | `date` | `time` | `textLength` | `custom`
+  - `kind` string, one of `any` | `whole` | `decimal` | `list` | `date` | `time` | `textLength` | `custom`, what the rule checks; every rule needs it (`clear: true` removes the range's rules instead)
   - `operator` string, one of `between` | `notBetween` | `equal` | `notEqual` | `greaterThan` | `lessThan` | `greaterThanOrEqual` | `lessThanOrEqual`
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondValue` string or number, the upper bound of between and notBetween, which need it; written as `value` is
@@ -778,7 +776,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `destination` string, like A1; default active cell
   - `function` string
   - `leftColumn` boolean, consolidate by labels; else by position
-  - `sources` array, ["Sheet2!A1:C10", ..]
+  - `sources` array, required, ["Sheet2!A1:C10", ..]
   - `topRow` boolean
 
 ### Data > Data Tools > Data Validation
@@ -813,7 +811,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `name.define` (writes): Defines a named range or constant (default: the selection) at workbook or sheet scope, usable in formulas.
   - `comment` string
-  - `name` string
+  - `name` string, required
   - `refersTo` string, like =Sheet1!$A$1:$A$10; default: the selection
   - `scope` string, Workbook or a sheet name
 - `name.addFromSelection` (writes): Creates names for the rows or columns of a range from its top row or left column labels; existing names are kept unless replace is true.
@@ -890,7 +888,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` json
   - `showGridlines` boolean, true turns it on, false off; left out, it toggles
 - `view.gridlineColor` (writes): Sets the colour of a sheet's gridlines (`sheet`, default the active sheet) on screen and on printed pages, an RGB colour object ({"rgb": "#3366FF"}), or back to the automatic grey with {"auto": true}. Saved with the sheet.
-  - `color` object, {"rgb": "#RRGGBB"}, or {"auto": true}
+  - `color` object, required, {"rgb": "#RRGGBB"}, or {"auto": true}
   - `sheet` json
 - `view.headings` (writes): Shows or hides the row and column headings of a sheet (`sheet`, default the active sheet).
   - `sheet` json
@@ -910,7 +908,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `view.zoom` (reads): Sets the zoom of a sheet's view (`zoom`, a ratio from 0.1 to 4, 1 is 100%; `sheet`, default the active one) and answers it; changes nothing in the workbook.
   - `sheet` json
-  - `zoom` number, 0.1 to 4; a ratio, 1 is 100%
+  - `zoom` number, required, 0.1 to 4; a ratio, 1 is 100%
 
 ### Page Layout > Themes
 
@@ -970,12 +968,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
 ### Table Design > Properties
 
 - `table.resize` (writes): Resizes a table to a new range that keeps the same header row.
-  - `range` string, like A1:F20
+  - `range` string, required, like A1:F20
   - `table` string, a table name; default: the table at the active cell
 
 ### Data > Import Data
 
-- `data.fromTextCsv` (writes): Imports CSV or delimited text (from a path or inline text) into a new sheet as a table.
+- `data.fromTextCsv` (writes): Imports CSV or delimited text into a new sheet as a table: a file by its `path`, or the text itself in `text`.
   - `delimiter` string, like ,
   - `path` file, one of several alternative parameters
   - `sheet` integer or string
@@ -991,7 +989,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Page Layout > Page Setup
 
-- `page.background` (writes): Sets a picture file as a sheet's background (`sheet`, default the active one), or clears it.
+- `page.background` (writes): Sets a picture file (`path`) as a sheet's background (`sheet`, default the active one), or takes it away (`clear: true`).
   - `base64` string, read by the command beside its listed parameters
   - `clear` boolean, one of several alternative parameters
   - `path` file, one of several alternative parameters
@@ -1037,7 +1035,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string
 - `spelling.thesaurus` (reads): Answers words related to a word from the dictionary (sharing its stem).
-  - `word` string
+  - `word` string, required, the word, of at least three letters
 
 ### Pivot Table Analyze > Active Field
 
@@ -1052,7 +1050,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `showAs` string, one of `normal` | `percentOfGrandTotal` | `percentOfColumnTotal` | `percentOfRowTotal` | `runningTotal` | `rank`
 - `pivot.collapse` (writes): Collapses or expands items of a pivot table field (default: all items).
   - `collapse` boolean, default `true`
-  - `field` string, a source field name or a value field caption
+  - `field` string, required, a source field name or a value field caption
   - `items` json[], [labels] (default: all); default: all
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
@@ -1061,7 +1059,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `pivot.group` (writes): Groups a pivot table date field by years, quarters, months or days, or ungroups it.
   - `by` string, one of `years` | `quarters` | `months` | `days` | `none`
-  - `field` string, a source field name or a value field caption
+  - `field` string, required, a source field name or a value field caption
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
 
@@ -1085,7 +1083,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `pivot.changeSource` (writes): Points a pivot table at a new source range or table; fields missing from the new source are removed.
   - `pivot` string or integer, default: the pivot table at the active cell
   - `replace` boolean, replace the existing pivot table output in place
-  - `source` string, a range in A1 notation such as Sheet1!$A$1:$E$200, or a table name
+  - `source` string, required, a range in A1 notation such as Sheet1!$A$1:$E$200, or a table name
 
 ### Pivot Table Analyze > Actions
 
@@ -1095,14 +1093,14 @@ Defaults the engine states in its schemas (other defaults are named in the param
 ### Data > Forecast > What-If Analysis
 
 - `data.goalSeek` (writes): Finds the value of a constant cell that makes a formula cell reach a target and writes it; answers the value, result and whether it converged.
-  - `changing` string, like B2; constant cell
-  - `set` string, like B5; formula cell
-  - `to` number
+  - `changing` string, required, like B2; constant cell
+  - `set` string, required, like B5; formula cell
+  - `to` number, required
 - `data.scenarioManager` (reads): Lists the what-if scenarios of the active sheet (or every sheet with *) with their changing cells and values.
   - `sheet` integer or string
 - `data.dataTable` (writes): Fills a one- or two-variable data table: formulas evaluated for each input value down a column or across a row.
   - `columnInput` string, like B2
-  - `range` string, like D2:E10
+  - `range` string, required, like D2:E10
   - `rowInput` string, like B1
 
 ## Examples

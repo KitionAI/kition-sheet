@@ -341,6 +341,16 @@ impl SheetDocument {
         SCHEMAS.get_or_init(|| self.commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect()).get(command).cloned()
     }
 
+    /// The parameter schema an agent is offered for `command`: without the values and parameters
+    /// kept for the editor, and with those its call has to give marked.
+    fn agent_schema(&self, command: &str) -> Option<Json> {
+        static SCHEMAS: std::sync::OnceLock<std::collections::HashMap<String, Json>> = std::sync::OnceLock::new();
+        SCHEMAS
+            .get_or_init(|| self.agent_commands().into_iter().filter_map(|command| Some((command.id, command.schema?))).collect())
+            .get(command)
+            .cloned()
+    }
+
     /// Whether the running call is an agent's: the host's caller, or the origin it runs under.
     pub(crate) fn by_agent(&self) -> bool {
         kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent) || self.session.undo_scope() == kition_sheet_engine::UndoScope::Agent
@@ -353,6 +363,8 @@ impl SheetDocument {
             return self.execute_unchecked(command, params);
         }
         agent::refuse(command, &params)?;
+        // A misspelt parameter first, so it is named rather than reported missing.
+        self.refuse_unknown(command, &params)?;
         self.refuse_mistyped(command, &params)?;
         let answer = self.execute_unchecked(command, params)?;
         Ok(match self.doc_state() {
@@ -567,6 +579,8 @@ impl SheetDocument {
         if !pointing && SHEET_TAB_COMMANDS.contains(&command) && self.editing.is_some() {
             self.commit_or_drop();
         }
+        let by_agent = self.by_agent();
+        let mut lacks = None;
         let result = self.session.execute(command, params).map_err(engine_error);
         if result.is_ok()
             && matches!(command, "view.zoom" | "view.zoomToSelection" | "view.zoomIn" | "view.zoomOut" | "view.zoomToFit" | "view.zoomToActual")
@@ -578,7 +592,8 @@ impl SheetDocument {
         for request in self.session.take_ui_requests() {
             match request {
                 kition_sheet_engine::UiRequest::EditCell(text) => self.begin_edit(text.as_deref()),
-                // Programmatic calls (an agent's) never open dialogs.
+                // An agent's call never opens a dialog: it is told what it lacks.
+                kition_sheet_engine::UiRequest::Dialog(name, _) if by_agent => lacks = lacks.or(agent::needs(&name)),
                 kition_sheet_engine::UiRequest::Dialog(name, values) if self.session.undo_scope() == kition_sheet_engine::UndoScope::Person => {
                     self.dialog_asked = (self.dialog_asked.0 + 1, Some((name, values, command.to_string())));
                     // A new revision, so the editor reads the request even when nothing else changed.
@@ -587,7 +602,10 @@ impl SheetDocument {
                 _ => {}
             }
         }
-        result
+        match lacks {
+            Some(needs) if result.is_ok() => Err(format!("{command}: {needs}")),
+            _ => result,
+        }
     }
 
     /// Refuses a parameter `command` does not take (a typo or a guessed name) before it runs,
@@ -603,18 +621,15 @@ impl SheetDocument {
     }
 
     /// Refuses an agent's parameter whose value is not of the form its schema declares (a list
-    /// where an object is declared, a string where a number is, a word outside its enum), before
-    /// anything runs, the way kition-headless's gate refuses it: in the page's editor an agent's
-    /// call reaches the kit without that gate, and a command would read such a value as absent or
-    /// as its default. Each error names the parameter, what was given and the form to send.
+    /// where an object is declared, a string where a number is, a word outside its enum), and a
+    /// call without a parameter the schema marks required, before anything runs, the way
+    /// kition-headless's gate refuses it: in the page's editor an agent's call reaches the kit
+    /// without that gate, and a command would read such a value as absent or as its default. Each
+    /// error names the parameter, what was given and the form to send.
     fn refuse_mistyped(&self, command: &str, params: &Json) -> Result<(), String> {
-        let (Some(schema), Some(given)) = (self.command_schema(command), params.as_object()) else { return Ok(()) };
-        let mut errors = kition_kit::schema::param_errors(&schema, given);
-        // Only values given: a parameter left out takes its default, or the command says it lacks it.
-        errors.retain(|error| {
-            let key = error.path.trim_start_matches('/').split('/').next().unwrap_or_default().replace("~1", "/").replace("~0", "~");
-            given.get(&key).is_some_and(|value| !value.is_null())
-        });
+        let Some(schema) = self.agent_schema(command) else { return Ok(()) };
+        let none = serde_json::Map::new();
+        let errors = kition_kit::schema::param_errors(&schema, params.as_object().unwrap_or(&none));
         if errors.is_empty() { Ok(()) } else { Err(kition_kit::schema::refusal(&errors)) }
     }
 

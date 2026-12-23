@@ -551,6 +551,10 @@ pub fn named_scope(s: &Session, p: &Json) -> Result<Option<FilterScope>> {
 }
 
 fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
+    let unnamed = || bad("data.filterBy", "give `column` (its letters, such as \"B\"), or `cell`, a cell of its header");
+    if p.get("column").is_none_or(Json::is_null) && p.get("cell").is_none_or(Json::is_null) {
+        return Err(unnamed());
+    }
     let sheet = s.doc()?.wb.active_sheet;
     let scope = match named_scope(s, p)? {
         Some(scope) => scope,
@@ -561,9 +565,7 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
             FilterScope { range: af.range, criteria: af.criteria, table: None }
         }
     };
-    let col = col_param(p.get("column"), scope.range.start.col)
-        .or_else(|| cell_param(p, "cell").map(|c| c.col))
-        .ok_or_else(|| bad("data.filterBy", "missing `column`"))?;
+    let col = col_param(p.get("column"), scope.range.start.col).or_else(|| cell_param(p, "cell").map(|c| c.col)).ok_or_else(unnamed)?;
     if col < scope.range.start.col || col > scope.range.end.col {
         return Err(bad("data.filterBy", "column outside the filter range"));
     }
