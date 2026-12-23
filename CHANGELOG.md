@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.7
+
 - `kit.json` claims conformance level `agent-ready`: the expected previews in `conformance/expected/` are the ones `sheet_inspect` answers.
 - A `.ksheet` keeps the entries this version does not know: they are written back as they were (KitModel M25), also in a fork. A `.ksheet` whose document is not the stored KDM state's opens as its own document.
 - `edit.pasteSpecial` is no longer offered to agents: use `range.setValues`, `format.set`, `data.validation` and `column.setWidth`, or `edit.moveCells {from, to, copy: true}` for a whole block.
