@@ -7,8 +7,9 @@ intent: >-
   by the answered id, or by the name it gave the step ($answer), changes its own reply, and the
   person's text stays as they wrote it. Before, the reply answered its thread's id, which
   comment.edit takes for the thread's first comment: the agent's edit replaced the person's text.
-  A comment.add on a cell that has a thread answers the reply it became, and an agent's comment.edit
-  by a thread's id is refused with the thread's comments, each with its writer.
+  A comment.add on a cell that has a thread answers the reply it became. An agent's comment.edit
+  takes the comment's own id and no other way to name it: a thread's id is refused with the thread's
+  comments, each with its writer, and the thread's cell and a comment's place in it are a person's.
 layer: gate
 dimension: function
 source:

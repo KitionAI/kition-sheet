@@ -149,11 +149,9 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
   - `mentions` object[], [{person, name, start, length}]
   - `name` string, Their display name, written into the file as the comment's author
-- `comment.edit` (writes): Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one.
+- `comment.edit` (writes): Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one. An agent gives no `cell`: give the comment's own `id`, `comment:…`, as comment.list gives it. An agent gives no `comment`: give the comment's own `id`, `comment:…`, as comment.list gives it.
   - `body` string, required, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `comment` string, Which comment: its id as comment.list gives it (`comment:…`), or its place, "0" the thread's first and "1" its first reply, …; default "0"
-  - `id` string, The comment's id, `comment:…`, as comment.list gives it and comment.reply answers it; a thread's id is refused, naming the thread's comments
+  - `id` string, required, The comment's id, `comment:…`, as comment.list gives it and comment.reply answers it; a thread's id is refused, naming the thread's comments
   - `mentions` object[], [{person, name, start, length}]
 - `comment.resolve` (writes): Marks the comment thread on a cell as resolved, or reopens it.
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell

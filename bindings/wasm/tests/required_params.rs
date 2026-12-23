@@ -88,7 +88,8 @@ fn each_required_parameter_is_needed_and_a_call_that_gives_them_runs() {
             assert_eq!(missing(&error), std::slice::from_ref(name), "{command}: {error}");
         }
         assert_eq!(doc.inspect().unwrap(), before, "{command}: a refused call changes nothing");
-        // Two samples cannot run here: one writes a file, one names a style by an id made in the setup.
+        // Three samples cannot run here: one writes a file, two name a style or a comment by an id
+        // made in the setup (`comment_reply_id.rs` of the headless kit edits the comment).
         if sample["refusedOnly"] != json!(true) {
             doc.execute_as(command, sample["params"].clone(), &agent()).unwrap_or_else(|error| panic!("{command} {}: {error}", sample["params"]));
         }

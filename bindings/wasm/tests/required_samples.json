@@ -4,7 +4,7 @@
   {"command": "column.setDefaultWidth", "params": {"width": 70}},
   {"command": "column.setWidth", "params": {"cols": "B", "width": 90}},
   {"command": "comment.add", "params": {"cell": "B2", "body": "Check this"}},
-  {"command": "comment.edit", "setup": [["comment.add", {"cell": "B2", "body": "Check this"}]], "params": {"cell": "B2", "body": "Check that"}},
+  {"command": "comment.edit", "params": {"id": "comment:made-in-the-setup", "body": "Check that"}, "refusedOnly": true},
   {"command": "comment.move", "setup": [["comment.add", {"cell": "B2", "body": "Check this"}]], "params": {"cell": "B2", "anchor": {"label": "Sheet1!B3"}}},
   {"command": "comment.reply", "setup": [["comment.add", {"cell": "B2", "body": "Check this"}]], "params": {"cell": "B2", "body": "Done"}},
   {"command": "conditionalFormat.apply", "params": {"range": "C2:C6", "rule": {"kind": "blanks", "style": {"font": {"bold": true}}}}},

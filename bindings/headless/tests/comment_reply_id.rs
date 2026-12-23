@@ -1,9 +1,9 @@
 //! An agent never replaces a person's comment by naming its thread. `comment.reply` answers the
 //! reply it wrote and `comment.add` what it added (the thread it started, or the reply it became on
 //! a cell that had one), each as `{id}`: an agent that changes "the comment it just wrote", by the
-//! answered id or by the step's `$name`, changes its own. `comment.edit` by a thread's id, which
-//! the engine takes for the thread's first comment, is refused with the thread's comments and
-//! their writers.
+//! answered id or by the step's `$name`, changes its own. `comment.edit` takes a comment's own id:
+//! a thread's, which the engine takes for the thread's first comment, is refused with the thread's
+//! comments and their writers, and the thread's cell and a comment's place in it are a person's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[path = "independent_common/mod.rs"]
@@ -104,19 +104,31 @@ async fn an_agents_comment_on_a_cell_with_a_thread_answers_the_reply_it_became()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agents_edit_by_a_threads_id_is_refused_with_the_threads_comments() {
+async fn an_agent_edits_a_comment_by_its_own_id_and_no_other_way() {
     let (fixture, thread) = asked();
     let replied = answer(&fixture, "comment.reply", json!({ "id": thread, "body": "Checking" })).await;
     let before = fixture.bytes();
     let comments = threads(&fixture)[0]["comments"].clone();
     assert_eq!(comments[0]["name"], json!("Ann"), "{comments}");
-    for params in [json!({ "id": thread, "body": "Mine now" }), json!({ "id": thread, "comment": "1", "body": "Mine now" })] {
-        let error = fixture.run(fixture.basis().await, "comment.edit", params.clone()).await.expect_err("a thread's id is no comment's");
+    let edited = json!({ "id": thread, "body": "Mine now" });
+    let error = fixture.run(fixture.basis().await, "comment.edit", edited).await.expect_err("a thread's id is no comment's");
+    let message = error["error"]["message"].as_str().unwrap_or_else(|| panic!("{error}"));
+    assert!(message.contains(&thread), "{message}");
+    assert!(message.contains(&format!("`{}` by Ann", comments[0]["id"].as_str().unwrap())), "the person's comment, as theirs: {message}");
+    assert!(message.contains(&format!("`{}` by ", replied["id"].as_str().unwrap())), "the agent's reply: {message}");
+    assert_eq!(fixture.bytes(), before, "a refused edit changes nothing");
+    // Nor by the thread's cell, nor by a comment's place in it.
+    let reply = replied["id"].clone();
+    for (kept, params) in [
+        ("`cell`", json!({ "cell": "Sheet1!B2", "body": "Mine now" })),
+        ("`cell`", json!({ "id": reply, "cell": "Sheet1!B2", "body": "Mine now" })),
+        ("`comment`", json!({ "id": thread, "comment": "0", "body": "Mine now" })),
+        ("`comment`", json!({ "id": thread, "comment": reply, "body": "Mine now" })),
+        ("`id`", json!({ "body": "Mine now" })),
+    ] {
+        let error = fixture.run(fixture.basis().await, "comment.edit", params.clone()).await.expect_err("only a comment's id names it");
         let message = error["error"]["message"].as_str().unwrap_or_else(|| panic!("{error}"));
-        assert!(message.contains(&thread), "{params}: {message}");
-        let first = comments[0]["id"].as_str().unwrap();
-        assert!(message.contains(&format!("`{first}` by Ann")), "{params}: the person's comment, as theirs: {message}");
-        assert!(message.contains(&format!("`{}` by ", replied["id"].as_str().unwrap())), "{params}: the agent's reply: {message}");
+        assert!(message.contains(kept) && message.contains("`id`"), "{params}: {message}");
         assert_eq!(fixture.bytes(), before, "{params}: a refused edit changes nothing");
     }
     assert_eq!(bodies(&fixture), [ASKED, "Checking"]);
@@ -124,7 +136,7 @@ async fn an_agents_edit_by_a_threads_id_is_refused_with_the_threads_comments() {
 }
 
 /// The agent's catalogue says what an agent's call answers and takes; a person's keeps its own
-/// words, and a person's edit by the thread's id is as it was.
+/// words, and a person's edit by the thread's id, or by its cell, is as it was.
 #[test]
 fn the_agents_catalogue_says_which_id_each_comment_command_answers_and_takes() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
@@ -136,10 +148,17 @@ fn the_agents_catalogue_says_which_id_each_comment_command_answers_and_takes() {
     }
     let id = find("comment.edit").schema.as_ref().unwrap()["id"]["description"].as_str().unwrap().to_owned();
     assert!(id.contains("`comment:…`") && id.contains("a thread's id is refused"), "{id}");
-    // An id no thread has is refused as a thread's too, saying where the comments' ids are.
+    let edit = find("comment.edit");
+    let mut params: Vec<&str> = edit.schema.as_ref().unwrap().as_object().unwrap().keys().map(String::as_str).collect();
+    params.sort_unstable();
+    assert_eq!(params, ["body", "id", "mentions"]);
+    assert!(["body", "id"].iter().all(|name| edit.schema.as_ref().unwrap()[*name]["required"] == json!(true)), "{:?}", edit.schema);
+    assert!(edit.targets.is_none() && edit.reads.is_empty(), "it acts on the comment `id` names, not on the selection");
+    // An id that names nothing is refused, saying where the comments' ids are.
     let unknown = doc.execute_as("comment.edit", json!({ "id": "thread:none", "body": "x" }), &Origin::agent("agent:test")).unwrap_err();
     assert!(unknown.contains("`thread:none`") && unknown.contains("comment.list"), "{unknown}");
     let added = doc.execute("comment.add", json!({ "cell": "B2", "body": ASKED })).unwrap();
     doc.execute("comment.edit", json!({ "id": added["id"], "body": "Is it?" })).unwrap();
-    assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], json!("Is it?"));
+    doc.execute("comment.edit", json!({ "cell": "B2", "comment": "0", "body": "Is it right?" })).unwrap();
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["body"], json!("Is it right?"));
 }

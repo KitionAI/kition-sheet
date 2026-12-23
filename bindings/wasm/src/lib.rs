@@ -368,7 +368,7 @@ impl SheetDocument {
         self.refuse_unknown(command, &params)?;
         self.refuse_mistyped(command, &params)?;
         if let Ok(state) = self.doc_state() {
-            agent::refuse_thread_edit(&state.wb, command, &params)?;
+            agent::refuse_no_comment(&state.wb, command, &params)?;
         }
         let answer = self.execute_unchecked(command, agent::complete(command, params))?;
         Ok(match self.doc_state() {

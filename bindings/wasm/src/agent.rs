@@ -77,7 +77,7 @@ const REQUIRED: &[(&str, &[&str])] = &[
     ("column.setDefaultWidth", &["width"]),
     ("column.setWidth", &["width"]),
     ("comment.add", &["body"]),
-    ("comment.edit", &["body"]),
+    ("comment.edit", &["id", "body"]),
     ("comment.move", &["anchor"]),
     ("comment.reply", &["body"]),
     ("conditionalFormat.apply", &["rule"]),
@@ -447,22 +447,20 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Refuses an agent's `comment.edit` by a thread's id. A thread is no one comment's text: the
-/// engine takes its id for its first comment, usually the person's the agent answers, and the edit
-/// would replace what they wrote. The refusal lists the thread's comments, each by its id with its
-/// writer's name, so the next call names the one meant.
-pub(crate) fn refuse_thread_edit(wb: &kition_sheet_engine::model::Workbook, command: &str, params: &Value) -> Result<(), String> {
+/// Refuses an agent's `comment.edit` whose `id` is no comment's. A thread's id is no one comment:
+/// the engine takes it for the thread's first, usually the person's the agent answers, and the
+/// edit would replace what they wrote. The refusal lists the thread's comments, each by its id
+/// with its writer's name, so the next call names the one meant.
+pub(crate) fn refuse_no_comment(wb: &kition_sheet_engine::model::Workbook, command: &str, params: &Value) -> Result<(), String> {
     const LISTED: usize = 20;
-    let Some(id) = params.get("id").and_then(Value::as_str).filter(|id| command == "comment.edit" && id.starts_with("thread:")) else {
+    let Some(id) = params.get("id").and_then(Value::as_str).filter(|_| command == "comment.edit") else { return Ok(()) };
+    let threads = kition_sheet_engine::cmd::insert::named_threads(wb);
+    if threads.iter().any(|thread| thread.comments.iter().any(|comment| comment == id)) {
         return Ok(());
-    };
-    let refused = format!("comment.edit: `{id}` is a thread's id: `id` is the one comment to change, `comment:…`");
-    let thread = kition_sheet_engine::cmd::insert::named_threads(wb).into_iter().find(|thread| thread.id == id);
-    let Some((thread, held)) = thread.and_then(|thread| {
-        let held = wb.sheet(thread.sheet)?.comments.get(&thread.at)?;
-        Some((thread, held))
-    }) else {
-        return Err(format!("{refused}, as comment.list gives it"));
+    }
+    let thread = threads.iter().find(|thread| thread.id == id);
+    let Some((thread, held)) = thread.and_then(|thread| Some((thread, wb.sheet(thread.sheet)?.comments.get(&thread.at)?))) else {
+        return Err(format!("comment.edit: no comment `{id}`: `id` is a comment's id, `comment:…`, as comment.list gives it"));
     };
     let writers = std::iter::once(held.author.as_str()).chain(held.replies.iter().map(|(writer, _)| writer.as_str()));
     let comments: Vec<String> = thread
@@ -476,7 +474,10 @@ pub(crate) fn refuse_thread_edit(wb: &kition_sheet_engine::model::Workbook, comm
         0 => String::new(),
         more => format!(", and {more} more, which comment.list gives"),
     };
-    Err(format!("{refused}. This thread holds {}{more}", comments.join(", ")))
+    Err(format!(
+        "comment.edit: `{id}` is a thread's id: `id` is the one comment to change, `comment:…`. This thread holds {}{more}",
+        comments.join(", ")
+    ))
 }
 
 /// The commands an agent is offered: the catalogue's [`OFFERED`] and [`SHARED`] commands (never
@@ -486,6 +487,10 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     commands.retain(|command| allowed(&command.id));
     for command in commands.iter_mut() {
         say(command);
+        // An agent names the comment by its id, so the selection and the sheet in view decide nothing.
+        if command.id == "comment.edit" {
+            command.reads = &[];
+        }
         withhold_values(command);
         require(command);
         for (id, param, instead) in withheld_params() {
@@ -497,6 +502,10 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
                 && let Some(properties) = properties_at(command.schema.as_mut(), parents)
             {
                 properties.remove(*last);
+                // `on` fills no parameter an agent may not give.
+                if command.targets == Some(param) {
+                    command.targets = None;
+                }
                 command.description = format!("{} An agent gives no `{param}`: {instead}.", command.description);
             }
         }
@@ -510,7 +519,7 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
 
 /// What the agent's catalogue says of a command, or of one of its parameters, where an agent's
 /// call differs from a person's: what it answers ([`show`]), and what it is refused
-/// ([`refuse_thread_edit`]).
+/// ([`refuse_no_comment`]).
 const SAID: &[(&str, Option<&str>, &str)] = &[
     (
         "comment.add",

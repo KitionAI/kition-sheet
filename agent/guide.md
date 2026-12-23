@@ -171,8 +171,8 @@ A command acts on what its parameters name, never on the person's selection or a
   range, the thread's cell active. A thread's id is `thread:…` and a comment's `comment:…`, as
   `comment.list` gives them; `cell` names a thread by its cell instead. `comment.add` answers the
   new thread's id, and `comment.reply`, or `comment.add` on a cell that has a thread, the reply's
-  own. `comment.edit {id, body}` takes a comment's id, never a thread's: change your own comment,
-  not the one you answer. To
+  own. `comment.edit {id, body}` takes a comment's own id, not a thread's and no `cell`: change your
+  own comment, not the one you answer. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
   (`start`, `length` in UTF-16 units over `@Name`); `comment.edit` replaces them, so give them
   again to keep them. A cell holds a note or a thread; a note takes no

@@ -196,6 +196,8 @@
       "data.filterBy#aboveAverage": "give `criterion: {kind: \"average\", above}`",
       "pivot.recommended#apply": "make the pivot table with pivot.insert {source, destination, rows, values}",
       "link.insert#remove": "remove links with edit.clearHyperlinks {range}",
+      "comment.edit#cell": "give the comment's own `id`, `comment:…`, as comment.list gives it",
+      "comment.edit#comment": "give the comment's own `id`, `comment:…`, as comment.list gives it",
       "format.bold": "format.set {range, style: {font: {bold: true}}}",
       "format.italic": "format.set {range, style: {font: {italic: true}}}",
       "format.underline": "format.set {range, style: {font: {underline: \"single\"}}}",
