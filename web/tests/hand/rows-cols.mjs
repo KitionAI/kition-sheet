@@ -56,6 +56,41 @@ const list = [
     await e.until(async () => (await merged()).includes('F2:G2'), 30)
     assert((await merged()).includes('F2:G2'), 'OK merges')
   }],
+  // The only value is not the upper-left cell's: a merge would clear it, so it asks too, in the
+  // ribbon and in the grid's menu; the upper-left cell's own value is kept, and nothing is asked.
+  ['merge-asks-for-a-lone-value', async (e) => {
+    const confirm = () => e.kit.getByTestId('sheet-merge-confirm')
+    const merged = async () => (await e.ask('file.inspect')).sheets[0].merges ?? []
+    const mergeFromRibbon = async (from, range) => {
+      await e.click(from)
+      await e.page.keyboard.press('Shift+ArrowRight')
+      await e.until(async () => (await e.details()).selection === range, 30)
+      await e.kit.getByTestId('ribbon-tab-home').click()
+      await e.kit.getByTestId('sheet-merge').first().click()
+      await e.kit.getByRole('menuitem').filter({ hasText: /^Merge Cells$/ }).first().click()
+    }
+    await e.agent([{ command: 'edit.clearAll', params: { range: 'F5:G7' } }, { command: 'cell.set', params: { cell: 'G5', input: 'lone' } }, { command: 'cell.set', params: { cell: 'F7', input: 'first' } }])
+    await mergeFromRibbon('F5', 'F5:G5')
+    await e.until(() => confirm().isVisible(), 30)
+    assert(await confirm().isVisible(), 'merging away the only value asks first')
+    await e.kit.getByTestId('sheet-merge-confirm-cancel').click()
+    assert.equal(await e.value('G5'), 'lone', 'Cancel keeps the value')
+    assert(!(await merged()).includes('F5:G5'), 'and merges nothing')
+    await e.click('F5')
+    await e.page.keyboard.press('Shift+ArrowRight')
+    await e.until(async () => (await e.details()).selection === 'F5:G5', 30)
+    await e.click('G5', { button: 'right' })
+    await e.kit.getByTestId('sheet-grid-menu-merge').click()
+    await e.until(() => confirm().isVisible(), 30)
+    assert(await confirm().isVisible(), 'the grid menu asks as the ribbon does')
+    await e.kit.getByTestId('sheet-merge-confirm-ok').click()
+    await e.until(async () => (await merged()).includes('F5:G5'), 30)
+    assert((await merged()).includes('F5:G5'), 'OK merges')
+    await mergeFromRibbon('F7', 'F7:G7')
+    await e.until(async () => (await merged()).includes('F7:G7'), 30)
+    assert((await merged()).includes('F7:G7') && !(await confirm().isVisible()), 'the upper-left value stays: nothing is asked')
+    assert.equal(await e.value('F7'), 'first')
+  }],
   ['name-box-defines', async (e) => {
     await e.click('B2')
     await e.page.keyboard.press('Shift+ArrowDown')

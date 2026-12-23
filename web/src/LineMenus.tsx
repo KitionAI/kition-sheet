@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { clipboardItems, CommandItem, ContextMenu, MenuItem, MenuSeparator, SubMenu, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
 import { MenuCountItem } from '@kition/tessera/ui'
+import { useMerge } from './merge'
 import { backToGrid, type SheetInfo } from './sheet'
-import { askConfirm } from './SheetDialogs'
 
 /** The most rows and columns one insert adds (the count box takes no more, as the case sheets ask). */
 export const MAX_INSERT_ROWS = 1000
@@ -149,12 +149,7 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
   )
   const rows = menu?.target === 'rows'
   const go = (command: string, params: Record<string, unknown> = {}) => void run(command, params).finally(backToGrid)
-  // Merging keeps only the upper-left value: asked first when other cells hold something.
-  const merge = () => {
-    const filled = info.stats?.count ?? 0
-    if (filled > 1) askConfirm({ title: t('mergeTitle'), message: t('mergeConfirm'), testId: 'sheet-merge-confirm', onOk: () => go('cell.merge') })
-    else go('cell.merge')
-  }
+  const merge = useMerge(info)
   // A workbook open read-only (a viewer): only what reads, Copy and Select All, on a cell, a
   // heading or the corner alike; none of the rows that edit, not even greyed. A person who may
   // comment also gets New Comment on a cell's menu (the comments panel's new thread on the
@@ -208,7 +203,7 @@ export function GridMenu({ info, onClipboard, onPasteSpecial, pasteSpecialOff }:
             {/* Custom Sort (Sort ▸ 自定义排序): the kit's dialog, its range the engine's (SortDialog.tsx). */}
             <MenuItem label={t('sortCustomItem')} disabled={!enabled('data.sort')} onSelect={() => void run('data.sort', {})} testId="sheet-grid-sort-custom" />
           </SubMenu>
-          <MenuItem label={t('mergeCellsItem')} disabled={!enabled('cell.merge')} onSelect={merge} testId="sheet-grid-menu-merge" />
+          <MenuItem label={t('mergeCellsItem')} disabled={!enabled('cell.merge')} onSelect={() => merge('cell.merge')} testId="sheet-grid-menu-merge" />
           <MenuItem label={t('unmergeCellsItem')} disabled={!enabled('cell.unmerge')} onSelect={() => go('cell.unmerge')} testId="sheet-grid-menu-unmerge" />
           <MenuSeparator />
           {/* New Comment opens the comments panel's new thread on the selection (the frame's, CM-C7); a note is the cell's own. */}

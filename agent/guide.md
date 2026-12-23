@@ -104,7 +104,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 |---|---|
 | write values and formulas | `range.setValues {range, values}`; a rich text is `{"runs": [{text, font}]}`, an array formula `{"formula": "=…", "array": "C1:C3"}`, as `cell.get` reads them; a text with no font in its runs is the plain string, an empty cell `null` |
 | format cells (font, fill, borders, alignment, number format, protection) | `format.set {range, style}` with the members `cell.get` reads |
-| merge cells | `cell.merge {range}`, `cell.unmerge {range}` |
+| merge cells | `cell.merge {range}` (its answer lists the cells it `cleared` and the merges it `unmerged`), `cell.unmerge {range}` |
 | move or copy a block on its sheet with everything on it | `edit.moveCells {from, to}`, `edit.moveCells {from, to, copy: true}` |
 | paste only values, formulas or formats, or turn rows into columns | `range.setValues {range, values}` with what `sheet.read` answers, `format.set {range, style}` with the style `cell.get` reads |
 | paste cells, also on another sheet | `edit.copy {range}` (or `edit.cut {range}` to move them), then `edit.paste {at}` in the same `sheet_run`: the clipboard is the call's own, empty when it starts and gone when it ends |
@@ -304,7 +304,9 @@ Each step lands on its own sheet; nothing else moves.
   one; `sheet.activate` is never needed to edit another sheet.
 - **Positions move:** a sheet's `index` changes when sheets move, and A1 addresses below inserted
   or deleted rows change; ids (`sheet:2`, `drawing:5`) do not.
-- **Merges:** a merged range shows only its top-left value.
+- **Merges:** a merge keeps only its top-left value and clears the rest: read `cleared` in the answer
+  of `cell.merge`. A range that covers only part of merged cells is refused: `cell.unmerge` them
+  first, or merge the whole range.
 
 ## Checks
 

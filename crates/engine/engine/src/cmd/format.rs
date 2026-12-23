@@ -916,6 +916,38 @@ fn can_merge(s: &Session) -> std::result::Result<(), String> {
 
 const TABLE_MERGE: &str = "Cells in a table can't be merged.";
 
+/// The most cells a merge's answer lists as cleared; `clearedCount` says how many there are.
+const CLEARED_LISTED: usize = 200;
+
+/// Refuses an agent's merge of a range that covers only part of a merged one: the merge would be
+/// taken apart and the value it shows cleared. A person is asked first by the editor.
+fn refuse_part_of_a_merge(s: &Session, sheet: usize, ranges: &[RangeRef]) -> Result<()> {
+    if s.origin().kind != kdm_model::kition_kit::kdm::OriginKind::Agent {
+        return Ok(());
+    }
+    let Some(sheet) = s.doc()?.wb.sheet(sheet) else { return Ok(()) };
+    for range in ranges {
+        let Some(part) = sheet.merges.iter().find(|m| m.intersects(range) && !range.contains_range(m)) else { continue };
+        // The range that holds every merge it meets, for a call that means all of them.
+        let mut whole = *range;
+        while let Some(m) = sheet.merges.iter().find(|m| m.intersects(&whole) && !whole.contains_range(m)) {
+            whole = whole.union(m);
+        }
+        return Err(bad(
+            "cell.merge",
+            format!(
+                "{} covers only part of the merged cells {part}: unmerge them first with cell.unmerge {{range: \"{part}\"}}, or merge the whole of both, {}",
+                range.a1(),
+                whole.a1(),
+                part = part.a1()
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Merges the ranges (`how`: across, center or cells) or takes their merges apart (unmerge). A merge
+/// answers what it cost: the cells whose value or formula it cleared, and the merges it took apart.
 fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
@@ -924,10 +956,15 @@ fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
     }
     let how =
         if how == "center" && s.doc()?.wb.sheet(sheet).is_some_and(|sh| ranges.iter().all(|r| sh.merges.contains(r))) { "unmerge" } else { how };
-    edit(s, |cx| {
+    if how != "unmerge" {
+        refuse_part_of_a_merge(s, sheet, &ranges)?;
+    }
+    let (cleared, unmerged) = edit(s, |cx| {
         let mut touched = Vec::new();
+        let (mut cleared, mut unmerged) = (Vec::new(), Vec::new());
         for r in &ranges {
             let sh = cx.sheet_mut(sheet)?;
+            unmerged.extend(sh.merges.iter().filter(|m| m.intersects(r) && *m != r).map(RangeRef::a1));
             sh.merges.retain(|m| !m.intersects(r));
             match how {
                 "unmerge" => {}
@@ -949,6 +986,9 @@ fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
                         let others: Vec<(CellRef, Cell)> =
                             sh.cells.iter_range(*r).filter(|(c, _)| *c != r.start).map(|(c, x)| (c, x.clone())).collect();
                         for (c, mut cell) in others {
+                            if cell.formula.is_some() || !cell.value.is_empty() {
+                                cleared.push(c.a1());
+                            }
                             cell.value = kition_sheet_core::Value::Empty;
                             cell.formula = None;
                             cell.style = cx.wb.styles.with_checkbox(cell.style, false);
@@ -960,12 +1000,15 @@ fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
             }
         }
         cx.changed.extend(touched);
-        Ok(())
+        Ok((cleared, unmerged))
     })?;
     if how == "center" {
         apply_style(s, p, |st| st.align.h = HAlign::Center)?;
     }
-    ok()
+    if how == "unmerge" {
+        return ok();
+    }
+    Ok(json!({"cleared": cleared.iter().take(CLEARED_LISTED).collect::<Vec<_>>(), "clearedCount": cleared.len(), "unmerged": unmerged}))
 }
 
 /// The number formats `format.numberFormat` takes by name (`preset`), and their codes.

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-merge-asks-lone-value
+feature: sheet.editor.rows-and-entries
+intent: "Merging asks first also when the only value is not the upper-left cell's, which the merge clears: it was cleared without a word, from Home and from the grid's menu. A value in the upper-left cell is kept, and nothing is asked."
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/hand/rows-cols.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/rows-cols.mjs, chromium, merge-asks-for-a-lone-value]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-23"

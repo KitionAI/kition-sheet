@@ -832,15 +832,15 @@ features:
     cases: [regressions/issue-bad-formula-message, regressions/issue-autosum-confirms, regressions/issue-number-format-keys, regressions/issue-format-cells-currency, regressions/issue-every-shortcut-works, sheet.editor.shortcuts/tool-formula-details]
     since: "2026-11-28"
   - id: sheet.editor.rows-and-entries
-    title: "Rows, columns and entry points: with only cells selected Cmd+Shift+=, Cmd+-, Ctrl+Shift+= and Ctrl+- ask what to insert or delete (cells right or down, left or up, a whole row or column), with whole rows or columns selected they act at once; Merge & Center, Merge Across and Merge Cells on Home ask first when more than one cell holds something; a new name typed in the Name Box names the selection and the box lists the workbook's names and tables; the Data tab has one sort button"
+    title: "Rows, columns and entry points: with only cells selected Cmd+Shift+=, Cmd+-, Ctrl+Shift+= and Ctrl+- ask what to insert or delete (cells right or down, left or up, a whole row or column), with whole rows or columns selected they act at once; Merge & Center, Merge Across and Merge Cells on Home ask first when more than one cell holds something, or one that is not the upper-left; a new name typed in the Name Box names the selection and the box lists the workbook's names and tables; the Data tab has one sort button"
     dimension: [function]
     priority: P2
     status: has
     commands: [cell.insert, cell.delete, cell.mergeCenter, name.define]
-    paths: [web/src/keys.ts, web/src/SheetDialogs.tsx, web/src/ribbon/HomeTab.tsx, web/src/FormulaBar.tsx, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/rows-cols.mjs]
+    paths: [web/src/keys.ts, web/src/SheetDialogs.tsx, web/src/merge.ts, web/src/ribbon/HomeTab.tsx, web/src/FormulaBar.tsx, web/src/App.tsx, web/src/sheet.ts, web/tests/hand/rows-cols.mjs]
     target: "WPS Office"
     gap: "Merging asks to keep the upper-left value only: a second choice, joining the values with line breaks, needs a merge parameter the engine does not have. Scrolling is by pixels, not whole rows, and a hidden column cannot be dragged out at its marker; both were cut. Cmd+- and Cmd+Shift+= no longer zoom: the status bar's − and + and its percentage do."
-    cases: [regressions/issue-insert-asks, regressions/issue-merge-asks, regressions/issue-name-box-defines]
+    cases: [regressions/issue-insert-asks, regressions/issue-merge-asks, regressions/issue-merge-asks-lone-value, regressions/issue-name-box-defines]
     since: "2026-11-28"
   - id: sheet.editor.edge-scroll
     title: "Scrolling at the grid's edge during a drag: past the bottom or the right edge (or the top and left while the view can go back) the view scrolls every frame with the pointer still, faster the further past (2.3 rows a second at 13 px, 5 at 43 px; 40 columns a second at 68 px), and the selection, the fill handle's cells, the block being moved and the reference pointed at for a formula reach the cells that come into view; on the grid nothing scrolls; a column or row being resized does not scroll back towards its start; a drag from the scrolled rows or columns into the frozen ones scrolls back, one that began in them selects the frozen cells and does not scroll, and frozen panes that fill the canvas scroll nothing"
@@ -1051,7 +1051,7 @@ features:
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/check.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for merge and centre, horizontal and vertical alignment, wrap, indent and rotation; the feature's other commands are covered by engine tests only.
-    cases: [sheet.format.alignment/save-reopen, regressions/issue-3]
+    cases: [sheet.format.alignment/save-reopen, regressions/issue-3, regressions/issue-merge-answers-cleared]
     since: "2026-11-17"
   - id: sheet.format.number
     title: "Number formats, accounting, percent, comma and decimals"

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-merge-answers-cleared
+feature: sheet.format.alignment
+intent: >-
+  A merge says what it cost: cell.merge answers the cells it cleared and the merges it took apart. An
+  agent's range that covers only part of merged cells is refused, naming cell.unmerge and the range
+  that holds both, and clears nothing. Before, both answered nothing: with T, X and Keep in A1:C1,
+  merging A1:B1 and then B1:C1 took the first merge apart and lost X and Keep without a word.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: two merges that left one cell of three (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: one_way, filter: a_merge_answers_what_it_cleared_and_refuses_part_of_a_merge }
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: a_merge_answers_the_cells_it_cleared_and_the_merges_it_took_apart }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

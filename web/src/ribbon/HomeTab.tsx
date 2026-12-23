@@ -3,8 +3,9 @@ import { CommandButton, CommandItem, MenuButton, MenuItem, MenuSeparator, Ribbon
 import { RibbonSplit, RibbonSplitArrow } from '@kition/tessera/ui'
 import { NUMBER_FORMAT_PRESETS, NUMBER_FORMATS, type SheetInfo } from '../sheet'
 import { ColorSplit, FontNamePicker, FontSizePicker, FormatPainterButton, shortcutKey } from '../FontControls'
-import { askConfirm, openUnhideSheets } from '../SheetDialogs'
+import { openUnhideSheets } from '../SheetDialogs'
 import { DeleteMenuItems, InsertMenuItems } from '../LineMenus'
+import { useMerge } from '../merge'
 import { FreezeMenu } from '../ViewControls'
 import { FormatAsTableMenu } from '../TableStyles'
 import { backToGrid } from '../sheet'
@@ -27,21 +28,7 @@ const CELL_STYLES = ['Normal', 'Good', 'Bad', 'Neutral', 'Title', 'Heading 1', '
 
 export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: { info: SheetInfo; onClipboard: (action: 'cut' | 'copy' | 'paste') => void; onPasteSpecial: () => void; pasteSpecialOff: boolean }) {
   const { run, enabled, phrase: p, t, testId } = useKitEditor()
-  // Asked from the engine's count of the cells holding something (the editor's state may lag a
-  // selection just made).
-  const mergeAsking = (command: string) => {
-    const go = () => void run(command, {}).finally(backToGrid)
-    void run('select.stats', {}).then((raw) => {
-      let filled = 0
-      try {
-        filled = Number((JSON.parse(String(raw ?? '{}')) as { count?: unknown }).count) || 0
-      } catch {
-        filled = 0
-      }
-      if (filled > 1) askConfirm({ title: t('mergeTitle'), message: t('mergeConfirm'), testId: 'sheet-merge-confirm', onOk: go })
-      else go()
-    })
-  }
+  const merge = useMerge(info)
   const { font = {}, align = {} } = info.style
   const key = shortcutKey()
   const pasteAs = (params: Record<string, unknown>) => void run('edit.pasteSpecial', params).finally(backToGrid)
@@ -120,9 +107,9 @@ export function HomeTab({ info, onClipboard, onPasteSpecial, pasteSpecialOff }: 
             <CommandButton command="format.increaseIndent" icon={IndentIncrease} size="icon" label={p('Increase Indent')} title={p('Increase Indent')} />
             <RibbonMenu icon={TableCellsMerge} label={p('Merge & Center')} testId="sheet-merge">
               {/* Merging keeps only the upper-left value: asked first when other cells hold something, as the grid's menu does. */}
-              <CommandItem command="cell.mergeCenter" label={p('Merge & Center')} onRun={mergeAsking} />
-              <CommandItem command="cell.mergeAcross" label={p('Merge Across')} onRun={mergeAsking} />
-              <CommandItem command="cell.merge" label={p('Merge Cells')} onRun={mergeAsking} />
+              <CommandItem command="cell.mergeCenter" label={p('Merge & Center')} onRun={merge} />
+              <CommandItem command="cell.mergeAcross" label={p('Merge Across')} onRun={merge} />
+              <CommandItem command="cell.merge" label={p('Merge Cells')} onRun={merge} />
               <CommandItem command="cell.unmerge" label={p('Unmerge Cells')} />
             </RibbonMenu>
           </RibbonRow>

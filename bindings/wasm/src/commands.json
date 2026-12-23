@@ -3516,7 +3516,30 @@
   }
  },
  "cell.merge": {
-  "description": "Merges a range into one cell without changing alignment; only the top-left value is kept.",
+  "description": "Merges a range into one cell without changing alignment. Only the top-left value is kept: the answer lists the cells it cleared and the merges inside the range it replaced. A range that covers only part of merged cells is refused: unmerge them first, or give the whole range.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "cleared": {
+     "description": "the cells whose value or formula the merge cleared, such as B1 (at most 200)",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "clearedCount": {
+     "type": "number"
+    },
+    "unmerged": {
+     "description": "the merged ranges it took apart, such as A1:B1",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",
@@ -3525,7 +3548,30 @@
   }
  },
  "cell.mergeCenter": {
-  "description": "Merges a range into one cell and centres its text; only the top-left value is kept.",
+  "description": "Merges a range into one cell and centres its text; only the top-left value is kept, and the answer lists the cells it cleared and the merges it took apart.",
+  "output": {
+   "additionalProperties": true,
+   "properties": {
+    "cleared": {
+     "description": "the cells whose value or formula the merge cleared, such as B1 (at most 200)",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    },
+    "clearedCount": {
+     "type": "number"
+    },
+    "unmerged": {
+     "description": "the merged ranges it took apart, such as A1:B1",
+     "items": {
+      "type": "string"
+     },
+     "type": "array"
+    }
+   },
+   "type": "object"
+  },
   "params": {
    "range": {
     "description": "cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection",

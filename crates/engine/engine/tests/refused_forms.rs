@@ -214,3 +214,18 @@ fn a_text_parameter_given_as_a_number_is_refused() {
         "a formula threshold's `value` is a text",
     );
 }
+
+/// A person's merge over part of another takes that one apart (the editor asks first), and the
+/// answer says so; cells that hold nothing are not listed as cleared.
+#[test]
+fn a_merge_answers_the_cells_it_cleared_and_the_merges_it_took_apart() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "F1:H1", "values": [["T", null, "Keep"]]})).unwrap();
+    let nothing = s.execute("cell.merge", json!({"range": "F1:G1"})).unwrap();
+    assert_eq!(nothing, json!({"cleared": [], "clearedCount": 0, "unmerged": []}));
+    let taken = s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
+    assert_eq!(taken, json!({"cleared": ["H1"], "clearedCount": 1, "unmerged": ["F1:G1"]}));
+    // The same range again changes nothing and says so.
+    let again = s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
+    assert_eq!(again, json!({"cleared": [], "clearedCount": 0, "unmerged": []}));
+}

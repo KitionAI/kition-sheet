@@ -336,6 +336,29 @@ async fn a_validation_rules_bounds_are_taken_as_numbers() {
     ws.close().await;
 }
 
+/// A merge says what it cost: `cell.merge` answers the cells it cleared and the merges it took
+/// apart. A range that covers only part of a merge is refused, naming the way out, and clears
+/// nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_merge_answers_what_it_cleared_and_refuses_part_of_a_merge() {
+    let ws = Workspace::new();
+    let path = "Merge.xlsx";
+    ws.ok("sheet_create", json!({ "path": path })).await;
+    ws.step(path, "range.setValues", json!({ "range": "A1:C1", "values": [["T", "X", "Keep"]] })).await;
+    let merged = ws.step(path, "cell.merge", json!({ "range": "A1:B1" })).await;
+    assert_eq!(merged, json!({ "cleared": ["B1"], "clearedCount": 1, "unmerged": [] }));
+    let refused = ws.refused("sheet_run", json!({ "path": path, "steps": [{ "command": "cell.merge", "params": { "range": "B1:C1" } }] })).await;
+    for says in ["A1:B1", "cell.unmerge", "A1:C1"] {
+        assert!(refused.contains(says), "{says}: {refused}");
+    }
+    let kept = ws.step(path, "cell.get", json!({ "cell": "C1" })).await;
+    assert_eq!(kept["value"], json!("Keep"), "a refused merge clears nothing: {kept}");
+    // The whole of both, as the refusal says.
+    let merged = ws.step(path, "cell.merge", json!({ "range": "A1:C1" })).await;
+    assert_eq!(merged, json!({ "cleared": ["C1"], "clearedCount": 1, "unmerged": ["A1:B1"] }));
+    ws.close().await;
+}
+
 /// The kinds `chart.insert` lists for an agent are the kinds it makes for one: `drawing.insert`
 /// makes the others, and the description says so.
 #[tokio::test(flavor = "multi_thread")]

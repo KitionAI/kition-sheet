@@ -15,6 +15,7 @@
 - Korean text shows as text, on the grid, in pictures and in PDFs: the editor carries Nanum Gothic (regular) and gives it to the engine right after a workbook opens. It showed as empty boxes. Chinese and the symbols keep their fonts.
 - `data.validation` takes a rule's bounds (`value`, `secondValue`) as numbers and as text alike. A bound given as a number was dropped, and the rule then refused every input. A bound that is missing (`secondValue` for `between` and `notBetween`), or that is neither a value of the rule's kind nor a formula, is refused with the reason, and a date or a time given as text is read as a cell reads it. The dialog keeps OK grey until a rule between two values has both.
 - A text parameter given as a number or another type is refused, naming it, where it was read as empty: the `replacement` of `edit.replace`, the `text` of `edit.find`, the `input` of `range.fill`, the `text` of `shape.insert`, the `comment` of `name.define`, the `char` of `symbol.insert` and the like.
+- `cell.merge` answers the cells it cleared (`cleared`, `clearedCount`) and the merges it took apart (`unmerged`); it answered nothing. An agent's range that covers only part of merged cells is refused, naming `cell.unmerge` and the range that holds both: it took the merge apart and cleared its value. In the editor, merging also asks first when the only value is not the upper-left cell's, which the merge clears.
 
 ## 0.2.6
 

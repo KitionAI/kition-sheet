@@ -450,7 +450,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Alignment
 
-- `cell.merge` (writes): Merges a range into one cell without changing alignment; only the top-left value is kept.
+- `cell.merge` (writes): Merges a range into one cell without changing alignment. Only the top-left value is kept: the answer lists the cells it cleared and the merges inside the range it replaced. A range that covers only part of merged cells is refused: unmerge them first, or give the whole range.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
