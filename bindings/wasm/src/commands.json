@@ -1240,7 +1240,17 @@
    "keys": {
     "description": "[{column: \"B\", order: asc|desc, by?: values|cellColor|fontColor, customList?: [..]}]; default for an agent: the range's first column (its first row when sorting columns), ascending",
     "type": "array",
-    "items": { "type": "object" }
+    "items": {
+     "type": "object",
+     "additionalProperties": true,
+     "properties": {
+      "column": { "oneOf": [{ "type": "string" }, { "type": "integer" }] },
+      "row": { "type": "integer" },
+      "order": { "type": "string", "enum": ["asc", "desc"] },
+      "by": { "type": "string", "enum": ["values", "cellColor", "fontColor"] },
+      "customList": { "type": "array", "items": { "type": "string" } }
+     }
+    }
    },
    "matchCase": {
     "type": "boolean"
