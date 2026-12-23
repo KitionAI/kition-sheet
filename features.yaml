@@ -289,7 +289,7 @@ features:
     status: has
     commands: [editor.scheme]
     paths: [bindings/wasm/src/scheme.rs, bindings/wasm/src/lib.rs, bindings/wasm/src/render.rs, bindings/wasm/tests/color_scheme.rs, crates/engine/chart/src/render.rs, web/src/colorScheme.ts, web/src/App.tsx]
-    cases: [regressions/issue-dark-grid, regressions/issue-dark-affordances]
+    cases: [regressions/issue-dark-grid, regressions/issue-dark-affordances, regressions/issue-dark-long-text]
     since: "2026-11-19"
   - id: sheet.editor.display-modes
     title: The editor in Menus and Classic, opening in Classic

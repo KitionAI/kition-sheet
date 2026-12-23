@@ -86,6 +86,31 @@ fn the_dark_grid_is_dark_and_the_files_colours_are_kept() {
     assert!(count(&cell(&doc, 1, 3), |p| luminance(p) > 0.5) > 10, "the total 1650 is drawn light");
 }
 
+/// Long text runs on over the empty cells beside it, to the right and to the left: they stay the
+/// dark grid's, not a white patch under light text.
+#[test]
+fn cells_a_long_text_runs_over_stay_dark() {
+    let mut doc = SheetDocument::create("Budget.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "Household budget for the whole year 2026" })).unwrap();
+    doc.execute("cell.set", json!({ "cell": "C3", "input": "Household budget, every month" })).unwrap();
+    doc.execute("format.set", json!({ "range": "C3", "style": { "align": { "horizontal": "right" } } })).unwrap();
+    doc.execute("select.set", json!({ "range": "F9" })).unwrap();
+    let light = [cell(&doc, 1, 0), cell(&doc, 1, 2)];
+    scheme(&mut doc, "dark");
+    let dark = [cell(&doc, 1, 0), cell(&doc, 1, 2)];
+    for (side, (light, dark)) in ["right", "left"].iter().zip(light.iter().zip(&dark)) {
+        assert!(count(light, |p| luminance(p) < 0.1) > 10, "{side}: the text runs over the cell");
+        assert!(count(dark, |p| luminance(p) > 0.5) > 10, "{side}: the text is light");
+        // The background is the empty cells', as much of it as the light grid has white.
+        let (white, background) = (count(light, |p| p == [255, 255, 255, 255]), count(dark, |p| p == DARK_BACKGROUND));
+        assert!(white > 200, "{side}: {white}");
+        assert!(background.abs_diff(white) * 20 < white, "{side}: {background} pixels of the grid's background, {white} in light");
+    }
+    // A cell's own fill still runs on with its text.
+    doc.execute("format.fillColor", json!({ "range": "A1", "color": { "rgb": "#FFFF00" } })).unwrap();
+    assert!(count(&cell(&doc, 1, 0), |p| p == [255, 255, 0, 255]) > 200, "the fill A1 sets");
+}
+
 #[test]
 fn nothing_moves_between_schemes() {
     let mut doc = book();

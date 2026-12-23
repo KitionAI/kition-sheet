@@ -1390,8 +1390,9 @@ impl SheetDocument {
                     clip.x0 = col_x(col);
                 }
             }
-            // Over the gridlines the text passes.
-            let background = resolve_fill_or_white(style, wb);
+            // Over the gridlines the text passes: the cell's fill, else the grid as an empty cell
+            // is drawn in this scheme.
+            let background = solid_fill(style, wb).unwrap_or(palette.background);
             if clip.x1 > rect.x1 {
                 canvas.fill(Rect { x0: rect.x1 - scale, y0: rect.y0 + scale, x1: clip.x1 - scale, y1: rect.y1 }, background);
             }
@@ -2546,10 +2547,11 @@ fn line_box(size: f32, scale: f64) -> (f64, f64) {
     (units::line_pitch_pt(size) * px, units::first_baseline_pt(size) * px)
 }
 
-fn resolve_fill_or_white(style: &kition_sheet_engine::model::Style, wb: &Workbook) -> Rgba {
+/// The colour of a cell's solid fill.
+fn solid_fill(style: &kition_sheet_engine::model::Style, wb: &Workbook) -> Option<Rgba> {
     match style.fill.pattern {
-        PatternType::Solid => resolve(style.fill.fg, wb).unwrap_or(WHITE),
-        _ => WHITE,
+        PatternType::Solid => resolve(style.fill.fg, wb),
+        _ => None,
     }
 }
 

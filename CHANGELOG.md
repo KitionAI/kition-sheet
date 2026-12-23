@@ -17,6 +17,7 @@
 - A text parameter given as a number or another type is refused, naming it, where it was read as empty: the `replacement` of `edit.replace`, the `text` of `edit.find`, the `input` of `range.fill`, the `text` of `shape.insert`, the `comment` of `name.define`, the `char` of `symbol.insert` and the like.
 - `cell.merge` answers the cells it cleared (`cleared`, `clearedCount`) and the merges it took apart (`unmerged`); it answered nothing. An agent's range that covers only part of merged cells is refused, naming `cell.unmerge` and the range that holds both: it took the merge apart and cleared its value. In the editor, merging also asks first when the only value is not the upper-left cell's, which the merge clears.
 - `file.export` takes `sheet`, the id of the one sheet to write (`"sheet:2"`), for CSV, HTML, PNG and PDF, and answers the sheet the file holds (`sheet`). When that sheet is empty and others hold data, its `note` names them: exporting a workbook whose data is on its second sheet gave an empty CSV without a word. For an agent, `pages` (sheets by position) is for a PDF of several.
+- In the dark scheme the empty cells a long text runs over keep the grid's dark background; they were white under light text.
 
 ## 0.2.6
 
