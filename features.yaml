@@ -1165,6 +1165,8 @@ features:
       - web/src/engine.ts
       - web/src/App.tsx
       - bindings/wasm/src/place.rs
+      - bindings/wasm/src/agent.rs
+      - bindings/headless/tests/comment_reply_id.rs
     target: "Excel"
     gap: "A comment's writer's principal is kept in the workbook's KDM state but not in the .xlsx: a comment read from a file is its writer's by name. A note shows on hovering its marker, not the whole cell. The comments panel offers mentions only on a host that finds people (`people.mention`), and outlines a thread's range while its marker is hovered or it is selected, not while its row in the panel is hovered. A note's box takes its place, fill, border and text runs from the file, but not its shadow, its text box's insets or its growing to fit its text; a system colour (such as infoBackground) is drawn as the default colour."
     cases:
@@ -1194,6 +1196,7 @@ features:
       - regressions/issue-comment-goto-place
       - regressions/issue-commenter-reopen
       - regressions/issue-csv-no-comments
+      - regressions/issue-comment-reply-id
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-comment-reply-id
+feature: sheet.review.comments
+intent: >-
+  An agent's comment.reply answers the reply it wrote ({id: "comment:..."}) and its comment.add the
+  thread it started ({id: "thread:..."}). An agent that replies to a person's comment and then edits
+  by the answered id, or by the name it gave the step ($answer), changes its own reply, and the
+  person's text stays as they wrote it. Before, the reply answered its thread's id, which
+  comment.edit takes for the thread's first comment: the agent's edit replaced the person's text.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: the comment commands' answers compared across the kits (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: comment_reply_id }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

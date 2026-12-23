@@ -24,6 +24,7 @@
 - The agent's catalogue marks every parameter a call has to give as required (`formula` of `formula.evaluate`, `kind` of `chart.insert`, `mode` of `table.formatAs`, `replacement` of `edit.replace`, `height` of `row.setHeight` and the like, in 65 commands); they were shown as optional. A call without one is refused before it runs, and a call that would open a dialog for a person (`data.validation` without `kind`, `page.background` without `path`) is told what it lacks; it answered that it was done. A person's call still opens the dialog.
 - `row.setHeight` and `column.setDefaultWidth` list `height` and `width` as numbers (they listed whole numbers with a default they do not have), and `drawing.erase` lists `path` as the list of points it is, which an agent could not give.
 - `column.setDefaultWidth` takes its `width` in points, as `column.setWidth` does and as `file.inspect` reads it (`defaultColumnWidth`): it took pixels, so 64 was read back as 48. A width over 1350 is refused, not cut down.
+- An agent's `comment.reply` answers the reply's own id (`{"id": "comment:…"}`). It answered the thread's id as `id`, so an agent that then changed "its" comment by that id, or by the step's `$name`, replaced the text of the thread's first comment, another person's. `comment.add` answers an agent the thread's id alone. What a person's call answers is as it was.
 
 ## 0.2.6
 

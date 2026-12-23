@@ -455,6 +455,9 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     for command in commands.iter_mut() {
         withhold_values(command);
         require(command);
+        if command.id == "comment.reply" {
+            command.description = format!("{} {REPLY_ANSWERS}", command.description);
+        }
         for (id, param, instead) in withheld_params() {
             if command.id != id {
                 continue;
@@ -474,6 +477,9 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
         }
     }
 }
+
+/// What an agent's `comment.reply` answers ([`show`]); a person's call also answers the thread.
+const REPLY_ANSWERS: &str = "Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.";
 
 /// Marks the parameters an agent's call has to give ([`REQUIRED`]), which have no default then.
 fn require(command: &mut kition_kit::KitCommand) {
@@ -588,6 +594,13 @@ fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value, name: 
     }
 }
 
+/// A comment command's answer as `{id}` alone: the id, in `member`, of what the command made.
+fn made_id(answer: &mut Value, member: &str) {
+    if let Some(id) = answer.get_mut(member).map(Value::take).filter(Value::is_string) {
+        *answer = json!({ "id": id });
+    }
+}
+
 /// `answer` as an agent reads it: the objects it names, by the ids sheet_inspect, receipts and
 /// diagnostics name them, never by number.
 pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut answer: Value) -> Value {
@@ -608,6 +621,10 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
         }
         "pivot.list" => answer.as_array_mut().into_iter().flatten().for_each(|pivot| pivot_id(wb, pivot)),
         "drawing.describe" => described_ids(&mut answer),
+        "comment.add" => made_id(&mut answer, "id"),
+        // The reply, not its thread: a thread's id is its first comment to comment.edit, so an
+        // agent changing what it just wrote would change that one, another's.
+        "comment.reply" => made_id(&mut answer, "comment"),
         _ => {}
     }
     answer

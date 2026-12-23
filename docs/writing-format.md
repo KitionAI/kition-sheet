@@ -143,7 +143,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` integer or string, required, an id
   - `kind` string, required, one of `chart` | `image` | `shape`
   - `mode` string, required, one of `moveAndSize` | `moveOnly` | `absolute`
-- `comment.reply` (writes): Adds a reply to the comment thread on a cell.
+- `comment.reply` (writes): Adds a reply to the comment thread on a cell. Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.
   - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
