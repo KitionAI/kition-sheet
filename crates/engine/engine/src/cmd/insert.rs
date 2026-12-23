@@ -308,7 +308,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Conditional Formatting",
             ["Home", "Styles"],
             None,
-            "{range?, rule: {kind: cellValue|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, secondValue?, formula?, text?, count?, bottom?, percent?, below?, equal?, standardDeviations?: 0 to 3, period?, stops?: [{threshold, color}], color?: colour object, min?: threshold, max?: threshold, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [one threshold per icon, the floor first], reverse?, showValue?, style?: {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (the rule as manageRules and sheet_query read it; a threshold is {kind: min|max|number|percent|percentile|formula, value?}, percent and percentile as ratios, 0 to 1; a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
+            "{range?, rule: {kind: cellValue|expression|containsText|notContainsText|beginsWith|endsWith|blanks|noBlanks|errors|noErrors|duplicate|unique|top|aboveAverage|timePeriod|colorScale|dataBar|iconSet, operator?: greaterThan|lessThan|greaterThanOrEqual|lessThanOrEqual|equal|notEqual|between|notBetween, value?, secondValue?, formula?, text?, count?, bottom?, percent?, below?, equal?, standardDeviations?: 0 to 3, period?, stops?: [{threshold, color}], color?: colour object, min?: threshold, max?: threshold, gradient?, set?: 3Arrows|3TrafficLights1|3Flags|3Symbols|3Stars|4Rating|5Quarters…, thresholds?: [one threshold per icon, the floor first], reverse?, showValue?, style?: {fill: {color: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough}, borders}|preset: lightRedFillDarkRedText|lightRedFill|redText|yellowFillDarkYellowText|greenFillDarkGreenText|redBorder}} (the rule as manageRules and sheet_query read it; a threshold is {kind: min|max|number|percent|percentile|formula, value?}, percent and percentile as ratios, 0 to 1; a rule refuses keys it does not read; newer rules take precedence) → {index: 0 (the new rule, first in manageRules), rules}",
             has_doc,
             add_cf
         ),
@@ -2967,7 +2967,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
                     " (a colorScale takes `stops`: [{threshold: {kind: \"min\"}, color}, …, {threshold: {kind: \"max\"}, color}])"
                 }
                 "format" | "fill" | "font" if formatted => {
-                    " (the format is `style`, for example {fill: {fg: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}}}, or a `preset`)"
+                    " (the format is `style`, for example {fill: {color: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}}}, or a `preset`)"
                 }
                 "style" | "preset" => " (this rule kind draws its own colours)",
                 _ => "",
@@ -2986,7 +2986,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             serde_json::from_value(super::format::merge_json(base, &st)).map_err(|e| bad(CMD, e.to_string()))?
         }
         Some(_) => {
-            return Err(bad(CMD, "`style` is an object such as {fill: {fg: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}, bold: true}}"));
+            return Err(bad(CMD, "`style` is an object such as {fill: {color: {rgb: \"#FFC7CE\"}}, font: {color: {rgb: \"#9C0006\"}, bold: true}}"));
         }
         None => preset_style(g("preset").as_deref().unwrap_or("lightRedFillDarkRedText"))?,
     });

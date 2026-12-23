@@ -3187,7 +3187,7 @@
      },
      "style": {
       "type": "json",
-      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: {fg: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough, underline}, borders: {top|bottom|left|right: {style: thin, color: {rgb: \"#RRGGBB\"}}}}, colours as colour objects"
+      "description": "the format of a formatted rule (not colorScale, dataBar, iconSet): {fill: {color: {rgb: \"#RRGGBB\"}}, font: {color: {rgb: \"#RRGGBB\"}, bold, italic, strikethrough, underline}, borders: {top|bottom|left|right: {style: thin, color: {rgb: \"#RRGGBB\"}}}}, colours as colour objects"
      },
      "preset": {
       "type": "string",
@@ -3384,10 +3384,10 @@
   }
  },
  "format.set": {
-  "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [{\"kind\": \"luminanceMultiply\", \"amount\": 0.75}]}, {\"auto\": true}), as cell.get reads them; fill: {\"fg\": {\"rgb\": \"#DDEBF7\"}} is a solid fill. Run from a menu without any of them, it opens the dialog.",
+  "description": "Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({\"rgb\": \"#C00000\"}, {\"theme\": \"accent1\", \"mods\": [{\"kind\": \"luminanceMultiply\", \"amount\": 0.75}]}, {\"auto\": true}), as cell.get reads them; fill: {\"color\": {\"rgb\": \"#DDEBF7\"}} is a solid fill. Run from a menu without any of them, it opens the dialog.",
   "params": {
    "style": {
-    "description": "a partial Style, such as {font: {bold: true, color: {rgb: \"#1F3864\"}}, fill: {fg: {rgb: \"#DDEBF7\"}}, borders: {bottom: {style: thin, color: {rgb: \"#808080\"}}}, numberFormat: \"0.0%\", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)",
+    "description": "a partial Style, such as {font: {bold: true, color: {rgb: \"#1F3864\"}}, fill: {color: {rgb: \"#DDEBF7\"}}, borders: {bottom: {style: thin, color: {rgb: \"#808080\"}}}, numberFormat: \"0.0%\", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)",
     "type": "json"
    },
    "range": {

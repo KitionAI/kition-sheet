@@ -236,6 +236,122 @@ async fn each_member_format_set_lists_for_a_style_is_taken_and_no_other() {
     ws.close().await;
 }
 
+/// The object a description writes for `member` (`fill: {color: {rgb: "#RRGGBB"}}`), as JSON, or
+/// `None` when it writes none.
+fn written_for(description: &str, member: &str) -> Option<Value> {
+    let text = description.split_once(&format!("{member}: {{")).or_else(|| description.split_once(&format!("\"{member}\": {{")))?.1;
+    let mut depth = 1;
+    let end = text.char_indices().find(|(_, c)| {
+        depth += i32::from(*c == '{') - i32::from(*c == '}');
+        depth == 0
+    })?;
+    // The names of members are written without quotes.
+    let mut json = String::from("{");
+    let mut word = String::new();
+    for c in text[..=end.0].chars() {
+        if c.is_ascii_alphanumeric() {
+            word.push(c);
+            continue;
+        }
+        if c == ':' && !word.is_empty() && !json.ends_with('"') {
+            word = format!("\"{word}\"");
+        }
+        json.push_str(&word);
+        word.clear();
+        json.push(c);
+    }
+    let json = json.replace("#RRGGBB", "#DDEBF7");
+    Some(serde_json::from_str(&json).unwrap_or_else(|e| panic!("{member} is written as an object: {e}\n{json}\n{description}")))
+}
+
+/// The fill the descriptions of `format.set` and `conditionalFormat.apply` write is one the
+/// commands take: a solid fill is `{color}`; `fg` is a pattern's, and refused alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_fill_the_descriptions_write_is_one_the_commands_take() {
+    let ws = Workspace::new();
+    std::fs::write(ws.path("Book.xlsx"), workbook()).unwrap();
+    let mut written = Vec::new();
+    for command in ["format.set", "conditionalFormat.apply"] {
+        let answer = ws.ok("sheet_commands", json!({ "path": "Book.xlsx", "query": command })).await;
+        let listed = answer["commands"].as_array().unwrap().iter().find(|listed| listed["id"] == command).cloned().unwrap();
+        let mut texts = vec![listed["description"].as_str().unwrap_or_default().to_owned()];
+        let mut nodes = vec![&listed["params"]];
+        while let Some(node) = nodes.pop() {
+            match node {
+                Value::Object(members) => {
+                    texts.extend(members.get("description").and_then(Value::as_str).map(str::to_owned));
+                    nodes.extend(members.values());
+                }
+                Value::Array(items) => nodes.extend(items),
+                _ => {}
+            }
+        }
+        for text in &texts {
+            assert!(!text.contains("fill: {fg") && !text.contains("{\"fg\""), "{command}: a solid fill is {{color}}: {text}");
+        }
+        written.extend(
+            texts.iter().filter(|text| !text.contains("{color: {rgb}}")).filter_map(|text| written_for(text, "fill")).map(|fill| (command, fill)),
+        );
+    }
+    assert!(
+        ["format.set", "conditionalFormat.apply"].iter().all(|command| written.iter().any(|(of, _)| of == command)),
+        "each writes a fill: {written:?}"
+    );
+    for (command, fill) in written {
+        let params = |fill: &Value| match command {
+            "format.set" => json!({ "range": "Data!A1", "style": { "fill": fill } }),
+            _ => json!({ "range": "Data!B2:B4", "rule": { "kind": "cellValue", "value": 500, "style": { "fill": fill } } }),
+        };
+        ws.step("Book.xlsx", command, params(&fill)).await;
+        let fg = json!({ "fg": { "rgb": "#DDEBF7" } });
+        ws.refused("sheet_run", json!({ "path": "Book.xlsx", "steps": [{ "command": command, "params": params(&fg) }] })).await;
+    }
+    ws.close().await;
+}
+
+/// The kinds `chart.insert` lists for an agent are the kinds it makes for one: `drawing.insert`
+/// makes the others, and the description says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_kind_chart_insert_lists_is_one_an_agent_makes() {
+    let ws = Workspace::new();
+    std::fs::write(ws.path("Book.xlsx"), workbook()).unwrap();
+    let listed = ws.listed("Book.xlsx", "chart.insert").await;
+    let kinds = listed["properties"]["kind"]["enum"].as_array().cloned().unwrap_or_else(|| panic!("the kinds are listed: {listed}"));
+    assert!(kinds.contains(&json!("waterfall")) && kinds.contains(&json!("bubble")), "{kinds:?}");
+    for kind in kinds {
+        let made = ws.step("Book.xlsx", "chart.insert", json!({ "range": "Data!A1:B3", "kind": kind })).await;
+        assert!(made["id"].as_str().is_some_and(|id| id.starts_with("drawing:")), "{kind}: {made}");
+    }
+    let refused = ws
+        .refused(
+            "sheet_run",
+            json!({ "path": "Book.xlsx", "steps": [{ "command": "chart.insert", "params": { "range": "Data!A1:B3", "kind": "column" } }] }),
+        )
+        .await;
+    assert!(refused.contains("drawing.insert"), "{refused}");
+    ws.close().await;
+}
+
+/// The file types the tools say they open are the ones they open: a `.csv` is refused, and the
+/// refusal does not name it as one of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_file_types_the_tools_name_are_the_ones_they_open() {
+    let named: BTreeSet<String> = kit()
+        .agent
+        .formats
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+        .filter_map(|word| word.strip_prefix('.'))
+        .map(|extension| extension.trim_end_matches('.').to_owned())
+        .collect();
+    assert_eq!(named, kit().extensions.iter().map(|extension| (*extension).to_owned()).collect::<BTreeSet<_>>(), "{}", kit().agent.formats);
+    let ws = Workspace::new();
+    std::fs::write(ws.path("sales.csv"), "Item,Cost\nRent,1200\n").unwrap();
+    let refused = ws.refused("sheet_inspect", json!({ "path": "sales.csv" })).await;
+    let types = refused.split_once("is not a").map(|(_, rest)| rest.to_owned()).unwrap_or_else(|| panic!("{refused}"));
+    assert!(types.contains(".xlsx") && !types.contains(".csv"), "{refused}");
+    ws.close().await;
+}
+
 // Read and write with one name.
 
 /// Every cell of the workbooks' used ranges, as `cell.get` reads it, written back with the members

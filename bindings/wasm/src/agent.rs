@@ -38,7 +38,7 @@ pub fn editor_only() -> &'static [(String, String)] {
 /// instead: (command, parameter, instead). A parameter inside an object parameter is named by its
 /// path (`rule.preset`).
 pub const WITHHELD_PARAMS: &[(&str, &str, &str)] =
-    &[("conditionalFormat.apply", "rule.preset", "give the format in `rule.style` ({fill: {fg: {rgb}}, font: {color: {rgb}}})")];
+    &[("conditionalFormat.apply", "rule.preset", "give the format in `rule.style` ({fill: {color: {rgb}}, font: {color: {rgb}}})")];
 
 /// Values of a parameter an agent's call may not give, each with what it uses instead:
 /// (command, parameter, value, instead).
@@ -350,6 +350,7 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
 pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     commands.retain(|command| allowed(&command.id));
     for command in commands.iter_mut() {
+        withhold_values(command);
         for (id, param, instead) in withheld_params() {
             if command.id != id {
                 continue;
@@ -367,6 +368,25 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
                 command.keywords.push(old.clone());
             }
         }
+    }
+}
+
+/// Takes the values an agent may not give ([`WITHHELD_VALUES`]) out of the lists its parameters
+/// state, and says what gives each instead.
+fn withhold_values(command: &mut kition_kit::KitCommand) {
+    let withheld: Vec<_> = WITHHELD_VALUES.iter().filter(|(id, ..)| *id == command.id).collect();
+    if let Some(properties) = command.schema.as_mut().and_then(Value::as_object_mut) {
+        for (_, param, value, _) in &withheld {
+            if let Some(values) = properties.get_mut(*param).and_then(|node| node.get_mut("enum")).and_then(Value::as_array_mut) {
+                values.retain(|listed| listed.as_str() != Some(*value));
+            }
+        }
+    }
+    // The values one command replaces are told together, in the list's order.
+    for group in withheld.chunk_by(|(_, param, _, instead), (_, next, _, same)| param == next && instead == same) {
+        let Some((_, param, _, instead)) = group.first() else { continue };
+        let values: Vec<String> = group.iter().map(|(_, _, value, _)| format!("`{value}`")).collect();
+        command.description = format!("{} An agent gives no `{param}` {}: use {instead}.", command.description, values.join(", "));
     }
 }
 

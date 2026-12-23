@@ -365,7 +365,7 @@
     "render": "file.render",
     "describe": {
       "noun": "spreadsheet",
-      "fileTypes": ".xlsx (and opens .xlsm, .xls, .xltx, .csv, .ods, .xlsb)",
+      "fileTypes": ".xlsx, .xlsm, .xltx, and .ksheet",
       "reports": "every sheet with its id, name and position, its used range, and its drawing objects by id",
       "covers": "cells, formulas, formatting, sorting, filtering, tables, charts, pivot tables, and more; `range.setValues` writes values and formulas, `format.set` formats cells",
       "queries": "`range.setValues`, `format.set`, or `sort`",

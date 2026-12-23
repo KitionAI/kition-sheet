@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-agent-descriptions-run
+feature: sheet.agent.act
+intent: >-
+  What a command's description writes is what the command takes: the fill format.set and
+  conditionalFormat.apply write is {color: {rgb}} (fg is a pattern's), a value an agent may not
+  give is not in the list its catalogue states and the description names what gives it instead
+  (chart.insert lists the kinds it makes for an agent; drawing.insert makes the others), and the
+  file types the tools name are the ones they open. Before, following the description of a fill or
+  of a chart's kind was refused, and the refusal of a .csv named .csv.
+layer: gate
+dimension: ai
+source:
+  kind: probe
+  from: the agent catalogue, each written form run as given (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: one_way, filter: the_fill_the_descriptions_write_is_one_the_commands_take }
+  - cargo-test: { package: kition-sheet, test: one_way, filter: each_kind_chart_insert_lists_is_one_an_agent_makes }
+  - cargo-test: { package: kition-sheet, test: one_way, filter: the_file_types_the_tools_name_are_the_ones_they_open }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-22"

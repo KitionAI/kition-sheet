@@ -10,6 +10,8 @@
 - A `.ksheet` whose content is a host's snapshot (it has a `version`) is refused as damaged.
 - Typing over all of the formula bar's text right after going to a cell replaces that cell's content also when the content came late; it was entered after the content (`12001300` for `1300`).
 - The File menu no longer ends with Options, always grey: the kit has no such command.
+- The agent's command descriptions say what the commands take: a solid fill in `format.set` and `conditionalFormat.apply` is `{color: {rgb}}` (they said `fg`, which is refused), and a value kept for the editor is no longer in the list a parameter states, with the command that gives it named instead (`chart.insert` lists `bubble`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker` and `stock`; `drawing.insert` makes the other charts). The same for the `shift` of `cell.insert` and `cell.delete` and the `mode` of `table.formatAs`.
+- The agent tools say they open `.xlsx`, `.xlsm`, `.xltx` and `.ksheet`, which is what they open. They also named `.csv`, `.xls`, `.ods` and `.xlsb`, which only the editor opens, to read: `data.fromTextCsv` imports a `.csv` into a workbook.
 
 ## 0.2.6
 

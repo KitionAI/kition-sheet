@@ -18,7 +18,8 @@ Changes are steps of `sheet_run`; each step is one command with its parameters a
 sheet_run { "path": "<file>", "steps": [{ "command": "<command id>", "params": { … } }] }
 ```
 
-A run is one step in the document's history. `sheet_commands` finds commands by words; the
+Each step is one undoable command: an undo takes back the last command, not the whole run. A run
+with a step that fails is taken back whole. `sheet_commands` finds commands by words; the
 lists below are the whole catalogue. A parameter marked required must be given; a parameter left out
 takes the engine's default (listed where the engine states one). Commands marked (reads) answer
 without changing the document.
@@ -40,7 +41,7 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `from` | `rows`, `columns`, `values`, `filters` | `pivot.moveField` |
 | `grouping` | `clustered`, `stacked`, `percentStacked` | `drawing.chart` |
 | `insert` | `down`, `right` | `edit.moveCells` |
-| `kind` | `column`, `bar`, `line`, `pie`, `doughnut`, `area`, `scatter`, `bubble`, `radar`, `combo`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker`, `stock` | `chart.insert` |
+| `kind` | `bubble`, `histogram`, `waterfall`, `funnel`, `treemap`, `sunburst`, `boxWhisker`, `stock` | `chart.insert` |
 | `kind` | `any`, `whole`, `decimal`, `list`, `date`, `time`, `textLength`, `custom` | `data.validation` |
 | `kind` | `shape`, `textBox`, `chart`, `picture` | `drawing.insert` |
 | `kind` | `linear`, `growth`, `date`, `autofill` | `edit.fillSeries` |
@@ -53,7 +54,7 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `mode` | `series`, `extend`, `copy`, `formats`, `values` | `edit.autoFill` |
 | `mode` | `automatic`, `automaticExceptTables`, `manual` | `formula.calculationOptions` |
 | `mode` | `moveAndSize`, `moveOnly`, `absolute` | `object.setAnchorMode` |
-| `mode` | `table`, `format` | `table.formatAs` |
+| `mode` | `format` | `table.formatAs` |
 | `name` | `Classic`, `Slate`, `Meadow`, `Ember`, `Ocean`, `Orchid`, `Graphite` | `theme.set` |
 | `operator` | `between`, `notBetween`, `equal`, `notEqual`, `greaterThan`, `lessThan`, `greaterThanOrEqual`, `lessThanOrEqual` | `data.validation` |
 | `order` | `front`, `back`, `forward`, `backward` | `drawing.arrange` |
@@ -62,8 +63,8 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `orientation` | `portrait`, `landscape` | `page.pageSetup` |
 | `paper` | `a4`, `letter`, `legal`, `a3`, `a5`, `b4`, `b5`, `tabloid`, `ledger`, `executive` | `page.pageSetup` |
 | `position` | `bottom`, `top`, `left`, `right` | `chart.addElement` |
-| `shift` | `left`, `up`, `row`, `column` | `cell.delete` |
-| `shift` | `right`, `down`, `row`, `column` | `cell.insert` |
+| `shift` | `left`, `up` | `cell.delete` |
+| `shift` | `right`, `down` | `cell.insert` |
 | `showAs` | `normal`, `percentOfGrandTotal`, `percentOfColumnTotal`, `percentOfRowTotal`, `runningTotal`, `rank` | `pivot.valueSettings` |
 | `subtype` | `clustered`, `stacked`, `stacked100`, `markers` | `chart.insert` |
 | `to` | `rows`, `columns`, `values`, `filters` | `pivot.moveField` |
@@ -414,11 +415,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Home > Cells > Format
 
-- `format.set` (writes): Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({"rgb": "#C00000"}, {"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, {"auto": true}), as cell.get reads them; fill: {"fg": {"rgb": "#DDEBF7"}} is a solid fill. Run from a menu without any of them, it opens the dialog. An agent gives no `edges`: give the borders in `style.borders` ({top, bottom, left, right}, each {style, color}). An agent gives no `merge`: merge with cell.merge {range} and unmerge with cell.unmerge {range}.
+- `format.set` (writes): Merges a partial Style object (font, fill, borders, alignment, number format, protection) into every cell of a range, with border presets (edges) and Merge Cells (merge) in the same step: the Format Cells dialog. Colours are colour objects ({"rgb": "#C00000"}, {"theme": "accent1", "mods": [{"kind": "luminanceMultiply", "amount": 0.75}]}, {"auto": true}), as cell.get reads them; fill: {"color": {"rgb": "#DDEBF7"}} is a solid fill. Run from a menu without any of them, it opens the dialog. An agent gives no `edges`: give the borders in `style.borders` ({top, bottom, left, right}, each {style, color}). An agent gives no `merge`: merge with cell.merge {range} and unmerge with cell.unmerge {range}.
   - `cell` string, read by the command beside its listed parameters
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `style` json, a partial Style, such as {font: {bold: true, color: {rgb: "#1F3864"}}, fill: {fg: {rgb: "#DDEBF7"}}, borders: {bottom: {style: thin, color: {rgb: "#808080"}}}, numberFormat: "0.0%", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)
+  - `style` json, a partial Style, such as {font: {bold: true, color: {rgb: "#1F3864"}}, fill: {color: {rgb: "#DDEBF7"}}, borders: {bottom: {style: thin, color: {rgb: "#808080"}}}, numberFormat: "0.0%", protection: {locked: false}} (words in lower camel case: align {horizontal: center}, underline: double)
 - `row.setHeight` (writes): Sets the height in points of rows given as a row span such as 2:5, one row such as 9, or a list such as 2:3,7 (default: the selection's rows).
   - `height` integer, default `15`, points
   - `rows` string, rows: a span such as 2:5, one row such as 9, or a list such as 2:3,7; default: the selection's rows
@@ -464,16 +465,16 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `name` string
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-- `table.formatAs` (writes): Formats a range (default: the selection, or the data around the active cell) with a table style: as a table (mode table, the default), or only its look written into the cells (mode format, Only Format As Table, with titleRows header rows).
+- `table.formatAs` (writes): Formats a range (default: the selection, or the data around the active cell) with a table style: as a table (mode table, the default), or only its look written into the cells (mode format, Only Format As Table, with titleRows header rows). An agent gives no `mode` `table`: use table.insert {range, style}.
   - `clearPictures` boolean, pictures in the header row go; without it they refuse the table
   - `columnPrefix` string, the generic name for empty headers, numbered (Column1, 列1)
   - `filter` boolean, with mode table: whether the header shows filter buttons (default true)
   - `header` boolean
-  - `mode` string, one of `table` | `format`, table (a table with a header row, filter buttons and bands) or format (only the look, written into the cells)
+  - `mode` string, one of `format`, table (a table with a header row, filter buttons and bands) or format (only the look, written into the cells)
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `style` string, a table style name: TableStyleLight1…21, TableStyleMedium1…28, TableStyleDark1…11, or one the workbook defines; default: the workbook's default table style
   - `titleRows` integer, with mode format: how many rows on top take the header's format (0 for none)
-- `conditionalFormat.apply` (writes): Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at equal shares of the min–max span). An agent gives no `rule.preset`: give the format in `rule.style` ({fill: {fg: {rgb}}, font: {color: {rgb}}}).
+- `conditionalFormat.apply` (writes): Adds a conditional formatting rule to a range (cell value with an operator, formula, text, duplicates, top/bottom, dates, data bar, colour scale, icon set) with its format; the standard names and defaults (icon sets cut at equal shares of the min–max span). An agent gives no `rule.preset`: give the format in `rule.style` ({fill: {color: {rgb}}, font: {color: {rgb}}}).
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `rule` object, the rule; it refuses keys its kind does not read. Newer rules take precedence (their fill wins over an older colour scale's, and the other way round).
 - `style.add` (writes): Creates a named cell style from a cell's formatting (default: the active cell) for use with style.apply.
@@ -510,10 +511,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, read by the command beside its listed parameters
   - `right` boolean
   - `sheet` integer or string, read by the command beside its listed parameters
-- `cell.insert` (writes): Inserts blank cells at a range, shifting existing cells right or down, or inserting entire rows or columns.
+- `cell.insert` (writes): Inserts blank cells at a range, shifting existing cells right or down, or inserting entire rows or columns. An agent gives no `shift` `row`: use row.insert {range}. An agent gives no `shift` `column`: use column.insert {range}.
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `shift` string, one of `right` | `down` | `row` | `column`
+  - `shift` string, one of `right` | `down`
 - `sheet.insert` (writes): Adds a new worksheet, optionally named and placed before the sheet at a 0-based index.
   - `before` integer, a position counted from 0 (the first is 0)
   - `name` string
@@ -532,10 +533,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `count` integer, read by the command beside its listed parameters
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string, read by the command beside its listed parameters
-- `cell.delete` (writes): Deletes the cells of a range, shifting the cells beside them left or up, or deleting entire rows or columns.
+- `cell.delete` (writes): Deletes the cells of a range, shifting the cells beside them left or up, or deleting entire rows or columns. An agent gives no `shift` `row`: use row.delete {range}. An agent gives no `shift` `column`: use column.delete {range}.
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `sheet` integer or string, read by the command beside its listed parameters
-  - `shift` string, one of `left` | `up` | `row` | `column`
+  - `shift` string, one of `left` | `up`
 - `sheet.delete` (writes): Deletes a sheet (default: the active one) with all its data; the last remaining sheet cannot be deleted.
   - `sheet` integer or string
 
@@ -613,10 +614,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Insert > Charts
 
-- `chart.insert` (writes): Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals.
+- `chart.insert` (writes): Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals. An agent gives no `kind` `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}. An agent gives no `kind` `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}.
   - `at` string, like H2
   - `height` number
-  - `kind` string, one of `column` | `bar` | `line` | `pie` | `doughnut` | `area` | `scatter` | `bubble` | `radar` | `combo` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, or a kind drawing.describe reads, such as stackedColumn
+  - `kind` string, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, or a kind drawing.describe reads, such as stackedColumn
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondary` integer[], kind: combo: the series (by index from 0) drawn against a second value axis
   - `seriesKinds` string[], kind: combo: each series' kind in order (column, stackedColumn, bar, line, lineMarkers, area, scatter); series not listed: the first column, the others line
