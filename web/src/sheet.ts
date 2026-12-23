@@ -7,7 +7,7 @@ type Color = { rgb?: string; theme?: string; mods?: unknown[]; auto?: boolean } 
 /** The active cell's formatting, as the engine's `inspect().style` gives it. */
 export type CellStyle = {
   font?: { fontFamily?: string; fontSize?: number; bold?: boolean; italic?: boolean; strikethrough?: 'none' | 'single'; underline?: string; color?: Color }
-  fill?: { pattern?: string; fg?: Color }
+  fill?: { color?: Color; none?: boolean; pattern?: unknown }
   align?: { horizontal?: string; vertical?: string; wrap?: boolean }
   numberFormat?: string
 }

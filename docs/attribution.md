@@ -48,4 +48,11 @@ Copied from [kition-fonts](https://github.com/KitionAI/kition-fonts) into the ed
 
 | Font | License | Used for |
 |---|---|---|
+| Droid Sans Fallback (`DroidSansFallbackFull.ttf`) | Apache-2.0 (`DroidSansFallback-NOTICE.txt`) | Chinese and Japanese text, and characters no other face has |
 | Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 (`nanum-gothic-OFL.txt`) | Korean text, given to the engine right after a workbook opens |
+| Ma Shan Zheng (`MaShanZheng-Regular.ttf`) | OFL-1.1 (`ma-shan-zheng-OFL.txt`) | Cells set in a Kai face |
+| Carlito (regular, bold, italic, bold italic) | OFL-1.1 (`carlito-OFL.txt`) | Cells set in Calibri, at its widths |
+| Caladea (regular, bold, italic, bold italic) | OFL-1.1 (`caladea-OFL.txt`) | Cells set in Cambria, at its widths |
+| Arimo (`Arimo-Variable.ttf`, `Arimo-Italic-Variable.ttf`) | OFL-1.1 (`arimo-OFL.txt`) | Cells set in Arial, at its widths |
+| Tinos (regular, bold, italic) | OFL-1.1 (`tinos-OFL.txt`) | Cells set in Times New Roman, at its widths |
+| Cousine (`Cousine-Regular.ttf`) | OFL-1.1 (`cousine-OFL.txt`) | Cells set in Courier New, at its widths |
