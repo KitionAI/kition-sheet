@@ -292,7 +292,7 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
     if kition_sheet_formula::parse(&refers).is_err() {
         return Err(EngineError::Other("There's a problem with this formula.".into()));
     }
-    let comment = str_param(p, "comment").unwrap_or("").to_string();
+    let comment = text_or_empty("name.define", p, "comment")?.to_string();
     edit(s, |cx| {
         cx.wb.names.retain(|n| !(n.name.eq_ignore_ascii_case(&name) && n.scope == scope));
         cx.wb.names.push(DefinedName { name: name.clone(), scope, formula: refers.clone(), comment: comment.clone(), hidden: false });

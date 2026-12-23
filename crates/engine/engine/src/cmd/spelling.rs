@@ -181,7 +181,7 @@ fn change(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn thesaurus(s: &mut Session, p: &Json) -> Result<Json> {
-    let w = str_param(p, "word").unwrap_or("").to_lowercase();
+    let w = text_or_empty("spelling.thesaurus", p, "word")?.to_lowercase();
     if w.len() < 3 {
         return Ok(json!([]));
     }

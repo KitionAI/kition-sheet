@@ -1049,7 +1049,7 @@ fn chart_subtypes(t: &str) -> &'static [&'static str] {
 
 /// `subtype` checked against the kind's: one it does not take is refused with its list.
 fn chart_subtype<'a>(cmd: &str, t: &str, p: &'a Json) -> Result<&'a str> {
-    let sub = str_param(p, "subtype").unwrap_or("");
+    let sub = text_or_empty(cmd, p, "subtype")?;
     let takes = chart_subtypes(t);
     if sub.is_empty() || takes.contains(&sub) {
         return Ok(sub);
@@ -1784,7 +1784,7 @@ fn insert_shape(s: &mut Session, p: &Json) -> Result<Json> {
         ..Default::default()
     };
     // Its text in the kit's look (a shape's in its middle, centred: `Shape::kit_text`).
-    shape.set_text(str_param(p, "text").unwrap_or(""));
+    shape.set_text(text_or_empty(command, p, "text")?);
     let sheet = sheet_of(s, p, "at")?;
     // Its own fill and stroke, as `drawing.insert` takes them.
     super::drawing::format_new(s.doc()?.wb.sheet(sheet).ok_or(EngineError::NoDocument)?, &mut shape, command, p)?;
@@ -1882,7 +1882,7 @@ fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
 /// when the sheet is sorted or edited structurally.
 fn set_anchor_mode(s: &mut Session, p: &Json) -> Result<Json> {
     let id = u32_param(p, "id").ok_or_else(|| bad("object.setAnchorMode", "missing `id`"))?;
-    let kind = str_param(p, "kind").unwrap_or("").to_string();
+    let kind = text_or_empty("object.setAnchorMode", p, "kind")?.to_string();
     if !matches!(kind.as_str(), "chart" | "image" | "shape") {
         return Err(bad("object.setAnchorMode", "kind must be chart, image or shape"));
     }
@@ -2847,7 +2847,7 @@ fn show_all_notes(s: &mut Session, p: &Json) -> Result<Json> {
 /// Appends `char` to the text of `cell` (default the active cell) on the sheet `sheet` or the
 /// cell's own sheet names (default the active one).
 fn insert_symbol(s: &mut Session, p: &Json) -> Result<Json> {
-    let ch = str_param(p, "char").unwrap_or("").to_string();
+    let ch = text_or_empty("symbol.insert", p, "char")?.to_string();
     let sheet = target_sheet(s, p)?;
     let d = s.doc()?;
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
@@ -3019,7 +3019,10 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             "max" => CfValueKind::Max,
             "percent" => CfValueKind::Percent(ratio()?),
             "percentile" => CfValueKind::Percentile(ratio()?),
-            "formula" => CfValueKind::Formula(val.as_str().unwrap_or("").trim_start_matches('=').into()),
+            "formula" => match val.as_str() {
+                Some(text) => CfValueKind::Formula(text.trim_start_matches('=').into()),
+                None => return Err(bad(CMD, format!("a formula threshold's `value` is a text such as \"=B1\", got {val}"))),
+            },
             "number" => CfValueKind::Number(number()?),
             other => return Err(bad(CMD, format!("unknown threshold kind `{other}`: `kind` is number, percent, percentile, formula, min or max"))),
         })

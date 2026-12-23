@@ -1245,7 +1245,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-8]
+    cases: [regressions/issue-8, regressions/issue-validation-number-bounds]
     since: "2026-11-17"
   - id: sheet.data.import
     title: "Import from text and CSV, tables and ranges; queries and refresh"

@@ -443,7 +443,7 @@ fn scenario_add(s: &mut Session, p: &Json) -> Result<Json> {
         None => cells.iter().map(|c| value_json(&sh.value(*c))).collect(),
     };
     let changing = cells.iter().map(|c| c.a1()).collect::<Vec<_>>().join(",");
-    let sc = Scenario { name: name.clone(), sheet: sh.name.clone(), changing, values, comment: str_param(p, "comment").unwrap_or("").to_string() };
+    let sc = Scenario { name: name.clone(), sheet: sh.name.clone(), changing, values, comment: text_or_empty(CMD, p, "comment")?.to_string() };
     let replace = bool_param(p, "replace").unwrap_or(false);
     let mut list = load_scenarios(&d.wb);
     match list.iter().position(|x| x.name.eq_ignore_ascii_case(&name) && x.sheet.eq_ignore_ascii_case(&sc.sheet)) {

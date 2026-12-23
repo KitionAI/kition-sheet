@@ -1321,9 +1321,9 @@
     "type": "string"
    },
    "value": {
+    "description": "what the rule compares with, needed by every kind but any: a number (the same as a number or as text), a date such as 2026-01-31, a time such as 9:30, a list's entries such as a,b,c, or a =formula; between and notBetween take the lower bound here",
     "oneOf": [
      {
-      "description": "a value, a list such as a,b,c, or a =formula",
       "type": "string"
      },
      {
@@ -1332,6 +1332,7 @@
     ]
    },
    "secondValue": {
+    "description": "the upper bound of between and notBetween, which need it; written as `value` is",
     "oneOf": [
      {
       "type": "string"

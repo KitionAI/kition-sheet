@@ -1165,7 +1165,73 @@ fn remove_validation_cells(validations: &mut Vec<Validation>, cuts: &[RangeRef])
     validations.retain(|d| !d.ranges.is_empty());
 }
 
+/// A bound of a validation rule (`value`, `secondValue`) as the rule keeps it: a number as its
+/// digits (0 and "0" are one rule), a text without a formula's `=`; `None` when it is left out or
+/// blank. Any other value is refused.
+fn bound_param(p: &Json, key: &str) -> Result<Option<String>> {
+    match p.get(key) {
+        None | Some(Json::Null) => Ok(None),
+        Some(Json::Number(n)) => Ok(Some(match n.as_f64() {
+            Some(v) if n.is_f64() => v.to_string(),
+            _ => n.to_string(),
+        })),
+        Some(Json::String(text)) => Ok(Some(text.trim().to_string()).filter(|text| !text.is_empty())),
+        Some(other) => Err(bad("data.validation", format!("`{key}` is a number, a text or a =formula, got {other}"))),
+    }
+}
+
+/// The bound `key` of a rule of `kind` (`word`), checked: refused when it is missing, and when it is
+/// neither a value of the rule's kind nor a formula, so a rule never holds a bound no input meets.
+fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&str, ValidationKind), p: &Json, key: &str) -> Result<String> {
+    const CMD: &str = "data.validation";
+    let takes = match kind {
+        ValidationKind::List => "the entries (\"Yes,No\") or the cells that hold them (\"=Lists!A1:A5\")",
+        ValidationKind::Custom => "a formula that is true for what the cell takes (\"=B2>0\")",
+        ValidationKind::Date => "a date (\"2026-01-31\") or a formula (\"=TODAY()\")",
+        ValidationKind::Time => "a time (\"9:30\") or a formula (\"=B1\")",
+        _ => "a number (100) or a formula (\"=B1\")",
+    };
+    let Some(given) = bound_param(p, key)? else {
+        return Err(bad(CMD, format!("missing `{key}`: a rule of kind {word} needs {takes}")));
+    };
+    let unread = || bad(CMD, format!("`{key}` is {takes} for a rule of kind {word}, got `{given}`"));
+    let body = given.trim_start_matches('=').to_string();
+    let formula = given.starts_with('=');
+    // A list's entries are text, whatever a formula would make of them.
+    if kind == ValidationKind::List && !formula {
+        return Ok(body);
+    }
+    // A date or a time is read as a cell reads one that is typed, and kept as its number: as a
+    // formula, 2026-01-31 is a subtraction.
+    if matches!(kind, ValidationKind::Date | ValidationKind::Time)
+        && !formula
+        && let Some(number) = kition_sheet_core::parse::parse_input(&body, wb.date_system).value.as_f64()
+    {
+        return Ok(number.to_string());
+    }
+    let expr = kition_sheet_formula::parse(&body).map_err(|_| unread())?;
+    if matches!(kind, ValidationKind::List | ValidationKind::Custom) {
+        return Ok(body);
+    }
+    // A bound that reads no cell and calls nothing is a constant: it has to be a number. (A word
+    // that is no defined name is one: it would only ever answer an error.)
+    let mut live = false;
+    expr.walk(&mut |part| {
+        use kition_sheet_formula::Expr;
+        live |= match part {
+            Expr::Ref(_) | Expr::Struct(_) | Expr::Call(..) | Expr::Invoke(..) => true,
+            Expr::Name(name) => wb.name(name, sheet).is_some(),
+            _ => false,
+        };
+    });
+    if !live && kition_sheet_calc::evaluate(wb, sheet, at, &body).to_number().is_err() {
+        return Err(unread());
+    }
+    Ok(body)
+}
+
 fn validation(s: &mut Session, p: &Json) -> Result<Json> {
+    const CMD: &str = "data.validation";
     let ranges = target_ranges(s, p)?;
     let sheet = target_sheet(s, p)?;
     if bool_param(p, "clear").unwrap_or(false) {
@@ -1175,11 +1241,11 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
             Ok(Json::Null)
         });
     }
-    let Some(kind) = str_param(p, "kind") else {
+    let Some(word) = given_text(CMD, p, "kind")?.flatten() else {
         s.ui_requests.push(crate::UiRequest::Dialog("dataValidation".into(), json!({})));
         return ok();
     };
-    let kind = match kind {
+    let kind = match word {
         "whole" => ValidationKind::Whole,
         "decimal" => ValidationKind::Decimal,
         "list" => ValidationKind::List,
@@ -1190,33 +1256,47 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
         "any" => ValidationKind::Any,
         other => {
             return Err(bad(
-                "data.validation",
+                CMD,
                 format!("unknown validation kind `{other}`: `kind` is any, whole, decimal, list, date, time, textLength or custom"),
             ));
         }
     };
+    let op = operator_param(CMD, given_text(CMD, p, "operator")?.flatten(), CfOperator::Between)?;
+    // The bounds the rule compares with: a rule that lacks one refuses every input.
+    let compares = !matches!(kind, ValidationKind::Any | ValidationKind::List | ValidationKind::Custom);
+    let wb = &s.doc()?.wb;
+    let at = ranges.first().map(|r| r.start).unwrap_or_default();
+    let f1 = match kind {
+        ValidationKind::Any => bound_param(p, "value")?.unwrap_or_default().trim_start_matches('=').to_string(),
+        _ => validation_bound(wb, sheet, at, (word, kind), p, "value")?,
+    };
+    let f2 = if compares && matches!(op, CfOperator::Between | CfOperator::NotBetween) {
+        Some(validation_bound(wb, sheet, at, (word, kind), p, "secondValue")?)
+    } else {
+        bound_param(p, "secondValue")?.map(|text| text.trim_start_matches('=').to_string())
+    };
     let dv = Validation {
         ranges: ranges.clone(),
         kind,
-        op: operator_param("data.validation", str_param(p, "operator"), CfOperator::Between)?,
-        f1: str_param(p, "value").unwrap_or("").trim_start_matches('=').to_string(),
-        f2: str_param(p, "secondValue").map(|f| f.trim_start_matches('=').to_string()),
-        allow_blank: bool_param(p, "ignoreBlank").unwrap_or(true),
-        in_cell_dropdown: bool_param(p, "dropdown").unwrap_or(true),
-        input_title: str_param(p, "inputTitle").unwrap_or("").into(),
-        input_message: str_param(p, "inputMessage").unwrap_or("").into(),
-        show_input: bool_param(p, "showInput").unwrap_or(true),
-        error_title: str_param(p, "errorTitle").unwrap_or("").into(),
-        error_message: str_param(p, "errorMessage").unwrap_or("").into(),
-        error_style: match str_param(p, "errorStyle") {
+        op,
+        f1,
+        f2,
+        allow_blank: given_bool(CMD, p, "ignoreBlank")?.unwrap_or(true),
+        in_cell_dropdown: given_bool(CMD, p, "dropdown")?.unwrap_or(true),
+        input_title: text_or_empty(CMD, p, "inputTitle")?.into(),
+        input_message: text_or_empty(CMD, p, "inputMessage")?.into(),
+        show_input: given_bool(CMD, p, "showInput")?.unwrap_or(true),
+        error_title: text_or_empty(CMD, p, "errorTitle")?.into(),
+        error_message: text_or_empty(CMD, p, "errorMessage")?.into(),
+        error_style: match given_text(CMD, p, "errorStyle")?.flatten() {
             None | Some("stop") => ErrorStyle::Stop,
             Some("warning") => ErrorStyle::Warning,
             Some("information") => ErrorStyle::Information,
             Some(other) => {
-                return Err(bad("data.validation", format!("unknown errorStyle `{other}`: `errorStyle` is stop, warning or information")));
+                return Err(bad(CMD, format!("unknown errorStyle `{other}`: `errorStyle` is stop, warning or information")));
             }
         },
-        show_error: bool_param(p, "showError").unwrap_or(true),
+        show_error: given_bool(CMD, p, "showError")?.unwrap_or(true),
     };
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
@@ -1305,7 +1385,7 @@ fn compare_op(op: CfOperator, n: f64, a: Option<f64>, b: Option<f64>) -> bool {
 fn validate_cmd(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let at = cell_param(p, "cell").unwrap_or(d.selection.active);
-    let input = str_param(p, "input").unwrap_or("");
+    let input = text_or_empty("data.validate", p, "input")?;
     match check_validation(&d.wb, d.wb.active_sheet, at, input) {
         None => Ok(json!({"ok": true})),
         Some((dv, msg)) => Ok(json!({"ok": false, "message": msg, "title": dv.error_title, "style": dv.error_style})),

@@ -770,10 +770,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `kind` string, one of `any` | `whole` | `decimal` | `list` | `date` | `time` | `textLength` | `custom`
   - `operator` string, one of `between` | `notBetween` | `equal` | `notEqual` | `greaterThan` | `lessThan` | `greaterThanOrEqual` | `lessThanOrEqual`
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
-  - `secondValue` string or number
+  - `secondValue` string or number, the upper bound of between and notBetween, which need it; written as `value` is
   - `showError` boolean, default true
   - `showInput` boolean, default true
-  - `value` string or number
+  - `value` string or number, what the rule compares with, needed by every kind but any: a number (the same as a number or as text), a date such as 2026-01-31, a time such as 9:30, a list's entries such as a,b,c, or a =formula; between and notBetween take the lower bound here
 - `data.consolidate` (writes): Combines several source ranges into one at a destination with a function (sum, average, count…), matching by top row and left column labels when asked.
   - `destination` string, like A1; default active cell
   - `function` string

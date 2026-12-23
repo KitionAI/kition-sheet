@@ -309,6 +309,33 @@ async fn the_fill_the_descriptions_write_is_one_the_commands_take() {
     ws.close().await;
 }
 
+/// A validation rule's bounds are taken as the numbers `data.validation` lists, and the input they
+/// allow passes; a rule that lacks one, or gives one it cannot read, is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_validation_rules_bounds_are_taken_as_numbers() {
+    let ws = Workspace::new();
+    std::fs::write(ws.path("Book.xlsx"), workbook()).unwrap();
+    let rule = |more: Value| {
+        let mut params = json!({ "range": "Data!C2:C4", "kind": "decimal", "operator": "between" });
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        json!({ "path": "Book.xlsx", "steps": [{ "command": "data.validation", "params": params }] })
+    };
+    ws.ok("sheet_run", rule(json!({ "value": 0, "secondValue": 100 }))).await;
+    for (input, ok) in [("85", true), ("101", false)] {
+        let answer = ws.step("Book.xlsx", "data.validate", json!({ "cell": "C2", "input": input })).await;
+        assert_eq!(answer["ok"], json!(ok), "{input}: {answer}");
+    }
+    for (given, says) in [
+        (json!({ "value": 0 }), "secondValue"),
+        (json!({ "secondValue": 9 }), "`value`"),
+        (json!({ "value": "0 to 100", "secondValue": 100 }), "`value`"),
+    ] {
+        let refused = ws.refused("sheet_run", rule(given.clone())).await;
+        assert!(refused.contains(says), "{given}: {refused}");
+    }
+    ws.close().await;
+}
+
 /// The kinds `chart.insert` lists for an agent are the kinds it makes for one: `drawing.insert`
 /// makes the others, and the description says so.
 #[tokio::test(flavor = "multi_thread")]

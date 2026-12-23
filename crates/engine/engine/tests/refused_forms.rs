@@ -137,3 +137,80 @@ fn a_sort_column_outside_the_range_is_refused_not_clamped() {
     refused(&mut s, "data.sortDescending", json!({"range": "A1:B3", "column": true}), "`column`");
     s.execute("data.sortAscending", json!({"range": "A1:B3", "column": "A"})).unwrap();
 }
+
+/// The rule `data.validation` keeps for `range`: its two bounds.
+fn bounds(s: &mut Session, params: Value) -> (String, Option<String>) {
+    s.execute("data.validation", params).unwrap();
+    let rule = state(s).sheet(0).unwrap().validations.last().unwrap().clone();
+    (rule.f1, rule.f2)
+}
+
+/// A validation rule's bounds are the same written as numbers and as text, and the input they allow
+/// passes: a number was dropped, so the rule refused every input.
+#[test]
+fn a_rules_bounds_are_the_same_as_numbers_and_as_text() {
+    let mut s = session();
+    let between = |low: Value, high: Value| json!({"range": "B2:B4", "kind": "decimal", "operator": "between", "value": low, "secondValue": high});
+    let as_text = bounds(&mut s, between(json!("0"), json!("100")));
+    assert_eq!(bounds(&mut s, between(json!(0), json!(100))), as_text);
+    assert_eq!(bounds(&mut s, between(json!(0.0), json!(100.0))), as_text);
+    assert_eq!(as_text, ("0".to_owned(), Some("100".to_owned())));
+    let allows =
+        |s: &mut Session, cell: &str, input: &str| s.execute("data.validate", json!({"cell": cell, "input": input})).unwrap()["ok"] == json!(true);
+    assert!(allows(&mut s, "B2", "85") && !allows(&mut s, "B2", "101"));
+    let one = |bound: Value| json!({"range": "C2", "kind": "whole", "operator": "greaterThan", "value": bound});
+    assert_eq!(bounds(&mut s, one(json!(5))), bounds(&mut s, one(json!("5"))));
+    assert!(allows(&mut s, "C2", "9") && !allows(&mut s, "C2", "4"));
+    assert_eq!(bounds(&mut s, one(json!(-1.5))).0, "-1.5");
+    // A date is read as a cell reads it, not as a subtraction; a formula stays one.
+    bounds(&mut s, json!({"range": "D2", "kind": "date", "operator": "greaterThanOrEqual", "value": "2026-01-31"}));
+    assert!(allows(&mut s, "D2", "2026-02-01") && !allows(&mut s, "D2", "2026-01-30"));
+    assert_eq!(bounds(&mut s, json!({"range": "D3", "kind": "date", "operator": "equal", "value": "=DATE(2026,1,31)"})).0, "DATE(2026,1,31)");
+    s.execute("range.setValues", json!({"range": "F1", "values": [[10]]})).unwrap();
+    assert_eq!(bounds(&mut s, one(json!("=F1"))).0, "F1");
+    assert!(allows(&mut s, "C2", "11") && !allows(&mut s, "C2", "9"));
+}
+
+/// A bound that is missing or that cannot be read is refused: the rule would refuse every input.
+#[test]
+fn a_validation_bound_missing_or_unread_is_refused() {
+    let mut s = session();
+    let rule = |more: Value| {
+        let mut params = json!({"range": "B2"});
+        params.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        params
+    };
+    for kind in ["whole", "decimal", "date", "time", "textLength", "list", "custom"] {
+        refused(&mut s, "data.validation", rule(json!({"kind": kind})), "missing `value`");
+        refused(&mut s, "data.validation", rule(json!({"kind": kind, "value": " "})), "missing `value`");
+    }
+    refused(&mut s, "data.validation", rule(json!({"kind": "decimal", "value": 0})), "missing `secondValue`");
+    refused(&mut s, "data.validation", rule(json!({"kind": "decimal", "operator": "notBetween", "value": 0})), "missing `secondValue`");
+    for unread in [json!(true), json!([0]), json!("5 to 10"), json!("many"), json!("\"ten\"")] {
+        refused(&mut s, "data.validation", rule(json!({"kind": "decimal", "operator": "lessThan", "value": unread})), "`value` is a number");
+    }
+    refused(&mut s, "data.validation", rule(json!({"kind": "custom", "value": "=B2>"})), "`value` is a formula");
+    refused(&mut s, "data.validation", rule(json!({"kind": "list", "value": "Yes,No", "errorMessage": 5})), "`errorMessage` is text");
+    // `any` checks nothing, so it needs no bound.
+    s.execute("data.validation", rule(json!({"kind": "any", "inputMessage": "A number"}))).unwrap();
+}
+
+/// A text parameter given as another type is refused, never read as empty.
+#[test]
+fn a_text_parameter_given_as_a_number_is_refused() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "A1:A2", "values": [["7 days"], ["x"]]})).unwrap();
+    refused(&mut s, "range.fill", json!({"range": "A1:A2", "input": 5}), "`input` is text");
+    refused(&mut s, "edit.replace", json!({"text": "7", "replacement": 8, "all": true}), "`replacement` is text");
+    refused(&mut s, "edit.find", json!({"text": 7}), "`text` is text");
+    refused(&mut s, "name.define", json!({"name": "Rate", "refersTo": "=A1", "comment": 5}), "`comment` is text");
+    refused(&mut s, "data.validate", json!({"cell": "A1", "input": 85}), "`input` is text");
+    refused(&mut s, "shape.insert", json!({"at": "C3", "text": 5}), "`text` is text");
+    refused(&mut s, "symbol.insert", json!({"cell": "A1", "char": 5}), "`char` is text");
+    refused(
+        &mut s,
+        "conditionalFormat.apply",
+        json!({"range": "A1:A2", "rule": {"kind": "dataBar", "min": {"kind": "formula", "value": 5}}}),
+        "a formula threshold's `value` is a text",
+    );
+}

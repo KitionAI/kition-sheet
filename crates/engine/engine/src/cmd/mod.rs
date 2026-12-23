@@ -240,6 +240,12 @@ pub(crate) fn given_text<'a>(cmd: &str, p: &'a Json, key: &str) -> Result<Option
     }
 }
 
+/// A text parameter that is empty when it is left out (or null). Any other value is refused: a
+/// number given for a text is said, never read as nothing.
+pub(crate) fn text_or_empty<'a>(cmd: &str, p: &'a Json, key: &str) -> Result<&'a str> {
+    Ok(given_text(cmd, p, key)?.flatten().unwrap_or(""))
+}
+
 pub(crate) fn str_param<'a>(p: &'a Json, key: &str) -> Option<&'a str> {
     p.get(key).and_then(Json::as_str)
 }

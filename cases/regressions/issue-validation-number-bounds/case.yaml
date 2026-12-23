@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-validation-number-bounds
+feature: sheet.data.tools
+intent: >-
+  A validation rule's bounds are the same written as numbers and as text: data.validation
+  {kind: "decimal", operator: "between", value: 0, secondValue: 100} lets 85 through and refuses
+  101. Before, a bound given as a number was dropped without a word, so the rule refused every
+  number. A bound that is missing or cannot be read is refused, and a text parameter given as a
+  number is refused in every command that read it as nothing.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a score column whose rule from 0 to 100 refused every score (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: a_rules_bounds_are_the_same_as_numbers_and_as_text }
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: a_validation_bound_missing_or_unread_is_refused }
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: a_text_parameter_given_as_a_number_is_refused }
+  - cargo-test: { package: kition-sheet, test: one_way, filter: a_validation_rules_bounds_are_taken_as_numbers }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

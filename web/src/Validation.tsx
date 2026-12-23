@@ -353,7 +353,7 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
             {t('validationClearAll')}
           </Button>
           <span className="sheet-filter-spacer" />
-          <Button variant="primary" onClick={() => void ok()} disabled={rule.kind !== 'any' && !rule.value.trim()} data-testid="sheet-validation-ok">
+          <Button variant="primary" onClick={() => void ok()} disabled={rule.kind !== 'any' && (!rule.value.trim() || (compares && two && !rule.secondValue?.trim()))} data-testid="sheet-validation-ok">
             {t('ok')}
           </Button>
           <Button variant="secondary" onClick={close} data-testid="sheet-validation-dialog-cancel">

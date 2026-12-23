@@ -551,7 +551,7 @@ fn value_object(o: &serde_json::Map<String, Json>, at: CellRef) -> Result<Entry>
 fn range_fill(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
-    let input = str_param(p, "input").unwrap_or("").to_string();
+    let input = text_or_empty("range.fill", p, "input")?.to_string();
     // The input is written for the range's first cell when a range is given, else (Ctrl+Enter)
     // for the active cell; relative references move from there.
     let given = p.get("range").is_some() || p.get("cell").is_some();
@@ -1895,7 +1895,7 @@ struct FindQuery {
 
 impl FindQuery {
     fn of(s: &Session, p: &Json, cmd: &str) -> Result<FindQuery> {
-        let text = str_param(p, "text").unwrap_or("").to_string();
+        let text = text_or_empty(cmd, p, "text")?.to_string();
         if text.is_empty() {
             return Err(bad(cmd, "missing `text`"));
         }
@@ -2069,7 +2069,7 @@ fn find(s: &mut Session, p: &Json) -> Result<Json> {
 /// how many cells changed (`replaced`), and the matches left (`count`, `current`).
 fn replace(s: &mut Session, p: &Json) -> Result<Json> {
     let q = FindQuery::of(s, p, "edit.replace")?;
-    let with = str_param(p, "replacement").unwrap_or("").to_string();
+    let with = text_or_empty("edit.replace", p, "replacement")?.to_string();
     let all = bool_param(p, "all").unwrap_or(false);
     let active = s.doc()?.selection.active;
     // The matches, worked out first: with none (nothing matches, or Replace's active cell does
