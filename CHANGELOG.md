@@ -25,6 +25,7 @@
 - `row.setHeight` and `column.setDefaultWidth` list `height` and `width` as numbers (they listed whole numbers with a default they do not have), and `drawing.erase` lists `path` as the list of points it is, which an agent could not give.
 - `column.setDefaultWidth` takes its `width` in points, as `column.setWidth` does and as `file.inspect` reads it (`defaultColumnWidth`): it took pixels, so 64 was read back as 48. A width over 1350 is refused, not cut down.
 - An agent's `comment.reply` answers the reply's own id (`{"id": "comment:…"}`). It answered the thread's id as `id`, so an agent that then changed "its" comment by that id, or by the step's `$name`, replaced the text of the thread's first comment, another person's. `comment.add` answers an agent the thread's id alone. What a person's call answers is as it was.
+- An agent's `comment.edit` takes a comment's id (`comment:…`) and refuses a thread's, naming the thread's comments and their writers: a thread's id changed its first comment, usually the person's the agent answers. `comment.add` on a cell that has a thread answers an agent the reply it became (`comment:…`), not the thread. A person's calls are as they were.
 
 ## 0.2.6
 

@@ -367,6 +367,9 @@ impl SheetDocument {
         // A misspelt parameter first, so it is named rather than reported missing.
         self.refuse_unknown(command, &params)?;
         self.refuse_mistyped(command, &params)?;
+        if let Ok(state) = self.doc_state() {
+            agent::refuse_thread_edit(&state.wb, command, &params)?;
+        }
         let answer = self.execute_unchecked(command, agent::complete(command, params))?;
         Ok(match self.doc_state() {
             Ok(state) => agent::show(&state.wb, command, answer),

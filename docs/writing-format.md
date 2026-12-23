@@ -153,7 +153,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
   - `comment` string, Which comment: its id as comment.list gives it (`comment:…`), or its place, "0" the thread's first and "1" its first reply, …; default "0"
-  - `id` string, The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)
+  - `id` string, The comment's id, `comment:…`, as comment.list gives it and comment.reply answers it; a thread's id is refused, naming the thread's comments
   - `mentions` object[], [{person, name, start, length}]
 - `comment.resolve` (writes): Marks the comment thread on a cell as resolved, or reopens it.
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
@@ -680,7 +680,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Review > Comments
 
-- `comment.add` (writes): Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the thread's id.
+- `comment.add` (writes): Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the id of what it added: the new thread's, `thread:…`, or the reply's own, `comment:…`.
   - `anchor` object, Where the thread goes (KitCommon CM-C3): `label` names the cell ("Sheet1!B4" or "B4") and `page` its sheet; default: the active cell
   - `body` string, required, The comment's text
   - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell

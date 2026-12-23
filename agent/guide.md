@@ -170,8 +170,9 @@ A command acts on what its parameters name, never on the person's selection or a
   comment added on any cell of the range is that thread's reply; `comment.goto {id}` selects the
   range, the thread's cell active. A thread's id is `thread:…` and a comment's `comment:…`, as
   `comment.list` gives them; `cell` names a thread by its cell instead. `comment.add` answers the
-  thread's id and `comment.reply` the reply's own: `comment.edit {id, body}` with a reply's id
-  changes that reply, with a thread's id its first comment. To
+  new thread's id, and `comment.reply`, or `comment.add` on a cell that has a thread, the reply's
+  own. `comment.edit {id, body}` takes a comment's id, never a thread's: change your own comment,
+  not the one you answer. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
   (`start`, `length` in UTF-16 units over `@Name`); `comment.edit` replaces them, so give them
   again to keep them. A cell holds a note or a thread; a note takes no

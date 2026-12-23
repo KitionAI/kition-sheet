@@ -447,17 +447,47 @@ pub fn refuse(command: &str, params: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuses an agent's `comment.edit` by a thread's id. A thread is no one comment's text: the
+/// engine takes its id for its first comment, usually the person's the agent answers, and the edit
+/// would replace what they wrote. The refusal lists the thread's comments, each by its id with its
+/// writer's name, so the next call names the one meant.
+pub(crate) fn refuse_thread_edit(wb: &kition_sheet_engine::model::Workbook, command: &str, params: &Value) -> Result<(), String> {
+    const LISTED: usize = 20;
+    let Some(id) = params.get("id").and_then(Value::as_str).filter(|id| command == "comment.edit" && id.starts_with("thread:")) else {
+        return Ok(());
+    };
+    let refused = format!("comment.edit: `{id}` is a thread's id: `id` is the one comment to change, `comment:…`");
+    let thread = kition_sheet_engine::cmd::insert::named_threads(wb).into_iter().find(|thread| thread.id == id);
+    let Some((thread, held)) = thread.and_then(|thread| {
+        let held = wb.sheet(thread.sheet)?.comments.get(&thread.at)?;
+        Some((thread, held))
+    }) else {
+        return Err(format!("{refused}, as comment.list gives it"));
+    };
+    let writers = std::iter::once(held.author.as_str()).chain(held.replies.iter().map(|(writer, _)| writer.as_str()));
+    let comments: Vec<String> = thread
+        .comments
+        .iter()
+        .zip(writers)
+        .take(LISTED)
+        .map(|(comment, writer)| format!("`{comment}` by {}", if writer.is_empty() { "a writer not named" } else { writer }))
+        .collect();
+    let more = match thread.comments.len().saturating_sub(LISTED) {
+        0 => String::new(),
+        more => format!(", and {more} more, which comment.list gives"),
+    };
+    Err(format!("{refused}. This thread holds {}{more}", comments.join(", ")))
+}
+
 /// The commands an agent is offered: the catalogue's [`OFFERED`] and [`SHARED`] commands (never
 /// [`editor_only`]), without the parameters kept for the editor, with those its call has to give
 /// marked ([`REQUIRED`]), and with each kept command found by the ids it replaces (`keywords`).
 pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     commands.retain(|command| allowed(&command.id));
     for command in commands.iter_mut() {
+        say(command);
         withhold_values(command);
         require(command);
-        if command.id == "comment.reply" {
-            command.description = format!("{} {REPLY_ANSWERS}", command.description);
-        }
         for (id, param, instead) in withheld_params() {
             if command.id != id {
                 continue;
@@ -478,8 +508,40 @@ pub(crate) fn offer(commands: &mut Vec<kition_kit::KitCommand>) {
     }
 }
 
-/// What an agent's `comment.reply` answers ([`show`]); a person's call also answers the thread.
-const REPLY_ANSWERS: &str = "Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.";
+/// What the agent's catalogue says of a command, or of one of its parameters, where an agent's
+/// call differs from a person's: what it answers ([`show`]), and what it is refused
+/// ([`refuse_thread_edit`]).
+const SAID: &[(&str, Option<&str>, &str)] = &[
+    (
+        "comment.add",
+        None,
+        "Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the id of what it added: the new thread's, `thread:…`, or the reply's own, `comment:…`.",
+    ),
+    (
+        "comment.reply",
+        None,
+        "Adds a reply to the comment thread on a cell. Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.",
+    ),
+    (
+        "comment.edit",
+        Some("id"),
+        "The comment's id, `comment:…`, as comment.list gives it and comment.reply answers it; a thread's id is refused, naming the thread's comments",
+    ),
+];
+
+/// Writes [`SAID`] into the agent's `command`.
+fn say(command: &mut kition_kit::KitCommand) {
+    for (_, param, text) in SAID.iter().filter(|(id, ..)| *id == command.id) {
+        match param {
+            None => command.description = (*text).to_owned(),
+            Some(param) => {
+                if let Some(node) = command.schema.as_mut().and_then(|schema| schema.get_mut(*param)).and_then(Value::as_object_mut) {
+                    node.insert("description".into(), Value::String((*text).to_owned()));
+                }
+            }
+        }
+    }
+}
 
 /// Marks the parameters an agent's call has to give ([`REQUIRED`]), which have no default then.
 fn require(command: &mut kition_kit::KitCommand) {
@@ -594,9 +656,20 @@ fn table_id(wb: &kition_sheet_engine::model::Workbook, table: &mut Value, name: 
     }
 }
 
-/// A comment command's answer as `{id}` alone: the id, in `member`, of what the command made.
-fn made_id(answer: &mut Value, member: &str) {
-    if let Some(id) = answer.get_mut(member).map(Value::take).filter(Value::is_string) {
+/// `comment.add`'s answer as the id of what it added: the thread it started, or the reply it
+/// became on a cell that had a thread (a thread just started holds one comment).
+fn added_comment(wb: &kition_sheet_engine::model::Workbook, answer: &mut Value) {
+    let Some(id) = answer.get("id").and_then(Value::as_str) else { return };
+    let thread = kition_sheet_engine::cmd::insert::named_threads(wb).into_iter().find(|thread| thread.id == id);
+    let reply = thread.filter(|thread| thread.comments.len() > 1).and_then(|thread| thread.comments.last().cloned());
+    let added = json!({ "id": reply.as_deref().unwrap_or(id) });
+    *answer = added;
+}
+
+/// `comment.reply`'s answer as the reply's own id. Answered its thread's, an agent that goes on
+/// with what it just wrote would go on with the thread.
+fn written_reply(answer: &mut Value) {
+    if let Some(id) = answer.get_mut("comment").map(Value::take).filter(Value::is_string) {
         *answer = json!({ "id": id });
     }
 }
@@ -621,10 +694,8 @@ pub(crate) fn show(wb: &kition_sheet_engine::model::Workbook, command: &str, mut
         }
         "pivot.list" => answer.as_array_mut().into_iter().flatten().for_each(|pivot| pivot_id(wb, pivot)),
         "drawing.describe" => described_ids(&mut answer),
-        "comment.add" => made_id(&mut answer, "id"),
-        // The reply, not its thread: a thread's id is its first comment to comment.edit, so an
-        // agent changing what it just wrote would change that one, another's.
-        "comment.reply" => made_id(&mut answer, "comment"),
+        "comment.add" => added_comment(wb, &mut answer),
+        "comment.reply" => written_reply(&mut answer),
         _ => {}
     }
     answer
