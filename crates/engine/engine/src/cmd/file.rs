@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Export…",
             ["File"],
             None,
-            "{format: pdf|csv|html|png|xltx, pages?: \"1-3,5\", cells?: \"A1:F40\", scale?: 1..4, fitToPage?: bool, bom?: bool} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xltx the workbook as a template, png a picture of the sheet's cells (the kit's renderer)",
+            "{format: pdf|csv|html|png|xltx, sheet?, pages?: \"1-3,5\", cells?: \"A1:F40\", scale?: 1..4, fitToPage?: bool, bom?: bool} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xltx the workbook as a template, png a picture of the sheet's cells (the kit's renderer)",
             has_doc,
             export_file
         ),
@@ -179,26 +179,31 @@ fn close(s: &mut Session, p: &Json) -> Result<Json> {
 
 /// `file.export`: the workbook as PDF (as Print lays it out), one sheet as CSV or a web page, or
 /// the workbook as a template, answered as base64 (`data`) without writing a file or changing the
-/// workbook. `pages` names sheets by position (`1-3,5`); without it the active sheet. A picture
-/// (`png`) is the editor's renderer's, in the kit's binding.
+/// workbook. `sheet` names one sheet and `pages` sheets by position (`1-3,5`); without them the
+/// active sheet. A picture (`png`) is the editor's renderer's, in the kit's binding.
 fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
     let format = str_param(p, "format").ok_or_else(|| bad("file.export", "missing `format` (pdf, csv or html, or png, xltx)"))?.to_ascii_lowercase();
     // A parameter that does not apply to the format is refused, not ignored (KitCommon CM-F3).
     let applies: &[&str] = match format.as_str() {
-        "pdf" => &["pages", "cells", "fitToPage"],
-        "csv" => &["pages", "bom"],
-        "html" => &["pages"],
-        "png" => &["pages", "cells", "scale"],
+        "pdf" => &["sheet", "pages", "cells", "fitToPage"],
+        "csv" => &["sheet", "pages", "bom"],
+        "html" => &["sheet", "pages"],
+        "png" => &["sheet", "pages", "cells", "scale"],
         _ => &[],
     };
-    for key in ["pages", "cells", "scale", "fitToPage", "bom"] {
+    for key in ["sheet", "pages", "cells", "scale", "fitToPage", "bom"] {
         if p.get(key).is_some() && !applies.contains(&key) {
             return Err(bad("file.export", format!("`{key}` does not apply to {format}")));
         }
     }
     let (bytes, mime, pages) = match format.as_str() {
         "pdf" => {
-            let (bytes, pages) = super::print::build_pdf(s, p, "file.export")?;
+            // The one sheet `sheet` names is its page of the workbook.
+            let mut one = p.clone();
+            if let Some(index) = named_sheet(&s.doc()?.wb, p)? {
+                one["pages"] = json!((index + 1).to_string());
+            }
+            let (bytes, pages) = super::print::build_pdf(s, &one, "file.export")?;
             (bytes, "application/pdf", Some(pages))
         }
         "csv" | "html" => {
@@ -223,8 +228,22 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(out)
 }
 
-/// The one sheet a single-sheet format writes: the one `pages` names (`2`), else the active sheet.
+/// The sheet `file.export`'s `sheet` names, by its name (the kit's binding gives it for the id a
+/// call writes). `sheet` and `pages` both choose sheets: together they are refused.
+fn named_sheet(wb: &kition_sheet_model::Workbook, p: &Json) -> Result<Option<usize>> {
+    let Some(name) = given_text("file.export", p, "sheet")?.flatten() else { return Ok(None) };
+    if p.get("pages").is_some_and(|pages| !pages.is_null()) {
+        return Err(bad("file.export", "`sheet` and `pages` both choose what to export: give one of them"));
+    }
+    wb.sheet_index(name).map(Some).ok_or_else(|| bad("file.export", format!("the workbook has no sheet named `{name}`")))
+}
+
+/// The one sheet a single-sheet format writes: the one `sheet` names, the one `pages` names (`2`),
+/// else the active sheet.
 pub fn one_sheet(wb: &kition_sheet_model::Workbook, p: &Json) -> Result<usize> {
+    if let Some(index) = named_sheet(wb, p)? {
+        return Ok(index);
+    }
     let Some(pages) = str_param(p, "pages").map(str::trim).filter(|text| !text.is_empty()) else { return Ok(wb.active_sheet) };
     match super::print::sheet_pages(wb, pages).map_err(|msg| bad("file.export", msg))?.as_slice() {
         [one] => Ok(*one),

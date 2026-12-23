@@ -359,6 +359,31 @@ async fn a_merge_answers_what_it_cleared_and_refuses_part_of_a_merge() {
     ws.close().await;
 }
 
+/// `sheet_export` writes the sheet its `options` name by the id `sheet_inspect` lists, the one form,
+/// as the guide shows it: an imported CSV is on the workbook's second sheet.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_writes_the_sheet_named_by_its_id() {
+    let ws = Workspace::new();
+    let path = "Import.xlsx";
+    ws.ok("sheet_create", json!({ "path": path })).await;
+    let made = ws.step(path, "data.fromTextCsv", json!({ "text": "Region,Sales\nNorth,12\n" })).await;
+    assert_eq!(made["id"], json!("sheet:2"), "{made}");
+    ws.ok("sheet_export", json!({ "path": path, "to": "north.csv", "options": { "sheet": made["id"] } })).await;
+    let written = std::fs::read_to_string(ws.path("north.csv")).unwrap();
+    assert!(written.starts_with("Region,Sales") && written.contains("North,12"), "{written}");
+    // By its position or its name the refusal shows the one form, and nothing is written.
+    for options in [json!({ "pages": "2" }), json!({ "sheet": "Sheet1" })] {
+        let input = json!({ "path": path, "to": "other.csv", "options": options });
+        let refused = match ws.call("sheet_export", &input).await {
+            Ok(output) => panic!("{options} was exported: {}", output.output),
+            Err(error) => error.structured().to_string(),
+        };
+        assert!(refused.contains("sheet:2"), "{options}: {refused}");
+    }
+    assert!(!ws.path("other.csv").exists());
+    ws.close().await;
+}
+
 /// The kinds `chart.insert` lists for an agent are the kinds it makes for one: `drawing.insert`
 /// makes the others, and the description says so.
 #[tokio::test(flavor = "multi_thread")]

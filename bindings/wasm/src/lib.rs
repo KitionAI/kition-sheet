@@ -33,6 +33,7 @@ mod draw;
 mod drawn;
 mod edit;
 mod edit_read_premises;
+mod export;
 mod files;
 mod fill_read_premises;
 mod filling;
@@ -366,6 +367,9 @@ impl SheetDocument {
         let mut params = params;
         let schema = self.command_schema(command);
         let implied = if self.session.active().is_some() { self.take_tool_ids(command, &mut params, schema.as_ref())? } else { None };
+        if command == "file.export" {
+            return self.export(params);
+        }
         let agent = kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent);
         if !agent || context::moves_the_editor(command) || !Self::names_target(&params) {
             return self.run_command(command, params);
@@ -1738,14 +1742,7 @@ impl SheetDocument {
         let wb = &st.wb;
         let scale = params.get("scale").and_then(Json::as_f64).filter(|v| v.is_finite()).unwrap_or(1.0).clamp(1.0, 4.0);
         let given = params.get("cells").and_then(Json::as_str).map(str::trim).filter(|r| !r.is_empty());
-        // The sheet the cells name (`Notes!A1:B2`), else the one `pages` names, else the active one.
-        let si = match given.and_then(|r| r.rsplit_once('!')) {
-            Some((name, _)) => {
-                let name = name.trim_matches('\'').replace("''", "'");
-                wb.sheet_index(&name).ok_or_else(|| format!("the workbook has no sheet named `{name}`"))?
-            }
-            None => kition_sheet_engine::cmd::file::one_sheet(wb, params).map_err(engine_error)?,
-        };
+        let si = export::picture_sheet(wb, params)?;
         let sheet = wb.sheet(si).ok_or("No workbook is open.")?;
         let range = match given {
             Some(r) => RangeRef::parse(r.rsplit('!').next().unwrap_or(r)).ok_or_else(|| format!("not a range: `{r}`"))?,

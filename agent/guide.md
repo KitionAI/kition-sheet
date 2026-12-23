@@ -21,6 +21,8 @@ command or a value? Ask: `sheet_commands {"path": …, "query": "format.set"}` l
 2. `sheet_run`: write values and formulas, then format; pass the last `revision` as `basis`.
 3. Read back: `sheet.read {"range": "A1:D4", "formulas": true}`, or `sheet_inspect {"preview": true}`.
 4. `sheet_check`; fix what it reports with the same commands.
+5. `sheet_export {"path": …, "to": "north.csv", "options": {"sheet": "sheet:2"}}`: a CSV, HTML or
+   PNG file holds one sheet, the shown one unless `sheet` names another.
 
 ### One table
 
@@ -85,6 +87,14 @@ refused): `drawing.insert {"kind": "picture", "picture": {"path": "logo.png", "d
 "Company logo"}, "frame": {"x": 20, "y": 20, "width": 120, "height": 60}}` inserts a picture, and
 `data.fromTextCsv {"path": "sales.csv"}` imports CSV into a new sheet (`{"text": …}` imports CSV
 text you give). Spelling (`spelling.check`) is not available.
+
+### Export one sheet
+
+A CSV, HTML or PNG file holds one sheet: the one the workbook opens on, unless you name another by
+the id `sheet_inspect` lists, as in `sheet_export {"path": "Sales.xlsx", "to": "north.csv",
+"options": {"sheet": "sheet:2"}}`. `sheet.activate` does not choose it: after every call the
+workbook shows the sheet it showed before. A PDF takes `sheet` too, or several sheets by position (`"options": {"pages":
+"1-3"}`), and `cells` for a part of the sheet; PNG takes `cells` and `scale` (1 to 4), CSV `bom`.
 
 ### Export a workbook in DeepSeek Harness
 

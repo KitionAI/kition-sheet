@@ -394,6 +394,12 @@ impl SheetDocument {
                         "{command}: `{key}` holds {item}: a drawing object is named by its id, such as \"drawing:5\", as sheet_inspect (`workbook.sheets[].drawings[].id`) and drawing.describe list it"
                     ));
                 }
+                // An export's `sheet` has one form for every caller, the id the reads give.
+                if command == "file.export" && !item.is_null() && !item.as_str().is_some_and(|text| text.starts_with("sheet:")) {
+                    return Err(format!(
+                        "{command}: `{key}` holds {item}: a sheet is named by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it"
+                    ));
+                }
                 if agent && sheet && item.is_number() {
                     return Err(format!(
                         "{command}: `{key}` holds the position {item}: a sheet is named by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it, or by its name"

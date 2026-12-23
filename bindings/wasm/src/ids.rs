@@ -4,7 +4,8 @@
 //! - A sheet is `sheet:<id>`, its id the number the workbook gives it (`sheetId` in the file):
 //!   it survives renaming, moving, saving and reopening. Commands' `sheet` parameters take that id
 //!   or the sheet's name (a person's call also a position from 0, which an agent's call may not
-//!   give); a call's part (`{"sheet": …}`) takes the id or the name, never a position.
+//!   give); a call's part (`{"sheet": …}`) takes the id or the name, never a position. An export's
+//!   `sheet` takes the id alone, whoever asks.
 //! - A drawing object (shape, chart, picture) is `drawing:<id>`, its id unique in the workbook and
 //!   kept through save and reopen. Commands' `id`, `ids` and `chart` take that id (a person's call
 //!   also the bare number, which an agent's call may not give), and every answer to an agent

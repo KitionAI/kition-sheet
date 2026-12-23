@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-export-names-its-sheet
+feature: sheet.file.export-print
+intent: >-
+  A CSV, a web page or a picture holds one sheet: file.export takes it as `sheet`, the id
+  sheet_inspect lists, and refuses a position or a name. The answer names the sheet the file holds
+  and, when it is empty while others hold data, says so and how to export one of them. Before, a
+  workbook whose data an import had put on its second sheet was exported as an empty CSV without a
+  word, and nothing said how to choose the sheet.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a CSV export of 0 bytes after an import (2026-12-23)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: export, filter: an_export_names_its_sheet_and_says_when_it_is_empty }
+  - cargo-test: { package: kition-sheet, test: one_way, filter: an_export_writes_the_sheet_named_by_its_id }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-23"

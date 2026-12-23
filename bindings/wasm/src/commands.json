@@ -2321,7 +2321,7 @@
   }
  },
  "file.export": {
-  "description": "Writes the workbook in another format and answers the file as base64 (`data`) for the host to write as a new file; nothing is written and the workbook does not change. PDF lays the sheets out as Print does; CSV and a web page (HTML) hold one sheet; PNG is a picture of one sheet's cells; XLTX is the workbook as a template.",
+  "description": "Writes the workbook in another format and answers the file as base64 (`data`) for the host to write as a new file; nothing is written and the workbook does not change. PDF lays the sheets out as Print does. CSV and a web page (HTML) hold one sheet and PNG is a picture of one sheet's cells: `sheet` names it, and without it the file holds the active sheet, the one the workbook opens on. The answer names that sheet, and its `note` says when it is empty while others hold data. XLTX is the workbook as a template.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -2363,6 +2363,14 @@
     "range": {
      "description": "PNG only: the cells drawn",
      "type": "string"
+    },
+    "sheet": {
+     "description": "The id of the sheet the file holds, such as \"sheet:2\"; not with `pages` of a PDF and not for XLTX",
+     "type": "string"
+    },
+    "note": {
+     "description": "Only when the sheet the file holds is empty and others hold data: which sheets do, and how to export one",
+     "type": "string"
     }
    },
    "type": "object"
@@ -2380,9 +2388,13 @@
     "required": true,
     "description": "The format to write: one of the manifest's exports"
    },
+   "sheet": {
+    "type": "string",
+    "description": "The one sheet to write, by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it; default: the active sheet, which is the one the workbook opens on. Formats: pdf, csv, html, png."
+   },
    "pages": {
     "type": "string",
-    "description": "The sheets to write, by their position from 1, such as 1-3,5 (several only for PDF); default: the active sheet. Formats: pdf, csv, html, png."
+    "description": "Several sheets of one PDF, by their position from 1, such as 1-3,5; without it and `sheet`, the active sheet. An agent's CSV, web page or picture takes `sheet`. Formats: pdf, csv, html, png."
    },
    "cells": {
     "type": "string",
