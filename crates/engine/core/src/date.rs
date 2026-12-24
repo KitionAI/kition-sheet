@@ -150,6 +150,26 @@ pub fn datetime_from_serial(sys: DateSystem, serial: f64) -> Option<DateTime> {
     })
 }
 
+/// The serial of a moment: `millis` since 1970-01-01T00:00 on the clock it is read from.
+pub fn serial_from_millis(sys: DateSystem, millis: i64) -> f64 {
+    let epoch = match sys {
+        DateSystem::D1900 => UNIX_1899_12_30,
+        DateSystem::D1904 => UNIX_1904_01_01,
+    };
+    millis as f64 / 86_400_000.0 - epoch as f64
+}
+
+/// The date and time now as a serial: the person's local time in the editor, UTC in the headless
+/// kit (kition-sdk's clock, `kition_kit::clock`).
+pub fn now_serial(sys: DateSystem) -> f64 {
+    serial_from_millis(sys, kition_kit::clock::local_now())
+}
+
+/// The year now, on the same clock.
+pub fn current_year() -> i64 {
+    kition_kit::clock::Civil::of(kition_kit::clock::local_now()).year
+}
+
 /// Fraction of a day for a time.
 pub fn time_fraction(h: f64, m: f64, s: f64) -> f64 {
     (h * 3600.0 + m * 60.0 + s) / 86400.0
@@ -162,6 +182,26 @@ pub const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Th
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moment_is_the_serial_of_its_date_and_time() {
+        // 2031-03-05 06:30.
+        let millis = 1_930_458_600_000;
+        for sys in [DateSystem::D1900, DateSystem::D1904] {
+            let serial = serial_from_millis(sys, millis);
+            assert_eq!(Some(serial.floor()), serial_from_ymd(sys, 2031, 3, 5), "{sys:?}");
+            let read = datetime_from_serial(sys, serial).unwrap();
+            assert_eq!((read.year, read.month, read.day, read.hour, read.minute), (2031, 3, 5, 6, 30), "{sys:?}");
+        }
+    }
+
+    #[test]
+    fn now_is_the_same_date_in_both_systems() {
+        let date = |sys| datetime_from_serial(sys, now_serial(sys)).map(|read| (read.year, read.month, read.day));
+        let (before, other, after) = (date(DateSystem::D1900), date(DateSystem::D1904), date(DateSystem::D1900));
+        assert!(other == before || other == after, "{before:?} {other:?} {after:?}");
+        assert_eq!(after.map(|(year, _, _)| i64::from(year)), Some(current_year()));
+    }
 
     #[test]
     fn known_serials() {

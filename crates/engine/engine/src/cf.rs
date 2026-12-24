@@ -186,7 +186,7 @@ impl CfCache {
                 },
                 CfRule::TimePeriod { period, style } => match v.as_f64() {
                     Some(n) => {
-                        let today = kition_sheet_calc::now_serial().floor();
+                        let today = kition_sheet_core::date::now_serial(wb.date_system).floor();
                         let d = n.floor();
                         let wd = kition_sheet_core::date::datetime_from_serial(wb.date_system, today).map(|x| x.weekday as f64).unwrap_or(0.0);
                         let week_start = today - wd;

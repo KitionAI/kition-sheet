@@ -38,6 +38,7 @@ impl Hasher for FxHasher {
 type HashMap<K, V> = std::collections::HashMap<K, V, BuildHasherDefault<FxHasher>>;
 type HashSet<K> = std::collections::HashSet<K, BuildHasherDefault<FxHasher>>;
 
+use kition_sheet_core::date::now_serial;
 use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
 use kition_sheet_formula::Expr;
 use kition_sheet_model::{CalcMode, Workbook};
@@ -629,11 +630,8 @@ impl Calc {
         Self::default()
     }
 
-    fn now(&self) -> f64 {
-        if let Some(n) = self.fixed_now {
-            return n;
-        }
-        now_serial()
+    fn now(&self, wb: &Workbook) -> f64 {
+        self.fixed_now.unwrap_or_else(|| now_serial(wb.date_system))
     }
 
     /// Rebuilds the graph from scratch.
@@ -806,7 +804,7 @@ impl Calc {
         dirty: &[Key],
         iterate: bool,
     ) -> (HashMap<Key, Value>, HashMap<Key, std::sync::Arc<Array>>, Vec<Key>) {
-        let now = self.now();
+        let now = self.now(wb);
         let mut rng = self.rng;
         let out = {
             let mut host = PassHost {
@@ -981,19 +979,6 @@ impl Calc {
     }
 }
 
-/// Local date-time as a serial (1900 system). Wasm without a clock returns a fixed date.
-#[allow(clippy::disallowed_methods)] // the clock is read only off wasm
-pub fn now_serial() -> f64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-            // UTC; local offset isn't available without platform calls.
-            return 25569.0 + d.as_secs_f64() / 86400.0;
-        }
-    }
-    46302.5
-}
-
 /// Evaluates a formula in the context of a cell without storing it (conditional formats, data
 /// validation, Evaluate Formula, Name Manager previews, the CLI `eval`).
 pub fn evaluate(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Value {
@@ -1014,7 +999,7 @@ pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> V
         spills: HashMap::default(),
         used: HashMap::default(),
         rng: &mut rng,
-        now: now_serial(),
+        now: now_serial(wb.date_system),
         cycle: false,
         cycles: vec![],
         depth: 0,

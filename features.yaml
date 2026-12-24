@@ -1296,13 +1296,15 @@ features:
       - crates/engine/calc/src/eval.rs
       - crates/engine/core/src/value.rs
       - crates/engine/core/src/parse.rs
+      - crates/engine/core/src/date.rs
+      - web/tests/clock-engine.mjs
       - crates/engine/numfmt/src/lib.rs
       - crates/engine/numfmt/src/chinese.rs
       - crates/engine/engine/tests/formula_oracle.rs
       - crates/engine/engine/tests/data/formula_oracle.tsv
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
-    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision]
+    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"

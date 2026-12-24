@@ -4,7 +4,7 @@
 //! fractions (`1 1/2`), dates (`3/4/2026`, `2026-03-04`, `4-Mar-2026`, `Mar 4, 2026`), times
 //! (`10:30`, `10:30:15 PM`) and date-times. Locale: en-US.
 
-use crate::date::{DateSystem, MONTHS, serial_from_ymd, time_fraction};
+use crate::date::{DateSystem, MONTHS, current_year, serial_from_ymd, time_fraction};
 use crate::value::{CellError, Value};
 
 /// A parsed entry: its value and the number format it applies automatically.
@@ -325,20 +325,6 @@ fn valid_ymd(sys: DateSystem, y: i64, m: i64, d: i64) -> Option<f64> {
         return None;
     }
     serial_from_ymd(sys, y, m, d)
-}
-
-/// The year used for dates typed without one. Fixed per process from the system clock when
-/// available (wasm without clock falls back to 2026).
-#[allow(clippy::disallowed_methods)] // the clock is read only off wasm
-pub fn current_year() -> i64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if let Ok(d) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
-            let days = (d.as_secs() / 86400) as i64;
-            return crate::date::civil_from_days(days).0 as i64;
-        }
-    }
-    2026
 }
 
 fn parse_datetime(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {

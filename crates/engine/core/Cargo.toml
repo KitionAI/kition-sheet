@@ -10,6 +10,8 @@ description = "Kition Sheet core types: cell addresses, values, errors, date ser
 workspace = true
 
 [dependencies]
+# The kits' one clock (`kition_kit::clock`); no session.
+kition-kit = { workspace = true }
 serde = { workspace = true }
 
 [dev-dependencies]

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-today-fixed-date
+feature: sheet.formulas.results
+intent: >-
+  In the editor, =TODAY() and =NOW() are the person's date and time, in the browser's time zone, and
+  a date typed without its year is this year's. Before, the engine in the page had no clock and
+  answered 2026-10-07 12:00 every day, without a word; the headless kit answers UTC.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: found while looking into a user's report of dates in Kition Table (2026-12-24)
+  license: owned
+input: []
+steps:
+  - exec: { cmd: [pnpm, --dir, web, exec, node, tests/clock-engine.mjs] }
+  - cargo-test: { package: kition-sheet-core, filter: "date::tests::a_moment_is_the_serial_of_its_date_and_time" }
+  - cargo-test: { package: kition-sheet-core, filter: "date::tests::now_is_the_same_date_in_both_systems" }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-24"
