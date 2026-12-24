@@ -357,7 +357,7 @@ fn write_messages(tx: &mut Tx<'_>, thread: &ObjectId, address: &str, before: &[M
             wrote = true;
         }
     }
-    wrote |= crate::list::sync_list(tx, thread, "comments", &out)? > 0;
+    wrote |= kition_kit::kdm::list::sync_list(tx, thread, "comments", &out)? > 0;
     Ok(wrote)
 }
 

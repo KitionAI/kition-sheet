@@ -7,7 +7,9 @@ use kition_kit::kdm::{ObjectId, Tx};
 use kition_sheet_model::{Sheet, Style, TableStyleDef, TableStyles};
 use serde_json::{Map, Value, json};
 
-use crate::{KdmResult, list::sync_list, root_id};
+use kition_kit::kdm::list::sync_list;
+
+use crate::{KdmResult, root_id};
 
 /// Makes `owner`'s list `field` hold one `ty` object per value, each known by its `identity`
 /// field (`key`; a drawing's `id`).

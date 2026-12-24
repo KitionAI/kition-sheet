@@ -598,8 +598,8 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
     let (geom, adjust_kept) = match (sp.child("custGeom"), sp.child("prstGeom")) {
         (Some(cg), _) => (
             Geom::Custom {
-                paths: crate::custgeom::read_cust_geom(cg, w_emu, h_emu),
-                source: crate::custgeom::has_more_than_paths(cg).then(|| crate::xml::dml_xml(cg, "a:custGeom")),
+                paths: kition_office_core::custgeom::read_cust_geom(cg, w_emu, h_emu),
+                source: kition_office_core::custgeom::has_more_than_paths(cg).then(|| crate::xml::dml_xml(cg, "a:custGeom")),
             },
             Vec::new(),
         ),
@@ -949,9 +949,9 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
     let _ = write!(s, "><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{w_emu}\" cy=\"{h_emu}\"/></a:xfrm>", emu(bx.0), emu(bx.1));
     match &sh.geometry {
         Geom::Custom { paths, source } => {
-            match source.as_deref().and_then(|src| crate::custgeom::source_if_current(src, paths, w_emu as f64, h_emu as f64)) {
+            match source.as_deref().and_then(|src| kition_office_core::custgeom::source_if_current(src, paths, w_emu as f64, h_emu as f64)) {
                 Some(src) => s.push_str(src),
-                None => crate::custgeom::write_cust_geom(s, paths),
+                None => kition_office_core::custgeom::write_cust_geom(s, paths),
             }
         }
         Geom::Preset { preset, adjust } => {

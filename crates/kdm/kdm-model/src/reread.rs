@@ -3,7 +3,9 @@ use kition_kit::kdm::{FieldKind, KdmError, ObjectId, Schema, Tx, reread::pair};
 use kition_kit::session::{TextRun, write_rich_text, write_text};
 use serde_json::{Map, Value};
 
-use crate::{KdmResult, list::sync_list};
+use kition_kit::kdm::list::sync_list;
+
+use crate::KdmResult;
 
 pub(crate) fn reconcile(tx: &mut Tx<'_>, schema: &Schema, before: &Value, fresh: &Value) -> KdmResult<()> {
     // Persisted identities win; the SDK pairs objects whose file format minted fresh IDs.

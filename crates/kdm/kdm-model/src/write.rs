@@ -25,6 +25,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use kition_kit::kdm::list::{longest_increasing, sync_list};
 use kition_kit::kdm::{ObjectId, Tx};
 use kition_kit::session::{BlobSink, TextRun, sha256_hex, write_rich_text, write_text};
 use kition_sheet_core::CellRef;
@@ -41,7 +42,6 @@ use crate::features::{
 };
 use crate::ids::{Ids, SheetIds};
 use crate::lines::{Axis, Use, pad_id};
-use crate::list::{longest_increasing, pair_items, sync_list};
 use crate::{KdmResult, root_id};
 
 /// More lines than this in one insert are not applied as list inserts: the sheet is then written
@@ -1771,8 +1771,7 @@ pub(crate) fn pair_sheets(before: &[Arc<Sheet>], after: &[Arc<Sheet>]) -> Vec<Op
     }
     let matched: Vec<(usize, usize)> = partner.iter().enumerate().filter_map(|(j, i)| i.map(|i| (j, i))).collect();
     let order: Vec<usize> = matched.iter().map(|(_, i)| *i).collect();
-    let stays: HashSet<usize> = longest_increasing(&order).into_iter().collect();
-    let mut anchors: Vec<(usize, usize)> = matched.into_iter().filter(|(_, i)| stays.contains(i)).collect();
+    let mut anchors: Vec<(usize, usize)> = longest_increasing(&order).into_iter().filter_map(|at| matched.get(at).copied()).collect();
     anchors.push((after.len(), before.len()));
     let mut start = (0usize, 0usize);
     for (j_end, i_end) in anchors {
@@ -1787,6 +1786,44 @@ pub(crate) fn pair_sheets(before: &[Arc<Sheet>], after: &[Arc<Sheet>]) -> Vec<Op
             }
         }
         start = (j_end + 1, i_end + 1);
+    }
+    partner
+}
+
+/// For each item of `after`, the index of the item of `before` it is (`None`: a new one): an equal
+/// item first; then, with `same`, an item it is the same one as (a table of the same id, a
+/// conditional format moved with its priority renumbered); then, `in_order`, the items left over
+/// pair in order (an edited merged area keeps its object).
+fn pair_items<T: PartialEq>(before: &[T], after: &[T], same: Option<fn(&T, &T) -> bool>, in_order: bool) -> Vec<Option<usize>> {
+    let mut partner: Vec<Option<usize>> = vec![None; after.len()];
+    let mut used = vec![false; before.len()];
+    for (j, a) in after.iter().enumerate() {
+        // The same place first: an unchanged list pairs with no search.
+        let at = Some(j).filter(|&i| before.get(i) == Some(a) && !used[i]).or_else(|| (0..before.len()).find(|&i| !used[i] && before[i] == *a));
+        if let Some(i) = at {
+            partner[j] = Some(i);
+            used[i] = true;
+        }
+    }
+    if let Some(same) = same {
+        for (j, a) in after.iter().enumerate() {
+            if partner[j].is_some() {
+                continue;
+            }
+            if let Some(i) = (0..before.len()).find(|&i| !used[i] && same(&before[i], a)) {
+                partner[j] = Some(i);
+                used[i] = true;
+            }
+        }
+    }
+    if in_order {
+        let mut free = (0..before.len()).filter(|&i| !used[i]).collect::<Vec<_>>().into_iter();
+        for slot in partner.iter_mut().filter(|p| p.is_none()) {
+            match free.next() {
+                Some(i) => *slot = Some(i),
+                None => break,
+            }
+        }
     }
     partner
 }

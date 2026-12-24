@@ -19,6 +19,23 @@ pub struct El {
     pub text: String,
 }
 
+/// Sheet's tree as the readers the Office kits share read it (custom shapes). Its names are local
+/// parts, so a qualified name finds an attribute by its own.
+impl kition_office_core::xml::Xml for El {
+    fn qname(&self) -> &str {
+        &self.name
+    }
+    fn qattr(&self, name: &str) -> Option<&str> {
+        self.attr(name.rsplit(':').next().unwrap_or(name))
+    }
+    fn qels(&self) -> Box<dyn Iterator<Item = &El> + '_> {
+        Box::new(self.children.iter())
+    }
+    fn qtext(&self) -> String {
+        self.text.clone()
+    }
+}
+
 impl El {
     pub fn attr(&self, k: &str) -> Option<&str> {
         self.attrs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str())
