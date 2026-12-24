@@ -652,6 +652,7 @@ features:
       - regressions/issue-text-too-small
       - regressions/issue-pdf-chinese
       - regressions/issue-host-fonts
+      - regressions/issue-shipped-font
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing

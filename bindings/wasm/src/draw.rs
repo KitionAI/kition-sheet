@@ -2,6 +2,7 @@
 //! ab_glyph, into straight RGBA8: the in-page editor shows the grid as pixels, painted here.
 
 use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use ab_glyph::{Font, FontArc, FontRef, FontVec, PxScale, ScaleFont, VariableFont};
 
@@ -90,10 +91,13 @@ impl Faces {
     }
 }
 
+/// Whether the host has added any font at run time ([`add_fallback`]); a face the program carries
+/// ([`ship`]) is not one.
+static HOST_ADDED: AtomicBool = AtomicBool::new(false);
+
 /// Whether the host has added any font at run time (see [`add_fallback`]).
 pub fn fonts_added() -> bool {
-    !FAMILIES.read().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty()
-        || !FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).is_empty()
+    HOST_ADDED.load(Ordering::Relaxed)
 }
 
 /// Whether a face the renderer has draws `c` (the text's face, a face added at run time, or a
@@ -206,9 +210,9 @@ static LAST: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
 const ONE_SCRIPT: &[&str] = &["nanumgothic"];
 
 /// The faces the host lent, by their place among the lent faces (`kition_sheet_engine::pdf::lent`,
-/// which finds a family's nearest). They draw the text that names them; for a character another
-/// face lacks they are tried after every other face, so what draws it does not depend on which
-/// fonts other text asked for.
+/// which finds a family's nearest). They draw only the text that names them: a character another
+/// face lacks is drawn in a face the kit ships, so a workbook looks the same whatever other
+/// workbooks asked the host for.
 static LENT: RwLock<Vec<(usize, FontArc)>> = RwLock::new(Vec::new());
 
 /// Adds the faces of font files the host lent (engine contract E9b), each file with the indices of
@@ -235,6 +239,23 @@ fn lent(name: &str, bold: bool, italic: bool) -> Option<Picked> {
 /// face draws the cells set in its family (JetBrains Mono for `JetBrains Mono`) and is a fallback for
 /// characters other faces lack. Answers how many faces it added.
 pub fn add_fallback(bytes: Vec<u8>) -> usize {
+    let added = add(bytes);
+    if added > 0 {
+        HOST_ADDED.store(true, Ordering::Relaxed);
+    }
+    added
+}
+
+/// [`add_fallback`] for a face the program carries, which is not copied: the host has added nothing.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ship(bytes: &'static [u8]) -> usize {
+    let (Some((family, bold, italic)), Ok(face)) = (family_of(bytes), FontArc::try_from_slice(bytes)) else { return 0 };
+    FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Styled { family, bold, italic, face: face.clone() });
+    FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face);
+    1
+}
+
+fn add(bytes: Vec<u8>) -> usize {
     if let Some(added) = stand_ins(&bytes) {
         let count = added.len();
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(added);
@@ -263,12 +284,10 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
     }
     let fallbacks = FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let lent = LENT.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     fallbacks
         .iter()
         .chain(built_in())
         .chain(last.iter())
-        .chain(lent.iter().map(|(_, face)| face))
         .enumerate()
         .find(|(_, face)| face.glyph_id(c).0 != 0)
         .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))

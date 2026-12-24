@@ -236,8 +236,3 @@ pub fn lent(name: &str, bold: bool, italic: bool) -> Option<Lent> {
 pub fn lent_at(index: usize) -> Option<Arc<LentFace>> {
     faces().get(index).cloned()
 }
-
-/// The first lent face that draws `c`.
-pub(crate) fn lent_for(c: char) -> Option<(usize, Arc<LentFace>)> {
-    faces().iter().enumerate().find(|(_, face)| face.glyph(c).is_some()).map(|(index, face)| (index, face.clone()))
-}

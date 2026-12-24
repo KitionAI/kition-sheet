@@ -446,13 +446,22 @@ fn assemble(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     out
 }
 
-/// The fonts the host added, tried in order for characters the standard fonts lack.
+/// The fonts added, tried in order for characters the standard fonts lack.
 static FONTS: RwLock<Vec<Arc<TrueType>>> = RwLock::new(Vec::new());
 
 /// Adds a TrueType font for PDF text the standard fonts cannot show. Answers whether it was
 /// usable (TrueType outlines, well formed). Adding the same font twice is harmless.
 pub fn add_font(bytes: &[u8]) -> bool {
-    let Some(font) = TrueType::parse(bytes.to_vec()) else { return false };
+    add(bytes.to_vec().into())
+}
+
+/// [`add_font`] for a font the program carries, which is not copied.
+pub fn ship_font(bytes: &'static [u8]) -> bool {
+    add(bytes.into())
+}
+
+fn add(bytes: Cow<'static, [u8]>) -> bool {
+    let Some(font) = TrueType::parse_face(bytes, 0) else { return false };
     let mut fonts = FONTS.write().unwrap_or_else(|poisoned| poisoned.into_inner());
     if fonts.iter().any(|f| f.name == font.name && f.num_glyphs == font.num_glyphs) {
         return true;

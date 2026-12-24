@@ -1,9 +1,10 @@
 //! The fonts installed where the host runs reach a workbook (engine contract E9b): a host that
 //! lends them (`KitManager::with_fonts`) sees Chinese text checked and exported in the face its
 //! cell names, by its Chinese name and out of a collection, as `微软雅黑` is installed. The PDF said
-//! `???? Q1`.
+//! `???? Q1`. Text whose font nobody has, or that names a Latin one, is in the face the program
+//! carries.
 //!
-//! Case: `regressions/issue-host-fonts`.
+//! Cases: `regressions/issue-host-fonts`, `regressions/issue-shipped-font`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::{Path, PathBuf};
@@ -146,8 +147,25 @@ async fn chinese_text_is_checked_and_exported_in_the_fonts_the_host_lends() {
     assert!(pdf.contains("+KitionTestHei "), "the PDF carries the font the cell names");
     assert!(reads_back(&pdf), "its text can be read back");
     assert!(!pdf.contains("????"));
+    // A workbook after it, in a Latin font, is in the program's own face, not in that one.
+    let (check, pdf) = titled(&host, workspace.path(), "Arial", "Arial").await;
+    assert!(!check.contains("sheet.missing-glyph"), "{check}");
+    assert!(pdf.contains("+DroidSansFallback ") && !pdf.contains("+KitionTestHei "));
     // A font nobody has is still reported.
     let (check, _) = titled(&host, workspace.path(), "Missing", "Kition Test Missing").await;
     assert!(check.contains("sheet.font-substituted"), "{check}");
+    host.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn chinese_text_in_a_latin_font_is_exported_as_text_by_a_host_without_fonts() {
+    let workspace = tempfile::tempdir().unwrap();
+    let host = kits(workspace.path(), Installed(Vec::new()));
+    for family in ["Calibri", "Arial"] {
+        let (check, pdf) = titled(&host, workspace.path(), family, family).await;
+        assert!(!check.contains("sheet.missing-glyph"), "{family}: {check}");
+        assert!(!check.contains("sheet.font-substituted"), "the program's own face is not a font the host added: {check}");
+        assert!(pdf.contains("+DroidSansFallback ") && reads_back(&pdf) && !pdf.contains("??"), "{family}");
+    }
     host.shutdown().await;
 }

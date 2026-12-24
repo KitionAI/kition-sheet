@@ -1,2 +1,8 @@
+# Local development builds of the headless program embed Droid Sans Fallback from the kition-fonts
+# checkout next to this repository when it exists (bindings/headless/build.rs warns and continues
+# without it).
+[env]
+KITION_FONTS_DIR = { value = "../kition-fonts", relative = true }
+
 [alias]
 xtask = "run --package xtask --"

@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-shipped-font
+feature: sheet.editor.workbook-files
+intent: >-
+  The headless program had no Chinese face, so Chinese text in a Latin font (Calibri, Arial) was
+  exported to PDF as question marks unless the host had lent some font that has it, for any
+  workbook. The program now carries the face the editor gives the engine for such text, and a lent
+  face draws only the text that names it, so a workbook looks the same whatever was open before it.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: lent_fonts
+      filter: chinese_text_in_a_latin_font_is_exported_as_text_by_a_host_without_fonts
+  - cargo-test:
+      package: kition-sheet-kit
+      test: shipped_font
+      filter: a_missing_character_is_drawn_in_the_shipped_face_not_a_lent_one
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

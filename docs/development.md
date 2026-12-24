@@ -63,9 +63,10 @@ cd web && pnpm install && pnpm engine && pnpm test:flow
 
 `pnpm engine` builds `bindings/wasm` into `web/public/engine` and copies fonts from a
 [kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the
-one `KITION_FONTS_DIR` names). `pnpm dev` serves `dev.html`, which hosts the editor the way Kition
-does; `web/package.json` lists the other browser tests (`test:gate-*`, `test:chart`,
-`test:export`, …).
+one `KITION_FONTS_DIR` names). The headless program embeds Droid Sans Fallback from the same checkout;
+built without one, it shows Chinese text as boxes and exports it as `?`. `pnpm dev` serves
+`dev.html`, which hosts the editor the way Kition does; `web/package.json` lists the other browser
+tests (`test:gate-*`, `test:chart`, `test:export`, …).
 
 Shipped code never panics: each crate root denies `unwrap`, `expect`, `panic!` and the like
 outside tests ([architecture.md](architecture.md), Never crash).

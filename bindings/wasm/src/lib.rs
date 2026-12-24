@@ -3797,6 +3797,14 @@ pub fn add_font(bytes: &[u8]) -> usize {
     draw::add_fallback(bytes.to_vec())
 }
 
+/// [`add_font`] for the face the headless program carries: the kit's own, so `check` does not take
+/// it for a font the host added. Returns the faces added.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ship_font(bytes: &'static [u8]) -> usize {
+    kition_sheet_engine::pdf::ship_font(bytes);
+    draw::ship(bytes)
+}
+
 /// Sheet's additions to the exported module, for its embedded editor.
 #[cfg(target_arch = "wasm32")]
 pub mod web {

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Cells, shapes, charts and the PDF use the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). `sheet_check` reported such a font as missing, and the PDF wrote Chinese as `????`. A font whose licence forbids embedding, or with CFF outlines, is drawn in the PDF from its outlines; its text can still be searched and copied.
+- Chinese and Japanese text in a font without those characters (Calibri, Arial) is text in the PDFs, previews and checks an agent gets, in the same font as in the editor, also where no such font is installed; the PDF had `????`. A font the host lends draws only the text that names it, so a workbook no longer looks different after another one was open.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 

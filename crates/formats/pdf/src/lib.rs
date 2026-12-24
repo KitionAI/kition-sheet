@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub use lent::{Lent, LentFace, lend, lent, lent_at};
-pub use truetype::{TrueType, add_font};
+pub use truetype::{TrueType, add_font, ship_font};
 
 /// RGB colour, 0–255 per channel.
 pub type Rgb = [u8; 3];
@@ -198,12 +198,13 @@ enum Source {
     Standard,
     /// A font added for the characters the standard fonts lack ([`add_font`]).
     Added(usize),
-    /// A lent face: the one of the text's family, or one that has a character no other font has.
+    /// The lent face of the text's family.
     Lent(usize),
 }
 
 /// What draws `c` in text set in `font`, whose lent face is `own`; and its width there, in
-/// thousandths of an em.
+/// thousandths of an em. A lent face draws only text that names its family: what a font lacks is
+/// the same whatever other documents asked the host for.
 fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
     if let (Some(lent), Some(width)) = (font.lent, own.and_then(|face| face.width_1000(c))) {
         return (Source::Lent(lent.index), width);
@@ -212,11 +213,8 @@ fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
     if !needs_embedding(c) {
         return (Source::Standard, standard);
     }
-    if let Some((index, added)) = truetype::font_for(c) {
-        return (Source::Added(index), added.width_1000(c).unwrap_or(standard));
-    }
-    match lent::lent_for(c) {
-        Some((index, face)) => (Source::Lent(index), face.width_1000(c).unwrap_or(standard)),
+    match truetype::font_for(c) {
+        Some((index, added)) => (Source::Added(index), added.width_1000(c).unwrap_or(standard)),
         None => (Source::Standard, standard),
     }
 }
