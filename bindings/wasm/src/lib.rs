@@ -43,6 +43,7 @@ mod gesture;
 mod icons;
 mod ids;
 mod instance;
+mod lent_fonts;
 mod live;
 mod live_selection;
 #[cfg(target_arch = "wasm32")]
@@ -139,6 +140,8 @@ const PAINTER_CURSOR: &str = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.
 pub struct SheetDocument {
     session: Session,
     computed: std::cell::RefCell<computed::History>,
+    /// What the host was asked to lend for this workbook ([`KitDocument::font_families`]).
+    fonts: std::cell::RefCell<lent_fonts::Used>,
     faces: Faces,
     /// The text being typed into the active cell, before it is entered.
     editing: Option<Edit>,
@@ -645,6 +648,7 @@ impl SheetDocument {
         Ok(Self {
             session,
             computed: Default::default(),
+            fonts: Default::default(),
             faces,
             editing: None,
             viewport: (0.0, 0.0),
@@ -2617,6 +2621,19 @@ impl KitDocument for SheetDocument {
     /// What is wrong with the workbook (KHP A21): see [`check`].
     fn check(&self) -> Vec<kition_kit::diagnostics::Diagnostic> {
         self.session.active().map(|st| check::check(&st.wb, &self.faces)).unwrap_or_default()
+    }
+
+    /// The font families the workbook's text is drawn with (engine contract E9b): what its host is
+    /// asked to lend.
+    fn font_families(&self) -> Vec<kition_kit::fonts::FontUse> {
+        let (Some(state), Ok(mut used)) = (self.session.active(), self.fonts.try_borrow_mut()) else { return Vec::new() };
+        used.families(&state.wb)
+    }
+
+    /// The font files the host lent, ahead of the faces Kition Sheet ships for the same names
+    /// (engine contract E9b).
+    fn add_fonts(files: Vec<kition_kit::fonts::FontFile>) -> usize {
+        draw::add_lent(files.into_iter().map(|file| (file.bytes, file.indices)).collect())
     }
 
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).

@@ -1046,6 +1046,9 @@ dependencies = [
 [[package]]
 name = "kition-sheet-pdf"
 version = "0.2.7"
+dependencies = [
+ "ttf-parser",
+]
 
 [[package]]
 name = "kition-sheet-xlsx"

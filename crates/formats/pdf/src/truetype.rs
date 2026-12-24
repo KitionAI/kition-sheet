@@ -7,6 +7,7 @@
 //! Only TrueType outlines (`glyf`) are read; files are checked as they are parsed (bounds,
 //! counts) and a malformed font is refused, never trusted.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, RwLock};
 
@@ -22,7 +23,7 @@ fn u32_at(d: &[u8], at: usize) -> Option<u32> {
 
 /// A parsed TrueType font: what layout and embedding need.
 pub struct TrueType {
-    data: Vec<u8>,
+    data: Cow<'static, [u8]>,
     tables: BTreeMap<[u8; 4], (usize, usize)>,
     /// Its PostScript-safe name (letters and digits).
     pub name: String,
@@ -42,14 +43,21 @@ const MAX_GLYPHS: usize = 65_535;
 impl TrueType {
     /// Parses a font file; `None` when it is not a TrueType-outline font or is malformed.
     pub fn parse(data: Vec<u8>) -> Option<TrueType> {
-        let version = u32_at(&data, 0)?;
-        if version != 0x0001_0000 && version != u32::from_be_bytes(*b"true") {
+        TrueType::parse_face(data.into(), 0)
+    }
+
+    /// Parses the face at `index` of a collection, or of a font file (0).
+    pub(crate) fn parse_face(data: Cow<'static, [u8]>, index: u32) -> Option<TrueType> {
+        let collection = data.starts_with(b"ttcf");
+        let start = if collection { u32_at(&data, 12 + 4 * index as usize)? as usize } else { 0 };
+        let version = u32_at(&data, start)?;
+        if (!collection && index != 0) || (version != 0x0001_0000 && version != u32::from_be_bytes(*b"true")) {
             return None;
         }
-        let count = usize::from(u16_at(&data, 4)?);
+        let count = usize::from(u16_at(&data, start.checked_add(4)?)?);
         let mut tables = BTreeMap::new();
         for i in 0..count {
-            let at = 12 + i * 16;
+            let at = start + 12 + i * 16;
             let tag: [u8; 4] = data.get(at..at + 4)?.try_into().ok()?;
             let offset = u32_at(&data, at + 8)? as usize;
             let length = u32_at(&data, at + 12)? as usize;

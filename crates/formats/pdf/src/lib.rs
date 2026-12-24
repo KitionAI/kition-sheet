@@ -6,11 +6,12 @@
 //! - RGBA images as RGB image XObjects with a soft mask for alpha (run-length encoded).
 //! - Coordinates are points with a **top-left origin** (y grows down); text `y` is the baseline.
 //!
-//! Streams are written uncompressed (images use the trivial RunLengthDecode filter) so the crate
-//! needs no dependencies.
+//! Streams are written uncompressed (images use the trivial RunLengthDecode filter); the one
+//! dependency reads the fonts a host lends ([`lend`]).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod lent;
 mod metrics;
 mod truetype;
 
@@ -18,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
+pub use lent::{Lent, LentFace, lend, lent, lent_at};
 pub use truetype::{TrueType, add_font};
 
 /// RGB colour, 0–255 per channel.
@@ -82,6 +84,16 @@ impl Font {
             Font::CourierOblique => "Courier-Oblique",
             Font::CourierBoldOblique => "Courier-BoldOblique",
         }
+    }
+
+    fn is_bold(self) -> bool {
+        use Font::{CourierBold, CourierBoldOblique, HelveticaBold, HelveticaBoldOblique, TimesBold, TimesBoldItalic};
+        matches!(self, HelveticaBold | HelveticaBoldOblique | TimesBold | TimesBoldItalic | CourierBold | CourierBoldOblique)
+    }
+
+    fn is_italic(self) -> bool {
+        use Font::{CourierBoldOblique, CourierOblique, HelveticaBoldOblique, HelveticaOblique, TimesBoldItalic, TimesItalic};
+        matches!(self, HelveticaOblique | HelveticaBoldOblique | TimesItalic | TimesBoldItalic | CourierOblique | CourierBoldOblique)
     }
 
     fn index(self) -> usize {
@@ -153,39 +165,118 @@ fn needs_embedding(c: char) -> bool {
     win_ansi(c) == b'?' && c != '?' && !c.is_control()
 }
 
-/// Width of `text` in points when set in `font` at `size` points: characters the standard
-/// fonts lack are measured in the added font that draws them ([`add_font`]).
-pub fn text_width(font: Font, size: f32, text: &str) -> f32 {
-    let units: u32 = text
-        .chars()
-        .map(|c| {
-            if needs_embedding(c) {
-                truetype::font_for(c).and_then(|(_, f)| f.width_1000(c)).unwrap_or(u32::from(font.char_width(c)))
-            } else {
-                u32::from(font.char_width(c))
-            }
-        })
-        .sum();
+/// What text is set in: a standard font, and the face of the family the text names when the host
+/// lent it ([`lend`]). A character that face lacks is drawn as in the standard font alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TextFont {
+    standard: Font,
+    lent: Option<Lent>,
+}
+
+impl From<Font> for TextFont {
+    fn from(standard: Font) -> TextFont {
+        TextFont { standard, lent: None }
+    }
+}
+
+impl TextFont {
+    /// `family` in the weight and slant of `standard`, which stands in for it when the host has
+    /// not lent it.
+    pub fn named(standard: Font, family: &str) -> TextFont {
+        TextFont { standard, lent: lent(family, standard.is_bold(), standard.is_italic()) }
+    }
+
+    fn face(self) -> Option<Arc<LentFace>> {
+        self.lent.and_then(|lent| lent_at(lent.index))
+    }
+}
+
+/// What draws a character.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    /// The standard font (`?` for a character it lacks).
+    Standard,
+    /// A font added for the characters the standard fonts lack ([`add_font`]).
+    Added(usize),
+    /// A lent face: the one of the text's family, or one that has a character no other font has.
+    Lent(usize),
+}
+
+/// What draws `c` in text set in `font`, whose lent face is `own`; and its width there, in
+/// thousandths of an em.
+fn source(font: TextFont, own: Option<&LentFace>, c: char) -> (Source, u32) {
+    if let (Some(lent), Some(width)) = (font.lent, own.and_then(|face| face.width_1000(c))) {
+        return (Source::Lent(lent.index), width);
+    }
+    let standard = u32::from(font.standard.char_width(c));
+    if !needs_embedding(c) {
+        return (Source::Standard, standard);
+    }
+    if let Some((index, added)) = truetype::font_for(c) {
+        return (Source::Added(index), added.width_1000(c).unwrap_or(standard));
+    }
+    match lent::lent_for(c) {
+        Some((index, face)) => (Source::Lent(index), face.width_1000(c).unwrap_or(standard)),
+        None => (Source::Standard, standard),
+    }
+}
+
+/// Width of `text` in points when set in `font` at `size` points: in the lent face of its family,
+/// and, for characters the standard fonts lack, in the font that draws them ([`add_font`]).
+pub fn text_width(font: impl Into<TextFont>, size: f32, text: &str) -> f32 {
+    let font = font.into();
+    let own = font.face();
+    let units: u32 = text.chars().map(|c| source(font, own.as_deref(), c).1).sum();
     units as f32 * size / 1000.0
 }
 
-/// Whether some added font can draw `c` (so a PDF shows it, rather than `?`).
+/// Whether some font can draw `c` (so a PDF shows it, rather than `?`).
 pub fn can_draw(c: char) -> bool {
-    !needs_embedding(c) || truetype::font_for(c).is_some()
+    source(Font::Helvetica.into(), None, c).0 != Source::Standard || !needs_embedding(c)
 }
 
-/// The glyphs of the added fonts a document uses: per font (its index among the added
-/// fonts), the original glyph of each character id (CID `i + 1`) and the character it shows.
+/// A font of the document that is not a standard one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Embedded {
+    /// A font added at run time, by its index.
+    Added(usize),
+    /// A lent face embedded in the document, by its index.
+    Lent(usize),
+    /// A lent face drawn from its outlines, by its index; stroked too for a synthetic bold.
+    Outlines(usize, bool),
+}
+
+impl Embedded {
+    /// The name a page's content selects the font by.
+    fn resource(self) -> String {
+        match self {
+            Embedded::Added(index) => format!("E{}", index + 1),
+            Embedded::Lent(index) => format!("L{}", index + 1),
+            Embedded::Outlines(index, false) => format!("O{}", index + 1),
+            Embedded::Outlines(index, true) => format!("B{}", index + 1),
+        }
+    }
+}
+
+/// How many glyphs one Type 3 font holds: its character codes are one byte, and 0 is left out.
+const TYPE3_GLYPHS: usize = 255;
+/// The stroke a synthetic bold adds, in ems.
+const BOLD_STROKE: f32 = 0.03;
+/// How far a synthetic italic leans, as in the grid.
+const OBLIQUE: f32 = 0.21;
+
+/// The glyphs of the added and lent fonts a document uses: per font, the original glyph of each
+/// character id (CID `i + 1`) and the character it shows.
 #[derive(Default)]
 struct Embeds {
-    fonts: BTreeMap<usize, (std::collections::HashMap<u16, u16>, Vec<(u16, char)>)>,
+    fonts: BTreeMap<Embedded, (std::collections::HashMap<u16, u16>, Vec<(u16, char)>)>,
 }
 
 impl Embeds {
-    /// The character id of `c` in the added font `index` (assigned on first use).
-    fn cid(&mut self, index: usize, font: &TrueType, c: char) -> Option<u16> {
-        let glyph = font.glyph(c)?;
-        let (map, list) = self.fonts.entry(index).or_default();
+    /// The character id of `c`, drawn by `glyph` of `font` (assigned on first use).
+    fn cid(&mut self, font: Embedded, glyph: Option<u16>, c: char) -> Option<u16> {
+        let glyph = glyph?;
+        let (map, list) = self.fonts.entry(font).or_default();
         if let Some(cid) = map.get(&glyph) {
             return Some(*cid);
         }
@@ -292,7 +383,7 @@ pub struct Page {
     images: Vec<ImageData>,
     depth: u32,
     embeds: Arc<Mutex<Embeds>>,
-    embedded: BTreeSet<usize>,
+    embedded: BTreeSet<Embedded>,
 }
 
 /// Most bytes of content per page before further drawing is dropped (keeps hostile inputs from
@@ -479,62 +570,87 @@ impl Page {
     }
 
     /// Text with its baseline starting at `(x, y)`.
-    pub fn text(&mut self, x: f32, y: f32, size: f32, font: Font, color: Rgb, text: &str) {
+    pub fn text(&mut self, x: f32, y: f32, size: f32, font: impl Into<TextFont>, color: Rgb, text: &str) {
         self.text_rotated(x, y, size, font, color, text, 0.0);
     }
 
     /// Text rotated by `angle` radians (clockwise on the page, like the y-down coordinate
     /// system) about its baseline origin.
-    pub fn text_rotated(&mut self, x: f32, y: f32, size: f32, font: Font, color: Rgb, text: &str, angle: f32) {
+    pub fn text_rotated(&mut self, x: f32, y: f32, size: f32, font: impl Into<TextFont>, color: Rgb, text: &str, angle: f32) {
         if text.is_empty() || !(size.is_finite() && size > 0.0) {
             return;
         }
-        let fi = font.index();
+        let font = font.into();
         let (sn, cs) = if angle.is_finite() { angle.sin_cos() } else { (0.0, 1.0) };
         let size = size.min(10_000.0);
-        // Runs: the standard font, or an added font for characters it lacks.
-        let mut runs: Vec<(Option<usize>, String)> = Vec::new();
+        // Runs, each in one font, with where each starts along the baseline.
+        let own = font.face();
+        let mut runs: Vec<(Source, String, f32)> = Vec::new();
+        let mut pen = 0.0;
         for c in text.chars() {
-            let embedded = if needs_embedding(c) { truetype::font_for(c).map(|(i, _)| i) } else { None };
+            let (which, width) = source(font, own.as_deref(), c);
             match runs.last_mut() {
-                Some((which, run)) if *which == embedded => run.push(c),
-                _ => runs.push((embedded, c.to_string())),
+                Some((last, run, _)) if *last == which => run.push(c),
+                _ => runs.push((which, c.to_string(), pen)),
             }
+            pen += width as f32 * size / 1000.0;
         }
         // Clockwise in y-down = counter-clockwise negated in PDF's y-up space.
         let mut s = format!("BT\n{}\n{} {} {} {} {} {} Tm\n", rgb_op(color, false), n(cs), n(-sn), n(sn), n(cs), n(x), n(self.y(y)));
-        let bold = matches!(
-            font,
-            Font::HelveticaBold | Font::HelveticaBoldOblique | Font::TimesBold | Font::TimesBoldItalic | Font::CourierBold | Font::CourierBoldOblique
-        );
-        for (which, run) in runs {
-            match which.and_then(|i| truetype::font_at(i).map(|f| (i, f))) {
-                Some((index, face)) => {
-                    let mut hex = String::with_capacity(run.len() * 4 + 2);
-                    hex.push('<');
-                    if let Ok(mut embeds) = self.embeds.lock() {
-                        for c in run.chars() {
-                            let cid = embeds.cid(index, &face, c).unwrap_or(0);
-                            let _ = write!(hex, "{cid:04X}");
-                        }
-                    }
-                    hex.push('>');
-                    self.embedded.insert(index);
-                    // An added font has one face: bold is drawn by stroking its outlines too.
-                    if bold {
-                        let _ = write!(s, "{}\n2 Tr {} w\n", rgb_op(color, true), n(size * 0.03));
-                    }
-                    let _ = writeln!(s, "/E{} {} Tf\n{} Tj", index + 1, n(size), hex);
-                    if bold {
-                        s.push_str("0 Tr\n");
-                    }
+        let mut leaning = false;
+        for (which, run, start) in runs {
+            // The text's own face says what it lacks; a face that only fills in for another font's
+            // missing characters has one weight, and stands upright.
+            let (bold, italic) = match (which, font.lent) {
+                (Source::Lent(index), Some(lent)) if lent.index == index => (lent.bold, lent.italic),
+                _ => (font.standard.is_bold(), false),
+            };
+            if italic != leaning {
+                leaning = italic;
+                let lean = if italic { OBLIQUE } else { 0.0 };
+                let (at_x, at_y) = (x + start * cs, self.y(y) - start * sn);
+                let _ = writeln!(s, "{} {} {} {} {} {} Tm", n(cs), n(-sn), n(sn + lean * cs), n(cs - lean * sn), n(at_x), n(at_y));
+            }
+            let drawn = match which {
+                Source::Standard => None,
+                Source::Added(index) => truetype::font_at(index).map(|face| (Embedded::Added(index), Glyphs::Added(face))),
+                Source::Lent(index) => lent_at(index).map(|face| {
+                    (if face.embedded().is_some() { Embedded::Lent(index) } else { Embedded::Outlines(index, bold) }, Glyphs::Lent(face))
+                }),
+            };
+            let Some((embedded, glyphs)) = drawn else {
+                let fi = font.standard.index();
+                if let Some(f) = self.fonts.get_mut(fi) {
+                    *f = true;
                 }
-                None => {
-                    if let Some(f) = self.fonts.get_mut(fi) {
-                        *f = true;
-                    }
-                    let _ = writeln!(s, "/F{} {} Tf\n{} Tj", fi + 1, n(size), pdf_string(&run));
+                let _ = writeln!(s, "/F{} {} Tf\n{} Tj", fi + 1, n(size), pdf_string(&run));
+                continue;
+            };
+            let cids: Vec<u16> = match self.embeds.lock() {
+                Ok(mut embeds) => run.chars().map(|c| embeds.cid(embedded, glyphs.glyph(c), c).unwrap_or(0)).collect(),
+                Err(_) => Vec::new(),
+            };
+            self.embedded.insert(embedded);
+            if let Embedded::Outlines(..) = embedded {
+                // The glyphs are stroked by their own procedures, in the stroking colour.
+                if bold {
+                    let _ = writeln!(s, "{}", rgb_op(color, true));
                 }
+                for part in cids.chunk_by(|a, b| type3_code(*a).0 == type3_code(*b).0) {
+                    let hex: String = part.iter().map(|cid| format!("{:02X}", type3_code(*cid).1)).collect();
+                    let chunk = part.first().map_or(0, |cid| type3_code(*cid).0);
+                    let _ = writeln!(s, "/{}_{chunk} {} Tf\n<{hex}> Tj", embedded.resource(), n(size));
+                }
+                continue;
+            }
+            let hex: String = cids.iter().map(|cid| format!("{cid:04X}")).collect();
+            // An added font has one face: bold is drawn by stroking its outlines too.
+            if bold {
+                let _ = write!(s, "{}\n2 Tr {} w\n", rgb_op(color, true), n(size * BOLD_STROKE));
+            }
+            let _ = writeln!(s, "/{} {} Tf\n<{hex}> Tj", embedded.resource(), n(size));
+            if bold {
+                s.push_str("0 Tr\n");
             }
         }
         s.push_str("ET");
@@ -561,6 +677,121 @@ impl Page {
         let s = format!("q {} 0 0 {} {} {} cm /Im{} Do Q", n(w), n(h), n(x), n(self.y(y + h)), idx + 1);
         self.op(&s);
     }
+}
+
+/// The Type 3 font (of the several one face may need) and the code in it of a character id; code 0,
+/// which no font defines, for id 0.
+fn type3_code(cid: u16) -> (usize, usize) {
+    match usize::from(cid).checked_sub(1) {
+        Some(at) => (at / TYPE3_GLYPHS, at % TYPE3_GLYPHS + 1),
+        None => (0, 0),
+    }
+}
+
+/// A font whose glyphs text is written in.
+enum Glyphs {
+    Added(Arc<TrueType>),
+    Lent(Arc<LentFace>),
+}
+
+impl Glyphs {
+    fn glyph(&self, c: char) -> Option<u16> {
+        match self {
+            Glyphs::Added(face) => face.glyph(c),
+            Glyphs::Lent(face) => face.glyph(c),
+        }
+    }
+}
+
+/// A stream object holding `data`; `entries` go in its dictionary.
+fn stream(entries: &str, data: &[u8]) -> Vec<u8> {
+    let mut object = format!("<< /Length {}{entries} >>\nstream\n", data.len()).into_bytes();
+    object.extend_from_slice(data);
+    object.extend_from_slice(b"\nendstream");
+    object
+}
+
+/// A `ToUnicode` map of character codes `digits` hexadecimal digits long: `chars[i]` is what code
+/// `i + 1` shows.
+fn to_unicode(digits: usize, chars: &[char]) -> Vec<u8> {
+    let mut cmap = format!(
+        "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<{}> <{}>\nendcodespacerange\n",
+        "0".repeat(digits),
+        "F".repeat(digits)
+    );
+    for chunk in chars.iter().enumerate().collect::<Vec<_>>().chunks(100) {
+        let _ = writeln!(cmap, "{} beginbfchar", chunk.len());
+        for (i, c) in chunk {
+            let mut units = [0u16; 2];
+            let hex: String = c.encode_utf16(&mut units).iter().map(|u| format!("{u:04X}")).collect();
+            let _ = writeln!(cmap, "<{:0digits$X}> <{hex}>", i + 1);
+        }
+        cmap.push_str("endbfchar\n");
+    }
+    cmap.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend");
+    cmap.into_bytes()
+}
+
+/// A subset of `face` as a CID-keyed font: the objects from number `base` on. `list` is the glyph
+/// and the character of each character id, `tag` sets the subset's name apart.
+fn cid_font(face: &TrueType, list: &[(u16, char)], base: u32, tag: usize) -> Vec<Vec<u8>> {
+    let tag: String = (0..6).map(|i| char::from(b'A' + ((tag * 7 + i * 3 + list.len()) % 26) as u8)).collect();
+    let name = format!("{tag}+{}", face.name);
+    let glyphs: Vec<u16> = std::iter::once(0).chain(list.iter().map(|(g, _)| *g)).collect();
+    // Composite glyphs' parts go after the glyphs shown, so character ids stay as assigned.
+    let mut all = glyphs.clone();
+    let shown: std::collections::HashSet<u16> = glyphs.iter().copied().collect();
+    all.extend(face.closure(glyphs.iter().copied()).into_iter().filter(|g| !shown.contains(g)));
+    let chars: Vec<(char, u16)> = list.iter().enumerate().map(|(i, (_, c))| (*c, i as u16 + 1)).collect();
+    let file = face.subset(&all, &chars).unwrap_or_default();
+    let scale = |v: u16| u32::from(v) * 1000 / u32::from(face.units_per_em);
+    let widths: Vec<String> = list.iter().map(|(g, _)| scale(face.advance(*g)).to_string()).collect();
+    let [x0, y0, x1, y1] = face.bbox_1000();
+    let (ascent, descent) = face.metrics_1000();
+    let font = format!(
+        "<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {} 0 R >>",
+        base + 1,
+        base + 4
+    );
+    let descendant = format!(
+        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W [1 [{}]] /CIDToGIDMap /Identity >>",
+        base + 2,
+        widths.join(" ")
+    );
+    let descriptor = format!(
+        "<< /Type /FontDescriptor /FontName /{name} /Flags 4 /FontBBox [{x0} {y0} {x1} {y1}] /ItalicAngle 0 /Ascent {ascent} /Descent {descent} /CapHeight {ascent} /StemV 80 /FontFile2 {} 0 R >>",
+        base + 3
+    );
+    let shows: Vec<char> = list.iter().map(|(_, c)| *c).collect();
+    vec![
+        font.into_bytes(),
+        descendant.into_bytes(),
+        descriptor.into_bytes(),
+        stream(&format!(" /Length1 {}", file.len()), &file),
+        stream("", &to_unicode(4, &shows)),
+    ]
+}
+
+/// Glyphs of `face` drawn from their outlines as a Type 3 font: the objects from number `base` on.
+/// `list` is the glyph and the character of each code; `bold` strokes the outlines too.
+fn type3_font(face: &LentFace, list: &[(u16, char)], base: u32, bold: bool) -> Vec<Vec<u8>> {
+    let stroke = bold.then_some(BOLD_STROKE * 1000.0);
+    let names: String = (1..=list.len()).map(|code| format!("/g{code} ")).collect();
+    let procedures: String = (1..=list.len()).map(|code| format!("/g{code} {} 0 R ", base + 2 + code as u32)).collect();
+    let widths: Vec<String> = list.iter().map(|(glyph, _)| face.advance_1000(*glyph).to_string()).collect();
+    let [x0, y0, x1, y1] = face.bbox_1000();
+    let font = format!(
+        "<< /Type /Font /Subtype /Type3 /FontBBox [{x0} {y0} {x1} {y1}] /FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << {procedures}>> /Encoding << /Type /Encoding /Differences [1 {names}] >> /FirstChar 1 /LastChar {} /Widths [{}] /FontDescriptor {} 0 R /Resources << >> /ToUnicode {} 0 R >>",
+        list.len(),
+        widths.join(" "),
+        base + 1,
+        base + 2
+    );
+    let descriptor = format!("<< /Type /FontDescriptor /FontName /{} /Flags 4 /ItalicAngle 0 >>", face.postscript());
+    let shows: Vec<char> = list.iter().map(|(_, c)| *c).collect();
+    let mut objects = vec![font.into_bytes(), descriptor.into_bytes(), stream("", &to_unicode(2, &shows))];
+    objects.extend(list.iter().map(|(glyph, _)| stream("", face.procedure(*glyph, stroke).as_bytes())));
+    objects
 }
 
 /// Document metadata.
@@ -683,80 +914,39 @@ impl PdfDoc {
                 objects.push((*id, format!("<< /Type /Font /Subtype /Type1 /BaseFont /{name}{enc} >>").into_bytes()));
             }
         }
-        // The added fonts the pages use: a subset of each, as a CID-keyed font.
-        let used_embedded: BTreeSet<usize> = self.pages.iter().flat_map(|p| p.embedded.iter().copied()).collect();
+        // The added and lent fonts the pages use.
+        let used_embedded: BTreeSet<Embedded> = self.pages.iter().flat_map(|p| p.embedded.iter().copied()).collect();
         let embeds = match self.embeds.lock() {
             Ok(mut e) => std::mem::take(&mut e.fonts),
             Err(poisoned) => std::mem::take(&mut poisoned.into_inner().fonts),
         };
-        for index in used_embedded {
-            let (Some(face), Some((_, list))) = (truetype::font_at(index), embeds.get(&index)) else { continue };
-            let base = next;
-            next += 5;
-            let tag: String = (0..6).map(|i| char::from(b'A' + ((index * 7 + i * 3 + list.len()) % 26) as u8)).collect();
-            let name = format!("{tag}+{}", face.name);
-            let glyphs: Vec<u16> = std::iter::once(0).chain(list.iter().map(|(g, _)| *g)).collect();
-            // Composite glyphs' parts go after the glyphs shown, so character ids stay as assigned.
-            let mut all = glyphs.clone();
-            for g in face.closure(glyphs.iter().copied()) {
-                if !all.contains(&g) {
-                    all.push(g);
+        for font in used_embedded {
+            let Some((_, list)) = embeds.get(&font) else { continue };
+            let name = font.resource();
+            let made: Vec<(String, Vec<Vec<u8>>)> = match font {
+                Embedded::Added(index) => truetype::font_at(index).map(|face| (name, cid_font(&face, list, next, index))).into_iter().collect(),
+                Embedded::Lent(index) => {
+                    let face = lent_at(index);
+                    face.as_ref().and_then(|face| face.embedded()).map(|face| (name, cid_font(face, list, next, index + 1000))).into_iter().collect()
+                }
+                Embedded::Outlines(index, bold) => {
+                    let Some(face) = lent_at(index) else { continue };
+                    let mut base = next;
+                    let fonts = list.chunks(TYPE3_GLYPHS).enumerate().map(|(chunk, list)| {
+                        let made = type3_font(&face, list, base, bold);
+                        base += made.len() as u32;
+                        (format!("{name}_{chunk}"), made)
+                    });
+                    fonts.collect()
+                }
+            };
+            for (name, parts) in made {
+                let _ = write!(font_dict, "/{name} {next} 0 R ");
+                for object in parts {
+                    objects.push((next, object));
+                    next += 1;
                 }
             }
-            let chars: Vec<(char, u16)> = list.iter().enumerate().map(|(i, (_, c))| (*c, i as u16 + 1)).collect();
-            let file = face.subset(&all, &chars).unwrap_or_default();
-            let scale = |v: u16| u32::from(v) * 1000 / u32::from(face.units_per_em);
-            let widths: Vec<String> = list.iter().map(|(g, _)| scale(face.advance(*g)).to_string()).collect();
-            let [x0, y0, x1, y1] = face.bbox_1000();
-            let (ascent, descent) = face.metrics_1000();
-            objects.push((
-                base,
-                format!(
-                    "<< /Type /Font /Subtype /Type0 /BaseFont /{name} /Encoding /Identity-H /DescendantFonts [{} 0 R] /ToUnicode {} 0 R >>",
-                    base + 1,
-                    base + 4
-                )
-                .into_bytes(),
-            ));
-            objects.push((
-                base + 1,
-                format!(
-                    "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{name} /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor {} 0 R /DW 1000 /W [1 [{}]] /CIDToGIDMap /Identity >>",
-                    base + 2,
-                    widths.join(" ")
-                )
-                .into_bytes(),
-            ));
-            objects.push((
-                base + 2,
-                format!(
-                    "<< /Type /FontDescriptor /FontName /{name} /Flags 4 /FontBBox [{x0} {y0} {x1} {y1}] /ItalicAngle 0 /Ascent {ascent} /Descent {descent} /CapHeight {ascent} /StemV 80 /FontFile2 {} 0 R >>",
-                    base + 3
-                )
-                .into_bytes(),
-            ));
-            let mut o = format!("<< /Length {} /Length1 {} >>\nstream\n", file.len(), file.len()).into_bytes();
-            o.extend_from_slice(&file);
-            o.extend_from_slice(b"\nendstream");
-            objects.push((base + 3, o));
-            let mut cmap = String::from(
-                "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
-            );
-            for chunk in list.iter().enumerate().collect::<Vec<_>>().chunks(100) {
-                let _ = writeln!(cmap, "{} beginbfchar", chunk.len());
-                for (i, (_, c)) in chunk {
-                    let mut units = [0u16; 2];
-                    let hex: String = c.encode_utf16(&mut units).iter().map(|u| format!("{u:04X}")).collect();
-                    let _ = writeln!(cmap, "<{:04X}> <{hex}>", i + 1);
-                }
-                cmap.push_str("endbfchar\n");
-            }
-            cmap.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend");
-            let mut o = format!("<< /Length {} >>\nstream\n", cmap.len()).into_bytes();
-            o.extend_from_slice(cmap.as_bytes());
-            o.extend_from_slice(b"\nendstream");
-            objects.push((base + 4, o));
-            let _ = write!(font_dict, "/E{} {} 0 R ", index + 1, base);
         }
         for page in &mut self.pages {
             while page.depth > 0 {

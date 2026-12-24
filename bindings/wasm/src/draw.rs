@@ -3,7 +3,7 @@
 
 use std::sync::RwLock;
 
-use ab_glyph::{Font, FontArc, FontVec, PxScale, ScaleFont, VariableFont};
+use ab_glyph::{Font, FontArc, FontRef, FontVec, PxScale, ScaleFont, VariableFont};
 
 pub type Rgba = [u8; 4];
 
@@ -24,11 +24,15 @@ impl Faces {
         })
     }
 
-    /// The face a cell set in the font `name` is drawn in: the open, metric-compatible stand-in
-    /// for a proprietary font when the editor has added it, so text takes the width it
-    /// takes in that font; else Ubuntu Light or Hack. `bold` and `italic` in the answer are what is left to
+    /// The face a cell set in the font `name` is drawn in: the font itself when the host lent it
+    /// ([`add_lent`]); else the open, metric-compatible stand-in for a proprietary font when the
+    /// editor has added it, so text takes the width it takes in that font; else Ubuntu Light or
+    /// Hack. `bold` and `italic` in the answer are what is left to
     /// synthesise (the stand-in has no such face).
     pub fn pick(&self, name: &str, bold: bool, italic: bool) -> Picked {
+        if let Some(lent) = lent(name, bold, italic) {
+            return lent;
+        }
         self.pick_from(&FAMILIES.read().unwrap_or_else(|poisoned| poisoned.into_inner()), name, bold, italic)
     }
 
@@ -72,6 +76,9 @@ impl Faces {
     /// `None` when a face of the font `name`'s family (or its stand-in's) has been added; else
     /// what it is drawn in instead.
     pub fn substitute(&self, name: &str) -> Option<Substitute> {
+        if lent(name, false, false).is_some() {
+            return None;
+        }
         let lower = name.trim().to_ascii_lowercase();
         let stand_in = STAND_INS.iter().find(|(office, _)| *office == lower).map(|(_, open)| *open);
         let family = stand_in.unwrap_or(lower.as_str());
@@ -198,6 +205,32 @@ static LAST: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
 /// The families of [`LAST`], as their font files name them.
 const ONE_SCRIPT: &[&str] = &["nanumgothic"];
 
+/// The faces the host lent, by their place among the lent faces (`kition_sheet_engine::pdf::lent`,
+/// which finds a family's nearest). They draw the text that names them; for a character another
+/// face lacks they are tried after every other face, so what draws it does not depend on which
+/// fonts other text asked for.
+static LENT: RwLock<Vec<(usize, FontArc)>> = RwLock::new(Vec::new());
+
+/// Adds the faces of font files the host lent (engine contract E9b), each file with the indices of
+/// its faces to add (every face when there are none), for the grid and for the PDF export. Answers
+/// how many it added.
+pub fn add_lent(files: Vec<(Vec<u8>, Vec<u32>)>) -> usize {
+    let added = files.into_iter().map(|(bytes, indices)| kition_sheet_engine::pdf::lend(bytes, &indices)).sum();
+    let mut faces = LENT.write().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let from = faces.last().map_or(0, |(index, _)| index + 1);
+    let new = (from..).map_while(|index| Some((index, kition_sheet_engine::pdf::lent_at(index)?.file())));
+    faces.extend(new.filter_map(|(index, (data, face))| Some((index, FontArc::from(FontRef::try_from_slice_and_index(data, face).ok()?)))));
+    added
+}
+
+/// The lent face for the font `name`.
+fn lent(name: &str, bold: bool, italic: bool) -> Option<Picked> {
+    let lent = kition_sheet_engine::pdf::lent(name, bold, italic)?;
+    let faces = LENT.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let (_, face) = faces.iter().find(|(index, _)| *index == lent.index)?;
+    Some(Picked { face: face.clone(), bold: lent.bold, italic: lent.italic })
+}
+
 /// Adds a font file (TTF or OTF): a stand-in for a proprietary font joins its family; any other
 /// face draws the cells set in its family (JetBrains Mono for `JetBrains Mono`) and is a fallback for
 /// characters other faces lack. Answers how many faces it added.
@@ -230,10 +263,12 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
     }
     let fallbacks = FALLBACKS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let lent = LENT.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     fallbacks
         .iter()
         .chain(built_in())
         .chain(last.iter())
+        .chain(lent.iter().map(|(_, face)| face))
         .enumerate()
         .find(|(_, face)| face.glyph_id(c).0 != 0)
         .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))

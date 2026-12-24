@@ -4,9 +4,11 @@ version.workspace = true
 publish = false
 edition.workspace = true
 license.workspace = true
-description = "Kition Sheet's tiny self-contained PDF 1.7 writer (standard 14 fonts, vector drawing, RGBA images)"
+description = "Kition Sheet's tiny PDF 1.7 writer (standard 14 fonts, vector drawing, RGBA images)"
 
 [lints]
 workspace = true
 
 [dependencies]
+# Reads the fonts a host lends: their names, metrics and outlines.
+ttf-parser = "0.25"

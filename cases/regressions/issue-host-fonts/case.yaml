@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-host-fonts
+feature: sheet.editor.workbook-files
+intent: >-
+  Sheet never asked its host for a font (engine contract E9b), so Chinese text whose font the host
+  lends was reported as missing and exported to PDF as question marks. The text is now in the lent
+  face, found by its Chinese name and out of a collection: embedded, or drawn from its outlines when
+  its licence forbids embedding or its outlines are CFF, and read back as text either way.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: lent_fonts
+      filter: chinese_text_is_checked_and_exported_in_the_fonts_the_host_lends
+  - cargo-test:
+      package: kition-sheet-pdf
+      test: lent_fonts
+      filter: text_is_set_in_the_lent_face_its_font_names
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

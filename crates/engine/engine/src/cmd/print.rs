@@ -11,7 +11,7 @@
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
-use kition_sheet_pdf::{Font, Page, PdfDoc, Rgb};
+use kition_sheet_pdf::{Font, Page, PdfDoc, Rgb, TextFont};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -557,12 +557,18 @@ fn cell_look(wb: &Workbook, si: usize, sh: &Sheet, c: CellRef, cf: &mut Option<c
     Look { style, fill, cf: cfl }
 }
 
-/// PDF measurement for chart layout.
-struct PdfMeasure;
+/// What the text of charts, shapes and diagrams without a font of its own is set in: the theme's
+/// body font when the host lends it, else Helvetica.
+fn body_font(theme: &kition_sheet_model::Theme, bold: bool) -> TextFont {
+    TextFont::named(if bold { Font::HelveticaBold } else { Font::Helvetica }, &theme.minor_font)
+}
 
-impl kition_sheet_chart::Measure for PdfMeasure {
+/// PDF measurement for chart layout, in the theme's body font.
+struct PdfMeasure<'a>(&'a kition_sheet_model::Theme);
+
+impl kition_sheet_chart::Measure for PdfMeasure<'_> {
     fn text_width(&self, text: &str, size: f32, bold: bool) -> f32 {
-        kition_sheet_pdf::text_width(if bold { Font::HelveticaBold } else { Font::Helvetica }, size, text)
+        kition_sheet_pdf::text_width(body_font(self.0, bold), size, text)
     }
 }
 
@@ -583,8 +589,8 @@ impl Xf {
     }
 }
 
-/// Draws chart primitives onto a page.
-fn draw_prims(pg: &mut Page, prims: &[kition_sheet_chart::Prim], xf: Xf) {
+/// Draws chart primitives onto a page, their text in the body font of `theme`.
+fn draw_prims(pg: &mut Page, theme: &kition_sheet_model::Theme, prims: &[kition_sheet_chart::Prim], xf: Xf) {
     use kition_sheet_chart::{HAlign as H, Prim, VAlign as V};
     let k = xf.k;
     for p in prims {
@@ -627,7 +633,7 @@ fn draw_prims(pg: &mut Page, prims: &[kition_sheet_chart::Prim], xf: Xf) {
                 }
             }
             Prim::Text { x, y, text, size, color, bold, align, valign, rotation } => {
-                let font = if *bold { Font::HelveticaBold } else { Font::Helvetica };
+                let font = body_font(theme, *bold);
                 let size = size * k;
                 let w = kition_sheet_pdf::text_width(font, size, text);
                 let dx = match align {
@@ -651,7 +657,8 @@ fn draw_prims(pg: &mut Page, prims: &[kition_sheet_chart::Prim], xf: Xf) {
 const PAD_PX: f32 = 2.0;
 
 /// Word-wraps `text` to `width` points.
-fn wrap_lines(text: &str, font: Font, size: f32, width: f32) -> Vec<String> {
+fn wrap_lines(text: &str, font: impl Into<TextFont>, size: f32, width: f32) -> Vec<String> {
+    let font = font.into();
     let mut out = Vec::new();
     for para in text.split('\n') {
         let mut line = String::new();
@@ -756,8 +763,10 @@ fn draw_border(pg: &mut Page, b: &BorderLine, wb: &Workbook, x0: f32, y0: f32, x
     pg.stroke_line_dashed(x0, y0, x1, y1, lw, color, &border_dash(b.style, k));
 }
 
-fn font_for(style: &Style) -> Font {
-    Font::styled(Font::family_for(&style.font.name), style.font.bold, style.font.italic)
+/// What a cell's text is set in: its own font when the host lends it, else a standard font like it.
+fn font_for(style: &Style) -> TextFont {
+    let standard = Font::styled(Font::family_for(&style.font.name), style.font.bold, style.font.italic);
+    TextFont::named(standard, &style.font.name)
 }
 
 /// Draws the cells of a block: fills, gridlines, data bars, borders and text.
@@ -1135,7 +1144,7 @@ fn draw_shape(pg: &mut Page, wb: &Workbook, shp: &Shape, at: (f32, f32, f32, f32
                 p => p,
             })
             .collect();
-        draw_prims(pg, &prims, Xf { ox: x, oy: y, k });
+        draw_prims(pg, &wb.theme, &prims, Xf { ox: x, oy: y, k });
     } else {
         // The picture covers the shape's box turned about its centre, and the pen around it.
         let pad = 8.0 + size.0.max(size.1) * 0.5;
@@ -1174,7 +1183,8 @@ fn draw_shape(pg: &mut Page, wb: &Workbook, shp: &Shape, at: (f32, f32, f32, f32
         return;
     }
     let font_of = |run: &crate::shape_text::ShapeTextRun| {
-        Font::styled(run.font.as_deref().map_or(kition_sheet_pdf::Family::Sans, Font::family_for), run.bold, run.italic)
+        let standard = Font::styled(run.font.as_deref().map_or(kition_sheet_pdf::Family::Sans, Font::family_for), run.bold, run.italic);
+        TextFont::named(standard, crate::shape_text::family(run, &wb.theme))
     };
     let measure = |run: &crate::shape_text::ShapeTextRun, size: f32, s: &str| kition_sheet_pdf::text_width(font_of(run), size, s);
     for piece in crate::shape_text::layout(&text, size.0, size.1, &measure).iter().take(5000) {
@@ -1214,7 +1224,7 @@ fn draw_objects(pg: &mut Page, wb: &Workbook, si: usize, sh: &Sheet, b: &Block) 
         let (x, y, w, h) = b.rect(RangeRef::cell(sp.cell));
         let (wpx, hpx) = (w / b.k, h / b.k);
         let prims = kition_sheet_chart::render_sparkline(sp.kind, &vals, [color[0], color[1], color[2], 255], sp.markers, wpx, hpx);
-        draw_prims(pg, &prims, Xf { ox: x, oy: y, k: b.k });
+        draw_prims(pg, &wb.theme, &prims, Xf { ox: x, oy: y, k: b.k });
     }
     for im in &sh.images {
         let r = anchor_rect(sh, &im.anchor);
@@ -1245,7 +1255,7 @@ fn draw_objects(pg: &mut Page, wb: &Workbook, si: usize, sh: &Sheet, b: &Block) 
         }
         let (x, y, _, _) = place(r);
         let drawing = kition_sheet_chart::render_diagram(d, &wb.theme, r.2 as f32, r.3 as f32, false);
-        draw_prims(pg, &drawing.prims, Xf { ox: x, oy: y, k: b.k });
+        draw_prims(pg, &wb.theme, &drawing.prims, Xf { ox: x, oy: y, k: b.k });
         for ([ix, iy, iw, ih], i) in drawing.images {
             let Some(part) = d.drawing_parts.get(i) else { continue };
             let (w, h) = (iw * b.k, ih * b.k);
@@ -1262,8 +1272,8 @@ fn draw_objects(pg: &mut Page, wb: &Workbook, si: usize, sh: &Sheet, b: &Block) 
         }
         let (x, y, _, _) = place(r);
         let data = kition_sheet_chart::resolve(wb, si, ch);
-        let prims = kition_sheet_chart::render(ch, &data, r.2 as f32, r.3 as f32, &PdfMeasure);
-        draw_prims(pg, &prims, Xf { ox: x, oy: y, k: b.k });
+        let prims = kition_sheet_chart::render(ch, &data, r.2 as f32, r.3 as f32, &PdfMeasure(&wb.theme));
+        draw_prims(pg, &wb.theme, &prims, Xf { ox: x, oy: y, k: b.k });
     }
     pg.restore();
 }
@@ -1303,7 +1313,8 @@ fn draw_headings(pg: &mut Page, b: &Block, col_heads: bool, row_heads: bool, at:
     }
 }
 
-fn draw_header_footer(pg: &mut Page, lay: &SheetLayout, cx: &HfContext) {
+/// Draws the page's header and footer in the font `family`.
+fn draw_header_footer(pg: &mut Page, lay: &SheetLayout, cx: &HfContext, family: &str) {
     let [l, r, _, _, hm, fm] = lay.margins;
     let pw = lay.page_w;
     let ph = lay.page_h;
@@ -1317,7 +1328,7 @@ fn draw_header_footer(pg: &mut Page, lay: &SheetLayout, cx: &HfContext) {
                 continue;
             }
             let size = sec.size.unwrap_or(10.0).clamp(1.0, 72.0);
-            let font = Font::styled(kition_sheet_pdf::Family::Sans, sec.bold, sec.italic);
+            let font = TextFont::named(Font::styled(kition_sheet_pdf::Family::Sans, sec.bold, sec.italic), family);
             let lines: Vec<&str> = sec.text.split('\n').take(20).collect();
             let n = lines.len() as f32;
             for (j, line) in lines.iter().enumerate() {
@@ -1429,7 +1440,7 @@ pub fn render_pdf(wb: &Workbook, layouts: &[SheetLayout], file: &str, path: &str
                 date: date.clone(),
                 time: time.clone(),
             };
-            draw_header_footer(pg, lay, &cx);
+            draw_header_footer(pg, lay, &cx, &wb.styles.get(StyleId::DEFAULT).font.name);
         }
     }
     let n = doc.page_count();

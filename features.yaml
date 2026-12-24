@@ -651,6 +651,7 @@ features:
       - sheet.editor.workbook-files/unknown-parts
       - regressions/issue-text-too-small
       - regressions/issue-pdf-chinese
+      - regressions/issue-host-fonts
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing

@@ -18,6 +18,16 @@ pub struct Piece<'a> {
     pub run: &'a ShapeTextRun,
 }
 
+/// The font a run is set in: its own (a theme font, named as `+mn-lt` or `+mj-lt`, is the
+/// theme's), else the theme's body font.
+pub fn family<'a>(run: &'a ShapeTextRun, theme: &'a kition_sheet_model::Theme) -> &'a str {
+    match run.font.as_deref() {
+        Some(font) if font.starts_with("+mj") => &theme.major_font,
+        Some(font) if !font.starts_with('+') => font,
+        _ => &theme.minor_font,
+    }
+}
+
 /// Whether a line may break before `c` (East Asian scripts break between characters).
 fn breaks_around(c: char) -> bool {
     matches!(c as u32, 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0xFF00..=0xFFEF)
