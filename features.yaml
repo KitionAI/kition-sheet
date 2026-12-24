@@ -633,6 +633,8 @@ features:
       - crates/formats/xlsx/src/kept.rs
       - crates/engine/model/src/kept.rs
       - crates/formats/pdf/src/truetype.rs
+      - crates/formats/pdf/src/package.rs
+      - bindings/wasm/src/lent_fonts.rs
       - crates/formats/pdf/src/lib.rs
       - bindings/wasm/src/lib.rs
       - bindings/wasm/src/draw.rs
@@ -653,6 +655,7 @@ features:
       - regressions/issue-pdf-chinese
       - regressions/issue-host-fonts
       - regressions/issue-shipped-font
+      - regressions/issue-package-fonts
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing

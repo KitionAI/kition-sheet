@@ -11,8 +11,9 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$repo/target}"
 cd "$repo"
 wasm-pack build bindings/wasm --target web --release --no-typescript --out-dir "$web/public/engine"
 rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
-# Chinese text needs a CJK face the web build does not embed: the editor gives the engine this one
-# (from the kition-fonts checkout next to the repository, or KITION_FONTS_DIR) before it opens.
+# The faces the web build does not embed, from the kition-fonts checkout next to the repository (or
+# KITION_FONTS_DIR). The engine knows what these files hold (crates/formats/pdf/src/package.rs lists
+# them) and asks the editor for each once a workbook's text needs it. Chinese:
 fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/droid-sans-fallback"
 rm -rf "$web/public/fonts"
 if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
@@ -22,7 +23,7 @@ if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
 else
   echo "warning: no kition-fonts checkout at $fonts; Chinese text will show as boxes" >&2
 fi
-# Korean, which Droid Sans Fallback lacks: the editor gives the engine this one after a workbook opens.
+# Korean, which Droid Sans Fallback lacks.
 korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
 if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
   mkdir -p "$web/public/fonts"

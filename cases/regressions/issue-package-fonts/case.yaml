@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-package-fonts
+feature: sheet.editor.workbook-files
+intent: >-
+  The editor read every font file of its package (16 files, 16 MB) before a workbook opened, and
+  the Korean one after it. The engine now knows what each file holds and asks for those the
+  workbook's text needs, on every sheet, in a picture and in a PDF, before the grid is painted; the
+  workbook is then drawn and exported as with every file, and a file that cannot be read leaves its
+  text to the other faces.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: a plan to share the kits' font code
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: package_fonts
+      filter: a_workbook_asks_for_the_files_its_text_needs_and_is_drawn_as_with_every_file
+  - cargo-test:
+      package: kition-sheet-pdf
+      test: package_fonts
+      filter: a_font_has_the_characters_it_is_said_to_have
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

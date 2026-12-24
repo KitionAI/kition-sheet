@@ -15,31 +15,10 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_sheet_kit',
     documentClass: 'SheetDocument',
-    // The web build embeds no CJK face: Chinese, and the metric-compatible stand-ins for the common
-    // Windows fonts, so cell text takes the width those fonts give it, copied from
-    // kition-fonts by build-engine.sh.
-    fonts: [
-      'DroidSansFallbackFull.ttf',
-      'Carlito-Regular.ttf',
-      'Carlito-Bold.ttf',
-      'Carlito-Italic.ttf',
-      'Carlito-BoldItalic.ttf',
-      'Caladea-Regular.ttf',
-      'Caladea-Bold.ttf',
-      'Caladea-Italic.ttf',
-      'Caladea-BoldItalic.ttf',
-      'Arimo-Variable.ttf',
-      'Arimo-Italic-Variable.ttf',
-      'Tinos-Regular.ttf',
-      'Tinos-Bold.ttf',
-      'Tinos-Italic.ttf',
-      'Cousine-Regular.ttf',
-      // 楷体's open counterpart: a Kai face (kition-fonts has no open Song or FangSong face).
-      'MaShanZheng-Regular.ttf',
-    ].map((file) => new URL(`./fonts/${file}`, document.baseURI).href),
-    // Korean, given to the engine right after a workbook opens (opening does not wait for it), so a
-    // sheet not shown yet has it too in an export; the grid is then painted once more.
-    lazyFonts: [new URL('./fonts/NanumGothic-Regular.ttf', document.baseURI).href],
+    // Chinese, Korean, a Kai face for 楷体, and the metric-compatible stand-ins for the common Windows
+    // fonts, so cell text takes the width those fonts give it. The engine knows what each file holds
+    // and asks for the ones a workbook's text needs (build-engine.sh copies them from kition-fonts).
+    packageFonts: new URL('./fonts/', document.baseURI).href,
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
     // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps

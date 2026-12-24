@@ -10,5 +10,7 @@ description = "Kition Sheet's tiny PDF 1.7 writer (standard 14 fonts, vector dra
 workspace = true
 
 [dependencies]
+# What the font files of the editor's package hold, known before they are read.
+kition-fontbook = { workspace = true }
 # Reads the fonts a host lends: their names, metrics and outlines.
 ttf-parser = "0.25"

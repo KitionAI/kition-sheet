@@ -1,6 +1,6 @@
 // Korean in a cell in a real browser, through the development host: node tests/korean.mjs [chromium|webkit]
-// The editor serves Nanum Gothic and gives it to the engine after the workbook opens: two Korean
-// words of one length then draw differently (every syllable was the same empty box). Needs the
+// The editor gives the engine Nanum Gothic once a cell has Korean text: two Korean
+// words of one length then draw differently (until the font came they take the same room). Needs the
 // engine and fonts built into public/ (pnpm run engine). Run it with no HTTP proxy set.
 import { startGate } from './gate-harness.mjs'
 
@@ -39,7 +39,7 @@ await section('KOREAN-C1', async () => {
   await openEditor('')
   const chinese = await shown('你好')
   const [boxes, others] = [await shown('한국어'), await shown('나라말')]
-  step('C1: without the font every syllable is the same box', boxes === others)
+  step('C1: without the font every syllable is drawn alike', boxes === others)
   release()
   step('C1: the word on the screen is drawn again once the font came', await until(async () => (await signature()) !== others))
   step('C1: the editor serves the font', served.length > 0 && served.every((status) => status === 200 || status === 304), JSON.stringify(served))

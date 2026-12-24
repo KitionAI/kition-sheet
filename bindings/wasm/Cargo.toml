@@ -14,6 +14,8 @@ workspace = true
 
 [dependencies]
 kition-kit = { workspace = true, features = ["session"] }
+# What the font files of the editor's package hold, known before they are read.
+kition-fontbook = { workspace = true }
 kdm-model = { workspace = true }
 kition-office-core = { workspace = true }
 kition-sheet-engine = { workspace = true }

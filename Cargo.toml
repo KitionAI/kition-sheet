@@ -17,6 +17,7 @@ kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb
 kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb9e74b5dbef32a3a5337a53fc6d4494614384" }
 kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb9e74b5dbef32a3a5337a53fc6d4494614384" }
 kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb9e74b5dbef32a3a5337a53fc6d4494614384" }
+kition-fontbook = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb9e74b5dbef32a3a5337a53fc6d4494614384" }
 # The one colour type every kit stores (kdm.Color).
 kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "5deb9e74b5dbef32a3a5337a53fc6d4494614384" }
 # The kits' MCP server's tools (what `kition mcp` serves), for the headless kit's end-to-end tests.

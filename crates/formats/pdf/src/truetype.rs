@@ -9,7 +9,11 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, RwLockWriteGuard};
+
+use kition_fontbook::PackagedFont;
+
+use crate::package::want_package_font;
 
 fn u16_at(d: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]))
@@ -446,8 +450,21 @@ fn assemble(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
     out
 }
 
+/// A font tried for characters the standard fonts lack.
+enum Added {
+    Here(Arc<TrueType>),
+    /// A font of the editor's package whose file did not come yet, and its place there.
+    ToCome(usize, &'static PackagedFont),
+    /// A file of the package that could not be read.
+    Unread,
+}
+
 /// The fonts added, tried in order for characters the standard fonts lack.
-static FONTS: RwLock<Vec<Arc<TrueType>>> = RwLock::new(Vec::new());
+static FONTS: RwLock<Vec<Added>> = RwLock::new(Vec::new());
+
+fn fonts_mut() -> RwLockWriteGuard<'static, Vec<Added>> {
+    FONTS.write().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// Adds a TrueType font for PDF text the standard fonts cannot show. Answers whether it was
 /// usable (TrueType outlines, well formed). Adding the same font twice is harmless.
@@ -462,21 +479,50 @@ pub fn ship_font(bytes: &'static [u8]) -> bool {
 
 fn add(bytes: Cow<'static, [u8]>) -> bool {
     let Some(font) = TrueType::parse_face(bytes, 0) else { return false };
-    let mut fonts = FONTS.write().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if fonts.iter().any(|f| f.name == font.name && f.num_glyphs == font.num_glyphs) {
+    let mut fonts = fonts_mut();
+    if fonts.iter().any(|known| matches!(known, Added::Here(known) if known.name == font.name && known.num_glyphs == font.num_glyphs)) {
         return true;
     }
-    fonts.push(Arc::new(font));
+    fonts.push(Added::Here(Arc::new(font)));
     true
 }
 
-/// The added font that draws `c` (its index among the added fonts, and the font).
+/// The fonts are those of the editor's package, their files still to come.
+pub(crate) fn fonts_from_package(package: &'static [&'static PackagedFont]) {
+    *fonts_mut() = package.iter().enumerate().map(|(at, font)| Added::ToCome(at, font)).collect();
+}
+
+/// The file of the package's font at `at` came.
+pub(crate) fn package_font_came(at: usize, bytes: &'static [u8]) {
+    let font = TrueType::parse_face(bytes.into(), 0).map_or(Added::Unread, |font| Added::Here(Arc::new(font)));
+    if let Some(slot) = fonts_mut().iter_mut().find(|slot| matches!(slot, Added::ToCome(place, _) if *place == at)) {
+        // In the same place: the order they are tried in is the package's, whichever comes first.
+        *slot = font;
+    }
+}
+
+/// The added font that draws `c` (its index among the added fonts, and the font). The file of one
+/// still to come that has `c` is asked for, and the next font whose file is here draws it meanwhile.
 pub(crate) fn font_for(c: char) -> Option<(usize, Arc<TrueType>)> {
     let fonts = FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner());
-    fonts.iter().enumerate().find(|(_, f)| f.glyph(c).is_some()).map(|(i, f)| (i, f.clone()))
+    let mut asked = false;
+    fonts.iter().enumerate().find_map(|(index, font)| match font {
+        Added::Here(font) => font.glyph(c).is_some().then(|| (index, font.clone())),
+        Added::ToCome(at, font) => {
+            if !asked && font.covers(c) {
+                want_package_font(*at);
+                asked = true;
+            }
+            None
+        }
+        Added::Unread => None,
+    })
 }
 
 /// The added font at `index`.
 pub(crate) fn font_at(index: usize) -> Option<Arc<TrueType>> {
-    FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(index).cloned()
+    match FONTS.read().unwrap_or_else(|poisoned| poisoned.into_inner()).get(index)? {
+        Added::Here(font) => Some(font.clone()),
+        Added::ToCome(..) | Added::Unread => None,
+    }
 }

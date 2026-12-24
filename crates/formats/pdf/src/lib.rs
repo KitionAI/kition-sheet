@@ -13,6 +13,7 @@
 
 mod lent;
 mod metrics;
+mod package;
 mod truetype;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,6 +21,7 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub use lent::{Lent, LentFace, lend, lent, lent_at};
+pub use package::{PACKAGE, add_package_font, fonts_from_package, has_package_fonts, want_package_font, wanted_package_fonts};
 pub use truetype::{TrueType, add_font, ship_font};
 
 /// RGB colour, 0–255 per channel.

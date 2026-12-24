@@ -2636,6 +2636,22 @@ impl KitDocument for SheetDocument {
         draw::add_lent(files.into_iter().map(|file| (file.bytes, file.indices)).collect())
     }
 
+    /// The files of the editor's package the workbook's text needs and the engine has not got (engine
+    /// contract E9c).
+    fn package_fonts(&self) -> Vec<String> {
+        if !kition_sheet_engine::pdf::has_package_fonts() {
+            return Vec::new();
+        }
+        if let (Some(state), Ok(mut used)) = (self.session.active(), self.fonts.try_borrow_mut()) {
+            used.want(&state.wb, &self.faces);
+        }
+        kition_sheet_engine::pdf::wanted_package_fonts().into_iter().map(str::to_owned).collect()
+    }
+
+    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
+        draw::add_package_font(file, bytes)
+    }
+
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
         let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
@@ -3785,12 +3801,13 @@ kition_kit::export_kit_document!(SheetDocument as "SheetDocument");
 kition_kit::export_comment_members!(__kition_kit_export::WebDocument as "SheetDocument");
 kition_kit::export_kit_tools!(SheetDocument as "SheetDocument");
 
-/// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese in a
-/// web build, which has no system fonts to fall back on (standard E9). Returns the faces added.
 pub use collab::{embedded_kdm_state, replace_kdm_state};
 pub use describe::NO_OUTPUT;
+pub use draw::fonts_from_package;
 pub use kdm_model;
 
+/// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese, in a
+/// program that has no files of the editor's package ([`fonts_from_package`]). Returns the faces added.
 pub fn add_font(bytes: &[u8]) -> usize {
     // The PDF export embeds (a subset of) it for the characters the standard PDF fonts lack.
     kition_sheet_engine::pdf::add_font(bytes);
@@ -3812,12 +3829,6 @@ pub mod web {
     use serde_json::json;
 
     use crate::__kition_kit_export::WebDocument;
-
-    /// Adds a font file's face for cell text the built-in faces do not cover; returns how many.
-    #[wasm_bindgen(js_name = addFont, wasm_bindgen = kition_kit::wasm_bindgen)]
-    pub fn add_font(bytes: &[u8]) -> u32 {
-        crate::add_font(bytes) as u32
-    }
 
     fn error(message: String) -> JsError {
         JsError::new(&message)

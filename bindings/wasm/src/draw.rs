@@ -1,10 +1,12 @@
 //! A small rasteriser for the grid: axis-aligned rectangles and lines, and single-line text with
 //! ab_glyph, into straight RGBA8: the in-page editor shows the grid as pixels, painted here.
 
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Once, RwLock};
 
-use ab_glyph::{Font, FontArc, FontRef, FontVec, PxScale, ScaleFont, VariableFont};
+use ab_glyph::{CodepointIdIter, Font, FontArc, FontRef, FontVec, GlyphId, Outline, PxScale, ScaleFont, VariableFont};
+use kition_fontbook::PackagedFont;
+use kition_sheet_engine::pdf::{PACKAGE, want_package_font};
 
 pub type Rgba = [u8; 4];
 
@@ -19,6 +21,11 @@ pub struct Faces {
 
 impl Faces {
     pub fn load() -> Option<Self> {
+        // A web build embeds no font but these: the others are files of the editor's package.
+        static PACKAGED: Once = Once::new();
+        if cfg!(target_arch = "wasm32") {
+            PACKAGED.call_once(fonts_from_package);
+        }
         Some(Self {
             sans: FontArc::try_from_slice(kition_sheet_engine::fonts::UBUNTU_LIGHT).ok()?,
             mono: FontArc::try_from_slice(kition_sheet_engine::fonts::HACK_REGULAR).ok()?,
@@ -164,6 +171,8 @@ pub(crate) struct Styled {
     bold: bool,
     italic: bool,
     face: FontArc,
+    /// The file of the editor's package it is in, by its place in [`PACKAGE`].
+    packaged: Option<usize>,
 }
 
 /// The stand-in faces added at run time, by family.
@@ -180,7 +189,7 @@ fn family_of(bytes: &[u8]) -> Option<(String, bool, bool)> {
 /// A font file's faces when it is a stand-in for a proprietary font (see `STAND_INS`): the face,
 /// and a variable one's bold instance too.
 pub(crate) fn stand_ins(bytes: &[u8]) -> Option<Vec<Styled>> {
-    family_of(bytes).filter(|(family, ..)| STAND_INS.iter().any(|(_, open)| open == family)).map(|named| styled(bytes, named))
+    family_of(bytes).filter(|(family, ..)| is_stand_in(family)).map(|named| styled(bytes, named))
 }
 
 /// A font file's faces under its family name: the face, and a variable one's bold instance too.
@@ -190,21 +199,174 @@ fn styled(bytes: &[u8], (family, bold, italic): (String, bool, bool)) -> Vec<Sty
         && !bold
         && heavy.set_variation(b"wght", 700.0)
     {
-        added.push(Styled { family: family.clone(), bold: true, italic, face: FontArc::new(heavy) });
+        added.push(Styled { family: family.clone(), bold: true, italic, face: FontArc::new(heavy), packaged: None });
     }
     if let Ok(face) = FontArc::try_from_vec(bytes.to_vec()) {
-        added.push(Styled { family, bold, italic, face });
+        added.push(Styled { family, bold, italic, face, packaged: None });
     }
     added
 }
 
 /// Faces added at run time for characters the built-in ones lack (Chinese in a web build, which
 /// has no system fonts), tried in the order added.
-static FALLBACKS: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
+static FALLBACKS: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 
 /// Faces added at run time for one script, tried after the built-in ones: Nanum Gothic (Korean) has
 /// arrows, stars and box lines too, which keep the built-in symbol faces.
-static LAST: RwLock<Vec<FontArc>> = RwLock::new(Vec::new());
+static LAST: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
+
+/// A face tried for the characters others lack.
+struct Fallback {
+    face: FontArc,
+    /// The file of the editor's package it is in, by its place in [`PACKAGE`].
+    packaged: Option<usize>,
+}
+
+impl From<FontArc> for Fallback {
+    fn from(face: FontArc) -> Self {
+        Self { face, packaged: None }
+    }
+}
+
+/// A face of the editor's package whose file did not come yet. It has the file's characters, takes a
+/// guessed width for each and draws nothing; the file is asked for once text is measured or drawn in
+/// it.
+struct ToCome {
+    at: usize,
+    font: &'static PackagedFont,
+    /// Lists characters ([`Font::codepoint_ids`]), which only a font file can: nothing here asks.
+    listing: FontRef<'static>,
+}
+
+impl ToCome {
+    const HALF_EM: GlyphId = GlyphId(1);
+    const EM: GlyphId = GlyphId(2);
+}
+
+impl Font for ToCome {
+    fn units_per_em(&self) -> Option<f32> {
+        Some(1000.0)
+    }
+
+    fn ascent_unscaled(&self) -> f32 {
+        want_package_font(self.at);
+        900.0
+    }
+
+    fn descent_unscaled(&self) -> f32 {
+        -250.0
+    }
+
+    fn line_gap_unscaled(&self) -> f32 {
+        0.0
+    }
+
+    fn glyph_id(&self, c: char) -> GlyphId {
+        match self.font.covers(c) {
+            false => GlyphId(0),
+            // From the Hangul Jamo on: the East Asian scripts, a character of which takes an em.
+            true if u32::from(c) < 0x1100 => Self::HALF_EM,
+            true => Self::EM,
+        }
+    }
+
+    fn h_advance_unscaled(&self, id: GlyphId) -> f32 {
+        want_package_font(self.at);
+        if id == Self::EM { 1000.0 } else { 500.0 }
+    }
+
+    fn h_side_bearing_unscaled(&self, _: GlyphId) -> f32 {
+        0.0
+    }
+
+    fn v_advance_unscaled(&self, _: GlyphId) -> f32 {
+        1000.0
+    }
+
+    fn v_side_bearing_unscaled(&self, _: GlyphId) -> f32 {
+        0.0
+    }
+
+    fn kern_unscaled(&self, _: GlyphId, _: GlyphId) -> f32 {
+        0.0
+    }
+
+    fn outline(&self, _: GlyphId) -> Option<Outline> {
+        None
+    }
+
+    fn glyph_count(&self) -> usize {
+        3
+    }
+
+    fn codepoint_ids(&self) -> CodepointIdIter<'_> {
+        self.listing.codepoint_ids()
+    }
+
+    fn glyph_raster_image2(&self, _: GlyphId, _: u16) -> Option<ab_glyph::v2::GlyphImage<'_>> {
+        None
+    }
+}
+
+/// Has the faces beside the built-in ones as files of the editor's package, given one by one
+/// ([`add_package_font`]), for the grid and for the PDF export: call it before a workbook opens. A web
+/// build always does. A face is chosen as if every file were here.
+pub fn fonts_from_package() {
+    let Ok(listing) = FontRef::try_from_slice(kition_sheet_engine::fonts::UBUNTU_LIGHT) else { return };
+    kition_sheet_engine::pdf::fonts_from_package();
+    HOST_ADDED.store(true, Ordering::Relaxed);
+    let (mut families, mut fallbacks, mut last) = (Vec::new(), Vec::new(), Vec::new());
+    for (at, font) in PACKAGE.iter().enumerate() {
+        let face = FontArc::new(ToCome { at, font, listing: listing.clone() });
+        let (family, bold) = (font.family.to_ascii_lowercase(), font.weight >= 600);
+        if !is_stand_in(&family) {
+            let faces = if is_for_one_script(&family) { &mut last } else { &mut fallbacks };
+            faces.push(Fallback { face: face.clone(), packaged: Some(at) });
+        }
+        if font.weights.is_some() && !bold {
+            families.push(Styled { family: family.clone(), bold: true, italic: font.italic, face: face.clone(), packaged: Some(at) });
+        }
+        families.push(Styled { family, bold, italic: font.italic, face, packaged: Some(at) });
+    }
+    *FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = families;
+    *FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = fallbacks;
+    *LAST.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = last;
+}
+
+/// A file of the editor's package came, empty when it could not be read: its text is then drawn in
+/// the other faces. Answers how many files it added.
+pub fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
+    let Some((at, bytes)) = kition_sheet_engine::pdf::add_package_font(file, bytes) else { return 0 };
+    let face = FontRef::try_from_slice(bytes).ok();
+    let heavy = face.clone().and_then(|mut face| face.set_variation(b"wght", 700.0).then(|| FontArc::from(face)));
+    let face = face.map(FontArc::from);
+    // Each in its place: the faces are tried in the package's order, whichever file comes first.
+    FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).retain_mut(|styled| {
+        styled.packaged != Some(at)
+            || (if styled.bold { heavy.as_ref().or(face.as_ref()) } else { face.as_ref() }).is_some_and(|face| {
+                styled.face = face.clone();
+                true
+            })
+    });
+    for faces in [&FALLBACKS, &LAST] {
+        faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).retain_mut(|fallback| {
+            fallback.packaged != Some(at)
+                || face.as_ref().is_some_and(|face| {
+                    fallback.face = face.clone();
+                    true
+                })
+        });
+    }
+    usize::from(face.is_some())
+}
+
+fn is_stand_in(family: &str) -> bool {
+    STAND_INS.iter().any(|(_, open)| *open == family)
+}
+
+fn is_for_one_script(family: &str) -> bool {
+    ONE_SCRIPT.contains(&family)
+}
 
 /// The families of [`LAST`], as their font files name them.
 const ONE_SCRIPT: &[&str] = &["nanumgothic"];
@@ -250,8 +412,8 @@ pub fn add_fallback(bytes: Vec<u8>) -> usize {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn ship(bytes: &'static [u8]) -> usize {
     let (Some((family, bold, italic)), Ok(face)) = (family_of(bytes), FontArc::try_from_slice(bytes)) else { return 0 };
-    FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Styled { family, bold, italic, face: face.clone() });
-    FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face);
+    FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Styled { family, bold, italic, face: face.clone(), packaged: None });
+    FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face.into());
     1
 }
 
@@ -262,14 +424,14 @@ fn add(bytes: Vec<u8>) -> usize {
         return count;
     }
     let named = family_of(&bytes);
-    let last = named.as_ref().is_some_and(|(family, ..)| ONE_SCRIPT.contains(&family.as_str()));
+    let last = named.as_ref().is_some_and(|(family, ..)| is_for_one_script(family));
     if let Some(named) = named {
         FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).extend(styled(&bytes, named));
     }
     match FontArc::try_from_vec(bytes) {
         Ok(face) => {
             let faces = if last { &LAST } else { &FALLBACKS };
-            faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face);
+            faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face.into());
             1
         }
         Err(_) => 0,
@@ -286,8 +448,9 @@ fn face_for(primary: &FontArc, c: char) -> (usize, FontArc) {
     let last = LAST.read().unwrap_or_else(|poisoned| poisoned.into_inner());
     fallbacks
         .iter()
+        .map(|fallback| &fallback.face)
         .chain(built_in())
-        .chain(last.iter())
+        .chain(last.iter().map(|fallback| &fallback.face))
         .enumerate()
         .find(|(_, face)| face.glyph_id(c).0 != 0)
         .map_or_else(|| (0, primary.clone()), |(index, face)| (index + 1, face.clone()))
