@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-pdf-cut-text
+feature: sheet.file.export-print
+intent: >-
+  Text that ran on over the empty cells past the last used column was cut at that column in the PDF
+  and in print. The printed range now reaches over the columns the text covers in the grid, to the
+  right, to the left (right-aligned text) or both ways (centred text), and a page after the one a
+  text starts on shows the rest of it. A print area, the cells asked for and a cell with a value
+  still cut it, and a font that is only wider in the PDF than in the grid takes no page of its own.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: found with the workbook of kition-sdk issue 16
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: text_past_the_last_used_column_prints_as_the_grid_shows_it
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_print_area_and_a_full_neighbour_still_cut_text
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_font_wider_on_the_page_than_in_the_grid_takes_no_page_of_its_own
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

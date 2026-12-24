@@ -1,13 +1,15 @@
 //! Printing: Page Setup, pagination and PDF output (File › Print, File › Export › PDF).
 //!
 //! Sheets are paginated "down, then over" by default: the print area (or the used
-//! range plus drawing objects) is split into bands of rows and columns that fit the printable
+//! range plus drawing objects and the columns text runs on into) is split into bands of rows and columns that fit the printable
 //! area at the page scale, honouring manual breaks, repeated title rows/columns, headings, Fit
 //! To and centring. Each page is drawn into a PDF with `kition-sheet-pdf`: fills, gridlines,
 //! borders, formatted text (fonts mapped to the standard 14 PDF fonts), merged cells, wrapping,
 //! overflow into empty neighbours, conditional formats, table styles, charts, images, shapes and
 //! sparklines. Headers and footers support `&L`/`&C`/`&R` sections and the `&P &N &D &T &A &F &Z`
 //! codes.
+
+use std::collections::BTreeMap;
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
@@ -244,9 +246,30 @@ fn title_span(t: Option<(u32, u32)>, max: u32) -> Option<(u32, u32)> {
     Some((a, b.min(max - 1).min(a.saturating_add(499))))
 }
 
-/// Paginates one sheet.
+/// Paginates one sheet. Cells asked for and a print area print as they are, and text is cut at
+/// their edge; else the range reaches over the columns text runs on into.
 pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_override: Option<RangeRef>) -> Option<SheetLayout> {
     let sh = wb.sheet(si)?;
+    if let Some(r) = range_override {
+        return Some(layout_range(sh, si, opts, trim_full(sh, r)));
+    }
+    let area = print_range(sh).unwrap_or(RangeRef::cell(CellRef::new(0, 0)));
+    if sh.print.print_area.is_some() {
+        return Some(layout_range(sh, si, opts, area));
+    }
+    let [in_grid, on_page] = text_ranges(wb, si, sh, area);
+    let lay = layout_range(sh, si, opts, in_grid);
+    if on_page == in_grid {
+        return Some(lay);
+    }
+    // The font text is set in here may be wider than the one the grid has for it. Text that ends
+    // in its own cell there is shown whole too, unless that takes another page.
+    let wider = layout_range(sh, si, opts, on_page);
+    Some(if wider.pages.len() <= lay.pages.len() { wider } else { lay })
+}
+
+/// Paginates the cells `area` of a sheet.
+fn layout_range(sh: &Sheet, si: usize, opts: &PrintOptions, area: RangeRef) -> SheetLayout {
     let st = sh.print.clone();
     let (mut pw, mut ph) = paper_size(&st.paper);
     if st.orientation == Orientation::Landscape {
@@ -263,10 +286,6 @@ pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_overrid
             margins[b] *= f;
         }
     }
-    let area = match range_override {
-        Some(r) => trim_full(sh, r),
-        None => print_range(sh).unwrap_or(RangeRef::cell(CellRef::new(0, 0))),
-    };
     let title_rows = title_span(st.title_rows, MAX_ROWS);
     let title_cols = title_span(st.title_cols, MAX_COLS);
     let digits = format!("{}", area.end.row + 1).len() as f32;
@@ -349,7 +368,7 @@ pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_overrid
         }
         None => paginate(&mut lay, true),
     }
-    Some(lay)
+    lay
 }
 
 /// Lays out every sheet a print command covers.
@@ -708,6 +727,8 @@ struct Block<'a> {
     ys: Vec<f32>,
     k: f32,
     scale: f32,
+    /// The cells the sheet prints, on this page and the others.
+    area: RangeRef,
 }
 
 impl Block<'_> {
@@ -886,10 +907,82 @@ fn draw_block(pg: &mut Page, b: &Block, gridlines: bool, cf: &mut Option<crate::
         if let Some(picture) = sh.cell_pictures.get(c) {
             draw_cell_picture(pg, &picture.data, (x, y, w, h), b.k);
         } else {
-            draw_text(pg, b, *c, l, (x, y, w, h), merged, &merges, (bx, bx + bw));
+            draw_text(pg, b, *c, l, (x, y, w, h), merged, (bx, bx + bw));
+        }
+    }
+    // Text that runs on into this block from a cell beside it, on another page.
+    for c in beside(b) {
+        let w = sh.col_width(c.col) * b.k;
+        if w <= 0.0 || sh.cell_pictures.contains_key(&c) {
+            continue;
+        }
+        let l = cell_look(b.wb, b.si, sh, c, cf);
+        let Some(t) = CellText::of(b.wb, sh, c, &l, w, b.scale, b.k) else { continue };
+        let [first, last] = t.columns(sh, c, &l.style, t.width, b.k);
+        if first <= b.cols.1 && last >= b.cols.0 {
+            draw_text(pg, b, c, &l, b.rect(RangeRef::cell(c)), false, (bx, bx + bw));
         }
     }
     pg.restore();
+}
+
+/// The cells whose text may run on into a block from beside it: in each of its rows, the nearest
+/// cell with a value on either side, among the cells the sheet prints.
+fn beside(b: &Block) -> Vec<CellRef> {
+    let side = |from: u32, to: u32, nearest: fn(u32, u32) -> u32| {
+        let cells = RangeRef::new(CellRef::new(b.rows.0, from), CellRef::new(b.rows.1, to));
+        let mut found: BTreeMap<u32, u32> = BTreeMap::new();
+        for c in filled(b.sh, cells) {
+            found.entry(c.row).and_modify(|col| *col = nearest(*col, c.col)).or_insert(c.col);
+        }
+        found.into_iter().map(|(row, col)| CellRef::new(row, col))
+    };
+    let mut out = Vec::new();
+    if b.cols.0 > b.area.start.col {
+        out.extend(side(b.area.start.col, b.cols.0 - 1, u32::max));
+    }
+    if b.cols.1 < b.area.end.col {
+        out.extend(side(b.cols.1 + 1, b.area.end.col, u32::min));
+    }
+    out
+}
+
+/// The cells of `range` that have a value, a formula's spilled ones too, in no order.
+fn filled(sh: &Sheet, range: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
+    let stored = sh.cells.iter_range(range).filter(|(_, cell)| !cell.value.is_empty()).map(|(c, _)| c);
+    let spilled = sh.spill.range(range.start..=range.end).filter(move |(c, value)| range.contains(**c) && !value.is_empty()).map(|(c, _)| *c);
+    stored.chain(spilled)
+}
+
+/// `area` with the columns the text of its cells runs on into, as the grid measures the text and
+/// as the page does.
+fn text_ranges(wb: &Workbook, si: usize, sh: &Sheet, area: RangeRef) -> [RangeRef; 2] {
+    // Only the outermost cells of a row have empty cells up to the edge.
+    let mut rows: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
+    for c in filled(sh, area) {
+        rows.entry(c.row).and_modify(|(first, last)| (*first, *last) = ((*first).min(c.col), (*last).max(c.col))).or_insert((c.col, c.col));
+    }
+    let mut cf = if sh.cond_formats.is_empty() { None } else { Some(crate::cf::CfCache::new()) };
+    let mut out = [area; 2];
+    for (row, (first, last)) in rows {
+        let ends = if first == last { vec![first] } else { vec![first, last] };
+        for c in ends.into_iter().map(|col| CellRef::new(row, col)) {
+            let w = sh.col_width(c.col);
+            if w <= 0.0 || sh.row_height(row) <= 0.0 || matches!(sh.value_ref(c), Some(Value::Number(_))) || sh.cell_pictures.contains_key(&c) {
+                continue;
+            }
+            let look = cell_look(wb, si, sh, c, &mut cf);
+            let k = PX_TO_PT;
+            let Some(t) = CellText::of(wb, sh, c, &look, w * k, 1.0, k) else { continue };
+            let in_grid = crate::metrics::text_width(&t.text, &look.style.font) * k;
+            for (range, width) in out.iter_mut().zip([in_grid, in_grid.max(t.width)]) {
+                let [from, to] = t.columns(sh, c, &look.style, width, k);
+                range.start.col = range.start.col.min(from);
+                range.end.col = range.end.col.max(to);
+            }
+        }
+    }
+    out
 }
 
 /// Cell pictures fit the current cell (or merged-cell) rectangle without changing aspect ratio.
@@ -919,76 +1012,145 @@ fn draw_cell_picture(pg: &mut Page, data: &[u8], rect: (f32, f32, f32, f32), k: 
 }
 
 /// Is a cell free for text to overflow into?
-fn empty_for_overflow(sh: &Sheet, c: CellRef, merges: &[RangeRef]) -> bool {
-    sh.value_ref(c).is_none_or(|v| v.is_empty()) && !merges.iter().any(|m| m.contains(c))
+fn empty_for_overflow(sh: &Sheet, c: CellRef) -> bool {
+    sh.value_ref(c).is_none_or(|v| v.is_empty()) && sh.merge_at(c).is_none()
 }
 
-fn draw_text(pg: &mut Page, b: &Block, c: CellRef, l: &Look, rect: (f32, f32, f32, f32), merged: bool, merges: &[RangeRef], limits: (f32, f32)) {
+/// A cell's text as it prints, before it is broken into lines and cut.
+struct CellText {
+    text: String,
+    font: TextFont,
+    /// In points, as `width` is.
+    size: f32,
+    width: f32,
+    color: Rgb,
+    align: HAlign,
+    number: bool,
+}
+
+impl CellText {
+    /// The text of `c` in a cell `w` points wide, at `scale` (`k` points to a sheet pixel); `None`
+    /// when it shows none.
+    fn of(wb: &Workbook, sh: &Sheet, c: CellRef, l: &Look, w: f32, scale: f32, k: f32) -> Option<CellText> {
+        let v = sh.value(c);
+        if v.is_empty() || l.cf.as_ref().is_some_and(|cf| cf.hide_value) {
+            return None;
+        }
+        if !sh.show_zeros && v.as_f64() == Some(0.0) {
+            return None;
+        }
+        let st = &l.style;
+        let mut size = st.font.size.clamp(1.0, 409.0) * scale;
+        let font = font_for(st);
+        let avail = (w - 2.0 * PAD_PX * k - indent(st, k)).max(0.0);
+        let code = st.num_fmt.as_str();
+        let formatted = crate::display::format(&v, code, wb);
+        let mut color = formatted.color.map(numfmt_rgb).or_else(|| rgb_of(st.font.color, wb)).unwrap_or([0, 0, 0]);
+        if l.cf.as_ref().and_then(|x| x.style.as_ref()).is_some_and(|s| s.font.color != Color::Auto) {
+            color = rgb_of(st.font.color, wb).unwrap_or(color);
+        }
+        let number = matches!(v, Value::Number(_));
+        let wrap = st.align.wrap;
+        let mut text = if sh.show_formulas {
+            crate::display::cell_text(wb, sh, c)
+        } else if code == "General"
+            && let Value::Number(n) = v
+        {
+            let digit = kition_sheet_pdf::text_width(font, size, "0").max(0.1);
+            let max_chars = (avail / digit).floor().max(1.0) as usize;
+            kition_sheet_numfmt::format_general_fit(n, max_chars.min(11)).unwrap_or_else(|| "#".repeat(max_chars.min(255)))
+        } else {
+            crate::display::cell_text(wb, sh, c)
+        };
+        if !wrap {
+            text = text.replace(['\n', '\r'], " ");
+        }
+        if text.is_empty() {
+            return None;
+        }
+        let mut width = kition_sheet_pdf::text_width(font, size, &text);
+        if st.align.shrink && !wrap && width > avail && width > 0.0 {
+            size = (size * avail / width).max(1.0);
+            width = kition_sheet_pdf::text_width(font, size, &text);
+        }
+        if number && !wrap && width > avail + 0.01 && !sh.show_formulas {
+            let hash = kition_sheet_pdf::text_width(font, size, "#").max(0.1);
+            text = "#".repeat(((avail / hash).floor().max(1.0) as usize).min(255));
+            width = kition_sheet_pdf::text_width(font, size, &text);
+        }
+        let align = match st.align.h {
+            HAlign::General => {
+                if number {
+                    HAlign::Right
+                } else if matches!(v, Value::Bool(_) | Value::Error(_)) {
+                    HAlign::Center
+                } else {
+                    HAlign::Left
+                }
+            }
+            HAlign::CenterAcross | HAlign::Distributed => HAlign::Center,
+            HAlign::Justify | HAlign::Fill => HAlign::Left,
+            other => other,
+        };
+        Some(CellText { text, font, size, width, color, align, number })
+    }
+
+    /// The first and the last column the text of `c`, `width` points wide, is seen in: its own, and
+    /// the empty ones beside it that the text reaches, as in the grid.
+    fn columns(&self, sh: &Sheet, c: CellRef, st: &Style, width: f32, k: f32) -> [u32; 2] {
+        let stays = self.number || st.checkbox || st.align.wrap || st.align.shrink || st.align.rotation != 0;
+        if stays || matches!(st.align.h, HAlign::Fill | HAlign::Justify | HAlign::Distributed) {
+            return [c.col; 2];
+        }
+        let w = sh.col_width(c.col) * k;
+        let one_way = width + PAD_PX * k + indent(st, k) - w;
+        let (left, right) = match self.align {
+            HAlign::Right => (one_way, 0.0),
+            HAlign::Center => ((width - w) / 2.0, (width - w) / 2.0),
+            _ => (0.0, one_way),
+        };
+        if left.max(right) <= 0.0 || sh.merge_at(c).is_some() {
+            return [c.col; 2];
+        }
+        [run_on(sh, c, -1, left, k).0, run_on(sh, c, 1, right, k).0]
+    }
+}
+
+/// How far a cell's text is indented, at `k` points to a sheet pixel.
+fn indent(st: &Style, k: f32) -> f32 {
+    st.align.indent as f32 * 9.0 * k
+}
+
+/// How far text that needs `need` points beside `c` gets over the empty cells there, to the right
+/// (`dir` 1) or the left (-1): the last column it reaches, and the width of those cells.
+fn run_on(sh: &Sheet, c: CellRef, dir: i64, mut need: f32, k: f32) -> (u32, f32) {
+    let mut reached = (c.col, 0.0);
+    let mut col = c.col as i64 + dir;
+    while need > 0.0 && col >= 0 && col < MAX_COLS as i64 {
+        let next = CellRef::new(c.row, col as u32);
+        if !empty_for_overflow(sh, next) {
+            break;
+        }
+        let w = sh.col_width(next.col) * k;
+        reached = (next.col, reached.1 + w);
+        need -= w;
+        col += dir;
+        if reached.1 > 20_000.0 {
+            break;
+        }
+    }
+    reached
+}
+
+fn draw_text(pg: &mut Page, b: &Block, c: CellRef, l: &Look, rect: (f32, f32, f32, f32), merged: bool, limits: (f32, f32)) {
     let (x, y, w, h) = rect;
     let sh = b.sh;
-    let wb = b.wb;
-    let v = sh.value(c);
-    if v.is_empty() || l.cf.as_ref().is_some_and(|cf| cf.hide_value) {
-        return;
-    }
-    if !sh.show_zeros && v.as_f64() == Some(0.0) {
-        return;
-    }
+    let Some(t) = CellText::of(b.wb, sh, c, l, w, b.scale, b.k) else { return };
+    let CellText { text, font, size, width: tw, color, align: h_align, number: is_num } = t;
     let st = &l.style;
-    let mut size = st.font.size.clamp(1.0, 409.0) * b.scale;
-    let font = font_for(st);
     let pad = PAD_PX * b.k;
-    let indent = st.align.indent as f32 * 9.0 * b.k;
-    let avail = (w - 2.0 * pad - indent).max(0.0);
-    let code = st.num_fmt.as_str();
-    let formatted = crate::display::format(&v, code, wb);
-    let mut color = formatted.color.map(numfmt_rgb).or_else(|| rgb_of(st.font.color, wb)).unwrap_or([0, 0, 0]);
-    if l.cf.as_ref().and_then(|x| x.style.as_ref()).is_some_and(|s| s.font.color != Color::Auto) {
-        color = rgb_of(st.font.color, wb).unwrap_or(color);
-    }
-    let is_num = matches!(v, Value::Number(_));
+    let indent = indent(st, b.k);
     let wrap = st.align.wrap;
-    let mut text = if sh.show_formulas {
-        crate::display::cell_text(wb, sh, c)
-    } else if code == "General"
-        && let Value::Number(n) = v
-    {
-        let digit = kition_sheet_pdf::text_width(font, size, "0").max(0.1);
-        let max_chars = (avail / digit).floor().max(1.0) as usize;
-        kition_sheet_numfmt::format_general_fit(n, max_chars.min(11)).unwrap_or_else(|| "#".repeat(max_chars.min(255)))
-    } else {
-        crate::display::cell_text(wb, sh, c)
-    };
-    if !wrap {
-        text = text.replace(['\n', '\r'], " ");
-    }
-    if text.is_empty() {
-        return;
-    }
-    let mut tw = kition_sheet_pdf::text_width(font, size, &text);
-    if st.align.shrink && !wrap && tw > avail && tw > 0.0 {
-        size = (size * avail / tw).max(1.0);
-        tw = kition_sheet_pdf::text_width(font, size, &text);
-    }
-    if is_num && !wrap && tw > avail + 0.01 && !sh.show_formulas {
-        let hash = kition_sheet_pdf::text_width(font, size, "#").max(0.1);
-        text = "#".repeat(((avail / hash).floor().max(1.0) as usize).min(255));
-        tw = kition_sheet_pdf::text_width(font, size, &text);
-    }
-    let h_align = match st.align.h {
-        HAlign::General => {
-            if is_num {
-                HAlign::Right
-            } else if matches!(v, Value::Bool(_) | Value::Error(_)) {
-                HAlign::Center
-            } else {
-                HAlign::Left
-            }
-        }
-        HAlign::CenterAcross | HAlign::Distributed => HAlign::Center,
-        HAlign::Justify | HAlign::Fill => HAlign::Left,
-        other => other,
-    };
     let rot = st.align.rotation;
     let rotated = rot != 0 && rot != 255;
     // Rotated text wraps along its own direction: upright (±90°) text to the row height.
@@ -1014,24 +1176,7 @@ fn draw_text(pg: &mut Page, b: &Block, c: CellRef, l: &Look, rect: (f32, f32, f3
     let (mut clip_l, mut clip_r) = (x, x + w);
     if !wrap && !merged && !is_num && rot.abs() != 90 && tw + 2.0 * pad + indent > w {
         let need = tw + 2.0 * pad + indent - w;
-        let grow = |dir: i64, mut need: f32| -> f32 {
-            let mut ext = 0.0;
-            let mut col = c.col as i64 + dir;
-            while need > 0.0 && col >= 0 && col < MAX_COLS as i64 {
-                let nc = CellRef::new(c.row, col as u32);
-                if !empty_for_overflow(sh, nc, merges) {
-                    break;
-                }
-                let cw = sh.col_width(nc.col) * b.k;
-                ext += cw;
-                need -= cw;
-                col += dir;
-                if ext > 20_000.0 {
-                    break;
-                }
-            }
-            ext
-        };
+        let grow = |dir: i64, need: f32| run_on(sh, c, dir, need, b.k).1;
         match h_align {
             HAlign::Right => clip_l -= grow(-1, need),
             HAlign::Center => {
@@ -1362,7 +1507,7 @@ fn make_block<'a>(wb: &'a Workbook, si: usize, sh: &'a Sheet, rows: (u32, u32), 
         acc += sh.row_height(r) * k;
         ys.push(acc);
     }
-    Block { wb, si, sh, rows, cols, xs, ys, k, scale: lay.scale }
+    Block { wb, si, sh, rows, cols, xs, ys, k, scale: lay.scale, area: lay.area }
 }
 
 /// Segments of a page along one axis: repeated titles (before the band) then the band.
@@ -2065,6 +2210,119 @@ mod tests {
         // Undoable as one step.
         s.execute("edit.undo", json!({})).unwrap();
         assert!(s.doc().unwrap().wb.active().unwrap().print.print_area.is_some());
+    }
+
+    /// The parts of `text`, in points from its start, that the clipping of each page leaves to be
+    /// seen, read from the pages' content (a text's PDF holds all of it, seen or not).
+    fn seen(pdf: &[u8], text: &str, width: f32) -> Vec<[f32; 2]> {
+        let pdf = String::from_utf8_lossy(pdf);
+        let (mut clips, mut x, mut out) = (vec![(f32::MIN, f32::MAX)], 0.0, Vec::new());
+        for line in pdf.lines() {
+            let words: Vec<&str> = line.split_whitespace().collect();
+            let number = |i: usize| words[i].parse::<f32>().unwrap();
+            match words.as_slice() {
+                ["q"] => clips.push(*clips.last().unwrap()),
+                ["Q"] => drop(clips.pop()),
+                [.., "re", "W", "n"] => {
+                    let clip = clips.last_mut().unwrap();
+                    *clip = (clip.0.max(number(0)), clip.1.min(number(0) + number(2)));
+                }
+                [_, _, _, _, _, _, "Tm"] => x = number(4),
+                _ if line == format!("({text}) Tj") => {
+                    let (left, right) = *clips.last().unwrap();
+                    out.push([left - x, right - x].map(|at| at.clamp(0.0, width)));
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Whether `parts` are `expected`, to a tenth of a point.
+    fn close(parts: &[[f32; 2]], expected: &[[f32; 2]]) -> bool {
+        parts.len() == expected.len() && parts.iter().flatten().zip(expected.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.1)
+    }
+
+    const TITLE: &str = "Quarterly results of every region, before and after the changes made in the spring";
+
+    /// A new sheet of the grid these cases count by, on Letter paper, with [`TITLE`] in 11 pt
+    /// Helvetica (300 to 500 points) in `cell`; and the title's width.
+    fn titled(cell: &str) -> (Session, f32) {
+        let mut s = s();
+        pin_grid(&mut s);
+        s.execute("page.size", json!({"paper": "letter"})).unwrap();
+        s.execute("cell.set", json!({"cell": cell, "input": TITLE})).unwrap();
+        s.execute("format.fontName", json!({"range": cell, "fontFamily": "Helvetica"})).unwrap();
+        s.execute("format.fontSize", json!({"range": cell, "fontSize": 11})).unwrap();
+        let width = kition_sheet_pdf::text_width(Font::Helvetica, 11.0, TITLE);
+        assert!((300.0..500.0).contains(&width), "{width}");
+        (s, width)
+    }
+
+    /// Case: `regressions/issue-pdf-cut-text`.
+    #[test]
+    fn text_past_the_last_used_column_prints_as_the_grid_shows_it() {
+        let range = |s: &mut Session| s.execute("file.printPreview", json!({})).unwrap()["pageList"][0]["range"].clone();
+        // From the first of two used columns, over the empty cells right of them.
+        let (mut s, width) = titled("A1");
+        s.execute("range.setValues", json!({"range": "A2", "values": [["Region", "Total"], ["North", 12]]})).unwrap();
+        let (pdf, pages) = pdf_of(&mut s, json!({}));
+        let parts = seen(&pdf, TITLE, width);
+        assert!(pages == 1 && close(&parts, &[[0.0, width]]), "{parts:?} of {width}");
+        let columns = ((width + 1.5) / 48.0).ceil() as u32;
+        assert_eq!(range(&mut s), json!(format!("A1:{}3", kition_sheet_core::col_to_letters(columns - 1))));
+        // Text its cell has room for takes no other column.
+        s.execute("cell.set", json!({"cell": "A1", "input": "Region"})).unwrap();
+        assert_eq!(range(&mut s), "A1:B3");
+
+        // Right-aligned text goes left, centred text both ways.
+        for align in ["format.alignRight", "format.alignCenter"] {
+            let (mut s, width) = titled("J1");
+            s.execute(align, json!({"range": "J1"})).unwrap();
+            let parts = seen(&pdf_of(&mut s, json!({})).0, TITLE, width);
+            assert!(close(&parts, &[[0.0, width]]), "{align}: {parts:?} of {width}");
+        }
+
+        // Over the edge of the page, with the rest on the next one: H, I and J are on the first.
+        let (mut s, width) = titled("H1");
+        s.execute("cell.set", json!({"cell": "A1", "input": "Region"})).unwrap();
+        let (pdf, pages) = pdf_of(&mut s, json!({}));
+        let parts = seen(&pdf, TITLE, width);
+        assert!(pages == 2 && close(&parts, &[[0.0, 142.5], [142.5, width]]), "{pages} pages, {parts:?} of {width}");
+    }
+
+    #[test]
+    fn a_print_area_and_a_full_neighbour_still_cut_text() {
+        let (mut s, width) = titled("A1");
+        let cut_at = |s: &mut Session, params: Json, at: f32| {
+            let (pdf, pages) = pdf_of(s, params);
+            let parts = seen(&pdf, TITLE, width);
+            assert!(pages == 1 && close(&parts, &[[0.0, at]]), "{pages} pages, {parts:?} for {at}");
+        };
+        // Columns of 48 points, less the cell's padding.
+        s.execute("page.pageSetup", json!({"printArea": "A1:C2"})).unwrap();
+        cut_at(&mut s, json!({}), 142.5);
+        s.execute("page.pageSetup", json!({"printArea": ""})).unwrap();
+        cut_at(&mut s, json!({"cells": "A1:B1"}), 94.5);
+        s.execute("cell.set", json!({"cell": "B1", "input": "Next"})).unwrap();
+        cut_at(&mut s, json!({}), 46.5);
+    }
+
+    #[test]
+    fn a_font_wider_on_the_page_than_in_the_grid_takes_no_page_of_its_own() {
+        // Calibri prints in Helvetica, which is wider: the column fits the text in Calibri.
+        let (mut s, width) = titled("A1");
+        s.execute("format.fontName", json!({"range": "A1", "fontFamily": "Calibri"})).unwrap();
+        s.execute("column.autofitWidth", json!({"cols": "A:A"})).unwrap();
+        let fitted = s.doc().unwrap().wb.sheet(0).unwrap().col_width(0) * PX_TO_PT;
+        assert!(fitted < width - 10.0, "{fitted} {width}");
+        let (pdf, pages) = pdf_of(&mut s, json!({}));
+        let parts = seen(&pdf, TITLE, width);
+        assert!(pages == 1 && close(&parts, &[[0.0, width]]), "there is room on the page: {parts:?} of {width}");
+        // The page is as wide as the column.
+        let margin = (612.0 - fitted) / 2.0 - 1.0;
+        s.execute("page.pageSetup", json!({"margins": {"left": margin, "right": margin}})).unwrap();
+        assert_eq!(pdf_of(&mut s, json!({})).1, 1, "a page for the last letters alone");
     }
 
     #[test]
