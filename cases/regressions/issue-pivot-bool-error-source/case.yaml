@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pivot-bool-error-source
+feature: sheet.pivot.tables
+intent: >-
+  A workbook with a pivot table whose source column holds TRUE, FALSE or an error value is saved
+  so that Excel opens it, also when the column holds text beside them. The pivot cache declared
+  such a column as holding no strings, or as a mix of types, and Excel reported the workbook as
+  damaged.
+layer: gate
+dimension: conversion
+source:
+  kind: probe
+  from: opening saved workbooks in Excel 16
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_field_counts_booleans_and_errors_as_strings }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_holds_no_error_code_the_file_format_lacks }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

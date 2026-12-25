@@ -391,6 +391,88 @@ fn large_cache_is_written_without_records() {
     assert_eq!(back.sheet(0).unwrap().pivots.len(), 1);
 }
 
+/// Excel counts booleans and error values as strings in a cache field, and refuses a file that
+/// declares such a field without strings, or a mix of types where there are only strings.
+#[test]
+fn a_cache_field_counts_booleans_and_errors_as_strings() {
+    let na = || Value::Error(kition_sheet_core::CellError::NA);
+    let columns: [(&str, [Value; 3]); 6] = [
+        ("Flag", [Value::Bool(true), Value::Bool(false), Value::Bool(true)]),
+        ("Error", [na(), na(), na()]),
+        ("TextOrError", [Value::text("a"), na(), Value::text("b")]),
+        ("TextOrFlag", [Value::text("a"), Value::Bool(true), Value::Empty]),
+        ("NumberOrError", [Value::number(1.0), na(), Value::number(2.0)]),
+        ("Total", [Value::number(1.0), Value::number(2.0), Value::Empty]),
+    ];
+    let mut wb = Workbook::new();
+    let s = wb.sheet_mut(0).unwrap();
+    for (c, (header, values)) in columns.iter().enumerate() {
+        s.cells.set(CellRef::new(0, c as u32), Cell::value(Value::text(*header)));
+        for (r, v) in values.iter().enumerate() {
+            s.cells.set(CellRef::new(r as u32 + 1, c as u32), Cell::value(v.clone()));
+        }
+    }
+    s.pivots.push(PivotTable {
+        id: 1,
+        source: "Sheet1!$A$1:$F$4".into(),
+        anchor: at("H1"),
+        rows: columns[..5].iter().map(|(header, _)| field(header)).collect(),
+        values: vec![PivotValue { source_col: "Total".into(), name: "Sum of Total".into(), ..PivotValue::default() }],
+        last_range: Some(rr("H1:M5")),
+        ..PivotTable::default()
+    });
+    let parts = unzip(&write_xlsx(&wb).unwrap());
+    let cache = xml::parse(parts.get("xl/pivotCache/pivotCacheDefinition1.xml").unwrap()).unwrap();
+    let declared: Vec<(&str, bool, bool)> = cache
+        .child("cacheFields")
+        .unwrap()
+        .kids("cacheField")
+        .map(|f| {
+            let items = f.child("sharedItems").unwrap();
+            (f.attr("name").unwrap(), items.attr("containsString") == Some("0"), items.attr("containsMixedTypes") == Some("1"))
+        })
+        .collect();
+    // (name, without strings, mixed types)
+    assert_eq!(
+        declared,
+        [
+            ("Flag", false, false),
+            ("Error", false, false),
+            ("TextOrError", false, false),
+            ("TextOrFlag", false, false),
+            ("NumberOrError", false, true),
+            ("Total", true, false),
+        ]
+    );
+}
+
+/// #SPILL! and #CALC! are not error codes of the file format: a cache holds #VALUE!, as the cell does.
+#[test]
+fn a_cache_holds_no_error_code_the_file_format_lacks() {
+    let mut wb = Workbook::new();
+    let s = wb.sheet_mut(0).unwrap();
+    s.cells.set(at("A1"), Cell::value(Value::text("K")));
+    s.cells.set(at("B1"), Cell::value(Value::text("Total")));
+    for (r, e) in [kition_sheet_core::CellError::Spill, kition_sheet_core::CellError::Calc].into_iter().enumerate() {
+        s.cells.set(CellRef::new(r as u32 + 1, 0), Cell::value(Value::Error(e)));
+        s.cells.set(CellRef::new(r as u32 + 1, 1), Cell::value(Value::number(1.0)));
+    }
+    s.pivots.push(PivotTable {
+        id: 1,
+        source: "Sheet1!$A$1:$B$3".into(),
+        anchor: at("D1"),
+        rows: vec![field("K")],
+        values: vec![PivotValue { source_col: "Total".into(), name: "Sum of Total".into(), ..PivotValue::default() }],
+        last_range: Some(rr("D1:E3")),
+        ..PivotTable::default()
+    });
+    let parts = unzip(&write_xlsx(&wb).unwrap());
+    for part in ["xl/pivotCache/pivotCacheDefinition1.xml", "xl/pivotCache/pivotCacheRecords1.xml"] {
+        let text = String::from_utf8(parts[part].clone()).unwrap();
+        assert!(!text.contains("#SPILL!") && !text.contains("#CALC!"), "{part}: {text}");
+    }
+}
+
 const PT_RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>"#;
 const PT_CACHE_RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>"#;
 
