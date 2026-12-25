@@ -14,6 +14,7 @@ mod fixtures;
 mod font_tests;
 mod identity_fingerprints;
 mod kept_tests;
+mod let_prefix_tests;
 mod malformed;
 mod ods_tests;
 mod package_tests;

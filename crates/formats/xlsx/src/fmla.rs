@@ -105,12 +105,16 @@ fn expr_to_file(e: Expr) -> String {
     kition_sheet_formula::print(&e)
 }
 
-/// `_xlpm.x` → `x` (any case, as the parser upper-cases function names).
+/// `_xlpm.x` → `x` (any case, as the parser upper-cases function names). A name that has the
+/// prefix more than once (a file an earlier version saved again and again) loses them all.
 fn strip_param_prefix(n: String) -> String {
-    match (n.get(..PARAM_PREFIX.len()), n.get(PARAM_PREFIX.len()..)) {
-        (Some(p), Some(rest)) if p.eq_ignore_ascii_case(PARAM_PREFIX) => rest.to_string(),
-        _ => n,
+    let mut name = n.as_str();
+    while let (Some(p), Some(rest)) = (name.get(..PARAM_PREFIX.len()), name.get(PARAM_PREFIX.len()..))
+        && p.eq_ignore_ascii_case(PARAM_PREFIX)
+    {
+        name = rest;
     }
+    name.to_owned()
 }
 
 /// Formula text read from a file → model text (strips prefixes when it parses).

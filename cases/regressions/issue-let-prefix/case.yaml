@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-let-prefix
+feature: sheet.file.workbooks
+intent: >-
+  A LET or LAMBDA formula read from a workbook has its parameter names without the file's `_xlpm.`
+  prefix, so a save writes the prefix once. Before, each save added one more, until Excel could not
+  open the file.
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: a review of files saved again and again, rebuilt as a small package
+  license: Apache-2.0
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: "tests::let_prefix_tests::" }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
