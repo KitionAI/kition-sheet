@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Excel opens a workbook with a drop-down list of typed entries (`data.validation` `{kind: "list", value: "Yes,No"}`, or typed in the dialog). The entries were saved without quotes, and Excel reported the workbook as damaged; a file saved that way is put right when it is opened and saved. A list of more than 255 characters, which Excel cannot hold, is refused.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 

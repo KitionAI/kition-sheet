@@ -13,7 +13,7 @@ use kition_sheet_model::{
 };
 
 use crate::IoError;
-use crate::fmla::from_file;
+use crate::fmla::{from_file, list_source};
 use crate::package::Rel;
 use crate::read::Ctx;
 use crate::styles::read_color;
@@ -684,8 +684,11 @@ fn read_validation(v: &El) -> Option<Validation> {
         _ => ValidationKind::Any,
     };
     let mut f1 = formula("formula1").unwrap_or_default();
-    if kind == ValidationKind::List && !f1.is_empty() && !f1.starts_with('"') {
-        f1 = format!("={}", from_file(&f1));
+    if kind == ValidationKind::List && !f1.is_empty() {
+        f1 = list_source(&f1).into_owned();
+        if !f1.starts_with('"') {
+            f1 = format!("={}", from_file(&f1));
+        }
     } else if !f1.starts_with('"') && !f1.is_empty() {
         f1 = from_file(&f1);
     }

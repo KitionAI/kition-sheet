@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
+use kition_sheet_formula::Expr;
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
@@ -1182,6 +1183,36 @@ fn bound_param(p: &Json, key: &str) -> Result<Option<String>> {
     }
 }
 
+/// Excel refuses a workbook whose list holds more typed characters.
+const LIST_TOO_LONG: &str =
+    "A list typed into a rule takes at most 255 characters (Excel's limit): put the entries in cells and give their range (\"=Lists!A1:A300\").";
+
+/// Whether a list's source is a reference, a defined name or a table's, which may be given
+/// without `=`.
+fn names_cells(wb: &Workbook, sheet: usize, source: &str) -> bool {
+    match kition_sheet_formula::parse(source) {
+        Ok(Expr::Ref(_)) => true,
+        Ok(Expr::Name(name)) => wb.name(&name, sheet).is_some() || wb.table(&name).is_some(),
+        _ => false,
+    }
+}
+
+/// A list rule's source (`f1`) as `data.validation` takes it and the dialog shows it: typed
+/// entries without the quotes the rule keeps them in, and a formula that does more than name
+/// cells with its `=`. What this answers, given back, makes the same rule.
+pub fn list_source_as_typed(wb: &Workbook, sheet: usize, f1: &str) -> String {
+    match kition_sheet_formula::parse(f1) {
+        Ok(Expr::Text(entries)) if !f1.starts_with('=') => {
+            // Entries that would be taken for something else keep their quotes.
+            let bare =
+                !entries.starts_with('=') && !names_cells(wb, sheet, &entries) && !matches!(kition_sheet_formula::parse(&entries), Ok(Expr::Text(_)));
+            if bare { entries.to_string() } else { f1.to_string() }
+        }
+        Ok(_) if !f1.starts_with('=') && !names_cells(wb, sheet, f1) => format!("={f1}"),
+        _ => f1.to_string(),
+    }
+}
+
 /// The bound `key` of a rule of `kind` (`word`), checked: refused when it is missing, and when it is
 /// neither a value of the rule's kind nor a formula, so a rule never holds a bound no input meets.
 fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&str, ValidationKind), p: &Json, key: &str) -> Result<String> {
@@ -1199,9 +1230,20 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
     let unread = || bad(CMD, format!("`{key}` is {takes} for a rule of kind {word}, got `{given}`"));
     let body = given.trim_start_matches('=').to_string();
     let formula = given.starts_with('=');
-    // A list's entries are text, whatever a formula would make of them.
+    // A list's entries are text, whatever a formula would make of them; cells that hold them may
+    // be named without the `=`.
     if kind == ValidationKind::List && !formula {
-        return Ok(body);
+        if names_cells(wb, sheet, &body) {
+            return Ok(body);
+        }
+        let entries = match kition_sheet_formula::parse(&body) {
+            Ok(Expr::Text(quoted)) => quoted.to_string(),
+            _ => body,
+        };
+        if entries.encode_utf16().count() > 255 {
+            return Err(bad(CMD, LIST_TOO_LONG));
+        }
+        return Ok(Validation::quoted_list(&entries));
     }
     // A date or a time is read as a cell reads one that is typed, and kept as its number: as a
     // formula, 2026-01-31 is a subtraction.
@@ -1219,7 +1261,6 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
     // that is no defined name is one: it would only ever answer an error.)
     let mut live = false;
     expr.walk(&mut |part| {
-        use kition_sheet_formula::Expr;
         live |= match part {
             Expr::Ref(_) | Expr::Struct(_) | Expr::Call(..) | Expr::Invoke(..) => true,
             Expr::Name(name) => wb.name(name, sheet).is_some(),
@@ -1313,13 +1354,14 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
 /// List entries of a list validation (literal or from a range).
 pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation) -> Vec<String> {
     let f = dv.f1.trim();
-    if f.starts_with('"')
-        || (!f.contains('!')
-            && kition_sheet_formula::parse(f)
-                .map(|e| !matches!(e, kition_sheet_formula::Expr::Ref(_) | kition_sheet_formula::Expr::Name(_)))
-                .unwrap_or(true))
+    if f.starts_with('"') || (!f.contains('!') && kition_sheet_formula::parse(f).map(|e| !matches!(e, Expr::Ref(_) | Expr::Name(_))).unwrap_or(true))
     {
-        return f.trim_matches('"').split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+        // In a quoted list a quote is written twice.
+        let entries = match f.strip_prefix('"').and_then(|f| f.strip_suffix('"')) {
+            Some(quoted) => quoted.replace("\"\"", "\""),
+            None => f.to_string(),
+        };
+        return entries.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
     }
     let at = dv.ranges.first().map(|r| r.start).unwrap_or_default();
     match kition_sheet_calc::evaluate(wb, sheet, at, f) {

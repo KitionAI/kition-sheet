@@ -1646,6 +1646,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     'To do this, all the merged cells need to be the same size.': '此操作要求合并单元格都具有相同大小。',
     'To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.': '为了防止可能的数据丢失，不能将非空单元格移出工作表。',
     'Too many copies of this sheet.': '此工作表的副本太多。',
+    'A list typed into a rule takes at most 255 characters (Excel\'s limit): put the entries in cells and give their range ("=Lists!A1:A300").': '直接输入的序列最多 255 个字符（Excel 的限制）：请把各项写入单元格，并引用该区域（"=Lists!A1:A300"）。',
     "Undo and Redo can't run inside another command.": '撤销和恢复不能在其他命令中运行。',
     'The sheet is too large to export as one picture; export a smaller range.': '工作表太大，无法输出为一张图片；请输出较小的区域。',
     'Data Validation': '数据验证',
