@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-name-without-sheet
+feature: sheet.formulas.names
+intent: "A defined name's reference typed without a sheet takes the sheet that is the name's scope, else the active one, as in Excel: Excel cannot open a workbook that holds such a name without a sheet. References that name a sheet, and names without references, stay as written."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/defined_names.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: defined_names
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

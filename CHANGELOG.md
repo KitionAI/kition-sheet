@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A defined name whose reference has no sheet (`name.define` with `=$A$2:$A$4`) takes the sheet that is its scope, else the active one, as in Excel. It was saved as typed, and Excel could not open the workbook.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 
