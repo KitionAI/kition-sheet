@@ -289,8 +289,11 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
             format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), body)
         }
     };
-    if kition_sheet_formula::parse(&refers).is_err() {
+    let Ok(expr) = kition_sheet_formula::parse(&refers) else {
         return Err(EngineError::Other("There's a problem with this formula.".into()));
+    };
+    if let Some(reason) = kition_sheet_calc::argument_count_error(&expr) {
+        return Err(EngineError::Other(format!("There's a problem with this formula: {reason}")));
     }
     let comment = text_or_empty("name.define", p, "comment")?.to_string();
     edit(s, |cx| {

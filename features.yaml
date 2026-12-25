@@ -975,7 +975,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for text, numbers, booleans and formulas (arithmetic, SUM, IF, CONCAT); the feature's other commands are covered by engine tests only.
-    cases: [sheet.cells.entry/save-reopen, regressions/issue-4]
+    cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-formula-argument-count]
     since: "2026-11-17"
   - id: sheet.cells.selection
     title: "Select cells, rows, columns and regions; go to"

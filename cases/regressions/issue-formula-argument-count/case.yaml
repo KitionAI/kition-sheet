@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-formula-argument-count
+feature: sheet.cells.entry
+intent: >-
+  A formula that calls a function with a number of arguments it does not take (=ROUND(2.5,0,1),
+  =SUM()) is refused as it is entered, naming the function and what it takes, also in a defined
+  name, a validation rule and a conditional format. It was stored, showed #VALUE!, and Excel could
+  not open the saved workbook.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: opening saved workbooks in Excel 16; the argument counts are the ones Excel 16 accepts
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_formula_with_a_wrong_argument_count_is_refused }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: formulas_excel_takes_are_still_entered }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_wrong_argument_count_is_refused_wherever_a_formula_is_entered }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: text_to_columns_keeps_a_formula_it_cannot_enter_as_text }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"
