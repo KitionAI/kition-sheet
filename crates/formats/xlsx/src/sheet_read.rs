@@ -454,7 +454,9 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
 }
 
 fn read_formula(cx: &mut Ctx<'_>, st: &mut RowState, f: &El, pos: CellRef, dynamic: bool) -> Option<Formula> {
-    let text = f.text.trim();
+    // LET and LAMBDA parameter names lose the file's `_xlpm.` prefix, which a save adds again.
+    let raw = f.text.trim();
+    let text = &if raw.contains("_xlpm.") { from_file(raw) } else { raw.to_owned() };
     match f.attr("t").unwrap_or("normal") {
         "shared" => {
             let si = f.attr_u32("si")?;
