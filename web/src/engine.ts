@@ -16,7 +16,6 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_sheet_kit',
     documentClass: 'SheetDocument',
-    locked: true,
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
     // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps
