@@ -2934,6 +2934,14 @@ const ICON_SETS: &[&str] = &[
     "5Boxes",
 ];
 
+/// Refuses a rule's formula with a wrong argument count, which Excel cannot open.
+fn check_cf_arguments(formula: &str) -> Result<()> {
+    match kition_sheet_formula::parse(formula).ok().and_then(|e| kition_sheet_calc::argument_count_error(&e)) {
+        Some(reason) => Err(bad("conditionalFormat.apply", reason)),
+        None => Ok(()),
+    }
+}
+
 fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "conditionalFormat.apply";
     let ranges = target_ranges(s, p)?;
@@ -3020,7 +3028,10 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
             "percent" => CfValueKind::Percent(ratio()?),
             "percentile" => CfValueKind::Percentile(ratio()?),
             "formula" => match val.as_str() {
-                Some(text) => CfValueKind::Formula(text.trim_start_matches('=').into()),
+                Some(text) => {
+                    check_cf_arguments(text)?;
+                    CfValueKind::Formula(text.trim_start_matches('=').into())
+                }
                 None => return Err(bad(CMD, format!("a formula threshold's `value` is a text such as \"=B1\", got {val}"))),
             },
             "number" => CfValueKind::Number(number()?),
@@ -3174,6 +3185,11 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         }
         other => return Err(bad(CMD, format!("unknown rule kind `{other}`"))),
     };
+    match &rule {
+        CfRule::CellIs { a, b, .. } => std::iter::once(a).chain(b).try_for_each(|f| check_cf_arguments(f))?,
+        CfRule::Expression { formula, .. } => check_cf_arguments(formula)?,
+        _ => {}
+    }
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
         // New rules take precedence over older ones.

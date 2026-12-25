@@ -1066,7 +1066,8 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         for (c, t) in out {
-            let cell = super::edit::input_to_cell(&t, sheet, c, &mut cx.wb).unwrap_or(None);
+            // A piece that is no formula stays as the text it was.
+            let cell = super::edit::input_to_cell(&t, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(t.as_str()))));
             let shm = cx.sheet_mut(sheet)?;
             match cell {
                 Some(x) => shm.set_cell(c, x),
@@ -1212,6 +1213,9 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
         return Ok(number.to_string());
     }
     let expr = kition_sheet_formula::parse(&body).map_err(|_| unread())?;
+    if let Some(reason) = kition_sheet_calc::argument_count_error(&expr) {
+        return Err(bad(CMD, format!("`{key}`: {reason}")));
+    }
     if matches!(kind, ValidationKind::List | ValidationKind::Custom) {
         return Ok(body);
     }
