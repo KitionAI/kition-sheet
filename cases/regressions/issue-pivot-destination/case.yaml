@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-pivot-destination
+feature: sheet.agent.act
+intent: >-
+  An agent puts a pivot table at any cell of any sheet (Sheet1!J5, 透视分析!A3), or on a new sheet.
+  The one cell the parameter's description gave as an example, Sheet1!H3, was the only one taken; every
+  other was refused as not one of "new" and "Sheet1!H3". No command lists a cell, a range, rows or
+  columns as a choice of a parameter.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a user's test report of 2026-12-25 (XLSX-02)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pivot_destination }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

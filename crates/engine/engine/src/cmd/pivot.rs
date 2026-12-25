@@ -21,7 +21,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Pivot table",
             ["Insert", "Tables"],
             None,
-            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: \"new\" (default: new sheet before the current one, report at A3) | \"Sheet1!H3\", name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, function?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, at, range, source, fields}",
+            "{source?: \"Sheet1!$A$1:$E$200\" | table name (default: the table or current region of the selection), destination?: str (a cell in A1 notation, on any sheet, such as Sheet1!H3, or new: a new sheet before the current one, the report at A3; default new), name?, rows?: [field | {field, group?: years|quarters|months|days}], columns?: [..], values?: [field | {field, function?, name?}], filters?: [field], replace?: bool} → {id, name, sheet, at, range, source, fields}",
             has_doc,
             insert_pivot
         ),
