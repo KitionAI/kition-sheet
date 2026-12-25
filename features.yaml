@@ -1321,7 +1321,7 @@ features:
       - bindings/wasm/src/check.rs
     target: "WPS Office"
     gap: A new circular reference brings no warning dialog; Kition Sheet shows 0 and lists the cells in Error Checking and the workbook check. INDIRECT text naming a renamed sheet is not rewritten.
-    cases: [sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero]
+    cases: [sheet.formulas.references/structural-edits, sheet.formulas.references/recalculation, regressions/issue-sheet-delete-feature-references, regressions/issue-circular-reference-shows-zero, regressions/issue-sort-links-sheet-refs]
     since: "2026-11-17"
   - id: sheet.formulas.names
     title: "Defined names"

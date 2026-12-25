@@ -312,12 +312,14 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         if order.iter().enumerate().all(|(i, &o)| i as u32 == o) {
             return Ok(Json::Null);
         }
-        // Move whole lines (cells with formulas adjusted for relative references).
+        // Move whole lines (cells with formulas adjusted for relative references). As Excel, a
+        // reference that names a sheet, the sorted one too, stays as written.
         let lanes: Vec<u32> = if by_cols { (body.start.row..=body.end.row).collect() } else { (body.start.col..=body.end.col).collect() };
         let mut moved: Vec<(CellRef, Option<Cell>)> = Vec::with_capacity(body.count() as usize);
         let mut pictures = Vec::new();
-        // A cell's note or thread goes with the cell.
+        // A cell's note or thread and its link go with the cell.
         let mut comments = Vec::new();
+        let mut links = Vec::new();
         for (dst_i, &src_i) in order.iter().enumerate() {
             for &k in &lanes {
                 let src = line(src_i, k);
@@ -327,7 +329,13 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
                     && let Some(f) = &c.formula
                     && let Some(e) = f.expr()
                 {
-                    let shifted = kition_sheet_formula::adjust::shift_relative(e, dst.row as i64 - src.row as i64, dst.col as i64 - src.col as i64);
+                    let (dr, dc) = (dst.row as i64 - src.row as i64, dst.col as i64 - src.col as i64);
+                    let shifted = e.map(&mut |x| match x {
+                        kition_sheet_formula::Expr::Ref(r) if r.sheet == kition_sheet_formula::SheetSel::Current => {
+                            kition_sheet_formula::adjust::shift_relative(kition_sheet_formula::Expr::Ref(r), dr, dc)
+                        }
+                        other => other,
+                    });
                     c.formula = Some(Arc::new(Formula::from_expr(shifted)));
                 }
                 if let Some(picture) = sh.cell_pictures.get(&src) {
@@ -339,6 +347,9 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
                     let mut comment = comment.clone();
                     comment.range = None;
                     comments.push((dst, comment));
+                }
+                if let Some(link) = sh.hyperlinks.get(&src) {
+                    links.push((dst, link.clone()));
                 }
                 moved.push((dst, cell));
             }
@@ -385,6 +396,8 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         shm.cell_pictures.extend(pictures);
         shm.comments.retain(|c, _| !body.contains(*c));
         shm.comments.extend(comments);
+        shm.hyperlinks.retain(|c, _| !body.contains(*c));
+        shm.hyperlinks.extend(links);
         for (i, h) in heights.into_iter().enumerate() {
             let row = body.start.row + i as u32;
             match h {
