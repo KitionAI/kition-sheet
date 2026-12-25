@@ -15,9 +15,11 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use kition_sheet_core::date::datetime_from_serial;
-use kition_sheet_core::{CellRef, DateSystem, RangeRef, Value, number_to_text};
+use kition_sheet_core::{CellError, CellRef, DateSystem, RangeRef, Value, number_to_text};
 use kition_sheet_formula::quote_sheet;
-use kition_sheet_model::{PivotDateGroup, PivotField, PivotFilter, PivotFunc, PivotLayout, PivotShowAs, PivotSort, PivotTable, PivotValue, Workbook};
+use kition_sheet_model::{
+    PivotDateGroup, PivotField, PivotFilter, PivotFunc, PivotLayout, PivotShowAs, PivotSort, PivotTable, PivotValue, Sheet, Workbook,
+};
 
 use crate::IoError;
 use crate::read::Ctx;
@@ -155,6 +157,15 @@ enum Key {
     Err(&'static str),
 }
 
+/// A source cell's value as the cache holds it: #SPILL! and #CALC! are not error codes of the file
+/// format, and are #VALUE! here as in the cell.
+fn cached(sh: &Sheet, at: CellRef) -> Value {
+    match sh.value(at).scalar() {
+        Value::Error(CellError::Spill | CellError::Calc) => Value::Error(CellError::Value),
+        v => v,
+    }
+}
+
 fn key(v: &Value) -> Key {
     match v {
         Value::Empty => Key::Blank,
@@ -206,8 +217,9 @@ impl Stats {
             Value::Array(_) => self.add(&v.scalar()),
         }
     }
-    fn kinds(&self) -> usize {
-        [self.text, self.number, self.boolean, self.error].iter().filter(|b| **b).count()
+    /// What a cache field counts as strings: text, booleans and error values.
+    fn string_like(&self) -> bool {
+        self.text || self.boolean || self.error
     }
 }
 
@@ -456,7 +468,7 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
     for &row in &rows {
         for f in fields.iter_mut() {
             let c = r.start.col + f.col.unwrap_or(0);
-            f.stats.add(&sh.value(CellRef::new(row, c)).scalar());
+            f.stats.add(&cached(sh, CellRef::new(row, c)));
         }
     }
 
@@ -572,7 +584,7 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
     for &row in &rows {
         for f in fields.iter_mut().filter(|f| f.itemized) {
             let c = r.start.col + f.col.unwrap_or(0);
-            let v = sh.value(CellRef::new(row, c)).scalar();
+            let v = cached(sh, CellRef::new(row, c));
             let k = key(&v);
             if !f.index.contains_key(&k) && f.items.len() < MAX_ITEMS {
                 f.index.insert(k, f.items.len() as u32);
@@ -588,7 +600,7 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
             s.push_str("<r>");
             for f in fields.iter().filter(|f| f.col.is_some()) {
                 let c = r.start.col + f.col.unwrap_or(0);
-                let v = sh.value(CellRef::new(row, c)).scalar();
+                let v = cached(sh, CellRef::new(row, c));
                 if f.itemized {
                     match f.index.get(&key(&v)) {
                         Some(i) => {
@@ -682,17 +694,19 @@ fn cache_xml(c: &Cache, records_rid: Option<&str>, sys: DateSystem) -> String {
                 }
                 let _ = g;
             } else {
-                let semi = st.text || st.blank || st.boolean || st.error;
+                let semi = st.string_like() || st.blank;
                 if !semi {
                     s.push_str(" containsSemiMixedTypes=\"0\"");
                 }
-                if !st.text {
+                // Excel refuses a file whose field is declared without strings, or as a mix of
+                // types, against what `string_like` says.
+                if !st.string_like() {
                     s.push_str(" containsString=\"0\"");
                 }
                 if st.blank {
                     s.push_str(" containsBlank=\"1\"");
                 }
-                if st.kinds() > 1 {
+                if st.number && st.string_like() {
                     s.push_str(" containsMixedTypes=\"1\"");
                 }
                 if st.number {
