@@ -656,6 +656,7 @@ features:
       - regressions/issue-host-fonts
       - regressions/issue-shipped-font
       - regressions/issue-package-fonts
+      - regressions/issue-headless-package-fonts
       - regressions/issue-column-width-units
       - regressions/issue-rows-not-refit
       - regressions/issue-validation-typing
