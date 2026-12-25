@@ -4,6 +4,7 @@
 
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
+- A code such as `3A`, `12A` or `5P`, and a version or section number such as `1.2.3`, stays text when it is typed, pasted or imported. They became times and dates (`3:00 AM`, `1/2/2003`), and a saved CSV held those instead. `3 a`, `3am`, `3:00a` and `10.7.2026` are read as before.
 
 ## 0.2.7
 

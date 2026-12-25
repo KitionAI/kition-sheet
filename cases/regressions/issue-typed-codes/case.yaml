@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-typed-codes
+feature: sheet.cells.entry
+intent: >-
+  Typing, pasting or importing a code such as 3A, 12A or 5P stored a time, and 1.2.3 a date, so the
+  text was lost on save. A lone A or P is AM or PM only after a space or minutes, and a date written
+  with dots has a four-digit year; anything else is text.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: a code review
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-core
+      filter: codes_that_only_look_like_times_or_dates_are_text
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
