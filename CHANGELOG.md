@@ -4,6 +4,7 @@
 
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
+- Remove Duplicates takes a cell's note, thread and link along when its row moves up. They stayed at the old addresses, on other rows.
 
 ## 0.2.7
 

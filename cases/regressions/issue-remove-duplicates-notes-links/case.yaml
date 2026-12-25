@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-remove-duplicates-notes-links
+feature: sheet.data.sort-filter
+intent: >-
+  Remove Duplicates left notes, threads and links at their old addresses when it moved rows up, so
+  they ended up on other rows. They go with their cells, and those of a removed row go with it.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/remove_duplicates_notes.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: remove_duplicates_notes }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
