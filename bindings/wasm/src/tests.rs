@@ -252,7 +252,7 @@ fn draws_chinese_with_a_font_added_at_run_time() {
     };
     let boxes = ink(&doc);
     assert_eq!(add_font(b"not a font"), 0);
-    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
+    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
     let Ok(bytes) = std::fs::read(font) else { return };
     assert_eq!(add_font(&bytes), 1);
     // Real glyphs carry clearly more ink than the empty boxes the built-in face drew.
@@ -591,7 +591,7 @@ fn art_text_fills_its_box_and_bends() {
 #[test]
 fn draws_office_fonts_in_their_metric_compatible_stand_ins() {
     use ab_glyph::Font;
-    let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts/fonts");
+    let fonts = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources/fonts");
     let (Ok(carlito), Ok(arimo)) = (std::fs::read(fonts.join("carlito/Carlito-Regular.ttf")), std::fs::read(fonts.join("arimo/Arimo-Variable.ttf")))
     else {
         return;
@@ -1409,7 +1409,7 @@ fn typed_values_are_checked_against_data_validation() {
 /// drawn text a fifth too small.
 #[test]
 fn text_is_drawn_at_its_point_size() {
-    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
+    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
     let Ok(bytes) = std::fs::read(font) else { return };
     add_font(&bytes);
     let mut doc = SheetDocument::create("Size.xlsx", 0, 0).unwrap();

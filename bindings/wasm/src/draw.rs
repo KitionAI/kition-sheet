@@ -153,8 +153,8 @@ const STAND_INS: &[(&str, &str)] = &[
     ("liberation mono", "cousine"),
 ];
 
-/// Chinese fonts and the open faces of their style that kition-fonts has: Ma Shan Zheng, a Kai
-/// (brush script) face, for 楷体. kition-fonts has no open Song (宋体) or FangSong (仿宋) face; those
+/// Chinese fonts and the open faces of their style that kition-resources has: Ma Shan Zheng, a Kai
+/// (brush script) face, for 楷体. kition-resources has no open Song (宋体) or FangSong (仿宋) face; those
 /// draw their Chinese characters in the fallback faces.
 const CJK_STAND_INS: &[(&str, &str)] = &[
     ("楷体", "ma shan zheng"),

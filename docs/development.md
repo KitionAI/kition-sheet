@@ -65,8 +65,8 @@ cd web && pnpm install && pnpm engine && pnpm test:flow
 neither the engine nor the headless program holds a font. `kit.json` names the groups the kit draws with
 (`resources`), and `resources.lock.json` lists their files with their SHA-256, license and npm package;
 kition-sdk's `tools/resources.mjs lock --kit .` writes it from a
-[kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the one
-`KITION_FONTS_DIR` names). `pnpm engine` copies them into `web/public/resources/`, and
+[kition-resources](https://github.com/KitionAI/kition-resources) checkout next to this repository (or the one
+`KITION_RESOURCES_DIR` names). `pnpm engine` copies them into `web/public/resources/`, and
 `bindings/headless/build.rs` beside the program it builds, each named by its SHA-256; the packages have
 the list and not the fonts, which the host lends once a workbook's text needs one
 (`crates/formats/pdf/src/package.rs`). `pnpm dev` serves

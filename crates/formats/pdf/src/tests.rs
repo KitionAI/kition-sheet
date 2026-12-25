@@ -162,7 +162,8 @@ fn hostile_inputs_never_panic() {
 /// a subset of it (a CID font with a ToUnicode map), and the subset is itself a valid font.
 #[test]
 fn chinese_text_embeds_a_subset_of_an_added_font() {
-    let font = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-fonts/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
+    let font =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../kition-resources/fonts/droid-sans-fallback/DroidSansFallbackFull.ttf");
     let Ok(bytes) = std::fs::read(font) else { return };
     assert!(!add_font(b"not a font"));
     assert!(add_font(&bytes));

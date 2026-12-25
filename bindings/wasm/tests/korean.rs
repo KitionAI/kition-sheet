@@ -11,11 +11,11 @@ use kition_sheet_kit::{SheetDocument, add_font};
 use serde_json::{Value, json};
 
 fn font(file: &str) -> Vec<u8> {
-    let dir = std::env::var_os("KITION_FONTS_DIR")
+    let dir = std::env::var_os("KITION_RESOURCES_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../kition-fonts")));
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../kition-resources")));
     let path = dir.join("fonts").join(file);
-    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error} (needs the kition-fonts checkout)", path.display()))
+    std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error} (needs the kition-resources checkout)", path.display()))
 }
 
 fn book(text: &str) -> SheetDocument {

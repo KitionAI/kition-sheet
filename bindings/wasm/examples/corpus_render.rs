@@ -6,7 +6,7 @@
 //!
 //! `cargo run --release -p kition-sheet-kit --example corpus_render -- book.xlsx out/`
 //! writes `out/sheet<N>.png`, `out/sheet<N>.json` and `out/book.pdf`. Fonts come from the
-//! kition-fonts checkout (`KITION_FONTS_DIR`, default `../kition-fonts`), as the web build's do.
+//! kition-resources checkout (`KITION_RESOURCES_DIR`, default `../kition-resources`), as the web build's do.
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -20,7 +20,7 @@ const MARGIN: u32 = 20;
 const TILE: u32 = 4096;
 
 fn fonts_dir() -> PathBuf {
-    std::env::var_os("KITION_FONTS_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-fonts"), PathBuf::from)
+    std::env::var_os("KITION_RESOURCES_DIR").map_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../kition-resources"), PathBuf::from)
 }
 
 fn add_fonts() -> usize {

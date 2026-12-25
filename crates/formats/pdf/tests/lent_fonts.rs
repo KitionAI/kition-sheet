@@ -73,11 +73,11 @@ fn collection(fonts: &[Vec<u8>]) -> Vec<u8> {
 }
 
 fn font_file(path: &str) -> Vec<u8> {
-    let fonts = std::env::var_os("KITION_FONTS_DIR")
+    let fonts = std::env::var_os("KITION_RESOURCES_DIR")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../kition-fonts")));
-    std::fs::read(fonts.join("fonts").join(path)).expect("needs the kition-fonts checkout")
+        .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../kition-resources")));
+    std::fs::read(fonts.join("fonts").join(path)).expect("needs the kition-resources checkout")
 }
 
 /// One page with each text in its font, 40 points apart.
