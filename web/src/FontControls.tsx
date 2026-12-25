@@ -37,7 +37,7 @@ function registerStandIns() {
   if (standInsAdded || typeof FontFace === 'undefined') return
   standInsAdded = true
   for (const [family, file] of STAND_INS) {
-    const face = new FontFace(family, `url(${new URL(`./fonts/${file}`, document.baseURI).href})`)
+    const face = new FontFace(family, `url(${new URL(`./resources/fonts/${file}`, document.baseURI).href})`)
     face.loaded.catch(() => undefined)
     document.fonts.add(face)
   }

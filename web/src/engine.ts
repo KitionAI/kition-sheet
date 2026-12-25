@@ -15,10 +15,6 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_sheet_kit',
     documentClass: 'SheetDocument',
-    // Chinese, Korean, a Kai face for 楷体, and the metric-compatible stand-ins for the common Windows
-    // fonts, so cell text takes the width those fonts give it. The engine knows what each file holds
-    // and asks for the ones a workbook's text needs (build-engine.sh copies them from kition-fonts).
-    packageFonts: new URL('./fonts/', document.baseURI).href,
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
     // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps

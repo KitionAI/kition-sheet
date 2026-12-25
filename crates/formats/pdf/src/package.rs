@@ -12,7 +12,7 @@ use kition_fontbook::{Package, PackagedFont};
 
 use crate::truetype;
 
-/// The files of the package's `fonts/` folder (`web/scripts/build-engine.sh` copies them there), in
+/// The files of the package's `resources/fonts/` folder (`web/scripts/build-engine.sh` copies them there), in
 /// the order they are tried for a character: Chinese, the metric-compatible stand-ins for the common
 /// Windows fonts, a Kai face for 楷体, and Korean last.
 pub static PACKAGE: &[&PackagedFont] = &[

@@ -15,29 +15,29 @@ rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 # KITION_FONTS_DIR). The engine knows what these files hold (crates/formats/pdf/src/package.rs lists
 # them) and asks the editor for each once a workbook's text needs it. Chinese:
 fonts="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/droid-sans-fallback"
-rm -rf "$web/public/fonts"
+rm -rf "$web/public/resources/fonts"
 if [ -f "$fonts/DroidSansFallbackFull.ttf" ]; then
-  mkdir -p "$web/public/fonts"
-  cp "$fonts/DroidSansFallbackFull.ttf" "$web/public/fonts/"
-  cp "$fonts/NOTICE" "$web/public/fonts/DroidSansFallback-NOTICE.txt"
+  mkdir -p "$web/public/resources/fonts"
+  cp "$fonts/DroidSansFallbackFull.ttf" "$web/public/resources/fonts/"
+  cp "$fonts/NOTICE" "$web/public/resources/fonts/DroidSansFallback-NOTICE.txt"
 else
   echo "warning: no kition-fonts checkout at $fonts; Chinese text will show as boxes" >&2
 fi
 # Korean, which Droid Sans Fallback lacks.
 korean="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/nanum-gothic"
 if [ -f "$korean/NanumGothic-Regular.ttf" ]; then
-  mkdir -p "$web/public/fonts"
-  cp "$korean/NanumGothic-Regular.ttf" "$web/public/fonts/"
-  cp "$korean/OFL.txt" "$web/public/fonts/nanum-gothic-OFL.txt"
+  mkdir -p "$web/public/resources/fonts"
+  cp "$korean/NanumGothic-Regular.ttf" "$web/public/resources/fonts/"
+  cp "$korean/OFL.txt" "$web/public/resources/fonts/nanum-gothic-OFL.txt"
 else
   echo "warning: no Nanum Gothic in the kition-fonts checkout; Korean text will show as boxes" >&2
 fi
 # An open Kai face for cells set in 楷体 (kition-fonts has no open Song or FangSong face).
 kai="${KITION_FONTS_DIR:-$repo/../kition-fonts}/fonts/ma-shan-zheng"
 if [ -f "$kai/MaShanZheng-Regular.ttf" ]; then
-  mkdir -p "$web/public/fonts"
-  cp "$kai/MaShanZheng-Regular.ttf" "$web/public/fonts/"
-  cp "$kai/OFL.txt" "$web/public/fonts/ma-shan-zheng-OFL.txt"
+  mkdir -p "$web/public/resources/fonts"
+  cp "$kai/MaShanZheng-Regular.ttf" "$web/public/resources/fonts/"
+  cp "$kai/OFL.txt" "$web/public/resources/fonts/ma-shan-zheng-OFL.txt"
 else
   echo "warning: no Ma Shan Zheng in the kition-fonts checkout; 楷体 cells are drawn in the fallback face" >&2
 fi
@@ -49,9 +49,9 @@ for f in carlito/Carlito-Regular carlito/Carlito-Bold carlito/Carlito-Italic car
   arimo/Arimo-Variable arimo/Arimo-Italic-Variable tinos/Tinos-Regular tinos/Tinos-Bold \
   tinos/Tinos-Italic cousine/Cousine-Regular; do
   if [ -f "$metric/$f.ttf" ]; then
-    mkdir -p "$web/public/fonts"
-    cp "$metric/$f.ttf" "$web/public/fonts/"
-    cp "$metric/${f%%/*}/OFL.txt" "$web/public/fonts/${f%%/*}-OFL.txt"
+    mkdir -p "$web/public/resources/fonts"
+    cp "$metric/$f.ttf" "$web/public/resources/fonts/"
+    cp "$metric/${f%%/*}/OFL.txt" "$web/public/resources/fonts/${f%%/*}-OFL.txt"
   else
     echo "warning: no $f in the kition-fonts checkout; its cells are drawn in the built-in face" >&2
   fi

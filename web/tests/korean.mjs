@@ -13,12 +13,12 @@ const held = new Promise((resolve) => {
   release = resolve
 })
 const served = []
-await page.context().route('**/fonts/NanumGothic-Regular.ttf', async (route) => {
+await page.context().route('**/resources/fonts/NanumGothic-Regular.ttf', async (route) => {
   await held
   await route.continue()
 })
 page.context().on('response', (response) => {
-  if (response.url().includes('/fonts/NanumGothic-Regular.ttf')) served.push(response.status())
+  if (response.url().includes('/resources/fonts/NanumGothic-Regular.ttf')) served.push(response.status())
 })
 
 /** The grid with `text` in B2, once it stopped changing. */

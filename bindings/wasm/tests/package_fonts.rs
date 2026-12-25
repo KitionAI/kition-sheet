@@ -12,6 +12,26 @@ use kition_sheet_engine::pdf::PACKAGE;
 use kition_sheet_kit::{SheetDocument, add_font, fonts_from_package};
 use serde_json::{Value, json};
 
+/// The font files a document needs of the kit's package, by name.
+trait FontsWanted {
+    fn fonts_wanted(&self) -> Vec<String>;
+}
+
+impl FontsWanted for SheetDocument {
+    fn fonts_wanted(&self) -> Vec<String> {
+        font_files(self.package_resources())
+    }
+}
+
+fn font_files(paths: Vec<String>) -> Vec<String> {
+    paths.iter().map(|path| kition_kit::resources::file_of(kition_kit::resources::FONTS, path).expect("a font of the package").to_owned()).collect()
+}
+
+/// Gives the engine a font file of the kit's package: whether it has something new.
+fn give_font(file: &str, bytes: Vec<u8>) -> bool {
+    SheetDocument::add_package_resource(&format!("{}/{file}", kition_kit::resources::FONTS), bytes)
+}
+
 /// Where each file of the package is in the kition-fonts checkout.
 fn read(file: &str) -> Vec<u8> {
     let dir = std::env::var_os("KITION_FONTS_DIR")
@@ -61,7 +81,7 @@ fn a_workbook_asks_for_the_files_its_text_needs_and_is_drawn_as_with_every_file(
 
     fonts_from_package();
     let mut plain = SheetDocument::create("Words.xlsx", 0, 0).unwrap();
-    assert!(plain.package_fonts().is_empty(), "an empty workbook needs no file");
+    assert!(plain.fonts_wanted().is_empty(), "an empty workbook needs no file");
     drawn(&mut plain);
 
     let mut here: Vec<String> = Vec::new();
@@ -69,29 +89,29 @@ fn a_workbook_asks_for_the_files_its_text_needs_and_is_drawn_as_with_every_file(
         let mut doc = book(text, format.clone());
         assert!(!doc.check().iter().any(|found| found.code == "sheet.missing-glyph"), "{text}: a file on its way is not a missing font");
         let needed: Vec<&str> = files.iter().copied().filter(|file| !here.iter().any(|known| known == file)).collect();
-        assert_eq!(doc.package_fonts(), needed, "{text} {format}: before it is painted");
+        assert_eq!(doc.fonts_wanted(), needed, "{text} {format}: before it is painted");
         for file in needed {
-            assert_eq!(SheetDocument::add_package_font(file, read(file)), 1, "{file}");
-            assert_eq!(SheetDocument::add_package_font(file, read(file)), 0, "{file} is here already");
+            assert!(give_font(file, read(file)), "{file}");
+            assert!(!give_font(file, read(file)), "{file} is here already");
             here.push(file.to_owned());
         }
-        assert!(doc.package_fonts().is_empty(), "{text} {format}");
+        assert!(doc.fonts_wanted().is_empty(), "{text} {format}");
         assert!(drawn(&mut doc) == *every, "{text} {format}: as with every file");
-        assert!(doc.package_fonts().is_empty(), "{text} {format}: painting it needs no other");
+        assert!(doc.fonts_wanted().is_empty(), "{text} {format}: painting it needs no other");
     }
 
     // A text typed later asks for its file, on whichever sheet it is.
     let mut doc = book("Quarterly plan", json!({ "font": { "fontFamily": "Calibri" } }));
-    doc.package_fonts();
+    doc.fonts_wanted();
     doc.execute("sheet.insert", json!({})).unwrap();
     doc.execute("cell.set", json!({ "cell": "B2", "input": "Total" })).unwrap();
     doc.execute("format.fontName", json!({ "range": "B2", "fontFamily": "Courier New" })).unwrap();
     doc.font_families();
-    assert_eq!(doc.package_fonts(), ["Cousine-Regular.ttf"]);
+    assert_eq!(doc.fonts_wanted(), ["Cousine-Regular.ttf"]);
 
     // One that cannot be read is not asked for again: the built-in face draws its text.
-    assert_eq!(SheetDocument::add_package_font("Cousine-Regular.ttf", Vec::new()), 0);
-    assert!(doc.package_fonts().is_empty());
+    assert!(!give_font("Cousine-Regular.ttf", Vec::new()));
+    assert!(doc.fonts_wanted().is_empty());
     let found = doc.check();
     assert!(found.iter().any(|found| found.code == "sheet.font-substituted"), "and the check says so: {found:?}");
 }

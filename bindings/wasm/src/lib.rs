@@ -2638,18 +2638,18 @@ impl KitDocument for SheetDocument {
 
     /// The files of the editor's package the workbook's text needs and the engine has not got (engine
     /// contract E9c).
-    fn package_fonts(&self) -> Vec<String> {
+    fn package_resources(&self) -> Vec<String> {
         if !kition_sheet_engine::pdf::has_package_fonts() {
             return Vec::new();
         }
         if let (Some(state), Ok(mut used)) = (self.session.active(), self.fonts.try_borrow_mut()) {
             used.want(&state.wb, &self.faces);
         }
-        kition_sheet_engine::pdf::wanted_package_fonts().into_iter().map(str::to_owned).collect()
+        kition_kit::resources::paths(kition_kit::resources::FONTS, kition_sheet_engine::pdf::wanted_package_fonts())
     }
 
-    fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
-        draw::add_package_font(file, bytes)
+    fn add_package_resource(path: &str, bytes: Vec<u8>) -> bool {
+        kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| draw::add_package_font(file, bytes) > 0)
     }
 
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).
