@@ -1,8 +1,10 @@
 //! Formula text conversion between the model (canonical text, no `=`) and files (`_xlfn.`
 //! prefixes for newer functions).
 
+use std::borrow::Cow;
+
 use kition_sheet_formula::Expr;
-use kition_sheet_model::Formula;
+use kition_sheet_model::{Formula, Validation};
 
 /// Formula text for a file.
 pub fn to_file(f: &Formula) -> String {
@@ -19,6 +21,14 @@ pub fn text_to_file(text: &str) -> String {
         Ok(e) => expr_to_file(e),
         Err(_) => body.to_string(),
     }
+}
+
+/// A list rule's source: a formula or a quoted list as it is. Anything else is the list's entries
+/// written bare (`Yes,No`), which Excel refuses, so they are quoted. (A reference into another
+/// workbook, `[1]Sheet1!A1`, is a formula this parser does not read.)
+pub fn list_source(source: &str) -> Cow<'_, str> {
+    let body = source.strip_prefix('=').unwrap_or(source);
+    if body.starts_with('[') || kition_sheet_formula::parse(body).is_ok() { Cow::Borrowed(source) } else { Cow::Owned(Validation::quoted_list(body)) }
 }
 
 const PARAM_PREFIX: &str = "_xlpm.";

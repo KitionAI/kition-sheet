@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-list-validation-unquoted
+feature: sheet.data.tools
+intent: >-
+  A drop-down list whose entries are typed (data.validation {kind: "list", value: "a,b,c"}) is
+  saved as one quoted text, so that Excel opens the workbook. The entries were written bare and
+  Excel reported the workbook as damaged, removing every validation of the sheet when it repaired
+  it. A file already saved that way is put right, and a list Excel would not take is refused.
+layer: gate
+dimension: conversion
+source:
+  kind: probe
+  from: opening saved workbooks in Excel 16
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_typed_list_is_saved_as_quoted_text }
+  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_list_that_names_cells_stays_a_formula }
+  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_typed_list_longer_than_excel_takes_is_refused }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_list_written_without_quotes_is_quoted_again }
+  - cargo-test: { package: kition-sheet-kit, filter: a_list_rule_reads_as_it_is_typed }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-24"

@@ -1611,6 +1611,28 @@ fn a_validation_rule_read_goes_back_to_data_validation_unchanged() {
     }
 }
 
+/// A list rule reads as it is typed (entries without the quotes the rule keeps them in, a formula
+/// that does more than name cells with its `=`), and what reads goes back as the same rule.
+#[test]
+fn a_list_rule_reads_as_it_is_typed() {
+    let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
+    click(&mut doc, centre(2, 0), false);
+    for (typed, shown) in [
+        ("Yes,No", "Yes,No"),
+        ("\"是,否\"", "是,否"),
+        ("12\" pipe,Other", "12\" pipe,Other"),
+        ("\"=A1\"", "\"=A1\""),
+        ("=$A$1:$A$3", "$A$1:$A$3"),
+        ("=OFFSET($A$1,0,0,2,1)", "=OFFSET($A$1,0,0,2,1)"),
+    ] {
+        doc.execute("data.validation", json!({ "range": "C1", "kind": "list", "value": typed })).unwrap();
+        let rule = get(&doc, "validation")["rule"].clone();
+        assert_eq!(rule["value"], json!(shown), "{typed}");
+        doc.execute("data.validation", rule.clone()).unwrap();
+        assert_eq!(get(&doc, "validation")["rule"], rule, "{typed}");
+    }
+}
+
 /// CLN-X17: a formula typed that makes a new circular reference asks the editor to
 /// warn once; the cell shows 0; with iterative calculation on there is no warning.
 #[test]

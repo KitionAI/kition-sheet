@@ -4,7 +4,7 @@
 //! comes back as `editor.validation`. The active cell's rule shows its input message and, for a
 //! list, the arrow that opens its entries (`inspect().validation`).
 
-use kition_sheet_engine::model::{ErrorStyle, Validation, ValidationKind};
+use kition_sheet_engine::model::{ErrorStyle, Validation, ValidationKind, Workbook};
 
 use super::*;
 
@@ -215,14 +215,14 @@ impl SheetDocument {
             "rect": [x0, y0, x1, y1],
             "list": list,
             "prompt": prompt,
-            "rule": rule_json(rule),
+            "rule": rule_json(wb, rule),
         })
     }
 }
 
 /// A rule in `data.validation`'s own terms: what it answers goes back to `data.validation`
 /// unchanged. `kind`, `operator` and `errorStyle` are the words the stored rule holds.
-fn rule_json(rule: &Validation) -> Json {
+fn rule_json(wb: &Workbook, rule: &Validation) -> Json {
     let word = |value: Json| value.as_str().map(str::to_owned).unwrap_or_default();
     let kind = word(serde_json::to_value(rule.kind).unwrap_or_default());
     let operator = word(serde_json::to_value(rule.op).unwrap_or_default());
@@ -230,7 +230,10 @@ fn rule_json(rule: &Validation) -> Json {
         "range": rule.ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(","),
         "kind": kind,
         "operator": operator,
-        "value": rule.f1,
+        "value": match rule.kind {
+            ValidationKind::List => kition_sheet_engine::cmd::data::list_source_as_typed(wb, wb.active_sheet, &rule.f1),
+            _ => rule.f1.clone(),
+        },
         "ignoreBlank": rule.allow_blank,
         "dropdown": rule.in_cell_dropdown,
         "showInput": rule.show_input,

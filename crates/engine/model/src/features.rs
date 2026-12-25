@@ -297,6 +297,13 @@ pub struct Validation {
     pub show_error: bool,
 }
 
+impl Validation {
+    /// A list's typed entries (`a,b,c`) as `f1` and a file's `formula1` hold them: one quoted text.
+    pub fn quoted_list(entries: &str) -> String {
+        format!("\"{}\"", entries.replace('"', "\"\""))
+    }
+}
+
 impl Default for Validation {
     fn default() -> Self {
         Validation {

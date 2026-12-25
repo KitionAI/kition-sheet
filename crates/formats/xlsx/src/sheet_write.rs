@@ -920,7 +920,11 @@ fn validation_xml(v: &Validation) -> String {
     }
     let _ = write!(s, " sqref=\"{}\">", sqref(&v.ranges));
     if !v.f1.is_empty() {
-        let _ = write!(s, "<formula1>{}</formula1>", validation_formula(&v.f1));
+        let f1 = match v.kind {
+            ValidationKind::List => crate::fmla::list_source(v.f1.trim()),
+            _ => v.f1.as_str().into(),
+        };
+        let _ = write!(s, "<formula1>{}</formula1>", validation_formula(&f1));
     }
     if let Some(f2) = v.f2.as_ref().filter(|f| !f.is_empty()) {
         let _ = write!(s, "<formula2>{}</formula2>", validation_formula(f2));
