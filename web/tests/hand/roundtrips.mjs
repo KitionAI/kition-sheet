@@ -37,8 +37,9 @@ const count = (e) =>
           this.addEventListener('message', () => (trips.back += 1))
         }
         const request = message?.request ?? {}
-        // The test's own reads (the development host's inspect and commands) are not the editor's.
-        if (request.method === 'modelReply' || (request.method === 'execute' && request.command === 'file.inspect')) return post.call(this, message, ...rest)
+        // The test's own reads (the development host's inspect and commands) are not the editor's: an
+        // inspect (`ai/inspect`) reads `file.inspect` and the document's `summary`, which nothing else asks.
+        if (request.method === 'modelReply' || request.method === 'summary' || (request.method === 'execute' && request.command === 'file.inspect')) return post.call(this, message, ...rest)
         const what = request.method === 'tool' ? `tool.${request.name}${request.name === 'pointer' ? `:${/"action":"(\w+)"/.exec(String(request.args?.[0]))?.[1]}` : ''}` : request.method === 'execute' ? `execute ${request.command}` : request.method === 'render' && process.env.ROUNDTRIPS_DETAIL ? `render ${request.x},${request.y} ${request.width}x${request.height}` : String(request.method)
         trips.sent.push([Math.round(performance.now()), what])
         return post.call(this, message, ...rest)
