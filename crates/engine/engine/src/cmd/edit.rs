@@ -1384,13 +1384,16 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         let mut moved_formulas = Vec::new();
         let mut moved_pictures = std::collections::BTreeMap::new();
         let mut moved_comments = std::collections::BTreeMap::new();
+        let mut moved_links = std::collections::BTreeMap::new();
         if cut_move {
-            // Remove the source first (contents, formats and notes or threads), and fix
+            // Remove the source first (contents, formats, notes or threads, and links), and fix
             // references to it.
             let source = cx.sheet_mut(clip.sheet)?;
             moved_pictures = source.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, p)| (*c, p.clone())).collect();
             let kept = std::mem::take(&mut source.comments);
             (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+            let kept = std::mem::take(&mut source.hyperlinks);
+            (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
             let taken = source.take_cells(src);
             for (c, _) in &taken {
                 cx.touch(clip.sheet, *c);
@@ -1422,6 +1425,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                             && src_val.is_empty()
                             && src_cell.as_ref().is_none_or(|x| x.formula.is_none())
                             && !moved_comments.contains_key(&sc)
+                            && !moved_links.contains_key(&sc)
                         {
                             continue;
                         }
@@ -1565,18 +1569,24 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                     cx.sheet_mut(dest_sheet)?.cols.insert(dest.col, info);
                                 }
                             }
-                            // Moved, a cell takes its note or thread with it (it replaces the
-                            // one where it lands); copied, it takes a copy.
+                            // Moved, a cell takes its note or thread and its link with it (they
+                            // replace the ones where it lands); copied, it takes a copy.
                             What::All if cut_move => {
                                 let sh = cx.sheet_mut(dest_sheet)?;
                                 if let Some(cm) = moved_comments.remove(&sc) {
                                     sh.comments.insert(dest, land(cm, sc, dest));
+                                }
+                                if let Some(link) = moved_links.remove(&sc) {
+                                    sh.hyperlinks.insert(dest, link);
                                 }
                                 sh.set_cell(dest, new);
                             }
                             What::All => {
                                 if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
                                     cx.sheet_mut(dest_sheet)?.comments.insert(dest, land(cm, sc, dest));
+                                }
+                                if let Some(link) = src_sheet.hyperlinks.get(&sc).cloned() {
+                                    cx.sheet_mut(dest_sheet)?.hyperlinks.insert(dest, link);
                                 }
                                 cx.sheet_mut(dest_sheet)?.set_cell(dest, new);
                             }
