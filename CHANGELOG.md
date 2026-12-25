@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove Duplicates moves the formulas of the rows it keeps along with them: relative references without a sheet name follow the row, as in Excel, and so does the range of a one-cell array formula. They kept their old row numbers, so a remaining row could show another row's result, or 0, and Excel could not open a saved file with a moved array formula. As in Excel, an array formula over several cells that reaches into the data rows now refuses the command.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 

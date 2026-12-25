@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-dedupe-formula-rows
+feature: sheet.data.sort-filter
+intent: "Remove Duplicates moves a kept row's formulas up with the row: relative references without a sheet name move with them and each row still computes from its own cells; `$` parts, references that name a sheet and formulas outside the range stay as written. The range of a one-cell array formula moves with its cell; an array formula over several cells that reaches into the data rows refuses the command."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/remove_duplicates.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: remove_duplicates
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

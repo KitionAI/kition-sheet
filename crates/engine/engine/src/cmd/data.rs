@@ -4,6 +4,8 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
+use kition_sheet_formula::adjust::shift_relative;
+use kition_sheet_formula::{Expr, SheetSel};
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
@@ -982,6 +984,11 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
         .unwrap_or_else(|| (r.start.col..=r.end.col).collect());
     let sheet = d.wb.active_sheet;
     let start = r.start.row + header as u32;
+    // As Excel: rows can't be taken out from under an array formula that fills several cells.
+    let data = RangeRef::new(CellRef::new(start, r.start.col), r.end);
+    if sh.cells.iter().any(|(_, x)| x.formula.as_ref().and_then(|f| f.array).is_some_and(|a| !a.is_single() && a.intersects(&data))) {
+        return Err(EngineError::Other("You can't change part of an array.".into()));
+    }
     let mut removed = 0;
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
@@ -1003,8 +1010,28 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
                     .filter_map(move |col| sh.cell_pictures.get(&CellRef::new(*row, col)).map(|p| (CellRef::new(start + i as u32, col), p.clone())))
             })
             .collect();
+        // A formula that moves up reads as far up as it went: its relative references without a
+        // sheet name move with it; `$` parts and references that name a sheet stay as written.
+        let moved = |from: u32, to: u32, col: u32| {
+            let mut cell = sh.cell(CellRef::new(from, col)).cloned()?;
+            if from != to
+                && let Some(f) = &mut cell.formula
+            {
+                let f = Arc::make_mut(f);
+                // An array formula here fills its own cell only, and its range moves with it.
+                f.array = f.array.map(|_| RangeRef::cell(CellRef::new(to, col)));
+                if let Some(e) = f.expr() {
+                    let e = e.map(&mut |x| match x {
+                        Expr::Ref(r) if r.sheet == SheetSel::Current => shift_relative(Expr::Ref(r), i64::from(to) - i64::from(from), 0),
+                        other => other,
+                    });
+                    *f = Formula { array: f.array, ..Formula::from_expr(e) };
+                }
+            }
+            Some(cell)
+        };
         let rows: Vec<Vec<Option<Cell>>> =
-            keep.iter().map(|row| (r.start.col..=r.end.col).map(|c| sh.cell(CellRef::new(*row, c)).cloned()).collect()).collect();
+            keep.iter().zip(start..).map(|(&from, to)| (r.start.col..=r.end.col).map(|col| moved(from, to, col)).collect()).collect();
         let shm = cx.sheet_mut(sheet)?;
         for row in start..=r.end.row {
             for c in r.start.col..=r.end.col {
