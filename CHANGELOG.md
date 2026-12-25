@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Text and formulas past Excel's limits are refused when they are entered, with the limit named; they were saved, and Excel then reported the workbook as damaged. The limits: 32767 characters in a cell; in a formula (also a name's, a validation's, a conditional format's or a colour scale's, data bar's or icon set's threshold), text values of 255 characters, 64 levels of nested functions and 8192 characters; 255 characters in each title and message of a validation and in a list typed into it. Excel counts an emoji as two characters. A text import that is refused for one of them leaves the workbook, and its undo and redo steps, as they were. What a workbook already holds past a limit can still be sorted, and does not stop rows, columns or cells from being inserted, deleted or moved, or a sheet from being renamed, moved, copied or deleted; such an edit can also lengthen a formula past 8192 characters, which is not refused.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 

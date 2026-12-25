@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-excel-limits
+feature: sheet.cells.entry
+intent: >-
+  An edit that writes a cell text, a formula or a validation past one of Excel's limits is refused,
+  naming the limit, and leaves the workbook and its undo and redo steps as they were: it was saved
+  without a word, and Excel then reported the file as damaged. What a workbook already holds past a
+  limit does not stop rows, columns, cells or sheets from being inserted, deleted or moved, or a
+  sheet from being renamed.
+layer: gate
+dimension: conversion
+source:
+  kind: probe
+  from: opening saved workbooks in Excel 16
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: excel_limits
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

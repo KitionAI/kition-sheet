@@ -398,6 +398,10 @@ pub struct Ctx<'a> {
     /// The command applied sheet protection itself (row/column inserts and deletes the
     /// protection allows), so cells it shifts aren't refused as edits of locked cells.
     pub protection_checked: bool,
+    /// The edit enters nothing: it inserts, deletes, moves, copies or renames rows, columns,
+    /// cells or sheets. References are rewritten, and may grow longer, but what the workbook
+    /// already holds must not refuse it, so Excel's limits are not checked.
+    pub moves_only: bool,
     /// Structural edits this edit made (Kition), handed to [`DocState`]'s log when it commits.
     pub structure: Vec<kition_sheet_model::StructuralEdit>,
     /// Entries typed or pasted (not filled or set by an agent's bulk write): a table they land
@@ -456,18 +460,22 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
         sel: &mut sel,
         fit_rows: Vec::new(),
         protection_checked: false,
+        moves_only: false,
         structure: Vec::new(),
         expand_tables: false,
         column_prefix: "Column".into(),
     };
     let r = f(&mut ctx)?;
-    let Ctx { mut wb, changed, structural, mut fit_rows, protection_checked, structure, .. } = ctx;
+    let Ctx { mut wb, changed, structural, mut fit_rows, protection_checked, moves_only, structure, .. } = ctx;
     // A sheet the edit added (inserted, copied, made by a feature) gets its id.
     wb.number_sheets();
     // A threaded comment the edit made without an id (a copy) gets one: comments are named by it.
     wb.number_comments();
     if !protection_checked {
         check_protection(&d.wb, &wb)?;
+    }
+    if !moves_only {
+        crate::limits::check_edit(&d.wb, &wb, &changed)?;
     }
     if changed.len() <= 200_000 {
         fit_rows.extend(changed.iter().map(|(s, c)| (*s, c.row)));

@@ -1373,6 +1373,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     let Some(src_sheet) = src_wb.sheet(clip.sheet) else { return Err(EngineError::Other("The copied sheet no longer exists.".into())) };
     let src_sheet_name = src_sheet.name.clone();
     edit(s, |cx| {
+        cx.moves_only = cut_move && op == "none";
         // Styles from another workbook must be re-interned.
         let mut style_map = std::collections::HashMap::new();
         let mut map_style = |id: StyleId, wb: &mut kition_sheet_model::Workbook| -> StyleId {
@@ -2424,7 +2425,16 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
             move_block(s, sheet, from, to, copy, rows, cols)?;
             RangeRef::new(to, to.offset_clamped(i64::from(h) - 1, i64::from(w) - 1))
         }
-        Some(axis) => insert_block(s, sheet, from, to, copy, axis, rows, cols)?,
+        Some(axis) => {
+            // A copy is pasted after the room for it is made, and one of Excel's limits may refuse
+            // the paste: it is tried on a copy of the document first, so no room is left behind.
+            if copy {
+                let mut trial = Session::new();
+                trial.add_document(crate::DocState::calculated((*s.doc()?.wb).clone(), None, String::new()));
+                insert_block(&mut trial, sheet, from, to, copy, axis, rows, cols)?;
+            }
+            insert_block(s, sheet, from, to, copy, axis, rows, cols)?
+        }
     };
     // The block lands selected; a drag ends copy mode.
     let range = if rows {
