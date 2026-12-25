@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-sheet-read-cost
+feature: sheet.agent.observe
+intent: >-
+  Reading what an agent's call checks against computes the layouts of the rows and columns once:
+  `contents` repeats the values just computed. An agent's host reads the whole workbook's state
+  around every call, so work done twice there is paid on every inspect and edit of a large workbook.
+layer: gate
+dimension: performance
+source:
+  kind: synthetic
+  from: timing spans of an inspect of 2,500 rows by 8 columns
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      filter: a_whole_read_computes_the_layouts_once
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"
