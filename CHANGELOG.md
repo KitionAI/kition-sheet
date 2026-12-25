@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026122601
+
 - Cells, shapes, charts and the PDF use the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). `sheet_check` reported such a font as missing, and the PDF wrote Chinese as `????`. A font whose licence forbids embedding, or with CFF outlines, is drawn in the PDF from its outlines; its text can still be searched and copied.
 - Chinese and Japanese text in a font without those characters (Calibri, Arial) is text in the PDFs, previews and checks an agent gets, in the same font as in the editor, also where no such font is installed; the PDF had `????`. A font the host lends draws only the text that names it, so a workbook no longer looks different after another one was open.
 - A PDF or print shows all of a text that runs on over the empty cells past the last used column, as the grid does; it was cut at that column. Text that crosses the edge of a page goes on on the next one. A print area still cuts it.
