@@ -16,12 +16,12 @@ const held = new Promise((resolve) => {
   release = resolve
 })
 const served = []
-await page.context().route(`**/resources/${NANUM.sha256}.ttf`, async (route) => {
+await page.context().route(`**/resources/fonts/${NANUM.sha256}.ttf`, async (route) => {
   await held
   await route.continue()
 })
 page.context().on('response', (response) => {
-  if (response.url().endsWith(`/resources/${NANUM.sha256}.ttf`)) served.push(response.status())
+  if (response.url().endsWith(`/resources/fonts/${NANUM.sha256}.ttf`)) served.push(response.status())
 })
 
 /** The grid with `text` in B2, once it stopped changing. */
