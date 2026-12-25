@@ -13,8 +13,7 @@ fn read(file: &str) -> Vec<u8> {
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../kition-fonts")));
-    let mut folders = std::fs::read_dir(dir.join("fonts")).expect("needs the kition-fonts checkout").flatten();
-    folders.find_map(|folder| std::fs::read(folder.path().join(file)).ok()).unwrap_or_else(|| panic!("no {file}"))
+    std::fs::read(dir.join("fonts").join(file)).unwrap_or_else(|error| panic!("{file}, of the kition-fonts checkout: {error}"))
 }
 
 #[test]

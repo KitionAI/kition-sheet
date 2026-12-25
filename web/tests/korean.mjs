@@ -2,7 +2,10 @@
 // The editor gives the engine Nanum Gothic once a cell has Korean text: two Korean
 // words of one length then draw differently (until the font came they take the same room). Needs the
 // engine and fonts built into public/ (pnpm run engine). Run it with no HTTP proxy set.
+import { readFileSync } from 'node:fs'
 import { startGate } from './gate-harness.mjs'
+
+const NANUM = JSON.parse(readFileSync(new URL('../../resources.lock.json', import.meta.url), 'utf8')).files.find((file) => file.path.endsWith('/NanumGothic-Regular.ttf'))
 
 const h = await startGate({ prefix: 'KOREAN-' })
 const { page, step, section, until, exec, signature, openEditor } = h
@@ -13,12 +16,12 @@ const held = new Promise((resolve) => {
   release = resolve
 })
 const served = []
-await page.context().route('**/resources/fonts/NanumGothic-Regular.ttf', async (route) => {
+await page.context().route(`**/resources/${NANUM.sha256}.ttf`, async (route) => {
   await held
   await route.continue()
 })
 page.context().on('response', (response) => {
-  if (response.url().includes('/resources/fonts/NanumGothic-Regular.ttf')) served.push(response.status())
+  if (response.url().endsWith(`/resources/${NANUM.sha256}.ttf`)) served.push(response.status())
 })
 
 /** The grid with `text` in B2, once it stopped changing. */

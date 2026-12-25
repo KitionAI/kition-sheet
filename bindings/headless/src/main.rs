@@ -12,6 +12,9 @@
 fn main() -> std::process::ExitCode {
     // This process serves agents: its catalogue lists what an agent calls, one way each.
     kition_sheet_kit::serve_agents_only();
+    // Its fonts are files the kit brings, asked of the host once a workbook's text needs one, so a
+    // workbook is measured, drawn and exported here as in the editor.
+    kition_sheet_kit::fonts_from_package();
     let kit = match kition_sheet::kit() {
         Ok(kit) => kit,
         Err(error) => {

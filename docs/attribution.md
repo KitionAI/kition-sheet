@@ -44,15 +44,15 @@ Generated-in-code art is original and has no file to list: themes (`crates/engin
 | `assets/fonts/emoji-icon-font.ttf` (emoji-icon-font 1.1) | Copyright (c) 2014 John Slegers | https://github.com/jslegers/emoji-icon-font (by John Slegers), unmodified (SHA-256 f426bec3…18ca) | MIT (`assets/fonts/emoji-icon-font-mit-license.txt`) | A symbol face tried after Noto Emoji |
 | `assets/fonts/emoji-icon-font-mit-license.txt` | John Slegers | the licence text shipped with the font | MIT | The licence of `emoji-icon-font.ttf` |
 
-Copied from [kition-fonts](https://github.com/KitionAI/kition-fonts) into the editor's `resources/fonts/` when it is built (`web/scripts/build-engine.sh`), not kept in this repository:
+From [kition-fonts](https://github.com/KitionAI/kition-fonts), not kept in this repository, nor in the kit's packages: `resources.lock.json` lists each file with its SHA-256, its license file and the npm package it comes in, and the host lends the ones a workbook's text needs, to the editor and to the headless program:
 
 | Font | License | Used for |
 |---|---|---|
-| Droid Sans Fallback (`DroidSansFallbackFull.ttf`) | Apache-2.0 (`DroidSansFallback-NOTICE.txt`) | Chinese and Japanese text, and characters no other face has |
-| Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 (`nanum-gothic-OFL.txt`) | Korean text |
-| Ma Shan Zheng (`MaShanZheng-Regular.ttf`) | OFL-1.1 (`ma-shan-zheng-OFL.txt`) | Cells set in a Kai face |
-| Carlito (regular, bold, italic, bold italic) | OFL-1.1 (`carlito-OFL.txt`) | Cells set in Calibri, at its widths |
-| Caladea (regular, bold, italic, bold italic) | OFL-1.1 (`caladea-OFL.txt`) | Cells set in Cambria, at its widths |
-| Arimo (`Arimo-Variable.ttf`, `Arimo-Italic-Variable.ttf`) | OFL-1.1 (`arimo-OFL.txt`) | Cells set in Arial, at its widths |
-| Tinos (regular, bold, italic) | OFL-1.1 (`tinos-OFL.txt`) | Cells set in Times New Roman, at its widths |
-| Cousine (`Cousine-Regular.ttf`) | OFL-1.1 (`cousine-OFL.txt`) | Cells set in Courier New, at its widths |
+| Droid Sans Fallback (`DroidSansFallbackFull.ttf`) | Apache-2.0 | Chinese and Japanese text, and characters no other face has |
+| Nanum Gothic (`NanumGothic-Regular.ttf`) | OFL-1.1 | Korean text |
+| Ma Shan Zheng (`MaShanZheng-Regular.ttf`) | OFL-1.1 | Cells set in a Kai face |
+| Carlito (regular, bold, italic, bold italic) | OFL-1.1 | Cells set in Calibri, at its widths |
+| Caladea (regular, bold, italic, bold italic) | OFL-1.1 | Cells set in Cambria, at its widths |
+| Arimo (`Arimo-Variable.ttf`, `Arimo-Italic-Variable.ttf`) | OFL-1.1 | Cells set in Arial, at its widths |
+| Tinos (regular, bold, italic) | OFL-1.1 | Cells set in Times New Roman, at its widths |
+| Cousine (`Cousine-Regular.ttf`) | OFL-1.1 | Cells set in Courier New, at its widths |

@@ -1,14 +1,14 @@
 //! A PDF set in the fonts a host lends: a face of a collection found by its Chinese name and
 //! embedded as a subset; one that may not be embedded, or has CFF outlines, drawn from its
 //! outlines. Both are read back as text. A lent face draws only the text that names it: a character
-//! another font lacks is drawn in a face the kit ships. An integration test, so what it lends reaches no other.
+//! another font lacks is drawn in a face the kit brings. An integration test, so what it lends reaches no other.
 //!
 //! Case: `regressions/issue-host-fonts`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::PathBuf;
 
-use kition_sheet_pdf::{Font, PdfDoc, TextFont, can_draw, lend, lent, ship_font, text_width};
+use kition_sheet_pdf::{Font, PdfDoc, TextFont, add_package_font, can_draw, fonts_from_package, lend, lent, text_width};
 
 /// Latin letters only.
 const HACK: &[u8] = include_bytes!("../../../../assets/fonts/Hack-Regular.ttf");
@@ -138,15 +138,17 @@ fn text_is_set_in_the_lent_face_its_font_names() {
     assert!(!can_draw('合'), "the lent faces that have it are for the text that names them");
     let pdf = page(&texts);
     assert!(!pdf.contains("+KitionTestHei ") && !pdf.contains("/Type3") && !reads_back(&pdf, "合"));
-    // It comes from the face the kit ships; the rest stays in its own.
-    assert!(!ship_font(b"not a font"));
-    assert!(ship_font(font_file("droid-sans-fallback/DroidSansFallbackFull.ttf").leak()));
+    // It comes from the face the kit brings; the rest stays in its own.
+    fonts_from_package();
+    let droid = "droid-sans-fallback/DroidSansFallbackFull.ttf";
+    assert!(add_package_font("no-font/NoFont.ttf", font_file(droid)).is_none(), "the kit brings no such file");
+    assert!(add_package_font(droid, font_file(droid)).is_some());
     assert!(can_draw('合'));
     let pdf = page(&texts);
     assert!(pdf.contains("+DroidSansFallback ") && !pdf.contains("+KitionTestHei ") && !pdf.contains("/Type3"));
     assert!(pdf.contains("+KitionTestSong ") && reads_back(&pdf, "合计"), "its own face draws its Latin letters");
     assert!(pdf.contains("(Total ) Tj"), "Helvetica draws its own letters");
-    // Text that names a lent face keeps to it, whatever ships.
+    // Text that names a lent face keeps to it, whatever the kit brings.
     let pdf = page(&[(yuan, "Total 合计 斜体"), (hei, "Total 合计"), (kai, "合计")]);
     assert!(reads_back(&pdf, "合计斜体") && !pdf.contains("+DroidSansFallback "));
 

@@ -21,12 +21,16 @@ Third-party material
   Copyright 2013 Google Inc., SIL Open Font License 1.1 (below).
 - emoji-icon-font (assets/fonts/emoji-icon-font.ttf, compiled into the engine as a symbol face):
   Copyright (c) 2014 John Slegers, MIT License (below).
-- Droid Sans Fallback (DroidSansFallbackFull.ttf, shipped with the editor and in the headless
-  program, unmodified): Copyright (c) 2005-2008, The Android Open Source Project, Apache License 2.0
-  (LICENSE).
-- Nanum Gothic (NanumGothic-Regular.ttf, shipped with the editor, unmodified): Copyright (c) 2010,
-  NHN Corporation (http://www.nhncorp.com), SIL Open Font License 1.1 (below).
-- Shipped with the editor, unmodified, SIL Open Font License 1.1 (below):
+
+The other fonts the editor and the headless program draw text with are not in their packages:
+resources.lock.json lists them, each with its license file, and the host brings both, unmodified, from
+the packages it names.
+
+- Droid Sans Fallback (DroidSansFallbackFull.ttf): Copyright (c) 2005-2008, The Android Open Source
+  Project, Apache License 2.0 (LICENSE).
+- Nanum Gothic (NanumGothic-Regular.ttf): Copyright (c) 2010, NHN Corporation
+  (http://www.nhncorp.com), SIL Open Font License 1.1 (below).
+- SIL Open Font License 1.1 (below):
   - Carlito: Copyright 2013 The Carlito Project Authors (https://github.com/googlefonts/carlito),
     with Reserved Font Name "Carlito".
   - Caladea: Copyright 2012 The Caladea Project Authors

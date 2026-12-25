@@ -89,7 +89,7 @@ here.
 
 There is no pixel comparison against Excel screenshots (the reference workbooks are compared with
 WPS); the editor draws cell text in
-the fonts it loads from kition-fonts at run time (`web/src/engine.ts`: metric-compatible
+the fonts of kition-fonts, each read once a workbook needs it (`resources.lock.json`: metric-compatible
 stand-ins such as Carlito for Calibri; no system font list, and no weights beyond regular and
 bold); icons are Kition Sheet's own by rule and never match Office's, by design.
 

@@ -453,7 +453,7 @@ fn assemble(tables: Vec<([u8; 4], Vec<u8>)>) -> Vec<u8> {
 /// A font tried for characters the standard fonts lack.
 enum Added {
     Here(Arc<TrueType>),
-    /// A font of the editor's package whose file did not come yet, and its place there.
+    /// A font the kit brings whose file did not come yet, and its place in [`crate::PACKAGE`].
     ToCome(usize, &'static PackagedFont),
     /// A file of the package that could not be read.
     Unread,
@@ -469,16 +469,7 @@ fn fonts_mut() -> RwLockWriteGuard<'static, Vec<Added>> {
 /// Adds a TrueType font for PDF text the standard fonts cannot show. Answers whether it was
 /// usable (TrueType outlines, well formed). Adding the same font twice is harmless.
 pub fn add_font(bytes: &[u8]) -> bool {
-    add(bytes.to_vec().into())
-}
-
-/// [`add_font`] for a font the program carries, which is not copied.
-pub fn ship_font(bytes: &'static [u8]) -> bool {
-    add(bytes.into())
-}
-
-fn add(bytes: Cow<'static, [u8]>) -> bool {
-    let Some(font) = TrueType::parse_face(bytes, 0) else { return false };
+    let Some(font) = TrueType::parse(bytes.to_vec()) else { return false };
     let mut fonts = fonts_mut();
     if fonts.iter().any(|known| matches!(known, Added::Here(known) if known.name == font.name && known.num_glyphs == font.num_glyphs)) {
         return true;
@@ -487,7 +478,7 @@ fn add(bytes: Cow<'static, [u8]>) -> bool {
     true
 }
 
-/// The fonts are those of the editor's package, their files still to come.
+/// The fonts are those the kit brings, their files still to come.
 pub(crate) fn fonts_from_package(package: &'static [&'static PackagedFont]) {
     *fonts_mut() = package.iter().enumerate().map(|(at, font)| Added::ToCome(at, font)).collect();
 }

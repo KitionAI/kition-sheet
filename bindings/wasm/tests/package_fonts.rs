@@ -32,14 +32,13 @@ fn give_font(file: &str, bytes: Vec<u8>) -> bool {
     SheetDocument::add_package_resource(&format!("{}/{file}", kition_kit::resources::FONTS), bytes)
 }
 
-/// Where each file of the package is in the kition-fonts checkout.
+/// A file the kit brings, `<group>/<file>`, of the kition-fonts checkout.
 fn read(file: &str) -> Vec<u8> {
     let dir = std::env::var_os("KITION_FONTS_DIR")
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../kition-fonts")));
-    let mut folders = std::fs::read_dir(dir.join("fonts")).expect("needs the kition-fonts checkout").flatten();
-    folders.find_map(|folder| std::fs::read(folder.path().join(file)).ok()).unwrap_or_else(|| panic!("no {file}"))
+    std::fs::read(dir.join("fonts").join(file)).unwrap_or_else(|error| panic!("{file}, of the kition-fonts checkout: {error}"))
 }
 
 /// A workbook of one text, `format` being what `format.set` takes.
@@ -60,15 +59,15 @@ fn drawn(doc: &mut SheetDocument) -> (Value, Value) {
 fn samples() -> Vec<(&'static str, Value, &'static [&'static str])> {
     let font = |family: &str| json!({ "font": { "fontFamily": family } });
     vec![
-        ("Quarterly plan", font("Calibri"), &["Carlito-Regular.ttf"]),
-        ("Quarterly plan", json!({ "font": { "fontFamily": "Calibri", "bold": true } }), &["Carlito-Bold.ttf"]),
-        ("Quarterly plan", json!({ "font": { "fontFamily": "Arial", "bold": true } }), &["Arimo-Variable.ttf"]),
-        ("Quarterly plan", json!({ "font": { "fontFamily": "Times New Roman", "italic": true } }), &["Tinos-Italic.ttf"]),
-        ("合计 Total", font("Calibri"), &["DroidSansFallbackFull.ttf", "Carlito-Regular.ttf"]),
-        ("合计 Total", font("楷体"), &["DroidSansFallbackFull.ttf", "MaShanZheng-Regular.ttf"]),
-        ("한국어", font("Calibri"), &["Carlito-Regular.ttf", "NanumGothic-Regular.ttf"]),
+        ("Quarterly plan", font("Calibri"), &["carlito/Carlito-Regular.ttf"]),
+        ("Quarterly plan", json!({ "font": { "fontFamily": "Calibri", "bold": true } }), &["carlito/Carlito-Bold.ttf"]),
+        ("Quarterly plan", json!({ "font": { "fontFamily": "Arial", "bold": true } }), &["arimo/Arimo-Variable.ttf"]),
+        ("Quarterly plan", json!({ "font": { "fontFamily": "Times New Roman", "italic": true } }), &["tinos/Tinos-Italic.ttf"]),
+        ("合计 Total", font("Calibri"), &["droid-sans-fallback/DroidSansFallbackFull.ttf", "carlito/Carlito-Regular.ttf"]),
+        ("合计 Total", font("楷体"), &["droid-sans-fallback/DroidSansFallbackFull.ttf", "ma-shan-zheng/MaShanZheng-Regular.ttf"]),
+        ("한국어", font("Calibri"), &["carlito/Carlito-Regular.ttf", "nanum-gothic/NanumGothic-Regular.ttf"]),
         // The PDF sets what the standard fonts lack in the first face that has it.
-        ("Łódź", font("Arial"), &["Carlito-Regular.ttf", "Arimo-Variable.ttf"]),
+        ("Łódź", font("Arial"), &["carlito/Carlito-Regular.ttf", "arimo/Arimo-Variable.ttf"]),
     ]
 }
 
@@ -107,10 +106,10 @@ fn a_workbook_asks_for_the_files_its_text_needs_and_is_drawn_as_with_every_file(
     doc.execute("cell.set", json!({ "cell": "B2", "input": "Total" })).unwrap();
     doc.execute("format.fontName", json!({ "range": "B2", "fontFamily": "Courier New" })).unwrap();
     doc.font_families();
-    assert_eq!(doc.fonts_wanted(), ["Cousine-Regular.ttf"]);
+    assert_eq!(doc.fonts_wanted(), ["cousine/Cousine-Regular.ttf"]);
 
     // One that cannot be read is not asked for again: the built-in face draws its text.
-    assert!(!give_font("Cousine-Regular.ttf", Vec::new()));
+    assert!(!give_font("cousine/Cousine-Regular.ttf", Vec::new()));
     assert!(doc.fonts_wanted().is_empty());
     let found = doc.check();
     assert!(found.iter().any(|found| found.code == "sheet.font-substituted"), "and the check says so: {found:?}");

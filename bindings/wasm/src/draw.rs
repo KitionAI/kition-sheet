@@ -21,7 +21,7 @@ pub struct Faces {
 
 impl Faces {
     pub fn load() -> Option<Self> {
-        // A web build embeds no font but these: the others are files of the editor's package.
+        // No other font is compiled in: the others are files the kit brings.
         static PACKAGED: Once = Once::new();
         if cfg!(target_arch = "wasm32") {
             PACKAGED.call_once(fonts_from_package);
@@ -98,11 +98,11 @@ impl Faces {
     }
 }
 
-/// Whether the host has added any font at run time ([`add_fallback`]); a face the program carries
-/// ([`ship`]) is not one.
+/// Whether there are faces beside the built-in ones: the kit's files ([`fonts_from_package`]) or one
+/// added at run time ([`add_fallback`]).
 static HOST_ADDED: AtomicBool = AtomicBool::new(false);
 
-/// Whether the host has added any font at run time (see [`add_fallback`]).
+/// Whether there are faces beside the built-in ones ([`fonts_from_package`], [`add_fallback`]).
 pub fn fonts_added() -> bool {
     HOST_ADDED.load(Ordering::Relaxed)
 }
@@ -171,7 +171,7 @@ pub(crate) struct Styled {
     bold: bool,
     italic: bool,
     face: FontArc,
-    /// The file of the editor's package it is in, by its place in [`PACKAGE`].
+    /// The file the kit brings that it is in, by its place in [`PACKAGE`].
     packaged: Option<usize>,
 }
 
@@ -218,7 +218,7 @@ static LAST: RwLock<Vec<Fallback>> = RwLock::new(Vec::new());
 /// A face tried for the characters others lack.
 struct Fallback {
     face: FontArc,
-    /// The file of the editor's package it is in, by its place in [`PACKAGE`].
+    /// The file the kit brings that it is in, by its place in [`PACKAGE`].
     packaged: Option<usize>,
 }
 
@@ -228,19 +228,15 @@ impl From<FontArc> for Fallback {
     }
 }
 
-/// A face of the editor's package whose file did not come yet. It has the file's characters, takes a
-/// guessed width for each and draws nothing; the file is asked for once text is measured or drawn in
-/// it.
+/// A face the kit brings whose file did not come yet. It has the file's characters, gives each the
+/// room it takes before its font is there ([`PackagedFont::room_for`]) and draws nothing; the file is
+/// asked for once text is measured or drawn in it. A character's glyph is its room, in thousandths of
+/// an em.
 struct ToCome {
     at: usize,
     font: &'static PackagedFont,
     /// Lists characters ([`Font::codepoint_ids`]), which only a font file can: nothing here asks.
     listing: FontRef<'static>,
-}
-
-impl ToCome {
-    const HALF_EM: GlyphId = GlyphId(1);
-    const EM: GlyphId = GlyphId(2);
 }
 
 impl Font for ToCome {
@@ -262,17 +258,12 @@ impl Font for ToCome {
     }
 
     fn glyph_id(&self, c: char) -> GlyphId {
-        match self.font.covers(c) {
-            false => GlyphId(0),
-            // From the Hangul Jamo on: the East Asian scripts, a character of which takes an em.
-            true if u32::from(c) < 0x1100 => Self::HALF_EM,
-            true => Self::EM,
-        }
+        GlyphId(if self.font.covers(c) { self.font.room_for(u32::from(c)) } else { 0 })
     }
 
     fn h_advance_unscaled(&self, id: GlyphId) -> f32 {
         want_package_font(self.at);
-        if id == Self::EM { 1000.0 } else { 500.0 }
+        if id.0 == 0 { 500.0 } else { f32::from(id.0) }
     }
 
     fn h_side_bearing_unscaled(&self, _: GlyphId) -> f32 {
@@ -296,7 +287,7 @@ impl Font for ToCome {
     }
 
     fn glyph_count(&self) -> usize {
-        3
+        usize::from(self.font.full_width.unwrap_or(1000).max(500)) + 1
     }
 
     fn codepoint_ids(&self) -> CodepointIdIter<'_> {
@@ -308,9 +299,9 @@ impl Font for ToCome {
     }
 }
 
-/// Has the faces beside the built-in ones as files of the editor's package, given one by one
+/// Has the faces beside the built-in ones as files the kit brings, given one by one
 /// ([`add_package_font`]), for the grid and for the PDF export: call it before a workbook opens. A web
-/// build always does. A face is chosen as if every file were here.
+/// build always does, and so does the headless program. A face is chosen as if every file were here.
 pub fn fonts_from_package() {
     let Ok(listing) = FontRef::try_from_slice(kition_sheet_engine::fonts::UBUNTU_LIGHT) else { return };
     kition_sheet_engine::pdf::fonts_from_package();
@@ -333,7 +324,7 @@ pub fn fonts_from_package() {
     *LAST.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = last;
 }
 
-/// A file of the editor's package came, empty when it could not be read: its text is then drawn in
+/// A file the kit brings came, empty when it could not be read: its text is then drawn in
 /// the other faces. Answers how many files it added.
 pub fn add_package_font(file: &str, bytes: Vec<u8>) -> usize {
     let Some((at, bytes)) = kition_sheet_engine::pdf::add_package_font(file, bytes) else { return 0 };
@@ -406,15 +397,6 @@ pub fn add_fallback(bytes: Vec<u8>) -> usize {
         HOST_ADDED.store(true, Ordering::Relaxed);
     }
     added
-}
-
-/// [`add_fallback`] for a face the program carries, which is not copied: the host has added nothing.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn ship(bytes: &'static [u8]) -> usize {
-    let (Some((family, bold, italic)), Ok(face)) = (family_of(bytes), FontArc::try_from_slice(bytes)) else { return 0 };
-    FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(Styled { family, bold, italic, face: face.clone(), packaged: None });
-    FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()).push(face.into());
-    1
 }
 
 fn add(bytes: Vec<u8>) -> usize {

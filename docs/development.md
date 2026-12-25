@@ -61,11 +61,15 @@ cargo build --release -p kition-sheet                  # the headless kit: targe
 cd web && pnpm install && pnpm engine && pnpm test:flow
 ```
 
-`pnpm engine` builds `bindings/wasm` into `web/public/engine` and copies fonts from a
-[kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the
-one `KITION_FONTS_DIR` names); the editor reads each once a workbook's text needs it
-(`crates/formats/pdf/src/package.rs` lists them). The headless program embeds Droid Sans Fallback from the same checkout;
-built without one, it shows Chinese text as boxes and exports it as `?`. `pnpm dev` serves
+`pnpm engine` builds `bindings/wasm` into `web/public/engine`. Beside the few faces of `assets/fonts/`,
+neither the engine nor the headless program holds a font. `kit.json` names the groups the kit draws with
+(`resources`), and `resources.lock.json` lists their files with their SHA-256, license and npm package;
+kition-sdk's `tools/resources.mjs lock --kit .` writes it from a
+[kition-fonts](https://github.com/KitionAI/kition-fonts) checkout next to this repository (or the one
+`KITION_FONTS_DIR` names). `pnpm engine` copies them into `web/public/resources/`, and
+`bindings/headless/build.rs` beside the program it builds, each named by its SHA-256; the packages have
+the list and not the fonts, which the host lends once a workbook's text needs one
+(`crates/formats/pdf/src/package.rs`). `pnpm dev` serves
 `dev.html`, which hosts the editor the way Kition does; `web/package.json` lists the other browser
 tests (`test:gate-*`, `test:chart`, `test:export`, …).
 

@@ -1,6 +1,6 @@
-# Local development builds of the headless program embed Droid Sans Fallback from the kition-fonts
-# checkout next to this repository when it exists (bindings/headless/build.rs warns and continues
-# without it).
+# The kition-fonts checkout next to this repository: a build of the headless program puts the fonts the
+# kit brings beside it from there (bindings/headless/build.rs warns and continues without it), and the
+# tests that draw with them read them there.
 [env]
 KITION_FONTS_DIR = { value = "../kition-fonts", relative = true }
 

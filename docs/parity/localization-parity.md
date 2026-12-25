@@ -18,10 +18,9 @@ right-to-left sheets and full complex-script support. Part of
 - **en-US only formulas and formats.** Function names, `,` argument separator, `.` decimal
   separator, en-US number and date formats (`crates/engine/numfmt` says "en-US only"). Users ask for
   localized function names and `;` separators.
-- **Script support.** The web build has no system fonts: `web/scripts/build-engine.sh` copies
-  Droid Sans Fallback from a kition-fonts checkout, and the engine adds it at run time for
-  characters its built-in faces lack (Chinese text), and Nanum Gothic for Korean, which Droid Sans
-  Fallback lacks (`regressions/issue-korean-drawn`; regular weight). There is no complex-text shaping: Arabic and
+- **Script support.** The kit brings its own fonts (`resources.lock.json`), each read once a
+  workbook's text needs it: Droid Sans Fallback for characters the built-in faces lack (Chinese
+  text), and Nanum Gothic for Korean, which Droid Sans Fallback lacks (`regressions/issue-korean-drawn`; regular weight). There is no complex-text shaping: Arabic and
   Devanagari don't join or reorder, and there is no bidirectional layout. **Sheet Right-to-Left**
   is a stored flag (`view.rightToLeft`) but the grid doesn't mirror. An input method composes
   in the cell being typed, underlined at the caret, with its candidate window beside the cell

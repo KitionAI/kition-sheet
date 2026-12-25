@@ -1,7 +1,6 @@
-//! A character the cell's face lacks is drawn in a face the kit ships, never in one the host lent
-//! for other text (engine contract E9b): a workbook looks the same whatever was open before it. The
-//! kit's own face (`ship_font`) is not a font the host added. A test binary of its own: fonts are
-//! the process's.
+//! A character the cell's face lacks is drawn in a face the kit brings, never in one the host lent
+//! for other text (engine contract E9b): a workbook looks the same whatever was open before it. A
+//! test binary of its own: fonts are the process's.
 //!
 //! Case: `regressions/issue-shipped-font`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
@@ -10,7 +9,7 @@ use std::path::PathBuf;
 
 use kition_kit::KitDocument;
 use kition_kit::fonts::FontFile;
-use kition_sheet_kit::{SheetDocument, ship_font};
+use kition_sheet_kit::{SheetDocument, fonts_from_package};
 use serde_json::{Value, json};
 
 fn font(file: &str) -> Vec<u8> {
@@ -51,11 +50,13 @@ fn a_missing_character_is_drawn_in_the_shipped_face_not_a_lent_one() {
     let lent = drawn(&mut named);
     assert!(lent != boxes && !reported(&named, "sheet.missing-glyph"), "the text that names the face is drawn in it");
 
-    assert_eq!(ship_font(b"not a font"), 0);
-    assert_eq!(ship_font(font("droid-sans-fallback/DroidSansFallbackFull.ttf").leak()), 1);
+    fonts_from_package();
+    let droid = "droid-sans-fallback/DroidSansFallbackFull.ttf";
+    assert!(!SheetDocument::add_package_resource("fonts/no-font/NoFont.ttf", font(droid)), "the kit brings no such file");
+    assert!(SheetDocument::add_package_resource(&format!("fonts/{droid}"), font(droid)));
     let shipped = drawn(&mut calibri);
     assert!(shipped != boxes && shipped != lent && shipped != drawn(&mut other), "drawn in the kit's face");
     assert!(!reported(&calibri, "sheet.missing-glyph"));
-    assert!(!reported(&calibri, "sheet.font-substituted"), "Calibri in the built-in face is the kit's own fallback still");
+    assert!(!reported(&calibri, "sheet.font-substituted"), "Calibri has its stand-in");
     assert_eq!(drawn(&mut named), lent, "a lent face keeps the text that names it");
 }

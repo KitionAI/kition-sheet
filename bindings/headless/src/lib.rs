@@ -2,7 +2,7 @@
 //! where a workbook's file keeps its document's identity (`file.identity`, `file.fork`,
 //! `template.instantiate`).
 
-use std::sync::{Arc, Once};
+use std::sync::Arc;
 
 use kition_headless::{FileIdentity, Headless, KitInfo};
 use kition_sheet_kit::SheetDocument;
@@ -15,25 +15,15 @@ pub const MANIFEST: &str = include_str!("../../../kit.json");
 const SANDBOXED: &[&str] = &["drawing.insert", "data.fromTextCsv"];
 
 /// The kit as `kit.json` declares it, with the `inspect()` keys about the editing session rather
-/// than the file.
+/// than the file, and the files it brings (`resources.lock.json`), which its host has for it.
 pub fn kit() -> Result<KitInfo, String> {
     KitInfo::from_manifest(MANIFEST, SANDBOXED, kition_sheet_kit::EDITOR_STATE)
+        .and_then(|kit| kit.with_resources(include_str!("../../../resources.lock.json")))
 }
-
-/// Droid Sans Fallback, the face the editor gives the engine for the characters other faces lack
-/// (Chinese and Japanese): with it, a workbook is measured, drawn and exported here as in the
-/// editor. `None` in a build without the kition-fonts checkout (`build.rs`).
-static FALLBACK_FONT: Option<&[u8]> = include!(concat!(env!("OUT_DIR"), "/fallback_font.rs"));
 
 /// The backend the executable serves, with the comments part kept beside a workbook (an `.xlsx`'s
 /// writers' user ids), served to `kition mcp` and `kition serve`.
 pub fn backend(kit: &KitInfo) -> Headless<SheetDocument> {
-    static SHIPPED: Once = Once::new();
-    SHIPPED.call_once(|| {
-        if let Some(font) = FALLBACK_FONT {
-            kition_sheet_kit::ship_font(font);
-        }
-    });
     Headless::<SheetDocument>::with_kdm_state_port(kit.clone())
         .with_comment_members()
         .with_file_identity(FileIdentity::Embedded(Arc::new(SheetFiles)))

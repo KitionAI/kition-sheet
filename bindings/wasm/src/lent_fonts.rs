@@ -1,6 +1,6 @@
 //! The fonts a workbook's text is drawn with: the families its host is asked to lend once it opened
 //! and after each command that changed it (engine contract E9b; families, not faces: a family's bold
-//! and italic come with it), and the files of the editor's package its text needs (E9c).
+//! and italic come with it), and the files the kit brings that its text needs (E9c).
 
 use std::collections::{HashMap, HashSet};
 

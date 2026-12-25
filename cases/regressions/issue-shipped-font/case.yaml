@@ -4,8 +4,8 @@ feature: sheet.editor.workbook-files
 intent: >-
   The headless program had no Chinese face, so Chinese text in a Latin font (Calibri, Arial) was
   exported to PDF as question marks unless the host had lent some font that has it, for any
-  workbook. The program now carries the face the editor gives the engine for such text, and a lent
-  face draws only the text that names it, so a workbook looks the same whatever was open before it.
+  workbook. The program now draws such text in the face the editor does, a file the kit brings
+  (`resources.lock.json`), and a lent face draws only the text that names it, so a workbook looks the same whatever was open before it.
 layer: unit
 dimension: function
 source:

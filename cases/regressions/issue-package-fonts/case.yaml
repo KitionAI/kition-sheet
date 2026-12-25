@@ -2,7 +2,7 @@ format: 1
 id: regressions/issue-package-fonts
 feature: sheet.editor.workbook-files
 intent: >-
-  The editor read every font file of its package (16 files, 16 MB) before a workbook opened, and
+  The editor read every font file of the kit (16 files, 16 MB) before a workbook opened, and
   the Korean one after it. The engine now knows what each file holds and asks for those the
   workbook's text needs, on every sheet, in a picture and in a PDF, before the grid is painted; the
   workbook is then drawn and exported as with every file, and a file that cannot be read leaves its

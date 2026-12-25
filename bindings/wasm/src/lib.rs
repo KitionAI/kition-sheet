@@ -2636,7 +2636,7 @@ impl KitDocument for SheetDocument {
         draw::add_lent(files.into_iter().map(|file| (file.bytes, file.indices)).collect())
     }
 
-    /// The files of the editor's package the workbook's text needs and the engine has not got (engine
+    /// The files the kit brings that the workbook's text needs and the engine has not got (engine
     /// contract E9c).
     fn package_resources(&self) -> Vec<String> {
         if !kition_sheet_engine::pdf::has_package_fonts() {
@@ -3807,19 +3807,12 @@ pub use draw::fonts_from_package;
 pub use kdm_model;
 
 /// Adds a font file's face for cell text the built-in faces do not cover, such as Chinese, in a
-/// program that has no files of the editor's package ([`fonts_from_package`]). Returns the faces added.
+/// program that does not take the files the kit brings ([`fonts_from_package`]): a tool or a test.
+/// Returns the faces added.
 pub fn add_font(bytes: &[u8]) -> usize {
     // The PDF export embeds (a subset of) it for the characters the standard PDF fonts lack.
     kition_sheet_engine::pdf::add_font(bytes);
     draw::add_fallback(bytes.to_vec())
-}
-
-/// [`add_font`] for the face the headless program carries: the kit's own, so `check` does not take
-/// it for a font the host added. Returns the faces added.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn ship_font(bytes: &'static [u8]) -> usize {
-    kition_sheet_engine::pdf::ship_font(bytes);
-    draw::ship(bytes)
 }
 
 /// Sheet's additions to the exported module, for its embedded editor.

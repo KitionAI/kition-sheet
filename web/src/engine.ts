@@ -2,7 +2,8 @@ import type { HostConnection, KitModuleManifest } from '@kition/sdk/editor'
 import kit from '../../kit.json'
 
 /**
- * The engine, from this package's own folder. The host's `document.comments` says who the person
+ * The engine, from this package's own folder; its fonts are files the kit brings
+ * (`resources.lock.json`), each read once a workbook's text needs it. The host's `document.comments` says who the person
  * is and whether they may only comment: they write comments as themselves, edit only their own
  * text, and a commenter deletes and moves only their own threads (decisions D4, D5) but resolves
  * and reopens any (KitCommon CM-C12).
@@ -15,6 +16,7 @@ export function engineManifest(host?: HostConnection): KitModuleManifest {
     base: new URL('./engine/', document.baseURI).href,
     module: 'kition_sheet_kit',
     documentClass: 'SheetDocument',
+    locked: true,
     // What a commenter's read-only session runs (kit.json `collaboration.comments.commands`).
     commentCommands: kit.collaboration.comments.commands,
     // No `collaboration` for the editor: it reads only `comments.home`, and Sheet has none (a CSV or TSV keeps

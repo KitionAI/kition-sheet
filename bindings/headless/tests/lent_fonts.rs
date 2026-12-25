@@ -1,8 +1,8 @@
 //! The fonts installed where the host runs reach a workbook (engine contract E9b): a host that
 //! lends them (`KitManager::with_fonts`) sees Chinese text checked and exported in the face its
 //! cell names, by its Chinese name and out of a collection, as `微软雅黑` is installed. The PDF said
-//! `???? Q1`. Text whose font nobody has, or that names a Latin one, is in the face the program
-//! carries.
+//! `???? Q1`. Text whose font nobody has, or that names a Latin one, is in the face the kit
+//! brings.
 //!
 //! Cases: `regressions/issue-host-fonts`, `regressions/issue-shipped-font`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]

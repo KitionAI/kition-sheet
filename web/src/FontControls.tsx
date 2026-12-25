@@ -1,7 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { PaintbrushIcon as Paintbrush } from '@kition/tessera/icons/react'
-import { MenuButton, RibbonButton, RibbonPresentationContext, isMac, readKitStore, toast, useKitEditor, useReadOnly, writeKitStore, type IconComponent } from '@kition/sdk/editor'
+import { MenuButton, RibbonButton, RibbonPresentationContext, isMac, pageFonts, readKitStore, toast, useKitEditor, useReadOnly, writeKitStore, type IconComponent, type PageFont } from '@kition/sdk/editor'
 import { ColorMenu, ComboInput, MenuButton as AnchoredMenuButton, RibbonSplit, RibbonSplitArrow, SwatchButton, useDropPanelClose, type ColorMenuPart, type ComboInputOption } from '@kition/tessera/ui'
+import { engineManifest } from './engine'
 import { FONTS, SIZES, backToGrid, fontMatches, type FontChoice, type SheetInfo } from './sheet'
 
 /** How long a second click may follow the first to make a double-click (the format painter's). */
@@ -20,27 +21,23 @@ const remember = (key: string, value: string, most: number) => {
 }
 
 /** The open stand-ins the engine draws the common Windows fonts in, so the Font list can show them too. */
-const STAND_INS: Array<[string, string]> = [
-  ['Carlito', 'Carlito-Regular.ttf'],
-  ['Caladea', 'Caladea-Regular.ttf'],
-  ['Arimo', 'Arimo-Variable.ttf'],
-  ['Tinos', 'Tinos-Regular.ttf'],
-  ['Cousine', 'Cousine-Regular.ttf'],
-  ['Ma Shan Zheng', 'MaShanZheng-Regular.ttf'],
+const STAND_INS: PageFont[] = [
+  { path: 'fonts/carlito/Carlito-Regular.ttf', fontFamily: 'Carlito' },
+  { path: 'fonts/caladea/Caladea-Regular.ttf', fontFamily: 'Caladea' },
+  { path: 'fonts/arimo/Arimo-Variable.ttf', fontFamily: 'Arimo' },
+  { path: 'fonts/tinos/Tinos-Regular.ttf', fontFamily: 'Tinos' },
+  { path: 'fonts/cousine/Cousine-Regular.ttf', fontFamily: 'Cousine' },
+  { path: 'fonts/ma-shan-zheng/MaShanZheng-Regular.ttf', fontFamily: 'Ma Shan Zheng' },
 ]
 let standInsAdded = false
 /**
- * Adds the stand-ins to the page's fonts once; the browser loads each the first time text is drawn
- * in it (the Font list's rows), and a face the build lacks is simply not drawn.
+ * Adds the stand-ins to the page's fonts once; each is read the first time text is drawn in it (the
+ * Font list's rows).
  */
 function registerStandIns() {
   if (standInsAdded || typeof FontFace === 'undefined') return
   standInsAdded = true
-  for (const [family, file] of STAND_INS) {
-    const face = new FontFace(family, `url(${new URL(`./resources/fonts/${file}`, document.baseURI).href})`)
-    face.loaded.catch(() => undefined)
-    document.fonts.add(face)
-  }
+  pageFonts(engineManifest(), STAND_INS)
 }
 
 /**
