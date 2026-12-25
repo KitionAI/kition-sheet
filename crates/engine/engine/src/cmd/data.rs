@@ -1019,6 +1019,26 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         shm.cell_pictures.extend(pictures);
+        // A cell's note or thread and its link go up with it, and go when its row does.
+        let body = RangeRef::new(CellRef::new(start, r.start.col), r.end);
+        let landing = |c: CellRef| {
+            if !body.contains(c) {
+                return Some(c);
+            }
+            keep.binary_search(&c.row).ok().map(|i| CellRef::new(start + i as u32, c.col))
+        };
+        // The rows above the first removed one stay where they are.
+        let still = start + keep.iter().zip(start..).take_while(|(from, to)| **from == *to).count() as u32;
+        let comments = std::mem::take(&mut shm.comments).into_iter().filter_map(|(c, mut comment)| {
+            if body.contains(c) {
+                // The rows of a range may not all be there still: its thread keeps its cell.
+                comment.range = comment.range.filter(|range| range.end.row < still);
+            }
+            Some((landing(c)?, comment))
+        });
+        shm.comments = comments.collect();
+        let links = std::mem::take(&mut shm.hyperlinks).into_iter().filter_map(|(c, link)| Some((landing(c)?, link)));
+        shm.hyperlinks = links.collect();
         for c in RangeRef::new(CellRef::new(start, r.start.col), r.end).iter() {
             cx.changed.push((sheet, c));
         }
