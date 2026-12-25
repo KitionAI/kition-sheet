@@ -460,6 +460,7 @@ fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     let out = edit(s, |cx| {
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         cx.protection_checked = true;
+        cx.moves_only = true;
         for &(at, count) in &blocks {
             {
                 let sh = cx.sheet_mut(sheet)?;
@@ -535,6 +536,7 @@ fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     let out = edit(s, |cx| {
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         cx.protection_checked = true;
+        cx.moves_only = true;
         for &(at, count) in &runs {
             {
                 let sh = cx.sheet_mut(sheet)?;
@@ -572,6 +574,7 @@ fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let e = Edit::InsertCells { axis: if shift == "right" { Axis::Cols } else { Axis::Rows }, range: r };
     let right = shift == "right";
     let out = edit(s, |cx| {
+        cx.moves_only = true;
         let sh = cx.sheet_mut(sheet)?;
         if right {
             sh.cells.shift_cols_in_rows(r.start.row, r.end.row, r.start.col, r.width() as i64);
@@ -601,6 +604,7 @@ fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let e = Edit::DeleteCells { axis: if shift == "left" { Axis::Cols } else { Axis::Rows }, range: r };
     let left = shift == "left";
     let out = edit(s, |cx| {
+        cx.moves_only = true;
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         {
             let sh = cx.sheet_mut(sheet)?;
@@ -716,6 +720,7 @@ fn delete_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let was_active = d.wb.active_sheet == i;
     let d = s.doc_mut()?;
     edit_doc(d, |cx| {
+        cx.moves_only = true;
         cx.wb.sheets.remove(i);
         for si in 0..cx.wb.sheets.len() {
             let keys: Vec<(CellRef, Arc<kition_sheet_model::Formula>)> =
@@ -784,6 +789,7 @@ fn rename_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         return ok();
     }
     edit(s, |cx| {
+        cx.moves_only = true;
         let old = cx.wb.sheet(i).map(|s| s.name.clone()).unwrap_or_default();
         cx.sheet_mut(i)?.name = name.clone();
         for si in 0..cx.wb.sheets.len() {
@@ -1059,6 +1065,7 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let active_before = s.doc()?.wb.active_sheet;
     let mut copied = None;
     let at = edit(s, |cx| {
+        cx.moves_only = true;
         let Some(src) = cx.wb.sheets.get(i).cloned() else { return Err(bad("sheet.move", "no such sheet")) };
         if copy {
             let base = src.name.clone();

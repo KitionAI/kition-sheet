@@ -17,6 +17,7 @@ pub mod fonts;
 pub(crate) mod html_table;
 pub mod io;
 pub mod kdm_bridge;
+mod limits;
 pub mod metrics;
 pub mod pivot;
 pub mod sample;

@@ -1535,6 +1535,11 @@ fn subtotal(s: &mut Session, p: &Json) -> Result<Json> {
             start = row;
         }
     }
+    // A total row is labelled after its group: one past what a cell holds is refused before any
+    // row is inserted.
+    for (_, _, name) in &groups {
+        crate::limits::check_cell_text(&format!("{name} {label}"))?;
+    }
     // Insert a total row after each group, bottom-up so indices stay valid.
     let mut inserted = 0;
     for (g0, g1, name) in groups.iter().rev() {
