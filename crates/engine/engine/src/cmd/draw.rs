@@ -126,12 +126,13 @@ pub fn draw_state(s: &Session) -> Json {
 }
 
 fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
-    let pts: Vec<[f64; 2]> = p
+    // Each point with the pen's pressure there, 0 to 1 (0.5 where it is not given).
+    let pts: Vec<[f64; 3]> = p
         .get("points")
         .and_then(Json::as_array)
         .map(|a| {
             a.iter()
-                .filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?]))
+                .filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?, q.get(2).and_then(Json::as_f64).unwrap_or(0.5).clamp(0.0, 1.0)]))
                 .filter(|q| q[0].is_finite() && q[1].is_finite())
                 .take(super::ink::MAX_SAMPLES)
                 .collect()
@@ -161,7 +162,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let (cell, dx, dy) = lengths::corner(sh, minx, miny);
     // Its points in points from the shape's corner.
-    let points = pts.iter().map(|q| [lengths::to_pt(q[0] - minx), lengths::to_pt(q[1] - miny), 0.5]).collect();
+    let points = pts.iter().map(|q| [lengths::to_pt(q[0] - minx), lengths::to_pt(q[1] - miny), q[2]]).collect();
     let id = next_object_id(&d.wb)?;
     let shape = Shape {
         id,

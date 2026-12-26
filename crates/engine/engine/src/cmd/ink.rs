@@ -116,7 +116,7 @@ fn add(s: &mut Session, p: &Json) -> Result<Json> {
             None => super::draw::draw_state(s)["color"].clone(),
         };
         // A dot is a stroke too: two points at one place.
-        let mut points: Vec<Json> = st.points.iter().map(|q| json!([q[0], q[1]])).collect();
+        let mut points: Vec<Json> = st.points.iter().map(|q| json!(q)).collect();
         if points.len() == 1 {
             points.push(points[0].clone());
         }

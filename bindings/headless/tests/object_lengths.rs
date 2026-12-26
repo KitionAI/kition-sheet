@@ -135,6 +135,23 @@ fn a_frames_limit_is_in_points() {
     }
 }
 
+/// A stroke goes through every point it is given, far down a sheet too, the pen as hard as it pressed
+/// there: read back, done again after an undo, and opened from the file.
+#[test]
+fn a_stroke_keeps_its_points_and_the_pens_pressure() {
+    let points = json!([[10.0, 118_799.0, 0.2], [20.0, 118_801.0, 0.9], [30.0, 118_799.0, 0.5]]);
+    let read = |doc: &mut SheetDocument| doc.execute("drawing.describe", json!({})).unwrap()["objects"][0]["ink"][0]["points"].clone();
+    let mut doc = SheetDocument::create("Ink.ksheet", 0, 0).unwrap();
+    doc.execute("drawing.ink", json!({ "strokes": [{ "points": points }] })).unwrap();
+    assert_eq!(read(&mut doc), points);
+    doc.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(doc.execute("drawing.describe", json!({})).unwrap()["objects"], json!([]));
+    doc.execute("edit.redo", json!({})).unwrap();
+    assert_eq!(read(&mut doc), points);
+    let file = doc.save(Some("Ink.ksheet")).unwrap();
+    assert_eq!(read(&mut SheetDocument::open("Ink.ksheet", &file).unwrap()), points);
+}
+
 /// A point that is no place on a sheet is named, not left out: the line would go another way.
 #[test]
 fn a_point_that_is_no_place_is_refused_by_name() {
