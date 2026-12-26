@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-remove-duplicates
+feature: sheet.data.sort-filter
+intent: >-
+  Remove Duplicates moves the rows it leaves up whole: a formula keeps reading its own row, and a
+  cell's note, link and picture go with it. Columns to compare by that name nothing (an empty
+  list, a header's name, a column beside the range with nothing in it) are refused and no cell
+  changes.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/remove_duplicates.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: remove_duplicates
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

@@ -971,6 +971,35 @@ fn sort_key(v: &Value) -> (u8, i64, String) {
 
 // ---------------------------------------------------------------- tools
 
+/// The columns Remove Duplicates compares `rows` of `r` by: every column of the range, or the ones
+/// `columns` names. An entry that names no column is refused, and so is one beside the range with
+/// nothing in it (a header's name such as `Age` reads as letters): compared by nothing, every row
+/// but the first would go.
+fn compared_columns(sh: &Sheet, r: RangeRef, rows: std::ops::RangeInclusive<u32>, p: &Json) -> Result<Vec<u32>> {
+    let refuse =
+        |why: String| bad("data.removeDuplicates", format!("`columns` {why}: give letters such as \"A\", or leave it out to compare whole rows"));
+    let Some(given) = p.get("columns").filter(|c| !c.is_null()) else { return Ok((r.start.col..=r.end.col).collect()) };
+    let given = given.as_array().filter(|a| !a.is_empty()).ok_or_else(|| refuse("names no column".into()))?;
+    given
+        .iter()
+        .map(|c| {
+            let named = match c {
+                Json::Number(n) => {
+                    n.as_u64().and_then(|o| u32::try_from(o).ok()?.checked_add(r.start.col)).filter(|col| *col < kition_sheet_core::MAX_COLS)
+                }
+                c => col_param(Some(c), r.start.col),
+            };
+            let col = named.ok_or_else(|| refuse(format!("holds {c}, which is no column")))?;
+            let beside = col < r.start.col || col > r.end.col;
+            if beside && rows.clone().all(|row| sh.value(CellRef::new(row, col)).is_empty()) {
+                let letters = kition_sheet_core::col_to_letters(col);
+                return Err(refuse(format!("holds {c}, and column {letters} is beside {} and empty", r.a1())));
+            }
+            Ok(col)
+        })
+        .collect()
+}
+
 fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     let r = data_range(s, p)?;
     let d = s.doc()?;
@@ -979,13 +1008,12 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     // columns compared a million blank rows and reported them as removed duplicates).
     let r = sh.used_range().and_then(|u| r.intersection(&u)).unwrap_or(RangeRef::cell(r.start));
     let header = bool_param(p, "header").unwrap_or_else(|| guess_header(&d.wb, sh, r));
-    let cols: Vec<u32> = p
-        .get("columns")
-        .and_then(Json::as_array)
-        .map(|a| a.iter().filter_map(|c| col_param(Some(c), r.start.col)).collect())
-        .unwrap_or_else(|| (r.start.col..=r.end.col).collect());
-    let sheet = d.wb.active_sheet;
     let start = r.start.row + header as u32;
+    let cols = compared_columns(sh, r, start..=r.end.row, p)?;
+    let sheet = d.wb.active_sheet;
+    if start > r.end.row {
+        return Ok(json!({"removed": 0, "remaining": 0}));
+    }
     let mut removed = 0;
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
@@ -999,31 +1027,43 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
                 removed += 1;
             }
         }
-        let pictures: Vec<_> = keep
-            .iter()
-            .enumerate()
-            .flat_map(|(i, row)| {
-                (r.start.col..=r.end.col)
-                    .filter_map(move |col| sh.cell_pictures.get(&CellRef::new(*row, col)).map(|p| (CellRef::new(start + i as u32, col), p.clone())))
-            })
-            .collect();
-        let rows: Vec<Vec<Option<Cell>>> =
-            keep.iter().map(|row| (r.start.col..=r.end.col).map(|c| sh.cell(CellRef::new(*row, c)).cloned()).collect()).collect();
-        let shm = cx.sheet_mut(sheet)?;
-        for row in start..=r.end.row {
-            for c in r.start.col..=r.end.col {
-                shm.remove_cell(CellRef::new(row, c));
+        // The rows left move up whole: a formula's relative references move with its row, as in a
+        // sort, and a cell's picture, note and link go with the cell.
+        let body = RangeRef::new(CellRef::new(start, r.start.col), r.end);
+        let mut cells = Vec::new();
+        let (mut pictures, mut comments, mut links) = (Vec::new(), Vec::new(), Vec::new());
+        for (to, &row) in (start..).zip(&keep) {
+            for col in r.start.col..=r.end.col {
+                let (from, dest) = (CellRef::new(row, col), CellRef::new(to, col));
+                if let Some(mut cell) = sh.cell(from).cloned() {
+                    if let Some(e) = cell.formula.as_ref().and_then(|f| f.expr()).filter(|_| to != row) {
+                        let moved = kition_sheet_formula::adjust::shift_relative(e, i64::from(to) - i64::from(row), 0);
+                        cell.formula = Some(Arc::new(Formula::from_expr(moved)));
+                    }
+                    cells.push((dest, cell));
+                }
+                pictures.extend(sh.cell_pictures.get(&from).map(|p| (dest, p.clone())));
+                links.extend(sh.hyperlinks.get(&from).map(|l| (dest, l.clone())));
+                comments.extend(sh.comments.get(&from).map(|c| {
+                    // The rows of a thread's range may part: it keeps its cell alone.
+                    let range = c.range.filter(|_| to == row);
+                    (dest, Comment { range, ..c.clone() })
+                }));
             }
         }
-        for (i, cells) in rows.into_iter().enumerate() {
-            for (j, cell) in cells.into_iter().enumerate() {
-                if let Some(cell) = cell {
-                    shm.set_cell(CellRef::new(start + i as u32, r.start.col + j as u32), cell);
-                }
-            }
+        let shm = cx.sheet_mut(sheet)?;
+        for c in body.iter() {
+            shm.remove_cell(c);
+        }
+        shm.hyperlinks.retain(|c, _| !body.contains(*c));
+        shm.comments.retain(|c, _| !body.contains(*c));
+        for (c, cell) in cells {
+            shm.set_cell(c, cell);
         }
         shm.cell_pictures.extend(pictures);
-        for c in RangeRef::new(CellRef::new(start, r.start.col), r.end).iter() {
+        shm.hyperlinks.extend(links);
+        shm.comments.extend(comments);
+        for c in body.iter() {
             cx.changed.push((sheet, c));
         }
         Ok(())
