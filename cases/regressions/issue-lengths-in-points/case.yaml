@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-lengths-in-points
+feature: sheet.drawing.objects
+intent: >-
+  Where a drawing object is and how large it is are points everywhere: the parameters of the
+  drawing, chart, picture and ink commands, drawing.describe, sheet_query and the file, where a
+  frame of 96 x 30 points is 1219200 x 381000 units. A frame read of a shape, a chart, a picture or
+  a group and given back changes nothing. The pointer keeps its pixels: an object dragged in the
+  editor lands under it. Before, the commands took and answered pixels while their descriptions and
+  the object model said points, so an object came out a quarter smaller than asked for, and a frame
+  read by sheet_query and written by drawing.transform shrank it.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a frame read in points and written in pixels (2026-12-25)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_read_and_given_back_changes_nothing }
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_reads_as_it_was_given }
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_in_points_is_that_long_in_the_file }
+  - cargo-test: { package: kition-sheet-kit, filter: a_drag_lands_under_the_pointer_and_reads_in_points }
+  - cargo-test: { package: kition-sheet-engine, filter: "cmd::lengths::" }
+  - cargo-test: { package: kition-sheet-xlsx, filter: the_members_of_a_wide_group_are_read_to_the_emu }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

@@ -1,7 +1,8 @@
 //! `drawing.ink` and `drawing.erase`: the Kit Harness Protocol's `KitDrawing 1.2` ink over the
 //! active sheet's ink strokes (an `Ink` shape per stroke, `draw.rs`, holding it as the shared
-//! `kition_office_core::ink::InkStroke`), through the ink contract Kition's kits share. Points are
-//! sheet points; each command is one undo step.
+//! `kition_office_core::ink::InkStroke`), through the ink contract Kition's kits share. A command's
+//! points are sheet points, turned to the engine's pixels at the door (`lengths`); each command is
+//! one undo step.
 
 use kition_office_core::ink::{self, InkStroke, InkTool};
 use kition_office_core::model as dm;
@@ -10,7 +11,7 @@ use serde_json::{Value as Json, json};
 
 use super::*;
 
-/// How far around the eraser's path it takes ink, points.
+/// How far around the eraser's path it takes ink, pixels (3 points).
 pub const ERASER_RADIUS: f64 = 4.0;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -49,16 +50,13 @@ fn tool_name(t: InkTool) -> &'static str {
     }
 }
 
-/// Points per sheet unit: an ink shape keeps its points in points from its corner, its anchor
-/// and the sheet's coordinates are pixels at 96 dpi.
-pub(crate) const PT_PER_PX: f64 = 0.75;
-
-/// An ink shape's strokes as they are stored, moved into the sheet's coordinates.
+/// An ink shape's strokes as they are stored, moved into the sheet's coordinates: a stroke's points
+/// are kept in points from the shape's corner, its anchor and the sheet are the engine's pixels.
 pub fn strokes_of(sheet: &Sheet, sh: &Shape) -> Vec<InkStroke> {
     let (x, y) = (sheet.col_left(sh.anchor.cell.col) + f64::from(sh.anchor.dx), sheet.row_top(sh.anchor.cell.row) + f64::from(sh.anchor.dy));
     sh.ink
         .iter()
-        .map(|st| InkStroke { points: st.points.iter().map(|p| [x + p[0] / PT_PER_PX, y + p[1] / PT_PER_PX, p[2]]).collect(), ..st.clone() })
+        .map(|st| InkStroke { points: st.points.iter().map(|p| [x + lengths::to_px(p[0]), y + lengths::to_px(p[1]), p[2]]).collect(), ..st.clone() })
         .collect()
 }
 
@@ -100,7 +98,7 @@ fn add(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let before = ink_ids(s, si);
     for call in calls {
-        s.execute("ink.stroke", call)?;
+        s.execute("ink.stroke", lengths::in_points("ink.stroke", call))?;
     }
     let ids: Vec<String> = ink_ids(s, si).into_iter().filter(|id| !before.contains(id)).map(|id| id.to_string()).collect();
     Ok(json!({ "ids": ids }))

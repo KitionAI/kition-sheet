@@ -144,6 +144,26 @@ fn grouped_shapes_are_read_in_place_and_written_back_as_groups() {
     assert_eq!(again.shapes[0].groups, vec![again.shapes[1].groups[0]]);
 }
 
+/// A group's width, 15,986 2/3 px here, is no exact `f32`; its members are still read at the place
+/// the file names, to the EMU, however far from the group's edge.
+#[test]
+fn the_members_of_a_wide_group_are_read_to_the_emu() {
+    let (width, height, x) = (152_273_000, 381_000, 76_730_225);
+    let group = format!(
+        r#"<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="{width}" cy="{height}"/><xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="2" name="wide"/><xdr:cNvGrpSpPr/></xdr:nvGrpSpPr><xdr:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{width}" cy="{height}"/><a:chOff x="0" y="0"/><a:chExt cx="{width}" cy="{height}"/></a:xfrm></xdr:grpSpPr>{}{}</xdr:grpSp><xdr:clientData/></xdr:oneCellAnchor>"#,
+        sp(3, 0, 0, 635_000, height, "FF0000"),
+        sp(4, x, 0, 635_000, height, "00FF00"),
+    );
+    let (wb, second, _) = round_trip(&with_drawing(&group));
+    for wb in [&wb, &second] {
+        let s = sheet(wb);
+        let anchor = s.shapes[1].anchor;
+        let left = (s.col_left(anchor.cell.col) + f64::from(anchor.dx)) * EMU as f64;
+        assert!((left - x as f64).abs() < 0.5, "{left}: {anchor:?}");
+        assert_eq!(anchor.width, (635_000.0 / EMU as f64) as f32);
+    }
+}
+
 #[test]
 fn a_turned_and_mirrored_group_turns_its_members() {
     // A group turned a quarter and flipped: its member keeps its size and takes the turn.

@@ -151,7 +151,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Icons",
             ["Insert", "Illustrations"],
             None,
-            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 48, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})",
+            "{name: chart|table|sum|filter|lock|comment|picture|book|folder|search|calc|check|… , at?, sheet?, size?: 36, color?: {rgb?: hex, theme?: string, alpha?: number, mods?: json}} (color: a colour object such as {\"rgb\": \"#1F5FC9\"})",
             has_doc,
             insert_icon
         ),
@@ -1442,9 +1442,11 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         None => None,
     };
     let size = |key: &str| -> Result<Option<f32>> {
-        match given_f64(C, p, key)? {
-            Some(n) if !(20.0..=10000.0).contains(&n) => Err(bad(C, format!("`{key}` is points from 20 to 10000, got {n}"))),
-            other => Ok(other.map(|n| n as f32)),
+        let given = given_f64(C, p, key)?;
+        // The engine's pixels (`lengths`); the range is the parameter's, points.
+        match given.map(|n| (lengths::to_pt(n) * 1e4).round() / 1e4) {
+            Some(pt) if !(20.0..=10000.0).contains(&pt) => Err(bad(C, format!("`{key}` is points from 20 to 10000, got {pt}"))),
+            _ => Ok(given.map(|n| n as f32)),
         }
     };
     let (width, height) = (size("width")?, size("height")?);
@@ -1884,10 +1886,10 @@ fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
             a.dy = v as f32;
         }
         if let Some(v) = f64_param(p, "width") {
-            a.width = v.clamp(1.0, 10000.0) as f32;
+            a.width = v.clamp(1.0, lengths::to_px(10_000.0)) as f32;
         }
         if let Some(v) = f64_param(p, "height") {
-            a.height = v.clamp(0.0, 10000.0) as f32;
+            a.height = v.clamp(0.0, lengths::to_px(10_000.0)) as f32;
         }
         Ok(Json::Null)
     })

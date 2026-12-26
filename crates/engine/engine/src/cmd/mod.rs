@@ -14,6 +14,7 @@ pub mod formulas;
 pub mod ink;
 pub mod insert;
 pub mod inspect;
+pub mod lengths;
 pub mod pivot;
 pub mod print;
 pub mod review;

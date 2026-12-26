@@ -90,11 +90,11 @@ fn sales(s: &mut Session) -> bool {
     ok &= run(s, "column.setWidth", json!({"cols": "C:G", "width": 63}));
     ok &= run(s, "column.setWidth", json!({"cols": "H:I", "width": 57}));
     ok &= run(s, "select.set", json!({"range": "B4:F10"}));
-    ok &= run(s, "chart.insert", json!({"kind": "column", "title": "Revenue by Region", "at": "K3", "width": 460, "height": 270}));
+    ok &= run(s, "chart.insert", json!({"kind": "column", "title": "Revenue by Region", "at": "K3", "width": 345, "height": 202.5}));
     ok &= run(s, "select.set", json!({"range": "B4:B10"}));
     // Pie of totals.
     ok &=
-        run(s, "chart.insert", json!({"range": "B4:B10", "kind": "pie", "title": "Share of Annual Total", "at": "K19", "width": 460, "height": 260}));
+        run(s, "chart.insert", json!({"range": "B4:B10", "kind": "pie", "title": "Share of Annual Total", "at": "K19", "width": 345, "height": 195}));
     if let Ok(d) = s.doc_mut() {
         let wb = Arc::make_mut(&mut d.wb);
         if let Some(sh) = wb.sheet_mut(0)
@@ -171,7 +171,7 @@ fn budget(s: &mut Session) -> bool {
     ok &= run(s, "column.setWidth", json!({"cols": "B:B", "width": 97.5}));
     ok &= run(s, "column.setWidth", json!({"cols": "C:E", "width": 67.5}));
     ok &= run(s, "select.set", json!({"range": "B4:D14"}));
-    ok &= run(s, "chart.insert", json!({"kind": "bar", "title": "Budget vs Actual", "at": "H3", "width": 440, "height": 300}));
+    ok &= run(s, "chart.insert", json!({"kind": "bar", "title": "Budget vs Actual", "at": "H3", "width": 330, "height": 225}));
     ok &= run(s, "view.freezePanes", json!({"cell": "A5"}));
     ok &= run(s, "select.set", json!({"cell": "B2"}));
     ok

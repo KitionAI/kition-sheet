@@ -11,6 +11,7 @@ use kition_office_core::ink::{EraserGesture, InkGesture, InkTool};
 use kition_office_core::model::{DrawingObject, ObjectKind};
 use kition_office_core::ops::{DrawingOp, FrameChange};
 use kition_office_core::{Point, Xfrm};
+use kition_sheet_engine::cmd::lengths;
 use serde_json::json;
 
 use crate::{ACCENT, Drag, HEADER_H, HEADER_W, SheetDocument, engine_error};
@@ -54,8 +55,13 @@ fn canvas(p: Point) -> [f64; 2] {
 }
 
 impl SheetDocument {
+    /// Runs a gesture's command, whose lengths are the canvas's pixels.
+    fn run_in_pixels(&mut self, command: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
+        self.session.execute(command, lengths::in_points(command, params)).map_err(engine_error)
+    }
+
     /// The active sheet's drawing objects (shapes, then the charts over them), bottom to top, as
-    /// the shared model describes them.
+    /// the shared model describes them, their frames in the canvas's pixels.
     pub(crate) fn drawing_objects(&self) -> Vec<DrawingObject> {
         let Ok(doc) = self.session.doc() else { return Vec::new() };
         kition_sheet_engine::cmd::drawing::objects(&doc.wb)
@@ -233,13 +239,13 @@ impl SheetDocument {
     pub(crate) fn object_release(&mut self, drag: ObjectDrag) -> Result<(), String> {
         self.edits += 1;
         if let Some((end, _)) = &drag.end {
-            self.session.execute("drawing.reconnect", end.release()).map_err(engine_error)?;
+            self.run_in_pixels("drawing.reconnect", end.release())?;
             return Ok(());
         }
         if let Some((create, _)) = &drag.create {
             self.session.draw_shape = None;
             let (command, params, ends) = create.release();
-            let made = self.session.execute(command, params).map_err(engine_error)?;
+            let made = self.run_in_pixels(command, params)?;
             let id = made.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
             for (end, at) in ends {
                 let which = if end == 0 { "start" } else { "end" };
@@ -254,7 +260,7 @@ impl SheetDocument {
         match drag.gesture.release(&drag.preview) {
             Some(DrawingOp::Transform(FrameChange::Set(frames))) => {
                 if let Some((id, frame)) = frames.first() {
-                    self.session.execute("drawing.transform", json!({ "ids": [id], "frame": frame })).map_err(engine_error)?;
+                    self.run_in_pixels("drawing.transform", json!({ "ids": [id], "frame": frame }))?;
                 }
             }
             Some(DrawingOp::Format { ids, format }) => {
@@ -314,11 +320,11 @@ impl SheetDocument {
                 if stroke.points.len() < 2 {
                     return Ok(());
                 }
-                self.session.execute("drawing.ink", json!({ "strokes": [stroke] })).map_err(engine_error)?;
+                self.run_in_pixels("drawing.ink", json!({ "strokes": [stroke] }))?;
             }
             InkDrag::Eraser { gesture } => {
                 let path: Vec<[f64; 2]> = gesture.path().iter().map(|q| [q.x, q.y]).collect();
-                self.session.execute("drawing.erase", json!({ "path": path, "radius": gesture.radius })).map_err(engine_error)?;
+                self.run_in_pixels("drawing.erase", json!({ "path": path, "radius": gesture.radius }))?;
             }
         }
         Ok(())
@@ -399,7 +405,7 @@ impl SheetDocument {
             _ => None,
         };
         if let Some((dx, dy)) = nudge {
-            self.session.execute("drawing.transform", json!({ "ids": [id.to_string()], "dx": dx, "dy": dy })).map_err(engine_error)?;
+            self.run_in_pixels("drawing.transform", json!({ "ids": [id.to_string()], "dx": dx, "dy": dy }))?;
             return Ok(true);
         }
         match key {
@@ -859,6 +865,36 @@ mod tests {
         let ids: Vec<String> = back.session.doc().unwrap().wb.active().unwrap().shapes.iter().map(|x| x.id.to_string()).collect();
         let reopened = shape(&mut back, &ids[0]);
         assert!((reopened.geometry.adjust_values()[0] - v).abs() <= 1.0, "{:?}", reopened.geometry);
+    }
+
+    /// The canvas is pixels and a command points: the object a drag drops is where the pointer
+    /// dropped it, and `drawing.describe` and the workbook's `frame` say that place in points.
+    #[test]
+    fn a_drag_lands_under_the_pointer_and_reads_in_points() {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        // 72 x 36 points at (96, 48): 96 x 48 pixels at (128, 64).
+        let made = doc.execute("drawing.insert", json!({ "frame": { "x": 96, "y": 48, "width": 72, "height": 36 } })).unwrap();
+        let id = made["id"].as_str().unwrap().to_string();
+        let f = shape(&mut doc, &id).frame;
+        assert_eq!((f.x, f.y, f.width, f.height), (128.0, 64.0, 96.0, 48.0), "on the canvas");
+        doc.pointer(&ev(PointerAction::Down, 170.0, 90.0)).unwrap();
+        doc.pointer(&ev(PointerAction::Drag, 210.0, 110.0)).unwrap();
+        doc.pointer(&ev(PointerAction::Up, 210.0, 110.0)).unwrap();
+        let f = shape(&mut doc, &id).frame;
+        assert_eq!((f.x, f.y), (168.0, 84.0), "moved by the pointer's 40 and 20 pixels");
+        let read = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["frame"].clone();
+        assert_eq!(read, json!({ "x": 126.0, "y": 63.0, "width": 72.0, "height": 36.0 }));
+        // Its bottom right corner is where the handle was dropped.
+        doc.pointer(&ev(PointerAction::Down, 264.0, 132.0)).unwrap();
+        doc.pointer(&ev(PointerAction::Drag, 288.0, 152.0)).unwrap();
+        doc.pointer(&ev(PointerAction::Up, 288.0, 152.0)).unwrap();
+        let read = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["frame"].clone();
+        assert_eq!(read, json!({ "x": 126.0, "y": 63.0, "width": 90.0, "height": 51.0 }));
+        // An arrow key moves it by six pixels, with Alt by one.
+        doc.key("ArrowRight", ToolMods::default(), 1.0).unwrap();
+        doc.key("ArrowDown", ToolMods { alt: true, ..ToolMods::default() }, 1.0).unwrap();
+        let f = shape(&mut doc, &id).frame;
+        assert_eq!((f.x, f.y), (174.0, 85.0));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use crate::{
 };
 use kition_kit::{DerivedValues, Premise, Under};
 use kition_office_core::{ink::InkStroke, ops::DrawingOp};
+use kition_sheet_engine::cmd::lengths;
 use kition_sheet_engine::model::{Chart, ShapeKind};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -357,17 +358,18 @@ impl SheetDocument {
         }
         if command == "drawing.ink" {
             let default = InkStroke { tool: Default::default(), color: None, width: 2.0, points: Vec::new() };
-            let Ok(strokes) = kition_office_core::ink::parse_strokes(params, &default) else { return Ok(None) };
+            let Ok(strokes) = kition_office_core::ink::parse_strokes(&lengths::in_pixels(command, params), &default) else { return Ok(None) };
             let state = self.doc_state()?;
             let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
             let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
             let mut row = 0;
             let mut col = 0;
             for stroke in strokes {
-                let x = stroke.points.iter().map(|point| point[0]).fold(f64::INFINITY, f64::min).max(0.0);
-                let y = stroke.points.iter().map(|point| point[1]).fold(f64::INFINITY, f64::min).max(0.0);
-                row = row.max(sheet.row_at(y));
-                col = col.max(sheet.col_at(x));
+                let x = stroke.points.iter().map(|point| point[0]).fold(f64::INFINITY, f64::min);
+                let y = stroke.points.iter().map(|point| point[1]).fold(f64::INFINITY, f64::min);
+                let cell = lengths::cell_at(sheet, x, y);
+                row = row.max(cell.row);
+                col = col.max(cell.col);
             }
             // A changed sheet reroutes its existing connectors, whose endpoints can lie
             // beyond the new stroke. Their stored objects are held below as well.
@@ -436,7 +438,7 @@ impl SheetDocument {
         let Some(id) = params.get("ids").and_then(Value::as_array).filter(|ids| ids.len() == 1).and_then(|ids| ids.first()).and_then(number) else {
             return Ok(None);
         };
-        let Ok(operation) = DrawingOp::parse(command, params) else { return Ok(None) };
+        let Ok(operation) = DrawingOp::parse(command, &lengths::in_pixels(command, params)) else { return Ok(None) };
         let mut objects: Vec<_> = sheet.shapes.iter().map(|shape| kition_sheet_engine::cmd::drawing::to_drawing(sheet, shape)).collect();
         let Some(index) = objects.iter().position(|object| object.id == id.to_string()) else { return Ok(None) };
         let Some(object) = objects.get_mut(index) else { return Ok(None) };
@@ -488,8 +490,8 @@ impl SheetDocument {
                 points.push((object.frame.x, object.frame.y));
             }
         }
-        let row = points.iter().map(|(_, y)| sheet.row_at(y.max(0.0))).max().unwrap_or(0);
-        let col = points.iter().map(|(x, _)| sheet.col_at(x.max(0.0))).max().unwrap_or(0);
+        let row = points.iter().map(|(x, y)| lengths::cell_at(sheet, *x, *y).row).max().unwrap_or(0);
+        let col = points.iter().map(|(x, y)| lengths::cell_at(sheet, *x, *y).col).max().unwrap_or(0);
         if row >= 100_000 || col >= 100_000 || axes.rows.get(row as usize).is_none() || axes.cols.get(col as usize).is_none() {
             return Ok(None);
         }

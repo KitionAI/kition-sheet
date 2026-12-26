@@ -1,8 +1,9 @@
 //! `drawing.*`: the Kit Harness Protocol's `KitDrawing 1.0` commands over the active sheet's
 //! shapes and text boxes, through the drawing model Kition's kits share (`kition-office-core`). A
-//! shape's frame is resolved from its cell anchor in sheet points; a changed frame is written
-//! back as a cell and an offset, keeping the anchor's mode (move and size with cells, move only,
-//! absolute). Only the members an operation changed are written back.
+//! shape's frame is resolved from its cell anchor, in the engine's pixels, and a command gives and
+//! answers it in points (`lengths`); a changed frame is written back as a cell and an offset,
+//! keeping the anchor's mode (move and size with cells, move only, absolute). Only the members an
+//! operation changed are written back.
 //!
 //! Charts (`KitDrawing 1.1`) are drawing objects too, described and changed through `chart_spec`:
 //! they share the sheet's object numbering with shapes, so an id names one or the other.
@@ -277,6 +278,7 @@ fn describe(s: &mut Session, p: &Json) -> Result<Json> {
             .ok_or_else(|| fail("drawing.describe", DrawingError::not_found(&text)))?;
         objects.push(o);
     }
+    let objects: Vec<DrawingObject> = objects.into_iter().map(lengths::object_in_points).collect();
     let mut out = json!({ "objects": objects });
     if objects.len() > 1 {
         out["selection"] = dm::describe_many(&objects);
@@ -386,7 +388,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         params["width"] = json!(o.frame.width);
         params["height"] = json!(o.frame.height);
     }
-    let made = s.execute("chart.insert", params)?;
+    let made = s.execute("chart.insert", lengths::in_points("chart.insert", params))?;
     let id = made.get("id").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new chart was not made"))?.to_string();
     // The members given beyond the type and title, and the place, as `drawing.chart` and
     // `drawing.transform` set them (one undo step with the insert: commands run inside it push none).
@@ -420,7 +422,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
 
 /// `drawing.insert` of a picture: the image file `picture.path` names (in the workspace, lent
 /// by the host), or a picture the workbook holds, by the `media` id `drawing.describe` gives it;
-/// at `frame` (default: at the active cell, its own size up to 640 px wide), with
+/// at `frame` (default: at the active cell, its own size up to 480 points wide), with
 /// `picture.description` as its alternative text. Answers its id.
 fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     let picture = o.picture.clone().unwrap_or_default();
@@ -468,15 +470,15 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> 
     if let Some((x, y)) = placed {
         let d = s.doc()?;
         let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
-        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
-        offset = ((x - sheet.col_left(cell.col)) as f32, (y - sheet.row_top(cell.row)) as f32);
+        let (cell, dx, dy) = lengths::corner(sheet, x, y);
+        offset = (dx, dy);
         params["at"] = json!(cell.a1());
     }
     if p.get("frame").is_some() {
         params["width"] = json!(o.frame.width);
         params["height"] = json!(o.frame.height);
     }
-    let made = s.execute("image.insert", params)?;
+    let made = s.execute("image.insert", lengths::in_points("image.insert", params))?;
     let id = made.get("id").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new picture was not made"))?;
     if placed.is_some() {
         let si = s.doc()?.wb.active_sheet;
@@ -502,6 +504,13 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
+    // What the operation makes of an object; a frame given back as it was read is the same frame.
+    let applied = |before: &DrawingObject| -> Result<DrawingObject> {
+        let mut after = before.clone();
+        op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+        lengths::settle(&mut after.frame, &before.frame);
+        Ok(after)
+    };
     let mut changes = Vec::new();
     let mut charts = Vec::new();
     let mut pictures = Vec::new();
@@ -512,8 +521,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
                 continue;
             }
             let before = group_object(sheet, *id).ok_or_else(|| fail(cmd, DrawingError::not_found(&id.to_string())))?;
-            let mut after = before.clone();
-            op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+            let after = applied(&before)?;
             let (b, a) = (before.frame, after.frame);
             if (a.rotation, a.flip_h, a.flip_v) != (b.rotation, b.flip_h, b.flip_v) {
                 return Err(fail(cmd, DrawingError::unsupported("frame.rotation", "a sheet's group moves and resizes; its members turn one by one")));
@@ -528,8 +536,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
                 let mut ma = mb.clone();
                 ma.frame.x = a.x + (mb.frame.x - b.x) * sx;
                 ma.frame.y = a.y + (mb.frame.y - b.y) * sy;
-                ma.frame.width = (mb.frame.width * sx).max(1.0);
-                ma.frame.height = (mb.frame.height * sy).max(1.0);
+                // At least a pixel; a level or an upright line has no height or no width, and stays so.
+                ma.frame.width = (mb.frame.width * sx).max(mb.frame.width.min(1.0));
+                ma.frame.height = (mb.frame.height * sy).max(mb.frame.height.min(1.0));
+                lengths::settle(&mut ma.frame, &mb.frame);
                 let mut shape = sh.clone();
                 write_back(sheet, &mut shape, &mb, &ma).map_err(|e| fail(cmd, e))?;
                 changes.push(shape);
@@ -538,8 +548,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         if let Some(c) = sheet.charts.iter().find(|c| c.id == *id) {
             let before = chart_spec::to_drawing(&d.wb, sheet_index, sheet, c);
-            let mut after = before.clone();
-            op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+            let after = applied(&before)?;
             let mut chart = c.clone();
             chart_spec::write_back(sheet, &mut chart, &before, &after).map_err(|e| fail(cmd, e))?;
             charts.push(chart);
@@ -550,8 +559,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         if let Some(img) = sheet.images.iter().find(|img| img.id == *id) {
             let before = picture_object(sheet, img);
-            let mut after = before.clone();
-            op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+            let after = applied(&before)?;
             let mut image = img.clone();
             picture_back(sheet, &mut image, &before, &after).map_err(|e| fail(cmd, e))?;
             pictures.push(image);
@@ -562,8 +570,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             return Err(fail(cmd, DrawingError::unsupported("kind", format!("object {id} is an icon or an ink stroke"))));
         }
         let before = to_drawing(sheet, sh);
-        let mut after = before.clone();
-        op.apply(&mut after).map_err(|e| fail(cmd, e))?;
+        let after = applied(&before)?;
         if after.frame != before.frame && !sh.groups.is_empty() {
             return Err(fail(cmd, DrawingError::unsupported("frame", format!("object {id} is in a group: move the group, or ungroup it"))));
         }
@@ -574,9 +581,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     let delete = matches!(op, DrawingOp::Delete(_));
     let frames: Vec<Json> = changes
         .iter()
-        .map(|sh| json!(to_drawing(sheet, sh).frame))
-        .chain(pictures.iter().map(|img| json!(picture_object(sheet, img).frame)))
-        .chain(charts.iter().map(|c| json!(chart_spec::to_drawing(&d.wb, sheet_index, sheet, c).frame)))
+        .map(|sh| to_drawing(sheet, sh).frame)
+        .chain(pictures.iter().map(|img| picture_object(sheet, img).frame))
+        .chain(charts.iter().map(|c| chart_spec::to_drawing(&d.wb, sheet_index, sheet, c).frame))
+        .map(|frame| json!(lengths::frame_in_points(&frame)))
         .collect();
     edit(s, |cx| {
         let sheet = cx.sheet_mut(sheet_index)?;
@@ -798,9 +806,10 @@ pub(crate) fn accent_pen() -> stored::Color {
     stored::Color::theme(SchemeSlot::Accent1).with(ColorMod::LumMod(75_000))
 }
 
-/// A Sheet shape, described (`KitDrawing` DR1): its frame in sheet points from its anchor, and
-/// its stored geometry, fill, pen and effects as the shared conversions describe them, so the
-/// description is a subset of what is stored, member for member.
+/// A Sheet shape, described (`KitDrawing` DR1): its frame from its anchor, in the engine's pixels
+/// (a command answers it in points, [`lengths::object_in_points`]), and its stored geometry, fill,
+/// pen and effects as the shared conversions describe them, so the description is a subset of what
+/// is stored, member for member.
 pub fn to_drawing(sheet: &Sheet, sh: &Shape) -> DrawingObject {
     let a = &sh.anchor;
     let (x, y, w, h) = (
@@ -872,16 +881,8 @@ fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &
     }
     if a != b {
         kition_office_core::ops::check_frame(a)?;
-        let (x, y) = (a.x.max(0.0), a.y.max(0.0));
-        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
-        img.anchor = Anchor {
-            cell,
-            dx: (x - sheet.col_left(cell.col)) as f32,
-            dy: (y - sheet.row_top(cell.row)) as f32,
-            width: a.width as f32,
-            height: a.height as f32,
-            ..img.anchor
-        };
+        let (cell, dx, dy) = lengths::corner(sheet, a.x, a.y);
+        img.anchor = Anchor { cell, dx, dy, width: a.width as f32, height: a.height as f32, ..img.anchor };
     }
     if now.description != was.description {
         img.alt = now.description.unwrap_or_default();
@@ -1009,16 +1010,8 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     if after.frame != before.frame {
         let f = &after.frame;
         kition_office_core::ops::check_frame(f)?;
-        let (x, y) = (f.x.max(0.0), f.y.max(0.0));
-        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
-        sh.anchor = Anchor {
-            cell,
-            dx: (x - sheet.col_left(cell.col)) as f32,
-            dy: (y - sheet.row_top(cell.row)) as f32,
-            width: f.width as f32,
-            height: f.height as f32,
-            ..sh.anchor
-        };
+        let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
+        sh.anchor = Anchor { cell, dx, dy, width: f.width as f32, height: f.height as f32, ..sh.anchor };
         sh.rotation = quant::angle(f.rotation);
         sh.flip_h = f.flip_h;
         sh.flip_v = f.flip_v;

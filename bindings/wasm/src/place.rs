@@ -7,7 +7,7 @@ use kition_office_core::ink::InkStroke;
 use kition_sheet_engine::core::RangeRef;
 use kition_sheet_engine::formula::{Expr, ast::SheetSel};
 use kition_sheet_engine::{
-    cmd::ink,
+    cmd::{ink, lengths},
     model::{ShapeKind, Sheet},
 };
 use serde_json::{Value, json};
@@ -62,7 +62,8 @@ fn ink_values(sheet: &Sheet) -> Vec<Value> {
 }
 
 fn ink_hits(params: &Value, values: &[Value]) -> Result<Vec<Value>, String> {
-    let gesture = kition_office_core::ink::parse_eraser(params, ink::ERASER_RADIUS).map_err(|e| e.to_string())?;
+    let params = lengths::in_pixels("drawing.erase", params);
+    let gesture = kition_office_core::ink::parse_eraser(&params, ink::ERASER_RADIUS).map_err(|e| e.to_string())?;
     let strokes: Vec<InkStroke> =
         values.iter().map(|v| serde_json::from_value(v["stroke"].clone()).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
     Ok(gesture.hits(&strokes).into_iter().filter_map(|n| values.get(n).map(|v| v["id"].clone())).collect())
@@ -92,7 +93,7 @@ fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &
     if sheet.shapes.iter().any(|shape| shape.connection.is_some()) {
         return None;
     }
-    let op = DrawingOp::parse("drawing.transform", params).ok()?;
+    let op = DrawingOp::parse("drawing.transform", &lengths::in_pixels("drawing.transform", params)).ok()?;
     let mut extent = (0, 0);
     for id in ids {
         let members: Vec<_> = sheet.shapes.iter().filter(|shape| shape.groups.contains(id)).collect();
@@ -115,8 +116,8 @@ fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &
             ]);
         }
         for (x, y) in points {
-            extent.0 = extent.0.max(sheet.row_at(y.max(0.0)));
-            extent.1 = extent.1.max(sheet.col_at(x.max(0.0)));
+            let cell = lengths::cell_at(sheet, x, y);
+            extent = (extent.0.max(cell.row), extent.1.max(cell.col));
         }
     }
     Some(extent)

@@ -461,8 +461,9 @@ impl SheetDocument {
                     max_row = max_row.max(shape.anchor.cell.row);
                     max_col = max_col.max(shape.anchor.cell.col);
                     for point in kition_office_core::connect::sites(&object) {
-                        max_row = max_row.max(sheet.row_at(point.y.max(0.0)));
-                        max_col = max_col.max(sheet.col_at(point.x.max(0.0)));
+                        let cell = kition_sheet_engine::cmd::lengths::cell_at(sheet, point.x, point.y);
+                        max_row = max_row.max(cell.row);
+                        max_col = max_col.max(cell.col);
                     }
                 }
                 let value = if inputs.is_empty() {

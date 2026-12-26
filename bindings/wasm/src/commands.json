@@ -943,6 +943,14 @@
  "chart.set": {
   "description": "Changes a chart's properties in one call: type, title, legend, data labels, gridlines, style, axis titles, position and size, and a waterfall's totals.",
   "params": {
+   "dx": {
+    "type": "number",
+    "description": "points from the left edge of its cell"
+   },
+   "dy": {
+    "type": "number",
+    "description": "points from the top edge of its cell"
+   },
    "style": {
     "type": "integer",
     "description": "a chart style number, clamped to 1 through 16; the answer's `style` is the one stored"
@@ -1857,6 +1865,14 @@
  "drawing.transform": {
   "description": "Sets the frame of the one object `ids` names ({ids: [one id], frame}), or moves (dx, dy), rotates or flips the objects `ids` names.",
   "params": {
+   "dx": {
+    "type": "number",
+    "description": "points to the right"
+   },
+   "dy": {
+    "type": "number",
+    "description": "points down"
+   },
    "frame": {
     "type": "object",
     "additionalProperties": false,
@@ -1868,7 +1884,8 @@
      "rotation": { "type": "number" },
      "flipH": { "type": "boolean" },
      "flipV": { "type": "boolean" }
-    }
+    },
+    "description": "in points; rotation in degrees, clockwise"
    },
    "flipH": {
     "type": "boolean"
@@ -3820,6 +3837,14 @@
  "chart.insert": {
   "description": "Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals.",
   "params": {
+   "width": {
+    "type": "number",
+    "description": "the chart's width in points"
+   },
+   "height": {
+    "type": "number",
+    "description": "the chart's height in points"
+   },
    "seriesKinds": {
     "type": "array",
     "items": {
@@ -3857,7 +3882,7 @@
   }
  },
  "icon.insert": {
-  "description": "Inserts a built-in icon (chart, table, sum, filter, lock, check…) at a cell, with size and colour.",
+  "description": "Inserts a built-in icon (chart, table, sum, filter, lock, check…) at a cell, with size (in points) and colour.",
   "params": {
    "color": {
     "type": "object",
@@ -3890,7 +3915,7 @@
   }
  },
  "image.insert": {
-  "description": "Inserts a picture from a file path or base64 bytes at a cell, with size, alternative text and how it moves with cells.",
+  "description": "Inserts a picture from a file path or base64 bytes at a cell, with size (`width`, `height`, in points), alternative text and how it moves with cells.",
   "params": {
    "altText": {
     "type": "string"
@@ -3932,7 +3957,7 @@
   }
  },
  "shape.insert": {
-  "description": "Inserts a shape (rectangle, rounded rectangle, ellipse, triangle, line, arrow or text box) at a cell, with size, text, and a fill and stroke as drawing.insert takes them.",
+  "description": "Inserts a shape (rectangle, rounded rectangle, ellipse, triangle, line, arrow or text box) at a cell, with size (`width`, `height`, in points), text, and a fill and stroke as drawing.insert takes them.",
   "params": {
    "at": {
     "description": "the top-left cell in A1 notation such as C3",
@@ -3969,7 +3994,7 @@
   }
  },
  "textBox.insert": {
-  "description": "Inserts a text box at a cell with a size and text.",
+  "description": "Inserts a text box at a cell with a size (`width`, `height`, in points) and text.",
   "params": {
    "at": {
     "description": "the top-left cell in A1 notation such as C3",
@@ -3990,7 +4015,7 @@
   "description": "Deletes a chart, image or shape by kind and id."
  },
  "object.move": {
-  "description": "Moves or resizes a chart, image or shape: to a cell, by an offset, or to a width and height."
+  "description": "Moves or resizes a chart, image or shape: to a cell, by an offset (`dx`, `dy`), or to a `width` and `height`, all in points."
  },
  "object.setAnchorMode": {
   "description": "Sets how a chart, image or shape follows its cells: move and size with them, move only, or stay fixed."

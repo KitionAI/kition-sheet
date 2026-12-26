@@ -511,7 +511,9 @@ impl Session {
         if spec.undoable {
             self.capturing = true;
         }
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (spec.run)(self, &params)));
+        // The lengths of objects are points in every call, and pixels in the engine (`cmd::lengths`).
+        let given = cmd::lengths::in_pixels(id, &params);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (spec.run)(self, &given)));
         self.capturing = captured;
         let result = match result {
             Ok(r) => r,

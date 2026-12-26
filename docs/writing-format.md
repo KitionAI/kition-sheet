@@ -80,7 +80,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 | `edit.redo` | `steps` | `1` |
 | `edit.fillSeries` | `step` | `1` |
 | `table.insert` | `header` | `true` |
-| `icon.insert` | `size` | `48` |
+| `icon.insert` | `size` | `36` |
 | `data.subtotal` | `header` | `true` |
 | `name.addFromSelection` | `bottom` | `false` |
 | `name.addFromSelection` | `left` | `false` |
@@ -226,11 +226,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `drawing.delete` (writes): Deletes drawing objects by their ids from drawing.describe.
   - `ids` array, required
 - `drawing.transform` (writes): Sets the frame of the one object `ids` names ({ids: [one id], frame}), or moves (dx, dy), rotates or flips the objects `ids` names.
-  - `dx` number
-  - `dy` number
+  - `dx` number, points to the right
+  - `dy` number, points down
   - `flipH` boolean
   - `flipV` boolean
-  - `frame` object
+  - `frame` object, in points; rotation in degrees, clockwise
   - `ids` array, required
   - `rotateBy` number, degrees
 - `drawing.format` (writes): Changes the fill, stroke, effects or geometry of drawing objects by id; colours take transforms with fractional amounts ({"kind": "luminanceMultiply", "amount": 0.75}).
@@ -612,7 +612,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `chart.insert` (writes): Inserts a chart of a range (default: the current region; several areas side by side, such as A1:A5,C1:D5, chart together) with a type, title and position, and answers the new chart's id for chart.* commands. The first row names the series and the first column holds the categories when it is text, when the corner cell is blank, or when it holds dates; a scatter chart takes the first column as X. A combo chart is clustered columns and lines (the first series columns, the others lines) unless seriesKinds says otherwise; a waterfall marks as totals only the points listed in totals. An agent gives no `kind` `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}. An agent gives no `kind` `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}.
   - `at` string, like H2
-  - `height` number
+  - `height` number, the chart's height in points
   - `kind` string, required, one of `bubble` | `histogram` | `waterfall` | `funnel` | `treemap` | `sunburst` | `boxWhisker` | `stock`, not `column`, `bar`, `line`, `area`, `pie`, `doughnut`, `scatter`, `radar`: use drawing.insert {kind: "chart", range, chart: {kind, grouping, title}, frame}; not `combo`: use drawing.insert {kind: "chart", range, chart: {kind: "column"}}, then drawing.chart {ids, seriesFormat: [{index, kind, secondary}]}
   - `range` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1); default: the selection
   - `secondary` integer[], kind: combo: the series (by index from 0) drawn against a second value axis
@@ -620,7 +620,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `subtype` string, one of `clustered` | `stacked` | `stacked100` | `markers`
   - `title` string
   - `totals` integer[], type: waterfall: the points (by index from 0) set as totals, drawn from the axis with their own value, such as [0, 8] for an opening and a closing balance
-  - `width` number
+  - `width` number, the chart's width in points
 
 ### Chart Design
 
@@ -628,8 +628,8 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `at` string, the top-left cell in A1 notation such as C3
   - `chart` integer or string, an id
   - `dataLabels` boolean, true shows the value labels on the points, false hides them
-  - `dx` number
-  - `dy` number
+  - `dx` number, points from the left edge of its cell
+  - `dy` number, points from the top edge of its cell
   - `gridlines` boolean, true shows the value axis's major gridlines, false hides them
   - `height` number, the chart's height in points, 20 to 10000
   - `kind` string, a chart kind such as column, bar, line, pie, or one drawing.describe reads (stackedColumn)
@@ -661,12 +661,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Insert > Illustrations
 
-- `icon.insert` (writes): Inserts a built-in icon (chart, table, sum, filter, lock, check…) at a cell, with size and colour.
+- `icon.insert` (writes): Inserts a built-in icon (chart, table, sum, filter, lock, check…) at a cell, with size (in points) and colour.
   - `at` string, the top-left cell in A1 notation such as C3
   - `color` object, a colour object such as {"rgb": "#1F5FC9"} or {"theme": "accent1"}
   - `name` string
   - `sheet` json
-  - `size` integer, default `48`
+  - `size` integer, default `36`
 
 ### Insert > Links
 

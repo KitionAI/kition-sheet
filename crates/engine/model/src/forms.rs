@@ -29,6 +29,27 @@ pub fn pt_to_px(pt: f64) -> f32 {
     (pt / PT_PER_PX) as f32
 }
 
+/// A place or a size of an object on a sheet (pixels), as points: with four decimals (finer than
+/// the file's grid, a 12,700th of a point) where that is the same `f32`, else as [`px_to_pt`].
+/// 100 points are 133.33333 pixels, an `f32` whose exact three quarters is 99.99999618530273; what
+/// a command was given reads back as that number, and as the same pixels.
+pub fn object_pt(px: f32) -> f64 {
+    let exact = px_to_pt(px);
+    let short = (exact * 1e4).round() / 1e4;
+    if pt_to_px(short) == px { short } else { exact }
+}
+
+/// A place or a size of an object (`f32` pixels) written as points ([`object_pt`]).
+pub(crate) mod object_px_pt {
+    use super::*;
+
+    pub use super::px_pt::deserialize;
+
+    pub fn serialize<S: Serializer>(px: &f32, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_f64(object_pt(*px))
+    }
+}
+
 /// A pixel length (`f32`) written as points.
 pub mod px_pt {
     use super::*;
@@ -387,9 +408,9 @@ pub(crate) mod control_corner {
     #[derive(Serialize, Deserialize)]
     struct Corner {
         cell: CellRef,
-        #[serde(with = "crate::forms::px_pt")]
+        #[serde(with = "crate::forms::object_px_pt")]
         dx: f32,
-        #[serde(with = "crate::forms::px_pt")]
+        #[serde(with = "crate::forms::object_px_pt")]
         dy: f32,
     }
 
@@ -411,9 +432,9 @@ pub(crate) mod control_corner {
 pub(crate) struct AnchorForm {
     #[serde(with = "control_corner")]
     from: (kition_sheet_core::CellRef, f32, f32),
-    #[serde(with = "px_pt")]
+    #[serde(with = "object_px_pt")]
     width: f32,
-    #[serde(with = "px_pt")]
+    #[serde(with = "object_px_pt")]
     height: f32,
     #[serde(default)]
     mode: crate::AnchorMode,

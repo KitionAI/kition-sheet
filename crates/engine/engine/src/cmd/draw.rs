@@ -1,7 +1,6 @@
 //! Draw tab: pen and eraser tools, ink strokes, Ink to Shape.
 
 use kition_office_core::model as dm;
-use kition_sheet_core::CellRef;
 use kition_sheet_model::stored::Rgb;
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
@@ -160,11 +159,9 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
     if sh.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
-    let cell = CellRef::new(sh.row_at(miny), sh.col_at(minx));
-    let dx = (minx - sh.col_left(cell.col)) as f32;
-    let dy = (miny - sh.row_top(cell.row)) as f32;
+    let (cell, dx, dy) = lengths::corner(sh, minx, miny);
     // Its points in points from the shape's corner.
-    let points = pts.iter().map(|q| [(q[0] - minx) * super::ink::PT_PER_PX, (q[1] - miny) * super::ink::PT_PER_PX, 0.5]).collect();
+    let points = pts.iter().map(|q| [lengths::to_pt(q[0] - minx), lengths::to_pt(q[1] - miny), 0.5]).collect();
     let id = next_object_id(&d.wb)?;
     let shape = Shape {
         id,
@@ -225,8 +222,7 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
         let ink = sh.shapes.get_mut(idx).ok_or_else(|| bad("ink.toShape", "gone"))?;
         let stroke = ink.ink.first().cloned().unwrap_or_default();
         // Its points in the shape's box (pixels).
-        let pts: Vec<[f32; 2]> =
-            stroke.points.iter().map(|q| [(q[0] / super::ink::PT_PER_PX) as f32, (q[1] / super::ink::PT_PER_PX) as f32]).collect();
+        let pts: Vec<[f32; 2]> = stroke.points.iter().map(|q| [lengths::to_px(q[0]) as f32, lengths::to_px(q[1]) as f32]).collect();
         let (w, h) = (ink.anchor.width.max(1.0), ink.anchor.height.max(1.0));
         let closed = match (pts.first(), pts.last()) {
             (Some(a), Some(b)) => ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt() < 0.25 * w.max(h),

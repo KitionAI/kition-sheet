@@ -10,10 +10,11 @@ use kition_office_core::chart::{ChartKind as Kind, ChartSpec, Grouping};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
 use kition_sheet_chart::WorkbookCells;
-use kition_sheet_core::CellRef;
 use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Sheet, Workbook};
 use kition_sheet_model::{chart_words, stored};
 use serde_json::json;
+
+use super::lengths;
 
 /// The plot of a shared type and grouping the description edits (not one named by its element).
 pub(crate) fn type_of(k: &Kind, grouping: Grouping) -> Option<Plot> {
@@ -98,7 +99,7 @@ fn label_positions(kind: &Kind, grouping: Grouping) -> &'static [&'static str] {
     }
 }
 
-/// Chart `c` of sheet `si`, described: its frame in sheet points from its cell anchor.
+/// Chart `c` of sheet `si`, described: its frame from its cell anchor, in the engine's pixels.
 pub fn to_drawing(wb: &Workbook, si: usize, sheet: &Sheet, c: &Chart) -> DrawingObject {
     let a = &c.anchor;
     let frame = Xfrm::new(
@@ -131,16 +132,10 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     if after.frame != before.frame {
         let f = &after.frame;
         kition_office_core::ops::check_frame(f)?;
-        let (x, y) = (f.x.max(0.0), f.y.max(0.0));
-        let cell = CellRef::new(sheet.row_at(y), sheet.col_at(x));
-        c.anchor = Anchor {
-            cell,
-            dx: (x - sheet.col_left(cell.col)) as f32,
-            dy: (y - sheet.row_top(cell.row)) as f32,
-            width: (f.width as f32).clamp(20.0, 10_000.0),
-            height: (f.height as f32).clamp(20.0, 10_000.0),
-            ..c.anchor
-        };
+        let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
+        // At most 10,000 points, as `chart.set` takes them.
+        let size = |v: f64| (v as f32).clamp(20.0, lengths::to_px(10_000.0) as f32);
+        c.anchor = Anchor { cell, dx, dy, width: size(f.width), height: size(f.height), ..c.anchor };
     }
     if after.placement != before.placement
         && let Some(mode) = after.placement.extra.get("mode").and_then(serde_json::Value::as_str)
