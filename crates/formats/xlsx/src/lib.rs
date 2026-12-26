@@ -106,7 +106,7 @@ impl ReadReport {
     }
 
     /// Those of `warnings` that tell of something lost that may be needed: it is not in the workbook,
-    /// and not in the file once that is saved.
+    /// and a save may leave it out of the file.
     pub fn losses(&self) -> impl Iterator<Item = &String> {
         self.warnings.iter().filter(|warning| !self.notes.contains(warning))
     }

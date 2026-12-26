@@ -4,7 +4,7 @@
  */
 const LOST = /^Not all of this file is in the workbook that opened,[^\n]*\n([\s\S]+)$/
 
-/** How long it shows: it is read before the first save takes the rest out of the file. */
+/** How long it shows: it is read before a save may take the rest out of the file. */
 export const LOSS_NOTICE_MS = 30_000
 
 /** The notice `text` as a title and what is lost, `translate`d line by line, or `null` for another notice. */

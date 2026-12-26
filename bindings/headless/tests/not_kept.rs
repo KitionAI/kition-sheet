@@ -1,4 +1,4 @@
-//! What a file loses is told: a workbook whose file holds something Kition Sheet cannot keep says so
+//! What a file loses is told: a workbook whose file holds something Kition Sheet does not read says so
 //! in its check (`sheet.not-kept`) and in the notice the editor shows as it opens, whether or not a
 //! KDM state is opened beside it, and a workbook made from it as a template reports it. What the
 //! file keeps without the editor showing it is information, and stays through an edit and a save.
@@ -14,6 +14,7 @@ use serde_json::json;
 
 const CODE: &str = "sheet.not-kept";
 const DATES: &str = "date filters in AutoFilters are not supported";
+const FILTER: &str = "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><dynamicFilter type=\"thisMonth\"/></filterColumn></autoFilter>";
 const VIEWS: &str = "sheet \"Sheet1\": its custom views are not kept in the file";
 const VIEWS_XML: &str = "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>";
 
@@ -57,7 +58,7 @@ fn file() -> Vec<u8> {
         match name {
         "xl/worksheets/sheet1.xml" => text.replace(
             "<pageMargins",
-            "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><dynamicFilter type=\"thisMonth\"/></filterColumn></autoFilter><pageMargins",
+            &format!("{FILTER}<pageMargins"),
         ),
         "xl/workbook.xml" => text.replace("</sheets>", "<sheet name=\"Growth\" sheetId=\"9\" r:id=\"rIdG\"/></sheets>"),
         "xl/_rels/workbook.xml.rels" => text.replace(
@@ -97,12 +98,16 @@ fn what_a_file_loses_is_told_when_it_opens() {
     let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
     let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
     assert_eq!((told(&beside, Severity::Warning).len(), notice(&beside)), (1, notice(&doc)));
-    // The chart sheet goes through an edit and a save; the filter is gone, and nothing more is said.
+    // The chart sheet goes through an edit and a save, and so does the filter, which nobody changed:
+    // who opens the file again is told the same.
+    let first = (told(&doc, Severity::Warning), notice(&doc));
     doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
     let saved = doc.save(Some("Plan.xlsx")).unwrap();
     assert!(part(&saved, "xl/workbook.xml").unwrap().contains("name=\"Growth\""));
+    let sheet = part(&saved, "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains(FILTER) && sheet.contains("r=\"A9\""), "{sheet}");
     let again = SheetDocument::open("Plan.xlsx", &saved).unwrap();
-    assert_eq!((told(&again, Severity::Warning), notice(&again)), (vec![], String::new()));
+    assert_eq!((told(&again, Severity::Warning), notice(&again)), first);
     assert_eq!(told(&again, Severity::Info), kept);
 }
 

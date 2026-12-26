@@ -684,7 +684,7 @@ impl SheetDocument {
         // through the host and writes none by path (engine contract E22, KHP A29).
         session.set_hosted(kition_kit::host::hosting().files_only);
         let faces = Faces::load().ok_or("the cell fonts could not be read")?;
-        // The person is told what the file they opened loses, before a save takes it out of the file.
+        // The person is told what the file they opened may lose, before a save can take it out of the file.
         let lost = session.active().and_then(|state| check::lost_notice(&state.read));
         Ok(Self {
             session,

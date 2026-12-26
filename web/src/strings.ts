@@ -1359,7 +1359,7 @@ export const PHRASES: Record<string, Record<string, string>> = {
     'Convert to Comments': '转换为批注',
     'Show All Notes': '显示所有备注',
     'Export as PDF': '导出为 PDF',
-    'Not all of this file is in the workbook that opened, and a save leaves it out. Keep a copy of the file if you need it:': '打开的工作簿没有包含此文件的全部内容，保存后缺少的部分会从文件中消失。如果需要，请先保留一份原文件：',
+    'Not all of this file is in the workbook that opened, and a save may leave it out. Keep a copy of the file if you need it:': '打开的工作簿没有包含此文件的全部内容，保存后缺少的部分可能会从文件中消失。如果需要，请先保留一份原文件：',
     'an embedded object (OLE…) was skipped': '跳过了一个嵌入对象（OLE 等）',
     'a linked (not embedded) picture was skipped': '跳过了一张链接（未嵌入）的图片',
     'a smart graphic without its drawing was skipped': '跳过了一个没有绘图内容的智能图形',

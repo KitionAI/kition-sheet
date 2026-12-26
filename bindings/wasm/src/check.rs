@@ -45,9 +45,10 @@ fn check_with(wb: &Workbook, read: &ReadReport, faces: &Faces, added: bool) -> V
     found.finish()
 }
 
-/// What the workbook's file loses (`sheet.not-kept`): what reading it left out, which its next save
-/// takes out of the file, and the pivot tables whose source is gone. What the file keeps without the
-/// editor showing it, and what it loses without a cell or a page changing, is for information.
+/// What the workbook does not have of its file (`sheet.not-kept`): what reading it left out, which a
+/// save may leave out of the file too, and the pivot tables whose source is gone. What the file keeps
+/// without the editor showing it, and what it loses without a cell or a page changing, is for
+/// information.
 fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
     for lost in read.losses() {
         found.push(Diagnostic::new(
@@ -75,7 +76,7 @@ fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
     }
 }
 
-/// What the person who opened a file is told when a save of it would lose something: the first
+/// What the person who opened a file is told when a save of it may lose something: the first
 /// losses, and how many more there are.
 pub fn lost_notice(read: &ReadReport) -> Option<String> {
     const TOLD: usize = 3;
@@ -88,7 +89,7 @@ pub fn lost_notice(read: &ReadReport) -> Option<String> {
     (!lost.is_empty()).then(|| lines.join("\n"))
 }
 
-const LOST: &str = "Not all of this file is in the workbook that opened, and a save leaves it out. Keep a copy of the file if you need it:";
+const LOST: &str = "Not all of this file is in the workbook that opened, and a save may leave it out. Keep a copy of the file if you need it:";
 
 /// Fonts the renderer draws in another face (`sheet.font-substituted`: text takes other widths
 /// than in its own font), and characters no face it has draws (`sheet.missing-glyph`: empty boxes).
