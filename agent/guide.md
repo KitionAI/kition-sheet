@@ -157,7 +157,9 @@ A command acts on what its parameters name, never on the person's selection or a
   answers its id (`drawing.insert` answers `{"id": "drawing:1"}`); commands' `id`, `ids` and
   `chart` take that id, never the bare number, and the id names its sheet.
 - **Cells are addressed in A1 notation** on a sheet: `B2`, `A1:D10`, a cell of another sheet
-  `Data!B2` (`'My Sheet'!B2` when the name has spaces), whole rows `"2:5"` and columns `"B:D"`.
+  `Data!B2` (`'My Sheet'!B2` when the name has spaces), whole rows `"2:5"` and columns `"B:D"`,
+  which name their sheet alike (`"Data!2:5"`). A call acts on the sheet its place names; one whose
+  `sheet` names another is refused.
   Rows count from **1** and columns from **A**. An address is a position: inserting or deleting
   rows or columns moves the cells after them, and their addresses with them. A receipt names the
   rows or columns created or deleted, on which sheet, at which index; read the range again after

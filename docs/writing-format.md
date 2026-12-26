@@ -104,7 +104,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `file.properties` (reads, writes with `set`): Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.
   - `set` object, The properties to change, such as {"title": "Budget"}: title, subject, author, company, keywords, description
 - `file.print` (reads): Renders what would print (the active sheet, the sheets `pages` names, or some cells) as PDF and answers it as base64 with the page count, for the host's print; with `path` it writes the PDF there.
-  - `cells` string, Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range
+  - `cells` string, Only these cells, in A1 notation such as B2:D10 (of the active sheet) or Data!B2:D10; default: the sheet's print area or used range
   - `fitToPage` boolean
   - `pages` string, The sheets to print, by their position from 1, such as 1-3,5; default: the active sheet
   - `path` file
@@ -427,7 +427,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `row.autofitHeight` (writes): Fits the height of rows to their content (default: the selection's rows).
   - `rows` string or integer, row spans such as 2:5 or Data!7, or a one-based row number; default: the selection's rows
 - `column.autofitWidth` (writes): Fits the width of columns to their widest content (default: the selection's columns).
-  - `cols` string, a column span such as B:D; default: the selection's columns
+  - `cols` string, a column span such as B:D or Data!B:D; default: the selection's columns
 - `column.setDefaultWidth` (writes): Sets the default column width of the sheet for columns without their own width.
   - `sheet` integer or string, read by the command beside its listed parameters
   - `width` number, required, points, 0 to 1350
@@ -482,11 +482,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `row.hide` (writes): Hides rows given as a span such as 3:5 (default: the selection's rows); their data is kept.
   - `rows` string or integer, row spans such as 3:5 or Data!3:5, or a single row number; default: the selection's rows
 - `column.hide` (writes): Hides columns given as a span such as B:C (default: the selection's columns); their data is kept.
-  - `cols` string, a column span such as B:D; default: the selection's columns
+  - `cols` string, a column span such as B:D or Data!B:D; default: the selection's columns
 - `row.show` (writes): Shows hidden rows within a span (default: the selection's rows).
   - `rows` string or integer, row spans such as 3:5 or Data!3:5, or a single row number; default: the selection's rows
 - `column.show` (writes): Shows hidden columns within a span (default: the selection's columns).
-  - `cols` string, a column span such as B:D; default: the selection's columns
+  - `cols` string, a column span such as B:D or Data!B:D; default: the selection's columns
 - `sheet.hide` (writes): Hides a sheet (default: the active one); at least one sheet stays visible.
   - `sheet` integer or string
 - `sheet.unhide` (writes): Shows a hidden sheet by name or index, and shows it in view unless activate is false.
@@ -525,7 +525,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `sheet` integer or string, read by the command beside its listed parameters
 - `column.delete` (writes): Deletes whole columns (default: the selection's columns), shifting the others left; formulas that pointed into them become #REF!.
   - `cell` string, read by the command beside its listed parameters
-  - `cols` string, a column span such as B:D; default: the selection's columns
+  - `cols` string, a column span such as B:D or Data!B:D; default: the selection's columns
   - `count` integer, read by the command beside its listed parameters
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string, read by the command beside its listed parameters
@@ -785,18 +785,18 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 - `data.group` (writes): Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed.
   - `cols` string, like B:C; one of several alternative parameters
-  - `rows` string, a row span such as 2:5; default: the selection's rows
+  - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
   - `sheet` json
 - `data.ungroup` (writes): Removes an outline grouping from rows or columns.
   - `cols` json, one of several alternative parameters
-  - `rows` string, a row span such as 2:5; default: the selection's rows
+  - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
   - `sheet` json
 - `data.hideDetail` (writes): Collapses a group of rows or columns in the outline.
   - `cols` json, one of several alternative parameters
-  - `rows` string, a row span such as 2:5; default: the selection's rows
+  - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
 - `data.showDetail` (writes): Expands a collapsed group of rows or columns in the outline.
   - `cols` json, one of several alternative parameters
-  - `rows` string, a row span such as 2:5; default: the selection's rows
+  - `rows` string, a row span such as 2:5 or Data!2:5; default: the selection's rows
 - `data.subtotal` (writes): Inserts subtotal rows into a sorted list at each change in the groupBy column, summarising the given columns with a function.
   - `columns` string[]
   - `function` string

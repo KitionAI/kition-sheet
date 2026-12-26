@@ -120,22 +120,41 @@ impl SheetLayout {
 pub struct PrintOptions {
     /// The sheets to print, by index (`pages`); `None`: the active sheet.
     pub sheets: Option<Vec<usize>>,
-    /// The cells to print on the active sheet (`cells`) instead of its print range.
-    pub range: Option<RangeRef>,
+    /// The cells to print (`cells`) instead of a sheet's print range, and the sheet they are on.
+    pub cells: Option<(usize, RangeRef)>,
     pub fit_to_page: Option<bool>,
 }
 
 impl PrintOptions {
     pub(super) fn from_params(wb: &Workbook, p: &Json, cmd: &str) -> Result<PrintOptions> {
-        let sheets = match str_param(p, "pages").map(str::trim).filter(|r| !r.is_empty()) {
+        let mut sheets = match str_param(p, "pages").map(str::trim).filter(|r| !r.is_empty()) {
             Some(pages) => Some(sheet_pages(wb, pages).map_err(|msg| bad(cmd, msg))?),
             None => None,
         };
-        let range = match str_param(p, "cells").map(str::trim).filter(|r| !r.is_empty()) {
-            Some(r) => Some(RangeRef::parse(split_sheet(r).1).ok_or_else(|| bad(cmd, format!("not a range: `{r}`")))?),
+        let cells = match str_param(p, "cells").map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) => {
+                let (name, body) = split_sheet(r);
+                let range = RangeRef::parse(body).ok_or_else(|| bad(cmd, format!("not a range: `{r}`")))?;
+                // The sheet the cells name (`Data!A1:F40`), else the one sheet chosen, else the active one.
+                let sheet = match name {
+                    Some(name) => {
+                        let sheet = wb.sheet_index(&name).ok_or_else(|| bad(cmd, format!("no sheet named `{name}`")))?;
+                        if sheets.as_ref().is_some_and(|chosen| !chosen.contains(&sheet)) {
+                            return Err(bad(cmd, format!("`cells` are the sheet `{name}`'s, which is not one of those to print")));
+                        }
+                        sheets.get_or_insert_with(|| vec![sheet]);
+                        sheet
+                    }
+                    None => match sheets.as_deref() {
+                        Some([one]) => *one,
+                        _ => wb.active_sheet,
+                    },
+                };
+                Some((sheet, range))
+            }
             None => None,
         };
-        Ok(PrintOptions { sheets, range, fit_to_page: bool_param(p, "fitToPage") })
+        Ok(PrintOptions { sheets, cells, fit_to_page: bool_param(p, "fitToPage") })
     }
 }
 
@@ -389,7 +408,7 @@ pub fn layouts(wb: &Workbook, opts: &PrintOptions) -> Vec<SheetLayout> {
         if pages >= MAX_PAGES {
             break;
         }
-        let ovr = if si == wb.active_sheet { opts.range } else { None };
+        let ovr = opts.cells.filter(|(sheet, _)| *sheet == si).map(|(_, range)| range);
         if several && ovr.is_none() && wb.sheet(si).is_some_and(|s| print_range(s).is_none()) {
             continue;
         }
@@ -1837,6 +1856,7 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let title_rows = titles("titleRows", true)?;
     let title_cols = titles("titleColumns", false)?;
+    on_call_sheet(s, p, "printArea", si)?;
     let print_area = match p.get("printArea") {
         None => None,
         Some(Json::String(t)) if t.trim().is_empty() => Some(None),

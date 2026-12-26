@@ -194,13 +194,12 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-/// The sheet a view command acts on: the one `sheet` names, else the active one. Its `cell`,
-/// `range` and `top` are places on that sheet (a sheet prefix in them is not read).
+/// The sheet a view command acts on: the one `sheet`, or a `Sheet!` before its `cell` or `range`,
+/// names, else the active one. `top` is a place on that sheet.
 fn view_sheet(s: &Session, p: &Json) -> Result<usize> {
-    match p.get("sheet") {
-        Some(sheet) => target_sheet(s, &json!({ "sheet": sheet })),
-        None => Ok(s.doc()?.wb.active_sheet),
-    }
+    let sheet = target_sheet(s, p)?;
+    on_call_sheet(s, p, "top", sheet)?;
+    Ok(sheet)
 }
 
 /// The view's top-left cell a freeze starts at (`top`), else the sheet's first cell.

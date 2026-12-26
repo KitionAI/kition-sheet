@@ -1604,8 +1604,9 @@ fn circle_invalid(s: &mut Session, _: &Json) -> Result<Json> {
 // ---------------------------------------------------------------- outline
 
 pub fn outline_lines(s: &Session, p: &Json) -> Result<(bool, u32, u32)> {
-    // One row or column may be given alone (`"3"`, `"B"`), as `row.insert` takes it.
-    let span = |key: &str| str_param(p, key).map(|t| if t.contains(':') { t.to_string() } else { format!("{t}:{t}") });
+    // One row or column may be given alone (`"3"`, `"B"`), as `row.insert` takes it, and either with
+    // its sheet (`"Data!3:5"`, as a group's id is).
+    let span = |key: &str| str_param(p, key).map(|t| split_sheet(t).1).map(|t| if t.contains(':') { t.to_string() } else { format!("{t}:{t}") });
     for (key, example) in [("rows", "\"3:5\" or \"3\""), ("cols", "\"B:D\" or \"B\"")] {
         let lines = |r: &RangeRef| if key == "rows" { r.is_full_rows() } else { r.is_full_cols() };
         if let Some(v) = p.get(key)

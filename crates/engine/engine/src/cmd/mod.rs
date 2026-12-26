@@ -331,8 +331,8 @@ pub(crate) fn target_range(s: &Session, p: &Json) -> Result<RangeRef> {
     Ok(target_ranges(s, p)?.first().copied().unwrap_or_default())
 }
 
-/// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one; a
-/// `range` that is a defined name, the sheet of the cells it names.
+/// The sheet a call names (`sheet`, or a `Sheet!` before the cells, rows or columns it acts on), else
+/// the active one; a `range` that is a defined name, the sheet of the cells it names.
 pub fn sheet_named(s: &Session, p: &Json) -> Result<usize> {
     target_sheet(s, p)
 }
@@ -345,23 +345,100 @@ pub(crate) fn target_sheet(s: &Session, p: &Json) -> Result<usize> {
     context_sheet(s, p)
 }
 
-/// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one.
+/// The sheet a call names, else the active one.
 fn context_sheet(s: &Session, p: &Json) -> Result<usize> {
     let d = s.doc()?;
-    if let Some(v) = p.get("sheet") {
-        if let Some(i) = v.as_u64() {
-            return if (i as usize) < d.wb.sheets.len() { Ok(i as usize) } else { Err(bad("sheet", "no such sheet")) };
-        }
-        if let Some(n) = v.as_str() {
-            return d.wb.sheet_index(n).ok_or_else(|| bad("sheet", format!("no sheet named `{n}`")));
+    Ok(call_sheet(d, p)?.unwrap_or(d.wb.active_sheet))
+}
+
+/// The parameters that are the place a command acts on: cells, whole rows, whole columns. Each may
+/// name its sheet (`Data!B3:D9`, `Data!2:5`), and then the command acts on that sheet.
+const PLACES: [&str; 4] = ["range", "cell", "rows", "cols"];
+
+/// The sheet a call names, with `sheet` or before the `!` of a place it acts on ([`PLACES`]); `None`
+/// when it names none. Two of them that name two sheets are refused, so a call never acts on another
+/// sheet than one it names.
+pub(crate) fn call_sheet(d: &DocState, p: &Json) -> Result<Option<usize>> {
+    let mut named = sheet_param(d, p)?.map(|index| ("sheet", index));
+    for key in PLACES {
+        let Some(name) = place_sheet(p, key) else { continue };
+        let index = d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")))?;
+        match named {
+            Some((other, first)) if first != index => return Err(bad(key, format!("`{other}` and `{key}` name different sheets"))),
+            Some(_) => {}
+            None => named = Some((key, index)),
         }
     }
-    if let Some(r) = str_param(p, "range").or_else(|| str_param(p, "cell"))
-        && let (Some(sh), _) = split_sheet(r)
-    {
-        return d.wb.sheet_index(&sh).ok_or_else(|| bad("range", format!("no sheet named `{sh}`")));
+    Ok(named.map(|(_, index)| index))
+}
+
+/// The sheet the `sheet` parameter names, by its name or its index from 0.
+fn sheet_param(d: &DocState, p: &Json) -> Result<Option<usize>> {
+    match p.get("sheet") {
+        Some(Json::Number(n)) => match n.as_u64().and_then(|i| usize::try_from(i).ok()).filter(|i| *i < d.wb.sheets.len()) {
+            Some(index) => Ok(Some(index)),
+            None => Err(bad("sheet", "no such sheet")),
+        },
+        Some(Json::String(name)) => d.wb.sheet_index(name).map(Some).ok_or_else(|| bad("sheet", format!("no sheet named `{name}`"))),
+        _ => Ok(None),
     }
-    Ok(d.wb.active_sheet)
+}
+
+/// The name the place `key` gives its sheet. `rows` and `cols` are places when they are lines
+/// (`Data!2:5`, `Data!B`): in a pivot table they are fields.
+fn place_sheet(p: &Json, key: &str) -> Option<String> {
+    let (name, body) = split_sheet(str_param(p, key)?);
+    let line = |part: &str| RangeRef::parse(part.trim()).is_some() || RangeRef::parse(&format!("{0}:{0}", part.trim())).is_some();
+    name.filter(|_| !matches!(key, "rows" | "cols") || body.split(',').all(line))
+}
+
+/// Refuses the place `key` when it names another sheet than `sheet`, the one the call acts on: such
+/// a place (where a split column goes, a print area) has no sheet of its own.
+pub(crate) fn on_call_sheet(s: &Session, p: &Json, key: &str, sheet: usize) -> Result<()> {
+    let Some((Some(name), _)) = str_param(p, key).map(split_sheet) else { return Ok(()) };
+    let wb = &s.doc()?.wb;
+    match wb.sheet_index(&name) {
+        None => Err(bad(key, format!("no sheet named `{name}`"))),
+        Some(index) if index == sheet => Ok(()),
+        Some(_) => {
+            let own = wb.sheet(sheet).map(|sh| sh.name.as_str()).unwrap_or_default();
+            Err(bad(key, format!("`{key}` is a place on the sheet the call acts on, `{own}`, not on `{name}`")))
+        }
+    }
+}
+
+/// The commands that work on the sheet in view and take a place on it. One whose place (or `sheet`)
+/// names another sheet does its work there, with that sheet's selection, and the view is put back
+/// ([`Session::execute`]); every other command finds its sheet with [`target_sheet`].
+const IN_VIEW: [&str; 19] = [
+    "data.sortAscending",
+    "data.sortDescending",
+    "data.sort",
+    "data.filter",
+    "data.filterBy",
+    "data.clearFilter",
+    "data.filterValues",
+    "data.removeDuplicates",
+    "data.validate",
+    "data.hideDetail",
+    "data.showDetail",
+    "formula.autoSum",
+    "formula.tracePrecedents",
+    "formula.traceDependents",
+    "formula.evaluateFormula",
+    "formula.evaluate",
+    "table.resize",
+    "table.removeDuplicates",
+    "spelling.change",
+];
+
+/// The sheet a command of the sheet in view ([`IN_VIEW`]) is to work on instead: the one its call
+/// names, when that is not in view.
+pub(crate) fn elsewhere(s: &Session, id: &str, p: &Json) -> Result<Option<usize>> {
+    match s.active() {
+        Some(d) if IN_VIEW.contains(&id) => Ok(call_sheet(d, p)?.filter(|index| *index != d.wb.active_sheet)),
+        _ => Ok(None),
+    }
 }
 
 /// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`).
@@ -374,10 +451,7 @@ pub(crate) fn sheet_of(s: &Session, p: &Json, key: &str) -> Result<usize> {
         Some((Some(name), _)) => Some(d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")))?),
         _ => None,
     };
-    if p.get("sheet").is_none_or(Json::is_null) {
-        return Ok(place.unwrap_or(d.wb.active_sheet));
-    }
-    let sheet = target_sheet(s, p)?;
+    let Some(sheet) = sheet_param(d, p)? else { return Ok(place.unwrap_or(d.wb.active_sheet)) };
     if place.is_some_and(|place| place != sheet) {
         return Err(bad(key, format!("`{key}` and `sheet` name different sheets")));
     }

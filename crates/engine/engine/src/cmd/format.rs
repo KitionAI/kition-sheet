@@ -1359,16 +1359,12 @@ pub fn line_targets(s: &Session, p: &Json, rows: bool) -> Result<Vec<(u32, u32)>
     }
 }
 
-/// The sheet a command on whole rows or columns acts on (their size, hiding them): `sheet` (a name or a position from 0), or the sheet its rows or
-/// columns name (`Data!2:5`), else the active one.
-fn line_sheet(s: &Session, p: &Json, rows: bool) -> Result<usize> {
-    let key = if rows { "rows" } else { "cols" };
-    if p.get("sheet").is_some() {
-        return target_sheet(s, p);
-    }
-    match str_param(p, key).map(split_sheet) {
-        Some((Some(name), _)) => s.doc()?.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`"))),
-        _ => Ok(s.doc()?.wb.active_sheet),
+/// The sheet a command on whole rows or columns acts on (their size, hiding them): the one the call
+/// names, by `sheet` or in its rows or columns (`Data!2:5`), else the active one.
+fn line_sheet(s: &Session, p: &Json) -> Result<usize> {
+    match call_sheet(s.doc()?, p)? {
+        Some(sheet) => Ok(sheet),
+        None => Ok(s.doc()?.wb.active_sheet),
     }
 }
 
@@ -1384,7 +1380,7 @@ fn row_height(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(EngineError::Other(format!("Row height must be between 0 and {MAX_ROW_HEIGHT} points.")));
     }
     let h = kition_sheet_model::forms::pt_to_px(pt);
-    let si = line_sheet(s, p, true)?;
+    let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
@@ -1408,7 +1404,7 @@ fn col_width(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(EngineError::Other(format!("Column width must be between 0 and {MAX_COL_WIDTH} points.")));
     }
     let w = kition_sheet_model::forms::pt_to_px(pt);
-    let si = line_sheet(s, p, false)?;
+    let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, false)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;
@@ -1459,7 +1455,7 @@ pub fn approx_text_width(text: &str, size: f32, bold: bool) -> f32 {
 }
 
 fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
-    let si = line_sheet(s, p, false)?;
+    let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, false)?;
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(si) else { return Ok(Json::Null) };
@@ -1496,7 +1492,7 @@ fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
-    let si = line_sheet(s, p, true)?;
+    let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
         for (a, b) in lines {
@@ -1530,7 +1526,7 @@ fn default_width(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn hide(s: &mut Session, p: &Json, rows: bool, on: bool) -> Result<Json> {
-    let si = line_sheet(s, p, rows)?;
+    let si = line_sheet(s, p)?;
     let lines = line_targets(s, p, rows)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(si)?;

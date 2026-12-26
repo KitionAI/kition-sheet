@@ -1139,7 +1139,7 @@
   "description": "Groups rows (2:5) or columns (B:C) into an outline level that can be collapsed.",
   "params": {
    "rows": {
-    "description": "a row span such as 2:5; default: the selection's rows",
+    "description": "a row span such as 2:5 or Data!2:5; default: the selection's rows",
     "type": "string"
    }
   }
@@ -1149,7 +1149,7 @@
   "params": {
    "rows": {
     "type": "string",
-    "description": "a row span such as 2:5; default: the selection's rows"
+    "description": "a row span such as 2:5 or Data!2:5; default: the selection's rows"
    }
   }
  },
@@ -1238,7 +1238,7 @@
   "params": {
    "rows": {
     "type": "string",
-    "description": "a row span such as 2:5; default: the selection's rows"
+    "description": "a row span such as 2:5 or Data!2:5; default: the selection's rows"
    }
   }
  },
@@ -1315,7 +1315,7 @@
   "params": {
    "rows": {
     "type": "string",
-    "description": "a row span such as 2:5; default: the selection's rows"
+    "description": "a row span such as 2:5 or Data!2:5; default: the selection's rows"
    }
   }
  },
@@ -2264,7 +2264,7 @@
    },
    "cells": {
     "type": "string",
-    "description": "Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range"
+    "description": "Only these cells, in A1 notation such as B2:D10 (of the active sheet) or Data!B2:D10; default: the sheet's print area or used range"
    }
   }
  },
@@ -2328,7 +2328,7 @@
    },
    "cells": {
     "type": "string",
-    "description": "Only these cells of the active sheet, in A1 notation such as B2:D10; default: its print area or used range"
+    "description": "Only these cells, in A1 notation such as B2:D10 (of the active sheet) or Data!B2:D10; default: the sheet's print area or used range"
    }
   }
  },
@@ -2450,7 +2450,7 @@
    },
    "cells": {
     "type": "string",
-    "description": "Only these cells of the sheet, in A1 notation such as A1:F40 (for PNG it may name its sheet: Notes!A1:B2); default: the print area or the used range. Formats: pdf, png."
+    "description": "Only these cells of the sheet, in A1 notation such as A1:F40 (it may name its sheet: Notes!A1:B2); default: the print area or the used range. Formats: pdf, png."
    },
    "scale": {
     "type": "number",
@@ -2999,7 +2999,7 @@
   "description": "Fits the width of columns to their widest content (default: the selection's columns).",
   "params": {
    "cols": {
-    "description": "a column span such as B:D; default: the selection's columns",
+    "description": "a column span such as B:D or Data!B:D; default: the selection's columns",
     "type": "string"
    }
   }
@@ -3323,7 +3323,7 @@
   "description": "Deletes whole columns (default: the selection's columns), shifting the others left; formulas that pointed into them become #REF!.",
   "params": {
    "cols": {
-    "description": "a column span such as B:D; default: the selection's columns",
+    "description": "a column span such as B:D or Data!B:D; default: the selection's columns",
     "type": "string"
    }
   }
@@ -3479,7 +3479,7 @@
   "description": "Hides columns given as a span such as B:C (default: the selection's columns); their data is kept.",
   "params": {
    "cols": {
-    "description": "a column span such as B:D; default: the selection's columns",
+    "description": "a column span such as B:D or Data!B:D; default: the selection's columns",
     "type": "string"
    }
   }
@@ -3800,7 +3800,7 @@
   "description": "Shows hidden columns within a span (default: the selection's columns).",
   "params": {
    "cols": {
-    "description": "a column span such as B:D; default: the selection's columns",
+    "description": "a column span such as B:D or Data!B:D; default: the selection's columns",
     "type": "string"
    }
   }

@@ -1133,6 +1133,7 @@ fn draw_border(s: &mut Session, p: &Json) -> Result<Json> {
 fn new_cell_style(s: &mut Session, p: &Json) -> Result<Json> {
     let name = str_param(p, "name").ok_or_else(|| bad("style.add", "missing `name`"))?.to_string();
     let d = s.doc()?;
+    on_call_sheet(s, p, "fromCell", d.wb.active_sheet)?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
     let c = cell_param(p, "fromCell").unwrap_or(d.selection.active);
     let style = d.wb.styles.get(sh.style_id(c)).clone();

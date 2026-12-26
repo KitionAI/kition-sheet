@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Every command acts on the sheet that its cells, rows or columns name (`row.insert {"rows": "Data!2:5"}`, a sort, a filter, an outline, a freeze, a print of `Data!A1:F40`), and refuses a call that names two sheets. Some of them changed the sheet in view without a word.
 - A `.ksheet` can be exported as an Excel workbook (`.xlsx`) by an agent (`sheet_export`) and from the export dialog. The answer says what an `.xlsx` does not hold of it, such as a pivot table whose source is gone, an icon, or an error value that Excel has no code for. The format was refused.
 - File › Export › Excel Workbook and the export dialog write the same file, and the editor says what it leaves out, in its own language. The menu's export said nothing, and the dialog did not show what the answer said.
 - An `.xlsx` keeps the letters of a table's header that have a format of their own, and the opacity of a pen's colour. The header came back in one format, the pen in the opacity of its tool.

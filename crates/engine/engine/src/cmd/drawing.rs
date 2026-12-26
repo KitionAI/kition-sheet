@@ -294,7 +294,7 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
 pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Result<Json> {
     // The sheet `sheet` names, else that of a chart's cells, else the active one; the object's own
     // parameters are the rest.
-    let sheet_index = sheet_of(s, p, "range")?;
+    let sheet_index = target_sheet(s, p)?;
     let mut own = p.clone();
     if let Some(map) = own.as_object_mut() {
         map.remove("sheet");

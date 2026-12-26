@@ -458,11 +458,22 @@ impl Session {
     /// command run by an undoable one pushes no step of its own). Panics inside commands are
     /// caught and reported; the workbook is restored. Afterwards what the command changed is
     /// written to the document's KDM state ([`kdm_bridge`]).
+    ///
+    /// A command that works on the sheet in view and is given a place on another (`Data!B2:C9`)
+    /// works there, and the view is as it was afterwards.
     pub fn execute(&mut self, id: &str, params: Json) -> Result<Json> {
         let captured = self.capturing;
+        let mut view = None;
+        if let Some(sheet) = cmd::elsewhere(self, id, &params)? {
+            view = self.editor_state();
+            self.show_sheet(sheet, None)?;
+        }
         let result = self.execute_command(id, params, captured);
         self.capturing = captured;
         self.sync_all_kdm(captured);
+        if let Some(view) = view {
+            self.restore_editor_state(&view)?;
+        }
         result
     }
 

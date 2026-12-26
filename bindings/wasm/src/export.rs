@@ -17,7 +17,7 @@ use crate::{ICON_ROOM, SheetDocument, agent, check, engine_error, ids, shown_sty
 /// The most sheets a note names.
 const SHEETS_NAMED: usize = 5;
 
-/// The sheet a picture shows: the one its cells name (`Notes!A1:B2`), else the one `sheet` or
+/// The sheet a picture or a PDF of one sheet shows: the one its cells name (`Notes!A1:B2`), else the one `sheet` or
 /// `pages` names, else the active one.
 pub(crate) fn picture_sheet(wb: &Workbook, params: &Json) -> Result<usize, String> {
     let chosen = kition_sheet_engine::cmd::file::one_sheet(wb, params).map_err(engine_error)?;
@@ -144,11 +144,7 @@ impl SheetDocument {
         let mut answer = answer?;
         if holds_one || format == "pdf" && text(&params, "pages").is_none() {
             let wb = &self.doc_state()?.wb;
-            let index = if format == "png" {
-                picture_sheet(wb, &params)?
-            } else {
-                kition_sheet_engine::cmd::file::one_sheet(wb, &params).map_err(engine_error)?
-            };
+            let index = picture_sheet(wb, &params)?;
             if let Some((sheet, note)) = said(wb, index, &format) {
                 answer["sheet"] = json!(sheet);
                 if let Some(note) = note {
