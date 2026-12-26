@@ -886,7 +886,7 @@ features:
     status: has
     commands: [formula.functions, formula.evaluate, file.inspect, sheet.read, cell.get, select.stats, history.list, app.commands]
     requirements: [AX13]
-    cases: [sheet.agent.observe/best-region, sheet.agent.observe/whole-workbook, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor]
+    cases: [sheet.agent.observe/best-region, sheet.agent.observe/whole-workbook, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor, regressions/issue-summary-is-a-size]
     since: "2026-11-17"
   - id: sheet.agent.act
     title: An agent adds formulas and rows

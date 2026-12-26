@@ -2779,6 +2779,30 @@ impl KitDocument for SheetDocument {
         self.sheet().map_or(1, |(_, sheet)| Self::row_y(sheet, rows).ceil() as u32)
     }
 
+    /// What the workbook holds: its sheets, and how many cells have something in them;
+    /// `empty` for a new one.
+    fn summary(&self) -> String {
+        let sheets: Vec<&Sheet> = self.doc_state().map(|state| state.wb.sheets.iter().map(|sheet| &**sheet).collect()).unwrap_or_default();
+        let filled = |sheet: &&Sheet| sheet.cells.iter().filter(|(_, cell)| cell.formula.is_some() || !matches!(cell.value, Value::Empty)).count();
+        let cells: usize = sheets.iter().map(filled).sum();
+        let bare = |sheet: &&Sheet| {
+            sheet.charts.is_empty()
+                && sheet.images.is_empty()
+                && sheet.shapes.is_empty()
+                && sheet.diagrams.is_empty()
+                && sheet.form_controls.is_empty()
+                && sheet.cell_pictures.is_empty()
+                && sheet.sparklines.is_empty()
+                && sheet.comments.is_empty()
+                && sheet.pivots.is_empty()
+        };
+        if cells == 0 && sheets.len() <= 1 && sheets.iter().all(bare) {
+            return "empty".into();
+        }
+        let counted = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
+        format!("{}, {}", counted(sheets.len(), "sheet"), counted(cells, "filled cell"))
+    }
+
     /// The headings stay in view, and the frozen rows and columns with them.
     fn pinned(&self) -> (u32, u32) {
         let Some((_, sheet)) = self.sheet() else { return (0, 0) };

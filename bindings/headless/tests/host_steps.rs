@@ -1,5 +1,5 @@
 //! A host's own write (`origin: "system"`) into a closed workbook: `sheet_run` takes and answers the
-//! ids `sheet_commands` lists, as an agent's run does.
+//! ids `sheet_commands` lists, as an agent's run does. `sheet_inspect` sums a workbook up by what is in it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::path::PathBuf;
@@ -47,4 +47,21 @@ async fn a_hosts_run_on_a_closed_workbook_answers_as_an_agents_does() {
     }
     assert_eq!(answers[0], answers[1], "an agent's answers, and a host's");
     assert_eq!(answers[1][1], json!({ "id": "drawing:1" }));
+}
+
+// regressions/issue-summary-is-a-size
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_workbook_is_summed_up_by_what_is_in_it() {
+    let (kits, _dir) = workspace();
+    let options = CallOptions::default();
+    let read = call(&kits, "sheet_inspect", json!({ "path": "Book.xlsx" }), options).await;
+    assert!(read.to_string().contains(r#""summary":"empty""#), "{read}");
+    let steps = json!([
+        { "command": "range.setValues", "params": { "range": "A1", "values": [["Region", "Q1"], ["North", 1200], ["South", 800]] } },
+        { "command": "sheet.insert", "params": { "name": "Notes" } },
+    ]);
+    call(&kits, "sheet_run", json!({ "path": "Book.xlsx", "steps": steps }), options).await;
+    let read = call(&kits, "sheet_inspect", json!({ "path": "Book.xlsx" }), options).await;
+    assert!(read.to_string().contains(r#""summary":"2 sheets, 6 filled cells""#), "{read}");
+    kits.shutdown().await;
 }

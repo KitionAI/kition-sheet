@@ -1,5 +1,6 @@
 //! A host's steps through the tools (`origin: "system"`) are in the form `sheet_commands` lists, as
-//! an agent's are, on a closed workbook and on an open one (agent-interface R16).
+//! an agent's are, on a closed workbook and on an open one (agent-interface R16), and the workbook
+//! is summed up by what is in it.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::KitDocument;
@@ -90,4 +91,26 @@ fn a_hosts_step_that_lacks_a_value_says_what_to_give() {
     let host = Origin::system("sync");
     let error = in_page(host.kind, true, || doc.execute_as("format.set", json!({ "range": "A1" }), &host)).unwrap_err();
     assert!(error.contains("`style`"), "{error}");
+}
+
+// regressions/issue-summary-is-a-size
+#[test]
+fn a_workbook_is_summed_up_by_what_is_in_it() {
+    let mut doc = workbook();
+    assert_eq!(doc.summary(), "empty");
+    doc.execute("format.set", json!({ "range": "A1:B9", "style": { "font": { "bold": true } } })).unwrap();
+    assert_eq!(doc.summary(), "empty", "formatted cells hold nothing");
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "Rent" })).unwrap();
+    assert_eq!(doc.summary(), "1 sheet, 1 filled cell");
+    doc.execute("range.setValues", json!({ "range": "B1", "values": [[12, "=B1*2"]] })).unwrap();
+    doc.execute("sheet.insert", json!({ "name": "Notes" })).unwrap();
+    assert_eq!(doc.summary(), "2 sheets, 3 filled cells");
+    let mut drawn = workbook();
+    drawn
+        .execute(
+            "drawing.insert",
+            json!({ "kind": "shape", "geometry": { "preset": "rect" }, "frame": { "x": 0, "y": 0, "width": 72, "height": 36 } }),
+        )
+        .unwrap();
+    assert_eq!(drawn.summary(), "1 sheet, 0 filled cells");
 }
