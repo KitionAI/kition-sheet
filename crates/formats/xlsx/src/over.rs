@@ -206,9 +206,10 @@ fn written<K>(
     let (own, macros) = main_type(&file.format);
     let theirs = if names.main.ends_with("main+xml") { names.main.as_str() } else { own };
     let (main, more) = if same { (theirs, macros) } else { main_type(format) };
+    let plain = plainly_named(&original, names);
     let mut spills = false;
     let (before, now, used, mut out, tables) = loop {
-        let mut tables = Tables::of(&original, names, base, wb, !spills);
+        let mut tables = Tables::of(&plain, names, base, wb, !spills);
         let first = write_parts(base, theirs, macros, tables.out(names))?;
         let (before, first) = placed(first, &original)?;
         let named = first.chart_names.added();
@@ -256,7 +257,7 @@ fn written<K>(
     for role in wb.sheets.iter().flat_map(of_sheet).chain([Role::Workbook]) {
         let Some(name) = called.names.get(&role) else { continue };
         let text = |parts: &Parts| parts.get(name).cloned();
-        let (Some(file), Some(was), Some(is)) = (text(&original), text(&before), text(&bare)) else { continue };
+        let (Some(file), Some(was), Some(is)) = (text(&plain), text(&before), text(&bare)) else { continue };
         if was == is || own.contains(&normalize(name)) {
             continue;
         }
@@ -336,6 +337,20 @@ pub fn unchanged(base: &Workbook, wb: &Workbook) -> bool {
 /// Whether the package is of the strict form of the standard, whose parts are not written like ours.
 fn strict(parts: &Parts) -> bool {
     relationships(parts, "").iter().any(|rel| rel.ty.contains("purl.oclc.org"))
+}
+
+/// The file's parts, those of the workbook with the names of the elements as this kit writes them:
+/// some programs give all of them a prefix (`x:row`). What none of the changes touches is still the
+/// file's own.
+fn plainly_named(original: &Parts, names: &Names) -> Parts {
+    let mut out = original.clone();
+    let of_workbook = |role: &Role| matches!(role, Role::Workbook | Role::Styles | Role::Strings | Role::Sheet(_) | Role::Table(_));
+    for name in names.of(of_workbook).iter().filter_map(|name| original.spelled(name)) {
+        if let Some(text) = original.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).and_then(crate::xml::without_prefix) {
+            out.put(name, text.into_bytes());
+        }
+    }
+    out
 }
 
 /// Whether the two writings differ in more than the workbook's properties.

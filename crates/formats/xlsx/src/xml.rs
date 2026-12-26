@@ -822,8 +822,60 @@ pub fn num(n: f64) -> String {
     format!("{n:?}").replace('e', "E")
 }
 
+/// A part of the workbook's namespace whose elements have a prefix for it (`x:row`), with none, as
+/// Office names them. `None` where they have none, and where some element or attribute would be
+/// another one so.
+pub(crate) fn without_prefix(text: &str) -> Option<String> {
+    let first = text.split('<').skip(1).find(|tag| !tag.starts_with(['?', '!']))?;
+    let named = |tag: &str| tag.find(|c: char| c.is_ascii_whitespace() || matches!(c, '/' | '>'));
+    let prefix = first.get(..named(first)?)?.split_once(':')?.0;
+    let space = format!("xmlns:{prefix}=\"{}\"", crate::write::NS_MAIN);
+    let (declared, of_attribute) = (format!("xmlns:{prefix}="), format!(" {prefix}:"));
+    if !first.contains(&space) || text.matches(&declared).count() != 1 || text.contains("xmlns=") || text.contains("<![CDATA[") {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    for (i, tag) in text.split('<').enumerate() {
+        if i == 0 || tag.starts_with(['?', '!']) {
+            out.push_str(if i == 0 { "" } else { "<" });
+            out.push_str(tag);
+            continue;
+        }
+        let (slash, tag) = tag.strip_prefix('/').map_or(("", tag), |tag| ("/", tag));
+        let (name, rest) = tag.split_at(named(tag)?);
+        if rest.split('>').next().is_some_and(|attributes| attributes.contains(&of_attribute)) {
+            return None;
+        }
+        let (own, local) = name.split_once(':')?;
+        out.push('<');
+        out.push_str(slash);
+        out.push_str(if own == prefix { local } else { name });
+        out.push_str(rest);
+    }
+    Some(out.replacen(&space, &format!("xmlns=\"{}\"", crate::write::NS_MAIN), 1))
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_prefix_for_the_workbooks_namespace_is_left_out() {
+        let main = crate::write::NS_MAIN;
+        let part = |inside: &str| format!("<?xml version=\"1.0\"?><x:row r=\"1\" xmlns:x=\"{main}\" xmlns:r=\"R\">{inside}</x:row>");
+        let named = super::without_prefix(&part("<x:c r=\"A1\"><x:v>1 &lt; x:2</x:v></x:c><r:other/><!-- x:row -->")).unwrap();
+        assert_eq!(
+            named,
+            format!(
+                "<?xml version=\"1.0\"?><row r=\"1\" xmlns=\"{main}\" xmlns:r=\"R\"><c r=\"A1\"><v>1 &lt; x:2</v></c><r:other/><!-- x:row --></row>"
+            )
+        );
+        assert_eq!(super::without_prefix(&named), None);
+        // Another element or attribute would be one of the workbook's.
+        for inside in ["<c/>", "<x:c x:r=\"A1\"/>", "<x:c xmlns=\"O\"/>", "<x:c xmlns:x=\"O\"/>", "<x:v><![CDATA[<x:c/>]]></x:v>"] {
+            assert_eq!(super::without_prefix(&part(inside)), None, "{inside}");
+        }
+        assert_eq!(super::without_prefix("<x:row xmlns:x=\"O\"/>"), None);
+    }
+
     use super::*;
 
     #[test]

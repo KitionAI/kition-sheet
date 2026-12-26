@@ -11,22 +11,22 @@ rust-version = "1.95"
 
 [workspace.dependencies]
 # kition-sdk, pinned by commit (one revision for every crate of it)
-kition-convergence = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-office-core = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
+kition-convergence = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-office-core = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-container = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-headless = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-kit-server = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-kit = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
 # The files the kit brings, beside the program a build writes.
-kition-resources = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-fontbook = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
+kition-resources = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-fontbook = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
 # The one colour type every kit stores (kdm.Color).
-kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
+kition-kdm = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
 # The kits' MCP server's tools (what `kition mcp` serves), for the headless kit's end-to-end tests.
-kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
-kition-env = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
+kition-kits = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
+kition-env = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
 # A host of kit processes (`HeadlessKit`), for the `file.identity` tests.
-kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "ef7653e4fa40ffb6db5f349385a5462a0fe1314a" }
+kition-kit-host = { git = "https://github.com/KitionAI/kition-sdk", rev = "2d18a1d3e73fa66ef5a8b2eb0c33dc2c04e2f8e2" }
 # internal
 kition-sheet-core = { path = "crates/engine/core" }
 kition-sheet-numfmt = { path = "crates/engine/numfmt" }

@@ -332,6 +332,40 @@ fn in_a_changed_sheet_the_rest_is_as_it_was() {
     assert_eq!(rest, before.split_once("</sheetPr>").unwrap().1);
 }
 
+/// `text` with a prefix for the names of the workbook's elements, as some programs write them.
+fn prefixed(text: &str) -> String {
+    let mut out = String::new();
+    for (i, tag) in text.replace("xmlns=\"", "xmlns:x=\"").split('<').enumerate() {
+        let (slash, tag) = tag.strip_prefix('/').map_or(("", tag), |tag| ("/", tag));
+        let own = i > 0 && !tag.starts_with('?') && !tag.split([' ', '/', '>']).next().unwrap().contains(':');
+        out += &[if i > 0 { "<" } else { "" }, slash, if own { "x:" } else { "" }, tag].concat();
+    }
+    out
+}
+
+/// Whatever the file calls the namespace of the workbook, its strings, formats and sheets go on.
+#[test]
+fn a_prefix_for_the_workbooks_elements_makes_no_other_file() {
+    let own = ["xl/workbook.xml", "xl/worksheets/first.xml", SECOND, "xl/words.xml", "xl/looks.xml"];
+    let plain = book_with(DOUBLES);
+    let mut all = parts(&plain);
+    for name in own {
+        let text = String::from_utf8(all[name].clone()).unwrap().replace(r#"<own xmlns="urn:example"/>"#, "");
+        all.insert(name.to_owned(), prefixed(&text).into_bytes());
+    }
+    let file = make_zip(&all.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect::<Vec<_>>());
+    assert!(text(&file, SECOND).contains("<x:row r=\"3\"><x:c r=\"A3\">"));
+    assert!(over(&file, |_| {}) == file);
+    let saved = over(&file, |wb| write(wb, 1, "A3", Value::Text("Pier".into())));
+    let number = r#"<c r="A3"><v>3</v></c>"#;
+    assert_eq!(text(&saved, SECOND), text(&plain, SECOND).replace(number, r#"<c r="A3" t="s"><v>3</v></c>"#));
+    for name in own.iter().filter(|name| ![SECOND, "xl/words.xml"].contains(name)) {
+        assert_eq!(text(&saved, name), text(&file, name), "{name}");
+    }
+    assert!(text(&saved, "xl/words.xml").contains("<si><t>nobody says this</t></si>"));
+    assert_eq!((value(&saved, 0, "A1"), value(&saved, 1, "A3")), (Value::Text("old".into()), Value::Text("Pier".into())));
+}
+
 /// Several cells take their formula from the first of them: where that one says another thing, each
 /// says its own.
 #[test]
