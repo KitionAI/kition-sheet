@@ -263,7 +263,13 @@ export function FormulaBar({ info }: { info: SheetInfo }) {
         onChange={(event) => setReference(event.target.value)}
         onBlur={() => setReference(null)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && reference) {
+          if (event.key === 'Enter' && !reference?.trim()) {
+            // The cell it shows is the one the grid is at (nothing was typed, or the same cell filled
+            // in again, which is no change): the keyboard goes back to the grid all the same.
+            event.preventDefault()
+            setReference(null)
+            if (!focusGrid()) event.currentTarget.blur()
+          } else if (event.key === 'Enter' && reference) {
             // Going elsewhere enters what is being typed first, as a click on another cell does.
             if (info.editing) void run('editor.formula', { enter: 'stay' })
             const typed = reference.trim()

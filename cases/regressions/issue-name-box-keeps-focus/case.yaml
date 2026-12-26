@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-name-box-keeps-focus
+feature: sheet.editor.formula-bar
+intent: >-
+  Enter in the Name Box gives the keyboard back to the grid also when the box names the cell the grid is
+  at already. It stayed in the box, so what was typed next went there and the shortcuts of the grid did
+  nothing.
+layer: gate
+dimension: function
+source:
+  kind: probe
+  from: web/tests/name-box-enter.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/name-box-enter.mjs, chromium]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 300
+since: "2026-12-26"

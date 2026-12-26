@@ -10,6 +10,7 @@
 - Cells filled with the system's background colour stay white when the workbook is saved. They were written in the text colour, so other programs showed them black.
 - `edit.autoFill` refuses a `source` or `target` it does not read and says how to write it. A wrong `source` filled from the selected cells.
 - `drawing.text` with new words alone keeps a paragraph's list level. It went back to the first one.
+- Enter in the Name Box gives the keyboard back to the grid also when the box names the selected cell.
 - An agent is told to use `sheet_create` with `from` for a copy and `sheet_export` for another format. `file.saveBytes` answered it the whole file as text, and `file.saveCopy` and `file.print` were offered to it and always refused.
 - An `.xlsx` with a chart on a tab of its own, a dialog sheet or a macro sheet keeps it when the workbook is saved, at its place among the tabs, with the names that belong to it. The first save dropped such a tab. An `.xlsx` still leaves macro sheets out, as it does all macros.
 - One damaged part of an `.xlsx` (a picture, the notes' drawing) costs that part only, and the editor says so. The whole sheet came up empty, and the next save wrote it empty. A file whose sheet, or whose list of what a sheet leads to, cannot be read is refused with the name of the part.
