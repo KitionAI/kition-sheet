@@ -679,8 +679,9 @@ fn the_numbers_in_a_drawing_stand_for_what_is_there() {
     let merged = |theirs: &[String], was: &[String], is: &[String]| crate::grammar::drawing([&drawing(theirs), &drawing(was), &drawing(is)], || true);
     // The fourth in the group is not known to this kit, which gives its number to the new one.
     let (theirs, was) = (group(&[2, 3, 4]), group(&[2, 3]));
-    assert_eq!(merged(&[theirs.clone()], &[was.clone()], &[was.clone(), new(4)]), None);
-    assert_eq!(merged(&[theirs.clone()], &[was.clone()], &[was, new(5)]), Some(drawing(&[theirs])));
+    let (theirs, was) = ([theirs], [was]);
+    assert_eq!(merged(&theirs, &was, &[was[0].clone(), new(4)]), None);
+    assert_eq!(merged(&theirs, &was, &[was[0].clone(), new(5)]), Some(drawing(&theirs)));
 
     let line = |ends: &str| {
         let start = r#"<xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="9" name="Line"/>"#;

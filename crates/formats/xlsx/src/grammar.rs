@@ -29,6 +29,7 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
         .props("workbook workbookPr bookViews workbookView calcPr definedNames")
         .props("autoFilter table tableColumns tableColumn tableStyleInfo")
         .sorted("sheetData row", "r")
+        .values("definedName")
         .single("sheetPr pageSetUpPr printOptions pageSetup headerFooter")
         .last("extLst")
         // Either says how wide a column is that says nothing of it.
