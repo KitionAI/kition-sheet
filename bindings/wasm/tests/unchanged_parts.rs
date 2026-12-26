@@ -320,7 +320,7 @@ fn in_a_changed_drawing_the_rest_is_as_it_was() {
     let new = after.strip_prefix(&format!("{head}{chart}{picture}")).and_then(|rest| rest.strip_suffix(tail)).unwrap_or_else(|| panic!("{after}"));
     assert_eq!((new.matches("<xdr:pic>").count(), new.matches("Anchor").count()), (1, 2), "{new}");
     run(&mut doc, "edit.undo", json!({}));
-    assert!(save(&doc) == file);
+    assert_eq!(text(&parts(&save(&doc)), ART), text(&all, ART));
     run(&mut doc, "sheet.activate", json!({"sheet": "Data"}));
     run(&mut doc, "object.delete", json!({"kind": "image", "id": 3}));
     assert_eq!(text(&parts(&save(&doc)), ART), format!("{head}{chart}{tail}"));

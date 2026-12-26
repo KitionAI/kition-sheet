@@ -4,7 +4,7 @@
 //! worksheet part they were written beside, and the names' with one of the workbook part: when
 //! another program changed a part (a row inserted moves every row after it), its fingerprint no
 //! longer matches and its ids are dropped, so no id names the wrong row, cell or name.
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use kition_sheet_model::{SheetIdentities, Workbook};
@@ -70,10 +70,38 @@ pub(crate) fn write(wb: &Workbook, out: &mut Out, rels: &mut Rels, sheet_parts: 
     Ok(())
 }
 
+/// The names a workbook part defines, in its order: each in lower case and with the sheet it holds
+/// in. Not those a reader has as something else ([`crate::read`]).
+fn defined(part: &[u8]) -> Option<Vec<(String, Option<u32>)>> {
+    let root = crate::xml::parse(part).ok()?;
+    let all = root.child("definedNames").map(|list| list.kids("definedName").collect::<Vec<_>>()).unwrap_or_default();
+    let named = all.into_iter().filter_map(|name| Some((name.attr("name")?.to_ascii_lowercase(), name.attr_u32("localSheetId"))));
+    let other = |name: &str| name.starts_with("_xlchart.") || ["_xlnm._filterdatabase", "_xlnm.print_area", "_xlnm.print_titles"].contains(&name);
+    Some(named.filter(|(name, _)| !other(name)).collect())
+}
+
+/// `ids`, those of the first names in the workbook part `written`, in the order the part `there` has
+/// these names in. `None` where the one has others than the other.
+fn in_order(ids: &[String], written: &[u8], there: &[u8]) -> Option<Vec<String>> {
+    let (written, there) = (defined(written)?, defined(there)?);
+    let by: HashMap<_, _> = written.iter().zip(ids).collect();
+    let all: HashSet<_> = written.iter().collect();
+    if !there.iter().all(|name| all.contains(name)) {
+        return None;
+    }
+    let out: Vec<String> = there.iter().filter_map(|name| by.get(name).map(|id| (*id).clone())).collect();
+    (out.len() == ids.len()).then_some(out)
+}
+
 /// The identity part `bytes` with the fingerprints of the parts as they went into the file: `part`
-/// gives them, a sheet's by its id, the workbook's for `None`.
-pub(crate) fn beside<'a>(bytes: &[u8], part: impl Fn(Option<u32>) -> Option<&'a [u8]>) -> Option<Vec<u8>> {
+/// gives them, a sheet's by its id, the workbook's for `None`. The part was written beside the
+/// workbook part `workbook`, whose names may stand in another order in the file.
+pub(crate) fn beside<'a>(bytes: &[u8], workbook: &[u8], part: impl Fn(Option<u32>) -> Option<&'a [u8]>) -> Option<Vec<u8>> {
     let mut file = serde_json::from_slice::<FileIdentities>(bytes).ok()?;
+    let there = part(None).unwrap_or_default();
+    if there != workbook {
+        file.names = in_order(&file.names, workbook, there).unwrap_or_default();
+    }
     file.workbook = part(None).map(fingerprint).unwrap_or_default();
     for (id, sheet) in &mut file.sheets {
         sheet.fingerprint = part(Some(*id)).map(fingerprint).unwrap_or_default();

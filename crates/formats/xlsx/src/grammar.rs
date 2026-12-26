@@ -7,7 +7,7 @@
 //! those the way this kit does in the file's text, before anything is merged into it; [`table`] and
 //! [`drawing`] do the same for theirs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -31,6 +31,8 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
         .sorted("sheetData row", "r")
         .single("sheetPr pageSetUpPr printOptions pageSetup headerFooter")
         .last("extLst")
+        // Either says how wide a column is that says nothing of it.
+        .together("sheetFormatPr", "baseColWidth defaultColWidth")
         .keys("sheetView", "workbookViewId")
         .keys("selection", "pane")
         .keys("definedName", "name localSheetId")
@@ -93,6 +95,26 @@ impl<'a> Part<'a> {
     fn said(&self, tag: &Tag<'a>) -> &'a str {
         self.text.get(tag.whole()).unwrap_or_default()
     }
+    /// Where a piece of the text stands in it.
+    fn place(&self, piece: &str) -> Range<usize> {
+        let at = (piece.as_ptr() as usize).saturating_sub(self.text.as_ptr() as usize);
+        at..at + piece.len()
+    }
+    /// The elements in `place` that have one of `names`, however deep.
+    fn deep(&self, place: Range<usize>, names: &[&str]) -> Vec<Tag<'a>> {
+        let (mut out, mut left) = (Vec::new(), vec![(place, 0)]);
+        while let Some((place, depth)) = left.pop() {
+            for tag in elements_in(self.text, place) {
+                if names.contains(&tag.name) {
+                    out.push(tag);
+                }
+                if depth < MAX_DEPTH {
+                    left.push((tag.inside(), depth + 1));
+                }
+            }
+        }
+        out
+    }
     /// Those of `among` called `name`, as they are written.
     fn named(&self, among: &[Tag<'a>], name: &str) -> Vec<&'a str> {
         among.iter().filter(|tag| tag.name == name).map(|tag| self.said(tag)).collect()
@@ -103,6 +125,20 @@ impl<'a> Part<'a> {
         let cells = rows.iter().flat_map(|row| self.inside(row));
         cells.filter_map(|cell| Some((cell.attribute("r").filter(|at| wanted.contains(at))?, self.said(&cell)))).collect()
     }
+}
+
+/// How deep in a part anything is looked for: a merge goes no deeper either.
+const MAX_DEPTH: usize = 128;
+
+/// The three parts of a merge whose root is `root`: the file's, and this kit's as it was read and as
+/// it is. `None` where one of them is no such part, or where the file has something under a prefix
+/// that this kit writes without one: the two would stand beside each other.
+fn three<'a>(texts: [&'a str; 3], root: &str) -> Option<[Part<'a>; 3]> {
+    let [theirs, was, is] = texts.map(|text| Part::of(text, root));
+    let (theirs, was, is) = (theirs?, was?, is?);
+    let ours: HashSet<&str> = was.all.iter().chain(&is.all).map(|tag| tag.name).collect();
+    let twice = theirs.all.iter().any(|tag| tag.name.contains(':') && ours.contains(local(tag.name)));
+    (!twice).then_some([theirs, was, is])
 }
 
 /// What is written in the place of pieces of a text.
@@ -120,12 +156,23 @@ impl Instead {
             self.0.push((tag.whole(), std::mem::take(&mut text)));
         }
     }
-    /// `text` with all of them.
+    /// The number in `attribute` of an element of `file` is written as this kit does, without zeros
+    /// before it.
+    fn number(&mut self, file: &Part<'_>, tag: &Tag<'_>, attribute: &str) {
+        let Some(said) = tag.attribute(attribute) else { return };
+        if let Some(number) = number(said).map(|number| number.to_string()).filter(|number| number != said) {
+            self.put(file.place(said), &number);
+        }
+    }
+    /// `text` with all of them, but for those within another.
     fn within(mut self, text: &str) -> String {
         self.0.sort_by_key(|(at, _)| at.start);
         let mut out = String::with_capacity(text.len());
         let mut done = 0;
         for (at, new) in self.0 {
+            if at.start < done {
+                continue;
+            }
             out.push_str(text.get(done..at.start).unwrap_or_default());
             out.push_str(&new);
             done = at.end;
@@ -143,13 +190,16 @@ fn local(name: &str) -> &str {
     name.rsplit(':').next().unwrap_or(name)
 }
 
+fn number(said: &str) -> Option<u32> {
+    said.trim().parse().ok()
+}
+
 /// The sheet of the file, the first of `texts`, so that what differs between the other two, the
 /// writings of it as it was read and as it is, can be merged into it; `None` where it cannot.
 /// `stays`: its rows and columns are where they were. Else all in it that names cells is what this
 /// kit writes, and the rest is the file's still.
 pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
-    let [theirs, was, is] = texts.map(|text| Part::of(text, "worksheet"));
-    let (theirs, was, is) = (theirs?, was?, is?);
+    let [theirs, was, is] = three(texts, "worksheet")?;
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
     if !same(FORMS) && theirs.named(&theirs.all, FORMS).len() != was.named(&was.all, FORMS).len() {
         return None;
@@ -168,11 +218,12 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
     if !formats {
         instead.all(&theirs, &was, "conditionalFormatting");
     }
+    pieces(&theirs, &was, &is, &mut instead);
     panes(&theirs, &was, &is, &mut instead);
     filter(&theirs, &was, &is, &mut instead);
     if let Some(list) = theirs.first("extLst") {
         let validations = same("dataValidations");
-        let own = was.first("extLst").map(|list| was.inside(list)).unwrap_or_default();
+        let mut own = was.first("extLst").map(|list| was.inside(list)).unwrap_or_default();
         let (mut all, mut any) = (Vec::new(), false);
         for ext in theirs.inside(list) {
             let inside = theirs.inside(&ext);
@@ -186,8 +237,9 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
             } else {
                 !(stays || holds("slicerList") || holds("timelineRefs"))
             };
+            // One of this kit's stands in the place of one of the file's.
             let kept = if goes {
-                own.iter().find(|one| one.attribute("uri") == ext.attribute("uri")).map(|one| was.said(one))
+                own.iter().position(|one| one.attribute("uri") == ext.attribute("uri")).map(|at| was.said(&own.remove(at)))
             } else {
                 Some(theirs.said(&ext))
             };
@@ -205,16 +257,28 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
     Some(instead.within(theirs.text))
 }
 
+/// What a sheet has once may stand in several pieces in the file (`cols`): where it changed, all of
+/// them are this kit's one.
+fn pieces(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead) {
+    let names: BTreeSet<&str> = was.all.iter().chain(&is.all).map(|tag| tag.name).filter(|name| *name != FORMS && *name != "extLst").collect();
+    for name in names {
+        let (own, before) = (theirs.named(&theirs.all, name).len(), was.named(&was.all, name));
+        if own > before.len().max(1) && before != is.named(&is.all, name) {
+            instead.all(theirs, was, name);
+        }
+    }
+}
+
 /// Several cells may have one formula, which only the first of them says. Where that one changed, the
 /// others say it themselves, as in `was`.
 fn shared_formulas(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead) -> Option<()> {
     let Some(data) = theirs.first("sheetData").filter(|data| theirs.said(data).contains("shared")) else { return Some(()) };
     // By their number: the cells that say one, and those that take it from there.
-    let mut formulas: HashMap<&str, (Vec<&str>, Vec<(&str, Range<usize>)>)> = HashMap::new();
+    let mut formulas: HashMap<u32, (Vec<&str>, Vec<(&str, Range<usize>)>)> = HashMap::new();
     for cell in theirs.inside(data).iter().flat_map(|row| theirs.inside(row)).filter(|cell| theirs.said(cell).contains("shared")) {
         let formula = theirs.inside(&cell).into_iter().find(|tag| tag.name == "f" && tag.attribute("t") == Some("shared"));
         let Some(formula) = formula else { continue };
-        let (at, one) = (cell.attribute("r")?, formulas.entry(formula.attribute("si")?).or_default());
+        let (at, one) = (cell.attribute("r")?, formulas.entry(formula.attribute("si").and_then(number)?).or_default());
         if formula.inside().is_empty() {
             one.1.push((at, cell.whole()));
         } else {
@@ -236,10 +300,11 @@ fn shared_formulas(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &m
 /// file has them another way than this kit reads them, the file's are those of `was`.
 fn panes(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead) {
     fn view<'a>(part: &Part<'a>) -> Option<(Tag<'a>, Vec<Tag<'a>>)> {
-        let view = part.inside(part.first("sheetViews")?).into_iter().find(|view| view.attribute("workbookViewId") == Some("0"))?;
+        let view = part.inside(part.first("sheetViews")?).into_iter().find(|view| view.attribute("workbookViewId").and_then(number) == Some(0))?;
         Some((view, part.inside(&view)))
     }
     let (Some((own, theirs_in)), Some((view, was_in)), Some((_, is_in))) = (view(theirs), view(was), view(is)) else { return };
+    instead.number(theirs, &own, "workbookViewId");
     let same = |name: &str| was.named(&was_in, name) == is.named(&is_in, name);
     let selected =
         |tags: &[Tag<'_>]| tags.iter().filter(|tag| tag.name == "selection").map(|tag| tag.attribute("pane").map(str::to_owned)).collect::<Vec<_>>();
@@ -273,8 +338,7 @@ pub(crate) fn table(texts: [&str; 3]) -> Option<String> {
     fn columns<'a>(part: &Part<'a>) -> Vec<Tag<'a>> {
         part.first("tableColumns").map(|list| part.inside(list)).unwrap_or_default()
     }
-    let [theirs, was, is] = texts.map(|text| Part::of(text, "table"));
-    let (theirs, was, is) = (theirs?, was?, is?);
+    let [theirs, was, is] = three(texts, "table")?;
     let named = |part: &Part<'_>| columns(part).iter().map(|column| column.attribute("name").unwrap_or_default().to_owned()).collect::<Vec<_>>();
     let (before, after) = (named(&was), named(&is));
     // One of another name is the same column, unless it is one of the others.
@@ -331,13 +395,17 @@ fn objects<'a>(part: &Part<'a>) -> Option<Vec<Object<'a>>> {
     part.all.iter().map(number).collect()
 }
 
+/// The numbers of the objects in `place` of a drawing, of those in groups too.
+fn numbers(part: &Part<'_>, place: Range<usize>) -> HashSet<u32> {
+    part.deep(place, &["xdr:cNvPr"]).iter().filter_map(|tag| tag.attribute("id").and_then(number)).collect()
+}
+
 /// The same for a drawing; `None` where the objects of the file cannot be told to be those this kit
 /// read, or stand before and behind each other another way now. `stays`: the rows and columns of all
 /// sheets are where they were, so a shape still shows the cell it did.
 pub(crate) fn drawing(texts: [&str; 3], stays: impl Fn() -> bool) -> Option<String> {
-    let [theirs, was, is] = texts.map(|text| Part::of(text, "xdr:wsDr"));
-    let theirs = theirs?;
-    let (there, before, after) = (objects(&theirs)?, objects(&was?)?, objects(&is?)?);
+    let [theirs, was, is] = three(texts, "xdr:wsDr")?;
+    let (there, before, after) = (objects(&theirs)?, objects(&was)?, objects(&is)?);
     let ids = |list: &[Object<'_>]| list.iter().map(|object| object.id.to_owned()).collect::<Vec<_>>();
     let each_once = |ids: &[String]| ids.iter().collect::<HashSet<_>>().len() == ids.len();
     let (known, old, new) = (ids(&there), ids(&before), ids(&after));
@@ -351,24 +419,52 @@ pub(crate) fn drawing(texts: [&str; 3], stays: impl Fn() -> bool) -> Option<Stri
     if !before.iter().all(read) || left(&old, &new) != left(&new, &old) {
         return None;
     }
+    let [own, had, has] = [&theirs, &was, &is].map(|part| numbers(part, part.root.inside()));
+    // A new object may have the number of one in a group that this kit does not read.
+    if has.difference(&had).any(|id| own.contains(id)) {
+        return None;
+    }
     let mut instead = Instead::default();
+    // A connector does not hold on to what is no longer there.
+    let mut gone: HashSet<u32> = had.difference(&has).copied().collect();
+    for (anchor, _) in theirs.all.iter().zip(&known).filter(|(_, id)| old.contains(id) && !new.contains(id)) {
+        gone.extend(numbers(&theirs, anchor.whole()));
+    }
+    if !gone.is_empty() {
+        let ends = theirs.deep(theirs.root.inside(), &["a:stCxn", "a:endCxn"]);
+        for end in ends.iter().filter(|end| end.attribute("id").and_then(number).is_some_and(|id| gone.contains(&id))) {
+            instead.put(end.whole(), "");
+        }
+    }
     if there.iter().any(|object| object.shows.is_some()) && !stays() {
         for cell in there.iter().filter_map(|object| object.shows) {
-            let at = cell.as_ptr() as usize - theirs.text.as_ptr() as usize;
-            instead.put(at..at + cell.len(), "");
+            instead.put(theirs.place(cell), "");
         }
     }
     Some(instead.within(theirs.text))
 }
 
-/// The same for the workbook part. A name that holds in one sheet says which by its place, so with
-/// other sheets all names are this kit's.
+/// The same for the workbook part. A name that holds in one sheet says which by its place, and a
+/// formula names the sheets, so with other sheets all names are this kit's. `None` where the file has
+/// a sheet this kit has none for, and the names changed.
 pub(crate) fn workbook(texts: [&str; 3]) -> Option<String> {
-    let [theirs, was, is] = texts.map(|text| Part::of(text, "workbook"));
-    let (theirs, was, is) = (theirs?, was?, is?);
+    /// The names and numbers of the sheets.
+    fn sheets<'a>(part: &Part<'a>) -> Vec<[Option<&'a str>; 2]> {
+        let list = part.first("sheets").map(|list| part.inside(list)).unwrap_or_default();
+        list.iter().map(|sheet| ["name", "sheetId"].map(|name| sheet.attribute(name))).collect()
+    }
+    let [theirs, was, is] = three(texts, "workbook")?;
+    let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
+    if sheets(&theirs).len() != sheets(&was).len() && !same("definedNames") {
+        return None;
+    }
     let mut instead = Instead::default();
-    if was.named(&was.all, "sheets") != is.named(&is.all, "sheets") {
+    if sheets(&was) != sheets(&is) {
         instead.all(&theirs, &was, "definedNames");
+    } else if let Some(names) = theirs.first("definedNames") {
+        for name in theirs.inside(names) {
+            instead.number(&theirs, &name, "localSheetId");
+        }
     }
     Some(instead.within(theirs.text))
 }

@@ -461,7 +461,6 @@ fn a_sheet_that_does_not_number_its_rows_is_written_anew() {
 /// A new name leaves the others, the views and the settings of the workbook as the file has them.
 #[test]
 fn in_a_changed_workbook_part_the_rest_is_as_it_was() {
-    const BOOK: &str = "xl/workbook.xml";
     let more = concat!(
         r#"</sheets><definedNames><definedName name="Rate" description="Of 2026">0.07</definedName><definedName name="Own" function="1" vbProcedure="1">0</definedName>"#,
         r#"</definedNames><customWorkbookViews><customWorkbookView name="Mine" guid="{6C2E0A1B-0000-4000-8000-000000000001}" windowWidth="9" windowHeight="9" activeSheetId="4"/></customWorkbookViews>"#
@@ -486,4 +485,211 @@ fn in_a_changed_workbook_part_the_rest_is_as_it_was() {
     // With other sheets a name that holds in one of them would be another's.
     let after = text(&over(&file, |wb| wb.sheet_mut(1).unwrap().name = "Three".into()), BOOK);
     assert!(after.contains(r#"name="Three""#) && !after.contains("description") && after.contains("customWorkbookView "), "{after}");
+}
+
+/// `bytes` with some of its parts written otherwise.
+fn with(bytes: &[u8], changes: &[(&str, &dyn Fn(String) -> String)]) -> Vec<u8> {
+    let mut all = parts(bytes);
+    for (name, change) in changes {
+        let text = change(text(bytes, name));
+        all.insert((*name).to_owned(), text.into_bytes());
+    }
+    make_zip(&all.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect::<Vec<_>>())
+}
+
+const FIRST: &str = "xl/worksheets/first.xml";
+const BOOK: &str = "xl/workbook.xml";
+
+/// A file with all its words in its cells leads to no table of them, until a cell names one.
+#[test]
+fn a_file_without_a_table_of_strings_gets_one_with_the_first_cell_that_needs_it() {
+    let words = |text: String| {
+        let one = |s: &str| format!(r#" t="inlineStr"{s}><is><t>Rent</t></is></c>"#);
+        text.replace(r#" t="s"><v>1</v></c>"#, &one("")).replace(r#" t="s" s="2"><v>2</v></c>"#, &one(r#" s="2""#))
+    };
+    let leads = |text: String| text.replace(&format!(r#"<Relationship Id="c" Type="{RELS}/sharedStrings" Target="words.xml"/>"#), "");
+    let types = |text: String| {
+        let kind = "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml";
+        text.replace(&format!(r#"<Override PartName="/xl/words.xml" ContentType="{kind}"/>"#), "")
+    };
+    let changes: [(&str, &dyn Fn(String) -> String); 4] =
+        [(FIRST, &words), (SECOND, &words), ("xl/_rels/workbook.xml.rels", &leads), ("[Content_Types].xml", &types)];
+    let file = with(&book(&strings(), &styles()), &changes);
+    let mut all = parts(&file);
+    all.remove("xl/words.xml").unwrap();
+    let file = make_zip(&all.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect::<Vec<_>>());
+    assert_eq!((value(&file, 0, "A1"), value(&file, 1, "A1")), (Value::Text("Rent".into()), Value::Text("Rent".into())));
+    let table = |bytes: &[u8]| parts(bytes).keys().any(|name| name.to_lowercase().contains("strings"));
+
+    // A number needs none.
+    let saved = over(&file, |wb| write(wb, 0, "B1", Value::Number(6.0)));
+    assert!(!table(&saved) && text(&saved, FIRST).contains("inlineStr"));
+    // The sheet written anew names one, though the workbook has no other words than before.
+    let saved = over_where(&file, false, |wb| write(wb, 0, "B1", Value::Number(6.0))).0;
+    assert!(table(&saved) && text(&saved, FIRST).contains(r#"t="s""#));
+    for (sheet, cell) in [(0, "A1"), (1, "A1")] {
+        assert_eq!(value(&saved, sheet, cell), Value::Text("Rent".into()));
+    }
+    let again = over(&saved, |wb| write(wb, 1, "A1", Value::Text("Food".into())));
+    assert_eq!((value(&again, 0, "A1"), value(&again, 1, "A1")), (Value::Text("Rent".into()), Value::Text("Food".into())));
+}
+
+/// Items end where what the part is extended by begins.
+#[test]
+fn a_new_text_stands_before_what_the_strings_are_extended_by() {
+    let own = r#"<extLst><ext uri="{own}"/></extLst></sst>"#;
+    let saved = over(&book(&strings().replace("</sst>", own), &styles()), |wb| write(wb, 0, "A1", Value::Text("new".into())));
+    let words = text(&saved, "xl/words.xml");
+    assert!(words.ends_with(&format!("<si><t>new</t></si>{own}")), "{words}");
+}
+
+/// Elements with a prefix beside some without one are the same elements to a reader: they do not
+/// stand in the sheet twice.
+#[test]
+fn what_the_file_has_under_a_prefix_is_not_in_a_changed_sheet_twice() {
+    let (at_root, inside) = (format!(r#" xmlns:x="{MAIN}""#), format!(r#"<x:sheetData xmlns:x="{MAIN}">"#));
+    for (root, start) in [(at_root.as_str(), "<x:sheetData>"), ("", inside.as_str())] {
+        let named = |text: String| {
+            let text = text.replace("<worksheet ", &format!("<worksheet{root} "));
+            text.replace("<sheetData>", start).replace("</sheetData>", "</x:sheetData>")
+        };
+        let file = with(&book(&strings(), &styles()), &[(FIRST, &named)]);
+        assert_eq!(value(&file, 0, "B1"), Value::Number(5.0));
+        let saved = over(&file, |wb| write(wb, 0, "B1", Value::Number(6.0)));
+        let after = text(&saved, FIRST);
+        assert_eq!((value(&saved, 0, "B1"), after.matches("sheetData>").count()), (Value::Number(6.0), 2), "{after}");
+    }
+}
+
+/// Numbers with zeros before them are the numbers they are.
+#[test]
+fn a_number_with_zeros_before_it_is_the_same_number() {
+    let file = book_with(&DOUBLES.replacen(r#"si="0"/>"#, r#"si="00"/>"#, 1).replace(r#"workbookViewId="0""#, r#"workbookViewId="00""#));
+    let after = text(&over(&file, |wb| write(wb, 1, "B1", Value::Number(7.0))), SECOND);
+    assert!(!after.contains("shared") && after.contains("<f>A2*2</f>") && after.contains("<f>A3*2</f>"), "{after}");
+    let after = text(&over(&file, |wb| wb.sheet_mut(1).unwrap().freeze = Some((1, 0))), SECOND);
+    assert!(after.matches("<sheetView ").count() == 1 && after.contains("<pane ") && after.contains("pageLayout"), "{after}");
+}
+
+/// What this kit says once may stand in several pieces in the file, or be said there by another
+/// attribute: none of them says the old beside the new.
+#[test]
+fn a_changed_width_is_the_only_one_a_column_has() {
+    let two = concat!(
+        r#"<cols><col min="1" max="1" width="12.5" bestFit="1" customWidth="1"/></cols>"#,
+        r#"<cols><col min="2" max="2" width="15" customWidth="1"/></cols>"#
+    );
+    let one = r#"<cols><col min="1" max="1" width="12.5" bestFit="1" customWidth="1"/></cols>"#;
+    let file = book_with(&DOUBLES.replace(one, two));
+    assert!(text(&over(&file, |wb| write(wb, 1, "A3", Value::Number(5.0))), SECOND).contains(two), "no width changed");
+    let saved = over(&file, |wb| wb.sheet_mut(1).unwrap().cols.get_mut(&1).unwrap().size = Some(40.0));
+    let after = text(&saved, SECOND);
+    let width = |bytes: &[u8]| read_xlsx(bytes).unwrap().0.sheet(1).unwrap().cols[&1].size.map(f32::round);
+    assert_eq!((after.matches("<cols>").count(), width(&saved)), (1, Some(40.0)), "{after}");
+    assert!(after.contains("<phoneticPr") && after.contains(r#"own:mark="1""#), "{after}");
+
+    // The width of all other columns, by the number of letters in them.
+    let file = book_with(&DOUBLES.replace(r#"defaultRowHeight="15""#, r#"defaultRowHeight="18" customHeight="1""#));
+    let default = |bytes: &[u8]| read_xlsx(bytes).unwrap().0.sheet(1).unwrap().default_col_width;
+    assert_ne!(default(&file), crate::FILE_DEFAULT_COL_PX);
+    let saved = over(&file, |wb| wb.sheet_mut(1).unwrap().default_col_width = crate::FILE_DEFAULT_COL_PX);
+    let after = text(&saved, SECOND);
+    assert_eq!(default(&saved), crate::FILE_DEFAULT_COL_PX);
+    assert!(!after.contains("baseColWidth") && after.contains(r#"own:descent="0.25"/>"#), "{after}");
+}
+
+/// Extensions of one kind are one in this kit: that one goes into the sheet once.
+#[test]
+fn an_extension_written_anew_is_there_once() {
+    let sheet = |inside: &str| format!(r#"<worksheet xmlns="{MAIN}"><sheetData/>{inside}</worksheet>"#);
+    let ext = |n: u32| format!(r#"<ext uri="{{u}}"><own n="{n}"/></ext>"#);
+    let file = sheet(&format!("<extLst>{}{}{}</extLst>", ext(1), ext(2), ext(3)));
+    let (was, is) = (sheet(&format!("<extLst>{}</extLst>", ext(7))), sheet(&format!("<cols/><extLst>{}</extLst>", ext(7))));
+    assert_eq!(crate::grammar::sheet([&file, &was, &is], false).unwrap(), was);
+}
+
+const NAMES: &str = concat!(
+    r#"</sheets><definedNames><definedName name="Rate" description="Of 2026">1</definedName><definedName name="Tax">2</definedName>"#,
+    r#"<definedName name="Fee" localSheetId="00">3</definedName>"#,
+    r#"<definedName name="_xlnm.Print_Area" localSheetId="0">One!$A$1:$A$2,One!$C$1:$C$2</definedName></definedNames>"#
+);
+
+/// A name is the one the file has, whatever its place among the others and however its sheet is
+/// numbered.
+#[test]
+fn the_names_of_a_workbook_are_told_apart_as_a_reader_does() {
+    let file = with(&book(&strings(), &styles()), &[(BOOK, &|text| text.replace("</sheets>", NAMES))]);
+    let named = |bytes: &[u8]| {
+        let (wb, _) = read_xlsx(bytes).unwrap();
+        wb.names.iter().map(|name| format!("{}={}", name.name, name.formula)).collect::<Vec<_>>()
+    };
+    assert_eq!(named(&file), ["Rate=1", "Tax=2", "Fee=3"]);
+    // One that holds in one sheet is taken out.
+    let saved = over(&file, |wb| wb.names.retain(|name| name.name != "Fee"));
+    assert_eq!(named(&saved), ["Rate=1", "Tax=2"], "{}", text(&saved, BOOK));
+    assert!(text(&saved, BOOK).contains("description"));
+
+    // One that is said anew stands last in the workbook and where it was in the file: each keeps its id.
+    let ids = |bytes: &[u8]| {
+        let (wb, _) = read_xlsx(bytes).unwrap();
+        let mut all: Vec<_> = wb.names.iter().map(|name| name.name.clone()).zip(wb.identities.names).collect();
+        all.sort();
+        all
+    };
+    let saved = over(&file, |wb| {
+        for (k, sheet) in wb.sheets.iter_mut().enumerate() {
+            Arc::make_mut(sheet).identities = SheetIdentities { object: format!("sheet-{k}"), ..Default::default() };
+        }
+        let mut rate = wb.names.remove(0);
+        rate.formula = "4".into();
+        wb.names.push(rate);
+        wb.identities.names = ["id-Tax", "id-Fee", "id-Rate"].map(str::to_owned).to_vec();
+    });
+    assert_eq!(ids(&saved), ["Fee", "Rate", "Tax"].map(|name| (name.to_owned(), format!("id-{name}"))), "{}", text(&saved, BOOK));
+    assert!(text(&saved, BOOK).contains(r#"description="Of 2026""#));
+
+    // Another sheet that is hidden is no other sheet: what names the first one stays, all of it.
+    let after = text(&over(&file, |wb| wb.sheet_mut(1).unwrap().visibility = kition_sheet_model::Visibility::Hidden), BOOK);
+    assert!(after.contains(r#"state="hidden""#) && after.contains("One!$A$1:$A$2,One!$C$1:$C$2") && after.contains("description"), "{after}");
+}
+
+/// An object of a drawing on a cell of its own.
+fn anchored(object: &str) -> String {
+    let at = |col: u32| format!("<xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff>");
+    format!("<xdr:twoCellAnchor><xdr:from>{}</xdr:from><xdr:to>{}</xdr:to>{object}<xdr:clientData/></xdr:twoCellAnchor>", at(1), at(3))
+}
+
+fn drawing(objects: &[String]) -> String {
+    format!(r#"<xdr:wsDr xmlns:xdr="X" xmlns:a="A">{}</xdr:wsDr>"#, objects.concat())
+}
+
+fn shape(id: u32) -> String {
+    format!(r#"<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="{id}" name="Shape"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp>"#)
+}
+
+/// A number stands for one object of a drawing, one this kit did not read included, and nothing
+/// holds on to an object that is gone.
+#[test]
+fn the_numbers_in_a_drawing_stand_for_what_is_there() {
+    let group = |inside: &[u32]| {
+        let inside: String = inside.iter().map(|id| shape(*id)).collect();
+        anchored(&format!(r#"<xdr:grpSp><xdr:nvGrpSpPr><xdr:cNvPr id="1" name="Group"/></xdr:nvGrpSpPr>{inside}</xdr:grpSp>"#))
+    };
+    let new = |id: u32| anchored(&shape(id));
+    let merged = |theirs: &[String], was: &[String], is: &[String]| crate::grammar::drawing([&drawing(theirs), &drawing(was), &drawing(is)], || true);
+    // The fourth in the group is not known to this kit, which gives its number to the new one.
+    let (theirs, was) = (group(&[2, 3, 4]), group(&[2, 3]));
+    assert_eq!(merged(&[theirs.clone()], &[was.clone()], &[was.clone(), new(4)]), None);
+    assert_eq!(merged(&[theirs.clone()], &[was.clone()], &[was, new(5)]), Some(drawing(&[theirs])));
+
+    let line = |ends: &str| {
+        let start = r#"<xdr:cxnSp><xdr:nvCxnSpPr><xdr:cNvPr id="9" name="Line"/>"#;
+        anchored(&format!("{start}<xdr:cNvCxnSpPr>{ends}</xdr:cNvCxnSpPr></xdr:nvCxnSpPr><xdr:spPr/></xdr:cxnSp>"))
+    };
+    let (start, end) = (r#"<a:stCxn id="1" idx="0"/>"#, r#"<a:endCxn id="6" idx="2"/>"#);
+    let (theirs, was) = ([new(1), new(6), line(&[start, end].concat())], [new(1), new(6), line(end)]);
+    let is = [new(6), line(end)];
+    assert_eq!(merged(&theirs, &was, &is), Some(drawing(&[new(1), new(6), line(end)])), "the first one goes with the merge");
+    let moved = [new(1), new(6), line(end), new(7)];
+    assert_eq!(merged(&theirs, &was, &moved), Some(drawing(&theirs)));
 }

@@ -275,17 +275,28 @@ fn written<K>(
             }
         }
     }
-    let rules = Rules { never: &never, own: &own, grammar: grammar::of };
-    let mut parts = if ids {
-        let theirs = if aside.iter().any(|part| theirs.get(part).is_some()) { without(&theirs, holder, &aside) } else { theirs };
-        original::over(&theirs, &before, &now, &rules)
-    } else {
-        original::over(&theirs, &before, &bare, &rules)
+    if ids && aside.iter().any(|part| theirs.get(part).is_some()) {
+        theirs = without(&theirs, holder, &aside);
+    }
+    let put = |own: &BTreeSet<String>| {
+        let rules = Rules { never: &never, own, grammar: grammar::of };
+        original::over(&theirs, &before, if ids { &now } else { &bare }, &rules)
     };
+    let mut parts = put(&own);
+    // A file whose words are all in its cells has no table of them: this kit's goes in with the first
+    // cell that names one.
+    if let Some(table) = called.names.get(&Role::Strings)
+        && parts.get(table).is_none()
+        && names_strings(&parts)
+    {
+        own.insert(normalize(table));
+        parts = put(&own);
+    }
     let blank = blanked(&mut parts, &called.names, &used, out.strings.used());
     if ids && let Some(identities) = called.names.get(&Role::Identities) {
         let part = |sheet: Option<u32>| parts.get(called.names.get(&sheet.map_or(Role::Workbook, Role::Sheet))?).map(|bytes| bytes.as_slice());
-        if let Some(bytes) = parts.get(identities).and_then(|bytes| crate::identities::beside(bytes, part)) {
+        let names = now.get(holder).map(|bytes| bytes.as_slice()).unwrap_or_default();
+        if let Some(bytes) = parts.get(identities).and_then(|bytes| crate::identities::beside(bytes, names, part)) {
             parts.put(identities, bytes);
         }
     }
@@ -674,6 +685,17 @@ fn placed(mut out: Out, original: &Parts) -> Result<(Parts, Out), IoError> {
     Ok((parts, out))
 }
 
+/// Whether a cell names a shared string, as far as that can be told.
+fn names_strings(parts: &Parts) -> bool {
+    sheets_of(parts).any(|(_, sheet)| numbers::strings_of(sheet).is_none_or(|items| !items.is_empty()))
+}
+
+/// The parts of a package that hold cells.
+fn sheets_of(parts: &Parts) -> impl Iterator<Item = (&str, &[u8])> {
+    let holds = |bytes: &[u8]| bytes.windows(b"sheetData".len()).any(|at| at == b"sheetData");
+    parts.names().filter_map(move |name| parts.get(name).map(|bytes| (name, bytes.as_slice())).filter(|(_, bytes)| holds(bytes)))
+}
+
 /// Empties the shared strings that only the workbook as it was read had (`before`, and not `now`): a
 /// text someone took out is not left in the file. The numbers of those emptied.
 fn blanked(parts: &mut Parts, names: &Names, before: &HashSet<u32>, now: &HashSet<u32>) -> HashSet<u32> {
@@ -681,12 +703,11 @@ fn blanked(parts: &mut Parts, names: &Names, before: &HashSet<u32>, now: &HashSe
     let Some((name, strings)) = names.get(&Role::Strings).and_then(|name| Some((name.to_owned(), parts.get(name)?.clone()))) else {
         return HashSet::new();
     };
-    for part in parts.names().filter(|part| *part != name) {
+    for (_, sheet) in sheets_of(parts).filter(|(part, _)| *part != name) {
         if gone.is_empty() {
             return gone;
         }
-        let Some(bytes) = parts.get(part).filter(|bytes| bytes.windows(b"sheetData".len()).any(|at| at == b"sheetData")) else { continue };
-        match numbers::strings_of(bytes) {
+        match numbers::strings_of(sheet) {
             Some(own) => gone.retain(|at| !own.contains(at)),
             None => return HashSet::new(),
         }

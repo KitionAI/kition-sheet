@@ -108,7 +108,9 @@ impl Strings {
                 return bytes.to_vec();
             }
             let text = String::from_utf8_lossy(bytes);
-            let end = text.rfind("</sst>").unwrap_or(text.len());
+            // After the last item: what the part is extended by stands behind them.
+            let last = spans(&text).and_then(|items| items.last().map(|last| last.end));
+            let end = last.or_else(|| text.find("<extLst")).or_else(|| text.rfind("</sst>")).unwrap_or(text.len());
             let (start, rest) = (text.get(..end).unwrap_or_default(), text.get(end..).unwrap_or_default());
             let start = counted(start, &[("uniqueCount", self.list.len() as u64), ("count", self.count)]);
             return format!("{start}{}{rest}", items(*given)).into_bytes();
