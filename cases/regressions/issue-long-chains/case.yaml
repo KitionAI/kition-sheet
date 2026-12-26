@@ -4,7 +4,7 @@ feature: sheet.formulas.references
 intent: >-
   A chain of formulas far longer than the evaluation nests (a balance over 30,000 rows read from
   above its first row, a column that adds up from the bottom, totals over many chains, a random
-  tangle) gives its values on the 1 MB stack a browser has, whatever order the cells are
+  tangle, a formula that would catch an error of the chain's first cell) gives its values on the 1 MB stack a browser has, whatever order the cells are
   calculated in; only a true circle is a circular reference, and iterating it still converges. A
   formula of 2,000 chained operators is calculated.
 layer: gate

@@ -454,8 +454,8 @@ impl PassHost<'_> {
         if let Some(v) = self.results.get(&k) {
             return v.clone();
         }
-        if !self.put_off.is_empty() {
-            return Value::Error(CellError::Circ);
+        if self.given_up() {
+            return Value::Empty;
         }
         let Some(expr) = self.exprs.get(&k) else {
             return self.wb.sheet(k.0).map(|s| s.value(k.1)).unwrap_or_default();
@@ -473,7 +473,7 @@ impl PassHost<'_> {
         }
         if self.nested > MAX_NESTED {
             self.put_off.push(k);
-            return Value::Error(CellError::Circ);
+            return Value::Empty;
         }
         self.in_progress.insert(k);
         self.nested += FORMULA_NESTS;
@@ -484,8 +484,8 @@ impl PassHost<'_> {
         };
         self.nested -= FORMULA_NESTS;
         self.in_progress.remove(&k);
-        if !self.put_off.is_empty() {
-            return Value::Error(CellError::Circ);
+        if self.given_up() {
+            return Value::Empty;
         }
         // A legacy array formula fills the range it was entered in.
         let legacy = self.wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.as_ref()).and_then(|f| f.array);
@@ -593,6 +593,10 @@ impl Host for PassHost<'_> {
     fn range_values(&mut self, sheet: usize, range: RangeRef) -> Vec<Value> {
         let (h, w) = (range.height() as usize, range.width() as usize);
         let mut out = vec![Value::Empty; h * w];
+        // Read by an evaluation given up already, this range may not be one it needs.
+        if self.given_up() {
+            return out;
+        }
         let Some(sh) = self.wb.sheet(sheet) else { return out };
         // Sparse walk: only stored cells; formula cells that are (or were) dirty go through
         // `compute`, constants are copied straight from the store.
@@ -617,7 +621,7 @@ impl Host for PassHost<'_> {
         }
         for &(i, c) in &formulas {
             let v = self.cell_value(sheet, c);
-            if !self.put_off.is_empty() {
+            if self.given_up() {
                 // The rest of the range is evaluated before it is read again, so a range whose every
                 // cell ends a long chain is read twice, not once for each of them.
                 let rest = formulas.iter().map(|(_, c)| (sheet, *c)).filter(|k| self.pending.contains(k) && !self.in_progress.contains(k));
@@ -667,6 +671,9 @@ impl Host for PassHost<'_> {
     }
     fn leave(&mut self) {
         self.nested -= 1;
+    }
+    fn given_up(&self) -> bool {
+        !self.put_off.is_empty()
     }
     fn now_serial(&self) -> f64 {
         self.now

@@ -59,6 +59,12 @@ pub trait Host {
     /// An expression is entered, and left: how deep the evaluation is nested.
     fn enter(&mut self) {}
     fn leave(&mut self) {}
+    /// Whether the evaluation under way is given up: a cell it read has no value yet. Said apart
+    /// from the values, so no function takes it for an error to catch or to leave out; what is
+    /// answered from then on is dropped.
+    fn given_up(&self) -> bool {
+        false
+    }
     /// Called when a volatile or dynamic-reference function is used.
     fn note_volatile(&mut self) {}
     /// The spill range of the dynamic array anchored at `anchor` (`None`: it doesn't spill).
@@ -179,6 +185,9 @@ impl<'h> Evaluator<'h> {
     }
 
     pub fn eval(&mut self, e: &Expr) -> Ev {
+        if self.host.given_up() {
+            return Ev::V(Value::Empty);
+        }
         self.depth += 1;
         if self.depth > MAX_DEPTH {
             self.depth -= 1;

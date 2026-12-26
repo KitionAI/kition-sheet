@@ -188,3 +188,48 @@ fn a_formula_of_many_terms_is_worked_out() {
         assert_eq!(value(&wb, 0, at(2, 0)), Value::Number(1.0 - 2.0 * terms as f64));
     });
 }
+
+/// A formula that reads a cell at the head of a chain and has something else to read should that cell
+/// not do: the chain has a value, so the other cells are not read, and a cell among them that reads
+/// the formula back is in no circle. `caught` is the formula in A1, the chain is A2 and below.
+fn another_way_out(caught: &str, expected: f64) {
+    let caught = caught.to_string();
+    on_a_small_stack(move || {
+        for length in [10u32, 79, 500, 5_000] {
+            let mut wb = Workbook::new();
+            formula(&mut wb, 0, at(0, 0), &caught);
+            for row in 1..length {
+                formula(&mut wb, 0, at(row, 0), &format!("=A{}", row + 2));
+            }
+            number(&mut wb, 0, at(length, 0), 7.0);
+            formula(&mut wb, 0, at(0, 1), "=A1");
+            formula(&mut wb, 0, at(4, 3), "=A1*2");
+            let mut calc = Calc::new();
+            calc.recalc_all(&mut wb);
+            let told = format!("{caught} over {length} cells");
+            assert_eq!(value(&wb, 0, at(0, 0)), Value::Number(expected), "{told}");
+            assert_eq!(value(&wb, 0, at(0, 1)), Value::Number(expected), "{told}");
+            assert_eq!(value(&wb, 0, at(4, 3)), Value::Number(2.0 * expected), "{told}");
+            assert!(calc.circular.is_empty() && wb.sheets[0].circular.is_empty(), "{told}");
+        }
+    });
+}
+
+#[test]
+fn a_cell_waited_for_is_no_error_to_catch() {
+    another_way_out("=IFERROR(A2,B1:B2+0)", 7.0);
+    another_way_out("=IFERROR(A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IF(ISERROR(A2),SUM(D1:D100),A2)", 7.0);
+    another_way_out("=IF(ISNUMBER(A2),A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IFNA(IFERROR(A2,NA()),SUM(D1:D100))", 7.0);
+}
+
+/// Functions that leave errors out of what they add up or count.
+#[test]
+fn a_cell_waited_for_is_not_left_out_of_a_range() {
+    another_way_out("=IF(COUNT(A2:A3)=2,A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IF(AGGREGATE(9,6,A2:A3)=14,A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IF(COUNTIF(A2:A3,7)=2,A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IF(SUMPRODUCT(--ISNUMBER(A2:A3))=2,A2,SUM(D1:D100))", 7.0);
+    another_way_out("=IF(REDUCE(0,A2:A3,LAMBDA(sum,cell,IFERROR(sum+cell,0)))=14,A2,SUM(D1:D100))", 7.0);
+}
