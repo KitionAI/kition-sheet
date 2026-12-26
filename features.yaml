@@ -1003,7 +1003,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"

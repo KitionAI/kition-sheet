@@ -443,17 +443,24 @@ impl SheetDocument {
             Some(Json::String(name)) => return wb.sheet_index(name),
             _ => {}
         }
-        ["range", "cell", "rows", "cols"].iter().find_map(|key| {
-            let text = params.get(*key)?.as_str()?;
-            let (sheet, _) = text.rsplit_once('!')?;
-            wb.sheet_index(&sheet.trim_matches('\'').replace("''", "'"))
-        })
+        ["range", "cell", "rows", "cols"].iter().find_map(|key| self.place_sheet(params, key))
+    }
+
+    /// The sheet the place `key` holds names (`Data!B7`), by index, when the workbook has it.
+    fn place_sheet(&self, params: &Json, key: &str) -> Option<usize> {
+        let (sheet, _) = params.get(key)?.as_str()?.rsplit_once('!')?;
+        self.doc_state().ok()?.wb.sheet_index(&sheet.trim_matches('\'').replace("''", "'"))
     }
 
     pub(crate) fn command_target_sheet(&self, command: &str, params: &Json, implied: Option<usize>) -> Option<usize> {
         // A move destination and a replacement data source name another sheet, not
         // the sheet owning the chart. Its explicit id or the current part selects it.
-        if matches!(command, "chart.move" | "chart.selectData") { implied } else { self.named_sheet(params).or(implied) }
+        match command {
+            "chart.move" | "chart.selectData" => implied,
+            // A paste goes to the sheet of the cell it is put at.
+            "edit.paste" | "edit.pasteSpecial" => self.named_sheet(params).or_else(|| self.place_sheet(params, "at")),
+            _ => self.named_sheet(params).or(implied),
+        }
     }
 
     /// Whether an agent's command names what it acts on in its parameters.

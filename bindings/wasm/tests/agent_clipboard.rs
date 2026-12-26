@@ -160,3 +160,23 @@ fn a_draft_pastes_what_its_steps_copied() {
     run("edit.paste", json!({ "at": "B2" }));
     assert_eq!(value(&mut draft, "B2"), json!("drafted"));
 }
+
+/// A paste goes to the sheet its cell names, with the person's sheet, selection and cut as they were.
+#[test]
+fn an_agent_pastes_on_the_sheet_it_names() {
+    let mut doc = with_a_cut();
+    doc.execute("sheet.insert", json!({ "name": "Archive" })).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": 0 })).unwrap();
+    let on = |doc: &mut SheetDocument, cell: &str| doc.execute("cell.get", json!({ "cell": cell })).unwrap()["value"].clone();
+    let first = doc.inspect().unwrap()["workbook"]["sheets"][0]["name"].as_str().unwrap().to_owned();
+    call(&mut doc, &[("edit.paste", json!({ "at": "Archive!B7", "text": "42" }))]).unwrap();
+    assert_eq!((on(&mut doc, "Archive!B7"), on(&mut doc, "B7")), (json!(42.0), Value::Null));
+    call(&mut doc, &[("edit.copy", json!({ "range": "A3" })), ("edit.paste", json!({ "at": "Archive!C7" }))]).unwrap();
+    call(&mut doc, &[("edit.cut", json!({ "range": "Archive!C7" })), ("edit.paste", json!({ "at": format!("{first}!D7") }))]).unwrap();
+    assert_eq!((on(&mut doc, "Archive!C7"), on(&mut doc, "D7")), (Value::Null, json!("other")));
+    // Straight to the document, as one call: the person's view stays.
+    let before = doc.editor_state();
+    doc.execute_as("edit.paste", json!({ "at": "Archive!E7", "text": "1" }), &Origin::agent("agent:test")).unwrap();
+    assert_eq!(doc.editor_state(), before);
+    the_cut_still_pastes(&mut doc);
+}

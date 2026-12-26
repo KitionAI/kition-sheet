@@ -1070,7 +1070,7 @@ pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let at = given.unwrap_or(sel.start);
     let area = |h: u32, w: u32| RangeRef::new(at, at.offset_clamped(i64::from(h.saturating_sub(1)), i64::from(w.saturating_sub(1))));
     let text = str_param(p, "text");
-    let dest_sheet = target_sheet(s, p)?;
+    let dest_sheet = sheet_of(s, p, "at")?;
     let external = normal
         && text.is_none_or(|text| clipboard.is_none_or(|clip| clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])));
     let html = str_param(p, "html").filter(|_| external);
@@ -1096,8 +1096,6 @@ pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let dest = if tile { sel } else { area(h, w) };
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
-    // The rich internal clipboard path of ordinary Paste acts on the active tab.
-    let dest_sheet = if normal { state.wb.active_sheet } else { dest_sheet };
     let mut ranges = vec![(dest_sheet, dest)];
     if clip.cut && clip.doc_uid == state.uid && what == "all" {
         ranges.push((clip.sheet, src));
@@ -1114,6 +1112,15 @@ fn paste(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn paste_entries(s: &mut Session, p: &Json) -> Result<Json> {
     s.expand_tables = true;
+    let special = |p: &Json| {
+        let mut all = json!({"what": "all"});
+        for key in ["sheet", "at"] {
+            if let Some(given) = p.get(key) {
+                all[key] = given.clone();
+            }
+        }
+        all
+    };
     // External text (from the system clipboard) when it differs from ours; its HTML table first,
     // which keeps what the tab-separated text loses.
     let text = str_param(p, "text");
@@ -1123,7 +1130,7 @@ fn paste_entries(s: &mut Session, p: &Json) -> Result<Json> {
         // Another Kition Sheet workbook's copy: pasted as a copy within one is.
         if let Some(clip) = str_param(p, "html").and_then(|html| clip_from_html(html, text.unwrap_or_default())) {
             s.clipboard = Some(clip);
-            return paste_special(s, &json!({"what": "all", "at": p.get("at").cloned().unwrap_or(Json::Null)}));
+            return paste_special(s, &special(p));
         }
         if let Some(table) = str_param(p, "html").and_then(crate::html_table::parse).filter(|t| !t.cells.is_empty()) {
             return paste_table(s, p, &table);
@@ -1135,11 +1142,18 @@ fn paste_entries(s: &mut Session, p: &Json) -> Result<Json> {
     if s.clipboard.is_none() {
         return Err(EngineError::Other("Nothing to paste.".into()));
     }
-    paste_special(s, &json!({"what": "all", "at": p.get("at").cloned().unwrap_or(Json::Null)}))
+    paste_special(s, &special(p))
+}
+
+/// Selects what a paste filled, when its sheet is the one in view.
+fn select_pasted(cx: &mut Ctx<'_>, sheet: usize, area: RangeRef) {
+    if cx.wb.active_sheet == sheet {
+        *cx.sel = crate::Selection { active: area.start, anchor: area.start, ranges: vec![area] };
+    }
 }
 
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
-    let sheet = target_sheet(s, p)?;
+    let sheet = sheet_of(s, p, "at")?;
     let at = cell_param(p, "at").unwrap_or(s.doc()?.selection.current().start);
     let rows: Vec<Vec<String>> = parse_tsv(text);
     let h = rows.len();
@@ -1160,8 +1174,7 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
             }
         }
         if h > 0 && w > 0 {
-            let end = at.offset_clamped(h as i64 - 1, w as i64 - 1);
-            *cx.sel = crate::Selection { active: at, anchor: at, ranges: vec![RangeRef::new(at, end)] };
+            select_pasted(cx, sheet, RangeRef::new(at, at.offset_clamped(h as i64 - 1, w as i64 - 1)));
         }
         Ok(())
     })?;
@@ -1172,7 +1185,7 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
 /// and the column widths it declares. The cells a merge covers take its formatting, so its
 /// borders go round the whole merge.
 fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) -> Result<Json> {
-    let sheet = target_sheet(s, p)?;
+    let sheet = sheet_of(s, p, "at")?;
     let at = cell_param(p, "at").unwrap_or(s.doc()?.selection.current().start);
     let area = RangeRef::new(at, at.offset_clamped(table.rows.saturating_sub(1) as i64, table.cols.saturating_sub(1) as i64));
     edit(s, |cx| {
@@ -1216,7 +1229,7 @@ fn paste_table(s: &mut Session, p: &Json, table: &crate::html_table::HtmlTable) 
                 line.hidden = false;
             }
         }
-        *cx.sel = crate::Selection { active: at, anchor: at, ranges: vec![area] };
+        select_pasted(cx, sheet, area);
         Ok(())
     })?;
     Ok(json!({"rows": table.rows, "cols": table.cols, "merges": table.cells.iter().filter(|c| c.rows > 1 || c.cols > 1).count()}))
@@ -1353,7 +1366,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     let skip_blanks = bool_param(p, "skipBlanks").unwrap_or(false);
     let transpose = bool_param(p, "transpose").unwrap_or(false);
     let link = bool_param(p, "link").unwrap_or(false);
-    let dest_sheet = target_sheet(s, p)?;
+    let dest_sheet = sheet_of(s, p, "at")?;
     let sel = s.doc()?.selection.current();
     let at = cell_param(p, "at").unwrap_or(sel.start);
     let src = clip.range;
@@ -1367,6 +1380,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
         && !sel.is_full_rows()
         && sel.count() <= 4_000_000;
     let (tiles_r, tiles_c) = if tile { (sel.height() / h, sel.width() / w) } else { (1, 1) };
+    let area = RangeRef::new(at, at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1));
     let same_doc = s.doc()?.uid == clip.doc_uid;
     let cut_move = clip.cut && same_doc && what == What::All;
     let src_wb = clip.wb.clone();
@@ -1616,14 +1630,13 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
             cx.log_structure(clip.sheet, &e);
             cx.structural = true;
         }
-        let end = at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1);
-        *cx.sel = crate::Selection { active: at, anchor: at, ranges: vec![RangeRef::new(at, end)] };
+        select_pasted(cx, dest_sheet, area);
         Ok(())
     })?;
     if cut_move {
         s.clipboard = None;
     }
-    Ok(json!({"pasted": s.doc()?.selection.a1()}))
+    Ok(json!({"pasted": area.a1()}))
 }
 
 /// Applies a reference adjustment to every cell formula and defined name in the workbook.
@@ -2373,7 +2386,7 @@ const MOVE_MAX_CELLS: u64 = 4_000_000;
 fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
     const CMD: &str = "edit.moveCells";
     let sheet = s.doc()?.wb.active_sheet;
-    if target_sheet(s, p)? != sheet {
+    if target_sheet(s, p)? != sheet || sheet_of(s, p, "from")? != sheet || sheet_of(s, p, "to")? != sheet {
         return Err(bad(CMD, "cells move on the active sheet"));
     }
     let from = match str_param(p, "from") {

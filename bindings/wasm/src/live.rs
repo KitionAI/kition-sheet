@@ -337,7 +337,7 @@ impl SheetDocument {
             .find_map(|key| drawing_key(&params[key]))
             .or_else(|| params["ids"].as_array()?.first().and_then(drawing_key));
         let named = self
-            .named_sheet(params)
+            .command_target_sheet(command, params, None)
             .or_else(|| params["sheet"].as_str()?.strip_prefix("sheet:")?.parse().ok().and_then(|id| ids::sheet_index(wb, id)));
         let named_cell = (command == "cell.set")
             .then(|| kition_sheet_engine::cmd::formulas::named_cell(wb, named.unwrap_or(wb.active_sheet), params["name"].as_str()?).ok())

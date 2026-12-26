@@ -366,17 +366,21 @@ fn context_sheet(s: &Session, p: &Json) -> Result<usize> {
 /// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`).
 /// The sheet a maker puts its object on: the one `sheet` names, else the one the cell parameter
 /// `key` names (`Sheet2!B3`), else the active sheet. Other places (a chart's data) do not choose it.
+/// The two naming different sheets is refused.
 pub(crate) fn sheet_of(s: &Session, p: &Json, key: &str) -> Result<usize> {
-    if p.get("sheet").is_some() {
-        return target_sheet(s, p);
-    }
     let d = s.doc()?;
-    if let Some(text) = str_param(p, key)
-        && let (Some(name), _) = split_sheet(text)
-    {
-        return d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")));
+    let place = match str_param(p, key).map(split_sheet) {
+        Some((Some(name), _)) => Some(d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")))?),
+        _ => None,
+    };
+    if p.get("sheet").is_none_or(Json::is_null) {
+        return Ok(place.unwrap_or(d.wb.active_sheet));
     }
-    Ok(d.wb.active_sheet)
+    let sheet = target_sheet(s, p)?;
+    if place.is_some_and(|place| place != sheet) {
+        return Err(bad(key, format!("`{key}` and `sheet` name different sheets")));
+    }
+    Ok(sheet)
 }
 
 pub(crate) fn split_sheet(r: &str) -> (Option<String>, &str) {

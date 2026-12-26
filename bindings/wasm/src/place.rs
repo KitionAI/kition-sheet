@@ -527,6 +527,11 @@ impl SheetDocument {
             let mut entry = json!({"sheet":si,"range":at.a1(),"values":values});
             if let Some(value) = params.get("sheet") {
                 entry["sheet"] = value.clone();
+            } else if params["at"].as_str().is_some_and(|at| at.contains('!'))
+                && let Some(sheet) = wb.sheet(si)
+            {
+                // Named by its name, the paste holds the name as well.
+                entry["sheet"] = json!(sheet.name);
             }
             let mut under = self.call_premises("range.setValues", &entry)?.unwrap_or_default();
             let height = values.len();

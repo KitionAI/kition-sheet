@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-paste-names-sheet
+feature: sheet.edit.clipboard
+intent: >-
+  A paste whose cell names a sheet (Archive!B7) writes that sheet, whichever sheet is in view:
+  text, a web table, a copy, a cut, values only. The sheet in view, its cells and its selection
+  stay. A sheet that is not there, and a cell and a sheet that disagree, are refused; so is moving
+  cells from or to a sheet that is not in view.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/paste_sheets.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: paste_sheets
+  - cargo-test:
+      package: kition-sheet-kit
+      test: agent_clipboard
+      filter: an_agent_pastes_on_the_sheet_it_names
+  - cargo-test:
+      package: kition-sheet
+      test: paste_target_sheet
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
