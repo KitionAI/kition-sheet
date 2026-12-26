@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-csv-dates-1904
+feature: sheet.data.import
+intent: >-
+  A date imported from CSV text is the same day in a workbook that counts days from 1900 and in
+  one that counts from 1904.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/csv_import_dates.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: csv_import_dates
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"
