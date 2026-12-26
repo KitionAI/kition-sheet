@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-format-set-nothing
+feature: sheet.agent.act
+intent: >-
+  An agent's format.set with nothing to set, `{}` or a range alone, is refused and says what to give
+  in `style`. Before, it answered that it was done and formatted nothing. A person's call of the
+  same command still opens Format Cells.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: format.set {} answered an agent that it was done (2026-12-22)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: required_params, filter: an_agents_format_set_with_nothing_to_set_says_what_to_give }
+  - cargo-test: { package: kition-sheet-kit, filter: a_command_without_its_values_asks_the_editor_for_its_dialog }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

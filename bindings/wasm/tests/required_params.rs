@@ -122,6 +122,26 @@ fn a_call_that_would_open_a_dialog_says_what_it_lacks() {
     assert_eq!(doc.inspect().unwrap()["dialog"]["name"], json!("dataValidation"), "a person's call opens the dialog");
 }
 
+/// `format.set` with nothing to set is refused and says what it takes; it used to answer an agent
+/// that it was done. A person's call opens Format Cells.
+#[test]
+fn an_agents_format_set_with_nothing_to_set_says_what_to_give() {
+    for params in [json!({}), json!({ "range": "A1:C1" })] {
+        let mut doc = book();
+        let before = doc.inspect().unwrap();
+        let error = doc.execute_as("format.set", params.clone(), &agent()).expect_err("nothing to set");
+        for word in ["format.set", "`style`", "`style.borders`", "cell.merge"] {
+            assert!(error.contains(word), "{params} names {word}: {error}");
+        }
+        assert_eq!(doc.inspect().unwrap(), before, "no dialog, no change");
+        doc.execute("format.set", params).unwrap();
+        assert_eq!(doc.inspect().unwrap()["dialog"]["name"], json!("formatCells"), "a person's call opens the dialog");
+    }
+    let mut doc = book();
+    doc.execute_as("format.set", json!({ "range": "A1:C1", "style": { "font": { "bold": true } } }), &agent()).unwrap();
+    assert_eq!(doc.execute("cell.get", json!({ "cell": "C1" })).unwrap()["style"]["font"]["bold"], json!(true));
+}
+
 /// A sort without keys is by the range's first column, ascending, as the description says; it used
 /// to answer an agent that it was done and sort nothing.
 #[test]

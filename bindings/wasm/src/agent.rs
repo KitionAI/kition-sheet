@@ -154,11 +154,14 @@ pub(crate) fn complete(command: &str, mut params: Value) -> Value {
 
 /// What an agent's call lacks when its command asks the editor for the dialog `name`: no dialog
 /// opens for an agent, so the call is refused with this instead of answering that it is done.
-/// `None` for a call that has nothing to say: `format.set` without a format changes nothing, and
-/// `file.save` without a path leaves the file to the host, which writes it after the run.
+/// `None` for `file.save` without a path, which leaves the file to the host: it writes it after the
+/// run.
 pub(crate) fn needs(name: &str) -> Option<&'static str> {
     match name {
-        "formatCells" | "saveAs" | "saveChanges" => None,
+        "saveAs" | "saveChanges" => None,
+        "formatCells" => Some(
+            "give what to set in `style`, such as {\"font\": {\"bold\": true}} or {\"numberFormat\": \"0.00\"}; borders are `style.borders`, and cells are merged with cell.merge",
+        ),
         "dataValidation" => {
             Some("give the rule's `kind` (whole, decimal, list, date, time, textLength, custom or any), or `clear: true` to remove the range's rules")
         }
