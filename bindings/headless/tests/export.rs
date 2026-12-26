@@ -4,12 +4,14 @@
 //! no file of its own.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use kition_headless::{Headless, HostFolder, KitInfo};
 use kition_kit::KitDocument;
 use kition_kit_server::protocol::Origin;
 use kition_kit_server::{KitBackend, OpenRequest};
+use kition_kits::tools::{self, CallOptions};
+use kition_kits::{KitDefinition, KitManager};
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Map, Value, json};
 
@@ -116,4 +118,43 @@ fn the_agent_exports_every_declared_format_and_the_kit_writes_no_file() {
     assert!(kit.execute(&id, command, params(json!({ "format": "pdf", "path": target.to_string_lossy() })), Origin::Agent).is_err());
     assert!(!target.exists());
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// A `.ksheet` goes out as an `.xlsx` through `sheet_export`: a new file beside it that opens with the
+/// same values, and the answer's `note` says what the file does not hold.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ksheet_is_exported_to_a_new_xlsx_and_the_answer_says_what_is_left_out() {
+    let made = |steps: &[(&str, Value)]| {
+        let mut doc = SheetDocument::create("Plan.ksheet", 0, 0).unwrap();
+        for (command, params) in steps {
+            doc.execute(command, params.clone()).unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+        doc.save(Some("Plan.ksheet")).unwrap()
+    };
+    let values = ("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120], ["South", "=B2*2"]] }));
+    let pivot = json!({ "source": "Sheet1!A1:B3", "destination": "Report!A1", "rows": ["Region"], "values": ["Sales"] });
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Plan.ksheet"), made(std::slice::from_ref(&values))).unwrap();
+    let steps = [values, ("sheet.insert", json!({ "name": "Report" })), ("pivot.insert", pivot), ("sheet.delete", json!({ "sheet": "Sheet1" }))];
+    std::fs::write(dir.path().join("Report.ksheet"), made(&steps)).unwrap();
+    let kit = KitDefinition::from_manifest_text(MANIFEST).unwrap();
+    let kits = KitManager::new(Some(dir.path().to_path_buf()), vec![(kit, Some(PathBuf::from(env!("CARGO_BIN_EXE_kition-sheet"))))]);
+    let export = async |from: &str, to: &str| {
+        let input = json!({ "path": from, "to": to });
+        match tools::call_as(&kits, "sheet_export", &input, CallOptions::default(), "export").await.unwrap() {
+            Ok(output) => output.output,
+            Err(error) => panic!("{input}: {}", error.structured()),
+        }
+    };
+
+    let answer = export("Plan.ksheet", "Plan.xlsx").await;
+    assert_eq!((&answer["files"][0]["path"], &answer["files"][0]["created"]), (&json!("Plan.xlsx"), &json!(true)), "{answer}");
+    assert!(answer.get("note").is_none(), "{answer}");
+    let mut out = SheetDocument::open("Plan.xlsx", &std::fs::read(dir.path().join("Plan.xlsx")).unwrap()).unwrap();
+    let read = out.execute("cell.get", json!({ "cell": "B3" })).unwrap();
+    assert_eq!((&read["value"], &read["formula"]), (&json!(240.0), &json!("=B2*2")), "{read}");
+
+    let answer = export("Report.ksheet", "Report.xlsx").await;
+    assert!(answer["note"].as_str().is_some_and(|note| note.contains("on Report is saved as plain cells")), "{answer}");
+    kits.shutdown().await;
 }

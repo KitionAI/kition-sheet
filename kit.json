@@ -144,6 +144,11 @@
       "command": "file.export"
     },
     {
+      "extension": "xlsx",
+      "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "command": "file.export"
+    },
+    {
       "extension": "xltx",
       "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
       "command": "file.export"

@@ -20,7 +20,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Export…",
             ["File"],
             None,
-            "{format: pdf|csv|html|png|xltx, sheet?, pages?: \"1-3,5\", cells?: \"A1:F40\", scale?: 1..4, fitToPage?: bool, bom?: bool} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xltx the workbook as a template, png a picture of the sheet's cells (the kit's renderer)",
+            "{format: pdf|csv|html|png|xlsx|xltx, sheet?, pages?: \"1-3,5\", cells?: \"A1:F40\", scale?: 1..4, fitToPage?: bool, bom?: bool} → {format, extension, mime, bytes, data (base64), pages? (pdf)}; xlsx the whole workbook, xltx as a template, png a picture of the sheet's cells (the kit's renderer)",
             has_doc,
             export_file
         ),
@@ -163,10 +163,12 @@ fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"name": name, "base64": crate::io::base64_encode(&bytes), "bytes": bytes.len()}))
 }
 
+/// The media type of an Excel workbook (`.xlsx`).
+const XLSX_MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
 /// `file.saveCopy`: the workbook in the kit's own format, written to `path` (its extension: xlsx or
 /// xlsm) or answered as base64 `data`; the open workbook keeps its file and its unsaved state.
 fn save_copy(s: &mut Session, p: &Json) -> Result<Json> {
-    const MIME: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     match str_param(p, "path").filter(|path| !path.is_empty()) {
         Some(path) => {
             let lower = path.to_ascii_lowercase();
@@ -179,7 +181,7 @@ fn save_copy(s: &mut Session, p: &Json) -> Result<Json> {
         }
         None => {
             let bytes = copy_bytes(s.doc()?, "x.xlsx")?;
-            Ok(json!({"format": "xlsx", "extension": "xlsx", "mime": MIME, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)}))
+            Ok(json!({"format": "xlsx", "extension": "xlsx", "mime": XLSX_MIME, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)}))
         }
     }
 }
@@ -197,11 +199,12 @@ fn close(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// `file.export`: the workbook as PDF (as Print lays it out), one sheet as CSV or a web page, or
-/// the workbook as a template, answered as base64 (`data`) without writing a file or changing the
-/// workbook. `sheet` names one sheet and `pages` sheets by position (`1-3,5`); without them the
+/// the workbook as an Excel workbook or a template, answered as base64 (`data`) without writing a
+/// file or changing the workbook. `sheet` names one sheet and `pages` sheets by position (`1-3,5`); without them the
 /// active sheet. A picture (`png`) is the editor's renderer's, in the kit's binding.
 fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
-    let format = str_param(p, "format").ok_or_else(|| bad("file.export", "missing `format` (pdf, csv or html, or png, xltx)"))?.to_ascii_lowercase();
+    let format =
+        str_param(p, "format").ok_or_else(|| bad("file.export", "missing `format` (pdf, csv or html, or png, xlsx, xltx)"))?.to_ascii_lowercase();
     // A parameter that does not apply to the format is refused, not ignored (KitCommon CM-F3).
     let applies: &[&str] = match format.as_str() {
         "pdf" => &["sheet", "pages", "cells", "fitToPage"],
@@ -233,9 +236,10 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
             let bytes = with_bom(crate::io::save_bytes(&wb, &format!("x.{format}"))?, format == "csv" && bool_param(p, "bom") == Some(true));
             (bytes, mime, None)
         }
-        // The whole workbook as an Excel template (`.xltx`).
+        // The whole workbook as an Excel workbook, or as an Excel template (`.xltx`).
+        "xlsx" => (copy_bytes(s.doc()?, "x.xlsx")?, XLSX_MIME, None),
         "xltx" => (copy_bytes(s.doc()?, "x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None),
-        other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or png, xltx), not `{other}`"))),
+        other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or png, xlsx, xltx), not `{other}`"))),
     };
     let mut out = json!({"format": format, "extension": format, "mime": mime, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)});
     if let Some(pages) = pages {

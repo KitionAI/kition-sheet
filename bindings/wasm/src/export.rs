@@ -9,7 +9,7 @@ use serde_json::{Value as Json, json};
 
 use crate::draw::{Canvas, Rect};
 use crate::scheme::Palette;
-use crate::{ICON_ROOM, SheetDocument, WHITE, agent, engine_error, ids, shown_style, view};
+use crate::{ICON_ROOM, SheetDocument, WHITE, agent, check, engine_error, ids, shown_style, view};
 
 /// The most sheets a note names.
 const SHEETS_NAMED: usize = 5;
@@ -128,6 +128,13 @@ impl SheetDocument {
                 if let Some(note) = note {
                     answer["note"] = json!(note);
                 }
+            }
+        }
+        // The whole workbook in an Excel file: what of it is not there.
+        if matches!(format.as_str(), "xlsx" | "xltx") {
+            let state = self.doc_state()?;
+            if let Some(note) = check::left_out(&state.wb, &state.read, &format) {
+                answer["note"] = json!(note);
             }
         }
         Ok(answer)

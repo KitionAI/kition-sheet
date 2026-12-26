@@ -3,7 +3,7 @@
 The Sheet kit opens, edits and checks Excel workbooks (`.xlsx`) with a spreadsheet's commands and its own formula
 engine. An agent can read and write cells and formulas, format, sort and filter ranges, work with
 tables, charts and pivot tables, check the workbook for formula errors and broken names, and export
-it to PDF, PNG, CSV or HTML.
+it to PDF, PNG, CSV or HTML, or as an Excel workbook.
 
 <!-- agent-start -->
 ## Start here
@@ -81,7 +81,7 @@ The kit's prefix is `sheet`. Its tools are:
 | `sheet_run` | Runs a list of command steps; every change is a command |
 | `sheet_check` | What is wrong with the workbook, as diagnostics |
 | `sheet_create` | Makes a new `.xlsx` workbook |
-| `sheet_export` | Writes the workbook to a new PDF, PNG, CSV or HTML file |
+| `sheet_export` | Writes the workbook to a new PDF, PNG, CSV or HTML file, or a `.ksheet` as an `.xlsx` |
 | `sheet_draft_ready`, `sheet_draft_reopen` | Asks the person to review your draft, or takes it back to edit |
 
 Every tool takes `path`, the workbook's path in the workspace. With `draft: true` your edits go to
@@ -94,13 +94,17 @@ refused): `drawing.insert {"kind": "picture", "picture": {"path": "logo.png", "d
 `data.fromTextCsv {"path": "sales.csv"}` imports CSV into a new sheet (`{"text": …}` imports CSV
 text you give). Spelling (`spelling.check`) is not available.
 
-### Export one sheet
+### Export one sheet, or the whole workbook
 
 A CSV, HTML or PNG file holds one sheet: the one the workbook opens on, unless you name another by
 the id `sheet_inspect` lists, as in `sheet_export {"path": "Sales.xlsx", "to": "north.csv",
 "options": {"sheet": "sheet:2"}}`. `sheet.activate` does not choose it: after every call the
 workbook shows the sheet it showed before. A PDF takes `sheet` too, or several sheets by position (`"options": {"pages":
 "1-3"}`), and `cells` for a part of the sheet; PNG takes `cells` and `scale` (1 to 4), CSV `bom`.
+
+A `.ksheet` for someone with another spreadsheet: `sheet_export {"path": "Plan.ksheet", "to": "Plan.xlsx"}`
+writes the whole workbook, and `"to": "Plan.xltx"` a template of it. The answer's `note` names what
+the file does not hold; without one it holds everything.
 
 ### Export a workbook in DeepSeek Harness
 

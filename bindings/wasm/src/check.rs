@@ -17,7 +17,7 @@ use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
 use kition_sheet_engine::io::ReadReport;
-use kition_sheet_engine::model::{Sheet, Workbook};
+use kition_sheet_engine::model::{PivotTable, Sheet, Workbook};
 use serde_json::json;
 
 use crate::draw::Faces;
@@ -57,23 +57,43 @@ fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
             format!("Not kept from the file that was opened: {}.", lost.trim_end_matches('.')),
         ));
     }
-    for (sheet, pivot) in wb.sheets.iter().enumerate().flat_map(|(i, sheet)| sheet.pivots.iter().map(move |pivot| (i, pivot))) {
-        let Some(on) = wb.sheet(sheet).filter(|_| !kition_sheet_engine::io::keeps_pivot(wb, sheet, pivot)) else { continue };
-        found.push(
-            Diagnostic::new(
-                "sheet.not-kept",
-                Severity::Warning,
-                format!(
-                    "The pivot table {} on {} is saved as plain cells: its source {} is not in the workbook, or is too large.",
-                    pivot.name, on.name, pivot.source
-                ),
-            )
-            .on(at(on, pivot.anchor.a1())),
-        );
+    for (on, pivot, told) in plain_pivots(wb) {
+        found.push(Diagnostic::new("sheet.not-kept", Severity::Warning, told).on(at(on, pivot.anchor.a1())));
     }
     for note in &read.notes {
         found.push(Diagnostic::new("sheet.not-kept", Severity::Info, format!("{}.", note.trim_end_matches('.'))));
     }
+}
+
+/// The pivot tables an Excel file holds as the cells of their reports only, each with its sheet and
+/// what to say of it.
+fn plain_pivots(wb: &Workbook) -> impl Iterator<Item = (&Sheet, &PivotTable, String)> {
+    let pivots = wb.sheets.iter().enumerate().flat_map(|(index, sheet)| sheet.pivots.iter().map(move |pivot| (index, &**sheet, pivot)));
+    pivots.filter(move |&(index, _, pivot)| !kition_sheet_engine::io::keeps_pivot(wb, index, pivot)).map(|(_, sheet, pivot)| {
+        let told = format!(
+            "The pivot table {} on {} is saved as plain cells: its source {} is not in the workbook, or is too large.",
+            pivot.name, sheet.name, pivot.source
+        );
+        (sheet, pivot, told)
+    })
+}
+
+/// What an Excel workbook written of this one (`file.export` to `.xlsx` or `.xltx`) does not hold, in
+/// words; `None` when it holds all of it.
+pub fn left_out(wb: &Workbook, read: &ReadReport, format: &str) -> Option<String> {
+    const TOLD: usize = 5;
+    let mut lines: Vec<String> = Vec::new();
+    if wb.kept.has_macros() {
+        lines.push(format!("The workbook's macros are left out: a .{format} file holds none."));
+    }
+    lines.extend(plain_pivots(wb).map(|(_, _, told)| told));
+    lines.extend(read.losses().map(|lost| format!("Not kept from the file that was opened: {}.", lost.trim_end_matches('.'))));
+    let more = lines.len().saturating_sub(TOLD);
+    lines.truncate(TOLD);
+    if more > 0 {
+        lines.push(format!("And {more} more, which sheet_check lists."));
+    }
+    (!lines.is_empty()).then(|| lines.join(" "))
 }
 
 /// What the person who opened a file is told when a save of it may lose something: the first

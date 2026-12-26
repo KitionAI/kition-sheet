@@ -971,7 +971,7 @@ features:
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, bindings/wasm/src/export.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/App.tsx]
     target: "Excel"
     gap: Export as PDF, CSV and web page run in the editor through the host (regressions/issue-export-through-host); Print and Print Preview have no editor case, and no case reopens an exported file.
-    cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host, regressions/issue-export-names-its-sheet, regressions/issue-pdf-cut-text, regressions/issue-picture-cuts-running-text, regressions/issue-sparse-text-export]
+    cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host, regressions/issue-export-names-its-sheet, regressions/issue-pdf-cut-text, regressions/issue-picture-cuts-running-text, regressions/issue-sparse-text-export, regressions/issue-export-ksheet-as-xlsx]
     since: "2026-11-17"
   - id: sheet.cells.entry
     title: "Enter, set and fill cell values, rich text and checkboxes"

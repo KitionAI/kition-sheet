@@ -5,8 +5,11 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::KitDocument;
+use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
+
+mod common;
 
 fn book() -> SheetDocument {
     let mut doc = SheetDocument::create("Sales.xlsx", 64, 36).unwrap();
@@ -101,6 +104,132 @@ fn the_manifest_declares_the_exports() {
         assert_eq!((answer["extension"].as_str(), answer["mime"].as_str()), (Some(extension), Some(mime)));
         assert!(!bytes(&answer).is_empty());
     }
+}
+
+/// The `.xlsx` that `file.export` answers, opened.
+fn exported(doc: &mut SheetDocument) -> (SheetDocument, Value) {
+    let answer = doc.execute("file.export", json!({ "format": "xlsx" })).unwrap();
+    assert_eq!((answer["extension"].as_str(), answer["mime"].as_str()), (Some("xlsx"), Some(XLSX)), "{answer}");
+    (SheetDocument::open("Out.xlsx", &bytes(&answer)).unwrap(), answer)
+}
+
+const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/// A `.ksheet` goes out as an Excel workbook, whole: opened again it has the same cells, formulas,
+/// formats, merges, links, tables, objects and comments, and the answer has nothing to say of what
+/// is left out. The workbook stays what it was.
+#[test]
+fn a_ksheet_is_exported_as_an_excel_workbook_that_opens_the_same() {
+    let mut doc = SheetDocument::create("Sales.ksheet", 0, 0).unwrap();
+    for (command, params) in [
+        (
+            "range.setValues",
+            json!({ "range": "A1", "values": [["Region", "Q1", "Q2", "Total"], ["North", 1200, 1350.5, "=B2+C2"], ["South", 800, 950, "=SUM(B3:C3)"], ["2027-04-18", true, "<&>", ""]] }),
+        ),
+        (
+            "format.set",
+            json!({ "range": "A1:D1", "style": { "font": { "bold": true, "color": { "rgb": "#FFFFFF" } }, "fill": { "color": { "rgb": "#1F4E78" } }, "align": { "horizontal": "center" } } }),
+        ),
+        ("format.set", json!({ "range": "B2:D3", "style": { "numberFormat": "#,##0.00" } })),
+        ("cell.merge", json!({ "range": "A6:C7" })),
+        ("link.insert", json!({ "cell": "A9", "target": "https://example.com/" })),
+        (
+            "drawing.insert",
+            json!({ "kind": "chart", "range": "A1:C3", "chart": { "kind": "column", "title": "Sales by region" }, "frame": { "x": 300, "y": 12, "width": 360, "height": 220.5 } }),
+        ),
+        (
+            "drawing.insert",
+            json!({ "kind": "shape", "geometry": { "preset": "ellipse" }, "frame": { "x": 24, "y": 240, "width": 96, "height": 30 }, "text": "Note" }),
+        ),
+        ("comment.add", json!({ "cell": "B2", "body": "Is this right?", "author": "Ann" })),
+        ("comment.reply", json!({ "cell": "B2", "body": "Yes", "author": "Bo" })),
+        ("sheet.insert", json!({ "name": "Costs" })),
+        ("range.setValues", json!({ "range": "A1", "values": [["Item", "Cost"], ["Rent", 12], ["Food", "=Sheet1!B2"]] })),
+        ("table.insert", json!({ "range": "A1:B3" })),
+    ] {
+        doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+    }
+    // From the file, as the tools have it.
+    let file = doc.save(Some("Sales.ksheet")).unwrap();
+    let mut doc = SheetDocument::open("Sales.ksheet", &file).unwrap();
+    let before = doc.save(Some("Sales.ksheet")).unwrap();
+    let (mut out, answer) = exported(&mut doc);
+    assert!(answer.get("note").is_none() && answer.get("sheet").is_none(), "{answer}");
+    assert!(doc.save(Some("Sales.ksheet")).unwrap() == before, "the workbook is as it was");
+
+    let cell = |doc: &mut SheetDocument, sheet: &str, at: &str| {
+        let mut read = doc.execute("cell.get", json!({ "cell": format!("{sheet}!{at}") })).unwrap();
+        // Compared below, without the ids each file gives them.
+        read.as_object_mut().unwrap().remove("comment");
+        read
+    };
+    for (sheet, columns, rows) in [("Sheet1", 'A'..='D', 9), ("Costs", 'A'..='B', 3)] {
+        for at in columns.flat_map(|column| (1..=rows).map(move |row| format!("{column}{row}"))) {
+            assert_eq!(cell(&mut out, sheet, &at), cell(&mut doc, sheet, &at), "{sheet}!{at}");
+        }
+    }
+    assert_eq!(cell(&mut out, "Sheet1", "D3")["value"], json!(1750.0));
+    let comments = |doc: &mut SheetDocument| -> Vec<Value> {
+        let threads = doc.execute("comment.list", json!({})).unwrap();
+        let said = |thread: &Value| thread["comments"].as_array().unwrap().iter().map(|one| json!([one["name"], one["body"]])).collect::<Value>();
+        threads.as_array().unwrap().iter().map(|thread| json!([thread["anchor"]["label"], thread["resolved"], said(thread)])).collect()
+    };
+    assert_eq!(comments(&mut out), [json!(["Sheet1!B2", false, [["Ann", "Is this right?"], ["Bo", "Yes"]]])]);
+    assert_eq!(comments(&mut out), comments(&mut doc));
+    let objects = |doc: &mut SheetDocument| -> Vec<Value> {
+        doc.execute("sheet.activate", json!({ "sheet": "Sheet1" })).unwrap();
+        let read = doc.execute("drawing.describe", json!({})).unwrap();
+        let part = |object: &Value| json!([object["kind"], object["frame"], object["geometry"], object["chart"]["kind"], object["chart"]["title"]]);
+        read["objects"].as_array().unwrap().iter().map(part).collect()
+    };
+    let drawn = objects(&mut out);
+    assert_eq!(drawn.len(), 2, "{drawn:?}");
+    assert_eq!(drawn, objects(&mut doc));
+    let (theirs, ours) = (common::view(&mut out).unwrap(), common::view(&mut doc).unwrap());
+    let tables = |wb: &Workbook| {
+        wb.sheets.iter().flat_map(|sheet| sheet.tables.iter().map(|table| (table.name.clone(), table.range.a1()))).collect::<Vec<_>>()
+    };
+    assert_eq!(tables(&theirs).len(), 1);
+    assert_eq!(tables(&theirs), tables(&ours));
+}
+
+/// What an Excel workbook does not hold of the workbook is said in the answer's `note`: a pivot table
+/// whose source is gone, macros (an `.xlsx` holds none), and what the file that was opened had and
+/// the workbook does not.
+#[test]
+fn an_export_as_an_excel_workbook_says_what_it_leaves_out() {
+    let note = |doc: &mut SheetDocument, format: &str| doc.execute("file.export", json!({ "format": format })).unwrap()["note"].clone();
+    let mut doc = SheetDocument::create("Plan.ksheet", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120], ["South", 80]] })).unwrap();
+    doc.execute("sheet.insert", json!({ "name": "Report" })).unwrap();
+    let pivot = json!({ "source": "Sheet1!A1:B3", "destination": "Report!A1", "rows": ["Region"], "values": ["Sales"] });
+    doc.execute("pivot.insert", pivot).unwrap();
+    assert_eq!(note(&mut doc, "xlsx"), Value::Null, "nothing is left out");
+    doc.execute("sheet.delete", json!({ "sheet": "Sheet1" })).unwrap();
+    for format in ["xlsx", "xltx"] {
+        let told = note(&mut doc, format);
+        assert!(told.as_str().is_some_and(|told| told.contains("on Report is saved as plain cells")), "{format}: {told}");
+    }
+
+    let mut wb = Workbook::new();
+    wb.kept = KeptParts {
+        parts: vec![KeptPart {
+            name: "xl/vbaProject.bin".into(),
+            content_type: "application/vnd.ms-office.vbaProject".into(),
+            data: vec![0xD0, 0xCF, 0x11, 0xE0, 1, 2, 3],
+            rels: vec![],
+        }],
+        workbook: vec![KeptRel {
+            id: "rId42".into(),
+            ty: "http://schemas.microsoft.com/office/2006/relationships/vbaProject".into(),
+            target: "xl/vbaProject.bin".into(),
+            external: false,
+        }],
+        ..KeptParts::default()
+    };
+    let mut with_macros = SheetDocument::open("Plan.xlsm", &kition_sheet_engine::io::save_bytes(&wb, "Plan.xlsm").unwrap()).unwrap();
+    let told = note(&mut with_macros, "xlsx");
+    assert!(told.as_str().is_some_and(|told| told.contains("macros are left out")), "{told}");
 }
 
 const LONG: &str = "Total revenue for Q1 2026 in all regions";

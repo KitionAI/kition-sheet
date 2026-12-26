@@ -2371,7 +2371,7 @@
   }
  },
  "file.export": {
-  "description": "Writes the workbook in another format and answers the file as base64 (`data`) for the host to write as a new file; nothing is written and the workbook does not change. PDF lays the sheets out as Print does. CSV and a web page (HTML) hold one sheet and PNG is a picture of one sheet's cells: `sheet` names it, and without it the file holds the active sheet, the one the workbook opens on. The answer names that sheet, and its `note` says when it is empty while others hold data. XLTX is the workbook as a template.",
+  "description": "Writes the workbook in another format and answers the file as base64 (`data`) for the host to write as a new file; nothing is written and the workbook does not change. PDF lays the sheets out as Print does. CSV and a web page (HTML) hold one sheet and PNG is a picture of one sheet's cells: `sheet` names it, and without it the file holds the active sheet, the one the workbook opens on. The answer names that sheet, and its `note` says when it is empty while others hold data. XLSX is the whole workbook as an Excel workbook, for a `.ksheet` that has to open elsewhere, and XLTX is the workbook as a template; `note` says what of it the file does not hold.",
   "output": {
    "additionalProperties": true,
    "properties": {
@@ -2391,6 +2391,7 @@
       "csv",
       "html",
       "png",
+      "xlsx",
       "xltx"
      ],
      "type": "string"
@@ -2415,11 +2416,11 @@
      "type": "string"
     },
     "sheet": {
-     "description": "The id of the sheet the file holds, such as \"sheet:2\"; not with `pages` of a PDF and not for XLTX",
+     "description": "The id of the sheet the file holds, such as \"sheet:2\"; not with `pages` of a PDF and not for XLSX and XLTX",
      "type": "string"
     },
     "note": {
-     "description": "Only when the sheet the file holds is empty and others hold data: which sheets do, and how to export one",
+     "description": "Only when there is something to know: the sheet the file holds is empty and others hold data (which do, and how to export one), or an XLSX or XLTX file does not hold all of the workbook (what it leaves out)",
      "type": "string"
     }
    },
@@ -2433,6 +2434,7 @@
      "csv",
      "html",
      "png",
+     "xlsx",
      "xltx"
     ],
     "required": true,
