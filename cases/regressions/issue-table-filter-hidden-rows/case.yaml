@@ -3,7 +3,9 @@ id: regressions/issue-table-filter-hidden-rows
 feature: sheet.data.sort-filter
 intent: >-
   Deleting the rows in view of a filtered table keeps the rows its filter hides, as a sheet's own
-  filter does; formatting a range leaves them alone. Undo brings the deleted rows back.
+  filter does; formatting a range leaves them alone. A row hidden by hand that the filter lets
+  through is deleted and formatted like any other. A command on nothing but rows the filter hides
+  changes nothing and is no step to undo. Undo brings the deleted rows back.
 layer: gate
 dimension: data-safety
 source:

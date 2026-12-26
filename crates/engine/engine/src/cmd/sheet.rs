@@ -605,11 +605,11 @@ pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
     Ok(out)
 }
 
-/// The lines of `at..at + count` a delete takes: the rows a filter hides (the sheet's or a
-/// table's) stay, only the rows in view are deleted, as runs from the bottom.
-fn deleted_runs(sh: &Sheet, axis: Axis, at: u32, count: u32) -> Vec<(u32, u32)> {
+/// The lines of `at..at + count` a delete takes, as runs from the bottom: all but the rows of
+/// `left_out`, which a filter hides (the sheet's or a table's).
+fn deleted_runs(axis: Axis, at: u32, count: u32, left_out: &std::collections::HashSet<u32>) -> Vec<(u32, u32)> {
     let end = at.saturating_add(count).min(if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS });
-    let kept = |l: u32| axis == Axis::Rows && super::format::filtered_out(sh, l);
+    let kept = |l: u32| left_out.contains(&l);
     let mut runs: Vec<(u32, u32)> = Vec::new();
     if !(at..end).any(kept) {
         return vec![(at, end - at)];
@@ -631,10 +631,21 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
     let sheet = target_sheet(s, p)?;
     let blocks = line_blocks(s, p, axis, false)?;
     let runs: Vec<(u32, u32)> = {
-        let d = s.doc()?;
-        let sh = d.wb.sheet(sheet).ok_or_else(|| bad("sheet", "no such sheet"))?;
-        blocks.iter().flat_map(|&(at, count)| deleted_runs(sh, axis, at, count)).collect()
+        let wb = &s.doc()?.wb;
+        let left_out = match axis {
+            Axis::Rows => {
+                let named: Vec<RangeRef> =
+                    blocks.iter().map(|&(at, count)| RangeRef::rows(at, at.saturating_add(count - 1).min(MAX_ROWS - 1))).collect();
+                super::data::left_out(wb, sheet, &named)
+            }
+            Axis::Cols => Default::default(),
+        };
+        blocks.iter().flat_map(|&(at, count)| deleted_runs(axis, at, count, &left_out)).collect()
     };
+    // Every row named is one a filter leaves out: nothing changes, and no step is made of it.
+    if runs.is_empty() {
+        return Ok(Json::Null);
+    }
     for &(at, count) in &runs {
         check_lines_protection(s, p, axis, at, count, false)?;
     }

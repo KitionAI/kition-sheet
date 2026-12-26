@@ -713,15 +713,24 @@ fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
 /// Which rows of a filter's range fail its criteria: (row, hidden) for every row below its header.
 fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, FilterCriterion)]) -> Vec<(u32, bool)> {
     let mut hide = Vec::new();
-    // Precompute per-column numbers for top/average.
-    let mut col_stats: std::collections::HashMap<u32, (Vec<f64>, f64)> = std::collections::HashMap::new();
+    // Per column, the number a top or an average is told by.
+    let mut bounds: std::collections::HashMap<u32, f64> = std::collections::HashMap::new();
     for (off, c) in criteria {
-        if matches!(c, FilterCriterion::Top10 { .. } | FilterCriterion::AboveAverage(_)) {
+        let numbers = || -> Vec<f64> {
             let col = r.start.col + off;
-            let nums: Vec<f64> = (r.start.row + 1..=r.end.row).filter_map(|row| sh.value(CellRef::new(row, col)).as_f64()).collect();
-            let avg = if nums.is_empty() { 0.0 } else { nums.iter().sum::<f64>() / nums.len() as f64 };
-            col_stats.insert(*off, (nums, avg));
-        }
+            (r.start.row + 1..=r.end.row).filter_map(|row| sh.value(CellRef::new(row, col)).as_f64()).collect()
+        };
+        let bound = match c {
+            FilterCriterion::Top10 { bottom, percent, count } => {
+                let mut sorted = numbers();
+                sorted.sort_by(|a, b| if *bottom { a.partial_cmp(b) } else { b.partial_cmp(a) }.unwrap_or(Ordering::Equal));
+                let k = if *percent { ((sorted.len() as f64) * *count).ceil() as usize } else { *count as usize };
+                sorted.get(k.clamp(1, sorted.len().max(1)) - 1).copied()
+            }
+            FilterCriterion::AboveAverage(_) => Some(numbers()).filter(|n| !n.is_empty()).map(|n| n.iter().sum::<f64>() / n.len() as f64),
+            _ => None,
+        };
+        bounds.extend(bound.map(|bound| (*off, bound)));
     }
     for row in r.start.row + 1..=r.end.row {
         let mut visible = true;
@@ -747,27 +756,12 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
                         None => x,
                     }
                 }
-                FilterCriterion::Top10 { bottom, percent, count } => match (v.as_f64(), col_stats.get(off)) {
-                    (Some(n), Some((nums, _))) => {
-                        let mut sorted = nums.clone();
-                        sorted.sort_by(|a, b| if *bottom { a.partial_cmp(b) } else { b.partial_cmp(a) }.unwrap_or(Ordering::Equal));
-                        let k = if *percent { ((sorted.len() as f64) * *count).ceil() as usize } else { *count as usize };
-                        let k = k.clamp(1, sorted.len().max(1));
-                        let thr = sorted.get(k - 1).copied().unwrap_or(n);
-                        if *bottom { n <= thr } else { n >= thr }
-                    }
-                    _ => false,
-                },
-                FilterCriterion::AboveAverage(above) => match (v.as_f64(), col_stats.get(off)) {
-                    (Some(n), Some((_, avg))) => {
-                        if *above {
-                            n > *avg
-                        } else {
-                            n < *avg
-                        }
-                    }
-                    _ => false,
-                },
+                FilterCriterion::Top10 { bottom, .. } => {
+                    v.as_f64().zip(bounds.get(off)).is_some_and(|(n, last)| if *bottom { n <= *last } else { n >= *last })
+                }
+                FilterCriterion::AboveAverage(above) => {
+                    v.as_f64().zip(bounds.get(off)).is_some_and(|(n, avg)| if *above { n > *avg } else { n < *avg })
+                }
                 FilterCriterion::FillColor(col) => wb.styles.get(sh.style_id(c)).fill.fg == *col,
                 FilterCriterion::FontColor(col) => wb.styles.get(sh.style_id(c)).font.color == *col,
             };
@@ -779,6 +773,30 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
         hide.push((row, !visible));
     }
     hide
+}
+
+/// The rows a filter leaves out among those of `named`, which formatting, pasting formats and deleting
+/// rows leave alone: the hidden ones that fail its criteria. One that meets them was hidden by hand and
+/// is the command's as any other; under the sheet's own filter, where its value may have changed since
+/// the filter ran, only when every row named is hidden.
+pub(crate) fn left_out(wb: &Workbook, sheet: usize, named: &[RangeRef]) -> std::collections::HashSet<u32> {
+    let mut out = std::collections::HashSet::new();
+    let Some(sh) = wb.sheet(sheet) else { return out };
+    let is_named = |row: u32| named.iter().any(|r| r.start.row <= row && row <= r.end.row);
+    let hidden: std::collections::HashSet<u32> = sh.rows.iter().filter(|(row, info)| info.hidden && is_named(**row)).map(|(row, _)| *row).collect();
+    if hidden.is_empty() {
+        return out;
+    }
+    let in_view = named.iter().any(|r| (r.start.row..=r.end.row).any(|row| !hidden.contains(&row)));
+    for scope in filter_scopes(sh).into_iter().filter(|scope| !scope.criteria.is_empty()) {
+        if !hidden.iter().any(|row| scope.range.start.row < *row && *row <= scope.range.end.row) {
+            continue;
+        }
+        let own = scope.table.is_none();
+        let rows = filtered_rows(wb, sh, scope.range, &scope.criteria).into_iter();
+        out.extend(rows.filter(|(row, fails)| hidden.contains(row) && (*fails || (own && in_view))).map(|(row, _)| row));
+    }
+    out
 }
 
 /// Hides the rows of a filter's range that fail its criteria and shows the others.

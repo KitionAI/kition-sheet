@@ -2297,6 +2297,7 @@ fn paint_formats(s: &mut Session, wb: &std::sync::Arc<kition_sheet_model::Workbo
     let source_of = move |c: CellRef| {
         CellRef::new(src.start.row + (c.row.saturating_sub(dest.start.row)) % h, src.start.col + (c.col.saturating_sub(dest.start.col)) % w)
     };
+    let left_out = super::data::left_out(&s.doc()?.wb, dest_sheet, &[dest]);
     edit(s, |cx| {
         let mut styles: std::collections::HashMap<StyleId, StyleId> = std::collections::HashMap::new();
         let mut map = |cx: &mut Ctx<'_>, st: StyleId| -> StyleId {
@@ -2343,7 +2344,7 @@ fn paint_formats(s: &mut Session, wb: &std::sync::Arc<kition_sheet_model::Workbo
             let sh = cx.sheet_mut(dest_sheet)?;
             sh.merges.retain(|m| !m.intersects(&dest));
             for c in dest.iter() {
-                if cx.wb.sheet(dest_sheet).is_some_and(|sh| crate::cmd::format::filtered_out(sh, c.row)) {
+                if left_out.contains(&c.row) {
                     continue;
                 }
                 // A cell of a table gives the look its table style shows: its fill,

@@ -221,6 +221,12 @@ pub(crate) fn apply_style(s: &mut Session, p: &Json, f: impl Fn(&mut Style)) -> 
     if s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.protection.as_ref().is_some_and(|pr| !pr.format_cells)) {
         return Err(EngineError::Other("The cell or chart you're trying to change is on a protected sheet.".into()));
     }
+    // Rows a filter hides are left as they are; rows hidden by hand are formatted.
+    let left_out = super::data::left_out(&s.doc()?.wb, sheet, &ranges);
+    let is_left_out = |r: &RangeRef| !r.is_full_rows() && !r.is_full_cols() && (r.start.row..=r.end.row).all(|row| left_out.contains(&row));
+    if !ranges.is_empty() && ranges.iter().all(is_left_out) {
+        return Ok(Json::Null);
+    }
     edit(s, |cx| {
         let mut cache: std::collections::HashMap<StyleId, StyleId> = std::collections::HashMap::new();
         for r in &ranges {
@@ -267,8 +273,7 @@ pub(crate) fn apply_style(s: &mut Session, p: &Json, f: impl Fn(&mut Style)) -> 
                 cx.fit_rows.extend((r.start.row..=r.end.row).map(|row| (sheet, row)));
             }
             for c in r.iter() {
-                // Rows a filter hides are left as they are; rows hidden by hand are formatted.
-                if cx.wb.sheet(sheet).is_some_and(|sh| filtered_out(sh, c.row)) {
+                if left_out.contains(&c.row) {
                     continue;
                 }
                 let st = cx.wb.sheet(sheet).map(|sh| sh.style_id(c)).unwrap_or_default();
@@ -281,15 +286,6 @@ pub(crate) fn apply_style(s: &mut Session, p: &Json, f: impl Fn(&mut Style)) -> 
         }
         Ok(Json::Null)
     })
-}
-
-/// Whether a filter hides `row` (the sheet's AutoFilter or a table's, with criteria over it):
-/// formatting, pasting formats and deleting rows leave such rows alone.
-pub(crate) fn filtered_out(sheet: &Sheet, row: u32) -> bool {
-    let within = |range: RangeRef| range.start.row < row && row <= range.end.row;
-    sheet.is_row_hidden(row)
-        && (sheet.autofilter.as_ref().is_some_and(|f| !f.criteria.is_empty() && within(f.range))
-            || sheet.tables.iter().any(|t| !t.criteria.is_empty() && super::data::table_filter_range(t).is_some_and(within)))
 }
 
 /// A rich text cell at `c` restyled from `old` to `new`: its runs forget each font property the

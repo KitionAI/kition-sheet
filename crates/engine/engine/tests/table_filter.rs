@@ -124,3 +124,66 @@ fn formatting_a_range_leaves_the_rows_a_table_filter_hides() {
     let bold = |row: u32| wb.styles.get(wb.active().unwrap().style_id(kition_sheet_core::CellRef::new(row - 1, 0))).font.bold;
     assert_eq!((2..=6).filter(|r| bold(*r)).collect::<Vec<_>>(), [2, 4]);
 }
+
+/// The rows of A2:A6 in bold.
+fn bold(s: &Session) -> Vec<u32> {
+    let wb = &s.doc().unwrap().wb;
+    (2..=6).filter(|r| wb.styles.get(wb.active().unwrap().style_id(kition_sheet_core::CellRef::new(r - 1, 0))).font.bold).collect()
+}
+
+#[test]
+fn a_row_hidden_by_hand_that_the_filter_lets_through_is_deleted_and_formatted() {
+    let hand_hidden = || {
+        let mut s = fruit();
+        run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["苹果"]}));
+        run(&mut s, "row.hide", json!({"rows": "2:2"}));
+        assert_eq!(hidden(&s), [2, 3, 5, 6]);
+        s
+    };
+    let mut s = hand_hidden();
+    run(&mut s, "row.delete", json!({"rows": "2:2"}));
+    assert_eq!(column_a(&s, 5), ["名称", "香蕉", "苹果", "橙子", ""]);
+    // With a row in view, and without the one the filter hides between them.
+    let mut s = hand_hidden();
+    run(&mut s, "row.delete", json!({"rows": "2:4"}));
+    assert_eq!(column_a(&s, 4), ["名称", "香蕉", "橙子", ""]);
+    let mut s = hand_hidden();
+    run(&mut s, "format.bold", json!({"range": "A2:B2"}));
+    assert_eq!(bold(&s), [2]);
+    run(&mut s, "format.bold", json!({"range": "A2:A6", "bold": true}));
+    assert_eq!(bold(&s), [2, 4]);
+}
+
+#[test]
+fn a_command_on_rows_the_filter_leaves_out_is_no_step() {
+    let mut s = fruit();
+    run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["苹果"]}));
+    let (wb, steps) = (s.doc().unwrap().wb.clone(), s.doc().unwrap().undo.len());
+    run(&mut s, "row.delete", json!({"rows": "3:3"}));
+    run(&mut s, "format.bold", json!({"range": "A5:B6"}));
+    assert!(std::sync::Arc::ptr_eq(&wb, &s.doc().unwrap().wb), "the workbook is the one it was");
+    assert_eq!(s.doc().unwrap().undo.len(), steps);
+}
+
+#[test]
+fn the_sheet_s_own_filter_keeps_what_it_hid_when_a_value_changed_since() {
+    let filtered = || {
+        let mut s = Session::new();
+        s.new_workbook();
+        run(&mut s, "range.setValues", json!({"range": "A1", "values": [["n"], [1], [2], [1], [3]]}));
+        run(&mut s, "data.filter", json!({"range": "A1:A5"}));
+        run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["1"]}));
+        assert_eq!(hidden(&s), [3, 5]);
+        s
+    };
+    let mut s = filtered();
+    run(&mut s, "cell.set", json!({"cell": "A3", "input": "1"}));
+    assert_eq!(hidden(&s), [3, 5], "a filter does not run again by itself");
+    run(&mut s, "row.delete", json!({"rows": "2:4"}));
+    assert_eq!(column_a(&s, 4), ["n", "1", "3", ""], "only the rows in view went");
+    // Named alone, a row hidden by hand is the one meant.
+    let mut s = filtered();
+    run(&mut s, "row.hide", json!({"rows": "2:2"}));
+    run(&mut s, "row.delete", json!({"rows": "2:2"}));
+    assert_eq!(column_a(&s, 4), ["n", "2", "1", "3"]);
+}
