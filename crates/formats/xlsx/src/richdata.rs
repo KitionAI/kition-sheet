@@ -127,12 +127,12 @@ pub fn read(cx: &mut Ctx<'_>, workbook_rels: &[Rel]) -> Result<Vec<Option<Arc<Ce
     }
     // Support workbook-owned parts and the implicit owner chain described by MS-XLSX.
     let mut rels = workbook_rels.to_vec();
-    rels.extend(cx.pkg.rels(&metadata_path)?);
+    rels.extend(cx.optional_rels(&metadata_path)?);
     let Some(data_path) = part(cx, &rels, "rdRichValue") else {
         cx.warn("missing rich-value data relationship; cell pictures were not loaded");
         return Ok(vec![]);
     };
-    rels.extend(cx.pkg.rels(&data_path)?);
+    rels.extend(cx.optional_rels(&data_path)?);
     let (Some(structure_path), Some(image_rels_path)) = (part(cx, &rels, "rdRichValueStructure"), part(cx, &rels, "richValueRel")) else {
         cx.warn("missing rich-value structure or image relationships; cell pictures were not loaded");
         return Ok(vec![]);
@@ -140,7 +140,7 @@ pub fn read(cx: &mut Ctx<'_>, workbook_rels: &[Rel]) -> Result<Vec<Option<Arc<Ce
     let Some(data) = read_xml(cx, &data_path, "rvData")? else { return Ok(vec![]) };
     let Some(structures) = read_xml(cx, &structure_path, "rvStructures")? else { return Ok(vec![]) };
     let Some(image_rel_list) = read_xml(cx, &image_rels_path, "richValueRels")? else { return Ok(vec![]) };
-    let image_rels = cx.pkg.rels(&image_rels_path)?;
+    let image_rels = cx.optional_rels(&image_rels_path)?;
     let structures = entries(cx, &structures, "s")?;
     let image_rel_list = entries(cx, &image_rel_list, "rel")?;
     let values = entries(cx, &data, "rv")?;

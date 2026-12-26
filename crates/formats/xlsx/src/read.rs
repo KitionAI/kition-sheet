@@ -71,17 +71,30 @@ impl Ctx<'_> {
     }
     /// Reads and parses an optional part: problems other than size limits become warnings.
     pub fn optional_xml(&mut self, part: &str) -> Result<Option<El>, IoError> {
-        match self.pkg.read_xml(part) {
-            Ok(Some(e)) => Ok(Some(e)),
-            Ok(None) => {
-                self.warn(format!("missing part {part}"));
-                Ok(None)
-            }
+        let read = self.pkg.read_xml(part);
+        if matches!(read, Ok(None)) {
+            self.warn(format!("missing part {part}"));
+        }
+        self.optional(part, read)
+    }
+    /// An optional part's bytes, likewise; one the package does not have is `None`.
+    pub fn optional_part(&mut self, part: &str) -> Result<Option<Vec<u8>>, IoError> {
+        let read = self.pkg.read(part);
+        self.optional(part, read)
+    }
+    /// The relationships of a part, likewise: none when they cannot be read.
+    pub fn optional_rels(&mut self, part: &str) -> Result<Vec<Rel>, IoError> {
+        let read = self.pkg.rels(part).map(Some);
+        Ok(self.optional(&format!("the relationships of {part}"), read)?.unwrap_or_default())
+    }
+    fn optional<T>(&mut self, what: &str, read: Result<Option<T>, IoError>) -> Result<Option<T>, IoError> {
+        match read {
             Err(IoError::TooLarge(m)) => Err(IoError::TooLarge(m)),
             Err(e) => {
-                self.warn(format!("skipped {part}: {e}"));
+                self.warn(format!("skipped {what}: {e}"));
                 Ok(None)
             }
+            read => read,
         }
     }
 }
@@ -109,7 +122,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         char_px: kition_sheet_model::units::char_width_px(kition_sheet_model::DEFAULT_FONT, kition_sheet_model::DEFAULT_FONT_SIZE),
         auto_row_px: crate::FILE_DEFAULT_ROW_PX,
     };
-    let root_rels = cx.pkg.rels("")?;
+    let root_rels = cx.optional_rels("")?;
     let wb_part = find_rel(&root_rels, "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "xl/workbook.xml".into());
     let wb_xml = match cx.pkg.read_xml(&wb_part)? {
         Some(x) => x,
@@ -273,13 +286,16 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             continue;
         }
         let name = unique_name(&wb, &name, i);
-        let mut sheet = match crate::sheet_read::read_sheet(&mut cx, &rel.target, &name) {
-            Ok(s) => s,
-            Err(IoError::TooLarge(m)) => return Err(IoError::TooLarge(m)),
-            Err(e) => {
-                cx.warn(format!("sheet \"{name}\" could not be read: {e}"));
-                Sheet::new(name.clone())
-            }
+        // A sheet that is there and cannot be read fails the open: shown empty, it would be saved
+        // empty.
+        let mut sheet = if cx.pkg.has(&rel.target) {
+            crate::sheet_read::read_sheet(&mut cx, &rel.target, &name).map_err(|e| match e {
+                IoError::TooLarge(m) => IoError::TooLarge(m),
+                e => IoError::Format(format!("sheet \"{name}\" cannot be read: {e}")),
+            })?
+        } else {
+            cx.warn(format!("sheet \"{name}\" is empty: its part {} is missing", rel.target));
+            Sheet::new(name.clone())
         };
         match crate::pivot::read_pivots(&mut cx, &mut pivot_caches, &rel.target, &name) {
             Ok(p) => sheet.pivots = p,

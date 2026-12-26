@@ -6,6 +6,7 @@ mod checkbox_tests;
 mod comment_parts;
 mod comment_tests;
 mod csv_tests;
+mod damaged_parts;
 mod diagram_tests;
 mod doc_id;
 mod drawing_ids;

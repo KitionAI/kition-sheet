@@ -1110,7 +1110,7 @@ fn read_cache(cx: &mut Ctx<'_>, part: &str, sheet_name: &str) -> Option<CacheIn>
 
 /// Reads the pivot tables related to a worksheet part.
 pub fn read_pivots(cx: &mut Ctx<'_>, caches: &mut CachesIn, sheet_part: &str, sheet_name: &str) -> Result<Vec<PivotTable>, IoError> {
-    let rels = cx.pkg.rels(sheet_part)?;
+    let rels = cx.optional_rels(sheet_part)?;
     let mut out = Vec::new();
     for rel in rels.iter().filter(|r| r.kind == "pivotTable" && !r.external) {
         let Some(x) = cx.optional_xml(&rel.target)? else { continue };
@@ -1119,7 +1119,7 @@ pub fn read_pivots(cx: &mut Ctx<'_>, caches: &mut CachesIn, sheet_part: &str, sh
             continue;
         }
         // The cache: the table's own relationship, else the workbook's cache id.
-        let trels = cx.pkg.rels(&rel.target)?;
+        let trels = cx.optional_rels(&rel.target)?;
         let cache_part = trels
             .iter()
             .find(|r| r.kind == "pivotCacheDefinition" && !r.external)

@@ -240,10 +240,10 @@ struct DrawingRead<'a> {
 
 pub fn read_drawing(cx: &mut Ctx<'_>, part: &str, sheet: &mut Sheet) -> Result<(), IoError> {
     let Some(x) = cx.optional_xml(part)? else { return Ok(()) };
-    let rels = cx.pkg.rels(part)?;
+    let rels = cx.optional_rels(part)?;
     let groups = sheet.shapes.iter().flat_map(|s| s.groups.iter().copied()).max().unwrap_or(0);
     let mut blip_exts = std::collections::HashMap::new();
-    if let Some(raw) = cx.pkg.read(part)? {
+    if let Some(raw) = cx.optional_part(part)? {
         for list in crate::xml::extension_lists(&raw) {
             if list.path.last().is_some_and(|n| n == "blip")
                 && list.path.iter().any(|n| n == "pic")
@@ -306,7 +306,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
     let mut data = None;
     for (attr, role) in [("dm", "data"), ("lo", "layout"), ("qs", "quickStyle"), ("cs", "colors")] {
         let Some(rel) = ids.attr(attr).and_then(|id| dr.rels.iter().find(|r| r.id == id && !r.external)) else { continue };
-        let Some(bytes) = cx.pkg.read(&rel.target)? else { continue };
+        let Some(bytes) = cx.optional_part(&rel.target)? else { continue };
         if role == "data" {
             data = Some(bytes.clone());
         }
@@ -327,7 +327,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
         return Ok(None);
     };
     let target = rel.target.clone();
-    let Some(bytes) = cx.pkg.read(&target)? else { return Ok(None) };
+    let Some(bytes) = cx.optional_part(&target)? else { return Ok(None) };
     parts.push(DiagramPart {
         role: "drawing".into(),
         rel_type: diagram_rel_type(&rel.kind),
@@ -337,8 +337,8 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
     });
     // The drawing's pictures, by the ids it names them by.
     let mut drawing_parts = Vec::new();
-    for r in cx.pkg.rels(&target)?.into_iter().filter(|r| !r.external).take(1000) {
-        if let Some(bytes) = cx.pkg.read(&r.target)? {
+    for r in cx.optional_rels(&target)?.into_iter().filter(|r| !r.external).take(1000) {
+        if let Some(bytes) = cx.optional_part(&r.target)? {
             let ext = r.target.rsplit('.').next().unwrap_or("bin").to_ascii_lowercase();
             drawing_parts.push(DiagramPart {
                 role: r.id.clone(),
@@ -445,7 +445,7 @@ fn read_object(
                 return Ok(());
             };
             let target = rel.target.clone();
-            let Some(data) = cx.pkg.read(&target)? else {
+            let Some(data) = cx.optional_part(&target)? else {
                 cx.warn(format!("missing picture {target}"));
                 return Ok(());
             };

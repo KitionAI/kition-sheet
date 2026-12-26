@@ -41,7 +41,7 @@ const MAX_HYPERLINK_CELLS: u64 = 10_000;
 
 pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoError> {
     let bytes = cx.pkg.read(part)?.ok_or_else(|| IoError::Format(format!("missing part {part}")))?;
-    let rels = cx.pkg.rels(part)?;
+    let rels = cx.optional_rels(part)?;
     let mut sheet = Sheet::new(name);
     sheet.default_col_width = crate::FILE_DEFAULT_COL_PX;
     sheet.default_row_height = crate::FILE_DEFAULT_ROW_PX;
@@ -215,11 +215,11 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                 // Form controls live in the legacy drawing (with the notes, read from their own part).
                 if let Some(rel) = e.attr("id").and_then(|id| rels.iter().find(|r| r.id == id)) {
                     let target = rel.target.clone();
-                    if let Some(vml) = cx.pkg.read(&target)? {
+                    if let Some(vml) = cx.optional_part(&target)? {
                         let vml = String::from_utf8_lossy(&vml).into_owned();
                         let mut parts = std::collections::HashMap::new();
                         for r in rels.iter().filter(|r| r.kind == "ctrlProp") {
-                            if let Some(bytes) = cx.pkg.read(&r.target)? {
+                            if let Some(bytes) = cx.optional_part(&r.target)? {
                                 parts.insert(r.id.clone(), String::from_utf8_lossy(&bytes).into_owned());
                             }
                         }

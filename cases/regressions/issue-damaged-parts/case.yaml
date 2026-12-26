@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-damaged-parts
+feature: sheet.file.workbooks
+intent: >-
+  When a part a sheet leads to cannot be read (a picture, a drawing or its relationships, the
+  notes and their boxes, a table, printer settings), the sheet keeps its cells and everything
+  else, and the reader names what it left out. When the sheet's own part, the workbook part or its
+  relationships cannot be read, the workbook does not open: shown empty, a save would write it
+  back empty.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/damaged_parts.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::damaged_parts
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

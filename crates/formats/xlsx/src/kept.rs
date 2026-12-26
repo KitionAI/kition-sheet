@@ -99,6 +99,8 @@ struct Keeper {
     content_types: ContentTypes,
     parts: Vec<KeptPart>,
     kept: HashSet<String>,
+    /// The parts that could not be read, and why.
+    lost: Vec<String>,
 }
 
 /// Whose relationships are looked at.
@@ -170,6 +172,18 @@ impl Keeper {
         Ok(out)
     }
 
+    /// What was read of the part `name`; `None`, noted as lost, when it could not be.
+    fn readable<T>(&mut self, name: &str, read: Result<T, IoError>) -> Result<Option<T>, IoError> {
+        match read {
+            Ok(read) => Ok(Some(read)),
+            Err(IoError::TooLarge(m)) => Err(IoError::TooLarge(m)),
+            Err(e) => {
+                self.lost.push(format!("skipped {name}: {e}"));
+                Ok(None)
+            }
+        }
+    }
+
     /// Keeps a part and what its relationships lead to; its name as kept.
     fn keep_part(&mut self, pkg: &mut Package<'_>, part: &str, from: From<'_>) -> Result<Option<String>, IoError> {
         let Some(name) = pkg.spelled(part) else { return Ok(None) };
@@ -179,11 +193,11 @@ impl Keeper {
         if self.parts.len() >= MAX_KEPT {
             return Ok(None);
         }
-        let Some(data) = pkg.read(&name)? else { return Ok(None) };
+        let Some(data) = self.readable(&name, pkg.read(&name).map(Option::unwrap_or_default))? else { return Ok(None) };
         self.kept.insert(normalize(&name));
         let at = self.parts.len();
         self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data, rels: vec![] });
-        let own = pkg.rels(&name)?;
+        let own = self.readable(&name, pkg.rels(&name))?.unwrap_or_default();
         let rels = self.keep_rels(pkg, &own, true, from)?;
         if let Some(p) = self.parts.get_mut(at) {
             p.rels = rels;
@@ -208,7 +222,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
     let (wb_part, wb_rels, sheet_parts) = (book.part, book.rels, book.sheet_parts);
     let read = cx.pkg.read_names.clone();
     let content_types = ContentTypes::read(&mut cx.pkg);
-    let mut keeper = Keeper { read, content_types, parts: vec![], kept: HashSet::new() };
+    let mut keeper = Keeper { read, content_types, parts: vec![], kept: HashSet::new(), lost: vec![] };
     let mut kept = KeptParts { package: keeper.keep_rels(&mut cx.pkg, root_rels, false, From::Part)?, ..KeptParts::default() };
     let sheets: Vec<&El> = book.xml.child("sheets").map(|s| s.kids("sheet").collect()).unwrap_or_default();
     let other_tabs: HashSet<String> =
@@ -230,7 +244,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
     }
     for (si, part) in sheet_parts.iter().enumerate() {
         let Some(part) = part else { continue };
-        let rels = cx.pkg.rels(part)?;
+        let rels = cx.optional_rels(part)?;
         let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false, From::Part)?, ..SheetKept::default() };
         let raw = cx.pkg.read(part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         sk.code_name = crate::controls::raw_elements(&raw, "sheetPr").first().and_then(|e| crate::controls::attr(e, "codeName"));
@@ -261,6 +275,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
         }
     }
     kept.parts = keeper.parts;
+    keeper.lost.into_iter().for_each(|lost| cx.warn(lost));
     let mut bound: Vec<&str> = Vec::new();
     for part in &kept.parts {
         let kind = |r: &KeptRel| r.ty.rsplit('/').next().unwrap_or("").to_owned();

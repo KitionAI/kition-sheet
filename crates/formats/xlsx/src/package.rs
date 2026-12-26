@@ -110,18 +110,12 @@ impl<'a> Package<'a> {
         }
     }
 
-    /// Relationships of a part (`xl/workbook.xml` → `xl/_rels/workbook.xml.rels`). Missing or
-    /// broken rels parts give an empty list.
+    /// Relationships of a part (`xl/workbook.xml` → `xl/_rels/workbook.xml.rels`); none when it has
+    /// no rels part.
     pub fn rels(&mut self, part: &str) -> Result<Vec<Rel>, IoError> {
         let (dir, file) = split_dir(part);
         let rels_name = if dir.is_empty() { format!("_rels/{file}.rels") } else { format!("{dir}/_rels/{file}.rels") };
-        let root = match self.read(&rels_name)? {
-            Some(b) => match xml::parse(&b) {
-                Ok(r) => r,
-                Err(_) => return Ok(vec![]),
-            },
-            None => return Ok(vec![]),
-        };
+        let Some(root) = self.read_xml(&rels_name)? else { return Ok(vec![]) };
         Ok(root
             .kids("Relationship")
             .filter_map(|r| {
