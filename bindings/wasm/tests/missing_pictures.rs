@@ -1,7 +1,7 @@
-//! A file that carries its own pictures (a workbook, a PDF, a picture of a sheet) is written only
-//! when the workbook has them: while some are named and not here, it is refused with how many are
-//! missing, never written with empty ones. A file that carries none (a `.ksheet`, which names
-//! them, and a `.csv`) is written all the same.
+//! A copy that carries its own pictures (a workbook, a PDF, a picture of a sheet) is written only
+//! when the workbook has those it shows: while some are named and not here, it is refused with how
+//! many are missing, never written with empty ones. A file that carries none (a `.ksheet`, which
+//! names them, and a `.csv`) is written all the same, and so is the workbook's own file.
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::asset::sha256_hex;
@@ -52,6 +52,7 @@ fn a_file_with_its_own_pictures_is_refused_while_one_is_missing() {
     refused("a copy as .xlsx", doc.bytes_as("Plan.xlsx").map(drop));
     refused("a save as .xlsx", doc.save(Some("Plan.xlsx")).map(drop));
     refused("file.saveCopy", doc.execute("file.saveCopy", json!({})).map(drop));
+    refused("file.saveBytes", doc.execute("file.saveBytes", json!({ "format": "xlsx" })).map(drop));
     let sheet1 = sheet(&doc, "Sheet1");
     // A template is of the whole workbook: it takes no sheet.
     for params in [json!({ "format": "pdf", "sheet": sheet1 }), json!({ "format": "png", "sheet": sheet1 }), json!({ "format": "xltx" })] {
@@ -72,6 +73,8 @@ fn a_file_that_shows_no_missing_picture_is_written() {
         json!({ "format": "html" }),
         json!({ "format": "pdf", "sheet": notes }),
         json!({ "format": "png", "sheet": notes }),
+        // Cells of its sheet the picture does not lie over.
+        json!({ "format": "png", "cells": "A1:A1" }),
     ] {
         exported(&mut doc, params.clone()).unwrap_or_else(|error| panic!("{params}: {error}"));
     }
@@ -84,4 +87,36 @@ fn a_file_that_shows_no_missing_picture_is_written() {
     for format in ["pdf", "png", "xltx"] {
         exported(&mut doc, json!({ "format": format })).unwrap_or_else(|error| panic!("{format}: {error}"));
     }
+}
+
+/// The workbook's own Excel file, opened with a document state that names a picture somebody added
+/// and this session has not received: saved with everything else, as the cells typed must be.
+#[test]
+fn the_workbook_s_own_file_is_written_whatever_it_lacks() {
+    use kition_sheet_engine::Session;
+    let mut made = Session::new();
+    made.new_workbook();
+    made.execute("cell.set", json!({ "cell": "A1", "input": "logo" })).unwrap_or_else(|error| panic!("cell.set: {error}"));
+    made.execute("image.insert", json!({ "base64": PNG, "mime": "image/png", "at": "B2" })).unwrap_or_else(|error| panic!("image.insert: {error}"));
+    let snapshot = made.snapshot().unwrap_or_else(|error| panic!("snapshot: {error}"));
+
+    let folder = std::env::temp_dir().join(format!("kition-sheet-own-file-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
+    let path = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let mut session = Session::new();
+    session.open_snapshot(&snapshot, Default::default()).unwrap_or_else(|error| panic!("open: {error}"));
+    // Any other file is a copy.
+    for command in ["file.save", "file.saveAs"] {
+        let error = session.execute(command, json!({ "path": path("Copy.xlsx") })).err().unwrap_or_else(|| panic!("{command} wrote a copy"));
+        assert!(error.to_string().contains(MISSING), "{command}: {error}");
+        assert!(!folder.join("Copy.xlsx").exists());
+    }
+    session.doc_mut().unwrap_or_else(|error| panic!("{error}")).path = Some(path("Plan.xlsx"));
+    session.execute("cell.set", json!({ "cell": "A2", "input": "typed" })).unwrap_or_else(|error| panic!("cell.set: {error}"));
+    let answer = session.execute("file.save", json!({})).unwrap_or_else(|error| panic!("file.save: {error}"));
+    assert_eq!(answer["missing"], 1, "{answer}");
+    let file = std::fs::read(folder.join("Plan.xlsx")).unwrap_or_else(|error| panic!("{error}"));
+    let mut back = SheetDocument::open("Plan.xlsx", &file).unwrap_or_else(|error| panic!("open: {error}"));
+    assert_eq!(run(&mut back, "cell.get", json!({ "cell": "A2" }))["value"], "typed");
+    std::fs::remove_dir_all(&folder).unwrap_or_else(|error| panic!("{error}"));
 }

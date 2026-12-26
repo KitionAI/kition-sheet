@@ -247,6 +247,8 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     out.default_type("rels", "application/vnd.openxmlformats-package.relationships+xml");
     out.default_type("xml", "application/xml");
 
+    let here = crate::kept::with_the_parts_here(wb);
+    let wb = here.as_ref();
     // Which sheet is active (must be visible), and at least one visible sheet.
     let skip = if macros { Default::default() } else { crate::kept::macro_parts(&wb.kept) };
     // The worksheets among the tabs kept as the file had them (chart, dialog and macro sheets).

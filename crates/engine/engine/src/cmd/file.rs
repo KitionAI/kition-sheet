@@ -119,7 +119,12 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
             return ok();
         }
     };
-    let bytes = crate::io::save_bytes(&s.doc()?.file_workbook(), &path)?;
+    let d = s.doc()?;
+    // The workbook's own file is written whatever it still lacks, and the answer says how much; one of
+    // another name or format is a copy.
+    let own = d.ksheet.is_none() && d.path.as_deref() == Some(path.as_str());
+    let missing = if own { d.missing_assets() } else { 0 };
+    let bytes = if own { crate::io::save_bytes(&d.file_workbook(), &path)? } else { d.copy_bytes(&path)? };
     s.write_path(&path, &bytes)?;
     let kind = crate::io::FileKind::from_path(&path).unwrap_or(crate::io::FileKind::Xlsx);
     // Only a full-fidelity format clears the dirty flag and becomes the document's file.
@@ -128,7 +133,11 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
         d.saved = d.wb.clone();
         d.path = Some(path.clone());
     }
-    Ok(json!({"path": path, "bytes": bytes.len()}))
+    let mut out = json!({"path": path, "bytes": bytes.len()});
+    if missing > 0 {
+        out["missing"] = json!(missing);
+    }
+    Ok(out)
 }
 
 fn save_as(s: &mut Session, p: &Json) -> Result<Json> {
@@ -142,7 +151,7 @@ fn save_as(s: &mut Session, p: &Json) -> Result<Json> {
 fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {
     let fmt = str_param(p, "format").unwrap_or("xlsx");
     let d = s.doc()?;
-    let bytes = crate::io::save_bytes(&d.file_workbook(), &format!("x.{fmt}"))?;
+    let bytes = d.copy_bytes(&format!("x.{fmt}"))?;
     let name = format!("{}.{fmt}", std::path::Path::new(&d.display_title()).file_stem().and_then(|x| x.to_str()).unwrap_or("Book"));
     Ok(json!({"name": name, "base64": crate::io::base64_encode(&bytes), "bytes": bytes.len()}))
 }
@@ -157,14 +166,12 @@ fn save_copy(s: &mut Session, p: &Json) -> Result<Json> {
             if !(lower.ends_with(".xlsx") || lower.ends_with(".xlsm")) {
                 return Err(bad("file.saveCopy", format!("a copy is a workbook (.xlsx or .xlsm), not `{path}`")));
             }
-            s.doc()?.holds_its_assets(None)?;
-            let bytes = crate::io::save_bytes(&s.doc()?.file_workbook(), path)?;
+            let bytes = s.doc()?.copy_bytes(path)?;
             s.write_path(path, &bytes)?;
             Ok(json!({"path": path, "bytes": bytes.len()}))
         }
         None => {
-            s.doc()?.holds_its_assets(None)?;
-            let bytes = crate::io::save_bytes(&s.doc()?.file_workbook(), "x.xlsx")?;
+            let bytes = s.doc()?.copy_bytes("x.xlsx")?;
             Ok(json!({"format": "xlsx", "extension": "xlsx", "mime": MIME, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)}))
         }
     }
@@ -220,11 +227,7 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
             (bytes, mime, None)
         }
         // The whole workbook as an Excel template (`.xltx`).
-        "xltx" => {
-            let d = s.doc()?;
-            d.holds_its_assets(None)?;
-            (crate::io::save_bytes(&d.wb, "x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None)
-        }
+        "xltx" => (s.doc()?.copy_bytes("x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None),
         other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or png, xltx), not `{other}`"))),
     };
     let mut out = json!({"format": format, "extension": format, "mime": mime, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)});

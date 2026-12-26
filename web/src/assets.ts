@@ -6,7 +6,7 @@
  * a collaborator's change or a stored KDM state references that the engine lacks (`assets`,
  * `assetBytes`, `addAsset` of the engine).
  */
-import { useEffect, useLayoutEffect, useMemo, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { assetHashOf, assetRef, getAsset, hostKeepsAssets, putAsset, type HostConnection, type KitSession } from '@kition/sdk/editor'
 import { WorkbookAssets } from './assetStore'
 import type { SheetInfo } from './sheet'
@@ -17,38 +17,40 @@ type Translate = (key: string, params?: Record<string, string | number>) => stri
 /** Commands that add a picture's bytes to the workbook. */
 const ADDS_PICTURE = new Set(['image.insert'])
 /** Commands whose file carries the workbook's pictures: they wait for the ones on their way. */
-const CARRIES_PICTURES = new Set(['file.export', 'file.saveCopy', 'file.print'])
+const CARRIES_PICTURES = new Set(['file.export', 'file.saveBytes', 'file.saveCopy', 'file.print'])
 
 /**
  * Puts the engine's assets into the host's store and fetches the ones it lacks, after each change.
  * `assets` is the open workbook's, for a file about to be written.
  */
-export function useSheetAssets(host: HostConnection, session: Session, assets: RefObject<WorkbookAssets | null>) {
-  const { doc, change, run } = session
+export function useSheetAssets(host: HostConnection, session: Session, t: Translate, assets: RefObject<WorkbookAssets | null>) {
+  const { doc, run } = session
   const content = `${doc?.info.dirty}|${doc?.info.kdmState?.join(',') ?? 'none'}`
+  const now = useRef({ run, t })
+  now.current = { run, t }
   useLayoutEffect(() => {
-    assets.current = doc
-      ? new WorkbookAssets(doc, {
-          put: async (bytes, mime) => assetHashOf((await putAsset(host, bytes, mime)) ?? ''),
-          get: async (hash) => (await getAsset(host, assetRef(hash)))?.bytes ?? null,
-        })
-      : null
+    if (!doc) return void (assets.current = null)
+    const of = new WorkbookAssets(
+      doc,
+      {
+        put: async (bytes, mime) => assetHashOf((await putAsset(host, bytes, mime)) ?? ''),
+        get: async (hash) => (await getAsset(host, assetRef(hash)))?.bytes ?? null,
+      },
+      {
+        // The pictures that were empty show now: the canvas draws them again.
+        shown: () => {
+          if (assets.current === of) void now.current.run('file.inspect', {}, null, { refresh: 'repaint' })
+        },
+        lacking: (what, count) => host.notify({ level: 'warning', title: now.current.t(what === 'unstored' ? 'fileUnstoredPictures' : 'fileMissingPictures', { count }) }),
+      },
+    )
+    assets.current = of
   }, [host, doc, assets])
   useEffect(() => {
-    const of = assets.current
-    if (!of) return
-    let current = true
-    void (async () => {
-      if (hostKeepsAssets(host) && !host.readOnly) await of.store()
-      // The pictures that were empty show now: the canvas draws them again.
-      if ((await of.fetch()) && current) void run('file.inspect', {}, null, { refresh: 'repaint' })
-    })().catch((error) => console.warn('[sheet] assets', error))
-    return () => {
-      current = false
-    }
+    void assets.current?.follow(hostKeepsAssets(host) && !host.readOnly).catch((error) => console.warn('[sheet] assets', error))
   // After each change of the document's content (its KDM state's version: an edit, a peer's batch),
   // not each selection move, which moves the revision but writes nothing.
-  }, [host, doc, content, run, assets])
+  }, [host, doc, content, assets])
 }
 
 /**

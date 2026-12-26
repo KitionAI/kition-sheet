@@ -165,6 +165,13 @@ pub fn sheet_pages(wb: &Workbook, pages: &str) -> std::result::Result<Vec<usize>
     Ok(out)
 }
 
+/// The cells an object anchored at `a` lies over.
+pub(crate) fn anchored_range(sh: &Sheet, a: &Anchor) -> RangeRef {
+    let x = sh.col_left(a.cell.col) + a.dx as f64;
+    let y = sh.row_top(a.cell.row) + a.dy as f64;
+    RangeRef::new(a.cell, CellRef::new(sh.row_at(y + a.height.max(0.0) as f64), sh.col_at(x + a.width.max(0.0) as f64)))
+}
+
 /// The range a sheet prints: its print area, else the used range grown to cover drawing
 /// objects. `None` when there is nothing to print.
 pub fn print_range(sh: &Sheet) -> Option<RangeRef> {
@@ -173,10 +180,7 @@ pub fn print_range(sh: &Sheet) -> Option<RangeRef> {
     }
     let mut r = sh.used_range();
     let mut grow = |a: &Anchor| {
-        let x = sh.col_left(a.cell.col) + a.dx as f64;
-        let y = sh.row_top(a.cell.row) + a.dy as f64;
-        let end = CellRef::new(sh.row_at(y + a.height.max(0.0) as f64), sh.col_at(x + a.width.max(0.0) as f64));
-        let ar = RangeRef::new(a.cell, end);
+        let ar = anchored_range(sh, a);
         r = Some(r.map_or(ar, |u| u.union(&ar)));
     };
     for c in &sh.charts {
@@ -1598,7 +1602,7 @@ pub(super) fn build_pdf(s: &Session, p: &Json, cmd: &str) -> Result<(Vec<u8>, us
     let d = s.doc()?;
     let opts = PrintOptions::from_params(&d.wb, p, cmd)?;
     let lays = layouts(&d.wb, &opts);
-    d.holds_its_assets(Some(&lays.iter().map(|lay| lay.sheet).collect::<Vec<_>>()))?;
+    d.shows_its_pictures(&lays.iter().map(|lay| (lay.sheet, lay.area)).collect::<Vec<_>>())?;
     let path = d.path.clone().unwrap_or_default();
     Ok(render_pdf(&d.wb, &lays, &d.display_title(), &path))
 }

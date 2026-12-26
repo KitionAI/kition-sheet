@@ -2,9 +2,11 @@ format: 1
 id: regressions/issue-pictures-missing-export
 feature: sheet.file.workbooks
 intent: >-
-  A file that carries its own pictures is not written while the workbook lacks some of them, and
-  says how many are missing. A .ksheet, which only names its pictures, is not written where a
-  picture would be lost: the editor puts them in the store of its host first.
+  A copy, an export or a print that carries its own pictures is not written while the workbook
+  lacks some of those it shows, and says how many are missing. The workbook's own file is always
+  written: the pictures on their way are waited for once, 20 seconds at most, and the person is told
+  once how many it lacks or could not store. A part the file only keeps (a chart sheet, a dialog)
+  whose bytes are missing is left out with what names it, never written empty.
 layer: gate
 dimension: data-safety
 source:
@@ -19,6 +21,9 @@ steps:
   - cargo-test:
       package: kition-sheet
       test: ksheet_pictures
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_kept_part_without_its_bytes_is_left_out_with_what_names_it
   - exec:
       cmd: [pnpm, --dir, web, exec, node, --test, src/assetStore.test.mjs]
 expected:

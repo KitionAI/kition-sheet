@@ -86,6 +86,16 @@ pub(crate) struct Place {
     cols: Vec<ObjectId>,
 }
 
+/// Refuses a file that would lack `missing` pictures and kept parts.
+fn lacks(missing: usize) -> Result<()> {
+    if missing == 0 {
+        return Ok(());
+    }
+    Err(EngineError::Other(format!(
+        "This workbook is missing {missing} of its pictures and kept parts, which have not loaded, so no file was written: it would lack them. In the editor, try again once they show."
+    )))
+}
+
 impl DocState {
     /// The document's KDM state, if it has made one.
     pub fn kdm(&self) -> Option<&SheetSession> {
@@ -102,31 +112,41 @@ impl DocState {
         wb
     }
 
-    /// Whether a file that carries the workbook's pictures and kept parts itself can be written now:
-    /// refused, with how many are missing, while the KDM state names some whose bytes the host's
-    /// store has not given (Q6), since the file would hold empty ones and nothing would say so.
-    /// `sheets`: the sheets the file shows, for one that is a picture of them; without them the
-    /// whole workbook.
-    pub fn holds_its_assets(&self, sheets: Option<&[usize]>) -> Result<()> {
-        let lacking = self.kdm().map_or(0, |kdm| kdm.assets().iter().filter(|(_, have)| !have).count());
-        let missing = match sheets {
-            Some(sheets) if lacking > 0 => sheets
-                .iter()
-                .filter_map(|index| self.wb.sheet(*index))
-                .map(|sheet| {
-                    sheet.images.iter().filter(|image| image.data.is_empty()).count()
-                        + sheet.cell_pictures.values().filter(|picture| picture.data.is_empty()).count()
-                        + sheet.diagrams.iter().filter(|diagram| diagram.drawing_parts.iter().any(|part| part.data.is_empty())).count()
-                })
-                .sum(),
-            _ => lacking,
-        };
-        if missing == 0 {
+    /// How many of the pictures and kept parts the KDM state names are not here: the host's store has
+    /// not given them (Q6).
+    pub fn missing_assets(&self) -> usize {
+        self.kdm().map_or(0, |kdm| kdm.assets().iter().filter(|(_, have)| !have).count())
+    }
+
+    /// Whether the workbook has every picture and kept part it names: refused, with how many are
+    /// missing, when it does not.
+    pub fn holds_its_assets(&self) -> Result<()> {
+        lacks(self.missing_assets())
+    }
+
+    /// The workbook as a file named `name` beside its own (a copy, a template, a sheet as text): the
+    /// one place such a file is made. One that carries the pictures and kept parts itself is refused
+    /// while some are missing, with how many: it would lack them, and nothing would say so.
+    pub fn copy_bytes(&self, name: &str) -> Result<Vec<u8>> {
+        if crate::io::carries_assets(Some(name)) {
+            self.holds_its_assets()?;
+        }
+        crate::io::save_bytes(&self.file_workbook(), name)
+    }
+
+    /// Whether a picture or a print of `shown` (sheets by index, and the cells of them it shows) can
+    /// be made now: refused, with how many are missing, while one of the pictures there is.
+    pub fn shows_its_pictures(&self, shown: &[(usize, RangeRef)]) -> Result<()> {
+        if self.missing_assets() == 0 {
             return Ok(());
         }
-        Err(EngineError::Other(format!(
-            "This workbook is missing {missing} of its pictures and kept parts, which have not loaded, so no file was written: it would hold them empty. Try again once they show in the editor."
-        )))
+        let missing = shown.iter().filter_map(|(index, range)| Some((self.wb.sheet(*index)?, range))).map(|(sheet, range)| {
+            let there = |anchor: &kition_sheet_model::Anchor| crate::cmd::print::anchored_range(sheet, anchor).intersects(range);
+            sheet.images.iter().filter(|image| image.data.is_empty() && there(&image.anchor)).count()
+                + sheet.cell_pictures.iter().filter(|(cell, picture)| picture.data.is_empty() && range.contains(**cell)).count()
+                + sheet.diagrams.iter().filter(|d| d.drawing_parts.iter().any(|part| part.data.is_empty()) && there(&d.anchor)).count()
+        });
+        lacks(missing.sum())
     }
 
     /// `kdm`'s workbook, clean.

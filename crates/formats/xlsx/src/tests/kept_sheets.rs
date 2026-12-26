@@ -252,3 +252,35 @@ fn a_kept_chart_and_a_sheet_s_own_chart_do_not_share_a_part() {
     assert!(part(&out, "xl/drawings/kept/_rels/drawing1.xml.rels").unwrap().contains(r#"Target="../../charts/chart1.xml""#));
     assert!(part(&out, "xl/drawings/drawing1.xml").unwrap().contains("xdr:pic"));
 }
+
+/// A workbook opened from its document state can name kept parts whose bytes its host has not given:
+/// they are left out of the file with what cannot stand without them, never written empty.
+#[test]
+fn a_kept_part_without_its_bytes_is_left_out_with_what_names_it() {
+    let (mut wb, _) = read_xlsx(&workbook()).unwrap();
+    let whole = write_xlsm(&wb).unwrap();
+    for part in wb.kept.parts.iter_mut().filter(|part| part.name == "xl/drawings/drawing1.xml") {
+        part.data.clear();
+    }
+    let out = write_xlsm(&wb).unwrap();
+    assert_eq!(titles(&out), ["First", "Second", "Ask", "Third", "Macro1"]);
+    for gone in ["xl/chartsheets/sheet1.xml", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml"] {
+        assert!(part(&whole, gone).is_some());
+        assert_eq!(part(&out, gone), None, "{gone}");
+    }
+    assert!(!names(&out).iter().any(|(name, ..)| name == "Of_Chart"));
+    // The other kept tabs are as they were, and so is the workbook that waits for the bytes.
+    for kept in ["xl/dialogsheets/sheet1.xml", "xl/macrosheets/sheet1.xml"] {
+        assert_eq!(part(&out, kept), part(&whole, kept), "{kept}");
+    }
+    assert!(wb.kept.parts.iter().any(|part| part.name == "xl/chartsheets/sheet1.xml"));
+
+    // A dialog without its bytes: its tab goes, and the chart sheet stays.
+    let (mut wb, _) = read_xlsx(&workbook()).unwrap();
+    for part in wb.kept.parts.iter_mut().filter(|part| part.name == "xl/dialogsheets/sheet1.xml") {
+        part.data.clear();
+    }
+    let out = write_xlsm(&wb).unwrap();
+    assert_eq!(titles(&out), ["First", "Totals & more", "Second", "Third", "Macro1"]);
+    assert_eq!(part(&out, "xl/charts/chart1.xml").as_deref(), Some(CHART));
+}

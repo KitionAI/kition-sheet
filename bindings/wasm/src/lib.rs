@@ -337,13 +337,6 @@ fn engine_error(error: impl std::fmt::Display) -> String {
     error.to_string()
 }
 
-/// Whether a file named `name` carries the workbook's pictures and kept parts itself (Excel's
-/// formats, the default); a `.csv` or a web page has none.
-fn carries_assets(name: Option<&str>) -> bool {
-    use kition_sheet_engine::io::FileKind;
-    matches!(name.and_then(FileKind::from_path), None | Some(FileKind::Xlsx | FileKind::Json))
-}
-
 fn rgb(color: [u8; 3]) -> Rgba {
     [color[0], color[1], color[2], 255]
 }
@@ -1823,11 +1816,11 @@ impl SheetDocument {
         let given = params.get("cells").and_then(Json::as_str).map(str::trim).filter(|r| !r.is_empty());
         let si = export::picture_sheet(wb, params)?;
         let sheet = wb.sheet(si).ok_or("No workbook is open.")?;
-        st.holds_its_assets(Some(&[si])).map_err(engine_error)?;
         let range = match given {
             Some(r) => RangeRef::parse(r.rsplit('!').next().unwrap_or(r)).ok_or_else(|| format!("not a range: `{r}`"))?,
             None => kition_sheet_engine::cmd::print::print_range(sheet).unwrap_or(RangeRef::cell(CellRef::new(0, 0))),
         };
+        st.shows_its_pictures(&[(si, range)]).map_err(engine_error)?;
         // The active sheet as the editor lays it out; another as its used range does.
         let extent = if si == wb.active_sheet { self.extent() } else { Self::sheet_extent(sheet) };
         let (x0, y0) = (Self::col_x(sheet, range.start.col), Self::row_y(sheet, range.start.row));
@@ -3226,10 +3219,10 @@ impl KitDocument for SheetDocument {
             };
             return bytes.map_err(|error| error.to_string());
         }
-        // A Kition Sheet file only names its pictures: one saved in another format has them all, or
-        // is not written.
-        if state.ksheet.is_some() && carries_assets(name) {
-            state.holds_its_assets(None).map_err(engine_error)?;
+        // A Kition Sheet file only names its pictures: one saved in another format is a copy that has
+        // them all, or is not written. A workbook's own file is, with what is here.
+        if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(name) {
+            state.holds_its_assets().map_err(engine_error)?;
         }
         let mut wb = (*state.wb).clone();
         if let Some(kdm) = state.kdm() {

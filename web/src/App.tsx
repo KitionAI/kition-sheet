@@ -121,7 +121,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const t = useMemo(() => createKitStrings(CATALOGS, given.init.locale), [given])
   // A workbook that does not open says why in the editor's language too: the host hears the
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
-  // A `.ksheet` only names its pictures: the host's store has them before the file is written.
+  // The workbook's own file waits for the pictures on their way, and is written whatever it lacks.
   const assets = useRef<WorkbookAssets | null>(null)
   const host = useMemo<HostConnection>(
     () => ({
@@ -129,9 +129,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))),
       files: {
         ...given.files,
-        write: async (path, bytes, expected) => {
-          if (/\.ksheet$/i.test(path)) await assets.current?.keep().catch((error: unknown) => Promise.reject(new Error(localizeError(phrase, t, error))))
-          return given.files.write(path, bytes, expected)
+        write: (path, bytes, expected) => {
+          const write = (taken: Uint8Array) => given.files.write(path, taken, expected)
+          return assets.current ? assets.current.writeOwn(path, bytes, write) : write(bytes)
         },
       },
     }),
@@ -143,7 +143,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const keptView = useRef<SheetViewStateKeeper | null>(null)
   const viewState = useCallback(() => keptView.current?.current(), [])
   const opened = useAssetGuard(host, useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves, viewState }), moves, t), t, assets)
-  useSheetAssets(host, opened, assets)
+  useSheetAssets(host, opened, t, assets)
   // The canvas repaints what the session's changes taken together owe (`src/repaint.ts`): kit-editor
   // keeps only the last change's area, so a checkbox's press (repaint) and release (nothing more)
   // taken in one render repainted nothing.

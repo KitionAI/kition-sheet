@@ -274,6 +274,13 @@ pub fn is_ksheet(name: &str, bytes: &[u8]) -> bool {
         || kdm_model::ksheet::is_ksheet(bytes)
 }
 
+/// Whether a file named `name` carries the workbook's pictures and kept parts itself (Excel's
+/// formats, the default); a `.ksheet` names them, and a `.csv` or a web page has none.
+pub fn carries_assets(name: Option<&str>) -> bool {
+    let Some(name) = name else { return true };
+    !is_ksheet(name, &[]) && matches!(FileKind::from_path(name), None | Some(FileKind::Xlsx | FileKind::Json))
+}
+
 /// Encodes a workbook in the format chosen by `path`'s extension.
 pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     let sheet = wb.active_sheet;

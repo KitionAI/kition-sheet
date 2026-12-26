@@ -17,8 +17,10 @@
 //!
 //! Writing: the kept relationships are written with their ids (the writer's own ids avoid them),
 //! the kept parts with their bytes; a kept part whose name the writer used for a part of its own
-//! moves to `<folder>/kept/<name>` and the relationships to it follow.
+//! moves to `<folder>/kept/<name>` and the relationships to it follow. A kept part whose bytes are not
+//! here is left out with what names it ([`with_the_parts_here`]).
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kition_sheet_core::RangeRef;
@@ -770,6 +772,72 @@ impl Placement {
             }
         }
     }
+}
+
+/// `wb` without the kept parts whose bytes are not here (a workbook opened from its KDM state names
+/// parts its host's store has not given: their `data` is empty), without what cannot stand without
+/// them (a chart sheet without its drawing) and without the markup that names them. An empty part in
+/// their place would make the file one that other programs repair or refuse.
+pub(crate) fn with_the_parts_here(wb: &Workbook) -> Cow<'_, Workbook> {
+    let mut gone: HashSet<String> = wb.kept.parts.iter().filter(|part| part.data.is_empty()).map(|part| part.name.clone()).collect();
+    if gone.is_empty() {
+        return Cow::Borrowed(wb);
+    }
+    let names = |part: &KeptPart, id: &str| {
+        let quoted = [format!("\"{id}\""), format!("'{id}'")];
+        quoted.iter().any(|id| part.data.windows(id.len()).any(|at| at == id.as_bytes()))
+    };
+    loop {
+        let broken: Vec<String> = wb
+            .kept
+            .parts
+            .iter()
+            .filter(|part| !gone.contains(&part.name) && part.rels.iter().any(|r| !r.external && gone.contains(&r.target) && names(part, &r.id)))
+            .map(|part| part.name.clone())
+            .collect();
+        if broken.is_empty() {
+            break;
+        }
+        gone.extend(broken);
+    }
+    // The relationships that led to them go, and what names one of those.
+    let cut = |rels: &mut Vec<KeptRel>| -> HashSet<String> {
+        let (lost, kept): (Vec<KeptRel>, Vec<KeptRel>) = std::mem::take(rels).into_iter().partition(|r| !r.external && gone.contains(&r.target));
+        *rels = kept;
+        lost.into_iter().map(|r| r.id).collect()
+    };
+    let named = |xml: &str, lost: &HashSet<String>| crate::xml::prefixed_values(xml, "r").iter().any(|id| lost.contains(id));
+    let mut wb = wb.clone();
+    let lost = cut(&mut wb.kept.workbook);
+    // The kept tabs are left out one by one as the tabs are listed ([`Tabs::new`]).
+    wb.kept.workbook_xml.retain(|xml| xml.starts_with(TABS) || !named(xml, &lost));
+    wb.extensions.workbook.retain(|xml| !named(xml, &lost));
+    cut(&mut wb.kept.package);
+    wb.kept.parts.retain(|part| !gone.contains(&part.name));
+    for part in &mut wb.kept.parts {
+        cut(&mut part.rels);
+    }
+    for i in 0..wb.sheets.len() {
+        if !wb.sheet(i).is_some_and(|sheet| sheet.kept.rels.iter().any(|r| !r.external && gone.contains(&r.target))) {
+            continue;
+        }
+        let Some(sheet) = wb.sheet_mut(i) else { continue };
+        let lost = cut(&mut sheet.kept.rels);
+        sheet.kept.xml.retain(|xml| !named(xml, &lost));
+        sheet.kept.controls.retain(|xml| !named(xml, &lost));
+        sheet.kept.printer_settings = sheet.kept.printer_settings.take().filter(|id| !lost.contains(id));
+    }
+    // Nor do the parts stay that only those led to (a chart on the chart sheet left out).
+    let mut todo: Vec<&KeptRel> =
+        wb.kept.package.iter().chain(&wb.kept.workbook).chain(wb.sheets.iter().flat_map(|sheet| &sheet.kept.rels)).collect();
+    let mut led_to: HashSet<String> = HashSet::new();
+    while let Some(rel) = todo.pop() {
+        if !rel.external && led_to.insert(rel.target.clone()) {
+            todo.extend(wb.kept.parts.iter().filter(|part| part.name == rel.target).flat_map(|part| &part.rels));
+        }
+    }
+    wb.kept.parts.retain(|part| led_to.contains(&part.name));
+    Cow::Owned(wb)
 }
 
 /// The macro sheets and the VBA project, with what they lead to (left out of an `.xlsx`).
