@@ -75,12 +75,18 @@ pub fn default_row_height_pt(size: f32) -> f64 {
 
 /// A row height a file gives (`ht`, points): whole points, cut down,
 /// unless it is a whole number of pixels (as Kition Sheet and other spreadsheet apps write them), which is kept.
+/// A height that came through an `f32` of pixels is a little off (92 pt is 91.999998): whole points
+/// are told within a thousandth, so the same height read again is the same.
 pub fn file_row_height_pt(pt: f64) -> f64 {
     if !pt.is_finite() || pt <= 0.0 {
         return 0.0;
     }
+    let whole = pt.round();
+    if whole >= 1.0 && (pt - whole).abs() < 1e-3 {
+        return whole;
+    }
     let px = pt * PX_PER_PT;
-    if (px - px.round()).abs() < 0.01 || (pt - pt.round()).abs() < 1e-6 { pt } else { pt.floor().max(1.0) }
+    if (px - px.round()).abs() < 0.01 { pt } else { pt.floor().max(1.0) }
 }
 
 /// The distance between the baselines of wrapped lines in a font of `size` points, in points.
@@ -168,6 +174,11 @@ mod tests {
         assert_eq!(file_row_height_pt(14.6), 14.0);
         assert_eq!(file_row_height_pt(14.25), 14.25);
         assert_eq!(file_row_height_pt(16.0), 16.0);
+        // Every whole height is the same after a way through pixels held in an `f32`.
+        for pt in 1..=409 {
+            let px = (f64::from(pt) * PX_PER_PT) as f32;
+            assert_eq!(file_row_height_pt(f64::from(px) / PX_PER_PT), f64::from(pt));
+        }
         // Four, six and eight lines of 10 pt text: 61, 92 and 122 pt.
         assert_eq!(wrapped_height_pt(10.0, 4), 61.0);
         assert_eq!(wrapped_height_pt(10.0, 6), 92.0);

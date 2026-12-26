@@ -262,6 +262,24 @@ fn default_sizes_a_file_does_not_name_are_not_written() {
     assert!(own.contains("defaultColWidth=") && own.contains("defaultRowHeight=\"30\" customHeight=\"1\""), "{own}");
 }
 
+/// `regressions/issue-whole-row-height`: a row's height in whole points is the same after any number
+/// of saves. 25, 28, 31, 59 and 92 points lost one each time the document was read and saved.
+#[test]
+fn a_row_height_in_whole_points_is_kept() {
+    let heights = [14.25, 25.0, 28.0, 31.0, 59.0, 92.0, 122.0, 409.0];
+    let rows: String = heights.iter().enumerate().map(|(i, h)| format!(r#"<row r="{}" ht="{h}" customHeight="1"/>"#, i + 1)).collect();
+    let mut bytes = minimal(&format!("<sheetData>{rows}</sheetData>"), &[], "", "");
+    for _ in 0..2 {
+        let mut wb = read_xlsx(&bytes).unwrap().0;
+        assert!(!crate::normalize_file_units(&mut wb), "the sizes a file gives are in the file's own units already");
+        bytes = write_xlsx(&wb).unwrap();
+        let xml = part(&bytes, "xl/worksheets/sheet1.xml");
+        for (i, h) in heights.iter().enumerate() {
+            assert!(xml.contains(&format!(r#"<row r="{}" ht="{h}" customHeight="1""#, i + 1)), "{h}: {xml}");
+        }
+    }
+}
+
 /// `regressions/issue-background-colour-fill`: cells filled with the system's background colour
 /// (index 65) are white. They were written with the text colour (index 64), so other programs
 /// showed them black.

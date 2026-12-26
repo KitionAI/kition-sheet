@@ -1079,7 +1079,7 @@ features:
     paths: [web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/cmd/format.rs, crates/engine/engine/src/cmd/sheet.rs, crates/engine/engine/src/cmd/print.rs, bindings/wasm/src/resize.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for column width, row height, inserting rows and columns, and hiding columns; the feature's other commands are covered by engine tests only.
-    cases: [sheet.cells.rows-columns/save-reopen, regressions/issue-row-height-precision, regressions/issue-heading-resize, regressions/issue-size-command-sheet, regressions/issue-default-width-points]
+    cases: [sheet.cells.rows-columns/save-reopen, regressions/issue-row-height-precision, regressions/issue-whole-row-height, regressions/issue-heading-resize, regressions/issue-size-command-sheet, regressions/issue-default-width-points]
     since: "2026-11-17"
   - id: sheet.sheets.manage
     title: "Insert, delete, rename, move, colour, hide and switch sheets"

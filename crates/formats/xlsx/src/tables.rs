@@ -293,9 +293,12 @@ pub fn pt_to_px(pt: f64) -> f32 {
 }
 
 /// Model px → row height in points, to 1e-6 pt: fine enough that every f32 height reads back
-/// exactly ([`pt_to_px`]), and short enough not to write the f32's binary noise.
+/// exactly ([`pt_to_px`]), and short enough not to write the f32's binary noise. A height that a
+/// thousandth of a point says exactly is that one (`92`, not `91.999998`).
 pub fn px_to_pt(px: f32) -> f64 {
-    ((px.max(0.0) as f64) * 0.75 * 1e6).round() / 1e6
+    let pt = f64::from(px.max(0.0)) * 0.75;
+    let short = (pt * 1e3).round() / 1e3;
+    if pt_to_px(short) == px { short } else { (pt * 1e6).round() / 1e6 }
 }
 
 /// EMU per px at 96 dpi.

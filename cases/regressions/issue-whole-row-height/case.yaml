@@ -1,0 +1,17 @@
+format: 1
+id: regressions/issue-whole-row-height
+feature: sheet.cells.rows-columns
+intent: >-
+  A row whose height a file gives in whole points has that height after the workbook is opened and
+  saved. A height that is no whole number of pixels (25, 28, 31, 59, 92 pt) came back from the
+  pixels the engine keeps a millionth short of whole, was taken for a broken one and cut by a whole
+  point, on every row nobody had changed.
+layer: gate
+dimension: fidelity
+source: { kind: probe, from: "workbooks saved and compared with what they were", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_row_height_in_whole_points_is_kept }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-26"
