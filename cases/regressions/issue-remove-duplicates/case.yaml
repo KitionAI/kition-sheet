@@ -2,10 +2,12 @@ format: 1
 id: regressions/issue-remove-duplicates
 feature: sheet.data.sort-filter
 intent: >-
-  Remove Duplicates moves the rows it leaves up whole: a formula keeps reading its own row, and a
-  cell's note, link and picture go with it. Columns to compare by that name nothing (an empty
-  list, a header's name, a column beside the range with nothing in it) are refused and no cell
-  changes.
+  Remove Duplicates moves the rows it leaves up whole: a formula keeps reading the cells of its row
+  and of the rows around it, and no reference to another sheet, to a cell beside or above the rows
+  or to a fixed cell changes; an array formula fills the cells it filled; and a cell's note, link
+  and picture go with it. Columns to compare by that name nothing (an empty list, a header's name,
+  a column beside the range with nothing in it) and rows that hold parts of one array formula are
+  refused and no cell changes.
 layer: gate
 dimension: data-safety
 source:

@@ -1,5 +1,6 @@
-//! Remove Duplicates: the rows left move up whole (formulas, notes, links), and columns that name
-//! nothing to compare by are refused before a cell changes.
+//! Remove Duplicates: the rows left move up whole (formulas, array formulas, notes, links) and their
+//! references follow the cells that moved, no others; columns that name nothing to compare by, and
+//! rows that hold parts of one array formula, are refused before a cell changes.
 
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_engine::Session;
@@ -47,6 +48,76 @@ fn the_rows_left_keep_their_formulas_on_their_row() {
     assert_eq!(value(&s, "B5"), Value::Empty);
     run(&mut s, "edit.undo", json!({}));
     assert_eq!((formula(&s, "B4"), value(&s, "B4")), ("=A4*$F$1".to_owned(), num(60.0)));
+}
+
+#[test]
+fn only_references_to_the_rows_that_move_follow_them() {
+    // Row 5 (30) goes to row 4: its own cells, the rows left above it and the rows under the header
+    // follow; what lies outside the rows, on another sheet, or beside the range does not.
+    for (formula, moved) in [
+        ("=VLOOKUP(A5,Prices!A1:B100,2,0)", "=VLOOKUP(A4,Prices!A1:B100,2,0)"),
+        ("=A5*F1", "=A4*F1"),
+        ("=A5*G5", "=A4*G5"),
+        ("=A5-A4", "=A4-A3"),
+        ("=A5/SUM(A2:A5)", "=A4/SUM(A2:A4)"),
+        ("=SUM(A1:A5)", "=SUM(A1:A4)"),
+        ("=SUM(A3:A5)", "=SUM(A3:A4)"),
+        ("=SUM(A3:C3)", "=SUM(A2:C2)"),
+        ("=SUM(A2:A100)", "=SUM(A2:A100)"),
+        ("=Sheet1!A5+$A$4+A$5", "=Sheet1!A4+$A$4+A$5"),
+        ("=SUM(A:A)+SUM(9:9)", "=SUM(A:A)+SUM(9:9)"),
+    ] {
+        let mut s = orders();
+        run(&mut s, "sheet.insert", json!({"name": "Prices"}));
+        run(&mut s, "sheet.activate", json!({"sheet": "Sheet1"}));
+        run(&mut s, "cell.set", json!({"cell": "B5", "input": formula}));
+        run(&mut s, "data.removeDuplicates", json!({"range": "A1:C5", "header": true, "columns": ["A"]}));
+        assert_eq!(self::formula(&s, "B4"), moved, "{formula}");
+    }
+}
+
+/// The cells the array formula in `cell` fills.
+fn array(s: &mut Session, cell: &str) -> Json {
+    run(s, "cell.get", json!({"cell": cell}))["array"].clone()
+}
+
+#[test]
+fn an_array_formula_goes_whole_with_its_row() {
+    let mut s = orders();
+    run(&mut s, "range.setValues", json!({"range": "B5", "values": [[{"formula": "=42", "array": "B5:C5"}]]}));
+    run(&mut s, "data.removeDuplicates", json!({"range": "A1:C5", "header": true, "columns": ["A"]}));
+    assert_eq!(array(&mut s, "B4"), json!("B4:C4"));
+    assert_eq!(["B4", "C4", "B5", "C5"].map(|c| value(&s, c)), [num(42.0), num(42.0), Value::Empty, Value::Empty]);
+    // Saved and opened again, the same cells.
+    let bytes = kition_sheet_engine::io::save_bytes(&s.doc().unwrap().wb, "a.xlsx").unwrap();
+    let (wb, _) = kition_sheet_engine::io::open_bytes("a.xlsx", &bytes).unwrap();
+    let of = |cell: &str| wb.active().unwrap().cell(at(cell)).and_then(|c| c.formula.as_ref()).and_then(|f| f.array).map(|a| a.a1());
+    assert_eq!((of("B4"), of("B5")), (Some("B4:C4".to_owned()), None));
+
+    // One over rows that all move alike.
+    let mut s = orders();
+    run(&mut s, "range.setValues", json!({"range": "B4", "values": [[{"formula": "=A4:A5*2", "array": "B4:B5"}]]}));
+    run(&mut s, "data.removeDuplicates", json!({"range": "A1:C5", "header": true, "columns": ["A"]}));
+    assert_eq!((array(&mut s, "B3"), formula(&s, "B3")), (json!("B3:B4"), "=A3:A4*2".to_owned()));
+    assert_eq!(["B3", "B4"].map(|c| value(&s, c)), [40.0, 60.0].map(num));
+}
+
+#[test]
+fn an_array_formula_is_not_split() {
+    // Over a row that goes, over rows that part, and past the range beside a row that moves.
+    for (cell, over, params) in [
+        ("B2", "B2:B3", json!({"range": "A1:C5", "header": true, "columns": ["A"]})),
+        ("B2", "B2:B5", json!({"range": "A1:C5", "header": true, "columns": ["A"]})),
+        ("C5", "C5:D5", json!({"range": "A1:C5", "header": true, "columns": ["A"]})),
+    ] {
+        let mut s = orders();
+        run(&mut s, "range.setValues", json!({"range": cell, "values": [[{"formula": "=7", "array": over}]]}));
+        let steps = s.doc().unwrap().undo.len();
+        let error = s.execute("data.removeDuplicates", params).unwrap_err().to_string();
+        assert!(error.contains("part of an array"), "{over}: {error}");
+        assert_eq!((value(&s, "A3"), value(&s, "A5"), array(&mut s, cell)), (num(10.0), num(30.0), json!(over)));
+        assert_eq!(s.doc().unwrap().undo.len(), steps, "{over}");
+    }
 }
 
 #[test]

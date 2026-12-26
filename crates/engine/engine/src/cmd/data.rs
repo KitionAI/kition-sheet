@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
+use kition_sheet_formula::{Expr, RefKind, SheetSel};
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
@@ -1000,6 +1001,68 @@ fn compared_columns(sh: &Sheet, r: RangeRef, rows: std::ops::RangeInclusive<u32>
         .collect()
 }
 
+/// The rows of `body` left when its duplicates go, in order: they close up from its first row, which
+/// always stays.
+struct RowsLeft {
+    body: RangeRef,
+    rows: Vec<u32>,
+}
+
+impl RowsLeft {
+    /// Where the row at `row` of the body goes; for one that goes away, where the one left above it is.
+    fn place(&self, row: u32) -> u32 {
+        self.body.start.row + (self.rows.partition_point(|left| *left <= row) as u32).saturating_sub(1)
+    }
+
+    /// Where the first row left from `row` on goes.
+    fn place_from(&self, row: u32) -> u32 {
+        self.body.start.row + self.rows.partition_point(|left| *left < row) as u32
+    }
+
+    /// How far up the row at `row` goes; `None` for one that goes away.
+    fn up(&self, row: u32) -> Option<u32> {
+        self.rows.binary_search(&row).ok().map(|at| row - self.body.start.row - at as u32)
+    }
+
+    /// Whether the cells of an array formula stay, go away or move all together.
+    fn keeps_whole(&self, array: RangeRef) -> bool {
+        let Some(part) = array.intersection(&self.body) else { return true };
+        let up = self.up(part.start.row);
+        (part.start.row..=part.end.row).all(|row| self.up(row) == up) && (part == array || up == Some(0))
+    }
+
+    /// `e`, a formula of the sheet `sheet`: its relative references to cells of the body follow them.
+    /// Every other one (`F1`, `Prices!A1:B100`, `$B$2`) stays as it is.
+    fn follow(&self, e: Expr, sheet: &str) -> Expr {
+        let moves = |a: &kition_sheet_formula::Anchor| !a.row_abs && (self.body.start.row..=self.body.end.row).contains(&a.row);
+        let across = |col: u32| (self.body.start.col..=self.body.end.col).contains(&col);
+        e.map(&mut |x| match x {
+            Expr::Ref(mut r) => {
+                let here = match &r.sheet {
+                    SheetSel::Current => true,
+                    SheetSel::Named(name) => name.eq_ignore_ascii_case(sheet),
+                    SheetSel::Span(..) => false,
+                };
+                match &mut r.kind {
+                    RefKind::Cell(a) if here && across(a.col) && moves(a) => a.row = self.place(a.row),
+                    RefKind::Range(a, b) if here && across(a.col) && across(b.col) => {
+                        let (top, end) = if a.row <= b.row { (a, b) } else { (b, a) };
+                        if moves(end) {
+                            end.row = self.place(end.row);
+                        }
+                        if moves(top) {
+                            top.row = self.place_from(top.row).min(end.row);
+                        }
+                    }
+                    _ => {}
+                }
+                Expr::Ref(r)
+            }
+            other => other,
+        })
+    }
+}
+
 fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     let r = data_range(s, p)?;
     let d = s.doc()?;
@@ -1018,27 +1081,31 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
         let mut seen = std::collections::HashSet::new();
-        let mut keep: Vec<u32> = Vec::new();
+        let body = RangeRef::new(CellRef::new(start, r.start.col), r.end);
+        let mut left = RowsLeft { body, rows: Vec::new() };
         for row in start..=r.end.row {
             let key: Vec<String> = cols.iter().map(|c| sh.value(CellRef::new(row, *c)).display().to_lowercase()).collect();
             if seen.insert(key) {
-                keep.push(row);
+                left.rows.push(row);
             } else {
                 removed += 1;
             }
         }
-        // The rows left move up whole: a formula's relative references move with its row, as in a
-        // sort, and a cell's picture, note and link go with the cell.
-        let body = RangeRef::new(CellRef::new(start, r.start.col), r.end);
+        if sh.cells.iter().any(|(_, cell)| cell.formula.as_ref().and_then(|f| f.array).is_some_and(|array| !left.keeps_whole(array))) {
+            return Err(EngineError::Other("You can't change part of an array.".into()));
+        }
+        // The rows left move up whole: a formula follows the cells of its row and the rows around it,
+        // an array formula fills the cells it filled, and a cell's picture, note and link go with it.
         let mut cells = Vec::new();
         let (mut pictures, mut comments, mut links) = (Vec::new(), Vec::new(), Vec::new());
-        for (to, &row) in (start..).zip(&keep) {
+        for (to, &row) in (start..).zip(&left.rows) {
             for col in r.start.col..=r.end.col {
                 let (from, dest) = (CellRef::new(row, col), CellRef::new(to, col));
                 if let Some(mut cell) = sh.cell(from).cloned() {
-                    if let Some(e) = cell.formula.as_ref().and_then(|f| f.expr()).filter(|_| to != row) {
-                        let moved = kition_sheet_formula::adjust::shift_relative(e, i64::from(to) - i64::from(row), 0);
-                        cell.formula = Some(Arc::new(Formula::from_expr(moved)));
+                    if let Some(f) = cell.formula.take_if(|_| to != row) {
+                        let array = f.array.map(|a| RangeRef::new(dest, CellRef::new(to + (a.end.row - a.start.row), a.end.col)));
+                        let moved = f.expr().map_or_else(|| Formula::clone(&f), |e| Formula::from_expr(left.follow(e, &sh.name)));
+                        cell.formula = Some(Arc::new(Formula { array, ..moved }));
                     }
                     cells.push((dest, cell));
                 }
