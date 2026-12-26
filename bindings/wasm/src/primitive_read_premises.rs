@@ -40,7 +40,7 @@ impl SheetDocument {
             // Their editor-state reads are declared separately from workbook facts.
             "ink.pen" | "ink.pencil" | "ink.highlighter" | "ink.eraser" | "ink.select" | "ink.shape" | "ink.lasso" => Ok(Some(Under::default())),
             "ink.stroke" => {
-                // This handler filters malformed points, then keeps its first 20,000
+                // This handler filters malformed points, then keeps its first `MAX_SAMPLES`
                 // finite samples. Only the minimum corner determines its cell anchor.
                 // Passing all samples through drawing.ink would apply its different cap.
                 let points: Vec<_> = params
@@ -50,7 +50,7 @@ impl SheetDocument {
                     .flatten()
                     .filter_map(|point| Some([point.get(0)?.as_f64()?, point.get(1)?.as_f64()?]))
                     .filter(|point| point[0].is_finite() && point[1].is_finite())
-                    .take(20_000)
+                    .take(kition_sheet_engine::cmd::ink::MAX_SAMPLES)
                     .collect();
                 if points.len() < 2 {
                     return Ok(None);

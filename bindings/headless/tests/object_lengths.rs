@@ -78,8 +78,10 @@ async fn a_frame_read_and_given_back_changes_nothing() {
         if object["kind"] != "group" {
             let read = ws.call("sheet_query", json!({ "objects": [id], "fields": ["frame"] })).await;
             let stored = &read["objects"][0]["fields"]["frame"];
-            let sizes = |frame: &Value| (frame["width"].as_f64().unwrap(), frame["height"].as_f64().unwrap());
-            assert_eq!(sizes(stored), sizes(frame), "{object}: {read}");
+            for key in ["width", "height"] {
+                let (stored, answered) = (stored[key].as_f64().unwrap(), frame[key].as_f64().unwrap());
+                assert!((stored - answered).abs() < 0.0001, "{key} of {object}: {read}");
+            }
             let size = json!({ "width": stored["width"], "height": stored["height"] });
             let (_, changes) = ws.step("drawing.transform", json!({ "ids": [id], "frame": size })).await;
             assert_eq!(changes, json!({ "created": [], "changed": [], "moved": [], "deleted": [] }), "{object}");
@@ -89,6 +91,61 @@ async fn a_frame_read_and_given_back_changes_nothing() {
     }
     assert_eq!(ws.objects().await, objects, "every object reads as before");
     ws.kits.shutdown().await;
+}
+
+/// A group 12,072.01 points wide goes back as it was read too: its far member is not carried along by
+/// the last digit of a size kept in single precision.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wide_groups_frame_given_back_changes_nothing() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    let ids = [0.0, 12_000.01].map(|x| {
+        let frame = json!({ "x": x, "y": 30, "width": 72, "height": 24 });
+        doc.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": frame })).unwrap()["id"].clone()
+    });
+    doc.execute("drawing.group", json!({ "ids": ids })).unwrap();
+    let ws = Workspace::new(&doc.save(None).unwrap());
+    let objects = ws.objects().await;
+    let group = objects.iter().find(|object| object["kind"] == "group").unwrap();
+    assert_eq!(group["frame"], json!({ "x": 0.0, "y": 30.0, "width": 12_072.01, "height": 24.0 }));
+    let (answer, changes) = ws.step("drawing.transform", json!({ "ids": [group["id"]], "frame": group["frame"] })).await;
+    assert_eq!(changes, json!({ "created": [], "changed": [], "moved": [], "deleted": [] }), "{answer}");
+    assert_eq!(ws.objects().await, objects);
+    ws.kits.shutdown().await;
+}
+
+/// The limit of a frame is 158,400 points as they are given and read: an object 120,000 points down a
+/// sheet goes back where it was read, and the refusal of one too far says the unit it means.
+#[test]
+fn a_frames_limit_is_in_points() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    let shape = |y: f64| json!({ "geometry": { "preset": "rect" }, "frame": { "x": 24, "y": y, "width": 96, "height": 30 } });
+    let id = doc.execute("drawing.insert", shape(120_000.0)).unwrap()["id"].clone();
+    let mut frame = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap()["objects"][0]["frame"].clone();
+    assert_eq!(frame["y"], 120_000.0);
+    frame["x"] = json!(48);
+    let moved = doc.execute("drawing.transform", json!({ "ids": [id], "frame": frame })).unwrap();
+    assert_eq!((&moved["frames"][0]["x"], &moved["frames"][0]["y"]), (&json!(48.0), &json!(120_000.0)));
+    for (command, params) in [
+        ("drawing.insert", shape(158_401.0)),
+        ("drawing.transform", json!({ "ids": [id], "dy": 38_401 })),
+        ("drawing.transform", json!({ "ids": [id], "frame": { "y": 158_401 } })),
+    ] {
+        let error = doc.execute(command, params.clone()).unwrap_err();
+        assert!(error.contains("±158400 pt"), "{command} {params}: {error}");
+    }
+}
+
+/// A point that is no place on a sheet is named, not left out: the line would go another way.
+#[test]
+fn a_point_that_is_no_place_is_refused_by_name() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    for points in [json!([[10, 10], [20, 158_401], [30, 10]]), json!([[10, 10], ["20", 10]]), json!([[10, 10], [20]])] {
+        let error = doc.execute("drawing.ink", json!({ "strokes": [{ "points": [[1, 1], [2, 2]] }, { "points": points }] })).unwrap_err();
+        assert!(error.contains("`strokes[1].points[1]` is no place on a sheet") && error.contains("±158400"), "{points}: {error}");
+    }
+    assert_eq!(doc.execute("drawing.describe", json!({})).unwrap()["objects"], json!([]), "nothing is drawn");
+    let error = doc.execute("drawing.erase", json!({ "path": [[1, 1], [null, 2]] })).unwrap_err();
+    assert!(error.contains("`path[1]` is no place on a sheet"), "{error}");
 }
 
 /// What is asked for is what is read, to the file's unit (1/12,700 of a point).

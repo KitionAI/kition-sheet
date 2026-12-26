@@ -8,7 +8,8 @@ intent: >-
   a group and given back changes nothing. The pointer keeps its pixels: an object dragged in the
   editor lands under it. Before, the commands took and answered pixels while their descriptions and
   the object model said points, so an object came out a quarter smaller than asked for, and a frame
-  read by sheet_query and written by drawing.transform shrank it.
+  read by sheet_query and written by drawing.transform shrank it. The limits said in points are
+  checked in points, and a point that is no place is refused by name.
 layer: gate
 dimension: ai
 source:
@@ -20,6 +21,9 @@ steps:
   - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_read_and_given_back_changes_nothing }
   - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_reads_as_it_was_given }
   - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frame_in_points_is_that_long_in_the_file }
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_wide_groups_frame_given_back_changes_nothing }
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_frames_limit_is_in_points }
+  - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_point_that_is_no_place_is_refused_by_name }
   - cargo-test: { package: kition-sheet-kit, filter: a_drag_lands_under_the_pointer_and_reads_in_points }
   - cargo-test: { package: kition-sheet-engine, filter: "cmd::lengths::" }
   - cargo-test: { package: kition-sheet-xlsx, filter: the_members_of_a_wide_group_are_read_to_the_emu }

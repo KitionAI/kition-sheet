@@ -303,6 +303,7 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         return Err(bad("drawing.insert", "not an insert"));
     };
     let mut o = *o;
+    o.frame = lengths::frame_in_pixels(&o.frame);
     if p.get("placement").is_none() {
         o.placement.kind = dm::PlacementKind::Cell;
     }
@@ -409,12 +410,10 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
             return Err(error);
         }
     }
-    if let Some(f) = p.get("frame").filter(|f| f.get("x").is_some() || f.get("y").is_some()) {
-        apply(
-            s,
-            "drawing.transform",
-            &json!({ "ids": [id], "frame": { "x": f.get("x").cloned().unwrap_or(json!(0)), "y": f.get("y").cloned().unwrap_or(json!(0)), "width": o.frame.width, "height": o.frame.height } }),
-        )?;
+    if p.get("frame").is_some_and(|f| f.get("x").is_some() || f.get("y").is_some()) {
+        let f = &o.frame;
+        let placed = json!({ "ids": [id], "frame": { "x": f.x, "y": f.y, "width": f.width, "height": f.height } });
+        apply(s, "drawing.transform", &lengths::in_points("drawing.transform", placed))?;
     }
     s.selected_shape = id.parse().ok();
     Ok(json!({ "id": id }))
@@ -504,13 +503,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
     if sheet.is_protected() {
         return Err(EngineError::Other(PROTECTED.into()));
     }
-    // What the operation makes of an object; a frame given back as it was read is the same frame.
-    let applied = |before: &DrawingObject| -> Result<DrawingObject> {
-        let mut after = before.clone();
-        op.apply(&mut after).map_err(|e| fail(cmd, e))?;
-        lengths::settle(&mut after.frame, &before.frame);
-        Ok(after)
-    };
+    let applied = |before: &DrawingObject| lengths::applied(&op, before).map_err(|e| fail(cmd, e));
     let mut changes = Vec::new();
     let mut charts = Vec::new();
     let mut pictures = Vec::new();
@@ -529,7 +522,7 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
             if (DrawingObject { frame: b, ..after.clone() }) != before {
                 return Err(fail(cmd, DrawingError::unsupported("kind", "a group's members are formatted one by one")));
             }
-            kition_office_core::ops::check_frame(&a).map_err(|e| fail(cmd, e))?;
+            lengths::check_frame(&a).map_err(|e| fail(cmd, e))?;
             let (sx, sy) = (a.width / b.width.max(1e-6), a.height / b.height.max(1e-6));
             for sh in group_shapes(sheet, *id) {
                 let mb = to_drawing(sheet, sh);
@@ -796,8 +789,7 @@ pub(crate) fn format_new(sheet: &Sheet, sh: &mut Shape, command: &str, p: &Json)
     params.insert("id".into(), json!(sh.id.to_string()));
     let op = DrawingOp::parse("drawing.format", &Json::Object(params)).map_err(|e| fail(command, e))?;
     let before = to_drawing(sheet, sh);
-    let mut after = before.clone();
-    op.apply(&mut after).map_err(|e| fail(command, e))?;
+    let after = lengths::applied(&op, &before).map_err(|e| fail(command, e))?;
     write_back(sheet, sh, &before, &after).map_err(|e| fail(command, e))
 }
 
@@ -880,7 +872,7 @@ fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &
         }
     }
     if a != b {
-        kition_office_core::ops::check_frame(a)?;
+        lengths::check_frame(a)?;
         let (cell, dx, dy) = lengths::corner(sheet, a.x, a.y);
         img.anchor = Anchor { cell, dx, dy, width: a.width as f32, height: a.height as f32, ..img.anchor };
     }
@@ -1009,7 +1001,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     }
     if after.frame != before.frame {
         let f = &after.frame;
-        kition_office_core::ops::check_frame(f)?;
+        lengths::check_frame(f)?;
         let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
         sh.anchor = Anchor { cell, dx, dy, width: f.width as f32, height: f.height as f32, ..sh.anchor };
         sh.rotation = quant::angle(f.rotation);

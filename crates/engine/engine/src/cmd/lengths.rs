@@ -5,6 +5,9 @@
 //!
 //! - [`crate::Session::execute`] hands a command its lengths in pixels ([`in_pixels`]), so no command
 //!   converts a parameter itself;
+//! - the commands whose parameters the shared drawing library reads ([`read_in_points`]) are handed
+//!   them as they are given, because the library's limits are points; what it read is turned to
+//!   pixels here ([`applied`], [`frame_in_pixels`], [`stroke_in_pixels`]);
 //! - whoever holds pixels and runs a command, a command that runs another too, hands them over in
 //!   points ([`in_points`]);
 //! - what a command answers of an object is in points ([`object_in_points`]).
@@ -14,10 +17,11 @@
 use std::borrow::Cow;
 
 use kition_office_core::Xfrm;
+use kition_office_core::ink::InkStroke;
 use kition_office_core::model::DrawingObject;
+use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_sheet_core::CellRef;
 use kition_sheet_model::Sheet;
-use kition_sheet_model::forms::object_pt;
 use serde_json::{Value as Json, json};
 
 /// Points per pixel (96 dpi).
@@ -72,8 +76,18 @@ fn turned(value: &mut Json, path: &str, turn: fn(f64) -> f64) {
     }
 }
 
-/// The parameters `command` was given, its lengths in pixels.
+/// Whether the shared drawing library reads the lengths of `command`, and checks them against its
+/// limits, which are points ([`kition_office_core::ops::MAX_LENGTH`]).
+fn read_in_points(command: &str) -> bool {
+    matches!(command, "drawing.insert" | "drawing.transform" | "drawing.reconnect" | "drawing.ink")
+}
+
+/// The parameters `command` is handed: its lengths in pixels, unless the shared library reads them
+/// ([`read_in_points`]).
 pub fn in_pixels<'a>(command: &str, params: &'a Json) -> Cow<'a, Json> {
+    if read_in_points(command) {
+        return Cow::Borrowed(params);
+    }
     let given = |path: &&&str| params.get(path.split('.').next().unwrap_or_default()).is_some();
     let mut params = Cow::Borrowed(params);
     for path in lengths(command).iter().filter(given) {
@@ -90,14 +104,46 @@ pub fn in_points(command: &str, mut params: Json) -> Json {
     params
 }
 
-/// A frame (pixels) as a command answers it: its size as it is stored (`sheet_query` reads the same
-/// numbers), its place with four decimals. Given back, it is the same frame ([`settle`]).
-pub fn frame_in_points(f: &Xfrm) -> Xfrm {
-    let size = |px: f64| object_pt(px as f32);
-    Xfrm { x: place(f.x), y: place(f.y), width: size(f.width), height: size(f.height), ..*f }
+/// A frame with its place and size turned by `turn`; its rotation and mirroring stay.
+fn turned_frame(f: &Xfrm, turn: fn(f64) -> f64) -> Xfrm {
+    Xfrm { x: turn(f.x), y: turn(f.y), width: turn(f.width), height: turn(f.height), ..*f }
 }
 
-/// A coordinate (pixels) as points with four decimals: less than a step of the file's grid away.
+/// A frame the shared library read (points), in pixels.
+pub fn frame_in_pixels(f: &Xfrm) -> Xfrm {
+    turned_frame(f, to_px)
+}
+
+/// A stroke the shared library read (points), in pixels; its width stays points.
+pub fn stroke_in_pixels(mut stroke: InkStroke) -> InkStroke {
+    for point in &mut stroke.points {
+        (point[0], point[1]) = (to_px(point[0]), to_px(point[1]));
+    }
+    stroke
+}
+
+/// What `op`, read in points, makes of `before`, an object in pixels: in pixels, and checked against
+/// the library's limits in points. A frame given back as it was read is the same frame ([`settle`]).
+pub fn applied(op: &DrawingOp, before: &DrawingObject) -> Result<DrawingObject, DrawingError> {
+    let mut after = DrawingObject { frame: turned_frame(&before.frame, to_pt), ..before.clone() };
+    op.apply(&mut after)?;
+    after.frame = frame_in_pixels(&after.frame);
+    settle(&mut after.frame, &before.frame);
+    Ok(after)
+}
+
+/// Refuses a frame (pixels) past the library's limits, which are points.
+pub fn check_frame(f: &Xfrm) -> Result<(), DrawingError> {
+    kition_office_core::ops::check_frame(&turned_frame(f, to_pt))
+}
+
+/// A frame (pixels) as a command answers it: points with four decimals. Given back, it is the same
+/// frame ([`settle`]).
+pub fn frame_in_points(f: &Xfrm) -> Xfrm {
+    turned_frame(f, place)
+}
+
+/// A place or a size (pixels) as points with four decimals: less than a step of the file's grid away.
 fn place(px: f64) -> f64 {
     (to_pt(px) * 1e4).round() / 1e4
 }
@@ -143,26 +189,83 @@ mod tests {
 
     #[test]
     fn a_commands_lengths_are_turned_and_nothing_else_is() {
-        let given = json!({ "ids": ["7"], "frame": { "x": 48, "width": 96, "rotation": 30, "flipH": true }, "dx": 3 });
-        let pixels = in_pixels("drawing.transform", &given);
-        assert_eq!(*pixels, json!({ "ids": ["7"], "frame": { "x": 64.0, "width": 128.0, "rotation": 30, "flipH": true }, "dx": 4.0 }));
+        let pixels = json!({ "ids": ["7"], "frame": { "x": 64, "width": 128, "rotation": 30, "flipH": true }, "dx": 4 });
         assert_eq!(
-            in_points("drawing.transform", pixels.into_owned()),
+            in_points("drawing.transform", pixels),
             json!({ "ids": ["7"], "frame": { "x": 48.0, "width": 96.0, "rotation": 30, "flipH": true }, "dx": 3.0 })
         );
-        let ink = json!({ "strokes": [{ "points": [[3, 6, 0.5], ["a"]], "width": 1.5 }] });
+        let ink = json!({ "strokes": [{ "points": [[4, 8, 0.5], ["a"]], "width": 1.5 }] });
         assert_eq!(
-            *in_pixels("drawing.ink", &ink),
-            json!({ "strokes": [{ "points": [[4.0, 8.0, 0.5], ["a"]], "width": 1.5 }] }),
+            in_points("drawing.ink", ink),
+            json!({ "strokes": [{ "points": [[3.0, 6.0, 0.5], ["a"]], "width": 1.5 }] }),
             "not a pen's width, not the pressure"
         );
+        assert_eq!(in_points("drawing.reconnect", json!({ "point": [4, 8] })), json!({ "point": [3.0, 6.0] }));
+        assert_eq!(
+            *in_pixels("object.move", &json!({ "id": 7, "width": 96, "dx": 3 })),
+            json!({ "id": 7, "width": 128.0, "dx": 4.0 }),
+            "and not an id"
+        );
+        assert_eq!(*in_pixels("ink.stroke", &json!({ "points": [[3, 6, 0.5]] })), json!({ "points": [[4.0, 8.0, 0.5]] }));
         assert_eq!(*in_pixels("drawing.erase", &json!({ "path": [[3, 6]], "radius": 6 })), json!({ "path": [[4.0, 8.0]], "radius": 8.0 }));
-        assert_eq!(*in_pixels("drawing.reconnect", &json!({ "point": [3, 6] })), json!({ "point": [4.0, 8.0] }));
         // What is no number stays for the command to refuse, and a command without lengths is not copied.
         assert_eq!(*in_pixels("chart.set", &json!({ "width": "wide", "height": null })), json!({ "width": "wide", "height": null }));
         let other = json!({ "width": 3 });
         assert!(matches!(in_pixels("column.setWidth", &other), Cow::Borrowed(_)));
         assert!(matches!(in_pixels("chart.set", &json!({ "title": "T" })), Cow::Borrowed(_)));
+        // The shared library reads these in points, which its limits are.
+        for command in ["drawing.insert", "drawing.transform", "drawing.reconnect", "drawing.ink"] {
+            assert!(!lengths(command).is_empty() && matches!(in_pixels(command, &json!({ "frame": { "x": 3 } })), Cow::Borrowed(_)), "{command}");
+        }
+    }
+
+    /// The commands older than `drawing.insert` take points too: 72 given is 72 read.
+    #[test]
+    fn a_size_given_to_an_older_command_is_the_size_read() {
+        const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==";
+        let mut s = crate::Session::new();
+        s.new_workbook();
+        s.execute("range.setValues", json!({ "range": "A1:B3", "values": [["Item", "Cost"], ["Rent", 12], ["Food", 4]] })).unwrap();
+        let made = |s: &mut crate::Session, command: &str, params: Json| s.execute(command, params).unwrap()["id"].as_u64().unwrap();
+        let read = |s: &mut crate::Session, id: u64| {
+            let read = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
+            ["x", "y", "width", "height"].map(|key| read["objects"][0]["frame"][key].as_f64().unwrap())
+        };
+        let sized = |command: &str, frame: [f64; 4], size: [f64; 2]| assert_eq!([frame[2], frame[3]], size, "{command}");
+        let chart = made(&mut s, "chart.insert", json!({ "range": "A1:B3", "kind": "column", "at": "D2", "width": 72, "height": 54 }));
+        sized("chart.insert", read(&mut s, chart), [72.0, 54.0]);
+        let picture = made(&mut s, "image.insert", json!({ "base64": PNG, "mime": "image/png", "at": "D8", "width": 72, "height": 54 }));
+        sized("image.insert", read(&mut s, picture), [72.0, 54.0]);
+        let shape = made(&mut s, "shape.insert", json!({ "kind": "rectangle", "at": "D12", "width": 72, "height": 54 }));
+        sized("shape.insert", read(&mut s, shape), [72.0, 54.0]);
+        let text = made(&mut s, "textBox.insert", json!({ "at": "D18", "width": 72, "height": 54, "text": "T" }));
+        sized("textBox.insert", read(&mut s, text), [72.0, 54.0]);
+        let [x, y, ..] = read(&mut s, chart);
+        s.execute("chart.set", json!({ "chart": chart, "width": 90, "height": 63, "dx": 3, "dy": 6 })).unwrap();
+        assert_eq!(read(&mut s, chart), [x + 3.0, y + 6.0, 90.0, 63.0]);
+        let [x, y, ..] = read(&mut s, shape);
+        s.execute("object.move", json!({ "kind": "shape", "id": shape, "width": 90, "height": 63, "dx": 3, "dy": 6 })).unwrap();
+        assert_eq!(read(&mut s, shape), [x + 3.0, y + 6.0, 90.0, 63.0]);
+        // An icon is not one of the shared drawing objects: its anchor says its size, in pixels.
+        let icon = made(&mut s, "icon.insert", json!({ "name": "check", "at": "D24", "size": 72 }));
+        let anchor = s.doc().unwrap().wb.active().unwrap().shapes.iter().find(|shape| u64::from(shape.id) == icon).unwrap().anchor;
+        assert_eq!((anchor.width, anchor.height), (96.0, 96.0));
+    }
+
+    /// The library's limit is 158,400 points on the numbers a command gives and answers, not on the
+    /// engine's pixels.
+    #[test]
+    fn a_limit_is_checked_in_points() {
+        let object = |frame: Xfrm| DrawingObject { id: "7".into(), frame, ..Default::default() };
+        let far = object(Xfrm::new(16.0, to_px(120_000.0), 64.0, 64.0));
+        let op = |params: Json| DrawingOp::parse("drawing.transform", &params).unwrap();
+        let read = frame_in_points(&far.frame);
+        assert_eq!(applied(&op(json!({ "ids": ["7"], "frame": read })), &far).unwrap(), far);
+        assert_eq!(applied(&op(json!({ "ids": ["7"], "dx": 3 })), &far).unwrap().frame, Xfrm { x: 20.0, ..far.frame });
+        assert!(check_frame(&far.frame).is_ok());
+        let past = applied(&op(json!({ "ids": ["7"], "dy": 38_401 })), &far).unwrap_err();
+        assert!(past.message.contains("±158400 pt"), "{}", past.message);
+        assert!(check_frame(&Xfrm { y: to_px(158_401.0), ..far.frame }).is_err());
     }
 
     #[test]
@@ -178,6 +281,13 @@ mod tests {
         now.x += 0.01;
         settle(&mut now, &was);
         assert_eq!(now.x, was.x + 0.01, "a real move stays");
+        // A group's box is a sum in double precision, too wide for an `f32` to hold it to the EMU.
+        let wide = Xfrm::new(0.0, 0.0, to_px(12_072.01), 40.0);
+        let read = frame_in_points(&wide);
+        assert_eq!(read.width, 12_072.01);
+        let mut now = frame_in_pixels(&read);
+        settle(&mut now, &wide);
+        assert_eq!(now, wide);
     }
 
     #[test]

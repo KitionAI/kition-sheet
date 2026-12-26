@@ -131,7 +131,7 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     }
     if after.frame != before.frame {
         let f = &after.frame;
-        kition_office_core::ops::check_frame(f)?;
+        lengths::check_frame(f)?;
         let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
         // At most 10,000 points, as `chart.set` takes them.
         let size = |v: f64| (v as f32).clamp(20.0, lengths::to_px(10_000.0) as f32);

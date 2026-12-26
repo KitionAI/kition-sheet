@@ -93,7 +93,7 @@ fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &
     if sheet.shapes.iter().any(|shape| shape.connection.is_some()) {
         return None;
     }
-    let op = DrawingOp::parse("drawing.transform", &lengths::in_pixels("drawing.transform", params)).ok()?;
+    let op = DrawingOp::parse("drawing.transform", params).ok()?;
     let mut extent = (0, 0);
     for id in ids {
         let members: Vec<_> = sheet.shapes.iter().filter(|shape| shape.groups.contains(id)).collect();
@@ -104,8 +104,7 @@ fn transform_extent(wb: &kition_sheet_engine::model::Workbook, si: usize, ids: &
         } else {
             drawing::group_object(sheet, *id)?
         };
-        let mut after = before.clone();
-        op.apply(&mut after).ok()?;
+        let after = lengths::applied(&op, &before).ok()?;
         let mut points = vec![(before.frame.x, before.frame.y), (after.frame.x, after.frame.y)];
         let (b, a) = (before.frame, after.frame);
         for member in members {

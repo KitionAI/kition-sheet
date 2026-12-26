@@ -133,7 +133,7 @@ fn stroke(s: &mut Session, p: &Json) -> Result<Json> {
             a.iter()
                 .filter_map(|q| Some([q.get(0)?.as_f64()?, q.get(1)?.as_f64()?]))
                 .filter(|q| q[0].is_finite() && q[1].is_finite())
-                .take(20_000)
+                .take(super::ink::MAX_SAMPLES)
                 .collect()
         })
         .unwrap_or_default();

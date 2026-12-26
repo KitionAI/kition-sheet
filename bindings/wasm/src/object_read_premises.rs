@@ -358,13 +358,13 @@ impl SheetDocument {
         }
         if command == "drawing.ink" {
             let default = InkStroke { tool: Default::default(), color: None, width: 2.0, points: Vec::new() };
-            let Ok(strokes) = kition_office_core::ink::parse_strokes(&lengths::in_pixels(command, params), &default) else { return Ok(None) };
+            let Ok(strokes) = kition_office_core::ink::parse_strokes(params, &default) else { return Ok(None) };
             let state = self.doc_state()?;
             let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
             let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
             let mut row = 0;
             let mut col = 0;
-            for stroke in strokes {
+            for stroke in strokes.into_iter().map(lengths::stroke_in_pixels) {
                 let x = stroke.points.iter().map(|point| point[0]).fold(f64::INFINITY, f64::min);
                 let y = stroke.points.iter().map(|point| point[1]).fold(f64::INFINITY, f64::min);
                 let cell = lengths::cell_at(sheet, x, y);
@@ -438,14 +438,13 @@ impl SheetDocument {
         let Some(id) = params.get("ids").and_then(Value::as_array).filter(|ids| ids.len() == 1).and_then(|ids| ids.first()).and_then(number) else {
             return Ok(None);
         };
-        let Ok(operation) = DrawingOp::parse(command, &lengths::in_pixels(command, params)) else { return Ok(None) };
+        let Ok(operation) = DrawingOp::parse(command, params) else { return Ok(None) };
         let mut objects: Vec<_> = sheet.shapes.iter().map(|shape| kition_sheet_engine::cmd::drawing::to_drawing(sheet, shape)).collect();
         let Some(index) = objects.iter().position(|object| object.id == id.to_string()) else { return Ok(None) };
         let Some(object) = objects.get_mut(index) else { return Ok(None) };
         let old_frame = object.frame;
-        if operation.apply(object).is_err() {
-            return Ok(None);
-        }
+        let Ok(changed) = lengths::applied(&operation, object) else { return Ok(None) };
+        *object = changed;
         let sid = ids::sheet_tool_id(sheet);
         let mut under = Under::default();
         under.objects.push(json!(sid));

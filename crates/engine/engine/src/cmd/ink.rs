@@ -1,11 +1,11 @@
 //! `drawing.ink` and `drawing.erase`: the Kit Harness Protocol's `KitDrawing 1.2` ink over the
 //! active sheet's ink strokes (an `Ink` shape per stroke, `draw.rs`, holding it as the shared
 //! `kition_office_core::ink::InkStroke`), through the ink contract Kition's kits share. A command's
-//! points are sheet points, turned to the engine's pixels at the door (`lengths`); each command is
-//! one undo step.
+//! points are sheet points, and the engine's are pixels (`lengths`); each command is one undo step.
 
 use kition_office_core::ink::{self, InkStroke, InkTool};
 use kition_office_core::model as dm;
+use kition_office_core::ops::{DrawingError, MAX_LENGTH};
 use kition_sheet_model::{Shape, ShapeKind, Sheet};
 use serde_json::{Value as Json, json};
 
@@ -13,6 +13,11 @@ use super::*;
 
 /// How far around the eraser's path it takes ink, pixels (3 points).
 pub const ERASER_RADIUS: f64 = 4.0;
+
+/// The most points a stroke is given in one step, and the eraser's path: the shared library reads no
+/// further.
+pub const MAX_SAMPLES: usize = ink::MAX_POINTS * 8;
+const MAX_PATH: usize = 100_000;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -37,9 +42,22 @@ pub fn specs() -> Vec<CommandSpec> {
     ]
 }
 
-fn fail(cmd: &str, e: kition_office_core::ops::DrawingError) -> EngineError {
+fn fail(cmd: &str, e: DrawingError) -> EngineError {
     let property = e.property.as_deref().map(|p| format!(" ({p})")).unwrap_or_default();
     bad(cmd, format!("{}{property}: {}", e.code, e.message))
+}
+
+/// Refuses `points`, what `name` holds, over `most` or with one that is no place within `limit`. The
+/// shared library leaves such points out without a word, and the line would go another way.
+fn refuse_unusable(command: &str, name: &str, points: Option<&Json>, most: usize, limit: Option<f64>) -> Result<()> {
+    let Some(points) = points.and_then(Json::as_array) else { return Ok(()) };
+    if points.len() > most {
+        return Err(fail(command, DrawingError::invalid(format!("`{name}` has {} points: at most {most}", points.len()))));
+    }
+    let usable = |point: &Json| (0..2usize).all(|n| point.get(n).and_then(Json::as_f64).is_some_and(|v| limit.is_none_or(|limit| v.abs() <= limit)));
+    let Some(at) = points.iter().position(|point| !usable(point)) else { return Ok(()) };
+    let within = limit.map(|limit| format!(", each within ±{limit}")).unwrap_or_default();
+    Err(fail(command, DrawingError::invalid(format!("`{name}[{at}]` is no place on a sheet: a point is [x, y] in points{within}"))))
 }
 
 fn tool_name(t: InkTool) -> &'static str {
@@ -80,6 +98,14 @@ fn ink_ids(s: &Session, si: usize) -> Vec<u32> {
 }
 
 fn add(s: &mut Session, p: &Json) -> Result<Json> {
+    match p.get("strokes").and_then(Json::as_array) {
+        Some(strokes) => {
+            for (n, stroke) in strokes.iter().enumerate() {
+                refuse_unusable("drawing.ink", &format!("strokes[{n}].points"), stroke.get("points"), MAX_SAMPLES, Some(MAX_LENGTH))?;
+            }
+        }
+        None => refuse_unusable("drawing.ink", "points", p.get("points"), MAX_SAMPLES, Some(MAX_LENGTH))?,
+    }
     let strokes = ink::parse_strokes(p, &current_pen(s)).map_err(|e| fail("drawing.ink", e))?;
     let si = target_sheet(s, p)?;
     let mut calls = Vec::with_capacity(strokes.len());
@@ -98,13 +124,14 @@ fn add(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let before = ink_ids(s, si);
     for call in calls {
-        s.execute("ink.stroke", lengths::in_points("ink.stroke", call))?;
+        s.execute("ink.stroke", call)?;
     }
     let ids: Vec<String> = ink_ids(s, si).into_iter().filter(|id| !before.contains(id)).map(|id| id.to_string()).collect();
     Ok(json!({ "ids": ids }))
 }
 
 fn erase(s: &mut Session, p: &Json) -> Result<Json> {
+    refuse_unusable("drawing.erase", "path", p.get("path"), MAX_PATH, None)?;
     let gesture = ink::parse_eraser(p, ERASER_RADIUS).map_err(|e| fail("drawing.erase", e))?;
     let si = target_sheet(s, p)?;
     let d = s.doc()?;
