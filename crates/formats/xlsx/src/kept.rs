@@ -273,7 +273,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
     }
     for (si, part) in sheet_parts.iter().enumerate() {
         let Some(part) = part else { continue };
-        let rels = cx.optional_rels(part)?;
+        let rels = cx.pkg.rels(part)?;
         let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false, From::Part)?, ..SheetKept::default() };
         let raw = cx.pkg.read(part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         sk.code_name = crate::controls::raw_elements(&raw, "sheetPr").first().and_then(|e| crate::controls::attr(e, "codeName"));

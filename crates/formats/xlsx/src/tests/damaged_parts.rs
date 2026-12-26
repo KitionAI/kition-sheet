@@ -1,6 +1,6 @@
 //! A part the archive cannot give back (its checksum does not match, say): what hangs off a sheet
-//! is left out with a warning and the sheet's cells are kept; a sheet whose own part cannot be
-//! read fails the open, for a save would write it back empty.
+//! is left out with a warning and the sheet's cells are kept; a sheet whose own part, or the list of
+//! what hangs off it, cannot be read fails the open, for a save would write it back empty.
 
 use std::io::Write;
 
@@ -8,7 +8,7 @@ use kition_sheet_core::{CellRef, Value};
 use kition_sheet_model::Workbook;
 
 use super::{CT, ROOT_RELS};
-use crate::{IoError, read_xlsx};
+use crate::{IoError, ReadReport, read_xlsx};
 
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -94,7 +94,6 @@ fn a_sheet_keeps_its_cells_when_a_part_it_leads_to_cannot_be_read() {
     };
     assert_eq!(holds(&whole), [true; 4]);
     for (part, left) in [
-        ("xl/worksheets/_rels/sheet1.xml.rels", [false; 4]),
         ("xl/drawings/drawing1.xml", [false, true, true, true]),
         ("xl/drawings/_rels/drawing1.xml.rels", [false, true, true, true]),
         ("xl/media/image1.png", [false, true, true, true]),
@@ -114,7 +113,7 @@ fn a_sheet_keeps_its_cells_when_a_part_it_leads_to_cannot_be_read() {
 
 #[test]
 fn a_workbook_whose_sheets_cannot_be_read_does_not_open() {
-    for part in ["xl/worksheets/sheet1.xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels"] {
+    for part in ["xl/worksheets/sheet1.xml", "xl/worksheets/_rels/sheet1.xml.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels"] {
         let error = read_xlsx(&workbook(part)).map(|_| ()).unwrap_err();
         assert!(!matches!(error, IoError::TooLarge(_)) && error.to_string().contains(part), "{part}: {error}");
     }
@@ -133,4 +132,15 @@ fn a_workbook_whose_relationships_are_broken_does_not_open() {
         ("xl/worksheets/sheet1.xml", b"<worksheet/>"),
     ]);
     assert!(read_xlsx(&bytes).is_err());
+}
+
+/// What a report holds of what the file keeps never takes the place of something lost.
+#[test]
+fn notes_never_push_a_loss_out_of_the_report() {
+    let mut report = ReadReport::default();
+    (0..5000).for_each(|n| report.note(format!("kept {n}")));
+    report.warn("a picture is lost");
+    assert_eq!(report.losses().collect::<Vec<_>>(), ["a picture is lost"]);
+    (0..5000).for_each(|n| report.warn(format!("lost {n}")));
+    assert_eq!((report.losses().count(), report.notes.len()), (1000, 1000));
 }

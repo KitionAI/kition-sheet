@@ -4,9 +4,10 @@ feature: sheet.file.workbooks
 intent: >-
   When a part a sheet leads to cannot be read (a picture, a drawing or its relationships, the
   notes and their boxes, a table, printer settings), the sheet keeps its cells and everything
-  else, and the reader names what it left out. When the sheet's own part, the workbook part or its
-  relationships cannot be read, the workbook does not open: shown empty, a save would write it
-  back empty.
+  else, and the reader names what it left out, however much it has to say about what the file
+  keeps. When the sheet's own part or its relationships, the workbook part or its relationships
+  cannot be read, the workbook does not open and the message names the part: shown without them, a
+  save would write it back without them.
 layer: gate
 dimension: data-safety
 source:

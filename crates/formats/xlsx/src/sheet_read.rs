@@ -45,7 +45,9 @@ const MAX_LINKS: usize = 1_000_000;
 
 pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoError> {
     let bytes = cx.pkg.read(part)?.ok_or_else(|| IoError::Format(format!("missing part {part}")))?;
-    let rels = cx.optional_rels(part)?;
+    // Relationships that cannot be read fail the sheet as its own part does: without them its links,
+    // pictures, notes, tables and pivot tables would be gone from the next save.
+    let rels = cx.pkg.rels(part)?;
     let mut sheet = Sheet::new(name);
     sheet.default_col_width = crate::FILE_DEFAULT_COL_PX;
     sheet.default_row_height = crate::FILE_DEFAULT_ROW_PX;

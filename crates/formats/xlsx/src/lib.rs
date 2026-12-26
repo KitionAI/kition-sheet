@@ -78,18 +78,22 @@ pub struct ReadReport {
     pub notes: Vec<String>,
 }
 
+/// Most losses, and most notes, a report holds.
+const MOST: usize = 1000;
+
 impl ReadReport {
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
         let m = msg.into();
-        if self.warnings.len() < 1000 && !self.warnings.contains(&m) {
+        // Counted apart from the notes, which never push a loss out.
+        if self.warnings.len().saturating_sub(self.notes.len()) < MOST && !self.warnings.contains(&m) {
             self.warnings.push(m);
         }
     }
 
     pub(crate) fn note(&mut self, msg: impl Into<String>) {
         let m = msg.into();
-        self.warn(m.clone());
-        if self.warnings.contains(&m) && !self.notes.contains(&m) {
+        if self.notes.len() < MOST && !self.warnings.contains(&m) {
+            self.warnings.push(m.clone());
             self.notes.push(m);
         }
     }
