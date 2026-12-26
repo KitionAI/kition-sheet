@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Whole-word Replace no longer uses the same word twice in overlapping matches.
+  Replacing "no no" with "yes" in "no no no" now gives "yes no" instead of "yesyes".
+
 ## 0.2.2026122601
 
 - Cells, shapes, charts and the PDF use the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). `sheet_check` reported such a font as missing, and the PDF wrote Chinese as `????`. A font whose licence forbids embedding, or with CFF outlines, is drawn in the PDF from its outlines; its text can still be searched and copied.
