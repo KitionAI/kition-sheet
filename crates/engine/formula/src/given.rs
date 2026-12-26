@@ -46,10 +46,27 @@ pub fn as_written(e: Expr) -> Expr {
 /// `e` with `new` for the workbook's name `old` (a table's), and not for a value of its own that is
 /// called so. `None` where the formula gives `new` to one there.
 pub fn rename(e: &Expr, old: &str, new: &str) -> Option<Expr> {
-    let renamed = named(e.clone(), &mut |name, of, called| {
-        if of.is_none() && !called && name.eq_ignore_ascii_case(old) { new.to_owned() } else { name }
-    });
+    rename_each(e, &|name| name.eq_ignore_ascii_case(old).then(|| new.to_owned()))
+}
+
+/// [`rename`] for several names in one step: `to` has the new name of one, `None` where it stays.
+pub fn rename_each(e: &Expr, to: &dyn Fn(&str) -> Option<String>) -> Option<Expr> {
+    let renamed = named(e.clone(), &mut |name, of, called| if of.is_none() && !called { to(&name).unwrap_or(name) } else { name });
     (uses(&renamed) == uses(e)).then_some(renamed)
+}
+
+/// The names that `e` gives to values of its own, with each of their uses.
+pub fn own(e: &Expr) -> Vec<String> {
+    let mut out = Vec::new();
+    if gives(e) {
+        named(e.clone(), &mut |name, of, _| {
+            if of.is_some() {
+                out.push(name.clone());
+            }
+            name
+        });
+    }
+    out
 }
 
 /// The names in `e` that are not its own: those of the workbook, and the functions it calls, each with

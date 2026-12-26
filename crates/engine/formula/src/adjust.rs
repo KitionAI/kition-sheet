@@ -259,10 +259,15 @@ fn qualified_by<'a>(name: &'a str, sheet: &str) -> Option<&'a str> {
 }
 
 /// A formula of a sheet's copy: references naming the copied sheet `source` (cells, ranges, and
-/// sheet-qualified names) name the copy, and structured references to the sheet's tables name the
-/// copy's tables (`tables`: each table's name and its copy's). References to other sheets and 3-D
-/// spans stay as they are.
+/// sheet-qualified names) name the copy, and those to the sheet's tables, with columns
+/// (`Sales[Cost]`) or without (`ROWS(Sales)`), name the copy's tables (`tables`: each table's name
+/// and its copy's). References to other sheets, 3-D spans and the names a formula gives to values of
+/// its own stay as they are.
 pub fn copy_sheet_refs(e: Expr, source: &str, copy: &str, tables: &[(String, String)]) -> Expr {
+    let copied = |name: &str| tables.iter().find(|(from, _)| from.eq_ignore_ascii_case(name)).map(|(_, to)| to.clone());
+    let mut named = false;
+    e.walk(&mut |x| named |= matches!(x, Expr::Name(n) if copied(n).is_some()));
+    let e = if named { crate::given::rename_each(&e, &copied).unwrap_or(e) } else { e };
     e.map(&mut |x| match x {
         Expr::Ref(mut r) => {
             if let SheetSel::Named(n) = &mut r.sheet
@@ -277,8 +282,8 @@ pub fn copy_sheet_refs(e: Expr, source: &str, copy: &str, tables: &[(String, Str
             None => Expr::Name(n),
         },
         Expr::Struct(mut s) => {
-            if let Some((_, to)) = tables.iter().find(|(from, _)| from.eq_ignore_ascii_case(&s.table)) {
-                s.table = to.clone();
+            if let Some(to) = copied(&s.table) {
+                s.table = to;
             }
             Expr::Struct(s)
         }

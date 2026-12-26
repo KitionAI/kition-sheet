@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In a copy of a sheet, a formula that names a table by its name alone (`=ROWS(Sales)`), a rule, a name of the sheet and a pivot table's source name the copy's table, as `Sales[Cost]` did. They went on with the table of the sheet that was copied.
 - Every command acts on the sheet that its cells, rows or columns name (`row.insert {"rows": "Data!2:5"}`, a sort, a filter, an outline, a freeze, a print of `Data!A1:F40`), and refuses a call that names two sheets. Some of them changed the sheet in view without a word.
 - A `.ksheet` can be exported as an Excel workbook (`.xlsx`) by an agent (`sheet_export`) and from the export dialog. The answer says what an `.xlsx` does not hold of it, such as a pivot table whose source is gone, an icon, or an error value that Excel has no code for. The format was refused.
 - File › Export › Excel Workbook and the export dialog write the same file, and the editor says what it leaves out, in its own language. The menu's export said nothing, and the dialog did not show what the answer said.

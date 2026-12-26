@@ -398,6 +398,53 @@ fn a_tables_calculated_column_follows_sheet_rename_copy_and_delete() {
     assert!(sheet(&s, "Sheet1").tables[0].columns[1].formula.as_deref().unwrap().contains("#REF!"));
 }
 
+/// What names a table of a copied sheet by its name alone (`ROWS(Sales)`) names the copy's table in
+/// the copy, as `Sales[Cost]` does: in cells, rules, the sheet's names and a pivot table's source. A
+/// value a formula calls so stays its own, and the copy's table is not called as such a value.
+#[test]
+fn a_copied_sheets_formulas_that_name_a_table_name_the_copys() {
+    let book = |more: &[(&str, &str)]| {
+        let mut s = workbook(&["Sheet1"]);
+        run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Item", "Cost"], ["Pen", 3], ["Ink", 5]]}));
+        run(&mut s, "table.insert", json!({"range": "A1:B3", "header": true, "name": "Sales"}));
+        run(&mut s, "name.define", json!({"name": "Lines", "refersTo": "=ROWS(Sales)", "scope": "Sheet1"}));
+        for (cell, input) in [("D1", "=SUM(Sales[Cost])"), ("D2", "=ROWS(Sales)"), ("D3", "=LET(sales,7,sales+ROWS(A1:A2))"), ("D4", "=Lines*10")] {
+            set(&mut s, "Sheet1", cell, input);
+        }
+        for (cell, input) in more {
+            set(&mut s, "Sheet1", cell, input);
+        }
+        run(
+            &mut s,
+            "conditionalFormat.apply",
+            json!({"range": "D2", "rule": {"kind": "expression", "formula": "ROWS(Sales)>2", "style": {"font": {"bold": true}}}}),
+        );
+        run(&mut s, "sheet.move", json!({"sheet": 0, "to": 1, "copy": true}));
+        s
+    };
+    let mut s = book(&[]);
+    let copy = "Sheet1(2)";
+    assert_eq!(sheet(&s, copy).tables[0].name, "Sales2");
+    assert_eq!(formula(&s, copy, "D1"), "SUM(Sales2[Cost])");
+    assert_eq!(formula(&s, copy, "D2"), "ROWS(Sales2)");
+    assert_eq!(formula(&s, copy, "D3"), "LET(sales,7,sales+ROWS(A1:A2))");
+    let rule = |s: &Session, name: &str| match &sheet(s, name).cond_formats[0].rule {
+        kition_sheet_model::CfRule::Expression { formula, .. } => formula.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!((rule(&s, "Sheet1"), rule(&s, copy)), ("ROWS(Sales)>2".into(), "ROWS(Sales2)>2".into()));
+    // Another row in the copy's table is counted in the copy alone.
+    run(&mut s, "table.resize", json!({"range": "'Sheet1(2)'!A1:B4"}));
+    for (cell, here, there) in [("D2", 2.0, 3.0), ("D4", 20.0, 30.0), ("D3", 9.0, 9.0)] {
+        assert_eq!((value(&s, "Sheet1", cell), value(&s, copy, cell)), (num(here), num(there)), "{cell}");
+    }
+    // A formula has a value called as the copy's table would be: the table takes the next name.
+    let s = book(&[("D5", "=LET(sales2,1,ROWS(Sales)+sales2)")]);
+    assert_eq!(sheet(&s, copy).tables[0].name, "Sales3");
+    assert_eq!(formula(&s, copy, "D5"), "LET(sales2,1,ROWS(Sales3)+sales2)");
+    assert_eq!(value(&s, copy, "D5"), num(3.0));
+}
+
 /// The place a link in the workbook goes to (`Sheet1!B4`, or behind a `#`) follows the rows inserted
 /// or deleted above it, from its own sheet and from another, as the link's cell moves with its
 /// row; a link to the web stays as it is.

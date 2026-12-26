@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-sheet-copy-table-name
+feature: sheet.editor.sheet-menu
+intent: >-
+  In a copy of a sheet with a table, `=ROWS(Sales)` counts the copy's table, as `=SUM(Sales[Cost])`
+  already added up the copy's: cells, conditional formats, the sheet's own names and pivot sources
+  follow. It counted the table of the sheet it was copied from, without a word. A value that a
+  formula calls `sales` (`LET`, `LAMBDA`) stays, and the copy's table never gets the name of one.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a review of the names in formulas (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: reference_maintenance
+      filter: a_copied_sheets_formulas_that_name_a_table_name_the_copys
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

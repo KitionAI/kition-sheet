@@ -1069,9 +1069,34 @@ fn table_copy_name(wb: &kition_sheet_model::Workbook, name: &str, taken: &[Strin
     (2..100_000u32).map(|k| format!("{stem}{k}")).find(|n| free(n)).unwrap_or_else(|| format!("{name}_{}", taken.len() + 2))
 }
 
+/// The names that formulas of `src` (its cells', what it keeps beside them, the workbook's names)
+/// give to values of their own: a copy of one of its tables called so would be taken for the value.
+fn names_given(wb: &kition_sheet_model::Workbook, src: &Sheet) -> Vec<String> {
+    let given = std::cell::RefCell::new(Vec::new());
+    let note = |e: kition_sheet_formula::Expr| {
+        given.borrow_mut().extend(kition_sheet_formula::given::own(&e));
+        e
+    };
+    for (_, cell) in src.cells.iter() {
+        if let Some(e) = cell.formula.as_ref().and_then(|f| f.expr_arc()) {
+            given.borrow_mut().extend(kition_sheet_formula::given::own(&e));
+        }
+    }
+    for_each_feature_formula(&mut src.clone(), |text| map_formula_text(text, note));
+    for defined in &wb.names {
+        mapped_refs(&defined.formula, note);
+    }
+    given.into_inner()
+}
+
+/// The tables of `src` and what its copy `copy` calls them.
+fn copied_tables(src: &Sheet, copy: &Sheet) -> Vec<(String, String)> {
+    src.tables.iter().zip(&copy.tables).map(|(table, copied)| (table.name.clone(), copied.name.clone())).collect()
+}
+
 /// A copy of `src` named `name`: what refers to the sheet itself (its
 /// formulas, conditional formats, validations, charts, sparklines, links) refers to the copy, and
-/// references to other sheets stay; its tables get names of their own, which its formulas follow,
+/// references to other sheets stay; its tables get names of their own, which all of these follow,
 /// and its tables, pivot tables, charts, pictures and shapes ids of their own.
 fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Result<Sheet> {
     let mut sh = src.clone();
@@ -1088,14 +1113,14 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
         next = this.checked_add(1);
         Ok(this)
     };
-    let mut tables: Vec<(String, String)> = Vec::new();
-    let mut taken: Vec<String> = Vec::new();
+    let mut taken = if sh.tables.is_empty() { Vec::new() } else { names_given(wb, src) };
     for t in sh.tables.iter_mut() {
         t.id = id()?;
-        let copy = table_copy_name(wb, &t.name, &taken);
-        taken.push(copy.clone());
-        tables.push((std::mem::replace(&mut t.name, copy.clone()), copy));
+        t.name = table_copy_name(wb, &t.name, &taken);
+        taken.push(t.name.clone());
     }
+    let tables = copied_tables(src, &sh);
+    let refs = |e| kition_sheet_formula::adjust::copy_sheet_refs(e, &base, name, &tables);
     for c in sh.charts.iter_mut() {
         c.id = id()?;
     }
@@ -1143,35 +1168,17 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
     let formulas: Vec<(CellRef, Arc<kition_sheet_model::Formula>)> = sh.cells.iter().filter_map(|(c, x)| x.formula.clone().map(|f| (c, f))).collect();
     for (c, f) in formulas {
         let Some(e) = f.expr() else { continue };
-        let ne = kition_sheet_formula::adjust::copy_sheet_refs(e.clone(), &base, name, &tables);
+        let ne = refs(e.clone());
         if ne != e
             && let Some(cell) = sh.cells.get_mut(c)
         {
             cell.formula = Some(rewritten(&f, ne));
         }
     }
-    rename_sheet_features(&mut sh, &base, name);
-    // Calculated columns name the copy's tables, like its cells' formulas.
-    for_each_tables_formula(&mut sh, |t| {
-        if let Some(text) = mapped_refs(t, |e| kition_sheet_formula::adjust::copy_sheet_refs(e, &base, name, &tables)) {
-            *t = text;
-        }
-    });
+    adjust_feature_formulas(&mut sh, refs);
+    adjust_links(&mut sh, refs);
+    kition_sheet_xlsx::follow_cells(&mut sh.kept, false, &base, &kition_sheet_xlsx::SheetChange::Renamed(name));
     Ok(sh)
-}
-
-/// The calculated column and totals formulas of a sheet's tables.
-fn for_each_tables_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) {
-    for t in sh.tables.iter_mut() {
-        for c in t.columns.iter_mut() {
-            if let Some(x) = c.formula.as_mut() {
-                f(x);
-            }
-            if let Some(x) = c.totals_label.as_mut().filter(|x| x.starts_with('=')) {
-                f(x);
-            }
-        }
-    }
 }
 
 /// Moves a sheet to position `to` (counted after it leaves its place), or copies it there. The
@@ -1200,14 +1207,16 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
             let sh = sheet_copy(&cx.wb, &src, &name)?;
             copied = Some(name.clone());
             let at = to.min(n);
-            // The copy gets its own copies of the sheet's names, referring to the copy.
+            // The copy gets its own copies of the sheet's names, referring to the copy and its tables.
+            let tables = copied_tables(&src, &sh);
+            let refs = |e| kition_sheet_formula::adjust::copy_sheet_refs(e, &base, &name, &tables);
             let copies: Vec<kition_sheet_model::DefinedName> = cx
                 .wb
                 .names
                 .iter()
                 .filter(|nm| nm.scope == Some(i))
                 .map(|nm| {
-                    let formula = renamed_refs(&nm.formula, &base, &name).unwrap_or_else(|| nm.formula.clone());
+                    let formula = mapped_refs(&nm.formula, refs).unwrap_or_else(|| nm.formula.clone());
                     kition_sheet_model::DefinedName { scope: Some(at), formula, ..nm.clone() }
                 })
                 .collect();

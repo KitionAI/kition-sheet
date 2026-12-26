@@ -80,6 +80,11 @@ fn a_name_of_the_workbook_is_renamed_and_not_one_the_formula_gives() {
     assert_eq!(renamed("LAMBDA(data,data)(Data)").unwrap(), "LAMBDA(data,data)(Total)");
     // There the formula has a value called so.
     assert_eq!(renamed("LET(total,3,SUM(Data)+total)"), None);
+    // In one step, a name that becomes the next one's is not renamed twice.
+    let next = |name: &str| ["A_1", "A_2"].iter().position(|n| n.eq_ignore_ascii_case(name)).map(|i| format!("A_{}", i + 2));
+    assert_eq!(print(&crate::given::rename_each(&parse("ROWS(A_1)+ROWS(A_2)").unwrap(), &next).unwrap()), "ROWS(A_2)+ROWS(A_3)");
+    assert_eq!(crate::given::own(&parse("LET(total,3,SUM(Data)+total)+LAMBDA(x,x)(1)").unwrap()), ["total", "total", "x", "x"]);
+    assert!(crate::given::own(&parse("SUM(Data)").unwrap()).is_empty());
 }
 
 #[test]
