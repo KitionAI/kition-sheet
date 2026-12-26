@@ -91,3 +91,36 @@ fn table_criteria_are_saved_in_the_xlsx() {
     assert_eq!(table.criteria.len(), 1, "{:?}", table.criteria);
     assert!(table.filter_button);
 }
+
+fn column_a(s: &Session, rows: u32) -> Vec<String> {
+    let sh = s.doc().unwrap().wb.active().unwrap();
+    (0..rows).map(|r| sh.value(kition_sheet_core::CellRef::new(r, 0)).display()).collect()
+}
+
+#[test]
+fn deleting_the_rows_in_view_keeps_the_rows_a_table_filter_hides() {
+    let mut s = fruit();
+    run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["苹果"]}));
+    assert_eq!(hidden(&s), [3, 5, 6]);
+    // Rows 2 to 4 across the hidden row 3: the two apples go, 香蕉 stays, hidden as it was.
+    run(&mut s, "row.delete", json!({"rows": "2:4"}));
+    assert_eq!(column_a(&s, 5), ["名称", "香蕉", "橙子", "", ""]);
+    assert_eq!(hidden(&s), [2, 3, 4]);
+    let table = &s.doc().unwrap().wb.active().unwrap().tables[0];
+    assert_eq!((table.range.a1(), table.criteria.len()), ("A1:B4".to_owned(), 1));
+    run(&mut s, "data.clearFilter", json!({"cell": "A1"}));
+    assert!(hidden(&s).is_empty());
+    run(&mut s, "edit.undo", json!({}));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(column_a(&s, 6), ["名称", "苹果", "香蕉", "苹果", "橙子", ""]);
+}
+
+#[test]
+fn formatting_a_range_leaves_the_rows_a_table_filter_hides() {
+    let mut s = fruit();
+    run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["苹果"]}));
+    run(&mut s, "format.bold", json!({"range": "A2:A6"}));
+    let wb = &s.doc().unwrap().wb;
+    let bold = |row: u32| wb.styles.get(wb.active().unwrap().style_id(kition_sheet_core::CellRef::new(row - 1, 0))).font.bold;
+    assert_eq!((2..=6).filter(|r| bold(*r)).collect::<Vec<_>>(), [2, 4]);
+}

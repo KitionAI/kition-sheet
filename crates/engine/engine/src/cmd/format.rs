@@ -283,10 +283,13 @@ pub(crate) fn apply_style(s: &mut Session, p: &Json, f: impl Fn(&mut Style)) -> 
     })
 }
 
-/// Whether a filter hides `row` (an AutoFilter with criteria over it): formatting a range leaves
-/// such rows alone.
+/// Whether a filter hides `row` (the sheet's AutoFilter or a table's, with criteria over it):
+/// formatting, pasting formats and deleting rows leave such rows alone.
 pub(crate) fn filtered_out(sheet: &Sheet, row: u32) -> bool {
-    sheet.is_row_hidden(row) && sheet.autofilter.as_ref().is_some_and(|f| !f.criteria.is_empty() && f.range.start.row < row && row <= f.range.end.row)
+    let within = |range: RangeRef| range.start.row < row && row <= range.end.row;
+    sheet.is_row_hidden(row)
+        && (sheet.autofilter.as_ref().is_some_and(|f| !f.criteria.is_empty() && within(f.range))
+            || sheet.tables.iter().any(|t| !t.criteria.is_empty() && super::data::table_filter_range(t).is_some_and(within)))
 }
 
 /// A rich text cell at `c` restyled from `old` to `new`: its runs forget each font property the

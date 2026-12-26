@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-table-filter-hidden-rows
+feature: sheet.data.sort-filter
+intent: >-
+  Deleting the rows in view of a filtered table keeps the rows its filter hides, as a sheet's own
+  filter does; formatting a range leaves them alone. Undo brings the deleted rows back.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/table_filter.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: table_filter
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

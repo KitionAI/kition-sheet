@@ -495,15 +495,11 @@ fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     Ok(out)
 }
 
-/// The lines of `at..at + count` a delete takes: with a filter applied to the sheet, the rows it
-/// hides inside its range stay (only the rows in view are deleted), as runs from the bottom.
+/// The lines of `at..at + count` a delete takes: the rows a filter hides (the sheet's or a
+/// table's) stay, only the rows in view are deleted, as runs from the bottom.
 fn deleted_runs(sh: &Sheet, axis: Axis, at: u32, count: u32) -> Vec<(u32, u32)> {
     let end = at.saturating_add(count).min(if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS });
-    let kept = |l: u32| {
-        axis == Axis::Rows
-            && sh.autofilter.as_ref().is_some_and(|af| !af.criteria.is_empty() && l > af.range.start.row && l <= af.range.end.row)
-            && sh.rows.get(&l).is_some_and(|i| i.hidden)
-    };
+    let kept = |l: u32| axis == Axis::Rows && super::format::filtered_out(sh, l);
     let mut runs: Vec<(u32, u32)> = Vec::new();
     if !(at..end).any(kept) {
         return vec![(at, end - at)];

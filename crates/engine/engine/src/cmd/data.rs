@@ -510,17 +510,21 @@ pub struct FilterScope {
     pub table: Option<String>,
 }
 
+/// What a table's header buttons filter: its header row down to its last data row; `None` without
+/// a header row or buttons.
+pub(crate) fn table_filter_range(t: &Table) -> Option<RangeRef> {
+    let end = if t.totals_row { t.range.end.row.saturating_sub(1).max(t.range.start.row) } else { t.range.end.row };
+    (t.header_row && t.filter_button).then(|| RangeRef::new(t.range.start, CellRef::new(end, t.range.end.col)))
+}
+
 /// The sheet's filters: its AutoFilter, then each table with a header row and filter buttons.
 pub fn filter_scopes(sh: &Sheet) -> Vec<FilterScope> {
     let mut out: Vec<FilterScope> =
         sh.autofilter.iter().map(|af| FilterScope { range: af.range, criteria: af.criteria.clone(), table: None }).collect();
-    for t in sh.tables.iter().filter(|t| t.header_row && t.filter_button) {
-        let end = if t.totals_row { t.range.end.row.saturating_sub(1).max(t.range.start.row) } else { t.range.end.row };
-        out.push(FilterScope {
-            range: RangeRef::new(t.range.start, CellRef::new(end, t.range.end.col)),
-            criteria: t.criteria.clone(),
-            table: Some(t.name.clone()),
-        });
+    for t in &sh.tables {
+        if let Some(range) = table_filter_range(t) {
+            out.push(FilterScope { range, criteria: t.criteria.clone(), table: Some(t.name.clone()) });
+        }
     }
     out
 }
