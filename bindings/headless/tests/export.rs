@@ -105,6 +105,7 @@ fn the_agent_exports_every_declared_format_and_the_kit_writes_no_file() {
         ("csv", b"".as_slice()),
         ("html", b"<".as_slice()),
         ("png", b"\x89PNG".as_slice()),
+        ("xlsx", b"PK".as_slice()),
         ("xltx", b"PK".as_slice()),
     ];
     let declared: Vec<&str> = manifest["exports"].as_array().unwrap().iter().map(|entry| entry["extension"].as_str().unwrap()).collect();

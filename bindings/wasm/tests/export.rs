@@ -94,6 +94,7 @@ fn the_manifest_declares_the_exports() {
             ("html", "text/html", "file.export"),
             // File › Export as Picture and as an Excel template.
             ("png", "image/png", "file.export"),
+            ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "file.export"),
             ("xltx", "application/vnd.openxmlformats-officedocument.spreadsheetml.template", "file.export"),
         ]
     );
