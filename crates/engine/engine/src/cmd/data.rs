@@ -1183,7 +1183,7 @@ pub(crate) fn operator_param(command: &str, given: Option<&str>, default: CfOper
 }
 
 /// `r` minus `cut`, as up to four non-overlapping rectangles.
-fn subtract_range(r: RangeRef, cut: &RangeRef) -> Vec<RangeRef> {
+pub(super) fn subtract_range(r: RangeRef, cut: &RangeRef) -> Vec<RangeRef> {
     let Some(i) = r.intersection(cut) else { return vec![r] };
     let mut out = Vec::new();
     if i.start.row > r.start.row {

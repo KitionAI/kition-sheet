@@ -4,7 +4,9 @@ feature: sheet.file.workbooks
 intent: >-
   What a worksheet holds and the editor does not show stays in the file, in its place: headers and
   footers of the first and even pages, scenarios, protected ranges, ignored errors, watched cells,
-  the sort state and consolidation settings. What cannot be kept is said.
+  the sort state and consolidation settings. The cells they name stay the same cells when rows,
+  columns or cells are inserted, deleted or moved: after a row inserted above a range people may
+  edit, the saved file leaves the same cells open. What cannot be kept is said.
 layer: gate
 dimension: data-safety
 source:
@@ -22,6 +24,9 @@ steps:
   - cargo-test:
       package: kition-sheet-xlsx
       filter: what_a_save_leaves_out_is_said
+  - cargo-test:
+      package: kition-sheet-engine
+      test: kept_ranges
 expected:
   - actual: exit
     compare: exit

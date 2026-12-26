@@ -21,6 +21,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use kition_sheet_core::RangeRef;
 use kition_sheet_model::{KeptPart, KeptParts, KeptRel, SheetKept, Workbook};
 
 use crate::IoError;
@@ -91,8 +92,8 @@ const BOUND: &[(&str, &str)] = &[
 ];
 
 /// Elements of a worksheet the editor does not show: they stay as the file had them, each in its
-/// place among the elements the writer makes ([`element`]). They name cells, and are not updated
-/// when rows or columns move.
+/// place among the elements the writer makes ([`element`]). They name cells, and follow them when
+/// rows, columns or cells move ([`follow_cells`]).
 const ELEMENTS: &[(&str, &str)] = &[
     ("protectedRanges", "ranges people may edit on a protected sheet"),
     ("scenarios", "scenarios"),
@@ -363,7 +364,7 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                         out.push(element);
                         if !what.is_empty() {
                             cx.note(format!(
-                                "sheet \"{sheet}\" has {what}: Sheet keeps them in the file as they are and does not update them when rows or columns change"
+                                "sheet \"{sheet}\" has {what}: Sheet does not show them and keeps them in the file, where they follow their cells"
                             ));
                         }
                     }
@@ -389,6 +390,135 @@ fn is_element(xml: &str, name: &str) -> bool {
 /// The element `name` the sheet keeps as its file had it, or nothing.
 pub(crate) fn element<'a>(kept: &'a SheetKept, name: &str) -> &'a str {
     kept.xml.iter().find(|xml| is_element(xml, name)).map_or("", String::as_str)
+}
+
+/// What became of a sheet whose cells [`ELEMENTS`] name.
+pub enum SheetChange<'a> {
+    /// The cells of a range are now in the ranges this answers; none, when they are gone.
+    Cells(&'a dyn Fn(RangeRef) -> Vec<RangeRef>),
+    /// It has this name.
+    Renamed(&'a str),
+    Deleted,
+}
+
+/// Takes the change of the sheet named `changed` into the elements a sheet keeps as its file had
+/// them; `own`: that is the sheet itself. An address follows its cells, and what names only cells
+/// that are gone goes with them: none is left that names other cells than it did.
+pub fn follow_cells(kept: &mut SheetKept, own: bool, changed: &str, change: &SheetChange<'_>) {
+    kept.xml.retain_mut(|xml| {
+        if !ELEMENTS.iter().any(|(name, _)| is_element(xml, name)) {
+            return true;
+        }
+        // One that cannot be read cannot follow.
+        let Ok(before) = crate::xml::parse(xml.as_bytes()) else { return false };
+        let mut el = before.clone();
+        let stays = follow_element(&mut el, own, changed, change);
+        if stays && el != before {
+            *xml = written(&el);
+        }
+        stays
+    });
+}
+
+/// [`follow_cells`] for one element; whether it still says something.
+fn follow_element(root: &mut El, own: bool, changed: &str, change: &SheetChange<'_>) -> bool {
+    if root.name == "dataConsolidate" {
+        for refs in &mut root.children {
+            refs.children.retain_mut(|from| {
+                // A source given by a name of the workbook has no cells here.
+                let named = from.attr("sheet").map(|sheet| sheet.eq_ignore_ascii_case(changed));
+                if from.attr("ref").is_none() || !named.unwrap_or(own) {
+                    return true;
+                }
+                match change {
+                    SheetChange::Cells(to) => follow_range(from, "ref", to),
+                    SheetChange::Renamed(name) => {
+                        from.attrs.iter_mut().filter(|(key, _)| key == "sheet").for_each(|(_, sheet)| *sheet = (*name).to_owned());
+                        true
+                    }
+                    SheetChange::Deleted => false,
+                }
+            });
+            recount(refs);
+        }
+        root.children.retain(|refs| !refs.children.is_empty());
+        return true;
+    }
+    let SheetChange::Cells(to) = change else { return true };
+    if !own {
+        return true;
+    }
+    match root.name.as_str() {
+        "sortState" => {
+            root.children.retain_mut(|by| follow_range(by, "ref", to));
+            follow_range(root, "ref", to)
+        }
+        "cellWatches" => {
+            root.children.retain_mut(|watch| follow_range(watch, "r", to));
+            !root.children.is_empty()
+        }
+        "scenarios" => {
+            if !follow_ranges(root, "sqref", to) {
+                root.attrs.retain(|(key, _)| key != "sqref");
+            }
+            let all = root.children.len();
+            for scenario in &mut root.children {
+                scenario.children.retain_mut(|input| follow_range(input, "r", to));
+                recount(scenario);
+            }
+            root.children.retain(|scenario| !scenario.children.is_empty());
+            // The one last shown is named by its place in the list.
+            if root.children.len() != all {
+                root.attrs.retain(|(key, _)| !matches!(key.as_str(), "current" | "show"));
+            }
+            !root.children.is_empty()
+        }
+        // The ranges people may edit, and those whose errors are ignored.
+        _ => {
+            root.children.retain_mut(|ranges| follow_ranges(ranges, "sqref", to));
+            !root.children.is_empty()
+        }
+    }
+}
+
+/// The address `key` of `el` after `to`: of a range that parted, the one it had. Whether it names a cell.
+fn follow_range(el: &mut El, key: &str, to: &dyn Fn(RangeRef) -> Vec<RangeRef>) -> bool {
+    let Some((_, address)) = el.attrs.iter_mut().find(|(name, _)| name == key) else { return false };
+    let Some(range) = RangeRef::parse(address) else { return false };
+    match to(range).as_slice() {
+        [] => return false,
+        [one] if *one != range => *address = one.a1(),
+        _ => {}
+    }
+    true
+}
+
+/// The list of addresses `key` of `el` after `to`. Whether it names a cell.
+fn follow_ranges(el: &mut El, key: &str, to: &dyn Fn(RangeRef) -> Vec<RangeRef>) -> bool {
+    let Some((_, list)) = el.attrs.iter_mut().find(|(name, _)| name == key) else { return false };
+    let ranges: Vec<RangeRef> = list.split_whitespace().filter_map(RangeRef::parse).collect();
+    let after: Vec<RangeRef> = ranges.iter().flat_map(|range| to(*range)).collect();
+    if after != ranges {
+        *list = after.iter().map(RangeRef::a1).collect::<Vec<_>>().join(" ");
+    }
+    !after.is_empty()
+}
+
+/// The `count` of an element that says how many it holds.
+fn recount(el: &mut El) {
+    let count = el.children.len().to_string();
+    el.attrs.iter_mut().filter(|(key, _)| key == "count").for_each(|(_, value)| value.clone_from(&count));
+}
+
+/// An element of the worksheet's own vocabulary as markup.
+fn written(el: &El) -> String {
+    let open = empty_element(&el.name, el.attrs.iter());
+    if el.children.is_empty() && el.text.is_empty() {
+        return open;
+    }
+    let text = if el.children.is_empty() { esc(&el.text) } else { String::new() };
+    let children: String = el.children.iter().map(written).collect();
+    format!("{}>{text}{children}</{}>", open.trim_end_matches("/>"), el.name)
 }
 
 /// The elements the sheet keeps that follow its drawings.

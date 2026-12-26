@@ -1641,6 +1641,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                 kition_sheet_formula::adjust::Edit::MoveToSheet { from: src, to_sheet: dest_name, to_row: at.row, to_col: at.col }
             };
             rewrite_all_formulas(&mut cx.wb, &src_sheet_name, &e);
+            super::sheet::follow_kept(&mut cx.wb, &src_sheet_name, &e);
             cx.log_structure(clip.sheet, &e);
             cx.structural = true;
         }

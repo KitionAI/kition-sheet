@@ -1,0 +1,153 @@
+//! What a file holds of its cells and the editor does not show (the ranges people may edit on a
+//! protected sheet, scenarios, ignored errors, watched cells, the last sort, a consolidation) names
+//! the same cells after rows, columns or cells came, went or moved, in the file that is saved.
+
+use std::io::{Read, Write};
+
+use kition_sheet_core::{CellRef, RangeRef, Value};
+use kition_sheet_engine::io::{open_bytes, save_bytes};
+use kition_sheet_engine::{DocState, Session};
+use serde_json::{Value as Json, json};
+
+const SHEET: &str = "xl/worksheets/sheet1.xml";
+
+fn run(s: &mut Session, command: &str, params: Json) {
+    s.execute(command, params.clone()).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+}
+
+/// The first worksheet of a saved workbook.
+fn sheet_xml(file: &[u8]) -> String {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
+    let mut xml = String::new();
+    zip.by_name(SHEET).unwrap().read_to_string(&mut xml).unwrap();
+    xml
+}
+
+/// A workbook of the sheets `Plan`, whose part has `elements` after its cells, and `Data`; `open` is
+/// in B5.
+fn opened(elements: &str) -> Session {
+    let mut s = Session::new();
+    s.new_workbook();
+    run(&mut s, "sheet.rename", json!({"name": "Plan"}));
+    run(&mut s, "cell.set", json!({"cell": "B5", "input": "open"}));
+    run(&mut s, "sheet.insert", json!({"name": "Data"}));
+    let file = save_bytes(&s.doc().unwrap().wb, "Plan.xlsx").unwrap();
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&file)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for i in 0..zip.len() {
+        let mut part = zip.by_index(i).unwrap();
+        let mut data = Vec::new();
+        part.read_to_end(&mut data).unwrap();
+        if part.name() == SHEET {
+            data = String::from_utf8(data).unwrap().replace("</sheetData>", &format!("</sheetData>{elements}")).into_bytes();
+        }
+        out.start_file(part.name(), zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(&data).unwrap();
+    }
+    reopened(&out.finish().unwrap().into_inner())
+}
+
+fn reopened(file: &[u8]) -> Session {
+    let (wb, _) = open_bytes("Plan.xlsx", file).unwrap();
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Plan.xlsx".into()));
+    run(&mut s, "sheet.activate", json!({"sheet": "Plan"}));
+    s
+}
+
+fn saved(s: &Session) -> Vec<u8> {
+    save_bytes(&s.doc().unwrap().wb, "Plan.xlsx").unwrap()
+}
+
+/// The cells the saved file leaves open for editing.
+fn open_cells(file: &[u8]) -> Option<String> {
+    let xml = sheet_xml(file);
+    let from = xml.split_once("<protectedRange ")?.1;
+    Some(from.split_once("sqref=\"")?.1.split_once('"')?.0.to_owned())
+}
+
+#[test]
+fn the_same_cells_are_open_for_editing_after_a_row_is_inserted_above_them() {
+    let mut s = opened(
+        r#"<sheetProtection sheet="1" insertRows="0"/><protectedRanges><protectedRange password="CC1A" sqref="B5:C6 E9" name="Input"/></protectedRanges>"#,
+    );
+    run(&mut s, "row.insert", json!({"rows": "2:2"}));
+    let file = saved(&s);
+    assert!(sheet_xml(&file).contains(r#"<protectedRange password="CC1A" sqref="B6:C7 E10" name="Input"/>"#), "{}", sheet_xml(&file));
+    // Opened again, the cell the range starts at is the one that was open.
+    let s = reopened(&file);
+    let cells = open_cells(&saved(&s)).unwrap();
+    let first = RangeRef::parse(cells.split(' ').next().unwrap()).unwrap().start;
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().value(first), Value::text("open"));
+    assert!(s.doc().unwrap().wb.active().unwrap().value(CellRef::parse("B5").unwrap()).is_empty());
+}
+
+#[test]
+fn the_ranges_people_may_edit_follow_every_change_of_the_grid() {
+    let changes: [(&[(&str, Json)], Option<&str>); 13] = [
+        (&[("row.insert", json!({"rows": "6:6"}))], Some("B5:C7")),
+        (&[("row.insert", json!({"rows": "7:7"}))], Some("B5:C6")),
+        (&[("row.delete", json!({"rows": "1:3"}))], Some("B2:C3")),
+        (&[("row.delete", json!({"rows": "5:5"}))], Some("B5:C5")),
+        (&[("row.delete", json!({"rows": "5:6"}))], None),
+        (&[("column.insert", json!({"cols": "A:A"}))], Some("C5:D6")),
+        (&[("column.delete", json!({"cols": "C:C"}))], Some("B5:B6")),
+        // Some of the cells move: they are open where they are now, and nothing else is.
+        (&[("cell.insert", json!({"range": "B2:B3", "shift": "down"}))], Some("C5:C6 B7:B8")),
+        (&[("cell.delete", json!({"range": "B1", "shift": "up"}))], Some("C5:C6 B4:B5")),
+        (&[("edit.moveCells", json!({"from": "B5", "to": "E1"}))], Some("B6:C6 C5 E1")),
+        (&[("edit.moveCells", json!({"from": "A1:A2", "to": "B5"}))], Some("C5:C6")),
+        (&[("edit.cut", json!({"range": "B5:C6"})), ("edit.paste", json!({"at": "E1"}))], Some("E1:F2")),
+        (&[("edit.cut", json!({"range": "B5:C5"})), ("edit.paste", json!({"at": "Data!A1"}))], Some("B6:C6")),
+    ];
+    for (commands, open) in changes {
+        let mut s = opened(r#"<protectedRanges><protectedRange sqref="B5:C6" name="Input"/></protectedRanges>"#);
+        for (command, params) in commands {
+            run(&mut s, command, params.clone());
+        }
+        assert_eq!(open_cells(&saved(&s)).as_deref(), open, "{commands:?}");
+        // Undone, they are the file's again.
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(open_cells(&saved(&s)).as_deref(), Some("B5:C6"), "{commands:?}, undone");
+    }
+}
+
+#[test]
+fn what_else_names_cells_follows_them() {
+    let mut s = opened(
+        r#"<scenarios current="1" show="0" sqref="D8"><scenario name="Best" count="2"><inputCells r="B2" val="1"/><inputCells r="B5" val="2"/></scenario><scenario name="Worst" count="1"><inputCells r="B2" val="3"/></scenario></scenarios><sortState ref="B4:C6"><sortCondition ref="C4:C6"/></sortState><dataConsolidate function="sum"><dataRefs count="2"><dataRef ref="A2:B3" sheet="Data"/><dataRef name="Totals"/></dataRefs></dataConsolidate><cellWatches><cellWatch r="B2"/><cellWatch r="B5"/></cellWatches><ignoredErrors><ignoredError sqref="B2 B5:B6" numberStoredAsText="1"/></ignoredErrors>"#,
+    );
+    let holds = |s: &Session, wanted: &[&str]| {
+        let xml = sheet_xml(&saved(s));
+        for wanted in wanted {
+            assert!(xml.contains(wanted), "{wanted} in {xml}");
+        }
+    };
+    run(&mut s, "row.insert", json!({"rows": "1:1"}));
+    holds(
+        &s,
+        &[
+            r#"<scenarios current="1" show="0" sqref="D9"><scenario name="Best" count="2"><inputCells r="B3" val="1"/><inputCells r="B6" val="2"/></scenario>"#,
+            r#"<sortState ref="B5:C7"><sortCondition ref="C5:C7"/></sortState>"#,
+            r#"<cellWatches><cellWatch r="B3"/><cellWatch r="B6"/></cellWatches>"#,
+            r#"<ignoredError sqref="B3 B6:B7" numberStoredAsText="1"/>"#,
+            // Its cells are on the other sheet.
+            r#"<dataRef ref="A2:B3" sheet="Data"/>"#,
+        ],
+    );
+    // What names only cells that are gone goes, the rest stays.
+    run(&mut s, "row.delete", json!({"rows": "3:3"}));
+    holds(
+        &s,
+        &[
+            r#"<scenarios sqref="D8"><scenario name="Best" count="1"><inputCells r="B5" val="2"/></scenario></scenarios>"#,
+            r#"<cellWatches><cellWatch r="B5"/></cellWatches>"#,
+            r#"<ignoredError sqref="B5:B6" numberStoredAsText="1"/>"#,
+        ],
+    );
+    run(&mut s, "row.insert", json!({"sheet": "Data", "rows": "1:1"}));
+    run(&mut s, "sheet.rename", json!({"sheet": "Data", "name": "Figures"}));
+    holds(&s, &[r#"<dataRefs count="2"><dataRef ref="A3:B4" sheet="Figures"/><dataRef name="Totals"/></dataRefs>"#]);
+    run(&mut s, "sheet.delete", json!({"sheet": "Figures"}));
+    holds(&s, &[r#"<dataConsolidate function="sum"><dataRefs count="1"><dataRef name="Totals"/></dataRefs></dataConsolidate>"#]);
+}

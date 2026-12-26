@@ -479,6 +479,46 @@ fn rewrite(wb: &mut kition_sheet_model::Workbook, target: &str, e: &Edit) {
         adjust_feature_formulas(sh, |x| kition_sheet_formula::adjust::adjust(x, &host, target, e));
         adjust_links(sh, |x| kition_sheet_formula::adjust::adjust(x, &host, target, e));
     }
+    follow_kept(wb, target, e);
+}
+
+/// Takes a structural edit on `target` into what the sheets keep of their file without showing it
+/// (the ranges people may edit, scenarios, ignored errors…): the cells it names follow.
+pub(super) fn follow_kept(wb: &mut kition_sheet_model::Workbook, target: &str, e: &Edit) {
+    for si in 0..wb.sheets.len() {
+        let Some(own) = wb.sheet(si).filter(|sh| !sh.kept.xml.is_empty()).map(|sh| sh.name.eq_ignore_ascii_case(target)) else { continue };
+        if let Some(sh) = wb.sheet_mut(si) {
+            kition_sheet_xlsx::follow_cells(&mut sh.kept, own, target, &kition_sheet_xlsx::SheetChange::Cells(&|r| moved_cells(r, e)));
+        }
+    }
+}
+
+/// Where the cells of `r` are after `e`: in several ranges when only some of them moved.
+fn moved_cells(r: RangeRef, e: &Edit) -> Vec<RangeRef> {
+    let subtract = super::data::subtract_range;
+    let whole = |r: RangeRef| map_range(r, e);
+    match e {
+        Edit::Insert { .. } | Edit::Delete { .. } => whole(r).into_iter().collect(),
+        // Only the cells beside the range, in its columns (rows), move.
+        Edit::InsertCells { axis, range } | Edit::DeleteCells { axis, range } => {
+            let band = match axis {
+                Axis::Rows => RangeRef::cols(range.start.col, range.end.col),
+                Axis::Cols => RangeRef::rows(range.start.row, range.end.row),
+            };
+            let mut out = subtract(r, &band);
+            out.extend(r.intersection(&band).and_then(whole));
+            out
+        }
+        // The cells moved are where they went, and no longer what was there.
+        Edit::Move { from, to_row, to_col } => {
+            let to = CellRef::new(*to_row, *to_col);
+            let there = RangeRef::new(to, to.offset_clamped(i64::from(from.height()) - 1, i64::from(from.width()) - 1));
+            let mut out: Vec<RangeRef> = subtract(r, from).into_iter().flat_map(|rest| subtract(rest, &there)).collect();
+            out.extend(r.intersection(from).and_then(whole));
+            out
+        }
+        Edit::MoveToSheet { from, .. } => subtract(r, from),
+    }
 }
 
 /// Maps the places in the workbook a sheet's links go to (`Sheet2!A1`, or behind a `#`) with
@@ -803,6 +843,7 @@ fn delete_sheet(s: &mut Session, p: &Json) -> Result<Json> {
         for si in 0..cx.wb.sheets.len() {
             if let Some(sh) = cx.wb.sheet_mut(si) {
                 adjust_feature_formulas(sh, |e| kition_sheet_formula::adjust::delete_sheet(e, &name, &order));
+                kition_sheet_xlsx::follow_cells(&mut sh.kept, false, &name, &kition_sheet_xlsx::SheetChange::Deleted);
             }
         }
         cx.wb.names.retain(|n| n.scope != Some(i));
@@ -958,10 +999,11 @@ pub(crate) fn adjust_feature_formulas(sh: &mut Sheet, map: impl Fn(kition_sheet_
 }
 
 /// What else on a sheet names sheets in formulas or references, after sheet `old` became `new`:
-/// the formulas beside its cells and links to places in the workbook.
+/// the formulas beside its cells, links to places in the workbook, and what it keeps of its file.
 fn rename_sheet_features(sh: &mut Sheet, old: &str, new: &str) {
     adjust_feature_formulas(sh, |e| kition_sheet_formula::adjust::rename_sheet(e, old, new));
     adjust_links(sh, |e| kition_sheet_formula::adjust::rename_sheet(e, old, new));
+    kition_sheet_xlsx::follow_cells(&mut sh.kept, false, old, &kition_sheet_xlsx::SheetChange::Renamed(new));
 }
 
 /// Where each sheet goes when the sheet at `from` moves to `to` (the others close up behind it
