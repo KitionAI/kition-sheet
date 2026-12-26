@@ -22,6 +22,10 @@ pub struct StylesIn {
     pub xfs: Vec<Style>,
     /// Differential formats (`dxfs`) in file order.
     pub dxfs: Vec<Style>,
+    /// The fonts, fills and borders the cell formats are made of, in file order.
+    pub fonts: Vec<Font>,
+    pub fills: Vec<Fill>,
+    pub borders: Vec<Borders>,
     pub palette: Vec<u32>,
     /// The file's own colours (`<colors>`), kept for writing back.
     pub colors: Option<Palette>,
@@ -488,7 +492,7 @@ pub fn read_styles(root: &El) -> StylesIn {
         })
         .unwrap_or_default();
     let table_styles = read_table_styles(root, &dxfs);
-    StylesIn { xfs, dxfs, palette, colors, named, named_info, num_fmts: fmts, table_styles, xf_complements }
+    StylesIn { xfs, dxfs, fonts, fills, borders, palette, colors, named, named_info, num_fmts: fmts, table_styles, xf_complements }
 }
 
 /// Upper bound of the table styles and elements read from a file.
@@ -546,7 +550,7 @@ pub fn color_attrs(c: &Color) -> String {
     }
 }
 
-fn font_xml(f: &Font, dxf: bool) -> String {
+pub(crate) fn font_xml(f: &Font, dxf: bool) -> String {
     let mut s = String::from("<font>");
     if f.bold {
         s.push_str("<b/>");
@@ -590,7 +594,7 @@ fn font_xml(f: &Font, dxf: bool) -> String {
     s
 }
 
-fn fill_xml(f: &Fill, dxf: bool) -> String {
+pub(crate) fn fill_xml(f: &Fill, dxf: bool) -> String {
     if f.pattern == PatternType::None {
         return "<fill><patternFill patternType=\"none\"/></fill>".into();
     }
@@ -621,7 +625,7 @@ fn line_xml(tag: &str, l: &BorderLine) -> String {
     format!("<{tag} style=\"{}\">{color}</{tag}>", border_style_name(l.style))
 }
 
-fn border_xml(b: &Borders) -> String {
+pub(crate) fn border_xml(b: &Borders) -> String {
     let mut s = String::from("<border");
     if !b.diag_up.is_none() {
         s.push_str(" diagonalUp=\"1\"");
@@ -702,6 +706,124 @@ fn protection_xml(p: &Protection) -> Option<String> {
     Some(format!("<protection locked=\"{}\" hidden=\"{}\"/>", p.locked as u8, p.hidden as u8))
 }
 
+/// The lists of a styles part, in the order the format gives them.
+pub(crate) const LISTS: &[&str] =
+    &["numFmts", "fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles", "dxfs", "tableStyles", "colors", "extLst"];
+
+/// A number format of the file's own (`numFmt`).
+pub(crate) fn code_xml(id: u32, code: &str) -> String {
+    format!("<numFmt numFmtId=\"{id}\" formatCode=\"{}\"/>", esc_attr(code))
+}
+
+/// A cell format (`cellXfs/xf`) for `st`, whose number format, font, fill and border are these. It
+/// follows the named style `normal`; a checkbox names the complement `checkbox`, which leads to the
+/// Checkbox bag ([`FPB_CHECKBOX`]).
+pub(crate) fn format_xml(st: &Style, [fmt, font, fill, border]: [u32; 4], normal: u32, checkbox: u32) -> String {
+    let mut s = format!("<xf numFmtId=\"{fmt}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"{normal}\"");
+    for (is, flag) in [(fmt != 0, "applyNumberFormat"), (font != 0, "applyFont"), (fill != 0, "applyFill"), (border != 0, "applyBorder")] {
+        if is {
+            let _ = write!(s, " {flag}=\"1\"");
+        }
+    }
+    let al = alignment_xml(&st.align);
+    let pr = protection_xml(&st.protection);
+    if al.is_some() {
+        s.push_str(" applyAlignment=\"1\"");
+    }
+    if pr.is_some() {
+        s.push_str(" applyProtection=\"1\"");
+    }
+    if al.is_none() && pr.is_none() && !st.checkbox {
+        s.push_str("/>");
+        return s;
+    }
+    s.push('>');
+    s.push_str(&al.unwrap_or_default());
+    s.push_str(&pr.unwrap_or_default());
+    if st.checkbox {
+        let _ = write!(s, "<extLst><ext uri=\"{XF_COMPLEMENT_EXT}\" xmlns:xfpb=\"{NS_FPB}\"><xfpb:xfComplement i=\"{checkbox}\"/></ext></extLst>");
+    }
+    s.push_str("</xf>");
+    s
+}
+
+/// The format of a named style (`cellStyleXfs/xf`); `info` says which parts it leaves out ("Style
+/// includes" cleared).
+pub(crate) fn named_format_xml(st: &Style, [fmt, font, fill, border]: [u32; 4], info: Option<&kition_sheet_model::CellStyleInfo>) -> String {
+    let mut s = format!("<xf numFmtId=\"{fmt}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\"");
+    if let Some(x) = info.map(|i| i.excludes) {
+        for (off, flag) in [
+            (x.number_format, "applyNumberFormat"),
+            (x.font, "applyFont"),
+            (x.fill, "applyFill"),
+            (x.border, "applyBorder"),
+            (x.alignment, "applyAlignment"),
+            (x.protection, "applyProtection"),
+        ] {
+            if off {
+                let _ = write!(s, " {flag}=\"0\"");
+            }
+        }
+    }
+    let al = alignment_xml(&st.align);
+    let pr = protection_xml(&st.protection);
+    if al.is_none() && pr.is_none() {
+        s.push_str("/>");
+    } else {
+        let _ = write!(s, ">{}{}</xf>", al.unwrap_or_default(), pr.unwrap_or_default());
+    }
+    s
+}
+
+/// A named style (`cellStyle`) with the format `at`. A built-in style keeps its id, so applications
+/// name it in their own language.
+pub(crate) fn cell_style_xml(name: &str, at: u32, info: Option<&kition_sheet_model::CellStyleInfo>) -> String {
+    let mut s = format!("<cellStyle name=\"{}\" xfId=\"{at}\"", esc_attr(name));
+    if let Some(id) = info.and_then(|i| i.builtin).filter(|&id| id != 0) {
+        let _ = write!(s, " builtinId=\"{id}\"");
+        if let Some(level) = info.and_then(|i| i.level).filter(|_| matches!(id, 1 | 2)) {
+            let _ = write!(s, " iLevel=\"{}\"", level.min(6));
+        }
+    }
+    if info.is_some_and(|i| i.hidden) {
+        s.push_str(" hidden=\"1\"");
+    }
+    if info.is_some_and(|i| i.custom_builtin && i.builtin.is_some_and(|id| id != 0)) {
+        s.push_str(" customBuiltin=\"1\"");
+    }
+    s.push_str("/>");
+    s
+}
+
+/// A differential format (`dxf`); `code` gives the number of a number format.
+pub(crate) fn dxf_xml(d: &Style, code: &mut dyn FnMut(&str) -> u32) -> String {
+    let mut dx = String::from("<dxf>");
+    let def = Style::default();
+    if d.font.bold
+        || d.font.italic
+        || d.font.strike
+        || d.font.underline != Underline::None
+        || d.font.color != Color::Auto
+        || d.font.vert != VertAlign::Baseline
+    {
+        dx.push_str(&font_xml(&d.font, true));
+    }
+    if d.num_fmt != def.num_fmt {
+        dx.push_str(&code_xml(code(d.num_fmt.as_str()), d.num_fmt.as_str()));
+    }
+    if d.fill != def.fill {
+        dx.push_str(&fill_xml(&d.fill, true));
+    }
+    if let Some(a) = alignment_xml(&d.align) {
+        dx.push_str(&a);
+    }
+    if d.borders != def.borders {
+        dx.push_str(&border_xml(&d.borders));
+    }
+    dx.push_str("</dxf>");
+    dx
+}
+
 /// Interns `items` into a deduplicated list, returning the index.
 fn intern<T: Clone + Eq + std::hash::Hash>(list: &mut Vec<T>, map: &mut HashMap<T, u32>, item: &T) -> u32 {
     if let Some(&i) = map.get(item) {
@@ -756,39 +878,7 @@ pub fn write_styles(wb: &Workbook, dxfs: &[Style], extra_fmts: &[String]) -> (St
         let fill = intern(&mut fills, &mut fill_map, &st.fill);
         let border = intern(&mut borders, &mut border_map, &st.borders);
         let fmt = nf.id(st.num_fmt.as_str());
-        let _ = write!(xfs, "<xf numFmtId=\"{fmt}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\" xfId=\"0\"");
-        if fmt != 0 {
-            xfs.push_str(" applyNumberFormat=\"1\"");
-        }
-        if font != 0 {
-            xfs.push_str(" applyFont=\"1\"");
-        }
-        if fill != 0 {
-            xfs.push_str(" applyFill=\"1\"");
-        }
-        if border != 0 {
-            xfs.push_str(" applyBorder=\"1\"");
-        }
-        let al = alignment_xml(&st.align);
-        let pr = protection_xml(&st.protection);
-        if al.is_some() {
-            xfs.push_str(" applyAlignment=\"1\"");
-        }
-        if pr.is_some() {
-            xfs.push_str(" applyProtection=\"1\"");
-        }
-        if al.is_none() && pr.is_none() && !st.checkbox {
-            xfs.push_str("/>");
-        } else {
-            xfs.push('>');
-            xfs.push_str(&al.unwrap_or_default());
-            xfs.push_str(&pr.unwrap_or_default());
-            // A checkbox: the cell format's complement names the Checkbox bag (FPB_CHECKBOX).
-            if st.checkbox {
-                let _ = write!(xfs, "<extLst><ext uri=\"{XF_COMPLEMENT_EXT}\" xmlns:xfpb=\"{NS_FPB}\"><xfpb:xfComplement i=\"0\"/></ext></extLst>");
-            }
-            xfs.push_str("</xf>");
-        }
+        xfs.push_str(&format_xml(st, [fmt, font, fill, border], 0, 0));
         count += 1;
     }
 
@@ -804,46 +894,9 @@ pub fn write_styles(wb: &Workbook, dxfs: &[Style], extra_fmts: &[String]) -> (St
         let fill = intern(&mut fills, &mut fill_map, &st.fill);
         let border = intern(&mut borders, &mut border_map, &st.borders);
         let fmt = nf.id(st.num_fmt.as_str());
-        let _ = write!(style_xfs, "<xf numFmtId=\"{fmt}\" fontId=\"{font}\" fillId=\"{fill}\" borderId=\"{border}\"");
-        // The parts the style leaves out ("Style includes" cleared).
-        if let Some(x) = wb.cell_style_info.get(name).map(|i| i.excludes) {
-            for (off, flag) in [
-                (x.number_format, "applyNumberFormat"),
-                (x.font, "applyFont"),
-                (x.fill, "applyFill"),
-                (x.border, "applyBorder"),
-                (x.alignment, "applyAlignment"),
-                (x.protection, "applyProtection"),
-            ] {
-                if off {
-                    let _ = write!(style_xfs, " {flag}=\"0\"");
-                }
-            }
-        }
-        let al = alignment_xml(&st.align);
-        let pr = protection_xml(&st.protection);
-        if al.is_none() && pr.is_none() {
-            style_xfs.push_str("/>");
-        } else {
-            let _ = write!(style_xfs, ">{}{}</xf>", al.unwrap_or_default(), pr.unwrap_or_default());
-        }
-        let _ = write!(cell_styles, "<cellStyle name=\"{}\" xfId=\"{named}\"", esc_attr(name));
-        // A built-in style keeps its id (so applications name it in their own language); the
-        // workbook's Normal style is written above.
         let info = wb.cell_style_info.get(name);
-        if let Some(id) = info.and_then(|i| i.builtin).filter(|&id| id != 0) {
-            let _ = write!(cell_styles, " builtinId=\"{id}\"");
-            if let Some(level) = info.and_then(|i| i.level).filter(|_| matches!(id, 1 | 2)) {
-                let _ = write!(cell_styles, " iLevel=\"{}\"", level.min(6));
-            }
-        }
-        if info.is_some_and(|i| i.hidden) {
-            cell_styles.push_str(" hidden=\"1\"");
-        }
-        if info.is_some_and(|i| i.custom_builtin && i.builtin.is_some_and(|id| id != 0)) {
-            cell_styles.push_str(" customBuiltin=\"1\"");
-        }
-        cell_styles.push_str("/>");
+        style_xfs.push_str(&named_format_xml(st, [fmt, font, fill, border], info));
+        cell_styles.push_str(&cell_style_xml(name, named, info));
         named += 1;
     }
 
@@ -893,31 +946,7 @@ pub fn write_styles(wb: &Workbook, dxfs: &[Style], extra_fmts: &[String]) -> (St
 
     let mut dx = String::new();
     for d in &dxfs {
-        dx.push_str("<dxf>");
-        let def = Style::default();
-        if d.font.bold
-            || d.font.italic
-            || d.font.strike
-            || d.font.underline != Underline::None
-            || d.font.color != Color::Auto
-            || d.font.vert != VertAlign::Baseline
-        {
-            dx.push_str(&font_xml(&d.font, true));
-        }
-        if d.num_fmt != def.num_fmt {
-            let id = nf.id(d.num_fmt.as_str());
-            let _ = write!(dx, "<numFmt numFmtId=\"{id}\" formatCode=\"{}\"/>", esc_attr(d.num_fmt.as_str()));
-        }
-        if d.fill != def.fill {
-            dx.push_str(&fill_xml(&d.fill, true));
-        }
-        if let Some(a) = alignment_xml(&d.align) {
-            dx.push_str(&a);
-        }
-        if d.borders != def.borders {
-            dx.push_str(&border_xml(&d.borders));
-        }
-        dx.push_str("</dxf>");
+        dx.push_str(&dxf_xml(d, &mut |code| nf.id(code)));
     }
     for f in extra_fmts {
         nf.id(f);
@@ -929,7 +958,7 @@ pub fn write_styles(wb: &Workbook, dxfs: &[Style], extra_fmts: &[String]) -> (St
     if !nf.custom.is_empty() {
         let _ = write!(s, "<numFmts count=\"{}\">", nf.custom.len());
         for (id, code) in &nf.custom {
-            let _ = write!(s, "<numFmt numFmtId=\"{id}\" formatCode=\"{}\"/>", esc_attr(code));
+            s.push_str(&code_xml(*id, code));
         }
         s.push_str("</numFmts>");
     }

@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     IoError,
+    names::Role,
     package::Package,
+    read::Ctx,
     write::{Out, Rels},
 };
 
@@ -63,15 +65,31 @@ pub(crate) fn write(wb: &Workbook, out: &mut Out, rels: &mut Rels, sheet_parts: 
         let bytes = serde_json::to_vec(&file).map_err(|e| IoError::Format(e.to_string()))?;
         rels.add_uri(REL, "kition/identities.json");
         out.part(PART, Some("application/vnd.kition.sheet.identities+json"), bytes);
+        out.is(PART, Role::Identities);
     }
     Ok(())
+}
+
+/// The identity part `bytes` with the fingerprints of the parts as they went into the file: `part`
+/// gives them, a sheet's by its id, the workbook's for `None`.
+pub(crate) fn beside<'a>(bytes: &[u8], part: impl Fn(Option<u32>) -> Option<&'a [u8]>) -> Option<Vec<u8>> {
+    let mut file = serde_json::from_slice::<FileIdentities>(bytes).ok()?;
+    file.workbook = part(None).map(fingerprint).unwrap_or_default();
+    for (id, sheet) in &mut file.sheets {
+        sheet.fingerprint = part(Some(*id)).map(fingerprint).unwrap_or_default();
+    }
+    serde_json::to_vec(&file).ok()
 }
 
 /// Reads the identity part into `wb`: the ids of each sheet whose worksheet part (`sheet_parts`,
 /// parallel to `wb.sheets`) still has the fingerprint they were written with, and the names' ids
 /// while the workbook part (`workbook_part`) does. Ids another program's change made stale are
 /// dropped (the objects get new ones).
-pub(crate) fn read(wb: &mut Workbook, pkg: &mut Package<'_>, sheet_parts: &[Option<String>], workbook_part: &str) -> Result<(), IoError> {
+pub(crate) fn read(wb: &mut Workbook, cx: &mut Ctx<'_>, sheet_parts: &[Option<String>], workbook_part: &str) -> Result<(), IoError> {
+    let pkg = &mut cx.pkg;
+    if pkg.has(PART) {
+        cx.names.set(Role::Identities, PART);
+    }
     let Some(bytes) = pkg.read_limited(PART, 16 * 1024 * 1024)? else { return Ok(()) };
     let file = serde_json::from_slice::<FileIdentities>(&bytes).map_err(|e| IoError::Format(format!("invalid identities: {e}")))?;
     fn unchanged(pkg: &mut Package<'_>, part: &str, written: &str) -> Result<bool, IoError> {

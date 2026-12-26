@@ -257,7 +257,7 @@ fn read_value(
 /// One rich value per shared model payload; copied cells can reuse a metadata block.
 #[derive(Default)]
 pub struct PicturesOut {
-    pictures: Vec<Arc<CellPicture>>,
+    pub(crate) pictures: Vec<Arc<CellPicture>>,
     indices: HashMap<*const CellPicture, u32>,
 }
 
@@ -278,7 +278,7 @@ impl PicturesOut {
 }
 
 pub fn write(out: &mut Out, workbook_rels: &mut Rels) -> Result<(), IoError> {
-    let pictures = std::mem::take(&mut out.cell_pictures).pictures;
+    let pictures = out.cell_pictures.pictures.clone();
     if pictures.len() > MAX_RECORDS {
         return Err(IoError::TooLarge("too many cell pictures".into()));
     }
@@ -337,6 +337,22 @@ pub fn write(out: &mut Out, workbook_rels: &mut Rels) -> Result<(), IoError> {
     );
     workbook_rels.add("sheetMetadata", "metadata.xml");
     Ok(())
+}
+
+/// The number (`cm`, from 1) of the cell metadata of a formula whose results spill in the
+/// metadata part `metadata`.
+pub(crate) fn dynamic_number(metadata: &El) -> Option<u32> {
+    let kind = metadata.child("metadataTypes")?.kids("metadataType").position(|el| el.attr("name") == Some("XLDAPR"))? + 1;
+    let future = metadata.kids("futureMetadata").find(|el| el.attr("name") == Some("XLDAPR"))?;
+    let spills = |v: u32| {
+        let block = future
+            .kids("bk")
+            .nth(v as usize)
+            .and_then(|block| block.child("extLst")?.kids("ext").find_map(|ext| ext.child("dynamicArrayProperties")));
+        block.is_some_and(|properties| properties.flag("fDynamic", false))
+    };
+    let is = |block: &El| block.kids("rc").any(|rc| rc.attr_u32("t") == Some(kind as u32) && rc.attr_u32("v").is_some_and(spills));
+    metadata.child("cellMetadata")?.kids("bk").position(is).map(|at| at as u32 + 1)
 }
 
 fn metadata(count: usize, dynamic: bool) -> String {

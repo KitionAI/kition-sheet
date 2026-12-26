@@ -57,6 +57,11 @@ impl<'a> Package<'a> {
         Ok(Package { zip, names, total: 0, read_names: HashSet::new() })
     }
 
+    /// The names of its parts.
+    pub(crate) fn part_names(&self) -> impl Iterator<Item = &str> {
+        self.names.keys().map(String::as_str)
+    }
+
     pub fn has(&self, part: &str) -> bool {
         self.names.contains_key(&normalize(part))
     }

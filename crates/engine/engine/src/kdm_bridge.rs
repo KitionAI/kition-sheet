@@ -38,6 +38,7 @@ use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use kition_sheet_model::{StructuralEdit, Workbook};
 
+use crate::opened::Opened;
 use crate::{DocState, EngineError, HistoryEntry, Result, Selection, Session};
 
 /// The origin of the local person's commands (used when nothing else was set with
@@ -59,6 +60,8 @@ fn no_kdm_state() -> EngineError {
 pub struct Link {
     /// The KDM state, made lazily (the first edit or passthrough); `None` again after a reset.
     pub(crate) kdm: Option<SheetSession>,
+    /// The version of a KDM state made here, before anything was written to it.
+    pub(crate) made: Option<Version>,
     /// The workbook as last written to (or read from) the KDM state.
     pub(crate) synced: Arc<Workbook>,
     pub(crate) resets: u64,
@@ -73,7 +76,7 @@ pub struct Link {
 
 impl Link {
     pub(crate) fn new(wb: &Arc<Workbook>) -> Self {
-        Self { kdm: None, synced: wb.clone(), resets: 0, pushed: 0, mark: 0, pending: 0 }
+        Self { kdm: None, made: None, synced: wb.clone(), resets: 0, pushed: 0, mark: 0, pending: 0 }
     }
 }
 
@@ -100,6 +103,14 @@ impl DocState {
     /// The document's KDM state, if it has made one.
     pub fn kdm(&self) -> Option<&SheetSession> {
         self.link.kdm.as_ref()
+    }
+
+    /// Whether the KDM state was written to since it was at `version`; without one, since it was made.
+    pub(crate) fn edited_since(&self, version: Option<&Version>) -> bool {
+        self.kdm().is_some_and(|kdm| {
+            let now = kdm.version();
+            version != Some(&now) && self.link.made.as_ref() != Some(&now)
+        })
     }
 
     /// The workbook as a file of it holds it: naming the document its KDM state is of, so the file
@@ -219,7 +230,10 @@ impl DocState {
         let after = self.wb.clone();
         if self.link.kdm.is_none() {
             match SheetSession::create(&self.link.synced) {
-                Ok(kdm) => self.link.kdm = Some(kdm),
+                Ok(kdm) => {
+                    self.link.made = Some(kdm.version());
+                    self.link.kdm = Some(kdm);
+                }
                 Err(error) => {
                     log::warn!("the workbook can't be held in a KDM state: {error}");
                     self.link.synced = after;
@@ -248,6 +262,7 @@ impl DocState {
         if self.link.kdm.is_none() {
             match SheetSession::create(&self.wb) {
                 Ok(kdm) => {
+                    self.link.made = Some(kdm.version());
                     self.link.kdm = Some(kdm);
                     self.link.synced = self.wb.clone();
                 }
@@ -557,7 +572,8 @@ impl Session {
     }
 
     /// Imports a file difference without replacing this session's KDM state or undo histories.
-    pub fn reconcile_workbook(&mut self, fresh: &Workbook) -> Result<()> {
+    pub fn reconcile_workbook(&mut self, read: &DocState) -> Result<()> {
+        let fresh: &Workbook = &read.wb;
         let st = self.doc_mut()?;
         let place = st.place();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
@@ -572,6 +588,7 @@ impl Session {
         }
         st.link.synced = st.wb.clone();
         st.saved = st.wb.clone();
+        st.opened = read.opened.numbered_as(&st.wb).at(st.kdm().map(SheetSession::version));
         Ok(())
     }
 
@@ -885,11 +902,11 @@ impl Session {
         blobs: MemoryBlobs,
         file_unchanged: bool,
     ) -> Result<usize> {
-        let (loaded, read) = if file.is_empty() {
+        let (loaded, read, names) = if file.is_empty() {
             Default::default()
         } else {
-            let (wb, read) = crate::io::open_reported(name, file)?;
-            (Some(wb), read)
+            let (wb, read, names) = crate::io::open_named(name, file)?;
+            (Some(wb), read, names)
         };
         let ksheet = if !file.is_empty() && crate::io::is_ksheet(name, file) {
             Some(kdm_model::ksheet::open_file(file).map_err(kdm_error)?.base)
@@ -920,13 +937,15 @@ impl Session {
         st.plain_text = plain_text;
         st.read = read;
         if let Some(mut wb) = loaded {
+            let opened = names.map(|names| Opened::read(file, names, Arc::new(wb.clone()))).unwrap_or_default();
             let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
             // A file imported for its data (ODS, XLSB): the KDM state's comments are the workbook's
             // whatever the file says (data model 7.3), so they go into what it brings.
             if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
-            if file_unchanged || file_matches(kdm, name, &wb)? {
+            let matches = !file_unchanged && file_matches(kdm, name, &wb)?;
+            if file_unchanged || matches {
                 kdm.restore_file_view(&wb);
                 // A plain-text file holds no comment: those a KDM state stored for it before go.
                 if plain_text.is_some() && kdm.workbook().sheets.iter().any(|sheet| !sheet.comments.is_empty()) {
@@ -943,6 +962,8 @@ impl Session {
                 st.wb = Arc::new(wb);
             }
             st.calc.rebuild(&st.wb);
+            let opened = if file_unchanged { opened.beside(&st.wb) } else { opened.numbered_as(&st.wb) };
+            st.opened = opened.at(st.kdm().map(SheetSession::version));
             st.saved = st.wb.clone();
             st.link.synced = st.wb.clone();
             st.selection = Selection::at(st.wb.active().map(|s| s.view_active).unwrap_or_default());

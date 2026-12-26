@@ -12,8 +12,9 @@ use kition_sheet_model::{
 use crate::IoError;
 use crate::drawing::{Obj, image_content_type, image_ext, write_diagram};
 use crate::fmla::text_to_file;
+use crate::names::Role;
 use crate::sheet_read::MAX_LINK_CELLS;
-use crate::styles::{color_attrs, dxf_id};
+use crate::styles::color_attrs;
 use crate::tables::{paper_id, px_to_col_width, px_to_pt};
 use crate::write::{CT_CHART, CT_COMMENTS, CT_DRAWING, CT_TABLE, NS_MAIN, NS_REL, Out, Rels, XML_DECL};
 use crate::xml::{encode_xstring, esc, esc_attr, num};
@@ -104,15 +105,14 @@ fn table_columns(t: &Table) -> Vec<String> {
         .collect()
 }
 
-pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> Result<(String, Rels), IoError> {
+/// The part of the sheet `si`, whose own id is `id`.
+pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut Out) -> Result<(String, Rels), IoError> {
     let mut rels = Rels::default();
     if let Some(sheet) = wb.sheet(si) {
         rels.reserve(sheet.kept.rels.iter().map(|r| r.id.as_str()));
     }
     let Some(sheet) = wb.sheet(si) else { return Ok((String::new(), rels)) };
-    let nstyles = wb.styles.len() as u32;
     let char_px = kition_sheet_model::units::workbook_char_px(wb);
-    let sid = |s: kition_sheet_model::StyleId| if s.0 < nstyles { s.0 } else { 0 };
 
     // Table header cells must hold the column names.
     let mut overrides: BTreeMap<CellRef, String> = BTreeMap::new();
@@ -269,12 +269,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     if !sheet.cols.is_empty() {
         s.push_str("<cols>");
         let mut run: Option<(u32, u32, LineInfo)> = None;
-        let flush = |s: &mut String, r: (u32, u32, LineInfo)| {
+        let flush = |s: &mut String, r: (u32, u32, LineInfo), out: &mut Out| {
             let (a, b, i) = r;
             let w = i.size.unwrap_or(sheet.default_col_width);
             let _ = write!(s, "<col min=\"{}\" max=\"{}\" width=\"{}\"", a + 1, b + 1, num(px_to_col_width(w, char_px)));
             if let Some(st) = i.style {
-                let _ = write!(s, " style=\"{}\"", sid(st));
+                let _ = write!(s, " style=\"{}\"", out.xf(wb, st));
             }
             if i.hidden {
                 s.push_str(" hidden=\"1\"");
@@ -297,14 +297,14 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             run = match run {
                 Some((a, b, i)) if b + 1 == c && i == *info => Some((a, c, i)),
                 Some(r) => {
-                    flush(&mut s, r);
+                    flush(&mut s, r, out);
                     Some((c, c, *info))
                 }
                 None => Some((c, c, *info)),
             };
         }
         if let Some(r) = run {
-            flush(&mut s, r);
+            flush(&mut s, r, out);
         }
         s.push_str("</cols>");
     }
@@ -341,7 +341,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             let _ = write!(s, " spans=\"{}:{}\"", a + 1, b + 1);
         }
         if let Some(st) = info.style {
-            let _ = write!(s, " s=\"{}\" customFormat=\"1\"", sid(st));
+            let _ = write!(s, " s=\"{}\" customFormat=\"1\"", out.xf(wb, st));
         }
         if let Some(h) = info.size {
             let _ = write!(s, " ht=\"{}\"{}", num(px_to_pt(h)), if info.custom { " customHeight=\"1\"" } else { "" });
@@ -368,7 +368,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
                 let f = cell?.formula.as_ref()?;
                 (f.array.is_none() && crate::array_formula::needs_array(wb, si, *c, f)).then_some(RangeRef::cell(*c))
             });
-            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, array.as_ref(), &sid, out);
+            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, array.as_ref(), wb, out);
         }
         s.push_str("</row>");
     }
@@ -569,6 +569,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             let name = format!("xl/media/image{}.{ext}", out.images);
             out.default_type(ext, image_content_type(ext));
             out.part(&name, None, img.data.clone());
+            out.is(&name, Role::Picture(img.id));
             let rid = drels.add("image", &format!("../media/image{}.{ext}", out.images));
             objs.push(Obj::Image(img, rid));
         }
@@ -580,9 +581,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
                 let n = out.charts;
                 let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
                 out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());
+                out.is(&format!("xl/charts/chartEx{n}.xml"), Role::Chart(ch.id));
                 // Readers expect a chartex part's style and colour parts.
                 out.part(&format!("xl/charts/style{n}.xml"), Some(crate::chartex::CT_STYLE), crate::chartex::style_xml().into_bytes());
                 out.part(&format!("xl/charts/colors{n}.xml"), Some(crate::chartex::CT_COLORS), crate::chartex::colors_xml().into_bytes());
+                out.is(&format!("xl/charts/style{n}.xml"), Role::ChartStyle(ch.id));
+                out.is(&format!("xl/charts/colors{n}.xml"), Role::ChartColors(ch.id));
                 let mut crels = Rels::default();
                 crels.add_uri(crate::chartex::REL_STYLE, &format!("style{n}.xml"));
                 crels.add_uri(crate::chartex::REL_COLORS, &format!("colors{n}.xml"));
@@ -591,6 +595,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             } else {
                 let name = format!("xl/charts/chart{}.xml", out.charts);
                 out.part(&name, Some(CT_CHART), crate::chart::write_chart(wb, si, ch).into_bytes());
+                out.is(&name, Role::Chart(ch.id));
                 drels.add("chart", &format!("../charts/chart{}.xml", out.charts))
             };
             chart_objs.push(Obj::Chart(ch, rid));
@@ -604,6 +609,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         }
         objs.append(&mut chart_objs);
         out.part(&format!("xl/drawings/drawing{dn}.xml"), Some(CT_DRAWING), crate::drawing::write_drawing(sheet, &objs).into_bytes());
+        out.is(&format!("xl/drawings/drawing{dn}.xml"), Role::Drawing(id));
         if !drels.is_empty() {
             out.part(&format!("xl/drawings/_rels/drawing{dn}.xml.rels"), None, drels.xml().into_bytes());
         }
@@ -614,23 +620,26 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     // as the file had them).
     if !sheet.comments.is_empty() || !sheet.form_controls.is_empty() {
         out.comments += 1;
-        let n = out.comments;
+        let at = out.comments;
+        let threaded = sheet.comments.values().any(|c| c.threaded);
+        let n = out.notes_number(id, threaded, at);
         if !sheet.comments.is_empty() {
-            out.part(&format!("xl/comments{n}.xml"), Some(CT_COMMENTS), comments_xml(sheet, n).into_bytes());
-            rels.add("comments", &format!("../comments{n}.xml"));
+            let part = format!("xl/comments{at}.xml");
+            out.part(&part, Some(CT_COMMENTS), comments_xml(sheet, n).into_bytes());
+            out.is(&part, Role::Notes(id));
+            rels.add("comments", &format!("../comments{at}.xml"));
         }
         // Threaded comments: their own part, with the people who wrote them (`xl/persons`).
-        if sheet.comments.values().any(|c| c.threaded) {
-            out.part(
-                &format!("xl/threadedComments/threadedComment{n}.xml"),
-                Some(crate::threaded::CT_THREADED),
-                crate::threaded::threaded_xml(wb, sheet, n).into_bytes(),
-            );
-            rels.add_uri(crate::threaded::REL_THREADED, &format!("../threadedComments/threadedComment{n}.xml"));
+        if threaded {
+            let part = format!("xl/threadedComments/threadedComment{at}.xml");
+            out.part(&part, Some(crate::threaded::CT_THREADED), crate::threaded::threaded_xml(wb, sheet, n).into_bytes());
+            out.is(&part, Role::Threads(id));
+            rels.add_uri(crate::threaded::REL_THREADED, &format!("../threadedComments/threadedComment{at}.xml"));
         }
         out.default_type("vml", "application/vnd.openxmlformats-officedocument.vmlDrawing");
-        out.part(&format!("xl/drawings/vmlDrawing{n}.vml"), None, vml_xml(sheet, n).into_bytes());
-        let rid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{n}.vml"));
+        out.part(&format!("xl/drawings/vmlDrawing{at}.vml"), None, vml_xml(sheet, n).into_bytes());
+        out.is(&format!("xl/drawings/vmlDrawing{at}.vml"), Role::Boxes(id));
+        let rid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{at}.vml"));
         let _ = write!(s, "<legacyDrawing r:id=\"{rid}\"/>");
     }
     // A background picture and OLE objects, kept as the file had them (`crate::kept`).
@@ -651,6 +660,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
                 );
                 let rid = rels.add("ctrlProp", &format!("../ctrlProps/ctrlProp{k}.xml"));
                 if let Some(old) = crate::controls::attr(&element, "id") {
+                    out.is(&format!("xl/ctrlProps/ctrlProp{k}.xml"), Role::Control(id, old.clone()));
                     element = element.replacen(&format!("r:id=\"{old}\""), &format!("r:id=\"{rid}\""), 1);
                 }
             }
@@ -667,11 +677,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         let mut used_names: HashSet<String> = HashSet::new();
         for (t, cols) in &tables {
             out.tables += 1;
-            out.table_id += 1;
             let n = out.tables;
-            let name = table_name(&t.name, &mut used_names, out.table_id);
-            let xml = table_xml(t, cols, &name, out.table_id, out);
+            let number = out.table_number(t.id);
+            let name = table_name(&t.name, &mut used_names, number);
+            let xml = table_xml(t, cols, &name, number, out);
             out.part(&format!("xl/tables/table{n}.xml"), Some(CT_TABLE), xml.into_bytes());
+            out.is(&format!("xl/tables/table{n}.xml"), Role::Table(t.id));
             let rid = rels.add("table", &format!("../tables/table{n}.xml"));
             let _ = write!(parts, "<tablePart r:id=\"{rid}\"/>");
         }
@@ -711,16 +722,16 @@ fn write_cell(
     ov: Option<&String>,
     extra: Option<&Value>,
     dynamic: Option<&RangeRef>,
-    sid: &dyn Fn(kition_sheet_model::StyleId) -> u32,
+    wb: &Workbook,
     out: &mut Out,
 ) {
-    let style = cell.map(|x| sid(x.style)).unwrap_or(0);
+    let style = cell.map(|x| out.xf(wb, x.style)).unwrap_or(0);
     let _ = write!(s, "<c r=\"{}\"", c.a1());
     if style != 0 {
         let _ = write!(s, " s=\"{style}\"");
     }
     if let Some(picture) = picture {
-        let vm = out.cell_pictures.index(picture);
+        let vm = out.picture_number(picture);
         let _ = write!(s, " t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
         return;
     }
@@ -743,8 +754,7 @@ fn write_cell(
     };
     // A non-spilling formula may still need array evaluation to avoid implicit intersection.
     if dynamic.is_some() && formula.is_some_and(|f| f.array.is_none()) {
-        s.push_str(" cm=\"1\"");
-        out.dynamic_arrays = true;
+        let _ = write!(s, " cm=\"{}\"", out.dynamic_number());
     }
     if let Some(f) = formula {
         let t = match &value {
@@ -792,7 +802,7 @@ fn write_cell(
         }
         Value::Text(t) => {
             let rich = cell.filter(|x| ov.is_none() && extra.is_none() && x.formula.is_none()).and_then(|x| x.rich.as_ref());
-            let i = out.sst.index_rich(t, rich);
+            let i = out.strings.index_rich(t, rich);
             let _ = write!(s, " t=\"s\"><v>{i}</v></c>");
         }
         Value::Bool(b) => {
@@ -822,7 +832,7 @@ fn quote(t: &str) -> String {
 fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
     let tl = cf.ranges.first().map(|r| r.start.a1()).unwrap_or_else(|| "A1".into());
     let stop = if cf.stop_if_true { " stopIfTrue=\"1\"" } else { "" };
-    let mut dxf = |st: &Style| dxf_id(&mut out.dxfs, st);
+    let mut dxf = |st: &Style| out.dxf(st);
     let f = |x: &str| format!("<formula>{}</formula>", esc(&text_to_file(x)));
     let simple = |ty: &str, st: &Style, extra: &str, body: String, dxf: &mut dyn FnMut(&Style) -> u32| {
         format!("<cfRule type=\"{ty}\" dxfId=\"{}\" priority=\"{priority}\"{stop}{extra}>{body}</cfRule>", dxf(st))
@@ -1053,12 +1063,12 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
             }
             FilterCriterion::FillColor(c) => {
                 let st = Style { fill: kition_sheet_model::Fill::solid(*c), ..Default::default() };
-                let _ = write!(s, "<colorFilter dxfId=\"{}\"/>", dxf_id(&mut out.dxfs, &st));
+                let _ = write!(s, "<colorFilter dxfId=\"{}\"/>", out.dxf(&st));
             }
             FilterCriterion::FontColor(c) => {
                 let mut st = Style::default();
                 st.font.color = *c;
-                let _ = write!(s, "<colorFilter dxfId=\"{}\" cellColor=\"0\"/>", dxf_id(&mut out.dxfs, &st));
+                let _ = write!(s, "<colorFilter dxfId=\"{}\" cellColor=\"0\"/>", out.dxf(&st));
             }
         }
         s.push_str("</filterColumn>");

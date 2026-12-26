@@ -6,10 +6,13 @@ use std::sync::Arc;
 
 use kition_sheet_core::RangeRef;
 use kition_sheet_formula::quote_sheet;
-use kition_sheet_model::{CalcMode, RichText, Style, Visibility, Workbook};
+use kition_sheet_model::{CalcMode, Style, StyleId, Visibility, Workbook};
 
 use crate::IoError;
-use crate::package::ZipOut;
+use crate::names::{ChartNames, Role};
+use crate::numbers::Strings;
+use crate::over::Over;
+use crate::package::{ZipOut, relative};
 use crate::xml::{esc, esc_attr};
 
 pub const NS_MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -107,60 +110,22 @@ impl Rels {
     }
 }
 
-/// Shared string table being built: one item per distinct text, and per distinct rich text
-/// (a rich text and the same text plain are different items).
-#[derive(Default)]
-pub struct Sst {
-    list: Vec<(String, Option<Arc<RichText>>)>,
-    map: HashMap<String, u32>,
-    /// Rich items by their text: the indexes of the items with that text.
-    rich: HashMap<String, Vec<u32>>,
-    pub count: u64,
-}
-
-impl Sst {
-    pub fn index(&mut self, s: &str) -> u32 {
-        self.count += 1;
-        if let Some(&i) = self.map.get(s) {
-            return i;
-        }
-        let i = self.list.len() as u32;
-        self.list.push((s.to_string(), None));
-        self.map.insert(s.to_string(), i);
-        i
-    }
-
-    /// The item of `s` with the runs `rich` (plain when `None` or when they do not spell `s`).
-    pub fn index_rich(&mut self, s: &str, rich: Option<&Arc<RichText>>) -> u32 {
-        let Some(rich) = rich.filter(|r| r.spells(s)) else { return self.index(s) };
-        self.count += 1;
-        let same = self.rich.get(s).and_then(|items| {
-            items
-                .iter()
-                .copied()
-                .find(|&i| self.list.get(i as usize).and_then(|(_, r)| r.as_ref()).is_some_and(|r| Arc::ptr_eq(r, rich) || **r == **rich))
-        });
-        if let Some(i) = same {
-            return i;
-        }
-        let i = self.list.len() as u32;
-        self.list.push((s.to_string(), Some(rich.clone())));
-        self.rich.entry(s.to_string()).or_default().push(i);
-        i
-    }
-}
-
 /// Package being assembled.
+#[derive(Default)]
 pub struct Out {
-    parts: Vec<(String, Vec<u8>)>,
-    overrides: Vec<(String, String)>,
-    defaults: BTreeMap<String, String>,
-    pub dxfs: Vec<Style>,
-    pub sst: Sst,
+    pub(crate) parts: Vec<(String, Vec<u8>)>,
+    pub(crate) overrides: Vec<(String, String)>,
+    pub(crate) defaults: BTreeMap<String, String>,
+    /// What each part is to the workbook, by the name it has here.
+    pub(crate) roles: HashMap<String, Role>,
+    /// The parts of the file that go in as they are: the name each has here, and the file's.
+    pub(crate) copies: Vec<(String, String)>,
+    pub(crate) dxfs: Vec<Style>,
+    pub(crate) strings: Strings,
     pub images: u32,
     pub charts: u32,
-    /// References of chartex parts, defined as hidden `_xlchart.v1.N` names.
-    pub chart_names: Vec<String>,
+    /// The hidden names (`_xlchart.v1.N`) through which chartex parts name their data.
+    pub(crate) chart_names: ChartNames,
     pub drawings: u32,
     /// Smart graphics written so far.
     pub diagrams: u32,
@@ -168,10 +133,12 @@ pub struct Out {
     pub comments: u32,
     /// Form controls' properties parts written so far.
     pub ctrl_props: u32,
-    pub table_id: u32,
+    pub(crate) table_id: u32,
     pub dynamic_arrays: bool,
     pub needs_calc: bool,
     pub cell_pictures: crate::richdata::PicturesOut,
+    /// For a package written over a file: what that says.
+    pub(crate) over: Option<Over>,
 }
 
 impl Out {
@@ -189,8 +156,56 @@ impl Out {
         }
         self.parts.push((name.to_string(), data));
     }
+    /// The part called `name` is `role`.
+    pub(crate) fn is(&mut self, name: &str, role: Role) {
+        self.roles.insert(name.to_owned(), role);
+    }
+    /// A part of the file as it is, with what it leads to; its name here.
+    pub(crate) fn copy(&mut self, part: &str) -> String {
+        let name = format!("xl/copy{}.part", self.copies.len() + 1);
+        self.copies.push((name.clone(), part.to_owned()));
+        name
+    }
     pub fn default_type(&mut self, ext: &str, ct: &str) {
         self.defaults.entry(ext.to_string()).or_insert_with(|| ct.to_string());
+    }
+
+    /// The number of the cell format of the style `id`: its own, or that of the file's formats.
+    pub(crate) fn xf(&mut self, wb: &Workbook, id: StyleId) -> u32 {
+        match self.over.as_mut().and_then(|over| over.xf(wb, id)) {
+            Some(xf) => xf,
+            None if id.0 < wb.styles.len() as u32 => id.0,
+            None => 0,
+        }
+    }
+    /// The number of the differential format `style`.
+    pub(crate) fn dxf(&mut self, style: &Style) -> u32 {
+        match self.over.as_mut().and_then(|over| over.formats.as_mut()) {
+            Some(formats) => formats.differential(style),
+            None => crate::styles::dxf_id(&mut self.dxfs, style),
+        }
+    }
+    /// The number of the table `id` of the workbook.
+    pub(crate) fn table_number(&mut self, id: u32) -> u32 {
+        self.table_id += 1;
+        self.over.as_mut().map_or(self.table_id, |over| over.number(&Role::Table(id)))
+    }
+    /// The number the ids of the notes of the sheet `sheet` are made from, `n` where no file has them.
+    pub(crate) fn notes_number(&mut self, sheet: u32, threaded: bool, n: u32) -> u32 {
+        self.over.as_mut().map_or(n, |over| over.notes_number(sheet, threaded))
+    }
+    /// The value metadata of the picture in a cell.
+    pub(crate) fn picture_number(&mut self, picture: &Arc<kition_sheet_model::CellPicture>) -> u32 {
+        let own = self.over.as_ref().and_then(|over| over.metadata.as_ref()).and_then(|file| file.picture(picture));
+        own.unwrap_or_else(|| self.cell_pictures.index(picture))
+    }
+    /// The cell metadata of a formula whose results spill.
+    pub(crate) fn dynamic_number(&mut self) -> u32 {
+        if let Some(own) = self.over.as_ref().and_then(|over| over.metadata.as_ref()).and_then(|file| file.dynamic) {
+            return own;
+        }
+        self.dynamic_arrays = true;
+        1
     }
 }
 
@@ -210,47 +225,44 @@ pub fn abs_range(r: &RangeRef) -> String {
 }
 
 pub fn write_xlsx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
-    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", false)
+    write_package(wb, "xlsx")
 }
 
 /// The workbook as a macro-enabled workbook (`.xlsm`): with its VBA project, when it keeps one.
 pub fn write_xlsm(wb: &Workbook) -> Result<Vec<u8>, IoError> {
-    write_package(wb, "application/vnd.ms-excel.sheet.macroEnabled.main+xml", true)
+    write_package(wb, "xlsm")
 }
 
 /// The workbook as an Excel template (`.xltx`): the same package with the template's main part.
 pub fn write_xltx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
-    write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", false)
+    write_package(wb, "xltx")
 }
 
-/// `macros`: the VBA project and the macro sheets the workbook keeps go into the package (an
-/// `.xlsm`); otherwise they and what only they lead to are left out.
-fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoError> {
+/// The content type of the workbook part of a file in `format`, and whether that holds macros.
+pub(crate) fn main_type(format: &str) -> (&'static str, bool) {
+    match format {
+        "xlsm" => ("application/vnd.ms-excel.sheet.macroEnabled.main+xml", true),
+        "xltm" => ("application/vnd.ms-excel.template.macroEnabled.main+xml", true),
+        "xltx" => ("application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", false),
+        _ => ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", false),
+    }
+}
+
+pub(crate) fn write_package(wb: &Workbook, format: &str) -> Result<Vec<u8>, IoError> {
+    let (main, macros) = main_type(format);
+    packed(write_parts(wb, main, macros, Out::default())?)
+}
+
+/// The parts of the package `wb` is, with the workbook part of the content type `main`. `macros`:
+/// the VBA project and the macro sheets the workbook keeps go into it (an `.xlsm`); otherwise they
+/// and what only they lead to are left out.
+pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out) -> Result<Out, IoError> {
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
     }
     if wb.sheets.iter().any(|sheet| sheet.cell_pictures.keys().any(|c| sheet.cell(*c).is_some_and(|cell| cell.formula.is_some()))) {
         return Err(IoError::Format("a static cell picture cannot also contain a formula".into()));
     }
-    let mut out = Out {
-        parts: vec![],
-        overrides: vec![],
-        defaults: BTreeMap::new(),
-        dxfs: vec![],
-        sst: Sst::default(),
-        images: 0,
-        charts: 0,
-        chart_names: vec![],
-        drawings: 0,
-        diagrams: 0,
-        tables: 0,
-        comments: 0,
-        ctrl_props: 0,
-        table_id: 0,
-        dynamic_arrays: false,
-        needs_calc: false,
-        cell_pictures: Default::default(),
-    };
     out.default_type("rels", "application/vnd.openxmlformats-package.relationships+xml");
     out.default_type("xml", "application/xml");
 
@@ -279,10 +291,12 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     // Each sheet's own id (`Sheet::sheet_id`), so it survives the file.
     let sheet_ids = wb.numbered_sheet_ids();
     for (i, sheet) in wb.sheets.iter().enumerate() {
-        let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, active == Some(i), &mut out)?;
+        let id = sheet_ids.get(i).copied().unwrap_or(1);
+        let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, id, active == Some(i), &mut out)?;
         pivots.add_sheet(wb, i, &mut out, &mut rels);
         let name = format!("xl/worksheets/sheet{}.xml", i + 1);
         out.part(&name, Some(CT_WORKSHEET), xml.into_bytes());
+        out.is(&name, Role::Sheet(id));
         sheet_parts.push(name);
         sheet_rels.push(rels);
         let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", i + 1));
@@ -293,7 +307,6 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
             Visibility::VeryHidden => " state=\"veryHidden\"",
         };
         let name: String = sheet.name.chars().take(31).collect();
-        let id = sheet_ids.get(i).copied().unwrap_or(1);
         sheets_xml.push(format!("<sheet name=\"{}\" sheetId=\"{id}\"{state} r:id=\"{rid}\"/>", esc_attr(&name)));
     }
 
@@ -321,13 +334,8 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         }
         let _ = write!(names, ">{}</definedName>", esc(&crate::fmla::text_to_file(&n.formula)));
     }
-    for (i, f) in out.chart_names.iter().enumerate() {
-        let _ = write!(
-            names,
-            "<definedName name=\"{}{i}\" hidden=\"1\">{}</definedName>",
-            crate::chartex::NAME_PREFIX,
-            esc(&crate::fmla::text_to_file(f))
-        );
+    for (name, f) in out.chart_names.defined() {
+        let _ = write!(names, "<definedName name=\"{}\" hidden=\"1\">{}</definedName>", esc_attr(name), esc(&crate::fmla::text_to_file(f)));
     }
     for (i, sheet) in wb.sheets.iter().enumerate() {
         let q = quote_sheet(&sheet.name);
@@ -392,22 +400,39 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         w.push_str(" fullCalcOnLoad=\"1\"");
     }
     w.push_str("/>");
-    w.push_str(&pivots.workbook_xml(&mut wb_rels));
+    // The caches of the file that no pivot table read has: one that was not read may.
+    let others = out.over.as_ref().map(|over| over.names.other_caches.clone()).unwrap_or_default();
+    let others: Vec<(u32, String)> = others.into_iter().map(|(number, part)| (number, relative("xl", &out.copy(&part)))).collect();
+    w.push_str(&pivots.workbook_xml(&mut wb_rels, &others));
     if !wb.extensions.workbook.is_empty() {
         let _ = write!(w, "<extLst>{}</extLst>", wb.extensions.workbook.concat());
     }
     w.push_str("</workbook>");
 
     // Workbook-level parts.
-    let (styles, fmt_ids) = crate::styles::write_styles(wb, &out.dxfs, &pivots.number_formats(wb));
-    pivots.finish(wb, &mut out, &|code: &str| crate::tables::builtin_id(code).or_else(|| fmt_ids.get(code).copied()));
-    out.part("xl/styles.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"), styles.into_bytes());
+    let codes = pivots.number_formats(wb);
+    let (styles, fmt_ids) = match out.over.as_mut().and_then(|over| over.styles(wb, &codes)) {
+        Some(styles) => styles,
+        None => {
+            let (styles, ids) = crate::styles::write_styles(wb, &out.dxfs, &codes);
+            (styles.into_bytes(), ids)
+        }
+    };
+    pivots.finish(wb, &mut out, &|code: &str| fmt_ids.get(code).copied().or_else(|| crate::tables::builtin_id(code)));
+    out.part("xl/styles.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"), styles);
+    out.is("xl/styles.xml", Role::Styles);
     wb_rels.add("styles", "styles.xml");
+    // What hangs on the workbook and goes on as the file has it.
+    for (ty, part) in out.over.as_ref().map(|over| over.parts.clone()).unwrap_or_default() {
+        let copy = out.copy(&part);
+        wb_rels.add_uri(&ty, &relative("xl", &copy));
+    }
     // Checkboxes (cell controls): the feature property bags their cell formats point at.
-    if wb.styles.iter().any(|(_, st)| st.checkbox) {
+    if wb.styles.iter().any(|(_, st)| st.checkbox) && !out.over.as_ref().is_some_and(|over| over.bags) {
         let bags =
             format!("{XML_DECL}<FeaturePropertyBags xmlns=\"{}\">{}</FeaturePropertyBags>", crate::styles::NS_FPB, crate::styles::FPB_CHECKBOX);
         out.part("xl/featurePropertyBag/featurePropertyBag.xml", Some(crate::styles::CT_FPB), bags.into_bytes());
+        out.is("xl/featurePropertyBag/featurePropertyBag.xml", Role::Bags);
         wb_rels.add_uri(crate::styles::REL_FPB, "featurePropertyBag/featurePropertyBag.xml");
     }
     out.part(
@@ -415,17 +440,15 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         Some("application/vnd.openxmlformats-officedocument.theme+xml"),
         crate::theme::theme_part(&wb.theme).into_bytes(),
     );
+    out.is("xl/theme/theme1.xml", Role::Theme);
     wb_rels.add("theme", "theme/theme1.xml");
-    let mut sst = format!("{XML_DECL}<sst xmlns=\"{NS_MAIN}\" count=\"{}\" uniqueCount=\"{}\">", out.sst.count, out.sst.list.len());
-    for (t, rich) in &out.sst.list {
-        sst.push_str("<si>");
-        crate::rich::write_item(&mut sst, t, rich.as_deref());
-        sst.push_str("</si>");
-    }
-    sst.push_str("</sst>");
-    out.part("xl/sharedStrings.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"), sst.into_bytes());
+    let strings = out.strings.part();
+    out.part("xl/sharedStrings.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"), strings);
+    out.is("xl/sharedStrings.xml", Role::Strings);
     wb_rels.add("sharedStrings", "sharedStrings.xml");
-    if !out.cell_pictures.is_empty() {
+    if out.over.as_ref().is_some_and(|over| over.metadata.is_some()) {
+        // The file's own goes on.
+    } else if !out.cell_pictures.is_empty() {
         crate::richdata::write(&mut out, &mut wb_rels)?;
     } else if out.dynamic_arrays {
         out.part(
@@ -439,9 +462,11 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     // The people who wrote threaded comments.
     if let Some(persons) = crate::threaded::persons_xml(wb) {
         out.part("xl/persons/person.xml", Some(crate::threaded::CT_PERSON), persons.into_bytes());
+        out.is("xl/persons/person.xml", Role::Persons);
         wb_rels.add_uri(crate::threaded::REL_PERSON, "persons/person.xml");
     }
     out.part("xl/workbook.xml", Some(main), w.into_bytes());
+    out.is("xl/workbook.xml", Role::Workbook);
 
     // Document properties.
     let p = &wb.props;
@@ -468,6 +493,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     }
     core.push_str("</cp:coreProperties>");
     out.part("docProps/core.xml", Some("application/vnd.openxmlformats-package.core-properties+xml"), core.into_bytes());
+    out.is("docProps/core.xml", Role::Core);
     let mut app = String::from(XML_DECL);
     app.push_str("<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\" xmlns:vt=\"http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes\"><Application>Kition Sheet</Application>");
     // What the workbook holds, as the format summarises it: its worksheets by name.
@@ -485,6 +511,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     }
     app.push_str("</Properties>");
     out.part("docProps/app.xml", Some("application/vnd.openxmlformats-officedocument.extended-properties+xml"), app.into_bytes());
+    out.is("docProps/app.xml", Role::App);
     let mut root = Rels::default();
     root.reserve(wb.kept.package.iter().map(|r| r.id.as_str()));
     root.add("officeDocument", "xl/workbook.xml");
@@ -498,6 +525,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     };
     if let Some(custom) = custom {
         out.part("docProps/custom.xml", Some("application/vnd.openxmlformats-officedocument.custom-properties+xml"), custom.into_bytes());
+        out.is("docProps/custom.xml", Role::Custom);
         root.add("custom-properties", "docProps/custom.xml");
     }
 
@@ -518,7 +546,11 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     place.add_rels(&mut root, "", &kept);
     out.part("_rels/.rels", None, root.xml().into_bytes());
     place.write_parts(&wb.kept, &mut out, &skip);
+    Ok(out)
+}
 
+/// The package of these parts.
+fn packed(mut out: Out) -> Result<Vec<u8>, IoError> {
     // Content types first, then the parts in creation order.
     let mut ct = format!("{XML_DECL}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
     for (ext, t) in &out.defaults {
@@ -530,20 +562,23 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     ct.push_str("</Types>");
     let mut zip = ZipOut::new();
     zip.add("[Content_Types].xml", ct.as_bytes())?;
-    // Conventional order: rels, docProps, workbook, the rest.
-    let rank = |n: &str| match n {
-        "_rels/.rels" => 0,
-        n if n.starts_with("docProps/") => 1,
-        "xl/workbook.xml" => 2,
-        "xl/_rels/workbook.xml.rels" => 3,
-        _ => 4,
-    };
     let mut parts = std::mem::take(&mut out.parts);
     parts.sort_by_key(|(n, _)| rank(n));
     for (name, data) in &parts {
         zip.add(name, data)?;
     }
     zip.finish()
+}
+
+/// The place of the part `name` among all: relationships, properties, the workbook, the rest.
+pub(crate) fn rank(name: &str) -> u8 {
+    match name {
+        "_rels/.rels" => 0,
+        name if name.starts_with("docProps/") => 1,
+        "xl/workbook.xml" => 2,
+        "xl/_rels/workbook.xml.rels" => 3,
+        _ => 4,
+    }
 }
 
 /// Cell metadata declaring dynamic-array formulas (MS-XLSX `XLDAPR`).

@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Sheet, Workbook};
+use kition_sheet_xlsx::Names;
 pub use kition_sheet_xlsx::{ReadReport, keeps_pivot};
 
 use crate::{EngineError, Result};
@@ -47,6 +48,11 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
 /// Parses a file's bytes into a workbook, with what the file held that the workbook does not.
 /// `name` picks the format by extension when the bytes don't say.
 pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)> {
+    open_named(name, bytes).map(|(wb, report, _)| (wb, report))
+}
+
+/// [`open_reported`], with what an Excel file calls its parts, for a save over it ([`crate::opened`]).
+pub fn open_named(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport, Option<Names>)> {
     let kind = FileKind::from_path(name);
     if bytes.is_empty() {
         return Err(EngineError::Other(format!("'{name}' is empty (0 bytes): there is no workbook in it.")));
@@ -55,7 +61,7 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
     // opens the content as its KDM state ([`crate::Session::open_ksheet`]), keeping its ids.
     if is_ksheet(name, bytes) {
         let wb = kdm_model::ksheet::decode(bytes).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?;
-        return Ok((wb, ReadReport::default()));
+        return Ok((wb, ReadReport::default(), None));
     }
     if let Some(what) = not_a_spreadsheet(bytes) {
         return Err(EngineError::Other(format!("'{name}' is {what}, not a spreadsheet.")));
@@ -78,7 +84,7 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
             ))
         })?;
         crate::cmd::fit_opened_rows(&mut wb);
-        return Ok((wb, report));
+        return Ok((wb, report, None));
     }
     // Content wins over the extension: an ODS or XLSB package is imported as what it is,
     // whatever it is called; the extension only decides when the bytes don't say.
@@ -90,13 +96,13 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
     if let Some(import) = import {
         let read = if import == FileKind::Ods { kition_sheet_xlsx::read_ods } else { kition_sheet_xlsx::read_xlsb };
         let (wb, report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
-        return Ok((wb, report));
+        return Ok((wb, report, None));
     }
     if sniffed == kition_sheet_xlsx::Format::Xlsx || kind == Some(FileKind::Xlsx) {
-        let (mut wb, report) =
-            kition_sheet_xlsx::read_xlsx(bytes).map_err(|e| EngineError::Other(format!("'{name}' is damaged and can't be opened: {e}")))?;
+        let (mut wb, report, names) =
+            kition_sheet_xlsx::read_xlsx_named(bytes).map_err(|e| EngineError::Other(format!("'{name}' is damaged and can't be opened: {e}")))?;
         crate::cmd::fit_opened_rows(&mut wb);
-        return Ok((wb, report));
+        return Ok((wb, report, Some(names)));
     }
     // Many systems export "Excel" files that are web pages or text named .xls: a page's first
     // table is imported as a pasted one is (text, merges, formatting).
@@ -110,7 +116,7 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
                 .map_err(|e| EngineError::Other(format!("We can't open '{name}': {e}")))?;
             let mut wb = s.doc()?.wb.as_ref().clone();
             rename_first_sheet(&mut wb, name);
-            return Ok((wb, ReadReport::default()));
+            return Ok((wb, ReadReport::default(), None));
         }
     }
     match kind {
@@ -120,19 +126,19 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
             if wb.sheets.is_empty() {
                 wb = Workbook::new();
             }
-            Ok((wb, ReadReport::default()))
+            Ok((wb, ReadReport::default(), None))
         }
         Some(FileKind::Tsv) => {
             let opts = kition_sheet_xlsx::CsvOptions { delimiter: b'\t', ..Default::default() };
             let mut wb = kition_sheet_xlsx::read_csv(bytes, &opts).map_err(|e| EngineError::Other(e.to_string()))?;
             rename_first_sheet(&mut wb, name);
-            Ok((wb, ReadReport::default()))
+            Ok((wb, ReadReport::default(), None))
         }
         _ => {
             let opts = kition_sheet_xlsx::CsvOptions { delimiter: 0, ..Default::default() };
             let mut wb = kition_sheet_xlsx::read_csv(bytes, &opts).map_err(|e| EngineError::Other(e.to_string()))?;
             rename_first_sheet(&mut wb, name);
-            Ok((wb, ReadReport::default()))
+            Ok((wb, ReadReport::default(), None))
         }
     }
 }
@@ -283,7 +289,27 @@ pub fn carries_assets(name: Option<&str>) -> bool {
     !is_ksheet(name, &[]) && matches!(FileKind::from_path(name), None | Some(FileKind::Xlsx | FileKind::Json))
 }
 
-/// Encodes a workbook in the format chosen by `path`'s extension.
+/// The format of the Excel file `path` names by its extension (an `.xlsx` where that names none);
+/// `None` for a file of another kind.
+pub fn excel_format(path: &str) -> Option<&'static str> {
+    if is_ksheet(path, &[]) || FileKind::from_path(path).is_some_and(|kind| kind != FileKind::Xlsx) {
+        return None;
+    }
+    let extension = std::path::Path::new(path).extension().and_then(|e| e.to_str()).unwrap_or_default();
+    Some(["xlsm", "xltx", "xltm"].into_iter().find(|format| extension.eq_ignore_ascii_case(format)).unwrap_or("xlsx"))
+}
+
+/// The open workbook `d` as the file `path` names by its extension: an Excel file over the one it
+/// was read from ([`crate::opened`]), any other as a file of its own.
+pub fn file_bytes(d: &crate::DocState, path: &str) -> Result<Vec<u8>> {
+    match d.opened.write(d, path, None)? {
+        Some(bytes) => Ok(bytes),
+        None => save_bytes(&d.file_workbook(), path),
+    }
+}
+
+/// Encodes a workbook in the format chosen by `path`'s extension, as a file of its own; an open
+/// workbook is saved over the file it was read from ([`file_bytes`]).
 pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
     let sheet = wb.active_sheet;
     if is_ksheet(path, &[]) {

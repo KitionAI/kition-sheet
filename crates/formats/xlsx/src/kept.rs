@@ -27,6 +27,7 @@ use kition_sheet_core::RangeRef;
 use kition_sheet_model::{KeptPart, KeptParts, KeptRel, SheetKept, Workbook};
 
 use crate::IoError;
+use crate::names::Role;
 use crate::package::{Package, Rel, normalize, relative, split_dir};
 use crate::read::Ctx;
 use crate::write::{Out, Rels};
@@ -141,13 +142,13 @@ enum From<'a> {
 }
 
 #[derive(Default)]
-struct ContentTypes {
+pub(crate) struct ContentTypes {
     defaults: HashMap<String, String>,
     overrides: HashMap<String, String>,
 }
 
 impl ContentTypes {
-    fn read(pkg: &mut Package<'_>) -> ContentTypes {
+    pub(crate) fn read(pkg: &mut Package<'_>) -> ContentTypes {
         let mut out = ContentTypes::default();
         let Ok(Some(root)) = pkg.read_xml("[Content_Types].xml") else { return out };
         for d in root.kids("Default") {
@@ -163,7 +164,7 @@ impl ContentTypes {
         out
     }
 
-    fn of(&self, part: &str) -> String {
+    pub(crate) fn of(&self, part: &str) -> String {
         if let Some(ct) = self.overrides.get(&normalize(part)) {
             return ct.clone();
         }
@@ -765,6 +766,7 @@ impl Placement {
         for part in kept.parts.iter().filter(|p| !skip.contains(&p.name)) {
             let name = self.of(&part.name).to_owned();
             out.part(&name, Some(&part.content_type), part.data.clone());
+            out.is(&name, Role::Kept(part.name.clone()));
             if !part.rels.is_empty() {
                 let (dir, file) = split_dir(&name);
                 let mut rels = Rels::default();

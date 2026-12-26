@@ -22,8 +22,11 @@ mod drawing;
 mod fmla;
 mod identities;
 mod kept;
+mod names;
 mod normalize;
+mod numbers;
 mod ods;
+mod over;
 mod package;
 mod pivot;
 mod read;
@@ -51,8 +54,10 @@ pub use csv::{decode_text, read_csv, write_csv};
 pub use dml::color_xml as dml_color_xml;
 pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, shape_text};
 pub use kept::{SheetChange, follow_cells};
+pub use names::Names;
 pub use normalize::normalize_file_units;
 pub use ods::read_ods;
+pub use over::{unchanged, write_from, write_over};
 pub use pivot::keeps_pivot;
 pub use xls::read_xls;
 pub use xlsb::read_xlsb;
@@ -108,6 +113,12 @@ impl ReadReport {
 
 /// Reads an `.xlsx` / `.xlsm` package.
 pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+    read_xlsx_named(bytes).map(|(wb, report, _)| (wb, report))
+}
+
+/// The same, and what the file calls its parts: with it the workbook is written over the file
+/// ([`write_over`]).
+pub fn read_xlsx_named(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError> {
     read::read_xlsx(bytes)
 }
 

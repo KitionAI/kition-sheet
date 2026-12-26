@@ -25,7 +25,9 @@ pub(crate) fn read(cx: &mut Ctx<'_>, _wb: &mut Workbook, wb_rels: &[Rel]) -> Res
             Ok(None) | Err(IoError::TooLarge(_)) => false,
             Err(e) => return Err(e),
         };
-        if !ours {
+        if ours {
+            cx.names.gone.insert(crate::package::normalize(&rel.target));
+        } else {
             cx.pkg.forget(&rel.target);
         }
     }

@@ -64,6 +64,15 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    and is dropped on save (`crates/formats/xlsx/src/docid.rs`). Opening a file without its KDM
    state makes a new KDM state. `WorkbookIdentities::document` is only a `.ksheet`'s id. Object ids
    stay in `xl/kition/identities.json`.
+   An open workbook keeps the Excel file it was read from beside it, in memory
+   (`crates/engine/engine/src/opened.rs`, kition-sdk `kition_office_core::original`), and is saved over
+   it (`crates/formats/xlsx/src/over.rs`): the package is written twice, as the workbook was read and as
+   it is, and a part that is the same in both is the file's own, with what the reader does not know of
+   it. A workbook nobody changed is saved as the very file. The parts keep the names the file has them
+   by (`names.rs`). Cells say their text, their format and their picture by number, so the file's shared
+   strings and cell formats stay as they are and new ones go to their ends (`numbers.rs`); where such a
+   table cannot go on, Kition writes its own and every sheet with it. A text no cell has any more is
+   emptied in the shared strings.
 
 ## Never crash
 

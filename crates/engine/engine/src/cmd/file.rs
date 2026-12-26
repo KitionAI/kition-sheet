@@ -69,10 +69,7 @@ fn open(s: &mut Session, p: &Json) -> Result<Json> {
     let mut st = if crate::io::is_ksheet(&name, &bytes) {
         DocState::of_ksheet(&bytes, String::new()).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?
     } else {
-        let (wb, read) = crate::io::open_reported(&name, &bytes)?;
-        let mut st = DocState::new(wb, None, String::new());
-        st.read = read;
-        st
+        DocState::of_file(&name, &bytes, String::new())?
     };
     let warnings = st.read.warnings.clone();
     let imported =
@@ -96,7 +93,6 @@ fn open(s: &mut Session, p: &Json) -> Result<Json> {
     }
     st.path = path;
     st.title = title;
-    st.plain_text = crate::io::plain_text(&name, &bytes);
     let i = s.add_document(st);
     if !warnings.is_empty() {
         let mut message = warnings.iter().take(5).cloned().collect::<Vec<_>>().join("\n\n");
@@ -124,13 +120,14 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
     // another name or format is a copy.
     let own = d.ksheet.is_none() && d.path.as_deref() == Some(path.as_str());
     let missing = if own { d.missing_assets() } else { 0 };
-    let bytes = if own { crate::io::save_bytes(&d.file_workbook(), &path)? } else { copy_bytes(d, &path)? };
+    let bytes = if own { crate::io::file_bytes(d, &path)? } else { copy_bytes(d, &path)? };
     s.write_path(&path, &bytes)?;
     let kind = crate::io::FileKind::from_path(&path).unwrap_or(crate::io::FileKind::Xlsx);
     // Only a full-fidelity format clears the dirty flag and becomes the document's file.
     if matches!(kind, crate::io::FileKind::Xlsx | crate::io::FileKind::Json) {
         let d = s.doc_mut()?;
         d.saved = d.wb.clone();
+        d.opened.saved();
         d.path = Some(path.clone());
     }
     let mut out = json!({"path": path, "bytes": bytes.len()});
@@ -155,7 +152,7 @@ fn copy_bytes(d: &DocState, name: &str) -> Result<Vec<u8>> {
     if crate::io::carries_assets(Some(name)) {
         d.holds_its_assets()?;
     }
-    crate::io::save_bytes(&d.file_workbook(), name)
+    crate::io::file_bytes(d, name)
 }
 
 fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {

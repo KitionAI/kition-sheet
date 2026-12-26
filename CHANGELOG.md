@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A saved `.xlsx` keeps what nobody changed as it was. Opened and saved, it is the same file byte for byte; with one sheet changed, the other sheets, charts, tables and pictures are the file's own, with what Sheet does not read in them. Every part was written anew, and what Sheet does not read of a sheet, a chart or the cell formats was lost.
 - `sheet_inspect` answers the whole workbook in one call, in the forms the commands take: in `content`, the values of the sheet it opens on (a date as `"2027-04-18"`), its `formulas` (one filled over cells once), the cells' formats (each listed once in `formats`, as the `style` of `format.set`), merged areas, validation rules, tables, pivots and drawings, and the other sheets in `otherSheets`. A protected sheet lists the cells that take a value (`unlocked`). What one answer of 42,000 bytes has no room for is said, with the range to ask for: rows, columns, long texts (`lengths`) and sheets. It answered up to 40 rows of the values of one sheet, dates as numbers.
 - A workbook with a format set on every column is read and changed as fast as any other. One read of such a workbook took ten seconds, one changed cell over twenty.
 - A workbook that names no default row height or column width is saved without one. One was written, so other programs showed its rows at another height.

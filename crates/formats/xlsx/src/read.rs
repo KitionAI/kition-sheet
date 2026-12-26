@@ -5,6 +5,7 @@ use std::sync::Arc;
 use kition_sheet_core::{DateSystem, RangeRef};
 use kition_sheet_model::{CalcMode, CellPicture, DefinedName, FileVersion, Sheet, Style, StyleId, StyleTable, Visibility, Workbook, WorkbookView};
 
+use crate::names::{ChartNames, Names, OfSheet, Role};
 use crate::package::{Package, Rel};
 use crate::styles::{StylesIn, read_styles};
 use crate::xml::{self, El};
@@ -40,6 +41,10 @@ pub struct Ctx<'a> {
     pub auto_row_px: f32,
     /// What is left for the links of the sheets to come ([`crate::sheet_read::LINK_ROOM`]).
     pub link_room: usize,
+    /// What the file calls its parts, and what the numbers in its cells mean.
+    pub(crate) names: Names,
+    /// The parts of the sheet being read, which has its id when all are.
+    pub(crate) found: Vec<(OfSheet, String)>,
 }
 
 /// Phonetic guides over a text have no place in the model.
@@ -112,8 +117,9 @@ pub fn find_rel<'r>(rels: &'r [Rel], kind: &str) -> Option<&'r Rel> {
     rels.iter().find(|r| r.kind == kind)
 }
 
-pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
+pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError> {
     let pkg = Package::open(bytes)?;
+    let names = Names::of_parts(pkg.part_names());
     let mut cx = Ctx {
         pkg,
         report: ReadReport::default(),
@@ -131,6 +137,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         char_px: kition_sheet_model::units::char_width_px(kition_sheet_model::DEFAULT_FONT, kition_sheet_model::DEFAULT_FONT_SIZE),
         auto_row_px: crate::FILE_DEFAULT_ROW_PX,
         link_room: crate::sheet_read::LINK_ROOM,
+        names,
+        found: vec![],
     };
     let root_rels = cx.optional_rels("")?;
     let wb_part = find_rel(&root_rels, "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "xl/workbook.xml".into());
@@ -150,6 +158,25 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         return Err(IoError::Format(format!("unexpected root element <{}> in workbook part", wb_xml.name)));
     }
     let wb_rels = cx.pkg.rels(&wb_part)?;
+    cx.names.main = crate::kept::ContentTypes::read(&mut cx.pkg).of(&wb_part);
+    cx.names.set(Role::Workbook, &wb_part);
+    for (kind, role) in [
+        ("styles", Role::Styles),
+        ("theme", Role::Theme),
+        ("sharedStrings", Role::Strings),
+        ("person", Role::Persons),
+        ("sheetMetadata", Role::Metadata),
+        ("FeaturePropertyBag", Role::Bags),
+    ] {
+        if let Some(rel) = find_rel(&wb_rels, kind).filter(|rel| !rel.external && cx.pkg.has(&rel.target)) {
+            cx.names.set(role, &rel.target);
+        }
+    }
+    for (kind, role) in [("core-properties", Role::Core), ("extended-properties", Role::App), ("custom-properties", Role::Custom)] {
+        if let Some(rel) = find_rel(&root_rels, kind).filter(|rel| !rel.external && cx.pkg.has(&rel.target)) {
+            cx.names.set(role, &rel.target);
+        }
+    }
     cx.cell_pictures = match crate::richdata::read(&mut cx, &wb_rels) {
         Ok(pictures) => pictures,
         Err(error) => {
@@ -169,21 +196,20 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
     // Styles and theme.
     if let Some(r) = find_rel(&wb_rels, "styles").cloned() {
         if let Some(x) = cx.optional_xml(&r.target)? {
-            let StylesIn { mut xfs, dxfs, palette, colors, named, named_info, num_fmts, table_styles, xf_complements } = read_styles(&x);
+            let StylesIn { mut xfs, dxfs, palette, colors, named, named_info, num_fmts, table_styles, xf_complements, .. } = read_styles(&x);
             // Checkbox cells: cell formats whose complement leads to a Checkbox bag.
             if xf_complements.iter().any(Option::is_some)
                 && let Some(r) = find_rel(&wb_rels, "FeaturePropertyBag").cloned()
                 && let Some(bags) = cx.optional_xml(&r.target)?
             {
-                let boxes = crate::styles::checkbox_complements(&bags);
-                for (s, i) in xfs.iter_mut().zip(&xf_complements) {
-                    s.checkbox = i.is_some_and(|i| boxes.contains(&i));
-                }
+                mark_checkboxes(&mut xfs, &xf_complements, &bags);
             }
             wb.extensions.styles = root_extensions(cx.pkg.read(&r.target)?.as_deref(), "styleSheet");
             wb.table_styles = table_styles;
             wb.palette = colors;
             cx.num_fmts = num_fmts;
+            cx.names.formats.clone_from(&xfs);
+            cx.names.dxfs.clone_from(&dxfs);
             // The first cell format is the file's Normal style: the default for unstyled cells.
             cx.xf_map = xfs
                 .into_iter()
@@ -230,8 +256,9 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
                     sst.push(crate::rich::read_item(&si));
                     Ok(())
                 });
-                if let Err(e) = res {
-                    cx.warn(format!("shared strings are damaged ({e}); kept {} strings", sst.len()));
+                match res {
+                    Ok(_) => cx.names.strings = Some(sst.clone()),
+                    Err(e) => cx.warn(format!("shared strings are damaged ({e}); kept {} strings", sst.len())),
                 }
                 if phonetic {
                     cx.note(PHONETIC);
@@ -285,6 +312,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
     let mut file_to_model: Vec<Option<usize>> = vec![];
     // Each model sheet's worksheet part (for the identity part's fingerprints).
     let mut sheet_parts: Vec<Option<String>> = vec![];
+    // The other parts of each.
+    let mut found: Vec<Vec<(OfSheet, String)>> = vec![];
     let mut pivot_caches = crate::pivot::CachesIn::new(&wb_xml, &wb_rels);
     let sheet_els: Vec<El> = wb_xml.child("sheets").map(|s| s.kids("sheet").cloned().collect()).unwrap_or_default();
     for (i, se) in sheet_els.iter().enumerate() {
@@ -324,6 +353,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             Some("veryHidden") => Visibility::VeryHidden,
             _ => Visibility::Visible,
         };
+        found.push(std::mem::take(&mut cx.found));
         file_to_model.push(Some(wb.sheets.len()));
         sheet_parts.push(Some(rel.target.clone()));
         wb.sheets.push(Arc::new(sheet));
@@ -333,12 +363,22 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         wb.sheets.push(Arc::new(Sheet::new("Sheet1")));
     }
     wb.number_sheets();
+    for ((sheet, part), found) in wb.sheets.iter().zip(&sheet_parts).zip(found) {
+        if let Some(part) = part.as_deref().filter(|part| cx.pkg.has(part)) {
+            cx.names.set(Role::Sheet(sheet.sheet_id), part);
+        }
+        for (role, part) in found {
+            cx.names.set(role.role(sheet.sheet_id), &part);
+        }
+    }
+    cx.names.set_caches(pivot_caches.all());
     wb.active_sheet = file_to_model.get(active_tab).copied().flatten().unwrap_or(0);
     wb.view = wb_xml.path(&["bookViews", "workbookView"]).and_then(|v| read_workbook_view(v, &file_to_model));
     wb.file_version = wb_xml.child("fileVersion").and_then(read_file_version);
 
     // Defined names. Chartex parts refer to their data through hidden `_xlchart.*` names.
     let mut chart_names: Vec<(String, String)> = vec![];
+    let mut as_named: Vec<(String, String)> = vec![];
     if let Some(dn) = wb_xml.child("definedNames") {
         for d in dn.kids("definedName") {
             let Some(name) = d.attr("name") else { continue };
@@ -355,7 +395,9 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
                 continue;
             }
             if lname.starts_with("_xlchart.") {
-                chart_names.push((lname, crate::fmla::from_file(text)));
+                let formula = crate::fmla::from_file(text);
+                as_named.push((name.to_owned(), formula.clone()));
+                chart_names.push((lname, formula));
                 continue;
             }
             if lname == "_xlnm.print_area" || lname == "_xlnm.print_titles" {
@@ -382,6 +424,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         }
     }
 
+    cx.names.chart_names = ChartNames::of_file(as_named);
     if !chart_names.is_empty() {
         let resolve = |f: &mut String| {
             if let Some((_, r)) = chart_names.iter().find(|(n, _)| f.eq_ignore_ascii_case(n)) {
@@ -430,12 +473,33 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
     // Calls of LAMBDA names are spelled like the names (the parser upper-cases them).
     wb.apply_name_call_case();
     wb.styles = std::mem::take(&mut cx.styles);
-    crate::identities::read(&mut wb, &mut cx.pkg, &sheet_parts, &wb_part)?;
+    let numbered = crate::names::objects(&wb);
+    crate::identities::read(&mut wb, &mut cx, &sheet_parts, &wb_part)?;
+    cx.names.renumbered(&numbered, &wb);
     crate::docid::read(&mut cx, &mut wb, &wb_rels)?;
     // Last: what the reader read decides what is kept as written.
     let book = crate::kept::Book { part: &wb_part, xml: &wb_xml, rels: &wb_rels, tabs: &file_to_model, sheet_parts: &sheet_parts };
     crate::kept::read(&mut cx, &mut wb, &root_rels, &book)?;
-    Ok((wb, cx.report))
+    cx.names.pictures = std::mem::take(&mut cx.cell_pictures);
+    Ok((wb, cx.report, cx.names))
+}
+
+/// The cell formats that lead to a Checkbox bag in `bags` are checkboxes.
+fn mark_checkboxes(xfs: &mut [Style], complements: &[Option<u32>], bags: &El) {
+    let boxes = crate::styles::checkbox_complements(bags);
+    for (s, i) in xfs.iter_mut().zip(complements) {
+        s.checkbox = i.is_some_and(|i| boxes.contains(&i));
+    }
+}
+
+/// The cell formats and the differential formats of the styles part `styles`, in a file with the
+/// feature property bags `bags`.
+pub(crate) fn formats_of(styles: &[u8], bags: Option<&[u8]>) -> (Vec<Style>, Vec<Style>) {
+    let mut read = read_styles(&xml::parse(styles).unwrap_or_default());
+    if let Some(bags) = bags.and_then(|bags| xml::parse(bags).ok()) {
+        mark_checkboxes(&mut read.xfs, &read.xf_complements, &bags);
+    }
+    (read.xfs, read.dxfs)
 }
 
 pub(crate) fn unique_name(wb: &Workbook, name: &str, i: usize) -> String {

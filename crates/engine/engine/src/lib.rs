@@ -18,6 +18,7 @@ pub(crate) mod html_table;
 pub mod io;
 pub mod kdm_bridge;
 pub mod metrics;
+pub mod opened;
 pub mod pivot;
 pub mod sample;
 pub mod selection;
@@ -120,6 +121,8 @@ pub struct DocState {
     /// What the file the workbook was opened from held that the workbook does not, and what it keeps
     /// of it without showing it.
     pub read: kition_sheet_xlsx::ReadReport,
+    /// The Excel file the workbook was opened from, for a save over it ([`opened`]).
+    pub opened: opened::Opened,
     pub saved: Arc<Workbook>,
     pub revision: u64,
     pub uid: u64,
@@ -140,6 +143,20 @@ impl DocState {
         DocState::build(wb, path, title, true)
     }
     /// A document on `wb` whose formula results are already calculated (a KDM state's view).
+    /// The document the file `name` (`bytes`) opens as: what nobody changes in an Excel file is saved
+    /// as it has it ([`opened`]). Not for a `.ksheet`, which opens as its KDM state.
+    pub fn of_file(name: &str, bytes: &[u8], title: String) -> Result<DocState> {
+        let (wb, read, names) = io::open_named(name, bytes)?;
+        let as_read = Arc::new(wb.clone());
+        let mut st = DocState::new(wb, None, title);
+        if let Some(names) = names {
+            st.opened = opened::Opened::read(bytes, names, as_read).numbered_as(&st.wb);
+        }
+        st.read = read;
+        // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
+        st.plain_text = io::plain_text(name, bytes);
+        Ok(st)
+    }
     pub(crate) fn calculated(wb: Workbook, path: Option<String>, title: String) -> DocState {
         DocState::build(wb, path, title, false)
     }
@@ -167,6 +184,7 @@ impl DocState {
             plain_text: None,
             ksheet: None,
             read: Default::default(),
+            opened: Default::default(),
             revision: 1,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,

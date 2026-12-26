@@ -13,6 +13,7 @@ use kition_sheet_model::{
 
 use crate::IoError;
 use crate::dml;
+use crate::names::Role;
 use crate::read::Ctx;
 use crate::tables::EMU_PER_PX;
 use crate::xml::{El, esc_attr};
@@ -303,6 +304,7 @@ pub(crate) fn diagram_content_type(role: &str) -> &'static str {
 fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Option<DiagramRead>, IoError> {
     let Some(ids) = gd.child("relIds") else { return Ok(None) };
     let mut parts = Vec::new();
+    let mut names = Vec::new();
     let mut data = None;
     for (attr, role) in [("dm", "data"), ("lo", "layout"), ("qs", "quickStyle"), ("cs", "colors")] {
         let Some(rel) = ids.attr(attr).and_then(|id| dr.rels.iter().find(|r| r.id == id && !r.external)) else { continue };
@@ -310,6 +312,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
         if role == "data" {
             data = Some(bytes.clone());
         }
+        names.push((Role::Diagram(0, role), rel.target.clone()));
         parts.push(DiagramPart {
             role: role.into(),
             rel_type: diagram_rel_type(&rel.kind),
@@ -328,6 +331,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
     };
     let target = rel.target.clone();
     let Some(bytes) = cx.optional_part(&target)? else { return Ok(None) };
+    names.push((Role::Diagram(0, "drawing"), target.clone()));
     parts.push(DiagramPart {
         role: "drawing".into(),
         rel_type: diagram_rel_type(&rel.kind),
@@ -340,6 +344,7 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
     for r in cx.optional_rels(&target)?.into_iter().filter(|r| !r.external).take(1000) {
         if let Some(bytes) = cx.optional_part(&r.target)? {
             let ext = r.target.rsplit('.').next().unwrap_or("bin").to_ascii_lowercase();
+            names.push((Role::DiagramPicture(0, r.id.clone()), r.target.clone()));
             drawing_parts.push(DiagramPart {
                 role: r.id.clone(),
                 rel_type: format!("http://schemas.openxmlformats.org/officeDocument/2006/relationships/{}", r.kind),
@@ -349,10 +354,11 @@ fn read_diagram(cx: &mut Ctx<'_>, dr: &DrawingRead<'_>, gd: &El) -> Result<Optio
             });
         }
     }
-    Ok(Some((parts, drawing_parts)))
+    Ok(Some((parts, drawing_parts, names)))
 }
 
-type DiagramRead = (Vec<DiagramPart>, Vec<DiagramPart>);
+/// A smart graphic's parts, its drawing's, and what the file calls them.
+type DiagramRead = (Vec<DiagramPart>, Vec<DiagramPart>, Vec<(Role, String)>);
 
 /// Writes a smart graphic's parts under `xl/diagrams/`, related from the sheet's drawing;
 /// returns the frame's `dgm:relIds` attributes. The data part is pointed at the drawing's new id.
@@ -362,12 +368,14 @@ pub fn write_diagram(out: &mut crate::write::Out, drels: &mut crate::write::Rels
     let drawing = d.part("drawing").map(|p| {
         let name = format!("drawing{n}.xml");
         out.part(&format!("xl/diagrams/{name}"), Some(&p.content_type), p.data.clone());
+        out.is(&format!("xl/diagrams/{name}"), Role::Diagram(d.id, "drawing"));
         let mut rels = crate::write::Rels::default();
         for q in &d.drawing_parts {
             out.images += 1;
             let target = format!("media/image{}.{}", out.images, q.ext);
             out.default_type(&q.ext, &q.content_type);
             out.part(&format!("xl/{target}"), None, q.data.clone());
+            out.is(&format!("xl/{target}"), Role::DiagramPicture(d.id, q.role.clone()));
             rels.add_as(&q.role, &q.rel_type, &format!("../{target}"));
         }
         if !rels.is_empty() {
@@ -383,6 +391,7 @@ pub fn write_diagram(out: &mut crate::write::Out, drels: &mut crate::write::Rels
             _ => p.data.clone(),
         };
         out.part(&format!("xl/diagrams/{file}{n}.xml"), Some(&p.content_type), data);
+        out.is(&format!("xl/diagrams/{file}{n}.xml"), Role::Diagram(d.id, role));
         ids.push((attr, drels.add_uri(&p.rel_type, &format!("../diagrams/{file}{n}.xml"))));
     }
     ids
@@ -451,6 +460,7 @@ fn read_object(
             };
             let alt = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("descr")).unwrap_or("").to_string();
             let id = cx.object_id(obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr_u32("id")));
+            cx.names.set(Role::Picture(id), &target);
             let blip_ext = obj.path(&["nvPicPr", "cNvPr"]).and_then(|c| c.attr("id")).and_then(|id| dr.blip_exts.get(id)).cloned();
             // Its crop and corrections, as the shared picture's.
             let (crop, adjust) = obj.child("blipFill").map(dml::read_picture).unwrap_or_default();
@@ -469,6 +479,16 @@ fn read_object(
                     match if chartex { crate::chartex::read_chartex(&cx_xml) } else { crate::chart::read_chart(&cx_xml) } {
                         Some(mut ch) => {
                             ch.id = cx.object_id(frame_id);
+                            cx.names.set(Role::Chart(ch.id), &target);
+                            if chartex {
+                                for rel in cx.pkg.rels(&target).unwrap_or_default() {
+                                    match rel.kind.as_str() {
+                                        "chartStyle" => cx.names.set(Role::ChartStyle(ch.id), &rel.target),
+                                        "chartColorStyle" => cx.names.set(Role::ChartColors(ch.id), &rel.target),
+                                        _ => {}
+                                    }
+                                }
+                            }
                             ch.anchor = anchor;
                             sheet.charts.push(ch);
                         }
@@ -479,9 +499,10 @@ fn read_object(
                 cx.warn("a histogram, waterfall, treemap… chart without its chart part was skipped");
             } else if uri.ends_with("/diagram") && matches!(place, Place::Anchor(_)) {
                 match read_diagram(cx, dr, gd)? {
-                    Some((parts, drawing_parts)) => {
+                    Some((parts, drawing_parts, names)) => {
                         let name = obj.path(&["nvGraphicFramePr", "cNvPr"]).and_then(|c| c.attr("name")).unwrap_or("").to_string();
                         let id = cx.object_id(frame_id);
+                        names.into_iter().for_each(|(role, part)| cx.names.set(role.of_diagram(id), &part));
                         sheet.diagrams.push(kition_sheet_model::Diagram { id, anchor, name, parts, drawing_parts });
                     }
                     None => cx.warn("a smart graphic without its drawing was skipped"),

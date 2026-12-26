@@ -20,6 +20,8 @@ use kition_sheet_formula::quote_sheet;
 use kition_sheet_model::{PivotDateGroup, PivotField, PivotFilter, PivotFunc, PivotLayout, PivotShowAs, PivotSort, PivotTable, PivotValue, Workbook};
 
 use crate::IoError;
+use crate::names::Role;
+use crate::package::normalize;
 use crate::read::Ctx;
 use crate::write::{NS_MAIN, NS_REL, Out, Rels, XML_DECL, abs_range};
 use crate::xml::{El, esc_attr};
@@ -263,6 +265,19 @@ pub struct PivotWriter {
     caches: Vec<(u32, String)>,
     pending: Vec<Pending>,
     tables: u32,
+    /// The caches written so far, for the pivot tables of a file that have one together.
+    written: Vec<Written>,
+}
+
+/// A cache as it was written.
+struct Written {
+    /// The number of its parts, and the one the workbook knows it by.
+    n: u32,
+    number: u32,
+    /// What the file calls it.
+    part: String,
+    xml: String,
+    records: Option<(u64, String)>,
 }
 
 struct Pending {
@@ -280,38 +295,54 @@ impl PivotWriter {
         let Some(sheet) = wb.sheet(si) else { return };
         for (idx, pt) in sheet.pivots.iter().enumerate() {
             let Some(cache) = build_cache(wb, pt, si) else { continue };
-            let n = self.caches.len() as u32 + 1;
-            let cache_part = format!("xl/pivotCache/pivotCacheDefinition{n}.xml");
-            let rec_rid = if let Some((count, xml)) = &cache.records {
-                let mut r = Rels::default();
-                let rid = r.add("pivotCacheRecords", &format!("pivotCacheRecords{n}.xml"));
-                out.part(&format!("xl/pivotCache/_rels/pivotCacheDefinition{n}.xml.rels"), None, r.xml().into_bytes());
-                let s = format!("{XML_DECL}<pivotCacheRecords xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_REL}\" count=\"{count}\">{xml}</pivotCacheRecords>");
-                out.part(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Some(CT_PIVOT_CACHE_REC), s.into_bytes());
-                Some(rid)
-            } else {
-                None
-            };
-            out.part(&cache_part, Some(CT_PIVOT_CACHE_DEF), cache_xml(&cache, rec_rid.as_deref(), wb.date_system).into_bytes());
-            self.caches.push((n, format!("pivotCache/pivotCacheDefinition{n}.xml")));
+            let (n, number) = self.cache(&cache, pt.id, wb.date_system, out);
             self.tables += 1;
             let t = self.tables;
             rels.add("pivotTable", &format!("../pivotTables/pivotTable{t}.xml"));
             let mut tr = Rels::default();
             tr.add("pivotCacheDefinition", &format!("../pivotCache/pivotCacheDefinition{n}.xml"));
             out.part(&format!("xl/pivotTables/_rels/pivotTable{t}.xml.rels"), None, tr.xml().into_bytes());
-            self.pending.push(Pending { part: format!("xl/pivotTables/pivotTable{t}.xml"), sheet: si, idx, cache_id: n, cache });
+            self.pending.push(Pending { part: format!("xl/pivotTables/pivotTable{t}.xml"), sheet: si, idx, cache_id: number, cache });
         }
     }
 
-    /// Adds the workbook relationships to the caches; returns the `<pivotCaches>` element (empty
-    /// when there are none).
-    pub fn workbook_xml(&self, wb_rels: &mut Rels) -> String {
-        if self.caches.is_empty() {
+    /// Writes the cache of the pivot table `id`, or finds the one it has together with another in the
+    /// file: the number of its parts, and the one the workbook knows it by.
+    fn cache(&mut self, cache: &Cache, id: u32, sys: DateSystem, out: &mut Out) -> (u32, u32) {
+        let n = self.caches.len() as u32 + 1;
+        let mut r = Rels::default();
+        let rec_rid = cache.records.as_ref().map(|_| r.add("pivotCacheRecords", &format!("pivotCacheRecords{n}.xml")));
+        let xml = cache_xml(cache, rec_rid.as_deref(), sys);
+        let called = out.over.as_ref().and_then(|over| over.names.get(&Role::PivotCache(id))).map(normalize);
+        let together = |own: &&Written| called.as_deref() == Some(own.part.as_str()) && own.xml == xml && own.records == cache.records;
+        if let Some(own) = self.written.iter().find(together) {
+            return (own.n, own.number);
+        }
+        if let Some((count, xml)) = &cache.records {
+            out.part(&format!("xl/pivotCache/_rels/pivotCacheDefinition{n}.xml.rels"), None, r.xml().into_bytes());
+            let s = format!("{XML_DECL}<pivotCacheRecords xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_REL}\" count=\"{count}\">{xml}</pivotCacheRecords>");
+            out.part(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Some(CT_PIVOT_CACHE_REC), s.into_bytes());
+            out.is(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Role::PivotRecords(id));
+        }
+        let cache_part = format!("xl/pivotCache/pivotCacheDefinition{n}.xml");
+        out.part(&cache_part, Some(CT_PIVOT_CACHE_DEF), xml.clone().into_bytes());
+        out.is(&cache_part, Role::PivotCache(id));
+        let number = out.over.as_mut().map_or(n, |over| over.number(&Role::PivotCache(id)));
+        self.caches.push((number, format!("pivotCache/pivotCacheDefinition{n}.xml")));
+        if let Some(part) = called {
+            self.written.push(Written { n, number, part, xml, records: cache.records.clone() });
+        }
+        (n, number)
+    }
+
+    /// Adds the workbook relationships to the caches and to those the file has beside them
+    /// (`others`: number and target); returns the `<pivotCaches>` element (empty when there are none).
+    pub fn workbook_xml(&self, wb_rels: &mut Rels, others: &[(u32, String)]) -> String {
+        if self.caches.is_empty() && others.is_empty() {
             return String::new();
         }
         let mut s = String::from("<pivotCaches>");
-        for (id, target) in &self.caches {
+        for (id, target) in self.caches.iter().chain(others) {
             let rid = wb_rels.add("pivotCacheDefinition", target);
             let _ = write!(s, "<pivotCache cacheId=\"{id}\" r:id=\"{rid}\"/>");
         }
@@ -342,6 +373,7 @@ impl PivotWriter {
             let Some(pt) = wb.sheet(p.sheet).and_then(|s| s.pivots.get(p.idx)) else { continue };
             let xml = table_xml(pt, p.idx, p.cache_id, &p.cache, fmt_id);
             out.part(&p.part, Some(CT_PIVOT_TABLE), xml.into_bytes());
+            out.is(&p.part, Role::Pivot(pt.id));
         }
     }
 }
@@ -1037,6 +1069,11 @@ impl CachesIn {
         }
         CachesIn { by_id, parsed: HashMap::new(), next_id: 1 }
     }
+
+    /// Every cache of the workbook: its number and its part.
+    pub(crate) fn all(&self) -> impl Iterator<Item = (u32, String)> + '_ {
+        self.by_id.iter().map(|(id, part)| (*id, part.clone()))
+    }
 }
 
 fn item_label_el(e: &El, sys: DateSystem) -> String {
@@ -1147,6 +1184,15 @@ pub fn read_pivots(cx: &mut Ctx<'_>, caches: &mut CachesIn, sheet_part: &str, sh
         let Some(cache) = cache else { continue };
         if let Some(pt) = read_table(cx, &x, &cache, caches.next_id) {
             caches.next_id = caches.next_id.saturating_add(1);
+            cx.names.set(Role::Pivot(pt.id), &rel.target);
+            cx.names.set(Role::PivotCache(pt.id), &cache_part);
+            let number = caches.by_id.iter().filter(|(_, part)| normalize(part) == normalize(&cache_part)).map(|(id, _)| *id).min();
+            if let Some(number) = number {
+                cx.names.set_number(Role::PivotCache(pt.id), number);
+            }
+            if let Some(records) = cx.pkg.rels(&cache_part).unwrap_or_default().iter().find(|r| r.kind == "pivotCacheRecords" && !r.external) {
+                cx.names.set(Role::PivotRecords(pt.id), &records.target);
+            }
             out.push(pt);
         }
     }

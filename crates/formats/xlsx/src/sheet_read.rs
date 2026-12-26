@@ -14,6 +14,7 @@ use kition_sheet_model::{
 
 use crate::IoError;
 use crate::fmla::from_file;
+use crate::names::{OfSheet, Role};
 use crate::package::Rel;
 use crate::read::Ctx;
 use crate::styles::read_color;
@@ -198,6 +199,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                 if let Some(rel) = e.attr("id").and_then(|id| rels.iter().find(|r| r.id == id)) {
                     let target = rel.target.clone();
                     crate::drawing::read_drawing(cx, &target, &mut sheet)?;
+                    cx.found.push((OfSheet::Drawing, target));
                 }
             }
             "tableParts" => {
@@ -208,6 +210,10 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                             && let Some(mut t) = read_table(&x)
                         {
                             t.id = cx.next_object_id();
+                            cx.names.set(Role::Table(t.id), &target);
+                            if let Some(number) = x.attr_u32("id") {
+                                cx.names.set_number(Role::Table(t.id), number);
+                            }
                             // The table's own filter: its header's criteria.
                             if let Some(af) = x.child("autoFilter")
                                 && let Some(filter) = read_autofilter(cx, af)
@@ -231,10 +237,12 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                         for r in rels.iter().filter(|r| r.kind == "ctrlProp") {
                             if let Some(bytes) = cx.optional_part(&r.target)? {
                                 parts.insert(r.id.clone(), String::from_utf8_lossy(&bytes).into_owned());
+                                cx.found.push((OfSheet::Control(r.id.clone()), r.target.clone()));
                             }
                         }
                         sheet.form_controls = crate::controls::read(&vml, &control_elements, &|rid| parts.get(rid).cloned());
                         note_shapes = crate::controls::note_shapes(&vml);
+                        cx.found.push((OfSheet::Boxes, target));
                     }
                 }
             }
@@ -245,6 +253,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     for rel in rels.iter().filter(|r| r.kind == "comments") {
         if let Some(x) = cx.optional_xml(&rel.target)? {
             read_comments(&x, &mut sheet);
+            cx.found.push((OfSheet::Notes, rel.target.clone()));
         }
     }
     // The notes the legacy drawing shows, and their boxes.
@@ -257,6 +266,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
     for rel in rels.iter().filter(|r| r.kind == "threadedComment") {
         if let Some(x) = cx.optional_xml(&rel.target)? {
             read_threaded(cx, &x, crate::threaded::part_number(&rel.target), &mut sheet);
+            cx.found.push((OfSheet::Threads, rel.target.clone()));
         }
     }
     Ok(sheet)

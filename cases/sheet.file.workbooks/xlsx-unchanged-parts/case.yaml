@@ -1,0 +1,31 @@
+format: 1
+id: sheet.file.workbooks/xlsx-unchanged-parts
+feature: sheet.file.workbooks
+intent: >-
+  An .xlsx another program wrote, with part names, relationship ids, shared strings, cell formats,
+  properties and a part Sheet does not know, is opened and saved. With nothing changed, or a change
+  undone, the saved file is the file byte for byte. With one sheet's number, text, format or name
+  changed, a sheet deleted or added, every sheet, chart, table, note and picture that says the same is
+  byte for byte as it was, and the saved workbook reads as the edited one. A new text and a new format
+  go to the ends of the file's shared strings and cell formats, and a text taken out is emptied there.
+  The same holds after a save, after a save that did not reach the file, for a template of the
+  workbook, for a file opened with its stored KDM state and for one read again while it is open.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/unchanged_parts.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: unchanged_parts
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::over
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"

@@ -2704,13 +2704,8 @@ impl KitDocument for SheetDocument {
             session.doc_mut().map_err(engine_error)?.title = title;
             return Self::from_session(session);
         }
-        let (wb, read) = kition_sheet_engine::io::open_reported(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
-        let mut st = DocState::new(wb, None, title);
-        st.read = read;
-        // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
-        st.plain_text = kition_sheet_engine::io::plain_text(name, bytes);
-        session.add_document(st);
+        session.add_document(DocState::of_file(name, bytes, title).map_err(engine_error)?);
         Self::from_session(session)
     }
 
@@ -2854,7 +2849,7 @@ impl KitDocument for SheetDocument {
                 return Err("deleted sheet with a retained selection".into());
             }
         }
-        self.session.reconcile_workbook(wb).map_err(engine_error)?;
+        self.session.reconcile_workbook(fresh.doc_state()?).map_err(engine_error)?;
         Ok(true)
     }
 
@@ -3224,65 +3219,77 @@ impl KitDocument for SheetDocument {
         if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(name) {
             state.holds_its_assets().map_err(engine_error)?;
         }
-        let mut wb = (*state.wb).clone();
-        if let Some(kdm) = state.kdm() {
-            // The document the file is a copy of (Q5).
-            wb.identities.document = Some(kdm.doc_id().to_string());
-            wb.identities.names = kdm.model().ids().names.iter().map(ToString::to_string).collect();
-            for (sheet, ids) in wb.sheets.iter_mut().zip(&kdm.model().ids().sheets) {
-                let sheet = std::sync::Arc::make_mut(sheet);
-                let rows: std::collections::HashMap<_, _> = ids.rows.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
-                let cols: std::collections::HashMap<_, _> = ids.cols.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
-                sheet.identities = kition_sheet_engine::model::SheetIdentities {
-                    object: ids.object.to_string(),
-                    axes: [ids.rows.iter().map(ToString::to_string).collect(), ids.cols.iter().map(ToString::to_string).collect()],
-                    tombstones: Default::default(),
-                    cells: Default::default(),
-                    tables: sheet.tables.iter().map(|table| table.id).collect(),
-                    pivots: sheet.pivots.iter().map(|pivot| pivot.id).collect(),
-                    drawings: sheet
-                        .shapes
-                        .iter()
-                        .map(|shape| shape.id)
-                        .zip(&ids.shapes)
-                        .chain(sheet.charts.iter().map(|chart| chart.id).zip(&ids.charts))
-                        .chain(sheet.images.iter().map(|image| image.id).zip(&ids.images))
-                        .map(|(id, object)| (id, object.to_string()))
-                        .collect(),
-                };
-                for (axis, field) in ["rows", "columns"].iter().enumerate() {
-                    for (index, object) in kdm.kdm_state().list(&ids.object, field).map_err(|error| error.to_string())?.iter().enumerate() {
-                        if kdm.kdm_state().get(object, "gone").ok() == Some(json!(true))
-                            && let Some(gone) = sheet.identities.tombstones.get_mut(axis)
-                        {
-                            gone.insert(index, object.to_string());
-                        }
-                    }
-                }
-                for (key, value) in kdm.kdm_state().map_entries(&ids.object, "cells").map_err(|e| e.to_string())? {
-                    let Some(object) = value.as_str() else { continue };
-                    let Some(at) =
-                        key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))
-                    else {
-                        continue;
-                    };
-                    let id = kition_kit::kdm::ObjectId::from_string(object);
-                    let field = |name| kdm.kdm_state().get(&id, name).ok().and_then(|value| value.as_str().map(str::to_owned));
-                    sheet
-                        .identities
-                        .cells
-                        .insert(at.a1(), kition_sheet_engine::model::CellIdentity { object: object.to_owned(), by: field("by"), key: field("key") });
-                }
-            }
+        let name = name.unwrap_or("Book.xlsx");
+        match state.opened.write(state, name, Some(with_ids)).map_err(engine_error)? {
+            Some(bytes) => Ok(bytes),
+            None => kition_sheet_engine::io::save_bytes(&with_ids(&state.wb, state.kdm()).map_err(engine_error)?, name).map_err(engine_error),
         }
-        kition_sheet_engine::io::save_bytes(&wb, name.unwrap_or("Book.xlsx")).map_err(engine_error)
     }
 
     fn mark_saved(&mut self) {
         if let Ok(st) = self.session.doc_mut() {
             st.saved = st.wb.clone();
+            st.opened.saved();
         }
     }
+}
+
+/// `wb`, the workbook that `kdm` holds, as a file of it holds it: with the ids its objects have there.
+fn with_ids(
+    wb: &kition_sheet_engine::model::Workbook,
+    kdm: Option<&kdm_model::SheetSession>,
+) -> kition_sheet_engine::Result<kition_sheet_engine::model::Workbook> {
+    let error = |error: kition_kit::kdm::KdmError| kition_sheet_engine::EngineError::Other(error.to_string());
+    let mut wb = wb.clone();
+    let Some(kdm) = kdm else { return Ok(wb) };
+    // The document the file is a copy of (Q5).
+    wb.identities.document = Some(kdm.doc_id().to_string());
+    wb.identities.names = kdm.model().ids().names.iter().map(ToString::to_string).collect();
+    for (sheet, ids) in wb.sheets.iter_mut().zip(&kdm.model().ids().sheets) {
+        let sheet = std::sync::Arc::make_mut(sheet);
+        let rows: std::collections::HashMap<_, _> = ids.rows.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
+        let cols: std::collections::HashMap<_, _> = ids.cols.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
+        sheet.identities = kition_sheet_engine::model::SheetIdentities {
+            object: ids.object.to_string(),
+            axes: [ids.rows.iter().map(ToString::to_string).collect(), ids.cols.iter().map(ToString::to_string).collect()],
+            tombstones: Default::default(),
+            cells: Default::default(),
+            tables: sheet.tables.iter().map(|table| table.id).collect(),
+            pivots: sheet.pivots.iter().map(|pivot| pivot.id).collect(),
+            drawings: sheet
+                .shapes
+                .iter()
+                .map(|shape| shape.id)
+                .zip(&ids.shapes)
+                .chain(sheet.charts.iter().map(|chart| chart.id).zip(&ids.charts))
+                .chain(sheet.images.iter().map(|image| image.id).zip(&ids.images))
+                .map(|(id, object)| (id, object.to_string()))
+                .collect(),
+        };
+        for (axis, field) in ["rows", "columns"].iter().enumerate() {
+            for (index, object) in kdm.kdm_state().list(&ids.object, field).map_err(error)?.iter().enumerate() {
+                if kdm.kdm_state().get(object, "gone").ok() == Some(json!(true))
+                    && let Some(gone) = sheet.identities.tombstones.get_mut(axis)
+                {
+                    gone.insert(index, object.to_string());
+                }
+            }
+        }
+        for (key, value) in kdm.kdm_state().map_entries(&ids.object, "cells").map_err(error)? {
+            let Some(object) = value.as_str() else { continue };
+            let Some(at) = key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))
+            else {
+                continue;
+            };
+            let id = kition_kit::kdm::ObjectId::from_string(object);
+            let field = |name| kdm.kdm_state().get(&id, name).ok().and_then(|value| value.as_str().map(str::to_owned));
+            sheet
+                .identities
+                .cells
+                .insert(at.a1(), kition_sheet_engine::model::CellIdentity { object: object.to_owned(), by: field("by"), key: field("key") });
+        }
+    }
+    Ok(wb)
 }
 
 impl KitTools for SheetDocument {

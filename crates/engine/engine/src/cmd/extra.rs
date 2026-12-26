@@ -730,6 +730,7 @@ fn new_window(s: &mut Session, _: &Json) -> Result<Json> {
     copy.share_ksheet(d);
     copy.selection = d.selection.clone();
     copy.plain_text = d.plain_text;
+    copy.opened = d.opened.clone();
     let i = s.add_document(copy);
     Ok(json!({"index": i}))
 }

@@ -11,6 +11,7 @@ use kition_sheet_model::stored::{self, CellRef, Fill, NumberData, SeriesName};
 use kition_sheet_model::{Anchor, Chart, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color};
+use crate::names::ChartNames;
 use crate::xml::{El, esc, esc_attr};
 
 pub const CT_CHARTEX: &str = "application/vnd.ms-office.chartex+xml";
@@ -162,10 +163,9 @@ pub const NAME_PREFIX: &str = "_xlchart.v1.";
 /// `<cx:f>` for a reference: a new hidden workbook name for it (collected in `names`, written
 /// with the workbook's defined names). A reference along a row says so; otherwise each column
 /// is one level.
-fn f_xml(wb: &Workbook, si: usize, f: &str, names: &mut Vec<String>) -> String {
+fn f_xml(wb: &Workbook, si: usize, f: &str, names: &mut ChartNames) -> String {
     let row = ref_range(wb, si, f).is_some_and(|(_, r)| r.height() == 1 && r.width() > 1);
-    names.push(f.to_string());
-    format!("<cx:f{}>{NAME_PREFIX}{}</cx:f>", if row { " dir=\"row\"" } else { "" }, names.len() - 1)
+    format!("<cx:f{}>{}</cx:f>", if row { " dir=\"row\"" } else { "" }, names.name(f))
 }
 
 /// A reference's sheet and range (for the row/column direction).
@@ -179,7 +179,7 @@ fn ref_range(wb: &Workbook, si: usize, f: &str) -> Option<(usize, RangeRef)> {
     Some((sheet, r.range()))
 }
 
-fn tx_xml(name: &SeriesName, wb: &Workbook, si: usize, names: &mut Vec<String>) -> String {
+fn tx_xml(name: &SeriesName, wb: &Workbook, si: usize, names: &mut ChartNames) -> String {
     match name {
         SeriesName::Ref(r) => {
             let t = &r.formula;
@@ -276,7 +276,7 @@ fn accent(i: usize) -> String {
 
 /// Chartex part XML for a model chart on sheet `si`. The references it uses are appended to
 /// `names` (see [`NAME_PREFIX`]).
-pub fn write_chartex(wb: &Workbook, si: usize, ch: &Chart, names: &mut Vec<String>) -> String {
+pub fn write_chartex(wb: &Workbook, si: usize, ch: &Chart, names: &mut ChartNames) -> String {
     let plot = Plot::of(ch);
     let hierarchy = matches!(plot, Plot::Treemap | Plot::Sunburst);
     let mut s = String::from(

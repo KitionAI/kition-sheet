@@ -64,8 +64,9 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     if !matches!(written, "xlsx" | "xlsm") {
         return Err(TemplateError::unsupported(format!("a new workbook is written as .xlsx or .xlsm, not .{written}")));
     }
-    let (mut wb, read) =
-        kition_sheet_engine::io::open_reported(&format!("template.{format}"), bytes).map_err(|error| TemplateError::invalid(error.to_string()))?;
+    let read = kition_sheet_engine::DocState::of_file(&format!("template.{format}"), bytes, String::new())
+        .map_err(|error| TemplateError::invalid(error.to_string()))?;
+    let mut wb = (*read.wb).clone();
     let mut lossy = Vec::new();
     if written == "xlsx" && wb.kept.has_macros() {
         lossy.push(Lossy {
@@ -74,7 +75,8 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
         });
     }
     lossy.extend(
-        read.losses()
+        read.read
+            .losses()
             .map(|lost| Lossy { code: "content_not_kept".into(), detail: format!("Not kept from the template: {}.", lost.trim_end_matches('.')) }),
     );
     // TI4: nothing of the template's past.
@@ -100,8 +102,8 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
         }
         wb.persons.clear();
     }
-    let bytes =
-        kition_sheet_engine::io::save_bytes(&wb, &format!("instance.{written}")).map_err(|error| TemplateError::invalid(error.to_string()))?;
+    // What the new workbook does not change is as the template has it.
+    let bytes = read.opened.new_from(&wb, &format!("instance.{written}")).map_err(|error| TemplateError::invalid(error.to_string()))?;
     Ok(InstantiatedFormat { bytes, format: written.to_owned(), lossy, properties })
 }
 
