@@ -231,7 +231,8 @@ A command acts on what its parameters name, never on the person's selection or a
   - `merges`, `validations` (as `data.validation` takes them), `tables`, `pivots`, `drawings`, and of
     a protected sheet `unlocked`, the cells that take a value.
 
-  A long sheet is cut after some rows; its `more` says how to read the rest: `target: {"id":
+  A long sheet or a range with many formulas, merges or validation rules is cut between
+  rows or columns. The `more` hint says how to read the rest: `target: {"id":
   "sheet:2", "range": "A101:F180"}` shows that sheet and range without making the sheet active. A
   text past 200 characters ends in `…` and `lengths` has its length by cell: read its `range` for
   all of it before you write it back.

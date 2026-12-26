@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-inspect-formula-ranges
+feature: sheet.agent.observe
+intent: >-
+  The range shown by a workbook inspection includes its formulas, merged areas and
+  validation rules. A continuation points to the rows or columns left out. Following
+  the hints recovers every formula, including when the limit falls inside a row.
+layer: gate
+dimension: ai
+source: { kind: synthetic, from: "Sheets with 525 formulas, 501 merges or 101 validation rules", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: whole_read, filter: inspect_keeps_every_formula_in_the_rows_it_shows }
+  - cargo-test: { package: kition-sheet-kit, filter: inspect_keeps_all_merges_in_each_returned_range }
+  - cargo-test: { package: kition-sheet-kit, filter: inspect_keeps_all_rules_on_one_wide_row }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-26"
