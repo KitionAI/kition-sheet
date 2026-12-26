@@ -40,7 +40,9 @@ fn export_takes_pages_and_cells_and_refuses_what_its_format_does_not_take() {
     assert!(doc.execute("file.export", json!({ "format": "csv", "fitToPage": true })).is_err(), "fitToPage is PDF's");
     assert!(doc.execute("file.export", json!({ "format": "pdf", "bom": true })).is_err(), "bom is CSV's");
     assert!(doc.execute("file.export", json!({ "format": "xltx", "pages": "1" })).is_err(), "a template is the whole workbook");
-    assert!(doc.execute("file.export", json!({ "format": "xlsx" })).is_err(), "the workbook's own format is saved, not exported");
+    let workbook = run(&mut doc, "file.export", json!({ "format": "xlsx" }));
+    assert_eq!((workbook["extension"].as_str(), workbook["format"].as_str()), (Some("xlsx"), Some("xlsx")));
+    assert!(doc.execute("file.export", json!({ "format": "xlsx", "pages": "1" })).is_err(), "an Excel workbook is the whole workbook");
     let picture = run(&mut doc, "file.export", json!({ "format": "png", "cells": "A1:B2" }));
     assert_eq!(picture["range"], "A1:B2");
     let copy = run(&mut doc, "file.saveCopy", json!({}));
