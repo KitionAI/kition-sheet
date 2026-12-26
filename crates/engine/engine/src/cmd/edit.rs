@@ -2454,13 +2454,13 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
     if to == from.start && insert.is_none() {
         return Ok(json!({"range": from.a1()}));
     }
-    let landed = match insert {
+    let landed = super::all_or_none(s, |s| match insert {
         None => {
             move_block(s, sheet, from, to, copy, rows, cols)?;
-            RangeRef::new(to, to.offset_clamped(i64::from(h) - 1, i64::from(w) - 1))
+            Ok(RangeRef::new(to, to.offset_clamped(i64::from(h) - 1, i64::from(w) - 1)))
         }
-        Some(axis) => insert_block(s, sheet, from, to, copy, axis, rows, cols)?,
-    };
+        Some(axis) => insert_block(s, sheet, from, to, copy, axis, rows, cols),
+    })?;
     // The block lands selected; a drag ends copy mode.
     let range = if rows {
         RangeRef::rows(landed.start.row, landed.end.row)
@@ -2566,11 +2566,11 @@ fn insert_block(
         return Ok(from);
     }
     if rows {
-        s.execute("row.insert", json!({ "rows": format!("{}:{}", to.row + 1, to.row + h) }))?;
+        super::sheet::insert_lines(s, &json!({ "rows": format!("{}:{}", to.row + 1, to.row + h) }), Axis::Rows)?;
     } else if cols {
-        s.execute("column.insert", json!({ "cols": RangeRef::cols(to.col, to.col + w - 1).a1() }))?;
+        super::sheet::insert_lines(s, &json!({ "cols": RangeRef::cols(to.col, to.col + w - 1).a1() }), Axis::Cols)?;
     } else {
-        s.execute("cell.insert", json!({ "range": room.a1(), "shift": if down { "down" } else { "right" } }))?;
+        super::sheet::insert_cells(s, &json!({ "range": room.a1(), "shift": if down { "down" } else { "right" } }))?;
     }
     let moved = if in_band && past {
         let (dr, dc) = if down { (i64::from(h), 0) } else { (0, i64::from(w)) };
@@ -2594,11 +2594,11 @@ fn insert_block(
     }
     // The place the block left closes up.
     if rows {
-        s.execute("row.delete", json!({ "rows": format!("{}:{}", moved.start.row + 1, moved.end.row + 1) }))?;
+        super::sheet::delete_lines(s, &json!({ "rows": format!("{}:{}", moved.start.row + 1, moved.end.row + 1) }), Axis::Rows)?;
     } else if cols {
-        s.execute("column.delete", json!({ "cols": RangeRef::cols(moved.start.col, moved.end.col).a1() }))?;
+        super::sheet::delete_lines(s, &json!({ "cols": RangeRef::cols(moved.start.col, moved.end.col).a1() }), Axis::Cols)?;
     } else {
-        s.execute("cell.delete", json!({ "range": moved.a1(), "shift": if down { "up" } else { "left" } }))?;
+        super::sheet::delete_cells(s, &json!({ "range": moved.a1(), "shift": if down { "up" } else { "left" } }))?;
     }
     // The room shifts back when the closed-up place was before it in the band.
     let before = in_band && if down { moved.end.row < room.start.row } else { moved.end.col < room.start.col };

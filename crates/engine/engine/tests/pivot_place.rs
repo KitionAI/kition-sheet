@@ -118,3 +118,78 @@ fn a_change_that_splits_the_report_is_refused() {
         assert_eq!(s.doc().unwrap().wb.active().unwrap().value(CellRef::parse("D7").unwrap()), Value::Number(6.0));
     }
 }
+
+/// A move that is refused, however far into it, has moved nothing: neither the cells nor the
+/// pivot's place, and nothing of it is left to undo.
+#[test]
+fn a_refused_move_leaves_everything_as_it_was() {
+    let whole = json!({"from": "C4:D7", "to": "H1"});
+    let part = json!({"from": "C4:D5", "to": "H1", "insert": "down"});
+    let with = |params: &Json, insert: &str| {
+        let mut params = params.clone();
+        params["insert"] = json!(insert);
+        params
+    };
+    for (locked, params) in [
+        (true, whole.clone()),
+        (true, with(&whole, "down")),
+        (true, with(&whole, "right")),
+        (true, json!({"from": "4:7", "to": "A20", "insert": "down"})),
+        (true, json!({"from": "C:D", "to": "H1"})),
+        (false, part.clone()),
+        (false, with(&part, "right")),
+        (false, json!({"from": "5:6", "to": "A20", "insert": "down"})),
+    ] {
+        let mut s = report();
+        run(&mut s, "range.setValues", json!({"range": "H1", "values": [["my", "own"], ["work", 1], ["not", "a"], ["report", 2]]}));
+        if locked {
+            run(&mut s, "sheet.protect", json!({"insertRows": true, "insertColumns": true, "deleteRows": true, "deleteColumns": true}));
+        } else {
+            run(&mut s, "cell.set", json!({"cell": "J9", "input": "undone"}));
+            run(&mut s, "edit.undo", json!({}));
+        }
+        run(&mut s, "edit.copy", json!({"range": "A4"}));
+        let version = s.version().unwrap();
+        let d = s.doc_mut().unwrap();
+        d.saved = d.wb.clone();
+        let steps = (d.undo.len(), d.redo.len(), d.revision, d.selection.clone());
+        assert!(s.execute("edit.moveCells", params.clone()).is_err(), "{params}");
+        let d = s.doc().unwrap();
+        assert!(!d.is_dirty(), "{params}");
+        assert_eq!((d.undo.len(), d.redo.len(), d.revision, d.selection.clone()), steps, "{params}");
+        assert!(d.structural_edits().is_empty(), "{params}");
+        assert_eq!(s.version().unwrap(), version, "{params}: nothing went to the document's changes");
+        assert!(s.clipboard.is_some(), "{params}: what was copied is still there to paste");
+        assert_eq!(place(&s), Some(("C4".to_owned(), "C4:D7".to_owned())), "{params}");
+        if locked {
+            run(&mut s, "sheet.unprotect", json!({}));
+        }
+        run(&mut s, "pivot.refresh", json!({"pivot": 1}));
+        run(&mut s, "pivot.delete", json!({"pivot": 1}));
+        assert_eq!((text(&s, "H1"), text(&s, "I4"), text(&s, "C5")), ("my".to_owned(), "2".to_owned(), String::new()), "{params}");
+        // And the cells still calculate.
+        run(&mut s, "cell.set", json!({"cell": "J1", "input": "=I2+I4"}));
+        run(&mut s, "cell.set", json!({"cell": "I2", "input": "5"}));
+        assert_eq!(text(&s, "J1"), "7", "{params}");
+    }
+}
+
+/// A move that makes room for its cells is one step, and one change of the document.
+#[test]
+fn a_move_that_inserts_is_one_step() {
+    let mut s = report();
+    let before = texts(&s);
+    let steps = s.doc().unwrap().undo.len();
+    run(&mut s, "edit.moveCells", json!({"from": "C4:D7", "to": "F4", "insert": "right"}));
+    assert_eq!(s.doc().unwrap().undo.len(), steps + 1);
+    let after = (texts(&s), place(&s));
+    let (snapshot, blobs) = (s.snapshot().unwrap(), s.blobs().unwrap());
+    let mut peer = Session::new();
+    peer.open_snapshot(&snapshot, blobs).unwrap();
+    run(&mut peer, "sheet.activate", json!({"sheet": "Report"}));
+    assert_eq!((texts(&peer), place(&peer)), after);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!((texts(&s), place(&s)), (before, Some(("C4".to_owned(), "C4:D7".to_owned()))));
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!((texts(&s), place(&s)), after);
+}

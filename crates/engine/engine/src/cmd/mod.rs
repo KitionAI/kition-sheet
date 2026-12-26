@@ -452,6 +452,27 @@ pub(crate) fn edit<R>(s: &mut Session, f: impl FnOnce(&mut Ctx) -> Result<R>) ->
     })
 }
 
+/// Runs the edits of a command that makes several, all or none of them: when one is refused, the
+/// workbook, the selection, the log of structural edits and the clipboard are as they were before the
+/// first. `f` runs no commands through [`Session::execute`], which writes each to the KDM state.
+pub(crate) fn all_or_none<R>(s: &mut Session, f: impl FnOnce(&mut Session) -> Result<R>) -> Result<R> {
+    let d = s.doc()?;
+    let (wb, selection, logged) = (d.wb.clone(), d.selection.clone(), d.structural_edits().len());
+    let clipboard = s.clipboard.clone();
+    let done = f(s);
+    if done.is_err() {
+        s.clipboard = clipboard;
+        let d = s.doc_mut()?;
+        if !std::sync::Arc::ptr_eq(&d.wb, &wb) {
+            d.wb = wb;
+            d.calc.rebuild(&d.wb);
+        }
+        d.selection = selection;
+        d.structure.truncate(logged);
+    }
+    done
+}
+
 pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>) -> Result<R> {
     // `KITION_SHEET_PROFILE` timing. Read the clock only when profiling, and never on wasm: there
     // `Instant::now` traps (`RuntimeError: unreachable`), which broke every edit in the web app.

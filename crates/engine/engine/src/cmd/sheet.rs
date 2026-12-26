@@ -507,7 +507,7 @@ fn cancel_copy_mode(s: &mut Session) {
     }
 }
 
-fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
+pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     let blocks = line_blocks(s, p, axis, true)?;
     let sheet = target_sheet(s, p)?;
     let limit = if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS };
@@ -587,7 +587,7 @@ fn deleted_runs(sh: &Sheet, axis: Axis, at: u32, count: u32) -> Vec<(u32, u32)> 
     runs
 }
 
-fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
+pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let blocks = line_blocks(s, p, axis, false)?;
     let runs: Vec<(u32, u32)> = {
@@ -626,7 +626,7 @@ fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
     Ok(out)
 }
 
-fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
+pub(super) fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let shift = word_param("cell.insert", p, "shift", &[("right", "right"), ("down", "down"), ("row", "row"), ("column", "column")], "down")?;
     let r = target_range(s, p)?;
     let sheet = target_sheet(s, p)?;
@@ -655,7 +655,7 @@ fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(out)
 }
 
-fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
+pub(super) fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let shift = word_param("cell.delete", p, "shift", &[("left", "left"), ("up", "up"), ("row", "row"), ("column", "column")], "up")?;
     let r = target_range(s, p)?;
     let sheet = target_sheet(s, p)?;
