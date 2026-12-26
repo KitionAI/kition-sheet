@@ -1874,8 +1874,11 @@ fn word_matches(hay: &str, what: &str, case: bool) -> Vec<(usize, usize)> {
         let after = h.get(b..).and_then(|t| t.chars().next());
         if !before.is_some_and(word_char) && !after.is_some_and(word_char) {
             out.push((a, b));
+            from = b;
+        } else {
+            // A rejected candidate can overlap the next whole word.
+            from = a + w.chars().next().map_or(1, char::len_utf8);
         }
-        from = a + w.chars().next().map_or(1, char::len_utf8);
     }
     out
 }

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-overlapping-word-replace
+feature: sheet.editor.find-replace
+intent: >-
+  Whole-word Replace All consumes each match once. Replacing "no no" in "no no no"
+  leaves the third word intact. A candidate inside "piano" must not hide a later
+  whole phrase, and Undo restores all the cells in one step.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "Repeated words in three cells"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: find_replace
+      filter: whole_word_replace_never_reuses_a_matched_word
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"
