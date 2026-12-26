@@ -39,9 +39,12 @@ struct RowState {
 
 /// Most cells one link is put on each of. One over more (whole columns) is put on those that hold
 /// something, and that is said.
-const MAX_LINK_CELLS: u64 = 10_000;
-/// Most cells of one sheet with a link.
-const MAX_LINKS: usize = 1_000_000;
+pub(crate) const MAX_LINK_CELLS: u64 = 10_000;
+/// Most room the links of a workbook take, in bytes: each cell under a link has the link's texts to
+/// itself, so a few links over ranges would be gigabytes. Room for a million cells with short links.
+pub(crate) const LINK_ROOM: usize = 192 << 20;
+/// What a link takes on each of its cells besides its texts.
+const LINK_CELL: usize = 128;
 
 pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoError> {
     let bytes = cx.pkg.read(part)?.ok_or_else(|| IoError::Format(format!("missing part {part}")))?;
@@ -744,17 +747,29 @@ fn read_hyperlinks(cx: &mut Ctx<'_>, e: &El, rels: &[Rel], sheet: &mut Sheet) {
         // An in-workbook link's text is written as its location when it has none of its own.
         let display = h.attr("display").filter(|d| rel.is_some() || *d != target).map(str::to_string);
         let link = Hyperlink { target, tooltip: h.attr("tooltip").map(str::to_string), display, external };
-        let cells: Vec<CellRef> = if range.count() <= MAX_LINK_CELLS {
-            range.iter().collect()
-        } else {
+        let texts = [Some(&link.target), link.tooltip.as_ref(), link.display.as_ref()];
+        let each = LINK_CELL + texts.into_iter().flatten().map(String::len).sum::<usize>();
+        let most = cx.link_room / each;
+        if range.count() > MAX_LINK_CELLS.min(most as u64) {
+            // The cells looked at are counted, whether they hold something or not.
+            let stored: Vec<(CellRef, bool)> =
+                sheet.cells.iter_range(range).take(most + 1).map(|(at, cell)| (at, !cell.value.is_empty() || cell.formula.is_some())).collect();
+            if stored.len() > most {
+                cx.link_room = 0;
+                cx.warn(format!(
+                    "sheet \"{}\": the link over {} and those after it were dropped: the links take too much room",
+                    sheet.name,
+                    range.a1()
+                ));
+                return;
+            }
             cx.warn(format!("sheet \"{}\": the link over {} is kept on its cells that hold something", sheet.name, range.a1()));
-            sheet.cells.iter_range(range).filter(|(_, cell)| !cell.value.is_empty() || cell.formula.is_some()).map(|(at, _)| at).collect()
-        };
-        if sheet.hyperlinks.len() + cells.len() > MAX_LINKS {
-            cx.warn(format!("sheet \"{}\" has more than {MAX_LINKS} links; the rest were dropped", sheet.name));
-            return;
+            cx.link_room -= each * stored.len();
+            sheet.hyperlinks.extend(stored.into_iter().filter(|(_, holds)| *holds).map(|(at, _)| (at, link.clone())));
+        } else {
+            cx.link_room -= each * range.count() as usize;
+            sheet.hyperlinks.extend(range.iter().map(|at| (at, link.clone())));
         }
-        sheet.hyperlinks.extend(cells.into_iter().map(|at| (at, link.clone())));
     }
 }
 

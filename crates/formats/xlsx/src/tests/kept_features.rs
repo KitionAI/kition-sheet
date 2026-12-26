@@ -190,6 +190,41 @@ fn what_a_save_leaves_out_is_said() {
 }
 
 #[test]
+fn a_few_links_over_ranges_do_not_fill_the_memory() {
+    let target = format!("https://example.com/{}", "a".repeat(5_000));
+    let rels = format!(
+        r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="{target}" TargetMode="External"/></Relationships>"#
+    );
+    let links: String = (0..100).map(|i| format!(r#"<hyperlink ref="A{}:J{}" r:id="rId1"/>"#, i * 1000 + 1, (i + 1) * 1000)).collect();
+    let file = minimal(&format!("{DATA}<hyperlinks>{links}</hyperlinks>"), &[("xl/worksheets/_rels/sheet1.xml.rels", &rels)], "", "");
+    let (wb, report) = read_xlsx(&file).unwrap();
+    let read = &wb.sheet(0).unwrap().hyperlinks;
+    let texts: usize = read.values().map(|link| link.target.len()).sum();
+    assert!(read.len() >= 10_000 && texts <= crate::sheet_read::LINK_ROOM, "{} links, {texts} bytes", read.len());
+    assert!(report.losses().any(|w| w.contains("the link over A99001:J100000 is kept on its cells that hold something")), "{:?}", report.warnings);
+    // Written as few links, with the one address they share.
+    let out = write_xlsx(&wb).unwrap();
+    assert_eq!(part(&out, "xl/worksheets/_rels/sheet1.xml.rels").matches("/hyperlink\"").count(), 1);
+    assert!(part(&out, "xl/worksheets/sheet1.xml").matches("<hyperlink ").count() <= 100);
+    assert_eq!(read_xlsx(&out).unwrap().0.sheet(0).unwrap().hyperlinks.len(), read.len());
+}
+
+#[test]
+fn equal_links_side_by_side_are_written_as_one() {
+    let each: String = ["B2", "C2", "B3", "C3", "D3"].iter().map(|at| format!(r#"<hyperlink ref="{at}" location="Data!A1"/>"#)).collect();
+    let others = r#"<hyperlink ref="B4:C4" location="Data!A2"/><hyperlink ref="F1:F3" location="Data!A1" tooltip="t"/>"#;
+    let (written, _) = saved(&format!("{DATA}<hyperlinks>{each}{others}</hyperlinks>"));
+    let refs: Vec<&str> = written.split("<hyperlink ref=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
+    assert_eq!(refs, ["F1:F3", "B2:C2", "B3:D3", "B4:C4"]);
+    // As many cells in one as a link read is put on each of, though none of them holds anything.
+    let long = r#"<hyperlinks><hyperlink ref="C1:D5000" location="Data!A1"/><hyperlink ref="C5001:D9000" location="Data!A1"/></hyperlinks>"#;
+    let (wb, _) = read_xlsx(&minimal(&format!("{DATA}{long}"), &[], "", "")).unwrap();
+    assert_eq!(wb.sheet(0).unwrap().hyperlinks.len(), 18_000);
+    let (again, report) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
+    assert_eq!((again.sheet(0).unwrap().hyperlinks.len(), report.losses().count()), (18_000, 0));
+}
+
+#[test]
 fn a_kept_relationship_with_unusual_characters_is_written_well_formed() {
     let mut wb = kition_sheet_model::Workbook::new();
     wb.kept.package.push(KeptRel { id: "r&1".into(), ty: BIN.into(), target: "https://example.com/?a=1&b=2".into(), external: true });

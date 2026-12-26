@@ -26,6 +26,8 @@ pub const CT_COMMENTS: &str = "application/vnd.openxmlformats-officedocument.spr
 #[derive(Default)]
 pub struct Rels {
     items: Vec<(String, String, String, bool)>,
+    /// The ids of `items`.
+    given: std::collections::HashSet<String>,
     /// Ids kept relationships will take ([`crate::kept`]): new ids avoid them.
     reserved: std::collections::HashSet<String>,
 }
@@ -41,17 +43,22 @@ impl Rels {
         let mut n = self.items.len() + 1;
         loop {
             let id = format!("rId{n}");
-            if !self.reserved.contains(&id) && !self.items.iter().any(|(i, ..)| *i == id) {
+            if !self.reserved.contains(&id) && !self.given.contains(&id) {
                 return id;
             }
             n += 1;
         }
     }
 
+    fn push(&mut self, id: &str, ty: &str, target: &str, external: bool) {
+        self.given.insert(id.to_owned());
+        self.items.push((id.to_owned(), ty.to_owned(), target.to_owned(), external));
+    }
+
     /// Adds a kept relationship under its own id (see [`crate::kept`]).
     pub fn add_kept(&mut self, id: &str, ty: &str, target: &str, external: bool) {
-        if !self.items.iter().any(|(i, ..)| i == id) {
-            self.items.push((id.to_owned(), ty.to_owned(), target.to_owned(), external));
+        if !self.given.contains(id) {
+            self.push(id, ty, target, external);
         }
     }
 
@@ -62,23 +69,23 @@ impl Rels {
             "core-properties" => "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties".to_string(),
             k => format!("{NS_REL}/{k}"),
         };
-        self.items.push((id.clone(), ty, target.to_string(), false));
+        self.push(&id, &ty, target, false);
         id
     }
     pub fn add_external(&mut self, kind: &str, target: &str) -> String {
         let id = self.fresh();
-        self.items.push((id.clone(), format!("{NS_REL}/{kind}"), target.to_string(), true));
+        self.push(&id, &format!("{NS_REL}/{kind}"), target, true);
         id
     }
     /// Adds an extension relationship with its complete namespace URI.
     pub fn add_uri(&mut self, ty: &str, target: &str) -> String {
         let id = self.fresh();
-        self.items.push((id.clone(), ty.to_string(), target.to_string(), false));
+        self.push(&id, ty, target, false);
         id
     }
     /// Adds a relationship with a given id (a copied part's own, which its markup names).
     pub fn add_as(&mut self, id: &str, ty: &str, target: &str) {
-        self.items.push((id.to_string(), ty.to_string(), target.to_string(), false));
+        self.push(id, ty, target, false);
     }
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()

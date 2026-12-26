@@ -1,17 +1,18 @@
 //! Writing worksheet parts and the parts they own (tables, comments, drawings, charts).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use kition_sheet_core::{CellError, CellRef, RangeRef, Value};
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, LineInfo, NoteShape, Orientation, Sheet,
-    SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, Hyperlink, LineInfo, NoteShape, Orientation,
+    Sheet, SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
 };
 
 use crate::IoError;
 use crate::drawing::{Obj, image_content_type, image_ext, write_diagram};
 use crate::fmla::text_to_file;
+use crate::sheet_read::MAX_LINK_CELLS;
 use crate::styles::{color_attrs, dxf_id};
 use crate::tables::{paper_id, px_to_col_width, px_to_pt};
 use crate::write::{CT_CHART, CT_COMMENTS, CT_DRAWING, CT_TABLE, NS_MAIN, NS_REL, Out, Rels, XML_DECL};
@@ -19,6 +20,37 @@ use crate::xml::{encode_xstring, esc, esc_attr, num};
 
 fn sqref(ranges: &[RangeRef]) -> String {
     ranges.iter().map(|r| r.a1()).collect::<Vec<_>>().join(" ")
+}
+
+/// The links with the areas they are written over: cells beside or below one another with equal links
+/// are one area, of no more cells than a link read is put on each of.
+fn link_areas(links: &BTreeMap<CellRef, Hyperlink>) -> Vec<(RangeRef, &Hyperlink)> {
+    let mut runs: Vec<(RangeRef, &Hyperlink)> = Vec::new();
+    for (&at, link) in links {
+        match runs.last_mut() {
+            Some((run, same)) if run.end.row == at.row && run.end.col + 1 == at.col && *same == link && run.count() < MAX_LINK_CELLS => {
+                run.end = at;
+            }
+            _ => runs.push((RangeRef::cell(at), link)),
+        }
+    }
+    let mut areas: Vec<(RangeRef, &Hyperlink)> = Vec::new();
+    // The last area over each pair of columns.
+    let mut last: HashMap<(u32, u32), usize> = HashMap::new();
+    for (run, link) in runs {
+        let columns = (run.start.col, run.end.col);
+        if let Some((area, same)) = last.get(&columns).and_then(|&i| areas.get_mut(i))
+            && area.end.row + 1 == run.start.row
+            && *same == link
+            && area.count() + run.count() <= MAX_LINK_CELLS
+        {
+            area.end = run.end;
+            continue;
+        }
+        last.insert(columns, areas.len());
+        areas.push((run, link));
+    }
+    areas
 }
 
 fn cf_op_name(op: CfOperator) -> &'static str {
@@ -428,18 +460,20 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     }
     if !sheet.hyperlinks.is_empty() {
         s.push_str("<hyperlinks>");
-        for (c, h) in &sheet.hyperlinks {
+        // One relationship for each address.
+        let mut ids: HashMap<&str, String> = HashMap::new();
+        for (area, h) in link_areas(&sheet.hyperlinks) {
             let t = h.target.trim();
             if t.is_empty() {
                 continue;
             }
-            let _ = write!(s, "<hyperlink ref=\"{}\"", c.a1());
+            let _ = write!(s, "<hyperlink ref=\"{}\"", area.a1());
             if h.is_external() {
                 let (url, loc) = match t.split_once('#') {
                     Some((u, l)) if !u.is_empty() => (u, Some(l)),
                     _ => (t, None),
                 };
-                let id = rels.add_external("hyperlink", url);
+                let id = ids.entry(url).or_insert_with(|| rels.add_external("hyperlink", url));
                 let _ = write!(s, " r:id=\"{id}\"");
                 if let Some(l) = loc {
                     let _ = write!(s, " location=\"{}\"", esc_attr(l));

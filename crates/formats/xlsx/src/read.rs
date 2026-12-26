@@ -38,6 +38,8 @@ pub struct Ctx<'a> {
     /// The height of a row of the default font, in px: what rows without a height of their own
     /// are, unless the sheet sets its default row height (`customHeight`).
     pub auto_row_px: f32,
+    /// What is left for the links of the sheets to come ([`crate::sheet_read::LINK_ROOM`]).
+    pub link_room: usize,
 }
 
 /// Phonetic guides over a text have no place in the model.
@@ -128,6 +130,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         cell_pictures: vec![],
         char_px: kition_sheet_model::units::char_width_px(kition_sheet_model::DEFAULT_FONT, kition_sheet_model::DEFAULT_FONT_SIZE),
         auto_row_px: crate::FILE_DEFAULT_ROW_PX,
+        link_room: crate::sheet_read::LINK_ROOM,
     };
     let root_rels = cx.optional_rels("")?;
     let wb_part = find_rel(&root_rels, "officeDocument").map(|r| r.target.clone()).unwrap_or_else(|| "xl/workbook.xml".into());
