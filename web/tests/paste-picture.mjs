@@ -23,6 +23,8 @@ const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+// The saved file is read as the host (`origin: 'system'`): file.saveBytes is closed to an agent.
+const host = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 50; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(typeof message === 'function' ? await message() : message)
@@ -149,7 +151,7 @@ try {
   }
 
   const count = await pictures()
-  const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
+  const { base64 } = await host('file.saveBytes', { format: 'xlsx' })
   const cells = anchors(base64)
   for (const cell of which === 'chromium' ? ['B12', 'D14', 'F16', 'J20', 'H18'] : ['B12', 'D14', 'F16', 'J20']) assert.ok(cells.includes(cell), `a picture at ${cell}, the cell selected: ${cells}`)
   await page.evaluate(async (data) => {

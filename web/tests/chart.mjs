@@ -158,7 +158,7 @@ try {
   await run('drawing.chart', { ids: [id], title: 'Revenue 收入' })
   const before = (await chart()).chart
 
-  const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
+  const { base64 } = await host('file.saveBytes', { format: 'xlsx' })
   await page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     await window.devHost.open('Chart.xlsx', bytes.buffer)

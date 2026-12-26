@@ -77,7 +77,7 @@ try {
   console.log('PASS the highlighter, and the eraser drag')
 
   await kit.getByTestId('sheet-ink-select').click()
-  const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
+  const { base64 } = await host('file.saveBytes', { format: 'xlsx' })
   const reopen = (name) => page.evaluate(async ({ data, name }) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     await window.devHost.open(name, bytes.buffer)

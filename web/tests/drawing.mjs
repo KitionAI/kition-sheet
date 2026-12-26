@@ -18,6 +18,8 @@ const kit = page.frameLocator('#kit')
 const errors = []
 page.on('pageerror', (error) => errors.push(error.message))
 const run = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false)).completed[0].result, { command, params })
+// The saved file is read as the host (`origin: 'system'`): file.saveBytes is closed to an agent.
+const host = (command, params = {}) => page.evaluate(async ({ command, params }) => (await window.devHost.connection().ai.run([{ command, params }], false, { origin: 'system' })).completed[0].result, { command, params })
 const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
@@ -211,7 +213,7 @@ try {
 
   // Save as .xlsx, reopen, and edit again.
   const before = (await shapes())[0]
-  const { base64 } = await run('file.saveBytes', { format: 'xlsx' })
+  const { base64 } = await host('file.saveBytes', { format: 'xlsx' })
   await page.evaluate(async (data) => {
     const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
     await window.devHost.open('Shapes.xlsx', bytes.buffer)
