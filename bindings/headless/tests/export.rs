@@ -4,6 +4,7 @@
 //! no file of its own.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use kition_headless::{Headless, HostFolder, KitInfo};
@@ -35,6 +36,16 @@ fn decode(text: &str) -> Vec<u8> {
 
 fn params(value: Value) -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
+}
+
+/// The content type an Excel file gives its workbook: whether it is a workbook, a template or no
+/// Excel file at all.
+fn workbook_type(package: &[u8]) -> Option<String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).ok()?;
+    let mut types = String::new();
+    archive.by_name("[Content_Types].xml").ok()?.read_to_string(&mut types).ok()?;
+    let of_workbook = types.split('<').find(|element| element.contains("PartName=\"/xl/workbook.xml\""))?;
+    Some(of_workbook.split_once("ContentType=\"")?.1.split('"').next()?.to_owned())
 }
 
 /// A CSV holds one sheet: the answer says which, and that it is empty while another holds data. A
@@ -114,6 +125,9 @@ fn the_agent_exports_every_declared_format_and_the_kit_writes_no_file() {
         let answer = kit.execute(&id, command, params(json!({ "format": extension })), Origin::Agent).unwrap().result.unwrap();
         let bytes = decode(answer[data].as_str().unwrap());
         assert!(!bytes.is_empty() && bytes.starts_with(head), "{extension}: {:?}", &bytes[..bytes.len().min(8)]);
+        let kind = [("xlsx", "sheet"), ("xltx", "template")].into_iter().find(|(excel, _)| *excel == extension);
+        let expected = kind.map(|(_, kind)| format!("application/vnd.openxmlformats-officedocument.spreadsheetml.{kind}.main+xml"));
+        assert_eq!(workbook_type(&bytes), expected, "{extension}");
     }
     let target = root.join("out.pdf");
     assert!(kit.execute(&id, command, params(json!({ "format": "pdf", "path": target.to_string_lossy() })), Origin::Agent).is_err());

@@ -688,6 +688,20 @@ mod tests {
         doc.drawing_objects().into_iter().find(|o| o.id == id).unwrap()
     }
 
+    /// The same object as the workbook's read has it: `drawing.describe`, whose lengths are points.
+    fn described(doc: &mut SheetDocument, id: &str) -> DrawingObject {
+        let read = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
+        serde_json::from_value(read["objects"][0].clone()).unwrap()
+    }
+
+    /// That `drawing.describe` has the object at this place and of this size, in points.
+    #[track_caller]
+    fn reads(doc: &mut SheetDocument, id: &str, [x, y, width, height]: [f64; 4]) {
+        let f = described(doc, id).frame;
+        let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+        assert!(near(f.x, x) && near(f.y, y) && near(f.width, width) && near(f.height, height), "{f:?}");
+    }
+
     /// `drawing.insert` of an object whose frame is given in the canvas's pixels; its id.
     fn insert(doc: &mut SheetDocument, params: serde_json::Value) -> String {
         doc.run_in_pixels("drawing.insert", params).unwrap()["id"].as_str().unwrap().to_string()
@@ -718,6 +732,8 @@ mod tests {
         let e = shape(&mut doc, &ellipse);
         assert_eq!(e.geometry, kition_office_core::model::Geometry::preset("ellipse"));
         assert!((e.frame.x - 100.0).abs() < 1.0 && (e.frame.width - 120.0).abs() < 1.0 && (e.frame.height - 60.0).abs() < 1.0, "{:?}", e.frame);
+        reads(&mut doc, &ellipse, [75.0, 45.0, 90.0, 45.0]);
+        assert_eq!(described(&mut doc, &ellipse).geometry, e.geometry);
         assert_eq!(doc.session.draw_shape, None);
         let rect = insert(&mut doc, json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 300, "width": 120, "height": 50 } }));
         let from = kition_office_core::connect::sites(&shape(&mut doc, &ellipse)).into_iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
@@ -730,6 +746,8 @@ mod tests {
         let made = doc.session.selected_shape.unwrap().to_string();
         let line = shape(&mut doc, &made);
         let conn = line.connection.clone().expect("glued");
+        let read = described(&mut doc, &made).connection.expect("glued");
+        assert_eq!((read.start.unwrap().id, read.end.unwrap().id), (ellipse.clone(), rect.clone()));
         assert_eq!((conn.start.unwrap().id, conn.end.unwrap().id), (ellipse, rect));
         assert_eq!(count(&doc), before + 1);
         doc.execute("edit.undo", json!({})).unwrap();
@@ -768,6 +786,13 @@ mod tests {
         let (q0, q1) = kition_office_core::connect::line_ends(&now.frame);
         assert!((q0 - p0).hypot() < 1.0 && (q1 - target).hypot() < 1.0, "{q0:?} {q1:?} {target:?}");
         assert_eq!(doc.session.active().map_or(0, |st| st.undo.len()), before + 1);
+        // The read has the same ends, in points.
+        let points = |p: kition_office_core::Point| kition_office_core::Point::new(p.x * 0.75, p.y * 0.75);
+        let read = described(&mut doc, &k);
+        let (r0, r1) = kition_office_core::connect::line_ends(&read.frame);
+        assert!((r0 - points(p0)).hypot() < 0.75 && (r1 - points(target)).hypot() < 0.75, "{r0:?} {r1:?}");
+        let conn = read.connection.unwrap();
+        assert_eq!((conn.start.unwrap().id, conn.end.unwrap().id), (a.clone(), c.clone()));
         // Dropped in the open: the end comes free there.
         doc.pointer(&ev(PointerAction::Down, q1.x, q1.y)).unwrap();
         doc.pointer(&ev(PointerAction::Drag, 500.0, 420.0)).unwrap();
@@ -775,6 +800,9 @@ mod tests {
         let free = shape(&mut doc, &k);
         assert_eq!(free.connection.unwrap().end, None);
         assert!((kition_office_core::connect::line_ends(&free.frame).1 - kition_office_core::Point::new(500.0, 420.0)).hypot() < 1.0);
+        let read = described(&mut doc, &k);
+        assert_eq!(read.connection.unwrap().end, None);
+        assert!((kition_office_core::connect::line_ends(&read.frame).1 - kition_office_core::Point::new(375.0, 315.0)).hypot() < 0.75);
     }
 
     #[test]
@@ -782,6 +810,13 @@ mod tests {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         let inks = |doc: &mut SheetDocument| -> Vec<DrawingObject> {
             doc.drawing_objects().into_iter().filter(|o| o.kind == kition_office_core::model::ObjectKind::Ink).collect()
+        };
+        // The same as the workbook's read has them, in points.
+        let read = |doc: &mut SheetDocument| -> Vec<DrawingObject> {
+            // All of them, whatever is selected.
+            doc.session.selected_shape = None;
+            let read = doc.execute("drawing.describe", json!({})).unwrap();
+            serde_json::from_value(read["objects"].clone()).unwrap()
         };
         doc.execute("ink.pen", json!({ "color": { "rgb": "#C00000" }, "width": 3 })).unwrap();
         let steps = undo_steps(&doc);
@@ -798,18 +833,25 @@ mod tests {
         let st = &drawn[0].ink.as_ref().unwrap()[0];
         assert_eq!(st.width, 3.0);
         assert!((st.points[0][0] - 100.0).abs() < 1.0 && (st.points.last().unwrap()[0] - 200.0).abs() < 1.0, "{:?}", st.points);
+        let described = read(&mut doc);
+        assert_eq!((described.len(), described[0].kind), (1, kition_office_core::model::ObjectKind::Ink));
+        let st = &described[0].ink.as_ref().unwrap()[0];
+        assert_eq!(st.width, 3.0);
+        let (first, last) = (st.points[0], *st.points.last().unwrap());
+        assert!((first[0] - 75.0).abs() < 0.75 && (first[1] - 60.0).abs() < 0.75, "{:?}", st.points);
+        assert!((last[0] - 150.0).abs() < 0.75 && (last[1] - 60.0).abs() < 0.75, "{:?}", st.points);
         // Escape drops a stroke being drawn.
         doc.pointer(&ev(PointerAction::Down, 100.0, 150.0)).unwrap();
         doc.pointer(&ev(PointerAction::Drag, 180.0, 150.0)).unwrap();
         doc.key("Escape", ToolMods::default(), 1.0).unwrap();
         doc.pointer(&ev(PointerAction::Up, 180.0, 150.0)).unwrap();
-        assert_eq!(inks(&mut doc).len(), 1);
+        assert_eq!((inks(&mut doc).len(), read(&mut doc).len()), (1, 1));
         // The eraser's drag across the stroke takes it.
         doc.execute("ink.eraser", json!({})).unwrap();
         doc.pointer(&ev(PointerAction::Down, 150.0, 60.0)).unwrap();
         doc.pointer(&ev(PointerAction::Drag, 150.0, 100.0)).unwrap();
         doc.pointer(&ev(PointerAction::Up, 150.0, 100.0)).unwrap();
-        assert!(inks(&mut doc).is_empty());
+        assert!(inks(&mut doc).is_empty() && read(&mut doc).is_empty());
         // Back to selecting: the pointer selects cells again.
         doc.execute("ink.select", json!({})).unwrap();
         doc.pointer(&ev(PointerAction::Down, 100.0, 200.0)).unwrap();
@@ -840,6 +882,8 @@ mod tests {
         let v = after.geometry.adjust_values()[0];
         assert!((v - (16_667.0 + 25.0 / o.frame.height.min(o.frame.width) * 100_000.0)).abs() <= 1.0, "{:?}", after.geometry);
         assert_eq!(after.frame, o.frame);
+        reads(&mut doc, &id, [75.0, 45.0, 150.0, 75.0]);
+        assert_eq!(described(&mut doc, &id).geometry, after.geometry);
         assert_eq!(undo_steps(&doc), steps + 1);
         // It is saved and reads back.
         let bytes = doc.save(Some("Book.xlsx")).unwrap();
@@ -894,10 +938,12 @@ mod tests {
         doc.pointer(&ev(PointerAction::Up, 200.0, 100.0)).unwrap();
         let f = shape(&mut doc, &id).frame;
         assert!((f.x - 140.0).abs() < 0.01 && (f.y - 70.0).abs() < 0.01, "{f:?}");
+        reads(&mut doc, &id, [105.0, 52.5, 90.0, 45.0]);
         assert_eq!(undo_steps(&doc), steps + 1, "one gesture, one undo step");
         assert_eq!(doc.session.active().unwrap().selection, selection, "the cell selection stays");
         doc.execute("edit.undo", json!({})).unwrap();
         assert_eq!(shape(&mut doc, &id).frame.x, 100.0);
+        reads(&mut doc, &id, [75.0, 45.0, 90.0, 45.0]);
     }
 
     #[test]
@@ -911,6 +957,7 @@ mod tests {
         doc.pointer(&ev(PointerAction::Up, 250.0, 140.0)).unwrap();
         let f = shape(&mut doc, &id).frame;
         assert!((f.width - 150.0).abs() < 0.01 && (f.height - 80.0).abs() < 0.01, "{f:?}");
+        reads(&mut doc, &id, [75.0, 45.0, 112.5, 60.0]);
         // The rotation handle, 20 pt above the top centre; a drag to the right of the centre turns
         // it a quarter.
         let (cx, cy) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
@@ -918,6 +965,7 @@ mod tests {
         doc.pointer(&ev(PointerAction::Drag, cx + 100.0, cy)).unwrap();
         doc.pointer(&ev(PointerAction::Up, cx + 100.0, cy)).unwrap();
         assert!((shape(&mut doc, &id).frame.rotation - 90.0).abs() < 0.5);
+        assert!((described(&mut doc, &id).frame.rotation - 90.0).abs() < 0.5);
         // A move cancelled with Escape changes nothing.
         let before = shape(&mut doc, &id).frame;
         doc.pointer(&ev(PointerAction::Down, cx, cy)).unwrap();
@@ -925,6 +973,7 @@ mod tests {
         doc.key("Escape", ToolMods::default(), 1.0).unwrap();
         doc.pointer(&ev(PointerAction::Up, cx + 50.0, cy)).unwrap();
         assert_eq!(shape(&mut doc, &id).frame, before);
+        reads(&mut doc, &id, [before.x, before.y, before.width, before.height].map(|px| px * 0.75));
     }
 
     #[test]
@@ -939,12 +988,14 @@ mod tests {
         doc.key("Backspace", ToolMods::default(), 1.0).unwrap();
         let r = doc.key("Escape", ToolMods::default(), 1.0).unwrap();
         assert_eq!(shape(&mut doc, &id).text.unwrap().text(), "Q3 增");
+        assert_eq!(described(&mut doc, &id).text.unwrap().text(), "Q3 增");
         assert_eq!(undo_steps(&doc), steps + 1, "the typing is one step");
         assert!(!r.overlays.is_empty());
         // The cell under the shape got nothing.
         assert_eq!(doc.execute("cell.get", json!({ "cell": "C4" })).unwrap()["input"], json!(""));
         doc.key("ArrowRight", ToolMods::default(), 1.0).unwrap();
         assert!((shape(&mut doc, &id).frame.x - 106.0).abs() < 0.01);
+        reads(&mut doc, &id, [79.5, 45.0, 90.0, 45.0]);
         doc.key("Delete", ToolMods::default(), 1.0).unwrap();
         assert!(doc.execute("drawing.describe", json!({})).unwrap()["objects"].as_array().unwrap().is_empty());
         // Clicking a cell afterwards selects the cell as before.
@@ -964,6 +1015,9 @@ mod tests {
         let o = shape(&mut back, &id);
         assert_eq!(o.text.unwrap().text(), "Hi");
         assert_eq!(o.geometry, kition_office_core::model::Geometry::preset("ellipse"));
+        let read = described(&mut back, &id);
+        assert_eq!((read.text.unwrap().text(), read.geometry), ("Hi".into(), o.geometry));
+        reads(&mut back, &id, [o.frame.x, o.frame.y, o.frame.width, o.frame.height].map(|px| px * 0.75));
     }
 }
 
@@ -980,6 +1034,8 @@ mod paint_tests {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         // The frame in the canvas's pixels, as the pixels looked at.
         doc.run_in_pixels("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": { "rgb": "#FF0000" } }, "stroke": { "none": true } })).unwrap();
+        let read = doc.execute("drawing.describe", json!({})).unwrap()["objects"][0]["frame"].clone();
+        assert_eq!(read, json!({ "x": 75.0, "y": 45.0, "width": 135.0, "height": 90.0 }), "in points");
         let (w, h) = (400u32, 300u32);
         let whole = doc.render(0.0, 0.0, 1.0, w, h).unwrap();
         let top = doc.render(0.0, 0.0, 1.0, w, 150).unwrap();
