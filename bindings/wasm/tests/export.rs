@@ -4,10 +4,12 @@
 //! as it was.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
+use std::time::{Duration, Instant};
+
 use kition_kit::KitDocument;
 use kition_kit::kdm::Origin;
-use kition_sheet_engine::core::CellRef;
-use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
+use kition_sheet_engine::core::{CellRef, Value as CellValue};
+use kition_sheet_engine::model::{Cell, KeptPart, KeptParts, KeptRel, LineInfo, Workbook};
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
 
@@ -436,4 +438,81 @@ fn a_text_across_the_parts_a_picture_is_painted_in_is_whole() {
     let (first, last) = ink(&shown, start);
     assert!(first < 4096 && last > 4096, "{first} to {last}");
     assert!((last - first).abs_diff(whole("A1", "format.alignLeft", 4)) <= 2, "{} of {}", last - first, whole("A1", "format.alignLeft", 4));
+}
+
+/// The width of the ink of `count` letters W at `cell` and how far it is without a gap, in a picture of
+/// the sheet that holds them. `beside` cells hold a letter each.
+fn letters(count: usize, cell: &str, align: &str, beside: &[&str]) -> (u32, u32) {
+    let mut doc = SheetDocument::create("Letters.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": cell, "input": "W".repeat(count) })).unwrap();
+    doc.execute(align, json!({ "range": cell })).unwrap();
+    for cell in beside {
+        doc.execute("cell.set", json!({ "cell": cell, "input": "." })).unwrap();
+    }
+    let (shown, _) = picture(&mut doc, json!({}));
+    let is_dark = |x: u32| (20..36).any(|y| shown.get_pixel(x, y).0[..3].iter().all(|c| *c < 200));
+    let (first, last) = ink(&shown, 0);
+    // The letters stand closer than this to each other, a dot beside them farther from them.
+    let parts: Vec<bool> = (first..=last).step_by(16).map(|from| (from..(from + 16).min(last + 1)).any(is_dark)).collect();
+    let longest = parts.split(|dark| !dark).map(<[bool]>::len).max().unwrap_or(0) as u32 * 16;
+    (last - first, longest)
+}
+
+/// A text far longer than one of those parts is in all it crosses, also in those whose first column is
+/// far from its cell: to the right, to the left, and between two filled cells.
+#[test]
+fn a_text_longer_than_a_part_of_a_picture_is_in_each_it_crosses() {
+    let (left, right) = ("format.alignLeft", "format.alignRight");
+    let one = f64::from(letters(200, "A1", left, &[]).0 - letters(100, "A1", left, &[]).0) / 100.0;
+    let long = (800.0 * one) as u32;
+    assert!(long > 2 * 4096, "it reaches into the third part: {long}");
+    for (cell, align) in [("A1", left), ("HA1", right)] {
+        let (width, gapless) = letters(800, cell, align, &[]);
+        assert!(width.abs_diff(long) < 64 && gapless.abs_diff(long) < 64, "{cell}: {width}, {gapless} without a gap, of {long}");
+    }
+    let (_, gapless) = letters(800, "B1", left, &["A1", "HA1"]);
+    assert!(gapless.abs_diff(long) < 64, "{gapless} of {long}");
+}
+
+/// A picture of some cells shows nothing of the others: no text that runs on out of a cell beside
+/// them, no fill. The line between them is one of theirs.
+#[test]
+fn a_picture_of_some_cells_shows_nothing_of_the_others() {
+    let is_white = |doc: &mut SheetDocument, params: Value| {
+        let (shown, range) = picture(doc, params);
+        assert_eq!(range, "B2");
+        shown.pixels().all(|px| px.0 == [255; 4])
+    };
+    for (cell, align) in [("A2", "format.alignLeft"), ("C2", "format.alignRight")] {
+        let mut doc = SheetDocument::create("Beside.xlsx", 0, 0).unwrap();
+        doc.execute("cell.set", json!({ "cell": cell, "input": LONG })).unwrap();
+        doc.execute(align, json!({ "range": cell })).unwrap();
+        for beside in ["A1:C1", "A2", "C2", "A3:C3"] {
+            doc.execute("format.fillColor", json!({ "range": beside, "color": { "rgb": "#FFFF00" } })).unwrap();
+        }
+        assert!(is_white(&mut doc, json!({ "cells": "B2" })), "the text of {cell}");
+        doc.execute("page.printArea", json!({ "range": "B2" })).unwrap();
+        assert!(is_white(&mut doc, json!({})), "the text of {cell}, beside a print area");
+        doc.execute("format.borders", json!({ "range": "A2", "preset": "right" })).unwrap();
+        assert!(!is_white(&mut doc, json!({})), "the line between A2 and B2");
+    }
+}
+
+/// A sheet too large for a picture is refused before its texts are measured: what that takes grew
+/// with the square of the rows that have a height of their own.
+#[test]
+#[allow(clippy::disallowed_methods)] // a native test: the clock is read off wasm
+fn a_sheet_too_large_for_a_picture_is_refused_at_once() {
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    for row in 0..100_000 {
+        sheet.rows.insert(row, LineInfo { size: Some(60.0), custom: true, ..LineInfo::default() });
+        sheet.set_cell(CellRef::new(row, 0), Cell::value(CellValue::text("Region")));
+        sheet.set_cell(CellRef::new(row, 1), Cell::value(CellValue::Number(120.0)));
+    }
+    let mut doc = SheetDocument::open("Tall.xlsx", &kition_sheet_engine::io::save_bytes(&wb, "Tall.xlsx").unwrap()).unwrap();
+    let start = Instant::now();
+    let Err(error) = doc.execute("file.export", json!({ "format": "png" })) else { panic!("not refused") };
+    assert!(error.contains("too large to export as one picture"), "{error}");
+    assert!(start.elapsed() < Duration::from_secs(10), "{:?}", start.elapsed());
 }

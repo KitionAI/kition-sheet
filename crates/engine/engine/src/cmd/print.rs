@@ -958,6 +958,15 @@ fn filled(sh: &Sheet, range: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
     stored.chain(spilled)
 }
 
+/// The first and the last column of `first..=last` in which `row` has a value.
+pub fn row_filled(sh: &Sheet, row: u32, first: u32, last: u32) -> Option<(u32, u32)> {
+    if first > last {
+        return None;
+    }
+    let cells = filled(sh, RangeRef::new(CellRef::new(row, first), CellRef::new(row, last)));
+    cells.fold(None, |ends, c| Some(ends.map_or((c.col, c.col), |(first, last): (u32, u32)| (first.min(c.col), last.max(c.col)))))
+}
+
 /// The first and the last cell of each row of `area` that has a value: the only ones with empty cells
 /// up to its edge, so the only ones whose text can run on past it.
 pub fn row_ends(sh: &Sheet, area: RangeRef) -> Vec<CellRef> {

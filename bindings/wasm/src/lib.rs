@@ -104,7 +104,7 @@ const MIN_ROWS: u32 = 100;
 /// The room an icon of a conditional format takes before a cell's text.
 const ICON_ROOM: f64 = 15.0;
 /// Text that runs on is followed at most this many columns past the area drawn, and looked for as
-/// far beside it.
+/// far beside it; for a part of a picture, among all the cells the picture shows.
 const OVERFLOW_COLS: u32 = 20;
 
 pub(crate) const WHITE: Rgba = [255, 255, 255, 255];
@@ -234,9 +234,9 @@ struct Paint {
     editor: bool,
     /// The row and column headings.
     headings: bool,
-    /// A picture of some columns, the first and the last: the text of cells beside them does not
-    /// run on into it, and that of its own cells does, over the parts it is painted in.
-    columns: Option<(u32, u32)>,
+    /// A picture of these cells: of the cells beside them it shows no more than the line they share,
+    /// and the text of its own runs on over all the parts it is painted in.
+    cells: Option<RangeRef>,
     /// The grid's own colours: the host's scheme in the editor ([`scheme`]), light in every
     /// picture of the workbook.
     palette: &'static scheme::Palette,
@@ -983,7 +983,7 @@ impl SheetDocument {
         let Some(sheet) = st.wb.active() else { return Canvas::new(width, height, background).px };
         // The editor's grid in the host's scheme; a plain picture of the sheet is always light.
         let palette = if plain { &scheme::Palette::LIGHT } else { self.scheme.palette() };
-        let paint = Paint { plain, editor: true, headings: !plain && sheet.show_headings, columns: None, palette };
+        let paint = Paint { plain, editor: true, headings: !plain && sheet.show_headings, cells: None, palette };
         self.paint_sheet(&st.wb, si, sheet, self.extent(), (x, y, scale, width, height), paint)
     }
 
@@ -1006,8 +1006,11 @@ impl SheetDocument {
         let r1 = view::row_at(sheet, (y1 - head_h).max(0.0)).min(rows - 1);
         let (grid_right, grid_bottom) = (to_x(Self::col_x(sheet, c1 + 1)), to_y(Self::row_y(sheet, r1 + 1)));
         let line = scale.clamp(1.0, 2.0).round();
-        // The cells drawn, with the columns beside them whose text can run into the area.
-        let beside = RangeRef::new(CellRef::new(r0, c0.saturating_sub(OVERFLOW_COLS)), CellRef::new(r1, (c1 + OVERFLOW_COLS).min(cols - 1)));
+        // The cells drawn, with the columns beside them whose text can run into the area: in a
+        // picture all it shows, for a text may be longer than a part it is painted in.
+        let near = (c0.saturating_sub(OVERFLOW_COLS), (c1 + OVERFLOW_COLS).min(cols - 1));
+        let (first, last) = paint.cells.map_or(near, |shown| (shown.start.col.min(c0), shown.end.col.max(c1)));
+        let beside = RangeRef::new(CellRef::new(r0, first), CellRef::new(r1, last));
         let merges: Vec<RangeRef> = sheet.merges.iter().filter(|m| m.intersects(&beside)).copied().collect();
         let merge_of = |c: CellRef| merges.iter().find(|m| m.contains(c)).copied();
         // Conditional formats, evaluated as Kition Sheet's grid does (`apply_conditional`).
@@ -1037,11 +1040,19 @@ impl SheetDocument {
                 continue;
             }
             // The nearest cell with content on either side too, while the row is empty at that edge:
-            // its text may run on into the area. A picture of a range shows its own cells only.
+            // its text may run on into the area. A picture shows that of its own cells only.
             let full = |c: &u32| !empty(CellRef::new(r, *c));
-            let (first, last) = paint.columns.unwrap_or((0, MAX_COLS - 1));
-            let left = (!full(&c0)).then(|| (beside.start.col.max(first)..c0).rev().find(full)).flatten();
-            let right = (!full(&c1)).then(|| (c1 + 1..=beside.end.col.min(last)).find(full)).flatten();
+            let (left, right) = match paint.cells {
+                Some(shown) => {
+                    let of_picture = |first: u32, last: u32| {
+                        kition_sheet_engine::cmd::print::row_filled(sheet, r, first, last).filter(|_| (shown.start.row..=shown.end.row).contains(&r))
+                    };
+                    let left = c0.checked_sub(1).filter(|_| !full(&c0)).and_then(|last| of_picture(shown.start.col, last));
+                    let right = (!full(&c1)).then_some(c1 + 1).and_then(|first| of_picture(first, shown.end.col));
+                    (left.map(|(_, last)| last), right.map(|(first, _)| first))
+                }
+                None => ((!full(&c0)).then(|| (first..c0).rev().find(full)).flatten(), (!full(&c1)).then(|| (c1 + 1..=last).find(full)).flatten()),
+            };
             for c in left.into_iter().chain(c0..=c1).chain(right) {
                 if view::col_w(sheet, c) == 0.0 {
                     continue;
@@ -1053,6 +1064,23 @@ impl SheetDocument {
                     Some(m) => m,
                     None => RangeRef::new(cell, cell),
                 };
+                // Where the cell is one of those a picture shows, and else which of its lines (top,
+                // bottom, left, right) is one of theirs too.
+                let shown = paint.cells.is_none_or(|shown| shown.intersects(&range));
+                let shared = paint.cells.filter(|_| !shown).map_or([true; 4], |shown| {
+                    let (a, b) = (shown, range);
+                    let over = a.start.col <= b.end.col && b.start.col <= a.end.col;
+                    let beside = a.start.row <= b.end.row && b.start.row <= a.end.row;
+                    [
+                        over && b.start.row == a.end.row + 1,
+                        over && a.start.row == b.end.row + 1,
+                        beside && b.start.col == a.end.col + 1,
+                        beside && a.start.col == b.end.col + 1,
+                    ]
+                });
+                if shared == [false; 4] {
+                    continue;
+                }
                 let anchor = range.start;
                 let (style, look) = shown_style(wb, si, sheet, anchor, &mut conditional);
                 let (dx0, dy0, dx1, dy1) = Self::cell_rect(sheet, range);
@@ -1068,18 +1096,19 @@ impl SheetDocument {
                         Some(rgb([0, 1, 2].map(|i| ((u16::from(fg[i]) + u16::from(bg[i]) * 3) / 4) as u8)))
                     }
                 });
-                if let Some(fill) = fill {
+                if let Some(fill) = fill.filter(|_| shown) {
                     canvas.fill(Rect { x0: rect.x0 + line, y0: rect.y0 + line, ..rect }, fill);
-                } else if range.start != range.end {
+                } else if shown && range.start != range.end {
                     // No gridlines inside a merged area.
                     canvas.fill(Rect { x0: rect.x0 + line, y0: rect.y0 + line, ..rect }, palette.background);
                 }
-                for (border, edge) in [
+                let borders = [
                     (style.borders.top, (rect.x0, rect.y0, rect.x1, rect.y0)),
                     (style.borders.bottom, (rect.x0, rect.y1, rect.x1, rect.y1)),
                     (style.borders.left, (rect.x0, rect.y0, rect.x0, rect.y1)),
                     (style.borders.right, (rect.x1, rect.y0, rect.x1, rect.y1)),
-                ] {
+                ];
+                for ((border, edge), _) in borders.into_iter().zip(shared).filter(|(_, shared)| *shared) {
                     let width = match border.style {
                         BorderStyle::None => continue,
                         BorderStyle::Medium | BorderStyle::MediumDashed | BorderStyle::MediumDashDot | BorderStyle::Double => 2.0,
@@ -1094,6 +1123,9 @@ impl SheetDocument {
                         canvas.vline(ax.round() - (width / 2.0).floor(), ay, by + width / 2.0, width.round(), color);
                     }
                 }
+                if !shown {
+                    continue;
+                }
                 let mut text_rect = rect;
                 if let Some(look) = &look {
                     if let Some((fraction, color, gradient)) = look.bar {
@@ -1106,7 +1138,7 @@ impl SheetDocument {
                 }
                 if !look.as_ref().is_some_and(|look| look.hide_value) {
                     self.paint_text(
-                        &mut canvas,
+                        Some(&mut canvas),
                         wb,
                         sheet,
                         anchor,
@@ -1350,11 +1382,12 @@ impl SheetDocument {
     /// narrow; text wider than its cell runs on into empty neighbours (right of left-aligned text, left of
     /// right-aligned text, both ways from centred text); a checkbox cell draws its box; turned
     /// text (`format.orientation`) is drawn turned, vertical text stacked. Answers the first and the
-    /// last column the text is seen in.
+    /// last column the text is seen in; without a `canvas` that alone, which asks nothing of the
+    /// height of `rect`.
     #[allow(clippy::too_many_arguments)]
     fn paint_text(
         &self,
-        canvas: &mut Canvas,
+        mut canvas: Option<&mut Canvas>,
         wb: &Workbook,
         sheet: &Sheet,
         cell: CellRef,
@@ -1372,7 +1405,9 @@ impl SheetDocument {
         if style.checkbox
             && let Value::Bool(checked) = value
         {
-            paint_checkbox(canvas, rect, scale, style, checked, resolve(style.font.color, wb), palette);
+            if let Some(canvas) = canvas {
+                paint_checkbox(canvas, rect, scale, style, checked, resolve(style.font.color, wb), palette);
+            }
             return seen;
         }
         if value.is_empty() {
@@ -1404,7 +1439,9 @@ impl SheetDocument {
         let color = color.or_else(|| resolve(style.font.color, wb)).unwrap_or(auto);
         let numeric = numeric || matches!(value, Value::Number(_));
         if style.align.rotation != 0 {
-            self.paint_turned(canvas, &text, style, rect, scale, color);
+            if let Some(canvas) = canvas {
+                self.paint_turned(canvas, &text, style, rect, scale, color);
+            }
             return seen;
         }
         // Rich text runs, drawn while the cell shows its text as it is (not a formula, not
@@ -1416,7 +1453,9 @@ impl SheetDocument {
             _ => None,
         };
         if style.align.wrap && !numeric {
-            self.paint_wrapped(canvas, &text, font, size, style, rect, scale, color, rich.as_ref());
+            if let Some(canvas) = canvas {
+                self.paint_wrapped(canvas, &text, font, size, style, rect, scale, color, rich.as_ref());
+            }
             return seen;
         }
         text = text.lines().next().unwrap_or_default().to_owned();
@@ -1499,14 +1538,16 @@ impl SheetDocument {
             // Over the gridlines the text passes: the cell's fill, else the grid as an empty cell
             // is drawn in this scheme.
             let background = solid_fill(style, wb).unwrap_or(palette.background);
-            if clip.x1 > rect.x1 {
+            if let Some(canvas) = canvas.as_deref_mut().filter(|_| clip.x1 > rect.x1) {
                 canvas.fill(Rect { x0: rect.x1 - scale, y0: rect.y0 + scale, x1: clip.x1 - scale, y1: rect.y1 }, background);
             }
-            if clip.x0 < rect.x0 {
+            if let Some(canvas) = canvas.as_deref_mut().filter(|_| clip.x0 < rect.x0) {
                 canvas.fill(Rect { x0: clip.x0 + scale, y0: rect.y0 + scale, x1: rect.x0 + scale, y1: rect.y1 }, background);
             }
         }
-        Segment::draw_all(&segments, canvas, x, baseline, clip);
+        if let Some(canvas) = canvas {
+            Segment::draw_all(&segments, canvas, x, baseline, clip);
+        }
         seen
     }
 
@@ -1846,7 +1887,7 @@ impl SheetDocument {
     /// drawn as the grid draws them without gridlines or headings, on a white margin. `scale` 1 to
     /// 4 (default 1: 96 dpi).
     fn export_picture(&self, params: &Json) -> Result<Json, String> {
-        const MARGIN: f64 = 20.0;
+        use export::MARGIN;
         let st = self.session.active().ok_or("No workbook is open.")?;
         let wb = &st.wb;
         let scale = params.get("scale").and_then(Json::as_f64).filter(|v| v.is_finite()).unwrap_or(1.0).clamp(1.0, 4.0);
@@ -1855,7 +1896,12 @@ impl SheetDocument {
         let sheet = wb.sheet(si).ok_or("No workbook is open.")?;
         let range = match given {
             Some(r) => RangeRef::parse(r.rsplit('!').next().unwrap_or(r)).ok_or_else(|| format!("not a range: `{r}`"))?,
-            None => self.picture_range(wb, si, sheet),
+            None => {
+                // One already too large is refused before the texts in it are measured.
+                let printed = export::printed(sheet);
+                export::picture_size(sheet, printed, scale)?;
+                self.with_running_text(wb, si, sheet, printed)
+            }
         };
         st.shows_its_pictures(&[(si, range)]).map_err(engine_error)?;
         // The active sheet as the editor lays it out; another as its used range does. Text may run
@@ -1863,14 +1909,7 @@ impl SheetDocument {
         let (cols, rows) = if si == wb.active_sheet { self.extent() } else { Self::sheet_extent(sheet) };
         let extent = (cols.max(range.end.col.saturating_add(1)), rows);
         let (x0, y0) = (Self::col_x(sheet, range.start.col), Self::row_y(sheet, range.start.row));
-        let (x1, y1) = (Self::col_x(sheet, range.end.col + 1), Self::row_y(sheet, range.end.row + 1));
-        let w = ((x1 - x0 + 2.0 * MARGIN) * scale).ceil().max(1.0);
-        let h = ((y1 - y0 + 2.0 * MARGIN) * scale).ceil().max(1.0);
-        // Pictures larger than this are refused rather than allocated (400 megapixels).
-        if w * h > 400_000_000.0 {
-            return Err("The sheet is too large to export as one picture; export a smaller range.".into());
-        }
-        let (w, h) = (w as u32, h as u32);
+        let (w, h) = export::picture_size(sheet, range, scale)?;
         let mut image = vec![255u8; (w as usize) * (h as usize) * 4];
         let tile = MAX_RENDER_SIDE.min(4096);
         let mut ty = 0;
@@ -1880,13 +1919,7 @@ impl SheetDocument {
             while tx < w {
                 let tw = tile.min(w - tx);
                 let at = (x0 - MARGIN + f64::from(tx) / scale, y0 - MARGIN + f64::from(ty) / scale, scale, tw, th);
-                let paint = Paint {
-                    plain: true,
-                    editor: false,
-                    headings: false,
-                    columns: Some((range.start.col, range.end.col)),
-                    palette: &scheme::Palette::LIGHT,
-                };
+                let paint = Paint { plain: true, editor: false, headings: false, cells: Some(range), palette: &scheme::Palette::LIGHT };
                 let px = self.paint_sheet(wb, si, sheet, extent, at, paint);
                 for row in 0..th {
                     let from = (row as usize) * (tw as usize) * 4;
