@@ -5,7 +5,7 @@ use crate::{
 };
 use kition_kit::Under;
 use kition_sheet_engine::{
-    core::{CellRef, RangeRef, Value as CellValue},
+    core::{RangeRef, Value as CellValue},
     model::StyleId,
 };
 use serde_json::{Value, json};
@@ -25,11 +25,7 @@ impl SheetDocument {
                 // through cell.set. The composed text may create new formula
                 // dependencies or a fitted height.
                 let state = self.doc_state()?;
-                let at = params
-                    .get("cell")
-                    .and_then(Value::as_str)
-                    .and_then(|text| CellRef::parse(text.rsplit('!').next().unwrap_or(text)))
-                    .unwrap_or(state.selection.active);
+                let at = params.get("cell").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in).unwrap_or(state.selection.active);
                 let current = state.wb.sheet(si).and_then(|sheet| sheet.cell(at)).map(|cell| cell.input_text()).unwrap_or_default();
                 let symbol = params.get("char").and_then(Value::as_str).unwrap_or_default();
                 let mut entry = json!({"cell":at.a1(),"input":format!("{current}{symbol}")});
@@ -104,12 +100,7 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let Some(sheet) = state.wb.sheet(si) else { return Ok(None) };
         let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
-        let at = params
-            .get("at")
-            .and_then(Value::as_str)
-            .and_then(|text| text.rsplit('!').next())
-            .and_then(CellRef::parse)
-            .unwrap_or(state.selection.active);
+        let at = params.get("at").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in).unwrap_or(state.selection.active);
         let sid = ids::sheet_tool_id(sheet);
         let mut under = Under::default();
         under.objects.push(json!(sid));
@@ -168,7 +159,7 @@ impl SheetDocument {
         if kdm.kdm_state().map_entries(&axes.object, "constraints").is_err() {
             return Ok(None);
         }
-        let explicit = params.get("cell").and_then(Value::as_str).and_then(|cell| cell.rsplit('!').next()).and_then(CellRef::parse);
+        let explicit = params.get("cell").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in);
         let sources = if let Some(at) = explicit {
             BTreeSet::from([at])
         } else {

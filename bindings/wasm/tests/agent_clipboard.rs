@@ -180,3 +180,24 @@ fn an_agent_pastes_on_the_sheet_it_names() {
     assert_eq!(doc.editor_state(), before);
     the_cut_still_pastes(&mut doc);
 }
+
+/// However the address of a paste is written, the facts the call holds are those of the cell it writes.
+#[test]
+fn an_address_reads_the_same_for_the_facts_and_the_write() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("sheet.insert", json!({ "name": "Archive" })).unwrap();
+    doc.execute("cell.set", json!({ "cell": "Archive!F1", "input": "mine" })).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": 0 })).unwrap();
+    doc.execute("select.set", json!({ "range": "F1" })).unwrap();
+    doc.version().unwrap();
+    let facts = |doc: &mut SheetDocument, at: &str| {
+        let under = doc.under("edit.paste", &json!({ "at": at, "text": "43" })).unwrap();
+        assert!(under.is_some());
+        serde_json::to_value(under).unwrap()
+    };
+    for (at, cell) in [("Archive!B9:B9", "Archive!B9"), ("Archive!B11 ", "Archive!B11"), ("Archive!C14:B13", "Archive!B13")] {
+        assert_eq!(facts(&mut doc, at), facts(&mut doc, cell), "{at}");
+        call(&mut doc, &[("edit.paste", json!({ "at": at, "text": "43" }))]).unwrap();
+        assert_eq!((value(&mut doc, cell), value(&mut doc, "Archive!F1")), (json!(43.0), json!("mine")), "{at}");
+    }
+}

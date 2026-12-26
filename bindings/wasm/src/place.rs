@@ -522,7 +522,7 @@ impl SheetDocument {
             && self.call_clipboard.current().is_none()
             && let Some(text) = params.get("text").and_then(Value::as_str)
         {
-            let at = params.get("at").and_then(Value::as_str).and_then(area).map(|range| range.start).unwrap_or(state.selection.current().start);
+            let at = params.get("at").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in).unwrap_or(state.selection.current().start);
             let values = kition_sheet_engine::cmd::edit::parse_tsv(text);
             let mut entry = json!({"sheet":si,"range":at.a1(),"values":values});
             if let Some(value) = params.get("sheet") {
@@ -738,10 +738,7 @@ impl SheetDocument {
                     fields.push("name");
                 }
                 under.premises.push(premise(target_id.clone(), fields));
-                if let Some(at) = params.get("at").and_then(Value::as_str).and_then(|text| {
-                    let body = text.rsplit_once('!').map_or(text, |(_, body)| body);
-                    kition_sheet_engine::core::CellRef::parse(body)
-                }) {
+                if let Some(at) = params.get("at").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in) {
                     window(&mut under, &target_id, "rows", at.row as usize, at.row as usize + 1);
                     window(&mut under, &target_id, "columns", at.col as usize, at.col as usize + 1);
                 }
@@ -749,8 +746,7 @@ impl SheetDocument {
             under.premises.push(premise(sid.clone(), ["~chartStack"]));
         }
         if matches!(command, "chart.set" | "chart.changeType")
-            && let Some(at) =
-                params.get("at").and_then(Value::as_str).and_then(|text| text.rsplit('!').next()).and_then(kition_sheet_engine::core::CellRef::parse)
+            && let Some(at) = params.get("at").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in)
         {
             window(&mut under, &sid, "rows", at.row as usize, at.row as usize + 1);
             window(&mut under, &sid, "columns", at.col as usize, at.col as usize + 1);

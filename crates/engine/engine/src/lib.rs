@@ -481,14 +481,13 @@ impl Session {
         }
         // A cell parameter that names no cell is refused, not taken as "the selection".
         for key in ["cell", "at", "location", "fromCell"] {
-            if let Some(Json::String(text)) = params.get(key) {
-                let body = cmd::split_sheet(text).1;
-                if kition_sheet_core::CellRef::parse(body).is_none() && kition_sheet_core::RangeRef::parse(body).is_none() {
-                    return Err(EngineError::BadParams {
-                        cmd: id.to_string(),
-                        msg: format!("`{key}` is a cell such as B3 (or Sheet2!B3), got `{text}`"),
-                    });
-                }
+            if let Some(Json::String(text)) = params.get(key)
+                && cmd::cell_in(text).is_none()
+            {
+                return Err(EngineError::BadParams {
+                    cmd: id.to_string(),
+                    msg: format!("`{key}` is a cell such as B3 (or Sheet2!B3), got `{text}`"),
+                });
             }
         }
         if spec.undoable {

@@ -114,7 +114,7 @@ impl SheetDocument {
             && self.call_clipboard.current().is_none()
             && let Some(text) = params.get("text").and_then(Value::as_str)
         {
-            let at = params.get("at").and_then(Value::as_str).and_then(area).map(|range| range.start).unwrap_or(state.selection.current().start);
+            let at = params.get("at").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in).unwrap_or(state.selection.current().start);
             return self.shared_edit_premises(
                 "range.setValues",
                 &json!({"sheet":si,"range":at.a1(),"values":kition_sheet_engine::cmd::edit::parse_tsv(text)}),

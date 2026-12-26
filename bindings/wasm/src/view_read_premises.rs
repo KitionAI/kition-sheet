@@ -204,7 +204,7 @@ impl SheetDocument {
                     .collect(),
             ))
         } else {
-            let Some(at) = params.get("cell").and_then(Value::as_str).and_then(|cell| cell.rsplit('!').next()).and_then(CellRef::parse) else {
+            let Some(at) = params.get("cell").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in) else {
                 return Ok(None);
             };
             let text = sheet.cell(at).map(|cell| cell.input_text()).unwrap_or_default();
@@ -302,7 +302,7 @@ impl SheetDocument {
         let mut under = Under::default();
         let mut fields: Vec<String> = Vec::new();
         let mut spans = Vec::new();
-        let point = |key: &str| params.get(key).and_then(Value::as_str).and_then(|text| text.rsplit('!').next()).and_then(CellRef::parse);
+        let point = |key: &str| params.get(key).and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in);
         let rectangle = |r: RangeRef| (Some((r.start.row, r.end.row)), Some((r.start.col, r.end.col)));
         match command {
             "spelling.change" if params.get("all").and_then(Value::as_bool) == Some(true) => {

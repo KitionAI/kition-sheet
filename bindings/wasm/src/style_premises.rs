@@ -1,7 +1,7 @@
 //! Named cell styles hold their chosen definition, not the workbook's other styles.
 use crate::{
     SheetDocument, ids,
-    place::{area, merged, premise, window},
+    place::{merged, premise, window},
 };
 use kition_kit::Under;
 use serde_json::{Value, json};
@@ -26,12 +26,7 @@ impl SheetDocument {
         } else {
             let Some(sheet) = wb.sheet(si) else { return Ok(None) };
             let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { return Ok(None) };
-            let at = params
-                .get("fromCell")
-                .and_then(Value::as_str)
-                .and_then(area)
-                .filter(|range| range.is_single())
-                .map_or(state.selection.active, |range| range.start);
+            let at = params.get("fromCell").and_then(Value::as_str).and_then(kition_sheet_engine::cmd::cell_in).unwrap_or(state.selection.active);
             let (Some(row), Some(col)) = (axes.rows.get(at.row as usize), axes.cols.get(at.col as usize)) else { return Ok(None) };
             let sid = ids::sheet_tool_id(sheet);
             let mut under = Under::default();

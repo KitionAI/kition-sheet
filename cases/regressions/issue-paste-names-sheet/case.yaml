@@ -4,8 +4,9 @@ feature: sheet.edit.clipboard
 intent: >-
   A paste whose cell names a sheet (Archive!B7) writes that sheet, whichever sheet is in view:
   text, a web table, a copy, a cut, values only. The sheet in view, its cells and its selection
-  stay. A sheet that is not there, and a cell and a sheet that disagree, are refused; so is moving
-  cells from or to a sheet that is not in view.
+  stay. However the address is written (B7:B7, a space after it), the cell checked, held and
+  written is one. A sheet that is not there, and a cell and a sheet that disagree, are refused; so
+  is moving cells from or to a sheet that is not in view.
 layer: gate
 dimension: data-safety
 source:
@@ -21,6 +22,10 @@ steps:
       package: kition-sheet-kit
       test: agent_clipboard
       filter: an_agent_pastes_on_the_sheet_it_names
+  - cargo-test:
+      package: kition-sheet-kit
+      test: agent_clipboard
+      filter: an_address_reads_the_same_for_the_facts_and_the_write
   - cargo-test:
       package: kition-sheet
       test: paste_target_sheet

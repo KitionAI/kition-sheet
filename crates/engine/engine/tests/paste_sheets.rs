@@ -96,6 +96,45 @@ fn a_sheet_that_is_not_there_or_named_twice_is_refused() {
     assert_eq!(value(&s, "Archive", "B7"), Value::Number(42.0));
 }
 
+/// However an address is written, the cell a paste is told is the cell it writes: a range gives its
+/// upper-left cell, and only a call without `at` pastes at the selection.
+#[test]
+fn a_paste_writes_the_cell_its_address_reads_as() {
+    for at in ["Archive!B7", "Archive!B7:B7", "Archive!B7 ", "Archive!$B$7", "Archive!C9:B7", "'Archive'! B7"] {
+        let html = json!("<table><tr><td>42</td></tr></table>");
+        for params in [json!({"at": at, "text": "42"}), json!({"at": at, "text": "42", "html": html}), json!({"at": at})] {
+            let mut s = books();
+            run(&mut s, "cell.set", json!({"cell": "Archive!C1", "input": "mine"}));
+            run(&mut s, "cell.set", json!({"cell": "A1", "input": "42"}));
+            run(&mut s, "edit.copy", json!({"range": "A1"}));
+            assert_eq!(leased(&s, &params), ["Archive!B7"], "{params}");
+            run(&mut s, "edit.paste", params.clone());
+            assert_eq!(value(&s, "Archive", "B7"), Value::Number(42.0), "{params}");
+            assert_eq!((value(&s, "Archive", "C1"), value(&s, "Data", "C1")), (Value::text("mine"), Value::Empty), "{params}");
+        }
+    }
+    for at in ["Archive!", "Archive!B", "Archive!B7:", "Archive!B7,C9", "seven"] {
+        let mut s = books();
+        let before = s.doc().unwrap().wb.clone();
+        let error = s.execute("edit.paste", json!({"at": at, "text": "42"})).unwrap_err().to_string();
+        assert!(error.contains(&format!("got `{at}`")), "{error}");
+        assert!(std::sync::Arc::ptr_eq(&before, &s.doc().unwrap().wb), "{at}");
+    }
+    let mut s = books();
+    run(&mut s, "edit.paste", json!({"at": null, "text": "42"}));
+    assert_eq!(value(&s, "Data", "C1"), Value::Number(42.0));
+}
+
+/// The same for the other places a call gives as a cell.
+#[test]
+fn a_cell_given_as_a_range_is_not_the_selected_one() {
+    let mut s = books();
+    run(&mut s, "cell.set", json!({"cell": "B7:B7", "input": "42"}));
+    assert_eq!((value(&s, "Data", "B7"), value(&s, "Data", "C1")), (Value::Number(42.0), Value::Empty));
+    run(&mut s, "sparkline.insert", json!({"range": "A1:A2", "location": "E2 ", "kind": "line"}));
+    assert_eq!(s.doc().unwrap().wb.active().unwrap().sparklines.first().unwrap().cell, CellRef::parse("E2").unwrap());
+}
+
 #[test]
 fn cells_are_not_moved_on_a_sheet_the_call_did_not_name() {
     for params in [json!({"from": "Archive!A1", "to": "B7"}), json!({"from": "A1", "to": "Archive!B7"})] {

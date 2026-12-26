@@ -390,8 +390,16 @@ pub(crate) fn split_sheet(r: &str) -> (Option<String>, &str) {
     }
 }
 
+/// The cell an address names, its sheet aside: the one reading of a cell parameter, for the check of
+/// a call, the facts it holds and its run. A range (`B7:C9`) names its upper-left cell.
+pub fn cell_in(address: &str) -> Option<CellRef> {
+    RangeRef::parse(split_sheet(address).1).map(|range| range.start)
+}
+
+/// The cell `key` names; `None` when the call does not give it ([`Session::execute`] refuses one
+/// that names no cell).
 pub(crate) fn cell_param(p: &Json, key: &str) -> Option<CellRef> {
-    str_param(p, key).and_then(|t| CellRef::parse(split_sheet(t).1))
+    str_param(p, key).and_then(cell_in)
 }
 
 /// Applies an edit to a copy of the active workbook, then recalculates and commits it.

@@ -2419,8 +2419,7 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad(CMD, "the whole sheet can't be moved"));
     }
     let to = str_param(p, "to").ok_or_else(|| bad(CMD, "missing `to`"))?;
-    let to = split_sheet(to).1;
-    let to = CellRef::parse(to).or_else(|| RangeRef::parse(to).map(|r| r.start)).ok_or_else(|| bad(CMD, format!("not a cell: `{to}`")))?;
+    let to = super::cell_in(to).ok_or_else(|| bad(CMD, format!("not a cell: `{to}`")))?;
     let to = if rows {
         CellRef::new(to.row, 0)
     } else if cols {
