@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
 use kition_kit::session::{BlobSource, Damage, KitModel, MemoryBlobs};
-use kition_sheet_calc::manual::{keep_results, same_entries};
+use kition_sheet_calc::Calc;
+use kition_sheet_calc::manual::same_entries;
 use kition_sheet_model::{CalcMode, StructuralEdit, Workbook};
 
 use crate::blob_gc::{BlobIndex, Moved};
@@ -167,7 +168,7 @@ impl SheetSession {
             .iter()
             .map(|sheet| held.sheet_index(&sheet.name).filter(|&i| held.sheet(i).is_some_and(|old| same_entries(old, sheet))))
             .collect();
-        keep_results(held, view, |sheet, cell| Some(((*was.get(sheet)?)?, cell)));
+        Calc::new().keep_results(held, view, |sheet, cell| Some(((*was.get(sheet)?)?, cell)));
     }
 
     pub fn model(&self) -> &SheetModel {

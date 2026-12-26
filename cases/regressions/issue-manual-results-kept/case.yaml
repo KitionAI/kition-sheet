@@ -5,7 +5,9 @@ intent: >-
   A workbook in manual calculation keeps the results its file holds, also those of functions the
   engine does not know, through opening, an edit that moves cells, an undo and the change of
   another person. New results are calculated when asked for, for a formula typed in, and for a
-  file that asks for a full calculation.
+  file that asks for a full calculation. A formula calculated among held results reads them, what
+  reads an array keeps its result when the array is entered or moved, and a formula whose name is
+  deleted shows the error.
 layer: gate
 dimension: data-safety
 source:

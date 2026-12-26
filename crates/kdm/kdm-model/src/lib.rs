@@ -71,7 +71,7 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Schema, Tx};
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
-use kition_sheet_calc::manual::keep_results;
+use kition_sheet_calc::Calc;
 use kition_sheet_core::CellRef;
 use kition_sheet_model::{CalcMode, Workbook};
 
@@ -370,7 +370,7 @@ impl SheetModel {
         self.cell_index = index;
         recalc(&mut workbook);
         // No cell moved.
-        keep_results(&self.workbook, &mut workbook, |sheet, cell| Some((sheet, cell)));
+        Calc::new().keep_results(&self.workbook, &mut workbook, |sheet, cell| Some((sheet, cell)));
         self.workbook = workbook;
         self.ids = ids;
         self.shapes.extend(shapes);
@@ -421,7 +421,7 @@ impl SheetModel {
                 Some((i, moved(&before.rows, &now.rows), moved(&before.cols, &now.cols)))
             })
             .collect();
-        keep_results(&self.workbook, workbook, |sheet, cell| {
+        Calc::new().keep_results(&self.workbook, workbook, |sheet, cell| {
             let (sheet, rows, cols) = sheets.get(sheet)?.as_ref()?;
             let line = |lines: &[Option<u32>], at: u32| *lines.get(at as usize)?;
             Some((*sheet, CellRef::new(line(rows, cell.row)?, line(cols, cell.col)?)))
@@ -431,7 +431,7 @@ impl SheetModel {
 
 /// Recalculates every formula (results are not stored in the KDM state).
 fn recalc(wb: &mut Workbook) {
-    kition_sheet_calc::Calc::new().recalc_all(wb);
+    Calc::new().recalc_all(wb);
 }
 
 impl std::fmt::Debug for SheetModel {

@@ -2,7 +2,7 @@
 //! ones: opening it, an edit that moves cells, an undo and another person's change leave them,
 //! also those of functions this engine does not know.
 
-use kition_sheet_core::{CellRef, Value};
+use kition_sheet_core::{CellError, CellRef, Value};
 use kition_sheet_engine::{DocState, MemoryBlobs, Session, Version};
 use kition_sheet_model::{CalcMode, Cell, Formula, Workbook};
 use serde_json::{Value as Json, json};
@@ -91,6 +91,68 @@ fn a_formula_without_a_result_is_calculated_alone() {
     s.add_document(DocState::new(wb, None, "Pay".into()));
     assert_eq!(number(&s.doc().unwrap().wb, "B3"), Some(15.0));
     assert_eq!(results(&s, ["B1", "B2"]), HELD);
+}
+
+/// A formula with the result a file holds for it; without one, a formula not calculated yet.
+fn formula(text: &str, result: Option<f64>) -> Cell {
+    let mut cell = result.map_or_else(Cell::default, |number| Cell::value(Value::Number(number)));
+    cell.formula = Some(Formula::new(text).into());
+    cell
+}
+
+/// A document of `cells`, in manual calculation.
+fn held(cells: &[(&str, &str, Option<f64>)]) -> Session {
+    let mut wb = workbook(false);
+    for &(cell, text, result) in cells {
+        wb.sheet_mut(0).unwrap().set_cell(at(cell), formula(text, result));
+    }
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Pay".into()));
+    s
+}
+
+#[test]
+fn a_calculated_formula_reads_the_results_that_are_held() {
+    let mut s = held(&[("D1", "2+3", Some(9.0)), ("E1", "D1*2", None), ("F1", "E1+D1", None)]);
+    let is = |s: &Session, cells: [&str; 3], what: &str| {
+        let wb = &s.doc().unwrap().wb;
+        assert_eq!(cells.map(|cell| number(wb, cell)), [Some(9.0), Some(18.0), Some(27.0)], "{what}");
+    };
+    is(&s, ["D1", "E1", "F1"], "opened: the 9 the file shows, and what follows from it");
+    run(&mut s, "row.insert", json!({ "rows": "1:1" }));
+    is(&s, ["D2", "E2", "F2"], "a row inserted above");
+    run(&mut s, "cell.set", json!({ "cell": "G2", "input": "=D2+1" }));
+    assert_eq!(number(&s.doc().unwrap().wb, "G2"), Some(10.0));
+}
+
+#[test]
+fn what_reads_an_array_keeps_its_result_when_the_array_is_entered_or_moved() {
+    let mut s = held(&[("E1", "SUM(D1:D3)", Some(100.0))]);
+    run(&mut s, "cell.set", json!({ "cell": "D1", "input": "=SEQUENCE(3)" }));
+    let wb = &s.doc().unwrap().wb;
+    assert_eq!((number(wb, "D3"), number(wb, "E1")), (Some(3.0), Some(100.0)), "entered");
+    run(&mut s, "row.insert", json!({ "rows": "1:1" }));
+    let wb = &s.doc().unwrap().wb;
+    assert_eq!((number(wb, "D4"), number(wb, "E2")), (Some(3.0), Some(100.0)), "moved");
+    run(&mut s, "formula.calculateNow", json!({}));
+    assert_eq!(number(&s.doc().unwrap().wb, "E2"), Some(6.0), "asked for");
+}
+
+#[test]
+fn a_formula_whose_name_is_deleted_says_so() {
+    let mut s = held(&[("D1", "rate*2", Some(7.0)), ("D2", "twice", Some(8.0)), ("D3", "other", Some(9.0))]);
+    for (name, refers) in [("rate", "=$A$1"), ("twice", "=rate*2"), ("other", "=$A$1")] {
+        run(&mut s, "name.define", json!({ "name": name, "refersTo": refers }));
+    }
+    let shows = |s: &Session| ["D1", "D2", "D3"].map(|cell| s.doc().unwrap().wb.sheet(0).unwrap().value(at(cell)));
+    let before = [7.0, 8.0, 9.0].map(Value::Number);
+    assert_eq!(shows(&s), before, "names defined");
+    run(&mut s, "name.delete", json!({ "name": "rate" }));
+    let gone = Value::Error(CellError::Name);
+    assert_eq!(shows(&s), [gone.clone(), gone, Value::Number(9.0)], "the name, and one defined by it");
+    assert_eq!(results(&s, ["B1", "B2"]), HELD, "the others keep their results");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(shows(&s), before, "undone");
 }
 
 /// Sends `from`'s changes that `to` lacks.

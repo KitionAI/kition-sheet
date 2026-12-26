@@ -729,7 +729,7 @@ impl Calc {
             }
         }
         let all: Vec<Key> = self.graph.nodes.keys().copied().collect();
-        self.run(wb, all, true);
+        self.run(wb, all, false);
     }
 
     /// Updates the graph for cells whose content changed and recalculates what depends on them.
@@ -770,8 +770,7 @@ impl Calc {
         self.graph.settle();
         if wb.calc.mode == CalcMode::Manual {
             // Only the edited formulas themselves are evaluated.
-            let own: Vec<Key> = changed.iter().copied().filter(|k| self.graph.nodes.contains_key(k)).collect();
-            self.run(wb, own, false);
+            self.calculate_alone(wb, changed.to_vec());
             return;
         }
         let mut seeds: Vec<Key> = changed.to_vec();
@@ -823,6 +822,13 @@ impl Calc {
         if std::env::var_os("KITION_SHEET_PROFILE").is_some() {
             eprintln!("recalc: {} seeds, closure {} cells {:.1} ms, run {:.1} ms", seeds.len(), n, t1 - t0, prof_now() - t1);
         }
+    }
+
+    /// Evaluates the formulas of `cells` and no others, also not those that read an array they spill
+    /// (manual calculation).
+    pub(crate) fn calculate_alone(&mut self, wb: &mut Workbook, mut cells: Vec<Key>) {
+        cells.retain(|k| self.graph.nodes.contains_key(k));
+        self.run(wb, cells, true);
     }
 
     fn dirty_closure(&self, _wb: &Workbook, seeds: &[Key]) -> Vec<Key> {
@@ -897,8 +903,10 @@ impl Calc {
         out
     }
 
-    /// Evaluates the dirty set and writes results (and spills) back.
-    fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, full: bool) {
+    /// Evaluates the dirty set and writes results (and spills) back, then what reads the cells that
+    /// spilled, or, with `alone`, only the formulas of the set among it.
+    fn run(&mut self, wb: &mut Workbook, mut dirty: Vec<Key>, alone: bool) {
+        let asked: Option<HashSet<Key>> = alone.then(|| dirty.iter().copied().collect());
         let mut dynamic_again = !self.graph.dynamic.is_empty();
         for _round in 0..8 {
             if dirty.is_empty() {
@@ -1029,9 +1037,6 @@ impl Calc {
                     }
                 }
             }
-            if full {
-                // Everything was already evaluated once; spill dependents need another pass.
-            }
             if std::env::var_os("KITION_SHEET_PROFILE").is_some() {
                 eprintln!("  write-back {:.1} ms", prof_now() - tw);
             }
@@ -1041,6 +1046,9 @@ impl Calc {
                 break;
             }
             dirty = self.dirty_closure(wb, &spill_changes);
+            if let Some(asked) = &asked {
+                dirty.retain(|k| asked.contains(k));
+            }
         }
     }
 }
