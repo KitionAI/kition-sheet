@@ -8,6 +8,7 @@
 - Cells filled with the system's background colour stay white when the workbook is saved. They were written in the text colour, so other programs showed them black.
 - `edit.autoFill` refuses a `source` or `target` it does not read and says how to write it. A wrong `source` filled from the selected cells.
 - `drawing.text` with new words alone keeps a paragraph's list level. It went back to the first one.
+- An agent is told to use `sheet_create` with `from` for a copy and `sheet_export` for another format. `file.saveBytes` answered it the whole file as text, and `file.saveCopy` and `file.print` were offered to it and always refused.
 
 ## 0.2.2026122601
 

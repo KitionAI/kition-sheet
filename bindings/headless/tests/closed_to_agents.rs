@@ -107,3 +107,14 @@ async fn paste_special_is_the_persons_and_the_commands_it_names_do_its_work() {
     assert_eq!(pasted["style"], style, "the format");
     kits.shutdown().await;
 }
+
+/// A command that answers a whole file, as base64 text, is the person's: an agent's copy is made by
+/// `sheet_create` with `from`, and a PDF by `sheet_export`. Its answer took hundreds of thousands of
+/// characters of what the agent can read.
+#[test]
+fn a_whole_file_is_never_answered_to_an_agent() {
+    let closed = closed();
+    for command in ["file.saveCopy", "file.print", "file.saveBytes"] {
+        assert!(closed.iter().any(|(key, _)| key == command), "{command} is in agent.editorOnly");
+    }
+}

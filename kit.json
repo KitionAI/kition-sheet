@@ -194,6 +194,9 @@
     "partIds": "sheet",
     "values": { "kdm.Color": ["rgb", "theme"], "office.TextBody": ["object"] },
     "editorOnly": {
+      "file.saveCopy": "sheet_create {path, from}: a new file made of this one (sheet_run saves the open one after each call)",
+      "file.print": "the sheet_export tool with format pdf",
+      "file.saveBytes": "nothing: sheet_run saves the file; the sheet_export tool writes the other formats",
       "format.set#edges": "give the borders in `style.borders` ({top, bottom, left, right}, each {style, color})",
       "format.set#merge": "merge with cell.merge {range} and unmerge with cell.unmerge {range}",
       "data.filterBy#values": "give `criterion: {kind: \"values\", values, blanks}`",
