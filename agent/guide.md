@@ -232,7 +232,9 @@ A command acts on what its parameters name, never on the person's selection or a
     a protected sheet `unlocked`, the cells that take a value.
 
   A long sheet is cut after some rows; its `more` says how to read the rest: `target: {"id":
-  "sheet:2", "range": "A101:F180"}` shows that sheet and range without making the sheet active.
+  "sheet:2", "range": "A101:F180"}` shows that sheet and range without making the sheet active. A
+  text past 200 characters ends in `…` and `lengths` has its length by cell: read its `range` for
+  all of it before you write it back.
 - Diagnostics name their `sheet` and `cell` (or range) in `target`.
 
 ## Where a step acts: `target`, `at` and `on`

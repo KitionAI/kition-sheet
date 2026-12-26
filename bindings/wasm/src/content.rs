@@ -18,8 +18,9 @@ use serde_json::{Map, Value as Json, json};
 
 use crate::ids;
 
-/// The most characters (of JSON) the content takes: about 10,000 tokens.
-const LIMIT: usize = 40_000;
+/// The most bytes of JSON the content takes, all its members together: about 10,000 tokens, less
+/// than the 50,000 characters over which a client puts an answer in a file instead of showing it.
+const LIMIT: usize = 42_000;
 /// The rows and columns of a sheet listed unless a range is asked for, and the most one asked for has.
 const ROWS: u32 = 100;
 const COLUMNS: u32 = 60;
@@ -35,6 +36,8 @@ const LISTED: usize = 100;
 struct Formats {
     names: HashMap<StyleId, Option<String>>,
     list: Map<String, Json>,
+    /// The characters the list takes.
+    size: usize,
 }
 
 impl Formats {
@@ -56,6 +59,7 @@ impl Formats {
             Some((name, _)) => name.clone(),
             None => {
                 let name = format!("f{}", self.list.len() + 1);
+                self.size += format.to_string().len();
                 self.list.insert(name.clone(), format);
                 name
             }
@@ -117,7 +121,7 @@ fn joined(areas: &[RangeRef]) -> String {
     out.join(",")
 }
 
-/// The value of cell `at` as `range.setValues` takes it.
+/// The value of cell `at` as `range.setValues` takes it, a text whole.
 fn value(wb: &Workbook, sheet: &Sheet, at: CellRef) -> Json {
     match sheet.value(at) {
         Value::Empty => Json::Null,
@@ -136,7 +140,6 @@ fn value(wb: &Workbook, sheet: &Sheet, at: CellRef) -> Json {
             // Fifteen digits, as a cell shows it, without the noise of a sum.
             json!(format!("{n:.14e}").parse::<f64>().unwrap_or(n))
         }
-        Value::Text(text) if text.chars().count() > TEXT => json!(format!("{}…", text.chars().take(TEXT).collect::<String>())),
         Value::Text(text) => json!(text.as_ref()),
         Value::Bool(b) => json!(b),
         Value::Error(error) => json!(error.as_str()),
@@ -195,7 +198,13 @@ fn drawings(sheet: &Sheet) -> Vec<Json> {
         let lines = shape.text.paragraphs.iter().map(|line| line.runs.iter().map(|run| run.text.as_str()).collect::<String>());
         let text = lines.collect::<Vec<_>>().join("\n");
         if !text.trim().is_empty() {
-            out["text"] = json!(text.chars().take(TEXT).collect::<String>());
+            let length = text.chars().count();
+            if length > TEXT {
+                out["text"] = json!(format!("{}…", text.chars().take(TEXT).collect::<String>()));
+                out["length"] = json!(length);
+            } else {
+                out["text"] = json!(text);
+            }
         }
         out
     });
@@ -210,7 +219,15 @@ fn drawings(sheet: &Sheet) -> Vec<Json> {
 /// Sheet `sheet` with the cells of `range`, of all that is `asked` for; `named` when the agent named
 /// that range, which then lists every cell, the empty ones too.
 fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named: bool, formats: &mut Formats) -> Json {
-    let cell = |at: CellRef| value(wb, sheet, at);
+    // The cells whose text is cut, each with the characters it has.
+    let mut lengths = Map::new();
+    let mut cell = |at: CellRef| match value(wb, sheet, at) {
+        Json::String(text) if !named && text.chars().nth(TEXT).is_some() => {
+            lengths.insert(at.a1(), json!(text.chars().count()));
+            json!(format!("{}…", text.chars().take(TEXT).collect::<String>()))
+        }
+        value => value,
+    };
     let rows: Vec<Json> = (range.start.row..=range.end.row)
         .map(|row| {
             let mut out = vec![json!(row + 1)];
@@ -227,6 +244,9 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
         "columns": (range.start.col..=range.end.col).map(col_to_letters).collect::<Vec<_>>(),
         "rows": rows,
     });
+    if !lengths.is_empty() {
+        out["lengths"] = Json::Object(lengths);
+    }
     let formula = |at: CellRef| sheet.cell(at).and_then(|cell| cell.formula.as_ref()).filter(|_| !display::formula_hidden(wb, sheet, at));
     // A formula and the ones filled from it read the same relative to their cells.
     let filled = areas(cells_of(range).filter_map(|at| {
@@ -285,19 +305,26 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
         out["unlocked"] = json!(joined(&unlocked.into_iter().map(|(area, ())| area).collect::<Vec<_>>()));
     }
     if range != asked {
-        out["more"] = json!(format!(
-            "{} of {} shown; the rest: target {{\"id\": \"{}\", \"range\": \"{}\"}}",
-            range.a1(),
-            asked.a1(),
-            ids::sheet_tool_id(sheet),
-            if range.end.row < asked.end.row {
-                RangeRef::new(CellRef::new(range.end.row + 1, asked.start.col), asked.end).a1()
-            } else {
-                RangeRef::new(CellRef::new(asked.start.row, range.end.col + 1), asked.end).a1()
-            }
-        ));
+        out["more"] = json!(more(sheet, Some(range), asked));
     }
     out
+}
+
+/// How to read what of `asked` is not in `shown`: the columns beside it, and the rows below.
+fn more(sheet: &Sheet, shown: Option<RangeRef>, asked: RangeRef) -> String {
+    let rest = shown.map_or_else(
+        || vec![asked],
+        |shown| {
+            let beside = RangeRef::new(CellRef::new(asked.start.row, shown.end.col + 1), CellRef::new(shown.end.row, asked.end.col));
+            let below = RangeRef::new(CellRef::new(shown.end.row + 1, asked.start.col), asked.end);
+            let parts = [(shown.end.col < asked.end.col, beside), (shown.end.row < asked.end.row, below)];
+            parts.into_iter().filter_map(|(cut, part)| cut.then_some(part)).collect()
+        },
+    );
+    let id = ids::sheet_tool_id(sheet);
+    let rest: Vec<String> = rest.iter().map(|range| format!("target {{\"id\": \"{id}\", \"range\": \"{}\"}}", range.a1())).collect();
+    let shown = shown.map_or_else(|| "nothing".to_owned(), |shown| shown.a1());
+    format!("{shown} of {} shown; the rest: {}", asked.a1(), rest.join(", then "))
 }
 
 /// Sheet `sheet` as an agent reads it: `range` of it, else what it uses, as far as `left` characters go.
@@ -323,18 +350,25 @@ fn read(wb: &Workbook, sheet: &Sheet, range: Option<RangeRef>, formats: &mut For
             out.insert(name.into(), json!(list));
         }
     }
+    *left = left.saturating_sub(out.iter().map(|(name, member)| name.len() + 4 + member.to_string().len()).sum());
     let whole = |range: RangeRef| if range.is_full_cols() || range.is_full_rows() { sheet.used_range()?.intersection(&range) } else { Some(range) };
     let Some(asked) = range.map_or_else(|| sheet.used_range(), whole) else {
         out.insert("rows".into(), json!([]));
         return out;
     };
+    // Nothing is left for the sheets after the ones that filled the answer.
+    if *left == 0 {
+        out.insert("range".into(), json!(asked.a1()));
+        out.insert("more".into(), json!(more(sheet, None, asked)));
+        return out;
+    }
     let (rows, columns) = if range.is_some() { ASKED } else { (ROWS, COLUMNS) };
     let mut end = CellRef::new(asked.end.row.min(asked.start.row + rows - 1), asked.end.col.min(asked.start.col + columns - 1));
+    let met = formats.size;
     loop {
         let shown = RangeRef::new(asked.start, end);
-        let met = formats.list.len();
         let cells = listed(wb, sheet, shown, asked, range.is_some(), formats);
-        let size = cells.to_string().len() + formats.list.iter().skip(met).map(|(_, format)| format.to_string().len()).sum::<usize>();
+        let size = cells.to_string().len() + formats.size - met;
         let rows = shown.height();
         if size <= *left || rows <= 5 {
             *left = left.saturating_sub(size);
@@ -351,7 +385,9 @@ fn read(wb: &Workbook, sheet: &Sheet, range: Option<RangeRef>, formats: &mut For
 /// `only` one asked for, `otherSheets` and the workbook's `names`; of `first`, `range` when given.
 pub(crate) fn content(wb: &Workbook, first: usize, only: bool, range: Option<RangeRef>) -> Json {
     let mut formats = Formats::default();
-    let mut left = LIMIT;
+    let names = wb.names.iter().filter(|name| !only && !name.hidden).take(LISTED);
+    let names: Map<String, Json> = names.map(|name| (name.name.clone(), json!(format!("={}", name.formula)))).collect();
+    let mut left = LIMIT.saturating_sub(names.iter().map(|(name, refers)| name.len() + 4 + refers.to_string().len()).sum());
     let mut out = wb.sheets.get(first).map(|sheet| read(wb, sheet, range, &mut formats, &mut left)).unwrap_or_default();
     if !only {
         let others = wb.sheets.iter().enumerate().filter(|(index, _)| *index != first);
@@ -359,11 +395,9 @@ pub(crate) fn content(wb: &Workbook, first: usize, only: bool, range: Option<Ran
         if !others.is_empty() {
             out.insert("otherSheets".into(), json!(others));
         }
-        let names = wb.names.iter().filter(|name| !name.hidden).take(LISTED);
-        let names: Map<String, Json> = names.map(|name| (name.name.clone(), json!(format!("={}", name.formula)))).collect();
-        if !names.is_empty() {
-            out.insert("names".into(), Json::Object(names));
-        }
+    }
+    if !names.is_empty() {
+        out.insert("names".into(), Json::Object(names));
     }
     // The formats of rows that were cut are named by nothing.
     let mut used = std::collections::HashSet::new();

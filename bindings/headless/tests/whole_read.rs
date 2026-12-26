@@ -104,6 +104,41 @@ async fn one_inspect_reads_what_a_workbook_holds_in_the_forms_the_commands_take(
     assert_eq!(answers["rows"], json!([[1, "Name"], [2, "Done", true]]));
 }
 
+/// What one answer has no room for is said, each with how to read it: a long text, the columns and
+/// the rows past the ones listed, and the sheets after the ones that filled it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_cut_is_said_and_read_by_its_range() {
+    let ws = Workspace::new();
+    ws.ok("sheet_create", json!({ "path": FILE })).await;
+    let long = "long ".repeat(100);
+    ws.run(json!([
+        { "command": "range.setValues", "params": { "range": "A1", "values": [[long], ["short"]] } },
+        { "command": "range.setValues", "params": { "range": "CZ300", "values": [["last"]] } }
+    ]))
+    .await;
+    let content = ws.content().await;
+    assert_eq!(content["lengths"], json!({ "A1": 500 }));
+    assert_eq!(content["rows"][0][1].as_str().map(|text| (text.chars().count(), text.ends_with('…'))), Some((201, true)));
+    let more = content["more"].as_str().unwrap();
+    assert_eq!(content["range"], "A1:BH100");
+    assert!(more.contains("\"BI1:CZ100\"") && more.contains("\"A101:CZ300\""), "{more}");
+    let whole = ws.ok("sheet_inspect", json!({ "path": FILE, "target": { "range": "A1" } })).await["content"].clone();
+    assert_eq!((&whole["rows"][0][1], whole.get("lengths")), (&json!(long), None));
+
+    let full = json!(vec![vec!["x".repeat(190); 26]; 6]);
+    let mut steps = vec![json!({ "command": "edit.clearContents", "params": { "range": "A1:CZ300" } })];
+    steps.push(json!({ "command": "range.setValues", "params": { "range": "A1", "values": full } }));
+    for name in ["Second", "Third"] {
+        steps.push(json!({ "command": "sheet.insert", "params": { "name": name } }));
+        steps.push(json!({ "command": "range.setValues", "params": { "range": format!("{name}!A1"), "values": full } }));
+    }
+    ws.run(json!(steps)).await;
+    let content = ws.content().await;
+    let third = &content["otherSheets"][1];
+    assert_eq!((&third["name"], &third["range"], third.get("rows")), (&json!("Third"), &json!("A1:Z6"), None), "{third}");
+    assert!(third["more"].as_str().unwrap().contains("\"A1:Z6\""), "{third}");
+}
+
 /// T3 of the agent interface standard for a whole sheet: its values, formulas, formats, merged areas
 /// and rules, written as they were read into an empty sheet, read the same there.
 #[tokio::test(flavor = "multi_thread")]
