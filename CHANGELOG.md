@@ -9,6 +9,7 @@
 - A PDF or print shows all of a text that runs on over the empty cells past the last used column, as the grid does; it was cut at that column. Text that crosses the edge of a page goes on on the next one. A print area still cuts it.
 - The editor reads only the font files a workbook's text needs. It read 16 of them, 16 MB, before any workbook opened, and a 17th right after; a workbook in Calibri needs one of 0.6 MB, one with Chinese text 4 MB more. Text looks the same, and a text typed later brings its font.
 - `=TODAY()` and `=NOW()` are today and now in the editor, in the person's time zone; they were 2026-10-07 12:00 every day. So are the date and time in a printed header, the date rules of conditional formats (today, this week, last month) and the year of a date typed without one.
+- An agent's calls on a large workbook are much faster: reading the workbook's state wrote every cell's whole style again for every cell, and read the rows' and columns' layouts twice.
 - In a workbook that counts dates from 1904, `=TODAY()` and `=NOW()` are the right day; they were four years ahead.
 - `pivot.insert` takes any cell of any sheet as its `destination` for an agent (`Sheet1!J5`, `Summary!A3`), or `new`. It took no other cell than `Sheet1!H3`, the one its description gave as an example.
 

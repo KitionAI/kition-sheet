@@ -4,6 +4,10 @@ use serde_json::{Value, json};
 
 use crate::{SheetDocument, ids};
 
+/// The derived values of a row or a column that `contents` repeats.
+pub(crate) const AXIS_VALUES: [&str; 10] =
+    ["layout", "fit", "style", "outline", "hidden", "insertFormat", "insertBoundary", "spellingInputs", "spellingHeader", "headerReferences"];
+
 fn axis(window: &Within) -> bool {
     matches!(window.field.as_str(), "rows" | "columns") && window.parent.as_str().is_some_and(|id| id.starts_with("sheet:"))
 }
@@ -213,7 +217,9 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
         let mut layout = Vec::new();
-        if contents {
+        // `found` holds what the calls below answer already when every axis's every value was asked for.
+        let read = wanted.is_empty() && (names.is_empty() || AXIS_VALUES.iter().all(|value| names.iter().any(|name| name == value)));
+        if contents && !read {
             self.row_layout_values(&[], &[], &mut layout)?;
             self.edit_read_values(&[], &[], &mut layout)?;
             self.object_read_values(&[], &[], &mut layout)?;

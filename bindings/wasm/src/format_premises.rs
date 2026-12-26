@@ -5,12 +5,57 @@ use crate::{
 };
 use kition_kit::{DerivedValues, Under};
 use kition_sheet_engine::core::{CellRef, MAX_COLS};
+use kition_sheet_engine::model::{StyleId, StyleTable};
 use serde_json::{Value, json};
+use std::collections::{HashMap, hash_map::Entry};
 
 fn extend(under: &mut Under, other: Under) {
     under.objects.extend(other.objects);
     under.premises.extend(other.premises);
     under.within.extend(other.within);
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often this thread read the lines' layouts.
+    static LAYOUT_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `value`'s JSON as `json!` writes it (members in the order of a [`Value`]).
+fn json_bytes(value: &impl serde::Serialize) -> Result<Vec<u8>, String> {
+    serde_json::to_value(value).and_then(|value| serde_json::to_vec(&value)).map_err(|error| error.to_string())
+}
+
+/// Each style's JSON, written once: thousands of cells share a few styles, and a style is far
+/// larger than the cell that uses it.
+struct StyleJson<'a> {
+    styles: &'a StyleTable,
+    written: HashMap<StyleId, Vec<u8>>,
+}
+
+impl<'a> StyleJson<'a> {
+    fn new(styles: &'a StyleTable) -> Self {
+        Self { styles, written: HashMap::new() }
+    }
+
+    fn get(&mut self, id: StyleId) -> Result<&[u8], String> {
+        match self.written.entry(id) {
+            Entry::Occupied(held) => Ok(held.into_mut()),
+            Entry::Vacant(free) => Ok(free.insert(json_bytes(self.styles.get(id))?)),
+        }
+    }
+}
+
+/// Writes `items`, each a JSON text, as one JSON array.
+fn json_array(out: &mut Vec<u8>, items: &[&[u8]]) {
+    out.push(b'[');
+    for (index, item) in items.iter().enumerate() {
+        if index > 0 {
+            out.push(b',');
+        }
+        out.extend_from_slice(item);
+    }
+    out.push(b']');
 }
 
 fn style_command(command: &str, params: &Value) -> bool {
@@ -196,8 +241,12 @@ impl SheetDocument {
         if !names.is_empty() && !names.iter().any(|name| matches!(name.as_str(), "layout" | "fit" | "style" | "outline" | "hidden")) {
             return Ok(());
         }
+        #[cfg(test)]
+        LAYOUT_READS.set(LAYOUT_READS.get() + 1);
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
+        let mut styles = StyleJson::new(&state.wb.styles);
+        let default_style = json_bytes(state.wb.styles.get(StyleId::DEFAULT))?;
         for (si, axes) in kdm.model().ids().sheets.iter().enumerate() {
             let Some(sheet) = state.wb.sheet(si) else { continue };
             for (row, raw) in axes.rows.iter().enumerate() {
@@ -206,22 +255,31 @@ impl SheetDocument {
                     continue;
                 }
                 let row = row as u32;
-                let cells: Vec<_> = sheet
-                    .cells
-                    .row(row, 0, MAX_COLS - 1)
-                    .map(|(col, cell)| {
-                        let at = CellRef::new(row, col);
-                        json!([col, cell, state.wb.styles.get(sheet.style_id(at)), sheet.col_width(col), sheet.merge_at(at)])
-                    })
-                    .collect();
+                // The JSON of `[cells, pictures, info, default height, default style]`.
+                let mut layout = b"[[".to_vec();
+                for (index, (col, cell)) in sheet.cells.row(row, 0, MAX_COLS - 1).enumerate() {
+                    if index > 0 {
+                        layout.push(b',');
+                    }
+                    let (cell_json, width) = (json_bytes(cell)?, json_bytes(&sheet.col_width(col))?);
+                    let merge = json_bytes(&sheet.merge_at(CellRef::new(row, col)))?;
+                    json_array(&mut layout, &[col.to_string().as_bytes(), &cell_json, styles.get(cell.style)?, &width, &merge]);
+                }
+                layout.push(b']');
                 let pictures: Vec<_> = sheet
                     .cell_pictures
                     .iter()
                     .filter(|(at, _)| at.row == row)
                     .map(|(at, picture)| json!([at.col, picture.mime, picture.alt, kition_kit::session::sha256_hex(&picture.data)]))
                     .collect();
-                let value = json!([cells, pictures, sheet.rows.get(&row), sheet.default_row_height, state.wb.styles.get(Default::default())]);
-                let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&value).map_err(|error| error.to_string())?);
+                for part in [json_bytes(&pictures)?, json_bytes(&sheet.rows.get(&row))?, json_bytes(&sheet.default_row_height)?] {
+                    layout.push(b',');
+                    layout.extend(part);
+                }
+                layout.push(b',');
+                layout.extend_from_slice(&default_style);
+                layout.push(b']');
+                let digest = kition_kit::session::sha256_hex(&layout);
                 // Height fitting uses base font size, wrapped display text and explicit
                 // line breaks. Plain small cells, including newly styled empty cells,
                 // contribute only the default height.
@@ -273,14 +331,21 @@ impl SheetDocument {
                         continue;
                     }
                     let col = col as u32;
-                    let cells: Vec<_> = columns
-                        .get(&col)
-                        .into_iter()
-                        .flatten()
-                        .map(|(at, cell)| json!([at.row, cell, state.wb.styles.get(sheet.style_id(*at)), sheet.merge_at(*at)]))
-                        .collect();
-                    let value = json!([cells, sheet.cols.get(&col), state.wb.styles.get(Default::default())]);
-                    let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&value).map_err(|error| error.to_string())?);
+                    // The JSON of `[cells, info, default style]`.
+                    let mut layout = b"[[".to_vec();
+                    for (index, (at, cell)) in columns.get(&col).into_iter().flatten().enumerate() {
+                        if index > 0 {
+                            layout.push(b',');
+                        }
+                        let (cell_json, merge) = (json_bytes(cell)?, json_bytes(&sheet.merge_at(*at))?);
+                        json_array(&mut layout, &[at.row.to_string().as_bytes(), &cell_json, styles.get(cell.style)?, &merge]);
+                    }
+                    layout.extend_from_slice(b"],");
+                    layout.extend(json_bytes(&sheet.cols.get(&col))?);
+                    layout.push(b',');
+                    layout.extend_from_slice(&default_style);
+                    layout.push(b']');
+                    let digest = kition_kit::session::sha256_hex(&layout);
                     let style = sheet.cols.get(&col).and_then(|info| info.style).map(|id| state.wb.styles.get(id));
                     found.push(DerivedValues {
                         id,
@@ -447,5 +512,125 @@ impl SheetDocument {
         under.premises.push(premise("workbook", styles));
         merged(&mut under);
         Ok(Some(under))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use kition_kit::KitDocument;
+
+    use super::*;
+    use crate::axis_premises::AXIS_VALUES;
+
+    /// A workbook with styled, merged, wrapped, formula, sized and hidden lines, its KDM state made.
+    fn workbook() -> SheetDocument {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        for (command, params) in [
+            ("range.setValues", json!({"range":"A1","values":[["Item","Cost"],["Rent \"x\"",1200.5],["税\nline",-0.1],["","=SUM(B2:B3)"]]})),
+            ("format.bold", json!({"range":"A1:B1","bold":true})),
+            ("format.fillColor", json!({"range":"B2:C5","color":{"rgb":"#FFCC00"}})),
+            ("format.wrapText", json!({"range":"A3","wrap":true})),
+            ("cell.merge", json!({"range":"C6:D7"})),
+            ("row.setHeight", json!({"rows":"2:2","height":33.3})),
+            ("column.setWidth", json!({"cols":"B:B","width":77.7})),
+            ("row.hide", json!({"rows":"5:5"})),
+            ("table.insert", json!({"range":"A10:B12","name":"Sales","header":true})),
+        ] {
+            doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+        doc.version().unwrap();
+        doc
+    }
+
+    /// The layout digests are those of the whole JSON value, a style written once or not.
+    #[test]
+    fn layout_digests_are_of_the_whole_value() {
+        let doc = workbook();
+        let state = doc.doc_state().unwrap();
+        let (wb, sheet) = (&state.wb, state.wb.sheet(0).unwrap());
+        let axes = &state.kdm().unwrap().model().ids().sheets[0];
+        let mut found = Vec::new();
+        doc.row_layout_values(&[], &[], &mut found).unwrap();
+        let digest = |id: String| found.iter().find(|value| value.id == json!(id)).unwrap().values["layout"].clone();
+        let of = |value: &Value| json!(kition_kit::session::sha256_hex(&serde_json::to_vec(value).unwrap()));
+        let default = wb.styles.get(StyleId::DEFAULT);
+        for (row, raw) in axes.rows.iter().enumerate() {
+            let row = row as u32;
+            let cells: Vec<_> = sheet
+                .cells
+                .row(row, 0, MAX_COLS - 1)
+                .map(|(col, cell)| json!([col, cell, wb.styles.get(cell.style), sheet.col_width(col), sheet.merge_at(CellRef::new(row, col))]))
+                .collect();
+            let whole = json!([cells, [], sheet.rows.get(&row), sheet.default_row_height, default]);
+            assert_eq!(digest(format!("row:{raw}")), of(&whole), "row {row}");
+        }
+        for (col, raw) in axes.cols.iter().enumerate() {
+            let col = col as u32;
+            let cells: Vec<_> = sheet
+                .cells
+                .iter()
+                .filter(|(at, _)| at.col == col)
+                .map(|(at, cell)| json!([at.row, cell, wb.styles.get(cell.style), sheet.merge_at(at)]))
+                .collect();
+            assert_eq!(digest(format!("column:{raw}")), of(&json!([cells, sheet.cols.get(&col), default])), "column {col}");
+        }
+        assert!(axes.rows.len() >= 7 && axes.cols.len() >= 4);
+    }
+
+    /// `contents` holds the same facts read alone, with every value, and with every value named.
+    #[test]
+    fn axis_contents_do_not_depend_on_what_else_is_asked() {
+        let doc = workbook();
+        let read = |names: &[String]| {
+            let found = doc.premise_derived(&[], names).unwrap();
+            found.iter().find(|value| value.id == "axis:all").unwrap().values["contents"].clone()
+        };
+        let all = doc.premise_derived(&[], &[]).unwrap();
+        let mut names: Vec<String> = all.iter().flat_map(|value| value.values.keys().cloned()).collect();
+        names.extend(["headerReferences", "spellingHeader", "formulaInputs", "conditionalAreas"].map(str::to_owned));
+        let (every, named) = (read(&[]), read(&names));
+        assert!(every.as_object().unwrap().values().all(|axis| axis["~layout"].is_string()));
+        assert_eq!(every, named);
+        // Read alone it computes the lines' values itself.
+        let alone = read(&["contents".into()]);
+        for (axis, facts) in alone.as_object().unwrap() {
+            for (name, value) in facts.as_object().unwrap() {
+                assert_eq!(&every[axis][name], value, "{axis} {name}");
+            }
+        }
+    }
+
+    /// A whole read computes the lines' layouts once: `contents` repeats what was just computed,
+    /// also when the values are named, as the host names them.
+    #[test]
+    fn a_whole_read_computes_the_layouts_once() {
+        let doc = workbook();
+        let all = doc.premise_derived(&[], &[]).unwrap();
+        let named: Vec<String> = all.iter().flat_map(|value| value.values.keys().cloned()).collect();
+        for names in [Vec::new(), named] {
+            LAYOUT_READS.set(0);
+            doc.premise_derived(&[], &names).unwrap();
+            assert_eq!(LAYOUT_READS.get(), 1, "{} names", names.len());
+        }
+    }
+
+    /// [`AXIS_VALUES`] is what the readers `contents` repeats answer for rows and columns.
+    #[test]
+    fn axis_values_are_those_of_the_readers() {
+        let doc = workbook();
+        let mut found = Vec::new();
+        doc.row_layout_values(&[], &[], &mut found).unwrap();
+        doc.edit_read_values(&[], &[], &mut found).unwrap();
+        doc.object_read_values(&[], &[], &mut found).unwrap();
+        doc.view_read_values(&[], &[], &mut found).unwrap();
+        doc.table_formula_values(&[], &[], &mut found).unwrap();
+        let answered: BTreeSet<&str> = found
+            .iter()
+            .filter(|value| value.id.as_str().is_some_and(|id| id.starts_with("row:") || id.starts_with("column:")))
+            .flat_map(|value| value.values.keys().map(String::as_str))
+            .collect();
+        assert_eq!(answered, AXIS_VALUES.into_iter().collect());
     }
 }
