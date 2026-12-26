@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-sparse-text-export
+feature: sheet.file.export-print
+intent: >-
+  A sheet with a cell far from the rest is refused as CSV or a page, with the range it reaches
+  over, before the memory for it is asked for.
+layer: gate
+dimension: robustness
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/text_files.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: text_files
+      filter: a_sheet_too_sparse_for_text_is_refused
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

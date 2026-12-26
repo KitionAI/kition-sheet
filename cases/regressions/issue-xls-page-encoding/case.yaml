@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-xls-page-encoding
+feature: sheet.file.workbooks
+intent: >-
+  A web page named .xls opens as its table whatever its length and its encoding.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/text_files.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: text_files
+      filter: named_xls
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

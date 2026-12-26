@@ -947,7 +947,7 @@ features:
     status: partial
     commands: [file.new, file.open, file.save, file.saveAs, file.saveBytes, file.close, file.properties, window.activate]
     paths: [kit.json, bindings/headless/tests/formats.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
-    cases: [regressions/issue-sheet-edit-cost, regressions/issue-default-row-height, regressions/issue-background-colour-fill, sheet.file.workbooks/xlsm-macros, sheet.file.workbooks/doc-id, regressions/issue-chart-sheet-kept, regressions/issue-damaged-parts, regressions/issue-pictures-missing-export, regressions/issue-links-past-ten-thousand, regressions/issue-worksheet-features-kept, regressions/issue-relationship-escaped, regressions/issue-lost-content-told]
+    cases: [regressions/issue-sheet-edit-cost, regressions/issue-default-row-height, regressions/issue-background-colour-fill, sheet.file.workbooks/xlsm-macros, sheet.file.workbooks/doc-id, regressions/issue-chart-sheet-kept, regressions/issue-damaged-parts, regressions/issue-pictures-missing-export, regressions/issue-links-past-ten-thousand, regressions/issue-worksheet-features-kept, regressions/issue-relationship-escaped, regressions/issue-lost-content-told, regressions/issue-xls-page-encoding]
     target: "Excel"
     gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
     since: "2026-11-17"
@@ -970,7 +970,7 @@ features:
     paths: [bindings/wasm/src/lib.rs, bindings/wasm/src/files.rs, bindings/wasm/src/export.rs, crates/engine/engine/src/cmd/print.rs, crates/engine/engine/src/cmd/file.rs, web/src/exportFile.ts, web/src/App.tsx]
     target: "Excel"
     gap: Export as PDF, CSV and web page run in the editor through the host (regressions/issue-export-through-host); Print and Print Preview have no editor case, and no case reopens an exported file.
-    cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host, regressions/issue-export-names-its-sheet, regressions/issue-pdf-cut-text]
+    cases: [regressions/issue-export-bytes, regressions/issue-export-picture-sheet, regressions/issue-export-through-host, regressions/issue-export-names-its-sheet, regressions/issue-pdf-cut-text, regressions/issue-sparse-text-export]
     since: "2026-11-17"
   - id: sheet.cells.entry
     title: "Enter, set and fill cell values, rich text and checkboxes"

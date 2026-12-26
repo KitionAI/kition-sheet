@@ -46,7 +46,7 @@ mod tests;
 use kition_sheet_core::DateSystem;
 use kition_sheet_model::Workbook;
 
-pub use csv::{read_csv, write_csv};
+pub use csv::{decode_text, read_csv, write_csv};
 /// A stored office colour as its DrawingML colour element (`a:srgbClr`, `a:schemeClr`…).
 pub use dml::color_xml as dml_color_xml;
 pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, shape_text};

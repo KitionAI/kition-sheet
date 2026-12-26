@@ -101,8 +101,9 @@ pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)>
     // Many systems export "Excel" files that are web pages or text named .xls: a page's first
     // table is imported as a pasted one is (text, merges, formatting).
     if kind == Some(FileKind::Xls) {
-        let text = String::from_utf8_lossy(bytes);
-        if text.get(..text.len().min(65_536)).is_some_and(|head| head.to_ascii_lowercase().contains("<table")) {
+        let head = bytes.get(..65_536).unwrap_or(bytes);
+        if head.windows(6).any(|tag| tag.eq_ignore_ascii_case(b"<table")) {
+            let text = kition_sheet_xlsx::decode_text(bytes);
             let mut s = crate::Session::new();
             s.new_workbook();
             s.execute("edit.paste", serde_json::json!({ "html": text, "at": "A1" }))
@@ -181,8 +182,9 @@ fn rename_first_sheet(wb: &mut Workbook, path: &str) {
 
 /// A sheet as CSV (or tab-separated text) of what its cells show: dates,
 /// percentages and thousands separators as displayed, quoted where they hold the separator.
-fn displayed_csv(wb: &Workbook, sh: &Sheet, delim: char) -> Vec<u8> {
-    let Some(r) = sh.used_range() else { return Vec::new() };
+fn displayed_csv(wb: &Workbook, sh: &Sheet, delim: char) -> Result<Vec<u8>> {
+    let Some(r) = sh.used_range() else { return Ok(Vec::new()) };
+    fits_in_text(sh, 1)?;
     let mut out = String::new();
     for row in r.start.row..=r.end.row {
         for col in r.start.col..=r.end.col {
@@ -200,7 +202,25 @@ fn displayed_csv(wb: &Workbook, sh: &Sheet, delim: char) -> Vec<u8> {
         }
         out.push_str("\r\n");
     }
-    out.into_bytes()
+    Ok(out.into_bytes())
+}
+
+/// Most bytes a sheet's empty cells may take as text (the editor's engine has 4 GB in all).
+const MAX_EMPTY_TEXT: u64 = 256 * 1024 * 1024;
+
+/// Refuses to write as text (CSV, a web page) a sheet whose cells lie so far apart that the empty
+/// ones between them, `cell` bytes each, would take more than there is memory for.
+fn fits_in_text(sh: &Sheet, cell: u64) -> Result<()> {
+    let Some(r) = sh.used_range() else { return Ok(()) };
+    if r.count().saturating_mul(cell) <= MAX_EMPTY_TEXT {
+        return Ok(());
+    }
+    Err(EngineError::Other(format!(
+        "The sheet \"{}\" reaches from {} to {}: too large to write as text, where every empty cell between takes room too. Clear the cells far from the rest, or save it as .xlsx.",
+        sh.name,
+        r.start.a1(),
+        r.end.a1()
+    )))
 }
 
 /// Whether `path` names an Excel template (`.xltx`, `.xltm`).
@@ -269,10 +289,13 @@ pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
             "Excel 97-2003 (.xls) workbooks are opened but not saved. Save as .xlsx or another supported export format.".into(),
         )),
         FileKind::Ods => Err(EngineError::Other("ODS is supported for data import only. Save as .xlsx or another supported export format.".into())),
-        FileKind::Csv => Ok(wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, ',')).unwrap_or_default()),
-        FileKind::Tsv => Ok(wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, '\t')).unwrap_or_default()),
+        FileKind::Csv => wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, ',')).unwrap_or_else(|| Ok(Vec::new())),
+        FileKind::Tsv => wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, '\t')).unwrap_or_else(|| Ok(Vec::new())),
         FileKind::Json => serde_json::to_vec_pretty(wb).map_err(|e| EngineError::Other(e.to_string())),
-        FileKind::Html => Ok(to_html(wb, sheet).into_bytes()),
+        FileKind::Html => {
+            wb.sheet(sheet).map_or(Ok(()), |sh| fits_in_text(sh, "<td></td>".len() as u64))?;
+            Ok(to_html(wb, sheet).into_bytes())
+        }
     }
 }
 
