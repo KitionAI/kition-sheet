@@ -129,4 +129,30 @@ mod tests {
         assert_eq!(to_file(&Formula::new("LET(f,LAMBDA(x,x*2),f(3))")), "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.F(3))");
         assert_eq!(from_file("_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))"), "LET(f,LAMBDA(x,x*2),F(3))");
     }
+
+    /// Beside a value that is called like a function, a call is the function's, and has no prefix;
+    /// beside a LAMBDA it is that one's.
+    #[test]
+    fn a_function_beside_a_value_called_like_it() {
+        for (typed, file) in [
+            ("LET(count,3,COUNT(A1:A3)+count)", "_xlfn.LET(_xlpm.count,3,COUNT(A1:A3)+_xlpm.count)"),
+            ("LET(offset,1,SUM(OFFSET(A1,offset,0,2,1)*2))", "_xlfn.LET(_xlpm.offset,1,SUM(OFFSET(A1,_xlpm.offset,0,2,1)*2))"),
+            ("LET(count,LET(a,1,a+1),COUNT(A1:A3)+count)", "_xlfn.LET(_xlpm.count,_xlfn.LET(_xlpm.a,1,_xlpm.a+1),COUNT(A1:A3)+_xlpm.count)"),
+            ("LET(max,IF(Rate>1,Rate*2,3),MAX(max,4))", "_xlfn.LET(_xlpm.max,IF(Rate>1,Rate*2,3),MAX(_xlpm.max,4))"),
+            (
+                "LET(f,LAMBDA(x,x*2),count,F(3),COUNT(A1:A3)+count)",
+                "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.count,_xlpm.F(3),COUNT(A1:A3)+_xlpm.count)",
+            ),
+            ("LAMBDA(count,COUNT(A1:A3)+count)(3)", "_xlfn.LAMBDA(_xlpm.count,COUNT(A1:A3)+_xlpm.count)(3)"),
+            ("REDUCE(0,A1:A3,LAMBDA(sum,v,SUM(sum,v)))", "_xlfn.REDUCE(0,A1:A3,_xlfn.LAMBDA(_xlpm.sum,_xlpm.v,SUM(_xlpm.sum,_xlpm.v)))"),
+            ("LET(sum,LAMBDA(x,x*2),SUM(3))", "_xlfn.LET(_xlpm.sum,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.SUM(3))"),
+            (
+                "LET(f,LAMBDA(x,LAMBDA(y,x+y)),sum,F(1),SUM(2))",
+                "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlfn.LAMBDA(_xlpm.y,_xlpm.x+_xlpm.y)),_xlpm.sum,_xlpm.F(1),_xlpm.SUM(2))",
+            ),
+        ] {
+            assert_eq!(to_file(&Formula::new(typed)), file);
+            assert_eq!(from_file(file), typed);
+        }
+    }
 }

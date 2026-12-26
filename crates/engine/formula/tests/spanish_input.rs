@@ -85,6 +85,35 @@ fn spanish_input_preserves_defined_and_local_names() {
     assert_eq!(of("LET(sum;SUMA(A1:A3);SUMA(sum;3))").unwrap(), "LET(sum,SUM(A1:A3),SUM(sum,3))");
 }
 
+/// What a formula gives a name to says whether that name is called: a function keeps its own beside a
+/// value, and not beside what may be a LAMBDA.
+#[test]
+fn spanish_functions_beside_a_value_that_is_called_like_one() {
+    let es = FormulaLocale::Es;
+    let of = |src: &str| parse_input(src, es, |_| false).map(|e| print(&e));
+    for (src, expected) in [
+        ("LET(sum;-Fee;SUMA(sum;10))", "LET(sum,-Fee,SUM(sum,10))"),
+        ("LET(sum;SI(Fee;1;2);SUMA(sum;10))", "LET(sum,IF(Fee,1,2),SUM(sum,10))"),
+        ("LET(sum;LET(a;1;a+1);SUMA(sum;10))", "LET(sum,LET(a,1,a+1),SUM(sum,10))"),
+        ("LET(twice;LAMBDA(x;x*2);sum;twice(3);SUMA(sum;10))", "LET(twice,LAMBDA(x,x*2),sum,TWICE(3),SUM(sum,10))"),
+        ("LET(suma;3;SUMA(A1:A3)+suma)", "LET(suma,3,SUM(A1:A3)+suma)"),
+        ("LAMBDA(sum;SUMA(sum;3))(4)", "LAMBDA(sum,SUM(sum,3))(4)"),
+        ("REDUCE(0;A1:A3;LAMBDA(sum;v;SUMA(sum;v)))", "REDUCE(0,A1:A3,LAMBDA(sum,v,SUM(sum,v)))"),
+    ] {
+        assert_eq!(of(src).unwrap(), expected, "{src}");
+        let shown = print_input(&parse(expected).unwrap(), es, |_| false).unwrap();
+        assert_eq!(of(&shown).unwrap(), expected, "{shown}");
+    }
+    for taken in [
+        "LET(choose;LAMBDA(a;b;LAMBDA(x;x*2));sum;choose(1;2);SUMA(3))",
+        "LET(sum;SI(A1;1;LAMBDA(x;x*2));SUMA(3))",
+        "LET(sum;Fee;SUMA(3))",
+        "MAP(A1:A3;LAMBDA(v;LAMBDA(sum;SUMA(v;3))(LAMBDA(x;x))))",
+    ] {
+        assert!(of(taken).is_err(), "{taken}");
+    }
+}
+
 #[test]
 fn locale_controls_decimal_list_array_separators_and_display() {
     let es = FormulaLocale::Es;

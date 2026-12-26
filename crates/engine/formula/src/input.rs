@@ -1,5 +1,6 @@
 //! Localized aliases accepted at user-entry boundaries; file syntax stays English.
 
+use crate::given::{self, Kind};
 use crate::{Expr, ParseError, parser};
 
 /// Formula-entry syntax selected by the interface language. Other interface languages
@@ -124,37 +125,46 @@ pub(crate) fn boolean_alias(name: &str) -> Option<bool> {
     }
 }
 
-/// Whether the value of `e` may be a LAMBDA, where the formula has the names `bindings` and the workbook
-/// those that `known_name` knows.
-fn may_be_lambda(e: &Expr, known_name: &impl Fn(&str) -> bool, bindings: &[(String, bool)]) -> bool {
-    let own = |name: &str| bindings.iter().rev().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, lambda)| *lambda);
-    match e {
-        // One of the workbook's may be.
-        Expr::Name(name) => own(name).unwrap_or(true),
-        Expr::Paren(e) | Expr::Unary(_, e) => may_be_lambda(e, known_name, bindings),
-        Expr::Invoke(..) => true,
-        Expr::Call(name, args) => match name.as_str() {
-            "LAMBDA" => true,
-            "LET" | "IF" | "IFS" | "IFERROR" | "IFNA" | "CHOOSE" | "SWITCH" => args.iter().any(|e| may_be_lambda(e, known_name, bindings)),
-            _ => own(name).is_some() || known_name(name),
-        },
-        _ => false,
-    }
+/// The kind of what the formula gives `name` to.
+fn own(bindings: &[(String, Kind)], name: &str) -> Option<Kind> {
+    bindings.iter().rev().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|(_, kind)| kind.clone())
 }
 
-/// `bindings`: the names the formula gives where `expr` stands, each with whether what it names may be
-/// a LAMBDA.
+/// A LAMBDA's parameters and body, `args`. Its parameters are given `handed`, as far as that is known.
+fn normalize_lambda(
+    args: &mut [Expr],
+    handed: &[Kind],
+    known_name: &impl Fn(&str) -> bool,
+    bindings: &mut Vec<(String, Kind)>,
+    depth: usize,
+    display: bool,
+) -> Result<(), ParseError> {
+    let saved = bindings.len();
+    if let Some((body, params)) = args.split_last_mut() {
+        for (i, param) in params.iter().enumerate() {
+            if let Expr::Name(name) = param {
+                bindings.push((name.clone(), handed.get(i).cloned().unwrap_or(Kind::Unknown)));
+            }
+        }
+        normalize(body, known_name, bindings, depth + 1, display)?;
+    }
+    bindings.truncate(saved);
+    Ok(())
+}
+
+/// `bindings`: the names the formula gives where `expr` stands, each with what it is given to.
 fn normalize(
     expr: &mut Expr,
     known_name: &impl Fn(&str) -> bool,
-    bindings: &mut Vec<(String, bool)>,
+    bindings: &mut Vec<(String, Kind)>,
     depth: usize,
     display: bool,
 ) -> Result<(), ParseError> {
     if depth > parser::MAX_DEPTH {
         return Err(ParseError { msg: "formula is nested too deeply".into(), pos: 0 });
     }
-    let bound = |name: &str, bindings: &[(String, bool)]| bindings.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)) || known_name(name);
+    let bound = |name: &str, bindings: &[(String, Kind)]| own(bindings, name).is_some() || known_name(name);
+    let value_kind = |e: &Expr, bindings: &[(String, Kind)]| given::kind(e, &|name| own(bindings, name), known_name);
     match expr {
         Expr::Bool(value) if display => {
             let alias = if *value { "VERDADERO" } else { "FALSO" };
@@ -175,8 +185,8 @@ fn normalize(
                         // The new name is not in scope in its own value expression.
                         normalize(value, known_name, bindings, depth + 1, display)?;
                         if let Expr::Name(name) = declaration {
-                            let lambda = may_be_lambda(value, known_name, bindings);
-                            bindings.push((name.clone(), lambda));
+                            let kind = value_kind(value, bindings);
+                            bindings.push((name.clone(), kind));
                         }
                     }
                 }
@@ -184,37 +194,39 @@ fn normalize(
             }
             bindings.truncate(saved);
         }
-        Expr::Call(name, args) if name == "LAMBDA" => {
-            let saved = bindings.len();
-            if let Some((body, params)) = args.split_last_mut() {
-                for param in params {
-                    if let Expr::Name(name) = param {
-                        bindings.push((name.clone(), true));
-                    }
-                }
-                normalize(body, known_name, bindings, depth + 1, display)?;
-            }
-            bindings.truncate(saved);
-        }
+        Expr::Call(name, args) if name == "LAMBDA" => normalize_lambda(args, &[], known_name, bindings, depth, display)?,
         Expr::Call(name, args) => {
             let alias = if display { FormulaLocale::Es.function_name(name) } else { FormulaLocale::Es.canonical_name(name) };
+            // A name of the formula's that is no LAMBDA's leaves the function its name.
+            let lambdas = |name: &str| own(bindings, name).is_some_and(|kind| kind.may_be_lambda());
+            let called = |name: &str| lambdas(name) || known_name(name);
             // The function's own name would call that LAMBDA.
-            let taken = !display && bindings.iter().rev().find(|(n, _)| n.eq_ignore_ascii_case(alias)).is_some_and(|(_, lambda)| *lambda);
-            if taken && !bound(name, bindings) {
+            if !display && lambdas(alias) && !called(name) {
                 return Err(ParseError {
                     msg: format!("{name} cannot be called where the formula gives the name {alias} to what may be a LAMBDA"),
                     pos: 0,
                 });
             }
-            if !bound(name, bindings) && (!display || !bound(alias, bindings)) {
+            let handed = if lambdas(name) { None } else { given::handed(name, args, &|e| value_kind(e, bindings)) };
+            if !called(name) && (!display || !called(alias)) {
                 *name = alias.to_string();
             }
-            for arg in args {
-                normalize(arg, known_name, bindings, depth + 1, display)?;
+            let last = args.len().saturating_sub(1);
+            for (i, arg) in args.iter_mut().enumerate() {
+                match (arg, &handed) {
+                    (Expr::Call(_, of), Some(handed)) if i == last => normalize_lambda(of, handed, known_name, bindings, depth + 1, display)?,
+                    (arg, _) => normalize(arg, known_name, bindings, depth + 1, display)?,
+                }
             }
         }
         Expr::Invoke(callee, args) => {
-            normalize(callee, known_name, bindings, depth + 1, display)?;
+            match &mut **callee {
+                Expr::Call(name, of) if name == "LAMBDA" => {
+                    let handed: Vec<Kind> = args.iter().map(|e| value_kind(e, bindings)).collect();
+                    normalize_lambda(of, &handed, known_name, bindings, depth + 1, display)?;
+                }
+                callee => normalize(callee, known_name, bindings, depth + 1, display)?,
+            }
             for arg in args {
                 normalize(arg, known_name, bindings, depth + 1, display)?;
             }

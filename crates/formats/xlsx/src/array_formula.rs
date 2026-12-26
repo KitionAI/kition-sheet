@@ -5,6 +5,7 @@
 //! evaluation. Legacy array-aware contexts such as SUMPRODUCT already preserve those operations.
 
 use kition_sheet_core::CellRef;
+use kition_sheet_formula::given::{self, Kind};
 use kition_sheet_formula::{BinOp, Expr, SheetSel, StructItem, UnOp};
 use kition_sheet_model::{Formula, Workbook};
 
@@ -31,13 +32,19 @@ struct Scan<'a> {
     wb: &'a Workbook,
     at: CellRef,
     remaining: usize,
-    locals: Vec<(String, Shape)>,
+    /// The names the formula gives, each with the shape and the kind of its value.
+    locals: Vec<(String, Shape, Kind)>,
 }
 
 impl Scan<'_> {
     /// The shape of what the formula gives `name` to.
     fn local(&self, name: &str) -> Option<Shape> {
-        self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, shape)| *shape)
+        self.locals.iter().rev().find(|(key, ..)| key.eq_ignore_ascii_case(name)).map(|(_, shape, _)| *shape)
+    }
+
+    /// The kind of what the formula gives `name` to.
+    fn local_kind(&self, name: &str) -> Option<Kind> {
+        self.locals.iter().rev().find(|(key, ..)| key.eq_ignore_ascii_case(name)).map(|(.., kind)| kind.clone())
     }
 
     /// The shape of what knows none of the names the formula gives: a name of the workbook, and the text
@@ -109,8 +116,11 @@ impl Scan<'_> {
                 let saved = self.locals.len();
                 // Each that a LAMBDA is given is one value, as far as is known here.
                 if name == "LAMBDA" {
-                    let given =
-                        args.iter().rev().skip(1).filter_map(|e| if let Expr::Name(n) = e { Some((n.clone(), Shape::default())) } else { None });
+                    let given = args
+                        .iter()
+                        .rev()
+                        .skip(1)
+                        .filter_map(|e| if let Expr::Name(n) = e { Some((n.clone(), Shape::default(), Kind::Unknown)) } else { None });
                     self.locals.extend(given);
                 }
                 let shape = self.call(name, args, sheet, array_context, depth + 1);
@@ -133,7 +143,8 @@ impl Scan<'_> {
                 if let [Expr::Name(n), value] = pair {
                     let shape = self.expr(value, sheet, array_context, depth);
                     affected |= shape.affected;
-                    self.locals.push((n.clone(), shape));
+                    let kind = given::kind(value, &|name| self.local_kind(name), &|name| self.wb.name(name, sheet).is_some());
+                    self.locals.push((n.clone(), shape, kind));
                 }
             }
             let mut result = self.expr(last, sheet, array_context, depth);
@@ -141,8 +152,9 @@ impl Scan<'_> {
             self.locals.truncate(saved);
             return result;
         }
-        // A LAMBDA of the formula's own is not the function it is called like.
-        let name = if self.local(name).is_some() { "" } else { name };
+        // A LAMBDA of the formula's own is not the function it is called like. Any other value of its
+        // own is not what is called.
+        let name = if self.local_kind(name).is_some_and(|kind| kind.may_be_lambda()) { "" } else { name };
         let legacy_array =
             matches!(name, "SUMPRODUCT" | "MMULT" | "MINVERSE" | "MDETERM" | "TRANSPOSE" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH");
         let mut affected = false;

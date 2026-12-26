@@ -597,6 +597,11 @@ fn a_formula_of_one_value_is_no_array_for_a_name_it_gives() {
     for one in ["LET(rate,2,rate*3)", "LAMBDA(rate,rate*2)", "LET(rate,LAMBDA(x,x*2),rate(3))"] {
         assert!(!array(one), "{one}");
     }
+    // A value called as a function is leaves that function what it is.
+    assert!(array("LET(offset,1,SUM(OFFSET(A1,offset,0,2,1)*2))"));
+    for one in ["LET(count,3,COUNT(A1:A3)+count)", "LET(sum,LAMBDA(x,x*2),SUM(3))"] {
+        assert!(!array(one), "{one}");
+    }
     // A LAMBDA that is given both cells, and is no SUM.
     assert!(array("LET(sum,LAMBDA(x,SUM(x*2)),sum(A1:A2))") && !array("SUM(A1:A2)"));
     // The text of a reference does not know that value, nor does another name.

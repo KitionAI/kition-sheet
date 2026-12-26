@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-function-beside-a-value
+feature: sheet.formulas.functions
+intent: >-
+  A formula that gives a value a function's name (`=LET(count,3,COUNT(A1:A3)+count)`) is saved with
+  the function called by its own name: only what is given a LAMBDA is called as `_xlpm.`. The saved
+  file called the value, where another program finds an error. The mark of an array formula follows
+  the same rule, and so does a formula typed in Spanish: `=LET(sum;-Fee;SUMA(sum;10))` is taken, and
+  one whose name may be a LAMBDA by way of another LAMBDA is refused. `=LET(sum,LAMBDA(x,x*2),SUM(3))`
+  still calls the formula's own.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: a review of the names in formulas (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_function_beside_a_value_called_like_it }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_formula_of_one_value_is_no_array_for_a_name_it_gives }
+  - cargo-test: { package: kition-sheet-formula, test: spanish_input }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
