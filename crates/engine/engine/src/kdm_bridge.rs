@@ -124,16 +124,6 @@ impl DocState {
         lacks(self.missing_assets())
     }
 
-    /// The workbook as a file named `name` beside its own (a copy, a template, a sheet as text): the
-    /// one place such a file is made. One that carries the pictures and kept parts itself is refused
-    /// while some are missing, with how many: it would lack them, and nothing would say so.
-    pub fn copy_bytes(&self, name: &str) -> Result<Vec<u8>> {
-        if crate::io::carries_assets(Some(name)) {
-            self.holds_its_assets()?;
-        }
-        crate::io::save_bytes(&self.file_workbook(), name)
-    }
-
     /// Whether a picture or a print of `shown` (sheets by index, and the cells of them it shows) can
     /// be made now: refused, with how many are missing, while one of the pictures there is.
     pub fn shows_its_pictures(&self, shown: &[(usize, RangeRef)]) -> Result<()> {
