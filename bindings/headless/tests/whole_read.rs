@@ -107,6 +107,44 @@ async fn one_inspect_reads_what_a_workbook_holds_in_the_forms_the_commands_take(
 /// What one answer has no room for is said, each with how to read it: a long text, the columns and
 /// the rows past the ones listed, and the sheets after the ones that filled it.
 #[tokio::test(flavor = "multi_thread")]
+async fn inspect_keeps_every_formula_in_the_rows_it_shows() {
+    let ws = Workspace::new();
+    ws.ok("sheet_create", json!({ "path": FILE })).await;
+    let values: Vec<Vec<String>> = (1..=21).map(|r| (1..=25).map(|c| format!("={r}*100+{c}")).collect()).collect();
+    ws.run(json!([{ "command": "range.setValues", "params": { "range": "A1", "values": values } }])).await;
+    let mut page = ws.content().await;
+    let mut next = 1;
+    loop {
+        let rows = page["rows"].as_array().unwrap();
+        assert!(!rows.is_empty());
+        let formulas = page["formulas"].as_object().unwrap();
+        assert_eq!(formulas.len(), rows.len() * 25);
+        for row in rows {
+            assert_eq!(row[0], next);
+            for (col, expected) in ('A'..='Y').zip(&values[next - 1]) {
+                assert_eq!(formulas[&format!("{col}{next}")], *expected);
+            }
+            next += 1;
+        }
+        if next > values.len() {
+            assert!(page.get("more").is_none());
+            break;
+        }
+        let range = format!("A{next}:Y21");
+        assert!(page["more"].as_str().unwrap().contains(&range));
+        page = ws.ok("sheet_inspect", json!({ "path": FILE, "target": { "id": "sheet:1", "range": range } })).await["content"].clone();
+    }
+    assert_eq!(next, 22);
+
+    // A cut in the middle of a row moves the whole row to the next read.
+    let part = ws.ok("sheet_inspect", json!({ "path": FILE, "target": { "range": "B1:Y21" } })).await;
+    let part = &part["content"];
+    assert_eq!(part["range"], "B1:Y20");
+    assert_eq!(part["formulas"].as_object().unwrap().len(), 480);
+    assert!(part["more"].as_str().unwrap().contains("B21:Y21"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn what_is_cut_is_said_and_read_by_its_range() {
     let ws = Workspace::new();
     ws.ok("sheet_create", json!({ "path": FILE })).await;

@@ -217,8 +217,22 @@ fn drawings(sheet: &Sheet) -> Vec<Json> {
 }
 
 /// Sheet `sheet` with the cells of `range`, of all that is `asked` for; `named` when the agent named
-/// that range, which then lists every cell, the empty ones too.
-fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named: bool, formats: &mut Formats) -> Json {
+/// that range, which then lists every cell, the empty ones too. If a list would be cut,
+/// return a smaller last cell to try so the range and its continuation stay accurate.
+fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named: bool, formats: &mut Formats) -> Result<Json, CellRef> {
+    // Merges and rules need not be stored in cell order. Narrow the range, not the lists.
+    let within = |area: &RangeRef| area.intersection(&range).is_some();
+    let merges = sheet.merges.iter().filter(|area| within(area));
+    let rules = sheet.validations.iter().filter(|rule| rule.ranges.iter().any(within));
+    if range.count() > 1 && (merges.clone().nth(LISTED * 5).is_some() || rules.clone().nth(LISTED).is_some()) {
+        let mut end = range.end;
+        if range.height() > 1 {
+            end.row -= range.height() / 2;
+        } else {
+            end.col -= range.width() / 2;
+        }
+        return Err(end);
+    }
     // The cells whose text is cut, each with the characters it has.
     let mut lengths = Map::new();
     let mut cell = |at: CellRef| match value(wb, sheet, at) {
@@ -257,9 +271,15 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
         };
         Some((at, relative))
     }));
+    // Areas are in order of their first cell. A row has at most ASKED.1 columns, so
+    // at least one whole row fits. Re-listing also clips fills that cross the cut.
+    if let Some((next, _)) = filled.get(LISTED * 5)
+        && next.start.row > range.start.row
+    {
+        return Err(CellRef::new(next.start.row - 1, range.end.col));
+    }
     let formulas: Map<String, Json> = filled
         .iter()
-        .take(LISTED * 5)
         .filter_map(|(area, _)| {
             let formula = formula(area.start)?;
             let text = json!(format!("={}", formula.text));
@@ -284,18 +304,11 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
     if !by_format.is_empty() {
         out["ranges"] = by_format.into_iter().map(|(format, areas)| json!({ "range": joined(&areas), "format": format })).collect();
     }
-    let within = |area: &&RangeRef| area.intersection(&range).is_some();
-    let merges: Vec<String> = sheet.merges.iter().filter(within).take(LISTED * 5).map(RangeRef::a1).collect();
+    let merges: Vec<String> = merges.map(RangeRef::a1).collect();
     if !merges.is_empty() {
         out["merges"] = json!(merges);
     }
-    let rules: Vec<Json> = sheet
-        .validations
-        .iter()
-        .filter(|rule| rule.ranges.iter().any(|area| within(&area)))
-        .take(LISTED)
-        .filter_map(|rule| validation(wb, rule))
-        .collect();
+    let rules: Vec<Json> = rules.filter_map(|rule| validation(wb, rule)).collect();
     if !rules.is_empty() {
         out["validations"] = json!(rules);
     }
@@ -307,7 +320,7 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
     if range != asked {
         out["more"] = json!(more(sheet, Some(range), asked));
     }
-    out
+    Ok(out)
 }
 
 /// How to read what of `asked` is not in `shown`: the columns beside it, and the rows below.
@@ -367,7 +380,13 @@ fn read(wb: &Workbook, sheet: &Sheet, range: Option<RangeRef>, formats: &mut For
     let met = formats.size;
     loop {
         let shown = RangeRef::new(asked.start, end);
-        let cells = listed(wb, sheet, shown, asked, range.is_some(), formats);
+        let cells = match listed(wb, sheet, shown, asked, range.is_some(), formats) {
+            Ok(cells) => cells,
+            Err(smaller) => {
+                end = smaller;
+                continue;
+            }
+        };
         let size = cells.to_string().len() + formats.size - met;
         let rows = shown.height();
         if size <= *left || rows <= 5 {

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `sheet_inspect` now narrows the range and says how to read the rest when a list
+  would overflow. It used to leave out formulas and merges after the first 500 areas
+  and validation rules after the first 100, even for cells it showed.
+
 - `sheet_inspect` answers the whole workbook in one call, in the forms the commands take: in `content`, the values of the sheet it opens on (a date as `"2027-04-18"`), its `formulas` (one filled over cells once), the cells' formats (each listed once in `formats`, as the `style` of `format.set`), merged areas, validation rules, tables, pivots and drawings, and the other sheets in `otherSheets`. A protected sheet lists the cells that take a value (`unlocked`). What one answer of 42,000 bytes has no room for is said, with the range to ask for: rows, columns, long texts (`lengths`) and sheets. It answered up to 40 rows of the values of one sheet, dates as numbers.
 - A workbook with a format set on every column is read and changed as fast as any other. One read of such a workbook took ten seconds, one changed cell over twenty.
 - A workbook that names no default row height or column width is saved without one. One was written, so other programs showed its rows at another height.
