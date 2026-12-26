@@ -16,7 +16,8 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
 use kition_kit::session::{BlobSource, Damage, KitModel, MemoryBlobs};
-use kition_sheet_model::{StructuralEdit, Workbook};
+use kition_sheet_calc::manual::{keep_results, same_entries};
+use kition_sheet_model::{CalcMode, StructuralEdit, Workbook};
 
 use crate::blob_gc::{BlobIndex, Moved};
 use crate::cells;
@@ -149,6 +150,24 @@ impl SheetSession {
             view.active_sheet = i;
         }
         self.model.known.remember(view, &self.model.ids);
+        if !file.calc.full_calc_on_load {
+            self.keep_results(file);
+        }
+    }
+
+    /// In manual calculation, takes the results `held` has (the KDM state stores none) for the
+    /// sheets that hold the same entries in both.
+    pub fn keep_results(&mut self, held: &Workbook) {
+        let view = &mut self.model.workbook;
+        if view.calc.mode != CalcMode::Manual {
+            return;
+        }
+        let was: Vec<Option<usize>> = view
+            .sheets
+            .iter()
+            .map(|sheet| held.sheet_index(&sheet.name).filter(|&i| held.sheet(i).is_some_and(|old| same_entries(old, sheet))))
+            .collect();
+        keep_results(held, view, |sheet, cell| Some(((*was.get(sheet)?)?, cell)));
     }
 
     pub fn model(&self) -> &SheetModel {

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-manual-results-kept
+feature: sheet.formulas.results
+intent: >-
+  A workbook in manual calculation keeps the results its file holds, also those of functions the
+  engine does not know, through opening, an edit that moves cells, an undo and the change of
+  another person. New results are calculated when asked for, for a formula typed in, and for a
+  file that asks for a full calculation.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/manual_results.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: manual_results
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

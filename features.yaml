@@ -1314,7 +1314,7 @@ features:
       - crates/engine/engine/tests/data/formula_oracle.tsv
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
-    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date]
+    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"

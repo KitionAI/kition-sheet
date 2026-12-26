@@ -148,7 +148,7 @@ impl DocState {
         kition_sheet_xlsx::normalize_file_units(&mut wb);
         let mut calc = Calc::new();
         if recalc {
-            calc.recalc_all(&mut wb);
+            calc.recalc_loaded(&mut wb);
         } else {
             calc.rebuild(&wb);
         }

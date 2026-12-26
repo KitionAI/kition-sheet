@@ -71,7 +71,9 @@ use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Schema, Tx};
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
-use kition_sheet_model::Workbook;
+use kition_sheet_calc::manual::keep_results;
+use kition_sheet_core::CellRef;
+use kition_sheet_model::{CalcMode, Workbook};
 
 pub use anchors::{comment_anchor, find_comment_anchor};
 pub use compare::normalize;
@@ -367,6 +369,8 @@ impl SheetModel {
         }
         self.cell_index = index;
         recalc(&mut workbook);
+        // No cell moved.
+        keep_results(&self.workbook, &mut workbook, |sheet, cell| Some((sheet, cell)));
         self.workbook = workbook;
         self.ids = ids;
         self.shapes.extend(shapes);
@@ -389,12 +393,39 @@ impl SheetModel {
         self.known.remember(&self.workbook, &self.ids);
         let (mut workbook, ids) = read_document_known(kdm_state, blobs, &self.known).map_err(kit_err)?;
         recalc(&mut workbook);
+        self.keep_results(&mut workbook, &ids);
         self.workbook = workbook;
         self.ids = ids;
         self.note_shapes(kdm_state, None);
         self.note_threads(kdm_state);
         self.cell_index.clear();
         Ok(())
+    }
+
+    /// In manual calculation, puts this view's results into `workbook`, read again with `ids`: each
+    /// cell's by its sheet, row and column, wherever they are now.
+    fn keep_results(&self, workbook: &mut Workbook, ids: &Ids) {
+        if workbook.calc.mode != CalcMode::Manual {
+            return;
+        }
+        fn moved(before: &[ObjectId], now: &[ObjectId]) -> Vec<Option<u32>> {
+            let places: HashMap<&ObjectId, u32> = before.iter().zip(0..).collect();
+            now.iter().map(|object| places.get(object).copied()).collect()
+        }
+        let sheets: Vec<_> = ids
+            .sheets
+            .iter()
+            .map(|now| {
+                let i = self.ids.sheet_of(&now.object)?;
+                let before = self.ids.sheets.get(i)?;
+                Some((i, moved(&before.rows, &now.rows), moved(&before.cols, &now.cols)))
+            })
+            .collect();
+        keep_results(&self.workbook, workbook, |sheet, cell| {
+            let (sheet, rows, cols) = sheets.get(sheet)?.as_ref()?;
+            let line = |lines: &[Option<u32>], at: u32| *lines.get(at as usize)?;
+            Some((*sheet, CellRef::new(line(rows, cell.row)?, line(cols, cell.col)?)))
+        });
     }
 }
 

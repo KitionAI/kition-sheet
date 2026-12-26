@@ -314,6 +314,7 @@ impl DocState {
             absorb(from, scope, beyond);
         }
         if let Some(kdm) = self.link.kdm.as_mut() {
+            kdm.keep_results(&self.wb);
             let mut wb = kdm.workbook().clone();
             let active = self.wb.active().and_then(|sheet| wb.sheet_index(&sheet.name));
             if let Some(i) = active
@@ -921,7 +922,7 @@ impl Session {
                 }
                 st.wb = Arc::new(kdm.workbook().clone());
             } else {
-                st.calc.recalc_all(&mut wb);
+                st.calc.recalc_loaded(&mut wb);
                 kdm.record(&Origin::system("import"), &wb, &[]).map_err(kdm_error)?;
                 st.wb = Arc::new(wb);
             }
