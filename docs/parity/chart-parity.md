@@ -46,7 +46,7 @@ Sources: `crates/engine/model/src/features.rs` (`Chart`, `Plot`; the stored char
 | Data table under the chart | yes | **missing** |
 | Per-series / per-point fill, line, marker, effects | Format pane for every element | series colour, line width and marker, pie slice colours; Format Chart pane covers chart-level options |
 | Chart styles and colour palettes | ~16 styles × colour sets | style number stored, own palettes |
-| Chart sheets | yes | **missing** (skipped with a warning on open) |
+| Chart sheets | yes | **missing** (not shown; kept in the file as it is) |
 | Chart templates (`.crtx`) | yes | **missing** |
 | Recommended Charts | yes | partial (Insert ▸ Recommended) |
 | Switch Row/Column, Select Data | yes | yes, also on charts read from files |

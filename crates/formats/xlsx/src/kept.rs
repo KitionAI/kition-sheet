@@ -8,6 +8,13 @@
 //! kept parts). Parts the writer makes itself (sheets, styles, theme, shared strings, drawings,
 //! tables, comments, pivot tables…) and the calculation chain are never kept.
 //!
+//! A tab that is no worksheet (a chart on a tab of its own, a dialog, an Excel 4 macro sheet) is
+//! kept whole: its part with the drawing, charts and notes it leads to, and its `sheet` element.
+//! `workbookXml` then holds the tabs as the file ordered them (`sheets`: a worksheet by its id
+//! alone, a kept tab as written) and the names scoped to the kept tabs (`definedNames`, whose
+//! `localSheetId` counts in that list). A file being written puts each kept tab after the worksheet
+//! it followed ([`Tabs`]).
+//!
 //! Writing: the kept relationships are written with their ids (the writer's own ids avoid them),
 //! the kept parts with their bytes; a kept part whose name the writer used for a part of its own
 //! moves to `<folder>/kept/<name>` and the relationships to it follow.
@@ -20,6 +27,7 @@ use crate::IoError;
 use crate::package::{Package, Rel, normalize, relative, split_dir};
 use crate::read::Ctx;
 use crate::write::{Out, Rels};
+use crate::xml::{El, esc, esc_attr};
 
 /// Relationship kinds whose parts the writer makes again (or that must not survive an edit).
 const WRITTEN: &[&str] = &[
@@ -60,9 +68,17 @@ const WRITTEN: &[&str] = &[
     "usernames",
 ];
 
+/// Of [`WRITTEN`], what belongs to one sheet: the writer makes these for the worksheets, and a tab
+/// kept whole brings its own.
+const OF_A_SHEET: &[&str] = &["drawing", "vmlDrawing", "comments", "threadedComment", "table", "ctrlProp"];
+
 /// Kinds of kept parts that depend on cell positions: they are written back as they were, and not
 /// updated when rows or columns move.
 const BOUND: &[(&str, &str)] = &[
+    ("chartsheet", "chart sheets"),
+    ("dialogsheet", "dialog sheets"),
+    ("xlMacrosheet", "macro sheets"),
+    ("xlIntlMacrosheet", "macro sheets"),
     ("externalLink", "links to other workbooks"),
     ("connections", "data connections"),
     ("slicerCache", "slicers"),
@@ -83,6 +99,17 @@ struct Keeper {
     content_types: ContentTypes,
     parts: Vec<KeptPart>,
     kept: HashSet<String>,
+}
+
+/// Whose relationships are looked at.
+#[derive(Clone, Copy)]
+enum From<'a> {
+    /// The package, a worksheet, a kept part.
+    Part,
+    /// The workbook; the ids of the relationships its tabs that are no worksheets name.
+    Workbook(&'a HashSet<String>),
+    /// A tab kept whole, or a part it leads to.
+    Tab,
 }
 
 #[derive(Default)]
@@ -119,7 +146,7 @@ impl ContentTypes {
 
 impl Keeper {
     /// The relationships of `rels` that lead to parts to keep (keeping those parts).
-    fn keep_rels(&mut self, pkg: &mut Package<'_>, rels: &[Rel], externals: bool) -> Result<Vec<KeptRel>, IoError> {
+    fn keep_rels(&mut self, pkg: &mut Package<'_>, rels: &[Rel], externals: bool, from: From<'_>) -> Result<Vec<KeptRel>, IoError> {
         let mut out = Vec::new();
         for rel in rels {
             if rel.external {
@@ -128,17 +155,23 @@ impl Keeper {
                 }
                 continue;
             }
-            if WRITTEN.contains(&rel.kind.as_str()) || self.read.contains(&normalize(&rel.target)) || !pkg.has(&rel.target) {
+            let kind = rel.kind.as_str();
+            let (tab, wanted) = match from {
+                From::Part => (false, false),
+                From::Workbook(tabs) => (tabs.contains(&rel.id), tabs.contains(&rel.id)),
+                From::Tab => (true, !WRITTEN.contains(&kind) || OF_A_SHEET.contains(&kind)),
+            };
+            if !wanted && (tab || WRITTEN.contains(&kind) || self.read.contains(&normalize(&rel.target))) || !pkg.has(&rel.target) {
                 continue;
             }
-            let Some(name) = self.keep_part(pkg, &rel.target)? else { continue };
+            let Some(name) = self.keep_part(pkg, &rel.target, if tab { From::Tab } else { From::Part })? else { continue };
             out.push(KeptRel { id: rel.id.clone(), ty: rel.ty.clone(), target: name, external: false });
         }
         Ok(out)
     }
 
     /// Keeps a part and what its relationships lead to; its name as kept.
-    fn keep_part(&mut self, pkg: &mut Package<'_>, part: &str) -> Result<Option<String>, IoError> {
+    fn keep_part(&mut self, pkg: &mut Package<'_>, part: &str, from: From<'_>) -> Result<Option<String>, IoError> {
         let Some(name) = pkg.spelled(part) else { return Ok(None) };
         if self.kept.contains(&normalize(&name)) {
             return Ok(Some(name));
@@ -151,7 +184,7 @@ impl Keeper {
         let at = self.parts.len();
         self.parts.push(KeptPart { name: name.clone(), content_type: self.content_types.of(&name), data, rels: vec![] });
         let own = pkg.rels(&name)?;
-        let rels = self.keep_rels(pkg, &own, true)?;
+        let rels = self.keep_rels(pkg, &own, true, from)?;
         if let Some(p) = self.parts.get_mut(at) {
             p.rels = rels;
         }
@@ -159,25 +192,33 @@ impl Keeper {
     }
 }
 
-/// Keeps what the reader did not read (see the module docs). `sheet_parts`: each model sheet's
-/// worksheet part.
-pub(crate) fn read(
-    cx: &mut Ctx<'_>,
-    wb: &mut Workbook,
-    root_rels: &[Rel],
-    wb_part: &str,
-    wb_rels: &[Rel],
-    sheet_parts: &[Option<String>],
-) -> Result<(), IoError> {
+/// The workbook part as the reader read it.
+pub(crate) struct Book<'a> {
+    pub part: &'a str,
+    pub xml: &'a El,
+    pub rels: &'a [Rel],
+    /// The model sheet of each tab (`sheet` element); `None` for one the reader did not read.
+    pub tabs: &'a [Option<usize>],
+    /// Each model sheet's worksheet part.
+    pub sheet_parts: &'a [Option<String>],
+}
+
+/// Keeps what the reader did not read (see the module docs).
+pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book: &Book<'_>) -> Result<(), IoError> {
+    let (wb_part, wb_rels, sheet_parts) = (book.part, book.rels, book.sheet_parts);
     let read = cx.pkg.read_names.clone();
     let content_types = ContentTypes::read(&mut cx.pkg);
     let mut keeper = Keeper { read, content_types, parts: vec![], kept: HashSet::new() };
-    let mut kept = KeptParts { package: keeper.keep_rels(&mut cx.pkg, root_rels, false)?, ..KeptParts::default() };
-    kept.workbook = keeper.keep_rels(&mut cx.pkg, wb_rels, false)?;
+    let mut kept = KeptParts { package: keeper.keep_rels(&mut cx.pkg, root_rels, false, From::Part)?, ..KeptParts::default() };
+    let sheets: Vec<&El> = book.xml.child("sheets").map(|s| s.kids("sheet").collect()).unwrap_or_default();
+    let other_tabs: HashSet<String> =
+        sheets.iter().zip(book.tabs).filter(|(_, own)| own.is_none()).filter_map(|(tab, _)| tab.attr("id").map(str::to_owned)).collect();
+    kept.workbook = keeper.keep_rels(&mut cx.pkg, wb_rels, false, From::Workbook(&other_tabs))?;
     let raw = cx.pkg.read(wb_part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let names = |rels: &[KeptRel]| rels.iter().map(|r| r.id.clone()).collect::<HashSet<String>>();
     let wb_ids = names(&kept.workbook);
     kept.workbook_xml = crate::controls::raw_elements(&raw, "externalReferences").into_iter().take(1).filter(|el| names_only(el, &wb_ids)).collect();
+    kept.workbook_xml.extend(tabs_xml(wb, book, &sheets, &wb_ids));
     kept.code_name = workbook_code_name(&raw);
     // Extensions of the workbook naming kept parts (slicer and timeline caches, the data model).
     if !wb_ids.is_empty() {
@@ -190,7 +231,7 @@ pub(crate) fn read(
     for (si, part) in sheet_parts.iter().enumerate() {
         let Some(part) = part else { continue };
         let rels = cx.pkg.rels(part)?;
-        let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false)?, ..SheetKept::default() };
+        let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false, From::Part)?, ..SheetKept::default() };
         let raw = cx.pkg.read(part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         sk.code_name = crate::controls::raw_elements(&raw, "sheetPr").first().and_then(|e| crate::controls::attr(e, "codeName"));
         let ids = names(&sk.rels);
@@ -242,6 +283,156 @@ pub(crate) fn read(
     }
     wb.kept = kept;
     Ok(())
+}
+
+/// The tabs that are no worksheets among the worksheets, and the names scoped to them, when the
+/// workbook has any (see the module docs); `kept`: the ids of the relationships kept.
+fn tabs_xml(wb: &Workbook, book: &Book<'_>, sheets: &[&El], kept: &HashSet<String>) -> Vec<String> {
+    let mut list = String::new();
+    // Each tab's place in the list, by its place in the file; only the kept ones' are asked for.
+    let mut places: HashMap<u32, usize> = HashMap::new();
+    let mut listed = 0;
+    for (i, (tab, own)) in sheets.iter().zip(book.tabs).enumerate() {
+        match (own.and_then(|own| wb.sheet(own)), tab.attr("id").filter(|id| kept.contains(*id))) {
+            (Some(sheet), _) => list.push_str(&format!("<sheet sheetId=\"{}\"/>", sheet.sheet_id)),
+            (None, Some(id)) => {
+                list.push_str(&Tab::new(tab).xml(id));
+                places.insert(i as u32, listed);
+            }
+            (None, None) => continue,
+        }
+        listed += 1;
+    }
+    if places.is_empty() {
+        return vec![];
+    }
+    let mut out = vec![format!("{TABS}{list}</sheets>")];
+    let scoped = book.xml.child("definedNames").map(|names| names.kids("definedName").collect::<Vec<_>>()).unwrap_or_default();
+    let names: String = scoped.into_iter().filter_map(|name| scoped_name(name, *places.get(&name.attr_u32("localSheetId")?)?)).collect();
+    if !names.is_empty() {
+        out.push(format!("{NAMES}{names}</definedNames>"));
+    }
+    out
+}
+
+/// How the elements [`tabs_xml`] writes start.
+const TABS: &str = "<sheets>";
+const NAMES: &str = "<definedNames>";
+
+/// A `definedName` as written, scoped to the tab at `place`.
+fn scoped_name(name: &El, place: usize) -> Option<String> {
+    let mut out = format!("<definedName name=\"{}\" localSheetId=\"{place}\"", esc_attr(name.attr("name")?));
+    for (key, value) in name.attrs.iter().filter(|(key, _)| !matches!(key.as_str(), "name" | "localSheetId" | "space")) {
+        out.push_str(&format!(" {key}=\"{}\"", esc_attr(value)));
+    }
+    out.push_str(&format!(">{}</definedName>", esc(&name.text)));
+    Some(out)
+}
+
+/// A tab kept as written: what its `sheet` element says.
+struct Tab {
+    name: String,
+    id: u32,
+    state: Option<String>,
+}
+
+impl Tab {
+    fn new(el: &El) -> Tab {
+        Tab {
+            name: el.attr("name").unwrap_or_default().to_owned(),
+            id: el.attr_u32("sheetId").unwrap_or(0),
+            state: el.attr("state").map(str::to_owned),
+        }
+    }
+
+    fn shown(&self) -> bool {
+        self.state.as_deref().is_none_or(|state| state == "visible")
+    }
+
+    /// The element, leading to its part by the relationship `rel`.
+    fn xml(&self, rel: &str) -> String {
+        let state = self.state.as_ref().map(|state| format!(" state=\"{}\"", esc_attr(state))).unwrap_or_default();
+        format!("<sheet name=\"{}\" sheetId=\"{}\"{state} r:id=\"{}\"/>", esc_attr(&self.name), self.id, esc_attr(rel))
+    }
+}
+
+/// Every tab of a workbook being written: its worksheets and, where they stood, the kept ones.
+pub(crate) struct Tabs {
+    /// The place of each worksheet among all the tabs.
+    own: Vec<usize>,
+    /// Each kept tab's place and element.
+    kept: Vec<(usize, String)>,
+    /// The place of the first kept tab that is shown.
+    pub first_shown: Option<usize>,
+    /// The names scoped to the kept tabs.
+    pub names: String,
+}
+
+impl Tabs {
+    /// `skip`: the parts left out of the file.
+    pub(crate) fn new(wb: &Workbook, skip: &HashSet<String>) -> Tabs {
+        let part =
+            |start: &str| wb.kept.workbook_xml.iter().find(|xml| xml.starts_with(start)).and_then(|xml| crate::xml::parse(xml.as_bytes()).ok());
+        let list = part(TABS).unwrap_or_default();
+        let written = |id: &str| wb.kept.workbook.iter().any(|r| r.id == id && !skip.contains(&r.target));
+        // Each kept tab after the worksheet it followed; without that one, after the one before it.
+        let mut after: BTreeMap<Option<usize>, Vec<(u32, &El)>> = BTreeMap::new();
+        let mut last = None;
+        for (listed, el) in (0u32..).zip(list.kids("sheet")) {
+            match el.attr("id") {
+                None => last = el.attr_u32("sheetId").and_then(|id| wb.sheet_by_id(id)).or(last),
+                Some(id) if written(id) => after.entry(last).or_default().push((listed, el)),
+                Some(_) => {}
+            }
+        }
+        let mut ids: HashSet<u32> = wb.numbered_sheet_ids().into_iter().collect();
+        let mut names: HashSet<String> = wb.sheets.iter().map(|s| s.name.to_lowercase()).collect();
+        let mut tabs = Tabs { own: Vec::with_capacity(wb.sheets.len()), kept: vec![], first_shown: None, names: String::new() };
+        let mut places: HashMap<u32, usize> = HashMap::new();
+        for own in std::iter::once(None).chain((0..wb.sheets.len()).map(Some)) {
+            if own.is_some() {
+                tabs.own.push(tabs.own.len() + tabs.kept.len());
+            }
+            for (listed, el) in after.remove(&own).unwrap_or_default() {
+                let place = tabs.own.len() + tabs.kept.len();
+                let mut tab = Tab::new(el);
+                // A worksheet made since may have the tab's number or name: the tab takes another.
+                if tab.id == 0 || !ids.insert(tab.id) {
+                    tab.id = ids.iter().max().map_or(1, |id| id.saturating_add(1));
+                    ids.insert(tab.id);
+                }
+                if !names.insert(tab.name.to_lowercase()) {
+                    let base: String = tab.name.chars().take(25).collect();
+                    tab.name = (2..).map(|n| format!("{base} ({n})")).find(|name| names.insert(name.to_lowercase())).unwrap_or(tab.name);
+                }
+                if tab.shown() && tabs.first_shown.is_none() {
+                    tabs.first_shown = Some(place);
+                }
+                places.insert(listed, place);
+                tabs.kept.push((place, tab.xml(el.attr("id").unwrap_or_default())));
+            }
+        }
+        let scoped = part(NAMES).unwrap_or_default();
+        tabs.names = scoped.kids("definedName").filter_map(|name| scoped_name(name, *places.get(&name.attr_u32("localSheetId")?)?)).collect();
+        tabs
+    }
+
+    /// The place of the workbook's sheet `i` among all the tabs.
+    pub(crate) fn place(&self, i: usize) -> usize {
+        self.own.get(i).copied().unwrap_or(i)
+    }
+
+    /// Every tab's element in order; `own`: the worksheets'.
+    pub(crate) fn xml(&self, own: &[String]) -> String {
+        let mut all: BTreeMap<usize, &str> = self.kept.iter().map(|(place, xml)| (*place, xml.as_str())).collect();
+        all.extend(own.iter().enumerate().map(|(i, xml)| (self.place(i), xml.as_str())));
+        all.into_values().collect()
+    }
+
+    /// The elements of the workbook part kept as written, but its tabs and their names.
+    pub(crate) fn others(wb: &Workbook) -> String {
+        wb.kept.workbook_xml.iter().filter(|xml| !xml.starts_with(TABS) && !xml.starts_with(NAMES)).map(String::as_str).collect()
+    }
 }
 
 /// Whether every relationship id the element names (`r:id`, `r:embed`, …) is one of `ids`.
@@ -321,10 +512,10 @@ impl Placement {
     }
 }
 
-/// The kept parts only the VBA project leads to (left out of an `.xlsx`).
+/// The macro sheets and the VBA project, with what they lead to (left out of an `.xlsx`).
 pub(crate) fn macro_parts(kept: &KeptParts) -> HashSet<String> {
     let mut out = HashSet::new();
-    let mut todo: Vec<String> = kept.workbook.iter().filter(|r| r.ty.ends_with("/vbaProject")).map(|r| r.target.clone()).collect();
+    let mut todo: Vec<String> = kept.workbook.iter().filter(|r| r.is_macros()).map(|r| r.target.clone()).collect();
     while let Some(name) = todo.pop() {
         if !out.insert(name.clone()) {
             continue;

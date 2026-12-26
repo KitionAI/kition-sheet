@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-chart-sheet-kept
+feature: sheet.file.workbooks
+intent: >-
+  A workbook with a chart on a tab of its own, a dialog sheet or an Excel 4 macro sheet keeps them
+  through a save: the parts and what they lead to byte for byte, the tabs where they stood among
+  the worksheets as those come, go and move, and the defined names scoped to them. Only an .xlsx
+  leaves macro sheets out, as it does the VBA project.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/kept_sheets.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::kept_sheets
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

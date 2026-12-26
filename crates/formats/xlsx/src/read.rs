@@ -268,7 +268,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             continue;
         };
         if rel.kind != "worksheet" {
-            cx.warn(format!("sheet \"{name}\" is a {} and was skipped", rel.kind));
+            cx.warn(format!("sheet \"{name}\" is a {}: Sheet does not show it and keeps it in the file as it is", rel.kind));
             file_to_model.push(None);
             continue;
         }
@@ -402,7 +402,8 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
     crate::identities::read(&mut wb, &mut cx.pkg, &sheet_parts, &wb_part)?;
     crate::docid::read(&mut cx, &mut wb, &wb_rels)?;
     // Last: what the reader read decides what is kept as written.
-    crate::kept::read(&mut cx, &mut wb, &root_rels, &wb_part, &wb_rels, &sheet_parts)?;
+    let book = crate::kept::Book { part: &wb_part, xml: &wb_xml, rels: &wb_rels, tabs: &file_to_model, sheet_parts: &sheet_parts };
+    crate::kept::read(&mut cx, &mut wb, &root_rels, &book)?;
     Ok((wb, cx.report))
 }
 

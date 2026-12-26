@@ -26,6 +26,13 @@ pub struct KeptRel {
     pub external: bool,
 }
 
+impl KeptRel {
+    /// Whether it leads from the workbook to its VBA project or a macro sheet.
+    pub fn is_macros(&self) -> bool {
+        matches!(self.ty.rsplit('/').next(), Some("vbaProject" | "xlMacrosheet" | "xlIntlMacrosheet"))
+    }
+}
+
 /// One part kept as written: its name, content type, bytes and own relationships.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -52,8 +59,9 @@ pub struct KeptParts {
     /// Relationships of the workbook part to kept parts (the VBA project, custom XML, …).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workbook: Vec<KeptRel>,
-    /// Elements of the workbook part naming kept parts by relationship id, as written
-    /// (`externalReferences`).
+    /// Elements of the workbook part naming kept parts by relationship id, as written:
+    /// `externalReferences`; when the file has tabs that are no worksheets (chart, dialog and macro
+    /// sheets), its `sheets` (a worksheet by its id alone) and the `definedNames` scoped to them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workbook_xml: Vec<String>,
     /// The workbook's code name (`workbookPr codeName`), which its VBA project names it by.
@@ -66,9 +74,9 @@ impl KeptParts {
         *self == KeptParts::default()
     }
 
-    /// Whether the workbook keeps a VBA project (an `.xlsm`'s macros).
+    /// Whether the workbook keeps macros (an `.xlsm`'s): a VBA project, a macro sheet.
     pub fn has_macros(&self) -> bool {
-        self.workbook.iter().any(|r| r.ty.ends_with("/vbaProject"))
+        self.workbook.iter().any(KeptRel::is_macros)
     }
 }
 

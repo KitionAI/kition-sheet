@@ -214,8 +214,8 @@ pub fn write_xltx(wb: &Workbook) -> Result<Vec<u8>, IoError> {
     write_package(wb, "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", false)
 }
 
-/// `macros`: the VBA project the workbook keeps goes into the package (an `.xlsm`); otherwise
-/// it and what only it leads to are left out.
+/// `macros`: the VBA project and the macro sheets the workbook keeps go into the package (an
+/// `.xlsm`); otherwise they and what only they lead to are left out.
 fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoError> {
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
@@ -246,12 +246,17 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     out.default_type("xml", "application/xml");
 
     // Which sheet is active (must be visible), and at least one visible sheet.
-    let any_visible = wb.sheets.iter().any(|s| s.visibility == Visibility::Visible);
+    let skip = if macros { Default::default() } else { crate::kept::macro_parts(&wb.kept) };
+    // The worksheets among the tabs kept as the file had them (chart, dialog and macro sheets).
+    let tabs = crate::kept::Tabs::new(wb, &skip);
+    let any_visible = tabs.first_shown.is_some() || wb.sheets.iter().any(|s| s.visibility == Visibility::Visible);
     let active = if wb.sheets.get(wb.active_sheet).is_some_and(|s| s.visibility == Visibility::Visible) {
-        wb.active_sheet
+        Some(wb.active_sheet)
     } else {
-        wb.sheets.iter().position(|s| s.visibility == Visibility::Visible).unwrap_or(0)
+        // None: only a kept tab is shown.
+        wb.sheets.iter().position(|s| s.visibility == Visibility::Visible).or((!any_visible).then_some(0))
     };
+    let active_tab = active.map(|i| tabs.place(i)).or(tabs.first_shown).unwrap_or(0);
 
     let mut wb_rels = Rels::default();
     wb_rels.reserve(wb.kept.workbook.iter().map(|r| r.id.as_str()));
@@ -259,11 +264,11 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     let mut sheet_rels = Vec::with_capacity(wb.sheets.len());
     let mut sheet_parts = Vec::with_capacity(wb.sheets.len());
     let mut pivots = crate::pivot::PivotWriter::default();
-    let mut sheets_xml = String::new();
+    let mut sheets_xml = Vec::with_capacity(wb.sheets.len());
     // Each sheet's own id (`Sheet::sheet_id`), so it survives the file.
     let sheet_ids = wb.numbered_sheet_ids();
     for (i, sheet) in wb.sheets.iter().enumerate() {
-        let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, i == active, &mut out)?;
+        let (xml, mut rels) = crate::sheet_write::write_sheet(wb, i, active == Some(i), &mut out)?;
         pivots.add_sheet(wb, i, &mut out, &mut rels);
         let name = format!("xl/worksheets/sheet{}.xml", i + 1);
         out.part(&name, Some(CT_WORKSHEET), xml.into_bytes());
@@ -272,13 +277,13 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", i + 1));
         let state = match sheet.visibility {
             Visibility::Visible => "",
-            _ if !any_visible && i == active => "",
+            _ if !any_visible && active == Some(i) => "",
             Visibility::Hidden => " state=\"hidden\"",
             Visibility::VeryHidden => " state=\"veryHidden\"",
         };
         let name: String = sheet.name.chars().take(31).collect();
-        let _ =
-            write!(sheets_xml, "<sheet name=\"{}\" sheetId=\"{}\"{state} r:id=\"{rid}\"/>", esc_attr(&name), sheet_ids.get(i).copied().unwrap_or(1));
+        let id = sheet_ids.get(i).copied().unwrap_or(1);
+        sheets_xml.push(format!("<sheet name=\"{}\" sheetId=\"{id}\"{state} r:id=\"{rid}\"/>", esc_attr(&name)));
     }
 
     // Defined names, then print areas and titles.
@@ -295,7 +300,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         }
         let _ = write!(names, "<definedName name=\"{}\"", esc_attr(&n.name));
         if let Some(sc) = n.scope {
-            let _ = write!(names, " localSheetId=\"{sc}\"");
+            let _ = write!(names, " localSheetId=\"{}\"", tabs.place(sc));
         }
         if n.hidden {
             names.push_str(" hidden=\"1\"");
@@ -315,6 +320,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     }
     for (i, sheet) in wb.sheets.iter().enumerate() {
         let q = quote_sheet(&sheet.name);
+        let i = tabs.place(i);
         // The sheet's filter range, named (hidden) beside the `autoFilter`.
         if let Some(af) = &sheet.autofilter {
             let _ = write!(
@@ -339,6 +345,8 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         }
     }
 
+    names.push_str(&tabs.names);
+
     let mut w = format!("{XML_DECL}<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_REL}\">");
     if let Some(v) = &wb.file_version {
         w.push_str(&file_version_xml(v));
@@ -351,9 +359,11 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
     if wb.protected_structure {
         w.push_str("<workbookProtection lockStructure=\"1\"/>");
     }
-    let _ = write!(w, "<bookViews>{}</bookViews><sheets>{sheets_xml}</sheets>", workbook_view_xml(wb.view.as_ref(), active, wb.sheets.len()));
+    let first_tab = wb.view.as_ref().and_then(|v| v.first_sheet).map(|f| f as usize).filter(|&f| f < wb.sheets.len()).map(|f| tabs.place(f));
+    let _ =
+        write!(w, "<bookViews>{}</bookViews><sheets>{}</sheets>", workbook_view_xml(wb.view.as_ref(), active_tab, first_tab), tabs.xml(&sheets_xml));
     // Links to other workbooks, kept as written (the relationships they name are kept).
-    w.push_str(&wb.kept.workbook_xml.concat());
+    w.push_str(&crate::kept::Tabs::others(wb));
     if !names.is_empty() {
         let _ = write!(w, "<definedNames>{names}</definedNames>");
     }
@@ -484,7 +494,6 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
 
     // The parts kept as the file had them, and every relationship (kept ones under their ids).
     let place = crate::kept::Placement::new(&wb.kept, &out);
-    let skip = if macros { Default::default() } else { crate::kept::macro_parts(&wb.kept) };
     let leads_to_skipped = |r: &kition_sheet_model::KeptRel| !r.external && skip.contains(&r.target);
     for (i, (mut rels, sheet)) in sheet_rels.into_iter().zip(&wb.sheets).enumerate() {
         let kept: Vec<_> = sheet.kept.rels.iter().filter(|r| !leads_to_skipped(r)).cloned().collect();
@@ -549,9 +558,9 @@ fn file_version_xml(v: &kition_sheet_model::FileVersion) -> String {
     s
 }
 
-/// The workbook window: the file's own place, size and switches, and the active tab. The first
-/// tab shown is kept while it names a sheet at or before the active one.
-fn workbook_view_xml(view: Option<&kition_sheet_model::WorkbookView>, active: usize, sheets: usize) -> String {
+/// The workbook window: the file's own place, size and switches, the active tab and the `first`
+/// tab shown, which is at or before the active one.
+fn workbook_view_xml(view: Option<&kition_sheet_model::WorkbookView>, active: usize, first: Option<usize>) -> String {
     let mut s = String::from("<workbookView");
     if let Some(v) = view {
         let flag = |s: &mut String, name: &str, value: Option<bool>| {
@@ -579,7 +588,7 @@ fn workbook_view_xml(view: Option<&kition_sheet_model::WorkbookView>, active: us
         if let Some(r) = v.tab_ratio {
             let _ = write!(s, " tabRatio=\"{}\"", r.min(1000));
         }
-        if let Some(first) = v.first_sheet.map(|f| f as usize).filter(|&f| f < sheets) {
+        if let Some(first) = first {
             let _ = write!(s, " firstSheet=\"{}\"", first.min(active));
         }
     }

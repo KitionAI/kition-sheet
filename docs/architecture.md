@@ -49,10 +49,12 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    never read that a relationship of the package, the workbook or a worksheet leads to, with its
    content type, its own relationships and the relationships' ids, and the markup naming them
    (`externalReferences`, `oleObjects`, ActiveX `control` elements, a background `picture`, the
-   printer settings' `pageSetup r:id`, the code names, extensions naming kept parts). The writer's
+   printer settings' `pageSetup r:id`, the code names, extensions naming kept parts). A tab that is
+   no worksheet (a chart, dialog or macro sheet) is kept whole and written back among the
+   worksheets, with the names scoped to it. The writer's
    own relationship ids avoid the kept ones; a kept part named like one the writer makes moves to
    `<folder>/kept/`. An `.xlsm` is written with its VBA project and the macro-enabled content
-   type; an `.xlsx` leaves the VBA project out. Kept parts bound to cell positions (links to
+   type; an `.xlsx` leaves the VBA project and macro sheets out. Kept parts bound to cell positions (links to
    other workbooks, slicers, timelines, connections, the data model) are not updated when rows or
    columns move, and opening says so. The kept parts travel with the KDM state in the workbook's and
    the sheets' `props`.
