@@ -5,6 +5,7 @@ mod chart_format_roundtrip;
 mod checkbox_tests;
 mod comment_parts;
 mod comment_tests;
+mod converted_tests;
 mod csv_tests;
 mod damaged_parts;
 mod diagram_tests;

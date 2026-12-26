@@ -115,7 +115,8 @@ impl SheetDocument {
                 "file.export: `pages` names sheets by position, for a PDF of several: a .{format} file holds one sheet, named by its id in `sheet`, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it"
             ));
         }
-        let mut answer = self.run_command("file.export", params.clone())?;
+        let (answer, converted) = kition_sheet_engine::io::converted(|| self.run_command("file.export", params.clone()));
+        let mut answer = answer?;
         if holds_one || format == "pdf" && text(&params, "pages").is_none() {
             let wb = &self.doc_state()?.wb;
             let index = if format == "png" {
@@ -133,8 +134,9 @@ impl SheetDocument {
         // The whole workbook in an Excel file: what of it is not there.
         if matches!(format.as_str(), "xlsx" | "xltx") {
             let state = self.doc_state()?;
-            if let Some(note) = check::left_out(&state.wb, &state.read, &format) {
-                answer["note"] = json!(note);
+            let left_out = check::left_out(&state.wb, &state.read, &converted, &format);
+            if !left_out.is_empty() {
+                answer["note"] = json!(left_out.join(" "));
             }
         }
         Ok(answer)

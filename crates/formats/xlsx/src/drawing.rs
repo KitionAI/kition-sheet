@@ -12,6 +12,7 @@ use kition_sheet_model::{
 };
 
 use crate::IoError;
+use crate::converted::Conversion;
 use crate::dml;
 use crate::names::Role;
 use crate::read::Ctx;
@@ -661,19 +662,27 @@ fn read_shape(obj: &El, anchor: Anchor) -> Option<Shape> {
     .map(|sh| as_ink(obj, sh))
 }
 
-/// The prefix of the name an ink stroke is written under, which reading takes it back by.
+/// The prefix of the name an ink stroke is written under, which reading takes it back by. The
+/// stroke's opacity tells its tool; where its colour has one of its own, the tool's word follows.
 const INK_NAME: &str = "Ink ";
+
+/// The tools by their words in a stroke's name ([`INK_NAME`]).
+const INK_TOOLS: &[(&str, InkTool)] = &[("highlighter ", InkTool::Highlighter), ("pencil ", InkTool::Pencil), ("pen ", InkTool::Pen)];
 
 /// Points per pixel (96 dpi): an anchor's lengths are pixels, an ink stroke's points.
 const PT_PER_PX: f64 = 0.75;
 
+/// The pressure of a point of a pen that tells none; the file has no place for one that does.
+const NO_PRESSURE: f64 = 0.5;
+
 /// A shape read as an ink stroke when it is one Kition wrote: named [`INK_NAME`]…, without text,
 /// and drawn by one open custom path. Its points become its stroke's (points from the anchor's
-/// corner), its pen's colour, width and opacity the stroke's colour, width and tool.
+/// corner), its pen's colour, width and opacity the stroke's colour, width and tool; the opacity of
+/// a stroke named with its tool is the colour's own on top of the tool's.
 fn as_ink(obj: &El, mut sh: Shape) -> Shape {
-    let named = obj.path(&["nvSpPr", "cNvPr"]).and_then(|c| c.attr("name")).is_some_and(|n| n.starts_with(INK_NAME));
+    let named = obj.path(&["nvSpPr", "cNvPr"]).and_then(|c| c.attr("name")).and_then(|n| n.strip_prefix(INK_NAME));
     let path = match &sh.geometry {
-        Geom::Custom { paths, .. } if named && sh.text.is_empty() && paths.len() == 1 => paths.first().cloned(),
+        Geom::Custom { paths, .. } if named.is_some() && sh.text.is_empty() && paths.len() == 1 => paths.first().cloned(),
         _ => None,
     };
     let Some(p) = path.filter(|p| !p.d.contains('Z') && !p.d.contains('z')) else { return sh };
@@ -682,18 +691,23 @@ fn as_ink(obj: &El, mut sh: Shape) -> Shape {
         if p.height > 0.0 { f64::from(sh.anchor.height) / p.height } else { 1.0 },
     );
     let nums: Vec<f64> = p.d.split(|c: char| c.is_whitespace() || c == ',').filter_map(|t| t.parse::<f64>().ok()).filter(|v| v.is_finite()).collect();
-    let points: Vec<[f64; 3]> = nums.as_chunks::<2>().0.iter().take(100_000).map(|[x, y]| [x * sx * PT_PER_PX, y * sy * PT_PER_PX, 0.5]).collect();
+    let points: Vec<[f64; 3]> =
+        nums.as_chunks::<2>().0.iter().take(100_000).map(|[x, y]| [x * sx * PT_PER_PX, y * sy * PT_PER_PX, NO_PRESSURE]).collect();
     // The pen's opacity names the tool that drew it.
     let paint = match &sh.stroke.fill {
         Some(Fill::Solid(c)) => Some(c.clone()),
         _ => None,
     };
-    let tool = match paint.as_ref().and_then(|c| c.alpha) {
+    let told = named.and_then(|n| INK_TOOLS.iter().find(|(word, _)| n.starts_with(*word))).map(|(_, tool)| *tool);
+    let tool = told.unwrap_or(match paint.as_ref().and_then(|c| c.alpha) {
         Some(a) if a <= 0.6 => InkTool::Highlighter,
         Some(a) if a < 1.0 => InkTool::Pencil,
         _ => InkTool::Pen,
-    };
-    let color = paint.and_then(|c| kition_sheet_model::stored::described_colour(&kition_sheet_model::stored::Color { alpha: None, ..c }).ok());
+    });
+    let color = paint.and_then(|c| {
+        let own = if told.is_some() { c.opacity() / tool.alpha() } else { 1.0 };
+        kition_sheet_model::stored::described_colour(&c.with_alpha(own)).ok()
+    });
     let width = sh.stroke.width.unwrap_or(2.0);
     sh.ink = vec![InkStroke { tool, color, width, points }];
     sh.kind = ShapeKind::Ink;
@@ -713,9 +727,16 @@ fn as_ink(obj: &El, mut sh: Shape) -> Shape {
 /// An ink shape holds one stroke (`ink.stroke` makes one per stroke); a second is not written.
 fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64, f64)) {
     let (w_emu, h_emu) = (emu(bx.2.max(0.0)), emu(bx.3.max(0.0)));
+    let stroke = sh.ink.first();
+    if stroke.is_some_and(|st| st.points.iter().any(|p| p[2] != NO_PRESSURE)) {
+        crate::converted::object(Conversion::InkPressure, sh.id);
+    }
+    let color = stroke.and_then(|st| Some((kition_sheet_model::stored::stored_colour(st.color.as_ref()?).ok()?, st.tool)));
+    let tool = color.as_ref().filter(|(c, _)| c.alpha.is_some()).and_then(|(_, tool)| INK_TOOLS.iter().find(|(_, t)| t == tool));
     let _ = write!(
         s,
-        "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"{id}\" name=\"{INK_NAME}{}\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{w_emu}\" cy=\"{h_emu}\"/></a:xfrm>",
+        "<xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"{id}\" name=\"{INK_NAME}{}{}\"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{w_emu}\" cy=\"{h_emu}\"/></a:xfrm>",
+        tool.map_or("", |(word, _)| *word),
         n,
         emu(bx.0),
         emu(bx.1),
@@ -726,7 +747,6 @@ fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64
         s,
         "<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l=\"l\" t=\"t\" r=\"r\" b=\"b\"/><a:pathLst><a:path w=\"{pw}\" h=\"{ph}\" fill=\"none\">"
     );
-    let stroke = sh.ink.first();
     for (i, p) in stroke.map(|st| st.points.as_slice()).unwrap_or_default().iter().enumerate() {
         let tag = if i == 0 { "a:moveTo" } else { "a:lnTo" };
         let at = |v: f64| (v / PT_PER_PX * 100.0).round().clamp(-2.0e9, 2.0e9) as i64;
@@ -735,10 +755,11 @@ fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64
     s.push_str("</a:path></a:pathLst></a:custGeom><a:noFill/>");
     let width = stroke.map_or(25_400, |st| quant::length_units(st.width).max(0));
     let _ = write!(s, "<a:ln w=\"{width}\" cap=\"rnd\">");
-    let color = stroke
-        .and_then(|st| Some((kition_sheet_model::stored::stored_colour(st.color.as_ref()?).ok()?, st.tool)))
-        .and_then(|(c, tool)| dml::color_xml(&c.with_alpha(tool.alpha())));
-    if let Some(c) = color {
+    let drawn = color.map(|(c, tool)| {
+        let opacity = c.opacity() * tool.alpha();
+        c.with_alpha(opacity)
+    });
+    if let Some(c) = drawn.and_then(|c| dml::color_xml(&c)) {
         let _ = write!(s, "<a:solidFill>{c}</a:solidFill>");
     }
     s.push_str("<a:round/></a:ln></xdr:spPr></xdr:sp>");
@@ -958,6 +979,9 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
     if sh.kind == ShapeKind::Ink {
         write_ink(s, sh, (id, n), bx);
         return;
+    }
+    if sh.kind == ShapeKind::Icon {
+        crate::converted::object(Conversion::Icon, sh.id);
     }
     let tx = sh.kind == ShapeKind::TextBox;
     let _ = write!(

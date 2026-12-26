@@ -10,6 +10,7 @@ use kition_sheet_model::{
 };
 
 use crate::IoError;
+use crate::converted::Conversion;
 use crate::drawing::{Obj, image_content_type, image_ext, write_diagram};
 use crate::fmla::text_to_file;
 use crate::names::Role;
@@ -117,15 +118,26 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         rels.reserve(sheet.kept.rels.iter().map(|r| r.id.as_str()));
     }
     let Some(sheet) = wb.sheet(si) else { return Ok((String::new(), rels)) };
+    crate::converted::sheet(si);
     let char_px = kition_sheet_model::units::workbook_char_px(wb);
 
-    // Table header cells must hold the column names.
+    // Table header cells must hold the column names as text: one that does stays as it is.
     let mut overrides: BTreeMap<CellRef, String> = BTreeMap::new();
-    let tables: Vec<(&Table, Vec<String>)> = sheet.tables.iter().filter(|t| writes_table(t)).map(|t| (t, table_columns(t))).collect();
+    let (written, plain): (Vec<&Table>, Vec<&Table>) = sheet.tables.iter().partition(|t| writes_table(t));
+    for t in plain {
+        crate::converted::object(Conversion::Table, t.id);
+    }
+    let tables: Vec<(&Table, Vec<String>)> = written.into_iter().map(|t| (t, table_columns(t))).collect();
     for (t, cols) in &tables {
         if t.header_row {
             for (i, name) in cols.iter().enumerate() {
-                overrides.insert(CellRef::new(t.range.start.row, t.range.start.col + i as u32), name.clone());
+                let at = CellRef::new(t.range.start.row, t.range.start.col + i as u32);
+                let cell = sheet.cells.get(at);
+                if cell.is_some_and(|c| c.formula.is_none() && matches!(&c.value, Value::Text(text) if **text == **name)) {
+                    continue;
+                }
+                crate::converted::cell(Conversion::HeaderCell, at);
+                overrides.insert(at, name.clone());
             }
         }
     }
@@ -562,6 +574,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         let mut objs: Vec<Obj<'_>> = vec![];
         for img in &sheet.images {
             if img.data.is_empty() {
+                crate::converted::object(Conversion::Picture, img.id);
                 continue;
             }
             out.images += 1;
@@ -579,6 +592,10 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             out.charts += 1;
             let rid = if crate::chartex::is_chartex(kition_sheet_model::Plot::of(ch)) {
                 let n = out.charts;
+                // 1 is a new chart's, the look of a chart that has none.
+                if ch.style.is_some_and(|style| style != 1) {
+                    crate::converted::object(Conversion::ChartStyle, ch.id);
+                }
                 let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
                 out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());
                 out.is(&format!("xl/charts/chartEx{n}.xml"), Role::Chart(ch.id));
@@ -711,6 +728,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         s.push_str("</x14:sparklineGroups></ext></extLst>");
     }
     s.push_str("</worksheet>");
+    crate::converted::part(&s);
     Ok((s, rels))
 }
 
@@ -745,6 +763,10 @@ fn write_cell(
         Value::Array(a) => a.get(0, 0).cloned().unwrap_or(Value::Empty),
         v => v,
     };
+    // A formula's is what it gave last; a cell's own value is another one in the file.
+    if formula.is_none() && extra.is_none() && matches!(value, Value::Error(CellError::Circ | CellError::Spill | CellError::Calc)) {
+        crate::converted::cell(Conversion::ErrorValue, c);
+    }
     let value = match value {
         Value::Error(CellError::Circ) => Value::Number(0.0),
         // #SPILL! and #CALC! are not error codes of the file format (readers refuse a file that

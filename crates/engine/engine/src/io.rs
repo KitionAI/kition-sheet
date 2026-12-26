@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Sheet, Workbook};
 use kition_sheet_xlsx::Names;
-pub use kition_sheet_xlsx::{ReadReport, keeps_pivot};
+pub use kition_sheet_xlsx::{Conversion, Converted, Place, ReadReport, converted, keeps_pivot};
 
 use crate::{EngineError, Result};
 

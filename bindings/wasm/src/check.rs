@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
-use kition_sheet_engine::io::ReadReport;
+use kition_sheet_engine::io::{Conversion, Converted, Place, ReadReport};
 use kition_sheet_engine::model::{PivotTable, Sheet, Workbook};
 use serde_json::json;
 
@@ -78,9 +78,9 @@ fn plain_pivots(wb: &Workbook) -> impl Iterator<Item = (&Sheet, &PivotTable, Str
     })
 }
 
-/// What an Excel workbook written of this one (`file.export` to `.xlsx` or `.xltx`) does not hold, in
-/// words; `None` when it holds all of it.
-pub fn left_out(wb: &Workbook, read: &ReadReport, format: &str) -> Option<String> {
+/// What an Excel workbook written of this one (`file.export` to `.xlsx` or `.xltx`) does not hold, a
+/// line each, with what its writer had to `converted`; none when it holds all of it.
+pub fn left_out(wb: &Workbook, read: &ReadReport, converted: &[Converted], format: &str) -> Vec<String> {
     const TOLD: usize = 5;
     let mut lines: Vec<String> = Vec::new();
     if wb.kept.has_macros() {
@@ -93,7 +93,45 @@ pub fn left_out(wb: &Workbook, read: &ReadReport, format: &str) -> Option<String
     if more > 0 {
         lines.push(format!("And {more} more, which sheet_check lists."));
     }
-    (!lines.is_empty()).then(|| lines.join(" "))
+    lines.extend(conversions(wb, converted));
+    lines
+}
+
+/// What the writer of an Excel file had to put there otherwise than the workbook has it, a line for
+/// each kind with the first of them.
+fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
+    const TOLD: usize = 5;
+    let place = |it: &Converted| {
+        let sheet = wb.sheet(it.sheet)?;
+        Some(match it.at {
+            Place::Object(id) if it.how == Conversion::Table => {
+                format!("{} on {}", sheet.tables.iter().find(|table| table.id == id)?.name, sheet.name)
+            }
+            Place::Object(id) => format!("drawing:{id} on {}", sheet.name),
+            Place::Cell(cell) if it.how == Conversion::ErrorValue => {
+                let Some(Value::Error(error)) = sheet.value_ref(cell) else { return None };
+                let there = if *error == CellError::Circ { "0" } else { "#VALUE!" };
+                format!("{}!{} ({} as {there})", sheet.name, cell.a1(), error.as_str())
+            }
+            Place::Cell(cell) => format!("{}!{}", sheet.name, cell.a1()),
+        })
+    };
+    let kinds = [
+        (Conversion::ErrorValue, "An Excel file has no code for the error values of these cells, which are saved as others"),
+        (Conversion::HeaderCell, "Table headers are saved as their column's name in plain text"),
+        (Conversion::Table, "Tables without a row under their header are saved as plain cells"),
+        (Conversion::Picture, "Pictures whose file is missing are left out"),
+        (Conversion::Icon, "Icons are saved as rectangles with their name as text"),
+        (Conversion::InkPressure, "Ink is saved without the pressure of the pen"),
+        (Conversion::ChartStyle, "Charts are saved without their style number"),
+    ];
+    let lines = kinds.into_iter().filter_map(|(how, said)| {
+        let places: Vec<String> = converted.iter().filter(|it| it.how == how).filter_map(place).collect();
+        let more = places.len().saturating_sub(TOLD);
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        (!places.is_empty()).then(|| format!("{said}: {}{more}.", places.get(..TOLD).unwrap_or(&places).join(", ")))
+    });
+    lines.collect()
 }
 
 /// What the person who opened a file is told when a save of it may lose something: the first

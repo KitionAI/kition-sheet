@@ -244,8 +244,11 @@ fn ink_to_shape(s: &mut Session, p: &Json) -> Result<Json> {
                 "ellipse"
             }
         };
-        // Drawn with the stroke's pen: its colour at its tool's opacity, its width, round ends.
-        let pen = stroke.color.as_ref().and_then(|c| stored::stored_colour(c).ok()).map(|c| c.with_alpha(stroke.tool.alpha()));
+        // Drawn with the stroke's pen: its colour, its own opacity on top of its tool's, its width, round ends.
+        let pen = stroke.color.as_ref().and_then(|c| stored::stored_colour(c).ok()).map(|c| {
+            let opacity = c.opacity() * stroke.tool.alpha();
+            c.with_alpha(opacity)
+        });
         ink.kind = ShapeKind::Shape;
         ink.geometry = stored::Geom::preset(preset);
         ink.fill = stored::Fill::None;

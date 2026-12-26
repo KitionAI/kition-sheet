@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::KitDocument;
+use kition_sheet_engine::core::CellRef;
 use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
 use kition_sheet_kit::SheetDocument;
 use serde_json::{Value, json};
@@ -276,6 +277,42 @@ fn an_export_as_an_excel_workbook_says_what_it_leaves_out() {
     let mut with_macros = SheetDocument::open("Plan.xlsm", &kition_sheet_engine::io::save_bytes(&wb, "Plan.xlsm").unwrap()).unwrap();
     let told = note(&mut with_macros, "xlsx");
     assert!(told.as_str().is_some_and(|told| told.contains("macros are left out")), "{told}");
+}
+
+/// What the writer of the Excel file has no place for is named where it is: an error value of a cell
+/// itself, an icon, the pen's pressure. What it has a place for is there: the bold letters of a
+/// table's header, the opacity of a pen's colour.
+#[test]
+fn an_export_as_an_excel_workbook_names_what_it_converts() {
+    let mut doc = SheetDocument::create("Plan.ksheet", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120]] })).unwrap();
+    doc.execute("table.insert", json!({ "range": "A1:B2", "header": true, "name": "Sales" })).unwrap();
+    doc.execute("cell.formatText", json!({ "cell": "A1", "start": 0, "end": 3, "bold": true })).unwrap();
+    doc.execute("range.setValues", json!({ "range": "D1", "values": [["#CIRC!"], ["#SPILL!"]] })).unwrap();
+    doc.execute("icon.insert", json!({ "name": "check", "at": "F2" })).unwrap();
+    let points = json!([[400, 100, 0.9], [460, 130, 0.4]]);
+    let stroke = json!({ "points": points, "tool": "pencil", "width": 2, "color": { "rgb": "#1F5FC9", "alpha": 0.3 } });
+    doc.execute("drawing.ink", json!({ "strokes": [stroke] })).unwrap();
+    let (mut copy, answer) = exported(&mut doc);
+    let note = answer["note"].as_str().unwrap_or_default();
+    let said = [
+        "An Excel file has no code for the error values of these cells, which are saved as others: Sheet1!D1 (#CIRC! as 0), Sheet1!D2 (#SPILL! as #VALUE!).",
+        "Icons are saved as rectangles with their name as text: drawing:",
+        "Ink is saved without the pressure of the pen: drawing:",
+    ];
+    for said in said {
+        assert!(note.contains(said), "{said}: {note}");
+    }
+    assert_eq!(note.matches(": ").count(), said.len(), "nothing else: {note}");
+    let (theirs, ours) = (common::view(&mut copy).unwrap(), common::view(&mut doc).unwrap());
+    let header = |wb: &Workbook| wb.sheets[0].cells.get(CellRef::new(0, 0)).unwrap().runs().cloned();
+    assert!(header(&ours).is_some_and(|runs| runs.runs.len() == 2) && header(&theirs) == header(&ours), "{:?}", header(&theirs));
+    let ink = |wb: &Workbook| {
+        let strokes = wb.sheets[0].shapes.iter().flat_map(|shape| &shape.ink);
+        strokes.map(|stroke| (stroke.tool, stroke.color.clone(), stroke.width)).collect::<Vec<_>>()
+    };
+    assert!(ink(&ours).len() == 1 && ink(&theirs) == ink(&ours), "{:?}", ink(&theirs));
+    assert!(exported(&mut copy).1.get("note").is_none(), "that file has all that is in it");
 }
 
 const LONG: &str = "Total revenue for Q1 2026 in all regions";

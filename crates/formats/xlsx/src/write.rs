@@ -257,6 +257,7 @@ pub(crate) fn write_package(wb: &Workbook, format: &str) -> Result<Vec<u8>, IoEr
 /// the VBA project and the macro sheets the workbook keeps go into it (an `.xlsm`); otherwise they
 /// and what only they lead to are left out.
 pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out) -> Result<Out, IoError> {
+    crate::converted::workbook();
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
     }

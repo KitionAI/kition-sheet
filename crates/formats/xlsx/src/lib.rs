@@ -15,6 +15,7 @@ mod cfb;
 mod chart;
 mod chartex;
 mod controls;
+mod converted;
 mod csv;
 mod dml;
 mod docid;
@@ -50,6 +51,7 @@ mod tests;
 use kition_sheet_core::DateSystem;
 use kition_sheet_model::Workbook;
 
+pub use converted::{Conversion, Converted, Place, converted};
 pub use csv::{decode_text, read_csv, write_csv};
 /// A stored office colour as its DrawingML colour element (`a:srgbClr`, `a:schemeClr`…).
 pub use dml::color_xml as dml_color_xml;
