@@ -154,11 +154,13 @@ fn save_copy(s: &mut Session, p: &Json) -> Result<Json> {
             if !(lower.ends_with(".xlsx") || lower.ends_with(".xlsm")) {
                 return Err(bad("file.saveCopy", format!("a copy is a workbook (.xlsx or .xlsm), not `{path}`")));
             }
+            s.doc()?.holds_its_assets(None)?;
             let bytes = crate::io::save_bytes(&s.doc()?.file_workbook(), path)?;
             s.write_path(path, &bytes)?;
             Ok(json!({"path": path, "bytes": bytes.len()}))
         }
         None => {
+            s.doc()?.holds_its_assets(None)?;
             let bytes = crate::io::save_bytes(&s.doc()?.file_workbook(), "x.xlsx")?;
             Ok(json!({"format": "xlsx", "extension": "xlsx", "mime": MIME, "bytes": bytes.len(), "data": crate::io::base64_encode(&bytes)}))
         }
@@ -217,6 +219,7 @@ fn export_file(s: &mut Session, p: &Json) -> Result<Json> {
         // The whole workbook as an Excel template (`.xltx`).
         "xltx" => {
             let d = s.doc()?;
+            d.holds_its_assets(None)?;
             (crate::io::save_bytes(&d.wb, "x.xltx")?, "application/vnd.openxmlformats-officedocument.spreadsheetml.template", None)
         }
         other => return Err(bad("file.export", format!("`format` must be pdf, csv or html (or png, xltx), not `{other}`"))),

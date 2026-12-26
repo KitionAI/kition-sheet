@@ -6,67 +6,69 @@
  * a collaborator's change or a stored KDM state references that the engine lacks (`assets`,
  * `assetBytes`, `addAsset` of the engine).
  */
-import { useEffect, useMemo, useRef } from 'react'
-import { assetRef, getAsset, hostKeepsAssets, putAsset, type HostConnection, type KitSession } from '@kition/sdk/editor'
+import { useEffect, useLayoutEffect, useMemo, type RefObject } from 'react'
+import { assetHashOf, assetRef, getAsset, hostKeepsAssets, putAsset, type HostConnection, type KitSession } from '@kition/sdk/editor'
+import { WorkbookAssets } from './assetStore'
 import type { SheetInfo } from './sheet'
 
 type Session = KitSession<SheetInfo>
-type Asset = { hash: string; mime: string; have: boolean }
 type Translate = (key: string, params?: Record<string, string | number>) => string
 
 /** Commands that add a picture's bytes to the workbook. */
 const ADDS_PICTURE = new Set(['image.insert'])
+/** Commands whose file carries the workbook's pictures: they wait for the ones on their way. */
+const CARRIES_PICTURES = new Set(['file.export', 'file.saveCopy', 'file.print'])
 
-/** Puts the engine's assets into the host's store and fetches the ones it lacks, after each change. */
-export function useSheetAssets(host: HostConnection, session: Session) {
-  const put = useRef(new Set<string>())
-  const asked = useRef(new Set<string>())
+/**
+ * Puts the engine's assets into the host's store and fetches the ones it lacks, after each change.
+ * `assets` is the open workbook's, for a file about to be written.
+ */
+export function useSheetAssets(host: HostConnection, session: Session, assets: RefObject<WorkbookAssets | null>) {
   const { doc, change, run } = session
   const content = `${doc?.info.dirty}|${doc?.info.kdmState?.join(',') ?? 'none'}`
+  useLayoutEffect(() => {
+    assets.current = doc
+      ? new WorkbookAssets(doc, {
+          put: async (bytes, mime) => assetHashOf((await putAsset(host, bytes, mime)) ?? ''),
+          get: async (hash) => (await getAsset(host, assetRef(hash)))?.bytes ?? null,
+        })
+      : null
+  }, [host, doc, assets])
   useEffect(() => {
-    if (!doc || !hostKeepsAssets(host)) return
+    const of = assets.current
+    if (!of) return
     let current = true
     void (async () => {
-      let filled = false
-      const list = JSON.parse(await doc.invoke<string>('assets')) as Asset[]
-      for (const asset of list) {
-        const ref = assetRef(asset.hash)
-        if (asset.have && !host.readOnly && !put.current.has(asset.hash)) {
-          put.current.add(asset.hash)
-          const bytes = await doc.invoke<Uint8Array>('assetBytes', asset.hash)
-          const stored = await putAsset(host, bytes, asset.mime).catch(() => null)
-          if (stored !== ref) put.current.delete(asset.hash)
-        } else if (!asset.have && !asked.current.has(asset.hash)) {
-          asked.current.add(asset.hash)
-          const found = await getAsset(host, ref)
-          if (found) filled = (await doc.invoke<boolean>('addAsset', asset.hash, new Uint8Array(found.bytes))) || filled
-          else asked.current.delete(asset.hash)
-        }
-      }
+      if (hostKeepsAssets(host) && !host.readOnly) await of.store()
       // The pictures that were empty show now: the canvas draws them again.
-      if (filled && current) void run('file.inspect', {}, null, { refresh: 'repaint' })
+      if ((await of.fetch()) && current) void run('file.inspect', {}, null, { refresh: 'repaint' })
     })().catch((error) => console.warn('[sheet] assets', error))
     return () => {
       current = false
     }
   // After each change of the document's content (its KDM state's version: an edit, a peer's batch),
   // not each selection move, which moves the revision but writes nothing.
-  }, [host, doc, content, run])
+  }, [host, doc, content, run, assets])
 }
 
-/** A host that keeps no assets cannot take a picture: inserting one is refused and said (K4). */
-export function useAssetGuard(host: HostConnection, session: Session, t: Translate): Session {
+/**
+ * A host that keeps no assets cannot take a picture: inserting one is refused and said (K4). A file
+ * that carries the workbook's pictures is asked for once those on their way are here.
+ */
+export function useAssetGuard(host: HostConnection, session: Session, t: Translate, assets: RefObject<WorkbookAssets | null>): Session {
   const keeps = hostKeepsAssets(host)
   const { run } = session
-  const guarded = useMemo<Session['run'] | null>(() => {
-    if (keeps) return null
-    return (command, params = {}, ...rest) => {
-      if (ADDS_PICTURE.has(command)) {
+  const guarded = useMemo<Session['run']>(
+    () => (command, params = {}, ...rest) => {
+      if (!keeps && ADDS_PICTURE.has(command)) {
         host.notify({ level: 'warning', title: t('assetsUnavailable') })
         return Promise.resolve(null)
       }
-      return run(command, params, ...rest)
-    }
-  }, [keeps, host, run, t])
-  return guarded ? { ...session, run: guarded } : session
+      const ready = CARRIES_PICTURES.has(command) ? assets.current?.fetch() : undefined
+      // The engine says how many are missing when some could not be had.
+      return ready ? ready.catch(() => false).then(() => run(command, params, ...rest)) : run(command, params, ...rest)
+    },
+    [keeps, host, run, t, assets],
+  )
+  return useMemo(() => ({ ...session, run: guarded }), [session, guarded])
 }

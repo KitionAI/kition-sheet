@@ -1598,6 +1598,7 @@ pub(super) fn build_pdf(s: &Session, p: &Json, cmd: &str) -> Result<(Vec<u8>, us
     let d = s.doc()?;
     let opts = PrintOptions::from_params(&d.wb, p, cmd)?;
     let lays = layouts(&d.wb, &opts);
+    d.holds_its_assets(Some(&lays.iter().map(|lay| lay.sheet).collect::<Vec<_>>()))?;
     let path = d.path.clone().unwrap_or_default();
     Ok(render_pdf(&d.wb, &lays, &d.display_title(), &path))
 }

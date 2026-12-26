@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-pictures-missing-export
+feature: sheet.file.workbooks
+intent: >-
+  A file that carries its own pictures is not written while the workbook lacks some of them, and
+  says how many are missing. A .ksheet, which only names its pictures, is not written where a
+  picture would be lost: the editor puts them in the store of its host first.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/missing_pictures.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: missing_pictures
+  - cargo-test:
+      package: kition-sheet
+      test: ksheet_pictures
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/assetStore.test.mjs]
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

@@ -624,6 +624,8 @@ const enUS: Catalog = {
   errorOpenCant: "We can't open '{name}': {reason}",
   errorFormula: "There's a problem with this formula: {reason}",
   errorNotFound: "We couldn't find what you were looking for: {what}",
+  errorPicturesMissing: 'This workbook is missing {count} of its pictures and kept parts, which have not loaded, so no file was written: it would hold them empty. Try again once they show in the editor.',
+  errorPicturesNotStored: "{count} of this workbook's pictures and kept parts could not be stored, so no Kition Sheet file was written: it names them and does not hold them.",
   circularTitle: 'Circular Reference Warning',
   circularMessage: "There are one or more circular references where a formula refers to its own cell directly or indirectly. They show 0 and might calculate incorrectly; remove them, or turn on iterative calculation.",
   // Go To (GoTo.tsx) and Find Options (FindOptions.tsx); Find and Replace are the frame's find bar.
@@ -1216,6 +1218,8 @@ const zhCN: Catalog = {
   errorOpenCant: '无法打开“{name}”：{reason}',
   errorFormula: '公式存在错误：{reason}',
   errorNotFound: '找不到您要查找的内容：{what}',
+  errorPicturesMissing: '此工作簿有 {count} 个图片或保留的部件尚未加载，因此没有写入文件（写入后它们会是空的）。请等它们在编辑器中显示后重试。',
+  errorPicturesNotStored: '此工作簿有 {count} 个图片或保留的部件未能存储，因此没有写入 Kition Sheet 文件（该文件只引用图片，不包含图片内容）。',
   'errorKind:a PDF document': 'PDF 文档',
   'errorKind:a PNG picture': 'PNG 图片',
   'errorKind:a JPEG picture': 'JPEG 图片',
@@ -1672,6 +1676,8 @@ const ERROR_PATTERNS: Array<[RegExp, string, string[]]> = [
   [/^We can't open '([\s\S]+)': ([\s\S]*)$/, 'errorOpenCant', ['name', 'reason']],
   [/^There's a problem with this formula: ([\s\S]*)$/, 'errorFormula', ['reason']],
   [/^We couldn't find what you were looking for: ([\s\S]*)$/, 'errorNotFound', ['what']],
+  [/^This workbook is missing (\d+) of its pictures and kept parts, /, 'errorPicturesMissing', ['count']],
+  [/^(\d+) of this workbook's pictures and kept parts could not be stored, /, 'errorPicturesNotStored', ['count']],
 ]
 
 /**

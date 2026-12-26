@@ -1,6 +1,7 @@
 import { SheetCollaboration } from './Collaboration'
 import { agentLeaseScope, useLeaseMoves, useLeasedSession } from './leases'
 import { useAssetGuard, useSheetAssets } from './assets'
+import type { WorkbookAssets } from './assetStore'
 import { pictureIn, pictureInItems, type Picture } from './pastePicture'
 import { useSheetViewState, type Camera, type SheetPage, type SheetViewStateKeeper } from './viewState'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
@@ -117,14 +118,29 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const t = useMemo(() => createKitStrings(CATALOGS, given.init.locale), [given])
   // A workbook that does not open says why in the editor's language too: the host hears the
   // engine's English reason translated (kit-editor hands the host the engine's error as it is).
-  const host = useMemo<HostConnection>(() => ({ ...given, failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))) }), [given, phrase, t])
+  // A `.ksheet` only names its pictures: the host's store has them before the file is written.
+  const assets = useRef<WorkbookAssets | null>(null)
+  const host = useMemo<HostConnection>(
+    () => ({
+      ...given,
+      failed: (error: unknown) => given.failed(new Error(localizeError(phrase, t, error))),
+      files: {
+        ...given.files,
+        write: async (path, bytes, expected) => {
+          if (/\.ksheet$/i.test(path)) await assets.current?.keep().catch((error: unknown) => Promise.reject(new Error(localizeError(phrase, t, error))))
+          return given.files.write(path, bytes, expected)
+        },
+      },
+    }),
+    [given, phrase, t],
+  )
   const manifest = useMemo(() => engineManifest(host), [host])
   const moves = useLeaseMoves()
   // The person's view (viewState.ts), written after each save too.
   const keptView = useRef<SheetViewStateKeeper | null>(null)
   const viewState = useCallback(() => keptView.current?.current(), [])
-  const opened = useAssetGuard(host, useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves, viewState }), moves, t), t)
-  useSheetAssets(host, opened)
+  const opened = useAssetGuard(host, useLeasedSession(host, useKitSession(host, manifest, describe, { ...SESSION, remoteAxisMoves: moves.remoteAxisMoves, viewState }), moves, t), t, assets)
+  useSheetAssets(host, opened, assets)
   // The canvas repaints what the session's changes taken together owe (`src/repaint.ts`): kit-editor
   // keeps only the last change's area, so a checkbox's press (repaint) and release (nothing more)
   // taken in one render repainted nothing.
@@ -917,13 +933,13 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         onKitCommand: (command) => {
           const extension = COPY_ROWS.get(command)
           if (extension && doc) {
-            writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension)
+            writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension, assets.current ?? undefined)
               .then((written) => {
                 toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
                 // Saved as the kit's own format: the person goes on in the new file, in this tab.
                 if (extension === 'ksheet') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
               })
-              .catch((error: unknown) => toast('error', t('copyFailed'), error instanceof Error ? error.message : String(error)))
+              .catch((error: unknown) => toast('error', t('copyFailed'), localizeError(phrase, t, error)))
           }
         },
       }),

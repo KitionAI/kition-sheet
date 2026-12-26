@@ -250,6 +250,9 @@ impl SheetDocument {
         if kition_sheet_engine::io::is_ksheet(name, &[]) {
             return self.session.ksheet_bytes().map_err(engine_error);
         }
+        if crate::carries_assets(Some(name)) {
+            self.doc_state()?.holds_its_assets(None).map_err(engine_error)?;
+        }
         kition_kit::KitDocument::save(self, Some(name))
     }
 

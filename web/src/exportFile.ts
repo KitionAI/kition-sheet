@@ -13,6 +13,9 @@ export type CopyHost = {
   exportFile: (path: string, bytes: Uint8Array) => Promise<string>
 }
 
+/** What writing a copy needs of the workbook's assets (`WorkbookAssets`): stored, and here. */
+export type CopyAssets = { keep: () => Promise<void>; fetch: () => Promise<unknown> }
+
 /** Longest file name (characters, before the extension) a copy gets. */
 const MAX_NAME = 80
 
@@ -57,8 +60,12 @@ export function copyPath(documentPath: string, documentName: string, extension: 
 /**
  * Writes the workbook as `extension` beside it: the engine's bytes (`bytesAs`, which throws the
  * engine's error), written by the host (which throws the host's). Answers the path the host wrote.
+ * A `.ksheet` only names the workbook's pictures: the host's store has them first, or nothing is
+ * written. Any other file carries them: the ones on their way are waited for (the engine refuses
+ * a copy that would still lack some).
  */
-export async function writeCopy(bytesAs: (name: string) => Promise<Uint8Array>, host: CopyHost, extension: string): Promise<string> {
+export async function writeCopy(bytesAs: (name: string) => Promise<Uint8Array>, host: CopyHost, extension: string, assets?: CopyAssets): Promise<string> {
   const { path, name } = host.init.document
+  await (extension === 'ksheet' ? assets?.keep() : assets?.fetch())
   return host.exportFile(copyPath(path, name, extension), await bytesAs(`Book.${extension}`))
 }

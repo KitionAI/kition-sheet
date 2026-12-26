@@ -186,6 +186,20 @@ pub(crate) fn agents_only() -> bool {
     AGENTS_ONLY.load(Ordering::Relaxed)
 }
 
+/// Refuses a `.ksheet` of `wb` in a process that serves agents when it would name pictures or kept
+/// parts nobody has: such a file holds no bytes of them, the host's store does (kit-data sheet.md
+/// Q6), and a kit's process reaches no store (the editor puts them there before it saves). The
+/// ones the workbook only names are in the store already.
+pub(crate) fn keeps_named_assets(wb: &kition_sheet_engine::model::Workbook) -> Result<(), String> {
+    let here = if agents_only() { kdm_model::assets::of_workbook(wb).0.len() } else { 0 };
+    if here == 0 {
+        return Ok(());
+    }
+    Err(format!(
+        "A Kition Sheet file (.ksheet) names its pictures and kept parts and does not hold them, and there is no store to keep them in here: {here} of them would be lost, so no file was written. Save the workbook as .xlsx, or add them in the editor."
+    ))
+}
+
 /// Parameters an agent's call may not give: the manifest's `agent.editorOnly` keys
 /// `"<command>#<parameter>"`, and [`WITHHELD_PARAMS`] (a member inside an object parameter, which
 /// the declaration cannot name).

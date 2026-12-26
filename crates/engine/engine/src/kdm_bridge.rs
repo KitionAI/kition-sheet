@@ -102,6 +102,33 @@ impl DocState {
         wb
     }
 
+    /// Whether a file that carries the workbook's pictures and kept parts itself can be written now:
+    /// refused, with how many are missing, while the KDM state names some whose bytes the host's
+    /// store has not given (Q6), since the file would hold empty ones and nothing would say so.
+    /// `sheets`: the sheets the file shows, for one that is a picture of them; without them the
+    /// whole workbook.
+    pub fn holds_its_assets(&self, sheets: Option<&[usize]>) -> Result<()> {
+        let lacking = self.kdm().map_or(0, |kdm| kdm.assets().iter().filter(|(_, have)| !have).count());
+        let missing = match sheets {
+            Some(sheets) if lacking > 0 => sheets
+                .iter()
+                .filter_map(|index| self.wb.sheet(*index))
+                .map(|sheet| {
+                    sheet.images.iter().filter(|image| image.data.is_empty()).count()
+                        + sheet.cell_pictures.values().filter(|picture| picture.data.is_empty()).count()
+                        + sheet.diagrams.iter().filter(|diagram| diagram.drawing_parts.iter().any(|part| part.data.is_empty())).count()
+                })
+                .sum(),
+            _ => lacking,
+        };
+        if missing == 0 {
+            return Ok(());
+        }
+        Err(EngineError::Other(format!(
+            "This workbook is missing {missing} of its pictures and kept parts, which have not loaded, so no file was written: it would hold them empty. Try again once they show in the editor."
+        )))
+    }
+
     /// `kdm`'s workbook, clean.
     fn of_kdm_state(kdm: SheetSession, title: String) -> Self {
         let mut st = Self::calculated(kdm.workbook().clone(), None, title);
