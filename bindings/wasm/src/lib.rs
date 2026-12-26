@@ -3275,19 +3275,16 @@ fn with_ids(
                 }
             }
         }
-        for (key, value) in kdm.kdm_state().map_entries(&ids.object, "cells").map_err(error)? {
-            let Some(object) = value.as_str() else { continue };
-            let Some(at) = key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))
-            else {
-                continue;
-            };
+        let entries = kdm.kdm_state().map_entries(&ids.object, "cells").map_err(error)?;
+        let cells = entries.iter().filter_map(|(key, value)| {
+            let object = value.as_str()?;
+            let at = key.match_indices(':').find_map(|(i, _)| Some(CellRef::new(*rows.get(key.get(..i)?)?, *cols.get(key.get(i + 1..)?)?)))?;
             let id = kition_kit::kdm::ObjectId::from_string(object);
             let field = |name| kdm.kdm_state().get(&id, name).ok().and_then(|value| value.as_str().map(str::to_owned));
-            sheet
-                .identities
-                .cells
-                .insert(at.a1(), kition_sheet_engine::model::CellIdentity { object: object.to_owned(), by: field("by"), key: field("key") });
-        }
+            Some((at.a1(), kition_sheet_engine::model::CellIdentity { object: object.to_owned(), by: field("by"), key: field("key") }))
+        });
+        // All at once: one by one they would come in no order.
+        sheet.identities.cells = cells.collect();
     }
     Ok(wb)
 }
