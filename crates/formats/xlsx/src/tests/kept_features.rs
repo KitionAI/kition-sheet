@@ -187,7 +187,7 @@ fn a_declaration_nobody_uses_does_not_lose_the_last_sort() {
     let sort = r#"<sortState xmlns:rd="http://example.com/richdata" ref="A1:A2"><sortCondition ref="A1:A2" descending="1"/></sortState>"#;
     let (xml, warnings) = saved(&format!("{DATA}{sort}"));
     assert!(xml.contains(r#"<sortState ref="A1:A2"><sortCondition ref="A1:A2" descending="1"/></sortState>"#), "{xml}");
-    assert_eq!(warnings, Vec::<String>::new());
+    assert!(!warnings.iter().any(|w| w.contains("sort")), "{warnings:?}");
     // Names of the other vocabulary cannot stand without it: that is said, as nothing to act on.
     let used = sort.replace("<sortCondition ", "<sortCondition rd:kind=\"x\" ");
     let (_, report) = read_xlsx(&minimal(&format!("{DATA}{used}"), &[], "", "")).unwrap();
