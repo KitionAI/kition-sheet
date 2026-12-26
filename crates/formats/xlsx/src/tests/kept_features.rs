@@ -183,10 +183,25 @@ fn a_file_written_with_a_prefix_keeps_its_features_too() {
 }
 
 #[test]
+fn a_declaration_nobody_uses_does_not_lose_the_last_sort() {
+    let sort = r#"<sortState xmlns:rd="http://example.com/richdata" ref="A1:A2"><sortCondition ref="A1:A2" descending="1"/></sortState>"#;
+    let (xml, warnings) = saved(&format!("{DATA}{sort}"));
+    assert!(xml.contains(r#"<sortState ref="A1:A2"><sortCondition ref="A1:A2" descending="1"/></sortState>"#), "{xml}");
+    assert_eq!(warnings, Vec::<String>::new());
+    // Names of the other vocabulary cannot stand without it: that is said, as nothing to act on.
+    let used = sort.replace("<sortCondition ", "<sortCondition rd:kind=\"x\" ");
+    let (_, report) = read_xlsx(&minimal(&format!("{DATA}{used}"), &[], "", "")).unwrap();
+    assert!(report.warnings.iter().any(|w| w.contains("last sorted")), "{:?}", report.warnings);
+    assert_eq!(report.losses().count(), 0);
+}
+
+#[test]
 fn what_a_save_leaves_out_is_said() {
     let phonetic = r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>課</t><rPh sb="0" eb="1"><t>カ</t></rPh></is></c></row></sheetData>"#;
     let (_, warnings) = saved(phonetic);
     assert!(warnings.iter().any(|w| w.contains("phonetic")), "{warnings:?}");
+    let (_, report) = read_xlsx(&minimal(phonetic, &[], "", "")).unwrap();
+    assert_eq!(report.losses().count(), 0, "no cell reads otherwise without them");
 }
 
 #[test]

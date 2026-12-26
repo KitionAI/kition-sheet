@@ -544,21 +544,47 @@ fn tag_name(element: &str) -> &str {
 }
 
 /// An element of the format's own vocabulary as it can stand in any part of it: without the prefix
-/// its file gave that vocabulary. `None` for one that also uses names of another.
+/// its file gave that vocabulary, and without declarations of others it does not use. `None` for one
+/// that uses names of another.
 pub(crate) fn unprefixed(element: &str) -> Option<String> {
     let plain = match tag_name(element).split_once(':') {
         Some((prefix, _)) => element.replace(&format!("<{prefix}:"), "<").replace(&format!("</{prefix}:"), "</"),
         None => element.to_owned(),
     };
+    let mut out = String::with_capacity(plain.len());
     let mut at = 0;
     while let Some((start, end)) = next_tag(&plain, at) {
+        let tag = undeclared(plain.get(start..end)?);
         // Names stand outside the quotes, values inside.
-        if plain.get(start..end)?.split('"').step_by(2).any(|names| names.contains(':')) {
+        if tag.split('"').step_by(2).any(|names| names.contains(':')) {
             return None;
         }
+        out.push_str(plain.get(at..start)?);
+        out.push_str(&tag);
         at = end;
     }
-    Some(plain)
+    out.push_str(plain.get(at..)?);
+    Some(out)
+}
+
+/// `tag` without its declarations of prefixes (`xmlns:p="..."`).
+fn undeclared(tag: &str) -> String {
+    let mut out = String::with_capacity(tag.len());
+    let mut pieces = tag.split('"');
+    while let Some(names) = pieces.next() {
+        let Some(value) = pieces.next() else {
+            out.push_str(names);
+            break;
+        };
+        // The value's own name is the last of `names`.
+        let (before, name) = names.split_at(names.rfind(char::is_whitespace).unwrap_or(0));
+        if name.trim_start().starts_with("xmlns:") {
+            out.push_str(before);
+        } else {
+            out.extend([names, "\"", value, "\""]);
+        }
+    }
+    out
 }
 
 /// The values of the attributes with prefix `p` in `raw` (`r:id="rId3"` → `rId3`).

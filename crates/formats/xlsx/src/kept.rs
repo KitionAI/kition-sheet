@@ -357,7 +357,7 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                     None => cx.warn(format!("sheet \"{sheet}\": only the headers and footers of its odd pages are kept in the file")),
                 }
             }
-            "customSheetViews" => cx.warn(format!("sheet \"{sheet}\": its custom views are not kept in the file")),
+            "customSheetViews" => cx.note(format!("sheet \"{sheet}\": its custom views are not kept in the file")),
             "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\": the pictures in its headers and footers are not kept in the file")),
             _ => {
                 let Some((_, what)) = ELEMENTS.iter().find(|(own, _)| *own == name) else { continue };
@@ -370,6 +370,8 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                             ));
                         }
                     }
+                    // How the rows were sorted last: they stay as they are.
+                    None if name == "sortState" => cx.note(format!("sheet \"{sheet}\": the way it was last sorted is not kept in the file")),
                     None => cx.warn(format!("sheet \"{sheet}\": its {name} could not be kept in the file")),
                 }
             }

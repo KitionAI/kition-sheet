@@ -408,7 +408,7 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
             Some(is) => {
                 let (text, runs) = crate::rich::read_item(is);
                 if is.child("rPh").is_some() {
-                    cx.warn(crate::read::PHONETIC);
+                    cx.note(crate::read::PHONETIC);
                 }
                 rich = runs;
                 Value::Text(text)

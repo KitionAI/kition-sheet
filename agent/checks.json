@@ -50,7 +50,7 @@
   {
     "code": "sheet.not-kept",
     "severity": "warning",
-    "summary": "The file the workbook was opened from holds something the workbook does not (a feature the kit cannot keep, a damaged part), so the next save leaves it out of the file: keep the original when it matters. A pivot table whose source is gone is reported too; it is saved as plain cells. What the file keeps without the editor showing it (a chart sheet, macros) is reported as info.",
+    "summary": "The file the workbook was opened from holds something the workbook does not (a feature the kit cannot keep, a damaged part), so the next save leaves it out of the file: keep the original when it matters. A pivot table whose source is gone is reported too; it is saved as plain cells. What the file keeps without the editor showing it (a chart sheet, macros) is reported as info, and so is what it loses without a cell or a page changing (custom views, phonetic guides).",
     "fixture": "check-not-kept.xlsx"
   },
   {

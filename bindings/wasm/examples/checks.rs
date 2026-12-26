@@ -116,15 +116,18 @@ fn fixtures() -> Vec<(&'static str, Workbook)> {
                 text(sheet, "C2", "Done \u{2713}");
             }),
         ),
-        // A custom view, which the kit does not keep. The writer puts the element beside the one it
-        // follows in a worksheet, consolidation settings, which the kit keeps.
+        // A filter by date, which the kit does not read. The writer puts the element beside the one it
+        // follows in a worksheet, scenarios, which the kit keeps.
         (
             "check-not-kept.xlsx",
             book(|sheet, _| {
                 sales(sheet);
                 sheet.kept.xml = vec![
-                    "<dataConsolidate/><customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>"
-                        .into(),
+                    concat!(
+                        r#"<scenarios><scenario name="Best" count="1"><inputCells r="B2" val="150"/></scenario></scenarios>"#,
+                        r#"<autoFilter ref="A1:B4"><filterColumn colId="1"><dynamicFilter type="thisMonth"/></filterColumn></autoFilter>"#
+                    )
+                    .into(),
                 ];
             }),
         ),

@@ -47,7 +47,7 @@ fn check_with(wb: &Workbook, read: &ReadReport, faces: &Faces, added: bool) -> V
 
 /// What the workbook's file loses (`sheet.not-kept`): what reading it left out, which its next save
 /// takes out of the file, and the pivot tables whose source is gone. What the file keeps without the
-/// editor showing it is for information.
+/// editor showing it, and what it loses without a cell or a page changing, is for information.
 fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
     for lost in read.losses() {
         found.push(Diagnostic::new(

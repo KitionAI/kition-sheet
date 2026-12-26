@@ -49,7 +49,7 @@ impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
     }
-    /// A warning by which nothing is lost.
+    /// A warning by which nothing that matters is lost ([`ReadReport::notes`]).
     pub fn note(&mut self, m: impl Into<String>) {
         self.report.note(m);
     }
@@ -234,7 +234,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
                     cx.warn(format!("shared strings are damaged ({e}); kept {} strings", sst.len()));
                 }
                 if phonetic {
-                    cx.warn(PHONETIC);
+                    cx.note(PHONETIC);
                 }
                 cx.sst = sst;
             }

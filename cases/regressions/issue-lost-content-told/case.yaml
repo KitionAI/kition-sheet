@@ -3,8 +3,9 @@ id: regressions/issue-lost-content-told
 feature: sheet.file.workbooks
 intent: >-
   What a file holds and the workbook does not is told as the file opens, in the check (sheet.not-
-  kept) and in the notice of the editor, and in what a template reports as lost. A file that loses
-  nothing says nothing.
+  kept) and in the notice of the editor, and in what a template reports as lost. What is lost
+  without a cell or a page changing (custom views, phonetic guides) is information in the check and
+  no notice. A file that loses nothing says nothing.
 layer: gate
 dimension: data-safety
 source:

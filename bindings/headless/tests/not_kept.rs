@@ -13,7 +13,9 @@ use kition_sheet_kit::SheetDocument;
 use serde_json::json;
 
 const CODE: &str = "sheet.not-kept";
+const DATES: &str = "date filters in AutoFilters are not supported";
 const VIEWS: &str = "sheet \"Sheet1\": its custom views are not kept in the file";
+const VIEWS_XML: &str = "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>";
 
 fn made() -> SheetDocument {
     let mut doc = SheetDocument::create("Plan.xlsx", 0, 0).unwrap();
@@ -48,14 +50,14 @@ fn edited(package: &[u8], edit: impl Fn(&str, String) -> String, more: &[(&str, 
     out.finish().unwrap().into_inner()
 }
 
-/// The plan with a custom view of its sheet, which the kit does not keep, and a chart sheet, which it
-/// keeps as it is.
+/// The plan with a filter by date, which the kit does not read, and a chart sheet, which it keeps as
+/// it is.
 fn file() -> Vec<u8> {
     let edit = |name: &str, text: String| {
         match name {
         "xl/worksheets/sheet1.xml" => text.replace(
             "<pageMargins",
-            "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews><pageMargins",
+            "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><dynamicFilter type=\"thisMonth\"/></filterColumn></autoFilter><pageMargins",
         ),
         "xl/workbook.xml" => text.replace("</sheets>", "<sheet name=\"Growth\" sheetId=\"9\" r:id=\"rIdG\"/></sheets>"),
         "xl/_rels/workbook.xml.rels" => text.replace(
@@ -71,7 +73,7 @@ fn file() -> Vec<u8> {
     };
     let chart = "<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews></chartsheet>";
     let bytes = edited(&made().save(Some("Plan.xlsx")).unwrap(), edit, &[("xl/chartsheets/sheet1.xml", chart)]);
-    assert!(part(&bytes, "xl/worksheets/sheet1.xml").unwrap().contains("customSheetView "), "the file has the view");
+    assert!(part(&bytes, "xl/worksheets/sheet1.xml").unwrap().contains("dynamicFilter "), "the file has the filter");
     bytes
 }
 
@@ -87,21 +89,32 @@ fn notice(doc: &SheetDocument) -> String {
 fn what_a_file_loses_is_told_when_it_opens() {
     let bytes = file();
     let mut doc = SheetDocument::open("Plan.xlsx", &bytes).unwrap();
-    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {VIEWS}.")]);
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {DATES}.")]);
     let kept = told(&doc, Severity::Info);
     assert!(kept.iter().any(|note| note.starts_with("sheet \"Growth\" is a chartsheet")), "the chart sheet is kept: {kept:?}");
-    assert!(notice(&doc).ends_with(&format!("\n{VIEWS}")), "{}", notice(&doc));
+    assert!(notice(&doc).ends_with(&format!("\n{DATES}")), "{}", notice(&doc));
     // Beside a KDM state, as the editor opens it.
     let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
     let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
     assert_eq!((told(&beside, Severity::Warning).len(), notice(&beside)), (1, notice(&doc)));
-    // The chart sheet goes through an edit and a save; the view is gone, and nothing more is said.
+    // The chart sheet goes through an edit and a save; the filter is gone, and nothing more is said.
     doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
     let saved = doc.save(Some("Plan.xlsx")).unwrap();
     assert!(part(&saved, "xl/workbook.xml").unwrap().contains("name=\"Growth\""));
     let again = SheetDocument::open("Plan.xlsx", &saved).unwrap();
     assert_eq!((told(&again, Severity::Warning), notice(&again)), (vec![], String::new()));
     assert_eq!(told(&again, Severity::Info), kept);
+}
+
+#[test]
+fn what_is_lost_without_harm_is_information_and_no_notice() {
+    let views = |name: &str, text: String| match name {
+        "xl/worksheets/sheet1.xml" => text.replace("<pageMargins", &format!("{VIEWS_XML}<pageMargins")),
+        _ => text,
+    };
+    let doc = SheetDocument::open("Plan.xlsx", &edited(&made().save(Some("Plan.xlsx")).unwrap(), views, &[])).unwrap();
+    assert_eq!((told(&doc, Severity::Info), told(&doc, Severity::Warning)), (vec![format!("{VIEWS}.")], vec![]));
+    assert_eq!(notice(&doc), "");
 }
 
 #[test]
@@ -129,6 +142,6 @@ fn a_workbook_made_from_a_template_reports_what_it_lacks() {
     let made = SheetDocument::instantiate_format(&file(), "xlsx", &params).unwrap();
     assert_eq!(
         made.lossy.iter().map(|lost| (lost.code.as_str(), lost.detail.clone())).collect::<Vec<_>>(),
-        [("content_not_kept", format!("Not kept from the template: {VIEWS}."),)]
+        [("content_not_kept", format!("Not kept from the template: {DATES}."),)]
     );
 }

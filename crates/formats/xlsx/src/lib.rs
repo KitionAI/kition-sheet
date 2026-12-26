@@ -74,7 +74,8 @@ pub enum IoError {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReadReport {
     pub warnings: Vec<String>,
-    /// Those of `warnings` by which nothing is lost: the file keeps what they tell of.
+    /// Those of `warnings` nobody needs to act on: the file keeps what they tell of, or loses
+    /// something that changes no cell and no page (custom views, phonetic guides, the last sort).
     pub notes: Vec<String>,
 }
 
@@ -98,8 +99,8 @@ impl ReadReport {
         }
     }
 
-    /// Those of `warnings` that tell of something lost: it is not in the workbook, and not in the
-    /// file once that is saved.
+    /// Those of `warnings` that tell of something lost that may be needed: it is not in the workbook,
+    /// and not in the file once that is saved.
     pub fn losses(&self) -> impl Iterator<Item = &String> {
         self.warnings.iter().filter(|warning| !self.notes.contains(warning))
     }
