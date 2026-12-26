@@ -87,3 +87,39 @@ fn a_workbook_unprotected_here_does_not_get_its_old_password_back() {
     assert!(s.doc().unwrap().wb.protected_structure);
     assert!(s.doc().unwrap().wb.kept.workbook_xml.is_empty());
 }
+
+/// The number an earlier version keeps in a `.ksheet` for a password: the upper 48 bits are those of
+/// today's, the 16 below them others.
+#[test]
+fn a_password_an_earlier_version_set_still_opens() {
+    for (password, number) in [("password", 13673201569219849307u64), ("Kition 2026", 2604328372393000374), ("密码", 12530167711443373798)] {
+        let mut s = session();
+        run(&mut s, "sheet.protect", json!({"password": password}));
+        assert_eq!(protection(&s).unwrap().password_hash.unwrap() >> 16, number >> 16, "{password}");
+        let mut wb = (*s.doc().unwrap().wb).clone();
+        wb.sheet_mut(0).unwrap().protection.as_mut().unwrap().password_hash = Some(number);
+        let mut s = Session::new();
+        s.add_document(kition_sheet_engine::DocState::new(wb, None, "Book.ksheet".into()));
+        let (snapshot, blobs) = (s.snapshot().unwrap(), s.blobs().unwrap());
+        let mut s = Session::new();
+        s.open_snapshot(&snapshot, blobs).unwrap();
+        assert_eq!(protection(&s).unwrap().password_hash, Some(number));
+        for wrong in [json!({}), json!({"password": "Password"}), json!({"password": ""})] {
+            assert!(s.execute("sheet.unprotect", wrong.clone()).is_err(), "{wrong}");
+        }
+        run(&mut s, "sheet.unprotect", json!({"password": password}));
+        assert_eq!(protection(&s), None);
+    }
+}
+
+/// A file is given the 16 bits of a password or none, never other bits, which would lock the sheet
+/// for good.
+#[test]
+fn bits_that_are_no_password_are_not_written() {
+    let mut s = session();
+    run(&mut s, "sheet.protect", json!({"password": "password"}));
+    let mut wb = (*s.doc().unwrap().wb).clone();
+    wb.sheet_mut(0).unwrap().protection.as_mut().unwrap().password_hash = Some(0x1234_5678_9ABC_1234);
+    s.doc_mut().unwrap().wb = std::sync::Arc::new(wb);
+    assert_eq!(protection(&reopened(&s)).unwrap().password_hash, None);
+}

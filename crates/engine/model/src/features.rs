@@ -1504,7 +1504,8 @@ pub struct SheetProtection {
 }
 
 /// Simple non-cryptographic password hash for sheet protection (protection is a
-/// convenience, not security). Its low 16 bits are [`file_password_hash`], which a file holds.
+/// convenience, not security). Its low 16 bits are [`file_password_hash`], which a file holds;
+/// [`is_password_of`] checks one.
 pub fn password_hash(pw: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325 ^ 0x5348_4545_5443;
     for b in pw.bytes() {
@@ -1512,6 +1513,13 @@ pub fn password_hash(pw: &str) -> u64 {
         h = h.wrapping_mul(0x100000001b3);
     }
     (h & !0xFFFF) | u64::from(file_password_hash(pw))
+}
+
+/// Whether `given` is the password of `hash`, a protection's [`SheetProtection::password_hash`]: by
+/// the 16 bits alone for one read from a file, else by the bits above them, which every version of
+/// Kition Sheet makes alike.
+pub fn is_password_of(hash: u64, given: &str) -> bool {
+    if hash <= 0xFFFF { u64::from(file_password_hash(given)) == hash } else { password_hash(given) >> 16 == hash >> 16 }
 }
 
 /// The 16-bit hash by which a workbook file holds a protection's password (`password`), for any

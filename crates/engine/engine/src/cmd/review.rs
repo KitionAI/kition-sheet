@@ -1,6 +1,6 @@
 //! Review tab: protection, spelling (basic), workbook statistics.
 
-use kition_sheet_model::{SheetProtection, file_password_hash, password_hash};
+use kition_sheet_model::{SheetProtection, is_password_of, password_hash};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -54,7 +54,7 @@ fn unprotect_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     // One a file holds salted cannot be checked here.
     let checked = hash.filter(|h| sh.and_then(|sh| sh.kept.password()) != Some(*h));
     if let Some(h) = checked
-        && !str_param(p, "password").is_some_and(|given| password_hash(given) == h || u64::from(file_password_hash(given)) == h)
+        && !str_param(p, "password").is_some_and(|given| is_password_of(h, given))
     {
         return Err(EngineError::Other("The password you supplied is not correct.".into()));
     }

@@ -349,10 +349,12 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             Some(hash) if sheet.kept.password() == Some(hash) => {
                 s.push_str(&crate::kept::attributes(crate::kept::element(&sheet.kept, "sheetProtection"), &|_| true));
             }
-            Some(hash) => {
+            // The highest of a password's 16 bits is always set. Without it the bits are none of a
+            // password: a `.ksheet` of an earlier version has other ones there.
+            Some(hash) if hash <= 0xFFFF || hash & 0x8000 != 0 => {
                 let _ = write!(s, " password=\"{:04X}\"", hash & 0xFFFF);
             }
-            None => {}
+            _ => {}
         }
         s.push_str(" sheet=\"1\" objects=\"1\" scenarios=\"1\"");
         for (attr, allowed) in [
