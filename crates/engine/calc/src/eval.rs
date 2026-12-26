@@ -258,11 +258,11 @@ impl<'h> Evaluator<'h> {
             let scope = def.scope.unwrap_or(self.sheet);
             return match kition_sheet_formula::parse(&text) {
                 Ok(expr) => {
-                    let saved = self.sheet;
-                    // Unqualified references in a name refer to the scope sheet.
-                    self.sheet = scope;
+                    // Unqualified references in a name refer to the scope sheet, and it knows none of
+                    // the names that the formula it stands in gives.
+                    let saved = (std::mem::replace(&mut self.sheet, scope), std::mem::take(&mut self.env));
                     let r = self.eval(&expr);
-                    self.sheet = saved;
+                    (self.sheet, self.env) = saved;
                     r
                 }
                 Err(_) => err(CellError::Name),
@@ -503,6 +503,14 @@ impl<'h> Evaluator<'h> {
     }
 
     fn call(&mut self, name: &str, args: &[Expr]) -> Ev {
+        // A LAMBDA is called by the name LET gives it, also where a function is called so, but for the
+        // two that give names.
+        if !matches!(name, "LET" | "LAMBDA")
+            && let Some((_, Ev::L(given))) = self.env.iter().rev().find(|(own, _)| own.eq_ignore_ascii_case(name))
+        {
+            let given = given.clone();
+            return self.apply_lambda(&given, args);
+        }
         match name {
             "IF" => {
                 if args.is_empty() || args.len() > 3 {
@@ -1059,13 +1067,12 @@ impl<'h> Evaluator<'h> {
             }
         };
         let text = if a1 { text } else { r1c1_to_a1(&text, self.at).unwrap_or(text) };
-        match kition_sheet_formula::parse(&text) {
-            Ok(e @ (Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_))) => match self.eval(&e) {
-                r @ Ev::R(_) => r,
-                _ => err(CellError::Ref),
-            },
-            _ => err(CellError::Ref),
-        }
+        let Ok(e @ (Expr::Ref(_) | Expr::Name(_) | Expr::Struct(_))) = kition_sheet_formula::parse(&text) else { return err(CellError::Ref) };
+        // The text knows none of the names that the formula gives.
+        let given = std::mem::take(&mut self.env);
+        let found = self.eval(&e);
+        self.env = given;
+        if matches!(found, Ev::R(_)) { found } else { err(CellError::Ref) }
     }
 
     fn index(&mut self, args: &[Expr]) -> Ev {

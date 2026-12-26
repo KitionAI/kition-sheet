@@ -83,25 +83,33 @@ impl Calc {
 /// Whether a formula on the sheet `on` reads a name `wb` no longer defines and `names` did, itself or
 /// through another name (`seen` are the names looked at).
 fn lost_name(wb: &Workbook, on: usize, expr: &Expr, names: &[DefinedName], seen: &mut HashSet<String>) -> bool {
-    let mut lost = false;
+    // A name of a LAMBDA is called as a function is.
+    let mut read = kition_sheet_formula::given::of_others(expr);
+    // A name that INDIRECT is given in its text.
     expr.walk(&mut |e| {
-        // A name of a LAMBDA is called as a function is.
-        let (Expr::Name(name) | Expr::Call(name, _)) = e else { return };
-        if lost || !seen.insert(name.to_lowercase()) {
-            return;
+        if let Expr::Call(function, args) = e
+            && function == "INDIRECT"
+            && let Some(Expr::Text(text)) = args.first()
+            && let Ok(Expr::Name(name)) = kition_sheet_formula::parse(text)
+        {
+            read.push((name, false));
+        }
+    });
+    read.iter().any(|(name, _)| {
+        if !seen.insert(name.to_lowercase()) {
+            return false;
         }
         let (sheet, bare) = match name.split_once('!') {
             Some((sheet, bare)) => (wb.sheet_index(sheet.trim_matches('\'')).unwrap_or(on), bare),
             None => (on, name.as_str()),
         };
-        lost = match wb.name(bare, sheet) {
+        match wb.name(bare, sheet) {
             Some(definition) => {
                 kition_sheet_formula::parse(&definition.formula).is_ok_and(|expr| lost_name(wb, definition.scope.unwrap_or(on), &expr, names, seen))
             }
             None => names.iter().any(|name| name.name.eq_ignore_ascii_case(bare)),
-        };
-    });
-    lost
+        }
+    })
 }
 
 /// Whether the cells of `a` and `b` hold the same entries in the same places, whatever the results

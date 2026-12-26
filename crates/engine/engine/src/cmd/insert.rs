@@ -947,17 +947,15 @@ fn table_style(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-/// Names rewritten by a table rename, excluding string literals and function names.
+/// Names rewritten by a table rename, excluding string literals, function names and those the formula
+/// gives itself.
 pub fn table_references(expr: &kition_sheet_formula::Expr) -> std::collections::BTreeSet<String> {
-    let mut names = std::collections::BTreeSet::new();
-    expr.walk(&mut |node| match node {
-        kition_sheet_formula::Expr::Struct(reference) => {
+    let others = kition_sheet_formula::given::of_others(expr).into_iter().filter(|(_, called)| !called);
+    let mut names: std::collections::BTreeSet<String> = others.map(|(name, _)| name.to_ascii_lowercase()).collect();
+    expr.walk(&mut |node| {
+        if let kition_sheet_formula::Expr::Struct(reference) = node {
             names.insert(reference.table.to_ascii_lowercase());
         }
-        kition_sheet_formula::Expr::Name(name) => {
-            names.insert(name.to_ascii_lowercase());
-        }
-        _ => {}
     });
     names
 }
@@ -980,13 +978,18 @@ fn table_rename(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(t) = cx.sheet_mut(si)?.tables.get_mut(ti) {
             t.name = name.clone();
         }
+        // A formula may give the new name to a value of its own, where it means the table.
+        let taken = std::cell::Cell::new(false);
         let renamed = |e: kition_sheet_formula::Expr| {
+            let e = kition_sheet_formula::given::rename(&e, &old, &name).unwrap_or_else(|| {
+                taken.set(true);
+                e
+            });
             e.map(&mut |x| match x {
                 kition_sheet_formula::Expr::Struct(mut st) if st.table.eq_ignore_ascii_case(&old) => {
                     st.table = name.clone();
                     kition_sheet_formula::Expr::Struct(st)
                 }
-                kition_sheet_formula::Expr::Name(n) if n.eq_ignore_ascii_case(&old) => kition_sheet_formula::Expr::Name(name.clone()),
                 o => o,
             })
         };
@@ -1009,6 +1012,9 @@ fn table_rename(s: &mut Session, p: &Json) -> Result<Json> {
                     cell.formula = Some(std::sync::Arc::new(Formula { array: f.array, ..Formula::from_expr(renamed(e)) }));
                 }
             }
+        }
+        if taken.get() {
+            return Err(EngineError::Other(format!("A formula that uses the table has a value of its own called {name}. Enter another name.")));
         }
         cx.structural = true;
         Ok(Json::Null)
@@ -1936,7 +1942,7 @@ fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
     if crate::cmd::extra::is_checkbox(&s.doc()?.wb, sheet, at) {
         return Err(EngineError::Other("A checkbox cell can't hold a link.".into()));
     }
-    let Some(target) = given_text(C, p, "target")?.flatten().map(str::to_string) else {
+    let Some(target) = given_text(C, p, "target")?.flatten().map(|t| t.trim_ascii().to_string()) else {
         s.ui_requests.push(crate::UiRequest::Dialog("insertLink".into(), json!({})));
         return ok();
     };

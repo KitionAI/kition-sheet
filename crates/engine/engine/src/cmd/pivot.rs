@@ -506,7 +506,8 @@ fn next_pivot_name(wb: &Workbook) -> String {
         .unwrap_or_default()
 }
 
-fn next_pivot_id(wb: &Workbook) -> Result<u32> {
+/// The first id no pivot table of the workbook has and no drawing.
+pub(super) fn next_pivot_id(wb: &Workbook) -> Result<u32> {
     let m = wb.sheets.iter().flat_map(|s| s.pivots.iter().map(|p| p.id)).max().unwrap_or(0);
     Ok(next_object_id(wb)?.max(m.checked_add(1).ok_or_else(object_id_exhausted)?))
 }

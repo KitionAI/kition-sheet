@@ -88,6 +88,24 @@ fn file_links_stay_file_links_and_links_keep_their_text() {
 }
 
 #[test]
+fn a_space_at_the_end_of_an_address_is_kept() {
+    let address = "mailto:me@example.com\u{a0}";
+    let rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{REL}/hyperlink" Target="{address}" TargetMode="External"/></Relationships>"#
+    );
+    let bytes = minimal(
+        r#"<sheetData/><hyperlinks><hyperlink ref="A1" r:id="rId1"/></hyperlinks>"#,
+        &[("xl/worksheets/_rels/sheet1.xml.rels", &rels)],
+        "",
+        "",
+    );
+    let (wb, written) = round_trip(&bytes);
+    assert_eq!(wb.sheets[0].hyperlinks[&at("A1")].target, address);
+    let srels = part(&written, "xl/worksheets/_rels/sheet1.xml.rels");
+    assert!(srels.contains(&format!("Target=\"{address}\"")), "{srels}");
+}
+
+#[test]
 fn a_frozen_sheet_keeps_its_scrolled_top_left_cell() {
     let bytes = minimal(
         r#"<sheetViews><sheetView topLeftCell="D1" workbookViewId="0"><pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetData/>"#,

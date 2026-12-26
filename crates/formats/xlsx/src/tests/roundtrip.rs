@@ -587,6 +587,25 @@ fn package_structure() {
     assert!(texts["xl/workbook.xml"].contains("fullCalcOnLoad"));
 }
 
+/// A name of the workbook for two cells, and a value of the formula's own that is called the same.
+#[test]
+fn a_formula_of_one_value_is_no_array_for_a_name_it_gives() {
+    let mut wb = Workbook::new();
+    wb.names.push(DefinedName { name: "rate".into(), scope: None, formula: "Sheet1!$A$1:$A$2".into(), comment: String::new(), hidden: false });
+    let array = |text: &str| crate::array_formula::needs_array(&wb, 0, CellRef::new(0, 1), &Formula::new(text));
+    assert!(array("SUM(rate*2)"));
+    for one in ["LET(rate,2,rate*3)", "LAMBDA(rate,rate*2)", "LET(rate,LAMBDA(x,x*2),rate(3))"] {
+        assert!(!array(one), "{one}");
+    }
+    // A LAMBDA that is given both cells, and is no SUM.
+    assert!(array("LET(sum,LAMBDA(x,SUM(x*2)),sum(A1:A2))") && !array("SUM(A1:A2)"));
+    // The text of a reference does not know that value, nor does another name.
+    assert!(array("LET(rate,2,SUM(INDIRECT(\"rate\")*rate))"));
+    wb.names.push(DefinedName { name: "twice".into(), formula: "rate*2".into(), ..wb.names[0].clone() });
+    let array = |text: &str| crate::array_formula::needs_array(&wb, 0, CellRef::new(0, 1), &Formula::new(text));
+    assert!(array("LET(rate,2,SUM(twice)+rate)"));
+}
+
 #[test]
 fn empty_workbook_roundtrip() {
     let wb = Workbook::new();

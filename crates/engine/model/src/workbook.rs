@@ -526,28 +526,18 @@ impl Workbook {
         }
         None
     }
+    /// The ids of its charts, pictures, shapes with their groups, tables and diagrams: they are of one
+    /// kind.
+    pub fn object_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.sheets.iter().flat_map(|sheet| {
+            let shapes = sheet.shapes.iter().flat_map(|shape| shape.groups.iter().copied().chain([shape.id]));
+            let drawn = sheet.charts.iter().map(|chart| chart.id).chain(sheet.images.iter().map(|image| image.id)).chain(shapes);
+            drawn.chain(sheet.tables.iter().map(|table| table.id)).chain(sheet.diagrams.iter().map(|diagram| diagram.id))
+        })
+    }
     /// The next free object ID, or `None` when an imported ID exhausts the namespace.
     pub fn next_object_id(&self) -> Option<u32> {
-        let mut m = 0;
-        for s in &self.sheets {
-            for c in &s.charts {
-                m = m.max(c.id);
-            }
-            for c in &s.images {
-                m = m.max(c.id);
-            }
-            for c in &s.shapes {
-                // A group's key is an object id too.
-                m = c.groups.iter().copied().fold(m.max(c.id), u32::max);
-            }
-            for c in &s.tables {
-                m = m.max(c.id);
-            }
-            for c in &s.diagrams {
-                m = m.max(c.id);
-            }
-        }
-        m.checked_add(1)
+        self.object_ids().max().unwrap_or(0).checked_add(1)
     }
 }
 

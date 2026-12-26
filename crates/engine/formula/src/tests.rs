@@ -53,6 +53,36 @@ fn normalises() {
 }
 
 #[test]
+fn the_names_let_and_lambda_give_are_read_without_the_files_prefix() {
+    assert_eq!(rt("_xlfn.LET(_xlpm.n,2,_xlpm.n*3)"), "LET(n,2,n*3)");
+    assert_eq!(rt("_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))"), "LET(f,LAMBDA(x,x*2),F(3))");
+    // A save put the prefix there once more, each time.
+    assert_eq!(rt("LET(_xlpm._xlpm.n,2,LET(_xlpm.m,_xlpm._xlpm.n,_xlpm.m*_xlpm._xlpm.N))"), "LET(n,2,LET(m,n,m*N))");
+    // A name of the workbook may be called so, and a name is given only where the formula says.
+    assert_eq!(rt("_xlpm.rate*2"), "_xlpm.rate*2");
+    assert_eq!(rt("LET(_xlpm.n,2,_xlpm.n)+_xlpm.n"), "LET(n,2,n)+_xlpm.n");
+    assert_eq!(rt("LET(_xlpm.n,_xlpm.n,_xlpm.n)"), "LET(n,_xlpm.n,n)");
+    // Beside a name of the workbook that is called the same: the other one without the prefix.
+    for f in ["LET(_xlpm.rate,2,rate+_xlpm.rate)", "LET(_xlpm.a,1,LET(a,2,_xlpm.a+a))", "LET(_xlpm.f,LAMBDA(x,x),SUM(_xlpm.f(1),F(2)))"] {
+        assert_eq!(parse(f).unwrap(), parse(&print(&parse(f).unwrap())).unwrap());
+        assert!(rt(f).to_ascii_lowercase().contains("_xlpm."), "{}", rt(f));
+    }
+    // Without the prefix these are a cell and columns.
+    assert_eq!(rt("LET(_xlpm.a1,2,_xlpm.a1+1)"), "LET(_xlpm.a1,2,_xlpm.a1+1)");
+    assert_eq!(rt("LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)"), "LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)");
+}
+
+#[test]
+fn a_name_of_the_workbook_is_renamed_and_not_one_the_formula_gives() {
+    let renamed = |f: &str| crate::given::rename(&parse(f).unwrap(), "Data", "Total").map(|e| print(&e));
+    assert_eq!(renamed("SUM(Data)+LET(data,2,data*3)+DATA(1)").unwrap(), "SUM(Total)+LET(data,2,data*3)+DATA(1)");
+    assert_eq!(renamed("LET(data,data,LET(total,3,data+total))").unwrap(), "LET(data,Total,LET(total,3,data+total))");
+    assert_eq!(renamed("LAMBDA(data,data)(Data)").unwrap(), "LAMBDA(data,data)(Total)");
+    // There the formula has a value called so.
+    assert_eq!(renamed("LET(total,3,SUM(Data)+total)"), None);
+}
+
+#[test]
 fn spill_operator() {
     for f in ["A1#", "Sheet1!$D$1#", "SUM(B2#)", "'My Sheet'!A1#*2", "ROWS(A1#)+1", "IF(A1,#N/A,#REF!)"] {
         assert_eq!(rt(f), f);

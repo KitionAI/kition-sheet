@@ -475,8 +475,9 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         // One relationship for each address.
         let mut ids: HashMap<&str, String> = HashMap::new();
         for (area, h) in link_areas(&sheet.hyperlinks) {
-            let t = h.target.trim();
-            if t.is_empty() {
+            // As the file has it: a space after an address is a part of it to its readers.
+            let t = h.target.as_str();
+            if t.trim().is_empty() {
                 continue;
             }
             let _ = write!(s, "<hyperlink ref=\"{}\"", area.a1());

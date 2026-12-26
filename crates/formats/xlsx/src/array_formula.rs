@@ -35,6 +35,20 @@ struct Scan<'a> {
 }
 
 impl Scan<'_> {
+    /// The shape of what the formula gives `name` to.
+    fn local(&self, name: &str) -> Option<Shape> {
+        self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, shape)| *shape)
+    }
+
+    /// The shape of what knows none of the names the formula gives: a name of the workbook, and the text
+    /// of a reference.
+    fn outside(&mut self, e: &Expr, sheet: usize, array_context: bool, depth: usize) -> Shape {
+        let own = std::mem::take(&mut self.locals);
+        let shape = self.expr(e, sheet, array_context, depth);
+        self.locals = own;
+        shape
+    }
+
     fn expr(&mut self, e: &Expr, sheet: usize, array_context: bool, depth: usize) -> Shape {
         // Names can be cyclic, and a short chain of repeated names can expand exponentially.
         // Preserve array evaluation when analysis cannot safely finish.
@@ -46,8 +60,8 @@ impl Scan<'_> {
             Expr::Ref(r) => Shape { array: !r.range().is_single() || matches!(r.sheet, SheetSel::Span(_, _)), affected: false },
             Expr::Array(rows) => Shape { array: rows.len() > 1 || rows.first().is_some_and(|r| r.len() > 1), affected: false },
             Expr::Name(n) => {
-                if let Some((_, shape)) = self.locals.iter().rev().find(|(key, _)| key.eq_ignore_ascii_case(n)) {
-                    return *shape;
+                if let Some(shape) = self.local(n) {
+                    return shape;
                 }
                 let (scope, bare) = match n.rsplit_once('!') {
                     Some((s, name)) => (self.wb.sheet_index(&s.trim_matches('\'').replace("''", "'")).unwrap_or(sheet), name),
@@ -55,7 +69,7 @@ impl Scan<'_> {
                 };
                 if let Some(def) = self.wb.name(bare, scope) {
                     return match kition_sheet_formula::parse(def.formula.trim_start_matches('=')) {
-                        Ok(expr) => self.expr(&expr, def.scope.unwrap_or(scope), array_context, depth + 1),
+                        Ok(expr) => self.outside(&expr, def.scope.unwrap_or(scope), array_context, depth + 1),
                         Err(_) => Shape::array(),
                     };
                 }
@@ -91,7 +105,18 @@ impl Scan<'_> {
                 let array = reference || a.array || b.array;
                 Shape { array, affected: a.affected || b.affected || (!reference && array && !array_context) }
             }
-            Expr::Call(name, args) => self.call(name, args, sheet, array_context, depth + 1),
+            Expr::Call(name, args) => {
+                let saved = self.locals.len();
+                // Each that a LAMBDA is given is one value, as far as is known here.
+                if name == "LAMBDA" {
+                    let given =
+                        args.iter().rev().skip(1).filter_map(|e| if let Expr::Name(n) = e { Some((n.clone(), Shape::default())) } else { None });
+                    self.locals.extend(given);
+                }
+                let shape = self.call(name, args, sheet, array_context, depth + 1);
+                self.locals.truncate(saved);
+                shape
+            }
             Expr::Invoke(_, _) => Shape { array: true, affected: false },
             _ => Shape::default(),
         }
@@ -116,6 +141,8 @@ impl Scan<'_> {
             self.locals.truncate(saved);
             return result;
         }
+        // A LAMBDA of the formula's own is not the function it is called like.
+        let name = if self.local(name).is_some() { "" } else { name };
         let legacy_array =
             matches!(name, "SUMPRODUCT" | "MMULT" | "MINVERSE" | "MDETERM" | "TRANSPOSE" | "FREQUENCY" | "LINEST" | "LOGEST" | "TREND" | "GROWTH");
         let mut affected = false;
@@ -138,7 +165,7 @@ impl Scan<'_> {
         let array = match name {
             "INDIRECT" => match args.first() {
                 Some(Expr::Text(text)) if !matches!(args.get(1), Some(Expr::Bool(false))) => {
-                    kition_sheet_formula::parse(text).map(|e| self.expr(&e, sheet, array_context, depth).array).unwrap_or(true)
+                    kition_sheet_formula::parse(text).map(|e| self.outside(&e, sheet, array_context, depth).array).unwrap_or(true)
                 }
                 _ => true,
             },

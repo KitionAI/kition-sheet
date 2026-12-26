@@ -30,7 +30,7 @@ use std::collections::HashMap;
 
 use kition_kit::kdm::ObjectId;
 use kition_kit::session::sha256_hex;
-use kition_sheet_core::{MAX_COLS, MAX_ROWS};
+use kition_sheet_core::{MAX_COLS, MAX_ROW_IDS, MAX_ROWS};
 
 /// One axis of a sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -69,7 +69,7 @@ impl Axis {
     /// Content (cells, line info, merges, tables) materialises lines above this index.
     pub(crate) fn limit(self) -> u32 {
         match self {
-            Axis::Rows => 1 << 18,
+            Axis::Rows => MAX_ROW_IDS,
             Axis::Cols => MAX_COLS,
         }
     }

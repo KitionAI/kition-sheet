@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-saved-opens-again
+feature: sheet.file.workbooks
+intent: "A workbook the kit saved opens again after a column was inserted in a sheet whose columns all have a width or a format, and after a sheet with a pivot table was copied: the file's ids are of no more columns than a sheet has, and none is of two pivot tables. So does one with 200,000 cells. A formula that gives names of its own (LET, LAMBDA) keeps them through each save."
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: random edits of real workbooks, saved and opened again (lossless-save-1226)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: saved_opens_again
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"

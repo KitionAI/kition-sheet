@@ -126,6 +126,10 @@ fn makers_answer_what_names_their_object_and_take_the_sheet_they_make_it_on() {
     assert_eq!(s.doc().unwrap().wb.sheet(1).unwrap().sparklines.len(), 1, "on the sheet named");
     let link = s.execute("link.insert", json!({"cell": "Two!D4", "target": "https://example.org"})).unwrap();
     assert_eq!(link, json!({"id": "Two!D4", "cell": "D4"}));
+    // Spaces around an address are not its own, but one that does not break is.
+    s.execute("link.insert", json!({"cell": "Two!D5", "target": " file:///tmp/Rent\u{a0} "})).unwrap();
+    let at = kition_sheet_core::CellRef::parse("D5").unwrap();
+    assert_eq!(s.doc().unwrap().wb.sheet(1).unwrap().hyperlinks[&at].target, "file:///tmp/Rent\u{a0}");
     let rule =
         s.execute("data.validation", json!({"range": "E2:E5", "kind": "whole", "operator": "between", "value": "1", "secondValue": "9"})).unwrap();
     assert_eq!(rule, json!({"index": 0, "range": "E2:E5"}));

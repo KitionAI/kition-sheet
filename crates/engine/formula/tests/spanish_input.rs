@@ -68,6 +68,21 @@ fn spanish_input_preserves_defined_and_local_names() {
     ] {
         assert_eq!(input(src), expected, "{src}");
     }
+    // The function has the name of what may be a LAMBDA there, and not where that is a value or was given before.
+    let of = |src: &str| parse_input(src, FormulaLocale::Es, |_| false).map(|e| print(&e));
+    for taken in [
+        "LET(sum;LAMBDA(x;x*2);SUMA(sum(3)))",
+        "LET(sum;(LAMBDA(x;x*2));SUMA(3))",
+        "LET(sum;@LAMBDA(x;x*2);SUMA(3))",
+        "LET(f;LAMBDA(x;x*2);sum;SI(A1;f;4);SUMA(3))",
+        "LAMBDA(sum;SUMA(3))(LAMBDA(x;x*2))",
+    ] {
+        assert!(of(taken).is_err(), "{taken}");
+    }
+    assert!(parse_input("LET(sum;MakeScale(2);SUMA(3))", FormulaLocale::Es, |name| name.eq_ignore_ascii_case("MakeScale")).is_err());
+    assert_eq!(of("LET(sum;LAMBDA(x;x*2);sum(3))+SUMA(3)").unwrap(), "LET(sum,LAMBDA(x,x*2),SUM(3))+SUM(3)");
+    assert_eq!(of("LET(sum;4;SUMA(sum;3))").unwrap(), "LET(sum,4,SUM(sum,3))");
+    assert_eq!(of("LET(sum;SUMA(A1:A3);SUMA(sum;3))").unwrap(), "LET(sum,SUM(A1:A3),SUM(sum,3))");
 }
 
 #[test]

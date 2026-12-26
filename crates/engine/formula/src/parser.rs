@@ -24,13 +24,21 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
 }
 
 pub(crate) fn parse_syntax(src: &str, locale: crate::FormulaLocale) -> Result<Expr, ParseError> {
+    let (e, given) = read(src, locale)?;
+    Ok(if given { crate::given::as_typed(e) } else { e })
+}
+
+/// The formula as it is written, and whether it names anything as files write what LET and LAMBDA
+/// name ([`crate::given`]).
+pub(crate) fn read(src: &str, locale: crate::FormulaLocale) -> Result<(Expr, bool), ParseError> {
     let body = src.strip_prefix('=').unwrap_or(src);
     let toks = tokenize_locale(body, locale).map_err(|e| ParseError { msg: e.msg, pos: e.pos })?;
     let toks = significant_spaces(toks);
+    let given = toks.iter().any(|token| matches!(&token.tok, Tok::Word(name) | Tok::Func(name) if crate::given::name(name).is_some()));
     let mut p = Parser { toks, i: 0, depth: 0, input: locale == crate::FormulaLocale::Es };
     let e = p.expr(0, false)?;
     match p.peek() {
-        Tok::Eof => Ok(e),
+        Tok::Eof => Ok((e, given)),
         t => Err(p.err(format!("unexpected {}", describe(t)))),
     }
 }

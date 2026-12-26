@@ -155,6 +155,20 @@ fn a_formula_whose_name_is_deleted_says_so() {
     assert_eq!(shows(&s), before, "undone");
 }
 
+/// A formula has a value of its own that is called so.
+#[test]
+fn a_deleted_name_is_not_one_the_formula_gives() {
+    let mut s = held(&[
+        ("D1", "LET(rate,2,IFERROR(MYBONUS($A$1),0)*rate)", Some(250.0)),
+        ("D2", "LET(rate,rate,rate)", Some(3.0)),
+        ("D3", "LET(rate,INDIRECT(\"rate\"),rate*2)", Some(10.0)),
+    ]);
+    run(&mut s, "name.define", json!({ "name": "rate", "refersTo": "=$A$1" }));
+    run(&mut s, "name.delete", json!({ "name": "rate" }));
+    let shows = ["D1", "D2", "D3"].map(|cell| s.doc().unwrap().wb.sheet(0).unwrap().value(at(cell)));
+    assert_eq!(shows, [Value::Number(250.0), Value::Error(CellError::Name), Value::Error(CellError::Ref)]);
+}
+
 /// Sends `from`'s changes that `to` lacks.
 fn send(from: &mut Session, to: &mut Session) {
     let since = to.version().unwrap();

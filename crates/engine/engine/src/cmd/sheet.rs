@@ -1066,7 +1066,7 @@ fn table_copy_name(wb: &kition_sheet_model::Workbook, name: &str, taken: &[Strin
 /// A copy of `src` named `name`: what refers to the sheet itself (its
 /// formulas, conditional formats, validations, charts, sparklines, links) refers to the copy, and
 /// references to other sheets stay; its tables get names of their own, which its formulas follow,
-/// and its tables, charts, pictures and shapes ids of their own.
+/// and its tables, pivot tables, charts, pictures and shapes ids of their own.
 fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Result<Sheet> {
     let mut sh = src.clone();
     let base = src.name.clone();
@@ -1128,6 +1128,11 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
                 }
             }
         }
+    }
+    // The ids of drawings are counted without the pivot tables'.
+    for (table, more) in sh.pivots.iter_mut().zip(0u32..) {
+        let first = super::pivot::next_pivot_id(wb)?.checked_add(more).ok_or_else(object_id_exhausted)?;
+        table.id = first.max(id()?);
     }
     let formulas: Vec<(CellRef, Arc<kition_sheet_model::Formula>)> = sh.cells.iter().filter_map(|(c, x)| x.formula.clone().map(|f| (c, f))).collect();
     for (c, f) in formulas {

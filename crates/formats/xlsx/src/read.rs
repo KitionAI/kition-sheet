@@ -474,7 +474,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
     wb.apply_name_call_case();
     wb.styles = std::mem::take(&mut cx.styles);
     let numbered = crate::names::objects(&wb);
-    crate::identities::read(&mut wb, &mut cx, &sheet_parts, &wb_part)?;
+    crate::identities::read(&mut wb, &mut cx, &sheet_parts, &wb_part);
     cx.names.renumbered(&numbered, &wb);
     crate::docid::read(&mut cx, &mut wb, &wb_rels)?;
     // Last: what the reader read decides what is kept as written.

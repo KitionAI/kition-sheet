@@ -62,6 +62,26 @@ fn a_table_made_a_range_keeps_its_pivots() {
 }
 
 #[test]
+fn a_value_of_a_formulas_own_does_not_follow_the_table() {
+    let mut s = sales();
+    run(&mut s, "cell.set", json!({"cell": "D1", "input": "=LET(sales,2,LET(total,3,sales+total))"}));
+    run(&mut s, "cell.set", json!({"cell": "E1", "input": "=LET(orders,1,ROWS(Sales)+orders)"}));
+    run(&mut s, "table.rename", json!({"table": "Sales", "name": "Total"}));
+    let cell = |s: &Session, at: &str| {
+        let wb = &s.doc().unwrap().wb;
+        let cell = wb.sheet(wb.sheet_index("Data").unwrap()).unwrap().cell(CellRef::parse(at).unwrap()).unwrap().clone();
+        (cell.formula.unwrap().text.clone(), cell.value)
+    };
+    assert_eq!(cell(&s, "D1"), ("LET(sales,2,LET(total,3,sales+total))".to_owned(), Value::Number(5.0)));
+    assert_eq!(cell(&s, "E1"), ("LET(orders,1,ROWS(Total)+orders)".to_owned(), Value::Number(4.0)));
+    // There the table would be the formula's own value.
+    let refused = s.execute("table.rename", json!({"table": "Total", "name": "Orders"})).unwrap_err().to_string();
+    assert!(refused.contains("Orders"), "{refused}");
+    assert_eq!(cell(&s, "E1").0, "LET(orders,1,ROWS(Total)+orders)");
+    assert!(s.doc().unwrap().wb.table("Total").is_some());
+}
+
+#[test]
 fn everything_that_names_a_table_follows_its_new_name() {
     let mut s = sales();
     run(&mut s, "name.define", json!({"name": "Total", "refersTo": "=SUM(Sales[Amount])"}));

@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_ROWS: u32 = 1_048_576;
 pub const MAX_COLS: u32 = 16_384;
+/// The rows of a sheet, from its first, that can have ids of their own; all its columns can. A row
+/// further down is known by its place.
+pub const MAX_ROW_IDS: u32 = 1 << 18;
 
 /// A cell position (0-based).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default)]

@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 use kdm_model::SheetSession;
 use kdm_model::kition_kit::kdm::{KdmError, ObjectId};
-use kition_sheet_core::CellRef;
+use kdm_model::kition_kit::session::sha256_hex;
+use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROW_IDS};
 use kition_sheet_model::{CellIdentity, SheetIdentities, Workbook};
 use serde_json::json;
 
@@ -23,11 +24,21 @@ pub fn with_ids(wb: &Workbook, kdm: Option<&SheetSession>) -> Result<Workbook> {
     wb.identities.names = kdm.model().ids().names.iter().map(ToString::to_string).collect();
     for (sheet, ids) in wb.sheets.iter_mut().zip(&kdm.model().ids().sheets) {
         let sheet = Arc::make_mut(sheet);
-        let rows: HashMap<_, _> = ids.rows.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
-        let cols: HashMap<_, _> = ids.cols.iter().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
+        // Of a sheet with every column in use, a column that is inserted pushes the last one out: a file
+        // has ids for the lines a sheet can have.
+        let most = [MAX_ROW_IDS as usize, MAX_COLS as usize];
+        let (own_rows, own_cols) = (ids.rows.iter().take(most[0]), ids.cols.iter().take(most[1]));
+        let rows: HashMap<_, _> = own_rows.clone().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
+        let cols: HashMap<_, _> = own_cols.clone().enumerate().map(|(index, id)| (id.as_str(), index as u32)).collect();
+        // The rows past those have ids by the sheet's and their place, which would be those that others had
+        // before rows were inserted: such a sheet has another id in the file.
+        let object = match ids.rows.get(most[0]) {
+            Some(first) => format!("sheet:{}", sha256_hex(format!("{} {first}", ids.object).as_bytes())),
+            None => ids.object.to_string(),
+        };
         sheet.identities = SheetIdentities {
-            object: ids.object.to_string(),
-            axes: [ids.rows.iter().map(ToString::to_string).collect(), ids.cols.iter().map(ToString::to_string).collect()],
+            object,
+            axes: [own_rows.map(ToString::to_string).collect(), own_cols.map(ToString::to_string).collect()],
             tombstones: Default::default(),
             cells: Default::default(),
             tables: sheet.tables.iter().map(|table| table.id).collect(),
@@ -42,12 +53,17 @@ pub fn with_ids(wb: &Workbook, kdm: Option<&SheetSession>) -> Result<Workbook> {
                 .map(|(id, object)| (id, object.to_string()))
                 .collect(),
         };
-        for (axis, field) in ["rows", "columns"].iter().enumerate() {
+        for ((field, gone), most) in ["rows", "columns"].iter().zip(&mut sheet.identities.tombstones).zip(most) {
+            let mut live = 0;
             for (index, object) in kdm.kdm_state().list(&ids.object, field).map_err(error)?.iter().enumerate() {
-                if kdm.kdm_state().get(object, "gone").ok() == Some(json!(true))
-                    && let Some(gone) = sheet.identities.tombstones.get_mut(axis)
-                {
+                if kdm.kdm_state().get(object, "gone").ok() == Some(json!(true)) {
                     gone.insert(index, object.to_string());
+                } else {
+                    live += 1;
+                }
+                // Nothing stands before a line past the last one that has an id.
+                if live > most {
+                    break;
                 }
             }
         }

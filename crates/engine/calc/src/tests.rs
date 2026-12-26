@@ -305,6 +305,33 @@ fn let_lambda() {
     assert_eq!(t.num("A3"), 6.0);
     t.set("A4", "=SUM(MAP({1,2,3},LAMBDA(v,v*v)))");
     assert_eq!(t.num("A4"), 14.0);
+    // One called as a function is, and beside it that function.
+    t.set("A5", "=LET(sum,LAMBDA(x,x*2),sum(3))+SUM(3)");
+    assert_eq!(t.num("A5"), 9.0);
+    t.set("A6", "=LET(max,4,MAX(max,3))");
+    assert_eq!(t.num("A6"), 4.0);
+    // A name of the workbook does not know it.
+    let named = |name: &str, formula: &str| kition_sheet_model::DefinedName {
+        name: name.into(),
+        scope: None,
+        formula: formula.into(),
+        comment: String::new(),
+        hidden: false,
+    };
+    t.wb.names.push(named("Whole", "SUM(3)"));
+    t.calc.rebuild(&t.wb);
+    t.set("A7", "=LET(sum,LAMBDA(x,x*2),Whole+sum(3))");
+    assert_eq!(t.num("A7"), 9.0);
+    // Nor does the text of a reference.
+    t.wb.names.push(named("Rate", "Sheet1!$B$1"));
+    t.calc.rebuild(&t.wb);
+    t.set("B1", "7");
+    t.set("B2", "2");
+    t.set("A8", "=LET(rate,B2,INDIRECT(\"rate\")+rate)");
+    assert_eq!(t.num("A8"), 9.0);
+    // One called as what makes one leaves that as it is.
+    t.set("A9", "=LET(lambda,LAMBDA(x,x*2),LAMBDA(f,f(3))(lambda))");
+    assert_eq!(t.num("A9"), 6.0);
 }
 
 #[test]

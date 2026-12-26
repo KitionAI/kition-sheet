@@ -21,54 +21,6 @@ pub fn text_to_file(text: &str) -> String {
     }
 }
 
-const PARAM_PREFIX: &str = "_xlpm.";
-
-/// Adds the file format's `_xlpm.` prefix to LET/LAMBDA parameter names, at the declaration and at every use in scope.
-fn prefix_params(e: Expr, scope: &[String]) -> Expr {
-    let sub = |x: Box<Expr>, sc: &[String]| Box::new(prefix_params(*x, sc));
-    match e {
-        Expr::Name(n) if scope.iter().any(|s| s.eq_ignore_ascii_case(&n)) => Expr::Name(format!("{PARAM_PREFIX}{n}")),
-        Expr::Unary(op, x) => Expr::Unary(op, sub(x, scope)),
-        Expr::Paren(x) => Expr::Paren(sub(x, scope)),
-        Expr::Binary(op, a, b) => Expr::Binary(op, sub(a, scope), sub(b, scope)),
-        Expr::Invoke(c, args) => Expr::Invoke(sub(c, scope), args.into_iter().map(|a| prefix_params(a, scope)).collect()),
-        Expr::Call(name, args) if name == "LET" || name == "LAMBDA" => {
-            let last = args.len().saturating_sub(1);
-            let is_let = name == "LET";
-            let mut sc = scope.to_vec();
-            let mut pending: Option<String> = None;
-            let mut out = Vec::with_capacity(args.len());
-            for (i, a) in args.into_iter().enumerate() {
-                let declares = i < last && (!is_let || i % 2 == 0);
-                match a {
-                    Expr::Name(n) if declares => {
-                        out.push(Expr::Name(format!("{PARAM_PREFIX}{n}")));
-                        if is_let {
-                            pending = Some(n);
-                        } else {
-                            sc.push(n);
-                        }
-                    }
-                    other => {
-                        out.push(prefix_params(other, &sc));
-                        // A LET name is in scope only after its value expression.
-                        if let Some(n) = pending.take() {
-                            sc.push(n);
-                        }
-                    }
-                }
-            }
-            Expr::Call(name, out)
-        }
-        // A LET-bound LAMBDA called by name, e.g. `f(3)`.
-        Expr::Call(name, args) if scope.iter().any(|s| s.eq_ignore_ascii_case(&name)) => {
-            Expr::Call(format!("{PARAM_PREFIX}{name}"), args.into_iter().map(|a| prefix_params(a, scope)).collect())
-        }
-        Expr::Call(name, args) => Expr::Call(name, args.into_iter().map(|a| prefix_params(a, scope)).collect()),
-        other => other,
-    }
-}
-
 const ETA_PREFIX: &str = "_xleta.";
 
 /// The argument of a function that takes a LAMBDA, where a bare function name (`SUM`) stands
@@ -84,8 +36,7 @@ fn lambda_position(name: &str, count: usize) -> Option<usize> {
 }
 
 fn expr_to_file(e: Expr) -> String {
-    let e = prefix_params(e, &[]);
-    let e = e.map(&mut |x| match x {
+    let e = kition_sheet_formula::given::as_written(e).map(&mut |x| match x {
         Expr::Call(name, mut args) => {
             if let Some(at) = lambda_position(&name, args.len())
                 && let Some(Expr::Name(n)) = args.get_mut(at)
@@ -105,23 +56,11 @@ fn expr_to_file(e: Expr) -> String {
     kition_sheet_formula::print(&e)
 }
 
-/// `_xlpm.x` → `x` (any case, as the parser upper-cases function names).
-fn strip_param_prefix(n: String) -> String {
-    match (n.get(..PARAM_PREFIX.len()), n.get(PARAM_PREFIX.len()..)) {
-        (Some(p), Some(rest)) if p.eq_ignore_ascii_case(PARAM_PREFIX) => rest.to_string(),
-        _ => n,
-    }
-}
-
-/// Formula text read from a file → model text (strips prefixes when it parses).
+/// Formula text read from a file → model text (the parser strips the prefixes).
 pub fn from_file(text: &str) -> String {
     let body = text.strip_prefix('=').unwrap_or(text);
     match kition_sheet_formula::parse(body) {
-        Ok(e) => kition_sheet_formula::print(&e.map(&mut |x| match x {
-            Expr::Name(n) => Expr::Name(strip_param_prefix(n)),
-            Expr::Call(n, args) => Expr::Call(strip_param_prefix(n), args),
-            other => other,
-        })),
+        Ok(e) => kition_sheet_formula::print(&e),
         Err(_) => body.to_string(),
     }
 }
@@ -159,6 +98,23 @@ mod tests {
         assert_eq!(to_file(&Formula::new("LET(x,1,x)+x")), "_xlfn.LET(_xlpm.x,1,_xlpm.x)+x");
         assert_eq!(from_file("_xlfn.LET(_xlpm.x,1,_xlpm.x+1)"), "LET(x,1,x+1)");
         assert_eq!(from_file("_xlfn.LAMBDA(_xlpm.a,_xlpm.a*2)(3)"), "LAMBDA(a,a*2)(3)");
+        // One that would be a cell without the prefix has it, once; so may a name of the workbook.
+        assert_eq!(from_file("_xlfn.LET(_xlpm.a1,1,_xlpm.a1+1)"), "LET(_xlpm.a1,1,_xlpm.a1+1)");
+        assert_eq!(to_file(&Formula::new("LET(_xlpm.a1,1,_xlpm.a1+1)")), "_xlfn.LET(_xlpm.a1,1,_xlpm.a1+1)");
+        assert_eq!(from_file("_xlpm.rate*2"), "_xlpm.rate*2");
+        // Two that would be one without it, or with it, stay two.
+        for file in ["_xlfn.LET(_xlpm.rate,2,rate+_xlpm.rate)", "_xlfn.LET(_xlpm._xlpm.rate,2,_xlpm.rate+_xlpm._xlpm.rate)"] {
+            assert_eq!(to_file(&Formula::new(&from_file(file))), file);
+        }
+        assert_eq!(
+            to_file(&Formula::new("LET(_xlpm.n,1,LET(n,2,_xlpm.n+n))")),
+            "_xlfn.LET(_xlpm._xlpm.n,1,_xlfn.LET(_xlpm.n,2,_xlpm._xlpm.n+_xlpm.n))"
+        );
+        // However many of them the workbook's names have.
+        let of = |count: usize| "_xlpm.".repeat(count) + "n";
+        let formula = |own: &str| format!("LET({own},2,{own}+{}+{}+{}+{})", of(1), of(2), of(3), of(4));
+        assert_eq!(from_file(&formula(&of(7))), formula("n"));
+        assert_eq!(to_file(&Formula::new(&formula("n"))), format!("_xlfn.{}", formula(&of(5))));
         // A LET-bound LAMBDA called by name.
         assert_eq!(to_file(&Formula::new("LET(f,LAMBDA(x,x*2),f(3))")), "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.F(3))");
         assert_eq!(from_file("_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2),_xlpm.f(3))"), "LET(f,LAMBDA(x,x*2),F(3))");
