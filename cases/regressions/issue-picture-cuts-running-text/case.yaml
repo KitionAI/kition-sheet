@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-picture-cuts-running-text
+feature: sheet.file.export-print
+intent: >-
+  A picture of a sheet (file.export png, Export as Picture) shows all of a text that runs on over
+  the empty cells past the used range, as the grid and the PDF do: to the right, to the left of
+  right-aligned text, both ways from centred text, and across the parts a large picture is painted
+  in. Cells asked for and a print area are shown as they are. The picture ended at the last used
+  column, and a text that crossed from one part to the next was cut there. Looked at on the drawn
+  pixels.
+layer: gate
+source:
+  kind: issue
+  from: a long heading cut in the exported picture (2026-12-24)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: a_picture_shows_all_of_a_text_that_runs_on_over_empty_cells }
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: a_text_across_the_parts_a_picture_is_painted_in_is_whole }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

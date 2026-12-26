@@ -958,32 +958,41 @@ fn filled(sh: &Sheet, range: RangeRef) -> impl Iterator<Item = CellRef> + '_ {
     stored.chain(spilled)
 }
 
-/// `area` with the columns the text of its cells runs on into, as the grid measures the text and
-/// as the page does.
-fn text_ranges(wb: &Workbook, si: usize, sh: &Sheet, area: RangeRef) -> [RangeRef; 2] {
-    // Only the outermost cells of a row have empty cells up to the edge.
+/// The first and the last cell of each row of `area` that has a value: the only ones with empty cells
+/// up to its edge, so the only ones whose text can run on past it.
+pub fn row_ends(sh: &Sheet, area: RangeRef) -> Vec<CellRef> {
     let mut rows: BTreeMap<u32, (u32, u32)> = BTreeMap::new();
     for c in filled(sh, area) {
         rows.entry(c.row).and_modify(|(first, last)| (*first, *last) = ((*first).min(c.col), (*last).max(c.col))).or_insert((c.col, c.col));
     }
+    let mut ends = Vec::with_capacity(rows.len());
+    for (row, (first, last)) in rows {
+        ends.push(CellRef::new(row, first));
+        if last != first {
+            ends.push(CellRef::new(row, last));
+        }
+    }
+    ends
+}
+
+/// `area` with the columns the text of its cells runs on into, as the grid measures the text and
+/// as the page does.
+fn text_ranges(wb: &Workbook, si: usize, sh: &Sheet, area: RangeRef) -> [RangeRef; 2] {
     let mut cf = if sh.cond_formats.is_empty() { None } else { Some(crate::cf::CfCache::new()) };
     let mut out = [area; 2];
-    for (row, (first, last)) in rows {
-        let ends = if first == last { vec![first] } else { vec![first, last] };
-        for c in ends.into_iter().map(|col| CellRef::new(row, col)) {
-            let w = sh.col_width(c.col);
-            if w <= 0.0 || sh.row_height(row) <= 0.0 || matches!(sh.value_ref(c), Some(Value::Number(_))) || sh.cell_pictures.contains_key(&c) {
-                continue;
-            }
-            let look = cell_look(wb, si, sh, c, &mut cf);
-            let k = PX_TO_PT;
-            let Some(t) = CellText::of(wb, sh, c, &look, w * k, 1.0, k) else { continue };
-            let in_grid = crate::metrics::text_width(&t.text, &look.style.font) * k;
-            for (range, width) in out.iter_mut().zip([in_grid, in_grid.max(t.width)]) {
-                let [from, to] = t.columns(sh, c, &look.style, width, k);
-                range.start.col = range.start.col.min(from);
-                range.end.col = range.end.col.max(to);
-            }
+    for c in row_ends(sh, area) {
+        let w = sh.col_width(c.col);
+        if w <= 0.0 || sh.row_height(c.row) <= 0.0 || matches!(sh.value_ref(c), Some(Value::Number(_))) || sh.cell_pictures.contains_key(&c) {
+            continue;
+        }
+        let look = cell_look(wb, si, sh, c, &mut cf);
+        let k = PX_TO_PT;
+        let Some(t) = CellText::of(wb, sh, c, &look, w * k, 1.0, k) else { continue };
+        let in_grid = crate::metrics::text_width(&t.text, &look.style.font) * k;
+        for (range, width) in out.iter_mut().zip([in_grid, in_grid.max(t.width)]) {
+            let [from, to] = t.columns(sh, c, &look.style, width, k);
+            range.start.col = range.start.col.min(from);
+            range.end.col = range.end.col.max(to);
         }
     }
     out

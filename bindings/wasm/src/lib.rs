@@ -101,6 +101,8 @@ const MORE_ROWS: u32 = 30;
 /// At least this many columns and rows, so a new sheet fills a window.
 const MIN_COLS: u32 = 26;
 const MIN_ROWS: u32 = 100;
+/// The room an icon of a conditional format takes before a cell's text.
+const ICON_ROOM: f64 = 15.0;
 /// Text that runs on is followed at most this many columns past the area drawn, and looked for as
 /// far beside it.
 const OVERFLOW_COLS: u32 = 20;
@@ -232,6 +234,9 @@ struct Paint {
     editor: bool,
     /// The row and column headings.
     headings: bool,
+    /// A picture of some columns, the first and the last: the text of cells beside them does not
+    /// run on into it, and that of its own cells does, over the parts it is painted in.
+    columns: Option<(u32, u32)>,
     /// The grid's own colours: the host's scheme in the editor ([`scheme`]), light in every
     /// picture of the workbook.
     palette: &'static scheme::Palette,
@@ -951,7 +956,7 @@ impl SheetDocument {
         let Some(sheet) = st.wb.active() else { return Canvas::new(width, height, background).px };
         // The editor's grid in the host's scheme; a plain picture of the sheet is always light.
         let palette = if plain { &scheme::Palette::LIGHT } else { self.scheme.palette() };
-        let paint = Paint { plain, editor: true, headings: !plain && sheet.show_headings, palette };
+        let paint = Paint { plain, editor: true, headings: !plain && sheet.show_headings, columns: None, palette };
         self.paint_sheet(&st.wb, si, sheet, self.extent(), (x, y, scale, width, height), paint)
     }
 
@@ -1007,8 +1012,9 @@ impl SheetDocument {
             // The nearest cell with content on either side too, while the row is empty at that edge:
             // its text may run on into the area. A picture of a range shows its own cells only.
             let full = |c: &u32| !empty(CellRef::new(r, *c));
-            let left = (!plain && !full(&c0)).then(|| (beside.start.col..c0).rev().find(full)).flatten();
-            let right = (!plain && !full(&c1)).then(|| (c1 + 1..=beside.end.col).find(full)).flatten();
+            let (first, last) = paint.columns.unwrap_or((0, MAX_COLS - 1));
+            let left = (!full(&c0)).then(|| (beside.start.col.max(first)..c0).rev().find(full)).flatten();
+            let right = (!full(&c1)).then(|| (c1 + 1..=beside.end.col.min(last)).find(full)).flatten();
             for c in left.into_iter().chain(c0..=c1).chain(right) {
                 if view::col_w(sheet, c) == 0.0 {
                     continue;
@@ -1021,14 +1027,7 @@ impl SheetDocument {
                     None => RangeRef::new(cell, cell),
                 };
                 let anchor = range.start;
-                let mut style = wb.styles.get(sheet.style_id(anchor)).clone();
-                if let Some(table) = sheet.table_at(anchor) {
-                    style = kition_sheet_engine::tables::table_cell_style(wb, si, table, anchor);
-                }
-                let look = conditional.look(wb, si, anchor);
-                if let Some(look) = &look {
-                    apply_conditional(&mut style, look);
-                }
+                let (style, look) = shown_style(wb, si, sheet, anchor, &mut conditional);
                 let (dx0, dy0, dx1, dy1) = Self::cell_rect(sheet, range);
                 let rect = Rect { x0: to_x(dx0), y0: to_y(dy0), x1: to_x(dx1), y1: to_y(dy1) };
                 let scale_fill = look.as_ref().and_then(|look| look.scale_fill).map(rgb);
@@ -1075,7 +1074,7 @@ impl SheetDocument {
                     }
                     if let Some((set, index)) = &look.icon {
                         paint_icon(&mut canvas, set, *index, rect, scale);
-                        text_rect.x0 += 15.0 * scale;
+                        text_rect.x0 += ICON_ROOM * scale;
                     }
                 }
                 if !look.as_ref().is_some_and(|look| look.hide_value) {
@@ -1323,7 +1322,8 @@ impl SheetDocument {
     /// A cell's value, formatted and aligned as Kition Sheet does: numbers right and `###` when too
     /// narrow; text wider than its cell runs on into empty neighbours (right of left-aligned text, left of
     /// right-aligned text, both ways from centred text); a checkbox cell draws its box; turned
-    /// text (`format.orientation`) is drawn turned, vertical text stacked.
+    /// text (`format.orientation`) is drawn turned, vertical text stacked. Answers the first and the
+    /// last column the text is seen in.
     #[allow(clippy::too_many_arguments)]
     fn paint_text(
         &self,
@@ -1338,19 +1338,21 @@ impl SheetDocument {
         (first_col, last_col): (u32, u32),
         empty: &dyn Fn(CellRef) -> bool,
         col_x: &dyn Fn(u32) -> f64,
-    ) {
+    ) -> [u32; 2] {
+        // The first and the last column the text is seen in.
+        let mut seen = [cell.col; 2];
         let value = sheet.value(cell);
         if style.checkbox
             && let Value::Bool(checked) = value
         {
             paint_checkbox(canvas, rect, scale, style, checked, resolve(style.font.color, wb), palette);
-            return;
+            return seen;
         }
         if value.is_empty() {
-            return;
+            return seen;
         }
         if !sheet.show_zeros && value.as_f64() == Some(0.0) {
-            return;
+            return seen;
         }
         let picked = self.faces.pick(&style.font.name, style.font.bold, style.font.italic);
         let font = &picked.face;
@@ -1376,7 +1378,7 @@ impl SheetDocument {
         let numeric = numeric || matches!(value, Value::Number(_));
         if style.align.rotation != 0 {
             self.paint_turned(canvas, &text, style, rect, scale, color);
-            return;
+            return seen;
         }
         // Rich text runs, drawn while the cell shows its text as it is (not a formula, not
         // reformatted by a number format's text section).
@@ -1388,11 +1390,11 @@ impl SheetDocument {
         };
         if style.align.wrap && !numeric {
             self.paint_wrapped(canvas, &text, font, size, style, rect, scale, color, rich.as_ref());
-            return;
+            return seen;
         }
         text = text.lines().next().unwrap_or_default().to_owned();
         if text.is_empty() {
-            return;
+            return seen;
         }
         let hashes;
         let segments = match &rich {
@@ -1450,6 +1452,9 @@ impl SheetDocument {
             if right {
                 let mut col = cell.col + 1;
                 while clip.x1 < x + width + pad && col < MAX_COLS && col <= last_col + OVERFLOW_COLS && empty(CellRef::new(cell.row, col)) {
+                    if clip.x1 < x + width {
+                        seen[1] = col;
+                    }
                     clip.x1 = col_x(col + 1);
                     col += 1;
                 }
@@ -1458,6 +1463,9 @@ impl SheetDocument {
                 let mut col = cell.col;
                 while clip.x0 > x - pad && col > 0 && col + OVERFLOW_COLS >= first_col && empty(CellRef::new(cell.row, col - 1)) {
                     col -= 1;
+                    if clip.x0 > x {
+                        seen[0] = col;
+                    }
                     clip.x0 = col_x(col);
                 }
             }
@@ -1472,6 +1480,7 @@ impl SheetDocument {
             }
         }
         Segment::draw_all(&segments, canvas, x, baseline, clip);
+        seen
     }
 
     /// Text turned by the cell's orientation (degrees counterclockwise, -90..=90), or stacked
@@ -1806,8 +1815,9 @@ impl SheetDocument {
     /// already in the selection, so the menu acts on it. Answers which menu shows:
     /// `cell`, `rows`, `cols`, `all`, or `null` (an outline button, the outline gutter).
     /// File › Export as Picture (输出为图片): the active sheet's cells (its print area, or
-    /// `range`, else its used range and objects) as a PNG, drawn as the grid draws them without
-    /// gridlines or headings, on a white margin. `scale` 1 to 4 (default 1: 96 dpi).
+    /// `range`, else its used range and objects, with the columns text runs on into) as a PNG,
+    /// drawn as the grid draws them without gridlines or headings, on a white margin. `scale` 1 to
+    /// 4 (default 1: 96 dpi).
     fn export_picture(&self, params: &Json) -> Result<Json, String> {
         const MARGIN: f64 = 20.0;
         let st = self.session.active().ok_or("No workbook is open.")?;
@@ -1818,11 +1828,13 @@ impl SheetDocument {
         let sheet = wb.sheet(si).ok_or("No workbook is open.")?;
         let range = match given {
             Some(r) => RangeRef::parse(r.rsplit('!').next().unwrap_or(r)).ok_or_else(|| format!("not a range: `{r}`"))?,
-            None => kition_sheet_engine::cmd::print::print_range(sheet).unwrap_or(RangeRef::cell(CellRef::new(0, 0))),
+            None => self.picture_range(wb, si, sheet),
         };
         st.shows_its_pictures(&[(si, range)]).map_err(engine_error)?;
-        // The active sheet as the editor lays it out; another as its used range does.
-        let extent = if si == wb.active_sheet { self.extent() } else { Self::sheet_extent(sheet) };
+        // The active sheet as the editor lays it out; another as its used range does. Text may run
+        // on past either.
+        let (cols, rows) = if si == wb.active_sheet { self.extent() } else { Self::sheet_extent(sheet) };
+        let extent = (cols.max(range.end.col.saturating_add(1)), rows);
         let (x0, y0) = (Self::col_x(sheet, range.start.col), Self::row_y(sheet, range.start.row));
         let (x1, y1) = (Self::col_x(sheet, range.end.col + 1), Self::row_y(sheet, range.end.row + 1));
         let w = ((x1 - x0 + 2.0 * MARGIN) * scale).ceil().max(1.0);
@@ -1841,7 +1853,13 @@ impl SheetDocument {
             while tx < w {
                 let tw = tile.min(w - tx);
                 let at = (x0 - MARGIN + f64::from(tx) / scale, y0 - MARGIN + f64::from(ty) / scale, scale, tw, th);
-                let paint = Paint { plain: true, editor: false, headings: false, palette: &scheme::Palette::LIGHT };
+                let paint = Paint {
+                    plain: true,
+                    editor: false,
+                    headings: false,
+                    columns: Some((range.start.col, range.end.col)),
+                    palette: &scheme::Palette::LIGHT,
+                };
                 let px = self.paint_sheet(wb, si, sheet, extent, at, paint);
                 for row in 0..th {
                     let from = (row as usize) * (tw as usize) * 4;
@@ -3578,6 +3596,26 @@ impl KitTools for SheetDocument {
     fn state(&mut self, _x: f64, _y: f64, _mods: ToolMods, _zoom: f64) -> ToolResponse {
         self.respond()
     }
+}
+
+/// The style cell `c` of `sheet` (the `si`th) is drawn in: its own, a table's and what the
+/// conditional formats change of it, with what else they draw.
+fn shown_style(
+    wb: &Workbook,
+    si: usize,
+    sheet: &Sheet,
+    c: CellRef,
+    conditional: &mut kition_sheet_engine::cf::CfCache,
+) -> (kition_sheet_engine::model::Style, Option<kition_sheet_engine::cf::CfLook>) {
+    let mut style = match sheet.table_at(c) {
+        Some(table) => kition_sheet_engine::tables::table_cell_style(wb, si, table, c),
+        None => wb.styles.get(sheet.style_id(c)).clone(),
+    };
+    let look = conditional.look(wb, si, c);
+    if let Some(look) = &look {
+        apply_conditional(&mut style, look);
+    }
+    (style, look)
 }
 
 /// A conditional format's look over a cell's style: only the parts the rule sets.

@@ -2,11 +2,14 @@
 //! `note` says that the sheet is empty while others hold data, so an export of the sheet the
 //! workbook opens on is not taken for the workbook's.
 
-use kition_sheet_engine::core::Value;
+use kition_sheet_engine::cmd::print;
+use kition_sheet_engine::core::{CellRef, MAX_COLS, RangeRef, Value};
 use kition_sheet_engine::model::{Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
-use crate::{SheetDocument, agent, engine_error, ids};
+use crate::draw::{Canvas, Rect};
+use crate::scheme::Palette;
+use crate::{ICON_ROOM, SheetDocument, WHITE, agent, engine_error, ids, shown_style, view};
 
 /// The most sheets a note names.
 const SHEETS_NAMED: usize = 5;
@@ -68,6 +71,39 @@ fn said(wb: &Workbook, index: usize, format: &str) -> Option<(String, Option<Str
 }
 
 impl SheetDocument {
+    /// The cells a picture of sheet `si` shows: its print area as it is, where text is cut at the
+    /// edge; else what is on the sheet, with the columns text runs on into, as the grid draws it.
+    pub(crate) fn picture_range(&self, wb: &Workbook, si: usize, sheet: &Sheet) -> RangeRef {
+        let mut range = print::print_range(sheet).unwrap_or(RangeRef::cell(CellRef::new(0, 0)));
+        if sheet.print.print_area.is_some() {
+            return range;
+        }
+        let empty = |c: CellRef| sheet.value_ref(c).is_none_or(Value::is_empty) && sheet.merge_at(c).is_none();
+        let mut conditional = kition_sheet_engine::cf::CfCache::new();
+        // Text is measured where it is drawn; what is drawn here is not looked at.
+        let mut nowhere = Canvas::new(1, 1, WHITE);
+        let palette = &Palette::LIGHT;
+        for cell in print::row_ends(sheet, range) {
+            if sheet.merge_at(cell).is_some() || view::row_h(sheet, cell.row) == 0.0 || view::col_w(sheet, cell.col) == 0.0 {
+                continue;
+            }
+            let (style, look) = shown_style(wb, si, sheet, cell, &mut conditional);
+            if look.as_ref().is_some_and(|look| look.hide_value) {
+                continue;
+            }
+            let (x0, y0, x1, y1) = Self::cell_rect(sheet, RangeRef::cell(cell));
+            let icon = if look.is_some_and(|look| look.icon.is_some()) { ICON_ROOM } else { 0.0 };
+            let rect = Rect { x0: x0 + icon, y0, x1, y1 };
+            let colours = (palette.auto_text(None), palette);
+            let columns = (0, MAX_COLS - 1);
+            let [from, to] =
+                self.paint_text(&mut nowhere, wb, sheet, cell, &style, rect, 1.0, colours, columns, &empty, &|col| Self::col_x(sheet, col));
+            range.start.col = range.start.col.min(from);
+            range.end.col = range.end.col.max(to);
+        }
+        range
+    }
+
     /// `file.export`: the engine's files and the renderer's picture. A tool's export of one sheet
     /// names it by `sheet`, the id the reads give, never by its position (`pages`, which a PDF of
     /// several sheets takes).

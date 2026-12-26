@@ -102,3 +102,73 @@ fn the_manifest_declares_the_exports() {
         assert!(!bytes(&answer).is_empty());
     }
 }
+
+const LONG: &str = "Total revenue for Q1 2026 in all regions";
+
+/// The picture `file.export` makes with `params`: the image and the cells it shows.
+fn picture(doc: &mut SheetDocument, mut params: Value) -> (image::RgbaImage, String) {
+    params["format"] = json!("png");
+    let answer = doc.execute("file.export", params).unwrap();
+    (image::load_from_memory(&bytes(&answer)).unwrap().to_rgba8(), answer["range"].as_str().unwrap().to_owned())
+}
+
+/// The first and the last column of pixels with ink in it, from `from` on.
+fn ink(picture: &image::RgbaImage, from: u32) -> (u32, u32) {
+    let mut dark = (from..picture.width()).filter(|x| (0..picture.height()).any(|y| picture.get_pixel(*x, y).0[..3].iter().all(|c| *c < 200)));
+    let first = dark.next().unwrap_or_else(|| panic!("nothing is drawn"));
+    (first, dark.next_back().unwrap_or(first))
+}
+
+/// How wide the ink of `text` at `cell`, aligned by `align`, is in a picture whose column holds it all.
+fn whole(cell: &str, align: &str, scale: u32) -> u32 {
+    let mut doc = SheetDocument::create("Wide.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": cell, "input": LONG })).unwrap();
+    doc.execute(align, json!({ "range": cell })).unwrap();
+    doc.execute("column.setWidth", json!({ "cols": cell.trim_end_matches(char::is_numeric), "width": 400 })).unwrap();
+    let (picture, range) = picture(&mut doc, json!({ "scale": scale }));
+    assert_eq!(range, cell, "the text stays in its cell");
+    let (first, last) = ink(&picture, 0);
+    last - first
+}
+
+/// Export as Picture shows all of a text that runs on over the empty cells past the used range, as
+/// the grid does: to the right, to the left of right-aligned text, both ways from centred text.
+/// The picture was cut at the last used column.
+#[test]
+fn a_picture_shows_all_of_a_text_that_runs_on_over_empty_cells() {
+    for (cell, align) in [("A1", "format.alignLeft"), ("H1", "format.alignRight"), ("H1", "format.alignCenter")] {
+        let mut doc = SheetDocument::create("Runs on.xlsx", 0, 0).unwrap();
+        doc.execute("cell.set", json!({ "cell": cell, "input": LONG })).unwrap();
+        doc.execute(align, json!({ "range": cell })).unwrap();
+        let (shown, range) = picture(&mut doc, json!({}));
+        assert_ne!(range, cell, "{align}: the columns the text reaches are in the picture");
+        let (first, last) = ink(&shown, 0);
+        assert!((last - first).abs_diff(whole(cell, align, 1)) <= 2, "{align}: {} of {} pixels of the text", last - first, whole(cell, align, 1));
+        // The empty margin stays round it.
+        assert!(first >= 20 && last < shown.width() - 20, "{align}: {first} to {last} of {}", shown.width());
+        // The cells asked for, and a print area, are shown as they are.
+        let (_, asked) = picture(&mut doc, json!({ "cells": format!("{cell}:{cell}") }));
+        assert_eq!(asked, cell);
+        doc.execute("page.printArea", json!({ "range": cell })).unwrap();
+        assert_eq!(picture(&mut doc, json!({})).1, cell, "{align}: a print area cuts it");
+    }
+    // A text that a filled cell stops, or a wrapped one, needs no more columns.
+    let mut doc = SheetDocument::create("Stops.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [[LONG, "next"], [LONG, null]] })).unwrap();
+    doc.execute("format.wrapText", json!({ "range": "A2" })).unwrap();
+    assert_eq!(picture(&mut doc, json!({})).1, "A1:B2");
+}
+
+/// A picture is painted in parts of 4096 pixels: a text that crosses from one to the next is whole.
+#[test]
+fn a_text_across_the_parts_a_picture_is_painted_in_is_whole() {
+    let mut doc = SheetDocument::create("Large.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "x" })).unwrap();
+    doc.execute("cell.set", json!({ "cell": "N1", "input": LONG })).unwrap();
+    let (shown, _) = picture(&mut doc, json!({ "scale": 4 }));
+    // Column N starts before the second part, the text ends in it.
+    let start = 80 + (13.0 * f64::from(kition_sheet_engine::model::DEFAULT_COL_WIDTH) * 4.0) as u32;
+    let (first, last) = ink(&shown, start);
+    assert!(first < 4096 && last > 4096, "{first} to {last}");
+    assert!((last - first).abs_diff(whole("A1", "format.alignLeft", 4)) <= 2, "{} of {}", last - first, whole("A1", "format.alignLeft", 4));
+}

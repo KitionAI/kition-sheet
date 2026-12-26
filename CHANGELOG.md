@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A picture of a sheet (Export as Picture) shows all of a text that runs on over the empty cells past the last used column, or before the first, as the grid and the PDF do. It was cut there, and in a large picture also every 4,096 pixels. A print area still cuts it.
 - `format.set` with nothing to set (`{}`, or a range alone) is refused for an agent and says what to give in `style`. It answered that it was done.
 - Drawing objects are placed and sized in points by every command, as their descriptions, `sheet_query` and the file have it: the frames, offsets and points of `drawing.*`, `chart.*`, pictures, icons and ink, given and answered. The commands took and answered pixels, so an object came out a quarter smaller than asked for, and a frame read and written back shrank it. A frame given back as it was read now changes nothing, and a level line in a group stays level when the group is moved.
 - A saved `.xlsx` keeps what nobody changed as it was. Opened and saved, it is the same file byte for byte; with one sheet changed, the other sheets, charts, tables and pictures are the file's own, and in that sheet everything but the change is as it was, with what Sheet does not read. Every part was written anew, and what Sheet does not read of a sheet, a chart or the cell formats was lost.
