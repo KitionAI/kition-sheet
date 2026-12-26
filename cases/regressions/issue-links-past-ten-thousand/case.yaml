@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-links-past-ten-thousand
+feature: sheet.file.workbooks
+intent: >-
+  Every link of a sheet with more than 10,000 linked cells is read and saved. One link over whole
+  columns stays on the cells that hold something, and the reader says so.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/kept_features.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: every_link_of_a_long_list_is_kept
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_link_over_whole_columns_stays_on_what_they_hold_and_says_so
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

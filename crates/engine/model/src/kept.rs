@@ -59,9 +59,10 @@ pub struct KeptParts {
     /// Relationships of the workbook part to kept parts (the VBA project, custom XML, …).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workbook: Vec<KeptRel>,
-    /// Elements of the workbook part naming kept parts by relationship id, as written:
-    /// `externalReferences`; when the file has tabs that are no worksheets (chart, dialog and macro
-    /// sheets), its `sheets` (a worksheet by its id alone) and the `definedNames` scoped to them.
+    /// Elements of the workbook part, as written: those naming kept parts by relationship id
+    /// (`externalReferences`), a `workbookProtection` that holds more than a locked structure (its
+    /// password); when the file has tabs that are no worksheets (chart, dialog and macro sheets),
+    /// its `sheets` (a worksheet by its id alone) and the `definedNames` scoped to them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workbook_xml: Vec<String>,
     /// The workbook's code name (`workbookPr codeName`), which its VBA project names it by.
@@ -72,6 +73,11 @@ pub struct KeptParts {
 impl KeptParts {
     pub fn is_empty(&self) -> bool {
         *self == KeptParts::default()
+    }
+
+    /// Lets go of the protection the file had, with its password: the workbook is unprotected here.
+    pub fn unprotect(&mut self) {
+        self.workbook_xml.retain(|xml| !xml.starts_with("<workbookProtection"));
     }
 
     /// Whether the workbook keeps macros (an `.xlsm`'s): a VBA project, a macro sheet.
@@ -86,8 +92,11 @@ impl KeptParts {
 pub struct SheetKept {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rels: Vec<KeptRel>,
-    /// Elements of the worksheet part naming kept parts, as written: a background `picture`, the
-    /// `oleObjects` (in a markup-compatibility block when they use the 2010 vocabulary).
+    /// Elements of the worksheet part, as written: those naming kept parts (a background `picture`,
+    /// the `oleObjects`, in a markup-compatibility block when they use the 2010 vocabulary) and those
+    /// the editor does not show (`protectedRanges`, `scenarios`, `sortState`, `dataConsolidate`,
+    /// `cellWatches`, `ignoredErrors`, the even and first pages' `headerFooter`, the salted password
+    /// of a `sheetProtection`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub xml: Vec<String>,
     /// `control` elements of ActiveX controls (written in the sheet's `controls` with its form
@@ -105,5 +114,12 @@ pub struct SheetKept {
 impl SheetKept {
     pub fn is_empty(&self) -> bool {
         *self == SheetKept::default()
+    }
+
+    /// The hash a protection has while its password is the one its file held salted, whose element
+    /// (`sheetProtection`) the sheet keeps: a save writes it back, and no password can be checked
+    /// against it here.
+    pub fn password(&self) -> Option<u64> {
+        self.xml.iter().find(|xml| xml.starts_with("<sheetProtection")).map(|xml| crate::password_hash(xml))
     }
 }

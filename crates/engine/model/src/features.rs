@@ -1484,7 +1484,9 @@ impl Default for PrintSettings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SheetProtection {
-    /// Hash of the password (our own salted FNV; never the password itself).
+    /// Hash of the password, never the password itself: [`password_hash`] of one set here, the
+    /// file's own 16 bits of one read from a file, and for one a file holds in a newer form the
+    /// hash of that form ([`crate::SheetKept::password`]), which the sheet keeps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password_hash: Option<u64>,
     pub select_locked: bool,
@@ -1502,14 +1504,26 @@ pub struct SheetProtection {
 }
 
 /// Simple non-cryptographic password hash for sheet protection (protection is a
-/// convenience, not security).
+/// convenience, not security). Its low 16 bits are [`file_password_hash`], which a file holds.
 pub fn password_hash(pw: &str) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325 ^ 0x5348_4545_5443;
     for b in pw.bytes() {
         h ^= b as u64;
         h = h.wrapping_mul(0x100000001b3);
     }
-    h
+    (h & !0xFFFF) | u64::from(file_password_hash(pw))
+}
+
+/// The 16-bit hash by which a workbook file holds a protection's password (`password`), for any
+/// reader to check.
+pub fn file_password_hash(pw: &str) -> u16 {
+    let turned = |h: u16| ((h >> 14) & 1) | ((h << 1) & 0x7FFF);
+    let units: Vec<u16> = pw.encode_utf16().collect();
+    let h = units.iter().rev().fold(0u16, |h, unit| {
+        let [low, high] = unit.to_le_bytes();
+        turned(h ^ u16::from(if low == 0 { high } else { low }))
+    });
+    h ^ (units.len() as u16) ^ 0xCE4B
 }
 
 /// Outline grouping info for a row or column.

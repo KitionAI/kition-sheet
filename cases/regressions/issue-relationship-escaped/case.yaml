@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-relationship-escaped
+feature: sheet.file.workbooks
+intent: >-
+  A kept relationship whose id or type holds a reserved character is written as well-formed XML.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/kept_features.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_kept_relationship_with_unusual_characters_is_written_well_formed
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

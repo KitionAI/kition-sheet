@@ -88,7 +88,9 @@ impl Rels {
         for (id, ty, target, ext) in &self.items {
             let _ = write!(
                 s,
-                "<Relationship Id=\"{id}\" Type=\"{ty}\" Target=\"{}\"{}/>",
+                "<Relationship Id=\"{}\" Type=\"{}\" Target=\"{}\"{}/>",
+                esc_attr(id),
+                esc_attr(ty),
                 esc_attr(target),
                 if *ext { " TargetMode=\"External\"" } else { "" }
             );
@@ -356,9 +358,7 @@ fn write_package(wb: &Workbook, main: &str, macros: bool) -> Result<Vec<u8>, IoE
         let _ = write!(w, " codeName=\"{}\"", esc_attr(code));
     }
     w.push_str(if wb.date_system == kition_sheet_core::DateSystem::D1904 { " date1904=\"1\"/>" } else { "/>" });
-    if wb.protected_structure {
-        w.push_str("<workbookProtection lockStructure=\"1\"/>");
-    }
+    w.push_str(&crate::kept::workbook_protection(wb));
     let first_tab = wb.view.as_ref().and_then(|v| v.first_sheet).map(|f| f as usize).filter(|&f| f < wb.sheets.len()).map(|f| tabs.place(f));
     let _ =
         write!(w, "<bookViews>{}</bookViews><sheets>{}</sheets>", workbook_view_xml(wb.view.as_ref(), active_tab, first_tab), tabs.xml(&sheets_xml));

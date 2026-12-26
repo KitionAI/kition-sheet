@@ -344,7 +344,17 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
 
     // sheetProtection
     if let Some(p) = &sheet.protection {
-        s.push_str("<sheetProtection sheet=\"1\" objects=\"1\" scenarios=\"1\"");
+        s.push_str("<sheetProtection");
+        match p.password_hash {
+            Some(hash) if sheet.kept.password() == Some(hash) => {
+                s.push_str(&crate::kept::attributes(crate::kept::element(&sheet.kept, "sheetProtection"), &|_| true));
+            }
+            Some(hash) => {
+                let _ = write!(s, " password=\"{:04X}\"", hash & 0xFFFF);
+            }
+            None => {}
+        }
+        s.push_str(" sheet=\"1\" objects=\"1\" scenarios=\"1\"");
         for (attr, allowed) in [
             ("formatCells", p.format_cells),
             ("formatColumns", p.format_columns),
@@ -368,12 +378,16 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         }
         s.push_str("/>");
     }
+    s.push_str(crate::kept::element(&sheet.kept, "protectedRanges"));
+    s.push_str(crate::kept::element(&sheet.kept, "scenarios"));
     // autoFilter (a sheet filter overlapping a table would be invalid).
     if let Some(af) = &sheet.autofilter
         && !sheet.tables.iter().any(|t| t.range.intersects(&af.range))
     {
         s.push_str(&autofilter_xml(af, out));
     }
+    s.push_str(crate::kept::element(&sheet.kept, "sortState"));
+    s.push_str(crate::kept::element(&sheet.kept, "dataConsolidate"));
     if !sheet.merges.is_empty() {
         let merges: Vec<&RangeRef> = sheet.merges.iter().filter(|m| !m.is_single()).collect();
         let _ = write!(s, "<mergeCells count=\"{}\">", merges.len());
@@ -472,13 +486,21 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         let _ = write!(s, " r:id=\"{}\"", esc_attr(id));
     }
     s.push_str("/>");
-    if !p.header.is_empty() || !p.footer.is_empty() {
-        s.push_str("<headerFooter>");
+    // The even and the first pages' headers and footers are kept as the file had them.
+    let pages = crate::kept::element(&sheet.kept, "headerFooter");
+    if !p.header.is_empty() || !p.footer.is_empty() || !pages.is_empty() {
+        let _ = write!(s, "<headerFooter{}>", crate::kept::attributes(pages, &|_| true));
         if !p.header.is_empty() {
             let _ = write!(s, "<oddHeader>{}</oddHeader>", esc(&p.header));
         }
         if !p.footer.is_empty() {
             let _ = write!(s, "<oddFooter>{}</oddFooter>", esc(&p.footer));
+        }
+        let pages = crate::xml::parse(pages.as_bytes()).unwrap_or_default();
+        for name in ["evenHeader", "evenFooter", "firstHeader", "firstFooter"] {
+            if let Some(el) = pages.child(name) {
+                let _ = write!(s, "<{name}>{}</{name}>", esc(&el.text));
+            }
         }
         s.push_str("</headerFooter>");
     }
@@ -492,6 +514,9 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
             let _ = write!(s, "</{tag}>");
         }
     }
+
+    s.push_str(crate::kept::element(&sheet.kept, "cellWatches"));
+    s.push_str(crate::kept::element(&sheet.kept, "ignoredErrors"));
 
     // Drawing: pictures, charts, shapes, smart graphics.
     if !sheet.images.is_empty() || !sheet.charts.is_empty() || !sheet.shapes.is_empty() || !sheet.diagrams.is_empty() {
@@ -573,7 +598,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
         let _ = write!(s, "<legacyDrawing r:id=\"{rid}\"/>");
     }
     // A background picture and OLE objects, kept as the file had them (`crate::kept`).
-    s.push_str(&sheet.kept.xml.concat());
+    s.push_str(&crate::kept::after_drawings(&sheet.kept));
     // The form controls' elements and properties parts (the newer form), and ActiveX controls kept.
     let described: Vec<&kition_sheet_model::FormControl> = sheet.form_controls.iter().filter(|c| c.control.is_some()).collect();
     if !described.is_empty() || !sheet.kept.controls.is_empty() {

@@ -14,6 +14,7 @@ mod drawing_tests;
 mod fixtures;
 mod font_tests;
 mod identity_fingerprints;
+mod kept_features;
 mod kept_sheets;
 mod kept_tests;
 mod malformed;

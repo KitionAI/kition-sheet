@@ -90,6 +90,29 @@ const BOUND: &[(&str, &str)] = &[
     ("model", "data model parts"),
 ];
 
+/// Elements of a worksheet the editor does not show: they stay as the file had them, each in its
+/// place among the elements the writer makes ([`element`]). They name cells, and are not updated
+/// when rows or columns move.
+const ELEMENTS: &[(&str, &str)] = &[
+    ("protectedRanges", "ranges people may edit on a protected sheet"),
+    ("scenarios", "scenarios"),
+    ("sortState", ""),
+    ("dataConsolidate", "a consolidation of other ranges"),
+    ("cellWatches", "watched cells"),
+    ("ignoredErrors", ""),
+];
+
+/// The elements of [`SheetKept::xml`] that the writer puts in their places; the others follow the
+/// drawings.
+const PLACED: &[&str] =
+    &["sheetProtection", "protectedRanges", "scenarios", "sortState", "dataConsolidate", "headerFooter", "cellWatches", "ignoredErrors"];
+
+/// The attributes that hold a protection's password salted.
+const PASSWORD: &[&str] = &["algorithmName", "hashValue", "saltValue", "spinCount"];
+
+/// The workbook's protection as its file had it, kept for its password and what else it locks.
+const PROTECTION: &str = "<workbookProtection";
+
 /// Most parts kept from one package.
 const MAX_KEPT: usize = 10_000;
 
@@ -233,6 +256,9 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
     let wb_ids = names(&kept.workbook);
     kept.workbook_xml = crate::controls::raw_elements(&raw, "externalReferences").into_iter().take(1).filter(|el| names_only(el, &wb_ids)).collect();
     kept.workbook_xml.extend(tabs_xml(wb, book, &sheets, &wb_ids));
+    if let Some(protection) = book.xml.child("workbookProtection").filter(|p| p.attrs.iter().any(|(name, _)| name != "lockStructure")) {
+        kept.workbook_xml.push(empty_element("workbookProtection", protection.attrs.iter()));
+    }
     kept.code_name = workbook_code_name(&raw);
     // Extensions of the workbook naming kept parts (slicer and timeline caches, the data model).
     if !wb_ids.is_empty() {
@@ -248,6 +274,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
         let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false, From::Part)?, ..SheetKept::default() };
         let raw = cx.pkg.read(part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         sk.code_name = crate::controls::raw_elements(&raw, "sheetPr").first().and_then(|e| crate::controls::attr(e, "codeName"));
+        sk.xml = own_elements(cx, &raw, wb.sheet(si).map_or("", |s| s.name.as_str()));
         let ids = names(&sk.rels);
         if !ids.is_empty() {
             sk.printer_settings = crate::controls::raw_elements(&raw, "pageSetup")
@@ -271,6 +298,9 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
             }
         }
         if let Some(sheet) = wb.sheet_mut(si) {
+            if let (Some(protection), Some(password)) = (&mut sheet.protection, sk.password()) {
+                protection.password_hash = Some(password);
+            }
             sheet.kept = sk;
         }
     }
@@ -298,6 +328,90 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
     }
     wb.kept = kept;
     Ok(())
+}
+
+/// The elements of the worksheet part `raw` to write back in their places ([`PLACED`]).
+fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
+    // They all follow the cells.
+    let after = ["sheetData>", "sheetData/>"].iter().filter_map(|end| raw.rfind(end).map(|i| i + end.len())).max();
+    let mut out = Vec::new();
+    for (name, element) in after.and_then(|at| raw.get(at..)).map(crate::xml::siblings).unwrap_or_default() {
+        let parsed = || crate::xml::parse(crate::xml::unprefixed(element)?.as_bytes()).ok();
+        match name {
+            "sheetProtection" => {
+                let Some(el) = parsed() else { continue };
+                let password: Vec<&(String, String)> = el.attrs.iter().filter(|(name, _)| PASSWORD.contains(&name.as_str())).collect();
+                if el.attr("hashValue").is_some() {
+                    out.push(empty_element(name, password.into_iter()));
+                }
+            }
+            // The header and footer of every page (or the odd ones) are the sheet's own.
+            "headerFooter" => {
+                let own = |el: &El| el.attrs.is_empty() && el.children.iter().all(|c| matches!(c.name.as_str(), "oddHeader" | "oddFooter"));
+                match crate::xml::unprefixed(element) {
+                    Some(element) if parsed().is_some_and(|el| !own(&el)) => out.push(element),
+                    Some(_) => {}
+                    None => cx.warn(format!("sheet \"{sheet}\": only the headers and footers of its odd pages are kept in the file")),
+                }
+            }
+            "customSheetViews" => cx.warn(format!("sheet \"{sheet}\": its custom views are not kept in the file")),
+            "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\": the pictures in its headers and footers are not kept in the file")),
+            _ => {
+                let Some((_, what)) = ELEMENTS.iter().find(|(own, _)| *own == name) else { continue };
+                match crate::xml::unprefixed(element) {
+                    Some(element) => {
+                        out.push(element);
+                        if !what.is_empty() {
+                            cx.warn(format!(
+                                "sheet \"{sheet}\" has {what}: Sheet keeps them in the file as they are and does not update them when rows or columns change"
+                            ));
+                        }
+                    }
+                    None => cx.warn(format!("sheet \"{sheet}\": its {name} could not be kept in the file")),
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `<name a="1"/>` of the attributes.
+fn empty_element<'a>(name: &str, attrs: impl Iterator<Item = &'a (String, String)>) -> String {
+    let attrs: String = attrs.map(|(name, value)| format!(" {name}=\"{}\"", esc_attr(value))).collect();
+    format!("<{name}{attrs}/>")
+}
+
+/// Whether `xml` is an element named `name`.
+fn is_element(xml: &str, name: &str) -> bool {
+    xml.strip_prefix('<').and_then(|xml| xml.strip_prefix(name)).is_some_and(|rest| rest.starts_with([' ', '>', '/', '\t', '\r', '\n']))
+}
+
+/// The element `name` the sheet keeps as its file had it, or nothing.
+pub(crate) fn element<'a>(kept: &'a SheetKept, name: &str) -> &'a str {
+    kept.xml.iter().find(|xml| is_element(xml, name)).map_or("", String::as_str)
+}
+
+/// The elements the sheet keeps that follow its drawings.
+pub(crate) fn after_drawings(kept: &SheetKept) -> String {
+    kept.xml.iter().filter(|xml| !PLACED.iter().any(|name| is_element(xml, name))).map(String::as_str).collect()
+}
+
+/// The attributes of a kept element, with a space before each.
+pub(crate) fn attributes(element: &str, wanted: &dyn Fn(&str) -> bool) -> String {
+    let Ok(el) = crate::xml::parse(element.as_bytes()) else { return String::new() };
+    el.attrs.iter().filter(|(name, _)| wanted(name)).map(|(name, value)| format!(" {name}=\"{}\"", esc_attr(value))).collect()
+}
+
+/// The workbook's `workbookProtection`: its structure locked or not as it is now, with the password
+/// and the other locks its file had.
+pub(crate) fn workbook_protection(wb: &Workbook) -> String {
+    let kept = wb.kept.workbook_xml.iter().find(|xml| xml.starts_with(PROTECTION)).map_or("", String::as_str);
+    let locks = |name: &str| crate::xml::parse(kept.as_bytes()).is_ok_and(|el| el.flag(name, false));
+    if !wb.protected_structure && !locks("lockWindows") && !locks("lockRevision") {
+        return String::new();
+    }
+    let structure = if wb.protected_structure { " lockStructure=\"1\"" } else { "" };
+    format!("{PROTECTION}{}{structure}/>", attributes(kept, &|name| name != "lockStructure"))
 }
 
 /// The tabs that are no worksheets among the worksheets, and the names scoped to them, when the
@@ -444,9 +558,10 @@ impl Tabs {
         all.into_values().collect()
     }
 
-    /// The elements of the workbook part kept as written, but its tabs and their names.
+    /// The elements of the workbook part kept as written, but its protection, its tabs and their names.
     pub(crate) fn others(wb: &Workbook) -> String {
-        wb.kept.workbook_xml.iter().filter(|xml| !xml.starts_with(TABS) && !xml.starts_with(NAMES)).map(String::as_str).collect()
+        let own = [TABS, NAMES, PROTECTION];
+        wb.kept.workbook_xml.iter().filter(|xml| !own.iter().any(|start| xml.starts_with(start))).map(String::as_str).collect()
     }
 }
 

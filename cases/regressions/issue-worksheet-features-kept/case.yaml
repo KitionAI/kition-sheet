@@ -1,0 +1,29 @@
+format: 1
+id: regressions/issue-worksheet-features-kept
+feature: sheet.file.workbooks
+intent: >-
+  What a worksheet holds and the editor does not show stays in the file, in its place: headers and
+  footers of the first and even pages, scenarios, protected ranges, ignored errors, watched cells,
+  the sort state and consolidation settings. What cannot be kept is said.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/kept_features.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: features_the_editor_does_not_show_stay_in_the_file_in_order
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_file_written_with_a_prefix_keeps_its_features_too
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: what_a_save_leaves_out_is_said
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

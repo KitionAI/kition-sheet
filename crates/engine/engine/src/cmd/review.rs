@@ -1,6 +1,6 @@
 //! Review tab: protection, spelling (basic), workbook statistics.
 
-use kition_sheet_model::{SheetProtection, password_hash};
+use kition_sheet_model::{SheetProtection, file_password_hash, password_hash};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -48,9 +48,13 @@ fn protect_sheet(s: &mut Session, p: &Json) -> Result<Json> {
 
 fn unprotect_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
-    let ph = s.doc()?.wb.sheet(sheet).and_then(|sh| sh.protection.as_ref()).and_then(|pr| pr.password_hash);
-    if let Some(h) = ph
-        && str_param(p, "password").map(password_hash) != Some(h)
+    let d = s.doc()?;
+    let sh = d.wb.sheet(sheet);
+    let hash = sh.and_then(|sh| sh.protection.as_ref()).and_then(|pr| pr.password_hash);
+    // One a file holds salted cannot be checked here.
+    let checked = hash.filter(|h| sh.and_then(|sh| sh.kept.password()) != Some(*h));
+    if let Some(h) = checked
+        && !str_param(p, "password").is_some_and(|given| password_hash(given) == h || u64::from(file_password_hash(given)) == h)
     {
         return Err(EngineError::Other("The password you supplied is not correct.".into()));
     }
@@ -65,6 +69,9 @@ fn protect_workbook(s: &mut Session, p: &Json) -> Result<Json> {
     let on = bool_param(p, "protectedStructure").unwrap_or(!cur);
     edit(s, |cx| {
         cx.wb.protected_structure = on;
+        if !on {
+            cx.wb.kept.unprotect();
+        }
         Ok(json!({"protectedStructure": on}))
     })
 }

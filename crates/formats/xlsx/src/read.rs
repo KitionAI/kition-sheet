@@ -40,6 +40,9 @@ pub struct Ctx<'a> {
     pub auto_row_px: f32,
 }
 
+/// Phonetic guides over a text have no place in the model.
+pub const PHONETIC: &str = "the phonetic guides (furigana) over some texts are not kept in the file";
+
 impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
@@ -214,12 +217,17 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         match cx.pkg.read(&r.target)? {
             Some(b) => {
                 let mut sst = Vec::new();
+                let mut phonetic = false;
                 let res = xml::parse_streaming(&b, &["si"], &mut |si| {
+                    phonetic |= si.child("rPh").is_some();
                     sst.push(crate::rich::read_item(&si));
                     Ok(())
                 });
                 if let Err(e) = res {
                     cx.warn(format!("shared strings are damaged ({e}); kept {} strings", sst.len()));
+                }
+                if phonetic {
+                    cx.warn(PHONETIC);
                 }
                 cx.sst = sst;
             }

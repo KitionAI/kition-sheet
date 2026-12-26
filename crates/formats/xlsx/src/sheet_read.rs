@@ -37,7 +37,11 @@ struct RowState {
     rows: u64,
 }
 
-const MAX_HYPERLINK_CELLS: u64 = 10_000;
+/// Most cells one link is put on each of. One over more (whole columns) is put on those that hold
+/// something, and that is said.
+const MAX_LINK_CELLS: u64 = 10_000;
+/// Most cells of one sheet with a link.
+const MAX_LINKS: usize = 1_000_000;
 
 pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoError> {
     let bytes = cx.pkg.read(part)?.ok_or_else(|| IoError::Format(format!("missing part {part}")))?;
@@ -122,7 +126,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                     }
                 }
             }
-            "hyperlinks" => read_hyperlinks(e, &rels, &mut sheet),
+            "hyperlinks" => read_hyperlinks(cx, e, &rels, &mut sheet),
             "autoFilter" => {
                 sheet.autofilter = read_autofilter(cx, e).map(|mut af| {
                     af.extra = filter_extra.clone();
@@ -167,10 +171,11 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
             "colBreaks" => sheet.print.col_breaks = e.kids("brk").filter_map(|b| b.attr_u32("id")).filter(|&c| c > 0 && c < MAX_COLS).collect(),
             "sheetProtection" if e.flag("sheet", false) => {
                 if e.attr("password").is_some() || e.attr("hashValue").is_some() {
-                    cx.warn(format!("sheet \"{name}\": the protection password was not imported"));
+                    cx.warn(format!("sheet \"{name}\" is protected with a password, which stays in the file"));
                 }
                 sheet.protection = Some(SheetProtection {
-                    password_hash: None,
+                    // A salted one is kept with the element ([`crate::kept`]).
+                    password_hash: e.attr("password").and_then(|hash| u64::from_str_radix(hash, 16).ok()).filter(|hash| *hash <= 0xFFFF),
                     select_locked: !e.flag("selectLockedCells", false),
                     select_unlocked: !e.flag("selectUnlockedCells", false),
                     format_cells: !e.flag("formatCells", true),
@@ -397,6 +402,9 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
         "inlineStr" => match c.child("is") {
             Some(is) => {
                 let (text, runs) = crate::rich::read_item(is);
+                if is.child("rPh").is_some() {
+                    cx.warn(crate::read::PHONETIC);
+                }
                 rich = runs;
                 Value::Text(text)
             }
@@ -712,11 +720,11 @@ fn read_validation(v: &El) -> Option<Validation> {
     })
 }
 
-fn read_hyperlinks(e: &El, rels: &[Rel], sheet: &mut Sheet) {
-    let mut cells = 0u64;
+fn read_hyperlinks(cx: &mut Ctx<'_>, e: &El, rels: &[Rel], sheet: &mut Sheet) {
+    let rels: HashMap<&str, &Rel> = rels.iter().rev().map(|r| (r.id.as_str(), r)).collect();
     for h in e.kids("hyperlink") {
         let Some(range) = h.attr("ref").and_then(RangeRef::parse) else { continue };
-        let rel = h.attr("id").and_then(|id| rels.iter().find(|r| r.id == id));
+        let rel = h.attr("id").and_then(|id| rels.get(id));
         let mut target = rel.map(|r| r.target.clone()).unwrap_or_default();
         // A relationship target outside the package that does not look like an address (a
         // relative file path) stays a file link.
@@ -734,13 +742,17 @@ fn read_hyperlinks(e: &El, rels: &[Rel], sheet: &mut Sheet) {
         // An in-workbook link's text is written as its location when it has none of its own.
         let display = h.attr("display").filter(|d| rel.is_some() || *d != target).map(str::to_string);
         let link = Hyperlink { target, tooltip: h.attr("tooltip").map(str::to_string), display, external };
-        for c in range.iter() {
-            if cells >= MAX_HYPERLINK_CELLS {
-                return;
-            }
-            cells += 1;
-            sheet.hyperlinks.insert(c, link.clone());
+        let cells: Vec<CellRef> = if range.count() <= MAX_LINK_CELLS {
+            range.iter().collect()
+        } else {
+            cx.warn(format!("sheet \"{}\": the link over {} is kept on its cells that hold something", sheet.name, range.a1()));
+            sheet.cells.iter_range(range).filter(|(_, cell)| !cell.value.is_empty() || cell.formula.is_some()).map(|(at, _)| at).collect()
+        };
+        if sheet.hyperlinks.len() + cells.len() > MAX_LINKS {
+            cx.warn(format!("sheet \"{}\" has more than {MAX_LINKS} links; the rest were dropped", sheet.name));
+            return;
         }
+        sheet.hyperlinks.extend(cells.into_iter().map(|at| (at, link.clone())));
     }
 }
 

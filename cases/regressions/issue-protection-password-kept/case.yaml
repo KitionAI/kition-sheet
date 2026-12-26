@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-protection-password-kept
+feature: sheet.review.protect-proof
+intent: >-
+  The password of a protected sheet or workbook stays in the file through a save, and one set here
+  is asked for when the file is opened again. Protection taken off here does not get its old
+  password back.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/protection_password.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: protection_password
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: keeps_its_password
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

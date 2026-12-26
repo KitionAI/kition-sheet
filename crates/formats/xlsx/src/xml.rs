@@ -484,7 +484,83 @@ pub fn foreign_attrs(xml: &[u8], element: &str) -> Vec<kition_sheet_model::Forei
         .collect()
 }
 
-/// Namespace prefixes markup appears to use (`<p:name`, `</p:name`, ` p:attr=`).
+/// The next tag of `xml` from `at`, comments and character data passed over: where it starts and
+/// where it ends (after its `>`).
+fn next_tag(xml: &str, at: usize) -> Option<(usize, usize)> {
+    let mut at = at;
+    loop {
+        let start = at + xml.get(at..)?.find('<')?;
+        let rest = xml.get(start..)?;
+        let passed = [("<!--", "-->"), ("<![CDATA[", "]]>"), ("<?", "?>")].iter().find(|(open, _)| rest.starts_with(open));
+        if let Some((_, close)) = passed {
+            at = start + rest.find(close)? + close.len();
+            continue;
+        }
+        // A `>` in an attribute's value does not end the tag.
+        let mut quote = None;
+        for (i, c) in rest.char_indices() {
+            match (quote, c) {
+                (None, '>') => return Some((start, start + i + 1)),
+                (None, '"' | '\'') => quote = Some(c),
+                (Some(q), _) if q == c => quote = None,
+                _ => {}
+            }
+        }
+        return None;
+    }
+}
+
+/// The elements that follow one another in `xml`, up to the end of the element around them: each
+/// one's name without its prefix and its markup as written.
+pub(crate) fn siblings(xml: &str) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let (mut at, mut depth, mut begin) = (0, 0usize, 0);
+    while let Some((start, end)) = next_tag(xml, at) {
+        at = end;
+        let tag = xml.get(start..end).unwrap_or("");
+        if tag.starts_with("</") {
+            if depth == 0 {
+                break;
+            }
+            depth -= 1;
+        } else {
+            if depth == 0 {
+                begin = start;
+            }
+            depth += usize::from(!tag.ends_with("/>"));
+        }
+        if depth == 0
+            && let Some(element) = xml.get(begin..end)
+        {
+            out.push((tag_name(element).rsplit(':').next().unwrap_or(""), element));
+        }
+    }
+    out
+}
+
+/// The name in an element's start tag, with its prefix.
+fn tag_name(element: &str) -> &str {
+    element.get(1..).unwrap_or("").split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().unwrap_or("")
+}
+
+/// An element of the format's own vocabulary as it can stand in any part of it: without the prefix
+/// its file gave that vocabulary. `None` for one that also uses names of another.
+pub(crate) fn unprefixed(element: &str) -> Option<String> {
+    let plain = match tag_name(element).split_once(':') {
+        Some((prefix, _)) => element.replace(&format!("<{prefix}:"), "<").replace(&format!("</{prefix}:"), "</"),
+        None => element.to_owned(),
+    };
+    let mut at = 0;
+    while let Some((start, end)) = next_tag(&plain, at) {
+        // Names stand outside the quotes, values inside.
+        if plain.get(start..end)?.split('"').step_by(2).any(|names| names.contains(':')) {
+            return None;
+        }
+        at = end;
+    }
+    Some(plain)
+}
+
 /// The values of the attributes with prefix `p` in `raw` (`r:id="rId3"` → `rId3`).
 pub(crate) fn prefixed_values(raw: &str, p: &str) -> Vec<String> {
     let mut out = Vec::new();
@@ -506,6 +582,7 @@ pub(crate) fn prefixed_values(raw: &str, p: &str) -> Vec<String> {
     out
 }
 
+/// Namespace prefixes markup appears to use (`<p:name`, `</p:name`, ` p:attr=`).
 fn used_prefixes(raw: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let b = raw.as_bytes();
