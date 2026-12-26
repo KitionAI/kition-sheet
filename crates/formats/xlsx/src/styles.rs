@@ -116,7 +116,8 @@ pub fn read_color(e: &El, palette: &[u32]) -> Color {
         return Color::Theme(t as u8, tint);
     }
     if let Some(i) = e.attr_u32("indexed") {
-        return palette.get(i as usize).map(|&c| Color::Rgb(c)).unwrap_or(Color::Auto);
+        // 64 is the system's text colour, the automatic one; 65 its background (ECMA-376 Part 1, 18.8.27).
+        return if i == 65 { Color::Rgb(0xFF_FFFF) } else { palette.get(i as usize).map(|&c| Color::Rgb(c)).unwrap_or(Color::Auto) };
     }
     Color::Auto
 }

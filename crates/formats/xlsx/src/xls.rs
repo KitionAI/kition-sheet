@@ -204,6 +204,8 @@ struct Globals {
 fn color(icv: u16, palette: &[u32]) -> Color {
     match icv {
         0..=63 => palette.get(usize::from(icv)).map_or(Color::Auto, |c| Color::Rgb(*c)),
+        // 64 is the system's text colour, the automatic one; 65 its background.
+        65 => Color::Rgb(0xFF_FFFF),
         _ => Color::Auto,
     }
 }

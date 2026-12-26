@@ -7,7 +7,7 @@
 use std::io::Read;
 
 use kition_sheet_core::{CellRef, Value};
-use kition_sheet_model::{BorderStyle, Color, StyleParts, Workbook};
+use kition_sheet_model::{BorderStyle, Color, Fill, StyleParts, Workbook};
 
 use super::{make_zip, minimal};
 use crate::{read_xlsx, write_xlsx};
@@ -260,4 +260,20 @@ fn default_sizes_a_file_does_not_name_are_not_written() {
     assert!(!base.contains("customHeight") && !base.contains("defaultColWidth"), "{base}");
     let own = saved(r#"<sheetFormatPr defaultColWidth="20" defaultRowHeight="30" customHeight="1"/>"#).unwrap();
     assert!(own.contains("defaultColWidth=") && own.contains("defaultRowHeight=\"30\" customHeight=\"1\""), "{own}");
+}
+
+/// `regressions/issue-background-colour-fill`: cells filled with the system's background colour
+/// (index 65) are white. They were written with the text colour (index 64), so other programs
+/// showed them black.
+#[test]
+fn a_fill_in_the_background_colour_stays_white() {
+    let styles = r#"<?xml version="1.0"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor indexed="65"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border/></borders><cellXfs count="2"><xf/><xf fillId="2" applyFill="1"/></cellXfs></styleSheet>"#;
+    let rel = r#"<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>"#;
+    let bytes = minimal(r#"<sheetData><row r="1"><c r="A1" s="1"><v>1</v></c></row></sheetData>"#, &[("xl/styles.xml", styles)], rel, "");
+    let (wb, written) = round_trip(&bytes);
+    let sheet = wb.sheet(0).unwrap();
+    let cell = sheet.cell(CellRef::parse("A1").unwrap()).unwrap();
+    assert_eq!(wb.styles.get(cell.style).fill, Fill::solid(Color::Rgb(0xFF_FFFF)));
+    let out = part(&written, "xl/styles.xml");
+    assert!(out.contains(r#"<patternFill patternType="solid"><fgColor rgb="FFFFFFFF"/>"#), "{out}");
 }

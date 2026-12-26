@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-background-colour-fill
+feature: sheet.file.workbooks
+intent: >-
+  Cells a workbook fills with the system's background colour (colour index 65) stay white when it is
+  saved. They were written with the text colour (index 64), so another program showed them black.
+layer: gate
+source: { kind: probe, from: "workbooks made by other programs, saved unchanged and compared cell by cell", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_fill_in_the_background_colour_stays_white }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"
