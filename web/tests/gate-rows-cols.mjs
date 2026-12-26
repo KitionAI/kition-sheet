@@ -485,7 +485,7 @@ try {
 
   await section('INS-C70 A1 有图片，四个方向插入不继承图片', async () => {
     await table(10, 6, 'A1')
-    await exec('image.insert', { base64: PNG, at: 'A1', width: 40, height: 16 })
+    await exec('image.insert', { base64: PNG, at: 'A1', width: 30, height: 12 })
     for (const item of ['rows-above', 'rows-below', 'cols-left', 'cols-right']) {
       await select('A1')
       await viaRibbon('insert', item)

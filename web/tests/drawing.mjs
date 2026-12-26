@@ -24,8 +24,10 @@ const until = async (check, message) => {
   for (let n = 0; n < 100; n += 1) { if (await check().catch(() => false)) return; await page.waitForTimeout(100) }
   assert.fail(message)
 }
+// Commands give a frame in points; the pointer is in the page's pixels (96 to the inch) at 100%.
+const inPixels = (object) => ({ ...object, frame: { ...object.frame, ...Object.fromEntries(['x', 'y', 'width', 'height'].map((key) => [key, (object.frame[key] * 4) / 3])) } })
 // Shapes and text boxes (the workbook's own chart is a drawing object too).
-const shapes = async () => (await run('drawing.describe')).objects.filter((o) => o.kind !== 'chart')
+const shapes = async () => (await run('drawing.describe')).objects.filter((o) => o.kind !== 'chart').map(inPixels)
 const HEADER = { x: 46, y: 21 }
 const open = async (query = '') => {
   await page.goto(`${origin}/dev.html?modes=classic&locale=en-US${query}`)
@@ -111,7 +113,7 @@ try {
   // ids lists every shape bottom to top once nothing is selected.
   const first = (await shapes())[0].id
   const { id: second } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
-  const placed = (await run('drawing.describe', { ids: [second] })).objects[0].frame
+  const placed = inPixels((await run('drawing.describe', { ids: [second] })).objects[0]).frame
   const onSecond = await at(placed.x + placed.width / 2, placed.y + placed.height / 2)
   await page.mouse.click(onSecond.x, onSecond.y)
   const stack = async () => {
@@ -138,7 +140,7 @@ try {
   }
   const { id: other } = await run('drawing.insert', { geometry: { preset: 'rect' }, frame: { x: 20, y: 20, width: 60, height: 40 } })
   const middleOf = async (id) => {
-    const f = (await run('drawing.describe', { ids: [id] })).objects[0].frame
+    const f = inPixels((await run('drawing.describe', { ids: [id] })).objects[0]).frame
     return at(f.x + f.width / 2, f.y + f.height / 2)
   }
   const c1 = await middleOf(other)

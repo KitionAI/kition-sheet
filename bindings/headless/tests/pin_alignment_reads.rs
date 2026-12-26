@@ -14,7 +14,7 @@ use serde_json::json;
 fn alignment_compares_newly_materialized_column_sizes_against_implicit_defaults() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({"cell":"D12","input":"source"})).unwrap();
-    for frame in [json!({"x":128,"y":40,"width":300,"height":240}), json!({"x":256,"y":80,"width":60,"height":40})] {
+    for frame in [json!({"x":96,"y":30,"width":225,"height":180}), json!({"x":192,"y":60,"width":45,"height":30})] {
         doc.execute("drawing.insert", json!({"kind":"shape","frame":frame})).unwrap();
     }
     doc.version().unwrap();

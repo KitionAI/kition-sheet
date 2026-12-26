@@ -564,7 +564,7 @@ fn draws_shapes_with_their_transparency_geometry_and_text() {
 #[test]
 fn art_text_fills_its_box_and_bends() {
     let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    let frame = json!({ "x": 100, "y": 100, "width": 300, "height": 120 });
+    let frame = json!({ "x": 75, "y": 75, "width": 225, "height": 90 });
     let id =
         doc.execute("drawing.insert", json!({ "kind": "textBox", "frame": frame, "text": "Art text" })).unwrap()["id"].as_str().unwrap().to_string();
     let d = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
@@ -572,8 +572,9 @@ fn art_text_fills_its_box_and_bends() {
     let (x, y, w, h) = (f["x"].as_f64().unwrap(), f["y"].as_f64().unwrap(), f["width"].as_f64().unwrap(), f["height"].as_f64().unwrap());
     // Dark pixels in the box's bottom quarter, where flat text at the top does not reach.
     let low = |doc: &SheetDocument| {
-        // Frames are in the grid's pixels.
-        let (bx, by, bw, bh) = (HEADER_W + x, HEADER_H + y, w, h);
+        // Frames are in points, the picture in pixels.
+        let px = 4.0 / 3.0;
+        let (bx, by, bw, bh) = (HEADER_W + x * px, HEADER_H + y * px, w * px, h * px);
         let img = doc.render(bx, by + bh * 0.75, 1.0, bw as u32, (bh * 0.2) as u32).unwrap();
         img.chunks(4).filter(|p| p[0] < 100 && p[1] < 100).count()
     };
@@ -1361,7 +1362,7 @@ fn font_commands_and_symbols_reach_a_selected_text_box() {
     let mut doc = SheetDocument::create("Box.xlsx", 0, 0).unwrap();
     doc.execute("cell.set", json!({ "cell": "A1", "input": "cell" })).unwrap();
     let id = doc
-        .execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 300, "y": 60, "width": 120, "height": 40 } }))
+        .execute("drawing.insert", json!({ "kind": "textBox", "text": "Box", "frame": { "x": 225, "y": 45, "width": 90, "height": 30 } }))
         .unwrap()["id"]
         .as_str()
         .unwrap()

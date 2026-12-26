@@ -60,7 +60,8 @@ try {
   await until(async () => (await inks()).length === before + 1, 'one stroke on release')
   const stroke = (await inks()).at(-1).ink[0]
   assert.equal(stroke.width, 3)
-  assert.ok(Math.abs(stroke.points[0][0] - 300) < 3 && Math.abs(stroke.points.at(-1)[0] - 420) < 3, JSON.stringify(stroke.points))
+  // Commands give points; the pointer went from 300 to 420 pixels (96 to the inch).
+  assert.ok(Math.abs((stroke.points[0][0] * 4) / 3 - 300) < 3 && Math.abs((stroke.points.at(-1)[0] * 4) / 3 - 420) < 3, JSON.stringify(stroke.points))
   await kit.getByTestId('sheet-undo').click()
   await until(async () => (await inks()).length === before, 'undo takes the stroke back')
   await kit.getByTestId('sheet-redo').click()

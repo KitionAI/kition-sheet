@@ -28,7 +28,9 @@ const until = async (check, message) => {
 // The workbook's own chart is there too: this test follows the chart it makes, by id.
 let id = null
 const all = async () => (await run('drawing.describe', {})).objects.filter((o) => o.kind === 'chart')
-const chart = async () => (id ? (await run('drawing.describe', { ids: [id] })).objects[0] : null)
+// Commands give a frame in points; the pointer is in the page's pixels (96 to the inch) at 100%.
+const inPixels = (object) => ({ ...object, frame: { ...object.frame, ...Object.fromEntries(['x', 'y', 'width', 'height'].map((key) => [key, (object.frame[key] * 4) / 3])) } })
+const chart = async () => (id ? inPixels((await run('drawing.describe', { ids: [id] })).objects[0]) : null)
 /** A chart's value axis, id 2 as drawing.describe gives it in `axes`. */
 const valueAxis = (spec) => spec.axes?.find((axis) => axis.id === 2)
 const HEADER = { x: 46, y: 21 }

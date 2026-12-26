@@ -683,17 +683,19 @@ mod tests {
         }
     }
 
+    /// The object as the canvas has it: its frame in pixels, as the pointer's places are.
     fn shape(doc: &mut SheetDocument, id: &str) -> DrawingObject {
-        let d = doc.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
-        serde_json::from_value(d["objects"][0].clone()).unwrap()
+        doc.drawing_objects().into_iter().find(|o| o.id == id).unwrap()
+    }
+
+    /// `drawing.insert` of an object whose frame is given in the canvas's pixels; its id.
+    fn insert(doc: &mut SheetDocument, params: serde_json::Value) -> String {
+        doc.run_in_pixels("drawing.insert", params).unwrap()["id"].as_str().unwrap().to_string()
     }
 
     fn with_shape() -> (SheetDocument, String) {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        let r = doc
-            .execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 120, "height": 60 } }))
-            .unwrap();
-        let id = r["id"].as_str().unwrap().to_string();
+        let id = insert(&mut doc, json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 120, "height": 60 } }));
         doc.session.selected_shape = None;
         (doc, id)
     }
@@ -717,12 +719,7 @@ mod tests {
         assert_eq!(e.geometry, kition_office_core::model::Geometry::preset("ellipse"));
         assert!((e.frame.x - 100.0).abs() < 1.0 && (e.frame.width - 120.0).abs() < 1.0 && (e.frame.height - 60.0).abs() < 1.0, "{:?}", e.frame);
         assert_eq!(doc.session.draw_shape, None);
-        let rect = doc
-            .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 300, "width": 120, "height": 50 } }))
-            .unwrap()["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let rect = insert(&mut doc, json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 300, "width": 120, "height": 50 } }));
         let from = kition_office_core::connect::sites(&shape(&mut doc, &ellipse)).into_iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
         let to = kition_office_core::connect::sites(&shape(&mut doc, &rect)).into_iter().min_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
         let before = count(&doc);
@@ -747,10 +744,7 @@ mod tests {
     fn a_connectors_end_drags_onto_another_shape_in_one_step() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         let ins = |doc: &mut SheetDocument, x: f64, y: f64| -> String {
-            let r = doc
-                .execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } }))
-                .unwrap();
-            r["id"].as_str().unwrap().to_string()
+            insert(doc, json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } }))
         };
         let (a, b, c) = (ins(&mut doc, 40.0, 40.0), ins(&mut doc, 300.0, 200.0), ins(&mut doc, 40.0, 300.0));
         let k = doc.execute("drawing.connect", json!({ "from": a, "to": b })).unwrap()["id"].as_str().unwrap().to_string();
@@ -787,16 +781,7 @@ mod tests {
     fn a_pen_draws_a_stroke_and_the_eraser_takes_it_back_with_the_pointer() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         let inks = |doc: &mut SheetDocument| -> Vec<DrawingObject> {
-            let ids: Vec<String> = doc.session.doc().unwrap().wb.active().unwrap().shapes.iter().map(|x| x.id.to_string()).collect();
-            if ids.is_empty() {
-                return Vec::new();
-            }
-            let d = doc.execute("drawing.describe", json!({ "ids": ids })).unwrap();
-            serde_json::from_value::<Vec<DrawingObject>>(d["objects"].clone())
-                .unwrap()
-                .into_iter()
-                .filter(|o| o.kind == kition_office_core::model::ObjectKind::Ink)
-                .collect()
+            doc.drawing_objects().into_iter().filter(|o| o.kind == kition_office_core::model::ObjectKind::Ink).collect()
         };
         doc.execute("ink.pen", json!({ "color": { "rgb": "#C00000" }, "width": 3 })).unwrap();
         let steps = undo_steps(&doc);
@@ -835,10 +820,7 @@ mod tests {
     #[test]
     fn a_shapes_adjust_handle_reshapes_it_in_one_step() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        let r = doc
-            .execute("drawing.insert", json!({ "geometry": { "preset": "roundRect" }, "frame": { "x": 100, "y": 60, "width": 200, "height": 100 } }))
-            .unwrap();
-        let id = r["id"].as_str().unwrap().to_string();
+        let id = insert(&mut doc, json!({ "geometry": { "preset": "roundRect" }, "frame": { "x": 100, "y": 60, "width": 200, "height": 100 } }));
         doc.session.selected_shape = None;
         // Select it: its yellow handle shows on the top edge.
         doc.pointer(&ev(PointerAction::Down, 200.0, 110.0)).unwrap();
@@ -996,7 +978,8 @@ mod paint_tests {
     #[test]
     fn a_shape_split_across_tiles_paints_the_same() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-        doc.execute("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": { "rgb": "#FF0000" } }, "stroke": { "none": true } })).unwrap();
+        // The frame in the canvas's pixels, as the pixels looked at.
+        doc.run_in_pixels("drawing.insert", json!({ "geometry": { "preset": "ellipse" }, "frame": { "x": 100, "y": 60, "width": 180, "height": 120 }, "fill": { "color": { "rgb": "#FF0000" } }, "stroke": { "none": true } })).unwrap();
         let (w, h) = (400u32, 300u32);
         let whole = doc.render(0.0, 0.0, 1.0, w, h).unwrap();
         let top = doc.render(0.0, 0.0, 1.0, w, 150).unwrap();

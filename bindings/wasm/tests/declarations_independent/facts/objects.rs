@@ -4,6 +4,11 @@ use crate::paths::Reading;
 use kition_sheet_engine::core::{CellRef, RangeRef};
 use serde_json::{Value, json};
 
+/// A length of a command, given in points, in the pixels the grid is laid out in.
+fn px(points: &Value) -> f64 {
+    points.as_f64().unwrap() / 0.75
+}
+
 pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
     let mut out = Facts::default();
     let si = cx.active;
@@ -72,7 +77,7 @@ pub(super) fn expected(row: &Reading, params: &Value, cx: &Context) -> Facts {
         "page.background" => insertion(&mut out, cx, si, CellRef::default(), false),
         "ink.stroke" => {
             let point = params["points"][0].as_array().unwrap();
-            cx.geometry(&mut out, si, sheet.row_at(point[1].as_f64().unwrap()), sheet.col_at(point[0].as_f64().unwrap()));
+            cx.geometry(&mut out, si, sheet.row_at(px(&point[1])), sheet.col_at(px(&point[0])));
             out.add("workbook", ["~nextObjectId"]);
             cx.shared(&mut out, si, None, false);
         }
@@ -297,7 +302,7 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     if command == "drawing.ink" {
         for stroke in params["strokes"].as_array().unwrap() {
             let point = &stroke["points"][0];
-            cx.geometry(out, si, sheet.row_at(point[1].as_f64().unwrap()), sheet.col_at(point[0].as_f64().unwrap()));
+            cx.geometry(out, si, sheet.row_at(px(&point[1])), sheet.col_at(px(&point[0])));
         }
         out.add("workbook", ["~nextObjectId"]);
         cx.shared(out, si, None, false);
@@ -312,9 +317,7 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
         if params["kind"] == "chart" {
             chart_source(out, cx, si, params["range"].as_str().unwrap());
         } else {
-            let at = params
-                .get("frame")
-                .map_or(cx.active_cell, |frame| CellRef::new(sheet.row_at(frame["y"].as_f64().unwrap()), sheet.col_at(frame["x"].as_f64().unwrap())));
+            let at = params.get("frame").map_or(cx.active_cell, |frame| CellRef::new(sheet.row_at(px(&frame["y"])), sheet.col_at(px(&frame["x"]))));
             cx.geometry(out, si, at.row, at.col);
         }
         out.add("workbook", ["~nextObjectId"]);
@@ -388,8 +391,8 @@ fn drawing(out: &mut Facts, command: &str, params: &Value, cx: &Context) {
     }
     if matches!(command, "drawing.transform" | "drawing.connect" | "drawing.reconnect" | "arrange.align" | "arrange.group") {
         if let Some(frame) = params.get("frame") {
-            furthest.row = furthest.row.max(sheet.row_at(frame["y"].as_f64().unwrap()));
-            furthest.col = furthest.col.max(sheet.col_at(frame["x"].as_f64().unwrap()));
+            furthest.row = furthest.row.max(sheet.row_at(px(&frame["y"])));
+            furthest.col = furthest.col.max(sheet.col_at(px(&frame["x"])));
         }
         cx.geometry(out, si, furthest.row, furthest.col);
     }

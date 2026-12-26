@@ -388,7 +388,7 @@ try {
 
   await section('INSC-C93 文本框激活时插入', async () => {
     await fresh()
-    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, width: 120, height: 40 } })).id
+    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 225, y: 45, width: 90, height: 30 } })).id
     const box = await region()
     await page.mouse.click(box.x + 46 + 360, box.y + 21 + 80)
     await settle(200)
@@ -965,7 +965,7 @@ try {
   await section('FONT-C111/C123/C54 文本框内文字', async () => {
     await fresh()
     await ai([{ command: 'cell.set', params: { cell: 'A1', input: 'abc' } }])
-    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 300, y: 60, width: 120, height: 40 } })).id
+    const id = (await exec('drawing.insert', { kind: 'textBox', text: 'Box', frame: { x: 225, y: 45, width: 90, height: 30 } })).id
     const box = await region()
     await page.mouse.click(box.x + 46 + 360, box.y + 21 + 80)
     await settle(200)

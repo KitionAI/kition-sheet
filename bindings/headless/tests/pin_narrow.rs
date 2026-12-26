@@ -36,7 +36,7 @@ async fn position_anchor_mode_ignores_geometry_but_holds_the_assigned_mode() {
         f.colleague(&[if necessary {
             ("object.setAnchorMode", json!({"kind":"shape","id":"drawing:1","mode":"moveOnly"}))
         } else {
-            ("object.move", json!({"kind":"shape","id":"drawing:1","at":"D8","width":130}))
+            ("object.move", json!({"kind":"shape","id":"drawing:1","at":"D8","width":97.5}))
         }]);
         let before = f.bytes();
         let result = f.run(basis, "object.setAnchorMode", json!({"kind":"shape","id":"drawing:1","mode":"absolute"})).await;

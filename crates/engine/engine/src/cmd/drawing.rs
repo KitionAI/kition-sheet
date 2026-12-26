@@ -1854,13 +1854,14 @@ mod tests {
     fn connectors_follow_shapes_moved_by_other_edits() {
         let mut s = session();
         let ins = |s: &mut Session, x: f64, y: f64| -> String {
-            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 80, "height": 40 } })).unwrap()
+            s.execute("drawing.insert", json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 60, "height": 30 } })).unwrap()
                 ["id"]
                 .as_str()
                 .unwrap()
                 .to_string()
         };
-        let (a, b) = (ins(&mut s, 50.0, 200.0), ins(&mut s, 400.0, 300.0));
+        // Over rows 11 and 12, and over rows 16 and 17.
+        let (a, b) = (ins(&mut s, 37.5, 150.0), ins(&mut s, 300.0, 225.0));
         let c = s.execute("drawing.connect", json!({ "from": a, "to": b })).unwrap()["id"].as_str().unwrap().to_string();
         let glued = |s: &mut Session| {
             let conn = obj(s, &c);
