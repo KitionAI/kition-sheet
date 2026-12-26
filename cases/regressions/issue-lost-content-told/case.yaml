@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-lost-content-told
+feature: sheet.file.workbooks
+intent: >-
+  What a file holds and the workbook does not is told as the file opens, in the check (sheet.not-
+  kept) and in the notice of the editor, and in what a template reports as lost. A file that loses
+  nothing says nothing.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: bindings/headless/tests/not_kept.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet
+      test: not_kept
+  - cargo-test:
+      package: kition-sheet-kit
+      test: checks
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/lossNotice.test.mjs]
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"

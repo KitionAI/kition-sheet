@@ -47,6 +47,10 @@ impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
     }
+    /// A warning by which nothing is lost.
+    pub fn note(&mut self, m: impl Into<String>) {
+        self.report.note(m);
+    }
     /// A fresh id for a chart, picture, shape or table.
     pub fn next_object_id(&mut self) -> u32 {
         self.object_id(None)
@@ -196,7 +200,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             wb.cell_style_info = named_info;
         }
     } else {
-        cx.warn("no styles part");
+        cx.note("no styles part");
     }
     if let Some(r) = find_rel(&wb_rels, "theme").cloned()
         && let Some(x) = cx.optional_xml(&r.target)?
@@ -289,7 +293,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
             continue;
         };
         if rel.kind != "worksheet" {
-            cx.warn(format!("sheet \"{name}\" is a {}: Sheet does not show it and keeps it in the file as it is", rel.kind));
+            cx.note(format!("sheet \"{name}\" is a {}: Sheet does not show it and keeps it in the file as it is", rel.kind));
             file_to_model.push(None);
             continue;
         }
@@ -322,7 +326,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         wb.sheets.push(Arc::new(sheet));
     }
     if wb.sheets.is_empty() {
-        cx.warn("the workbook has no worksheets; added an empty sheet");
+        cx.note("the workbook has no worksheets; added an empty sheet");
         wb.sheets.push(Arc::new(Sheet::new("Sheet1")));
     }
     wb.number_sheets();

@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::{Sheet, Workbook};
+pub use kition_sheet_xlsx::{ReadReport, keeps_pivot};
 
 use crate::{EngineError, Result};
 
@@ -38,9 +39,14 @@ impl FileKind {
     }
 }
 
-/// Parses a file's bytes into a workbook. `name` picks the format by extension when the bytes
-/// don't say.
+/// [`open_reported`] with its warnings alone.
 pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
+    open_reported(name, bytes).map(|(wb, report)| (wb, report.warnings))
+}
+
+/// Parses a file's bytes into a workbook, with what the file held that the workbook does not.
+/// `name` picks the format by extension when the bytes don't say.
+pub fn open_reported(name: &str, bytes: &[u8]) -> Result<(Workbook, ReadReport)> {
     let kind = FileKind::from_path(name);
     if bytes.is_empty() {
         return Err(EngineError::Other(format!("'{name}' is empty (0 bytes): there is no workbook in it.")));
@@ -49,7 +55,7 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
     // opens the content as its KDM state ([`crate::Session::open_ksheet`]), keeping its ids.
     if is_ksheet(name, bytes) {
         let wb = kdm_model::ksheet::decode(bytes).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?;
-        return Ok((wb, Vec::new()));
+        return Ok((wb, ReadReport::default()));
     }
     if let Some(what) = not_a_spreadsheet(bytes) {
         return Err(EngineError::Other(format!("'{name}' is {what}, not a spreadsheet.")));
@@ -72,7 +78,7 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
             ))
         })?;
         crate::cmd::fit_opened_rows(&mut wb);
-        return Ok((wb, report.warnings));
+        return Ok((wb, report));
     }
     // Content wins over the extension: an ODS or XLSB package is imported as what it is,
     // whatever it is called; the extension only decides when the bytes don't say.
@@ -84,13 +90,13 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
     if let Some(import) = import {
         let read = if import == FileKind::Ods { kition_sheet_xlsx::read_ods } else { kition_sheet_xlsx::read_xlsb };
         let (wb, report) = read(bytes).map_err(|e| EngineError::Other(format!("We can't import '{name}': {e}")))?;
-        return Ok((wb, report.warnings));
+        return Ok((wb, report));
     }
     if sniffed == kition_sheet_xlsx::Format::Xlsx || kind == Some(FileKind::Xlsx) {
         let (mut wb, report) =
             kition_sheet_xlsx::read_xlsx(bytes).map_err(|e| EngineError::Other(format!("'{name}' is damaged and can't be opened: {e}")))?;
         crate::cmd::fit_opened_rows(&mut wb);
-        return Ok((wb, report.warnings));
+        return Ok((wb, report));
     }
     // Many systems export "Excel" files that are web pages or text named .xls: a page's first
     // table is imported as a pasted one is (text, merges, formatting).
@@ -103,7 +109,7 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
                 .map_err(|e| EngineError::Other(format!("We can't open '{name}': {e}")))?;
             let mut wb = s.doc()?.wb.as_ref().clone();
             rename_first_sheet(&mut wb, name);
-            return Ok((wb, vec![]));
+            return Ok((wb, ReadReport::default()));
         }
     }
     match kind {
@@ -113,19 +119,19 @@ pub fn open_bytes(name: &str, bytes: &[u8]) -> Result<(Workbook, Vec<String>)> {
             if wb.sheets.is_empty() {
                 wb = Workbook::new();
             }
-            Ok((wb, vec![]))
+            Ok((wb, ReadReport::default()))
         }
         Some(FileKind::Tsv) => {
             let opts = kition_sheet_xlsx::CsvOptions { delimiter: b'\t', ..Default::default() };
             let mut wb = kition_sheet_xlsx::read_csv(bytes, &opts).map_err(|e| EngineError::Other(e.to_string()))?;
             rename_first_sheet(&mut wb, name);
-            Ok((wb, vec![]))
+            Ok((wb, ReadReport::default()))
         }
         _ => {
             let opts = kition_sheet_xlsx::CsvOptions { delimiter: 0, ..Default::default() };
             let mut wb = kition_sheet_xlsx::read_csv(bytes, &opts).map_err(|e| EngineError::Other(e.to_string()))?;
             rename_first_sheet(&mut wb, name);
-            Ok((wb, vec![]))
+            Ok((wb, ReadReport::default()))
         }
     }
 }

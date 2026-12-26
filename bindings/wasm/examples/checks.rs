@@ -116,6 +116,18 @@ fn fixtures() -> Vec<(&'static str, Workbook)> {
                 text(sheet, "C2", "Done \u{2713}");
             }),
         ),
+        // A custom view, which the kit does not keep. The writer puts the element beside the one it
+        // follows in a worksheet, consolidation settings, which the kit keeps.
+        (
+            "check-not-kept.xlsx",
+            book(|sheet, _| {
+                sales(sheet);
+                sheet.kept.xml = vec![
+                    "<dataConsolidate/><customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>"
+                        .into(),
+                ];
+            }),
+        ),
         (
             "check-truncated.xlsx",
             book(|sheet, _| {

@@ -875,7 +875,12 @@ impl Session {
         blobs: MemoryBlobs,
         file_unchanged: bool,
     ) -> Result<usize> {
-        let loaded = if file.is_empty() { None } else { Some(crate::io::open_bytes(name, file)?.0) };
+        let (loaded, read) = if file.is_empty() {
+            Default::default()
+        } else {
+            let (wb, read) = crate::io::open_reported(name, file)?;
+            (Some(wb), read)
+        };
         let ksheet = if !file.is_empty() && crate::io::is_ksheet(name, file) {
             Some(kdm_model::ksheet::open_file(file).map_err(kdm_error)?.base)
         } else {
@@ -903,6 +908,7 @@ impl Session {
         let st = self.doc_mut()?;
         st.ksheet = ksheet;
         st.plain_text = plain_text;
+        st.read = read;
         if let Some(mut wb) = loaded {
             let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
             // A file imported for its data (ODS, XLSB): the KDM state's comments are the workbook's

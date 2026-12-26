@@ -1,0 +1,134 @@
+//! What a file loses is told: a workbook whose file holds something Kition Sheet cannot keep says so
+//! in its check (`sheet.not-kept`) and in the notice the editor shows as it opens, whether or not a
+//! KDM state is opened beside it, and a workbook made from it as a template reports it. What the
+//! file keeps without the editor showing it is information, and stays through an edit and a save.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
+use std::io::{Read, Write};
+
+use kition_kit::KitDocument;
+use kition_kit::diagnostics::Severity;
+use kition_sheet_kit::SheetDocument;
+use serde_json::json;
+
+const CODE: &str = "sheet.not-kept";
+const VIEWS: &str = "sheet \"Sheet1\": its custom views are not kept in the file";
+
+fn made() -> SheetDocument {
+    let mut doc = SheetDocument::create("Plan.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1", "values": [["Region", "Sales"], ["North", 120], ["South", 80]] })).unwrap();
+    doc
+}
+
+/// The text of a package's part.
+fn part(package: &[u8], name: &str) -> Option<String> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut text = String::new();
+    archive.by_name(name).ok()?.read_to_string(&mut text).unwrap();
+    Some(text)
+}
+
+/// `package` with each part passed through `edit`, and the parts of `more`.
+fn edited(package: &[u8], edit: impl Fn(&str, String) -> String, more: &[(&str, &str)]) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).unwrap();
+        let data = String::from_utf8(data).map(|text| edit(entry.name(), text).into_bytes()).unwrap_or_else(|error| error.into_bytes());
+        out.start_file(entry.name(), zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(&data).unwrap();
+    }
+    for (name, text) in more {
+        out.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(text.as_bytes()).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+/// The plan with a custom view of its sheet, which the kit does not keep, and a chart sheet, which it
+/// keeps as it is.
+fn file() -> Vec<u8> {
+    let edit = |name: &str, text: String| {
+        match name {
+        "xl/worksheets/sheet1.xml" => text.replace(
+            "<pageMargins",
+            "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews><pageMargins",
+        ),
+        "xl/workbook.xml" => text.replace("</sheets>", "<sheet name=\"Growth\" sheetId=\"9\" r:id=\"rIdG\"/></sheets>"),
+        "xl/_rels/workbook.xml.rels" => text.replace(
+            "</Relationships>",
+            "<Relationship Id=\"rIdG\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet\" Target=\"chartsheets/sheet1.xml\"/></Relationships>",
+        ),
+        "[Content_Types].xml" => text.replace(
+            "</Types>",
+            "<Override PartName=\"/xl/chartsheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml\"/></Types>",
+        ),
+        _ => text,
+    }
+    };
+    let chart = "<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews></chartsheet>";
+    let bytes = edited(&made().save(Some("Plan.xlsx")).unwrap(), edit, &[("xl/chartsheets/sheet1.xml", chart)]);
+    assert!(part(&bytes, "xl/worksheets/sheet1.xml").unwrap().contains("customSheetView "), "the file has the view");
+    bytes
+}
+
+fn told(doc: &SheetDocument, severity: Severity) -> Vec<String> {
+    doc.check().into_iter().filter(|d| d.code == CODE && d.severity == severity).map(|d| d.message).collect()
+}
+
+fn notice(doc: &SheetDocument) -> String {
+    doc.inspect().unwrap()["notice"]["text"].as_str().unwrap_or_default().to_owned()
+}
+
+#[test]
+fn what_a_file_loses_is_told_when_it_opens() {
+    let bytes = file();
+    let mut doc = SheetDocument::open("Plan.xlsx", &bytes).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {VIEWS}.")]);
+    let kept = told(&doc, Severity::Info);
+    assert!(kept.iter().any(|note| note.starts_with("sheet \"Growth\" is a chartsheet")), "the chart sheet is kept: {kept:?}");
+    assert!(notice(&doc).ends_with(&format!("\n{VIEWS}")), "{}", notice(&doc));
+    // Beside a KDM state, as the editor opens it.
+    let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
+    let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
+    assert_eq!((told(&beside, Severity::Warning).len(), notice(&beside)), (1, notice(&doc)));
+    // The chart sheet goes through an edit and a save; the view is gone, and nothing more is said.
+    doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
+    let saved = doc.save(Some("Plan.xlsx")).unwrap();
+    assert!(part(&saved, "xl/workbook.xml").unwrap().contains("name=\"Growth\""));
+    let again = SheetDocument::open("Plan.xlsx", &saved).unwrap();
+    assert_eq!((told(&again, Severity::Warning), notice(&again)), (vec![], String::new()));
+    assert_eq!(told(&again, Severity::Info), kept);
+}
+
+#[test]
+fn a_file_that_loses_nothing_says_nothing() {
+    let doc = SheetDocument::open("Plan.xlsx", &made().save(Some("Plan.xlsx")).unwrap()).unwrap();
+    assert_eq!((doc.check(), notice(&doc)), (vec![], String::new()));
+}
+
+#[test]
+fn a_pivot_table_without_its_source_is_told() {
+    let mut doc = made();
+    doc.execute("pivot.insert", json!({ "source": "A1:B3", "destination": "Sheet1!D1", "rows": ["Region"], "values": ["Sales"] })).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), Vec::<String>::new());
+    let mut doc = made();
+    doc.execute("sheet.insert", json!({ "name": "Report" })).unwrap();
+    doc.execute("pivot.insert", json!({ "source": "Sheet1!A1:B3", "destination": "Report!A1", "rows": ["Region"], "values": ["Sales"] })).unwrap();
+    doc.execute("sheet.delete", json!({ "sheet": "Sheet1" })).unwrap();
+    let told = told(&doc, Severity::Warning);
+    assert!(told.len() == 1 && told[0].contains("on Report is saved as plain cells"), "{told:?}");
+}
+
+#[test]
+fn a_workbook_made_from_a_template_reports_what_it_lacks() {
+    let params = serde_json::from_value(json!({ "instantiatesAs": "xlsx", "now": "2026-12-25T00:00:00Z" })).unwrap();
+    let made = SheetDocument::instantiate_format(&file(), "xlsx", &params).unwrap();
+    assert_eq!(
+        made.lossy.iter().map(|lost| (lost.code.as_str(), lost.detail.clone())).collect::<Vec<_>>(),
+        [("content_not_kept", format!("Not kept from the template: {VIEWS}."),)]
+    );
+}

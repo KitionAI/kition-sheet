@@ -691,6 +691,8 @@ impl SheetDocument {
         // through the host and writes none by path (engine contract E22, KHP A29).
         session.set_hosted(kition_kit::host::hosting().files_only);
         let faces = Faces::load().ok_or("the cell fonts could not be read")?;
+        // The person is told what the file they opened loses, before a save takes it out of the file.
+        let lost = session.active().and_then(|state| check::lost_notice(&state.read));
         Ok(Self {
             session,
             computed: Default::default(),
@@ -716,7 +718,7 @@ impl SheetDocument {
             dialog_asked: (0, None),
             freeze_preview: None,
             view_at: (0.0, 0.0),
-            notice: (0, None),
+            notice: (u64::from(lost.is_some()), lost),
             formula_error: None,
             edit_inserted: false,
             fill_hover: false,
@@ -2667,7 +2669,7 @@ impl KitDocument for SheetDocument {
 
     /// What is wrong with the workbook (KHP A21): see [`check`].
     fn check(&self) -> Vec<kition_kit::diagnostics::Diagnostic> {
-        self.session.active().map(|st| check::check(&st.wb, &self.faces)).unwrap_or_default()
+        self.session.active().map(|st| check::check(&st.wb, &st.read, &self.faces)).unwrap_or_default()
     }
 
     /// The font families the workbook's text is drawn with (engine contract E9b): what its host is
@@ -2709,9 +2711,10 @@ impl KitDocument for SheetDocument {
             session.doc_mut().map_err(engine_error)?.title = title;
             return Self::from_session(session);
         }
-        let (wb, _warnings) = kition_sheet_engine::io::open_bytes(name, bytes).map_err(engine_error)?;
+        let (wb, read) = kition_sheet_engine::io::open_reported(name, bytes).map_err(engine_error)?;
         let mut session = Session::new();
         let mut st = DocState::new(wb, None, title);
+        st.read = read;
         // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
         st.plain_text = kition_sheet_engine::io::plain_text(name, bytes);
         session.add_document(st);

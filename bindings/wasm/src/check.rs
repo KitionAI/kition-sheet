@@ -6,7 +6,8 @@
 //!
 //! Codes: `sheet.formula-error`, `sheet.circular-reference`, `sheet.broken-name`,
 //! `sheet.overlapping-merges`, `sheet.merge-hides-data`,
-//! `sheet.reference-outside-data`, `sheet.font-substituted`, `sheet.missing-glyph`, and
+//! `sheet.reference-outside-data`, `sheet.font-substituted`, `sheet.missing-glyph`, `sheet.not-kept`
+//! (what the file held that the workbook does not, and pivot tables a save leaves out), and
 //! `sheet.truncated` when a code is found more often than
 //! [`PER_CODE`] times.
 
@@ -15,6 +16,7 @@ use std::collections::BTreeMap;
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
+use kition_sheet_engine::io::ReadReport;
 use kition_sheet_engine::model::{Sheet, Workbook};
 use serde_json::json;
 
@@ -26,13 +28,14 @@ pub const PER_CODE: usize = 100;
 
 /// Everything worth fixing in the workbook, errors first; `faces`: what the renderer draws text
 /// with.
-pub fn check(wb: &Workbook, faces: &Faces) -> Vec<Diagnostic> {
-    check_with(wb, faces, crate::draw::fonts_added())
+pub fn check(wb: &Workbook, read: &ReadReport, faces: &Faces) -> Vec<Diagnostic> {
+    check_with(wb, read, faces, crate::draw::fonts_added())
 }
 
 /// [`check`], `added`: whether the host has added fonts (see [`fonts`]).
-fn check_with(wb: &Workbook, faces: &Faces, added: bool) -> Vec<Diagnostic> {
+fn check_with(wb: &Workbook, read: &ReadReport, faces: &Faces, added: bool) -> Vec<Diagnostic> {
     let mut found = Found::default();
+    not_kept(wb, read, &mut found);
     for sheet in &wb.sheets {
         formulas(wb, sheet, &mut found);
         merges(sheet, &mut found);
@@ -41,6 +44,51 @@ fn check_with(wb: &Workbook, faces: &Faces, added: bool) -> Vec<Diagnostic> {
     fonts(wb, faces, added, &mut found);
     found.finish()
 }
+
+/// What the workbook's file loses (`sheet.not-kept`): what reading it left out, which its next save
+/// takes out of the file, and the pivot tables whose source is gone. What the file keeps without the
+/// editor showing it is for information.
+fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
+    for lost in read.losses() {
+        found.push(Diagnostic::new(
+            "sheet.not-kept",
+            Severity::Warning,
+            format!("Not kept from the file that was opened: {}.", lost.trim_end_matches('.')),
+        ));
+    }
+    for (sheet, pivot) in wb.sheets.iter().enumerate().flat_map(|(i, sheet)| sheet.pivots.iter().map(move |pivot| (i, pivot))) {
+        let Some(on) = wb.sheet(sheet).filter(|_| !kition_sheet_engine::io::keeps_pivot(wb, sheet, pivot)) else { continue };
+        found.push(
+            Diagnostic::new(
+                "sheet.not-kept",
+                Severity::Warning,
+                format!(
+                    "The pivot table {} on {} is saved as plain cells: its source {} is not in the workbook, or is too large.",
+                    pivot.name, on.name, pivot.source
+                ),
+            )
+            .on(at(on, pivot.anchor.a1())),
+        );
+    }
+    for note in &read.notes {
+        found.push(Diagnostic::new("sheet.not-kept", Severity::Info, format!("{}.", note.trim_end_matches('.'))));
+    }
+}
+
+/// What the person who opened a file is told when a save of it would lose something: the first
+/// losses, and how many more there are.
+pub fn lost_notice(read: &ReadReport) -> Option<String> {
+    const TOLD: usize = 3;
+    let lost: Vec<&str> = read.losses().map(String::as_str).collect();
+    let mut lines = vec![LOST];
+    lines.extend(lost.iter().take(TOLD));
+    let more = lost.len().saturating_sub(TOLD);
+    let more = (more > 0).then(|| format!("and {more} more"));
+    lines.extend(more.as_deref());
+    (!lost.is_empty()).then(|| lines.join("\n"))
+}
+
+const LOST: &str = "Not all of this file is in the workbook that opened, and a save leaves it out. Keep a copy of the file if you need it:";
 
 /// Fonts the renderer draws in another face (`sheet.font-substituted`: text takes other widths
 /// than in its own font), and characters no face it has draws (`sheet.missing-glyph`: empty boxes).
@@ -304,7 +352,7 @@ mod tests {
 
     /// The check as a host that added no fonts sees it (other tests add fonts to the process).
     fn check(wb: &Workbook) -> Vec<Diagnostic> {
-        super::check_with(wb, &Faces::load().unwrap(), false)
+        super::check_with(wb, &ReadReport::default(), &Faces::load().unwrap(), false)
     }
 
     fn codes(found: &[Diagnostic]) -> Vec<&str> {

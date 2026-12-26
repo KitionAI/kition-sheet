@@ -408,11 +408,18 @@ fn header_text(v: &Value) -> String {
     }
 }
 
+/// Whether a file written of `wb` holds `pt`, a pivot table of sheet `sheet`, as one: a pivot table
+/// whose source is not there, or is too large, is written as the cells of its report.
+pub fn keeps_pivot(wb: &Workbook, sheet: usize, pt: &PivotTable) -> bool {
+    source_of(wb, pt, sheet).is_some()
+}
+
+fn source_of(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<(usize, RangeRef, String)> {
+    resolve_source(wb, &pt.source, pivot_sheet, 0).filter(|(_, r, _)| r.count() <= MAX_SOURCE_CELLS)
+}
+
 fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cache> {
-    let (si, r, source_xml) = resolve_source(wb, &pt.source, pivot_sheet, 0)?;
-    if r.count() > MAX_SOURCE_CELLS {
-        return None;
-    }
+    let (si, r, source_xml) = source_of(wb, pt, pivot_sheet)?;
     let sh = wb.sheet(si)?;
     let mut fields: Vec<CField> = Vec::new();
     // Lower-case names taken, and the next suffix for each header (linear for repeated headers).

@@ -117,6 +117,9 @@ pub struct DocState {
     /// writes the entries this build does not know back (KitModel M25). `None` for every other
     /// workbook.
     pub ksheet: Option<kdm_model::ksheet::FileBase>,
+    /// What the file the workbook was opened from held that the workbook does not, and what it keeps
+    /// of it without showing it.
+    pub read: kition_sheet_xlsx::ReadReport,
     pub saved: Arc<Workbook>,
     pub revision: u64,
     pub uid: u64,
@@ -163,6 +166,7 @@ impl DocState {
             path,
             plain_text: None,
             ksheet: None,
+            read: Default::default(),
             revision: 1,
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,

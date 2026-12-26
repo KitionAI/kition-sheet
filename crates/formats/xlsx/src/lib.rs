@@ -52,6 +52,7 @@ pub use dml::color_xml as dml_color_xml;
 pub use drawing::{DEFAULT_SHAPE_STYLE, ShapeText, ShapeTextPara, ShapeTextRun, TextPlace, shape_text};
 pub use normalize::normalize_file_units;
 pub use ods::read_ods;
+pub use pivot::keeps_pivot;
 pub use xls::read_xls;
 pub use xlsb::read_xlsb;
 
@@ -68,10 +69,12 @@ pub enum IoError {
     TooLarge(String),
 }
 
-/// What a lenient read skipped or repaired.
+/// What a lenient read skipped or repaired, and what it keeps without showing it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ReadReport {
     pub warnings: Vec<String>,
+    /// Those of `warnings` by which nothing is lost: the file keeps what they tell of.
+    pub notes: Vec<String>,
 }
 
 impl ReadReport {
@@ -80,6 +83,20 @@ impl ReadReport {
         if self.warnings.len() < 1000 && !self.warnings.contains(&m) {
             self.warnings.push(m);
         }
+    }
+
+    pub(crate) fn note(&mut self, msg: impl Into<String>) {
+        let m = msg.into();
+        self.warn(m.clone());
+        if self.warnings.contains(&m) && !self.notes.contains(&m) {
+            self.notes.push(m);
+        }
+    }
+
+    /// Those of `warnings` that tell of something lost: it is not in the workbook, and not in the
+    /// file once that is saved.
+    pub fn losses(&self) -> impl Iterator<Item = &String> {
+        self.warnings.iter().filter(|warning| !self.notes.contains(warning))
     }
 }
 

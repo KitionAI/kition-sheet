@@ -324,7 +324,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
         }
     }
     for what in bound {
-        cx.warn(format!("This workbook has {what}: Sheet keeps them as they are and does not update them when rows, columns or sheets change."));
+        cx.note(format!("This workbook has {what}: Sheet keeps them as they are and does not update them when rows, columns or sheets change."));
     }
     wb.kept = kept;
     Ok(())
@@ -362,7 +362,7 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                     Some(element) => {
                         out.push(element);
                         if !what.is_empty() {
-                            cx.warn(format!(
+                            cx.note(format!(
                                 "sheet \"{sheet}\" has {what}: Sheet keeps them in the file as they are and does not update them when rows or columns change"
                             ));
                         }

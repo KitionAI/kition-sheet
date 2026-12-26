@@ -66,12 +66,15 @@ fn open(s: &mut Session, p: &Json) -> Result<Json> {
         return ok();
     };
     // Kition Sheet's own file opens as its KDM state, with what else the file holds.
-    let (mut st, warnings) = if crate::io::is_ksheet(&name, &bytes) {
-        (DocState::of_ksheet(&bytes, String::new()).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?, Vec::new())
+    let mut st = if crate::io::is_ksheet(&name, &bytes) {
+        DocState::of_ksheet(&bytes, String::new()).map_err(|e| EngineError::Other(format!("'{name}': {e}")))?
     } else {
-        let (wb, warnings) = crate::io::open_bytes(&name, &bytes)?;
-        (DocState::new(wb, None, String::new()), warnings)
+        let (wb, read) = crate::io::open_reported(&name, &bytes)?;
+        let mut st = DocState::new(wb, None, String::new());
+        st.read = read;
+        st
     };
+    let warnings = st.read.warnings.clone();
     let imported =
         matches!(crate::io::FileKind::from_path(&name), Some(crate::io::FileKind::Ods | crate::io::FileKind::Xlsb | crate::io::FileKind::Xls))
             || matches!(

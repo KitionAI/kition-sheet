@@ -42,6 +42,7 @@ import kitManifest from '../../kit.json'
 import { engineManifest } from './engine'
 import { repaintFor, type Drawn, type Handed } from './repaint'
 import { CATALOGS, localizeError } from './strings'
+import { LOSS_NOTICE_MS, lossNotice } from './lossNotice'
 import { describe, type SelectionStats } from './sheet'
 import { FormulaBar } from './FormulaBar'
 import { SheetTabs } from './SheetTabs'
@@ -793,7 +794,9 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     const now = Date.now()
     const asked = validationShown.current
     const inDialog = notice.text === asked.text && notice.seq <= asked.seq + 1
-    if (!inDialog && !(notice.text === seen.text && now - seen.at < 800)) toast('info', phrase(notice.text))
+    const lost = lossNotice(notice.text, (line) => localizeError(phrase, t, line))
+    if (lost) toast.warning(lost.title, { description: lost.description, duration: LOSS_NOTICE_MS })
+    else if (!inDialog && !(notice.text === seen.text && now - seen.at < 800)) toast('info', phrase(notice.text))
     noticeSeen.current = { seq: notice.seq, text: notice.text, at: now }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per notice
   }, [state?.notice?.seq])

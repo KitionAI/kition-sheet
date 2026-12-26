@@ -171,7 +171,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
             "colBreaks" => sheet.print.col_breaks = e.kids("brk").filter_map(|b| b.attr_u32("id")).filter(|&c| c > 0 && c < MAX_COLS).collect(),
             "sheetProtection" if e.flag("sheet", false) => {
                 if e.attr("password").is_some() || e.attr("hashValue").is_some() {
-                    cx.warn(format!("sheet \"{name}\" is protected with a password, which stays in the file"));
+                    cx.note(format!("sheet \"{name}\" is protected with a password, which stays in the file"));
                 }
                 sheet.protection = Some(SheetProtection {
                     // A salted one is kept with the element ([`crate::kept`]).
@@ -215,7 +215,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                 }
             }
             "extLst" => read_ext(cx, e, &mut sheet),
-            "oleObjects" => cx.warn(format!("sheet \"{name}\": embedded objects are not supported")),
+            "oleObjects" => cx.note(format!("sheet \"{name}\": embedded objects are not supported")),
             "legacyDrawing" => {
                 // Form controls live in the legacy drawing (with the notes, read from their own part).
                 if let Some(rel) = e.attr("id").and_then(|id| rels.iter().find(|r| r.id == id)) {
@@ -429,7 +429,7 @@ fn read_cell(cx: &mut Ctx<'_>, sheet: &mut Sheet, st: &mut RowState, c: &El, pos
                 // A number cell holding text that is no number (`<v>.</v>`, as some writers
                 // save it) shows that text: keep it as text rather than drop it.
                 _ => {
-                    cx.warn("some number cells held text; kept as text");
+                    cx.note("some number cells held text; kept as text");
                     Value::text(xml::decode_xstring(t))
                 }
             },
