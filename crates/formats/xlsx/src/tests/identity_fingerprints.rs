@@ -85,3 +85,20 @@ fn names_another_program_changed_lose_their_identities() {
     assert!(wb.identities.names.is_empty(), "a name added before the others: their ids are dropped");
     assert_eq!(wb.sheets[0].identities, identities("sheet-a"));
 }
+
+/// Ids of tables the sheet does not have name nothing: the workbook opens without them, and with the
+/// rest. A build before 2026-12-26 wrote them for a table that had become cells.
+#[test]
+fn ids_of_other_tables_than_the_sheets_are_dropped() {
+    let stale = |json: String| {
+        let mut file: serde_json::Value = serde_json::from_str(&json).unwrap();
+        for sheet in file["sheets"].as_object_mut().unwrap().values_mut() {
+            sheet["ids"]["tables"] = serde_json::json!([5]);
+            sheet["ids"]["pivots"] = serde_json::json!([6, 7]);
+        }
+        file.to_string()
+    };
+    let (wb, _) = read_xlsx(&rewritten(&write_xlsx(&book()).unwrap(), "xl/kition/identities.json", stale)).unwrap();
+    assert_eq!(wb.sheets[0].identities, identities("sheet-a"));
+    assert_eq!(wb.sheets[1].identities, identities("sheet-b"));
+}

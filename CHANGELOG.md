@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A `.ksheet` can be exported as an Excel workbook (`.xlsx`) by an agent (`sheet_export`) and from the export dialog. The answer says what an `.xlsx` does not hold of it, such as a pivot table whose source is gone. The format was refused.
+- An Excel file written after a table became cells again, or after the source of a pivot table was deleted, opens. It still named the table or the pivot table, and Kition Sheet did not open it; it opens such a file now too.
 - The one line `sheet_inspect` and the editor sum a workbook up with says what is in it: `2 sheets, 6 filled cells`, or `empty` for a new one. It was a size in pixels.
 - What an app writes into a workbook through the kit's tools (a host's steps, `origin: "system"`) is taken and answered as an agent's is: `drawing.insert` answers `drawing:1`, a table `table:1:1`, a sheet `sheet:2`, in a closed workbook and in an open one. It answered the editor's own numbers, which the next step could not use. A step that lacks a value says what to give, where the editor opened a dialog, and a step that names an object of another sheet than the one in view changes it there.
 - A picture of a sheet (Export as Picture) shows all of a text that runs on over the empty cells past the last used column, or before the first, as the grid and the PDF do. It was cut there, and in a large picture also every 4,096 pixels. A print area still cuts it.

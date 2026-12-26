@@ -16,6 +16,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-kit, test: export, filter: a_ksheet_is_exported_as_an_excel_workbook_that_opens_the_same }
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: a_copy_names_what_it_holds_by_the_ids_of_now }
   - cargo-test: { package: kition-sheet-kit, test: export, filter: an_export_as_an_excel_workbook_says_what_it_leaves_out }
   - cargo-test: { package: kition-sheet, test: export, filter: a_ksheet_is_exported_to_a_new_xlsx_and_the_answer_says_what_is_left_out }
 expected:

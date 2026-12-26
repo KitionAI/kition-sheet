@@ -14,7 +14,9 @@ use crate::{
     IoError,
     names::Role,
     package::Package,
+    pivot::keeps_pivot,
     read::Ctx,
+    sheet_write::writes_table,
     write::{Out, Rels},
 };
 
@@ -53,12 +55,21 @@ fn fingerprint(bytes: &[u8]) -> String {
 /// order, and `workbook_part` the workbook part.
 pub(crate) fn write(wb: &Workbook, out: &mut Out, rels: &mut Rels, sheet_parts: &[String], workbook_part: &[u8]) -> Result<(), IoError> {
     let mut sheets = BTreeMap::new();
-    for (sheet, part) in wb.sheets.iter().zip(sheet_parts) {
+    for (index, (sheet, part)) in wb.sheets.iter().zip(sheet_parts).enumerate() {
         if sheet.identities.object.is_empty() {
             continue;
         }
         let Some(bytes) = out.part_bytes(part) else { continue };
-        sheets.insert(sheet.sheet_id, FileSheet { fingerprint: fingerprint(bytes), ids: sheet.identities.clone() });
+        let mut ids = sheet.identities.clone();
+        // Of the tables and pivot tables in this file, one id each: not of one that was there when
+        // the ids were taken, nor of one written as plain cells.
+        if !ids.tables.is_empty() {
+            ids.tables = sheet.tables.iter().filter(|table| writes_table(table)).map(|table| table.id).collect();
+        }
+        if !ids.pivots.is_empty() {
+            ids.pivots = sheet.pivots.iter().filter(|pivot| keeps_pivot(wb, index, pivot)).map(|pivot| pivot.id).collect();
+        }
+        sheets.insert(sheet.sheet_id, FileSheet { fingerprint: fingerprint(bytes), ids });
     }
     if !sheets.is_empty() {
         let file = FileIdentities { workbook: fingerprint(workbook_part), sheets, names: wb.identities.names.clone() };
@@ -174,8 +185,15 @@ pub(crate) fn read(wb: &mut Workbook, cx: &mut Ctx<'_>, sheet_parts: &[Option<St
     for sheet in &mut wb.sheets {
         if let Some(ids) = sheets.get(&sheet.sheet_id) {
             let sheet = Arc::make_mut(sheet);
-            for (stored, count, seen) in [(&ids.tables, sheet.tables.len(), &mut table_ids), (&ids.pivots, sheet.pivots.len(), &mut pivot_ids)] {
-                if !stored.is_empty() && (stored.len() != count || stored.iter().any(|id| *id == 0 || !seen.insert(*id))) {
+            let mut ids = ids.clone();
+            for (stored, count, seen) in
+                [(&mut ids.tables, sheet.tables.len(), &mut table_ids), (&mut ids.pivots, sheet.pivots.len(), &mut pivot_ids)]
+            {
+                if stored.len() != count {
+                    // Of other tables than the sheet's: which is whose is not known. The workbook
+                    // opens; its tables get ids of their own.
+                    stored.clear();
+                } else if stored.iter().any(|id| *id == 0 || !seen.insert(*id)) {
                     return Err(IoError::Format("invalid table or pivot identities".into()));
                 }
             }
@@ -185,7 +203,7 @@ pub(crate) fn read(wb: &mut Workbook, cx: &mut Ctx<'_>, sheet_parts: &[Option<St
             for (pivot, id) in sheet.pivots.iter_mut().zip(&ids.pivots) {
                 pivot.id = *id;
             }
-            sheet.identities = ids.clone();
+            sheet.identities = ids;
         }
     }
     Ok(())

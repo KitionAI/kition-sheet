@@ -300,11 +300,13 @@ pub fn excel_format(path: &str) -> Option<&'static str> {
 }
 
 /// The open workbook `d` as the file `path` names by its extension: an Excel file over the one it
-/// was read from ([`crate::opened`]), any other as a file of its own.
+/// was read from ([`crate::opened`]), any other as a file of its own; with the ids its objects have
+/// now ([`crate::file_ids`]).
 pub fn file_bytes(d: &crate::DocState, path: &str) -> Result<Vec<u8>> {
-    match d.opened.write(d, path, None)? {
+    use crate::file_ids::with_ids;
+    match d.opened.write(d, path, Some(with_ids))? {
         Some(bytes) => Ok(bytes),
-        None => save_bytes(&d.file_workbook(), path),
+        None => save_bytes(&with_ids(&d.wb, d.kdm())?, path),
     }
 }
 

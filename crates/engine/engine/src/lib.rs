@@ -12,6 +12,7 @@ pub mod cf;
 pub mod cmd;
 pub mod context;
 pub mod display;
+pub mod file_ids;
 pub mod fill;
 pub mod fonts;
 pub(crate) mod html_table;

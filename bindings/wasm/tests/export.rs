@@ -194,6 +194,51 @@ fn a_ksheet_is_exported_as_an_excel_workbook_that_opens_the_same() {
     assert_eq!(tables(&theirs), tables(&ours));
 }
 
+/// Every Excel file made of a workbook names the objects it holds by the ids they have now: a row
+/// that moved, but not a table that is cells again, nor a pivot table written as cells. An export
+/// named what the file held as it was opened, and did not open.
+#[test]
+fn a_copy_names_what_it_holds_by_the_ids_of_now() {
+    let values = json!([["Region", "Sales"], ["North", 120], ["South", 80]]);
+    let mut doc = SheetDocument::create("Sales.xlsx", 0, 0).unwrap();
+    for (command, params) in [
+        ("range.setValues", json!({ "range": "A1", "values": values })),
+        ("table.insert", json!({ "range": "A1:B3" })),
+        ("sheet.insert", json!({ "name": "Data" })),
+        ("range.setValues", json!({ "range": "A1", "values": values })),
+        ("sheet.insert", json!({ "name": "Report" })),
+        ("pivot.insert", json!({ "source": "Data!A1:B3", "destination": "Report!A1", "rows": ["Region"], "values": ["Sales"] })),
+    ] {
+        doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+    }
+    let file = doc.save(None).unwrap();
+    let ids = |how: &str, bytes: &[u8]| {
+        let wb = kition_sheet_engine::io::open_bytes("Copy.xlsx", bytes).unwrap_or_else(|error| panic!("{how}: {error}")).0;
+        ["Sheet1", "Report"].map(|name| wb.sheets.iter().find(|sheet| sheet.name == name).unwrap().identities.clone())
+    };
+    let was = ids("the file", &file);
+    assert_eq!((was[0].tables.len(), was[1].pivots.len()), (1, 1));
+
+    let mut doc = SheetDocument::open("Sales.xlsx", &file).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": "Sheet1" })).unwrap();
+    doc.execute("select.set", json!({ "range": "A2" })).unwrap();
+    for (command, params) in
+        [("table.convertToRange", json!({})), ("row.insert", json!({ "rows": "1:1" })), ("sheet.delete", json!({ "sheet": "Data" }))]
+    {
+        doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+    }
+    let export = bytes(&doc.execute("file.export", json!({ "format": "xlsx" })).unwrap());
+    let copy = doc.save(Some("Copy.xlsx")).unwrap();
+    let taken = doc.execute("file.saveBytes", json!({ "format": "xlsx" })).unwrap();
+    let taken = kition_sheet_engine::io::base64_decode(taken["base64"].as_str().unwrap()).unwrap();
+    let now = ids("a copy the editor writes", &copy);
+    assert_eq!((now[0].tables.len(), now[1].pivots.len()), (0, 0), "neither is in the file");
+    assert_eq!((&now[0].object, &now[0].axes[0][1]), (&was[0].object, &was[0].axes[0][0]), "the first row is the second");
+    assert!(!now[0].cells.is_empty(), "who wrote each cell");
+    assert_eq!(ids("file.export", &export), now);
+    assert_eq!(ids("file.saveBytes", &taken), now);
+}
+
 /// What an Excel workbook does not hold of the workbook is said in the answer's `note`: a pivot table
 /// whose source is gone, macros (an `.xlsx` holds none), and what the file that was opened had and
 /// the workbook does not.

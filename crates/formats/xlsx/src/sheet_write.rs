@@ -105,6 +105,11 @@ fn table_columns(t: &Table) -> Vec<String> {
         .collect()
 }
 
+/// Whether the file has table `t`: one needs a row under its header.
+pub(crate) fn writes_table(t: &Table) -> bool {
+    t.range.height() > t.header_row as u32 + t.totals_row as u32 || (t.header_row && !t.totals_row && t.range.height() >= 1)
+}
+
 /// The part of the sheet `si`, whose own id is `id`.
 pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut Out) -> Result<(String, Rels), IoError> {
     let mut rels = Rels::default();
@@ -116,12 +121,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
 
     // Table header cells must hold the column names.
     let mut overrides: BTreeMap<CellRef, String> = BTreeMap::new();
-    let tables: Vec<(&Table, Vec<String>)> = sheet
-        .tables
-        .iter()
-        .filter(|t| t.range.height() > t.header_row as u32 + t.totals_row as u32 || (t.header_row && !t.totals_row && t.range.height() >= 1))
-        .map(|t| (t, table_columns(t)))
-        .collect();
+    let tables: Vec<(&Table, Vec<String>)> = sheet.tables.iter().filter(|t| writes_table(t)).map(|t| (t, table_columns(t))).collect();
     for (t, cols) in &tables {
         if t.header_row {
             for (i, name) in cols.iter().enumerate() {
