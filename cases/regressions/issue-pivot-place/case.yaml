@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-pivot-place
+feature: sheet.pivot.tables
+intent: >-
+  A pivot table follows its report when rows, columns or cells are inserted, deleted or moved, so
+  a refresh or a deletion clears the report and nothing else. Deleting every row or column of the
+  report deletes the pivot table, and a change that would split the report is refused.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/pivot_place.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: pivot_place
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

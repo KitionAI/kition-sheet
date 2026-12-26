@@ -1642,6 +1642,8 @@ export const PHRASES: Record<string, Record<string, string>> = {
     "The TSV format doesn't support comments. Save the workbook as .xlsx to comment.": 'TSV 格式不支持批注。要添加批注，请将工作簿另存为 .xlsx。',
     "There's no filter here.": '此处没有筛选。',
     "This action won't work on multiple selections.": '不能对多重选定区域使用此命令。',
+    'This change would split a PivotTable report. Insert, delete or move cells outside the report, or take the whole report.':
+      '此更改会拆开数据透视表。请在数据透视表之外插入、删除或移动单元格，或选择整个数据透视表。',
     "This can't be done with the whole sheet selected.": '选中整张工作表时无法执行此操作。',
     'To do this, all the merged cells need to be the same size.': '此操作要求合并单元格都具有相同大小。',
     'To prevent possible loss of data, Excel cannot shift nonblank cells off of the worksheet.': '为了防止可能的数据丢失，不能将非空单元格移出工作表。',

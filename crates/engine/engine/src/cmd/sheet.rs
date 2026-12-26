@@ -174,8 +174,76 @@ fn shift_anchor(sh: &Sheet, a: Anchor, corner: (u32, u32, f32, f32), axis: Axis,
     Anchor { cell: CellRef::new(nr, nc), dx: a.dx, dy: a.dy, width: (xn - x1).max(0.0) as f32, height: (yn - y1).max(0.0) as f32, ..a }
 }
 
+/// Refusal of a change that would leave part of a PivotTable's report behind.
+const SPLITS_REPORT: &str = "This change would split a PivotTable report. Insert, delete or move cells outside the report, or take the whole report.";
+
+/// Where a pivot's report at `r` goes when the cells of its sheet move by `e`: `None` when all of
+/// it is deleted, refused when part of it would move or go without the rest.
+fn moved_report(r: RangeRef, e: &Edit) -> Result<Option<RangeRef>> {
+    // An area as (first, last) along `axis` and across it.
+    let spans = |r: RangeRef, axis: Axis| match axis {
+        Axis::Rows => ((r.start.row, r.end.row), (r.start.col, r.end.col)),
+        Axis::Cols => ((r.start.col, r.end.col), (r.start.row, r.end.row)),
+    };
+    let split = || Err(EngineError::Other(SPLITS_REPORT.into()));
+    // The lines `first..=last` along `axis`, in the lines `across` it (whole rows and columns: all),
+    // come or go; what is past them moves by their number.
+    let shifted = |axis: Axis, (first, last): (u32, u32), across: Option<(u32, u32)>, insert: bool| {
+        let ((a, b), (c, d)) = spans(r, axis);
+        if first > b || across.is_some_and(|(from, to)| from > d || to < c) {
+            return Ok(Some(r));
+        }
+        if across.is_some_and(|(from, to)| from > c || to < d) {
+            return split();
+        }
+        let by = i64::from(last - first) + 1;
+        let by = match insert {
+            true if first <= a => by,
+            false if last < a => -by,
+            false if first <= a && last >= b => return Ok(None),
+            _ => return split(),
+        };
+        let (dr, dc) = if axis == Axis::Rows { (by, 0) } else { (0, by) };
+        match (r.start.offset(dr, dc), r.end.offset(dr, dc)) {
+            (Some(start), Some(end)) => Ok(Some(RangeRef::new(start, end))),
+            _ => split(),
+        }
+    };
+    match e {
+        Edit::Insert { axis, at, count } => shifted(*axis, (*at, at.saturating_add(count.saturating_sub(1))), None, true),
+        Edit::Delete { axis, at, count } => shifted(*axis, (*at, at.saturating_add(count.saturating_sub(1))), None, false),
+        Edit::InsertCells { axis, range } | Edit::DeleteCells { axis, range } => {
+            let (along, across) = spans(*range, *axis);
+            shifted(*axis, along, Some(across), matches!(e, Edit::InsertCells { .. }))
+        }
+        Edit::Move { from, .. } if !from.intersects(&r) => Ok(Some(r)),
+        Edit::Move { from, .. } if !from.contains_range(&r) => split(),
+        Edit::Move { from, to_row, to_col } => {
+            let (dr, dc) = (i64::from(*to_row) - i64::from(from.start.row), i64::from(*to_col) - i64::from(from.start.col));
+            Ok(r.start.offset(dr, dc).zip(r.end.offset(dr, dc)).map(|(start, end)| RangeRef::new(start, end)))
+        }
+        Edit::MoveToSheet { .. } => Ok(Some(r)),
+    }
+}
+
+/// Moves the sheet's PivotTables with their reports: a pivot whose whole report is deleted goes
+/// with it, and a change that would split a report is refused.
+fn shift_pivots(sh: &mut Sheet, e: &Edit) -> Result<()> {
+    let mut kept = Vec::with_capacity(sh.pivots.len());
+    for mut pt in std::mem::take(&mut sh.pivots) {
+        let report = pt.last_range.unwrap_or(RangeRef::cell(pt.anchor));
+        let Some(to) = moved_report(report, e)? else { continue };
+        let (dr, dc) = (i64::from(to.start.row) - i64::from(report.start.row), i64::from(to.start.col) - i64::from(report.start.col));
+        pt.anchor = pt.anchor.offset(dr, dc).unwrap_or(to.start);
+        pt.last_range = pt.last_range.map(|_| to);
+        kept.push(pt);
+    }
+    sh.pivots = kept;
+    Ok(())
+}
+
 /// Shifts everything that has a position on the sheet for an insert/delete.
-fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert: bool) {
+fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert: bool) -> Result<()> {
     let map_line = |v: u32| -> Option<u32> {
         if insert {
             if v >= at { v.checked_add(count) } else { Some(v) }
@@ -188,6 +256,7 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         }
     };
     let e = if insert { Edit::Insert { axis, at, count } } else { Edit::Delete { axis, at, count } };
+    shift_pivots(sh, &e)?;
     let map_range = |r: RangeRef| map_range(r, &e);
     let map_cell = |c: CellRef| -> Option<CellRef> {
         match axis {
@@ -317,6 +386,7 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         };
         sh.freeze = Some(if axis == Axis::Rows { (next, cols) } else { (rows, next) });
     }
+    Ok(())
 }
 
 /// Gives lines `at..at + count` (just inserted) their formats: inserted above (left)
@@ -467,7 +537,7 @@ fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
                     Axis::Rows => sh.cells.shift_rows(at, count as i64),
                     Axis::Cols => sh.cells.shift_cols(at, count as i64),
                 }
-                shift_sheet_features(sh, axis, at, count, true);
+                shift_sheet_features(sh, axis, at, count, true)?;
                 format_inserted(sh, axis, at, count, from_after);
             }
             unbox_inserted(cx, sheet, axis, at, count)?;
@@ -543,7 +613,7 @@ fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json> {
                     Axis::Rows => sh.cells.shift_rows(at + count, -(count as i64)),
                     Axis::Cols => sh.cells.shift_cols(at + count, -(count as i64)),
                 }
-                shift_sheet_features(sh, axis, at, count, false);
+                shift_sheet_features(sh, axis, at, count, false)?;
             }
             let e = Edit::Delete { axis, at, count };
             rewrite(&mut cx.wb, &name, &e);
@@ -574,7 +644,7 @@ fn insert_cells(s: &mut Session, p: &Json) -> Result<Json> {
         } else {
             sh.cells.shift_rows_in_cols(r.start.col, r.end.col, r.start.row, r.height() as i64);
         }
-        shift_cell_features(sh, &e);
+        shift_cell_features(sh, &e)?;
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         rewrite(&mut cx.wb, &name, &e);
         cx.log_structure(sheet, &e);
@@ -606,7 +676,7 @@ fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
             } else {
                 sh.cells.shift_rows_in_cols(r.start.col, r.end.col, r.end.row + 1, -(r.height() as i64));
             }
-            shift_cell_features(sh, &e);
+            shift_cell_features(sh, &e)?;
         }
         // References into the deleted cells become #REF!; the rest move.
         rewrite(&mut cx.wb, &name, &e);
@@ -828,6 +898,13 @@ fn mapped_refs(text: &str, f: impl Fn(kition_sheet_formula::Expr) -> kition_shee
     (ne != e).then(|| format!("{eq}{}", kition_sheet_formula::print(&ne)))
 }
 
+/// Maps the references of the formula `text` with `f`, as [`mapped_refs`] does.
+pub(crate) fn map_formula_text(text: &mut String, f: impl Fn(kition_sheet_formula::Expr) -> kition_sheet_formula::Expr) {
+    if let Some(mapped) = mapped_refs(text, f) {
+        *text = mapped;
+    }
+}
+
 /// Every formula a sheet keeps beside its cells: chart series, conditional format and validation
 /// formulas, sparkline and pivot table sources, and its tables' calculated columns and totals
 /// formulas.
@@ -877,11 +954,7 @@ pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) 
 /// Maps the references of every formula a sheet keeps beside its cells (see
 /// [`for_each_feature_formula`]) with `map`.
 pub(crate) fn adjust_feature_formulas(sh: &mut Sheet, map: impl Fn(kition_sheet_formula::Expr) -> kition_sheet_formula::Expr) {
-    for_each_feature_formula(sh, |t| {
-        if let Some(text) = mapped_refs(t, &map) {
-            *t = text;
-        }
-    });
+    for_each_feature_formula(sh, |t| map_formula_text(t, &map));
 }
 
 /// What else on a sheet names sheets in formulas or references, after sheet `old` became `new`:
@@ -1232,8 +1305,9 @@ fn map_range(r: RangeRef, e: &Edit) -> Option<RangeRef> {
 }
 
 /// Shifts what Insert/Delete Cells moves along with the cells: merged areas, conditional
-/// format, validation, table, filter and print-area ranges, notes, links and sparklines.
-pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) {
+/// format, validation, table, filter and print-area ranges, notes, links, sparklines and pivots.
+pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
+    shift_pivots(sh, e)?;
     let map_cell = |c: CellRef| map_range(RangeRef::cell(c), e).map(|r| r.start);
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m, e)).filter(|m| !m.is_single()).collect();
     for cf in sh.cond_formats.iter_mut() {
@@ -1273,4 +1347,5 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) {
     if let Some(pa) = sh.print.print_area {
         sh.print.print_area = map_range(pa, e);
     }
+    Ok(())
 }

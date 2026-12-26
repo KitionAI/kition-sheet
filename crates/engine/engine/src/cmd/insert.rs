@@ -980,26 +980,33 @@ fn table_rename(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(t) = cx.sheet_mut(si)?.tables.get_mut(ti) {
             t.name = name.clone();
         }
-        // Structured references follow the rename.
+        let renamed = |e: kition_sheet_formula::Expr| {
+            e.map(&mut |x| match x {
+                kition_sheet_formula::Expr::Struct(mut st) if st.table.eq_ignore_ascii_case(&old) => {
+                    st.table = name.clone();
+                    kition_sheet_formula::Expr::Struct(st)
+                }
+                kition_sheet_formula::Expr::Name(n) if n.eq_ignore_ascii_case(&old) => kition_sheet_formula::Expr::Name(name.clone()),
+                o => o,
+            })
+        };
+        // What names the table follows the rename: formulas, defined names, and what sheets keep
+        // beside their cells (pivot sources, rules, charts, calculated columns).
+        for n in cx.wb.names.iter_mut() {
+            super::sheet::map_formula_text(&mut n.formula, renamed);
+        }
         for i in 0..cx.wb.sheets.len() {
             let keys: Vec<(CellRef, std::sync::Arc<Formula>)> =
                 cx.wb.sheets.get(i).map(|s| s.cells.iter().filter_map(|(c, x)| x.formula.clone().map(|f| (c, f))).collect()).unwrap_or_default();
             let Some(sh) = cx.wb.sheet_mut(i) else { continue };
+            super::sheet::adjust_feature_formulas(sh, renamed);
             for (c, f) in keys {
                 let Some(e) = f.expr() else { continue };
                 if !table_references(&e).contains(&old.to_ascii_lowercase()) {
                     continue;
                 }
-                let ne = e.map(&mut |x| match x {
-                    kition_sheet_formula::Expr::Struct(mut st) if st.table.eq_ignore_ascii_case(&old) => {
-                        st.table = name.clone();
-                        kition_sheet_formula::Expr::Struct(st)
-                    }
-                    kition_sheet_formula::Expr::Name(n) if n.eq_ignore_ascii_case(&old) => kition_sheet_formula::Expr::Name(name.clone()),
-                    o => o,
-                });
                 if let Some(cell) = sh.cells.get_mut(c) {
-                    cell.formula = Some(std::sync::Arc::new(Formula::from_expr(ne)));
+                    cell.formula = Some(std::sync::Arc::new(Formula { array: f.array, ..Formula::from_expr(renamed(e)) }));
                 }
             }
         }
@@ -1019,6 +1026,15 @@ fn table_convert(s: &mut Session, p: &Json) -> Result<Json> {
             let id = wb.styles.intern(st);
             if let Some(sh) = wb.sheet_mut(si) {
                 sh.set_style(c, id);
+            }
+        }
+        // A PivotTable made from the table goes on with the cells it read.
+        if let Ok((on, source)) = crate::pivot::resolve_source(wb, &t.name, si) {
+            let cells = wb.sheet(on).map(|sh| crate::pivot::range_text(&sh.name, source)).unwrap_or_default();
+            for i in 0..wb.sheets.len() {
+                if let Some(sh) = wb.sheet_mut(i) {
+                    sh.pivots.iter_mut().filter(|p| p.source.eq_ignore_ascii_case(&t.name)).for_each(|p| p.source.clone_from(&cells));
+                }
             }
         }
         if let Some(sh) = wb.sheet_mut(si) {

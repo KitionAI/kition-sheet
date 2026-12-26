@@ -2479,10 +2479,7 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
         // What belongs to the block's cells goes with it: merged areas, notes, links, conditional
         // formats, validation, tables (the ranges wholly inside it).
         let e = kition_sheet_formula::adjust::Edit::Move { from, to_row: to.row, to_col: to.col };
-        edit(s, |cx| {
-            super::sheet::shift_cell_features(cx.sheet_mut(sheet)?, &e);
-            Ok(())
-        })?;
+        edit(s, |cx| super::sheet::shift_cell_features(cx.sheet_mut(sheet)?, &e))?;
     }
     let saved = s.clipboard.take();
     let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_special(s, &json!({ "what": "all", "at": to.a1() })));

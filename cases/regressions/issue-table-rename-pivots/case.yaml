@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-table-rename-pivots
+feature: sheet.tables.design
+intent: >-
+  Everything that names a table follows its new name: pivot tables, defined names, conditional
+  formats and validations. A table made a plain range leaves its pivot tables reading its cells.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/table_rename.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: table_rename
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"
