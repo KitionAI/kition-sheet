@@ -1275,8 +1275,9 @@ fn a_command_without_its_values_asks_the_editor_for_its_dialog() {
     assert_eq!((asked["name"].clone(), asked["command"].clone(), asked["seq"].clone()), (json!("formatCells"), json!("format.set"), json!(1)));
     doc.execute("name.define", json!({})).unwrap();
     assert_eq!((get(&doc, "dialog")["name"].clone(), get(&doc, "dialog")["seq"].clone()), (json!("defineName"), json!(2)));
-    // An agent's call never opens a dialog.
-    doc.execute_as("format.set", json!({}), &kition_sheet_engine::Origin::agent("agent:test")).unwrap();
+    // An agent's call never opens a dialog: with nothing to set it is refused, and says what to give.
+    let refused = doc.execute_as("format.set", json!({}), &kition_sheet_engine::Origin::agent("agent:test")).unwrap_err();
+    assert!(refused.contains("`style`"), "{refused}");
     assert_eq!(get(&doc, "dialog")["seq"], json!(2));
     // With its values it runs, and asks for nothing.
     doc.execute("format.set", json!({ "style": { "font": { "bold": true } } })).unwrap();
