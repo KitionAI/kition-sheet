@@ -202,6 +202,68 @@ fn a_number_changed_leaves_every_other_part_as_it_was() {
     assert_eq!(cells(&saved, &["Data!B2", "Sums!A1"]), [json!(1300.0), json!(1750.0)]);
 }
 
+/// A sheet that changed is not written anew: its other cells, and what this kit does not know of it,
+/// are as the file has them, for as long as its rows and columns are where they were.
+#[test]
+fn in_a_changed_sheet_the_rest_is_as_it_was() {
+    const WORDS: &str = "xl/worksheets/tab2.xml";
+    let mut all = parts(&foreign());
+    let sheet = text(&all, WORDS)
+        .replace("<worksheet ", "<worksheet xmlns:own=\"urn:example\" own:id=\"7\" ")
+        .replace("<row r=\"1\"", "<row own:descent=\"0.25\" r=\"1\"")
+        .replace("</sheetData>", "<row r=\"20\" ht=\"33\"/></sheetData><phoneticPr fontId=\"0\"/>")
+        .replace("<pageSetup ", "<pageSetup horizontalDpi=\"600\" ")
+        .replace("<!-- by hand -->", "<extLst><ext uri=\"{own}\"><own:cell at=\"A1\"/></ext></extLst>");
+    let known = ["own:id", "own:descent", "ht=\"33\"", "phoneticPr", "horizontalDpi", "own:cell"];
+    for piece in known {
+        assert!(sheet.contains(piece), "{piece}: {sheet}");
+    }
+    all.insert(WORDS.into(), sheet.clone().into_bytes());
+    let file = package(&all);
+    let rent = {
+        let at = sheet.find("<c r=\"A2\"").unwrap();
+        &sheet[at..at + sheet[at..].find("</c>").unwrap() + 4]
+    };
+
+    let mut doc = open(&file);
+    assert!(save(&doc) == file);
+    set(&mut doc, "Words!A2", "5");
+    let saved = save(&doc);
+    assert_eq!(changed(&file, &saved), [WORDS]);
+    assert_eq!(text(&parts(&saved), WORDS), sheet.replace(rent, "<c r=\"A2\"><v>5</v></c>"));
+    // Saved, the next change is one to that file. The rows a cell far below brings are at their end.
+    doc.mark_saved();
+    set(&mut doc, "Words!A30", "6");
+    let after = text(&parts(&save(&doc)), WORDS);
+    assert!(known.iter().all(|piece| after.contains(piece)) && after.find("r=\"20\"") < after.find("r=\"30\""), "{after}");
+
+    // A row goes in: what the file says of a row or a cell by its place is no longer true.
+    let mut doc = open(&file);
+    run(&mut doc, "row.insert", json!({"rows": "Words!2:2"}));
+    let saved = save(&doc);
+    let after = text(&parts(&saved), WORDS);
+    for piece in ["own:id", "phoneticPr", "horizontalDpi"] {
+        assert!(after.contains(piece), "{piece}: {after}");
+    }
+    for piece in ["own:descent", "ht=\"33\"", "own:cell"] {
+        assert!(!after.contains(piece), "{piece}: {after}");
+    }
+    assert_eq!(cells(&saved, &["Words!A1", "Words!A2", "Words!A3"]), [json!("Harbour"), json!(null), json!("Rent")]);
+    run(&mut doc, "edit.undo", json!({}));
+    assert!(save(&doc) == file, "{:?}", differences(&file, &save(&doc)));
+    set(&mut doc, "Words!A2", "5");
+    assert_eq!(text(&parts(&save(&doc)), WORDS), sheet.replace(rent, "<c r=\"A2\"><v>5</v></c>"), "taken out again");
+
+    // As Kition Desktop opens a file it has seen before.
+    let mut first = open(&file);
+    let (snapshot, blobs) = (first.snapshot().unwrap(), first.blobs().unwrap());
+    for unchanged in [true, false] {
+        let mut doc = SheetDocument::open_with_kdm_state_keeping(NAME, &file, &snapshot, &blobs, unchanged).unwrap();
+        set(&mut doc, "Words!A2", "5");
+        assert_eq!(text(&parts(&save(&doc)), WORDS), sheet.replace(rent, "<c r=\"A2\"><v>5</v></c>"), "file unchanged: {unchanged}");
+    }
+}
+
 /// Cells written and cleared again, and a row deleted below the others: the sheets are as they were,
 /// and their rows and cells are not the ones a reader of the file would number, so the file says
 /// which they are and nothing else in it changes.

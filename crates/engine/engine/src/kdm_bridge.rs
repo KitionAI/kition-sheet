@@ -231,6 +231,7 @@ impl DocState {
         if self.link.kdm.is_none() {
             match SheetSession::create(&self.link.synced) {
                 Ok(kdm) => {
+                    self.opened.made(&self.link.synced, &kdm);
                     self.link.made = Some(kdm.version());
                     self.link.kdm = Some(kdm);
                 }
@@ -262,6 +263,7 @@ impl DocState {
         if self.link.kdm.is_none() {
             match SheetSession::create(&self.wb) {
                 Ok(kdm) => {
+                    self.opened.made(&self.wb, &kdm);
                     self.link.made = Some(kdm.version());
                     self.link.kdm = Some(kdm);
                     self.link.synced = self.wb.clone();
@@ -588,7 +590,7 @@ impl Session {
         }
         st.link.synced = st.wb.clone();
         st.saved = st.wb.clone();
-        st.opened = read.opened.numbered_as(&st.wb).at(st.kdm().map(SheetSession::version));
+        st.opened = read.opened.numbered_as(&st.wb).at(st.kdm());
         Ok(())
     }
 
@@ -963,7 +965,7 @@ impl Session {
             }
             st.calc.rebuild(&st.wb);
             let opened = if file_unchanged { opened.beside(&st.wb) } else { opened.numbered_as(&st.wb) };
-            st.opened = opened.at(st.kdm().map(SheetSession::version));
+            st.opened = opened.at(st.kdm());
             st.saved = st.wb.clone();
             st.link.synced = st.wb.clone();
             st.selection = Selection::at(st.wb.active().map(|s| s.view_active).unwrap_or_default());

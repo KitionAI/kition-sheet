@@ -20,6 +20,7 @@ mod dml;
 mod docid;
 mod drawing;
 mod fmla;
+mod grammar;
 mod identities;
 mod kept;
 mod names;

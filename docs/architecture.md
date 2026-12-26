@@ -73,6 +73,13 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    strings and cell formats stay as they are and new ones go to their ends (`numbers.rs`); where such a
    table cannot go on, Kition writes its own and every sheet with it. A text no cell has any more is
    emptied in the shared strings.
+   A sheet that did change, and the workbook part, are merged from the three (kition-sdk
+   `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what differs between
+   the two writings is Kition's, cell by cell, and the rest of the sheet is the file's. This holds for
+   the cells while the sheet's rows and columns are the ones the file has, which their objects in the
+   KDM state say (`SheetSession::lines_stay`); once a row went in, went out or moved, all that names
+   cells is Kition's and the sheet's other settings are still the file's. Where the parts cannot be
+   merged, Kition's writing of the sheet stands.
 
 ## Never crash
 

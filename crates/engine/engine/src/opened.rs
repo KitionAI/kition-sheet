@@ -3,13 +3,13 @@
 //! of the sheets, charts and pictures no one touched, with what this kit does not read. It is no part
 //! of the workbook, and a KDM state has none of it.
 
-use std::cell::{LazyCell, RefCell};
+use std::cell::{LazyCell, OnceCell, RefCell};
 use std::sync::Arc;
 
-use kdm_model::SheetSession;
 use kdm_model::kition_kit::kdm::Version;
+use kdm_model::{LineIds, SheetSession};
 use kition_office_core::original::Source;
-use kition_sheet_model::{SheetIdentities, Workbook};
+use kition_sheet_model::{Sheet, SheetIdentities, Workbook};
 use kition_sheet_xlsx::Names;
 
 use crate::{DocState, EngineError, Result};
@@ -17,13 +17,27 @@ use crate::{DocState, EngineError, Result};
 /// Gives a workbook with the ids its objects have in the KDM state that holds it.
 pub type WithIds = fn(&Workbook, Option<&SheetSession>) -> Result<Workbook>;
 
-/// What is known of the file: what it calls its parts, the workbook as it reads, and the version of
-/// the KDM state that then held it (`None` where there was none yet).
+/// The objects of each sheet's rows and columns; `None` where the sheet was another one by then.
+type Lines = Vec<Option<[LineIds; 2]>>;
+
+/// What is known of the file: what it calls its parts, the workbook as it reads, the version of the
+/// KDM state that then held it (`None` where there was none yet), and that KDM state's rows and
+/// columns, once there is one.
 #[derive(Clone, Debug)]
 struct Known {
     names: Names,
     wb: Arc<Workbook>,
     version: Option<Version>,
+    lines: OnceCell<Lines>,
+}
+
+impl Known {
+    /// Whether the rows and columns of the sheet numbered `sheet` are where the file has them.
+    fn stays(&self, d: &DocState, sheet: u32) -> bool {
+        let place = |wb: &Workbook| wb.sheets.iter().position(|one| one.sheet_id == sheet);
+        let was = place(&self.wb).and_then(|at| self.lines.get()?.get(at)?.as_ref());
+        was.zip(place(&d.wb)).zip(d.kdm()).is_some_and(|((was, at), kdm)| kdm.lines_stay(at, was))
+    }
 }
 
 /// The file beside an open workbook; empty for a new one and one read from a file of another kind.
@@ -39,18 +53,30 @@ impl Opened {
     /// For `wb`, read from the Excel file `bytes`, whose parts are called `names`.
     pub fn read(bytes: &[u8], names: Names, wb: Arc<Workbook>) -> Self {
         let format = names.format().to_owned();
-        Opened { source: RefCell::new(Source::read(&format, bytes.to_vec(), Known { names, wb, version: None })), stored: RefCell::default() }
+        Opened {
+            source: RefCell::new(Source::read(&format, bytes.to_vec(), Known { names, wb, version: None, lines: OnceCell::new() })),
+            stored: RefCell::default(),
+        }
     }
 
-    /// The same file for a workbook whose KDM state holds it at `version`.
+    /// The same file for a workbook that the KDM state `kdm` holds as it is now.
     #[must_use]
-    pub fn at(self, version: Option<Version>) -> Self {
+    pub fn at(self, kdm: Option<&SheetSession>) -> Self {
         let mut source = self.source.take();
         if let Some(file) = source.file() {
-            let known = Known { version, ..file.known.clone() };
+            let known = Known { version: kdm.map(SheetSession::version), lines: lines_of(kdm), ..file.known.clone() };
             source = Source::read(&file.format, file.bytes.clone(), known);
         }
         Opened { source: RefCell::new(source), ..self }
+    }
+
+    /// The KDM state `kdm` was made of `wb`, the workbook as it was then: the file's rows and columns
+    /// are that KDM state's in the sheets nobody had changed.
+    pub(crate) fn made(&self, wb: &Workbook, kdm: &SheetSession) {
+        let source = self.source.borrow();
+        if let Some(known) = source.file().map(|file| &file.known) {
+            known.lines.get_or_init(|| in_place(lines_of(Some(kdm)), wb, &known.wb));
+        }
     }
 
     /// For the workbook `stored` of a KDM state kept beside this file, which holds what the file
@@ -66,9 +92,18 @@ impl Opened {
     fn settle(&self) {
         let Some(stored) = self.stored.take() else { return };
         let Some(read) = self.source.borrow().file().map(|file| file.known.wb.clone()) else { return };
-        let is = if kdm_model::normalize(&read) == kdm_model::normalize(&stored) { Some(stored) } else { through_a_kdm_state(&read).map(Arc::new) };
+        let is = if kdm_model::normalize(&read) == kdm_model::normalize(&stored) {
+            Some(stored.clone())
+        } else {
+            through_a_kdm_state(&read).map(Arc::new)
+        };
         let settled = is.map(|is| self.numbered_as(&is)).unwrap_or_default();
-        self.source.replace(settled.source.into_inner());
+        let mut source = settled.source.into_inner();
+        if let Some(file) = source.file() {
+            let lines = in_place(file.known.lines.clone(), &stored, &file.known.wb).into();
+            source = Source::read(&file.format, file.bytes.clone(), Known { lines, ..file.known.clone() });
+        }
+        self.source.replace(source);
     }
 
     /// The same file for `is`, the workbook it reads as under other numbers for its sheets and what
@@ -78,7 +113,7 @@ impl Opened {
         let source = self.source.borrow();
         let Some(file) = source.file() else { return Opened::default() };
         let Some(names) = file.known.names.clone().numbered_as(&file.known.wb, is) else { return Opened::default() };
-        let known = Known { names, wb: is.clone(), version: file.known.version.clone() };
+        let known = Known { names, wb: is.clone(), ..file.known.clone() };
         Opened { source: RefCell::new(Source::read(&file.format, file.bytes.clone(), known)), stored: RefCell::default() }
     }
 
@@ -103,13 +138,15 @@ impl Opened {
                 (file.bytes.clone(), Some(file.known.names.clone()))
             } else {
                 let now = now.as_ref().map_err(other)?;
-                let written = kition_sheet_xlsx::write_over(now, &file.known.wb, file, &file.known.names, format, &|| *moved);
+                let written = kition_sheet_xlsx::write_over(now, &file.known.wb, file, &file.known.names, format, &|| *moved, &|sheet| {
+                    file.known.stays(d, sheet)
+                });
                 let (bytes, names) = written.map_err(other)?;
                 (Arc::new(bytes), names)
             }
         };
         if let Some(names) = names {
-            let known = Known { names, wb: d.wb.clone(), version: d.kdm().map(SheetSession::version) };
+            let known = Known { names, wb: d.wb.clone(), version: d.kdm().map(SheetSession::version), lines: lines_of(d.kdm()) };
             self.source.borrow_mut().give(format, bytes.clone(), known);
         }
         Ok(Some(bytes.to_vec()))
@@ -127,6 +164,18 @@ impl Opened {
     pub fn saved(&mut self) {
         self.source.get_mut().saved();
     }
+}
+
+/// The rows and columns of the sheets as `kdm` has them; none are known without it.
+fn lines_of(kdm: Option<&SheetSession>) -> OnceCell<Lines> {
+    kdm.map(|kdm| OnceCell::from(kdm.lines().into_iter().map(Some).collect::<Lines>())).unwrap_or_default()
+}
+
+/// The rows and columns `lines` of the sheets of `wb`, of those that are the same in `file`.
+fn in_place(lines: OnceCell<Lines>, wb: &Workbook, file: &Workbook) -> Lines {
+    let same = |a: &Sheet, b: &Sheet| a.sheet_id == b.sheet_id && a.cells == b.cells && a.rows == b.rows && a.cols == b.cols && a.merges == b.merges;
+    let stays = |at: usize| wb.sheets.get(at).zip(file.sheets.get(at)).is_some_and(|(a, b)| Arc::ptr_eq(a, b) || same(a, b));
+    lines.into_inner().unwrap_or_default().into_iter().enumerate().map(|(at, lines)| lines.filter(|_| stays(at))).collect()
 }
 
 fn other(error: impl std::fmt::Display) -> EngineError {

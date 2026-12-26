@@ -1,0 +1,31 @@
+format: 1
+id: sheet.file.workbooks/xlsx-changed-sheet
+feature: sheet.file.workbooks
+intent: >-
+  A sheet of an .xlsx another program wrote holds things Sheet does not know: a height of an empty row,
+  settings of the printer, phonetic settings, a formula several cells share, an attribute of a cell, an
+  extension of its own. With one cell changed, the saved sheet is the file's with that one change:
+  everything else in it is there, letter for letter. Cells that took their formula from the changed one
+  say it themselves, a rule is never there twice, and panes that went take what was selected in them
+  along. Once a row went in, what the file says of rows and cells by their place is left out, and what
+  it says of the sheet stays. A new name leaves the other names and settings of the workbook as they are.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/unchanged_parts.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: unchanged_parts
+      filter: in_a_changed_sheet_the_rest_is_as_it_was
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: tests::over
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-26"

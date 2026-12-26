@@ -9,6 +9,9 @@
 //! charts keep their numbers; the metadata that cells with pictures and spilling formulas point at
 //! goes on as it is.
 //!
+//! In a sheet that did change, what nobody changed is the file's too: it is merged from the three
+//! ([`crate::grammar`], [`kition_office_core::merge`]).
+//!
 //! Where a table of the file cannot go on (its styles were changed, its strings are written another
 //! way), Kition writes its own and every sheet with it: a sheet never points into another table than
 //! the one it was written for.
@@ -22,6 +25,7 @@ use kition_office_core::xml::{self as tree, Element, Node};
 use kition_sheet_model::{CellPicture, Sheet, StyleId, Workbook};
 
 use crate::IoError;
+use crate::grammar;
 use crate::names::{Item, Names, Role};
 use crate::numbers::{self, Formats, Strings};
 use crate::package::{MAX_ENTRIES, MAX_TOTAL, normalize, relative, resolve, split_dir};
@@ -160,7 +164,9 @@ impl Over {
 /// its parts; nothing where the file is of a form that cannot be written over, and the workbook was
 /// written alone. The object ids a workbook carries ([`crate::identities`]) are no change of it by
 /// themselves: where all else is the same, `moved` is asked whether the workbook's are others than
-/// who opens the file gives its objects, and only then does the file get them.
+/// who opens the file gives its objects, and only then does the file get them. `stays`: whether the
+/// rows and columns of the sheet of this number are where they were in the file, so that what it says
+/// of a row holds for that row still.
 pub fn write_over<K>(
     wb: &Workbook,
     base: &Workbook,
@@ -168,8 +174,9 @@ pub fn write_over<K>(
     names: &Names,
     format: &str,
     moved: &dyn Fn() -> bool,
+    stays: &dyn Fn(u32) -> bool,
 ) -> Result<(Vec<u8>, Option<Names>), IoError> {
-    written(wb, base, file, names, format, Some(moved))
+    written(wb, base, file, names, format, Some((moved, stays)))
 }
 
 /// A new workbook `wb` made from the file that reads as `base`: its sheets, charts and pictures are
@@ -179,16 +186,19 @@ pub fn write_from<K>(wb: &Workbook, base: &Workbook, file: &File<K>, names: &Nam
     written(wb, base, file, names, format, None).map(|(bytes, _)| bytes)
 }
 
-/// [`write_over`]; [`write_from`] where `moved` is `None`.
+/// What [`write_over`] is told of the ids and of the rows and columns.
+type Told<'a> = (&'a dyn Fn() -> bool, &'a dyn Fn(u32) -> bool);
+
+/// [`write_over`]; [`write_from`] where `told` is `None`.
 fn written<K>(
     wb: &Workbook,
     base: &Workbook,
     file: &File<K>,
     names: &Names,
     format: &str,
-    moved: Option<&dyn Fn() -> bool>,
+    told: Option<Told<'_>>,
 ) -> Result<(Vec<u8>, Option<Names>), IoError> {
-    let new = moved.is_none();
+    let new = told.is_none();
     let same = file.format == format && !new;
     let original = Parts::unpack(&file.bytes, UNPACKED).ok().filter(|parts| !strict(parts) && names.get(&Role::Workbook).is_some());
     let Some(original) = original else { return Ok((crate::write::write_package(wb, format)?, None)) };
@@ -223,7 +233,7 @@ fn written<K>(
     let holder = called.names.get(&Role::Workbook).unwrap_or_default();
     let (before, bare) = (without(&before, holder, &aside), without(&now, holder, &aside));
     let edited = new || edited(&before, &bare, &called.names);
-    let ids = edited || moved.is_some_and(|moved| moved());
+    let ids = edited || told.is_some_and(|(moved, _)| moved());
     if same && !ids && before.alike(&bare) {
         return Ok((file.bytes.to_vec(), Some(names.clone())));
     }
@@ -231,15 +241,38 @@ fn written<K>(
     own.extend(called.other.iter().cloned());
     if new {
         own.extend(called.names.of(|role| matches!(role, Role::Core | Role::App | Role::Custom)));
+        if before.get(holder) != now.get(holder) {
+            own.insert(normalize(holder));
+        }
     }
     let macros: &[&str] = if more { &[] } else { MACROS };
     let never = [if edited { NEVER } else { &[] }, macros].concat();
-    let rules = Rules { never: &never, own: &own };
+    let mut theirs = original.clone();
+    let sheets = wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, called.names.get(&Role::Sheet(sheet.sheet_id))?)));
+    for (sheet, name) in sheets.map(|(id, name)| (Some(id), name)).chain([(None, holder)]) {
+        let text = |parts: &Parts| parts.get(name).cloned();
+        let (Some(file), Some(was), Some(is)) = (text(&original), text(&before), text(&bare)) else { continue };
+        if was == is || own.contains(&normalize(name)) {
+            continue;
+        }
+        let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
+        let ready = match sheet {
+            Some(id) => grammar::sheet(texts, told.is_some_and(|(_, stays)| stays(id))),
+            None => grammar::workbook(texts),
+        };
+        match ready {
+            Some(text) => theirs.put(name, text.into_bytes()),
+            None => {
+                own.insert(normalize(name));
+            }
+        }
+    }
+    let rules = Rules { never: &never, own: &own, grammar: grammar::of };
     let mut parts = if ids {
-        let theirs = if aside.iter().any(|part| original.get(part).is_some()) { without(&original, holder, &aside) } else { original.clone() };
+        let theirs = if aside.iter().any(|part| theirs.get(part).is_some()) { without(&theirs, holder, &aside) } else { theirs };
         original::over(&theirs, &before, &now, &rules)
     } else {
-        original::over(&original, &before, &bare, &rules)
+        original::over(&theirs, &before, &bare, &rules)
     };
     let blank = blanked(&mut parts, &called.names, &used, out.strings.used());
     if ids && let Some(identities) = called.names.get(&Role::Identities) {
