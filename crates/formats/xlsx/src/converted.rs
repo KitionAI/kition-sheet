@@ -3,7 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::hash::{DefaultHasher, Hash, Hasher as _};
 
 use kition_sheet_core::CellRef;
 
@@ -44,34 +44,43 @@ pub struct Converted {
     pub at: Place,
 }
 
-/// One workbook as it was written.
-#[derive(Default)]
-struct Written {
-    found: BTreeSet<Converted>,
-    /// The hash of each sheet's part.
-    parts: BTreeMap<usize, u64>,
-}
+/// What was converted in a workbook as it was written, by the id of the sheet (`Sheet::sheet_id`):
+/// the sheet's index, and a hash of what stands in the file for it.
+type Found = BTreeMap<(u32, Conversion, Place), (usize, u64)>;
 
 #[derive(Default)]
 struct Writing {
-    sheet: usize,
-    /// The workbook written before this one: for a file written over the one the workbook was read
-    /// from ([`crate::write_over`]), that file as it was read.
-    before: Written,
-    now: Written,
+    /// The sheet written now: its index and its id.
+    sheet: (usize, u32),
+    /// Of the workbook written before this one: for a file written over the one the workbook was
+    /// read from ([`crate::write_over`]), that one as it was read.
+    before: Found,
+    now: Found,
+    /// The sheets whose cells the file has otherwise than the one it is written over.
+    anew: BTreeSet<u32>,
 }
 
 impl Writing {
-    /// What the file has otherwise than the workbook. A sheet that is the same in both stays as the
-    /// file has it.
+    /// What the file has otherwise than the workbook. What was the same when the file was read stands
+    /// as the file has it.
     fn converted(self) -> Vec<Converted> {
-        let Writing { before, now, .. } = self;
-        let kept = |it: &Converted| before.found.contains(it) && before.parts.get(&it.sheet) == now.parts.get(&it.sheet);
-        now.found.iter().copied().filter(|it| !kept(it)).collect()
+        let Writing { before, now, anew, .. } = self;
+        let kept = |key: &(u32, Conversion, Place), hash: u64| {
+            // A chart's is in a part of its own.
+            let stays = key.1 == Conversion::ChartStyle || !anew.contains(&key.0);
+            stays && before.get(key).is_some_and(|(_, was)| *was == hash)
+        };
+        let said = now.iter().filter(|(key, (_, hash))| !kept(key, *hash));
+        let mut said: Vec<_> = said.map(|((_, how, at), (sheet, _))| Converted { how: *how, sheet: *sheet, at: *at }).collect();
+        said.sort_unstable();
+        said
     }
 
-    fn add(&mut self, how: Conversion, at: Place) {
-        self.now.found.insert(Converted { how, sheet: self.sheet, at });
+    fn add(&mut self, how: Conversion, at: Place, there: impl Hash) {
+        let mut hash = DefaultHasher::new();
+        there.hash(&mut hash);
+        let (index, id) = self.sheet;
+        self.now.insert((id, how, at), (index, hash.finish()));
     }
 }
 
@@ -98,27 +107,30 @@ pub fn converted<T>(write: impl FnOnce() -> T) -> (T, Vec<Converted>) {
 
 /// A workbook is written from its start.
 pub(crate) fn workbook() {
-    with(|writing| writing.before = std::mem::take(&mut writing.now));
-}
-
-/// The sheet written now.
-pub(crate) fn sheet(index: usize) {
-    with(|writing| writing.sheet = index);
-}
-
-/// That sheet's part, written.
-pub(crate) fn part(xml: &str) {
     with(|writing| {
-        let mut hash = DefaultHasher::new();
-        xml.hash(&mut hash);
-        writing.now.parts.insert(writing.sheet, hash.finish());
+        writing.before = std::mem::take(&mut writing.now);
+        writing.anew.clear();
     });
 }
 
-pub(crate) fn cell(how: Conversion, at: CellRef) {
-    with(|writing| writing.add(how, Place::Cell(at)));
+/// The sheet written now: its index and its id.
+pub(crate) fn sheet(index: usize, id: u32) {
+    with(|writing| writing.sheet = (index, id));
 }
 
-pub(crate) fn object(how: Conversion, id: u32) {
-    with(|writing| writing.add(how, Place::Object(id)));
+/// The cells of the sheet `id` are this kit's in the file, also those nobody changed.
+pub(crate) fn anew(id: u32) {
+    with(|writing| {
+        writing.anew.insert(id);
+    });
+}
+
+/// At a cell, where the file has `there`.
+pub(crate) fn cell(how: Conversion, at: CellRef, there: impl Hash) {
+    with(|writing| writing.add(how, Place::Cell(at), there));
+}
+
+/// At the object `id`, for which the file has `there`.
+pub(crate) fn object(how: Conversion, id: u32, there: impl Hash) {
+    with(|writing| writing.add(how, Place::Object(id), there));
 }

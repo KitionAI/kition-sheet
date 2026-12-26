@@ -7,7 +7,9 @@ intent: >-
   What an `.xlsx` does not hold of the workbook (a pivot table whose source is gone, macros, an icon,
   an error value it has no code for, what the file that was opened had and the workbook does not) is
   said in the answer's `note`, and to the person who exports it in the editor, from the File menu or
-  the dialog. Before, the format was refused, so a workbook made as a `.ksheet` could not be handed to anyone else.
+  the dialog. Of an Excel file that was opened, the export may still hold what the workbook does not,
+  so that is said as what may be missing; and an export is a copy, not the file the next save goes
+  over. Before, the format was refused, so a workbook made as a `.ksheet` could not be handed to anyone else.
 layer: gate
 dimension: ai
 source:
@@ -18,10 +20,13 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-kit, test: export, filter: a_ksheet_is_exported_as_an_excel_workbook_that_opens_the_same }
   - cargo-test: { package: kition-sheet-kit, test: export, filter: a_copy_names_what_it_holds_by_the_ids_of_now }
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: a_copy_over_the_opened_file_names_what_each_sheet_holds }
+  - cargo-test: { package: kition-sheet-kit, test: unchanged_parts, filter: a_copy_made_during_a_save_is_not_the_workbooks_file }
   - cargo-test: { package: kition-sheet-kit, test: export, filter: an_export_as_an_excel_workbook_says_what_it_leaves_out }
   - cargo-test: { package: kition-sheet-kit, test: export, filter: an_export_as_an_excel_workbook_names_what_it_converts }
   - cargo-test: { package: kition-sheet-xlsx, filter: converted_tests }
   - cargo-test: { package: kition-sheet, test: export, filter: a_ksheet_is_exported_to_a_new_xlsx_and_the_answer_says_what_is_left_out }
+  - cargo-test: { package: kition-sheet, test: not_kept, filter: an_export_says_what_of_the_opened_file_may_not_be_in_it }
 expected:
   - actual: out:exit
     compare: exit

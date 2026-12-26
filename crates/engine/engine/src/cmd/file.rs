@@ -120,7 +120,10 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
     // another name or format is a copy.
     let own = d.ksheet.is_none() && d.path.as_deref() == Some(path.as_str());
     let missing = if own { d.missing_assets() } else { 0 };
-    let bytes = if own { crate::io::file_bytes(d, &path)? } else { copy_bytes(d, &path)? };
+    if !own {
+        whole(d, &path)?;
+    }
+    let bytes = crate::io::file_bytes(d, &path)?;
     s.write_path(&path, &bytes)?;
     let kind = crate::io::FileKind::from_path(&path).unwrap_or(crate::io::FileKind::Xlsx);
     // Only a full-fidelity format clears the dirty flag and becomes the document's file.
@@ -145,14 +148,20 @@ fn save_as(s: &mut Session, p: &Json) -> Result<Json> {
     save(s, p)
 }
 
-/// The workbook as a file named `name` beside its own (a copy, a template, a sheet as text): the one
-/// place such a file is made. One that carries the pictures and kept parts itself is refused while
-/// some are missing, with how many: it would lack them, and nothing would say so.
-fn copy_bytes(d: &DocState, name: &str) -> Result<Vec<u8>> {
+/// A file named `name` that carries the pictures and kept parts itself is refused while some are
+/// missing, with how many: it would lack them, and nothing would say so.
+fn whole(d: &DocState, name: &str) -> Result<()> {
     if crate::io::carries_assets(Some(name)) {
         d.holds_its_assets()?;
     }
-    crate::io::file_bytes(d, name)
+    Ok(())
+}
+
+/// The workbook as a file named `name` beside its own (a copy, a template, a sheet as text): the one
+/// place such a file is made.
+fn copy_bytes(d: &DocState, name: &str) -> Result<Vec<u8>> {
+    whole(d, name)?;
+    crate::io::copy_bytes(d, name)
 }
 
 fn save_bytes(s: &mut Session, p: &Json) -> Result<Json> {

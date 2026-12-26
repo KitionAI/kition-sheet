@@ -111,6 +111,19 @@ fn what_a_file_loses_is_told_when_it_opens() {
     assert_eq!(told(&again, Severity::Info), kept);
 }
 
+/// An export made over the opened file may still hold what the workbook does not have of it, as here,
+/// so it is said that it may not.
+#[test]
+fn an_export_says_what_of_the_opened_file_may_not_be_in_it() {
+    let mut doc = SheetDocument::open("Plan.xlsx", &file()).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
+    let answer = doc.execute("file.export", json!({ "format": "xlsx" })).unwrap();
+    let said = format!("May be left out, of the file that was opened: {DATES}.");
+    assert_eq!((answer["note"].as_str(), notice(&doc)), (Some(&*said), format!("The Excel file may not hold all of this workbook:\n{said}")));
+    let export = kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap();
+    assert!(part(&export, "xl/worksheets/sheet1.xml").unwrap().contains(FILTER));
+}
+
 #[test]
 fn what_is_lost_without_harm_is_information_and_no_notice() {
     let views = |name: &str, text: String| match name {

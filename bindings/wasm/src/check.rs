@@ -78,28 +78,46 @@ fn plain_pivots(wb: &Workbook) -> impl Iterator<Item = (&Sheet, &PivotTable, Str
     })
 }
 
-/// What an Excel workbook written of this one (`file.export` to `.xlsx` or `.xltx`) does not hold, a
-/// line each, with what its writer had to `converted`; none when it holds all of it.
-pub fn left_out(wb: &Workbook, read: &ReadReport, converted: &[Converted], format: &str) -> Vec<String> {
+/// What an Excel workbook made of this one (`file.export` to `.xlsx` or `.xltx`) does not hold.
+pub struct LeftOut {
+    /// A line each; none when the file holds all of it.
+    lines: Vec<String>,
+    /// Some of it is certainly not in the file. Of what the workbook does not have of the file that was
+    /// opened, that one's part may still hold it.
+    sure: bool,
+}
+
+impl LeftOut {
+    /// The `note` of the answer.
+    pub fn note(&self) -> Option<String> {
+        (!self.lines.is_empty()).then(|| self.lines.join(" "))
+    }
+
+    /// What the person who exports it in the editor is told.
+    pub fn notice(&self) -> Option<String> {
+        let does = if self.sure { "does" } else { "may" };
+        (!self.lines.is_empty()).then(|| format!("The Excel file {does} not hold all of this workbook:\n{}", self.lines.join("\n")))
+    }
+}
+
+/// What such a file of `format` does not hold, with what its writer had to `converted`.
+pub fn left_out(wb: &Workbook, read: &ReadReport, converted: &[Converted], format: &str) -> LeftOut {
     const TOLD: usize = 5;
     let mut lines: Vec<String> = Vec::new();
     if wb.kept.has_macros() {
         lines.push(format!("The workbook's macros are left out: a .{format} file holds none."));
     }
     lines.extend(plain_pivots(wb).map(|(_, _, told)| told));
-    lines.extend(read.losses().map(|lost| format!("Not kept from the file that was opened: {}.", lost.trim_end_matches('.'))));
+    let conversions = conversions(wb, converted);
+    let sure = !lines.is_empty() || !conversions.is_empty();
+    lines.extend(read.losses().map(|lost| format!("May be left out, of the file that was opened: {}.", lost.trim_end_matches('.'))));
     let more = lines.len().saturating_sub(TOLD);
     lines.truncate(TOLD);
     if more > 0 {
         lines.push(format!("And {more} more, which sheet_check lists."));
     }
-    lines.extend(conversions(wb, converted));
-    lines
-}
-
-/// What the person is told of an Excel file that leaves out `lines` ([`left_out`]) of the workbook.
-pub fn left_out_notice(lines: &[String]) -> String {
-    format!("The Excel file does not hold all of this workbook:\n{}", lines.join("\n"))
+    lines.extend(conversions);
+    LeftOut { lines, sure }
 }
 
 /// What the writer of an Excel file had to put there otherwise than the workbook has it, a line for

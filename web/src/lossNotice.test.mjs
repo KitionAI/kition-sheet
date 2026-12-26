@@ -43,6 +43,14 @@ test('what an exported Excel file leaves out is told the same way', () => {
   })
 })
 
+test('what of the opened file an exported one may lack is told as that', () => {
+  const exported = 'The Excel file may not hold all of this workbook:\nMay be left out, of the file that was opened: an embedded object (OLE…) was skipped.'
+  assert.deepEqual(lossNotice(exported, translator('zh-CN')), {
+    title: '导出的 Excel 文件可能没有包含此工作簿的全部内容：',
+    description: '所打开文件中可能没有写入的内容：跳过了一个嵌入对象（OLE 等）',
+  })
+})
+
 test('another notice is no loss', () => {
   assert.equal(lossNotice('Nothing to paste.', (line) => line), null)
 })

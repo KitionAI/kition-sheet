@@ -91,8 +91,8 @@ fn a_file_says_what_it_has_otherwise_than_the_workbook() {
     assert_eq!(strokes, [(InkTool::Pencil, blue.clone().with_alpha(0.3)), (InkTool::Highlighter, blue)], "the pen's own opacity");
 }
 
-/// A sheet that nobody changed stays as the file has it, an error only newer files hold too; one
-/// that was changed is written from the workbook.
+/// What nobody changed stays as the file has it, an error only newer files hold too, also in a sheet
+/// that was changed elsewhere. Where the sheet's rows moved, all its cells are the workbook's.
 #[test]
 fn what_stays_as_the_file_has_it_is_not_said() {
     const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -134,15 +134,20 @@ fn what_stays_as_the_file_has_it_is_not_said() {
     ]);
     let (read, _, names) = read_xlsx_named(&file).unwrap();
     let source = Source::read(names.format(), file, ());
-    let over = |now: &Workbook| {
-        let (written, said) = converted(|| write_over(now, &read, source.file().unwrap(), &names, "xlsx", &|| false));
+    let over = |now: &Workbook, stays: bool| {
+        let (written, said) = converted(|| write_over(now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &|_| stays));
         (read_xlsx(&written.unwrap().0).unwrap().0.sheet(0).unwrap().value(at("A1")), said)
     };
     let mut renamed = read.clone();
     renamed.sheet_mut(0).unwrap().name = "Plan".into();
-    assert_eq!(over(&renamed), (Value::Error(CellError::Calc), vec![]));
+    assert_eq!(over(&renamed, true), (Value::Error(CellError::Calc), vec![]));
     let mut changed = read.clone();
     changed.sheet_mut(0).unwrap().set_cell(at("B1"), Cell::value(Value::Number(5.0)));
     let error = Converted { how: Conversion::ErrorValue, sheet: 0, at: Place::Cell(at("A1")) };
-    assert_eq!(over(&changed), (Value::Error(CellError::Value), vec![error]));
+    assert_eq!(over(&changed, true), (Value::Error(CellError::Calc), vec![]));
+    assert_eq!(over(&changed, false), (Value::Error(CellError::Value), vec![error]));
+    // The cell itself was changed: its error is the workbook's now.
+    let mut other = read.clone();
+    other.sheet_mut(0).unwrap().set_cell(at("A1"), Cell::value(Value::Error(CellError::Circ)));
+    assert_eq!(over(&other, true), (Value::Number(0.0), vec![error]));
 }

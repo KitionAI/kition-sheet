@@ -183,6 +183,25 @@ fn a_file_nobody_changed_is_saved_as_it_is() {
     }
 }
 
+/// The host was given the file, and a copy goes elsewhere before it says that the file was saved: the
+/// next save goes by the file still.
+#[test]
+fn a_copy_made_during_a_save_is_not_the_workbooks_file() {
+    let mut stored = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, data) in parts(&foreign()) {
+        stored.start_file(name.as_str(), plain).unwrap();
+        stored.write_all(&data).unwrap();
+    }
+    let file = stored.finish().unwrap().into_inner();
+    let mut doc = open(&file);
+    assert!(save(&doc) == file);
+    run(&mut doc, "file.export", json!({"format": "xltx"}));
+    doc.bytes_as("Copy.xltx").unwrap();
+    doc.mark_saved();
+    assert!(save(&doc) == file, "{:?}", differences(&file, &save(&doc)));
+}
+
 #[test]
 fn a_number_changed_leaves_every_other_part_as_it_was() {
     let file = foreign();

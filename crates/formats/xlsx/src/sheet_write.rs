@@ -118,14 +118,14 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         rels.reserve(sheet.kept.rels.iter().map(|r| r.id.as_str()));
     }
     let Some(sheet) = wb.sheet(si) else { return Ok((String::new(), rels)) };
-    crate::converted::sheet(si);
+    crate::converted::sheet(si, id);
     let char_px = kition_sheet_model::units::workbook_char_px(wb);
 
     // Table header cells must hold the column names as text: one that does stays as it is.
     let mut overrides: BTreeMap<CellRef, String> = BTreeMap::new();
     let (written, plain): (Vec<&Table>, Vec<&Table>) = sheet.tables.iter().partition(|t| writes_table(t));
     for t in plain {
-        crate::converted::object(Conversion::Table, t.id);
+        crate::converted::object(Conversion::Table, t.id, ());
     }
     let tables: Vec<(&Table, Vec<String>)> = written.into_iter().map(|t| (t, table_columns(t))).collect();
     for (t, cols) in &tables {
@@ -136,7 +136,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
                 if cell.is_some_and(|c| c.formula.is_none() && matches!(&c.value, Value::Text(text) if **text == **name)) {
                     continue;
                 }
-                crate::converted::cell(Conversion::HeaderCell, at);
+                crate::converted::cell(Conversion::HeaderCell, at, (name, cell.map(|c| c.style)));
                 overrides.insert(at, name.clone());
             }
         }
@@ -574,7 +574,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         let mut objs: Vec<Obj<'_>> = vec![];
         for img in &sheet.images {
             if img.data.is_empty() {
-                crate::converted::object(Conversion::Picture, img.id);
+                crate::converted::object(Conversion::Picture, img.id, ());
                 continue;
             }
             out.images += 1;
@@ -592,11 +592,11 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             out.charts += 1;
             let rid = if crate::chartex::is_chartex(kition_sheet_model::Plot::of(ch)) {
                 let n = out.charts;
-                // 1 is a new chart's, the look of a chart that has none.
-                if ch.style.is_some_and(|style| style != 1) {
-                    crate::converted::object(Conversion::ChartStyle, ch.id);
-                }
                 let xml = crate::chartex::write_chartex(wb, si, ch, &mut out.chart_names);
+                // 1 is a new chart's, the look of a chart that has none.
+                if let Some(style) = ch.style.filter(|style| *style != 1) {
+                    crate::converted::object(Conversion::ChartStyle, ch.id, (style, &xml));
+                }
                 out.part(&format!("xl/charts/chartEx{n}.xml"), Some(crate::chartex::CT_CHARTEX), xml.into_bytes());
                 out.is(&format!("xl/charts/chartEx{n}.xml"), Role::Chart(ch.id));
                 // Readers expect a chartex part's style and colour parts.
@@ -728,7 +728,6 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         s.push_str("</x14:sparklineGroups></ext></extLst>");
     }
     s.push_str("</worksheet>");
-    crate::converted::part(&s);
     Ok((s, rels))
 }
 
@@ -764,8 +763,11 @@ fn write_cell(
         v => v,
     };
     // A formula's is what it gave last; a cell's own value is another one in the file.
-    if formula.is_none() && extra.is_none() && matches!(value, Value::Error(CellError::Circ | CellError::Spill | CellError::Calc)) {
-        crate::converted::cell(Conversion::ErrorValue, c);
+    if let Value::Error(error @ (CellError::Circ | CellError::Spill | CellError::Calc)) = value
+        && formula.is_none()
+        && extra.is_none()
+    {
+        crate::converted::cell(Conversion::ErrorValue, c, (style, error));
     }
     let value = match value {
         Value::Error(CellError::Circ) => Value::Number(0.0),

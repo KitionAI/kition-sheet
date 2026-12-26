@@ -729,7 +729,7 @@ fn write_ink(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, f64, f64
     let (w_emu, h_emu) = (emu(bx.2.max(0.0)), emu(bx.3.max(0.0)));
     let stroke = sh.ink.first();
     if stroke.is_some_and(|st| st.points.iter().any(|p| p[2] != NO_PRESSURE)) {
-        crate::converted::object(Conversion::InkPressure, sh.id);
+        crate::converted::object(Conversion::InkPressure, sh.id, ());
     }
     let color = stroke.and_then(|st| Some((kition_sheet_model::stored::stored_colour(st.color.as_ref()?).ok()?, st.tool)));
     let tool = color.as_ref().filter(|(c, _)| c.alpha.is_some()).and_then(|(_, tool)| INK_TOOLS.iter().find(|(_, t)| t == tool));
@@ -981,7 +981,7 @@ fn write_shape_as_sp(s: &mut String, sh: &Shape, (id, n): (u32, u32), bx: (f64, 
         return;
     }
     if sh.kind == ShapeKind::Icon {
-        crate::converted::object(Conversion::Icon, sh.id);
+        crate::converted::object(Conversion::Icon, sh.id, ());
     }
     let tx = sh.kind == ShapeKind::TextBox;
     let _ = write!(

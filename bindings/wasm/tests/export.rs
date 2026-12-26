@@ -241,6 +241,49 @@ fn a_copy_names_what_it_holds_by_the_ids_of_now() {
     assert_eq!(ids("file.saveBytes", &taken), now);
 }
 
+/// The ids stand beside the sheets as they went into the file: beside one that is the opened file's
+/// still, and beside one that was merged with it, where the second table is the only one now.
+#[test]
+fn a_copy_over_the_opened_file_names_what_each_sheet_holds() {
+    let values = json!([["Region", "Sales"], ["North", 120], ["South", 80]]);
+    let mut doc = SheetDocument::create("Sales.xlsx", 0, 0).unwrap();
+    for (command, params) in [
+        ("range.setValues", json!({ "range": "A1", "values": values })),
+        ("range.setValues", json!({ "range": "D1", "values": values })),
+        ("table.insert", json!({ "range": "A1:B3", "name": "First" })),
+        ("table.insert", json!({ "range": "D1:E3", "name": "Second" })),
+        ("sheet.insert", json!({ "name": "Other" })),
+        ("range.setValues", json!({ "range": "A1", "values": values })),
+        ("table.insert", json!({ "range": "A1:B3", "name": "Third" })),
+    ] {
+        doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+    }
+    let file = doc.save(None).unwrap();
+    let read = |bytes: &[u8]| kition_sheet_engine::io::open_bytes("Copy.xlsx", bytes).unwrap().0;
+    let tables = |wb: &Workbook, sheet: &str| -> Vec<(u32, String)> {
+        let sheet = wb.sheets.iter().find(|one| one.name == sheet).unwrap();
+        assert_eq!(sheet.identities.tables, sheet.tables.iter().map(|table| table.id).collect::<Vec<_>>(), "{}", sheet.name);
+        sheet.tables.iter().map(|table| (table.id, table.name.clone())).collect()
+    };
+    let was = read(&file);
+
+    let mut doc = SheetDocument::open("Sales.xlsx", &file).unwrap();
+    doc.execute("sheet.activate", json!({ "sheet": "Sheet1" })).unwrap();
+    doc.execute("select.set", json!({ "range": "A2" })).unwrap();
+    doc.execute("table.convertToRange", json!({})).unwrap();
+    doc.execute("cell.set", json!({ "cell": "H1", "input": "new" })).unwrap();
+    let export = bytes(&doc.execute("file.export", json!({ "format": "xlsx" })).unwrap());
+    let now = read(&export);
+    assert_eq!(tables(&now, "Other"), tables(&was, "Other"));
+    assert_eq!(tables(&now, "Sheet1"), tables(&was, "Sheet1")[1..], "the second table is still that one");
+    let ids = |wb: &Workbook| wb.sheets.iter().map(|sheet| sheet.identities.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&now), ids(&read(&doc.save(None).unwrap())), "as a save has them");
+    for (now, was) in ids(&now).iter().zip(&ids(&was)) {
+        assert_eq!((&now.object, &now.axes[0][0], &now.axes[1][0]), (&was.object, &was.axes[0][0], &was.axes[1][0]));
+        assert!(!now.cells.is_empty(), "who wrote each cell");
+    }
+}
+
 /// What an Excel workbook does not hold of the workbook is said in the answer's `note`: a pivot table
 /// whose source is gone, macros (an `.xlsx` holds none), and what the file that was opened had and
 /// the workbook does not.

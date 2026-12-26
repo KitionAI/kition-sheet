@@ -275,6 +275,12 @@ fn written<K>(
             }
         }
     }
+    // The cells of these sheets are this kit's, also those nobody changed.
+    for (id, name) in wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, called.names.get(&Role::Sheet(sheet.sheet_id))?))) {
+        if own.contains(&normalize(name)) || !stays(id) && before.get(name) != bare.get(name) {
+            crate::converted::anew(id);
+        }
+    }
     if ids && aside.iter().any(|part| theirs.get(part).is_some()) {
         theirs = without(&theirs, holder, &aside);
     }

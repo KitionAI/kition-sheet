@@ -250,10 +250,11 @@ impl SheetDocument {
         if kition_sheet_engine::io::is_ksheet(name, &[]) {
             return self.session.ksheet_bytes().map_err(engine_error);
         }
+        let state = self.doc_state()?;
         if kition_sheet_engine::io::carries_assets(Some(name)) {
-            self.doc_state()?.holds_its_assets().map_err(engine_error)?;
+            state.holds_its_assets().map_err(engine_error)?;
         }
-        kition_kit::KitDocument::save(self, Some(name))
+        kition_sheet_engine::io::copy_bytes(state, name).map_err(engine_error)
     }
 
     /// The replicated state, the KDM state made first if there is none yet.

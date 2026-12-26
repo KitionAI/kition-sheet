@@ -303,8 +303,18 @@ pub fn excel_format(path: &str) -> Option<&'static str> {
 /// was read from ([`crate::opened`]), any other as a file of its own; with the ids its objects have
 /// now ([`crate::file_ids`]).
 pub fn file_bytes(d: &crate::DocState, path: &str) -> Result<Vec<u8>> {
+    written(d, &d.opened, path)
+}
+
+/// The same for a copy, which goes elsewhere: what the workbook is saved over stays its own file,
+/// also when a save of it is under way and the host says next that it reached the file.
+pub fn copy_bytes(d: &crate::DocState, path: &str) -> Result<Vec<u8>> {
+    written(d, &d.opened.clone(), path)
+}
+
+fn written(d: &crate::DocState, opened: &crate::opened::Opened, path: &str) -> Result<Vec<u8>> {
     use crate::file_ids::with_ids;
-    match d.opened.write(d, path, Some(with_ids))? {
+    match opened.write(d, path, Some(with_ids))? {
         Some(bytes) => Ok(bytes),
         None => save_bytes(&with_ids(&d.wb, d.kdm())?, path),
     }
