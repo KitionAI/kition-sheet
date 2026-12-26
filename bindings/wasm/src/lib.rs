@@ -372,9 +372,28 @@ impl SheetDocument {
         kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent) || self.session.undo_scope() == kition_sheet_engine::UndoScope::Agent
     }
 
+    /// Whether a host's running call (`origin: "system"`) of `command` is in the form `sheet_commands`
+    /// lists, as an agent's is: it takes and answers ids. What the list leaves out (a command, a
+    /// parameter or a value kept for the editor) has the editor's form alone.
+    fn listed_for_host(&self, command: &str, params: &Json) -> bool {
+        !self.by_agent() && kition_kit::dispatch::takes_listed_form(self.session.origin().kind) && agent::refuse(command, params).is_ok()
+    }
+
+    /// `answer` with what it names by the tools' ids ([`agent::show`]).
+    fn with_ids(&self, command: &str, answer: Json) -> Json {
+        match self.doc_state() {
+            Ok(state) => agent::show(&state.wb, command, answer),
+            Err(_) => answer,
+        }
+    }
+
     /// [`KitDocument::execute`]'s work: the tool ids, and an agent's command that names what it
     /// acts on run apart from the editor's state.
     fn execute_step(&mut self, command: &str, params: Json) -> Result<Json, String> {
+        if self.listed_for_host(command, &params) {
+            let answer = self.execute_unchecked(command, agent::complete(command, params))?;
+            return Ok(self.with_ids(command, answer));
+        }
         if !self.by_agent() {
             return self.execute_unchecked(command, params);
         }
@@ -386,10 +405,7 @@ impl SheetDocument {
             agent::refuse_no_comment(&state.wb, command, &params)?;
         }
         let answer = self.execute_unchecked(command, agent::complete(command, params))?;
-        Ok(match self.doc_state() {
-            Ok(state) => agent::show(&state.wb, command, answer),
-            Err(_) => answer,
-        })
+        Ok(self.with_ids(command, answer))
     }
 
     /// [`Self::execute_step`] without what an agent's call is refused or shown.
@@ -402,7 +418,11 @@ impl SheetDocument {
             return self.export(params);
         }
         let agent = kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent);
-        if !agent || context::moves_the_editor(command) || !Self::names_target(&params) {
+        let active = self.doc_state().map(|state| state.wb.active_sheet).ok();
+        // A step in the tools' form whose ids are another sheet's acts there, in an open file too:
+        // the command knows an object by its number, which only that sheet has.
+        let elsewhere = implied.is_some() && implied != active && (self.by_agent() || self.listed_for_host(command, &params));
+        if !(agent || elsewhere) || context::moves_the_editor(command) || !Self::names_target(&params) {
             return self.run_command(command, params);
         }
         let kept = self.editor_snapshot();
@@ -630,7 +650,8 @@ impl SheetDocument {
         if !pointing && SHEET_TAB_COMMANDS.contains(&command) && self.editing.is_some() {
             self.commit_or_drop();
         }
-        let by_agent = self.by_agent();
+        // Whose call is told what it lacks: an agent's, and a host's in the tools' form.
+        let told = self.by_agent() || self.listed_for_host(command, &params);
         let mut lacks = None;
         let result = self.session.execute(command, params).map_err(engine_error);
         if result.is_ok()
@@ -643,8 +664,8 @@ impl SheetDocument {
         for request in self.session.take_ui_requests() {
             match request {
                 kition_sheet_engine::UiRequest::EditCell(text) => self.begin_edit(text.as_deref()),
-                // An agent's call never opens a dialog: it is told what it lacks.
-                kition_sheet_engine::UiRequest::Dialog(name, _) if by_agent => lacks = lacks.or(agent::needs(&name)),
+                // Such a call never opens a dialog.
+                kition_sheet_engine::UiRequest::Dialog(name, _) if told => lacks = lacks.or(agent::needs(&name)),
                 kition_sheet_engine::UiRequest::Dialog(name, values) if self.session.undo_scope() == kition_sheet_engine::UndoScope::Person => {
                     self.dialog_asked = (self.dialog_asked.0 + 1, Some((name, values, command.to_string())));
                     // A new revision, so the editor reads the request even when nothing else changed.
@@ -3995,13 +4016,16 @@ pub mod web {
             self.0.can_redo()
         }
 
-        /// `origin` is the KDM's commit form, the JSON array `[kind, principal, label]`.
+        /// `origin` is the KDM's commit form, the JSON array `[kind, principal, label]`; `published`:
+        /// the call is in the form `sheet_commands` lists (a host's step through the tools).
         #[wasm_bindgen(js_name = executeAs)]
-        pub fn execute_as(&mut self, command: &str, params: &str, origin: &str) -> Result<String, JsError> {
+        pub fn execute_as(&mut self, command: &str, params: &str, origin: &str, published: Option<bool>) -> Result<String, JsError> {
             let params = kition_kit::parse_params(params).map_err(error)?;
             let origin =
                 kition_sheet_engine::Origin::decode(origin).ok_or_else(|| error(format!("origin is not [kind, principal, label]: {origin}")))?;
-            self.0.execute_as(command, params, &origin).map(|value| value.to_string()).map_err(error)
+            kition_kit::dispatch::in_page(origin.kind, published.unwrap_or(false), || self.0.execute_as(command, params, &origin))
+                .map(|value| value.to_string())
+                .map_err(error)
         }
 
         /// No bytes: pictures and kept parts travel as asset references (kit-data sheet.md Q6),

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- What an app writes into a workbook through the kit's tools (a host's steps, `origin: "system"`) is taken and answered as an agent's is: `drawing.insert` answers `drawing:1`, a table `table:1:1`, a sheet `sheet:2`, in a closed workbook and in an open one. It answered the editor's own numbers, which the next step could not use. A step that lacks a value says what to give, where the editor opened a dialog, and a step that names an object of another sheet than the one in view changes it there.
 - A picture of a sheet (Export as Picture) shows all of a text that runs on over the empty cells past the last used column, or before the first, as the grid and the PDF do. It was cut there, and in a large picture also every 4,096 pixels. A print area still cuts it.
 - `format.set` with nothing to set (`{}`, or a range alone) is refused for an agent and says what to give in `style`. It answered that it was done.
 - Drawing objects are placed and sized in points by every command, as their descriptions, `sheet_query` and the file have it: the frames, offsets and points of `drawing.*`, `chart.*`, pictures, icons and ink, given and answered. The commands took and answered pixels, so an object came out a quarter smaller than asked for, and a frame read and written back shrank it. A frame given back as it was read now changes nothing, and a level line in a group stays level when the group is moved.
