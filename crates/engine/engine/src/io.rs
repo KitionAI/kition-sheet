@@ -184,7 +184,10 @@ fn rename_first_sheet(wb: &mut Workbook, path: &str) {
 /// percentages and thousands separators as displayed, quoted where they hold the separator.
 fn displayed_csv(wb: &Workbook, sh: &Sheet, delim: char) -> Result<Vec<u8>> {
     let Some(r) = sh.used_range() else { return Ok(Vec::new()) };
-    fits_in_text(sh, 1)?;
+    // Every cell takes a separator, the empty ones too.
+    if r.count() > MAX_EMPTY_TEXT {
+        return Err(too_large_for_text(sh));
+    }
     let mut out = String::new();
     for row in r.start.row..=r.end.row {
         for col in r.start.col..=r.end.col {
@@ -205,22 +208,21 @@ fn displayed_csv(wb: &Workbook, sh: &Sheet, delim: char) -> Result<Vec<u8>> {
     Ok(out.into_bytes())
 }
 
-/// Most bytes a sheet's empty cells may take as text (the editor's engine has 4 GB in all).
+/// Most bytes a sheet's empty cells may take as CSV (the editor's engine has 4 GB in all).
 const MAX_EMPTY_TEXT: u64 = 256 * 1024 * 1024;
+/// Most bytes of a sheet as a web page.
+const MAX_PAGE: usize = 512 * 1024 * 1024;
 
-/// Refuses to write as text (CSV, a web page) a sheet whose cells lie so far apart that the empty
-/// ones between them, `cell` bytes each, would take more than there is memory for.
-fn fits_in_text(sh: &Sheet, cell: u64) -> Result<()> {
-    let Some(r) = sh.used_range() else { return Ok(()) };
-    if r.count().saturating_mul(cell) <= MAX_EMPTY_TEXT {
-        return Ok(());
-    }
-    Err(EngineError::Other(format!(
+/// Why a sheet whose cells lie so far apart that the empty ones between them would take more than
+/// there is memory for is not written as text (CSV, a web page).
+fn too_large_for_text(sh: &Sheet) -> EngineError {
+    let r = sh.used_range().unwrap_or_default();
+    EngineError::Other(format!(
         "The sheet \"{}\" reaches from {} to {}: too large to write as text, where every empty cell between takes room too. Clear the cells far from the rest, or save it as .xlsx.",
         sh.name,
         r.start.a1(),
         r.end.a1()
-    )))
+    ))
 }
 
 /// Whether `path` names an Excel template (`.xltx`, `.xltm`).
@@ -299,10 +301,7 @@ pub fn save_bytes(wb: &Workbook, path: &str) -> Result<Vec<u8>> {
         FileKind::Csv => wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, ',')).unwrap_or_else(|| Ok(Vec::new())),
         FileKind::Tsv => wb.sheet(sheet).map(|sh| displayed_csv(wb, sh, '\t')).unwrap_or_else(|| Ok(Vec::new())),
         FileKind::Json => serde_json::to_vec_pretty(wb).map_err(|e| EngineError::Other(e.to_string())),
-        FileKind::Html => {
-            wb.sheet(sheet).map_or(Ok(()), |sh| fits_in_text(sh, "<td></td>".len() as u64))?;
-            Ok(to_html(wb, sheet).into_bytes())
-        }
+        FileKind::Html => Ok(to_html(wb, sheet)?.into_bytes()),
     }
 }
 
@@ -350,7 +349,7 @@ pub(crate) fn range_html(wb: &Workbook, sheet: usize, r: RangeRef, plain_text: &
         return None;
     }
     let sh = wb.sheet(sheet)?;
-    let mut out = ClipboardHtml(String::new());
+    let mut out = Bounded { text: String::new(), most: CLIPBOARD_HTML_MAX_BYTES };
     out.write_str("<table style=\"border-collapse:collapse;font-family:Calibri,Carlito,Arial,sans-serif;font-size:11pt\">").ok()?;
     for row in r.start.row..=r.end.row {
         if sh.is_row_hidden(row) {
@@ -397,56 +396,80 @@ pub(crate) fn range_html(wb: &Workbook, sheet: usize, r: RangeRef, plain_text: &
         out.write_str("</tr>").ok()?;
     }
     out.write_str("</table>").ok()?;
-    Some(out.0)
+    Some(out.text)
 }
 
-/// Enforce the budget while escaping, before HTML expansion can allocate a large string.
-struct ClipboardHtml(String);
+/// Text of `most` bytes: what would make it longer is refused as it is written, before the memory
+/// for it is asked for.
+struct Bounded {
+    text: String,
+    most: usize,
+}
 
-impl std::fmt::Write for ClipboardHtml {
+impl std::fmt::Write for Bounded {
     fn write_str(&mut self, s: &str) -> std::fmt::Result {
-        if s.len() > CLIPBOARD_HTML_MAX_BYTES.saturating_sub(self.0.len()) {
+        if s.len() > self.most.saturating_sub(self.text.len()) {
             return Err(std::fmt::Error);
         }
-        self.0.push_str(s);
+        self.text.push_str(s);
         Ok(())
     }
 }
 
+/// The rows a web page has: those in view among the first 100,001.
+fn page_rows(sh: &Sheet, r: RangeRef) -> impl Iterator<Item = u32> + '_ {
+    (r.start.row..=r.end.row.min(r.start.row + 100_000)).filter(move |&row| !sh.is_row_hidden(row))
+}
+
+/// How many cells a web page has: those of its rows, a merged area being one.
+fn page_cells(sh: &Sheet) -> u64 {
+    let Some(r) = sh.used_range() else { return 0 };
+    let rows: Vec<u32> = page_rows(sh, r).collect();
+    let merged = sh.merges.iter().filter_map(|m| m.intersection(&r)).map(|m| {
+        let height = rows.partition_point(|&row| row <= m.end.row) - rows.partition_point(|&row| row < m.start.row);
+        (height as u64 * u64::from(m.width())).saturating_sub(1)
+    });
+    (rows.len() as u64 * u64::from(r.width())).saturating_sub(merged.sum())
+}
+
 /// A sheet as a standalone HTML table (Save as Web Page).
-pub fn to_html(wb: &Workbook, sheet: usize) -> String {
-    let Some(sh) = wb.sheet(sheet) else { return String::new() };
-    let mut out = String::new();
-    let _ = write!(
+pub fn to_html(wb: &Workbook, sheet: usize) -> Result<String> {
+    let Some(sh) = wb.sheet(sheet) else { return Ok(String::new()) };
+    // Told before it is written, by what the emptiest cell takes.
+    const EMPTY_CELL: &str = "<td style=\"text-align:left;\"></td>";
+    let mut out = Bounded { text: String::new(), most: MAX_PAGE };
+    if page_cells(sh).saturating_mul(EMPTY_CELL.len() as u64) > MAX_PAGE as u64 || write_page(&mut out, wb, sh).is_err() {
+        return Err(too_large_for_text(sh));
+    }
+    Ok(out.text)
+}
+
+fn write_page(out: &mut Bounded, wb: &Workbook, sh: &Sheet) -> std::fmt::Result {
+    write!(
         out,
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{}</title><style>table{{border-collapse:collapse;font-family:Calibri,Carlito,Arial,sans-serif;font-size:11pt}}td{{border:1px solid #d4d4d4;padding:2px 4px;white-space:nowrap}}</style></head><body><table>",
         esc(&sh.name)
-    );
+    )?;
     if let Some(r) = sh.used_range() {
-        for row in r.start.row..=r.end.row.min(r.start.row + 100_000) {
-            if sh.is_row_hidden(row) {
-                continue;
-            }
-            out.push_str("<tr>");
-            for col in r.start.col..=r.end.col {
+        for row in page_rows(sh, r) {
+            out.write_str("<tr>")?;
+            let mut col = r.start.col;
+            while col <= r.end.col {
                 let c = CellRef::new(row, col);
-                if sh.merges.iter().any(|m| m.contains(c) && m.start != c) {
+                let merged = sh.merges.iter().find(|m| m.contains(c));
+                // Past the cell, or the whole width of the merged area.
+                col = merged.map_or(col, |m| m.end.col) + 1;
+                if merged.is_some_and(|m| m.start != c) {
                     continue;
                 }
                 let css = html_cell_css(wb, sh, c);
-                let span = sh
-                    .merges
-                    .iter()
-                    .find(|m| m.start == c)
-                    .map(|m| format!(" rowspan=\"{}\" colspan=\"{}\"", m.height(), m.width()))
-                    .unwrap_or_default();
-                let _ = write!(out, "<td style=\"{css}\"{span}>{}</td>", esc(&crate::display::cell_text(wb, sh, c)));
+                let span = merged.map(|m| format!(" rowspan=\"{}\" colspan=\"{}\"", m.height(), m.width())).unwrap_or_default();
+                write!(out, "<td style=\"{css}\"{span}>{}</td>", esc(&crate::display::cell_text(wb, sh, c)))?;
             }
-            out.push_str("</tr>");
+            out.write_str("</tr>")?;
         }
     }
-    out.push_str("</table></body></html>");
-    out
+    out.write_str("</table></body></html>")
 }
 
 /// Reads a file from disk; commands read through [`crate::Session::read_path`], which a hosted
@@ -549,6 +572,23 @@ pub fn image_size(data: &[u8]) -> Option<(u32, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_stops_at_its_limit() {
+        let mut wb = Workbook::new();
+        let sheet = wb.sheet_mut(0).unwrap();
+        for row in 0..100 {
+            sheet.set_cell(CellRef::new(row, 0), kition_sheet_model::Cell::value(kition_sheet_core::Value::text("<b>&".repeat(20))));
+        }
+        let whole = to_html(&wb, 0).unwrap();
+        for most in [0, 1000, whole.len() - 1] {
+            let mut out = Bounded { text: String::new(), most };
+            assert!(write_page(&mut out, &wb, wb.sheet(0).unwrap()).is_err() && out.text.len() <= most, "{most}");
+        }
+        let mut out = Bounded { text: String::new(), most: whole.len() };
+        assert!(write_page(&mut out, &wb, wb.sheet(0).unwrap()).is_ok());
+        assert_eq!(out.text, whole);
+    }
 
     /// A minimal compound (CFB/OLE2) file — FAT in sector 0, directory in sector 1 — holding a
     /// root entry and the given stream names.

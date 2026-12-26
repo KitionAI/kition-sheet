@@ -42,6 +42,15 @@ fn a_cut_is_completed_by_its_own_paste() {
     let (mut s, copied) = cut();
     run(&mut s, "edit.paste", json!({ "at": "C1", "text": "2", "html": copied["html"] }));
     assert_eq!((input(&s, "A1"), input(&s, "C1")), (String::new(), "=1+1".into()));
+    // A clipboard that wrote the page over again, with its own quotes.
+    let html = copied["html"].as_str().unwrap().replace('"', "'");
+    let (mut s, _) = cut();
+    run(&mut s, "edit.paste", json!({ "at": "C1", "text": "2", "html": html }));
+    assert_eq!((input(&s, "A1"), input(&s, "C1")), (String::new(), "=1+1".into()));
+    let mut other = Session::new();
+    other.new_workbook();
+    run(&mut other, "edit.paste", json!({ "at": "C1", "text": "2", "html": html }));
+    assert_eq!(input(&other, "C1"), "=1+1", "another workbook takes the formula too");
     // A host that has the text alone.
     let (mut s, _) = cut();
     run(&mut s, "edit.paste", json!({ "at": "C1", "text": "2" }));

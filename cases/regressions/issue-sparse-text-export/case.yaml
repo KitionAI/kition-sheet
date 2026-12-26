@@ -3,7 +3,8 @@ id: regressions/issue-sparse-text-export
 feature: sheet.file.export-print
 intent: >-
   A sheet with a cell far from the rest is refused as CSV or a page, with the range it reaches
-  over, before the memory for it is asked for.
+  over, before the memory for it is asked for. A page is measured by what it would hold: rows out of
+  view take nothing, a merged area is one cell, and it is written up to the limit and no further.
 layer: gate
 dimension: robustness
 source:
@@ -16,8 +17,15 @@ steps:
       package: kition-sheet-engine
       test: text_files
       filter: a_sheet_too_sparse_for_text_is_refused
+  - cargo-test:
+      package: kition-sheet-engine
+      test: text_files
+      filter: a_page_is_measured_by_what_it_holds
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_page_stops_at_its_limit
 expected:
-  - actual: out:cargo-test
+  - actual: exit
     compare: exit
     value: 0
 since: "2026-12-25"

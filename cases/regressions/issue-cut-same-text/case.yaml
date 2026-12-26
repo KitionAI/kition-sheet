@@ -3,7 +3,8 @@ id: regressions/issue-cut-same-text
 feature: sheet.edit.clipboard
 intent: >-
   A cut is completed by its own paste only: the same text put on the clipboard by another
-  application is pasted as that text, and the cut cells stay.
+  application is pasted as that text, and the cut cells stay. The copy is known by what it carries,
+  also when the clipboard wrote its page over again.
 layer: gate
 dimension: data-safety
 source:

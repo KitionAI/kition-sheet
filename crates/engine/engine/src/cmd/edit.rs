@@ -968,7 +968,7 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     let html = if p.get("html").and_then(Json::as_bool) == Some(true) {
         // Kition Sheet's own copy of the cells rides along, for another workbook's paste.
         crate::io::range_html(&d.wb, sheet, range, &text)
-            .map(|html| html.replacen("<table ", &format!("<table {} ", clip_mark(&d.wb, sheet, range)), 1))
+            .map(|html| html.replacen("<table ", &format!("<table {CLIP_ATTR}=\"{}\" ", clip_mark(&d.wb, sheet, range)), 1))
     } else {
         None
     };
@@ -986,9 +986,9 @@ const CLIP_ATTR: &str = "data-kition-sheet";
 /// Most bytes that copy may take (encoded); larger copies keep only the HTML.
 const CLIP_PAYLOAD_MAX: usize = 4 * 1024 * 1024;
 
-/// The attribute with that copy; empty when it is too large.
+/// The attribute's value: that copy; empty when it is too large.
 fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef) -> String {
-    format!("{CLIP_ATTR}=\"{}\"", clip_payload(wb, sheet, range).unwrap_or_default())
+    clip_payload(wb, sheet, range).unwrap_or_default()
 }
 
 /// Whether an `edit.paste` of `p` gives what was put on the clipboard elsewhere: its text is not the
@@ -997,7 +997,8 @@ fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef) -> String {
 fn from_elsewhere(copied: Option<&Clipboard>, p: &Json) -> bool {
     let (Some(clip), Some(text)) = (copied, str_param(p, "text")) else { return true };
     clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])
-        || str_param(p, "html").is_some_and(|html| !html.contains(&clip_mark(&clip.wb, clip.sheet, clip.range)))
+        || str_param(p, "html")
+            .is_some_and(|html| crate::html_table::attribute(html, CLIP_ATTR).is_none_or(|mark| mark != clip_mark(&clip.wb, clip.sheet, clip.range)))
 }
 
 /// Whether the HTML an `edit.paste` gives is no copy of Kition Sheet's.
@@ -1039,9 +1040,7 @@ fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef) -> Option<String> 
 
 /// The copy Kition Sheet put in the clipboard's HTML ([`clip_payload`]), as a clipboard to paste.
 fn clip_from_html(html: &str, text: &str) -> Option<Clipboard> {
-    let start = html.find(&format!("{CLIP_ATTR}=\""))? + CLIP_ATTR.len() + 2;
-    let end = start + html.get(start..)?.find('"')?;
-    let bytes = crate::io::base64_decode(html.get(start..end)?)?;
+    let bytes = crate::io::base64_decode(&crate::html_table::attribute(html, CLIP_ATTR)?)?;
     let value: Json = serde_json::from_slice(&bytes).ok()?;
     let range = RangeRef::parse(value.get("range")?.as_str()?)?;
     let mut wb: Workbook = serde_json::from_value(value.get("workbook")?.clone()).ok()?;

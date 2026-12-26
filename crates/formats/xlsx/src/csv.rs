@@ -14,9 +14,9 @@ const CP1252: [u32; 32] = [
     0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
 ];
 
-/// Decodes CSV bytes: UTF-8/UTF-16 BOMs, else UTF-8, else GB 18030 (GBK: Chinese Windows'
-/// text, as spreadsheet apps save CSV there) when it decodes cleanly and holds Chinese, else
-/// Windows-1252.
+/// Decodes CSV bytes: UTF-8/UTF-16 BOMs, else UTF-8, also with a few broken bytes in it, else
+/// GB 18030 (GBK: Chinese Windows' text, as spreadsheet apps save CSV there) when it decodes
+/// cleanly and holds Chinese, else Windows-1252.
 pub fn decode_text(bytes: &[u8]) -> String {
     if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
         return String::from_utf8_lossy(rest).into_owned();
@@ -32,6 +32,9 @@ pub fn decode_text(bytes: &[u8]) -> String {
         return utf16(rest, false);
     }
     if std::str::from_utf8(bytes).is_err() {
+        if mostly_utf8(bytes) {
+            return String::from_utf8_lossy(bytes).into_owned();
+        }
         let (text, had_errors) = encoding_rs::GB18030.decode_without_bom_handling(bytes);
         if !had_errors
             && text
@@ -51,6 +54,17 @@ pub fn decode_text(bytes: &[u8]) -> String {
             })
             .collect(),
     }
+}
+
+/// Whether bytes that are no UTF-8 are such text all the same, broken in a few places (a text cut by
+/// its bytes): most characters outside ASCII read. In another encoding hardly any does.
+fn mostly_utf8(bytes: &[u8]) -> bool {
+    let (mut read, mut broken) = (0usize, 0usize);
+    for chunk in bytes.utf8_chunks() {
+        read += chunk.valid().chars().filter(|c| !c.is_ascii()).count();
+        broken += usize::from(!chunk.invalid().is_empty());
+    }
+    read >= 4 * broken
 }
 
 /// Picks comma, semicolon or tab: the candidate with the most consistent count per line

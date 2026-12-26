@@ -2,7 +2,8 @@ format: 1
 id: regressions/issue-xls-page-encoding
 feature: sheet.file.workbooks
 intent: >-
-  A web page named .xls opens as its table whatever its length and its encoding.
+  A web page named .xls opens as its table whatever its length and its encoding. A broken byte in a
+  UTF-8 page costs its own character, not the text around it.
 layer: gate
 dimension: data-safety
 source:

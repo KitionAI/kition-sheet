@@ -141,3 +141,10 @@ fn gbk_csv_reads_as_chinese() {
     // Latin-1 text that is not GBK stays Windows-1252.
     assert_eq!(crate::csv::decode_text(&[b'c', b'a', b'f', 0xE9]), "café");
 }
+
+#[test]
+fn a_broken_byte_does_not_make_utf8_another_encoding() {
+    let mut bytes = "姓名,城市\n张三,北京".as_bytes().to_vec();
+    bytes.truncate(bytes.len() - 1);
+    assert_eq!(decode_text(&bytes), "姓名,城市\n张三,北\u{FFFD}");
+}

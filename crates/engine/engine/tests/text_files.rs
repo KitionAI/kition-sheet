@@ -1,5 +1,6 @@
-//! Text files: a page saved as `.xls` is read whatever its size and encoding, and a sheet too wide
-//! and long to write as text is refused before the memory for it is asked for.
+//! Text files: a page saved as `.xls` is read whatever its size and encoding, also with a broken
+//! byte in it, and a sheet too wide and long to write as text is refused before the memory for it is
+//! asked for, by what would be written.
 
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_engine::Session;
@@ -33,6 +34,37 @@ fn a_page_in_a_chinese_encoding_named_xls_keeps_its_text() {
     bytes.extend_from_slice(b"</td><td>7</td></tr></table></html>");
     let (wb, _) = open_bytes("export.xls", &bytes).unwrap();
     assert_eq!((text(&wb, "A1"), wb.sheet(0).unwrap().value(CellRef::parse("B1").unwrap())), ("第1行".into(), Value::Number(7.0)));
+}
+
+#[test]
+fn a_page_with_a_broken_byte_named_xls_keeps_the_rest() {
+    let mut bytes = page("utf-8", 20).into_bytes();
+    let cut = bytes.windows(3).position(|w| w == "第".as_bytes()).unwrap() + 2;
+    bytes.remove(cut);
+    let (wb, _) = open_bytes("export.xls", &bytes).unwrap();
+    assert_eq!((text(&wb, "A1"), text(&wb, "A20")), ("\u{FFFD}1行".into(), "第20行".into()));
+}
+
+#[test]
+fn a_page_is_measured_by_what_it_holds() {
+    let page = |edits: &[(&str, serde_json::Value)]| {
+        let mut s = Session::new();
+        s.new_workbook();
+        for (command, params) in edits {
+            s.execute(command, params.clone()).unwrap_or_else(|e| panic!("{command} {params}: {e}"));
+        }
+        save_bytes(&s.doc().unwrap().wb, "x.html").map(|bytes| String::from_utf8(bytes).unwrap())
+    };
+    let set = |cell: &str, input: &str| ("cell.set", json!({ "cell": cell, "input": input }));
+    // Rows out of view are not written, and a merged area is one cell.
+    let hidden = page(&[set("A1", "1"), set("XFD20000", "x"), ("row.hide", json!({ "rows": "2:19999" }))]).unwrap();
+    assert_eq!((hidden.matches("<tr>").count(), hidden.matches("<td ").count()), (2, 2 * 16_384));
+    let merged = page(&[set("A1", "1"), set("XFD20000", "x"), ("cell.merge", json!({ "range": "A1:XFC20000" }))]).unwrap();
+    assert_eq!(merged.matches("<td ").count(), 20_001);
+    assert!(merged.contains("rowspan=\"20000\" colspan=\"16383\"") && merged.contains(">x</td>"));
+    // Every empty cell in view takes its element.
+    let error = page(&[set("A1", "1"), set("XFD1000", "x")]).unwrap_err().to_string();
+    assert!(error.contains("reaches from A1 to XFD1000: too large to write as text"), "{error}");
 }
 
 #[test]

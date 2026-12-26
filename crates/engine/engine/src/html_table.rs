@@ -190,6 +190,13 @@ fn attributes(mut s: &str) -> (Vec<(String, String)>, &str) {
     }
 }
 
+/// The value of the first attribute `name` in `html`, in either quotes or none, as whatever wrote the
+/// page over again has it.
+pub(crate) fn attribute(html: &str, name: &str) -> Option<String> {
+    let (attrs, _) = attributes(html.get(html.find(name)?..)?);
+    attr(&attrs, name).map(str::to_owned)
+}
+
 fn attr<'a>(attrs: &'a [(String, String)], name: &str) -> Option<&'a str> {
     attrs.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
 }
