@@ -252,7 +252,7 @@ pub fn settle_inputs(tx: &mut Tx<'_>, reserved: &[ObjectId], unread: &[ObjectId]
                     let canonical = crate::features::anchor_value(&mut inputs, host, &anchor)?;
                     let mut settled = frame.clone();
                     crate::features::put_anchor(&mut settled, canonical);
-                    if settled != frame {
+                    if !crate::features::same_frame(&frame, &settled) {
                         inputs.tx.set(&drawing, "frame", settled)?;
                     }
                 }

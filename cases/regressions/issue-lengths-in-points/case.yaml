@@ -28,6 +28,7 @@ steps:
   - cargo-test: { package: kition-sheet, test: object_lengths, filter: a_point_that_is_no_place_is_refused_by_name }
   - cargo-test: { package: kition-sheet-kit, filter: a_drag_lands_under_the_pointer_and_reads_in_points }
   - cargo-test: { package: kition-sheet-engine, filter: "cmd::lengths::" }
+  - cargo-test: { package: kdm-model, test: drawing_shapes, filter: stored_in_the_form_of_before }
   - cargo-test: { package: kition-sheet-xlsx, filter: the_members_of_a_wide_group_are_read_to_the_emu }
 expected:
   - actual: out:exit

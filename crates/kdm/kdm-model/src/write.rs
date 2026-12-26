@@ -260,6 +260,12 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         Ok(())
     }
 
+    /// Writes an object's frame, unless it stands there already, in either form of its lengths
+    /// ([`crate::features::same_frame`]).
+    fn set_frame(&mut self, object: &ObjectId, frame: Value) -> KdmResult<()> {
+        if crate::features::same_frame(&self.tx.get(object, "frame")?, &frame) { Ok(()) } else { self.set(object, "frame", frame) }
+    }
+
     fn create(&mut self, ty: &str, pairs: Vec<(&str, Value)>) -> KdmResult<ObjectId> {
         self.wrote = true;
         let fields: Map<String, Value> = pairs.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.to_owned(), v)).collect();
@@ -1486,7 +1492,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     if let Some(u) = used.get_mut(i) {
                         *u = true;
                     }
-                    self.set(&existing, "frame", frame)?;
+                    self.set_frame(&existing, frame)?;
                     self.set(&existing, "key", drawing_key(chart.id))?;
                     if i != place {
                         self.set(&existing, "z", json!(place))?;
@@ -1536,7 +1542,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     if let Some(u) = used.get_mut(i) {
                         *u = true;
                     }
-                    self.set(&existing, "frame", frame)?;
+                    self.set_frame(&existing, frame)?;
                     let was = crate::shapes::props(b)?;
                     self.wrote |= crate::shapes::write_members(self.tx, &existing, Some(&was), &props)?;
                     if i != place {
@@ -1589,7 +1595,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                     if let Some(u) = used.get_mut(i) {
                         *u = true;
                     }
-                    self.set(&existing, "frame", frame)?;
+                    self.set_frame(&existing, frame)?;
                     self.set(&existing, "props", props)?;
                     self.set(&existing, "id", drawing_key(img.id))?;
                     if b.data != img.data || b.mime != img.mime {

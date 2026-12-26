@@ -560,6 +560,23 @@ pub(crate) fn put_anchor(into: &mut Json, anchor: Json) {
     }
 }
 
+/// Whether the frame `stored` holds is the frame `now`, as [`anchor_value`] writes it. A length was
+/// written as the exact three quarters of its `f32` of pixels (99.99999618530273 for 100 points)
+/// where [`object_pt`](kition_sheet_model::forms::object_pt) writes the short number of the same
+/// pixels: writing the other form would be a change nobody made, and could win over another
+/// person's move.
+pub(crate) fn same_frame(stored: &Json, now: &Json) -> bool {
+    let mut stored = stored.clone();
+    for path in ["/from/dx", "/from/dy", "/width", "/height"] {
+        if let (Some(length), Some(short)) = (stored.pointer_mut(path), now.pointer(path))
+            && length.as_f64().zip(short.as_f64()).is_some_and(|(length, short)| length == px_to_pt(pt_to_px(short)))
+        {
+            *length = short.clone();
+        }
+    }
+    crate::write::same_json(&stored, now)
+}
+
 /// An object anchor back from its frame; a cell that is gone (a row deleted
 /// concurrently) is the sheet's corner.
 pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<kition_sheet_model::Anchor> {

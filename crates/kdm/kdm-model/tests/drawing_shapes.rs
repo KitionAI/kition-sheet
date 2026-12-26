@@ -6,7 +6,13 @@
 
 mod common;
 
-use common::{Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, edit, first, peer, sync};
+use common::{
+    Session, SharedBlobs, assert_kdm_state_clean, assert_same, assert_workbook_valid, at, draft, edit, first, merge, new_kdm_state, peer, person,
+    sync,
+};
+use kition_kit::kdm::KdmState;
+use kition_kit::session::KitSession;
+use kition_sheet_model::forms::{pt_to_px, px_to_pt};
 use kition_sheet_model::stored::{
     Color, ColorMod, CustomPath, Dash, DashPreset, Fill, Geom, Gradient, GradientStop, Line, LineCap, Paragraph, Rgb, Run, RunProps, SchemeSlot,
     TextBody, VerticalAlign, Warp,
@@ -180,4 +186,99 @@ fn an_art_text_warp_a_connector_end_and_a_move_all_stay() {
         (after[1].connection.as_ref().and_then(|c| c.start).map(|e| e.id), after[1].stroke.fill.clone()),
         (Some(12), Some(Fill::Solid(rgb(0x00AA00))))
     );
+}
+
+/// A workbook of two shapes 100 points wide, which no `f32` of pixels is exactly, and its KDM state
+/// with the shapes' lengths as they were written until 2026-12-26: 99.99999618530273.
+fn written_before(blobs: &SharedBlobs) -> KdmState {
+    let mut wb = Workbook::new();
+    let anchor = |a1: &str| Anchor { cell: at(a1), dx: pt_to_px(4.0), dy: 3.0, width: pt_to_px(100.0), height: 40.0, ..Anchor::default() };
+    if let Some(sheet) = wb.sheet_mut(0) {
+        sheet.shapes =
+            vec![Shape { id: 10, anchor: anchor("C3"), ..Default::default() }, Shape { id: 11, anchor: anchor("C9"), ..Default::default() }];
+    }
+    let (mut kdm_state, _) = new_kdm_state(&wb, blobs);
+    let shapes = kdm_state.objects_of_type("Shape");
+    kdm_state
+        .transact(&person("before"), |tx| {
+            for shape in &shapes {
+                let mut frame = tx.get(shape, "frame")?;
+                for path in ["/from/dx", "/from/dy", "/width", "/height"] {
+                    let length = frame.pointer_mut(path).unwrap_or_else(|| panic!("{path}"));
+                    *length = px_to_pt(pt_to_px(length.as_f64().unwrap_or_default())).into();
+                }
+                tx.set(shape, "frame", frame)?;
+            }
+            Ok(())
+        })
+        .unwrap_or_else(|error| panic!("write: {error}"));
+    kdm_state
+}
+
+/// Every shape's stored frame.
+fn frames(kdm_state: &KdmState) -> Vec<serde_json::Value> {
+    let frames = kdm_state.objects_of_type("Shape").iter().map(|shape| kdm_state.get(shape, "frame")).collect::<Result<_, _>>();
+    frames.unwrap_or_else(|error| panic!("frames: {error}"))
+}
+
+/// A frame a build before this one stored is the same frame: another change of the sheet does not
+/// write it again, so a move someone else made at the same time stays.
+#[test]
+fn a_frame_stored_in_the_form_of_before_is_not_written_again() {
+    let blobs = SharedBlobs::default();
+    let kdm_state = written_before(&blobs);
+    let stored = frames(&kdm_state);
+    assert_eq!(stored[0]["width"].as_f64(), Some(99.999_996_185_302_73), "{}", stored[0]);
+    let mut a = KitSession::from_kdm_state(kdm_state, Box::new(blobs.clone())).unwrap_or_else(|error| panic!("attach: {error}"));
+    let (mut b, base) = draft(&a, 2, &blobs);
+    for red in [0x110000, 0x220000, 0x330000] {
+        edit(&mut b, &blobs, |wb| {
+            if let Some(s) = wb.sheet_mut(0) {
+                s.shapes[0].fill = Fill::Solid(rgb(red));
+            }
+            vec![]
+        });
+    }
+    assert_eq!(frames(b.kdm_state()), stored, "a fill is not a place");
+    edit(&mut a, &blobs, |wb| {
+        if let Some(s) = wb.sheet_mut(0) {
+            s.shapes[0].anchor.cell = at("H20");
+            s.shapes[1].anchor.cell = at("H30");
+        }
+        vec![]
+    });
+    merge(&mut a, &b, &base).unwrap_or_else(|error| panic!("merge: {error}"));
+    assert_workbook_valid(&a.model().workbook);
+    assert_kdm_state_clean(a.kdm_state());
+    let after = a.model().workbook.sheet(0).map(|s| s.shapes.clone()).unwrap_or_default();
+    assert_eq!((after[0].anchor.cell, after[1].anchor.cell), (at("H20"), at("H30")), "the other person's moves stay");
+    assert_eq!(after[0].fill, Fill::Solid(rgb(0x330000)));
+}
+
+/// Settling a batch of direct writes leaves such a frame as it is too, and still rounds a length
+/// given to it.
+#[test]
+fn settling_leaves_a_frame_stored_in_the_form_of_before() {
+    let blobs = SharedBlobs::default();
+    let mut kdm_state = written_before(&blobs);
+    let stored = frames(&kdm_state);
+    let settle = |kdm_state: &mut KdmState, width: Option<f64>| {
+        let shape = kdm_state.objects_of_type("Shape").into_iter().next().unwrap_or_else(|| panic!("a shape"));
+        kdm_state
+            .transact(&person("t"), |tx| {
+                if let Some(width) = width {
+                    let mut frame = tx.get(&shape, "frame")?;
+                    frame["width"] = width.into();
+                    tx.set(&shape, "frame", frame)?;
+                }
+                kdm_model::settle_inputs(tx, &[], &[])
+            })
+            .unwrap_or_else(|error| panic!("settle: {error}"));
+    };
+    settle(&mut kdm_state, None);
+    assert_eq!(frames(&kdm_state), stored);
+    settle(&mut kdm_state, Some(100.000_001));
+    let now = frames(&kdm_state);
+    assert_eq!(now[0]["width"].as_f64(), Some(100.0), "a length given is the pixels' own number");
+    assert_eq!(now[1], stored[1]);
 }
