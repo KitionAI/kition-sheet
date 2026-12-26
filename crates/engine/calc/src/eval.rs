@@ -56,6 +56,9 @@ pub trait Host {
     fn cell_value(&mut self, sheet: usize, c: CellRef) -> Value;
     fn now_serial(&self) -> f64;
     fn random(&mut self) -> f64;
+    /// An expression is entered, and left: how deep the evaluation is nested.
+    fn enter(&mut self) {}
+    fn leave(&mut self) {}
     /// Called when a volatile or dynamic-reference function is used.
     fn note_volatile(&mut self) {}
     /// The spill range of the dynamic array anchored at `anchor` (`None`: it doesn't spill).
@@ -181,7 +184,9 @@ impl<'h> Evaluator<'h> {
             self.depth -= 1;
             return err(CellError::Calc);
         }
+        self.host.enter();
         let r = self.eval_inner(e);
+        self.host.leave();
         self.depth -= 1;
         r
     }
@@ -450,9 +455,22 @@ impl<'h> Evaluator<'h> {
                 }
             }
             _ => {
-                let x = self.value(a);
-                let y = self.value(b);
-                Ev::V(binary_values(op, &x, &y))
+                // `a+b+c+…` parses as a tree as deep as it has terms: its left side is worked out
+                // term by term, not nested.
+                let mut rest = vec![(op, b)];
+                let mut first = a;
+                while let Expr::Binary(op, a, b) = first
+                    && !matches!(op, BinOp::Range | BinOp::Union | BinOp::Intersect)
+                {
+                    rest.push((*op, b));
+                    first = a;
+                }
+                let mut x = self.value(first);
+                for (op, b) in rest.into_iter().rev() {
+                    let y = self.value(b);
+                    x = binary_values(op, &x, &y);
+                }
+                Ev::V(x)
             }
         }
     }

@@ -38,7 +38,8 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
 2. **Edits** change the model through copy-on-write bands; undo keeps the previous snapshot.
 3. **Recalc** marks dependents of changed cells dirty through the dependency graph (with range
    nodes for range dependents), evaluates in topological order, spills dynamic arrays and reports
-   `#SPILL!`/cycles. Volatile functions are always dirty.
+   `#SPILL!`/cycles. A chain of cells of any length is worked through on a list, not on the call
+   stack (1 MB in a browser). Volatile functions are always dirty.
 4. **Rendering**: the kit's editor reads display values (number formats applied in
    `engine/display.rs`) for the visible window only; charts render through `crates/engine/chart`
    primitives.

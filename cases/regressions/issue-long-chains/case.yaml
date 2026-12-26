@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-long-chains
+feature: sheet.formulas.references
+intent: >-
+  A chain of formulas far longer than the evaluation nests (a balance over 30,000 rows read from
+  above its first row, a column that adds up from the bottom, totals over many chains, a random
+  tangle) gives its values on the 1 MB stack a browser has, whatever order the cells are
+  calculated in; only a true circle is a circular reference, and iterating it still converges. A
+  formula of 2,000 chained operators is calculated.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/calc/tests/long_chains.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-calc
+      test: long_chains
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"

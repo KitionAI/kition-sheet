@@ -4,9 +4,9 @@
 //! answers "which formulas read this cell?": single-cell precedents in a hash map, ranges as row
 //! intervals per column (wide ranges per sheet), each an interval index so a lookup costs
 //! O(log n + matches) however many ranges share the column. After an edit, the dirty set is the
-//! transitive closure of dependents; it is evaluated in topological order, with on-demand
-//! evaluation as a safety net for dynamic references. Cycles produce `#CIRC!` unless iterative
-//! calculation is on.
+//! transitive closure of dependents, evaluated in row order; a formula that reads one not evaluated
+//! yet has it evaluated first, however long the chain ([`PassHost::settle`]). Cycles produce `#CIRC!`
+//! unless iterative calculation is on.
 
 use std::collections::{BTreeSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
@@ -374,12 +374,24 @@ impl Default for Calc {
     }
 }
 
+/// How deep formulas may be nested in one another while they are evaluated, in expressions entered
+/// (a formula counts as [`FORMULA_NESTS`]): a formula met deeper is evaluated on its own first. The
+/// stack a WebAssembly module has is 1 MB.
+const MAX_NESTED: usize = 200;
+const FORMULA_NESTS: usize = 4;
+
 struct PassHost<'a> {
     wb: &'a Workbook,
     exprs: &'a HashMap<Key, std::sync::Arc<Expr>>,
     results: HashMap<Key, Value>,
     pending: HashSet<Key>,
+    /// The formulas being evaluated, and those waiting for one they read ([`PassHost::settle`]).
     in_progress: HashSet<Key>,
+    /// A formula met too deep, and what else the ranges being read then hold: the evaluation under
+    /// way is given up, and gives no results, until these have their values.
+    put_off: Vec<Key>,
+    /// The formulas put off so far for a range that holds them.
+    queued: HashSet<Key>,
     /// New spills found during the pass: anchor → array.
     spills: HashMap<Key, std::sync::Arc<Array>>,
     /// Used range per sheet: the workbook doesn't change during a pass, and working it out walks
@@ -389,7 +401,8 @@ struct PassHost<'a> {
     now: f64,
     cycle: bool,
     cycles: Vec<Key>,
-    depth: usize,
+    /// Expressions entered and not left yet (see [`MAX_NESTED`]).
+    nested: usize,
     /// Iterative calculation: a formula met again while it is being evaluated reads the value it
     /// had at the previous iteration instead of failing.
     iterate: bool,
@@ -417,14 +430,37 @@ fn spill_blocked(host: &PassHost<'_>, (sheet, anchor): Key, a: &Array) -> bool {
 }
 
 impl PassHost<'_> {
+    /// Gives `k` its value, whatever it reads. A formula's precedents are evaluated as it reads them,
+    /// nested in it; where that gets too deep the evaluation is given up, the formula met there is
+    /// evaluated on its own, and then the first one again, which finds that value. So a chain of any
+    /// length takes twice the work and no more stack than a short one.
+    fn settle(&mut self, k: Key) {
+        let mut waiting = vec![k];
+        while let Some(&k) = waiting.last() {
+            self.in_progress.remove(&k);
+            self.compute(k);
+            if self.put_off.is_empty() {
+                waiting.pop();
+            } else {
+                // Met again before it has its value, `k` is part of a circle.
+                self.in_progress.insert(k);
+                // The one met too deep first.
+                waiting.extend(self.put_off.drain(..).rev());
+            }
+        }
+    }
+
     fn compute(&mut self, k: Key) -> Value {
         if let Some(v) = self.results.get(&k) {
             return v.clone();
         }
+        if !self.put_off.is_empty() {
+            return Value::Error(CellError::Circ);
+        }
         let Some(expr) = self.exprs.get(&k) else {
             return self.wb.sheet(k.0).map(|s| s.value(k.1)).unwrap_or_default();
         };
-        if self.in_progress.contains(&k) || self.depth > 2000 {
+        if self.in_progress.contains(&k) {
             self.cycle = true;
             self.cycles.push(k);
             if self.iterate {
@@ -435,21 +471,28 @@ impl PassHost<'_> {
             }
             return Value::Error(CellError::Circ);
         }
+        if self.nested > MAX_NESTED {
+            self.put_off.push(k);
+            return Value::Error(CellError::Circ);
+        }
         self.in_progress.insert(k);
-        self.depth += 1;
+        self.nested += FORMULA_NESTS;
         let expr = std::sync::Arc::clone(expr);
         let v = {
             let mut ev = Evaluator::new(self, k.0, k.1);
             ev.value(&expr)
         };
+        self.nested -= FORMULA_NESTS;
+        self.in_progress.remove(&k);
+        if !self.put_off.is_empty() {
+            return Value::Error(CellError::Circ);
+        }
         // A legacy array formula fills the range it was entered in.
         let legacy = self.wb.sheet(k.0).and_then(|s| s.cell(k.1)).and_then(|c| c.formula.as_ref()).and_then(|f| f.array);
         let v = match legacy {
             Some(range) => fit_to_range(v, range),
             None => v,
         };
-        self.depth -= 1;
-        self.in_progress.remove(&k);
         self.pending.remove(&k);
         // A blank cell shows as 0 in a formula's result, inside an array as well (`=A1:A3`,
         // FILTER or SORT of a range with blanks). GROUPBY and PIVOTBY lay out blank cells
@@ -572,8 +615,16 @@ impl Host for PassHost<'_> {
                 }
             }
         }
-        for (i, c) in formulas {
+        for &(i, c) in &formulas {
             let v = self.cell_value(sheet, c);
+            if !self.put_off.is_empty() {
+                // The rest of the range is evaluated before it is read again, so a range whose every
+                // cell ends a long chain is read twice, not once for each of them.
+                let rest = formulas.iter().map(|(_, c)| (sheet, *c)).filter(|k| self.pending.contains(k) && !self.in_progress.contains(k));
+                let rest: Vec<Key> = rest.filter(|k| self.queued.insert(*k)).collect();
+                self.put_off.extend(rest);
+                return out;
+            }
             if let Some(slot) = out.get_mut(i) {
                 *slot = v;
             }
@@ -610,6 +661,12 @@ impl Host for PassHost<'_> {
     fn used_range(&mut self, sheet: usize) -> Option<RangeRef> {
         let wb = self.wb;
         *self.used.entry(sheet).or_insert_with(|| wb.sheet(sheet).and_then(|s| s.used_range()))
+    }
+    fn enter(&mut self) {
+        self.nested += 1;
+    }
+    fn leave(&mut self) {
+        self.nested -= 1;
     }
     fn now_serial(&self) -> f64 {
         self.now
@@ -813,17 +870,19 @@ impl Calc {
                 results: HashMap::with_capacity_and_hasher(dirty.len(), Default::default()),
                 pending: exprs.keys().copied().collect(),
                 in_progress: HashSet::default(),
+                put_off: vec![],
+                queued: HashSet::default(),
                 spills: HashMap::default(),
                 used: HashMap::default(),
                 rng: &mut rng,
                 now,
                 cycle: false,
                 cycles: vec![],
-                depth: 0,
+                nested: 0,
                 iterate,
             };
             for k in dirty {
-                host.compute(*k);
+                host.settle(*k);
             }
             (host.results, host.spills, host.cycles)
         };
@@ -996,13 +1055,15 @@ pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> V
         results: HashMap::default(),
         pending: HashSet::default(),
         in_progress: HashSet::default(),
+        put_off: vec![],
+        queued: HashSet::default(),
         spills: HashMap::default(),
         used: HashMap::default(),
         rng: &mut rng,
         now: now_serial(wb.date_system),
         cycle: false,
         cycles: vec![],
-        depth: 0,
+        nested: 0,
         iterate: false,
     };
     let mut ev = Evaluator::new(&mut host, sheet, at);
