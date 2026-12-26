@@ -1,8 +1,9 @@
 /**
- * What the engine tells when the file that opened holds something the workbook does not (its
- * `lost_notice`): the sentence, then what is lost, a line each.
+ * What the engine tells when the file that opened holds something the workbook does not, and when
+ * an Excel file made of the workbook leaves something of it out (`lost_notice` and `left_out_notice`
+ * of its `check`): the sentence, then what is lost, a line each.
  */
-const LOST = /^Not all of this file is in the workbook that opened,[^\n]*\n([\s\S]+)$/
+const LOST = /^(?:Not all of this file is in the workbook that opened,|The Excel file does not hold all of this workbook:)[^\n]*\n([\s\S]+)$/
 
 /** How long it shows: it is read before a save may take the rest out of the file. */
 export const LOSS_NOTICE_MS = 30_000

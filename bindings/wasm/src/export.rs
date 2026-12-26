@@ -137,6 +137,10 @@ impl SheetDocument {
             let left_out = check::left_out(&state.wb, &state.read, &converted, &format);
             if !left_out.is_empty() {
                 answer["note"] = json!(left_out.join(" "));
+                // The export dialog and the File menu write the file and show no note.
+                if !self.through_tools() && !agent::agents_only() {
+                    self.notify(&check::left_out_notice(&left_out));
+                }
             }
         }
         Ok(answer)

@@ -58,6 +58,18 @@ export function copyPath(documentPath: string, documentName: string, extension: 
 }
 
 /**
+ * The workbook as an Excel workbook, by the command the export dialog and an agent run
+ * (`file.export`): the engine tells the person what of the workbook that file leaves out (its
+ * notice, `lossNotice.ts`). `run`: the session's, which answers JSON text.
+ */
+export async function exportedXlsx(run: (command: string, params: Record<string, unknown>) => Promise<string | null>): Promise<Uint8Array> {
+  const text = await run('file.export', { format: 'xlsx' })
+  if (text === null) throw new Error('the export did not run')
+  const { data } = JSON.parse(text) as { data: string }
+  return Uint8Array.from(atob(data), (character) => character.charCodeAt(0))
+}
+
+/**
  * Writes the workbook as `extension` beside it: the engine's bytes (`bytesAs`, which throws the
  * engine's error), written by the host (which throws the host's). Answers the path the host wrote.
  * A `.ksheet` only names the workbook's pictures: the host's store has them first, or nothing is

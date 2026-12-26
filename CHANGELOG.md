@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A `.ksheet` can be exported as an Excel workbook (`.xlsx`) by an agent (`sheet_export`) and from the export dialog. The answer says what an `.xlsx` does not hold of it, such as a pivot table whose source is gone, an icon, or an error value that Excel has no code for. The format was refused.
+- File › Export › Excel Workbook and the export dialog write the same file, and the editor says what it leaves out, in its own language. The menu's export said nothing, and the dialog did not show what the answer said.
 - An `.xlsx` keeps the letters of a table's header that have a format of their own, and the opacity of a pen's colour. The header came back in one format, the pen in the opacity of its tool.
 - An Excel file written after a table became cells again, or after the source of a pivot table was deleted, opens. It still named the table or the pivot table, and Kition Sheet did not open it; it opens such a file now too.
 - The one line `sheet_inspect` and the editor sum a workbook up with says what is in it: `2 sheets, 6 filled cells`, or `empty` for a new one. It was a size in pixels.

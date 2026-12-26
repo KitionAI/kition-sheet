@@ -97,6 +97,11 @@ pub fn left_out(wb: &Workbook, read: &ReadReport, converted: &[Converted], forma
     lines
 }
 
+/// What the person is told of an Excel file that leaves out `lines` ([`left_out`]) of the workbook.
+pub fn left_out_notice(lines: &[String]) -> String {
+    format!("The Excel file does not hold all of this workbook:\n{}", lines.join("\n"))
+}
+
 /// What the writer of an Excel file had to put there otherwise than the workbook has it, a line for
 /// each kind with the first of them.
 fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
@@ -105,13 +110,13 @@ fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
         let sheet = wb.sheet(it.sheet)?;
         Some(match it.at {
             Place::Object(id) if it.how == Conversion::Table => {
-                format!("{} on {}", sheet.tables.iter().find(|table| table.id == id)?.name, sheet.name)
+                format!("{} ({})", sheet.name, sheet.tables.iter().find(|table| table.id == id)?.name)
             }
-            Place::Object(id) => format!("drawing:{id} on {}", sheet.name),
+            Place::Object(id) => format!("{} (drawing:{id})", sheet.name),
             Place::Cell(cell) if it.how == Conversion::ErrorValue => {
                 let Some(Value::Error(error)) = sheet.value_ref(cell) else { return None };
                 let there = if *error == CellError::Circ { "0" } else { "#VALUE!" };
-                format!("{}!{} ({} as {there})", sheet.name, cell.a1(), error.as_str())
+                format!("{}!{} ({} → {there})", sheet.name, cell.a1(), error.as_str())
             }
             Place::Cell(cell) => format!("{}!{}", sheet.name, cell.a1()),
         })
@@ -128,7 +133,7 @@ fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
     let lines = kinds.into_iter().filter_map(|(how, said)| {
         let places: Vec<String> = converted.iter().filter(|it| it.how == how).filter_map(place).collect();
         let more = places.len().saturating_sub(TOLD);
-        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        let more = if more > 0 { format!(", … (+{more})") } else { String::new() };
         (!places.is_empty()).then(|| format!("{said}: {}{more}.", places.get(..TOLD).unwrap_or(&places).join(", ")))
     });
     lines.collect()

@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::panic, clippy::indexing_slicing)]
 
 use kition_kit::KitDocument;
+use kition_kit::kdm::Origin;
 use kition_sheet_engine::core::CellRef;
 use kition_sheet_engine::model::{KeptPart, KeptParts, KeptRel, Workbook};
 use kition_sheet_kit::SheetDocument;
@@ -257,6 +258,11 @@ fn an_export_as_an_excel_workbook_says_what_it_leaves_out() {
         let told = note(&mut doc, format);
         assert!(told.as_str().is_some_and(|told| told.contains("on Report is saved as plain cells")), "{format}: {told}");
     }
+    // An agent reads the note: its export tells the person nothing.
+    let notice = doc.inspect().unwrap()["notice"].clone();
+    assert!(notice["text"].as_str().is_some_and(|text| text.contains("on Report is saved as plain cells")), "{notice}");
+    let told = doc.execute_as("file.export", json!({ "format": "xlsx" }), &Origin::agent("agent:test")).unwrap()["note"].clone();
+    assert!(told.is_string() && doc.inspect().unwrap()["notice"] == notice, "{told}");
 
     let mut wb = Workbook::new();
     wb.kept = KeptParts {
@@ -296,9 +302,9 @@ fn an_export_as_an_excel_workbook_names_what_it_converts() {
     let (mut copy, answer) = exported(&mut doc);
     let note = answer["note"].as_str().unwrap_or_default();
     let said = [
-        "An Excel file has no code for the error values of these cells, which are saved as others: Sheet1!D1 (#CIRC! as 0), Sheet1!D2 (#SPILL! as #VALUE!).",
-        "Icons are saved as rectangles with their name as text: drawing:",
-        "Ink is saved without the pressure of the pen: drawing:",
+        "An Excel file has no code for the error values of these cells, which are saved as others: Sheet1!D1 (#CIRC! → 0), Sheet1!D2 (#SPILL! → #VALUE!).",
+        "Icons are saved as rectangles with their name as text: Sheet1 (drawing:",
+        "Ink is saved without the pressure of the pen: Sheet1 (drawing:",
     ];
     for said in said {
         assert!(note.contains(said), "{said}: {note}");
@@ -312,7 +318,11 @@ fn an_export_as_an_excel_workbook_names_what_it_converts() {
         strokes.map(|stroke| (stroke.tool, stroke.color.clone(), stroke.width)).collect::<Vec<_>>()
     };
     assert!(ink(&ours).len() == 1 && ink(&theirs) == ink(&ours), "{:?}", ink(&theirs));
-    assert!(exported(&mut copy).1.get("note").is_none(), "that file has all that is in it");
+    // The person, whose dialog and menu show no note, is told, a line each.
+    let notice = |doc: &SheetDocument| doc.inspect().unwrap()["notice"]["text"].as_str().unwrap_or_default().to_owned();
+    let told = notice(&doc);
+    assert!(told.starts_with("The Excel file does not hold all of this workbook:\n") && told.lines().count() == 4, "{told}");
+    assert!(exported(&mut copy).1.get("note").is_none() && notice(&copy).is_empty(), "that file has all that is in it");
 }
 
 const LONG: &str = "Total revenue for Q1 2026 in all regions";

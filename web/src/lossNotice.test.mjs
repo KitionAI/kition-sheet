@@ -24,6 +24,25 @@ test('a loss is told by name, in the editor\'s language', () => {
   })
 })
 
+// regressions/issue-export-ksheet-as-xlsx
+test('what an exported Excel file leaves out is told the same way', () => {
+  const exported = [
+    'The Excel file does not hold all of this workbook:',
+    'The pivot table PivotTable1 on Report is saved as plain cells: its source Sheet1!A1:B3 is not in the workbook, or is too large.',
+    'And 2 more, which sheet_check lists.',
+    'An Excel file has no code for the error values of these cells, which are saved as others: Sheet1!D1 (#CIRC! → 0), Sheet1!D2 (#SPILL! → #VALUE!).',
+    'Icons are saved as rectangles with their name as text: Sheet1 (drawing:1), … (+3).',
+  ].join('\n')
+  assert.deepEqual(lossNotice(exported, translator('en-US')), {
+    title: 'The Excel file does not hold all of this workbook:',
+    description: 'The pivot table PivotTable1 on Report is plain cells there: its source Sheet1!A1:B3 is not in the workbook, or is too large · and 2 more · An Excel file has no code for the error values of these cells, which are saved as others: Sheet1!D1 (#CIRC! → 0), Sheet1!D2 (#SPILL! → #VALUE!) · Icons are saved as rectangles with their name as text: Sheet1 (drawing:1), … (+3)',
+  })
+  assert.deepEqual(lossNotice(exported, translator('zh-CN')), {
+    title: '导出的 Excel 文件没有包含此工作簿的全部内容：',
+    description: '“Report”上的数据透视表“PivotTable1”已另存为普通单元格：它的源数据 Sheet1!A1:B3 不在工作簿中，或过大 · 另有 2 项 · 以下单元格的错误值在 Excel 文件中没有对应的代码，已另存为其他值：Sheet1!D1 (#CIRC! → 0), Sheet1!D2 (#SPILL! → #VALUE!) · 图标已另存为写有图标名称的矩形：Sheet1 (drawing:1), … (+3)',
+  })
+})
+
 test('another notice is no loss', () => {
   assert.equal(lossNotice('Nothing to paste.', (line) => line), null)
 })

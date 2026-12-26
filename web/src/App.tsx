@@ -56,7 +56,7 @@ import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
 import { GoToDialog, openGoTo } from './GoTo'
 import { useSheetFind } from './FindOptions'
-import { COPY_ROWS, copyRows, writeCopy, type CopyRow } from './exportFile'
+import { COPY_ROWS, copyRows, exportedXlsx, writeCopy, type CopyRow } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
@@ -945,7 +945,8 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         onKitCommand: (command) => {
           const extension = COPY_ROWS.get(command)
           if (extension && doc) {
-            writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension, assets.current ?? undefined)
+            const bytes = (name: string) => (extension === 'xlsx' ? exportedXlsx(session.run) : doc.invoke<Uint8Array>('bytesAs', name))
+            writeCopy(bytes, host, extension, assets.current ?? undefined)
               .then((written) => {
                 toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
                 // Saved as the kit's own format: the person goes on in the new file, in this tab.

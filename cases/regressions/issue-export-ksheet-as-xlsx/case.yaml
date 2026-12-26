@@ -6,8 +6,8 @@ intent: >-
   the file opens with the same cells, formulas, formats, links, tables, charts, shapes and comments.
   What an `.xlsx` does not hold of the workbook (a pivot table whose source is gone, macros, an icon,
   an error value it has no code for, what the file that was opened had and the workbook does not) is
-  said in the answer's `note`. Before, the
-  format was refused, so a workbook made as a `.ksheet` could not be handed to anyone else.
+  said in the answer's `note`, and to the person who exports it in the editor, from the File menu or
+  the dialog. Before, the format was refused, so a workbook made as a `.ksheet` could not be handed to anyone else.
 layer: gate
 dimension: ai
 source:

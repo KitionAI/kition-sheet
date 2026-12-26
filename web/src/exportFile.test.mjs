@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COPY_ROWS, copyPath, copyRows, writeCopy } from './exportFile.ts'
+import { COPY_ROWS, copyPath, copyRows, exportedXlsx, writeCopy } from './exportFile.ts'
 
 // File › Save as Kition Sheet / Export › Excel Workbook: the workbook in its other format, beside it.
 test('offers the other format by the open workbook\'s extension', () => {
@@ -10,6 +10,16 @@ test('offers the other format by the open workbook\'s extension', () => {
   assert.deepEqual(copyRows('notes.txt'), [])
   assert.equal(COPY_ROWS.get('kit:saveAsKsheet'), 'ksheet')
   assert.equal(COPY_ROWS.get('kit:exportXlsx'), 'xlsx')
+})
+
+// regressions/issue-export-ksheet-as-xlsx
+test('exports the Excel workbook by the command that says what it leaves out', async () => {
+  const asked = []
+  const run = async (command, params) => (asked.push([command, params]), JSON.stringify({ format: 'xlsx', data: btoa('PK\u0003\u00ff'), note: 'left out' }))
+  assert.deepEqual([...await exportedXlsx(run)], [0x50, 0x4b, 3, 0xff])
+  assert.deepEqual(asked, [['file.export', { format: 'xlsx' }]])
+  await assert.rejects(exportedXlsx(async () => { throw new Error('1 pictures of this workbook have not arrived') }), /have not arrived/)
+  await assert.rejects(exportedXlsx(async () => null), /did not run/)
 })
 
 test('writes the copy beside the workbook, under its name, through the host', async () => {
