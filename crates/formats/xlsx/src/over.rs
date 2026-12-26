@@ -248,17 +248,24 @@ fn written<K>(
     let macros: &[&str] = if more { &[] } else { MACROS };
     let never = [if edited { NEVER } else { &[] }, macros].concat();
     let mut theirs = original.clone();
-    let sheets = wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, called.names.get(&Role::Sheet(sheet.sheet_id))?)));
-    for (sheet, name) in sheets.map(|(id, name)| (Some(id), name)).chain([(None, holder)]) {
+    let stays = |sheet: u32| told.is_some_and(|(_, stays)| stays(sheet));
+    let of_sheet = |sheet: &Arc<Sheet>| {
+        let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
+        [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
+    };
+    for role in wb.sheets.iter().flat_map(of_sheet).chain([Role::Workbook]) {
+        let Some(name) = called.names.get(&role) else { continue };
         let text = |parts: &Parts| parts.get(name).cloned();
         let (Some(file), Some(was), Some(is)) = (text(&original), text(&before), text(&bare)) else { continue };
         if was == is || own.contains(&normalize(name)) {
             continue;
         }
         let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
-        let ready = match sheet {
-            Some(id) => grammar::sheet(texts, told.is_some_and(|(_, stays)| stays(id))),
-            None => grammar::workbook(texts),
+        let ready = match role {
+            Role::Sheet(sheet) => grammar::sheet(texts, stays(sheet)),
+            Role::Drawing(_) => grammar::drawing(texts, || wb.sheets.iter().all(|sheet| stays(sheet.sheet_id))),
+            Role::Table(_) => grammar::table(texts),
+            _ => grammar::workbook(texts),
         };
         match ready {
             Some(text) => theirs.put(name, text.into_bytes()),

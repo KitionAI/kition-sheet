@@ -9,6 +9,8 @@ intent: >-
   say it themselves, a rule is never there twice, and panes that went take what was selected in them
   along. Once a row went in, what the file says of rows and cells by their place is left out, and what
   it says of the sheet stays. A new name leaves the other names and settings of the workbook as they are.
+  A table of the sheet that changed keeps what the file says of its columns while they are the same, and
+  a drawing with one object more, less or moved has the others as the file has them, in its order.
 layer: gate
 dimension: data-safety
 source:
@@ -20,7 +22,7 @@ steps:
   - cargo-test:
       package: kition-sheet-kit
       test: unchanged_parts
-      filter: in_a_changed_sheet_the_rest_is_as_it_was
+      filter: in_a_changed_
   - cargo-test:
       package: kition-sheet-xlsx
       filter: tests::over

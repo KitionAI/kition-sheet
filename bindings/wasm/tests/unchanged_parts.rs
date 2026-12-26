@@ -239,7 +239,7 @@ fn in_a_changed_sheet_the_rest_is_as_it_was() {
 
     // A row goes in: what the file says of a row or a cell by its place is no longer true.
     let mut doc = open(&file);
-    run(&mut doc, "row.insert", json!({"rows": "Words!2:2"}));
+    run(&mut doc, "row.insert", json!({"sheet": "Words", "rows": "2:2"}));
     let saved = save(&doc);
     let after = text(&parts(&saved), WORDS);
     for piece in ["own:id", "phoneticPr", "horizontalDpi"] {
@@ -262,6 +262,75 @@ fn in_a_changed_sheet_the_rest_is_as_it_was() {
         set(&mut doc, "Words!A2", "5");
         assert_eq!(text(&parts(&save(&doc)), WORDS), sheet.replace(rent, "<c r=\"A2\"><v>5</v></c>"), "file unchanged: {unchanged}");
     }
+}
+
+/// A table keeps what this kit does not know of it: of its columns for as long as they are the same.
+#[test]
+fn in_a_changed_table_the_rest_is_as_it_was() {
+    const LIST: &str = "xl/tables/list1.xml";
+    let mut all = parts(&foreign());
+    let table = text(&all, LIST)
+        .replace("<table ", "<table xmlns:own=\"urn:example\" own:id=\"9\" ")
+        .replace("<autoFilter ref=\"A1:B3\"/>", "<autoFilter ref=\"A1:B3\"><sortState ref=\"A2:B3\"/></autoFilter>")
+        .replace("name=\"Cost\"", "own:unit=\"EUR\" name=\"Cost\"")
+        .replace("</table>", "<extLst><ext uri=\"{own}\"><own:text>All costs</own:text></ext></extLst></table>");
+    assert!(table.contains("sortState") && table.contains("own:unit") && table.contains("All costs"), "{table}");
+    all.insert(LIST.into(), table.clone().into_bytes());
+    let file = package(&all);
+
+    let mut doc = open(&file);
+    assert!(save(&doc) == file);
+    set(&mut doc, "Data!B1", "Price");
+    let named = table.replace("name=\"Cost\"", "name=\"Price\"");
+    assert_eq!(text(&parts(&save(&doc)), LIST), named);
+    run(&mut doc, "sheet.activate", json!({"sheet": "Data"}));
+    run(&mut doc, "table.resize", json!({"table": "Costs", "range": "A1:B4"}));
+    assert_eq!(text(&parts(&save(&doc)), LIST), named.replace("A1:B3", "A1:B4").replace("<sortState ref=\"A2:B3\"/>", ""), "sorted no more");
+    // With another column nothing holds by its place.
+    run(&mut doc, "table.resize", json!({"table": "Costs", "range": "A1:C4"}));
+    let after = text(&parts(&save(&doc)), LIST);
+    assert!(after.contains("own:id") && after.contains("All costs") && !after.contains("own:unit") && after.contains("count=\"3\""), "{after}");
+}
+
+/// The objects of a drawing are told apart by their numbers: one that comes, goes or moves leaves the
+/// others as the file has them, and in the file's order.
+#[test]
+fn in_a_changed_drawing_the_rest_is_as_it_was() {
+    const ART: &str = "xl/drawings/art1.xml";
+    let mut all = parts(&foreign());
+    let drawing = text(&all, ART);
+    let (head, rest) = drawing.split_at(drawing.find("<xdr:twoCellAnchor").unwrap());
+    let (picture, rest) = rest.split_at(rest.rfind("<xdr:twoCellAnchor").unwrap());
+    let (chart, tail) = rest.split_at(rest.find("<!-- by hand -->").unwrap());
+    let head = head.replace("<xdr:wsDr ", "<xdr:wsDr xmlns:own=\"urn:example\" own:id=\"8\" ");
+    let chart = chart
+        .replace("name=\"Chart 2\"", "name=\"Costs by hand\" own:by=\"hand\"")
+        .replace("<xdr:clientData/>", "<xdr:clientData fPrintsWithSheet=\"0\"/>");
+    let picture = picture.replace("name=\"Picture 1\"", "name=\"Harbour\" title=\"Red\"").replace("<a:stretch>", "<a:srcRect/><a:stretch>");
+    for (piece, known) in [(&chart, "own:by"), (&chart, "fPrints"), (&picture, "title="), (&picture, "srcRect")] {
+        assert!(piece.contains(known), "{known}: {piece}");
+    }
+    all.insert(ART.into(), format!("{head}{chart}{picture}{tail}").into_bytes());
+    let file = package(&all);
+
+    let mut doc = open(&file);
+    assert!(save(&doc) == file);
+    run(&mut doc, "image.insert", json!({"base64": RED, "mime": "image/png", "at": "Data!H9"}));
+    let after = text(&parts(&save(&doc)), ART);
+    let new = after.strip_prefix(&format!("{head}{chart}{picture}")).and_then(|rest| rest.strip_suffix(tail)).unwrap_or_else(|| panic!("{after}"));
+    assert_eq!((new.matches("<xdr:pic>").count(), new.matches("Anchor").count()), (1, 2), "{new}");
+    run(&mut doc, "edit.undo", json!({}));
+    assert!(save(&doc) == file);
+    run(&mut doc, "sheet.activate", json!({"sheet": "Data"}));
+    run(&mut doc, "object.delete", json!({"kind": "image", "id": 3}));
+    assert_eq!(text(&parts(&save(&doc)), ART), format!("{head}{chart}{tail}"));
+
+    let mut doc = open(&file);
+    run(&mut doc, "sheet.activate", json!({"sheet": "Data"}));
+    run(&mut doc, "object.move", json!({"kind": "chart", "id": 2, "dx": 64, "dy": 40}));
+    let after = text(&parts(&save(&doc)), ART);
+    assert!(after.contains(&picture) && !after.contains(&chart), "{after}");
+    assert!(after.contains("name=\"Costs by hand\" own:by=\"hand\"") && after.contains("fPrintsWithSheet=\"0\""), "{after}");
 }
 
 /// Cells written and cleared again, and a row deleted below the others: the sheets are as they were,

@@ -78,8 +78,9 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    the two writings is Kition's, cell by cell, and the rest of the sheet is the file's. This holds for
    the cells while the sheet's rows and columns are the ones the file has, which their objects in the
    KDM state say (`SheetSession::lines_stay`); once a row went in, went out or moved, all that names
-   cells is Kition's and the sheet's other settings are still the file's. Where the parts cannot be
-   merged, Kition's writing of the sheet stands.
+   cells is Kition's and the sheet's other settings are still the file's. A table is merged column by
+   column while it has the same columns, and a drawing object by object, by the numbers the file gives
+   them. Where the parts cannot be merged, Kition's writing of them stands.
 
 ## Never crash
 

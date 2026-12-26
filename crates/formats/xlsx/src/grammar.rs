@@ -1,9 +1,11 @@
-//! What a worksheet and the workbook part are made of, for [`kition_office_core::merge`]: a sheet that
-//! changed keeps what nobody changed in it. The orders are those of the schema (ECMA-376 part 1).
+//! What the worksheets, tables and drawings and the workbook part are made of, for
+//! [`kition_office_core::merge`]: a sheet that changed keeps what nobody changed in it. The orders are
+//! those of the schema (ECMA-376 part 1).
 //!
 //! Some of a sheet stands for more than the element it is in: a formula said in another cell, a rule
 //! that has its other half among the extensions, all that names cells when rows moved. [`sheet`] says
-//! those the way this kit does in the file's text, before anything is merged into it.
+//! those the way this kit does in the file's text, before anything is merged into it; [`table`] and
+//! [`drawing`] do the same for theirs.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -13,8 +15,11 @@ use kition_office_core::merge::{Grammar, Tag, elements_in};
 
 /// The grammar of a part of the content type `content_type`; `None` where it is taken as a whole.
 pub(crate) fn of(content_type: &str) -> Option<&'static Grammar> {
+    if content_type == "application/vnd.openxmlformats-officedocument.drawing+xml" {
+        return Some(&*DRAWING);
+    }
     let ours = content_type.contains("spreadsheetml") || content_type.starts_with("application/vnd.ms-excel");
-    let known = content_type.ends_with(".worksheet+xml") || content_type.ends_with(".main+xml");
+    let known = [".worksheet+xml", ".main+xml", ".table+xml"].iter().any(|kind| content_type.ends_with(kind));
     (ours && known).then_some(&*GRAMMAR)
 }
 
@@ -22,6 +27,7 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
     Grammar::new()
         .props("worksheet sheetPr pageSetUpPr sheetViews sheetView pane selection sheetFormatPr printOptions pageMargins pageSetup headerFooter extLst")
         .props("workbook workbookPr bookViews workbookView calcPr definedNames")
+        .props("autoFilter table tableColumns tableColumn tableStyleInfo")
         .sorted("sheetData row", "r")
         .single("sheetPr pageSetUpPr printOptions pageSetup headerFooter")
         .last("extLst")
@@ -29,6 +35,10 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
         .keys("selection", "pane")
         .keys("definedName", "name localSheetId")
         .keys("ext", "uri")
+        .keys("filterColumn", "colId")
+        .order("autoFilter", "filterColumn sortState extLst")
+        .order("table", "autoFilter sortState tableColumns tableStyleInfo extLst")
+        .order("tableColumn", "calculatedColumnFormula totalsRowFormula xmlColumnPr extLst")
         .order("worksheet", "sheetPr dimension sheetViews sheetFormatPr cols sheetData sheetCalcPr sheetProtection protectedRanges scenarios autoFilter sortState dataConsolidate customSheetViews mergeCells phoneticPr conditionalFormatting dataValidations hyperlinks printOptions pageMargins pageSetup headerFooter rowBreaks colBreaks customProperties cellWatches ignoredErrors smartTags drawing legacyDrawing legacyDrawingHF drawingHF picture oleObjects controls mc:AlternateContent webPublishItems tableParts extLst")
         .order("sheetPr", "tabColor outlinePr pageSetUpPr")
         .order("sheetView", "pane selection pivotSelection extLst")
@@ -36,16 +46,43 @@ static GRAMMAR: LazyLock<Grammar> = LazyLock::new(|| {
         .order("workbook", "fileVersion fileSharing workbookPr mc:AlternateContent xr:revisionPtr workbookProtection bookViews sheets functionGroups externalReferences definedNames calcPr oleSize customWorkbookViews pivotCaches smartTagPr smartTagTypes webPublishing fileRecoveryPr webPublishObjects extLst")
 });
 
+/// A group is taken whole: what is in it stands where the group's own measures say.
+static DRAWING: LazyLock<Grammar> = LazyLock::new(|| {
+    let anchors = "xdr:twoCellAnchor xdr:oneCellAnchor xdr:absoluteAnchor";
+    let looks = "a:xfrm a:custGeom a:prstGeom a:noFill a:solidFill a:gradFill a:blipFill a:pattFill a:grpFill a:ln a:effectLst a:effectDag a:scene3d a:sp3d a:extLst";
+    Grammar::drawing()
+        .lists("xdr:txBody")
+        .props("xdr:wsDr xdr:sp xdr:pic xdr:graphicFrame xdr:cxnSp")
+        .props(anchors)
+        .props("xdr:nvSpPr xdr:nvPicPr xdr:nvGraphicFramePr xdr:nvCxnSpPr xdr:cNvPr xdr:cNvSpPr xdr:cNvPicPr xdr:cNvCxnSpPr xdr:spPr xdr:blipFill a:blip")
+        .objects("a:graphic")
+        .ends("xdr:sp xdr:pic xdr:graphicFrame xdr:cxnSp xdr:grpSp")
+        .single("xdr:nvSpPr xdr:nvPicPr xdr:nvGraphicFramePr xdr:nvCxnSpPr xdr:cNvPr xdr:spPr xdr:blipFill xdr:style xdr:txBody")
+        // The kit has no names for them and counts: `Picture 2`.
+        .volatile("xdr:cNvPr", "name")
+        .identity("xdr:sp xdr:pic xdr:graphicFrame xdr:cxnSp xdr:grpSp mc:AlternateContent", "xdr:cNvPr", "id")
+        .identity(anchors, "xdr:cNvPr", "id")
+        .choice(anchors)
+        .order(anchors, "xdr:pos xdr:from xdr:to xdr:ext xdr:sp xdr:grpSp xdr:graphicFrame xdr:cxnSp xdr:pic mc:AlternateContent xdr:clientData")
+        .order("xdr:sp", "xdr:nvSpPr xdr:spPr xdr:style xdr:txBody")
+        .order("xdr:cxnSp", "xdr:nvCxnSpPr xdr:spPr xdr:style")
+        .order("xdr:pic", "xdr:nvPicPr xdr:blipFill xdr:spPr xdr:style")
+        .order("xdr:graphicFrame", "xdr:nvGraphicFramePr xdr:xfrm a:graphic")
+        .order("xdr:blipFill", "a:blip a:srcRect a:tile a:stretch")
+        .order("xdr:spPr", looks)
+});
+
 /// A part, with the elements in its root.
 struct Part<'a> {
     text: &'a str,
+    root: Tag<'a>,
     all: Vec<Tag<'a>>,
 }
 
 impl<'a> Part<'a> {
     fn of(text: &'a str, root: &str) -> Option<Part<'a>> {
-        let inside = elements_in(text, 0..text.len()).iter().find(|tag| tag.name == root)?.inside();
-        Some(Part { text, all: elements_in(text, inside) })
+        let root = elements_in(text, 0..text.len()).into_iter().find(|tag| tag.name == root)?;
+        Some(Part { text, root, all: elements_in(text, root.inside()) })
     }
     fn first(&self, name: &str) -> Option<&Tag<'a>> {
         self.all.iter().find(|tag| tag.name == name)
@@ -132,6 +169,7 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
         instead.all(&theirs, &was, "conditionalFormatting");
     }
     panes(&theirs, &was, &is, &mut instead);
+    filter(&theirs, &was, &is, &mut instead);
     if let Some(list) = theirs.first("extLst") {
         let validations = same("dataValidations");
         let own = was.first("extLst").map(|list| was.inside(list)).unwrap_or_default();
@@ -210,6 +248,117 @@ fn panes(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead
     if !fits && !theirs_in.is_empty() {
         instead.put(own.inside(), was.text.get(view.inside()).unwrap_or_default());
     }
+}
+
+/// Where the cells of a filter moved, what it says of how they were sorted is no longer true; where it
+/// has other columns, neither is what it says of these, by their place in it.
+fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead) {
+    let [Some(own), Some(before), Some(after)] = [theirs, was, is].map(|part| part.first("autoFilter")) else { return };
+    let (at, to) = (before.attribute("ref").unwrap_or_default(), after.attribute("ref").unwrap_or_default());
+    let columns = |range: &str| range.replace(|c: char| c.is_ascii_digit(), "");
+    if at == to {
+        return;
+    }
+    if columns(at) != columns(to) {
+        return instead.put(own.whole(), was.said(before));
+    }
+    for sorted in theirs.inside(own).iter().filter(|tag| tag.name == "sortState") {
+        instead.put(sorted.whole(), "");
+    }
+}
+
+/// The same for a table. What is said of its columns goes by their places, so with other columns all
+/// of that is this kit's; `None` for one that is filled from outside, whose columns name the fields.
+pub(crate) fn table(texts: [&str; 3]) -> Option<String> {
+    fn columns<'a>(part: &Part<'a>) -> Vec<Tag<'a>> {
+        part.first("tableColumns").map(|list| part.inside(list)).unwrap_or_default()
+    }
+    let [theirs, was, is] = texts.map(|text| Part::of(text, "table"));
+    let (theirs, was, is) = (theirs?, was?, is?);
+    let named = |part: &Part<'_>| columns(part).iter().map(|column| column.attribute("name").unwrap_or_default().to_owned()).collect::<Vec<_>>();
+    let (before, after) = (named(&was), named(&is));
+    // One of another name is the same column, unless it is one of the others.
+    let same = |(was, is): (&String, &String)| was == is || !(before.contains(is) || after.contains(was));
+    let mut instead = Instead::default();
+    if columns(&theirs).len() == before.len() && before.len() == after.len() && before.iter().zip(&after).all(same) {
+        filter(&theirs, &was, &is, &mut instead);
+    } else if theirs.root.attribute("tableType").is_some() {
+        return None;
+    } else {
+        instead.all(&theirs, &was, "tableColumns");
+        instead.all(&theirs, &was, "autoFilter");
+    }
+    if was.root.attribute("ref") != is.root.attribute("ref") {
+        for sorted in theirs.all.iter().filter(|tag| tag.name == "sortState") {
+            instead.put(sorted.whole(), "");
+        }
+    }
+    Some(instead.within(theirs.text))
+}
+
+/// An object in a drawing.
+struct Object<'a> {
+    id: &'a str,
+    /// What it is, by the names of the elements down to the one with its number.
+    is: Vec<&'a str>,
+    /// The column and the row of the cell it stands on.
+    cell: Option<[&'a str; 2]>,
+    /// The name of the cell a shape shows the text of.
+    shows: Option<&'a str>,
+}
+
+/// The objects of a drawing, in their order; `None` where one has no number.
+fn objects<'a>(part: &Part<'a>) -> Option<Vec<Object<'a>>> {
+    let number = |anchor: &Tag<'a>| {
+        let mut object = Object { id: "", is: Vec::new(), cell: None, shows: None };
+        let mut at = *anchor;
+        for _ in 0..6 {
+            let inside = part.inside(&at);
+            if let Some(number) = inside.iter().find(|tag| tag.name == "xdr:cNvPr") {
+                object.id = number.attribute("id")?;
+                return Some(object);
+            }
+            if let Some(from) = inside.iter().find(|tag| tag.name == "xdr:from") {
+                let of = |name: &str| part.inside(from).iter().find(|tag| tag.name == name).and_then(|tag| part.text.get(tag.inside()));
+                object.cell = of("xdr:col").zip(of("xdr:row")).map(|(col, row)| [col.trim(), row.trim()]);
+            }
+            at = *inside.iter().find(|tag| !["xdr:pos", "xdr:from", "xdr:to", "xdr:ext"].contains(&tag.name))?;
+            object.is.push(at.name);
+            object.shows = object.shows.or_else(|| at.attribute("textlink").filter(|cell| !cell.is_empty()));
+        }
+        None
+    };
+    part.all.iter().map(number).collect()
+}
+
+/// The same for a drawing; `None` where the objects of the file cannot be told to be those this kit
+/// read, or stand before and behind each other another way now. `stays`: the rows and columns of all
+/// sheets are where they were, so a shape still shows the cell it did.
+pub(crate) fn drawing(texts: [&str; 3], stays: impl Fn() -> bool) -> Option<String> {
+    let [theirs, was, is] = texts.map(|text| Part::of(text, "xdr:wsDr"));
+    let theirs = theirs?;
+    let (there, before, after) = (objects(&theirs)?, objects(&was?)?, objects(&is?)?);
+    let ids = |list: &[Object<'_>]| list.iter().map(|object| object.id.to_owned()).collect::<Vec<_>>();
+    let each_once = |ids: &[String]| ids.iter().collect::<HashSet<_>>().len() == ids.len();
+    let (known, old, new) = (ids(&there), ids(&before), ids(&after));
+    if ![&known, &old, &new].iter().all(|ids| each_once(ids)) {
+        return None;
+    }
+    let read = |object: &Object<'_>| {
+        there.iter().any(|own| own.id == object.id && own.is == object.is && own.cell.is_none_or(|cell| object.cell == Some(cell)))
+    };
+    let left = |ids: &[String], of: &[String]| ids.iter().filter(|id| of.contains(id)).cloned().collect::<Vec<_>>();
+    if !before.iter().all(read) || left(&old, &new) != left(&new, &old) {
+        return None;
+    }
+    let mut instead = Instead::default();
+    if there.iter().any(|object| object.shows.is_some()) && !stays() {
+        for cell in there.iter().filter_map(|object| object.shows) {
+            let at = cell.as_ptr() as usize - theirs.text.as_ptr() as usize;
+            instead.put(at..at + cell.len(), "");
+        }
+    }
+    Some(instead.within(theirs.text))
 }
 
 /// The same for the workbook part. A name that holds in one sheet says which by its place, so with
