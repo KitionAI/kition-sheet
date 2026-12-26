@@ -159,7 +159,7 @@ impl SheetDocument {
         }
         let trim = |text: &str| text.trim_end_matches(['\r', '\n']).to_owned();
         match (params.get("text").and_then(Json::as_str), self.copy_spent.as_deref()) {
-            (Some(text), Some(spent)) => trim(text) == trim(spent),
+            (Some(text), Some(spent)) => trim(text) == trim(spent) && !kition_sheet_engine::cmd::edit::others_html(params),
             _ => false,
         }
     }

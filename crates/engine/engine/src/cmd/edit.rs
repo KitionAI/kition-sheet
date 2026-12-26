@@ -966,11 +966,9 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     // The HTML rendering is for the host clipboard (UI); it can reach 4 MB, so agents and
     // scripts get it only when they ask for it.
     let html = if p.get("html").and_then(Json::as_bool) == Some(true) {
-        crate::io::range_html(&d.wb, sheet, range, &text).map(|html| match clip_payload(&d.wb, sheet, range) {
-            // Kition Sheet's own copy of the cells rides along, for another workbook's paste.
-            Some(payload) => html.replacen("<table ", &format!("<table {CLIP_ATTR}=\"{payload}\" "), 1),
-            None => html,
-        })
+        // Kition Sheet's own copy of the cells rides along, for another workbook's paste.
+        crate::io::range_html(&d.wb, sheet, range, &text)
+            .map(|html| html.replacen("<table ", &format!("<table {} ", clip_mark(&d.wb, sheet, range)), 1))
     } else {
         None
     };
@@ -987,6 +985,25 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
 const CLIP_ATTR: &str = "data-kition-sheet";
 /// Most bytes that copy may take (encoded); larger copies keep only the HTML.
 const CLIP_PAYLOAD_MAX: usize = 4 * 1024 * 1024;
+
+/// The attribute with that copy; empty when it is too large.
+fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef) -> String {
+    format!("{CLIP_ATTR}=\"{}\"", clip_payload(wb, sheet, range).unwrap_or_default())
+}
+
+/// Whether an `edit.paste` of `p` gives what was put on the clipboard elsewhere: its text is not the
+/// copied text, or its HTML is not the table the copy wrote, whatever the text. A host gives an
+/// empty HTML when its clipboard held that table and holds the text alone now.
+fn from_elsewhere(copied: Option<&Clipboard>, p: &Json) -> bool {
+    let (Some(clip), Some(text)) = (copied, str_param(p, "text")) else { return true };
+    clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])
+        || str_param(p, "html").is_some_and(|html| !html.contains(&clip_mark(&clip.wb, clip.sheet, clip.range)))
+}
+
+/// Whether the HTML an `edit.paste` gives is no copy of Kition Sheet's.
+pub fn others_html(p: &Json) -> bool {
+    str_param(p, "html").is_some_and(|html| !html.contains(CLIP_ATTR))
+}
 
 /// The copied cells as a workbook of their own (values, formulas, formats, checkboxes, merges,
 /// notes, links, column widths and row heights, in their places), as base64 JSON: pasting it into
@@ -1071,8 +1088,7 @@ pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let area = |h: u32, w: u32| RangeRef::new(at, at.offset_clamped(i64::from(h.saturating_sub(1)), i64::from(w.saturating_sub(1))));
     let text = str_param(p, "text");
     let dest_sheet = sheet_of(s, p, "at")?;
-    let external = normal
-        && text.is_none_or(|text| clipboard.is_none_or(|clip| clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])));
+    let external = normal && from_elsewhere(clipboard, p);
     let html = str_param(p, "html").filter(|_| external);
     let embedded = html.and_then(|html| clip_from_html(html, text.unwrap_or_default()));
     if external && embedded.is_none() {
@@ -1121,12 +1137,10 @@ fn paste_entries(s: &mut Session, p: &Json) -> Result<Json> {
         }
         all
     };
-    // External text (from the system clipboard) when it differs from ours; its HTML table first,
-    // which keeps what the tab-separated text loses.
+    // The system clipboard's when it is not our copy; its HTML table first, which keeps what the
+    // tab-separated text loses.
     let text = str_param(p, "text");
-    let external =
-        text.is_none_or(|text| s.clipboard.as_ref().is_none_or(|c| c.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])));
-    if external {
+    if from_elsewhere(s.clipboard.as_ref(), p) {
         // Another Kition Sheet workbook's copy: pasted as a copy within one is.
         if let Some(clip) = str_param(p, "html").and_then(|html| clip_from_html(html, text.unwrap_or_default())) {
             s.clipboard = Some(clip);

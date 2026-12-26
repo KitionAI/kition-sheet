@@ -2,6 +2,7 @@ import { SheetCollaboration } from './Collaboration'
 import { agentLeaseScope, useLeaseMoves, useLeasedSession } from './leases'
 import { useAssetGuard, useSheetAssets } from './assets'
 import type { WorkbookAssets } from './assetStore'
+import { OwnCopy } from './ownCopy'
 import { pictureIn, pictureInItems, type Picture } from './pastePicture'
 import { useSheetViewState, type Camera, type SheetPage, type SheetViewStateKeeper } from './viewState'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
@@ -106,8 +107,9 @@ const TABS: Array<[string, string]> = [
 /** The keys the editor's own code handles that the frame would take otherwise (kit.json `ui.keys`, CM-T4). */
 const OWN_KEYS = kitManifest.ui.keys.map(({ key, platform }) => ({ key, platform: platform === 'mac' ? ('mac' as const) : ('other' as const) }))
 
-/** What a paste carries: the clipboard's text and HTML, or a picture when it has no text. */
-type Pasted = { text: string; html: string; picture: Picture | null }
+/** What a paste carries: the clipboard's text and HTML (`null` when the browser gives the text
+ * alone), or a picture when it has no text. */
+type Pasted = { text: string; html: string | null; picture: Picture | null }
 
 /** The status bar's zoom presets (the choices of its percentage's menu). */
 const ZOOM_PRESETS = [0.5, 0.75, 1, 1.25, 1.5, 2]
@@ -291,6 +293,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   // line breaks in a cell and its formatting there, which its tab-separated text loses.
   // The copy goes as text and as an HTML table (formats, merged cells), which carries the
   // engine's own copy of the cells: another workbook pastes it as within one (checkboxes too).
+  const ownCopy = useRef(new OwnCopy())
   const copy = async (cut: boolean) => {
     const answer = editor
       .run(cut ? 'edit.cut' : 'edit.copy', { html: true })
@@ -304,8 +307,10 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
           'text/html': answer.then((copied) => new Blob([copied.html ?? ''], { type: 'text/html' })),
         }),
       ])
+      ownCopy.current.wrote(Boolean((await answer).html))
     } catch {
       await navigator.clipboard.writeText(await text)
+      ownCopy.current.wrote(false)
     }
   }
   // The selected text of the cell being typed (Cmd+C, Cmd+X while typing): plain text, written
@@ -332,7 +337,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
       const html = await read('text/html')
       return { text, html, picture: await pictureInItems(items, text, html) }
     } catch {
-      return { text: await navigator.clipboard.readText(), html: '', picture: null }
+      return { text: await navigator.clipboard.readText(), html: null, picture: null }
     }
   }
   // A picture (and no text) on the clipboard goes in at the selected cell, its bytes into the
@@ -340,7 +345,7 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
   const paste = async (from?: Pasted) => {
     const { text, html, picture } = from ?? (await readClipboard())
     if (picture) await editor.run('image.insert', { base64: picture.base64, mime: picture.mime })
-    else await editor.run('edit.paste', { ...(text ? { text } : {}), ...(html ? { html } : {}) })
+    else await editor.run('edit.paste', { ...(text ? { text } : {}), ...ownCopy.current.pasted(text, html) })
   }
   const clipboard = async (action: 'cut' | 'copy' | 'paste') => {
     try {
@@ -419,11 +424,15 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
         .then((picture) => (picture ? latest.current.paste({ text: '', html: '', picture }) : undefined))
         .catch((error: unknown) => toast('error', t('commandFailed'), error instanceof Error ? error.message : String(error)))
     }
+    // Away from this frame, another application may write the clipboard.
+    const onBlur = () => ownCopy.current.leave()
+    window.addEventListener('blur', onBlur)
     window.addEventListener('keydown', onKey, true)
     document.addEventListener('paste', onPaste, true)
     document.addEventListener('dragover', onDragOver, true)
     document.addEventListener('drop', onDrop, true)
     return () => {
+      window.removeEventListener('blur', onBlur)
       window.removeEventListener('keydown', onKey, true)
       document.removeEventListener('paste', onPaste, true)
       document.removeEventListener('dragover', onDragOver, true)

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-cut-same-text
+feature: sheet.edit.clipboard
+intent: >-
+  A cut is completed by its own paste only: the same text put on the clipboard by another
+  application is pasted as that text, and the cut cells stay.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/cut_by_other_text.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: cut_by_other_text
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/ownCopy.test.mjs]
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
