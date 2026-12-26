@@ -8,7 +8,7 @@ use super::*;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
-        cmd!(query "file.inspect", "Inspect Workbook", [], None, "{} → sheets, selection, names, tables, charts, dirty, history", has_doc, inspect),
+        cmd!(query "file.inspect", "Inspect Workbook", [], None, "{text?: bool (true: `content`, what an agent reads of the workbook: each sheet's values, formulas, formats and rules), sheet?: a sheet's id or name, range?} → sheets, selection, names, tables, charts, dirty, history", has_doc, inspect),
         cmd!(query "sheet.read", "Read Range", [], None, "{range?: \"A1:D10\" (default: used range), sheet?, formulas?: bool, formatted?: bool} → rows of values", has_doc, read),
         cmd!(query "cell.get", "Get Cell", [], None, "{cell?, sheet?} → value, formula, display text, style, comment, link", has_doc, cell_get),
         cmd!(query "select.stats", "Selection Statistics", [], None, "{} → count, sum, average, min, max", has_doc, sel_stats),

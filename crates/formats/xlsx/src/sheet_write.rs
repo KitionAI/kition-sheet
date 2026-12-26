@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use kition_sheet_core::{CellError, CellRef, RangeRef, Value};
 use kition_sheet_model::{
     AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, LineInfo, NoteShape, Orientation, Sheet,
-    SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook,
+    SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
 };
 
 use crate::IoError;
@@ -212,19 +212,26 @@ pub fn write_sheet(wb: &Workbook, si: usize, selected: bool, out: &mut Out) -> R
     let (kept_rows, kept_cols) = sheet.outline_levels.unwrap_or((0, 0));
     let max_row_outline = sheet.rows.values().map(|r| r.outline).max().unwrap_or(0).max(kept_rows);
     let max_col_outline = sheet.cols.values().map(|r| r.outline).max().unwrap_or(0).max(kept_cols);
-    s.push_str("<sheetFormatPr");
-    // Always the sheet's own: another application's default is not Kition Sheet's.
-    let _ = write!(s, " defaultColWidth=\"{}\"", num(px_to_col_width(sheet.default_col_width, char_px)));
-    // The default row height is the sheet's own (not one line of the default font, which readers
-    // would otherwise use).
-    let _ = write!(s, " defaultRowHeight=\"{}\" customHeight=\"1\"", num(px_to_pt(sheet.default_row_height)));
-    if max_row_outline > 0 {
-        let _ = write!(s, " outlineLevelRow=\"{max_row_outline}\"");
+    // Only the sizes that are the sheet's own: one a reader gives a sheet that names none (64 pixels
+    // wide; one line of the default font high) is left out, so a file that names none stays so.
+    let automatic_row = (units::default_row_height_pt(wb.styles.get(kition_sheet_model::StyleId::DEFAULT).font.size) * units::PX_PER_PT) as f32;
+    let own_width = sheet.default_col_width != crate::FILE_DEFAULT_COL_PX;
+    let own_height = (sheet.default_row_height - automatic_row).abs() > 0.01;
+    let unnamed = !own_width && sheet.default_row_height == crate::FILE_DEFAULT_ROW_PX && max_row_outline == 0 && max_col_outline == 0;
+    if !unnamed {
+        s.push_str("<sheetFormatPr");
+        if own_width {
+            let _ = write!(s, " defaultColWidth=\"{}\"", num(px_to_col_width(sheet.default_col_width, char_px)));
+        }
+        let _ = write!(s, " defaultRowHeight=\"{}\"{}", num(px_to_pt(sheet.default_row_height)), if own_height { " customHeight=\"1\"" } else { "" });
+        if max_row_outline > 0 {
+            let _ = write!(s, " outlineLevelRow=\"{max_row_outline}\"");
+        }
+        if max_col_outline > 0 {
+            let _ = write!(s, " outlineLevelCol=\"{max_col_outline}\"");
+        }
+        s.push_str("/>");
     }
-    if max_col_outline > 0 {
-        let _ = write!(s, " outlineLevelCol=\"{max_col_outline}\"");
-    }
-    s.push_str("/>");
 
     // cols: runs of identical settings.
     if !sheet.cols.is_empty() {

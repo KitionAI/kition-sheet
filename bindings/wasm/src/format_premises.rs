@@ -1,6 +1,8 @@
 //! Formatting holds assigned styles and fitted-row height contributions.
 use crate::{
-    SheetDocument, ids,
+    SheetDocument,
+    axis_premises::{PlainLines, StyleDigests},
+    ids,
     place::{area, merged, premise, window},
 };
 use kition_kit::{DerivedValues, Under};
@@ -198,22 +200,34 @@ impl SheetDocument {
         }
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
+        let requested: std::collections::HashSet<&str> = requested.iter().filter_map(Value::as_str).collect();
+        let styles = StyleDigests::default();
+        let style = |id| styles.of(id, || state.wb.styles.get(id).clone());
         for (si, axes) in kdm.model().ids().sheets.iter().enumerate() {
             let Some(sheet) = state.wb.sheet(si) else { continue };
+            let pictured: std::collections::HashSet<u32> = sheet.cell_pictures.keys().map(|at| at.row).collect();
+            let mut plain = PlainLines::default();
             for (row, raw) in axes.rows.iter().enumerate() {
-                let id = json!(format!("row:{raw}"));
-                if !requested.is_empty() && !requested.contains(&id) {
+                let id = format!("row:{raw}");
+                if !requested.is_empty() && !requested.contains(id.as_str()) {
                     continue;
                 }
+                let id = json!(id);
                 let row = row as u32;
+                let info = sheet.rows.get(&row).copied();
+                let empty = !pictured.contains(&row) && sheet.cells.row(row, 0, MAX_COLS - 1).next().is_none();
+                if empty && let Some(values) = plain.like(info) {
+                    found.push(DerivedValues { id, values });
+                    continue;
+                }
                 let cells: Vec<_> = sheet
                     .cells
                     .row(row, 0, MAX_COLS - 1)
                     .map(|(col, cell)| {
                         let at = CellRef::new(row, col);
-                        json!([col, cell, state.wb.styles.get(sheet.style_id(at)), sheet.col_width(col), sheet.merge_at(at)])
+                        Ok(json!([col, cell, style(sheet.style_id(at))?, sheet.col_width(col), sheet.merge_at(at)]))
                     })
-                    .collect();
+                    .collect::<Result<_, String>>()?;
                 let pictures: Vec<_> = sheet
                     .cell_pictures
                     .iter()
@@ -248,51 +262,59 @@ impl SheetDocument {
                     })
                     .collect();
                 let fit = kition_kit::session::sha256_hex(&serde_json::to_vec(&fit).map_err(|error| error.to_string())?);
-                let style = sheet.rows.get(&row).and_then(|info| info.style).map(|id| state.wb.styles.get(id));
-                found.push(DerivedValues {
-                    id,
-                    values: [
-                        ("layout".into(), json!(digest)),
-                        ("fit".into(), json!(fit)),
-                        ("style".into(), json!(style)),
-                        ("outline".into(), json!(sheet.rows.get(&row).map_or(0, |info| info.outline))),
-                        ("hidden".into(), json!(sheet.is_row_hidden(row))),
-                    ]
-                    .into_iter()
-                    .collect(),
-                });
+                let values: serde_json::Map<String, Value> = [
+                    ("layout".into(), json!(digest)),
+                    ("fit".into(), json!(fit)),
+                    ("style".into(), styles.of_line(&state.wb, info)?),
+                    ("outline".into(), json!(info.map_or(0, |info| info.outline))),
+                    ("hidden".into(), json!(sheet.is_row_hidden(row))),
+                ]
+                .into_iter()
+                .collect();
+                if empty {
+                    plain.keep(info, &values);
+                }
+                found.push(DerivedValues { id, values });
             }
-            if requested.is_empty() || requested.iter().any(|id| id.as_str().is_some_and(|id| id.starts_with("column:"))) {
+            if requested.is_empty() || requested.iter().any(|id| id.starts_with("column:")) {
                 let mut columns = std::collections::BTreeMap::new();
                 for (at, cell) in sheet.cells.iter() {
                     columns.entry(at.col).or_insert_with(Vec::new).push((at, cell));
                 }
+                let mut plain = PlainLines::default();
                 for (col, raw) in axes.cols.iter().enumerate() {
-                    let id = json!(format!("column:{raw}"));
-                    if !requested.is_empty() && !requested.contains(&id) {
+                    let id = format!("column:{raw}");
+                    if !requested.is_empty() && !requested.contains(id.as_str()) {
                         continue;
                     }
+                    let id = json!(id);
                     let col = col as u32;
+                    let info = sheet.cols.get(&col).copied();
+                    let empty = !columns.contains_key(&col);
+                    if empty && let Some(values) = plain.like(info) {
+                        found.push(DerivedValues { id, values });
+                        continue;
+                    }
                     let cells: Vec<_> = columns
                         .get(&col)
                         .into_iter()
                         .flatten()
-                        .map(|(at, cell)| json!([at.row, cell, state.wb.styles.get(sheet.style_id(*at)), sheet.merge_at(*at)]))
-                        .collect();
-                    let value = json!([cells, sheet.cols.get(&col), state.wb.styles.get(Default::default())]);
+                        .map(|(at, cell)| Ok(json!([at.row, cell, style(sheet.style_id(*at))?, sheet.merge_at(*at)])))
+                        .collect::<Result<_, String>>()?;
+                    let value = json!([cells, info, state.wb.styles.get(Default::default())]);
                     let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&value).map_err(|error| error.to_string())?);
-                    let style = sheet.cols.get(&col).and_then(|info| info.style).map(|id| state.wb.styles.get(id));
-                    found.push(DerivedValues {
-                        id,
-                        values: [
-                            ("layout".into(), json!(digest)),
-                            ("style".into(), json!(style)),
-                            ("outline".into(), json!(sheet.cols.get(&col).map_or(0, |info| info.outline))),
-                            ("hidden".into(), json!(sheet.cols.get(&col).is_some_and(|info| info.hidden))),
-                        ]
-                        .into_iter()
-                        .collect(),
-                    });
+                    let values: serde_json::Map<String, Value> = [
+                        ("layout".into(), json!(digest)),
+                        ("style".into(), styles.of_line(&state.wb, info)?),
+                        ("outline".into(), json!(info.map_or(0, |info| info.outline))),
+                        ("hidden".into(), json!(info.is_some_and(|info| info.hidden))),
+                    ]
+                    .into_iter()
+                    .collect();
+                    if empty {
+                        plain.keep(info, &values);
+                    }
+                    found.push(DerivedValues { id, values });
                 }
             }
         }

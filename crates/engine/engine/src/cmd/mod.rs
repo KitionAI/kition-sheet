@@ -332,6 +332,11 @@ pub(crate) fn target_range(s: &Session, p: &Json) -> Result<RangeRef> {
 
 /// The sheet a call names (`sheet` param or a `Sheet!` prefix on `range`), else the active one; a
 /// `range` that is a defined name, the sheet of the cells it names.
+pub fn sheet_named(s: &Session, p: &Json) -> Result<usize> {
+    target_sheet(s, p)
+}
+
+/// [`sheet_named`], for the commands here.
 pub(crate) fn target_sheet(s: &Session, p: &Json) -> Result<usize> {
     if let Some(named) = defined_range(s, p)? {
         return Ok(named.sheet);

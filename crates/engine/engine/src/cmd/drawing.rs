@@ -1185,7 +1185,7 @@ fn text_back(stored: &stored::TextBody, before: Option<&dm::TextBody>, after: &d
         if a.right_to_left != w.right_to_left {
             p.props.rtl = d.props.rtl;
         }
-        if a.level != w.level {
+        if a.level.is_some() && a.level != w.level {
             p.level = d.level;
         }
         for (((ar, wr), dr), pr) in a.runs.iter().zip(&w.runs).zip(&d.runs).zip(p.runs.iter_mut()) {

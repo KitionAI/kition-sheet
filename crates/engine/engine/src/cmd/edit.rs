@@ -1784,8 +1784,16 @@ fn fill_dir(s: &mut Session, p: &Json, dr: i64, dc: i64) -> Result<Json> {
 
 fn auto_fill(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
-    let src = str_param(p, "source").and_then(RangeRef::parse).map_or_else(|| target_range(s, p), Ok)?;
-    let Some(target) = str_param(p, "target").and_then(RangeRef::parse) else { return Err(bad("edit.autoFill", "missing `target`")) };
+    // The cells alone: the sheet is the one the call acts on, and a range that is not read as one is
+    // refused, never replaced by the selection.
+    let cells = |key: &str| match p.get(key).filter(|given| !given.is_null()) {
+        None => Ok(None),
+        Some(given) => given.as_str().and_then(RangeRef::parse).map(Some).ok_or_else(|| {
+            bad("edit.autoFill", format!("`{key}` is {given}: give the cells alone, such as \"D3:D9\"; they are on the sheet the step's `at` names"))
+        }),
+    };
+    let src = cells("source")?.map_or_else(|| target_range(s, p), Ok)?;
+    let Some(target) = cells("target")? else { return Err(bad("edit.autoFill", "missing `target`")) };
     use crate::fill::FillMode;
     let mode = word_param(
         "edit.autoFill",
@@ -2672,6 +2680,23 @@ mod tests {
         assert_eq!(width(&s, 6), set, "a width that was set stays");
         s.execute("cell.set", json!({"cell": "H1", "input": "5", "widen": true})).unwrap();
         assert_eq!(width(&s, 7), default, "what fits changes nothing");
+    }
+
+    /// A range with its sheet was "missing", and a source that is no range became the selection.
+    #[test]
+    fn auto_fill_refuses_a_range_it_does_not_read() {
+        let mut s = Session::new();
+        s.new_workbook();
+        s.execute("cell.set", json!({"cell": "A1", "input": "=B1*2"})).unwrap();
+        for (key, params) in
+            [("target", json!({"source": "A1", "target": "Sheet1!A1:A3"})), ("source", json!({"source": "A one", "target": "A1:A3"}))]
+        {
+            let error = s.execute("edit.autoFill", params).unwrap_err().to_string();
+            assert!(error.contains(&format!("`{key}` is")) && error.contains("the cells alone"), "{error}");
+        }
+        s.execute("edit.autoFill", json!({"source": "A1", "target": "A1:A3", "mode": "copy"})).unwrap();
+        let wb = &s.doc().unwrap().wb;
+        assert_eq!(wb.sheets[0].cell(CellRef::new(2, 0)).unwrap().formula.as_ref().unwrap().text, "B3*2");
     }
 
     /// Home, Cmd+Home and Cmd+End, Shift extending.

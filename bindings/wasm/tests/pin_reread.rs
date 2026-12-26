@@ -128,3 +128,38 @@ fn reread_refuses_a_deleted_active_sheet_without_mutating_the_retained_document(
     assert_eq!(doc.reconcile_reread(&fresh).unwrap_err(), "deleted active sheet");
     assert_eq!(doc.save(Some("Book.json")).unwrap(), before);
 }
+
+/// A format set on every column to the last one is on 16,384 lines: they share one entry of
+/// `contents`, and a line on its own has the same values as among all of them.
+#[test]
+fn a_format_on_every_column_is_held_once() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({"cell":"G3","input":"one"})).unwrap();
+    doc.execute("format.bold", json!({"range":"E:XFD","bold":true})).unwrap();
+    doc.execute("column.setWidth", json!({"cols":"J","width":90})).unwrap();
+    let mut doc = SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap();
+    doc.version().unwrap();
+    let all = doc.derived(&[], &[]).unwrap();
+    let contents = &all.iter().find(|value| value.id == "axis:all").unwrap().values["contents"];
+    let (lines, held) = (contents["lines"].as_object().unwrap(), contents["held"].as_array().unwrap());
+    assert!(lines.len() > 16_000, "every column has a format: {}", lines.len());
+    assert!(held.len() < 40, "columns alike share what they hold: {}", held.len());
+    let fields = |id: &str| held[usize::try_from(lines[id].as_u64().unwrap()).unwrap()].as_object().unwrap();
+    let columns: Vec<_> = all.iter().filter(|value| value.id.as_str().is_some_and(|id| id.starts_with("column:"))).collect();
+    let mut kinds = std::collections::BTreeSet::new();
+    for column in &columns {
+        let Some(id) = column.id.as_str().filter(|id| lines.contains_key(*id)) else { continue };
+        for (name, value) in &column.values {
+            assert_eq!(fields(id)[&format!("~{name}")], *value, "{id} {name}");
+        }
+        // The first of each kind, computed alone, has the values it has among the others.
+        if kinds.insert(column.values["layout"].to_string()) {
+            let alone = doc.derived(std::slice::from_ref(&column.id), &[]).unwrap();
+            let alone = alone.iter().find(|value| value.id == column.id).unwrap();
+            for name in ["layout", "style", "outline", "hidden", "insertFormat"] {
+                assert_eq!(alone.values[name], column.values[name], "{id} {name}");
+            }
+        }
+    }
+    assert!((3..12).contains(&kinds.len()), "plain, with a cell and wider columns differ: {kinds:?}");
+}

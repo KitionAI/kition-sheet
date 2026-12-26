@@ -246,7 +246,7 @@ features:
     priority: P0
     status: partial
     paths: [bindings/wasm/src/references.rs, bindings/wasm/src/place.rs, bindings/wasm/tests/object_params.rs, bindings/wasm/tests/saved_receipts.rs, bindings/wasm/examples/env_fixtures.rs, bindings/headless/tests/outside_writer.rs, crates/kdm/kdm-model/model/schema.json]
-    cases: [regressions/issue-reference-params, sheet.agent.premises/context-contract, regressions/issue-cell-and-drawing-premises, regressions/issue-saved-receipts, sheet.agent.premises/outside-writer, regressions/issue-target-roles, regressions/issue-premise-legacy, regressions/issue-premise-inserted-axes, regressions/issue-premise-cells, regressions/issue-premise-formulas, regressions/issue-premise-saved, regressions/issue-premise-view, regressions/issue-premise-direct, regressions/issue-premise-dimensions, regressions/issue-premise-coverage, regressions/issue-premise-properties, regressions/issue-formula-clear, regressions/issue-feature-ids, regressions/issue-formula-sources, regressions/issue-premise-structured, regressions/issue-input-kind, regressions/issue-formula-context]
+    cases: [regressions/issue-reference-params, sheet.agent.premises/context-contract, regressions/issue-cell-and-drawing-premises, regressions/issue-saved-receipts, sheet.agent.premises/outside-writer, regressions/issue-target-roles, regressions/issue-premise-legacy, regressions/issue-premise-inserted-axes, regressions/issue-premise-cells, regressions/issue-premise-formulas, regressions/issue-premise-saved, regressions/issue-premise-view, regressions/issue-premise-direct, regressions/issue-premise-dimensions, regressions/issue-premise-coverage, regressions/issue-premise-properties, regressions/issue-formula-clear, regressions/issue-feature-ids, regressions/issue-formula-sources, regressions/issue-premise-structured, regressions/issue-input-kind, regressions/issue-formula-context, regressions/issue-format-on-every-column]
     since: "2026-11-17"
   - id: sheet.editor.formula-references
     title: Formula reference colors match grid outlines in both editors
@@ -885,7 +885,7 @@ features:
     status: has
     commands: [formula.functions, formula.evaluate, file.inspect, sheet.read, cell.get, select.stats, history.list, app.commands]
     requirements: [AX13]
-    cases: [sheet.agent.observe/best-region, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor]
+    cases: [sheet.agent.observe/best-region, sheet.agent.observe/whole-workbook, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor]
     since: "2026-11-17"
   - id: sheet.agent.act
     title: An agent adds formulas and rows
@@ -947,7 +947,7 @@ features:
     status: partial
     commands: [file.new, file.open, file.save, file.saveAs, file.saveBytes, file.close, file.properties, window.activate]
     paths: [kit.json, bindings/headless/tests/formats.rs, crates/engine/engine/src/cmd/file.rs, bindings/wasm/src/files.rs, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/drawing.rs, crates/kdm/kdm-model/tests/perf_scale.rs]
-    cases: [regressions/issue-sheet-edit-cost, sheet.file.workbooks/xlsm-macros, sheet.file.workbooks/doc-id]
+    cases: [regressions/issue-sheet-edit-cost, regressions/issue-default-row-height, sheet.file.workbooks/xlsm-macros, sheet.file.workbooks/doc-id]
     target: "Excel"
     gap: Save and open round trips are tested at the XLSX format level and for single values through the engine; no case reopens a whole workbook through the commands.
     since: "2026-11-17"

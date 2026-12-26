@@ -238,3 +238,26 @@ fn the_outline_levels_a_file_reserves_are_kept() {
     assert_eq!(wb.sheets[0].outline_levels, Some((0, 3)));
     assert!(part(&written, "xl/worksheets/sheet1.xml").contains(r#"outlineLevelCol="3""#));
 }
+
+/// A sheet that names no default sizes, as most files do, is written without them: its rows and
+/// columns stay sized by the application that opens it. One that names its own keeps them.
+#[test]
+fn default_sizes_a_file_does_not_name_are_not_written() {
+    let saved = |format: &str| {
+        let bytes = minimal(&format!("{format}<sheetData/>"), &[], "", "");
+        let (wb, _) = read_xlsx(&bytes).unwrap();
+        let written = write_xlsx(&wb).unwrap();
+        let (back, _) = read_xlsx(&written).unwrap();
+        let sizes = |wb: &Workbook| (wb.sheets[0].default_col_width, wb.sheets[0].default_row_height);
+        assert_eq!(sizes(&back), sizes(&wb), "{format}");
+        let xml = part(&written, "xl/worksheets/sheet1.xml");
+        xml.split_once("<sheetFormatPr").and_then(|(_, rest)| rest.split_once("/>")).map(|(attributes, _)| attributes.to_owned())
+    };
+    assert_eq!(saved(""), None);
+    let plain = saved(r#"<sheetFormatPr defaultRowHeight="15"/>"#).unwrap();
+    assert!(!plain.contains("customHeight") && !plain.contains("defaultColWidth"), "{plain}");
+    let base = saved(r#"<sheetFormatPr baseColWidth="8" defaultRowHeight="15"/>"#).unwrap();
+    assert!(!base.contains("customHeight") && !base.contains("defaultColWidth"), "{base}");
+    let own = saved(r#"<sheetFormatPr defaultColWidth="20" defaultRowHeight="30" customHeight="1"/>"#).unwrap();
+    assert!(own.contains("defaultColWidth=") && own.contains("defaultRowHeight=\"30\" customHeight=\"1\""), "{own}");
+}

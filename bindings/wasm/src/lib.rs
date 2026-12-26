@@ -24,6 +24,7 @@ mod comments;
 mod composing;
 mod computed;
 mod conditional_read_premises;
+mod content;
 mod context;
 mod controls;
 mod copying;
@@ -289,6 +290,12 @@ pub const EDITOR_STATE: &[&str] = &[
     "/defaultSize",
     "/notice",
     "/checkbox",
+    // The person's view settings, and what tells the editor to read the comments again.
+    "/formulaBar",
+    "/focusCell",
+    "/focusColor",
+    "/notesShown",
+    "/commentsKey",
 ];
 
 /// `file` commands that only produce bytes or files from the workbook, leaving it as it is.
@@ -408,6 +415,34 @@ impl SheetDocument {
         result
     }
 
+    /// `file.inspect {text: true, sheet?, range?}`: `{content}` ([`content::content`]) of the whole
+    /// workbook, or of a `sheet` by its id or name; a range alone is the active sheet's, or that of
+    /// its `Sheet!`.
+    fn read_content(&self, params: &Json) -> Result<Json, String> {
+        let st = self.doc_state()?;
+        let given = params.get("range").and_then(Json::as_str);
+        let mut only = None;
+        if let Some(sheet) = params.get("sheet").filter(|sheet| !sheet.is_null()) {
+            let named = sheet.as_str().and_then(|name| match ids::ToolId::parse(name) {
+                Some(ids::ToolId::Sheet(id)) => ids::sheet_index(&st.wb, id),
+                _ => st.wb.sheet_index(name),
+            });
+            only = Some(named.ok_or_else(|| format!("not-found: the workbook has no sheet {sheet}"))?);
+        }
+        let range = match given {
+            None => None,
+            Some(text) => {
+                let call = json!({ "range": text });
+                let sheet = kition_sheet_engine::cmd::sheet_named(&self.session, &call).map_err(|error| error.to_string())?;
+                let ranges = kition_sheet_engine::cmd::target_ranges(&self.session, &call).map_err(|error| error.to_string())?;
+                only = only.or(Some(sheet));
+                ranges.first().copied()
+            }
+        };
+        let first = only.unwrap_or(st.wb.active_sheet);
+        Ok(json!({ "content": content::content(&st.wb, first, only.is_some(), range) }))
+    }
+
     fn run_command(&mut self, command: &str, params: Json) -> Result<Json, String> {
         // The agent's preview: a function of the workbook and the call, before anything below
         // touches the cell being typed.
@@ -416,6 +451,10 @@ impl SheetDocument {
         }
         if let Some(answer) = self.comment_command(command, &params) {
             return answer;
+        }
+        // The workbook as an agent reads it, all of it or the sheet and range named.
+        if command == "file.inspect" && params.get("text").and_then(Json::as_bool) == Some(true) {
+            return self.read_content(&params);
         }
         if command == "editor.viewport" {
             let extent = |key: &str| params.get(key).and_then(Json::as_f64).filter(|n| n.is_finite() && *n >= 0.0).unwrap_or(0.0);

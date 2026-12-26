@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-default-row-height
+feature: sheet.file.workbooks
+intent: >-
+  A workbook that names no default row height or column width is saved without one, and one that names
+  them keeps them. A default row height was written into every workbook, so another program drew the
+  rows it had measured itself at another height.
+layer: gate
+source: { kind: probe, from: "workbooks made by other programs, saved unchanged and compared part by part", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: default_sizes_a_file_does_not_name_are_not_written }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

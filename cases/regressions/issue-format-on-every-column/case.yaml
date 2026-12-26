@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-format-on-every-column
+feature: sheet.agent.premises
+intent: >-
+  A workbook with a format set on all its 16,384 columns is read and changed as fast as any other: columns
+  alike are compared once and share what they hold. Every agent call computed each of them twice, so one
+  read of a 21 KB workbook took ten seconds.
+layer: gate
+source: { kind: probe, from: "workbooks made by other programs that set a format on every column", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: a_format_on_every_column_is_held_once }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

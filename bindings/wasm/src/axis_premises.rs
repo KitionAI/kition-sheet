@@ -1,5 +1,6 @@
 //! Address coverage follows logical axes, including their unmaterialized empty tail.
 use kition_kit::{ContentAsk, ContentPremise, Covered, CoveredAsk, CoveredAt, Covers, DerivedValues, Premise, Under, Within};
+use kition_sheet_engine::model::{LineInfo, Style, StyleId, Workbook};
 use serde_json::{Value, json};
 
 use crate::{SheetDocument, ids};
@@ -42,6 +43,58 @@ fn members(order: &Value, window: &Within) -> Result<Vec<Value>, String> {
 
 fn at(value: &Value, path: &str) -> Value {
     path.split('.').try_fold(value, |value, key| value.get(key)).cloned().unwrap_or(Value::Null)
+}
+
+/// What line `axis` holds in `contents` ([`SheetDocument::axis_values`]); `None` for a line it does not have.
+fn fields_of<'a>(contents: &'a Value, axis: &str) -> Option<&'a Value> {
+    contents["held"].get(usize::try_from(contents["lines"].get(axis)?.as_u64()?).ok()?)
+}
+
+/// The values a row or a column has of its own, which `contents` gathers.
+const LINE_VALUES: &[&str] =
+    &["layout", "fit", "style", "outline", "hidden", "insertFormat", "insertBoundary", "spellingInputs", "spellingHeader", "headerReferences"];
+
+/// The values of the lines (rows or columns) no cell is in, by what is set on the line itself: a
+/// workbook may set one format on all 16,384 columns, and their values are computed once.
+#[derive(Default)]
+pub(crate) struct PlainLines(Vec<(Option<LineInfo>, serde_json::Map<String, Value>)>);
+
+impl PlainLines {
+    /// The most kinds remembered: lines that all differ are not looked for in a long list.
+    const KINDS: usize = 16;
+
+    pub(crate) fn like(&self, info: Option<LineInfo>) -> Option<serde_json::Map<String, Value>> {
+        self.0.iter().rev().find(|(kept, _)| *kept == info).map(|(_, values)| values.clone())
+    }
+
+    pub(crate) fn keep(&mut self, info: Option<LineInfo>, values: &serde_json::Map<String, Value>) {
+        if self.0.len() == Self::KINDS {
+            self.0.remove(0);
+        }
+        self.0.push((info, values.clone()));
+    }
+}
+
+/// Styles as digests, each made once: they are compared, never shown, and a sheet has thousands of
+/// cells in a few styles of 700 characters.
+#[derive(Default)]
+pub(crate) struct StyleDigests(std::cell::RefCell<std::collections::HashMap<StyleId, String>>);
+
+impl StyleDigests {
+    /// The digest of style `id`, which is `style`.
+    pub(crate) fn of(&self, id: StyleId, style: impl FnOnce() -> Style) -> Result<String, String> {
+        if let Some(digest) = self.0.borrow().get(&id) {
+            return Ok(digest.clone());
+        }
+        let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&style()).map_err(|error| error.to_string())?);
+        self.0.borrow_mut().insert(id, digest.clone());
+        Ok(digest)
+    }
+
+    /// The digest of the style set on a line; null when none is.
+    pub(crate) fn of_line(&self, wb: &Workbook, info: Option<LineInfo>) -> Result<Value, String> {
+        info.and_then(|info| info.style).map_or(Ok(Value::Null), |id| Ok(json!(self.of(id, || wb.styles.get(id).clone())?)))
+    }
 }
 
 impl SheetDocument {
@@ -181,8 +234,8 @@ impl SheetDocument {
         // ContentAsk carries the complete historical value, including absent axes.
         let before = &ask.before;
         let empty = self.empty_axis_contents(&ask.premise.region["sheet"], axis.starts_with("row:"))?;
-        let before = before.get(axis).unwrap_or(&empty);
-        let now = now.get(axis).unwrap_or(&empty);
+        let before = fields_of(before, axis).unwrap_or(&empty);
+        let now = fields_of(now, axis).unwrap_or(&empty);
         for field in fields.iter().filter_map(Value::as_str) {
             if field == "*" {
                 if before != now {
@@ -204,6 +257,9 @@ impl SheetDocument {
         Ok(json!({"info":null,"~style":null,"~hidden":false,"~outline":0,"~fit":hash(&json!([]))?,"~layout":hash(&layout)?}))
     }
 
+    /// The order of each sheet's lines and, under `axis:all`, what every line holds: `contents`
+    /// `{lines: {"<line's id>": n}, held: [fields…]}`, a line by the place of its fields in `held`, where
+    /// neighbours that hold the same share one: a format set on every column is one entry, not 16,384.
     pub(crate) fn axis_values(&self, wanted: &[Value], names: &[String], found: &mut Vec<DerivedValues>) -> Result<(), String> {
         let order = names.is_empty() || names.iter().any(|name| name == "axisOrder");
         let contents = names.is_empty() || names.iter().any(|name| name == "contents");
@@ -213,7 +269,9 @@ impl SheetDocument {
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
         let mut layout = Vec::new();
-        if contents {
+        // Asked for every value of every object, `found` has the lines' already.
+        let complete = wanted.is_empty() && (names.is_empty() || LINE_VALUES.iter().all(|value| names.iter().any(|name| name == value)));
+        if contents && !complete {
             self.row_layout_values(&[], &[], &mut layout)?;
             self.edit_read_values(&[], &[], &mut layout)?;
             self.object_read_values(&[], &[], &mut layout)?;
@@ -226,7 +284,8 @@ impl SheetDocument {
                 by_axis.entry(id.into()).or_default().extend(value.values.iter().map(|(key, value)| (format!("~{key}"), value.clone())));
             }
         }
-        let mut all = serde_json::Map::new();
+        let mut lines = serde_json::Map::new();
+        let mut held: Vec<Value> = Vec::new();
         let facts = json!("axis:all");
         let contents = contents && (wanted.is_empty() || wanted.contains(&facts));
         for (si, sheet) in self.doc_state()?.wb.sheets.iter().enumerate() {
@@ -245,16 +304,21 @@ impl SheetDocument {
                         let axis = format!("{prefix}:{raw}");
                         let mut fields =
                             serde_json::Map::from_iter([("info".into(), kdm.kdm_state().get(raw, "info").map_err(|error| error.to_string())?)]);
-                        if let Some(values) = by_axis.get(&axis) {
-                            fields.extend(values.clone());
+                        if let Some(values) = by_axis.remove(&axis) {
+                            fields.extend(values);
                         }
-                        all.insert(axis, Value::Object(fields));
+                        let fields = Value::Object(fields);
+                        if held.last() != Some(&fields) {
+                            held.push(fields);
+                        }
+                        lines.insert(axis, json!(held.len() - 1));
                     }
                 }
             }
         }
         if contents {
-            found.push(DerivedValues { id: facts, values: serde_json::Map::from_iter([("contents".into(), Value::Object(all))]) });
+            let all = json!({ "lines": lines, "held": held });
+            found.push(DerivedValues { id: facts, values: serde_json::Map::from_iter([("contents".into(), all)]) });
         }
         Ok(())
     }

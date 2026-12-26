@@ -1,0 +1,18 @@
+format: 1
+id: sheet.agent.observe/whole-workbook
+feature: sheet.agent.observe
+intent: >-
+  One `sheet_inspect` answers all an agent needs to fill in a workbook: for every sheet the values,
+  the formulas, the formats, merged areas, rules and the cells a protected sheet takes, each in the
+  form the command that writes it takes, so a sheet written as it was read reads the same. A long
+  sheet says how to read the rest. Without it an agent read the values, then the formulas, then
+  cell after cell for the formats before its first edit.
+layer: gate
+source: { kind: probe, from: "recorded runs of agents filling in invoices, expense reports and budgets", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: whole_read }
+expected:
+  - { actual: "out:cargo-test", compare: exit, value: 0 }
+timeout_s: 300
+since: "2026-12-25"

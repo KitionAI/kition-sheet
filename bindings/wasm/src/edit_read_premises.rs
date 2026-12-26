@@ -1,10 +1,12 @@
 //! Edit reads beyond the destination: workbook protection and inherited neighbour formats.
 use crate::{
-    SheetDocument, ids,
+    SheetDocument,
+    axis_premises::{PlainLines, StyleDigests},
+    ids,
     place::{area, premise, window},
 };
 use kition_kit::{DerivedValues, Under};
-use kition_sheet_engine::model::StyleId;
+use kition_sheet_engine::model::{Style, StyleId};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -111,6 +113,9 @@ impl SheetDocument {
         }
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
+        let requested: std::collections::HashSet<&str> = requested.iter().filter_map(Value::as_str).collect();
+        // Without the checkbox, which a new line does not take over.
+        let styles = StyleDigests::default();
         let mut slots: BTreeMap<_, _> = found.iter().enumerate().map(|(index, value)| (value.id.to_string(), index)).collect();
         for (si, axes) in kdm.model().ids().sheets.iter().enumerate() {
             let Some(sheet) = state.wb.sheet(si) else { continue };
@@ -118,8 +123,7 @@ impl SheetDocument {
                 let mut cell_formats: BTreeMap<u32, Vec<Value>> = BTreeMap::new();
                 if formats {
                     for (at, cell) in sheet.cells.iter().filter(|(_, cell)| cell.style != StyleId::DEFAULT) {
-                        let mut style = state.wb.styles.get(cell.style).clone();
-                        style.checkbox = false;
+                        let style = styles.of(cell.style, || Style { checkbox: false, ..state.wb.styles.get(cell.style).clone() })?;
                         cell_formats.entry(if rows { at.row } else { at.col }).or_default().push(json!([if rows { at.col } else { at.row }, style]));
                     }
                 }
@@ -133,29 +137,33 @@ impl SheetDocument {
                         }
                     }
                 }
+                let mut plain = PlainLines::default();
                 for (index, raw) in lines.iter().enumerate() {
-                    let id = json!(format!("{}:{raw}", if rows { "row" } else { "column" }));
-                    if !requested.is_empty() && !requested.contains(&id) {
+                    let id = format!("{}:{raw}", if rows { "row" } else { "column" });
+                    if !requested.is_empty() && !requested.contains(id.as_str()) {
                         continue;
                     }
+                    let id = json!(id);
                     let line = index as u32;
-                    let mut values = serde_json::Map::new();
-                    if formats {
-                        let info = if rows { sheet.rows.get(&line) } else { sheet.cols.get(&line) };
+                    let info = if rows { sheet.rows.get(&line) } else { sheet.cols.get(&line) }.copied();
+                    let empty = !cell_formats.contains_key(&line) && !boundary_rules.contains_key(&line);
+                    let known = if empty { plain.like(info) } else { None };
+                    let computed = known.is_none();
+                    let mut values = known.unwrap_or_default();
+                    if formats && computed {
                         let cells = cell_formats.get(&line);
-                        let style = info.and_then(|info| info.style).map(|id| {
-                            let mut style = state.wb.styles.get(id).clone();
-                            style.checkbox = false;
-                            style
-                        });
+                        let style = info.and_then(|info| info.style).map(|id| Style { checkbox: false, ..state.wb.styles.get(id).clone() });
                         let value = json!([info.and_then(|info| info.size), info.is_some_and(|info| info.custom), style, cells]);
                         let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&value).map_err(|error| error.to_string())?);
                         values.insert("insertFormat".into(), json!(digest));
                     }
-                    if boundaries {
+                    if boundaries && computed {
                         let digest =
                             kition_kit::session::sha256_hex(&serde_json::to_vec(&boundary_rules.get(&line)).map_err(|error| error.to_string())?);
                         values.insert("insertBoundary".into(), json!(digest));
+                    }
+                    if empty && computed {
+                        plain.keep(info, &values);
                     }
                     if let Some(existing) = slots.get(&id.to_string()).and_then(|index| found.get_mut(*index)) {
                         existing.values.extend(values);

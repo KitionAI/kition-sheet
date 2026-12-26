@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `sheet_inspect` answers the whole workbook in one call, in the forms the commands take: in `content`, the values of the sheet it opens on (a date as `"2027-04-18"`), its `formulas` (one filled over cells once), the cells' formats (each listed once in `formats`, as the `style` of `format.set`), merged areas, validation rules, tables, pivots and drawings, and the other sheets in `otherSheets`. A protected sheet lists the cells that take a value (`unlocked`). It answered up to 40 rows of the values of one sheet, dates as numbers.
+- A workbook with a format set on every column is read and changed as fast as any other. One read of such a workbook took ten seconds, one changed cell over twenty.
+- A workbook that names no default row height or column width is saved without one. One was written, so other programs showed its rows at another height.
+- `edit.autoFill` refuses a `source` or `target` it does not read and says how to write it. A wrong `source` filled from the selected cells.
+- `drawing.text` with new words alone keeps a paragraph's list level. It went back to the first one.
+
 ## 0.2.2026122601
 
 - Cells, shapes, charts and the PDF use the fonts the host lends, found by any of their names (`微软雅黑`) and out of a collection (`.ttc`). `sheet_check` reported such a font as missing, and the PDF wrote Chinese as `????`. A font whose licence forbids embedding, or with CFF outlines, is drawn in the PDF from its outlines; its text can still be searched and copied.

@@ -19,7 +19,7 @@ command or a value? Ask: `sheet_commands {"path": …, "query": "format.set"}` l
 
 1. `sheet_create {"path": "Sales.xlsx"}`, or `sheet_inspect` an existing workbook (its sheets' ids).
 2. `sheet_run`: write values and formulas, then format; pass the last `revision` as `basis`.
-3. Read back: `sheet.read {"range": "A1:D4", "formulas": true}`, or `sheet_inspect {"preview": true}`.
+3. Look: `sheet_inspect {"path": …, "preview": true}`.
 4. `sheet_check`; fix what it reports with the same commands.
 5. `sheet_export {"path": …, "to": "north.csv", "options": {"sheet": "sheet:2"}}`: a CSV, HTML or
    PNG file holds one sheet, the shown one unless `sheet` names another.
@@ -41,6 +41,13 @@ sheet_run {"path": "Sales.xlsx", "steps": [
 The chart step answers `{"id": "drawing:1"}`; `drawing.chart {"ids": ["drawing:1"], …}` changes it
 with the members `drawing.describe` reads (`grouping`, `labels`, `axes` by id).
 
+### A template
+
+`sheet_create {"path", "from"}`, one `sheet_inspect`, then the whole workbook in one `sheet_run`:
+`content` has the first sheet's values, `formulas` and formats, `otherSheets`, and the cells a
+protected sheet takes (`unlocked`). Write the inputs with `range.setValues`, a date as
+`"2027-04-18"`: a cell keeps its format, a formula calculates again. Look for sample text left.
+
 ### When something is wrong
 
 | You see | Do |
@@ -48,7 +55,6 @@ with the members `drawing.describe` reads (`grouping`, `labels`, `axes` by id).
 | `no command X; did you mean Y?` | X is the editor's; use Y |
 | `` `id` holds 5 ``, `` `ids` holds "5" `` | name the object `"drawing:5"`, as answers and `sheet_inspect` list it |
 | `` `sheet` holds the position 0 `` | `"sheet:1"` or the sheet's name |
-| `has no parameter X (it takes …)` | use a listed parameter |
 | a colour refused | `{"rgb": "#1F4E78"}` or `{"theme": "accent1"}` |
 | `an address means something only on its sheet` | `"Data!B2"`, or the run's `target: {"id": "sheet:2"}` |
 | `chart type X` unsupported | column, bar, line, pie, area, scatter, doughnut or radar |
@@ -69,7 +75,7 @@ The kit's prefix is `sheet`. Its tools are:
 
 | Tool | Does |
 |---|---|
-| `sheet_inspect` | The workbook as JSON (its sheets, the used range and the values), with a preview |
+| `sheet_inspect` | The workbook as JSON (each sheet's values, formulas, formats and rules), with a preview |
 | `sheet_query` | Reads objects of the workbook's object model by id, or by following fields from the root |
 | `sheet_commands` | Finds commands by keywords, each with its parameter schema |
 | `sheet_run` | Runs a list of command steps; every change is a command |
@@ -118,7 +124,7 @@ of them answers `no command X; did you mean Y?`, naming the command to use:
 | move or copy a block on its sheet with everything on it | `edit.moveCells {from, to}`, `edit.moveCells {from, to, copy: true}` |
 | paste only values, formulas or formats, or turn rows into columns | `range.setValues {range, values}` with what `sheet.read` answers, `format.set {range, style}` with the style `cell.get` reads |
 | paste cells, also on another sheet | `edit.copy {range}` (or `edit.cut {range}` to move them), then `edit.paste {at}` in the same `sheet_run`: the clipboard is the call's own, empty when it starts and gone when it ends |
-| copy a cell down or across | `edit.autoFill {source, target, mode: "copy"}` |
+| copy a cell down or across | `edit.autoFill {source: "D3", target: "D3:D9", mode: "copy"}`, on the sheet the step's `at` names |
 | make, change, move, order, group, delete shapes, text boxes, pictures and charts | `drawing.insert`, `drawing.format`, `drawing.text`, `drawing.chart`, `drawing.transform`, `drawing.arrange`, `drawing.group`, `drawing.delete` |
 | a waterfall, histogram, funnel, treemap, sunburst, box and whisker, stock or bubble chart | `chart.insert {range, kind}` (the other types: `drawing.insert`) |
 | ink | `drawing.ink {strokes}`, `drawing.erase` |
@@ -212,10 +218,21 @@ A command acts on what its parameters name, never on the person's selection or a
   "description": "Logo"}}`; `drawing.insert` takes that back (`picture: {media}` copies a picture
   the workbook holds) or a new image file, `picture: {path, description}`. It moves and resizes
   with `drawing.transform`; `drawing.format {picture: {description}}` changes its text.
-- `sheet_inspect` answers a sheet's values as `content.rows`: each row starts with its row number,
-  counted from 1, then the cell **values**. A formula cell shows its computed value, not its
-  formula. `target: {"id": "sheet:2", "range": "A1:F40"}` shows that sheet and range without
-  making the sheet active.
+- `sheet_inspect` answers the whole workbook in `content`, each value in the form the command that
+  writes it takes: the sheet the workbook opens on, and the others in `otherSheets`. A sheet has its
+  `id`, `name` and `range`, and:
+  - `rows`: each starts with its row number, counted from 1, then the cells' **values**, up to the
+    last one there is (all of them in a range you name). A formula cell shows its computed value; a
+    date is its text (`"2027-04-18"`).
+  - `formulas`: by the cells that hold them. A formula filled over cells is listed once, as the
+    first of them has it: `{"D3:D9": "=C3*1.1"}`. To write that, set D3 and `edit.autoFill` the rest.
+  - `ranges`: which cells have which `format`; `formats` lists each once, as the `style` of
+    `format.set`. Cells in no range have the workbook's default.
+  - `merges`, `validations` (as `data.validation` takes them), `tables`, `pivots`, `drawings`, and of
+    a protected sheet `unlocked`, the cells that take a value.
+
+  A long sheet is cut after some rows; its `more` says how to read the rest: `target: {"id":
+  "sheet:2", "range": "A101:F180"}` shows that sheet and range without making the sheet active.
 - Diagnostics name their `sheet` and `cell` (or range) in `target`.
 
 ## Where a step acts: `target`, `at` and `on`
@@ -310,8 +327,8 @@ Each step lands on its own sheet; nothing else moves.
 
 ## Pitfalls
 
-- **Values or formulas:** `sheet_inspect` and a plain `sheet.read` show computed values. Read with
-  `"formulas": true` before you change a formula.
+- **Values or formulas:** `content.rows` and a plain `sheet.read` show computed values. Look in the
+  sheet's `formulas` before you write over a cell: a value typed there ends its formula.
 - **Name the sheet:** a step with no `target`, `at.part`, `sheet` or `Sheet!` range acts on the
   sheet the file opens on (or one the run inserted). Name the sheet when the workbook has more than
   one; `sheet.activate` is never needed to edit another sheet.
