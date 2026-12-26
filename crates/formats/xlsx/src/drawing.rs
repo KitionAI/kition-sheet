@@ -24,8 +24,9 @@ fn emu_px(v: Option<i64>) -> f32 {
     v.map(|e| (e as f64 / EMU_PER_PX).clamp(-1e7, 1e7) as f32).unwrap_or(0.0)
 }
 
-/// A length (pixels) as the file holds it, a whole number of EMU: the `f32` a length of that many
-/// EMU is read as, whatever sums made it.
+/// A marker's offset or an `ext` (pixels) as the file holds it, a whole number of EMU: the `f32` a
+/// length of that many EMU is read as, whatever sums made it. The size of a two cell anchor is none:
+/// it runs between two offsets, across columns whose edges are no whole EMU.
 fn file_px(px: f64) -> f32 {
     emu_px(Some((px.max(0.0) * EMU_PER_PX).round() as i64))
 }
@@ -60,7 +61,7 @@ fn read_anchor(a: &El, sheet: &Sheet) -> Option<Anchor> {
                 Some("oneCell") => AnchorMode::MoveOnly,
                 _ => AnchorMode::MoveAndSize,
             };
-            Some(Anchor { cell, dx, dy, width: file_px(x2 - x1), height: file_px(y2 - y1), mode, one_cell: false })
+            Some(Anchor { cell, dx, dy, width: (x2 - x1).max(0.0) as f32, height: (y2 - y1).max(0.0) as f32, mode, one_cell: false })
         }
         "oneCellAnchor" => {
             let (cell, dx, dy) = marker(a.child("from")?);
@@ -183,9 +184,10 @@ fn turn(x: &Xfrm, off: (f64, f64), ext: (f64, f64)) -> Affine {
 /// `off` + `ext` there (the anchor's box, in pixels, for a group on the sheet).
 fn group_map(outer: Affine, x: &Xfrm, off: (f64, f64), ext: (f64, f64), emu_ext: (f64, f64)) -> Affine {
     let ch = if x.ch_ext.0 > 0.0 && x.ch_ext.1 > 0.0 { x.ch_ext } else { emu_ext };
-    // An anchor's size is an `f32` of pixels. A box as large as its child space to that precision is
-    // not scaled: the digits lost would move the members at the far end of a wide group.
-    let unscaled = |e: f64, c: f64| (e * EMU_PER_PX - c).abs() <= 0.5 + c * f64::from(f32::EPSILON);
+    // An anchor's size is an `f32` of pixels between two offsets of whole EMU. A box as large as its
+    // child space to that precision is not scaled: the digits lost would move the members at the far
+    // end of a wide group.
+    let unscaled = |e: f64, c: f64| (e * EMU_PER_PX - c).abs() <= 2.0 + c * f64::from(f32::EPSILON);
     let k = |e: f64, c: f64| if c <= 0.0 || unscaled(e, c) { 1.0 / EMU_PER_PX } else { e / c };
     let fit = Affine::translate(off.0, off.1).of(Affine::scale(k(ext.0, ch.0), k(ext.1, ch.1))).of(Affine::translate(-x.ch_off.0, -x.ch_off.1));
     outer.of(turn(x, off, ext)).of(fit)
@@ -803,8 +805,8 @@ pub(crate) fn file_anchor(sheet: &Sheet, anchor: &Anchor) -> Anchor {
         let row = sheet.row_at(y);
         let right = sheet.col_left(col) + f64::from(file_px(x - sheet.col_left(col)));
         let bottom = sheet.row_top(row) + f64::from(file_px(y - sheet.row_top(row)));
-        result.width = file_px(right - sheet.col_left(anchor.cell.col) - f64::from(result.dx));
-        result.height = file_px(bottom - sheet.row_top(anchor.cell.row) - f64::from(result.dy));
+        result.width = (right - sheet.col_left(anchor.cell.col) - f64::from(result.dx)).max(0.0) as f32;
+        result.height = (bottom - sheet.row_top(anchor.cell.row) - f64::from(result.dy)).max(0.0) as f32;
     }
     result
 }

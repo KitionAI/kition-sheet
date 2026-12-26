@@ -18,10 +18,15 @@ const NS: &str = r#"xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/
 /// A one-sheet package whose drawing holds `anchors`; the sheet's rows and columns are 20 × 64
 /// pixels (15 points, the default width).
 pub(super) fn with_drawing(anchors: &str) -> Vec<u8> {
+    with_drawing_in("", anchors)
+}
+
+/// [`with_drawing`] on a sheet whose columns are `cols` (`<cols>…</cols>`).
+fn with_drawing_in(cols: &str, anchors: &str) -> Vec<u8> {
     let drawing = format!(r#"<?xml version="1.0"?><xdr:wsDr {NS}>{anchors}</xdr:wsDr>"#);
     let srels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#;
     minimal(
-        r#"<sheetFormatPr defaultRowHeight="15"/><sheetData/><drawing r:id="rId1"/>"#,
+        &format!(r#"<sheetFormatPr defaultRowHeight="15"/>{cols}<sheetData/><drawing r:id="rId1"/>"#),
         &[("xl/worksheets/_rels/sheet1.xml.rels", srels), ("xl/drawings/drawing1.xml", &drawing)],
         "",
         "",
@@ -142,6 +147,58 @@ fn grouped_shapes_are_read_in_place_and_written_back_as_groups() {
     assert_eq!(again.shapes[2].groups.len(), 2);
     assert_eq!(again.shapes[1].groups, again.shapes[2].groups);
     assert_eq!(again.shapes[0].groups, vec![again.shapes[1].groups[0]]);
+}
+
+/// A shape anchored from one marker to another, each a column, its offset, a row and its offset.
+fn two_cell(id: u32, from: [i64; 4], to: [i64; 4]) -> String {
+    let marker = |name: &str, [col, dx, row, dy]: [i64; 4]| {
+        format!("<xdr:{name}><xdr:col>{col}</xdr:col><xdr:colOff>{dx}</xdr:colOff><xdr:row>{row}</xdr:row><xdr:rowOff>{dy}</xdr:rowOff></xdr:{name}>")
+    };
+    let (from, to) = (marker("from", from), marker("to", to));
+    format!("<xdr:twoCellAnchor>{from}{to}{}<xdr:clientData/></xdr:twoCellAnchor>", sp(id, 0, 0, EMU, EMU, "FF0000"))
+}
+
+/// The edges of columns 8.43 characters (71.94 px) wide are no whole EMU: an object between two
+/// cells keeps both of its markers however often another object of the sheet changes and the drawing
+/// is written again.
+#[test]
+fn an_untouched_two_cell_anchor_keeps_its_markers() {
+    let anchors = [
+        ([0, 100_000, 2, 3_000], [1, 50_000, 4, 9_001]),
+        ([6, 209_965, 2, 0], [7, 199_595, 9, 7]),
+        ([3, 121_993, 0, 1], [7, 79_919, 5, 100_001]),
+        ([8, 217_296, 1, 0], [12, 209_568, 3, 0]),
+    ];
+    let drawn: String = (3..).zip(anchors).map(|(id, (from, to))| two_cell(id, from, to)).collect();
+    let cols = r#"<cols><col min="1" max="40" width="8.43" customWidth="1"/></cols>"#;
+    let mut bytes = with_drawing_in(cols, &format!("{}{drawn}", two_cell(2, [0, 0, 20, 0], [1, 0, 22, 0])));
+    for round in 0..20u8 {
+        let mut wb = read_xlsx(&bytes).unwrap().0;
+        assert!((sheet(&wb).col_width(3) - 71.94).abs() < 0.001, "{}", sheet(&wb).col_width(3));
+        let places = |wb: &Workbook| sheet(wb).shapes.iter().map(|shape| shape.anchor).collect::<Vec<_>>();
+        let read = places(&wb);
+        crate::normalize_file_units(&mut wb);
+        assert_eq!(places(&wb), read, "round {round}: the places a file gives are in the file's own units already");
+        wb.sheet_mut(0).unwrap().shapes[0].fill = Fill::Solid(Paint::rgb(Rgb(round, 0, 0)));
+        bytes = write_xlsx(&wb).unwrap();
+        let xml = part(&bytes, "xl/drawings/drawing1.xml");
+        for (id, (from, to)) in (3..).zip(anchors) {
+            let whole = two_cell(id, from, to);
+            let markers = whole.split("<xdr:sp>").next().unwrap();
+            assert!(xml.contains(markers), "round {round}: {markers} in {xml}");
+        }
+    }
+}
+
+/// An object from row 1 to row 600,001 is 12.8 million pixels high (rows of 16 points): no limit of
+/// one marker's offset cuts it.
+#[test]
+fn a_two_cell_anchor_is_as_long_as_its_rows() {
+    let (mut wb, second, _) = round_trip(&with_drawing(&two_cell(2, [1, 0, 0, 0], [3, 0, 600_000, 0])));
+    crate::normalize_file_units(&mut wb);
+    for wb in [&wb, &second] {
+        assert_eq!(sheet(wb).shapes[0].anchor.height, 12_800_000.0);
+    }
 }
 
 /// A group's width, 15,986 2/3 px here, is no exact `f32`; its members are still read at the place
