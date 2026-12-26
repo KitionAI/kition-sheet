@@ -6,8 +6,10 @@ intent: >-
   an agent's are: the guide's example, a table, a sheet and a comment run for both and answer the
   same typed ids (`drawing:1`, `table:1:1`, `sheet:2`), on a closed workbook and on an open one. A
   host's were answered with the editor's numbers (`1`). A step that names an object of another sheet
-  than the one in view changes it there, and a step that lacks a value says what to give, where the
-  editor opened a dialog.
+  than the one in view, or names that sheet itself (`sheet`, `Data!8:9`, a table's id), acts there: a
+  chart and a picture went on the sheet in view, and its rows were hidden. A step is checked as an
+  agent's is, so a comment is not replaced by its thread's id, and the person's clipboard is not a
+  host's. A step that lacks a value says what to give, where the editor opened a dialog.
 layer: gate
 dimension: ai
 source:
@@ -18,6 +20,9 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-kit, test: host_steps, filter: a_hosts_ }
   - cargo-test: { package: kition-sheet-kit, test: host_steps, filter: a_step_that_names_an_object_of_another_sheet_leaves_the_view }
+  - cargo-test: { package: kition-sheet-kit, test: host_steps, filter: a_call_acts_on_the_sheet_it_names }
+  - cargo-test: { package: kition-sheet-engine, test: explicit_sheet, filter: the_sheet_they_name }
+  - cargo-test: { package: kition-sheet, test: host_steps, filter: a_run_on_a_closed_workbook_acts_on_the_sheet_it_names }
   - cargo-test: { package: kition-sheet, test: host_steps, filter: a_hosts_run_on_a_closed_workbook_answers_as_an_agents_does }
 expected:
   - actual: out:exit

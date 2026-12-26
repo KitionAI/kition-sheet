@@ -292,8 +292,9 @@ pub(crate) fn insert(s: &mut Session, p: &Json) -> Result<Json> {
 
 /// [`insert`], placed without a `frame` at the cell `at` (default the active cell).
 pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Result<Json> {
-    // The sheet `sheet` names, else the active one; the object's own parameters are the rest.
-    let sheet_index = if p.get("sheet").is_some() { target_sheet(s, p)? } else { s.doc()?.wb.active_sheet };
+    // The sheet `sheet` names, else that of a chart's cells, else the active one; the object's own
+    // parameters are the rest.
+    let sheet_index = sheet_of(s, p, "range")?;
     let mut own = p.clone();
     if let Some(map) = own.as_object_mut() {
         map.remove("sheet");
@@ -311,10 +312,10 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         return Err(fail("drawing.insert", DrawingError::unsupported("placement.kind", "objects on a sheet are anchored to cells")));
     }
     if o.kind == dm::ObjectKind::Chart {
-        return insert_chart(s, p, &o);
+        return insert_chart(s, p, &o, sheet_index);
     }
     if o.kind == dm::ObjectKind::Picture {
-        return insert_picture(s, p, &o);
+        return insert_picture(s, p, &o, sheet_index);
     }
     if o.kind == dm::ObjectKind::Ink {
         return Err(fail("drawing.insert", DrawingError::unsupported("kind", "ink is drawn with drawing.ink")));
@@ -366,11 +367,11 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
     Ok(json!({ "id": id.to_string() }))
 }
 
-/// `drawing.insert` of a chart: Insert › Chart of the selected cells (or `range`), then the members
-/// given, as `drawing.describe` writes them. Its data are the cells' (DR16): categories and series
+/// `drawing.insert` of a chart on the sheet `si`: Insert › Chart of its cells `range` (default: the
+/// selected ones), then the members given, as `drawing.describe` writes them. Its data are the cells' (DR16): categories and series
 /// given must be what the cells hold, as a description of a chart of those cells reads; otherwise
 /// nothing is inserted.
-fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
+fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Result<Json> {
     let spec = o.chart.clone().unwrap_or_default();
     let mut given = p.get("chart").cloned().unwrap_or_else(|| json!({}));
     // Its axes, as described for another chart, are this chart's main axes.
@@ -378,7 +379,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     let (t, sub) = chart_spec::insert_type(&spec.kind, spec.grouping).ok_or_else(|| {
         fail("drawing.insert", DrawingError::unsupported("chart.kind", "insert a chart of a type and grouping the shared controls offer"))
     })?;
-    let mut params = json!({ "kind": t, "subtype": sub });
+    let mut params = json!({ "kind": t, "subtype": sub, "sheet": si });
     if let Some(range) = p.get("range") {
         params["range"] = range.clone();
     }
@@ -402,7 +403,6 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
         change["ids"] = json!([id]);
         if let Err(error) = apply(s, "drawing.chart", &change) {
             // Nothing is inserted: the new chart goes again.
-            let si = sheet_of_ids("drawing.insert", &s.doc()?.wb, &[&id])?;
             edit(s, |cx| {
                 cx.sheet_mut(si)?.charts.retain(|c| c.id.to_string() != id);
                 Ok(())
@@ -419,11 +419,11 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
     Ok(json!({ "id": id }))
 }
 
-/// `drawing.insert` of a picture: the image file `picture.path` names (in the workspace, lent
+/// `drawing.insert` of a picture on the sheet `si`: the image file `picture.path` names (in the workspace, lent
 /// by the host), or a picture the workbook holds, by the `media` id `drawing.describe` gives it;
 /// at `frame` (default: at the active cell, its own size up to 480 points wide), with
 /// `picture.description` as its alternative text. Answers its id.
-fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> {
+fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Result<Json> {
     let picture = o.picture.clone().unwrap_or_default();
     let source = match (&picture.path, &picture.media) {
         (Some(path), None) => json!({ "path": path }),
@@ -454,6 +454,7 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> 
     };
     let mut params = source;
     params["placement"] = json!("overCells");
+    params["sheet"] = json!(si);
     if let Some(alt) = picture.description {
         params["altText"] = json!(alt);
     }
@@ -468,7 +469,7 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> 
     let mut offset = (0.0f32, 0.0f32);
     if let Some((x, y)) = placed {
         let d = s.doc()?;
-        let sheet = d.wb.active().ok_or(EngineError::NoDocument)?;
+        let sheet = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
         let (cell, dx, dy) = lengths::corner(sheet, x, y);
         offset = (dx, dy);
         params["at"] = json!(cell.a1());
@@ -480,7 +481,6 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject) -> Result<Json> 
     let made = s.execute("image.insert", lengths::in_points("image.insert", params))?;
     let id = made.get("id").and_then(Json::as_u64).ok_or_else(|| bad("drawing.insert", "the new picture was not made"))?;
     if placed.is_some() {
-        let si = s.doc()?.wb.active_sheet;
         edit(s, |cx| {
             if let Some(img) = cx.sheet_mut(si)?.images.iter_mut().find(|img| u64::from(img.id) == id) {
                 (img.anchor.dx, img.anchor.dy) = offset;

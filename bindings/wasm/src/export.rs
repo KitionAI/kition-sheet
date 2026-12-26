@@ -110,7 +110,7 @@ impl SheetDocument {
     pub(crate) fn export(&mut self, params: Json) -> Result<Json, String> {
         let format = text(&params, "format").unwrap_or_default().to_ascii_lowercase();
         let holds_one = matches!(format.as_str(), "csv" | "html" | "png");
-        if holds_one && text(&params, "pages").is_some() && (self.by_agent() || agent::agents_only()) {
+        if holds_one && text(&params, "pages").is_some() && (self.in_listed_form("file.export", &params) || agent::agents_only()) {
             return Err(format!(
                 "file.export: `pages` names sheets by position, for a PDF of several: a .{format} file holds one sheet, named by its id in `sheet`, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it"
             ));

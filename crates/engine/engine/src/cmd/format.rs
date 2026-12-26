@@ -1359,7 +1359,7 @@ pub fn line_targets(s: &Session, p: &Json, rows: bool) -> Result<Vec<(u32, u32)>
     }
 }
 
-/// The sheet a size command sets: `sheet` (a name or a position from 0), or the sheet its rows or
+/// The sheet a command on whole rows or columns acts on (their size, hiding them): `sheet` (a name or a position from 0), or the sheet its rows or
 /// columns name (`Data!2:5`), else the active one.
 fn line_sheet(s: &Session, p: &Json, rows: bool) -> Result<usize> {
     let key = if rows { "rows" } else { "cols" };
@@ -1459,9 +1459,9 @@ pub fn approx_text_width(text: &str, size: f32, bold: bool) -> f32 {
 }
 
 fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = line_sheet(s, p, false)?;
     let lines = line_targets(s, p, false)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let Some(sh) = cx.wb.sheet(si) else { return Ok(Json::Null) };
         let mut widths = Vec::new();
         let used = sh.used_range();
@@ -1496,9 +1496,9 @@ fn autofit_cols(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn autofit_rows(s: &mut Session, p: &Json) -> Result<Json> {
+    let si = line_sheet(s, p, true)?;
     let lines = line_targets(s, p, true)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         for (a, b) in lines {
             let b = b.min(a + 100_000);
             if let Some(sh) = cx.wb.sheet_mut(si) {
@@ -1530,9 +1530,9 @@ fn default_width(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn hide(s: &mut Session, p: &Json, rows: bool, on: bool) -> Result<Json> {
+    let si = line_sheet(s, p, rows)?;
     let lines = line_targets(s, p, rows)?;
     edit(s, |cx| {
-        let si = cx.sheet_index();
         let sh = cx.sheet_mut(si)?;
         for (a, b) in lines {
             // Unhiding a single selected line also reveals hidden neighbours (the lines

@@ -618,9 +618,19 @@ fn properties_at<'a>(schema: Option<&'a mut Value>, parents: &[&str]) -> Option<
     at.as_object_mut()
 }
 
-/// Commands whose answer names the drawing objects they made by number (`id`, `ids`).
-const ANSWERS_DRAWINGS: &[&str] =
-    &["drawing.insert", "drawing.group", "drawing.ungroup", "drawing.connect", "chart.insert", "image.insert", "icon.insert", "ink.toShape"];
+/// Commands whose answer names the drawing objects they made or took away by number (`id`, `ids`).
+const ANSWERS_DRAWINGS: &[&str] = &[
+    "drawing.insert",
+    "drawing.group",
+    "drawing.ungroup",
+    "drawing.connect",
+    "drawing.ink",
+    "drawing.erase",
+    "chart.insert",
+    "image.insert",
+    "icon.insert",
+    "ink.toShape",
+];
 
 /// `drawing.describe`'s answer with every drawing object it names by its id: each object's `id`,
 /// a group's `members`, a connector's glued ends, and the `ids` of a selection of several.

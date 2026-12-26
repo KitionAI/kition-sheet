@@ -1,7 +1,8 @@
 //! A size command given its sheet sets the rows or columns of that sheet, not of the active one
 //! (task card C4/C5/C6-sheet: no command depends on the active sheet when it is told where to act).
 //! `row.setHeight` and `column.setWidth` take `sheet` (a name or a position from 0) or a sheet in
-//! their `rows` / `cols` (`Data!2:3`), as the commands that take a range do.
+//! their `rows` / `cols` (`Data!2:3`), as the commands that take a range do; so do the commands that
+//! hide, show and fit them, and `drawing.insert`.
 
 use kition_sheet_engine::Session;
 use serde_json::{Value as Json, json};
@@ -44,6 +45,65 @@ fn column_width_sets_the_columns_of_the_sheet_it_names() {
     assert_eq!((col(&s, 1, 2), col(&s, 0, 2)), (Some(90.0), None));
     run(&mut s, "column.setWidth", json!({ "cols": "'Data'!E:F", "width": 30 }));
     assert_eq!((col(&s, 1, 4), col(&s, 1, 5), col(&s, 0, 4)), (Some(40.0), Some(40.0), None));
+}
+
+#[test]
+fn hiding_showing_and_fitting_act_on_the_sheet_they_name() {
+    let mut s = two_sheets();
+    let hidden = |s: &Session, sheet: usize| {
+        let sheet = s.doc().unwrap().wb.sheet(sheet).unwrap();
+        (sheet.rows.get(&3).is_some_and(|row| row.hidden), sheet.cols.get(&2).is_some_and(|col| col.hidden))
+    };
+    run(&mut s, "row.hide", json!({ "rows": "Data!3:5" }));
+    run(&mut s, "column.hide", json!({ "cols": "Data!C" }));
+    assert_eq!((hidden(&s, 0), hidden(&s, 1)), ((false, false), (true, true)));
+    run(&mut s, "row.show", json!({ "rows": "Data!3:5" }));
+    run(&mut s, "column.show", json!({ "cols": "Data!C" }));
+    assert_eq!((hidden(&s, 0), hidden(&s, 1)), ((false, false), (false, false)));
+    run(&mut s, "row.hide", json!({ "rows": "Data!4" }));
+    run(&mut s, "row.autofitHeight", json!({ "rows": "Data!4" }));
+    assert!(!hidden(&s, 1).0, "a row that is fitted shows");
+    for sheet in ["Sheet1", "Data"] {
+        run(&mut s, "cell.set", json!({ "cell": format!("{sheet}!C1"), "input": "wider than the column is" }));
+    }
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    run(&mut s, "column.autofitWidth", json!({ "cols": "Data!C" }));
+    assert!(col(&s, 1, 2).is_some_and(|width| width > 100.0) && col(&s, 0, 2).is_none(), "{:?} {:?}", col(&s, 1, 2), col(&s, 0, 2));
+}
+
+/// A chart is made of the cells of the sheet `sheet` or its range names, there; a picture goes to
+/// the sheet named, at its place. Two names of two sheets are refused.
+// regressions/issue-host-steps-refused
+#[test]
+fn a_chart_and_a_picture_go_on_the_sheet_they_name() {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let mut s = two_sheets();
+    for sheet in ["Sheet1", "Data"] {
+        run(&mut s, "range.setValues", json!({ "sheet": sheet, "range": "A1", "values": [["Region", sheet], ["North", 1], ["South", 2]] }));
+    }
+    run(&mut s, "image.insert", json!({ "sheet": "Sheet1", "base64": PNG, "mime": "image/png", "at": "D1" }));
+    let media = run(&mut s, "drawing.describe", json!({}))["objects"][0]["picture"]["media"].clone();
+    let chart = |place: Json| {
+        let mut params = json!({ "kind": "chart", "chart": { "kind": "column" } });
+        params.as_object_mut().unwrap().extend(place.as_object().unwrap().clone());
+        params
+    };
+    run(&mut s, "drawing.insert", chart(json!({ "sheet": "Data", "range": "A1:B3" })));
+    run(&mut s, "drawing.insert", chart(json!({ "range": "Data!A1:B3", "frame": { "x": 300, "y": 90, "width": 200, "height": 120 } })));
+    let frame = json!({ "x": 100, "y": 200, "width": 40, "height": 30 });
+    run(&mut s, "drawing.insert", json!({ "sheet": "Data", "kind": "picture", "picture": { "media": media }, "frame": frame }));
+    let wb = &s.doc().unwrap().wb;
+    let (first, data) = (&wb.sheets[0], &wb.sheets[1]);
+    assert_eq!((first.charts.len(), first.images.len(), data.charts.len(), data.images.len()), (0, 1, 2, 1));
+    for chart in &data.charts {
+        assert!(format!("{:?}", chart.series).contains("Data!"), "{:?}", chart.series);
+    }
+    let picture = &data.images[0].anchor;
+    let left = data.col_left(picture.cell.col) + f64::from(picture.dx);
+    assert!((left - 100.0 * 96.0 / 72.0).abs() < 0.01, "{picture:?}");
+    assert_eq!(wb.active_sheet, 0, "the active sheet stays");
+    let error = s.execute("drawing.insert", chart(json!({ "sheet": "Sheet1", "range": "Data!A1:B3" }))).unwrap_err().to_string();
+    assert!(error.contains("different sheets"), "{error}");
 }
 
 #[test]

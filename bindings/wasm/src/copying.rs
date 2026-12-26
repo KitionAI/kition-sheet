@@ -5,9 +5,9 @@
 //! the system clipboard as it is, but a Cmd+V of
 //! that same text then pastes nothing.
 //!
-//! The clipboard is the person's. An agent's call has one of its own ([`CallClipboard`]), put in
-//! the session's place while one of its commands runs, so it neither reads nor changes the
-//! person's, nor what they cut. Session state, never saved.
+//! The clipboard is the person's. A call through the tools, an agent's or a host's steps, has one of
+//! its own ([`CallClipboard`]), put in the session's place while one of its commands runs, so it
+//! neither reads nor changes the person's, nor what they cut. Session state, never saved.
 
 use std::sync::Arc;
 
@@ -27,13 +27,13 @@ pub(crate) struct Copied {
     pub(crate) cut: bool,
 }
 
-/// The clipboard of an agent's call: empty when the call starts, it holds what the call's own steps
-/// copied or cut. A host runs a call's steps in the agent's editor state and puts the person's back
+/// The clipboard of a call through the tools: empty when the call starts, it holds what the call's own steps
+/// copied or cut. A host runs a call's steps in the call's editor state and puts the person's back
 /// after them (`KitDocument::editor_state`), so the state names the clipboard ([`Self::id`]) and
 /// carries it from step to step; a state that names none has none.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct CallClipboard {
-    /// What the latest agent's call copied, with the id its editor state names it by.
+    /// What the latest such call copied, with the id its editor state names it by.
     held: Option<(u64, Clipboard)>,
     /// The editor state in place is that call's.
     open: bool,
@@ -74,7 +74,7 @@ impl CallClipboard {
 }
 
 impl SheetDocument {
-    /// Runs `run`, an agent's command, with its call's clipboard in the place of the person's, which
+    /// Runs `run`, a command through the tools, with its call's clipboard in the place of the person's, which
     /// is put back as it was however the command ends. A person's command runs with their own. The
     /// headless kit serves agents: every call through it is one's.
     pub(crate) fn with_call_clipboard<T>(&mut self, run: impl FnOnce(&mut Self) -> T) -> T {
@@ -90,16 +90,16 @@ impl SheetDocument {
     }
 
     fn has_call_clipboard(&self) -> bool {
-        self.by_agent() || agent::agents_only()
+        self.through_tools() || agent::agents_only()
     }
 
-    /// Refuses an agent's paste that gives nothing to paste in a call that copied nothing.
+    /// Refuses a paste through the tools that gives nothing to paste in a call that copied nothing.
     pub(crate) fn refuse_empty_paste(&self, command: &str, params: &Json) -> Result<(), String> {
         let given = |key: &str| params.get(key).is_some_and(Json::is_string);
         if command != "edit.paste" || !self.has_call_clipboard() || self.session.clipboard.is_some() || given("text") || given("html") {
             return Ok(());
         }
-        Err("edit.paste: this call copied nothing, and the person's clipboard is not an agent's to paste: put an edit.copy {range} step before it in the same call, or write the values with range.setValues {range, values}".into())
+        Err("edit.paste: this call copied nothing, and what the person copied is not pasted for it: put an edit.copy {range} step before it in the same call, or write the values with range.setValues {range, values}".into())
     }
 
     /// The clipboard a lease request (`collaborationScope`) pastes: the person's, or for an agent's

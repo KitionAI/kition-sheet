@@ -262,8 +262,8 @@ impl SheetDocument {
     /// Answers the sheet the drawing objects' tool ids name, which the command then acts in;
     /// objects of two sheets in one call are refused.
     pub(crate) fn take_tool_ids(&self, command: &str, params: &mut Json, schema: Option<&Json>) -> Result<Option<usize>, String> {
+        let listed = self.in_listed_form(command, params);
         let Some(map) = params.as_object_mut() else { return Ok(None) };
-        let agent = self.by_agent();
         let wb = &self.doc_state()?.wb;
         let mut implied: Option<(usize, String)> = None;
         for (key, value) in map.iter_mut() {
@@ -325,13 +325,13 @@ impl SheetDocument {
                     return Err(format!("{text} is not a named {kind} style"));
                 }
                 let name = kdm_state.get(&object, "name").map_err(|error| error.to_string())?;
-                if agent && name.as_str().is_some_and(|name| built_in(kind, name)) {
+                if listed && name.as_str().is_some_and(|name| built_in(kind, name)) {
                     return Err(format!("{command}: `{key}` holds {text}, the built-in style {name}: a built-in style is named by its name, {name}"));
                 }
                 *value = name;
                 continue;
             }
-            if agent
+            if listed
                 && let Some(kind) = style_kind
                 && let Some(name) = value.as_str().filter(|name| !built_in(kind, name))
                 && let Some(kdm) = self.doc_state()?.kdm()
@@ -349,7 +349,7 @@ impl SheetDocument {
                     ));
                 }
             }
-            if agent && matches!(key.as_str(), "table" | "pivot") && !value.as_str().is_some_and(|text| text.starts_with(&format!("{key}:"))) {
+            if listed && matches!(key.as_str(), "table" | "pivot") && !value.as_str().is_some_and(|text| text.starts_with(&format!("{key}:"))) {
                 return Err(format!(
                     "{command}: `{key}` holds {value}: a {} is named by its id, such as \"{key}:1:1\", as sheet_inspect (`workbook.sheets[].{key}s[].id`) lists it",
                     if key == "table" { "table" } else { "pivot table" }
@@ -387,9 +387,9 @@ impl SheetDocument {
                 other => vec![other],
             };
             for item in items {
-                // An agent names a drawing object by its id and a sheet by its id or name, the
-                // way sheet_inspect lists them: never by a bare number or a position.
-                if agent && drawing && (item.is_number() || item.as_str().is_some_and(|text| text.trim().parse::<u64>().is_ok())) {
+                // A call in the tools' form names a drawing object by its id and a sheet by its id
+                // or name, the way sheet_inspect lists them: never by a bare number or a position.
+                if listed && drawing && (item.is_number() || item.as_str().is_some_and(|text| text.trim().parse::<u64>().is_ok())) {
                     return Err(format!(
                         "{command}: `{key}` holds {item}: a drawing object is named by its id, such as \"drawing:5\", as sheet_inspect (`workbook.sheets[].drawings[].id`) and drawing.describe list it"
                     ));
@@ -400,7 +400,7 @@ impl SheetDocument {
                         "{command}: `{key}` holds {item}: a sheet is named by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it"
                     ));
                 }
-                if agent && sheet && item.is_number() {
+                if listed && sheet && item.is_number() {
                     return Err(format!(
                         "{command}: `{key}` holds the position {item}: a sheet is named by its id, such as \"sheet:2\", as sheet_inspect (`workbook.sheets[].id`) lists it, or by its name"
                     ));
@@ -434,7 +434,7 @@ impl SheetDocument {
         Ok(implied.map(|(index, _)| index))
     }
 
-    /// The sheet an agent's command names (`sheet`, or the sheet of its range, cell, rows or
+    /// The sheet a command names (`sheet`, or the sheet of its range, cell, rows or
     /// columns), by index, when the workbook has it.
     pub(crate) fn named_sheet(&self, params: &Json) -> Option<usize> {
         let wb = &self.doc_state().ok()?.wb;
@@ -463,7 +463,7 @@ impl SheetDocument {
         }
     }
 
-    /// Whether an agent's command names what it acts on in its parameters.
+    /// Whether a command names what it acts on in its parameters.
     pub(crate) fn names_target(params: &Json) -> bool {
         NAMING.iter().any(|key| params.get(*key).is_some_and(|value| !value.is_null()))
     }

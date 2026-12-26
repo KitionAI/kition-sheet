@@ -372,11 +372,19 @@ impl SheetDocument {
         kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent) || self.session.undo_scope() == kition_sheet_engine::UndoScope::Agent
     }
 
-    /// Whether a host's running call (`origin: "system"`) of `command` is in the form `sheet_commands`
-    /// lists, as an agent's is: it takes and answers ids. What the list leaves out (a command, a
-    /// parameter or a value kept for the editor) has the editor's form alone.
-    fn listed_for_host(&self, command: &str, params: &Json) -> bool {
-        !self.by_agent() && kition_kit::dispatch::takes_listed_form(self.session.origin().kind) && agent::refuse(command, params).is_ok()
+    /// Whether the running call came through the kit's tools: an agent's, or a host's step (`origin:
+    /// "system"`). It neither reads nor changes the person's clipboard, copy or dialogs. Who made
+    /// its change, and whose undo takes it back, follow the origin.
+    pub(crate) fn through_tools(&self) -> bool {
+        self.by_agent() || kition_kit::dispatch::takes_listed_form(self.session.origin().kind)
+    }
+
+    /// Whether the running call of `command` is in the form `sheet_commands` lists: checked as
+    /// listed, it takes and answers ids. So is every call of an agent; of a host's steps
+    /// ([`Self::through_tools`]), what the list leaves out (a command, a parameter or a value kept
+    /// for the editor) has the editor's form alone.
+    pub(crate) fn in_listed_form(&self, command: &str, params: &Json) -> bool {
+        self.by_agent() || self.through_tools() && agent::refuse(command, params).is_ok()
     }
 
     /// `answer` with what it names by the tools' ids ([`agent::show`]).
@@ -387,14 +395,10 @@ impl SheetDocument {
         }
     }
 
-    /// [`KitDocument::execute`]'s work: the tool ids, and an agent's command that names what it
-    /// acts on run apart from the editor's state.
+    /// [`KitDocument::execute`]'s work: a call in the tools' form is checked as listed and answered
+    /// by the tools' ids.
     fn execute_step(&mut self, command: &str, params: Json) -> Result<Json, String> {
-        if self.listed_for_host(command, &params) {
-            let answer = self.execute_unchecked(command, agent::complete(command, params))?;
-            return Ok(self.with_ids(command, answer));
-        }
-        if !self.by_agent() {
+        if !self.in_listed_form(command, &params) {
             return self.execute_unchecked(command, params);
         }
         agent::refuse(command, &params)?;
@@ -408,7 +412,10 @@ impl SheetDocument {
         Ok(self.with_ids(command, answer))
     }
 
-    /// [`Self::execute_step`] without what an agent's call is refused or shown.
+    /// [`Self::execute_step`] without what a call in the tools' form is refused or shown. Such a call
+    /// acts on the sheet it names, by a sheet, a place, a table or an object, whichever is in view,
+    /// and leaves the view as it was: some commands act on the sheet in view, and know an object by
+    /// its number, which only its own sheet has.
     fn execute_unchecked(&mut self, command: &str, params: Json) -> Result<Json, String> {
         self.refuse_unknown(command, &params)?;
         let mut params = params;
@@ -417,19 +424,18 @@ impl SheetDocument {
         if command == "file.export" {
             return self.export(params);
         }
-        let agent = kition_kit::dispatch::role() == Some(kition_kit::dispatch::Role::Agent);
-        let active = self.doc_state().map(|state| state.wb.active_sheet).ok();
-        // A step in the tools' form whose ids are another sheet's acts there, in an open file too:
-        // the command knows an object by its number, which only that sheet has.
-        let elsewhere = implied.is_some() && implied != active && (self.by_agent() || self.listed_for_host(command, &params));
-        if !(agent || elsewhere) || context::moves_the_editor(command) || !Self::names_target(&params) {
+        let names = self.in_listed_form(command, &params) && (implied.is_some() || Self::names_target(&params));
+        if !names || context::moves_the_editor(command) {
+            return self.run_command(command, params);
+        }
+        let active = self.doc_state()?.wb.active_sheet;
+        let elsewhere = self.command_target_sheet(command, &params, implied).filter(|index| *index != active);
+        // A closed workbook has no view: whatever an agent's command selects there is put back.
+        if elsewhere.is_none() && kition_kit::dispatch::role() != Some(kition_kit::dispatch::Role::Agent) {
             return self.run_command(command, params);
         }
         let kept = self.editor_snapshot();
-        let active = self.doc_state()?.wb.active_sheet;
-        if let Some(index) = self.command_target_sheet(command, &params, implied)
-            && index != active
-        {
+        if let Some(index) = elsewhere {
             self.session.show_sheet(index, None).map_err(engine_error)?;
         }
         let result = self.run_command(command, params);
@@ -558,7 +564,7 @@ impl SheetDocument {
             return self.insert_text(&text, params.get("append").and_then(Json::as_bool) == Some(true));
         }
         self.refuse_empty_paste(command, &params)?;
-        let person = self.session.undo_scope() == kition_sheet_engine::UndoScope::Person;
+        let person = !self.through_tools();
         if person && command == "edit.pasteSpecial" {
             self.end_changed_cut();
         }
@@ -571,10 +577,10 @@ impl SheetDocument {
             self.end_copy();
         }
         // Insert › Symbol in the editor: at the caret of what is typed, else after the active
-        // cell's text with the cell open. An agent's, or one naming its cell or sheet, goes
+        // cell's text with the cell open. One through the tools, or naming its cell or sheet, goes
         // straight into the cell.
         if command == "symbol.insert"
-            && self.session.undo_scope() == kition_sheet_engine::UndoScope::Person
+            && person
             && params.get("cell").is_none()
             && params.get("sheet").is_none()
             && let Some(symbol) = params.get("char").and_then(Json::as_str).filter(|c| !c.is_empty())
@@ -650,8 +656,8 @@ impl SheetDocument {
         if !pointing && SHEET_TAB_COMMANDS.contains(&command) && self.editing.is_some() {
             self.commit_or_drop();
         }
-        // Whose call is told what it lacks: an agent's, and a host's in the tools' form.
-        let told = self.by_agent() || self.listed_for_host(command, &params);
+        // Whose call is told what it lacks.
+        let told = self.in_listed_form(command, &params);
         let mut lacks = None;
         let result = self.session.execute(command, params).map_err(engine_error);
         if result.is_ok()
@@ -666,7 +672,7 @@ impl SheetDocument {
                 kition_sheet_engine::UiRequest::EditCell(text) => self.begin_edit(text.as_deref()),
                 // Such a call never opens a dialog.
                 kition_sheet_engine::UiRequest::Dialog(name, _) if told => lacks = lacks.or(agent::needs(&name)),
-                kition_sheet_engine::UiRequest::Dialog(name, values) if self.session.undo_scope() == kition_sheet_engine::UndoScope::Person => {
+                kition_sheet_engine::UiRequest::Dialog(name, values) if !self.through_tools() => {
                     self.dialog_asked = (self.dialog_asked.0 + 1, Some((name, values, command.to_string())));
                     // A new revision, so the editor reads the request even when nothing else changed.
                     self.edits += 1;
@@ -2851,7 +2857,7 @@ impl KitDocument for SheetDocument {
         let before = drawn::Drawn::before(self);
         let result = self.with_call_clipboard(|doc| doc.execute_step(command, params));
         // The person's copy (Cmd+C, Cmd+X, the menus): the grid marks it (`copying`).
-        let person = self.session.undo_scope() == kition_sheet_engine::UndoScope::Person;
+        let person = !self.through_tools();
         if result.is_ok() && matches!(command, "edit.copy" | "edit.cut") && person {
             self.copy_marked();
         }
