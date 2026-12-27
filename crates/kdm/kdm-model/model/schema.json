@@ -340,17 +340,21 @@
             "kept": {
               "members": {
                 "rels": { "items": { "type": "KeptRel" }, "optional": true },
-                "xml": { "items": { "kind": "string" }, "optional": true },
+                "xml": {
+                  "items": { "kind": "string" },
+                  "description": "The elements as written, but the cells that `protectedRanges`, `scenarios`, `sortState`, `dataConsolidate`, `cellWatches` and `ignoredErrors` name are range tokens, and another sheet that they name is `⟦its object id⟧`.",
+                  "optional": true
+                },
                 "controls": { "items": { "kind": "string" }, "optional": true },
                 "printerSettings": { "kind": "string", "optional": true },
                 "codeName": { "kind": "string", "optional": true }
               },
-              "description": "The sheet part's elements the kit does not model, kept as written.",
+              "description": "The sheet part's elements that the kit does not model.",
               "optional": true
             },
             "diagrams": {
               "items": {
-                "type": "CellAnchor",
+                "type": "Anchor",
                 "members": {
                   "id": { "kind": "integer", "minimum": 0 },
                   "name": { "kind": "string", "optional": true },
@@ -1131,20 +1135,6 @@
       },
       "description": "A cell format's borders."
     },
-    "CellAnchor": {
-      "type": "Placement",
-      "members": {
-        "from": {
-          "members": {
-            "cell": { "type": "CellRef", "description": "The top-left cell." },
-            "dx": { "kind": "number", "unit": "pt", "description": "Offset from the cell's left edge." },
-            "dy": { "kind": "number", "unit": "pt", "description": "Offset from the cell's top edge." }
-          },
-          "description": "The cell the object starts in and its offset there."
-        }
-      },
-      "description": "Where an object sits, the cell it starts in by index with its offset, its size and how it follows the cells."
-    },
     "CellFormat": {
       "members": {
         "font": { "type": "Font" },
@@ -1301,7 +1291,7 @@
         "mode": { "values": ["moveAndSize", "moveOnly", "absolute"], "description": "How the object follows the cells under it." },
         "oneCell": { "kind": "boolean", "description": "Anchored to one cell (`oneCellAnchor`); left out: two cells.", "optional": true }
       },
-      "description": "An object's size and how it follows the cells; `Anchor` and `CellAnchor` add the cell it starts in (`from`)."
+      "description": "An object's size and how it follows the cells; `Anchor` adds the cell it starts in (`from`)."
     },
     "RangeToken": { "kind": "string", "description": "A range token: `r;r,c;c` by line tokens (`*` for a whole axis), or `r,c` for one cell." },
     "TableStyle": {

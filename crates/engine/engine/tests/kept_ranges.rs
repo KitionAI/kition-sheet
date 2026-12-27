@@ -1,12 +1,14 @@
 //! What a file holds of its cells and the editor does not show (the ranges people may edit on a
 //! protected sheet, scenarios, ignored errors, watched cells, the last sort, a consolidation) names
-//! the same cells after rows, columns or cells came, went or moved, in the file that is saved.
+//! the same cells after rows, columns or cells came, went or moved, in the file that is saved: also
+//! when two people moved them at the same time.
 
 use std::io::{Read, Write};
 
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::io::{open_bytes, save_bytes};
-use kition_sheet_engine::{DocState, Session};
+use kition_sheet_engine::{DocState, Session, Version};
+use kition_sheet_model::{Anchor, Diagram};
 use serde_json::{Value as Json, json};
 
 const SHEET: &str = "xl/worksheets/sheet1.xml";
@@ -150,4 +152,82 @@ fn what_else_names_cells_follows_them() {
     holds(&s, &[r#"<dataRefs count="2"><dataRef ref="A3:B4" sheet="Figures"/><dataRef name="Totals"/></dataRefs>"#]);
     run(&mut s, "sheet.delete", json!({"sheet": "Figures"}));
     holds(&s, &[r#"<dataConsolidate function="sum"><dataRefs count="1"><dataRef name="Totals"/></dataRefs></dataConsolidate>"#]);
+}
+
+/// The document of `s` in the hands of two people.
+fn shared(s: &mut Session) -> [Session; 2] {
+    let snapshot = s.snapshot().unwrap();
+    [(); 2].map(|()| {
+        let mut person = Session::new();
+        person.open_snapshot(&snapshot, s.blobs_since(&Version::empty()).unwrap()).unwrap();
+        person
+    })
+}
+
+/// What each of two people did, taken in by the other.
+fn exchange([a, b]: &mut [Session; 2]) {
+    let mut send = |from: &mut Session, to: &mut Session| {
+        let since = to.version().unwrap();
+        to.add_blobs(&from.blobs_since(&since).unwrap()).unwrap();
+        to.import_changes(&from.export_changes(&since).unwrap()).unwrap();
+    };
+    send(a, b);
+    send(b, a);
+}
+
+#[test]
+fn what_two_people_insert_and_delete_at_once_both_moves_them() {
+    let kept = r#"<protectedRanges><protectedRange sqref="B5:C6 E9" name="Input"/><protectedRange sqref="A4" name="Note"/></protectedRanges><scenarios><scenario name="Best" count="1"><inputCells r="B5" val="2"/></scenario></scenarios><dataConsolidate function="sum"><dataRefs count="1"><dataRef ref="A2:B3" sheet="Data"/></dataRefs></dataConsolidate>"#;
+    // Read back from the shared document, what nobody moved is as the file had it.
+    let mut people = shared(&mut opened(kept));
+    for person in &people {
+        assert_eq!(person.doc().unwrap().wb.sheets[0].kept.xml, opened(kept).doc().unwrap().wb.sheets[0].kept.xml);
+    }
+    run(&mut people[0], "row.insert", json!({"sheet": "Plan", "rows": "1:1"}));
+    run(&mut people[0], "row.insert", json!({"sheet": "Data", "rows": "1:1"}));
+    run(&mut people[1], "row.insert", json!({"sheet": "Plan", "rows": "2:3"}));
+    run(&mut people[1], "column.insert", json!({"sheet": "Plan", "cols": "D:D"}));
+    run(&mut people[1], "sheet.rename", json!({"sheet": "Data", "name": "Figures"}));
+    exchange(&mut people);
+    for person in &people {
+        let xml = sheet_xml(&saved(person));
+        for wanted in [
+            r#"<protectedRange sqref="B8:C9 F12" name="Input"/><protectedRange sqref="A7" name="Note"/>"#,
+            r#"<inputCells r="B8" val="2"/>"#,
+            r#"<dataRef ref="A3:B4" sheet="Figures"/>"#,
+        ] {
+            assert!(xml.contains(wanted), "{wanted} in {xml}");
+        }
+    }
+    // A range whose cells one of them deletes is not one of other cells, whoever wrote last.
+    for first in [0, 1] {
+        let mut people = shared(&mut opened(kept));
+        run(&mut people[first], "row.delete", json!({"sheet": "Plan", "rows": "4:6"}));
+        run(&mut people[1 - first], "row.insert", json!({"sheet": "Plan", "rows": "1:1"}));
+        exchange(&mut people);
+        for person in &people {
+            let xml = sheet_xml(&saved(person));
+            assert!(xml.contains(r#"<protectedRanges><protectedRange sqref="E7" name="Input"/></protectedRanges>"#), "{xml}");
+            assert!(!xml.contains("<scenarios"), "{xml}");
+        }
+    }
+}
+
+#[test]
+fn a_smart_graphic_moves_with_the_rows_two_people_insert_at_once() {
+    let mut s = opened("");
+    let mut wb = (*s.doc().unwrap().wb).clone();
+    let anchor = Anchor { cell: CellRef::parse("C5").unwrap(), width: 200.0, height: 100.0, ..Anchor::default() };
+    wb.sheet_mut(0).unwrap().diagrams.push(Diagram { id: 7, anchor, name: "Steps".into(), ..Diagram::default() });
+    s = Session::new();
+    s.add_document(DocState::new(wb, None, "Plan.xlsx".into()));
+    let mut people = shared(&mut s);
+    run(&mut people[0], "row.insert", json!({"sheet": "Plan", "rows": "1:1"}));
+    run(&mut people[1], "row.insert", json!({"sheet": "Plan", "rows": "2:3"}));
+    run(&mut people[1], "column.insert", json!({"sheet": "Plan", "cols": "A:A"}));
+    exchange(&mut people);
+    for person in &people {
+        let diagram = &person.doc().unwrap().wb.sheets[0].diagrams[0];
+        assert_eq!((diagram.anchor.cell.a1().as_str(), diagram.name.as_str()), ("D8", "Steps"));
+    }
 }

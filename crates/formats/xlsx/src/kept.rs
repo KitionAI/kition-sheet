@@ -425,11 +425,57 @@ pub fn follow_cells(kept: &mut SheetKept, own: bool, changed: &str, change: &She
     });
 }
 
+/// Where a kept element names cells: the addresses, and the sheet when it names one beside them.
+pub struct KeptPlace {
+    pub sheet: Option<String>,
+    pub cells: String,
+}
+
+/// Gives `to` every place where the elements a sheet keeps name cells ([`ELEMENTS`]), to put another
+/// spelling of it there; the rest of their text stays as it was. What is left without cells goes, as
+/// in [`follow_cells`].
+pub fn map_places(kept: &mut SheetKept, to: &mut dyn FnMut(&mut KeptPlace)) {
+    let mut gone = false;
+    for xml in kept.xml.iter_mut().filter(|xml| ELEMENTS.iter().any(|(name, _)| is_element(xml, name))) {
+        let tags = crate::xml::map_tags(xml, &mut |tag| {
+            // Names and values by turns.
+            let mut pieces: Vec<String> = tag.split('"').map(str::to_owned).collect();
+            let value = |wanted: &[&str]| {
+                let named =
+                    |piece: &String| piece.trim_end_matches('=').rsplit(char::is_whitespace).next().is_some_and(|name| wanted.contains(&name));
+                pieces.iter().step_by(2).position(named).map(|turn| turn * 2 + 1).filter(|at| *at < pieces.len())
+            };
+            let (Some(cells), sheet) = (value(&["ref", "sqref", "r"]), value(&["sheet"])) else { return tag.to_owned() };
+            let text = |at: usize| pieces.get(at).map(|value| crate::xml::unescape(value)).unwrap_or_default();
+            let before = KeptPlace { sheet: sheet.map(text), cells: text(cells) };
+            let mut place = KeptPlace { sheet: before.sheet.clone(), cells: before.cells.clone() };
+            to(&mut place);
+            gone |= place.cells.is_empty();
+            let places = [(Some(cells), Some(before.cells), Some(place.cells)), (sheet, before.sheet, place.sheet)];
+            for (at, before, now) in places {
+                if before != now
+                    && let Some((slot, now)) = at.and_then(|at| pieces.get_mut(at)).zip(now)
+                {
+                    *slot = esc_attr(&now);
+                }
+            }
+            pieces.join("\"")
+        });
+        *xml = tags;
+    }
+    if gone {
+        follow_cells(kept, true, "", &SheetChange::Cells(&|range| vec![range]));
+    }
+}
+
 /// [`follow_cells`] for one element; whether it still says something.
 fn follow_element(root: &mut El, own: bool, changed: &str, change: &SheetChange<'_>) -> bool {
     if root.name == "dataConsolidate" {
         for refs in &mut root.children {
             refs.children.retain_mut(|from| {
+                if from.attr("ref") == Some("") {
+                    return false;
+                }
                 // A source given by a name of the workbook has no cells here.
                 let named = from.attr("sheet").map(|sheet| sheet.eq_ignore_ascii_case(changed));
                 if from.attr("ref").is_none() || !named.unwrap_or(own) {

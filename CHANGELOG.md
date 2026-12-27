@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Rows and columns that two people insert or delete at the same time both move what Sheet keeps of a file: the ranges that people may edit on a protected sheet, scenarios, ignored errors, watched cells, the sources of a consolidation, and smart graphics. Only one of the two changes moved them, so other cells than before could be open for editing.
 - A `.ksheet` in manual calculation keeps the results that its formulas show until you calculate, as an `.xlsx` does. Opening it calculated every formula: a result that was out of date changed without a word, and one of a function Sheet does not know became an error.
 - The preview an agent gets of a sheet (`file.render`) shows all of a text that runs on past the last used column, or before the first; it was cut there. A long text is drawn in every cell it runs over, in the editor too: more than 20 columns from its own cell it was gone once that cell was scrolled out of view.
 - Text to Columns (`data.textToColumns`) refuses a `destination` that names no cell or one of another sheet. It split the text over itself. It also refuses a delimiter of more than one character, and `fixedWidths` are widths, as its description says: the second one was counted from the start of the text.

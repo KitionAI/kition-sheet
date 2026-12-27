@@ -510,6 +510,19 @@ fn next_tag(xml: &str, at: usize) -> Option<(usize, usize)> {
     }
 }
 
+/// `xml` with what `to` makes of each of its tags.
+pub(crate) fn map_tags(xml: &str, to: &mut dyn FnMut(&str) -> String) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut at = 0;
+    while let Some((start, end)) = next_tag(xml, at) {
+        out.push_str(xml.get(at..start).unwrap_or(""));
+        out.push_str(&to(xml.get(start..end).unwrap_or("")));
+        at = end;
+    }
+    out.push_str(xml.get(at..).unwrap_or(""));
+    out
+}
+
 /// The elements that follow one another in `xml`, up to the end of the element around them: each
 /// one's name without its prefix and its markup as written.
 pub(crate) fn siblings(xml: &str) -> Vec<(&str, &str)> {

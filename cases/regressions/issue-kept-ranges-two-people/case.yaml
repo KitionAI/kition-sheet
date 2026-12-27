@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-kept-ranges-two-people
+feature: sheet.file.workbooks
+intent: >-
+  Rows and columns that two people insert or delete at the same time both move the cells that the
+  elements kept from the file name (ranges people may edit, scenarios, a consolidation) and the
+  smart graphics. Before, the last change written gave the addresses, so other cells than the
+  file's could be open for editing.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/kept_ranges.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: kept_ranges, filter: what_two_people_insert_and_delete_at_once_both_moves_them }
+  - cargo-test: { package: kition-sheet-engine, test: kept_ranges, filter: a_smart_graphic_moves_with_the_rows_two_people_insert_at_once }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

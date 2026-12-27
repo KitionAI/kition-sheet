@@ -9,8 +9,10 @@
 //!   cell styles are the format's built-in ones (`cellStyleInfo`, by name).
 //! - Sheet `props`: default sizes, freeze panes (by count), tab colour, visibility, display
 //!   switches, protection (the password hash as a string: it does not fit a JSON number), print
-//!   settings (area, titles and breaks as line tokens), and the info of rows and columns below the
-//!   materialised part of the sheet (`farRows`, `farCols`, by index).
+//!   settings (area, titles and breaks as line tokens), the elements kept of the file (their cells
+//!   as range tokens, see `kept`) and its smart graphics (each at its place as an object's `frame`
+//!   has it), and the info of rows and columns below the materialised part of the sheet
+//!   (`farRows`, `farCols`, by index).
 //! - A sheet's feature objects, each in its own list of the sheet so that two people's edits of
 //!   different ones (or of different fields of one) both stay: `Merge`, `ConditionalFormat`,
 //!   `Validation`, `Table` (with its `TableColumn`s), `Sparkline` and `Pivot`; and its filter, the
@@ -22,8 +24,8 @@
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_core::RangeRef;
 use kition_sheet_model::{
-    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet, SheetProtection, Sparkline,
-    Table, TableColumn, TotalsFn, Validation, Workbook,
+    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Diagram, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet, SheetProtection,
+    Sparkline, Table, TableColumn, TotalsFn, Validation, Workbook,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -364,11 +366,11 @@ pub(crate) fn sheet_props<E: Encode + ?Sized>(e: &mut E, s: usize, sh: &Sheet, f
         set(&mut v, "gridlineColor", to_json(&kition_sheet_model::Color::Rgb(color))?);
     }
     if !sh.kept.is_empty() {
-        set(&mut v, "kept", to_json(&sh.kept)?);
+        set(&mut v, "kept", crate::kept::stored(e, s, &sh.kept)?);
     }
     // Smart graphics and form controls, kept from the file (Q7); their parts as asset references.
     if !sh.diagrams.is_empty() {
-        set(&mut v, "diagrams", to_json(&sh.diagrams)?);
+        set(&mut v, "diagrams", Json::Array(sh.diagrams.iter().map(|diagram| diagram_value(e, s, diagram)).collect::<KdmResult<Vec<Json>>>()?));
     }
     if !sh.form_controls.is_empty() {
         set(&mut v, "formControls", to_json(&sh.form_controls)?);
@@ -417,8 +419,8 @@ pub(crate) fn read_sheet_props<D: Decode + ?Sized>(d: &D, s: usize, v: &Json, sh
     }
     sh.outline_levels =
         v.get("outlineLevels").and_then(|x| Some((u8::try_from(x.get("rows")?.as_u64()?).ok()?, u8::try_from(x.get("columns")?.as_u64()?).ok()?)));
-    sh.kept = field(v, "kept").unwrap_or_default();
-    sh.diagrams = field(v, "diagrams").unwrap_or_default();
+    sh.kept = v.get("kept").map(|kept| crate::kept::read(d, s, kept)).unwrap_or_default();
+    sh.diagrams = v.get("diagrams").and_then(Json::as_array).into_iter().flatten().filter_map(|diagram| read_diagram(d, s, diagram)).collect();
     sh.form_controls = field(v, "formControls").unwrap_or_default();
     sh.grid_color = match field::<kition_sheet_model::Color>(v, "gridlineColor") {
         Some(kition_sheet_model::Color::Rgb(c)) => Some(c & 0xFF_FFFF),
@@ -597,6 +599,20 @@ pub(crate) fn read_anchor<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Opti
     if let Some(from) = v.get_mut("from") {
         set(from, "cell", cell);
     }
+    from_json(v)
+}
+
+/// A smart graphic with the cell it starts in by its row and column ([`anchor_value`]).
+fn diagram_value<E: Encode + ?Sized>(e: &mut E, s: usize, diagram: &Diagram) -> KdmResult<Json> {
+    let mut v = to_json(diagram)?;
+    put_anchor(&mut v, anchor_value(e, s, &diagram.anchor)?);
+    Ok(v)
+}
+
+fn read_diagram<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<Diagram> {
+    let anchor = read_anchor(d, s, v)?;
+    let mut v = v.clone();
+    put_anchor(&mut v, to_json(&anchor).ok()?);
     from_json(v)
 }
 

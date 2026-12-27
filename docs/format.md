@@ -84,8 +84,9 @@ them:
   `fileVersion`, `view` (the workbook window).
 - `Workbook.theme.raw` (the theme part as written, while the parsed members still say what it
   says) and `Workbook.properties.customXml` (the custom properties part).
-- `Sheet.props`: `kept` (the sheet part's elements and relationships), `diagrams` (smart graphics,
-  their parts as asset references) and `formControls`.
+- `Sheet.props`: `kept` (the sheet part's elements and relationships; the cells that the elements
+  name are range tokens), `diagrams` (smart graphics, their parts as asset references) and
+  `formControls`.
 - `Image.props.blipExt`; `Sheet.autoFilter.extra` (attributes of other namespaces).
 - A shape's `textKept`, `styleRefs`, `adjustKept`, `gradientKept`, `strokeGradientKept`; a chart's
   `kept`.
@@ -769,8 +770,8 @@ tool id `sheet:` + `sheetId`.
 | `protection` | object: `passwordHash`, `selectLocked`, `selectUnlocked`, `formatCells`, `formatColumns`, `formatRows`, `insertColumns`, `insertRows` and 4 more |  |  | Sheet protection: what stays allowed. |
 | `outlineLevels` | object: `rows`, `columns` |  |  | The outline levels shown. |
 | `gridlineColor` | [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | Left out: the default. |
-| `kept` | object: `rels`, `xml`, `controls`, `printerSettings`, `codeName` |  |  | The sheet part's elements the kit does not model, kept as written. |
-| `diagrams` | array of [`CellAnchor`](#cellanchor) object: `id`, `name`, `parts`, `drawingParts` with `id`, `name`, `parts`, `drawingParts` |  |  |  |
+| `kept` | object: `rels`, `xml`, `controls`, `printerSettings`, `codeName` |  |  | The sheet part's elements that the kit does not model. |
+| `diagrams` | array of [`Anchor`](#anchor) object: `id`, `name`, `parts`, `drawingParts` with `id`, `name`, `parts`, `drawingParts` |  |  |  |
 | `formControls` | array of object: `vml`, `shapeType`, `control`, `props`, `shapeId`, `kind`, `from`, `to` and 2 more |  |  |  |
 
 `Sheet.props.print` members:
@@ -846,7 +847,7 @@ tool id `sheet:` + `sheetId`.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `rels` | array of [`KeptRel`](#keptrel) |  |  |  |
-| `xml` | array of string |  |  |  |
+| `xml` | array of string |  |  | The elements as written, but the cells that `protectedRanges`, `scenarios`, `sortState`, `dataConsolidate`, `cellWatches` and `ignoredErrors` name are range tokens, and another sheet that they name is `⟦its object id⟧`. |
 | `controls` | array of string |  |  |  |
 | `printerSettings` | string |  |  |  |
 | `codeName` | string |  |  |  |
@@ -1042,24 +1043,6 @@ A cell format's borders.
 | `vertical` | [`BorderLine`](#borderline) |  |  | Between the cells of a range (a table style's or a conditional format's); left out: none. |
 | `horizontal` | [`BorderLine`](#borderline) |  |  | Between the cells of a range; left out: none. |
 
-### `CellAnchor`
-
-Where an object sits, the cell it starts in by index with its offset, its size and how it follows the cells.
-
-Also has every member of [`Placement`](#placement).
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `from` | object: `cell`, `dx`, `dy` |  | required | The cell the object starts in and its offset there. |
-
-`CellAnchor.from` members:
-
-| Member | Value | Unit | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `cell` | [`CellRef`](#cellref) |  | required | The top-left cell. |
-| `dx` | number | points | required | Offset from the cell's left edge. |
-| `dy` | number | points | required | Offset from the cell's top edge. |
-
 ### `CellFormat`
 
 A cell format: font, fill, borders, alignment, number format and protection. Cells, rows and columns name one by its key in the workbook's `styles`.
@@ -1230,7 +1213,7 @@ A pivot table's row or column field.
 
 ### `Placement`
 
-An object's size and how it follows the cells; `Anchor` and `CellAnchor` add the cell it starts in (`from`).
+An object's size and how it follows the cells; `Anchor` adds the cell it starts in (`from`).
 
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
