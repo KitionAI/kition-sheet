@@ -138,9 +138,10 @@ pub(crate) fn line_edits(sheet: &ObjectId, axis: Axis, all: &[ObjectId], was: &[
         if known && order.next() != Some(line) {
             return None;
         }
-        // Such lines go to the end of the list: one among the others is no line of then.
-        let before = known || order.len() == 0 && padded.contains(line);
-        match (before, has.contains(line)) {
+        // Only a live padding line extends the old list. A line absent from both lists did not move anything.
+        let live = has.contains(line);
+        let before = known || live && order.len() == 0 && padded.contains(line);
+        match (before, live) {
             (true, true) => at += 1,
             (false, false) => {}
             (true, false) => match edits.last_mut() {

@@ -5,6 +5,7 @@
 // refuses. The agent's export command answers the same bytes. A `.ksheet` is exported as an Excel
 // workbook there too (regressions/issue-export-ksheet-as-xlsx): the command the dialog asks, the
 // bytes it writes, and what it shows when the engine writes no file.
+import { readFile } from 'node:fs/promises'
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -152,9 +153,10 @@ try {
   step('exporting does not change the workbook', changes === 0, `${changes} dirty changes`)
 
   // A `.ksheet` as an Excel workbook, the same dialog.
-  await page.evaluate(() => window.devHost.open('Plan.ksheet', new ArrayBuffer(0)))
+  const plan = await readFile(new URL('../../conformance/basic.ksheet', import.meta.url))
+  await page.evaluate((bytes) => window.devHost.open('Plan.ksheet', new Uint8Array(bytes).buffer), [...plan])
   await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('Plan.ksheet open in '), null, { timeout: 60000 })
-  await run('cell.set', { cell: 'A1', value: 'Kept in the copy' })
+  await run('range.setValues', { range: 'A1', values: [['Kept in the copy']] })
   const inPage = (action, value = null) => kit.locator('body').evaluate(action, value)
   const bytesOf = (name) => page.evaluate((file) => [...new Uint8Array(window.devHost.files.get(file)?.bytes ?? new ArrayBuffer(0))], name)
   await inPage(() => {

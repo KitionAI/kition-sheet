@@ -406,14 +406,16 @@ pub fn smart_fill(cx: &mut Ctx, sheet: usize, at: CellRef) -> Result<usize> {
     let src_col = at.col - 1;
     // Rows of the data region in the source column.
     let (top, bottom) = smart_fill_rows(sh, at);
-    // Header row: skip a first row whose target is text and source looks like a header? Keep simple.
+    // Only fill blanks below an example. Rows above it can contain headings.
     let mut examples = Vec::new();
     let mut todo = Vec::new();
     for r in top..=bottom {
         let src = sh.value(CellRef::new(r, src_col)).display();
         let dst = sh.value(CellRef::new(r, at.col));
         if dst.is_empty() {
-            todo.push((r, src));
+            if !examples.is_empty() {
+                todo.push((r, src));
+            }
         } else {
             examples.push((src, dst.display()));
         }

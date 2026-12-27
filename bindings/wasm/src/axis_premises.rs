@@ -272,13 +272,28 @@ impl SheetDocument {
     /// `{lines: {"<line's id>": n}, held: [fields…]}`, a line by the place of its fields in `held`, where
     /// neighbours that hold the same share one: a format set on every column is one entry, not 16,384.
     pub(crate) fn axis_values(&self, wanted: &[Value], names: &[String], found: &mut Vec<DerivedValues>) -> Result<(), String> {
-        let order = names.is_empty() || names.iter().any(|name| name == "axisOrder");
-        let contents = names.is_empty() || names.iter().any(|name| name == "contents");
-        if !order && !contents {
-            return Ok(());
-        }
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
+        let requested: std::collections::HashSet<_> = wanted.iter().filter_map(Value::as_str).collect();
+        let wants = |id: &str| wanted.is_empty() || requested.contains(id);
+        let order = names.is_empty() || names.iter().any(|name| name == "axisOrder");
+        let contents = wants("axis:all") && (names.is_empty() || names.iter().any(|name| name == "contents"));
+        // A deleted line stays in the model. Missing values on it would discard
+        // the history of every live line, including the spelling inputs.
+        let mut gone = Vec::new();
+        if wanted.is_empty() || wanted.iter().any(line) {
+            for (field, ty) in [("rows", "Row"), ("columns", "Column")] {
+                let Some(def) = kdm.kdm_state().schema().types.get(ty) else { continue };
+                let values: serde_json::Map<_, _> =
+                    def.derived.keys().filter(|name| names.is_empty() || names.contains(name)).map(|name| (name.clone(), Value::Null)).collect();
+                if !values.is_empty() {
+                    gone.push((field, values));
+                }
+            }
+        }
+        if !order && !contents && gone.is_empty() {
+            return Ok(());
+        }
         let mut layout = Vec::new();
         // Asked for every value of every object, `found` has the lines' already.
         let complete = wanted.is_empty() && (names.is_empty() || LINE_VALUES.iter().all(|value| names.iter().any(|name| name == value)));
@@ -291,26 +306,33 @@ impl SheetDocument {
             self.table_formula_values(&[], &[], &mut layout)?;
         }
         let mut by_axis = std::collections::BTreeMap::<String, serde_json::Map<String, Value>>::new();
-        for value in found.iter().chain(&layout) {
-            if let Some(id) = value.id.as_str().filter(|id| id.starts_with("row:") || id.starts_with("column:")) {
-                by_axis.entry(id.into()).or_default().extend(value.values.iter().map(|(key, value)| (format!("~{key}"), value.clone())));
+        if contents {
+            for value in found.iter().chain(&layout) {
+                if let Some(id) = value.id.as_str().filter(|id| id.starts_with("row:") || id.starts_with("column:")) {
+                    by_axis.entry(id.into()).or_default().extend(value.values.iter().map(|(key, value)| (format!("~{key}"), value.clone())));
+                }
             }
         }
         let mut lines = serde_json::Map::new();
         let mut held: Vec<Value> = Vec::new();
-        let facts = json!("axis:all");
-        let contents = contents && (wanted.is_empty() || wanted.contains(&facts));
-        for (si, sheet) in self.doc_state()?.wb.sheets.iter().enumerate() {
-            let id = json!(ids::sheet_tool_id(sheet));
-            if kdm.model().ids().sheets.get(si).is_none() {
-                continue;
+        for (si, sheet) in state.wb.sheets.iter().enumerate() {
+            let Some(axes) = kdm.model().ids().sheets.get(si) else { continue };
+            let id = ids::sheet_tool_id(sheet);
+            let give_order = order && wants(&id);
+            if give_order || !gone.is_empty() {
+                let anchors = self.axis_order(si)?;
+                for (field, values) in &gone {
+                    for (key, anchor) in anchors[*field].as_object().into_iter().flatten() {
+                        if anchor["gone"] == true && wants(key) {
+                            found.push(DerivedValues { id: json!(key), values: values.clone() });
+                        }
+                    }
+                }
+                if give_order {
+                    found.push(DerivedValues { id: json!(id), values: serde_json::Map::from_iter([("axisOrder".into(), anchors)]) });
+                }
             }
-            if order && (wanted.is_empty() || wanted.contains(&id)) {
-                let mut values = serde_json::Map::new();
-                values.insert("axisOrder".into(), self.axis_order(si)?);
-                found.push(DerivedValues { id, values });
-            }
-            if contents && let Some(axes) = kdm.model().ids().sheets.get(si) {
+            if contents {
                 for (prefix, ids) in [("row", &axes.rows), ("column", &axes.cols)] {
                     for raw in ids {
                         let axis = format!("{prefix}:{raw}");
@@ -330,7 +352,7 @@ impl SheetDocument {
         }
         if contents {
             let all = json!({ "lines": lines, "held": held });
-            found.push(DerivedValues { id: facts, values: serde_json::Map::from_iter([("contents".into(), all)]) });
+            found.push(DerivedValues { id: json!("axis:all"), values: serde_json::Map::from_iter([("contents".into(), all)]) });
         }
         Ok(())
     }

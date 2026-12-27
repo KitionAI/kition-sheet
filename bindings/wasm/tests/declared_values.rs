@@ -78,6 +78,29 @@ fn a_declared_value_is_answered_for_every_object_of_its_type() {
     }
 }
 
+// regressions/issue-outside-derived-values
+#[test]
+fn deleted_lines_still_answer_each_declared_value() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "A1:B2", "values": [["one", 1], ["two", 2]] })).unwrap();
+    doc.version().unwrap();
+    doc.execute("row.delete", json!({ "rows": "1:1" })).unwrap();
+    doc.execute("column.delete", json!({ "cols": "A:A" })).unwrap();
+    doc.version().unwrap();
+
+    let all = doc.derived(&[], &[]).unwrap();
+    let order = &all.iter().find(|v| v.id == "sheet:1").unwrap().values["axisOrder"];
+    for (field, prefix) in [("rows", "row:"), ("columns", "column:")] {
+        let (id, _) = order[field].as_object().unwrap().iter().find(|(_, anchor)| anchor["gone"] == true).unwrap();
+        let line = all.iter().find(|v| v.id == id.as_str()).unwrap();
+        for name in &declared()[prefix] {
+            assert_eq!(line.values.get(name), Some(&Value::Null), "{id} {name}");
+            let alone = doc.derived(std::slice::from_ref(&line.id), std::slice::from_ref(name)).unwrap();
+            assert_eq!(alone.iter().find(|v| v.id == line.id).unwrap().values.get(name), Some(&Value::Null), "{id} {name}");
+        }
+    }
+}
+
 /// `package` with `from` in one of its parts replaced by `to`.
 fn edited(package: &[u8], part: &str, from: &str, to: &str) -> Vec<u8> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();

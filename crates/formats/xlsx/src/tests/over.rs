@@ -455,6 +455,7 @@ fn the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did() {
     let edited = |stay: bool, edit: &dyn Fn(&mut Sheet)| text(&over_where(&file, stay, |wb| edit(wb.sheet_mut(1).unwrap())).0, SECOND);
     let another = |sheet: &Sheet, priority: u32| {
         let mut rule = sheet.cond_formats[1].clone();
+        rule.in_file = Default::default();
         rule.ranges = vec![kition_sheet_core::RangeRef::parse("D1:D3").unwrap()];
         rule.priority = priority;
         rule
@@ -1589,7 +1590,24 @@ fn an_extension_that_is_not_read_stays_or_is_told_of() {
 /// cell it is linked to. The rest of these parts, the note's box beside it too, is the file's to the byte.
 #[test]
 fn a_control_that_moved_is_there_in_all_that_the_file_says_of_it() {
-    let file = super::checkbox_tests::controls_and_a_note('"', "", true);
+    // A merge needs the sheet's style table and the content type of each part.
+    let mut all = parts(&super::checkbox_tests::controls_and_a_note('"', "", true));
+    let types = concat!(
+        r#"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>"#,
+        r#"<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>"#,
+        r#"<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"#,
+        r#"<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>"#,
+        r#"<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>"#,
+        r#"<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"#,
+        r#"<Override PartName="/xl/ctrlProps/ctrlProp1.xml" ContentType="application/vnd.ms-excel.controlproperties+xml"/></Types>"#
+    );
+    all.insert("[Content_Types].xml".into(), super::CT.replace("</Types>", types).into_bytes());
+    all.insert("xl/styles.xml".into(), styles().into_bytes());
+    let rels = "xl/_rels/workbook.xml.rels";
+    let style = format!(r#"<Relationship Id="rId2" Type="{RELS}/styles" Target="styles.xml"/></Relationships>"#);
+    let links = String::from_utf8(all[rels].clone()).unwrap().replace("</Relationships>", &style);
+    all.insert(rels.into(), links.into_bytes());
+    let file = make_zip(&all.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect::<Vec<_>>());
     let down = |(cell, dx, dy): (CellRef, f32, f32)| (CellRef::new(cell.row + 3, cell.col), dx, dy);
     let after = over_lines_of(&file, 0, &Edit::Insert { axis: Axis::Rows, at: 1, count: 3 }, |wb| {
         let control = &mut wb.sheet_mut(0).unwrap().form_controls[0];

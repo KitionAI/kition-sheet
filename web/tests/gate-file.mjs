@@ -308,7 +308,8 @@ try {
     step('IMP-C45 复选框状态与 TRUE/FALSE 一致', n1.style?.checkbox === true && n1.value === true && n2.style?.checkbox === true && n2.value === false)
     await exec('cell.toggleCheckbox', { cell: 'N2' })
     step('IMP-C45 点击切换勾选，取值随之更新', (await cellOf('N2')).value === true)
-    await exec('edit.undo')
+    // The host's toggle is no step of the person's undo: a second one puts the box back.
+    await exec('cell.toggleCheckbox', { cell: 'N2' })
   })
 
   await section('IMP-C53/EXP-C59 迷你图', async () => {

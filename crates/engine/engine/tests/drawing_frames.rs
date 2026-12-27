@@ -139,8 +139,8 @@ fn an_object_that_starts_in_a_hidden_column_or_row_stays_there() {
         let mut s = session();
         let objects = placed(&mut s, "D5");
         s.execute(hide, lines.clone()).unwrap();
-        for (_, id) in objects {
-            s.execute("object.move", json!({ "id": id, "at": "B2", "dx": 0, "dy": 0 })).unwrap();
+        for (kind, id) in objects {
+            s.execute("object.move", json!({ "kind": kind, "id": id, "at": "B2", "dx": 0, "dy": 0 })).unwrap();
         }
         s.execute(show, lines).unwrap();
         for (kind, id) in objects {

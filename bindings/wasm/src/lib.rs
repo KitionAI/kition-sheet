@@ -3809,8 +3809,7 @@ fn paint_checkbox(
     }
 }
 
-/// A fingerprint of the workbook's comments (their sheets, cells, authors, texts, replies and
-/// flags), as text: it changes whenever a thread does.
+/// The editor refreshes its thread list when this key changes.
 fn comments_key(wb: &kition_sheet_engine::model::Workbook) -> String {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -3819,6 +3818,8 @@ fn comments_key(wb: &kition_sheet_engine::model::Workbook) -> String {
         let mut cells: Vec<_> = sheet.comments.iter().collect();
         cells.sort_by_key(|(at, _)| (at.row, at.col));
         for (at, comment) in cells {
+            // A range can shrink while its marked cell stays at the same address.
+            comment.range.hash(&mut hasher);
             (at.row, at.col, &comment.author, &comment.text, &comment.replies, comment.threaded, comment.resolved, comment.hidden).hash(&mut hasher);
         }
     }
