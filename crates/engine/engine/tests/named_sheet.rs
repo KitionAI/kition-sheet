@@ -125,7 +125,7 @@ fn calls() -> Vec<Call> {
         ("data.ungroup", vec![grouped()], json!({ "rows": "Words!2:3" }), Changes),
         ("data.hideDetail", vec![grouped()], json!({ "rows": "Words!2:3" }), Changes),
         ("data.showDetail", vec![grouped(), ("data.hideDetail", json!({ "rows": "2:3" }))], json!({ "rows": "Words!2:3" }), Changes),
-        ("data.subtotal", vec![], json!({ "range": "Words!A1:C5", "groupBy": "A", "columns": ["B"] }), Reaches("A1:F10")),
+        ("data.subtotal", vec![], json!({ "range": "Words!A1:C5", "groupBy": "A", "columns": ["B"] }), Reaches("A1:F12")),
         ("data.fromTableRange", vec![], json!({ "range": "Words!A1:C5" }), NewSheet("West")),
         ("drawing.insert", vec![], json!({ "kind": "chart", "range": "Words!A1:B5", "chart": chart }), Changes),
         ("chart.insert", vec![], json!({ "kind": "column", "range": "Words!A1:B5" }), Changes),
@@ -312,14 +312,16 @@ fn a_call_acts_on_the_sheet_its_place_names() {
             Reaches(reach) => Some(within(reach)),
             Answers(_) | NewSheet(_) => None,
         };
-        let changed = before.sheets[1].cells.diff(&d.wb.sheets[1].cells);
+        // A new tab can take the old position of Words.
+        let words = d.wb.sheet_by_id(before.sheets[1].sheet_id).and_then(|at| d.wb.sheet(at)).unwrap();
+        let changed = before.sheets[1].cells.diff(&words.cells);
         let outside: Vec<String> = changed.iter().filter(|cell| !reach.is_some_and(|reach| reach.contains(**cell))).map(|cell| cell.a1()).collect();
-        if !outside.is_empty() && !matches!(outcome, NewSheet(_)) {
+        if !outside.is_empty() {
             wrong.push(format!("{command} {params}: changed {} beside the cells named", outside.join(",")));
         }
         // Nor is a comment beside them changed, but on the cell that a thread moves to: that one has
         // the thread as it was, and the cell it was on has none.
-        let (was, now) = (comments(&before.sheets[1]), comments(&d.wb.sheets[1]));
+        let (was, now) = (comments(&before.sheets[1]), comments(words));
         let to = params["anchor"]["label"].as_str().map(|label| CellRef::parse(label.trim_start_matches("Words!")).unwrap());
         let changed: BTreeSet<CellRef> = was.keys().chain(now.keys()).filter(|at| was.get(at) != now.get(at)).copied().collect();
         let outside: Vec<String> =
@@ -337,12 +339,12 @@ fn a_call_acts_on_the_sheet_its_place_names() {
             run(&mut there, "sheet.activate", json!({ "sheet": "Words" }));
             let bare: Json = serde_json::from_str(&params.to_string().replace("Words!", "")).unwrap();
             run(&mut there, command, bare);
-            if shown(&d.wb.sheets[1]) != shown(&there.doc().unwrap().wb.sheets[1]) {
+            if shown(words) != shown(&there.doc().unwrap().wb.sheets[1]) {
                 wrong.push(format!("{command} {params}: is not what the call makes with Words in view"));
             }
         }
         match outcome {
-            Changes | Reaches(_) if d.wb.sheets[1] == before.sheets[1] => wrong.push(format!("{command} {params}: changed nothing on Words")),
+            Changes | Reaches(_) if words == before.sheets[1].as_ref() => wrong.push(format!("{command} {params}: changed nothing on Words")),
             Answers(text) if !answer.contains(text) => wrong.push(format!("{command} {params}: answered {answer}, without {text}")),
             NewSheet(text) => {
                 let made = d.wb.active().map(|sheet| format!("{:?}", sheet.cells.iter().collect::<Vec<_>>())).unwrap_or_default();
