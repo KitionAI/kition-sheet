@@ -1,0 +1,21 @@
+format: 1
+id: sheet.page.themes/save-reopen
+feature: sheet.page.themes
+intent: A theme with its own colours and fonts and a sheet background picture survive saving as .xlsx and opening it again, and a cleared background stays cleared.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: themes_and_sheet_backgrounds_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"

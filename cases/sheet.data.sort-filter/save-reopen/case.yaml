@@ -1,0 +1,21 @@
+format: 1
+id: sheet.data.sort-filter/save-reopen
+feature: sheet.data.sort-filter
+intent: Rows sorted by one or two keys, duplicates removed, an advanced filter's copied rows and an AutoFilter with its criteria and hidden rows survive saving as .xlsx and opening it again.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: sorts_and_filters_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"

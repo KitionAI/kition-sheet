@@ -1,0 +1,21 @@
+format: 1
+id: sheet.data.tools/save-reopen
+feature: sheet.data.tools
+intent: Text split into columns, data validation rules, grouped and collapsed rows and columns, subtotals and consolidated data survive saving as .xlsx and opening it again, and validation checks answer the same after the reopen.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: data_tools_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
