@@ -23,7 +23,7 @@ struct Installed(Vec<(&'static str, &'static str, PathBuf, u32)>);
 
 impl FontSource for Installed {
     fn families(&self) -> Vec<FontFamilyEntry> {
-        self.0.iter().map(|(family, chinese, ..)| FontFamilyEntry { font_family: (*family).into(), local_name: Some((*chinese).into()) }).collect()
+        self.0.iter().map(|(family, chinese, ..)| FontFamilyEntry { font_family: (*family).into(), local_names: vec![(*chinese).into()] }).collect()
     }
 
     fn faces(&self, wanted: &FontUse) -> Vec<FontFace> {
