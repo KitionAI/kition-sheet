@@ -16,19 +16,22 @@
 //! way), Kition writes its own and every sheet with it: a sheet never points into another table than
 //! the one it was written for.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
 use kition_office_core::original::{self, File, Limits, Parts, Rules};
 use kition_office_core::xml::{self as tree, Element, Node};
-use kition_sheet_model::{CellPicture, Sheet, StyleId, Workbook};
+use kition_sheet_core::{CellError, Value};
+use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook};
 
 use crate::IoError;
 use crate::grammar;
 use crate::names::{Item, Names, Role};
 use crate::numbers::{self, Formats, Strings};
 use crate::package::{MAX_ENTRIES, MAX_TOTAL, normalize, relative, resolve, split_dir};
+use crate::sheet_write::in_file;
 use crate::write::{Out, Rels, XML_DECL, main_type, rank, write_parts};
 use crate::xml::{El, esc_attr};
 
@@ -207,10 +210,11 @@ fn written<K>(
     let theirs = if names.main.ends_with("main+xml") { names.main.as_str() } else { own };
     let (main, more) = if same { (theirs, macros) } else { main_type(format) };
     let plain = plainly_named(&original, names);
+    let compared = told_apart(base, wb);
     let mut spills = false;
     let (before, now, used, mut out, tables) = loop {
         let mut tables = Tables::of(&plain, names, base, wb, !spills);
-        let first = write_parts(base, theirs, macros, tables.out(names))?;
+        let first = write_parts(&compared, theirs, macros, tables.out(names))?;
         let (before, first) = placed(first, &original)?;
         let named = first.chart_names.added();
         let mut second = Out { chart_names: first.chart_names.again(), over: first.over.map(Over::again), ..Out::default() };
@@ -384,6 +388,27 @@ fn noted(names: &Names, sheet: u32, parts: [&Parts; 3]) -> Vec<(String, String)>
         out.push((name.to_owned(), text));
     }
     out
+}
+
+/// `base` as it is written to be compared with `wb`. An error the format has no code for is written as
+/// another one ([`crate::sheet_write::in_file`]), so a cell whose error became another one could be
+/// written the same as before and would keep the file's: its error is one here that it is not now.
+fn told_apart<'a>(base: &'a Workbook, wb: &Workbook) -> Cow<'a, Workbook> {
+    let coded = |value: &Value| matches!(value, Value::Error(CellError::Circ | CellError::Spill | CellError::Calc));
+    let mut compared = Cow::Borrowed(base);
+    for (index, sheet) in base.sheets.iter().enumerate() {
+        let Some(now) = wb.sheets.iter().find(|now| now.sheet_id == sheet.sheet_id).filter(|now| !Arc::ptr_eq(now, sheet)) else { continue };
+        for (at, cell) in sheet.cells.iter().filter(|(_, cell)| coded(&cell.value)) {
+            let is = now.value(at).scalar();
+            if is != cell.value
+                && in_file(is) == in_file(cell.value.clone())
+                && let Some(compared) = compared.to_mut().sheet_mut(index)
+            {
+                compared.set_cell(at, Cell { value: Value::Error(CellError::Null), ..cell.clone() });
+            }
+        }
+    }
+    compared
 }
 
 /// Whether `wb` is still `base`; a sheet that is the same one is not looked into.

@@ -150,4 +150,9 @@ fn what_stays_as_the_file_has_it_is_not_said() {
     let mut other = read.clone();
     other.sheet_mut(0).unwrap().set_cell(at("A1"), Cell::value(Value::Error(CellError::Circ)));
     assert_eq!(over(&other, true), (Value::Number(0.0), vec![error]));
+    // So is one that is written as the file's would be: it does not keep the error it was.
+    other.sheet_mut(0).unwrap().set_cell(at("A1"), Cell::value(Value::Error(CellError::Spill)));
+    assert_eq!(over(&other, true), (Value::Error(CellError::Value), vec![error]));
+    other.sheet_mut(0).unwrap().set_cell(at("A1"), Cell::value(Value::Error(CellError::Value)));
+    assert_eq!(over(&other, true), (Value::Error(CellError::Value), vec![]));
 }
