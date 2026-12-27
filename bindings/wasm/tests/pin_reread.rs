@@ -163,3 +163,42 @@ fn a_format_on_every_column_is_held_once() {
     }
     assert!((3..12).contains(&kinds.len()), "plain, with a cell and wider columns differ: {kinds:?}");
 }
+
+/// Another program writes the file, and it is read again: a thread without a cell, which no `.xlsx`
+/// has a place for, stays with its answers, and so do the comments of a workbook whose file gives none.
+// regressions/issue-comment-of-deleted-cells
+#[test]
+fn what_the_file_cannot_say_stays_when_it_is_read_again() {
+    let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({"range":"A1:B5","values":[["Region","Sales"],["North",10],["South",20],["East",42],["West",40]]})).unwrap();
+    let thread = doc.execute("comment.add", json!({"anchor":{"label":"Sheet1!B4"},"body":"Is this right?","author":"Ann"})).unwrap()["id"].clone();
+    doc.execute("comment.reply", json!({"id":thread,"body":"Yes","author":"Bo"})).unwrap();
+    doc.version().unwrap();
+    doc.execute("row.delete", json!({"rows":"4:4"})).unwrap();
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    assert_eq!((&listed[0]["id"], &listed[0]["orphaned"]), (&thread, &json!(true)));
+    let mut other = SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap();
+    other.execute("cell.set", json!({"cell":"A1","input":"Theirs"})).unwrap();
+    let fresh = SheetDocument::open("Book.xlsx", &other.save(None).unwrap()).unwrap();
+    assert!(doc.reconcile_reread(&fresh).unwrap());
+    assert_eq!(doc.execute("cell.get", json!({"cell":"A1"})).unwrap()["value"], json!("Theirs"));
+    assert_eq!(doc.execute("comment.list", json!({})).unwrap(), listed);
+    // Read again a second time, and answered.
+    assert!(doc.reconcile_reread(&fresh).unwrap());
+    doc.execute("comment.reply", json!({"id":thread,"body":"It was East's","author":"Ann"})).unwrap();
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    let bodies: Vec<&str> = listed[0]["comments"].as_array().unwrap().iter().filter_map(|comment| comment["body"].as_str()).collect();
+    assert_eq!((listed.as_array().map(Vec::len), bodies), (Some(1), vec!["Is this right?", "Yes", "It was East's"]));
+
+    let page = |sales: u32| {
+        format!("<html><body><table><tr><td>Region</td><td>Sales</td></tr><tr><td>North</td><td>{sales}</td></tr></table></body></html>")
+    };
+    let mut doc = SheetDocument::open("Report.xls", page(10).as_bytes()).unwrap();
+    doc.execute("comment.add", json!({"cell":"B2","body":"Is this right?","author":"Ann"})).unwrap();
+    doc.version().unwrap();
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    assert!(doc.reconcile_reread(&SheetDocument::open("Report.xls", page(12).as_bytes()).unwrap()).unwrap());
+    assert_eq!(doc.execute("cell.get", json!({"cell":"B2"})).unwrap()["value"], json!(12));
+    let kept = doc.execute("comment.list", json!({})).unwrap();
+    assert_eq!((&kept[0]["id"], &kept[0]["comments"]), (&listed[0]["id"], &listed[0]["comments"]), "{kept}");
+}

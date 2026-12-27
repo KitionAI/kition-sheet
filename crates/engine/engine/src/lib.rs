@@ -120,6 +120,9 @@ pub struct DocState {
     /// such a file has no place for comments, so the comment commands are refused and
     /// `comment.list` is empty (owner 2026-12-18). `None` for every other workbook.
     pub plain_text: Option<&'static str>,
+    /// Whether the workbook was read from a file whose comments are not read (`.ods`, `.xlsb`,
+    /// [`io::reads_comments`]): it says nothing of the workbook's. Not for a plain-text one.
+    pub comments_unread: bool,
     /// What the `.ksheet` file the workbook was opened from holds besides its content: a save
     /// writes the entries this build does not know back (KitModel M25). `None` for every other
     /// workbook.
@@ -151,7 +154,6 @@ impl DocState {
     pub fn new(wb: Workbook, path: Option<String>, title: String) -> DocState {
         DocState::build(wb, path, title, true)
     }
-    /// A document on `wb` whose formula results are already calculated (a KDM state's view).
     /// The document the file `name` (`bytes`) opens as: what nobody changes in an Excel file is saved
     /// as it has it ([`opened`]). Not for a `.ksheet`, which opens as its KDM state.
     pub fn of_file(name: &str, bytes: &[u8], title: String) -> Result<DocState> {
@@ -164,8 +166,10 @@ impl DocState {
         st.read = read;
         // A `.csv` or `.tsv` takes no comment (owner 2026-12-18).
         st.plain_text = io::plain_text(name, bytes);
+        st.comments_unread = st.plain_text.is_none() && !io::reads_comments(name, bytes);
         Ok(st)
     }
+    /// A document on `wb` whose formula results are already calculated (a KDM state's view).
     pub(crate) fn calculated(wb: Workbook, path: Option<String>, title: String) -> DocState {
         DocState::build(wb, path, title, false)
     }
@@ -192,6 +196,7 @@ impl DocState {
             redo: vec![],
             path,
             plain_text: None,
+            comments_unread: false,
             ksheet: None,
             read: Default::default(),
             opened: Default::default(),

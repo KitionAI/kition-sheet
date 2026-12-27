@@ -574,13 +574,21 @@ impl Session {
         Ok(true)
     }
 
-    /// Imports a file difference without replacing this session's KDM state or undo histories.
+    /// Imports a file difference without replacing this session's KDM state or undo histories. What
+    /// the file has no place for (threads without a cell; any comment, for a file whose comments are
+    /// not read) stays, as when the file is opened beside the KDM state.
     pub fn reconcile_workbook(&mut self, read: &DocState) -> Result<()> {
-        let fresh: &Workbook = &read.wb;
+        let mut fresh = Workbook::clone(&read.wb);
         let st = self.doc_mut()?;
         let place = st.place();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
-        kdm.reconcile_file(fresh).map_err(kdm_error)?;
+        if read.comments_unread {
+            keep_comments(kdm.workbook(), &mut fresh);
+        }
+        if read.plain_text.is_none() && read.ksheet.is_none() {
+            keep_lost_threads(kdm.workbook(), &mut fresh);
+        }
+        kdm.reconcile_file(&fresh).map_err(kdm_error)?;
         st.follow_kdm(place);
         for sheet in &mut Arc::make_mut(&mut st.wb).sheets {
             if let Some(imported) = fresh.sheets.iter().find(|imported| imported.sheet_id == sheet.sheet_id) {
@@ -968,7 +976,7 @@ impl Session {
             if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
-            if plain_text.is_none() {
+            if plain_text.is_none() && st.ksheet.is_none() {
                 keep_lost_threads(kdm.workbook(), &mut wb);
             }
             let matches = !file_unchanged && file_matches(kdm, name, &wb)?;
@@ -1015,10 +1023,13 @@ fn keep_comments(held: &Workbook, file: &mut Workbook) {
     file.persons = held.persons.clone();
 }
 
-/// `held`'s threads without a cell put into `file`: no file has a place for one, so the KDM state's
-/// are the workbook's whatever the file says. One whose comments the file has on a cell is there.
+/// `held`'s threads without a cell put into `file`: only a `.ksheet` has a place for one, so for any
+/// other file the KDM state's are the workbook's whatever it says. One whose comments the file has is
+/// there.
 fn keep_lost_threads(held: &Workbook, file: &mut Workbook) {
-    let there: std::collections::HashSet<String> = file.sheets.iter().flat_map(|sheet| sheet.comments.values()).flat_map(Comment::ids).collect();
+    let on_cells = file.sheets.iter().flat_map(|sheet| sheet.comments.values());
+    let there: std::collections::HashSet<String> =
+        on_cells.chain(file.lost_threads.iter().map(|lost| &lost.comment)).flat_map(Comment::ids).collect();
     let lost = held.lost_threads.iter().filter(|lost| !lost.comment.ids().any(|id| there.contains(&id)));
     for lost in lost {
         // The people it mentions, whom the file lists for its own comments only.
