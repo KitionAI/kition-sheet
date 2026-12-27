@@ -479,7 +479,7 @@ fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
         let example = if rows { "rows such as \"1:2\"" } else { "columns such as \"A:B\"" };
         match p.get(key) {
             None | Some(Json::Null) => Ok(None),
-            Some(Json::String(text)) if text.contains(':') => lines_named(key, split_sheet(text).1, rows).map(Some),
+            Some(Json::String(text)) if text.contains(':') => lines_named(key, text, rows).map(Some),
             Some(v) => Err(bad("page.printTitles", format!("`{key}` is {example}, got {v}"))),
         }
     };

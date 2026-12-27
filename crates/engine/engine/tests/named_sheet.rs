@@ -402,6 +402,16 @@ fn rows_and_columns_are_named_in_their_own_words() {
         ("row.delete", json!({ "rows": "Words!B:B" })),
         ("row.delete", json!({ "rows": "B" })),
         ("row.delete", json!({ "range": "Words!B:B" })),
+        // All columns are all rows too: they are columns, as they are written.
+        ("row.delete", json!({ "rows": "Words!A:XFD" })),
+        ("row.delete", json!({ "range": "$A:$XFD" })),
+        ("column.delete", json!({ "cols": "Words!1:1048576" })),
+        ("data.group", json!({ "rows": "A:XFD" })),
+        // Of several runs the last one was taken.
+        ("row.delete", json!({ "rows": "Words!2:3,Words!5:6" })),
+        ("row.delete", json!({ "rows": "2:3,5:6" })),
+        ("column.delete", json!({ "cols": "Words!A:A,C:C" })),
+        ("page.printTitles", json!({ "rows": "Here!1:2,Here!4:5" })),
         ("row.delete", json!({ "rows": 5 })),
         ("row.delete", json!({ "rows": ["2:3"] })),
         ("row.delete", json!({ "cols": "B:B" })),
@@ -445,9 +455,10 @@ fn a_table_named_is_the_one_changed() {
         let changed = before.sheets[1].cells.diff(&after.sheets[1].cells).into_iter().map(RangeRef::cell).reduce(|a, b| a.union(&b));
         assert_eq!(changed.map(|range| range.a1()).as_deref(), Some(cells), "{command} {params}");
         assert_ne!(after.sheets[1].tables[0].range, before.sheets[1].tables[0].range, "{command} {params}");
-        for (key, value, says) in [("table", "Sails", "Sails"), ("range", "Here!A1:C5", "another sheet")] {
+        let refused = [("table", json!("Sails"), "Sails"), ("table", json!(7), "a table's name"), ("range", json!("Here!A1:C5"), "another sheet")];
+        for (key, value, says) in refused {
             let mut other = params.clone();
-            other[key] = json!(value);
+            other[key] = value;
             let error = s.execute(command, other.clone()).expect_err(command).to_string();
             assert!(error.contains(says), "{command} {other}: {error}");
             assert!(*s.doc().unwrap().wb == *after, "{command} {other}: changed the workbook");

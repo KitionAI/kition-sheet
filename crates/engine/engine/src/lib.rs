@@ -603,6 +603,10 @@ impl Session {
                 });
             }
         }
+        // So is a table, not taken as the one around the active cell.
+        if let Some(other) = params.get("table").filter(|table| !table.is_null() && !table.is_string()) {
+            return Err(EngineError::BadParams { cmd: id.to_string(), msg: format!("`table` is a table's name (\"Sales\"), got {other}") });
+        }
         // A cell parameter that names no cell is refused, not taken as "the selection".
         for key in ["cell", "at", "location", "fromCell"] {
             if let Some(Json::String(text)) = params.get(key)

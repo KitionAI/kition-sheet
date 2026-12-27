@@ -393,17 +393,27 @@ fn place_sheet(p: &Json, key: &str) -> Result<Option<String>> {
     Ok(name.filter(|_| !matches!(key, "rows" | "cols") || parts.iter().all(line)))
 }
 
-/// The first and the last line that `text` names for `key`, a command's `rows` or `cols`: whole lines
-/// (`3:5`, `B:D`), one line (`3`, `B`), or cells, for the lines they are in. Whole lines of the other
-/// kind are refused: a column is in every row, so taking its rows would take the sheet.
+/// The first and the last line that `text` names for `key`, a command's `rows` or `cols`, after the sheet
+/// they are on: whole lines (`3:5`, `Data!B:D`), one line (`3`, `B`), or cells, for the lines they are
+/// in. Whole lines of the other kind are refused: a column is in every row, so taking its rows would take
+/// the sheet; and so are several runs, of which one would be taken.
 pub(crate) fn lines_named(key: &str, text: &str, rows: bool) -> Result<(u32, u32)> {
     let example = if rows { "rows such as \"3:5\" or \"3\"" } else { "columns such as \"B:D\" or \"B\"" };
-    let part = text.trim();
-    let named = RangeRef::parse(part).or_else(|| RangeRef::parse(&format!("{part}:{part}")));
+    let (_, parts) = areas(key, text)?;
+    let named = match parts.as_slice() {
+        &[part] => {
+            let part = part.trim();
+            // `A:XFD` and `1:1048576` are the same cells: what is written tells the lines apart.
+            let other = |c: char| if rows { c.is_ascii_alphabetic() } else { c.is_ascii_digit() };
+            let whole = part.chars().filter(|c| !matches!(c, '$' | ':')).all(other);
+            RangeRef::parse(part).or_else(|| RangeRef::parse(&format!("{part}:{part}"))).filter(|_| !whole)
+        }
+        _ => None,
+    };
     match named {
-        Some(r) if rows && (r.is_full_rows() || !r.is_full_cols()) => Ok((r.start.row, r.end.row)),
-        Some(r) if !rows && (r.is_full_cols() || !r.is_full_rows()) => Ok((r.start.col, r.end.col)),
-        _ => Err(bad(key, format!("`{key}` is {example}, got `{text}`"))),
+        Some(r) if rows => Ok((r.start.row, r.end.row)),
+        Some(r) => Ok((r.start.col, r.end.col)),
+        None => Err(bad(key, format!("`{key}` is {example}, got `{text}`"))),
     }
 }
 

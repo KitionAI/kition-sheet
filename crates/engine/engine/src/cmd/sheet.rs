@@ -92,7 +92,7 @@ pub fn line_blocks(s: &Session, p: &Json, axis: Axis, insert: bool) -> Result<Ve
     let given = |key: &str| p.get(key).filter(|given| !given.is_null());
     // What is given and is no such lines is refused: without it the command would take the selection.
     let mut spans: Vec<(u32, u32)> = match given(key).map(|lines| (key, lines)).or_else(|| given("range").map(|range| ("range", range))) {
-        Some((key, Json::String(text))) => vec![lines_named(key, split_sheet(text).1, rows)?],
+        Some((key, Json::String(text))) => vec![lines_named(key, text, rows)?],
         Some((key, other)) => {
             return Err(bad(
                 key,

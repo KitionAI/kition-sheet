@@ -1755,7 +1755,8 @@ pub fn outline_lines(s: &Session, p: &Json) -> Result<(bool, u32, u32)> {
     for (key, example) in [("rows", "\"3:5\" or \"3\""), ("cols", "\"B:D\" or \"B\"")] {
         let lines = |r: &RangeRef| if key == "rows" { r.is_full_rows() } else { r.is_full_cols() };
         if let Some(v) = p.get(key)
-            && !span(key).as_deref().and_then(RangeRef::parse).is_some_and(|r| lines(&r))
+            && !(str_param(p, key).is_some_and(|text| super::lines_named(key, text, key == "rows").is_ok())
+                && span(key).as_deref().and_then(RangeRef::parse).is_some_and(|r| lines(&r)))
         {
             return Err(bad("data.group", format!("`{key}` is {example}, got {v}")));
         }

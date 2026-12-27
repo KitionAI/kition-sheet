@@ -436,7 +436,12 @@ pub(crate) fn json_to_input(v: &Json) -> String {
 
 fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
-    let range = target_range(s, p)?;
+    let ranges = target_ranges(s, p)?;
+    let given = str_param(p, "range").or_else(|| str_param(p, "cell")).is_some();
+    if given && ranges.len() > 1 {
+        return Err(bad("range.setValues", "`values` are for one range: name it alone, and call again for another"));
+    }
+    let range = ranges.first().copied().unwrap_or_default();
     let start = range.start;
     let Some(rows) = p.get("values").and_then(Json::as_array) else { return Err(bad("range.setValues", "missing `values` (array of rows)")) };
     if rows.len() > MAX_ROWS as usize {
@@ -445,7 +450,7 @@ fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     // The values take the cells from the first on. A range of several cells named is the most they may
     // take, and none is left out at the edge of the sheet.
     let (height, width) = (rows.len(), rows.iter().map(|row| row.as_array().map_or(1, Vec::len)).max().unwrap_or(0));
-    let named = str_param(p, "range").or_else(|| str_param(p, "cell")).is_some() && !range.is_single();
+    let named = given && !range.is_single();
     if named && (height > range.height() as usize || width > range.width() as usize) {
         return Err(bad(
             "range.setValues",

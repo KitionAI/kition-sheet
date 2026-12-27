@@ -320,6 +320,9 @@ fn values_stay_in_the_range_named() {
     for values in [json!([["x", "y", "z"]]), json!([["x", "y"], ["z"]]), json!([["x"], ["y"]])] {
         refused(&mut s, "range.setValues", json!({"range": "A1:B1", "values": values}), "more than A1:B1 has");
     }
+    // Of several areas the values took the first, and the cells beside it.
+    refused(&mut s, "range.setValues", json!({"range": "A1,C1", "values": [["x", "y", "z"]]}), "for one range");
+    refused(&mut s, "range.setValues", json!({"range": "Sheet1!A1,C1", "values": [["x"]]}), "for one range");
     refused(&mut s, "range.setValues", json!({"range": "XFD1", "values": [["x", "y"]]}), "do not fit on the sheet from XFD1");
     refused(&mut s, "range.setValues", json!({"range": "A1048576", "values": ["x", "y"]}), "do not fit on the sheet from A1048576");
     for (range, values, cells) in
