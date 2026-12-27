@@ -282,14 +282,20 @@ impl SheetDocument {
         if let Some((create, _)) = &drag.create {
             self.session.draw_shape = None;
             let (command, params, ends) = create.release();
-            let made = self.run_in_pixels(command, params)?;
-            let id = made.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
-            for (end, at) in ends {
-                let which = if end == 0 { "start" } else { "end" };
-                self.session
-                    .execute("drawing.reconnect", json!({ "ids": [id], "end": which, "to": at.id, "site": at.site }))
-                    .map_err(engine_error)?;
-            }
+            let params = lengths::in_points(command, params);
+            // A line glued at one end is made and glued: one undo step takes both back.
+            let id = self
+                .session
+                .one_step("Insert Drawing Object", |session| {
+                    let made = session.execute(command, params)?;
+                    let id = made.get("id").and_then(serde_json::Value::as_str).unwrap_or_default().to_string();
+                    for (end, at) in ends {
+                        let which = if end == 0 { "start" } else { "end" };
+                        session.execute("drawing.reconnect", json!({ "ids": [id], "end": which, "to": at.id, "site": at.site }))?;
+                    }
+                    Ok(id)
+                })
+                .map_err(engine_error)?;
             // The new object is selected.
             self.session.selected_shape = id.parse().ok();
             return Ok(());
@@ -957,6 +963,25 @@ mod tests {
         assert!(doc.drawing_at(left + 230.0, HEADER_H - 2.0, 400.0).is_none());
         assert!(doc.drawing_at(left + 270.0, top + 300.0, 3.0).is_some());
         reads(&mut doc, &hidden, [150.0, 15.0, 45.0, 30.0]);
+    }
+
+    #[test]
+    fn a_line_glued_at_one_end_is_one_undo_step() {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        let rect = insert(&mut doc, json!({ "geometry": { "preset": "rect" }, "frame": { "x": 100, "y": 100, "width": 120, "height": 50 } }));
+        let count = |doc: &SheetDocument| doc.session.doc().unwrap().wb.active().unwrap().shapes.len();
+        let site = kition_office_core::connect::sites(&shape(&mut doc, &rect)).into_iter().max_by(|a, b| a.y.total_cmp(&b.y)).unwrap();
+        doc.execute("ink.shape", json!({ "preset": "line" })).unwrap();
+        let steps = undo_steps(&doc);
+        drag(&mut doc, [site.x + 1.0, site.y], [400.0, 320.0]);
+        let made = doc.session.selected_shape.unwrap().to_string();
+        let ends = described(&mut doc, &made).connection.unwrap();
+        assert_eq!((ends.start.map(|end| end.id), ends.end), (Some(rect), None));
+        assert_eq!((count(&doc), undo_steps(&doc)), (2, steps + 1));
+        doc.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(count(&doc), 1, "one step takes the line back");
+        doc.execute("edit.redo", json!({})).unwrap();
+        assert!(described(&mut doc, &made).connection.is_some_and(|ends| ends.start.is_some()), "and brings it back glued");
     }
 
     #[test]

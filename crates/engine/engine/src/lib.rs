@@ -477,6 +477,32 @@ impl Session {
         result
     }
 
+    /// Runs `work`, whose commands are one undo step labelled `label` together: they push none of
+    /// their own, as the commands an undoable command runs push none. When `work` fails, the
+    /// workbook is as it was before it.
+    pub fn one_step<R>(&mut self, label: &str, work: impl FnOnce(&mut Session) -> Result<R>) -> Result<R> {
+        let captured = self.capturing;
+        let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));
+        self.capturing = true;
+        let result = work(self);
+        self.capturing = captured;
+        let scope = self.undo_scope();
+        if let Some((uid, wb, selection)) = before
+            && let Some(d) = self.docs.iter_mut().find(|d| d.uid == uid)
+            && !Arc::ptr_eq(&d.wb, &wb)
+        {
+            if result.is_err() {
+                (d.wb, d.selection) = (wb, selection);
+                d.calc.rebuild(&d.wb);
+            } else if !captured {
+                d.push_undo(HistoryEntry { label: label.to_string(), wb, selection, steps: 0, scope });
+                d.revision += 1;
+            }
+        }
+        self.sync_all_kdm(captured);
+        result
+    }
+
     fn execute_command(&mut self, id: &str, params: Json, captured: bool) -> Result<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
         if let Err(why) = (spec.enabled)(self) {

@@ -1403,7 +1403,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn]
+    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-glued-line-one-undo-step]
     since: "2026-11-17"
   - id: sheet.insert.smart-graphic
     title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"
