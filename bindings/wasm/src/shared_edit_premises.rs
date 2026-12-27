@@ -570,7 +570,8 @@ impl SheetDocument {
                         }
                         let column_names: Vec<_> = table.columns.iter().map(|column| &column.name).collect();
                         inputs.push(json!([sheet.sheet_id, table.id, table.name, table.range, column_names, at, text, is_text, sheet.cell(at)]));
-                        stale.push((json!(format!("cell:{}!{at}", sheet.sheet_id)), json!(ids::sheet_tool_id(sheet))));
+                        let Some(column) = crate::table_premises::column_id(state, si, at.col) else { return Ok(()) };
+                        stale.push((json!(column), json!(ids::sheet_tool_id(sheet))));
                     }
                 }
             }

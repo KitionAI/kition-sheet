@@ -4,8 +4,16 @@ use crate::{
     place::{area, merged, premise, window},
 };
 use kition_kit::{DerivedValues, Under};
+use kition_sheet_engine::DocState;
 use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use serde_json::{Value, json};
+
+/// The id of the column `col` of the sheet `si` as the values derived of a workbook name it: its object
+/// in the KDM state.
+pub(crate) fn column_id(state: &DocState, si: usize, col: u32) -> Option<String> {
+    let axes = state.kdm()?.model().ids().sheets.get(si)?;
+    axes.cols.get(col as usize).map(|raw| format!("column:{raw}"))
+}
 
 impl SheetDocument {
     pub(crate) fn table_dependency_values(&self, names: &[String], values: &mut serde_json::Map<String, Value>) -> Result<(), String> {
@@ -83,12 +91,7 @@ impl SheetDocument {
                     if columns && table.header_row {
                         for column in 0..table.columns.len() {
                             let Some(at) = table.range.start.offset(0, column as i64).filter(|at| table.range.contains(*at)) else { continue };
-                            let Some(raw) =
-                                state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)).and_then(|axes| axes.cols.get(at.col as usize))
-                            else {
-                                return Ok(());
-                            };
-                            let axis = format!("column:{raw}");
+                            let Some(axis) = column_id(state, si, at.col) else { return Ok(()) };
                             if !requested.is_empty() && !requested.contains(axis.as_str()) {
                                 continue;
                             }

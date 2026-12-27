@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use std::collections::BTreeMap;
+use std::io::{Read, Write};
 
 use kition_kit::KitDocument;
 use kition_sheet_kit::SheetDocument;
@@ -75,6 +76,50 @@ fn a_declared_value_is_answered_for_every_object_of_its_type() {
             assert_eq!(alone.iter().find(|answer| answer.id == *id).unwrap().values[name], *value, "{id} {name}");
         }
     }
+}
+
+/// `package` with `from` in one of its parts replaced by `to`.
+fn edited(package: &[u8], part: &str, from: &str, to: &str) -> Vec<u8> {
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(package)).unwrap();
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).unwrap();
+        let mut data = Vec::new();
+        entry.read_to_end(&mut data).unwrap();
+        if entry.name() == part {
+            let text = String::from_utf8(data).unwrap();
+            assert!(text.contains(from), "{text}");
+            data = text.replace(from, to).into_bytes();
+        }
+        out.start_file(entry.name(), zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(&data).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+/// A file may call a table's column otherwise than its header cell says. What a change of the header
+/// stands on is answered there as well, and goes by the formulas that name the column.
+// regressions/issue-outside-derived-values
+#[test]
+fn a_header_that_is_not_its_columns_name_is_answered_for() {
+    let file = edited(&workbook().save(Some("Book.xlsx")).unwrap(), "xl/tables/table1.xml", "name=\"Region\"", "name=\"Units\"");
+    let mut doc = SheetDocument::open("Book.xlsx", &file).unwrap();
+    doc.version().unwrap();
+    let of_workbook = |doc: &SheetDocument, ids: &[Value], names: &[String]| {
+        doc.derived(ids, names).unwrap().into_iter().find(|value| value.id == "workbook").unwrap().values
+    };
+    let all = of_workbook(&doc, &[], &[]);
+    for name in &declared()["workbook"] {
+        assert!(all.contains_key(name), "{name} is left out");
+    }
+    assert!(all["headerSync"].is_string(), "{}", all["headerSync"]);
+    assert_ne!(all["headerSync"], of_workbook(&workbook(), &[], &[])["headerSync"], "another header than its column's name");
+    let alone = |doc: &SheetDocument| of_workbook(doc, &[json!("workbook")], &["headerSync".into()])["headerSync"].clone();
+    assert_eq!(alone(&doc), all["headerSync"]);
+    doc.execute("cell.set", json!({ "cell": "F1", "input": "=COUNTA(Table1[Sales])" })).unwrap();
+    assert_eq!(alone(&doc), all["headerSync"], "a formula of another column");
+    doc.execute("cell.set", json!({ "cell": "F2", "input": "=COUNTA(Table1[Units])" })).unwrap();
+    assert_ne!(alone(&doc), all["headerSync"], "a formula of the column");
 }
 
 /// What `contents` says of a row with a rule is the same whether it is asked for alone or with all.
