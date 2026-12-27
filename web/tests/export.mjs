@@ -169,7 +169,7 @@ try {
   // Bytes over 127 come through as they are.
   const answers = (result) => inPage((_body, text) => {
     window.exportAnswer = { ok: true, value: { result: text, info: null } }
-  }, JSON.stringify(result))
+  }, result === null ? null : JSON.stringify(result))
   await answers({ format: 'xlsx', data: Buffer.from([0x50, 0x4b, 3, 0xff]).toString('base64'), note: 'left out' })
   const few = await exported('xlsx')
   step('every byte of the answer is written as it is', JSON.stringify(await bytesOf(few)) === '[80,75,3,255]', `${few} ${JSON.stringify((await bytesOf(few)).slice(0, 8))}`)
@@ -187,7 +187,10 @@ try {
     window.exportAnswer = { ok: false, error: '1 pictures of this workbook have not arrived' }
   })
   await refused('a picture that has not arrived is shown as the reason, and no file is written', 'have not arrived')
+  // `null`, not the text of one: the command answered nothing.
   await answers(null)
+  await refused('a command that answers nothing did not run, and no file is written', 'did not run')
+  await answers({ format: 'xlsx' })
   await refused('an answer without a file is an error, and no file is written', 'answered no file')
   await inPage(() => {
     window.exportAnswer = null
