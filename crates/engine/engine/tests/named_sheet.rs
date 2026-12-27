@@ -328,7 +328,7 @@ fn a_call_acts_on_the_sheet_its_place_names() {
             wrong.push(format!("{command} {params}: changed the comments of {} beside the cells named", outside.join(",")));
         }
         if let Some(to) = to
-            && (was.get(&given.start).is_none() || now.get(&to) != was.get(&given.start) || now.contains_key(&given.start))
+            && (!was.contains_key(&given.start) || now.get(&to) != was.get(&given.start) || now.contains_key(&given.start))
         {
             wrong.push(format!("{command} {params}: the thread {:?} is not on {} alone: {now:?}", was.get(&given.start), to.a1()));
         }
