@@ -432,6 +432,76 @@ fn a_rule_is_not_in_a_changed_sheet_twice() {
     assert!(!after.contains("own:note") && after.contains("x14:dataValidation") && after.contains("imeMode"), "{after}");
 }
 
+/// A data bar and the half of it that says its border, a rule for cells over 1, and a set of icons
+/// that only the newer form has, between the two.
+const RULES: &str = concat!(
+    r#"<conditionalFormatting sqref="A1:A3"><cfRule type="dataBar" priority="2"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar>"#,
+    r#"<extLst><ext uri="{B025F937-C7B1-47D3-B67F-A62EFF666E3E}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:id>{0000000A-0000-4000-8000-000000000001}</x14:id></ext></extLst></cfRule></conditionalFormatting>"#,
+    r#"<conditionalFormatting sqref="B1:B3" own:note="1"><cfRule type="cellIs" dxfId="0" priority="5" operator="greaterThan" own:why="over"><formula>1</formula></cfRule></conditionalFormatting><pageMargins"#
+);
+const NEWER_RULES: &str = concat!(
+    r#"<ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#,
+    r#"<x14:conditionalFormatting><x14:cfRule type="dataBar" id="{0000000A-0000-4000-8000-000000000001}"><x14:dataBar minLength="0" maxLength="100" border="1"/></x14:cfRule><xm:sqref>A1:A3</xm:sqref></x14:conditionalFormatting>"#,
+    r#"<x14:conditionalFormatting><x14:cfRule type="iconSet" priority="4" id="{0000000A-0000-4000-8000-000000000002}"><x14:iconSet iconSet="3Stars"/></x14:cfRule><xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting>"#,
+    r#"</x14:conditionalFormattings></ext>"#
+);
+
+#[test]
+fn the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did() {
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{NEWER_RULES}</extLst>")).replace("<pageMargins", RULES));
+    let (bar, over_one) = RULES.trim_end_matches("<pageMargins").split_at(RULES.find("<conditionalFormatting sqref=\"B1").unwrap());
+    let half = "border=\"1\"";
+    let edited = |stay: bool, edit: &dyn Fn(&mut Sheet)| text(&over_where(&file, stay, |wb| edit(wb.sheet_mut(1).unwrap())).0, SECOND);
+    let another = |sheet: &Sheet, priority: u32| {
+        let mut rule = sheet.cond_formats[1].clone();
+        rule.ranges = vec![kition_sheet_core::RangeRef::parse("D1:D3").unwrap()];
+        rule.priority = priority;
+        rule
+    };
+    // One goes: the others are the file's own, and so is the newer form.
+    let after = edited(true, &|sheet| drop(sheet.cond_formats.remove(1)));
+    assert!(after.contains(bar) && after.contains(NEWER_RULES) && !after.contains("own:why"), "{after}");
+    // The other half goes with the data bar.
+    let after = edited(true, &|sheet| drop(sheet.cond_formats.remove(0)));
+    assert!(after.contains(over_one) && !after.contains(half) && !after.contains("dataBar") && after.contains("3Stars"), "{after}");
+    // One is added after all of them, and one before.
+    let after = edited(true, &|sheet| sheet.cond_formats.push(another(sheet, 9)));
+    assert!(after.contains(&format!("{bar}{over_one}<conditionalFormatting sqref=\"D1:D3\"><cfRule")), "{after}");
+    assert!(after.contains(NEWER_RULES) && after.contains("priority=\"6\""), "{after}");
+    let after = edited(true, &|sheet| sheet.cond_formats.insert(0, another(sheet, 1)));
+    let at = |piece: &str| after.find(piece).unwrap_or_else(|| panic!("{piece}: {after}"));
+    assert!(at("sqref=\"D1:D3\"") < at(bar) && after.contains("priority=\"1\""), "{after}");
+    assert!(after.contains(over_one) && after.contains(NEWER_RULES), "2, 4 and 5 are after 1 as they are: {after}");
+    // Two before: every one after them moves up, and in the order they were in.
+    let after = edited(true, &|sheet| {
+        for priority in [1, 1, 1, 1] {
+            sheet.cond_formats.insert(0, another(sheet, priority));
+        }
+    });
+    for piece in
+        ["<cfRule type=\"dataBar\" priority=\"5\">", "type=\"iconSet\" priority=\"6\"", "priority=\"7\" operator=\"greaterThan\" own:why=\"over\""]
+    {
+        assert!(after.contains(piece), "{piece}: {after}");
+    }
+    // For other cells: the newer half says the same ones; what only the newer form has holds for
+    // cells that are no longer known where rows moved.
+    let moved = |sheet: &mut Sheet| sheet.cond_formats[0].ranges = vec![kition_sheet_core::RangeRef::parse("A1:A9").unwrap()];
+    let after = edited(true, &moved);
+    assert!(after.contains(&bar.replace("A1:A3", "A1:A9")) && after.contains("<xm:sqref>A1:A9</xm:sqref>") && after.contains("3Stars"), "{after}");
+    let elsewhere = |sheet: &mut Sheet| sheet.set_cell(CellRef::parse("A8").unwrap(), Cell::value(Value::Number(8.0)));
+    let after = edited(false, &|sheet| {
+        moved(sheet);
+        elsewhere(sheet);
+    });
+    assert!(after.contains("<xm:sqref>A1:A9</xm:sqref>") && after.contains(half) && !after.contains("3Stars"), "{after}");
+    // None is left.
+    let after = edited(false, &|sheet| {
+        sheet.cond_formats.clear();
+        elsewhere(sheet);
+    });
+    assert!(!after.contains("onditionalFormatting") && !after.contains("extLst"), "{after}");
+}
+
 /// Without the panes there is nothing that was selected in one of them.
 #[test]
 fn panes_go_with_what_was_selected_in_them() {

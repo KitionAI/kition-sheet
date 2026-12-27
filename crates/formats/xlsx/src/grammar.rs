@@ -214,9 +214,8 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
             instead.all(&theirs, &was, name);
         }
     }
-    // The rules are numbered through all of them.
-    let formats = same("conditionalFormatting");
-    if !formats {
+    // The rules are numbered through all of them; the file's come back into them ([`rules`]).
+    if !same("conditionalFormatting") {
         instead.all(&theirs, &was, "conditionalFormatting");
     }
     pieces(&theirs, &was, &is, &mut instead);
@@ -230,11 +229,11 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
             let inside = theirs.inside(&ext);
             let holds = |name: &str| inside.iter().any(|tag| local(tag.name) == name);
             // This kit writes the validations of the newer form with the others; what is there of the
-            // rules is the other half of those that went.
+            // rules is looked at once all is merged ([`rules`]).
             let goes = if holds("dataValidations") {
                 !validations
             } else if holds("conditionalFormattings") {
-                !(stays && formats)
+                false
             } else {
                 !(stays || holds("slicerList") || holds("timelineRefs"))
             };
@@ -256,6 +255,202 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
         }
     }
     Some(instead.within(theirs.text))
+}
+
+/// A rule of a conditional format, in the element that says for which cells it is.
+struct Rule<'a> {
+    holder: Tag<'a>,
+    rule: Tag<'a>,
+}
+
+impl<'a> Rule<'a> {
+    /// Those of a sheet, in their order.
+    fn all(part: &Part<'a>) -> Vec<Rule<'a>> {
+        let holders = part.all.iter().filter(|tag| tag.name == "conditionalFormatting");
+        holders
+            .flat_map(|holder| part.inside(holder).into_iter().filter(|tag| tag.name == "cfRule").map(|rule| Rule { holder: *holder, rule }))
+            .collect()
+    }
+    fn cells(&self) -> &'a str {
+        self.holder.attribute("sqref").unwrap_or_default()
+    }
+    /// Its place among all: the lowest number decides.
+    fn number(&self) -> u32 {
+        self.rule.attribute("priority").and_then(number).unwrap_or_default()
+    }
+    /// It as it is written, with `number` for its own.
+    fn said(&self, part: &Part<'a>, number: &str) -> String {
+        let said = part.said(&self.rule);
+        let Some(own) = self.rule.attribute("priority") else { return said.to_owned() };
+        let (place, from) = (part.place(own), self.rule.whole().start);
+        let (before, after) = (said.get(..place.start - from), said.get(place.end - from..));
+        [before.unwrap_or_default(), number, after.unwrap_or_default()].concat()
+    }
+}
+
+/// `merged`, a sheet that [`sheet`] made ready and that was merged, with the rules of its conditional
+/// formats as the file says them where nobody changed them, however the others did: a rule there says
+/// more than this kit reads. The newer form of a rule, among the extensions, goes on with it: the
+/// other half of one (a data bar's sign and border), or one that this kit does not read, which holds
+/// for the cells it did while they are where they were (`stays`). `None` where nothing of it changes.
+pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<String> {
+    let [theirs, was, is] = three(texts, "worksheet")?;
+    let merged = Part::of(merged, "worksheet")?;
+    let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
+    let stays = stays || (same("sheetData") && same("cols"));
+    let formats = same("conditionalFormatting");
+    if formats && stays {
+        return None;
+    }
+    let newer = Newer::of(&merged);
+    // All was written anew.
+    if newer.is_none() && Newer::of(&theirs).is_some() {
+        return None;
+    }
+    let [own, before, after] = [&theirs, &was, &is].map(Rule::all);
+    // Which of the file's each rule is, if it is one still.
+    let mut left: Vec<usize> = if own.len() == before.len() { (0..own.len()).collect() } else { Vec::new() };
+    let mut known: Vec<Option<usize>> = vec![None; after.len()];
+    let [was_said, is_said] =
+        [(&before, &was), (&after, &is)].map(|(rules, part)| rules.iter().map(|one| (one.cells(), one.said(part, ""))).collect::<Vec<_>>());
+    for with_cells in [true, false] {
+        for ((cells, said), known) in is_said.iter().zip(&mut known).filter(|(_, known)| known.is_none()) {
+            let alike = |at: &usize| was_said.get(*at).is_some_and(|(there, one)| one == said && (!with_cells || there == cells));
+            *known = left.iter().position(alike).map(|at| left.remove(at));
+        }
+    }
+    let of_file = |at: usize| known.get(at).copied().flatten();
+    // The cells of a rule: as the file names them, where they are the same ones.
+    let cells = |at: usize| -> &str {
+        let Some(rule) = after.get(at) else { return "" };
+        let own = of_file(at).and_then(|file| Some((before.get(file)?, own.get(file)?)));
+        own.filter(|(was, _)| was.cells() == rule.cells()).map_or(rule.cells(), |(_, own)| own.cells())
+    };
+    let id = |rule: &Rule<'_>| theirs.deep(rule.rule.inside(), &["x14:id"]).first().and_then(|id| theirs.text.get(id.inside())).map(str::trim);
+    let halves: HashMap<&str, usize> = own.iter().enumerate().filter_map(|(at, rule)| Some((id(rule)?, at))).collect();
+
+    // In the order they are taken in, each with its number in the file: one that only the newer form
+    // has comes after those that it came after.
+    let mut order: Vec<(Option<u32>, Place)> =
+        (0..after.len()).map(|at| (of_file(at).and_then(|at| own.get(at)).map(Rule::number), Place::Main(at))).collect();
+    order.sort_by_key(|(_, place)| if let Place::Main(at) = place { after.get(*at).map(Rule::number) } else { None });
+    let mut instead = Instead::default();
+    if let Some(newer) = &newer {
+        let mut any = false;
+        for one in &newer.formats {
+            let mut stay = false;
+            let mut moved = None;
+            for rule in merged.inside(one).iter().filter(|tag| local(tag.name) == "cfRule") {
+                let half = rule.attribute("id").and_then(|id| halves.get(id));
+                let keeps = match half {
+                    Some(&half) => {
+                        let at = known.iter().position(|known| *known == Some(half));
+                        moved = moved.or(at.map(cells).filter(|cells| own.get(half).is_some_and(|own| own.cells() != *cells)));
+                        at.is_some()
+                    }
+                    None => stays,
+                };
+                if !keeps {
+                    instead.put(rule.whole(), "");
+                } else if let (None, Some(number)) = (half, rule.attribute("priority")) {
+                    let own = self::number(number).unwrap_or_default();
+                    let after = order.iter().rposition(|(number, _)| number.is_some_and(|number| number < own)).map_or(0, |at| at + 1);
+                    order.insert(after, (Some(own), Place::Newer(merged.place(number))));
+                }
+                stay |= keeps;
+            }
+            if !stay {
+                instead.put(one.whole(), "");
+            } else if let (Some(cells), Some(place)) = (moved, merged.inside(one).iter().find(|tag| local(tag.name) == "sqref")) {
+                instead.put(place.inside(), cells);
+            }
+            any |= stay;
+        }
+        if !any {
+            instead.put(if newer.alone { newer.list.whole() } else { newer.ext.whole() }, "");
+        }
+    }
+    if formats {
+        return Some(instead.within(merged.text));
+    }
+    let mut numbers = vec![String::new(); after.len()];
+    let mut last = 0;
+    for (own, place) in order {
+        last = own.unwrap_or_default().max(last + 1);
+        match place {
+            Place::Main(at) => {
+                if let Some(number) = numbers.get_mut(at) {
+                    *number = last.to_string();
+                }
+            }
+            Place::Newer(at) => instead.put(at, &last.to_string()),
+        }
+    }
+
+    let mut text = String::new();
+    let mut at = 0;
+    while let Some(rule) = after.get(at) {
+        let file = of_file(at).and_then(|file| Some((file, own.get(file)?)));
+        // The rules of one element of the file that are together still.
+        let holds = |at: usize| {
+            file.zip(of_file(at).and_then(|file| own.get(file))).is_some_and(|((_, first), one)| one.holder.whole() == first.holder.whole())
+        };
+        let end = (at + 1..after.len()).find(|next| !holds(*next) || cells(*next) != cells(at)).unwrap_or(after.len());
+        let whole = file.is_some_and(|(file, first)| {
+            let all: Vec<usize> = (0..own.len()).filter(|at| own.get(*at).is_some_and(|one| one.holder.whole() == first.holder.whole())).collect();
+            all.first() == Some(&file) && (at..end).map(of_file).eq(all.into_iter().map(Some))
+        });
+        match file {
+            Some((_, first)) if whole => {
+                let head = theirs.text.get(first.holder.whole().start..first.holder.inside().start).unwrap_or_default();
+                text.push_str(&head.replacen(first.cells(), cells(at), 1));
+            }
+            file => {
+                let pivot =
+                    file.and_then(|(_, first)| first.holder.attribute("pivot")).map(|pivot| format!(" pivot=\"{pivot}\"")).unwrap_or_default();
+                text.push_str(&format!("<conditionalFormatting{pivot} sqref=\"{}\">", cells(at)));
+            }
+        }
+        for one in at..end {
+            let number = numbers.get(one).map(String::as_str).unwrap_or_default();
+            let own = of_file(one).and_then(|file| own.get(file)).map(|own| own.said(&theirs, number));
+            text.push_str(&own.unwrap_or_else(|| after.get(one).unwrap_or(rule).said(&is, number)));
+        }
+        text.push_str("</conditionalFormatting>");
+        at = end;
+    }
+    for tag in merged.all.iter().filter(|tag| tag.name == "conditionalFormatting") {
+        instead.put(tag.whole(), &std::mem::take(&mut text));
+    }
+    Some(instead.within(merged.text))
+}
+
+/// A rule in the order all of them are taken in.
+enum Place {
+    /// One of the sheet's own, by its place among them.
+    Main(usize),
+    /// One that only the newer form has: where its number stands.
+    Newer(Range<usize>),
+}
+
+/// The rules of the newer form in a sheet.
+struct Newer<'a> {
+    list: Tag<'a>,
+    ext: Tag<'a>,
+    /// Nothing else is in the list.
+    alone: bool,
+    formats: Vec<Tag<'a>>,
+}
+
+impl<'a> Newer<'a> {
+    fn of(part: &Part<'a>) -> Option<Newer<'a>> {
+        let list = *part.first("extLst")?;
+        let all = part.inside(&list);
+        all.iter().find_map(|ext| {
+            let formats = part.inside(ext).into_iter().find(|tag| local(tag.name) == "conditionalFormattings")?;
+            Some(Newer { list, ext: *ext, alone: all.len() == 1, formats: part.inside(&formats) })
+        })
+    }
 }
 
 /// What a sheet has once may stand in several pieces in the file (`cols`): where it changed, all of

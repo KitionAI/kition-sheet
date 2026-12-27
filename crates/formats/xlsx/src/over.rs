@@ -254,6 +254,7 @@ fn written<K>(
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
         [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
     };
+    let mut merged: Vec<(u32, &str)> = Vec::new();
     for role in wb.sheets.iter().flat_map(of_sheet).chain([Role::Workbook]) {
         let Some(name) = called.names.get(&role) else { continue };
         let text = |parts: &Parts| parts.get(name).cloned();
@@ -269,7 +270,12 @@ fn written<K>(
             _ => grammar::workbook(texts),
         };
         match ready {
-            Some(text) => theirs.put(name, text.into_bytes()),
+            Some(text) => {
+                theirs.put(name, text.into_bytes());
+                if let Role::Sheet(sheet) = role {
+                    merged.push((sheet, name));
+                }
+            }
             None => {
                 own.insert(normalize(name));
             }
@@ -297,6 +303,13 @@ fn written<K>(
     {
         own.insert(normalize(table));
         parts = put(&own);
+    }
+    for (sheet, name) in merged {
+        let texts = [&plain, &before, &bare].map(|parts| parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).unwrap_or_default());
+        let text = parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).and_then(|text| grammar::rules(text, texts, stays(sheet)));
+        if let Some(text) = text {
+            parts.put(name, text.into_bytes());
+        }
     }
     let blank = blanked(&mut parts, &called.names, &used, out.strings.used());
     if ids && let Some(identities) = called.names.get(&Role::Identities) {

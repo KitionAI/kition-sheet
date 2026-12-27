@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-rules-beside-a-changed-one
+feature: sheet.file.workbooks
+intent: >-
+  In an .xlsx where one rule of a conditional format was changed, added or deleted, the other rules are
+  as the file has them, with what the kit does not read of them, and so is the newer form of rules
+  among the sheet's extensions: a data bar's border and sign, and a rule that only the newer form
+  has. All rules were written anew and the newer forms left out. What is left out still: a rule only
+  in the newer form, once rows or columns moved, since the cells it is for are not known then.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/over.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
