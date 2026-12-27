@@ -775,7 +775,8 @@ fn an_extension_written_anew_is_there_once() {
     let ext = |n: u32| format!(r#"<ext uri="{{u}}"><own n="{n}"/></ext>"#);
     let file = sheet(&format!("<extLst>{}{}{}</extLst>", ext(1), ext(2), ext(3)));
     let (was, is) = (sheet(&format!("<extLst>{}</extLst>", ext(7))), sheet(&format!("<cols/><extLst>{}</extLst>", ext(7))));
-    assert_eq!(crate::grammar::sheet([&file, &was, &is], false).unwrap(), was);
+    let moves = crate::grammar::Moves { sheet: "One", edits: None };
+    assert_eq!(crate::grammar::sheet([&file, &was, &is], moves).unwrap(), was);
 }
 
 const NAMES: &str = concat!(

@@ -61,7 +61,7 @@ fn an_undo_back_to_the_save_leaves_nothing_unsaved_whoever_s_step_it_was() {
     assert!(!doc.dirty());
     assert_eq!(value(&mut doc, "C5"), "Two");
     undo(&mut doc, "agent");
-    assert_eq!(value(&mut doc, "C5"), "", "the step before the save");
+    assert_eq!(value(&mut doc, "C5"), Value::Null, "the step before the save");
     assert!(doc.dirty(), "the file holds what was undone");
     redo(&mut doc, "agent");
     assert!(!doc.dirty());
