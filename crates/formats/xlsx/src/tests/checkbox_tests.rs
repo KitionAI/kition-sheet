@@ -151,27 +151,33 @@ fn form_controls_are_kept_on_save() {
 
 const NOTES_XML: &str = r#"<?xml version="1.0"?><comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>K</author></authors><commentList><comment ref="A1" authorId="0"><text><t>note</t></text></comment></commentList></comments>"#;
 
+/// What the sheet's drawing says of the check box of [`controls_and_a_note`].
+const CONTROL_SHAPE: &str = r#"<?xml version="1.0"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14"><xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>1</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:to><xdr:col>2</xdr:col><xdr:colOff>304800</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>57150</xdr:rowOff></xdr:to><xdr:sp macro="" textlink=""><xdr:nvSpPr><xdr:cNvPr id="1025" name="Check Box 1" hidden="1"><a:extLst><a:ext uri="{63B3BB69-23CF-44E3-9099-C40C66FF867C}"><a14:compatExt spid="_x0000_s1025"/></a:ext></a:extLst></xdr:cNvPr><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr/></xdr:sp><xdr:clientData/></xdr:twoCellAnchor></mc:Choice><mc:Fallback/></mc:AlternateContent></xdr:wsDr>"#;
+
 /// A sheet with a check box over B2:C3 linked to D2, a button over E5:F7, and a note on A1 in a box of its
-/// own colour; what the controls and the boxes say is in the quotes `quote`.
-fn controls_and_a_note(quote: char, flags: &str) -> Vec<u8> {
+/// own colour; what the controls and the boxes say is in the quotes `quote`. The drawing of the check box
+/// says `flags` of how it goes with the cells.
+pub(super) fn controls_and_a_note(quote: char, flags: &str) -> Vec<u8> {
     let vml = format!(
         r##"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t201" coordsize="21600,21600" o:spt="201" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/></v:shapetype><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/></v:shapetype><v:shape id="_x0000_s1025" type="#_x0000_t201" style="position:absolute;z-index:1"><v:textbox><div>Paid<br></div></v:textbox><x:ClientData ObjectType="Checkbox">{flags}<x:Anchor>
     1, 0, 1, 4, 2, 32, 2, 6</x:Anchor><x:Checked>1</x:Checked><x:FmlaLink>$D$2</x:FmlaLink></x:ClientData></v:shape><v:shape id="_x0000_s1026" type="#_x0000_t201" style="position:absolute;z-index:2"><v:textbox><div>Run</div></v:textbox><x:ClientData ObjectType="Button"><x:Anchor>4, 0, 4, 0, 5, 10, 6, 0</x:Anchor></x:ClientData></v:shape><v:shape id="_x0000_s1027" type="#_x0000_t202" style="position:absolute;width:200pt;visibility:hidden" fillcolor="#ffcc99" o:insetmode="auto"><v:textbox><div></div></v:textbox><x:ClientData ObjectType="Note"><x:Anchor>1, 15, 0, 2, 5, 15, 9, 3</x:Anchor><x:Row>0</x:Row><x:Column>0</x:Column></x:ClientData></v:shape></xml>"##
     );
-    let body = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><legacyDrawing r:id="rId9"/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" Requires="x14"><controls><mc:AlternateContent><mc:Choice Requires="x14"><control shapeId="1025" r:id="rId8" name="Check Box 1"><controlPr defaultSize="0" autoFill="0" linkedCell="D2"><anchor moveWithCells="1"><from><xdr:col xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">1</xdr:col><xdr:colOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">0</xdr:colOff><xdr:row xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">1</xdr:row><xdr:rowOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">38100</xdr:rowOff></from><to><xdr:col xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">2</xdr:col><xdr:colOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">304800</xdr:colOff><xdr:row xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">2</xdr:row><xdr:rowOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">57150</xdr:rowOff></to></anchor></controlPr></control></mc:Choice></mc:AlternateContent></controls></mc:Choice></mc:AlternateContent>"#;
+    let body = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData><drawing r:id="rId7"/><legacyDrawing r:id="rId9"/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" Requires="x14"><controls><mc:AlternateContent><mc:Choice Requires="x14"><control shapeId="1025" r:id="rId8" name="Check Box 1"><controlPr defaultSize="0" autoFill="0" linkedCell="D2"><anchor moveWithCells="1"><from><xdr:col xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">1</xdr:col><xdr:colOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">0</xdr:colOff><xdr:row xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">1</xdr:row><xdr:rowOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">38100</xdr:rowOff></from><to><xdr:col xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">2</xdr:col><xdr:colOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">304800</xdr:colOff><xdr:row xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">2</xdr:row><xdr:rowOff xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing">57150</xdr:rowOff></to></anchor></controlPr></control></mc:Choice></mc:AlternateContent></controls></mc:Choice></mc:AlternateContent>"#;
     let ctrl = r#"<?xml version="1.0"?><formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="CheckBox" checked="Checked" fmlaLink="$D$2"/>"#;
     let rels = concat!(
         r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
+        r#"<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>"#,
         r#"<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/ctrlProp" Target="../ctrlProps/ctrlProp1.xml"/>"#,
         r#"<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/>"#,
         r#"<Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/></Relationships>"#
     );
-    let [vml, body, ctrl] = [vml.as_str(), body, ctrl].map(|text| text.replace('"', &quote.to_string()));
+    let [vml, body, ctrl, drawing] = [vml.as_str(), body, ctrl, CONTROL_SHAPE].map(|text| text.replace('"', &quote.to_string()));
     minimal(
         &body,
         &[
             ("xl/ctrlProps/ctrlProp1.xml", ctrl.as_str()),
             ("xl/drawings/vmlDrawing1.vml", vml.as_str()),
+            ("xl/drawings/drawing1.xml", drawing.as_str()),
             ("xl/comments1.xml", NOTES_XML),
             ("xl/worksheets/_rels/sheet1.xml.rels", rels),
         ],
@@ -200,4 +206,23 @@ fn controls_and_boxes_in_single_quotes_are_read_and_saved() {
     let again = &back.sheet(0).unwrap().form_controls;
     assert_eq!((again.len(), again[0].kind.as_str()), (2, "Checkbox"));
     assert!(again[0].props.as_deref().is_some_and(|props| props.contains("CheckBox")), "the control leads to its properties");
+}
+
+/// How a control goes with its cells: the newer description says what it does with them, the drawing of
+/// an older file what it does not.
+#[test]
+fn a_control_says_how_it_goes_with_its_cells() {
+    let mode = |flags: &str, newer: bool| {
+        let (wb, _) = read_xlsx(&controls_and_a_note('"', flags)).unwrap();
+        let mut control = wb.sheet(0).unwrap().form_controls[0].clone();
+        if !newer {
+            control.control = None;
+        }
+        crate::control_mode(&control)
+    };
+    assert_eq!(mode("<x:MoveWithCells/>", true), AnchorMode::MoveOnly, "the newer description goes first");
+    assert_eq!(mode("", false), AnchorMode::MoveAndSize);
+    assert_eq!(mode("<x:SizeWithCells/>", false), AnchorMode::MoveOnly);
+    assert_eq!(mode("<x:MoveWithCells/><x:SizeWithCells/>", false), AnchorMode::Absolute);
+    assert_eq!(mode("<x:MoveWithCells>False</x:MoveWithCells>", false), AnchorMode::MoveAndSize);
 }

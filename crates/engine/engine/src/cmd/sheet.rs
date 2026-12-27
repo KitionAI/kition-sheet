@@ -182,6 +182,61 @@ fn shift_anchor(sh: &Sheet, a: Anchor, corner: (u32, u32, f32, f32), axis: Axis,
     Anchor { cell: CellRef::new(nr, nc), dx: a.dx, dy: a.dy, width: (xn - x1).max(0.0) as f32, height: (yn - y1).max(0.0) as f32, ..a }
 }
 
+/// Where a form control begins and ends along `axis`: the lines its corners are in, and how far into them.
+fn control_span(control: &kition_sheet_model::FormControl, axis: Axis) -> [(u32, f32); 2] {
+    [control.from, control.to].map(|(cell, dx, dy)| if axis == Axis::Rows { (cell.row, dy) } else { (cell.col, dx) })
+}
+
+/// Where a line of `axis` starts, from the start of the sheet.
+fn line_start(sh: &Sheet, axis: Axis, line: u32) -> f64 {
+    if axis == Axis::Rows { sh.row_top(line) } else { sh.col_left(line) }
+}
+
+/// How each form control goes with the lines of `axis` that come or go, as `map_line` has them, and how
+/// long it is along `axis` where it keeps its size and the lines under it change. Measured against
+/// `sh`'s current geometry, for [`shift_controls`].
+fn control_sizes(sh: &Sheet, axis: Axis, map_line: &impl Fn(u32) -> Option<u32>) -> Vec<(AnchorMode, Option<f64>)> {
+    let by = |line: u32| map_line(line).map(|now| i64::from(now) - i64::from(line));
+    let one = |control: &kition_sheet_model::FormControl| {
+        let [(first, into), (last, past)] = control_span(control, axis);
+        let mode = kition_sheet_xlsx::control_mode(control);
+        let changes = mode == AnchorMode::MoveOnly && (by(first).is_none() || by(first) != by(last));
+        (mode, changes.then(|| line_start(sh, axis, last) + f64::from(past) - line_start(sh, axis, first) - f64::from(into)))
+    };
+    sh.form_controls.iter().map(one).collect()
+}
+
+/// Takes the form controls of a sheet with the cells their corners are in, as other objects go
+/// ([`shift_anchor`]); a corner whose line is deleted is at the start of the one that takes its place.
+fn shift_controls(sh: &mut Sheet, sizes: Vec<(AnchorMode, Option<f64>)>, axis: Axis, at: u32, map_line: &impl Fn(u32) -> Option<u32>) {
+    let limit = if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS };
+    let corner = |(line, into): (u32, f32)| map_line(line).map_or((at, 0.0), |line| (line.min(limit - 1), into));
+    let mut controls = std::mem::take(&mut sh.form_controls);
+    for (control, (mode, size)) in controls.iter_mut().zip(sizes) {
+        if mode == AnchorMode::Absolute {
+            continue;
+        }
+        let [near, mut far] = control_span(control, axis).map(corner);
+        if let Some(size) = size {
+            let end = line_start(sh, axis, near.0) + f64::from(near.1) + size;
+            let line = if axis == Axis::Rows { sh.row_at(end) } else { sh.col_at(end) };
+            far = (line, (end - line_start(sh, axis, line)) as f32);
+        }
+        let mut corners = [control.from, control.to];
+        for ((cell, dx, dy), (line, into)) in corners.iter_mut().zip([near, far]) {
+            match axis {
+                Axis::Rows => (cell.row, *dy) = (line, into),
+                Axis::Cols => (cell.col, *dx) = (line, into),
+            }
+        }
+        let [from, to] = corners;
+        if (from, to) != (control.from, control.to) {
+            kition_sheet_xlsx::place_control(control, from, to);
+        }
+    }
+    sh.form_controls = controls;
+}
+
 /// Refusal of a change that would leave part of a PivotTable's report behind.
 const SPLITS_REPORT: &str = "This change would split a PivotTable report. Insert, delete or move cells outside the report, or take the whole report.";
 
@@ -283,6 +338,7 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         .chain(sh.diagrams.iter().map(|o| &o.anchor))
         .map(|a| anchor_corner(sh, a))
         .collect();
+    let control_sizes = control_sizes(sh, axis, &map_line);
     // Line info.
     let lines = if axis == Axis::Rows { &mut sh.rows } else { &mut sh.cols };
     let old = std::mem::take(lines);
@@ -386,6 +442,7 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     for (o, a) in sh.diagrams.iter_mut().zip(new_diagrams) {
         o.anchor = a;
     }
+    shift_controls(sh, control_sizes, axis, at, &map_line);
     for sp in sh.sparklines.iter_mut() {
         if let Some(c) = map_cell(sp.cell) {
             sp.cell = c;
@@ -1014,8 +1071,8 @@ pub(crate) fn map_formula_text(text: &mut String, f: impl Fn(kition_sheet_formul
 }
 
 /// Every formula a sheet keeps beside its cells: chart series, conditional format (its limits too) and
-/// validation formulas, sparkline and pivot table sources, and its tables' calculated columns and totals
-/// formulas.
+/// validation formulas, sparkline and pivot table sources, its tables' calculated columns and totals
+/// formulas, and the cells its form controls are linked to.
 pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) {
     for ch in sh.charts.iter_mut() {
         for t in ch.series_refs_mut() {
@@ -1053,6 +1110,9 @@ pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) 
     }
     for pt in sh.pivots.iter_mut() {
         f(&mut pt.source);
+    }
+    for control in sh.form_controls.iter_mut() {
+        kition_sheet_xlsx::map_control_formulas(control, &mut f);
     }
     for t in sh.tables.iter_mut() {
         for c in t.columns.iter_mut() {

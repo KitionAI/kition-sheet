@@ -330,6 +330,13 @@ fn written<K>(
             }
         }
     }
+    for sheet in &wb.sheets {
+        let Some((name, was)) = called.names.get(&Role::Drawing(sheet.sheet_id)).zip(of_file(sheet.sheet_id)) else { continue };
+        let drawing = theirs.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok());
+        if let Some(text) = drawing.and_then(|xml| crate::controls::placed_in_drawing(xml, &was.form_controls, &sheet.form_controls)) {
+            theirs.put(name, text.into_bytes());
+        }
+    }
     // The cells of these sheets are this kit's, also those nobody changed.
     for (id, name) in wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, called.names.get(&Role::Sheet(sheet.sheet_id))?))) {
         if own.contains(&normalize(name)) || !stays(id) && before.get(name) != bare.get(name) {
@@ -424,10 +431,15 @@ fn noted(names: &Names, sheet: u32, parts: [&Parts; 3]) -> Vec<(String, String)>
         Some([theirs?, was?, is?])
     };
     let mut out = Vec::new();
-    let Some((name, notes)) = names.get(&Role::Notes(sheet)).and_then(|name| Some((name, texts(name)?))) else { return out };
-    let Some((text, moved)) = crate::notes::notes(notes) else { return out };
-    if notes[1] != notes[2] {
-        out.push((name.to_owned(), text));
+    let mut moved = Vec::new();
+    // Form controls have boxes too, on a sheet without notes.
+    if let Some(name) = names.get(&Role::Notes(sheet)) {
+        let Some(notes) = texts(name) else { return out };
+        let Some((text, now)) = crate::notes::notes(notes) else { return out };
+        if notes[1] != notes[2] {
+            out.push((name.to_owned(), text));
+        }
+        moved = now;
     }
     if let Some((name, boxes)) = names.get(&Role::Boxes(sheet)).and_then(|name| Some((name, texts(name)?)))
         && boxes[1] != boxes[2]

@@ -128,6 +128,7 @@
 - - The list of a filter button on a column with more than 10,000 different values counts each of them in every row, and says how many rows hold values that are not listed (`unlisted` in `data.filterValues`).
 - - `drawing.insert` of a chart takes `placement.mode` (moveAndSize, moveOnly, absolute), as that of a picture and a shape does.
 - Form controls and the boxes of notes are read from files that write their attributes in single quotes.
+- Check boxes, buttons and lists that an Excel file has on a sheet go with their cells when rows and columns are inserted and deleted, as the file says, and the cells they are linked to follow.
 
 ## 0.2.2026122601
 

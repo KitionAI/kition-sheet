@@ -160,9 +160,20 @@ fn is_note(shape: &str) -> bool {
 pub(crate) fn note_boxes(texts: [&str; 3], moved: &Moved) -> Option<String> {
     let [theirs, was, is] = texts;
     let others = |vml: &str| raw_elements(vml, "shape").into_iter().filter(|shape| !is_note(shape)).collect::<Vec<_>>();
+    // The controls are as the file has them, but for the cells they name.
+    let (known, controls) = (others(was), others(is));
+    if known.len() != controls.len() {
+        return None;
+    }
+    let mut followed = theirs.to_owned();
+    for (was, is) in known.iter().zip(&controls).filter(|(was, is)| was != is) {
+        let at = followed.find(was.as_str())?;
+        followed.replace_range(at..at + was.len(), is);
+    }
+    let theirs = followed.as_str();
     let (own, before, now) = (boxes(theirs), boxes(was), boxes(is));
     let every = raw_elements(theirs, "shape");
-    if others(was) != others(is) || every.iter().filter(|shape| is_note(shape)).count() != own.len() || now.len() != moved.len() {
+    if every.iter().filter(|shape| is_note(shape)).count() != own.len() || now.len() != moved.len() {
         return None;
     }
     let number = |shape: &str| attr(shape, "id").and_then(|id| id.strip_prefix("_x0000_s")?.parse::<u32>().ok());

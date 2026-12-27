@@ -9,7 +9,7 @@ use kdm_model::kition_kit::kdm::live_port::LiveRequest;
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::io::{open_bytes, save_bytes};
 use kition_sheet_engine::{DocState, Session, Version};
-use kition_sheet_model::{Anchor, Diagram};
+use kition_sheet_model::{Anchor, Diagram, FormControl};
 use serde_json::{Value as Json, json};
 
 const SHEET: &str = "xl/worksheets/sheet1.xml";
@@ -237,4 +237,71 @@ fn a_smart_graphic_moves_with_the_rows_two_people_insert_at_once() {
         let diagram = &person.doc().unwrap().wb.sheets[0].diagrams[0];
         assert_eq!((diagram.anchor.cell.a1().as_str(), diagram.name.as_str()), ("D8", "Steps"));
     }
+}
+
+/// The sheet `Plan` with a list over B5:D7 as a file has it, which takes its words from `Data` and puts
+/// the chosen one in E5; `flags` says how it goes with the cells.
+fn with_control(flags: &str) -> Session {
+    let mut wb = (*opened("").doc().unwrap().wb).clone();
+    let at = |cell: &str| CellRef::parse(cell).unwrap();
+    wb.sheet_mut(0).unwrap().form_controls.push(FormControl {
+        vml: format!(
+            r##"<v:shape id="_x0000_s1025" type="#_x0000_t201"><x:ClientData ObjectType="Drop">{flags}<x:Anchor>1, 8, 4, 4, 3, 16, 6, 10</x:Anchor><x:FmlaRange>Data!$A$1:$A$3</x:FmlaRange><x:FmlaLink>$E$5</x:FmlaLink></x:ClientData></v:shape>"##
+        ),
+        props: Some(r#"<formControlPr objectType="Drop" fmlaLink="$E$5" fmlaRange="Data!$A$1:$A$3"/>"#.into()),
+        shape_id: 1025,
+        kind: "Drop".into(),
+        from: (at("B5"), 8.0, 4.0),
+        to: (at("D7"), 16.0, 10.0),
+        ..FormControl::default()
+    });
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Plan.xlsx".into()));
+    s
+}
+
+/// What is said of the control in the file: its place, the cells of its words and the one it is linked to.
+fn control(s: &Session) -> [String; 3] {
+    let control = &s.doc().unwrap().wb.sheets[0].form_controls[0];
+    let said = |name: &str| control.vml.split_once(&format!("<x:{name}>")).unwrap().1.split_once('<').unwrap().0.to_owned();
+    let all = ["Anchor", "FmlaRange", "FmlaLink"].map(said);
+    let props = control.props.as_deref().unwrap();
+    assert!(props.contains(&format!("fmlaLink=\"{}\" fmlaRange=\"{}\"", all[2], all[1])), "{props}");
+    let [(from, x1, y1), (to, x2, y2)] = [control.from, control.to];
+    let place = [from.col as f32, x1, from.row as f32, y1, to.col as f32, x2, to.row as f32, y2].map(|part| (part.round() as i64).to_string());
+    assert_eq!(all[0], place.join(", "), "it is drawn where the file says");
+    all
+}
+
+#[test]
+fn a_form_control_goes_with_its_cells() {
+    let after = |flags: &str, changes: &[(&str, Json)]| {
+        let mut s = with_control(flags);
+        for (command, params) in changes {
+            run(&mut s, command, params.clone());
+        }
+        control(&s)
+    };
+    let said = |place: &str, words: &str, linked: &str| [place, words, linked].map(str::to_owned);
+    let words = "Data!$A$1:$A$3";
+    assert_eq!(after("", &[]), said("1, 8, 4, 4, 3, 16, 6, 10", words, "$E$5"));
+    let above = ("row.insert", json!({"sheet": "Plan", "rows": "1:2"}));
+    assert_eq!(after("", std::slice::from_ref(&above)), said("1, 8, 6, 4, 3, 16, 8, 10", words, "$E$7"));
+    let left = ("column.insert", json!({"sheet": "Plan", "cols": "A:A"}));
+    assert_eq!(after("", &[left]), said("2, 8, 4, 4, 4, 16, 6, 10", words, "$F$5"));
+    // Rows that come under it make it longer, unless it keeps its size; both follow what they read.
+    let under = ("row.insert", json!({"sheet": "Plan", "rows": "6:7"}));
+    assert_eq!(after("", std::slice::from_ref(&under)), said("1, 8, 4, 4, 3, 16, 8, 10", words, "$E$5"));
+    assert_eq!(after("<x:SizeWithCells/>", &[under]), said("1, 8, 4, 4, 3, 16, 6, 10", words, "$E$5"));
+    // One that stays where it is still puts the choice in its cell.
+    assert_eq!(after("<x:MoveWithCells/><x:SizeWithCells/>", std::slice::from_ref(&above)), said("1, 8, 4, 4, 3, 16, 6, 10", words, "$E$7"));
+    // The row it begins in goes: it begins at the row that is there now.
+    let first = ("row.delete", json!({"sheet": "Plan", "rows": "5:5"}));
+    let [place, _, linked] = after("", &[first]);
+    assert_eq!((place.as_str(), linked.as_str()), ("1, 8, 4, 0, 3, 16, 5, 10", "#REF!"));
+    // The cells of its words are on another sheet.
+    let there = [("row.insert", json!({"sheet": "Data", "rows": "1:1"})), ("sheet.rename", json!({"sheet": "Data", "name": "Words"}))];
+    assert_eq!(after("", &there), said("1, 8, 4, 4, 3, 16, 6, 10", "Words!$A$2:$A$4", "$E$5"));
+    // Undo takes it back with the rows.
+    assert_eq!(after("", &[above, ("edit.undo", json!({}))]), after("", &[]));
 }

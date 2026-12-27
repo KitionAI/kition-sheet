@@ -648,7 +648,7 @@ features:
       - web/tests/gate-file.mjs
       - web/tests/file-builders.mjs
     target: "WPS Office"
-    gap: "The host manages file upload, sharing, permissions and version history. Sheet supports ordered co-editing and read-only history outlines. Saving as .xls, .ods or .xlsb is not offered (they open read-only); form controls are kept but not drawn in PDFs and do not move with inserted rows; CSV from the editor carries a UTF-8 byte-order mark (agents choose); Latin text inside Chinese fonts is measured with Arial's widths, so a few wrapped lines differ by one word."
+    gap: "The host manages file upload, sharing, permissions and version history. Sheet supports ordered co-editing and read-only history outlines. Saving as .xls, .ods or .xlsb is not offered (they open read-only); form controls are kept but not drawn in PDFs; CSV from the editor carries a UTF-8 byte-order mark (agents choose); Latin text inside Chinese fonts is measured with Arial's widths, so a few wrapped lines differ by one word."
     cases:
       - sheet.editor.workbook-files/gate-file
       - sheet.editor.workbook-files/workbook-files
@@ -672,6 +672,7 @@ features:
       - regressions/issue-engine-messages-english
       - regressions/issue-new-sheet-default-sizes
       - regressions/issue-attributes-in-single-quotes
+      - regressions/issue-form-controls-follow-their-cells
     since: "2026-11-17"
   - id: sheet.editor.move-cells
     title: "Drag the selection's border to move cells: the move cursor on the border, a dashed frame where the block lands, Cmd copies (Option moves), Shift makes room between the cells, whole selected rows and columns move as lines; dropping onto cells that hold something asks 是否替换目标单元格内容？; formulas that refer to the cells follow; merged areas, notes, links, conditional formats, validation and tables go along; one undo step"

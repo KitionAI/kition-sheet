@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-form-controls-follow-their-cells
+feature: sheet.editor.workbook-files
+intent: >-
+  Form controls of a file (check boxes, lists, buttons) stayed at their rows and columns when others
+  came or went before them, over other cells, and their linked cell and the cells of their list were
+  other ones. They go with their cells as the file says: moved and sized, moved only, or left where
+  they are; what they are linked to follows, also in another sheet.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: kept_ranges, filter: a_form_control_goes_with_its_cells }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_control_that_moved_is_there_in_all_that_the_file_says_of_it }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_control_says_how_it_goes_with_its_cells }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

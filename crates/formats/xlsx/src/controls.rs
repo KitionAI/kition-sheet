@@ -4,12 +4,14 @@
 //!
 //! VML is not well-formed XML (files hold `<br>` without an end), so it is handled as text:
 //! each `<v:shape>…</v:shape>` and `<v:shapetype>…</v:shapetype>` block is found and kept as
-//! written.
+//! written, but for the cells it names: a control goes with those under it ([`place_control`]) and its
+//! formulas follow the ones they read ([`map_control_formulas`]).
 
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{FormControl, NoteShape};
+use kition_sheet_model::{AnchorMode, FormControl, NoteShape};
 
-use crate::xml::esc_attr;
+use crate::tables::EMU_PER_PX;
+use crate::xml::{esc, esc_attr};
 
 /// Most controls read from one sheet.
 const MAX_CONTROLS: usize = 2000;
@@ -170,6 +172,139 @@ pub(crate) fn read(vml: &str, controls: &[String], props: &dyn Fn(&str) -> Optio
         }
     }
     out
+}
+
+/// `xml` with `to` for the text of its first element `name`.
+fn with_text(xml: &str, name: &str, to: &str) -> Option<String> {
+    let one = raw_elements(xml, name).into_iter().next()?;
+    let (from, end) = (one.find('>')? + 1, one.rfind("</")?);
+    Some(xml.replacen(&one, &[one.get(..from)?, &esc(to), one.get(end..)?].concat(), 1))
+}
+
+/// How a form control goes with the cells under it, as its file says: its newer description says what
+/// it does with them, its drawing what it does not.
+pub fn control_mode(control: &FormControl) -> AnchorMode {
+    let newer = control.control.as_deref().and_then(|element| raw_elements(element, "anchor").into_iter().next());
+    let (moves, sizes) = match newer {
+        Some(anchor) => {
+            let does = |name: &str| attr(&anchor, name).is_some_and(|value| matches!(value.trim(), "1" | "true"));
+            (does("moveWithCells"), does("sizeWithCells"))
+        }
+        None => {
+            let no = |flag: &str, name: &str| {
+                inner_text(flag, name).is_some_and(|said| matches!(said.to_ascii_lowercase().as_str(), "false" | "f" | "0"))
+            };
+            let does = |name: &str| raw_elements(&control.vml, name).first().is_none_or(|flag| no(flag, name));
+            (does("MoveWithCells"), does("SizeWithCells"))
+        }
+    };
+    match (moves, sizes) {
+        (false, _) => AnchorMode::Absolute,
+        (true, false) => AnchorMode::MoveOnly,
+        (true, true) => AnchorMode::MoveAndSize,
+    }
+}
+
+/// A corner of a form control: the cell it is in, and how far into it (px).
+type Corner = (CellRef, f32, f32);
+
+/// What changes of a corner: its column, the offset in it, its row and the offset in that, each as it
+/// was and as it is.
+type Moved = [(f64, f64); 4];
+
+fn moved((cell, dx, dy): Corner, (now, x, y): Corner) -> Moved {
+    let pair = |was: u32, is: u32| (f64::from(was), f64::from(is));
+    let offset = |was: f32, is: f32| (f64::from(was), f64::from(is));
+    [pair(cell.col, now.col), offset(dx, x), pair(cell.row, now.row), offset(dy, y)]
+}
+
+/// Puts a form control with its corners at `from` and `to`, also in what its file says of it.
+pub fn place_control(control: &mut FormControl, from: (CellRef, f32, f32), to: (CellRef, f32, f32)) {
+    let corners = [moved(control.from, from), moved(control.to, to)];
+    (control.from, control.to) = (from, to);
+    let anchor = inner_text(&control.vml, "Anchor").unwrap_or_default();
+    let places = anchor.split(',').zip(corners.iter().flatten());
+    let places = places.map(|(said, (was, is))| if was == is { said.trim().to_owned() } else { is.round().to_string() });
+    if let Some(vml) = with_text(&control.vml, "Anchor", &places.collect::<Vec<_>>().join(", ")) {
+        control.vml = vml;
+    }
+    if let Some(element) = &mut control.control {
+        *element = at_corners(element, &corners);
+    }
+}
+
+/// A description of an object with its corners in elements `from` and `to`, where they are now.
+fn at_corners(object: &str, corners: &[Moved; 2]) -> String {
+    let mut object = object.to_owned();
+    for (corner, numbers) in ["from", "to"].into_iter().zip(corners) {
+        let Some(was) = raw_elements(&object, corner).into_iter().next() else { continue };
+        let mut is = was.clone();
+        for ((name, unit), (was, now)) in [("col", 1.0), ("colOff", EMU_PER_PX), ("row", 1.0), ("rowOff", EMU_PER_PX)].into_iter().zip(numbers) {
+            if was != now {
+                is = with_text(&is, name, &(now * unit).round().to_string()).unwrap_or(is);
+            }
+        }
+        object = object.replacen(&was, &is, 1);
+    }
+    object
+}
+
+/// The sheet's drawing `xml` with the controls that went from their places in `was` to those in `is`: it
+/// may describe them a third time, as shapes called after those of the legacy drawing. `None` where it
+/// has none of them.
+pub(crate) fn placed_in_drawing(xml: &str, was: &[FormControl], is: &[FormControl]) -> Option<String> {
+    let before = |control: &FormControl| was.iter().find(|one| one.shape_id == control.shape_id).map(|one| (one.from, one.to));
+    let gone: Vec<(String, [Moved; 2])> = is
+        .iter()
+        .filter_map(|control| Some((control, before(control)?)))
+        .filter(|(control, (from, to))| (control.from, control.to) != (*from, *to))
+        .map(|(control, (from, to))| (format!("_x0000_s{}", control.shape_id), [moved(from, control.from), moved(to, control.to)]))
+        .collect();
+    if gone.is_empty() || !xml.contains("spid=") {
+        return None;
+    }
+    let mut out = xml.to_owned();
+    for anchor in raw_elements(xml, "twoCellAnchor") {
+        let named = raw_elements(&anchor, "compatExt").first().and_then(|shape| attr(shape, "spid"));
+        if let Some((_, corners)) = gone.iter().find(|(id, _)| Some(id) == named.as_ref()) {
+            out = out.replacen(&anchor, &at_corners(&anchor, corners), 1);
+        }
+    }
+    (out != xml).then_some(out)
+}
+
+/// The attributes with a control's formulas, in its properties part and in its element.
+const IN_PROPERTIES: &[&str] = &["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
+const IN_ELEMENT: &[&str] = &["linkedCell", "listFillRange"];
+
+/// Gives `to` every formula of a form control: the cell it is linked to, the cells of its list, the
+/// ones its caption or its picture shows. Each of its descriptions says them.
+pub fn map_control_formulas(control: &mut FormControl, to: &mut dyn FnMut(&mut String)) {
+    let mut mapped = |text: String| {
+        let mut now = text.clone();
+        to(&mut now);
+        (now != text).then_some(now)
+    };
+    for name in ["FmlaLink", "FmlaRange", "FmlaGroup", "FmlaTxbx", "FmlaPict"] {
+        if let Some(now) = inner_text(&control.vml, name).and_then(&mut mapped)
+            && let Some(vml) = with_text(&control.vml, name, &now)
+        {
+            control.vml = vml;
+        }
+    }
+    for (xml, holder, names) in [(&mut control.props, "formControlPr", IN_PROPERTIES), (&mut control.control, "controlPr", IN_ELEMENT)] {
+        let Some(xml) = xml else { continue };
+        let Some(was) = raw_elements(xml, holder).into_iter().next() else { continue };
+        let mut is = was.clone();
+        for name in names {
+            if let Some(now) = attr(&is, name).and_then(&mut mapped) {
+                is = with_attr(&is, name, &now).unwrap_or(is);
+            }
+        }
+        if is != was {
+            *xml = xml.replacen(&was, &is, 1);
+        }
+    }
 }
 
 /// The VML shape blocks of the controls, the shape types they use (once each), and the shape id

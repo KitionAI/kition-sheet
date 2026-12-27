@@ -54,6 +54,7 @@ use std::collections::{BTreeMap, HashMap};
 use kition_sheet_core::DateSystem;
 use kition_sheet_model::Workbook;
 
+pub use controls::{control_mode, map_control_formulas, place_control};
 pub use converted::{Conversion, Converted, Place, converted, may_convert};
 pub use csv::{decode_text, read_csv, write_csv};
 /// A stored office colour as its DrawingML colour element (`a:srgbClr`, `a:schemeClr`…).

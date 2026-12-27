@@ -1518,3 +1518,38 @@ fn an_extension_that_is_not_read_stays_or_is_told_of() {
     assert!(after.contains(by) && !after.contains("webExtension") && !after.contains("own:rows"), "{after}");
     assert_eq!(fates(&saved), [lost, kept, lost]);
 }
+
+/// A form control that went with its cells is where it is now in each part that describes it, and so is the
+/// cell it is linked to. The rest of these parts, the note's box beside it too, is the file's to the byte.
+#[test]
+fn a_control_that_moved_is_there_in_all_that_the_file_says_of_it() {
+    let file = super::checkbox_tests::controls_and_a_note('"', "");
+    let down = |(cell, dx, dy): (CellRef, f32, f32)| (CellRef::new(cell.row + 3, cell.col), dx, dy);
+    let after = over_lines_of(&file, 0, &Edit::Insert { axis: Axis::Rows, at: 1, count: 3 }, |wb| {
+        let control = &mut wb.sheet_mut(0).unwrap().form_controls[0];
+        let (from, to) = (down(control.from), down(control.to));
+        crate::place_control(control, from, to);
+        crate::map_control_formulas(control, &mut |formula| *formula = formula.replace('2', "5"));
+    });
+    let changed = |name: &str, changes: &[(&str, &str)]| {
+        let mut wanted = text(&file, name);
+        for (was, is) in changes {
+            assert!(wanted.contains(was), "{was} in {name}");
+            wanted = wanted.replace(was, is);
+        }
+        assert_eq!(text(&after, name), wanted, "{name}");
+    };
+    let rows = [
+        ("<xdr:row>1</xdr:row>", "<xdr:row>4</xdr:row>"),
+        ("<xdr:row>2</xdr:row>", "<xdr:row>5</xdr:row>"),
+    ];
+    changed("xl/drawings/drawing1.xml", &rows);
+    changed("xl/drawings/vmlDrawing1.vml", &[("\n    1, 0, 1, 4, 2, 32, 2, 6", "1, 0, 4, 4, 2, 32, 5, 6"), ("$D$2", "$D$5")]);
+    changed("xl/ctrlProps/ctrlProp1.xml", &[("$D$2", "$D$5")]);
+    let sheet = text(&after, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("linkedCell=\"D5\"") && sheet.contains(">4</xdr:row>") && sheet.contains(">5</xdr:row>"), "{sheet}");
+    let (back, _) = read_xlsx(&after).unwrap();
+    let control = &back.sheet(0).unwrap().form_controls[0];
+    assert_eq!((control.from.0.a1(), control.to.0.a1()), ("B5".to_owned(), "C6".to_owned()));
+    assert!(control.props.as_deref().is_some_and(|props| props.contains("$D$5")), "the control leads to its properties");
+}
