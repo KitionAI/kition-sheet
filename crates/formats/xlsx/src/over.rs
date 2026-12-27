@@ -270,7 +270,7 @@ fn written<K>(
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
         [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
     };
-    let mut merged: Vec<(u32, &str)> = Vec::new();
+    let mut merged: Vec<(Option<u32>, &str)> = Vec::new();
     for role in wb.sheets.iter().flat_map(of_sheet).chain([Role::Workbook]) {
         let Some(name) = called.names.get(&role) else { continue };
         let text = |parts: &Parts| parts.get(name).cloned();
@@ -299,8 +299,10 @@ fn written<K>(
         match ready {
             Some(text) => {
                 theirs.put(name, text.into_bytes());
-                if let Role::Sheet(sheet) = role {
-                    merged.push((sheet, name));
+                match role {
+                    Role::Sheet(sheet) => merged.push((Some(sheet), name)),
+                    Role::Table(_) => merged.push((None, name)),
+                    _ => {}
                 }
             }
             None => {
@@ -342,10 +344,13 @@ fn written<K>(
     }
     for (sheet, name) in merged {
         let texts = [&plain, &before, &bare].map(|parts| parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).unwrap_or_default());
+        let again = |parts: &Parts, write: &dyn Fn(&str) -> Option<String>| write(std::str::from_utf8(parts.get(name)?).ok()?);
+        if let Some(text) = again(&parts, &|merged| grammar::conditions(merged, texts, sheet.map(moves))) {
+            parts.put(name, text.into_bytes());
+        }
+        let Some(sheet) = sheet else { continue };
         let sources = of_file(sheet).zip(wb.sheets.iter().find(|one| one.sheet_id == sheet)).map(|(was, is)| sources(was, is)).unwrap_or_default();
-        let merged = parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok());
-        let text = merged.and_then(|merged| grammar::rules(merged, texts, moves(sheet), &sources));
-        if let Some(text) = text {
+        if let Some(text) = again(&parts, &|merged| grammar::rules(merged, texts, moves(sheet), &sources)) {
             parts.put(name, text.into_bytes());
         }
     }

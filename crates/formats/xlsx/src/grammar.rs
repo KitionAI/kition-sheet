@@ -12,7 +12,7 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use kition_office_core::merge::{Grammar, Tag, elements_in};
-use kition_sheet_core::{CellRef, RangeRef};
+use kition_sheet_core::{CellRef, MAX_COLS, RangeRef};
 use kition_sheet_formula::adjust::{Axis, Became, Edit, adjust_range, follow};
 
 use crate::xml::{esc, unescape};
@@ -651,8 +651,71 @@ fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instea
     }
 }
 
-/// The same for a table. What is said of its columns goes by their places, so with other columns all
-/// of that is this kit's; `None` for one that is filled from outside, whose columns name the fields.
+/// `merged`, the sheet or the table that was merged of `texts`, with the conditions of its filter that
+/// this kit does not read: it writes a filter whose columns are others without them. Each is on its column
+/// again, wherever that is now, if it is there and has no other one. `moves`: a sheet's; a table's columns
+/// are told by their names. `None` where nothing is put back.
+pub(crate) fn conditions(merged: &str, texts: [&str; 3], moves: Option<Moves<'_>>) -> Option<String> {
+    fn columns<'a>(part: &Part<'a>) -> Option<Vec<(u32, Tag<'a>)>> {
+        let of = part.inside(part.first("autoFilter")?).into_iter().filter(|tag| tag.name == "filterColumn");
+        Some(of.filter_map(|tag| Some((tag.attribute("colId").and_then(number)?, tag))).collect())
+    }
+    fn names<'a>(part: &Part<'a>) -> Vec<&'a str> {
+        let columns = part.first("tableColumns").map(|list| part.inside(list)).unwrap_or_default();
+        columns.iter().map(|column| column.attribute("name").unwrap_or_default()).collect()
+    }
+    if !texts[0].contains("filterColumn") {
+        return None;
+    }
+    let root = if moves.is_some() { "worksheet" } else { "table" };
+    let [theirs, was, is] = three(texts, root)?;
+    let merged = Part::of(merged, root)?;
+    let filter = merged.first("autoFilter")?;
+    let first = |part: &Part<'_>| Some(RangeRef::parse(part.first("autoFilter")?.attribute("ref")?)?.start.col);
+    let (from, to) = (first(&theirs)?, first(&merged)?);
+    let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
+    let edits = match moves {
+        Some(moves) => Some(moves.seen(same("sheetData") && same("cols")).edits?),
+        None => None,
+    };
+    let (before, after) = (names(&theirs), names(&is));
+    let now = |at: u32| match edits {
+        Some(edits) => {
+            let column = from.checked_add(at).filter(|column| *column < MAX_COLS)?;
+            let column = RangeRef::cols(column, column);
+            edits.iter().try_fold(column, |column, edit| adjust_range(column, edit))?.start.col.checked_sub(to)
+        }
+        None => {
+            let name = before.get(at as usize)?;
+            after.iter().position(|one| one == name).and_then(|at| u32::try_from(at).ok())
+        }
+    };
+    let (read, there) = (columns(&was)?, columns(&merged)?);
+    let taken: BTreeSet<u32> = there.iter().map(|(at, _)| *at).collect();
+    let mut back: Vec<(u32, String)> = Vec::new();
+    for (at, tag) in columns(&theirs)?.iter().filter(|(at, _)| !read.iter().any(|(one, _)| one == at)) {
+        let Some(now) = now(*at).filter(|now| !taken.contains(now)) else { continue };
+        let (said, place) = (theirs.said(tag), theirs.place(tag.attribute("colId")?));
+        let (before, after) = said.split_at_checked(place.start - tag.whole().start)?;
+        back.push((now, [before, &now.to_string(), after.get(place.len()..)?].concat()));
+    }
+    if back.is_empty() {
+        return None;
+    }
+    let mut all: Vec<(u32, String)> = there.iter().map(|(at, tag)| (*at, merged.said(tag).to_owned())).chain(back).collect();
+    all.sort_by_key(|(at, _)| *at);
+    let others = merged.inside(filter).into_iter().filter(|tag| tag.name != "filterColumn").map(|tag| merged.said(&tag));
+    let inside: String = all.iter().map(|(_, said)| said.as_str()).chain(others).collect();
+    let head = merged.text.get(filter.whole().start..filter.inside().start)?;
+    let head = head.strip_suffix("/>").map_or_else(|| head.to_owned(), |head| format!("{head}>"));
+    let mut instead = Instead::default();
+    instead.put(filter.whole(), &format!("{head}{inside}</autoFilter>"));
+    Some(instead.within(merged.text))
+}
+
+/// What [`sheet`] does, for a table. What is said of its columns goes by their places, so with other
+/// columns all of that is this kit's; `None` for one that is filled from outside, whose columns name the
+/// fields.
 pub(crate) fn table(texts: [&str; 3]) -> Option<String> {
     fn columns<'a>(part: &Part<'a>) -> Vec<Tag<'a>> {
         part.first("tableColumns").map(|list| part.inside(list)).unwrap_or_default()

@@ -899,6 +899,68 @@ fn a_print_area_given_by_a_formula_stays_one() {
     }
 }
 
+/// A condition of a filter that this kit does not read stays on its column, wherever columns go in or
+/// out, until the column has another one or goes itself; in a table too.
+#[test]
+fn a_condition_that_is_not_read_stays_on_its_column() {
+    const UNREAD: &str = r#"hiddenButton="1"><dynamicFilter type="nextDecade" own:why="plan"/></filterColumn>"#;
+    let filter = |range: &str, said: usize, unread: Option<usize>| {
+        let mut all = vec![(said, format!(r#"<filterColumn colId="{said}"><filters><filter val="a"/></filters></filterColumn>"#))];
+        all.extend(unread.map(|at| (at, format!(r#"<filterColumn colId="{at}" {UNREAD}"#))));
+        all.sort();
+        format!(r#"<autoFilter ref="{range}">{}</autoFilter>"#, all.into_iter().map(|(_, said)| said).collect::<String>())
+    };
+    let data = "<sheetData><row r=\"1\"><c r=\"B1\"><v>1</v></c><c r=\"D1\"><v>2</v></c></row></sheetData>";
+    let file = book_with(&format!("{data}{}", filter("B1:D9", 1, Some(2))));
+    // The sheet with a filter over `range`, whose condition that is read is on the column `said` of it.
+    let now = |lines: Edit, range: &str, said: u32| {
+        let range = RangeRef::parse(range).unwrap();
+        let bytes = over_lines_of(&file, 1, &lines, |wb| {
+            let filter = wb.sheet_mut(1).unwrap().autofilter.as_mut().unwrap();
+            filter.range = range;
+            filter.criteria[0].0 = said;
+        });
+        text(&bytes, SECOND)
+    };
+    let columns = |at: u32| Edit::Insert { axis: Axis::Cols, at, count: 1 };
+    let gone = |at: u32| Edit::Delete { axis: Axis::Cols, at, count: 1 };
+    for (lines, range, said, unread) in [
+        (columns(0), "C1:E9", 1, Some(2)),
+        (columns(2), "B1:E9", 2, Some(3)),
+        (columns(3), "B1:E9", 1, Some(3)),
+        (gone(1), "B1:C9", 0, Some(1)),
+        (gone(3), "B1:C9", 1, None),
+        (Edit::Insert { axis: Axis::Rows, at: 0, count: 1 }, "B2:D10", 1, Some(2)),
+    ] {
+        let after = now(lines.clone(), range, said);
+        assert!(after.contains(&filter(range, said as usize, unread)), "{lines:?}: {after}");
+    }
+    // Another condition is set on its column.
+    let set = over_lines_of(&file, 1, &columns(0), |wb| {
+        let filter = wb.sheet_mut(1).unwrap().autofilter.as_mut().unwrap();
+        filter.range = RangeRef::parse("C1:E9").unwrap();
+        filter.criteria.push((2, kition_sheet_model::FilterCriterion::AboveAverage(true)));
+    });
+    let after = text(&set, SECOND);
+    assert!(
+        after.contains(r#"<filterColumn colId="2"><dynamicFilter type="aboveAverage"/></filterColumn>"#) && !after.contains("nextDecade"),
+        "{after}"
+    );
+
+    let table = |range: &str, columns: &[&str], filter: &str| {
+        let all: String = columns.iter().enumerate().map(|(at, name)| format!(r#"<tableColumn id="{}" name="{name}"/>"#, at + 1)).collect();
+        let count = columns.len();
+        format!(
+            r#"<table xmlns="{MAIN}" xmlns:own="urn:example" id="1" name="T" displayName="T" ref="{range}">{filter}<tableColumns count="{count}">{all}</tableColumns></table>"#
+        )
+    };
+    let theirs = table("B1:D9", &["Item", "Kind", "Paid"], &filter("B1:D9", 1, Some(2)));
+    let kit = |range: &str, columns: &[&str], said: usize| table(range, columns, &filter(range, said, None));
+    let (was, is) = (kit("B1:D9", &["Item", "Kind", "Paid"], 1), kit("B1:E9", &["Item", "New", "Kind", "Paid"], 2));
+    let back = crate::grammar::conditions(&is, [&theirs, &was, &is], None).unwrap();
+    assert!(back.contains(&filter("B1:E9", 2, Some(3))), "{back}");
+}
+
 /// An object of a drawing on a cell of its own.
 fn anchored(object: &str) -> String {
     let at = |col: u32| format!("<xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff>");
