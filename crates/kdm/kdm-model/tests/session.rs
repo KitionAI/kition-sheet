@@ -116,7 +116,7 @@ fn per_person_view_state_writes_nothing_and_survives_an_import() {
 fn a_rule_is_known_for_the_one_of_the_file_it_is() {
     let rule = |at: u32| CondFormat {
         ranges: vec![RangeRef::parse("A1:A4").unwrap()],
-        rule: CfRule::CellIs { op: CfOperator::GreaterThan, a: "1".into(), b: None, style: Default::default() },
+        rule: CfRule::CellIs { op: CfOperator::Greater, a: "1".into(), b: None, style: Default::default() },
         priority: at + 1,
         stop_if_true: false,
         in_file: FileRule(Some((2, at))),

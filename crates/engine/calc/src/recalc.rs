@@ -43,7 +43,7 @@ use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
 use kition_sheet_formula::Expr;
 use kition_sheet_model::{CalcMode, Workbook};
 
-use crate::eval::{Area, Evaluator, Host, precedents};
+use crate::eval::{Area, Ev, Evaluator, Host, precedents};
 
 pub type Key = (usize, CellRef);
 
