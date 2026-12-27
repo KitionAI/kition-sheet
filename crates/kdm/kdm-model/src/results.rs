@@ -36,13 +36,16 @@ pub(crate) fn entry(workbook: &Workbook, content: &[u8]) -> Option<(String, Vec<
     held.then(|| (ENTRY.to_owned(), json!({ "content": sha256_hex(content), "sheets": sheets }).to_string().into_bytes()))
 }
 
+/// Whether the results of `entry` are of `content`.
+pub(crate) fn is_of(entry: &[u8], content: &[u8]) -> bool {
+    let held = serde_json::from_slice::<Json>(entry).ok();
+    held.as_ref().and_then(|held| held.get("content")?.as_str()) == Some(sha256_hex(content).as_str())
+}
+
 /// Puts the results `entry` has into the formulas of `workbook`, read from `content`. Answers whether
 /// they are of that content.
 pub(crate) fn put(entry: &[u8], content: &[u8], workbook: &mut Workbook) -> bool {
-    let Ok(held) = serde_json::from_slice::<Json>(entry) else { return false };
-    if held.get("content").and_then(Json::as_str) != Some(sha256_hex(content).as_str()) {
-        return false;
-    }
+    let Some(held) = serde_json::from_slice::<Json>(entry).ok().filter(|_| is_of(entry, content)) else { return false };
     for (name, results) in held.get("sheets").and_then(Json::as_object).into_iter().flatten() {
         let Some(sheet) = workbook.sheet_index(name).and_then(|index| workbook.sheet_mut(index)) else { continue };
         for (at, result) in results.as_object().into_iter().flatten() {

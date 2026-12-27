@@ -55,6 +55,8 @@ pub struct FileBase {
     doc_id: String,
     /// Entries this build does not know, in the order read, written back as they were.
     extra: Vec<(String, Vec<u8>)>,
+    /// The results of the content the file holds ([`results`]), written back beside the same one.
+    results: Option<Vec<u8>>,
 }
 
 impl FileBase {
@@ -101,7 +103,8 @@ pub fn open_file(bytes: &[u8]) -> Result<OpenedFile> {
     let (parts, kdm_state) = read(bytes, ActorId::random())?;
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let held = held(&parts, &kdm_state)?;
-    Ok(OpenedFile { content, base: FileBase { doc_id: parts.meta.doc_id, extra: unknown(parts.extra) }, held })
+    let results = held.as_ref().and_then(|_| parts.extra.iter().find(|(name, _)| name == results::ENTRY)).map(|(_, entry)| entry.clone());
+    Ok(OpenedFile { content, base: FileBase { doc_id: parts.meta.doc_id, extra: unknown(parts.extra), results }, held })
 }
 
 /// The entries this build does not know.
@@ -143,25 +146,41 @@ pub fn decode(bytes: &[u8]) -> Result<Workbook> {
 /// The `.ksheet` file of `kdm_state`'s state, for a document no file was opened for: its content
 /// without row and column history. The same state gives the same bytes.
 pub fn encode(kdm_state: &KdmState) -> Result<Vec<u8>> {
-    write(kdm_state, Vec::new(), None)
+    write(kdm_state, Vec::new(), &Results::None)
 }
 
 /// The `.ksheet` file `kdm_state` saves to. `base` is what its file held: when it is the same
-/// document, the entries this build does not know are written back after the content; another
-/// document's are not.
+/// document, the entries this build does not know are written back after the content, and beside an
+/// unchanged content the results of a workbook in manual calculation; another document's are not.
 pub fn save_file(kdm_state: &KdmState, base: Option<&FileBase>) -> Result<Vec<u8>> {
-    write(kdm_state, base_extra(kdm_state, base), None)
+    let base = base_of(kdm_state, base);
+    let results = base.and_then(|base| base.results.as_deref()).map_or(Results::None, Results::Read);
+    write(kdm_state, extra_of(base), &results)
 }
 
 /// [`save_file`] of the workbook `shown`, which is `kdm_state`'s: in manual calculation the file has
 /// the results it shows.
 pub fn save_workbook(kdm_state: &KdmState, base: Option<&FileBase>, shown: &Workbook) -> Result<Vec<u8>> {
-    write(kdm_state, base_extra(kdm_state, base), Some(shown))
+    write(kdm_state, extra_of(base_of(kdm_state, base)), &Results::Shown(shown))
 }
 
-fn base_extra(kdm_state: &KdmState, base: Option<&FileBase>) -> Vec<(String, Vec<u8>)> {
+/// `base`, when it is of the same document.
+fn base_of<'a>(kdm_state: &KdmState, base: Option<&'a FileBase>) -> Option<&'a FileBase> {
     let doc_id = kdm_state.doc_id().to_string();
-    base.filter(|base| base.doc_id == doc_id).map(|base| base.extra.clone()).unwrap_or_default()
+    base.filter(|base| base.doc_id == doc_id)
+}
+
+fn extra_of(base: Option<&FileBase>) -> Vec<(String, Vec<u8>)> {
+    base.map(|base| base.extra.clone()).unwrap_or_default()
+}
+
+/// Where a file's results in manual calculation come from.
+enum Results<'a> {
+    None,
+    /// The entry of the file that was read, which is of its content alone.
+    Read(&'a [u8]),
+    /// The workbook that is shown.
+    Shown(&'a Workbook),
 }
 
 /// `bytes` (a `.ksheet` file) holding the document `snapshot` instead of its own (`file.fork`,
@@ -179,12 +198,12 @@ pub fn replace_kdm_state(bytes: &[u8], snapshot: &[u8]) -> Result<Vec<u8>> {
             shown = None;
         }
     }
-    write(&kdm_state, unknown(parts.extra), shown.as_ref())
+    write(&kdm_state, unknown(parts.extra), &shown.as_ref().map_or(Results::None, Results::Shown))
 }
 
-/// The file of `kdm_state`'s state with the entries `extra` after its content, and before them the
-/// results that `shown`, its workbook, shows in manual calculation.
-fn write(kdm_state: &KdmState, mut extra: Vec<(String, Vec<u8>)>, shown: Option<&Workbook>) -> Result<Vec<u8>> {
+/// The file of `kdm_state`'s state with the entries `extra` after its content, and before them its
+/// `results` in manual calculation.
+fn write(kdm_state: &KdmState, mut extra: Vec<(String, Vec<u8>)>, results: &Results) -> Result<Vec<u8>> {
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let droppable = unnamed_gone_lines(&content)?;
     let mut scratch = load_content(&content, ActorId::random())?;
@@ -201,7 +220,12 @@ fn write(kdm_state: &KdmState, mut extra: Vec<(String, Vec<u8>)>, shown: Option<
     }
     result.map_err(kit_err)?;
     let content = scratch.content_snapshot().map_err(kit_err)?;
-    if let Some(entry) = shown.and_then(|shown| results::entry(shown, &content)) {
+    let entry = match results {
+        Results::None => None,
+        Results::Read(entry) => results::is_of(entry, &content).then(|| (results::ENTRY.to_owned(), entry.to_vec())),
+        Results::Shown(shown) => results::entry(shown, &content),
+    };
+    if let Some(entry) = entry {
         extra.insert(0, entry);
     }
     let parts = Container {
