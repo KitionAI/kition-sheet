@@ -211,3 +211,49 @@ fn a_shared_workbook_keeps_its_results() {
     run(&mut s, "edit.undo", json!({}));
     assert_eq!(results(&s, ["B1", "B2"]), HELD, "undone again");
 }
+
+/// The entry of a `.ksheet` for these results.
+fn entry(bytes: &[u8]) -> Option<Json> {
+    let parts = kition_sheet_ksheet::read(bytes).unwrap();
+    parts.extra.iter().find(|(name, _)| name == "results.json").map(|(_, entry)| serde_json::from_slice(entry).unwrap())
+}
+
+#[test]
+fn a_ksheet_keeps_its_results() {
+    let bytes = opened(&file(false)).ksheet_bytes().unwrap();
+    assert_eq!(entry(&bytes).unwrap()["sheets"], json!({ "Sheet1": { "B1": 125.0, "B2": 7.0 } }));
+    // Opened as a file, as a document and beside its KDM state; saved unchanged it is the same file.
+    let read = kdm_model::ksheet::decode(&bytes).unwrap();
+    assert_eq!((number(&read, "B1"), number(&read, "B2")), (HELD[0], HELD[1]), "read");
+    let mut s = Session::new();
+    s.open_ksheet(&bytes).unwrap();
+    assert_eq!(results(&s, ["B1", "B2"]), HELD, "opened");
+    assert_eq!(s.ksheet_bytes().unwrap(), bytes, "saved unchanged");
+    let snapshot = s.snapshot().unwrap();
+    let mut beside = Session::new();
+    beside.open_with_kdm_state("Pay.ksheet", &bytes, &snapshot, MemoryBlobs::default()).unwrap();
+    assert_eq!(results(&beside, ["B1", "B2"]), HELD, "beside its KDM state");
+    // Through an edit that moves them, and a save.
+    run(&mut s, "row.insert", json!({ "rows": "1:1" }));
+    let saved = s.ksheet_bytes().unwrap();
+    let mut s = Session::new();
+    s.open_ksheet(&saved).unwrap();
+    assert_eq!(results(&s, ["B2", "B3"]), HELD, "a row inserted above, saved and opened");
+    run(&mut s, "formula.calculateNow", json!({}));
+    assert_eq!(results(&s, ["B2", "B3"]), [Some(0.0), Some(10.0)], "asked for");
+    let mut again = Session::new();
+    again.open_ksheet(&s.ksheet_bytes().unwrap()).unwrap();
+    assert_eq!(results(&again, ["B2", "B3"]), [Some(0.0), Some(10.0)], "the new results saved");
+}
+
+#[test]
+fn a_ksheet_holds_results_in_manual_calculation_alone() {
+    assert_eq!(entry(&opened(&file(true)).ksheet_bytes().unwrap()), None, "a file that asks to be calculated");
+    let mut s = opened(&file(false));
+    run(&mut s, "formula.calculationOptions", json!({ "mode": "automatic" }));
+    let bytes = s.ksheet_bytes().unwrap();
+    assert_eq!(entry(&bytes), None, "calculated by itself");
+    let mut s = Session::new();
+    s.open_ksheet(&bytes).unwrap();
+    assert_eq!(results(&s, ["B1", "B2"]), [Some(0.0), Some(10.0)]);
+}

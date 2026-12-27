@@ -961,8 +961,8 @@ features:
     priority: P1
     status: has
     commands: [file.save, file.saveAs]
-    paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
-    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values, regressions/issue-ksheet-unknown-entries, regressions/issue-ksheet-other-document, regressions/issue-ksheet-entries-windows, regressions/issue-ksheet-host-snapshot]
+    paths: [kit.json, crates/formats/ksheet, crates/kdm/kdm-model/src/ksheet.rs, crates/kdm/kdm-model/src/results.rs, crates/engine/engine/src/io.rs, bindings/wasm/src/collab.rs, bindings/headless/src/main.rs, web/src/exportFile.ts]
+    cases: [sheet.file.ksheet/roundtrip, sheet.file.ksheet/no-history, sheet.file.ksheet/convert, sheet.file.ksheet/refuses, sheet.file.ksheet/identity, sheet.file.ksheet/value-forms, sheet.file.ksheet/described-values, regressions/issue-ksheet-unknown-entries, regressions/issue-ksheet-other-document, regressions/issue-ksheet-entries-windows, regressions/issue-ksheet-host-snapshot, regressions/issue-ksheet-manual-results]
     target: "Kition"
     since: "2026-12-03"
   - id: sheet.file.export-print

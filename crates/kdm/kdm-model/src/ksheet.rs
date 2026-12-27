@@ -1,6 +1,7 @@
 //! The `.ksheet` file as a KDM state (kit-data sheet.md Q1, Q8): the file holds the workbook's KDM
 //! content (`content.json`, `kition-sheet-ksheet`), its state and nothing else. No formula
-//! results (they are calculated again on open, as for the KDM state), no picture bytes (asset
+//! results (they are calculated again on open, as for the KDM state; those of a workbook in manual
+//! calculation are an entry of their own, [`crate::results`]), no picture bytes (asset
 //! references, [`crate::assets`]), no view state, and no history: the record of row and column
 //! moves (`axisChanges`, `axisHistory`) the live KDM state keeps for ordering collaborators' changes
 //! is left out of the file, and so is every deleted row and column (its tombstone) nothing else
@@ -12,14 +13,17 @@
 //! with ([`FileBase`]) and written back as they were (KitModel M25).
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, KDM_VERSION, KdmError, KdmState, ObjectId, Origin, Tx};
 use kition_kit::session::{KitModel, MemoryBlobs};
+use kition_sheet_calc::Calc;
+use kition_sheet_calc::manual::same_entries;
 use kition_sheet_ksheet::{self as ksheet, Container, Meta};
-use kition_sheet_model::Workbook;
+use kition_sheet_model::{Sheet, Workbook};
 use serde_json::{Value, json};
 
-use crate::{Result, SheetModel, kit_err, read_document};
+use crate::{Result, SheetModel, kit_err, read_document, results};
 
 /// The kit a `.ksheet` file is for.
 const KIT: &str = "kit.sheet";
@@ -66,6 +70,9 @@ impl FileBase {
 pub struct OpenedFile {
     pub content: Vec<u8>,
     pub base: FileBase,
+    /// The workbook with the results the file has for it, which is in manual calculation
+    /// ([`crate::SheetSession::keep_results`]).
+    pub held: Option<Workbook>,
 }
 
 /// The container's parts with the KDM state its content loads as, checked against `meta.json`. A
@@ -93,7 +100,20 @@ pub fn open(bytes: &[u8], actor: ActorId) -> Result<KdmState> {
 pub fn open_file(bytes: &[u8]) -> Result<OpenedFile> {
     let (parts, kdm_state) = read(bytes, ActorId::random())?;
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
-    Ok(OpenedFile { content, base: FileBase { doc_id: parts.meta.doc_id, extra: parts.extra } })
+    let held = held(&parts, &kdm_state)?;
+    Ok(OpenedFile { content, base: FileBase { doc_id: parts.meta.doc_id, extra: unknown(parts.extra) }, held })
+}
+
+/// The entries this build does not know.
+fn unknown(extra: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
+    extra.into_iter().filter(|(name, _)| name != results::ENTRY).collect()
+}
+
+/// The workbook of `kdm_state`, a file's, with the results that `parts`, the file's, have for it.
+fn held(parts: &Container, kdm_state: &KdmState) -> Result<Option<Workbook>> {
+    let Some((_, entry)) = parts.extra.iter().find(|(name, _)| name == results::ENTRY) else { return Ok(None) };
+    let (mut workbook, _) = read_document(kdm_state, &MemoryBlobs::default()).map_err(kit_err)?;
+    Ok(results::put(entry, &parts.content, &mut workbook).then_some(workbook))
 }
 
 /// The content a `.ksheet` file holds (`content.json`), for opening it as a KDM state.
@@ -104,9 +124,18 @@ pub fn content(bytes: &[u8]) -> Result<Vec<u8>> {
 /// The workbook a `.ksheet` file holds, naming its document (`identities.document`). Pictures
 /// whose bytes are in the host's asset store read as empty until the editor hands them in.
 pub fn decode(bytes: &[u8]) -> Result<Workbook> {
-    let kdm_state = open(bytes, ActorId::random())?;
-    let (mut workbook, _) = read_document(&kdm_state, &MemoryBlobs::default()).map_err(kit_err)?;
-    crate::recalc(&mut workbook);
+    let (parts, kdm_state) = read(bytes, ActorId::random())?;
+    let mut workbook = match held(&parts, &kdm_state)? {
+        Some(mut held) => {
+            Calc::new().recalc_loaded(&mut held);
+            held
+        }
+        None => {
+            let (mut workbook, _) = read_document(&kdm_state, &MemoryBlobs::default()).map_err(kit_err)?;
+            crate::recalc(&mut workbook);
+            workbook
+        }
+    };
     workbook.identities.document = Some(kdm_state.doc_id().to_string());
     Ok(workbook)
 }
@@ -114,27 +143,48 @@ pub fn decode(bytes: &[u8]) -> Result<Workbook> {
 /// The `.ksheet` file of `kdm_state`'s state, for a document no file was opened for: its content
 /// without row and column history. The same state gives the same bytes.
 pub fn encode(kdm_state: &KdmState) -> Result<Vec<u8>> {
-    write(kdm_state, Vec::new())
+    write(kdm_state, Vec::new(), None)
 }
 
 /// The `.ksheet` file `kdm_state` saves to. `base` is what its file held: when it is the same
 /// document, the entries this build does not know are written back after the content; another
 /// document's are not.
 pub fn save_file(kdm_state: &KdmState, base: Option<&FileBase>) -> Result<Vec<u8>> {
+    write(kdm_state, base_extra(kdm_state, base), None)
+}
+
+/// [`save_file`] of the workbook `shown`, which is `kdm_state`'s: in manual calculation the file has
+/// the results it shows.
+pub fn save_workbook(kdm_state: &KdmState, base: Option<&FileBase>, shown: &Workbook) -> Result<Vec<u8>> {
+    write(kdm_state, base_extra(kdm_state, base), Some(shown))
+}
+
+fn base_extra(kdm_state: &KdmState, base: Option<&FileBase>) -> Vec<(String, Vec<u8>)> {
     let doc_id = kdm_state.doc_id().to_string();
-    write(kdm_state, base.filter(|base| base.doc_id == doc_id).map(|base| base.extra.clone()).unwrap_or_default())
+    base.filter(|base| base.doc_id == doc_id).map(|base| base.extra.clone()).unwrap_or_default()
 }
 
 /// `bytes` (a `.ksheet` file) holding the document `snapshot` instead of its own (`file.fork`,
 /// KitModel M7a): the content and `meta.json`'s docId are the snapshot's, everything else is as it
-/// was, so a copy of the file keeps the entries this build does not know.
+/// was, so a copy of the file keeps the entries this build does not know, and the results of a workbook
+/// that is the same.
 pub fn replace_kdm_state(bytes: &[u8], snapshot: &[u8]) -> Result<Vec<u8>> {
     let parts = ksheet::read(bytes).map_err(|error| kit_err(error.to_string()))?;
-    write(&KdmState::load(SheetModel::schema(), snapshot, ActorId::random()).map_err(refused)?, parts.extra)
+    let kdm_state = KdmState::load(SheetModel::schema(), snapshot, ActorId::random()).map_err(refused)?;
+    let mut shown = open_file(bytes)?.held;
+    if let Some(held) = &shown {
+        let (now, _) = read_document(&kdm_state, &MemoryBlobs::default()).map_err(kit_err)?;
+        let same = |(a, b): (&Arc<Sheet>, &Arc<Sheet>)| a.name == b.name && same_entries(a, b);
+        if held.sheets.len() != now.sheets.len() || !held.sheets.iter().zip(&now.sheets).all(same) {
+            shown = None;
+        }
+    }
+    write(&kdm_state, unknown(parts.extra), shown.as_ref())
 }
 
-/// The file of `kdm_state`'s state with the entries `extra` after its content.
-fn write(kdm_state: &KdmState, extra: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>> {
+/// The file of `kdm_state`'s state with the entries `extra` after its content, and before them the
+/// results that `shown`, its workbook, shows in manual calculation.
+fn write(kdm_state: &KdmState, mut extra: Vec<(String, Vec<u8>)>, shown: Option<&Workbook>) -> Result<Vec<u8>> {
     let content = kdm_state.content_snapshot().map_err(kit_err)?;
     let droppable = unnamed_gone_lines(&content)?;
     let mut scratch = load_content(&content, ActorId::random())?;
@@ -150,6 +200,10 @@ fn write(kdm_state: &KdmState, extra: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>>
         return Err(kit_err(error));
     }
     result.map_err(kit_err)?;
+    let content = scratch.content_snapshot().map_err(kit_err)?;
+    if let Some(entry) = shown.and_then(|shown| results::entry(shown, &content)) {
+        extra.insert(0, entry);
+    }
     let parts = Container {
         meta: Meta {
             kit: KIT.to_owned(),
@@ -158,7 +212,7 @@ fn write(kdm_state: &KdmState, extra: Vec<(String, Vec<u8>)>) -> Result<Vec<u8>>
             doc_id: scratch.doc_id().to_string(),
             ..Meta::default()
         },
-        content: scratch.content_snapshot().map_err(kit_err)?,
+        content,
         extra,
     };
     ksheet::write(&parts).map_err(|error| kit_err(error.to_string()))

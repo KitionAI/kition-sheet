@@ -3,7 +3,8 @@
 //! kit's format ([`SHEET`]). A ZIP of a stored `mimetype` (`application/vnd.kition.sheet+zip`)
 //! first, `meta.json` ([`Meta`]) and `content.json` (the `kit.sheet` model's KDM content, its
 //! state and nothing else: no formula results, no picture bytes, no history, no view state);
-//! other entries with safe names are kept byte for byte ([`Container::extra`]).
+//! other entries with safe names are kept byte for byte ([`Container::extra`]). `kdm-model` writes
+//! one itself, the results of a workbook in manual calculation.
 //!
 //! The reader refuses, opening nothing and never panicking, by name: `not-a-sheet` (no
 //! `mimetype` first entry naming the sheet's media type, or a `meta.json` naming another format),

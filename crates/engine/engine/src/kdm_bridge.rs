@@ -160,7 +160,10 @@ impl DocState {
     /// A `.ksheet` file's workbook with its KDM state and what else the file holds.
     pub(crate) fn of_ksheet(bytes: &[u8], title: String) -> Result<Self> {
         let file = kdm_model::ksheet::open_file(bytes).map_err(kdm_error)?;
-        let kdm = SheetSession::open_snapshot(&file.content, MemoryBlobs::default()).map_err(kdm_error)?;
+        let mut kdm = SheetSession::open_snapshot(&file.content, MemoryBlobs::default()).map_err(kdm_error)?;
+        if let Some(held) = &file.held {
+            kdm.keep_results(held);
+        }
         let mut st = Self::of_kdm_state(kdm, title);
         st.ksheet = Some(file.base);
         Ok(st)
@@ -870,7 +873,7 @@ impl Session {
         self.active_kdm()?;
         let st = self.doc()?;
         let kdm = st.kdm().ok_or_else(no_kdm_state)?;
-        kdm_model::ksheet::save_file(kdm.kdm_state(), st.ksheet.as_ref()).map_err(kdm_error)
+        kdm_model::ksheet::save_workbook(kdm.kdm_state(), st.ksheet.as_ref(), &st.wb).map_err(kdm_error)
     }
 
     /// [`Session::open_snapshot`] for a host that keeps a document's KDM state beside its saved

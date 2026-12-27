@@ -17,7 +17,8 @@ Sheet) and by Kition One. It is the Kition document file of `KitModel` M25 to M2
 - media type `application/vnd.kition.sheet+zip`, `meta.json` format `kition.sheet`, kit `kit.sheet`;
 - a ZIP whose first entry is the stored `mimetype`, then `meta.json` (format, kit, KDM and schema
   versions, the document id) and `content.json`, the KDM state's content in the shape this page
-  describes; other entries with safe names are kept byte for byte. The kit adds no entry;
+  describes; other entries with safe names are kept byte for byte. The kit adds one entry, and only
+  for a workbook in manual calculation: `results.json`, below;
 - refused as `not-a-sheet` (no `mimetype` naming this media type, or a `meta.json` naming another
   format), `newer-version` (a newer format version) or `damaged`.
 
@@ -25,6 +26,16 @@ Sheet) and by Kition One. It is the Kition document file of `KitModel` M25 to M2
 open), no picture bytes (asset references), no view state (active sheet, zoom, selection, scroll),
 no record of row and column moves (`axisChanges`, `axisHistory`, which the live KDM state keeps to
 order collaborators' changes), and no deleted row or column that nothing names.
+
+In manual calculation a formula shows its last result until the person calculates, so nothing in
+`content.json` gives it. `results.json` has these results, by sheet and cell, and the SHA-256 of the
+`content.json` that they are of:
+
+```json
+{"content": "9f86d0…", "sheets": {"Pay": {"B1": 125, "B2": {"error": "#N/A"}}}}
+```
+
+They stay as the file opens. Beside another content they are left out, and the formulas are calculated.
 
 ## The kit's own value types
 

@@ -3311,10 +3311,9 @@ impl KitDocument for SheetDocument {
         if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
             agent::keeps_named_assets(&state.wb)?;
             let bytes = match state.kdm() {
-                Some(kdm) => kdm_model::ksheet::save_file(kdm.kdm_state(), state.ksheet.as_ref()),
-                None => {
-                    kdm_model::SheetSession::create(&state.wb).and_then(|kdm| kdm_model::ksheet::save_file(kdm.kdm_state(), state.ksheet.as_ref()))
-                }
+                Some(kdm) => kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb),
+                None => kdm_model::SheetSession::create(&state.wb)
+                    .and_then(|kdm| kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb)),
             };
             return bytes.map_err(|error| error.to_string());
         }

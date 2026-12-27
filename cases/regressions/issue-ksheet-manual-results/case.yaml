@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-ksheet-manual-results
+feature: sheet.file.ksheet
+intent: >-
+  A .ksheet in manual calculation keeps the results its formulas show, stale ones and those of
+  functions the engine does not know, until the person calculates: read, opened, opened beside a
+  stored KDM state, edited and saved again. They are kept for the content beside them alone, and a
+  workbook that is calculated by itself has none. Before, opening the file calculated every formula.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/manual_results.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: manual_results, filter: a_ksheet_ }
+  - cargo-test: { package: kdm-model, test: ksheet_results }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

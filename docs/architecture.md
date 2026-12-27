@@ -199,7 +199,8 @@ entries it does not know are kept when read, and refused names, encryption, ZIP6
 entries are `damaged`.
 
 `kdm_model::ksheet` reads and writes it. The file holds the state and no history: no formula
-results (the workbook is calculated again on open, as from a KDM state), no picture bytes (asset
+results (the workbook is calculated again on open, as from a KDM state; in manual calculation the
+file has the results it shows in an entry of its own, `results.json`), no picture bytes (asset
 references), no view state, no record of row and column moves (`axisChanges`, `axisHistory`), and
 no deleted row or column nothing names; a deleted line a stored reference still ends on (a print
 area, a range) stays, since that reference resolves through it. The same state writes the same
