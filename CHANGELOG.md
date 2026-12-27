@@ -25,7 +25,7 @@
 - In manual calculation a formula keeps its result when another person inserts or deletes rows and columns above the cells it reads, or renames their sheet, and when a text in it reads `#REF!`. It was calculated again.
 - A formula in manual calculation shows `#NAME?` when the name it reads is deleted, also where another sheet has a name called the same, and keeps its result when the name it says in a text (`IFERROR(INDIRECT("Rate"),A1)`) was only ever there on another sheet, or when it gives the name `indirect` to a function of its own.
 - A link leads to a sheet whose name begins with a space or a tab.
-- A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed; only the first was left. A print still shows the first one. The print area of a sheet with a comma in its name is read.
+- A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed, and prints each on pages of its own; only the first was left, and printed. The print area of a sheet with a comma in its name is read.
 - Manual page breaks, and the rows and columns that every page repeats, move with inserted and deleted rows and columns. They stayed at their numbers, before other rows.
 - A print area that an Excel file gives by a formula, such as `OFFSET(A1,0,0,COUNTA(A:A),5)`, prints the cells it gives, and the formula stays in the file. One cell of it was printed, and the formula was lost once a sheet was renamed or rows were inserted.
 - `page.pageSetup` answers the other blocks of a print area of several too (`otherPrintAreas`).
@@ -119,6 +119,8 @@
 - The comments of an `.ods` or `.xlsb` file stay on their sheets when the file is read again after another program moved, renamed or deleted a sheet; those of a sheet that is gone are listed without a cell.
 - A conditional format or a validation that reads a cell beside each of its own goes on doing so when the cell that it reads for the first one is deleted.
 - A conditional format and a validation go with their cells when cells are inserted or deleted in only some of their columns or rows.
+- - A print area with blocks and a formula beside them prints them all; the whole sheet was printed. `page.pageSetup` with an empty `printArea` clears one whose formula gives no cells at that time too.
+- - Rows and columns to repeat that an Excel file gives by a formula are those it gives, and the formula stays in the file. An .xls file gives all blocks of its print area; the last one was read.
 
 ## 0.2.2026122601
 

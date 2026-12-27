@@ -784,7 +784,7 @@ tool id `sheet:` + `sheetId`.
 | `headerDistance` | number | points | required | From the page's top edge to the header. |
 | `footerDistance` | number | points | required | From the page's bottom edge to the footer. |
 | `printArea` | [`RangeToken`](#rangetoken) |  |  |  |
-| `otherPrintAreas` | array of [`RangeToken`](#rangetoken) |  |  | The other blocks of a print area that has several in the file it came from; a print shows the first one. |
+| `otherPrintAreas` | array of [`RangeToken`](#rangetoken) |  |  | The other blocks of a print area of several; they print after `printArea`, each on pages of its own. |
 | `titleRows` | object: `first`, `last` |  |  | The rows repeated on every page. |
 | `titleColumns` | object: `first`, `last` |  |  | The columns repeated on every page. |
 | `scale` | number (≥ 0) | fraction | required | The print scale. |

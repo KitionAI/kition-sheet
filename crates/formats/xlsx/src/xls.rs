@@ -1546,29 +1546,10 @@ pub fn read_xls(bytes: &[u8]) -> Result<(Workbook, ReadReport), IoError> {
         let Some(text) = cx.decode(rgce, &[], false) else { continue };
         match name.as_str() {
             "_xlnm._FilterDatabase" => {}
-            "_xlnm.Print_Area" => {
-                if let Some(si) = scope
-                    && let Some(range) = text.rsplit('!').next().and_then(|r| RangeRef::parse(&r.replace('$', "")))
-                    && let Some(sh) = wb.sheet_mut(*si)
-                {
-                    sh.print.print_area = Some(range);
-                }
-            }
-            "_xlnm.Print_Titles" => {
-                if let Some(si) = scope
-                    && let Some(sh) = wb.sheet_mut(*si)
-                {
-                    for part in text.trim_matches(|c| c == '(' || c == ')').split(',') {
-                        let r = part.rsplit('!').next().unwrap_or("").replace('$', "");
-                        if let Some((a, b)) = r.split_once(':') {
-                            if let (Ok(a), Ok(b)) = (a.parse::<u32>(), b.parse::<u32>()) {
-                                sh.print.title_rows = Some((a.saturating_sub(1), b.saturating_sub(1)));
-                            } else if a.chars().all(|c| c.is_ascii_alphabetic()) {
-                                let col = |s: &str| s.chars().fold(0u32, |n, c| n * 26 + (c.to_ascii_uppercase() as u32 - 64)).saturating_sub(1);
-                                sh.print.title_cols = Some((col(a), col(b)));
-                            }
-                        }
-                    }
+            "_xlnm.Print_Area" | "_xlnm.Print_Titles" => {
+                if let Some(si) = scope {
+                    let text = crate::read::printed_in_file(&text);
+                    crate::read::set_printed(&mut wb, *si, name == "_xlnm.Print_Titles", text);
                 }
             }
             _ => wb.names.push(DefinedName { name: name.clone(), scope: *scope, formula: text, comment: String::new(), hidden: *hidden }),

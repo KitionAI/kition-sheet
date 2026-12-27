@@ -485,9 +485,7 @@ fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let (rows, cols) = (lines("rows", true)?, lines("cols", false)?);
     edit(s, |cx| {
-        let pr = &mut cx.sheet_mut(si)?.print;
-        pr.title_rows = rows;
-        pr.title_cols = cols;
+        super::print::set_print_titles(cx, si, Some(rows), Some(cols))?;
         Ok(Json::Null)
     })
 }

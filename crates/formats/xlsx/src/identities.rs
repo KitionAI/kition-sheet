@@ -114,8 +114,8 @@ fn defined(part: &[u8]) -> Option<Vec<(String, Option<u32>)>> {
     let root = crate::xml::parse(part).ok()?;
     let all = root.child("definedNames").map(|list| list.kids("definedName").collect::<Vec<_>>()).unwrap_or_default();
     let other = |name: &str, text: &str| match name {
-        "_xlnm._filterdatabase" | "_xlnm.print_titles" => true,
-        "_xlnm.print_area" => crate::read::print_area_formula(text.trim()).is_none(),
+        "_xlnm._filterdatabase" => true,
+        "_xlnm.print_area" | "_xlnm.print_titles" => crate::read::printed_by_formula(&crate::fmla::from_file(text.trim())).is_none(),
         _ => name.starts_with("_xlchart."),
     };
     let named = |name: &El| {

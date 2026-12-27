@@ -345,6 +345,69 @@ fn reads_formulas_with_their_results() {
     assert_eq!(wb.names.iter().map(|n| (n.name.as_str(), n.formula.as_str())).collect::<Vec<_>>(), [("Total", "数据!$B$1:$B$3")]);
 }
 
+/// The tokens of `One!` with these cells: first and last row, first and last column.
+fn area(cells: [u16; 4]) -> Vec<u8> {
+    let mut out = vec![0x3B, 0, 0];
+    out.extend(cells.iter().flat_map(|at| at.to_le_bytes()));
+    out
+}
+
+/// A workbook of one sheet, "One", with the built-in names `names`: a print area is 6, repeated lines 7.
+fn with_names(names: &[(u8, Vec<u8>)]) -> Vec<u8> {
+    let mut stream = bof(0x0005);
+    stream.extend(font(220, false, "Arial"));
+    stream.extend((0..16).flat_map(|n| xf(0, 0, 0x20, 0, n == 15)));
+    let at = stream.len() + 4;
+    let mut sheet = vec![0; 6];
+    sheet.extend(short("One"));
+    stream.extend(rec(0x0085, &sheet));
+    stream.extend(rec(0x01AE, &[1, 0, 1, 4]));
+    stream.extend(rec(0x0017, &[1, 0, 0, 0, 0, 0, 0, 0]));
+    for (which, rgce) in names {
+        let mut name = vec![0x20, 0, 0, 1];
+        name.extend_from_slice(&(rgce.len() as u16).to_le_bytes());
+        name.extend_from_slice(&[0, 0, 1, 0, 0, 0, 0, 0, 0, *which]);
+        name.extend_from_slice(rgce);
+        stream.extend(rec(0x0018, &name));
+    }
+    stream.extend(rec(0x000A, &[]));
+    let first = stream.len() as u32;
+    stream[at..at + 4].copy_from_slice(&first.to_le_bytes());
+    stream.extend(bof(0x0010));
+    stream.extend(cell(0x0203, 0, 0, 15, &10.0f64.to_le_bytes()));
+    stream.extend(rec(0x000A, &[]));
+    compound("Workbook", &stream)
+}
+
+/// Every block of a print area is read, and one that a formula gives with its formula; so are the rows
+/// and columns that repeat.
+#[test]
+fn reads_all_that_a_sheet_prints() {
+    let union = |all: &[Vec<u8>]| {
+        let mut out = all[0].clone();
+        for one in &all[1..] {
+            out.extend(one);
+            out.push(0x10);
+        }
+        out
+    };
+    // OFFSET of the cells, by no row and no column, two rows high.
+    let offset = |of: Vec<u8>| [of, vec![0x1E, 0, 0, 0x1E, 0, 0, 0x1E, 2, 0, 0x22, 4, 78, 0]].concat();
+    let blocks = union(&[area([0, 3, 0, 1]), area([0, 3, 3, 4]), area([5, 8, 3, 4])]);
+    let lines = union(&[area([0, 0xFFFF, 0, 0]), area([0, 1, 0, 0xFF])]);
+    let (wb, _) = read_xls(&with_names(&[(6, blocks), (7, lines)])).unwrap();
+    let print = &wb.sheets[0].print;
+    assert_eq!(print.print_areas().iter().map(RangeRef::a1).collect::<Vec<_>>(), ["A1:B4", "D1:E4", "D6:E9"]);
+    assert_eq!((print.title_rows, print.title_cols, wb.names.len()), (Some((0, 1)), Some((0, 0)), 0));
+    let blocks = union(&[area([0, 3, 0, 1]), offset(area([0, 0, 3, 4]))]);
+    let (wb, _) = read_xls(&with_names(&[(6, blocks), (7, offset(area([0, 0, 0, 0xFF])))])).unwrap();
+    let print = &wb.sheets[0].print;
+    assert!(print.print_areas().is_empty() && print.title_rows.is_none());
+    let given = |which: fn(&DefinedName, usize) -> bool| wb.names.iter().find(|name| which(name, 0)).map(|name| (name.formula.as_str(), name.hidden));
+    assert_eq!(given(DefinedName::is_print_area), Some(("(One!$A$1:$B$4,OFFSET(One!$D$1:$E$1,0,0,2))", true)));
+    assert_eq!(given(DefinedName::is_print_titles), Some(("OFFSET(One!$1:$1,0,0,2)", true)));
+}
+
 #[test]
 fn reads_styles_sizes_merges_panes_and_links() {
     let (wb, _) = read_xls(&sample()).unwrap();

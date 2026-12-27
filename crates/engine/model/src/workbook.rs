@@ -67,10 +67,16 @@ impl DefinedName {
     /// The name that a print area given by a formula has in its sheet, hidden, as in an Excel file; one
     /// of blocks is the sheet's ([`crate::PrintSettings::print_areas`]).
     pub const PRINT_AREA: &'static str = "_xlnm.Print_Area";
+    /// The same for the repeated rows and columns that a formula gives.
+    pub const PRINT_TITLES: &'static str = "_xlnm.Print_Titles";
 
     /// Whether this is the print area of the sheet `sheet`.
     pub fn is_print_area(&self, sheet: usize) -> bool {
         self.scope == Some(sheet) && self.name.eq_ignore_ascii_case(Self::PRINT_AREA)
+    }
+    /// Whether these are the repeated rows and columns of the sheet `sheet`.
+    pub fn is_print_titles(&self, sheet: usize) -> bool {
+        self.scope == Some(sheet) && self.name.eq_ignore_ascii_case(Self::PRINT_TITLES)
     }
 }
 

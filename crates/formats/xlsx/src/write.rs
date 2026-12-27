@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use kition_sheet_core::RangeRef;
 use kition_sheet_formula::quote_sheet;
-use kition_sheet_model::{CalcMode, Style, StyleId, Visibility, Workbook};
+use kition_sheet_model::{CalcMode, PrintSettings, Style, StyleId, Visibility, Workbook};
 
 use crate::IoError;
 use crate::names::{ChartNames, Role};
@@ -324,21 +324,25 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
             continue;
         }
         let print_area = n.scope.is_some_and(|sheet| n.is_print_area(sheet));
-        if print_area && n.scope.and_then(|sheet| wb.sheet(sheet)).is_some_and(|sheet| sheet.print.print_area.is_some()) {
+        let printed = print_area || n.scope.is_some_and(|sheet| n.is_print_titles(sheet));
+        // What the sheet itself says of it is written below.
+        let own = |print: &PrintSettings| if print_area { print.print_area.is_some() } else { print.title_rows.or(print.title_cols).is_some() };
+        if printed && n.scope.and_then(|sheet| wb.sheet(sheet)).is_some_and(|sheet| own(&sheet.print)) {
             continue;
         }
         let _ = write!(names, "<definedName name=\"{}\"", esc_attr(&n.name));
         if let Some(sc) = n.scope {
             let _ = write!(names, " localSheetId=\"{}\"", tabs.place(sc));
         }
-        if n.hidden && !print_area {
+        if n.hidden && !printed {
             names.push_str(" hidden=\"1\"");
         }
         if !n.comment.is_empty() {
             let _ = write!(names, " comment=\"{}\"", esc_attr(&n.comment));
         }
         let of = |name: &str| wb.name_kind(name, n.scope.unwrap_or(usize::MAX));
-        let _ = write!(names, ">{}</definedName>", esc(&crate::fmla::text_to_file(&n.formula, &of)));
+        let formula = crate::fmla::text_to_file(&n.formula, &of);
+        let _ = write!(names, ">{}</definedName>", esc(if printed { crate::read::printed_in_file(&formula) } else { &formula }));
     }
     for (name, f) in out.chart_names.defined() {
         let _ = write!(

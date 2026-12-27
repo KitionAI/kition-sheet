@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-print-every-block
+feature: sheet.page.setup
+intent: >-
+  A print area of several blocks prints all of them, each on pages of its own, in the preview and in
+  a PDF; the first alone was printed. Blocks beside a formula print with the cells that it gives,
+  and follow a renamed sheet; the whole sheet was printed. Cleared, a print area is gone also where
+  its formula gives no cells at that time; it stayed, and printed again later.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: print_areas }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_formula_beside_the_blocks_of_a_print_area_keeps_them }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

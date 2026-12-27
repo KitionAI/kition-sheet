@@ -40,7 +40,7 @@ type HashSet<K> = std::collections::HashSet<K, BuildHasherDefault<FxHasher>>;
 
 use kition_sheet_core::date::now_serial;
 use kition_sheet_core::{Array, CellError, CellRef, RangeRef, Value};
-use kition_sheet_formula::Expr;
+use kition_sheet_formula::{BinOp, Expr};
 use kition_sheet_model::{CalcMode, Workbook};
 
 use crate::eval::{Area, Ev, Evaluator, Host, precedents};
@@ -1065,13 +1065,24 @@ pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> V
     evaluated(wb, sheet, at, |ev| ev.value(expr))
 }
 
-/// The cells a formula gives, where it gives one block of them (`OFFSET(A1,0,0,COUNTA(A:A),5)`).
-pub fn evaluate_area(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Option<Area> {
-    let expr = kition_sheet_formula::parse(formula).ok()?;
-    match evaluated(wb, sheet, at, |ev| ev.eval(&expr)) {
-        Ev::R(areas) if areas.len() == 1 => areas.first().copied(),
-        _ => None,
+/// The blocks of cells a formula gives (`OFFSET(A1,0,0,COUNTA(A:A),5)`, `(A1:B9,Extra)`). One of
+/// several that gives no cells, such as an error, is left out.
+pub fn evaluate_areas(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Vec<Area> {
+    let mut all = Vec::new();
+    let Ok(expr) = kition_sheet_formula::parse(formula) else { return all };
+    let mut rest: Vec<&Expr> = vec![&expr];
+    while let Some(next) = rest.pop() {
+        match next {
+            Expr::Paren(inner) => rest.push(inner),
+            Expr::Binary(BinOp::Union, first, second) => rest.extend([second.as_ref(), first.as_ref()]),
+            one => {
+                if let Ev::R(areas) = evaluated(wb, sheet, at, |ev| ev.eval(one)) {
+                    all.extend(areas);
+                }
+            }
+        }
     }
+    all
 }
 
 fn evaluated<T>(wb: &Workbook, sheet: usize, at: CellRef, read: impl FnOnce(&mut Evaluator<'_>) -> T) -> T {

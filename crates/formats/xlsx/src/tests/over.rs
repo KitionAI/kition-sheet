@@ -1037,6 +1037,45 @@ fn a_print_area_given_by_a_formula_stays_one() {
     }
 }
 
+/// A print area of blocks and of a formula is one formula, in parentheses, that a sheet with another name
+/// leaves whole; so are repeated lines that a formula gives. The file has them without the parentheses.
+#[test]
+fn a_formula_beside_the_blocks_of_a_print_area_keeps_them() {
+    let area = |sheet: &str| format!("{sheet}!$A$1:$B$2,OFFSET({sheet}!$D$1,0,0,2,1)");
+    let lines = |sheet: &str| format!("{sheet}!$A:$A,OFFSET({sheet}!$1:$1,0,0,2)");
+    let defined = |name: &str, formula: &str| format!(r#"<definedName name="_xlnm.{name}" localSheetId="0">{formula}</definedName>"#);
+    let both = |sheet: &str| [defined("Print_Area", &area(sheet)), defined("Print_Titles", &lines(sheet))];
+    let names = format!("</sheets><definedNames>{}</definedNames>", both("One").concat());
+    let file = with(&book(&strings(), &styles()), &[(BOOK, &|text| text.replace("</sheets>", &names))]);
+    let (read, _) = read_xlsx(&file).unwrap();
+    let print = &read.sheet(0).unwrap().print;
+    assert!(print.print_areas().is_empty() && print.title_rows.or(print.title_cols).is_none());
+    let given: Vec<_> = read.names.iter().map(|name| (name.formula.clone(), name.hidden)).collect();
+    assert_eq!(given, [(format!("({})", area("One")), true), (format!("({})", lines("One")), true)]);
+    let saved = |bytes: &[u8], sheet: &str, what: &str| {
+        let book = text(bytes, BOOK);
+        for says in both(sheet) {
+            assert!(book.contains(&says), "{what}: {book}");
+        }
+        assert_eq!(book.matches("_xlnm.Print_").count(), 2, "{what}: {book}");
+    };
+    assert_eq!(over(&file, |_| {}), file);
+    saved(&write_xlsx(&read).unwrap(), "One", "written anew");
+    let renamed = over(&file, |wb| {
+        wb.sheet_mut(0).unwrap().name = "First".into();
+        for name in &mut wb.names {
+            name.formula = name.formula.replace("One!", "First!");
+        }
+    });
+    saved(&renamed, "First", "its sheet has another name");
+    let set = over(&file, |wb| {
+        wb.names.clear();
+        wb.sheet_mut(0).unwrap().print.title_rows = Some((0, 0));
+    });
+    let book = text(&set, BOOK);
+    assert!(book.contains(&defined("Print_Titles", "One!$1:$1")) && !book.contains("Print_Area"), "{book}");
+}
+
 /// A condition of a filter that this kit does not read stays on its column, wherever columns go in or
 /// out, until the column has another one or goes itself; in a table too.
 #[test]

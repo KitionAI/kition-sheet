@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kition_sheet_core::{DateSystem, RangeRef};
-use kition_sheet_formula::Expr;
+use kition_sheet_formula::{BinOp, Expr};
 use kition_sheet_model::{CalcMode, CellPicture, DefinedName, FileVersion, Sheet, Style, StyleId, StyleTable, Visibility, Workbook, WorkbookView};
 
 use crate::names::{ChartNames, Names, OfSheet, Role};
@@ -407,23 +407,9 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
                 chart_names.push((lname, formula));
                 continue;
             }
-            if lname == "_xlnm.print_area"
-                && let Some(formula) = scope.and_then(|_| print_area_formula(text))
-            {
-                wb.names.push(DefinedName { name: DefinedName::PRINT_AREA.into(), scope, formula, comment: String::new(), hidden: true });
-                continue;
-            }
             if lname == "_xlnm.print_area" || lname == "_xlnm.print_titles" {
-                if let Some(si) = scope
-                    && let Some(sheet) = wb.sheet_mut(si)
-                {
-                    if lname == "_xlnm.print_area" {
-                        sheet.print.set_print_areas(parse_print_areas(text));
-                    } else {
-                        let (rows, cols) = parse_print_titles(text);
-                        sheet.print.title_rows = rows;
-                        sheet.print.title_cols = cols;
-                    }
+                if let Some(si) = scope {
+                    set_printed(&mut wb, si, lname == "_xlnm.print_titles", &crate::fmla::from_file(text));
                 }
                 continue;
             }
@@ -535,34 +521,57 @@ fn strip_sheet(s: &str) -> &str {
 }
 
 /// The references of a list (`'Q1, Q2'!$A$1:$B$9,'Q1, Q2'!$D$1:$E$9`): a comma may be in a sheet's
-/// name.
+/// name. An .xls has parentheses round each two of them.
 fn references(text: &str) -> impl Iterator<Item = &str> {
     let mut quoted = false;
-    text.split(move |c| {
+    let each = text.split(move |c| {
         quoted ^= c == '\'';
         c == ',' && !quoted
-    })
+    });
+    each.map(|one| one.trim().trim_matches(|c| c == '(' || c == ')'))
 }
 
-/// The formula of a print area that is given by one, and not by its blocks: `OFFSET(…)`, a name.
-pub(crate) fn print_area_formula(text: &str) -> Option<String> {
-    let text = crate::fmla::from_file(text);
+/// What the sheet `si` prints, or repeats on every page (`titles`), as the text of its hidden name says:
+/// blocks, or a formula that gives them.
+pub(crate) fn set_printed(wb: &mut Workbook, si: usize, titles: bool, text: &str) {
+    if let Some(formula) = printed_by_formula(text) {
+        let name = if titles { DefinedName::PRINT_TITLES } else { DefinedName::PRINT_AREA };
+        wb.names.push(DefinedName { name: name.into(), scope: Some(si), formula, comment: String::new(), hidden: true });
+    } else if let Some(sheet) = wb.sheet_mut(si) {
+        if titles {
+            (sheet.print.title_rows, sheet.print.title_cols) = parse_print_titles(text);
+        } else {
+            sheet.print.set_print_areas(parse_print_areas(text));
+        }
+    }
+}
+
+/// The formula of a print area or of repeated lines that are given by one, and not by their blocks:
+/// `OFFSET(…)`, a name. One beside other blocks is in parentheses with them, as a formula has several.
+pub(crate) fn printed_by_formula(text: &str) -> Option<String> {
     let mut finds = false;
-    // Blocks with commas between them are one reference in parentheses.
-    kition_sheet_formula::parse(&format!("({text})")).ok()?.walk(&mut |one| finds |= matches!(one, Expr::Call(..) | Expr::Name(_) | Expr::Struct(_)));
-    finds.then_some(text)
+    let all = format!("({text})");
+    kition_sheet_formula::parse(&all).ok()?.walk(&mut |one| finds |= matches!(one, Expr::Call(..) | Expr::Name(_) | Expr::Struct(_)));
+    finds.then(|| if kition_sheet_formula::parse(text).is_ok() { text.to_owned() } else { crate::fmla::from_file(&all) })
+}
+
+/// The formula `text` of [`printed_by_formula`] as a file has it: its blocks without parentheses.
+pub(crate) fn printed_in_file(text: &str) -> &str {
+    let several = matches!(kition_sheet_formula::parse(text), Ok(Expr::Paren(all)) if matches!(*all, Expr::Binary(BinOp::Union, ..)));
+    let blocks = text.trim().strip_prefix('(').and_then(|text| text.strip_suffix(')'));
+    blocks.filter(|_| several).unwrap_or(text)
 }
 
 /// The blocks of a print area.
 pub fn parse_print_areas(text: &str) -> Vec<RangeRef> {
-    references(text).take(10_000).filter_map(|block| RangeRef::parse(&strip_sheet(block.trim()).replace('$', ""))).collect()
+    references(text).take(10_000).filter_map(|block| RangeRef::parse(&strip_sheet(block).replace('$', ""))).collect()
 }
 
 pub fn parse_print_titles(text: &str) -> (Option<(u32, u32)>, Option<(u32, u32)>) {
     let mut rows = None;
     let mut cols = None;
     for part in references(text) {
-        let p = strip_sheet(part.trim()).replace('$', "");
+        let p = strip_sheet(part).replace('$', "");
         let Some((a, b)) = p.split_once(':') else { continue };
         if let (Ok(r0), Ok(r1)) = (a.parse::<u32>(), b.parse::<u32>()) {
             if r0 >= 1 && r1 >= r0 && r1 <= kition_sheet_core::MAX_ROWS {

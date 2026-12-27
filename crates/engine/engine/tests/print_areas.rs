@@ -111,6 +111,93 @@ fn a_print_area_given_by_a_formula_prints_the_cells_that_it_gives() {
     assert_eq!((printed(&mut s), given(&s).len()), (vec!["B1:F5".to_owned()], 0), "cleared");
 }
 
+/// A workbook with numbers in A1:E4 of its one sheet, which prints as the hidden name `name` says; from
+/// an .xlsx.
+fn given_by(name: &str, formula: &str) -> Session {
+    let mut wb = Workbook::new();
+    for row in 0..4 {
+        for col in 0..5 {
+            wb.sheet_mut(0).unwrap().set_cell(CellRef::new(row, col), Cell::value(Value::Number(f64::from(row))));
+        }
+    }
+    wb.names.push(DefinedName { name: name.into(), scope: Some(0), formula: formula.into(), comment: String::new(), hidden: true });
+    let (read, _) = kition_sheet_xlsx::read_xlsx(&kition_sheet_xlsx::write_xlsx(&wb).unwrap()).unwrap();
+    let mut s = Session::new();
+    s.add_document(DocState::new(read, None, "Plan".into()));
+    s
+}
+
+fn formulas(s: &Session) -> Vec<String> {
+    s.doc().unwrap().wb.names.iter().map(|name| name.formula.clone()).collect()
+}
+
+#[test]
+fn every_block_of_a_print_area_prints_on_pages_of_its_own() {
+    let mut s = session();
+    assert_eq!(printed(&mut s), ["A1:B9", "D1:E9", "D20:E29"]);
+    let pdf = run(&mut s, "file.export", json!({ "format": "pdf" }));
+    assert_eq!(pdf["pages"], 3, "a PDF");
+    let one = run(&mut s, "file.printPreview", json!({ "cells": "D1:D2" }));
+    assert_eq!((&one["pages"], &one["pageList"][0]["range"]), (&json!(1), &json!("D1:D2")), "cells asked for");
+    run(&mut s, "page.pageSetup", json!({ "printArea": "A1:B12" }));
+    assert_eq!(printed(&mut s), ["A1:B12"]);
+}
+
+/// Blocks beside a formula print with what it gives, and follow the name of their sheet as it does.
+#[test]
+fn a_print_area_of_blocks_and_a_formula_prints_them_all() {
+    let mut s = given_by(DefinedName::PRINT_AREA, "(Sheet1!$A$1:$B$2,OFFSET(Sheet1!$D$1,0,0,COUNTA(Sheet1!$D:$D),1))");
+    assert_eq!(printed(&mut s), ["A1:B2", "D1:D4"]);
+    run(&mut s, "sheet.rename", json!({ "name": "Q1 Sales" }));
+    run(&mut s, "row.insert", json!({ "rows": "1:1" }));
+    assert_eq!(formulas(&s), ["('Q1 Sales'!$A$2:$B$3,OFFSET('Q1 Sales'!$D$2,0,0,COUNTA('Q1 Sales'!$D:$D),1))"]);
+    assert_eq!(printed(&mut s), ["A2:B3", "D2:D5"]);
+    let read = run(&mut s, "page.pageSetup", json!({ "printArea": "A2:B3", "header": "Totals" }));
+    assert_eq!((&read["printArea"], &read["otherPrintAreas"], formulas(&s).len()), (&json!("A2:B3"), &json!(["D2:D5"]), 1), "{read}");
+    // The formula gives no cells now: the blocks are left.
+    run(&mut s, "edit.clearContents", json!({ "range": "D2:D5" }));
+    assert_eq!(printed(&mut s), ["A2:B3"]);
+}
+
+/// A formula that gives no cells now is still the print area, until that is cleared.
+#[test]
+fn a_print_area_is_cleared_whatever_its_formula_gives() {
+    let formula = "OFFSET(Sheet1!$A$1,0,0,COUNTA(Sheet1!$G:$G),2)";
+    for clear in [("page.pageSetup", json!({ "printArea": "" })), ("page.printArea", json!({ "clear": true }))] {
+        let mut s = given_by(DefinedName::PRINT_AREA, formula);
+        assert_eq!(printed(&mut s), ["A1:E4"], "it gives none");
+        run(&mut s, "page.pageSetup", json!({ "header": "Totals" }));
+        assert_eq!(formulas(&s), [formula], "something else is set");
+        run(&mut s, clear.0, clear.1.clone());
+        assert!(formulas(&s).is_empty(), "{} {}", clear.0, clear.1);
+        run(&mut s, "cell.set", json!({ "cell": "G1", "input": "1" }));
+        assert_eq!(printed(&mut s), ["A1:G4"], "{} {}", clear.0, clear.1);
+    }
+}
+
+/// Repeated rows and columns that a formula gives are those it gives now, and are the formula's until
+/// others are set.
+#[test]
+fn repeated_lines_given_by_a_formula_are_those_it_gives() {
+    let formula = "(Sheet1!$A:$A,OFFSET(Sheet1!$1:$1,0,0,COUNTA(Sheet1!$G:$G)+1))";
+    let mut s = given_by(DefinedName::PRINT_TITLES, formula);
+    let lines = |read: &Json| (read["titleRows"].clone(), read["titleColumns"].clone());
+    let (rows, column) = (|last: u32| json!({ "first": 1, "last": last }), json!({ "first": "A", "last": "A" }));
+    run(&mut s, "cell.set", json!({ "cell": "B300", "input": "1" }));
+    let read = run(&mut s, "page.pageSetup", json!({}));
+    assert_eq!(lines(&read), (rows(1), column.clone()), "{read}");
+    run(&mut s, "cell.set", json!({ "cell": "G1", "input": "1" }));
+    let read = run(&mut s, "page.pageSetup", json!({ "titleRows": rows(2), "titleColumns": column.clone() }));
+    assert_eq!((lines(&read), formulas(&s)), ((rows(2), column.clone()), vec![formula.to_owned()]), "given back as read: {read}");
+    let pages = printed(&mut s);
+    let read = run(&mut s, "page.pageSetup", json!({ "titleRows": rows(3) }));
+    assert_eq!((lines(&read), formulas(&s).len()), ((rows(3), column), 0), "others: {read}");
+    run(&mut s, "page.pageSetup", json!({ "titleRows": rows(2) }));
+    assert_eq!(printed(&mut s), pages, "the same rows, set");
+    run(&mut s, "page.printTitles", json!({}));
+    assert_ne!(printed(&mut s), pages, "none repeat");
+}
+
 /// Breaks and repeated lines of the first sheet, all as numbers from 1.
 fn print_lines(s: &Session) -> (Vec<u32>, Vec<u32>, Option<(u32, u32)>, Option<(u32, u32)>) {
     let print = &s.doc().unwrap().wb.sheet(0).unwrap().print;

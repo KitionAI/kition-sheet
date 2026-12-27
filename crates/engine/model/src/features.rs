@@ -1537,7 +1537,7 @@ pub struct PrintSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_area: Option<RangeRef>,
     /// The other blocks of the print area, which has several in some files. They stay with it until
-    /// another area is set; a print shows the first block alone.
+    /// another area is set, and print after it, each on pages of its own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_print_areas: Vec<RangeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

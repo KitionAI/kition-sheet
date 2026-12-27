@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-print-titles-by-a-formula
+feature: sheet.page.setup
+intent: >-
+  Rows and columns that a formula repeats on every page (OFFSET over the first row) are those it
+  gives now, and the formula stays in the file until others are set. An .xls gives every block of
+  its print area, and the formula of one. The pieces of the formula that look like rows or columns
+  were taken for the repeated ones, and the last block for the print area.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: print_areas, filter: repeated_lines_given_by_a_formula_are_those_it_gives }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_formula_beside_the_blocks_of_a_print_area_keeps_them }
+  - cargo-test: { package: kition-sheet-xlsx, filter: reads_all_that_a_sheet_prints }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
