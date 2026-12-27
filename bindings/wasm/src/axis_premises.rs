@@ -51,8 +51,19 @@ fn fields_of<'a>(contents: &'a Value, axis: &str) -> Option<&'a Value> {
 }
 
 /// The values a row or a column has of its own, which `contents` gathers.
-const LINE_VALUES: &[&str] =
-    &["layout", "fit", "style", "outline", "hidden", "insertFormat", "insertBoundary", "spellingInputs", "spellingHeader", "headerReferences"];
+const LINE_VALUES: &[&str] = &[
+    "layout",
+    "fit",
+    "style",
+    "outline",
+    "hidden",
+    "insertFormat",
+    "insertBoundary",
+    "spellingInputs",
+    "spellingHeader",
+    "conditionalAreas",
+    "headerReferences",
+];
 
 /// The values of the lines (rows or columns) no cell is in, by what is set on the line itself: a
 /// workbook may set one format on all 16,384 columns, and their values are computed once.
@@ -276,6 +287,7 @@ impl SheetDocument {
             self.edit_read_values(&[], &[], &mut layout)?;
             self.object_read_values(&[], &[], &mut layout)?;
             self.view_read_values(&[], &[], &mut layout)?;
+            self.conditional_read_values(&[], &["conditionalAreas".into()], &mut layout)?;
             self.table_formula_values(&[], &[], &mut layout)?;
         }
         let mut by_axis = std::collections::BTreeMap::<String, serde_json::Map<String, Value>>::new();

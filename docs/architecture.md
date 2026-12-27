@@ -148,6 +148,8 @@ Logical-axis content regions use a private workbook-lifetime fact holder.
 Sheet insertion, deletion and undo do not create or remove that holder. Its
 derived contents stay out of public receipts, and derived enumeration preserves
 the original sheet and axis order when facts for an object are merged.
+Every declared value is answered for every object of its type, `null` where the
+object has none. One is left out only past a size limit, which a host takes as not known.
 The same holder retains conditional-clear coverage independently of stored sheet
 edits, so historical recipients remain visible when public receipts omit private facts.
 

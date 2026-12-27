@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-outside-derived-values
+feature: sheet.agent.premises
+intent: >-
+  Every value the object model declares is answered for every object of its type, null where it has
+  none: a row that no rule of conditional formatting starts on, a column that no table has a header
+  on. These were left out, and a host keeps no read of a document with such an answer, so each call
+  of an agent read the whole workbook again, and a change of anybody else refused calls that did not
+  touch it.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: a workbook written in the test
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: declared_values, filter: a_declared_value_is_answered_for_every_object_of_its_type }
+  - cargo-test: { package: kition-sheet-kit, test: declared_values, filter: the_contents_of_the_lines_are_the_same_asked_for_alone }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

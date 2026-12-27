@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An agent's call no longer reads the whole workbook again, and is no longer refused for what somebody else changed in cells it does not touch. The engine left out some of the values its object model declares, so the host kept no read of a workbook.
 - A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
 - The comment that opened a thread is deleted alone while others are left in the thread. It took the whole thread.
 - An agent calls the comment commands as in every kit: a thread and a comment by the `id`, a place by the `anchor`, `{label: "Sheet1!B4"}`. Its comments are its own: it changes the words of no one else's, and `comment.add` on a cell that has a thread is refused, naming the thread.

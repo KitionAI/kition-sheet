@@ -88,11 +88,11 @@ impl SheetDocument {
             if names.is_empty() || names.iter().any(|name| name == "conditionalAreas") {
                 let Some(axes) = state.kdm().and_then(|kdm| kdm.model().ids().sheets.get(si)) else { continue };
                 let Some(by_row) = row_areas(&ranges) else { continue };
-                for (row, areas) in by_row {
-                    let Some(raw) = axes.rows.get(row as usize) else { continue };
+                for (row, raw) in (0u32..).zip(&axes.rows) {
                     let id = format!("row:{raw}");
                     if requested.is_empty() || requested.contains(id.as_str()) {
-                        produced.push((id, "conditionalAreas", json!(areas)));
+                        // A row no rule starts on is told as `null`: left out, the value is one not known.
+                        produced.push((id, "conditionalAreas", json!(by_row.get(&row))));
                     }
                 }
             }

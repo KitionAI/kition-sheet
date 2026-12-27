@@ -115,12 +115,25 @@ impl SheetDocument {
             // a cell's address changes in the pinned SDK.
             let slots: std::collections::BTreeMap<_, _> =
                 found.iter().enumerate().filter_map(|(index, value)| value.id.as_str().map(|id| (id.to_owned(), index))).collect();
-            for (axis, sources) in axis_references {
-                let digest = kition_kit::session::sha256_hex(&serde_json::to_vec(&sources).map_err(|error| error.to_string())?);
-                if let Some(existing) = slots.get(&axis).and_then(|index| found.get_mut(*index)) {
-                    existing.values.insert("headerReferences".into(), json!(digest));
-                } else {
-                    found.push(DerivedValues { id: json!(axis), values: [("headerReferences".into(), json!(digest))].into_iter().collect() });
+            if columns {
+                let sheets = state.kdm().map(|kdm| kdm.model().ids().sheets.as_slice()).unwrap_or_default();
+                for raw in sheets.iter().flat_map(|axes| &axes.cols) {
+                    let axis = format!("column:{raw}");
+                    if !requested.is_empty() && !requested.contains(axis.as_str()) {
+                        continue;
+                    }
+                    // A column no table has a header on is told as `null`: left out, the value is one not known.
+                    let digest = match axis_references.get(&axis) {
+                        Some(sources) => {
+                            json!(kition_kit::session::sha256_hex(&serde_json::to_vec(sources).map_err(|error| error.to_string())?))
+                        }
+                        None => Value::Null,
+                    };
+                    if let Some(existing) = slots.get(&axis).and_then(|index| found.get_mut(*index)) {
+                        existing.values.insert("headerReferences".into(), digest);
+                    } else {
+                        found.push(DerivedValues { id: json!(axis), values: [("headerReferences".into(), digest)].into_iter().collect() });
+                    }
                 }
             }
         }
