@@ -1096,6 +1096,10 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
     }
     s.push('>');
     for (col, c) in &af.criteria {
+        if crate::converted::shows_dates_too(c) {
+            let header = CellRef::new(af.range.start.row, af.range.start.col.saturating_add(*col));
+            crate::converted::cell(Conversion::DateText, header, format!("{c:?}"));
+        }
         let _ = write!(s, "<filterColumn colId=\"{col}\">");
         match c {
             FilterCriterion::Values { values, blanks } => values_xml(&mut s, values, &[], *blanks),

@@ -395,6 +395,28 @@ fn the_check_says_what_an_excel_file_has_otherwise() {
     assert_eq!(told(&own), []);
 }
 
+/// A filter on the text 12/01, and not on the date that looks like it, is in an Excel file one that shows
+/// both: the check says so, in the sheet's filter and in a table's, and only where there is such a date.
+#[test]
+fn the_check_says_that_a_filter_will_show_dates_like_its_text() {
+    for command in ["data.filter", "table.insert"] {
+        let mut doc = SheetDocument::create("Figures.xlsx", 0, 0).unwrap();
+        for (cell, input) in [("B1", "Due"), ("B2", "2026-12-01"), ("B3", "'12/01"), ("B4", "later"), ("C1", "Of"), ("C2", "1")] {
+            doc.execute("cell.set", json!({ "cell": cell, "input": input })).unwrap();
+        }
+        doc.execute("format.numberFormat", json!({ "range": "B2", "code": "mm/dd" })).unwrap();
+        doc.execute(command, json!({ "range": "B1:C4" })).unwrap();
+        for (text, told) in
+            [("later", None), ("12/01", Some("Filters that show a text without the dates that look like it are saved as showing both: Sheet1!B1."))]
+        {
+            let criterion = json!({ "kind": "dates", "dates": [], "values": [text], "blanks": false });
+            doc.execute("data.filterBy", json!({ "cell": "B1", "criterion": criterion })).unwrap();
+            let found = doc.check().into_iter().filter(|told| told.code == "sheet.not-kept");
+            assert_eq!(found.map(|told| (told.severity, told.message)).collect::<Vec<_>>(), told.map(|told| (Severity::Warning, told.to_owned())).into_iter().collect::<Vec<_>>(), "{command} {text}");
+        }
+    }
+}
+
 const LONG: &str = "Total revenue for Q1 2026 in all regions";
 
 /// The picture `file.export` makes with `params`: the image and the cells it shows.

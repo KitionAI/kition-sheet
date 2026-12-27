@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-text-filter-shows-dates
+feature: sheet.data.sort-filter
+intent: >-
+  A filter shows the text 12/01 and not the dates that look like it. An Excel file has only the text
+  of it, by which the dates show too once it is opened again. The check before a save and the note
+  of an export name the column, and only where there are such dates.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: the_check_says_that_a_filter_will_show_dates_like_its_text }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

@@ -764,6 +764,15 @@ fn told_apart(wb: &Workbook, sh: &Sheet, r: RangeRef, col: u32, criterion: &Filt
     apart
 }
 
+/// Whether the filter on the column with the header cell `at` shows a text and not the dates that look
+/// like it.
+pub fn tells_text_from_dates(wb: &Workbook, sheet: usize, at: CellRef) -> bool {
+    let Some(sh) = wb.sheet(sheet) else { return false };
+    let Some(scope) = filter_scope_at(sh, at) else { return false };
+    let criterion = scope.criteria.iter().find(|(off, _)| scope.range.start.col.checked_add(*off) == Some(at.col));
+    criterion.is_some_and(|(_, criterion)| !told_apart(wb, sh, scope.range, at.col, criterion).is_empty())
+}
+
 /// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none. `apart`:
 /// the texts that name no date ([`told_apart`]).
 fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, apart: &std::collections::HashSet<String>, today: f64) -> bool {

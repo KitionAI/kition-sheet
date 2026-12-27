@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 
 use kition_sheet_core::{CellError, CellRef, Value};
-use kition_sheet_model::{Cell, Plot, ShapeKind, Workbook};
+use kition_sheet_model::{Cell, FilterCriterion, Plot, ShapeKind, Sheet, Workbook};
 
 /// How something of a workbook is in its Excel file, where that is not as the workbook has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,6 +26,9 @@ pub enum Conversion {
     InkPressure,
     /// A chart of a newer kind: without its style number.
     ChartStyle,
+    /// A filter that shows a text, told at the header cell of its column: the dates that look like the
+    /// text show too.
+    DateText,
 }
 
 /// Where a [`Conversion`] is, on its sheet.
@@ -115,13 +118,24 @@ pub fn may_convert(wb: &Workbook) -> bool {
         }
         _ => false,
     };
+    let filtered = |sheet: &Sheet| {
+        let of_tables = sheet.tables.iter().flat_map(|table| &table.criteria);
+        of_tables.chain(sheet.autofilter.iter().flat_map(|filter| &filter.criteria)).any(|(_, one)| shows_dates_too(one))
+    };
     wb.sheets.iter().any(|sheet| {
         crate::sheet_write::converts_a_table(sheet)
+            || filtered(sheet)
             || sheet.images.iter().any(|image| image.data.is_empty())
             || sheet.shapes.iter().any(|shape| matches!(shape.kind, ShapeKind::Icon | ShapeKind::Ink))
             || sheet.charts.iter().any(|chart| chart.style.is_some() && crate::chartex::is_chartex(Plot::of(chart)))
             || sheet.cells.iter().any(|(_, cell)| error(cell))
     })
+}
+
+/// Whether `criterion` names texts and leaves out all dates: a file has the texts alone, by which dates
+/// are shown too.
+pub(crate) fn shows_dates_too(criterion: &FilterCriterion) -> bool {
+    matches!(criterion, FilterCriterion::Dates { dates, values, .. } if dates.is_empty() && !values.is_empty())
 }
 
 /// A workbook is written from its start.

@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::DocState;
+use kition_sheet_engine::cmd::data;
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
 use kition_sheet_engine::io::{self, Conversion, Converted, Outcome, Place, ReadReport};
@@ -246,6 +247,7 @@ fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<(Conversion, Strin
                 let there = if *error == CellError::Circ { "0" } else { "#VALUE!" };
                 format!("{}!{} ({} → {there})", sheet.name, cell.a1(), error.as_str())
             }
+            Place::Cell(cell) if it.how == Conversion::DateText && !data::tells_text_from_dates(wb, it.sheet, cell) => return None,
             Place::Cell(cell) => format!("{}!{}", sheet.name, cell.a1()),
         })
     };
@@ -257,6 +259,7 @@ fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<(Conversion, Strin
         (Conversion::Icon, "Icons are saved as rectangles with their name as text"),
         (Conversion::InkPressure, "Ink is saved without the pressure of the pen"),
         (Conversion::ChartStyle, "Charts are saved without their style number"),
+        (Conversion::DateText, "Filters that show a text without the dates that look like it are saved as showing both"),
     ];
     let lines = kinds.into_iter().filter_map(|(how, said)| {
         let places: Vec<String> = converted.iter().filter(|it| it.how == how).filter_map(place).collect();
