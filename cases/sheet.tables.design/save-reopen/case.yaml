@@ -1,0 +1,21 @@
+format: 1
+id: sheet.tables.design/save-reopen
+feature: sheet.tables.design
+intent: A table's style and style options, its new name, its removed duplicate rows, its new size, its total row and totals function, a table without its header row, a table converted to a range and a pivot table made from a table survive saving as .xlsx and opening it again.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: table_styles_options_and_totals_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"

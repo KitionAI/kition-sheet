@@ -1,0 +1,21 @@
+format: 1
+id: sheet.review.protect-proof/save-reopen
+feature: sheet.review.protect-proof
+intent: Unlocked cells, sheet protection and its allowed actions, an unprotected sheet, workbook structure protection and spelling corrections survive saving as .xlsx and opening it again, and Spelling, Thesaurus, Workbook Statistics, Check Accessibility and Add-ins answer the same after the reopen.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: protection_and_proofing_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-18"
