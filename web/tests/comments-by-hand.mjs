@@ -532,16 +532,20 @@ try {
       first = moved
     }
     await snap('moved', true)
-    // Its row deleted: the thread goes with it (the kit's rule and the .xlsx format's); undo brings it back.
+    // Its first row deleted: the thread stays on the cells of its range that are left; undo puts it back.
     check('row 4\'s heading has a menu', await rowMenu(4))
     await kit.getByTestId('sheet-grid-menu-delete').click()
     await wait(600)
-    check('its row deleted, the thread goes with it', (await threads()).every((t) => !/!B4(:|$)/.test(t.anchor?.label ?? '')), JSON.stringify((await threads()).map((t) => t.anchor?.label)))
-    check('and its mark', (await mark(first?.id).count()) === 0)
+    check('its first row deleted, the thread is on the row that is left', (await threadOn('Sheet1!B4:E4'))?.id === was, JSON.stringify((await threads()).map((t) => [t.id, t.anchor?.label])))
+    check('and so is its mark', await until(async () => {
+      const at = await pageBox(mark(was))
+      const cell = await cellsRect('B4')
+      return Math.abs(at.x + at.width - (cell.x + cell.width)) <= 2 && Math.abs(at.y - cell.y) <= 2
+    }))
     await snap('deleted')
     await key(`${await mod()}+KeyZ`, 600)
-    check('undo brings the row and the thread back', (await threadOn('Sheet1!B4:E5')) != null, JSON.stringify((await threads()).map((t) => t.anchor?.label)))
-    check('and its mark', await until(() => mark(first?.id).isVisible()))
+    check('undo brings the row and the whole range back', (await threadOn('Sheet1!B4:E5'))?.id === was, JSON.stringify((await threads()).map((t) => [t.id, t.anchor?.label])))
+    check('and its mark', await until(() => mark(was).isVisible()))
   })
 
   await step('7-commenter', ['H9', 'H1', 'H3', 'H4', 'H5'], 'Reopen as a person who may only comment; press a cell, drag a range, comment on it from its context menu', async () => {

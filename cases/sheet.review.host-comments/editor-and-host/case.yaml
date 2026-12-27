@@ -8,7 +8,7 @@ intent: >-
   follows inserted rows and columns, and clicking it shows the thread beside its cell (and selects
   it in the panel when the panel is open); nothing reaches
   the host's comment.create or comments/activated, and the host's own threads are not drawn.
-  Resolved threads and deleted cells have no marker, the saved .xlsx holds the comment, a viewer
+  Resolved threads and deleted cells have no marker (a thread whose cell was deleted stays in the list), the saved .xlsx holds the comment, a viewer
   sees the saved threads and opens them beside their markers but makes none, a commenter makes them in a read-only
   workbook, and a host that offers no comment threads keeps the same New Comment.
 layer: gate
