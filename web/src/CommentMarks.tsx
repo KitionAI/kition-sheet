@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@kition/tessera/ui'
-import { CommentMarker, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
+import { CommentMarker, orphansOf, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
 import type { KitCommentAnchor } from '@kition/sdk/protocol'
 import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
 
@@ -47,15 +47,23 @@ export function useCommentMarks(doc: KitEngine | null) {
 /** A note or thread as its box or preview shows it: its first comment, its replies, where its cell is, a note's look from the file. */
 type Shown = { id: string; note: boolean; shown: boolean; text: string; replies: number; x: number; y: number; look?: NoteLook }
 
-/** The open notes and threads of the active sheet, with their cell's top-right corner (`comment.list`). */
-async function shownThreads(run: (command: string, params: Record<string, unknown>) => Promise<string>): Promise<Shown[]> {
+/** No thread without a cell. */
+const NONE: ReadonlySet<string> = new Set()
+
+/**
+ * The open notes and threads of the active sheet, with their cell's top-right corner (`comment.list`),
+ * and the threads whose cells were deleted (`orphans`), which the comments panel alone shows.
+ */
+async function shownThreads(run: (command: string, params: Record<string, unknown>) => Promise<string>): Promise<{ shown: Shown[]; orphans: ReadonlySet<string> }> {
   type Listed = { id: string; resolved?: boolean; note?: boolean; shown?: boolean; anchor: KitCommentAnchor; comments?: Array<{ body?: string }> }
   let list: Listed[] = []
+  let orphans = NONE
   try {
-    const parsed = JSON.parse(await run('comment.list', {}))
-    list = Array.isArray(parsed) ? (parsed as Listed[]).filter((thread) => !thread.resolved) : []
+    const parsed: unknown = JSON.parse(await run('comment.list', {}))
+    orphans = orphansOf(parsed)
+    list = Array.isArray(parsed) ? (parsed as Listed[]).filter((thread) => !thread.resolved && !orphans.has(thread.id)) : []
   } catch {
-    return []
+    return { shown: [], orphans: NONE }
   }
   const places = await ownPlaces(run, list.map((thread) => thread.anchor))
   const out: Shown[] = []
@@ -67,7 +75,7 @@ async function shownThreads(run: (command: string, params: Record<string, unknow
     // The cell's top-right corner, in document pixels (an area is in points).
     out.push({ id: thread.id, note: thread.note === true, shown: thread.shown === true, text: comments[0]?.body ?? '', replies: Math.max(0, comments.length - 1), x: ((area.x + area.width) * 4) / 3, y: (area.y * 4) / 3, look: places[index]?.note })
   })
-  return out
+  return { shown: out, orphans }
 }
 
 /**
@@ -91,6 +99,8 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
   const [areas, setAreas] = useState<ReadonlyMap<string, Rect>>(new Map())
   // Notes shown on the grid (by themselves, or all of them) and the hovered marker's preview.
   const [shown, setShown] = useState<Shown[]>([])
+  // The threads whose cells were deleted: the cell their anchor names now is another.
+  const [orphans, setOrphans] = useState(NONE)
   const [hovered, setHovered] = useState<string | null>(null)
   // The thread shown beside its marker (when the frame's markers show threads, `markers: 'kit'`).
   const [opened, setOpened] = useState<string | null>(null)
@@ -102,7 +112,9 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
     let current = true
     shownThreads(run)
       .then((all) => {
-        if (current) setShown(all)
+        if (!current) return
+        setShown(all.shown)
+        setOrphans((held) => (held.size === 0 && all.orphans.size === 0 ? held : all.orphans))
       })
       .catch(() => {
         if (current) setShown([])
@@ -115,7 +127,7 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
     let current = true
     // Open threads, and a resolved one while it is selected (in the panel).
     const ownThreads = (own ?? [])
-      .filter((thread) => !thread.resolved || thread.id === selected)
+      .filter((thread) => (!thread.resolved || thread.id === selected) && !orphans.has(thread.id))
       .map((thread) => ({ id: thread.id, anchor: thread.anchor as KitCommentAnchor, resolved: thread.resolved, count: thread.comments.length }))
     ownPlaces(run, ownThreads.map((thread) => thread.anchor))
       .then((places) => {
@@ -134,7 +146,7 @@ export function CommentMarkers({ run, change, sheet, views, pins, label, notesSh
     return () => {
       current = false
     }
-  }, [change, sheet, own, run, selected])
+  }, [change, sheet, own, run, selected, orphans])
   useEffect(() => {
     let current = true
     if (!writing) {

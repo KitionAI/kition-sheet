@@ -75,6 +75,8 @@ struct Reader<'r> {
     by_object: HashMap<String, usize>,
     styles: HashMap<String, StyleId>,
     pictures: HashMap<String, Arc<CellPicture>>,
+    /// The comment threads on a cell of the sheets read so far.
+    on_cells: HashSet<ObjectId>,
 }
 
 impl Decode for Reader<'_> {
@@ -162,6 +164,11 @@ impl<'r> Reader<'r> {
             wb.sheets.push(Arc::new(Sheet::new("Sheet1")));
             ids.sheets.push(SheetIds::new(ObjectId::from_string("absent-sheet")));
         }
+        // The threads whose cells are gone.
+        wb.lost_threads = crate::comments::read_lost(kdm_state, &r.on_cells, |sheet| {
+            r.by_object.get(sheet).and_then(|k| r.sheets.get(*k)).map(|sheet| sheet.name.clone())
+        });
+        wb.sort_lost_threads();
         // A sheet without an id, or with one a sheet before it has (made concurrently), gets one.
         wb.number_sheets();
         if !wb.sheets.iter().any(|s| s.visibility == Visibility::Visible)
@@ -203,7 +210,15 @@ impl<'r> Reader<'r> {
     }
 
     fn new(kdm_state: &'r KdmState, blobs: &'r dyn BlobSource) -> Self {
-        Reader { kdm_state, blobs, sheets: Vec::new(), by_object: HashMap::new(), styles: HashMap::new(), pictures: HashMap::new() }
+        Reader {
+            kdm_state,
+            blobs,
+            sheets: Vec::new(),
+            by_object: HashMap::new(),
+            styles: HashMap::new(),
+            pictures: HashMap::new(),
+            on_cells: HashSet::new(),
+        }
     }
 
     /// The sheets and their lines, read first: every token resolves against them.
@@ -469,7 +484,11 @@ impl<'r> Reader<'r> {
         let mut threads: HashMap<String, ObjectId> = HashMap::new();
         for (key, thread) in crate::comments::entries_of(kdm_state, &object) {
             threads.entry(key.clone()).or_insert_with(|| thread.clone());
-            if let Some(at) = self.position(k, &key)
+            let at = self.position(k, &key);
+            if at.is_some() {
+                self.on_cells.insert(thread.clone());
+            }
+            if let Some(at) = at
                 && !sheet.comments.contains_key(&at)
                 && let Some(mut c) = crate::comments::read(kdm_state, &thread)
             {

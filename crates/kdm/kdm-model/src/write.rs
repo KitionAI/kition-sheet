@@ -459,6 +459,10 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             self.set(&root, "cellStyles", v)?;
         }
 
+        // The threads that lost their cells, before the sheets whose cells they were on.
+        let lost: &[kition_sheet_model::LostThread] = before.map_or(&[], |b| b.lost_threads.as_slice());
+        self.wrote |= crate::comments::write_lost(self.tx, lost, &after.lost_threads)?;
+
         // Sheets: pair them with the view's, create the new ones, delete the ones gone.
         let old = std::mem::take(&mut ids.sheets);
         let before_sheets: &[Arc<Sheet>] = before.map_or(&[], |b| b.sheets.as_slice());
@@ -587,6 +591,8 @@ impl<'w, 'tx> Writer<'w, 'tx> {
                 }
             }
         }
+
+        self.wrote |= crate::comments::delete_lost(self.tx, lost, &after.lost_threads)?;
 
         // Names, then the sheets' order.
         let same_sheets = consistent && old.len() == self.sheets.len() && old.iter().zip(&self.sheets).all(|(a, b)| a.object == b.object);

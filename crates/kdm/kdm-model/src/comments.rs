@@ -25,13 +25,20 @@
 //! of a thread or a comment are told under its id, so a write holding one cell's comment is not
 //! touched by a comment made or changed on another cell. A thread moved to another cell keeps its
 //! object, and so its id; its `address` is kept current by the writer as rows and columns move.
-//! Deleting a thread deletes its comments.
+//! Deleting a thread deletes its comments; deleting the comment that opened it leaves its replies
+//! in it, under the id it had.
+//!
+//! A thread whose cells were deleted (their row, their column, they themselves, their sheet) stays,
+//! and its anchor names no objects any more, only what they were: `{label: "Sheet1!B4", quote}`
+//! ([`kition_sheet_model::LostThread`], the thread's `address` and `range` empty). A note is its
+//! cell's own and is deleted with it.
 
 use std::collections::HashSet;
 
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::{TextRun as Marked, write_rich_text, write_text};
-use kition_sheet_model::{Comment, CommentInfo, Mention, NoteShape, RichText, TextRun};
+use kition_sheet_formula::printer::quote_sheet;
+use kition_sheet_model::{Comment, CommentInfo, LostThread, Mention, NoteShape, RichText, TextRun};
 use serde_json::{Map, Value, json};
 
 use crate::KdmResult;
@@ -126,6 +133,7 @@ fn put_text(tx: &mut Tx<'_>, id: &ObjectId, old: Option<&str>, new: &str) -> Kdm
             write_text(tx, id, BODY, old, new).map_err(crate::kdm_err)?;
             Ok(true)
         }
+        None if tx.text(id, BODY)? == new => Ok(false),
         None => {
             if len > 0 {
                 tx.text_delete(id, BODY, 0, len)?;
@@ -221,8 +229,12 @@ fn comment_object(info: &CommentInfo, address: &str, n: usize) -> ObjectId {
     ObjectId::from_string(kition_sheet_model::comment_key(&info.id, || format!("{address}/{n}")))
 }
 
-/// The object id of the thread `c` on the cell `address`: [`kition_sheet_model::thread_key`].
+/// The object id of the thread `c` on the cell `address`: the one it keeps ([`Comment::thread`]),
+/// else its first comment's ([`kition_sheet_model::thread_key`]).
 fn thread_object(c: &Comment, address: &str) -> ObjectId {
+    if !c.thread.is_empty() {
+        return ObjectId::from_string(c.thread.clone());
+    }
     ObjectId::from_string(kition_sheet_model::thread_key(comment_object(&c.info, address, 0).as_str()))
 }
 
@@ -295,6 +307,94 @@ pub(crate) fn write(
     wrote |= put_note(tx, &id, after.rich.as_ref())?;
     wrote |= write_messages(tx, &id, address, &before.map(messages).unwrap_or_default(), &messages(after))?;
     Ok(wrote)
+}
+
+/// The anchor of a thread whose cells are gone: what they were.
+fn lost_anchor(lost: &LostThread) -> Value {
+    let mut anchor = json!({ "label": lost.label });
+    if !lost.quote.is_empty() {
+        anchor["quote"] = json!(lost.quote);
+    }
+    anchor
+}
+
+/// Writes the workbook's threads without a cell (`after`; `before` as the view held them), each
+/// keeping its object. Before the sheets are written: a thread that lost its cell is on none when
+/// the cell's comments are looked for. Answers whether it wrote.
+pub(crate) fn write_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &[LostThread]) -> KdmResult<bool> {
+    let mut wrote = false;
+    for lost in after {
+        let wanted = thread_object(&lost.comment, &lost.label);
+        let held = tx.exists(&wanted) && tx.object_type(&wanted).ok().as_deref() == Some(THREAD);
+        let known = before.iter().find(|was| thread_object(&was.comment, &was.label) == wanted);
+        if held && known == Some(lost) {
+            continue;
+        }
+        let mut fields = registers(&lost.comment);
+        fields.insert("anchor".to_owned(), lost_anchor(lost));
+        fields.insert("address".to_owned(), Value::Null);
+        fields.insert("range".to_owned(), Value::Null);
+        let id = if held {
+            for (field, v) in fields {
+                wrote |= set(tx, &wanted, &field, v)?;
+            }
+            wanted
+        } else {
+            fields.retain(|_, v| !v.is_null());
+            wrote = true;
+            create_named(tx, THREAD, &wanted, fields)?
+        };
+        let was = known.map(|was| messages(&was.comment)).unwrap_or_default();
+        wrote |= write_messages(tx, &id, &lost.label, &was, &messages(&lost.comment))?;
+    }
+    Ok(wrote)
+}
+
+/// Deletes the threads without a cell the view held (`before`) and holds no more (`after`), after
+/// the sheets are written: one that is on a cell again stays. Answers whether it deleted any.
+pub(crate) fn delete_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &[LostThread]) -> KdmResult<bool> {
+    let kept: HashSet<ObjectId> = after.iter().map(|lost| thread_object(&lost.comment, &lost.label)).collect();
+    let mut deleted = false;
+    for lost in before {
+        let id = thread_object(&lost.comment, &lost.label);
+        if !kept.contains(&id) && tx.exists(&id) && tx.get(&id, "anchor")?.get("ids").is_none() {
+            delete(tx, &id)?;
+            deleted = true;
+        }
+    }
+    Ok(deleted)
+}
+
+/// Takes `id`, on a cell of the sheet named `sheet` that is there no more, off it: a thread stays
+/// without a cell, a note goes with its own.
+pub(crate) fn lose(tx: &mut Tx<'_>, id: &ObjectId, sheet: &str) -> KdmResult<()> {
+    if tx.get(id, "kind")? == json!("note") {
+        return delete(tx, id);
+    }
+    let label = tx.get(id, "anchor")?.get("label").and_then(Value::as_str).unwrap_or_default().to_owned();
+    set(tx, id, "anchor", json!({ "label": format!("{}!{label}", quote_sheet(sheet)) }))?;
+    set(tx, id, "address", Value::Null)?;
+    set(tx, id, "range", Value::Null)?;
+    Ok(())
+}
+
+/// The threads of `kdm_state` that are on no cell: all but `placed`, the ones on one. `named`: a
+/// sheet's name by its object.
+pub(crate) fn read_lost(kdm_state: &KdmState, placed: &HashSet<ObjectId>, named: impl Fn(&str) -> Option<String>) -> Vec<LostThread> {
+    let mut out = Vec::new();
+    for id in kdm_state.objects_of_type(THREAD).into_iter().filter(|id| !placed.contains(id)) {
+        let Some(comment) = read(kdm_state, &id).filter(|comment| comment.threaded) else { continue };
+        let anchor = kdm_state.get(&id, "anchor").unwrap_or_default();
+        let said = |key: &str| anchor.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+        // One a merge left on a deleted cell still names its objects, and its cell without a sheet.
+        let sheet = anchor.pointer("/ids/0").and_then(Value::as_str).and_then(&named);
+        let label = match sheet {
+            Some(sheet) => format!("{}!{}", quote_sheet(&sheet), said("label")),
+            None => said("label"),
+        };
+        out.push(LostThread { label, quote: said("quote"), comment });
+    }
+    out
 }
 
 /// Deletes the threads [`write`] set aside that no cell took. Answers whether it deleted any.
@@ -453,6 +553,8 @@ pub(crate) fn read(kdm_state: &KdmState, id: &ObjectId) -> Option<Comment> {
             stroke: v.get("stroke").and_then(Value::as_str).unwrap_or_default().to_owned(),
         })
     });
+    // Its own comment does not name the thread: the one that opened it was deleted.
+    let own = info.id.is_empty() || kition_sheet_model::thread_key(&kition_sheet_model::comment_key(&info.id, String::new)) == id.as_str();
     let mut comment = Comment {
         author,
         text,
@@ -467,6 +569,7 @@ pub(crate) fn read(kdm_state: &KdmState, id: &ObjectId) -> Option<Comment> {
         shape,
         // Its range, by its lines, is the reader's to find (see [`range_keys`]).
         range: None,
+        thread: if own { String::new() } else { id.to_string() },
     };
     comment.tidy();
     Some(comment)

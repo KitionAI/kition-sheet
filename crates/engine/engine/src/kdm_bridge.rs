@@ -33,10 +33,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kdm_model::SheetSession;
+use kdm_model::kition_kit::comments::Role;
 use kdm_model::kition_kit::kdm::{ObjectId, Origin, UndoScope, Version};
 use kdm_model::kition_kit::session::{Damage, MemoryBlobs};
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
-use kition_sheet_model::{StructuralEdit, Workbook};
+use kition_sheet_model::{Comment, StructuralEdit, Workbook};
 
 use crate::opened::Opened;
 use crate::{DocState, EngineError, HistoryEntry, Result, Selection, Session};
@@ -626,6 +627,16 @@ impl Session {
         self.comment_view = on;
     }
 
+    /// What the person may do with comments ([`Session::set_comment_only`],
+    /// [`Session::set_comment_view`]); who acts for them may do no more.
+    pub fn comment_role(&self) -> Role {
+        match (self.comment_view, self.comment_only) {
+            (true, _) => Role::View,
+            (false, true) => Role::Comment,
+            (false, false) => Role::Edit,
+        }
+    }
+
     /// The person's display name (`setCommentName`; empty clears it): a comment whose writer is
     /// only this name is theirs ([`Session::set_comment_identity`] without a name takes it).
     pub fn set_comment_name(&mut self, name: &str) {
@@ -949,12 +960,17 @@ impl Session {
             if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
+            if plain_text.is_none() {
+                keep_lost_threads(kdm.workbook(), &mut wb);
+            }
             let matches = !file_unchanged && file_matches(kdm, name, &wb)?;
             if file_unchanged || matches {
                 kdm.restore_file_view(&wb);
                 // A plain-text file holds no comment: those a KDM state stored for it before go.
-                if plain_text.is_some() && kdm.workbook().sheets.iter().any(|sheet| !sheet.comments.is_empty()) {
+                let comments = |wb: &Workbook| !wb.lost_threads.is_empty() || wb.sheets.iter().any(|sheet| !sheet.comments.is_empty());
+                if plain_text.is_some() && comments(kdm.workbook()) {
                     let mut held = kdm.workbook().clone();
+                    held.lost_threads.clear();
                     for sheet in held.sheets.iter_mut().filter(|sheet| !sheet.comments.is_empty()) {
                         Arc::make_mut(sheet).comments.clear();
                     }
@@ -991,6 +1007,25 @@ fn keep_comments(held: &Workbook, file: &mut Workbook) {
     file.persons = held.persons.clone();
 }
 
+/// `held`'s threads without a cell put into `file`: no file has a place for one, so the KDM state's
+/// are the workbook's whatever the file says. One whose comments the file has on a cell is there.
+fn keep_lost_threads(held: &Workbook, file: &mut Workbook) {
+    let there: std::collections::HashSet<String> = file.sheets.iter().flat_map(|sheet| sheet.comments.values()).flat_map(Comment::ids).collect();
+    let lost = held.lost_threads.iter().filter(|lost| !lost.comment.ids().any(|id| there.contains(&id)));
+    for lost in lost {
+        // The people it mentions, whom the file lists for its own comments only.
+        let infos = std::iter::once(&lost.comment.info).chain(&lost.comment.reply_info);
+        for mention in infos.flat_map(|info| &info.mentions) {
+            if !file.persons.iter().any(|person| person.id == mention.person)
+                && let Some(person) = held.persons.iter().find(|person| person.id == mention.person)
+            {
+                file.persons.push(person.clone());
+            }
+        }
+        file.lost_threads.push(lost.clone());
+    }
+}
+
 /// Whether `file` (read from the file `name`) is what the KDM state holds: its content, or (`.xlsx`
 /// and the other formats keep less than the KDM state, and lose nothing it holds twice) what the
 /// KDM state's view saves as `name` and reads back, compared id-blind without formula results or
@@ -1000,6 +1035,7 @@ fn file_matches(kdm: &SheetSession, name: &str, file: &Workbook) -> Result<bool>
         return Ok(true);
     }
     let saved = crate::io::save_bytes(kdm.workbook(), name)?;
-    let (again, _) = crate::io::open_bytes(name, &saved)?;
+    let (mut again, _) = crate::io::open_bytes(name, &saved)?;
+    keep_lost_threads(kdm.workbook(), &mut again);
     Ok(kdm_model::normalize(&again) == kdm_model::normalize(file))
 }

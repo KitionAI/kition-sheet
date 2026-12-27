@@ -483,7 +483,7 @@ pub(crate) fn sheet_of(s: &Session, p: &Json, key: &str) -> Result<usize> {
 }
 
 /// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`), for one area; [`areas`] reads several.
-pub(crate) fn split_sheet(r: &str) -> (Option<String>, &str) {
+pub fn split_sheet(r: &str) -> (Option<String>, &str) {
     let Some((name, body)) = r.rsplit_once('!') else { return (None, r) };
     let quoted = name.strip_prefix('\'').and_then(|name| name.strip_suffix('\''));
     (Some(quoted.unwrap_or(name).replace("''", "'")), body)

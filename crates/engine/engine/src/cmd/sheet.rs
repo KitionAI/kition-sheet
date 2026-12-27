@@ -686,12 +686,13 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
         cx.moves_only = true;
         let filters = cx.wb.sheet(sheet).map(super::data::filter_scopes).unwrap_or_default();
         for &(at, count) in &runs {
+            let block = match axis {
+                Axis::Rows => RangeRef::rows(at, (at + count - 1).min(MAX_ROWS - 1)),
+                Axis::Cols => RangeRef::cols(at, (at + count - 1).min(MAX_COLS - 1)),
+            };
+            super::insert::lose_threads(&mut cx.wb, sheet, block);
             {
                 let sh = cx.sheet_mut(sheet)?;
-                let block = match axis {
-                    Axis::Rows => RangeRef::rows(at, (at + count - 1).min(MAX_ROWS - 1)),
-                    Axis::Cols => RangeRef::cols(at, (at + count - 1).min(MAX_COLS - 1)),
-                };
                 sh.take_cells(block);
                 match axis {
                     Axis::Rows => sh.cells.shift_rows(at + count, -(count as i64)),
@@ -755,6 +756,7 @@ pub(super) fn delete_cells(s: &mut Session, p: &Json) -> Result<Json> {
     let out = edit(s, |cx| {
         cx.moves_only = true;
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
+        super::insert::lose_threads(&mut cx.wb, sheet, r);
         {
             let sh = cx.sheet_mut(sheet)?;
             sh.take_cells(r);
@@ -870,6 +872,7 @@ fn delete_sheet(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc_mut()?;
     edit_doc(d, |cx| {
         cx.moves_only = true;
+        super::insert::lose_threads(&mut cx.wb, i, RangeRef::new(CellRef::new(0, 0), CellRef::new(MAX_ROWS - 1, MAX_COLS - 1)));
         cx.wb.sheets.remove(i);
         for si in 0..cx.wb.sheets.len() {
             let keys: Vec<(CellRef, Arc<kition_sheet_model::Formula>)> =

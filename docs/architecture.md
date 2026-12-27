@@ -398,7 +398,16 @@ and its box (`shape`). Nothing in the content
 points at a thread: a sheet's comments are the threads anchored on it, and a person who may only
 comment changes only these objects. A thread's tool id is `thread:<id>` and a comment's
 `comment:<id>`, the ids `comment.list` and the comment commands give; rows and columns moving keep
-the thread's `address` and label current; a comment on a deleted cell goes with it.
+the thread's `address` and label current. A thread whose cells are deleted stays, `orphaned` in
+`comment.list` (KitCommon CM-C4): its anchor has the label and what the cell showed, and names no
+objects (`Workbook::lost_threads`); one about a range of which cells are left goes to the first of
+them, and a note goes with its cell. The panel shows such a thread, `comment.move` puts it on another
+cell, and an `.xlsx` has no place for it: the document's KDM state keeps it. A comment that opened its
+thread is deleted alone while others are left, and the thread keeps its id.
+
+An agent and a host's steps call the seven commands of KitCommon section 3 in the form of every kit
+(`bindings/wasm/src/agent_comments.rs`): a thread or a comment by its `id`, a place by its `anchor`,
+never the selection. The editor's own calls name a cell or mean the selection.
 
 An `.xlsx` carries a thread as [MS-XLSX] gives it: the sheet's threaded comments part (each comment
 with its `id`, `personId`, `dT` and mentions, the replies with `parentId`, `done` when resolved),
@@ -420,7 +429,10 @@ Who may change a comment follows the host's `document.comments` (`setCommentIden
 `setCommentOnly`, from `web/src/engine.ts`): the person writes as themselves whatever a call
 names; only a comment's author edits its text (by principal for one written here, by name for
 one read from a file); anyone who may comment resolves and reopens any thread (KitCommon CM-C12);
-an editor deletes and moves any thread, a commenter only their own and none in bulk. An agent or the host keeps its rights; a session that knows no one checks nothing.
+an editor deletes and moves any thread, a commenter only their own and none in bulk. An agent
+writes under an id of its own (`agent:<person>`, `kition_kit::comments::author_of`), so it edits the
+text of its own comments only, and what it may delete and move follows the person it works for; so do a
+host's steps. A person no one names, in a session that knows no one, is checked for nothing.
 
 In the editor (`web/src/CommentMarks.tsx`) a thread is marked by its cell's corner; a thread about
 a range is outlined while its marker is hovered or it is selected. A resolved thread is marked only

@@ -118,6 +118,9 @@ pub struct Workbook {
     /// writer's own, [`crate::Person`] for a name with `providerId="None"`) is not listed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub persons: Vec<crate::Person>,
+    /// The threads whose cells were deleted, oldest first ([`Workbook::sort_lost_threads`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lost_threads: Vec<crate::LostThread>,
 }
 
 /// The table styles of a workbook (SpreadsheetML `tableStyles`): the styles the file defines and
@@ -329,6 +332,7 @@ impl Workbook {
             extensions: Extensions::default(),
             kept: crate::KeptParts::default(),
             persons: Vec::new(),
+            lost_threads: Vec::new(),
         }
     }
     pub fn sheet(&self, i: usize) -> Option<&Sheet> {
@@ -381,7 +385,7 @@ impl Workbook {
     /// by its id ([`crate::comment_key`]), which the file keeps. A note without one is named by its
     /// place, as the file keeps no id for it.
     pub fn number_comments(&mut self) {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<String> = self.lost_threads.iter().flat_map(|lost| lost.comment.ids()).collect();
         for sheet in &mut self.sheets {
             let mut cells: Vec<kition_sheet_core::CellRef> = sheet.comments.keys().copied().collect();
             cells.sort_by_key(|c| (c.row, c.col));
@@ -415,6 +419,14 @@ impl Workbook {
                 c.tidy();
             }
         }
+    }
+    /// Puts the threads without a cell in the order they were started: a thread's, its first
+    /// comment's time and id.
+    pub fn sort_lost_threads(&mut self) {
+        self.lost_threads.sort_by(|a, b| {
+            let key = |lost: &crate::LostThread| (lost.comment.info.created.clone(), lost.comment.info.id.clone());
+            key(a).cmp(&key(b))
+        });
     }
     pub fn active(&self) -> Option<&Sheet> {
         self.sheet(self.active_sheet)

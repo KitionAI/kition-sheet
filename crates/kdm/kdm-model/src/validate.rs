@@ -145,10 +145,11 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
                 }
             }
         }
-        // A comment goes with its cell.
+        // A note goes with its cell; a thread stays, without one.
+        let name = tx.get(sheet, "name")?.as_str().unwrap_or_default().to_owned();
         for (key, thread) in crate::comments::entries(tx, sheet)? {
             if !valid_key(&key, rows, cols) {
-                crate::comments::delete(tx, &thread)?;
+                crate::comments::lose(tx, &thread, &name)?;
                 wrote = true;
             }
         }

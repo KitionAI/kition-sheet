@@ -3,15 +3,16 @@
 //! replies, each with its writer's name and an empty principal when the engine wrote it; `kind`
 //! says note or thread. Nothing in the sheet points at it. Rows inserted above move it with its
 //! cell (its address and label follow), and a thread another writer made through the object model
-//! reads as that cell's comment.
+//! reads as that cell's comment. A thread whose cell is deleted stays the same object, its anchor what
+//! the cell was.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod common;
 
-use common::{SharedBlobs, assert_kdm_state_clean, at, edit, first, insert_rows, peer, rich, sync};
+use common::{SharedBlobs, assert_kdm_state_clean, at, delete_rows, edit, first, insert_rows, peer, rich, sync};
 use kition_kit::kdm::Origin;
-use kition_sheet_model::{Comment, CommentInfo};
+use kition_sheet_model::{Comment, CommentInfo, LostThread};
 use serde_json::json;
 
 /// A thread the engine made: it has its own id (a GUID), which names its objects wherever its cell
@@ -185,4 +186,84 @@ fn what_the_file_says_of_a_comment_reaches_the_peer() {
     let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap();
     assert_eq!(read.sheets[0].comments.get(&at("E2")), Some(&note));
     assert_kdm_state_clean(a.kdm_state());
+}
+
+/// Row `at` of the first sheet deleted, the threads on it told of in `lost` as the engine tells of them.
+fn delete_row(wb: &mut kition_sheet_model::Workbook, at: u32, lost: Vec<LostThread>) -> Vec<kdm_model::StructuralEdit> {
+    for thread in &lost {
+        let ids: Vec<String> = thread.comment.ids().collect();
+        wb.sheet_mut(0).unwrap().comments.retain(|_, comment| !comment.ids().any(|id| ids.contains(&id)));
+    }
+    wb.lost_threads.extend(lost);
+    vec![delete_rows(wb, 0, at, 1)]
+}
+
+fn lost(comment: Comment) -> LostThread {
+    LostThread { label: "Data!C5".into(), quote: "7".into(), comment }
+}
+
+/// A thread whose row is deleted is the same object, on no cell: a peer reads it so, an undo puts it
+/// back, and only deleting it takes it out.
+#[test]
+fn a_thread_without_a_cell_is_the_same_object_with_what_its_cell_was() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), thread());
+        vec![]
+    });
+    let mut b = peer(&a, 2, &blobs);
+    let held = a.kdm_state().objects_of_type("CommentThread");
+    edit(&mut a, &blobs, |wb| delete_row(wb, 4, vec![lost(thread())]));
+    let kdm_state = a.kdm_state();
+    assert_eq!(kdm_state.objects_of_type("CommentThread"), held, "the same thread");
+    assert_eq!(kdm_state.get(&held[0], "anchor").unwrap(), json!({ "label": "Data!C5", "quote": "7" }));
+    assert_eq!(kdm_state.get(&held[0], "address").unwrap(), json!(null));
+    assert_kdm_state_clean(kdm_state);
+    sync(&mut a, &mut b);
+    assert_eq!(b.model().workbook.lost_threads, [lost(thread())]);
+    let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap();
+    assert_eq!(read.lost_threads, [lost(thread())]);
+    assert!(read.sheets[0].comments.is_empty());
+    edit(&mut b, &blobs, |wb| {
+        wb.lost_threads.clear();
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    assert!(a.model().workbook.lost_threads.is_empty());
+    assert!(a.kdm_state().objects_of_type("CommentThread").is_empty() && a.kdm_state().objects_of_type("Comment").is_empty());
+}
+
+/// One deletes the row while another answers the thread on it, or starts one there: both threads stay.
+#[test]
+fn what_another_writes_on_a_row_that_is_deleted_stays() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), thread());
+        vec![]
+    });
+    let mut b = peer(&a, 2, &blobs);
+    edit(&mut a, &blobs, |wb| delete_row(wb, 4, vec![lost(thread())]));
+    let started =
+        Comment { info: CommentInfo { id: "{5A1D7C00-0000-4000-8000-0000000000B2}".into(), ..Default::default() }, replies: vec![], ..thread() };
+    edit(&mut b, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.get_mut(&at("C5")).unwrap().push_reply("Cy".into(), "Not yet".into(), CommentInfo::default());
+        sheet.comments.insert(at("D5"), started.clone());
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    for session in [&a, &b] {
+        let wb = &session.model().workbook;
+        assert!(wb.sheets[0].comments.is_empty(), "{:?}", wb.sheets[0].comments);
+        let threads: Vec<(&str, usize)> = wb.lost_threads.iter().map(|lost| (lost.label.as_str(), lost.comment.replies.len())).collect();
+        assert_eq!(threads.iter().filter(|thread| **thread == ("Data!C5", 2)).count(), 1, "the answer is in its thread: {threads:?}");
+        assert_eq!(threads.iter().filter(|thread| **thread == ("Data!D5", 0)).count(), 1, "the new thread is there: {threads:?}");
+        assert_kdm_state_clean(session.kdm_state());
+    }
 }

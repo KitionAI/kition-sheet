@@ -1,6 +1,7 @@
 //! Insert tab: tables, charts, sparklines, pictures, shapes, hyperlinks, comments and notes,
 //! conditional formatting (Home › Styles) and symbols.
 
+use kdm_model::kition_kit::comments::{Caller, Role, is_own};
 use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
@@ -257,7 +258,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Delete Comment",
             ["Review", "Comments"],
             None,
-            "{id?, comment?, cell?, range?} — the comment `id` (`comment:…`; the thread's first takes the thread with it) or the thread `id` (`thread:…`, its reply `comment`), else every thread in `cell`, `range` or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs",
+            "{id?, comment?, cell?, range?} — the comment `id` (`comment:…`; the thread's others stay, and the thread goes with its last) or the thread `id` (`thread:…`, its reply `comment`), else every thread in `cell`, `range` or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs",
             can_comment,
             delete_comment
         ),
@@ -288,8 +289,8 @@ pub fn specs() -> Vec<CommandSpec> {
             can_comment,
             show_note
         ),
-        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, comments: [{id, author, name, body, created?, mentions?: [{person, name, start, length}]}]}] (`id`: the thread's, `thread:…`; `comments[].id`: the comment's, `comment:…`, the id the file keeps; `anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known)", has_doc, list_comments),
-        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id?, cell?} → {id, cell}: selects the thread's cell (`id`: the thread's, `thread:…`; or `cell`: its cell or any cell of its range), and a range thread's range", has_doc, |s, p| goto_comment(s, p, 0)),
+        cmd!(query "comment.list", "Comments", [], None, "{resolved?: bool, author?} → [{id, anchor, resolved, note, shown?, orphaned?, comments: [{id, author, name?, body, created?, mentions?: [{person, name, start, length}]}]}] (`id`: the thread's, `thread:…`; `orphaned`: its cells were deleted, and its anchor is what they were; `comments[].id`: the comment's, `comment:…`, the id the file keeps; `anchor.label`: a thread's range when it is about one; `created`: when the comment was written, left out when not known; `name`: left out when `author` is all that is known; `author` keeps the threads with a comment of this author, as `author` gives them)", has_doc, list_comments),
+        cmd!(noundo "comment.goto", "Go to Comment", [], None, "{id?, cell?} → {id, cell?}: selects the thread's cell (`id`: the thread's, `thread:…`; or `cell`: its cell or any cell of its range), and a range thread's range", has_doc, |s, p| goto_comment(s, p, 0)),
         cmd!(noundo "comment.next", "Next Comment", ["Review", "Comments"], None, "{id?} → {id, cell}: the thread after `id` (`thread:…`; else after the active cell), round to the first", has_doc, |s, p| goto_comment(s, p, 1)),
         cmd!(noundo "comment.previous", "Previous Comment", ["Review", "Comments"], None, "{id?} → {id, cell}: the thread before `id` (`thread:…`; else before the active cell), round to the last", has_doc, |s, p| goto_comment(s, p, -1)),
         cmd!(noundo "view.comments", "Comments", ["Review", "Comments"], None, "{value?: bool} → {value}: shows or hides the comments panel (without `value`: toggles)", has_doc, show_comments),
@@ -1973,8 +1974,55 @@ const THREAD: &str = "thread:";
 /// The prefix of a comment's id, `comment:<id>`.
 const COMMENT: &str = "comment:";
 
-/// A thread as the comment commands name it: its sheet and cell, its id (`thread:…`) and its
-/// comments' (`comment:…`), the first comment's first.
+/// Where a thread is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum On {
+    /// On a cell of a sheet, by the sheet's place in the workbook.
+    Cell(usize, CellRef),
+    /// On none, its cells deleted: its place among the workbook's lost threads
+    /// ([`Workbook::lost_threads`]).
+    Lost(usize),
+}
+
+impl On {
+    pub fn thread(self, wb: &Workbook) -> Option<&Comment> {
+        match self {
+            On::Cell(sheet, at) => wb.sheet(sheet)?.comments.get(&at),
+            On::Lost(place) => wb.lost_threads.get(place).map(|lost| &lost.comment),
+        }
+    }
+
+    fn thread_mut(self, wb: &mut Workbook) -> Result<&mut Comment> {
+        let found = match self {
+            On::Cell(sheet, at) => wb.sheet_mut(sheet).and_then(|sheet| sheet.comments.get_mut(&at)),
+            On::Lost(place) => wb.lost_threads.get_mut(place).map(|lost| &mut lost.comment),
+        };
+        found.ok_or_else(no_comment)
+    }
+
+    /// The cell it is on, or the one it was on, with its sheet.
+    fn label(self, wb: &Workbook) -> String {
+        match self {
+            On::Cell(sheet, at) => cell_id(wb, sheet, at),
+            On::Lost(place) => wb.lost_threads.get(place).map(|lost| lost.label.clone()).unwrap_or_default(),
+        }
+    }
+}
+
+/// The refusal of a command that names a cell without a comment.
+fn no_comment() -> EngineError {
+    EngineError::Other("There's no comment in this cell.".into())
+}
+
+/// A thread as the comment commands name it: where it is, its id (`thread:…`) and its comments'
+/// (`comment:…`), the first comment's first.
+pub struct Thread {
+    pub on: On,
+    pub id: String,
+    pub comments: Vec<String>,
+}
+
+/// A thread on a cell ([`Thread`]): its sheet and cell, its id and its comments'.
 pub struct NamedThread {
     pub sheet: usize,
     pub at: CellRef,
@@ -1982,99 +2030,142 @@ pub struct NamedThread {
     pub comments: Vec<String>,
 }
 
-/// Every thread of the workbook in order ([`threads`]), named as `comment.list`, the comment
-/// commands and the comments part name them: a comment by the KDM object id derived from its own
-/// id ([`kition_sheet_model::comment_key`], the threaded comment's GUID the file keeps), a thread by
-/// one derived from its first comment's ([`kition_sheet_model::thread_key`]). They are the ids of the KDM state's
-/// `CommentThread` and `Comment` objects, so the embed's comment events (`thread:<id>`,
-/// `comment:<id>`) name them alike. A comment whose id a comment before it has (a file that names
-/// one twice) is named by one made from its place, so the workbook names each comment once.
-pub fn named_threads(wb: &Workbook) -> Vec<NamedThread> {
+/// Every thread of the workbook in order ([`threads`], then the ones whose cells were deleted),
+/// named as `comment.list`, the comment commands and the comments part name them: a comment by the
+/// KDM object id derived from its own id ([`kition_sheet_model::comment_key`], the threaded
+/// comment's GUID the file keeps), a thread by one derived from the id of the comment that opened
+/// it ([`kition_sheet_model::thread_key`]), which it keeps when that comment is deleted. They are
+/// the ids of the KDM state's `CommentThread` and `Comment` objects, so the embed's comment events
+/// (`thread:<id>`, `comment:<id>`) name them alike. A comment whose id a comment before it has (a
+/// file that names one twice) is named by one made from its place, so the workbook names each
+/// comment once.
+pub fn every_thread(wb: &Workbook) -> Vec<Thread> {
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for (si, at) in threads(wb) {
-        let Some(sheet) = wb.sheet(si) else { continue };
-        let Some(c) = sheet.comments.get(&at) else { continue };
+    let on_cells = threads(wb).into_iter().map(|(sheet, at)| On::Cell(sheet, at));
+    for on in on_cells.chain((0..wb.lost_threads.len()).map(On::Lost)) {
+        let Some(c) = on.thread(wb) else { continue };
+        let place = match on {
+            On::Cell(sheet, at) => format!("{}!{at}", wb.sheet(sheet).map_or(0, |sheet| sheet.sheet_id)),
+            On::Lost(_) => on.label(wb),
+        };
         let ids = std::iter::once(c.info.id.clone()).chain((0..c.replies.len()).map(|i| c.reply_info(i).id));
         let keys: Vec<String> = ids
             .enumerate()
             .map(|(n, id)| {
-                let key = comment_key(&id, || format!("{}!{at}/{n}", sheet.sheet_id));
+                let key = comment_key(&id, || format!("{place}/{n}"));
                 if seen.insert(key.clone()) {
                     return key;
                 }
-                let again = comment_key("", || format!("{}!{at}/{n}/again/{key}", sheet.sheet_id));
+                let again = comment_key("", || format!("{place}/{n}/again/{key}"));
                 seen.insert(again.clone());
                 again
             })
             .collect();
         let Some(first) = keys.first() else { continue };
-        let id = format!("{THREAD}{}", thread_key(first));
-        out.push(NamedThread { sheet: si, at, id, comments: keys.iter().map(|key| format!("{COMMENT}{key}")).collect() });
+        let key = if c.thread.is_empty() { thread_key(first) } else { c.thread.clone() };
+        out.push(Thread { on, id: format!("{THREAD}{key}"), comments: keys.iter().map(|key| format!("{COMMENT}{key}")).collect() });
     }
     out
 }
 
-/// The thread on `at` of `sheet`, named ([`named_threads`]).
-fn named_at(wb: &Workbook, sheet: usize, at: CellRef) -> Option<NamedThread> {
-    named_threads(wb).into_iter().find(|t| (t.sheet, t.at) == (sheet, at))
+/// The threads of [`every_thread`] that are on a cell.
+pub fn named_threads(wb: &Workbook) -> Vec<NamedThread> {
+    every_thread(wb)
+        .into_iter()
+        .filter_map(|Thread { on, id, comments }| match on {
+            On::Cell(sheet, at) => Some(NamedThread { sheet, at, id, comments }),
+            On::Lost(_) => None,
+        })
+        .collect()
 }
 
-/// What `id` names (`thread:…` or `comment:…`, as `comment.list` gives them): its thread's sheet
-/// and cell and, for a comment, its place in the thread (0 the first, 1 its first reply, …).
-fn named(wb: &Workbook, id: &str) -> Option<(usize, CellRef, Option<usize>)> {
-    named_threads(wb).into_iter().find_map(|t| {
+/// The thread at `on`, named ([`every_thread`]).
+fn named_at(wb: &Workbook, on: On) -> Option<Thread> {
+    every_thread(wb).into_iter().find(|t| t.on == on)
+}
+
+/// What `id` names (`thread:…` or `comment:…`, as `comment.list` gives them): where its thread is
+/// and, for a comment, its place in the thread (0 the first, 1 its first reply, …).
+fn named(wb: &Workbook, id: &str) -> Option<(On, Option<usize>)> {
+    every_thread(wb).into_iter().find_map(|t| {
         if t.id == id {
-            return Some((t.sheet, t.at, None));
+            return Some((t.on, None));
         }
-        t.comments.iter().position(|c| c == id).map(|n| (t.sheet, t.at, Some(n)))
+        t.comments.iter().position(|c| c == id).map(|n| (t.on, Some(n)))
     })
 }
 
 /// The cell, with its sheet (`Sheet1!B4`), of the thread `id` names or holds the comment `id`
-/// names (`thread:…`, `comment:…`, as `comment.list` gives them).
+/// names (`thread:…`, `comment:…`, as `comment.list` gives them); `None` for one whose cells were
+/// deleted.
 pub fn cell_named(wb: &Workbook, id: &str) -> Option<String> {
-    named(wb, id).map(|(si, at, _)| cell_id(wb, si, at))
+    match named(wb, id)?.0 {
+        On::Cell(sheet, at) => Some(cell_id(wb, sheet, at)),
+        On::Lost(_) => None,
+    }
 }
 
-/// The call's thread, as `cell` names it, and its comment, as `comment` names its place: `id` (a
-/// thread's `thread:…`; for `comment.edit` and `comment.delete` a comment's `comment:…` too, as
-/// `comment.list` gives them), a comment's `comment` (`comment:…`) and the anchor's sheet and cell
-/// (`anchor.page`, `anchor.label`) become `cell`, a comment's place `comment`.
+/// The call's cell, as `cell` names it: the cell of the thread `id` names (`thread:…`, as
+/// `comment.list` gives it) and the anchor's sheet and cell (`anchor.page`, `anchor.label`) become
+/// `cell`.
 fn thread_params(s: &Session, p: &Json, cmd: &str) -> Result<Json> {
     let mut out = p.clone();
     let Some(map) = out.as_object_mut() else { return Ok(out) };
-    let wb = &s.doc()?.wb;
-    let either = matches!(cmd, "comment.edit" | "comment.delete");
+    if let Some(id) = p.get("id") {
+        let cell = match thread_named(&s.doc()?.wb, id, false, cmd)?.0 {
+            On::Cell(sheet, at) => cell_id(&s.doc()?.wb, sheet, at),
+            On::Lost(_) => return Err(bad(cmd, "the cells of this thread were deleted: comment.move puts it on another cell")),
+        };
+        map.insert("cell".into(), json!(cell));
+    } else if let Some(anchor) = p.get("anchor").filter(|_| cmd != "comment.move") {
+        map.insert("cell".into(), json!(anchor_cell(anchor, cmd)?));
+    }
+    Ok(out)
+}
+
+/// What the parameter `id` names: a thread, or for `either` a comment too, with its place in it.
+fn thread_named(wb: &Workbook, id: &Json, either: bool, cmd: &str) -> Result<(On, Option<usize>)> {
     let what = if either {
         "a thread's id (`thread:…`) or a comment's (`comment:…`), as comment.list gives them"
     } else {
         "a thread's id, `thread:…` as comment.list gives it"
     };
+    let id = id.as_str().ok_or_else(|| bad(cmd, format!("`id` is {what}")))?;
+    named(wb, id).filter(|(_, n)| either || n.is_none()).ok_or_else(|| bad(cmd, format!("no thread `{id}`: `id` is {what}")))
+}
+
+/// The thread a call acts on and the comment of it the call names (its place in the thread, 0 the
+/// first): by `id` (a thread's; for `comment.edit` and `comment.delete` a comment's too) and
+/// `comment` (a comment's id, or its place), wherever the thread is; else by its anchor's cell or
+/// by `cell`, which any cell of a thread's range is; else the active cell.
+fn addressed(s: &Session, p: &Json, cmd: &str) -> Result<(On, Option<usize>)> {
+    let wb = &s.doc()?.wb;
+    let either = matches!(cmd, "comment.edit" | "comment.delete");
+    let mut found = match p.get("id") {
+        Some(id) => Some(thread_named(wb, id, either, cmd)?),
+        None => None,
+    };
     let mut place = None;
-    if let Some(id) = p.get("id") {
-        let id = id.as_str().ok_or_else(|| bad(cmd, format!("`id` is {what}")))?;
-        let (si, at, n) =
-            named(wb, id).filter(|(_, _, n)| either || n.is_none()).ok_or_else(|| bad(cmd, format!("no thread `{id}`: `id` is {what}")))?;
-        map.insert("cell".into(), json!(cell_id(wb, si, at)));
-        place = n;
-    } else if let Some(anchor) = p.get("anchor").filter(|_| cmd != "comment.move") {
-        map.insert("cell".into(), json!(anchor_cell(anchor, cmd)?));
-    }
-    if let Some(comment) = p.get("comment").and_then(Json::as_str).filter(|c| c.starts_with(COMMENT)) {
-        let (si, at, n) = named(wb, comment)
-            .ok_or_else(|| bad(cmd, format!("no comment `{comment}`: `comment` is a comment's id, `comment:…` as comment.list gives it")))?;
-        let cell = json!(cell_id(wb, si, at));
-        if p.get("id").is_some() && map.get("cell") != Some(&cell) {
-            return Err(bad(cmd, format!("the comment `{comment}` is not in the thread `id` names")));
+    match p.get("comment").filter(|_| either) {
+        Some(Json::String(comment)) if comment.starts_with(COMMENT) => {
+            let (on, n) = named(wb, comment)
+                .ok_or_else(|| bad(cmd, format!("no comment `{comment}`: `comment` is a comment's id, `comment:…` as comment.list gives it")))?;
+            if found.is_some_and(|(thread, _)| thread != on) {
+                return Err(bad(cmd, format!("the comment `{comment}` is not in the thread `id` names")));
+            }
+            found = Some((on, n));
         }
-        map.insert("cell".into(), cell);
-        place = n;
+        Some(_) => place = comment_index(p, cmd)?,
+        None => {}
     }
-    if let Some(n) = place {
-        map.insert("comment".into(), json!(n));
+    if let Some((on, n)) = found {
+        return Ok((on, n.or(place)));
     }
-    Ok(out)
+    let p = &thread_params(s, p, cmd)?;
+    let sheet = target_sheet(s, p)?;
+    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
+    Ok((On::Cell(sheet, covering(s, sheet, at)?), place))
 }
 
 /// The cell an anchor names (CM-C3): `label` (`Sheet1!B4`, `B4`, a range's first cell) on the sheet
@@ -2110,59 +2201,61 @@ fn on_behalf(s: &Session) -> bool {
     matches!(s.origin().kind, kdm_model::kition_kit::kdm::OriginKind::Agent | kdm_model::kition_kit::kdm::OriginKind::System)
 }
 
+/// Who runs a comment command, by the one rule of every kit
+/// (`kition_kit::comments::Caller::serving`), and what they may do. The person writes as the
+/// identity the host gave the session, else as the local person; the agent of that person as
+/// itself (`agent:<person>`), and so does the host.
+fn caller(s: &Session) -> Caller {
+    let person = person(s).map(|(_, name)| name).filter(|name| !name.trim().is_empty()).or_else(|| s.comment_name.clone());
+    let caller = Caller::serving(&s.origin(), s.comment_role(), person.as_deref());
+    match &s.comment_identity {
+        Some((me, _)) if caller.person && !me.is_empty() => Caller { principal: me.clone(), ..caller },
+        _ => caller,
+    }
+}
+
 /// Who writes a comment: `(display name, principal)`. The person writes as themselves, the
 /// identity the host gave the session, whatever `author` and `name` the call gives (decision D5);
-/// an agent, the host and a session that knows no one name the writer (`name`, else `author`),
-/// else the caller's name by the shared rule (`kition_kit::comments::Caller::serving`): an agent's
-/// own (its origin's label), and for a step the kit editor runs for its person (`ai/run`, which
-/// names no agent) the person's.
+/// where no one is known, the call names the writer (`name`, else `author`), and a call that names
+/// none is the local person's. An agent and the host write under their own id, their name the one
+/// they are known by. A writer without a name is shown by their id.
 fn comment_writer(s: &Session, p: &Json) -> (String, String) {
+    let caller = caller(s);
+    let named = comment_author(p);
     match &s.comment_identity {
-        Some((me, name)) if !on_behalf(s) => (if name.is_empty() { me.clone() } else { name.clone() }, me.clone()),
+        Some((me, name)) if caller.person => (if name.is_empty() { me.clone() } else { name.clone() }, me.clone()),
+        None if caller.person && !named.is_empty() => (named, String::new()),
         _ => {
-            let named = comment_author(p);
-            let named = if named.is_empty() { caller_name(s).unwrap_or_default() } else { named };
-            (named, String::new())
+            let name = Some(named).filter(|name| !name.is_empty()).or(caller.name).unwrap_or_else(|| caller.principal.clone());
+            (name, caller.principal)
         }
     }
 }
 
-/// The display name of the caller of a comment command that names none
-/// (`kition_kit::comments::Caller::serving`, with the name of the person the session serves).
-fn caller_name(s: &Session) -> Option<String> {
-    let person = person(s).map(|(_, name)| name).filter(|name| !name.trim().is_empty()).or_else(|| s.comment_name.clone());
-    let role = kdm_model::kition_kit::comments::Role::Edit;
-    kdm_model::kition_kit::comments::Caller::serving(&s.origin(), role, person.as_deref()).name
+/// The author of a comment as `comment.list` gives it: its writer's principal, else their name (a
+/// comment read from a file is its writer's by name).
+fn listed_author<'a>(name: &'a str, info: &'a CommentInfo) -> &'a str {
+    if info.principal.is_empty() { name } else { &info.principal }
 }
 
-/// Whether the person `(principal, display name)` wrote a comment: by its principal when it has
-/// one, else by name (a comment read from a file is its writer's by name).
-fn owns(who: &(String, String), name: &str, info: &CommentInfo) -> bool {
-    let (me, my_name) = who;
-    if !info.principal.is_empty() {
-        return info.principal == *me;
-    }
-    (!my_name.is_empty() && name == my_name) || (!me.is_empty() && name == me)
+/// Whether `who` wrote a comment (`kition_kit::comments::is_own`): by its principal when it has
+/// one, else a person's by name; an agent's by its id alone.
+fn owns(who: &Caller, name: &str, info: &CommentInfo) -> bool {
+    is_own(listed_author(name, info), Some(name), &who.principal, who.name.as_deref())
 }
 
-/// The person who may edit only their own comments' text: everyone, editor or commenter (D4,
-/// revised 2026-12-14); an agent or the host keeps its rights, a commenter's agent too only its
-/// person's own. `None`: nothing checked (no one known).
-fn text_owner(s: &Session) -> Option<(String, String)> {
-    if on_behalf(s) && !s.comment_only {
-        return None;
-    }
-    person(s)
+/// Whose comments are told apart: an agent and the host always change the text of their own
+/// comments only, and so does the person the host named, editor or commenter (D4, KitCommon
+/// CM-C12). `None`: a person no one knows, for whom nothing is checked.
+fn checked(s: &Session) -> Option<Caller> {
+    (on_behalf(s) || s.comment_identity.is_some()).then(|| caller(s))
 }
 
-/// The person who may delete and move only their own threads and comments: a commenter (D4,
+/// Who may delete and move only their own threads and comments: one who may only comment (D4,
 /// KitCommon CM-C12; resolving and reopening are anyone's who may comment); an editor any. `None`:
 /// nothing checked.
-fn thread_owner(s: &Session) -> Option<(String, String)> {
-    if !s.comment_only {
-        return None;
-    }
-    person(s)
+fn thread_owner(s: &Session) -> Option<Caller> {
+    checked(s).filter(|caller| caller.role == Role::Comment)
 }
 
 /// The person the host gave the session, their display name the editor's (`setCommentName`) when
@@ -2174,20 +2267,43 @@ fn person(s: &Session) -> Option<(String, String)> {
     })
 }
 
-/// Refuses a comment `who` did not write.
-fn check_owner(who: Option<&(String, String)>, name: &str, info: &CommentInfo, what: &str) -> Result<()> {
-    match who {
-        Some(who) if !owns(who, name, info) => Err(EngineError::Other(format!("Only its author may {what} this comment."))),
-        _ => Ok(()),
+/// Refuses comment `place` (0 the first) of the thread at `on` to one who did not write it; `what`
+/// is what they tried (`edit`, `delete`).
+fn check_owner(who: Option<&Caller>, wb: &Workbook, on: On, place: usize, what: &str) -> Result<()> {
+    let (Some(who), Some(c)) = (who, on.thread(wb)) else { return Ok(()) };
+    let Some((name, info)) = writers(c).nth(place) else { return Ok(()) };
+    if owns(who, &name, &info) {
+        return Ok(());
     }
+    if who.person {
+        return Err(EngineError::Other(format!("Only its author may {what} this comment.")));
+    }
+    let id = named_at(wb, on).and_then(|thread| thread.comments.get(place).cloned()).unwrap_or_default();
+    let does = if what == "edit" { "changes" } else { "deletes" };
+    let author = listed_author(&name, &info);
+    Err(EngineError::Other(format!("invalid-params: {id} is {author:?}'s: only its author {does} it; comment.reply answers it")))
+}
+
+/// Who wrote each comment of a thread: their name, and what else is known of it.
+fn writers(c: &Comment) -> impl Iterator<Item = (String, CommentInfo)> + '_ {
+    std::iter::once((c.author.clone(), c.info.clone())).chain(c.replies.iter().enumerate().map(|(i, (name, _))| (name.clone(), c.reply_info(i))))
 }
 
 /// Refuses a thread `who` did not write every comment of: one who may only comment deletes and
-/// moves only such a thread (KitCommon CM-C12).
-fn check_thread_owner(who: Option<&(String, String)>, c: &Comment, what: &str) -> Result<()> {
-    let Some(who) = who else { return Ok(()) };
-    let every = owns(who, &c.author, &c.info) && c.replies.iter().enumerate().all(|(i, (name, _))| owns(who, name, &c.reply_info(i)));
-    if every { Ok(()) } else { Err(EngineError::Other(format!("Only its author may {what} this thread: someone else wrote a comment in it."))) }
+/// moves only such a thread (KitCommon CM-C12). `what` is what they tried (`delete`, `move`).
+fn check_thread_owner(who: Option<&Caller>, wb: &Workbook, on: On, what: &str) -> Result<()> {
+    let (Some(who), Some(c)) = (who, on.thread(wb)) else { return Ok(()) };
+    let Some((place, (name, info))) = writers(c).enumerate().find(|(_, (name, info))| !owns(who, name, info)) else { return Ok(()) };
+    if who.person {
+        return Err(EngineError::Other(format!("Only its author may {what} this thread: someone else wrote a comment in it.")));
+    }
+    let thread = named_at(wb, on);
+    let comment = thread.as_ref().and_then(|thread| thread.comments.get(place).cloned()).unwrap_or_default();
+    Err(EngineError::Other(format!(
+        "invalid-params: {} holds {comment}, {:?}'s: one who may only comment {what}s a thread only when its every comment is their own; only its author deletes that comment",
+        thread.map(|thread| thread.id).unwrap_or_default(),
+        listed_author(&name, &info)
+    )))
 }
 
 /// Why a note takes no comment: a cell holds a note or a thread, and a note has no replies.
@@ -2202,9 +2318,9 @@ const THREAD_TAKES_NO_NOTE: &str = "This cell has a comment. A cell holds a note
 /// What a comment written now says besides its writer and text ([MS-XLSX] 2.6.208): its id and
 /// when it was written. The id is made from the time and what the comment is, so the same steps
 /// make the same ids.
-fn written_now(wb: &Workbook, sheet: usize, at: CellRef, index: usize, author: &str, text: &str) -> CommentInfo {
+fn written_now(wb: &Workbook, on: On, index: usize, author: &str, text: &str) -> CommentInfo {
     let created = kdm_model::kition_kit::comments::now();
-    let seed = format!("{created}/{}/{index}/{author}/{text}", cell_id(wb, sheet, at));
+    let seed = format!("{created}/{}/{index}/{author}/{text}", on.label(wb));
     CommentInfo { id: kition_sheet_model::guid(&seed), created, ..Default::default() }
 }
 
@@ -2321,20 +2437,35 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     if !threaded && p.get("mentions").is_some() {
         return Err(bad(cmd, NOTE_TAKES_NO_MENTIONS));
     }
+    // An agent and the host say where the comment goes; the selection is the person's.
+    let by_person = !on_behalf(s);
     // Neither a cell nor an anchor named: the comment is on the selection.
     let on_selection = ["cell", "anchor", "id"].iter().all(|key| p.get(*key).is_none());
     let p = &thread_params(s, p, cmd)?;
     let sheet = target_sheet(s, p)?;
     let d = s.doc()?;
     // A comment is on one cell: anchored on a selected range, it is on the range's active cell.
-    let active = (sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
+    let active =
+        (by_person && sheet == d.wb.active_sheet && anchor_range(p).is_some_and(|r| r.contains(d.selection.active))).then_some(d.selection.active);
     let at = active.or_else(|| cell_param(p, "cell")).unwrap_or(d.selection.active);
     let selected = (on_selection && sheet == d.wb.active_sheet)
         .then(|| d.selection.ranges.iter().rev().find(|r| r.contains(d.selection.active)).copied())
         .flatten();
-    // A comment on a cell of a thread's range goes to that thread, as one on the thread's own
-    // cell does (any cell of a range finds its thread); a note is about its cell alone.
-    let at = if threaded { covering(s, sheet, at)? } else { at };
+    // The person's comment on a cell of a thread's range goes to that thread, as one on the
+    // thread's own cell does (any cell of a range finds its thread); a note is about its cell alone.
+    let at = if threaded && by_person { covering(s, sheet, at)? } else { at };
+    let on = On::Cell(sheet, at);
+    // One command does one thing: an agent answers a thread with comment.reply.
+    if threaded
+        && !by_person
+        && on.thread(&d.wb).is_some_and(|c| c.threaded)
+        && let Some(thread) = named_at(&d.wb, on)
+    {
+        return Err(bad(
+            cmd,
+            format!("{} has the thread {}, and a cell holds one: comment.reply answers in it", cell_id(&d.wb, sheet, at), thread.id),
+        ));
+    }
     // A thread is about the range it is anchored on (the anchor's, else the selected one), kept
     // beside its cell; a note is about its cell alone.
     let range = anchor_range(p).or(selected).filter(|r| threaded && r.contains(at) && !r.is_single());
@@ -2342,8 +2473,8 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
     let asked = mentions_param(p, &text, cmd)?;
     let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
-        let index = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(&at)).map_or(0, |c| c.replies.len() + 1);
-        let mut info = if threaded { written_now(&cx.wb, sheet, at, index, &author, &text) } else { CommentInfo::default() };
+        let index = on.thread(&cx.wb).map_or(0, |c| c.replies.len() + 1);
+        let mut info = if threaded { written_now(&cx.wb, on, index, &author, &text) } else { CommentInfo::default() };
         info.principal = principal.clone();
         if let Some(asked) = &asked {
             let seed = format!("{}/{}", info.created, cell_id(&cx.wb, sheet, at));
@@ -2370,44 +2501,38 @@ fn add_comment(s: &mut Session, p: &Json, threaded: bool) -> Result<Json> {
             }
         }
     })?;
-    let wb = &s.doc()?.wb;
-    let id = named_at(wb, sheet, at).map(|t| t.id).unwrap_or_default();
+    let id = named_at(&s.doc()?.wb, on).map(|t| t.id).unwrap_or_default();
     Ok(json!({"id": id, "cell": at.a1()}))
 }
 
 fn reply_comment(s: &mut Session, p: &Json) -> Result<Json> {
-    let p = &thread_params(s, p, "comment.reply")?;
-    let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let at = covering(s, sheet, at)?;
+    let (on, _) = addressed(s, p, "comment.reply")?;
     let text = comment_text(p, "comment.reply")?;
     let asked = mentions_param(p, &text, "comment.reply")?;
     let (author, principal) = comment_writer(s, p);
     edit(s, |cx| {
-        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        let c = on.thread(&cx.wb).ok_or_else(no_comment)?;
         // A note has no replies: only a thread does.
         if !c.threaded {
             return Err(EngineError::Other(NOTE_TAKES_NO_COMMENT.into()));
         }
         let index = c.replies.len() + 1;
-        let mut info = written_now(&cx.wb, sheet, at, index, &author, &text);
+        let mut info = written_now(&cx.wb, on, index, &author, &text);
         info.principal = principal.clone();
         if let Some(asked) = &asked {
-            let seed = format!("{}/{}/{index}", info.created, cell_id(&cx.wb, sheet, at));
+            let seed = format!("{}/{}/{index}", info.created, on.label(&cx.wb));
             info.mentions = to_mentions(&mut cx.wb.persons, asked, &seed);
         }
-        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
-        c.push_reply(author.clone(), text.clone(), info);
+        on.thread_mut(&mut cx.wb)?.push_reply(author.clone(), text.clone(), info);
         Ok(())
     })?;
     // The thread's id and the new reply's, as comment.list names them (a new comment may get its
     // id when the edit is committed).
-    let thread = named_at(&s.doc()?.wb, sheet, at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+    let thread = named_at(&s.doc()?.wb, on).ok_or_else(no_comment)?;
     Ok(json!({"comment": thread.comments.last(), "id": thread.id}))
 }
 
-/// Which comment of a thread `comment` names: its place, 0 the first, 1 its first reply, … (a
-/// comment's id, `comment:…`, is its place by now: [`thread_params`]).
+/// Which comment of a thread `comment` names by its place: 0 the first, 1 its first reply, …
 fn comment_index(p: &Json, cmd: &str) -> Result<Option<usize>> {
     match p.get("comment") {
         None => Ok(None),
@@ -2418,25 +2543,16 @@ fn comment_index(p: &Json, cmd: &str) -> Result<Option<usize>> {
 }
 
 fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
-    let p = &thread_params(s, p, "comment.edit")?;
-    let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let at = covering(s, sheet, at)?;
+    let (on, index) = addressed(s, p, "comment.edit")?;
+    let index = index.unwrap_or(0);
     let text = comment_text(p, "comment.edit")?;
-    let index = comment_index(p, "comment.edit")?.unwrap_or(0);
     // `mentions` replaces the comment's; without it the comment mentions no one (KitCommon CM-C13).
     let asked = mentions_param(p, &text, "comment.edit")?;
-    let owner = text_owner(s);
+    let owner = checked(s);
     edit(s, |cx| {
-        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        let c = on.thread(&cx.wb).ok_or_else(no_comment)?;
         // A comment's text is its author's to change (D4).
-        match index {
-            0 => check_owner(owner.as_ref(), &c.author, &c.info, "edit")?,
-            n => {
-                let name = c.replies.get(n - 1).map(|(name, _)| name.clone()).unwrap_or_default();
-                check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "edit")?;
-            }
-        }
+        check_owner(owner.as_ref(), &cx.wb, on, index, "edit")?;
         if !c.threaded && asked.as_ref().is_some_and(|asked| !asked.is_empty()) {
             return Err(EngineError::Other(NOTE_TAKES_NO_MENTIONS.into()));
         }
@@ -2445,12 +2561,12 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
         }
         let mentions = match asked.as_deref() {
             Some(asked) if !asked.is_empty() => {
-                let seed = format!("{}/{}/{index}", kdm_model::kition_kit::comments::now(), cell_id(&cx.wb, sheet, at));
+                let seed = format!("{}/{}/{index}", kdm_model::kition_kit::comments::now(), on.label(&cx.wb));
                 to_mentions(&mut cx.wb.persons, asked, &seed)
             }
             _ => Vec::new(),
         };
-        let c = cx.sheet_mut(sheet)?.comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
+        let c = on.thread_mut(&mut cx.wb)?;
         match index {
             0 => {
                 c.set_text(text.clone());
@@ -2470,15 +2586,12 @@ fn edit_comment(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
-    let p = &thread_params(s, p, "comment.resolve")?;
-    let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let at = covering(s, sheet, at)?;
+    let (on, _) = addressed(s, p, "comment.resolve")?;
     let v = bool_param(p, "resolved").unwrap_or(true);
     edit(s, |cx| {
-        if let Some(c) = cx.sheet_mut(sheet)?.comments.get_mut(&at) {
-            // Anyone who may comment resolves and reopens any thread (KitCommon CM-C12).
-            c.resolved = v;
+        // Anyone who may comment resolves and reopens any thread (KitCommon CM-C12).
+        if on.thread(&cx.wb).is_some() {
+            on.thread_mut(&mut cx.wb)?.resolved = v;
         }
         Ok(Json::Null)
     })
@@ -2487,33 +2600,35 @@ fn resolve_comment(s: &mut Session, p: &Json) -> Result<Json> {
 fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
     // One thread or comment: by `id`, or by `comment` (its id, or its place in the thread of `cell`).
     if p.get("id").is_some() || p.get("comment").is_some() {
-        let p = &thread_params(s, p, "comment.delete")?;
-        let sheet = target_sheet(s, p)?;
-        let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-        let at = covering(s, sheet, at)?;
-        let index = comment_index(p, "comment.delete")?;
+        let (on, index) = addressed(s, p, "comment.delete")?;
         let owner = thread_owner(s);
         return edit(s, |cx| {
-            let comments = &mut cx.sheet_mut(sheet)?.comments;
+            let replies = on.thread(&cx.wb).map_or(0, |c| c.replies.len());
             match index {
-                // A reply alone; the first comment takes its thread with it.
-                Some(n) if n > 0 => {
-                    let c = comments.get_mut(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
-                    if n > c.replies.len() {
+                // One comment: the rest of its thread stays, under the thread's id, also when it is
+                // the one that opened it. The thread goes with its last.
+                Some(n) if replies > 0 => {
+                    if n > replies {
                         return Err(EngineError::Other(format!("The thread has no comment {n}.")));
                     }
                     // A commenter deletes only their own comments (D4).
-                    let name = c.replies.get(n - 1).map(|(name, _)| name.clone()).unwrap_or_default();
-                    check_owner(owner.as_ref(), &name, &c.reply_info(n - 1), "delete")?;
-                    c.remove_reply(n - 1);
+                    check_owner(owner.as_ref(), &cx.wb, on, n, "delete")?;
+                    let key = named_at(&cx.wb, on).and_then(|thread| thread.id.strip_prefix(THREAD).map(str::to_owned)).unwrap_or_default();
+                    let c = on.thread_mut(&mut cx.wb)?;
+                    match n {
+                        0 => c.remove_first(key),
+                        n => c.remove_reply(n - 1),
+                    }
+                }
+                Some(n) if n > 0 => {
+                    on.thread(&cx.wb).ok_or_else(no_comment)?;
+                    return Err(EngineError::Other(format!("The thread has no comment {n}.")));
                 }
                 // The thread, which one who may only comment deletes only when every comment in it
                 // is theirs (CM-C12).
                 _ => {
-                    if let Some(c) = comments.get(&at) {
-                        check_thread_owner(owner.as_ref(), c, "delete")?;
-                    }
-                    comments.remove(&at);
+                    check_thread_owner(owner.as_ref(), &cx.wb, on, "delete")?;
+                    take_thread(&mut cx.wb, on);
                 }
             }
             Ok(Json::Null)
@@ -2531,34 +2646,106 @@ fn delete_comment(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
+/// Takes the thread at `on` out of the workbook.
+fn take_thread(wb: &mut Workbook, on: On) -> Option<Comment> {
+    match on {
+        On::Cell(sheet, at) => wb.sheet_mut(sheet)?.comments.remove(&at),
+        On::Lost(place) => (place < wb.lost_threads.len()).then(|| wb.lost_threads.remove(place).comment),
+    }
+}
+
+/// Takes the threads on the cells `gone` of `sheet` off them, before the cells are deleted: a
+/// thread stays in the workbook with what its cell was called and showed (KitCommon CM-C4). One
+/// about a range of which cells are left moves to the first of them. A note goes with its cell.
+pub(crate) fn lose_threads(wb: &mut Workbook, sheet: usize, gone: RangeRef) {
+    let Some(sh) = wb.sheet(sheet) else { return };
+    let mut cells: Vec<CellRef> = sh.comments.iter().filter(|(at, c)| c.threaded && gone.contains(**at)).map(|(at, _)| *at).collect();
+    if cells.is_empty() {
+        return;
+    }
+    cells.sort_unstable();
+    for at in cells {
+        let Some(c) = wb.sheet(sheet).and_then(|sh| sh.comments.get(&at)) else { continue };
+        let left = c.range.and_then(|range| first_left(range, gone));
+        let left = left.filter(|cell| wb.sheet(sheet).is_some_and(|sh| !sh.comments.contains_key(cell)));
+        let (label, quote) = thread_place(wb, sheet, at, c);
+        let Some(comment) = take_thread(wb, On::Cell(sheet, at)) else { continue };
+        match left {
+            Some(cell) => {
+                if let Some(sh) = wb.sheet_mut(sheet) {
+                    sh.comments.insert(cell, comment);
+                }
+            }
+            None => wb.lost_threads.push(LostThread { label, quote, comment: Comment { range: None, ..comment } }),
+        }
+    }
+    wb.sort_lost_threads();
+}
+
+/// The first cell of `range`, by rows, that is not one of `gone`.
+fn first_left(range: RangeRef, gone: RangeRef) -> Option<CellRef> {
+    let rows = [range.start.row, gone.end.row.saturating_add(1)];
+    rows.into_iter().filter(|row| (range.start.row..=range.end.row).contains(row)).find_map(|row| {
+        let first = CellRef::new(row, range.start.col);
+        if !gone.contains(first) {
+            return Some(first);
+        }
+        (gone.end.col < range.end.col).then(|| CellRef::new(row, gone.end.col.saturating_add(1)))
+    })
+}
+
+/// Where the thread `c` on `at` of `sheet` is: its cell or its range with its sheet, and what its
+/// cell shows.
+fn thread_place(wb: &Workbook, sheet: usize, at: CellRef, c: &Comment) -> (String, String) {
+    let label = match (c.range, wb.sheet(sheet)) {
+        (Some(range), Some(sh)) => format!("{}!{}", crate::formula::printer::quote_sheet(&sh.name), range.a1()),
+        _ => cell_id(wb, sheet, at),
+    };
+    (label, wb.sheet(sheet).map(|sh| crate::display::cell_text(wb, sh, at)).unwrap_or_default())
+}
+
 fn move_comment(s: &mut Session, p: &Json) -> Result<Json> {
     const C: &str = "comment.move";
-    let p = &thread_params(s, p, C)?;
-    let sheet = target_sheet(s, p)?;
-    let at = cell_param(p, "cell").unwrap_or(s.doc()?.selection.active);
-    let at = covering(s, sheet, at)?;
+    let (on, _) = addressed(s, p, C)?;
     let to_ref = anchor_cell(p.get("anchor").ok_or_else(|| bad(C, "missing `anchor`"))?, C)?;
     let to_sheet = target_sheet(s, &json!({ "cell": to_ref }))?;
     let to = cell_param(&json!({ "cell": to_ref }), "cell").ok_or_else(|| bad(C, "the anchor names no cell"))?;
-    if (to_sheet, to) == (sheet, at) {
-        let wb = &s.doc()?.wb;
-        return Ok(json!({"id": named_at(wb, sheet, at).map(|t| t.id), "cell": cell_id(wb, sheet, at)}));
+    let there = On::Cell(to_sheet, to);
+    // The anchor of an agent, and any for a thread without a cell, is where the thread is after it:
+    // the range it names, or its one cell. The person's thread takes its own range along.
+    let exact = on_behalf(s) || matches!(on, On::Lost(_));
+    let range = anchor_range(p);
+    let placed = |c: Option<&Comment>| on == there && (!exact || c.is_some_and(|c| c.range == range));
+    let wb = &s.doc()?.wb;
+    if placed(on.thread(wb)) {
+        return Ok(json!({"id": named_at(wb, on).map(|t| t.id), "cell": cell_id(wb, to_sheet, to)}));
     }
     let owner = thread_owner(s);
+    let by_person = !on_behalf(s);
     edit(s, |cx| {
-        if cx.wb.sheet(to_sheet).is_some_and(|sh| sh.comments.contains_key(&to)) {
-            return Err(EngineError::Other(format!("{} has a comment already.", to.a1())));
-        }
-        let c = cx.sheet_mut(sheet)?.comments.remove(&at).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?;
         // One who may only comment moves a thread only when every comment in it is theirs (CM-C12).
-        check_thread_owner(owner.as_ref(), &c, "move")?;
-        // A thread about a range takes it along, as far as it moves.
-        let c = c.moved(i64::from(to.row) - i64::from(at.row), i64::from(to.col) - i64::from(at.col), true);
+        check_thread_owner(owner.as_ref(), &cx.wb, on, "move")?;
+        if on != there && there.thread(&cx.wb).is_some() {
+            let held = named_at(&cx.wb, there).map(|thread| thread.id).unwrap_or_default();
+            return Err(match by_person {
+                true => EngineError::Other(format!("{} has a comment already.", to.a1())),
+                false => bad(
+                    C,
+                    format!("{} has the comment {held} already, and a cell holds one: `anchor` names another cell", cell_id(&cx.wb, to_sheet, to)),
+                ),
+            });
+        }
+        let c = take_thread(&mut cx.wb, on).ok_or_else(no_comment)?;
+        let c = match on {
+            // A thread about a range takes it along, as far as it moves.
+            On::Cell(_, at) if !exact => c.moved(i64::from(to.row) - i64::from(at.row), i64::from(to.col) - i64::from(at.col), true),
+            _ => Comment { range: range.filter(|_| c.threaded), ..c },
+        };
         cx.sheet_mut(to_sheet)?.comments.insert(to, c);
         Ok(())
     })?;
     let wb = &s.doc()?.wb;
-    Ok(json!({"id": named_at(wb, to_sheet, to).map(|t| t.id), "cell": cell_id(wb, to_sheet, to)}))
+    Ok(json!({"id": named_at(wb, there).map(|t| t.id), "cell": cell_id(wb, to_sheet, to)}))
 }
 
 /// `comment.convertNotes`: notes become threaded comments ([MS-XLSX] threaded comments), each
@@ -2583,7 +2770,7 @@ fn convert_notes(s: &mut Session, p: &Json) -> Result<Json> {
             .iter()
             .map(|at| {
                 let c = cx.wb.sheet(sheet).and_then(|sh| sh.comments.get(at));
-                written_now(&cx.wb, sheet, *at, 0, c.map_or("", |c| c.author.as_str()), c.map_or("", |c| c.text.as_str()))
+                written_now(&cx.wb, On::Cell(sheet, *at), 0, c.map_or("", |c| c.author.as_str()), c.map_or("", |c| c.text.as_str()))
             })
             .collect();
         let comments = &mut cx.sheet_mut(sheet)?.comments;
@@ -2629,20 +2816,18 @@ fn threads(wb: &Workbook) -> Vec<(usize, CellRef)> {
 /// Every comment of the active workbook as a `mirror` comments part is matched with (Kit UI
 /// protocol UI-R8, `kition_kit::comments::reconcile_own`): `{threads: [{comments: [{id, author,
 /// name, body, mentions?}]}]}`, ids as `comment.list` gives them (`comment:…`, each comment's own
-/// id the file keeps: [`named_threads`]), no anchors. A mentioned person
+/// id the file keeps: [`every_thread`]), no anchors. A mentioned person
 /// the workbook knows by name only (a file names people so, CM-C13) is that name.
 pub fn comments_listed(s: &Session) -> Result<Json> {
     let d = s.doc()?;
     let wb = &d.wb;
     let mut comments = Vec::new();
     if d.plain_text.is_none() {
-        for named in named_threads(wb) {
-            let Some(c) = wb.sheet(named.sheet).and_then(|sheet| sheet.comments.get(&named.at)) else { continue };
-            let each = std::iter::once((&c.author, c.info.clone(), &c.text))
-                .chain(c.replies.iter().enumerate().map(|(i, (who, body))| (who, c.reply_info(i), body)));
-            for ((who, info, body), id) in each.zip(&named.comments) {
-                let author = if info.principal.is_empty() { who.clone() } else { info.principal.clone() };
-                let mut comment = json!({"id": id, "author": author, "name": who, "body": body});
+        for named in every_thread(wb) {
+            let Some(c) = named.on.thread(wb) else { continue };
+            let bodies = std::iter::once(&c.text).chain(c.replies.iter().map(|(_, body)| body));
+            for (((who, info), body), id) in writers(c).zip(bodies).zip(&named.comments) {
+                let mut comment = json!({"id": id, "author": listed_author(&who, &info), "name": who, "body": body});
                 if !info.mentions.is_empty() {
                     let mentions: Vec<Json> = info
                         .mentions
@@ -2666,12 +2851,12 @@ pub fn comments_listed(s: &Session) -> Result<Json> {
 /// their user ids (each mention then names the workbook's person made for that id, which a file is
 /// written with by name only). Answers whether anything changed.
 pub fn give_back_comments(wb: &mut Workbook, restorations: &[kdm_model::kition_kit::comments::Restoration]) -> bool {
-    let places: std::collections::HashMap<String, (usize, CellRef, usize)> =
-        named_threads(wb).into_iter().flat_map(|t| t.comments.into_iter().enumerate().map(move |(n, id)| (id, (t.sheet, t.at, n)))).collect();
+    let places: std::collections::HashMap<String, (On, usize)> =
+        every_thread(wb).into_iter().flat_map(|t| t.comments.into_iter().enumerate().map(move |(n, id)| (id, (t.on, n)))).collect();
     let mut changed = false;
     for restored in restorations {
-        let Some(&(si, at, place)) = places.get(&restored.id) else { continue };
-        let Some(c) = wb.sheet(si).and_then(|sheet| sheet.comments.get(&at)).filter(|c| place <= c.replies.len()) else { continue };
+        let Some(&(on, place)) = places.get(&restored.id) else { continue };
+        let Some(c) = on.thread(wb).filter(|c| place <= c.replies.len()) else { continue };
         let held = if place == 0 { c.info.clone() } else { c.reply_info(place - 1) };
         // Each mention: the one held at that place when the part names the same person there as
         // `comments_listed` does, else one naming the workbook's person for the user id given.
@@ -2696,7 +2881,7 @@ pub fn give_back_comments(wb: &mut Workbook, restorations: &[kdm_model::kition_k
                 })
                 .collect()
         });
-        let Some(c) = wb.sheet_mut(si).and_then(|sheet| sheet.comments.get_mut(&at)) else { continue };
+        let Ok(c) = on.thread_mut(wb) else { continue };
         let info = if place == 0 {
             &mut c.info
         } else {
@@ -2723,7 +2908,9 @@ fn listed_person(persons: &[Person], m: &Mention) -> String {
 }
 
 /// `comment.list`: the threads in the shape of KitCommon section 3.1, each anchored on its cell
-/// (`page` the sheet, `label` the cell with its sheet, `quote` what the cell shows).
+/// (`page` the sheet, `label` the cell with its sheet, `quote` what the cell shows). One whose cells
+/// were deleted is `orphaned`, its anchor what the cell was. `author` keeps the threads with a
+/// comment of that author, as `author` names them here.
 fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     // A workbook opened from a plain-text file has no comments (owner 2026-12-18).
@@ -2734,35 +2921,39 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
     let resolved = bool_param(p, "resolved");
     let author = str_param(p, "author");
     let mut out = Vec::new();
-    for named in named_threads(wb) {
-        let (si, at) = (named.sheet, named.at);
-        let Some(sheet) = wb.sheet(si) else { continue };
-        let Some(c) = sheet.comments.get(&at) else { continue };
+    for named in every_thread(wb) {
+        let Some(c) = named.on.thread(wb) else { continue };
         if resolved.is_some_and(|wanted| wanted != c.resolved) {
             continue;
         }
-        if let Some(who) = author
-            && c.author != who
-            && !c.replies.iter().any(|(name, _)| name == who)
-        {
+        if author.is_some_and(|wanted| !writers(c).any(|(name, info)| listed_author(&name, &info) == wanted)) {
             continue;
         }
-        let cell = cell_id(wb, si, at);
-        let quote = crate::display::cell_text(wb, sheet, at);
-        // A thread about a range is anchored on the range.
-        let label = match c.range {
-            Some(range) => format!("{}!{}", crate::formula::printer::quote_sheet(&sheet.name), range.a1()),
-            None => cell,
+        let (page, label, quote) = match named.on {
+            On::Cell(si, at) => {
+                let (label, quote) = thread_place(wb, si, at, c);
+                (wb.sheet(si).map(|sheet| sheet.name.clone()), label, quote)
+            }
+            On::Lost(place) => {
+                let Some(lost) = wb.lost_threads.get(place) else { continue };
+                (split_sheet(&lost.label).0, lost.label.clone(), lost.quote.clone())
+            }
         };
-        let mut anchor = json!({"page": sheet.name, "label": label});
+        let mut anchor = json!({"label": label});
+        if let Some(page) = page {
+            anchor["page"] = json!(page);
+        }
         if !quote.is_empty() {
             anchor["quote"] = json!(quote);
         }
         // `author` the writer's principal when the session knew it, else their name (KitCommon 3.1);
         // `created` when the comment was written, if known (a note's time is not kept).
         let one = |n: usize, who: &str, info: &CommentInfo, body: &str| {
-            let author = if info.principal.is_empty() { who } else { info.principal.as_str() };
-            let mut comment = json!({"id": named.comments.get(n), "author": author, "name": who, "body": body});
+            let mut comment = json!({"id": named.comments.get(n), "author": listed_author(who, info), "body": body});
+            // A writer no one named is known by their id alone.
+            if info.principal.is_empty() || who != info.principal {
+                comment["name"] = json!(who);
+            }
             if !info.created.is_empty() {
                 comment["created"] = json!(info.created);
             }
@@ -2777,6 +2968,9 @@ fn list_comments(s: &mut Session, p: &Json) -> Result<Json> {
         // A note shown on the grid by itself (`comment.showNote`), not only on hover.
         if !c.threaded {
             thread["shown"] = json!(!c.hidden);
+        }
+        if matches!(named.on, On::Lost(_)) {
+            thread["orphaned"] = json!(true);
         }
         out.push(thread);
     }
@@ -2802,7 +2996,8 @@ fn mentions_json(wb: &Workbook, mentions: &[Mention]) -> Json {
 }
 
 /// `comment.goto` (`step` 0), `comment.next` (1) and `comment.previous` (-1): selects a thread's
-/// cell, on its sheet; a thread about a range selects the range, its cell active.
+/// cell, on its sheet; a thread about a range selects the range, its cell active. A thread whose
+/// cells were deleted selects nothing, and is answered without a `cell`.
 fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
     let cmd = match step {
         0 => "comment.goto",
@@ -2811,7 +3006,12 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
     };
     let d = s.doc()?;
     let all = threads(&d.wb);
-    let from = match p.get("id").or_else(|| p.get("cell").filter(|_| step == 0)) {
+    // A thread whose cells were deleted has none to select, nor one to go on from.
+    let lost = p.get("id").and_then(Json::as_str).filter(|id| matches!(named(&d.wb, id), Some((On::Lost(_), _))));
+    if let Some(id) = lost.filter(|_| step == 0) {
+        return Ok(json!({"id": id}));
+    }
+    let from = match p.get("id").filter(|_| lost.is_none()).or_else(|| p.get("cell").filter(|_| step == 0)) {
         Some(_) => {
             let q = thread_params(s, p, cmd)?;
             (target_sheet(s, &q)?, cell_param(&q, "cell").ok_or_else(|| bad(cmd, "`id` names no cell"))?)
@@ -2824,7 +3024,7 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
         // Any cell of a thread's range finds the thread.
         0 => {
             let from = (from.0, covering(s, from.0, from.1)?);
-            all.iter().copied().find(|t| *t == from).ok_or_else(|| EngineError::Other("There's no comment in this cell.".into()))?
+            all.iter().copied().find(|t| *t == from).ok_or_else(no_comment)?
         }
         1 => match all.iter().copied().find(|t| order(*t) > order(from)).or_else(|| all.first().copied()) {
             Some(t) => t,
@@ -2835,7 +3035,7 @@ fn goto_comment(s: &mut Session, p: &Json, step: i32) -> Result<Json> {
             None => return Ok(json!({})),
         },
     };
-    let id = named_at(&d.wb, target.0, target.1).map(|t| t.id);
+    let id = named_at(&d.wb, On::Cell(target.0, target.1)).map(|t| t.id);
     let cell = cell_id(&d.wb, target.0, target.1);
     // A thread about a range: the range is selected, its cell active.
     let range = d.wb.sheet(target.0).and_then(|sh| sh.comments.get(&target.1)).and_then(|c| c.range).filter(|r| r.contains(target.1));

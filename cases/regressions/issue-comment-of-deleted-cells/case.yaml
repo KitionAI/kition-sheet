@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-comment-of-deleted-cells
+feature: sheet.review.comments
+intent: >-
+  A comment thread stays in the workbook when its row, its column, its cells or its sheet are
+  deleted: comment.list gives it last, orphaned, with what its cell was called and showed, and it is
+  answered, resolved, moved to another cell and deleted by its id. An undo puts it back on its cell.
+  A thread about a range goes to the first of its cells that are left, and a note goes with its
+  cell. The comment that opened a thread is deleted alone while others are left. Before, the thread
+  went with its cell, with what others had written in it, and deleting the first comment took the
+  whole thread.
+layer: gate
+dimension: data-safety
+source:
+  kind: issue
+  from: the comment commands compared across the kits (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: comment_orphans }
+  - cargo-test: { package: kdm-model, test: comment_threads }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

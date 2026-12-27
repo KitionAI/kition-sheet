@@ -451,12 +451,23 @@ pub struct Comment {
     /// cell); `None`: its cell alone. A note is always about its cell alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub range: Option<RangeRef>,
+    /// The thread's key ([`thread_key`]) when it is not the one its first comment makes: the comment
+    /// that opened the thread was deleted, and its replies stay under the thread's id. Empty: its
+    /// first comment's. A file keeps no thread's id: read again, the thread is its first comment's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub thread: String,
 }
 
 impl Comment {
     /// What the file says of reply `i` (none past [`Comment::reply_info`]'s end).
     pub fn reply_info(&self, i: usize) -> CommentInfo {
         self.reply_info.get(i).cloned().unwrap_or_default()
+    }
+
+    /// The file's ids of the thread's comments that have one ([`CommentInfo::id`]), the first
+    /// comment's first.
+    pub fn ids(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once(&self.info).chain(&self.reply_info).map(|info| info.id.clone()).filter(|id| !id.is_empty())
     }
 
     /// Appends a reply.
@@ -475,6 +486,23 @@ impl Comment {
         if i < self.reply_info.len() {
             self.reply_info.remove(i);
         }
+        self.tidy();
+    }
+
+    /// Removes the comment that opened the thread `key` ([`thread_key`]) and leaves its replies in
+    /// it: the first of them is now the thread's first comment, and the thread keeps its key. A
+    /// thread without replies stays as it is (it goes with its last comment, which its holder does).
+    pub fn remove_first(&mut self, key: String) {
+        if self.replies.is_empty() {
+            return;
+        }
+        self.info = self.reply_info(0);
+        (self.author, self.text) = self.replies.remove(0);
+        if !self.reply_info.is_empty() {
+            self.reply_info.remove(0);
+        }
+        self.rich = None;
+        self.thread = key;
         self.tidy();
     }
 
@@ -504,6 +532,7 @@ impl Comment {
     pub fn copied(&self) -> Comment {
         let mut c = self.clone();
         c.info.id.clear();
+        c.thread.clear();
         for info in &mut c.reply_info {
             info.id.clear();
         }
@@ -519,6 +548,21 @@ impl Comment {
             self.reply_info.pop();
         }
     }
+}
+
+/// A thread whose cells are gone: their row, their column, they themselves or their sheet was
+/// deleted. The thread stays in the workbook, answered, resolved and moved to another cell by its
+/// id, and says where it was. A note is its cell's own and goes with it. No Excel file has a place
+/// for such a thread.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LostThread {
+    /// The cell or the range it was on, with its sheet, as they were named then (`Sheet1!B4`).
+    pub label: String,
+    /// What the cell showed then; empty: nothing, or not known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub quote: String,
+    pub comment: Comment,
 }
 
 /// What a threaded comment's part says of one comment besides its writer's name and text
@@ -644,8 +688,9 @@ pub fn comment_key(id: &str, place: impl FnOnce() -> String) -> String {
 }
 
 /// The id of a thread (`thread:<id>`; the KDM state's `CommentThread` object): the KDM object id
-/// ([`kition_kdm::ObjectId::derived`]) of its first comment's ([`comment_key`]): a thread's first
-/// comment goes only with the thread, so the id stays as long as the thread does.
+/// ([`kition_kdm::ObjectId::derived`]) of the comment's that opened it ([`comment_key`]). A thread
+/// whose opening comment was deleted keeps the id it had ([`Comment::thread`]), so the id stays as
+/// long as the thread does.
 pub fn thread_key(first: &str) -> String {
     kition_kdm::ObjectId::derived("CommentThread", first).to_string()
 }
