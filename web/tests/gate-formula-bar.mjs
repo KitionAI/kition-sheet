@@ -495,7 +495,10 @@ try {
     step('BAR-C37 内容编辑区完整显示全部文本（不截断），可横向滚动', (await formulaBar()) === long && (await nameBox()) === 'A1' && scroll.width > scroll.shown, JSON.stringify(scroll))
     await intoBar()
     await page.keyboard.type('尾')
-    const caret = await bar().evaluate((element) => ({ at: element.selectionStart, left: element.scrollLeft }))
+    // The field brings a caret at the end into view in the frame after the typing (FormulaBar's revealEnd).
+    const caretNow = () => bar().evaluate((element) => ({ at: element.selectionStart, left: element.scrollLeft }))
+    await until(async () => (await caretNow()).left > 0)
+    const caret = await caretNow()
     step('BAR-C37 末尾追加后可正常编辑，光标与文本可见', caret.at === long.length + 1 && caret.left > 0, JSON.stringify(caret))
     await kit.getByTestId('sheet-formula-enter').click()
     await until(async () => (await input('A1')) === `${long}尾`)
