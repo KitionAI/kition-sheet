@@ -1,6 +1,7 @@
 //! Formulas tab: AutoSum, Insert Function, names, auditing, calculation.
 
 use kition_sheet_core::{CellRef, RangeRef};
+use kition_sheet_formula::{Expr, SheetSel};
 use kition_sheet_model::{CalcMode, DefinedName};
 use serde_json::{Value as Json, json};
 
@@ -279,7 +280,7 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
         None | Some("Workbook") => None,
         Some(sh) => Some(d.wb.sheet_index(sh).ok_or_else(|| bad("name.define", "no such sheet"))?),
     };
-    let refers = match str_param(p, "refersTo") {
+    let mut refers = match str_param(p, "refersTo") {
         Some(r) => r.trim_start_matches('=').to_string(),
         None => {
             let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
@@ -289,8 +290,21 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
             format!("{}!{}", kition_sheet_formula::quote_sheet(&sh.name), body)
         }
     };
-    if kition_sheet_formula::parse(&refers).is_err() {
+    let Ok(expr) = kition_sheet_formula::parse(&refers) else {
         return Err(EngineError::Other("There's a problem with this formula.".into()));
+    };
+    // A file can't hold a name's reference without a sheet (Excel cannot open it). As in Excel, it
+    // takes the sheet that is the name's scope, else the active one.
+    if expr.references().iter().any(|r| r.sheet == SheetSel::Current) {
+        let host = d.wb.sheet(scope.unwrap_or(d.wb.active_sheet)).ok_or(EngineError::NoDocument)?.name.clone();
+        let expr = expr.map(&mut |x| match x {
+            Expr::Ref(mut r) if r.sheet == SheetSel::Current => {
+                r.sheet = SheetSel::Named(host.clone());
+                Expr::Ref(r)
+            }
+            other => other,
+        });
+        refers = kition_sheet_formula::print(&expr);
     }
     let comment = text_or_empty("name.define", p, "comment")?.to_string();
     edit(s, |cx| {
@@ -332,7 +346,6 @@ pub struct NamedRange {
 /// The cells defined name `name` names, seen from sheet `context` (its scope), through aliases,
 /// without evaluating a dynamic formula; `command` names the command in a refusal.
 pub fn named_range(wb: &Workbook, context: usize, name: &str, command: &str) -> Result<NamedRange> {
-    use kition_sheet_formula::{Expr, SheetSel};
     let mut name = name.to_owned();
     let mut context = context;
     let mut definitions = Vec::new();

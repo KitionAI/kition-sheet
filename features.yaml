@@ -1346,7 +1346,7 @@ features:
     paths: [crates/engine/engine/src/cmd/formulas.rs, bindings/wasm/src/check.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for defining a name and using it in a formula; the feature's other commands are covered by engine tests only.
-    cases: [sheet.formulas.names/save-reopen]
+    cases: [sheet.formulas.names/save-reopen, regressions/issue-name-without-sheet]
     since: "2026-11-17"
   - id: sheet.formulas.auditing
     title: "Trace precedents and dependents, show formulas, error checking, evaluation, watch window and calculation"

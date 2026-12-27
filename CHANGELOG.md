@@ -51,6 +51,7 @@
   Replacing "no no" with "yes" in "no no no" now gives "yes no" instead of "yesyes".
 - A code such as `3A`, `12A` or `5P`, and a version or section number such as `1.2.3`, stays text when it is typed, pasted or imported. They became times and dates (`3:00 AM`, `1/2/2003`), and a saved CSV held those instead. `3 a`, `3am`, `3:00a` and `10.7.2026` are read as before.
 - Text and formulas past Excel's limits are refused when they are entered, with the limit named; they were saved, and Excel then reported the workbook as damaged. The limits: 32767 characters in a cell; in a formula (also a name's, a validation's, a conditional format's or a colour scale's, data bar's or icon set's threshold), text values of 255 characters, 64 levels of nested functions and 8192 characters; 255 characters in each title and message of a validation and in a list typed into it. Excel counts an emoji as two characters. A text import that is refused for one of them leaves the workbook, and its undo and redo steps, as they were. What a workbook already holds past a limit can still be sorted, and does not stop rows, columns or cells from being inserted, deleted or moved, or a sheet from being renamed, moved, copied or deleted; such an edit can also lengthen a formula past 8192 characters, which is not refused.
+- A defined name whose reference has no sheet (`name.define` with `=$A$2:$A$4`) takes the sheet that is its scope, else the active one, as in Excel. It was saved as typed, and Excel could not open the workbook.
 
 ## 0.2.2026122601
 
