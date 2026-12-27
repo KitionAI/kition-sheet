@@ -1400,6 +1400,7 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     let Some(src_sheet) = src_wb.sheet(clip.sheet) else { return Err(EngineError::Other("The copied sheet no longer exists.".into())) };
     let src_sheet_name = src_sheet.name.clone();
     edit(s, |cx| {
+        cx.moves_only = cut_move && op == "none";
         // Styles from another workbook must be re-interned.
         let mut style_map = std::collections::HashMap::new();
         let mut map_style = |id: StyleId, wb: &mut kition_sheet_model::Workbook| -> StyleId {
