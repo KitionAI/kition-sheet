@@ -113,12 +113,12 @@ fn a_save_that_failed_leaves_the_file_as_it_was() {
     doc.version().unwrap();
     doc.save(None).unwrap();
     assert!(doc.reconcile_reread(&fresh).unwrap());
-    assert!(!doc.dirty(), "the workbook is the file read again");
+    assert!(doc.dirty(), "the bytes given before may yet be written over what was read");
     write(&mut doc, "A1", "Mine", &person);
     assert!(doc.dirty());
     undo(&mut doc, "person");
     assert_eq!(value(&mut doc, "A1"), "Theirs");
-    assert!(!doc.dirty());
+    assert!(doc.dirty());
     // The bytes that were given before that reached the file after all.
     doc.mark_saved();
     assert!(doc.dirty(), "the file holds One");
