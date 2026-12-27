@@ -384,8 +384,10 @@ impl SheetDocument {
                     .chain(sheet.shapes.iter().map(|object| (object.id, object.anchor)))
                     .filter(|(_, anchor)| anchor.mode != kition_sheet_engine::model::AnchorMode::Absolute)
                     .collect();
-                values
-                    .insert("sortObjects".into(), json!(kition_kit::session::sha256_hex(&serde_json::to_vec(&anchors).map_err(|e| e.to_string())?)));
+                // A cell's link goes with it, and one of a cell the body gets goes away.
+                let links: Vec<_> = sheet.hyperlinks.iter().collect();
+                let carried = serde_json::to_vec(&(anchors, links)).map_err(|e| e.to_string())?;
+                values.insert("sortObjects".into(), json!(kition_kit::session::sha256_hex(&carried)));
             }
             if !values.is_empty() {
                 found.push(DerivedValues { id, values });

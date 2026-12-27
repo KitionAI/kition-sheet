@@ -313,8 +313,19 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         if order.iter().enumerate().all(|(i, &o)| i as u32 == o) {
             return Ok(Json::Null);
         }
-        // Move whole lines (cells with formulas adjusted for relative references). As Excel, a
-        // reference that names a sheet, the sorted one too, stays as written.
+        // Where each line goes: the inverse of `order`.
+        let dst_of: Vec<u32> = {
+            let mut v = vec![0u32; order.len()];
+            for (dst_i, &src_i) in order.iter().enumerate() {
+                if let Some(slot) = v.get_mut(src_i as usize) {
+                    *slot = dst_i as u32;
+                }
+            }
+            v
+        };
+        // Move whole lines (cells with formulas adjusted for relative references). A reference that
+        // names another sheet stays as written; one that names this sheet follows its line.
+        let lines = Lines { body, by_cols, dst_of: &dst_of, sheet: &sh.name };
         let lanes: Vec<u32> = if by_cols { (body.start.row..=body.end.row).collect() } else { (body.start.col..=body.end.col).collect() };
         let mut moved: Vec<(CellRef, Option<Cell>)> = Vec::with_capacity(body.count() as usize);
         let mut pictures = Vec::new();
@@ -332,9 +343,8 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
                 {
                     let (dr, dc) = (dst.row as i64 - src.row as i64, dst.col as i64 - src.col as i64);
                     let shifted = e.map(&mut |x| match x {
-                        kition_sheet_formula::Expr::Ref(r) if r.sheet == kition_sheet_formula::SheetSel::Current => {
-                            kition_sheet_formula::adjust::shift_relative(kition_sheet_formula::Expr::Ref(r), dr, dc)
-                        }
+                        Expr::Ref(r) if r.sheet == SheetSel::Current => kition_sheet_formula::adjust::shift_relative(Expr::Ref(r), dr, dc),
+                        Expr::Ref(r) => Expr::Ref(lines.follow(r)),
                         other => other,
                     });
                     c.formula = Some(Arc::new(Formula::from_expr(shifted)));
@@ -359,17 +369,7 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         let heights: Vec<Option<LineInfo>> =
             if by_cols { vec![] } else { order.iter().map(|&i| sh.rows.get(&(body.start.row + i)).copied()).collect() };
         // Floating objects anchored inside the sorted body travel with their lines, unless they
-        // are pinned absolutely ("Don't move or size with cells", `editAs="absolute"`). Reordering
-        // is the inverse of `order`: `dst_of[src] = dst`.
-        let dst_of: Vec<u32> = {
-            let mut v = vec![0u32; order.len()];
-            for (dst_i, &src_i) in order.iter().enumerate() {
-                if let Some(slot) = v.get_mut(src_i as usize) {
-                    *slot = dst_i as u32;
-                }
-            }
-            v
-        };
+        // are pinned absolutely ("Don't move or size with cells", `editAs="absolute"`).
         // The object's own geometry (its top-left anchor cell, offset and size) is read from the
         // pre-sort `sh`; a two-cell object's bottom-right cell is derived from its size here so it
         // can be re-fitted to the lines it spans after the sort.
@@ -448,7 +448,63 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         cx.structural = true;
         Ok(Json::Null)
     })?;
+    // The formulas that moved have their results only now, and a filter shows rows by what they
+    // answer: it runs again when it reads other values than it did above.
+    let state = s.doc()?;
+    if state.wb.sheet(sheet).is_some_and(|sh| criteria_stale(&state.wb, sh)) {
+        edit(s, |cx| {
+            reapply_criteria(&mut cx.wb, sheet);
+            cx.structural = true;
+            Ok(())
+        })?;
+    }
     Ok(json!({"sorted": body.a1()}))
+}
+
+/// The lines a sort puts in another order, for the references that name the sorted sheet itself.
+struct Lines<'a> {
+    body: RangeRef,
+    by_cols: bool,
+    /// Where each line of the body goes, from its first one.
+    dst_of: &'a [u32],
+    sheet: &'a str,
+}
+
+impl Lines<'_> {
+    /// `r` with its relative reference to cells of one line of the body on that line's new place
+    /// (`Sheet1!B2` in row 2 reads its own row after a sort of Sheet1 too). Every other one stays as
+    /// it is: another sheet's, one outside the body, and a range over several lines, which a sort
+    /// does not keep together.
+    fn follow(&self, mut r: kition_sheet_formula::Reference) -> kition_sheet_formula::Reference {
+        if !matches!(&r.sheet, SheetSel::Named(name) if name.eq_ignore_ascii_case(self.sheet)) {
+            return r;
+        }
+        let place = |a: &kition_sheet_formula::Anchor| {
+            let (line, fixed, first) = if self.by_cols { (a.col, a.col_abs, self.body.start.col) } else { (a.row, a.row_abs, self.body.start.row) };
+            if fixed || !self.body.contains(CellRef::new(a.row, a.col)) {
+                return None;
+            }
+            self.dst_of.get(line.checked_sub(first)? as usize).map(|dst| first + dst)
+        };
+        let by_cols = self.by_cols;
+        let put = |a: &mut kition_sheet_formula::Anchor, line: u32| if by_cols { a.col = line } else { a.row = line };
+        match &mut r.kind {
+            RefKind::Cell(a) => {
+                if let Some(line) = place(a) {
+                    put(a, line);
+                }
+            }
+            RefKind::Range(a, b) => {
+                let one = if by_cols { a.col == b.col } else { a.row == b.row };
+                if let (true, Some(line), Some(_)) = (one, place(a), place(b)) {
+                    put(a, line);
+                    put(b, line);
+                }
+            }
+            _ => {}
+        }
+        r
+    }
 }
 
 /// Re-anchor one floating object for a sort. `bottom` is the object's bottom-right line and the
@@ -843,6 +899,13 @@ pub(crate) fn reapply_criteria(wb: &mut Workbook, sheet: usize) {
     for scope in filter_scopes(sh).into_iter().filter(|f| !f.criteria.is_empty()) {
         apply_scope(wb, sheet, &scope);
     }
+}
+
+/// Whether a filter with criteria would show or hide other rows than it does, were it to run now.
+fn criteria_stale(wb: &Workbook, sh: &Sheet) -> bool {
+    let hidden = |row: &u32| sh.rows.get(row).is_some_and(|info| info.hidden);
+    let mut scopes = filter_scopes(sh).into_iter().filter(|f| !f.criteria.is_empty());
+    scopes.any(|f| filtered_rows(wb, sh, f.range, &f.criteria).iter().any(|(row, hide)| *hide != hidden(row)))
 }
 
 /// Applies one table's filter (its rows all show again when it has no criteria).

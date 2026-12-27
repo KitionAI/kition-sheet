@@ -768,6 +768,27 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A sort moves the cells' links: one a colleague put on a sorted row since the read is a change the
+/// sort was not planned with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sort_holds_the_links_it_moves() {
+    let sort = || ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]}));
+    let link = ("link.insert", json!({"sheet":"Data","cell":"A6","target":"https://example.com/6"}));
+    let f = Fixture::new();
+    f.colleague(std::slice::from_ref(&link));
+    let basis = f.basis().await;
+    f.colleague(&[("link.insert", json!({"sheet":"Data","cell":"A6","target":"https://example.com/other"}))]);
+    let before = f.bytes();
+    let (command, params) = sort();
+    let refused = f.run(basis, command, params).await.expect_err("the link changed since the read");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+
+    let (command, params) = sort();
+    f.run(f.basis().await, command, params).await.unwrap();
+    f.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
     for change in ["unrelated", "other-name", "before", "rename-sheet", "destination", "definition", "delete", "rename-name", "picture"] {
