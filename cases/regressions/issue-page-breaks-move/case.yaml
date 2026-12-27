@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-page-breaks-move
+feature: sheet.page.setup
+intent: >-
+  A manual page break stands before its row or column, and the rows and columns that every page
+  repeats are a range: both go where these go when others are inserted or deleted, and a break goes
+  with its row. They kept their numbers, and so came to stand at other rows.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of the round problems-close-1226"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: print_areas, filter: page_breaks_and_repeated_lines_move_with_their_rows_and_columns }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

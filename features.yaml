@@ -1388,7 +1388,7 @@ features:
     paths: [crates/engine/engine/src/cmd/view.rs, crates/engine/engine/src/cmd/print.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [sheet.page.setup/save-reopen, regressions/issue-print-area-of-several-blocks]
+    cases: [sheet.page.setup/save-reopen, regressions/issue-print-area-of-several-blocks, regressions/issue-page-breaks-move]
     since: "2026-11-17"
   - id: sheet.page.themes
     title: "Themes, theme colours, fonts and effects; sheet background"

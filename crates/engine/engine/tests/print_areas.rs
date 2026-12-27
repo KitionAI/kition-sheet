@@ -1,5 +1,5 @@
-//! A print area of several blocks, as a file may have one: all of them stay with the sheet, move with
-//! its cells and are saved, until another area is set.
+//! What a sheet prints follows its cells: a print area of several blocks, as a file may have one, stays
+//! until another is set, and page breaks and repeated rows and columns move with their lines.
 
 use kition_sheet_core::RangeRef;
 use kition_sheet_engine::{DocState, Session};
@@ -64,4 +64,51 @@ fn another_print_area_takes_the_place_of_all_blocks() {
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "page.printArea", json!({ "clear": true }));
     assert!(areas(&s.doc().unwrap().wb).is_empty());
+}
+
+/// Breaks and repeated lines of the first sheet, all as numbers from 1.
+fn print_lines(s: &Session) -> (Vec<u32>, Vec<u32>, Option<(u32, u32)>, Option<(u32, u32)>) {
+    let print = &s.doc().unwrap().wb.sheet(0).unwrap().print;
+    let numbers = |lines: &[u32]| lines.iter().map(|line| line + 1).collect();
+    let span = |lines: Option<(u32, u32)>| lines.map(|(first, last)| (first + 1, last + 1));
+    (numbers(&print.row_breaks), numbers(&print.col_breaks), span(print.title_rows), span(print.title_cols))
+}
+
+/// A break stands before its row or column, and the repeated ones are a range: both go where their
+/// lines go.
+#[test]
+fn page_breaks_and_repeated_lines_move_with_their_rows_and_columns() {
+    let setup = json!({
+        "rowBreaks": [11, 21],
+        "columnBreaks": ["D", "H"],
+        "titleRows": { "first": 2, "last": 3 },
+        "titleColumns": { "first": "B", "last": "C" },
+    });
+    let same = (vec![11, 21], vec![4, 8], Some((2, 3)), Some((2, 3)));
+    for (command, params, now) in [
+        ("row.insert", json!({ "rows": "1:2" }), (vec![13, 23], vec![4, 8], Some((4, 5)), Some((2, 3)))),
+        // Between the repeated rows, before the second break's row, and below all.
+        ("row.insert", json!({ "rows": "3:3" }), (vec![12, 22], vec![4, 8], Some((2, 4)), Some((2, 3)))),
+        ("row.insert", json!({ "rows": "21:21" }), (vec![11, 22], vec![4, 8], Some((2, 3)), Some((2, 3)))),
+        ("row.insert", json!({ "rows": "40:44" }), same.clone()),
+        ("row.delete", json!({ "rows": "3:5" }), (vec![8, 18], vec![4, 8], Some((2, 2)), Some((2, 3)))),
+        // A break goes with its row, and the repeated rows with theirs; none stands before the first.
+        ("row.delete", json!({ "rows": "11:11" }), (vec![20], vec![4, 8], Some((2, 3)), Some((2, 3)))),
+        ("row.delete", json!({ "rows": "1:10" }), (vec![11], vec![4, 8], None, Some((2, 3)))),
+        ("column.insert", json!({ "cols": "A:A" }), (vec![11, 21], vec![5, 9], Some((2, 3)), Some((3, 4)))),
+        ("column.delete", json!({ "cols": "C:D" }), (vec![11, 21], vec![6], Some((2, 3)), Some((2, 2)))),
+    ] {
+        let mut s = Session::new();
+        s.new_workbook();
+        run(&mut s, "page.pageSetup", setup.clone());
+        assert_eq!(print_lines(&s), same, "as set");
+        run(&mut s, command, params.clone());
+        assert_eq!(print_lines(&s), now, "{command} {params}");
+        let bytes = kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap();
+        let mut saved = Session::new();
+        saved.add_document(DocState::new(kition_sheet_xlsx::read_xlsx(&bytes).unwrap().0, None, "Plan".into()));
+        assert_eq!(print_lines(&saved), now, "{command} {params}, an .xlsx");
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(print_lines(&s), same, "{command} {params} undone");
+    }
 }

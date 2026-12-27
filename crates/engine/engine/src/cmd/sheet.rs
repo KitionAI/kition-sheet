@@ -392,6 +392,18 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     }
     let areas: Vec<RangeRef> = sh.print.print_areas().into_iter().filter_map(map_range).collect();
     sh.print.set_print_areas(areas);
+    // A manual page break stands before its line and goes with it; the lines that every page repeats
+    // are a range of them.
+    let (breaks, titles) = match axis {
+        Axis::Rows => (&mut sh.print.row_breaks, &mut sh.print.title_rows),
+        Axis::Cols => (&mut sh.print.col_breaks, &mut sh.print.title_cols),
+    };
+    let lines = if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS };
+    *breaks = breaks.iter().filter_map(|line| map_line(*line)).filter(|line| (1..lines).contains(line)).collect();
+    *titles = titles.and_then(|(first, last)| match axis {
+        Axis::Rows => map_range(RangeRef::rows(first, last)).map(|now| (now.start.row, now.end.row)),
+        Axis::Cols => map_range(RangeRef::cols(first, last)).map(|now| (now.start.col, now.end.col)),
+    });
     // Frozen panes: lines inserted inside the frozen part freeze with it; deleting
     // frozen lines shrinks it, but never to nothing (the freeze stays on its first line).
     if let Some((rows, cols)) = sh.freeze {
