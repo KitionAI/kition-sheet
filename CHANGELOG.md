@@ -117,6 +117,8 @@
 - A workbook read again from its file while a save is still being written counts as unsaved until it is known what the file holds.
 - An answer in a comment thread whose cell was deleted stays when the file is read again and still has the thread on its cell: it is in that thread, beside what others wrote there.
 - The comments of an `.ods` or `.xlsb` file stay on their sheets when the file is read again after another program moved, renamed or deleted a sheet; those of a sheet that is gone are listed without a cell.
+- A conditional format or a validation that reads a cell beside each of its own goes on doing so when the cell that it reads for the first one is deleted.
+- A conditional format and a validation go with their cells when cells are inserted or deleted in only some of their columns or rows.
 
 ## 0.2.2026122601
 

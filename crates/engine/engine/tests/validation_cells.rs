@@ -132,6 +132,31 @@ fn a_rule_over_columns_and_areas_stays_right() {
     assert_eq!((cells.as_str(), formula.as_str()), ("B3:C3,A3", "LEN(B3)<9"));
 }
 
+/// The row goes in which the cell stands that the rule reads for its first cell, on its sheet and on
+/// another one: the other cells go on reading theirs.
+#[test]
+fn a_rule_goes_on_reading_where_the_cell_of_its_first_one_went() {
+    let mut s = sheet();
+    run(&mut s, "data.validation", json!({ "range": "B2:B9", "kind": "whole", "operator": "equal", "value": "=A1" }));
+    run(&mut s, "row.delete", json!({ "rows": "2:2" }));
+    assert_eq!(rule(&s), ("B3:B8,B2".to_string(), "A2".to_string()));
+    for (cell, above) in [("B2", "1"), ("B3", "3"), ("B8", "8")] {
+        assert!(takes(&mut s, cell, above) && !takes(&mut s, cell, "100"), "{cell}");
+    }
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(rule(&s), ("B2:B9".to_string(), "A1".to_string()));
+
+    let mut s = sheet();
+    run(&mut s, "sheet.insert", json!({ "name": "Lists" }));
+    let rows: Vec<Json> = (1..=12).map(|row| json!([row * 10])).collect();
+    run(&mut s, "range.setValues", json!({ "range": "Lists!A1", "values": rows }));
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    run(&mut s, "data.validation", json!({ "range": "B2:B9", "kind": "whole", "operator": "equal", "value": "=Lists!A2" }));
+    run(&mut s, "row.delete", json!({ "sheet": "Lists", "rows": "2:3" }));
+    assert_eq!(rule(&s), ("B4:B9,B2:B3".to_string(), "Lists!A2".to_string()));
+    assert!(takes(&mut s, "B4", "40") && takes(&mut s, "B9", "90") && !takes(&mut s, "B4", "20"));
+}
+
 #[test]
 fn a_conditional_format_stays_right_when_its_first_cell_goes() {
     let mut s = sheet();

@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 
-use kition_sheet_core::{CellRef, RangeRef, Value, compare};
-use kition_sheet_formula::adjust::{Axis, Edit, adjust_range};
+use kition_sheet_core::{CellError, CellRef, RangeRef, Value, compare};
+use kition_sheet_formula::adjust::{Axis, Edit, adjust, adjust_range, shift_relative};
+use kition_sheet_formula::{Expr, RefKind, SheetSel};
 use kition_sheet_model::*;
 
 /// The conditional look of one cell.
@@ -348,8 +349,47 @@ pub(crate) trait CellRule {
     /// Whether the formulas, which are for `from`, find all their cells on the sheet when they are
     /// written for `to`.
     fn reads_from(&mut self, from: CellRef, to: CellRef) -> bool {
-        let lost = |formula: &str| formula.matches("#REF!").count();
-        self.formulas().iter().all(|formula| lost(&relative(formula, from, to)) <= lost(formula))
+        self.lost(from, to, None) <= self.lost(from, from, None)
+    }
+
+    /// How many of the cells that the formulas, which are for `from`, read are on no sheet when they are
+    /// written for `to`, and once `change` is made.
+    fn lost(&mut self, from: CellRef, to: CellRef, change: Option<&Change<'_>>) -> usize {
+        self.formulas().iter().map(|formula| lost(formula, from, to, change)).sum()
+    }
+
+    /// The cell among those of `ranges` that stay, and the range it is in, for which the formulas, which
+    /// are for `from`, lose less by `change` than `than`: the least that there is. A formula is one for
+    /// all cells, and where the cell that it reads for one of them goes, it is written for one that still
+    /// has its own.
+    fn better(&mut self, ranges: &[RangeRef], from: CellRef, change: &Change<'_>, than: usize) -> Option<(CellRef, RangeRef)> {
+        let stays = |cell: CellRef| !change.own() || adjust_range(RangeRef::cell(cell), change.edit).is_some();
+        let least = self.lost(from, from, None);
+        let gone = gone_until(change.edit);
+        let mut lines: Vec<u32> = self.formulas().iter().flat_map(|formula| after_the_gone(formula, from, change)).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        let beside = |range: &RangeRef| {
+            let (start, near) = (range.start, near(*range, from));
+            let at = |line: &u32| match gone {
+                Some((Axis::Cols, _)) => [CellRef::new(start.row, *line), CellRef::new(near.row, *line)],
+                _ => [CellRef::new(*line, start.col), CellRef::new(*line, near.col)],
+            };
+            lines.iter().flat_map(at).filter(|cell| range.contains(*cell)).map(|cell| (cell, *range)).collect::<Vec<_>>()
+        };
+        let starts = ranges.iter().map(|range| (range.start, *range)).chain(ranges.iter().map(|range| (near(*range, from), *range)));
+        let others = ranges.iter().flat_map(beside);
+        let (mut lost, mut best) = (than, None);
+        for (to, range) in starts.chain(others).filter(|(to, _)| stays(*to)).take(MAX_BEGINS) {
+            let now = self.lost(from, to, Some(change));
+            if now < lost {
+                (lost, best) = (now, Some((to, range)));
+            }
+            if lost <= least {
+                break;
+            }
+        }
+        best
     }
 
     /// Takes the cells of `cuts` out of the rule; the others keep it, and it looks at them as before.
@@ -373,49 +413,146 @@ pub(crate) trait CellRule {
         }
     }
 
-    /// Takes the ranges to where their cells are after `edit` on their sheet. Where the first cell goes,
-    /// the formulas are another one's, and not yet adjusted to the edit.
-    fn move_cells(&mut self, edit: &Edit) {
+    /// Takes the ranges to where their cells are after `edit` on their sheet, which is called `sheet`: a
+    /// range of which only some columns (rows) move is several after it. The formulas are not yet
+    /// adjusted to the edit; they are for the first cell, and where this one goes or loses what it reads,
+    /// for another one.
+    fn move_cells(&mut self, edit: &Edit, sheet: &str) {
         let ranges = std::mem::take(self.cells());
         let Some(from) = ranges.first().map(|range| range.start) else { return };
-        // Each with the cell that is its first one after the edit, if it is of the rule.
-        let mut left: Vec<(RangeRef, Option<CellRef>)> = Vec::new();
-        for range in &ranges {
-            let Some(now) = adjust_range(*range, edit) else { continue };
-            let first = first_left(*range, edit);
-            // Only cells from outside the range come where the first one was: those beside go first.
-            if let (None, false, Edit::DeleteCells { axis, range: gone }) = (first, left.iter().any(|(_, first)| first.is_some()), edit) {
-                let band = match axis {
-                    Axis::Rows => RangeRef::cols(gone.start.col, gone.end.col),
-                    Axis::Cols => RangeRef::rows(gone.start.row, gone.end.row),
-                };
-                left.extend(crate::cmd::data::subtract_range(*range, &band).into_iter().map(|range| (range, Some(range.start))));
-                left.extend(range.intersection(&band).map(|range| (range, None)));
-                continue;
+        let change = Change { host: sheet, target: sheet, edit };
+        // Each with the cell that is its first one after the edit.
+        let pieces = ranges.iter().flat_map(|range| moving_together(*range, edit));
+        let mut left: Vec<(RangeRef, CellRef)> =
+            pieces.filter_map(|piece| Some((adjust_range(piece, edit)?, first_left(piece, edit).unwrap_or(piece.start)))).collect();
+        let least = self.lost(from, from, None);
+        let (mut lost, mut begin) = (usize::MAX, 0);
+        for (place, (_, to)) in left.iter().enumerate().take(MAX_BEGINS) {
+            let now = self.lost(from, *to, Some(&change));
+            if now < lost {
+                (lost, begin) = (now, place);
             }
-            left.push((now, first));
+            if lost <= least {
+                break;
+            }
         }
-        let mut begin = left.iter().position(|(_, first)| first.is_some_and(|to| self.reads_from(from, to)));
-        if begin.is_none() {
-            // From no first cell are all that they read on the sheet: from the nearest one, as far as they are.
-            let stays = |to: &CellRef| adjust_range(RangeRef::cell(*to), edit).is_some();
-            let nearest = ranges.iter().map(|range| (near(*range, from), *range)).filter(|(to, _)| stays(to));
-            if let Some((to, range)) = nearest.into_iter().find(|(to, _)| self.reads_from(from, *to)) {
-                self.written_for(from, to);
-                *self.cells() = beginning_with(&ranges, range, to);
-                // The first cell stays now.
-                return self.move_cells(edit);
-            }
-            begin = left.iter().position(|(_, first)| first.is_some());
+        if left.is_empty() {
+            return;
         }
-        if let Some(first) = begin {
-            left[..=first].rotate_right(1);
-            if let Some((_, Some(to))) = left.first() {
-                self.written_for(from, *to);
-            }
+        if lost > least
+            && let Some((to, range)) = self.better(&ranges, from, &change, lost)
+        {
+            self.written_for(from, to);
+            *self.cells() = beginning_with(&ranges, range, to);
+            // The first cell stays now, and there is none that loses less.
+            return self.move_cells(edit, sheet);
+        }
+        if let Some(first) = left.get_mut(..=begin) {
+            first.rotate_right(1);
+        }
+        if let Some((_, to)) = left.first() {
+            self.written_for(from, *to);
         }
         *self.cells() = left.into_iter().map(|(range, _)| range).collect();
     }
+
+    /// Writes the formulas for a cell that loses nothing it reads by `change` on another sheet, where the
+    /// first one does.
+    fn hold(&mut self, change: &Change<'_>) {
+        let Some(from) = self.cells().first().map(|range| range.start) else { return };
+        let lost = self.lost(from, from, Some(change));
+        if lost <= self.lost(from, from, None) {
+            return;
+        }
+        let ranges = self.cells().clone();
+        if let Some((to, range)) = self.better(&ranges, from, change, lost) {
+            self.written_for(from, to);
+            *self.cells() = beginning_with(&ranges, range, to);
+        }
+    }
+}
+
+/// How many cells are tried to be a rule's first one.
+const MAX_BEGINS: usize = 256;
+
+/// An edit of the rows, columns or cells of the sheet `target`, for a rule on the sheet `host`.
+pub(crate) struct Change<'a> {
+    pub(crate) host: &'a str,
+    pub(crate) target: &'a str,
+    pub(crate) edit: &'a Edit,
+}
+
+impl Change<'_> {
+    fn own(&self) -> bool {
+        self.host.eq_ignore_ascii_case(self.target)
+    }
+}
+
+/// How many cells the rule formula `text`, written for `from`, reads that are on no sheet when it is
+/// written for `to`, and once `change` is made.
+fn lost(text: &str, from: CellRef, to: CellRef, change: Option<&Change<'_>>) -> usize {
+    let Ok(formula) = kition_sheet_formula::parse(text.trim_start_matches('=')) else { return 0 };
+    let mut now = shift_relative(formula, i64::from(to.row) - i64::from(from.row), i64::from(to.col) - i64::from(from.col));
+    if let Some(change) = change {
+        now = adjust(now, change.host, change.target, change.edit);
+    }
+    let mut lost = 0;
+    now.walk(&mut |part| lost += usize::from(matches!(part, Expr::Error(CellError::Ref))));
+    lost
+}
+
+/// The first row (column) after those that `edit` deletes.
+fn gone_until(edit: &Edit) -> Option<(Axis, u32)> {
+    match edit {
+        Edit::Delete { axis, at, count } => Some((*axis, at.saturating_add(*count))),
+        Edit::DeleteCells { axis: Axis::Rows, range } => Some((Axis::Rows, range.end.row + 1)),
+        Edit::DeleteCells { axis: Axis::Cols, range } => Some((Axis::Cols, range.end.col + 1)),
+        _ => None,
+    }
+}
+
+/// The first rows (columns) of a cell for which a rule formula `text`, written for `from`, reads what is
+/// after those that `change` deletes: for each cell it names from where it stands, and for the cell itself.
+fn after_the_gone(text: &str, from: CellRef, change: &Change<'_>) -> Vec<u32> {
+    let Some((axis, end)) = gone_until(change.edit) else { return Vec::new() };
+    let Ok(formula) = kition_sheet_formula::parse(text.trim_start_matches('=')) else { return Vec::new() };
+    let own = if axis == Axis::Rows { from.row } else { from.col };
+    let mut lines = vec![end];
+    formula.walk(&mut |part| {
+        let Expr::Ref(read) = part else { return };
+        let there = match &read.sheet {
+            SheetSel::Current => change.own(),
+            SheetSel::Named(name) => name.eq_ignore_ascii_case(change.target),
+            SheetSel::Span(..) => false,
+        };
+        // Each end of it that is named from where the formula stands.
+        let line = |cell: &kition_sheet_formula::Anchor| if axis == Axis::Rows { (cell.row, cell.row_abs) } else { (cell.col, cell.col_abs) };
+        let ends = match (&read.kind, axis) {
+            (RefKind::Cell(cell), _) => vec![line(cell)],
+            (RefKind::Range(first, last), _) => vec![line(first), line(last)],
+            (RefKind::Rows(first, fixed, last, set), Axis::Rows) | (RefKind::Cols(first, fixed, last, set), Axis::Cols) => {
+                vec![(*first, *fixed), (*last, *set)]
+            }
+            _ => Vec::new(),
+        };
+        let ends = ends.into_iter().filter(|(_, fixed)| there && !fixed);
+        lines.extend(ends.filter_map(|(line, _)| u32::try_from(i64::from(end) - i64::from(line) + i64::from(own)).ok()));
+    });
+    lines
+}
+
+/// The cells of `range` in pieces that each move as one by `edit`, the one with the first cell first:
+/// cells put in or deleted move those below (beside) them in their own columns (rows) only.
+fn moving_together(range: RangeRef, edit: &Edit) -> Vec<RangeRef> {
+    let (Edit::InsertCells { axis, range: at } | Edit::DeleteCells { axis, range: at }) = edit else { return vec![range] };
+    let (band, reached) = match axis {
+        Axis::Rows => (RangeRef::cols(at.start.col, at.end.col), range.end.row >= at.start.row),
+        Axis::Cols => (RangeRef::rows(at.start.row, at.end.row), range.end.col >= at.start.col),
+    };
+    let Some(moves) = range.intersection(&band).filter(|moves| reached && *moves != range) else { return vec![range] };
+    let mut pieces = crate::cmd::data::subtract_range(range, &band);
+    pieces.insert(if moves.start == range.start { 0 } else { pieces.len() }, moves);
+    pieces
 }
 
 /// The cell of `range` nearest to `cell`.

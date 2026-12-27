@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-rule-split-by-moved-cells
+feature: sheet.format.conditional
+intent: >-
+  Cells are inserted or deleted in some of the columns or rows of a conditional format and a
+  validation: the rule goes with the cells that move and stays on those that do not, in several
+  ranges, and is for all cells it was.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: clear_rules, filter: a_rule_is_split_where_only_some_of_its_cells_move }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

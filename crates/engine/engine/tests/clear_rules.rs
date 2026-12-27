@@ -124,3 +124,65 @@ fn limits_that_are_formulas_follow_their_cells() {
         }
     }
 }
+
+/// The row goes in which the cell stands that a rule reads for its first cell: the others go on reading
+/// what they did.
+#[test]
+fn a_rule_goes_on_reading_where_rows_went() {
+    for (range, formula, command, params, before, after) in [
+        // For B3, now the first cell, the cell above and to the left went.
+        ("B2:B5", "A1=3", "row.delete", json!({ "rows": "2:2" }), vec!["B4"], vec!["B3"]),
+        // The first cell stays, and what it reads goes.
+        ("B2:B5", "AND(A1>2,A3<7)", "row.delete", json!({ "rows": "3:3" }), vec!["B4", "B5"], vec!["B4"]),
+        ("B2:B9", "SUM(A1:A1,A4:A4)=13", "row.delete", json!({ "rows": "1:4" }), vec!["B6"], vec!["B2"]),
+        ("B2:B9", "$A1=6", "cell.delete", json!({ "range": "A2:B2", "shift": "up" }), vec!["B7"], vec!["B6"]),
+        // Another area of it has cells that read theirs.
+        ("B2,B7:B8", "A1=7", "row.delete", json!({ "rows": "1:1" }), vec!["B8"], vec!["B7"]),
+    ] {
+        let mut s = sheet();
+        let rule = json!({ "kind": "expression", "formula": formula, "style": { "font": { "bold": true } } });
+        run(&mut s, "conditionalFormat.apply", json!({ "range": range, "rule": rule }));
+        let what = format!("{range} {formula}: {command} {params}");
+        assert_eq!(bold(&s), before, "{what}, before");
+        run(&mut s, command, params);
+        assert_eq!(bold(&s), after, "{what}");
+        let kept = format!("{:?}", s.doc().unwrap().wb.sheets[0].cond_formats);
+        assert!(!kept.contains("#REF!"), "{what}: {kept}");
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(bold(&s), before, "{what}, undone");
+    }
+}
+
+/// Cells put in or deleted move those below or beside them in their own columns or rows only: a rule and a
+/// validation go with the cells that move, and stay on those that do not.
+#[test]
+fn a_rule_is_split_where_only_some_of_its_cells_move() {
+    for (command, params, ranges) in [
+        ("cell.delete", json!({ "range": "B3:B4", "shift": "up" }), "A1:A6 C1:C6 B1:B4"),
+        ("cell.delete", json!({ "range": "A1", "shift": "up" }), "A1:A5 B1:C6"),
+        ("cell.delete", json!({ "range": "B1:B9", "shift": "up" }), "A1:A6 C1:C6"),
+        ("cell.delete", json!({ "range": "B2", "shift": "left" }), "A1:C1 A3:C6 A2:B2"),
+        ("cell.insert", json!({ "range": "B3:B4", "shift": "down" }), "A1:A6 C1:C6 B1:B8"),
+        ("cell.insert", json!({ "range": "B1", "shift": "right" }), "A1:D1 A2:C6"),
+        // None of its cells move, or all of them do.
+        ("cell.delete", json!({ "range": "B8", "shift": "up" }), "A1:C6"),
+        ("cell.insert", json!({ "range": "E2", "shift": "right" }), "A1:C6"),
+        ("cell.delete", json!({ "range": "A1:C2", "shift": "up" }), "A1:C4"),
+    ] {
+        let mut s = sheet();
+        let rule = json!({ "kind": "expression", "formula": "LEN(A1)>0", "style": { "font": { "bold": true } } });
+        run(&mut s, "conditionalFormat.apply", json!({ "range": "A1:C6", "rule": rule }));
+        run(&mut s, "data.validation", json!({ "range": "A1:C6", "kind": "custom", "value": "=LEN(A1)<9" }));
+        let on = |s: &Session| {
+            let sheet = &s.doc().unwrap().wb.sheets[0];
+            let text = |ranges: &[RangeRef]| ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(" ");
+            assert_eq!((sheet.cond_formats.len(), sheet.validations.len()), (1, 1), "{command} {params}");
+            assert_eq!(sheet.validations[0].f1, "LEN(A1)<9", "{command} {params}");
+            (text(&sheet.cond_formats[0].ranges), text(&sheet.validations[0].ranges))
+        };
+        run(&mut s, command, params.clone());
+        assert_eq!(on(&s), (ranges.to_owned(), ranges.to_owned()), "{command} {params}");
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(on(&s), ("A1:C6".to_owned(), "A1:C6".to_owned()), "{command} {params}, undone");
+    }
+}
