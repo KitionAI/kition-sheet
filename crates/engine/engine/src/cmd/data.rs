@@ -485,8 +485,9 @@ fn sorted_anchor(sh: &Sheet, a: Anchor, bottom: (u32, u32, f32, f32), by_cols: b
 fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = s.doc()?.wb.active_sheet;
     let has = s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.autofilter.is_some());
-    let in_table =
-        s.doc()?.wb.sheet(sheet).and_then(|sh| sh.table_at(s.doc().map(|d| d.selection.active).unwrap_or_default()).map(|t| t.name.clone()));
+    // The table the cells named are in; the person's own only when none are.
+    let at = if p.get("range").is_some() { target_range(s, p)?.start } else { s.doc()?.selection.active };
+    let in_table = s.doc()?.wb.sheet(sheet).and_then(|sh| sh.table_at(at)).map(|t| t.name.clone());
     if let Some(name) = in_table {
         return edit(s, |cx| {
             let sh = cx.sheet_mut(sheet)?;

@@ -535,6 +535,46 @@ fn a_place_beside_the_target_is_on_its_sheet() {
     }
 }
 
+/// A chart stays on its sheet, where `at` is a cell of it: the name of another sheet was left out, and
+/// the chart went to that cell of its own.
+#[test]
+fn a_chart_is_put_at_a_cell_of_its_own_sheet() {
+    let mut s = book(&[]);
+    let chart = run(&mut s, "chart.insert", json!({ "range": "A1:C5", "at": "E2" }))["id"].clone();
+    for (command, params) in [
+        ("chart.insert", json!({ "range": "A1:C5", "at": "Words!H2" })),
+        ("chart.set", json!({ "chart": chart, "at": "Words!H2" })),
+        ("object.move", json!({ "kind": "chart", "id": chart, "at": "Words!H2" })),
+    ] {
+        let before = s.doc().unwrap().wb.clone();
+        let error = s.execute(command, params.clone()).expect_err(command).to_string();
+        assert!(error.contains("Words"), "{command} {params}: {error}");
+        assert!(*s.doc().unwrap().wb == *before, "{command} {params}: changed the workbook");
+        let here: Json = serde_json::from_str(&params.to_string().replace("Words!", "Here!")).unwrap();
+        run(&mut s, command, here);
+        let at = s.doc().unwrap().wb.active().unwrap().charts.last().unwrap().anchor.cell.a1();
+        assert_eq!(at, "H2", "{command}");
+    }
+}
+
+/// A filter goes on the cells named, not on the table the person is in.
+#[test]
+fn a_filter_is_on_the_cells_named_and_not_on_the_table_in_view() {
+    let mut s = book(&[]);
+    run(&mut s, "table.insert", json!({ "range": "A1:B5" }));
+    run(&mut s, "range.setValues", json!({ "range": "G1", "values": [["City"], ["Bern"], ["Rome"]] }));
+    run(&mut s, "select.set", json!({ "range": "A2" }));
+    let sheet = |s: &Session| s.doc().unwrap().wb.active().unwrap().clone();
+    assert!(sheet(&s).tables[0].filter_button);
+    run(&mut s, "data.filter", json!({ "range": "G1:G3" }));
+    let now = sheet(&s);
+    assert_eq!(now.autofilter.map(|filter| filter.range.a1()), Some("G1:G3".to_owned()));
+    assert!(now.tables[0].filter_button, "the table keeps its buttons");
+    // Cells of a table are the table's.
+    run(&mut s, "data.filter", json!({ "range": "A1:B5" }));
+    assert!(!sheet(&s).tables[0].filter_button);
+}
+
 /// The cell that a new style is made of names its sheet, as every cell does.
 ///
 /// It is no place beside a target, which `a_place_beside_the_target_is_on_its_sheet` refuses: the style

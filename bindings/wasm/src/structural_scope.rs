@@ -87,7 +87,7 @@ impl SheetDocument {
                 RangeRef::rows((list.start.row + 1).min(list.end.row), list.end.row)
             }
             "data.filter" => {
-                if let Some(table) = sheet.table_at(state.selection.active) {
+                if let Some(table) = sheet.table_at(area("range").map_or(state.selection.active, |range| range.start)) {
                     table.range
                 } else if let Some(f) = &sheet.autofilter {
                     let mut parts = vec![rectangle(sid, f.range)];

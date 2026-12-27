@@ -1274,6 +1274,7 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         return Err(bad("chart.insert", "range too large for a chart"));
     }
     let sheet = target_sheet(s, p)?;
+    on_call_sheet(s, p, "at", sheet)?;
     let d = s.doc()?;
     let sh = d.wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
     let mut t = str_param(p, "kind").unwrap_or("column").to_string();
@@ -1449,6 +1450,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         ),
         None => None,
     };
+    on_call_sheet(s, p, "at", si)?;
     let (width, height) = (chart_size_param(C, p, "width")?, chart_size_param(C, p, "height")?);
     let (dx, dy) = (given_f64(C, p, "dx")?, given_f64(C, p, "dy")?);
     let stored_style = style.map(|n| n.clamp(1, 16) as u32);
@@ -1863,6 +1865,7 @@ fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
         (size("width", 1.0), size("height", 0.0))
     };
     let sheet = s.doc()?.wb.active_sheet;
+    on_call_sheet(s, p, "at", sheet)?;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
         let anchor = match kind.as_str() {

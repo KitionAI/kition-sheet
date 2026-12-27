@@ -777,9 +777,12 @@ impl SheetDocument {
             sheet_fields.extend(["props.protection", "autoFilter", "~filterScopes"].map(str::to_owned));
             let mut applied = Vec::new();
             if command == "data.filter" {
-                let active = state.selection.active;
-                sheet_fields.extend(kdm_model::constraint_fields(RangeRef::cell(active)));
-                if let Some(table) = sheet.table_at(active) {
+                let named = params.get("range").and_then(Value::as_str).and_then(area);
+                let at = named.map_or(state.selection.active, |range| range.start);
+                for cell in BTreeSet::from([state.selection.active, at]) {
+                    sheet_fields.extend(kdm_model::constraint_fields(RangeRef::cell(cell)));
+                }
+                if let Some(table) = sheet.table_at(at) {
                     sheet_fields.push(format!("tables[name={}]", json!(table.name)));
                 } else if sheet.autofilter.is_some() {
                     sheet_fields.push("~hiddenRows".into());
