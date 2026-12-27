@@ -3,6 +3,8 @@
 
 use std::io::Read;
 
+use kition_sheet_core::DateSystem;
+use kition_sheet_core::date::serial_from_ymd;
 use kition_sheet_model::{DatePeriod, DateSpan, FilterCriterion, Workbook};
 
 use super::minimal;
@@ -39,6 +41,56 @@ fn every_period_is_read_and_written() {
         assert!(written(&wb).contains(&format!(r#"<dynamicFilter type="{name}"/>"#)), "{name}");
     }
     assert!(PERIODS.contains(&("Q1", DatePeriod::Quarter1)) && PERIODS.contains(&("M12", DatePeriod::December)));
+}
+
+/// The first and the last day that a file means by each name, on Wednesday 2026-12-30; written here
+/// by hand, so that a name that is read as another period is seen.
+#[test]
+fn each_period_of_a_file_holds_its_own_days() {
+    let day = |(year, month, day)| serial_from_ymd(DateSystem::D1900, year, month, day).unwrap();
+    let today = day((2026, 12, 30));
+    assert_eq!(today, 46386.0);
+    let periods = [
+        ("yesterday", (2026, 12, 29), (2026, 12, 29)),
+        ("today", (2026, 12, 30), (2026, 12, 30)),
+        ("tomorrow", (2026, 12, 31), (2026, 12, 31)),
+        ("lastWeek", (2026, 12, 20), (2026, 12, 26)),
+        ("thisWeek", (2026, 12, 27), (2027, 1, 2)),
+        ("nextWeek", (2027, 1, 3), (2027, 1, 9)),
+        ("lastMonth", (2026, 11, 1), (2026, 11, 30)),
+        ("thisMonth", (2026, 12, 1), (2026, 12, 31)),
+        ("nextMonth", (2027, 1, 1), (2027, 1, 31)),
+        ("lastQuarter", (2026, 7, 1), (2026, 9, 30)),
+        ("thisQuarter", (2026, 10, 1), (2026, 12, 31)),
+        ("nextQuarter", (2027, 1, 1), (2027, 3, 31)),
+        ("lastYear", (2025, 1, 1), (2025, 12, 31)),
+        ("thisYear", (2026, 1, 1), (2026, 12, 31)),
+        ("nextYear", (2027, 1, 1), (2027, 12, 31)),
+        ("yearToDate", (2026, 1, 1), (2026, 12, 30)),
+        // These are of any year.
+        ("Q1", (2019, 1, 1), (2019, 3, 31)),
+        ("Q2", (2019, 4, 1), (2019, 6, 30)),
+        ("Q3", (2019, 7, 1), (2019, 9, 30)),
+        ("Q4", (2019, 10, 1), (2019, 12, 31)),
+        ("M1", (2024, 1, 1), (2024, 1, 31)),
+        ("M2", (2024, 2, 1), (2024, 2, 29)),
+        ("M3", (2024, 3, 1), (2024, 3, 31)),
+        ("M4", (2024, 4, 1), (2024, 4, 30)),
+        ("M5", (2024, 5, 1), (2024, 5, 31)),
+        ("M6", (2024, 6, 1), (2024, 6, 30)),
+        ("M7", (2024, 7, 1), (2024, 7, 31)),
+        ("M8", (2024, 8, 1), (2024, 8, 31)),
+        ("M9", (2024, 9, 1), (2024, 9, 30)),
+        ("M10", (2024, 10, 1), (2024, 10, 31)),
+        ("M11", (2024, 11, 1), (2024, 11, 30)),
+        ("M12", (2024, 12, 1), (2024, 12, 31)),
+    ];
+    for (name, first, last) in periods {
+        let (wb, _) = read_xlsx(&filtered(&format!(r#"<dynamicFilter type="{name}"/>"#))).unwrap();
+        let [(1, FilterCriterion::TimePeriod(period))] = criteria(&wb)[..] else { panic!("{name}: {:?}", criteria(&wb)) };
+        let held = [day(first) - 1.0, day(first), day(last), day(last) + 1.0].map(|serial| period.holds(DateSystem::D1900, serial, today));
+        assert_eq!(held, [false, true, true, false], "{name} is read as {period:?}");
+    }
 }
 
 #[test]
