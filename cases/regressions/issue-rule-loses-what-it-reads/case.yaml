@@ -15,6 +15,7 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: clear_rules, filter: a_rule_goes_on_reading_where_rows_went }
   - cargo-test: { package: kition-sheet-engine, test: validation_cells, filter: a_rule_goes_on_reading_where_the_cell_of_its_first_one_went }
+  - cargo-test: { package: kition-sheet-engine, test: validation_cells, filter: a_rule_in_many_places_is_written_for_the_one_that_reads_on }
 expected:
   - actual: out:exit
     compare: exit

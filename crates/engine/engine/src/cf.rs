@@ -335,9 +335,19 @@ fn combine_under(top: &mut Style, lower: &Style, scaled: bool) {
 
 /// A rule for some cells, a conditional format's or a data validation's. Its formulas are written for
 /// the first cell of its ranges, and each other cell reads them shifted.
-pub(crate) trait CellRule {
+pub(crate) trait CellRule: Clone {
     fn cells(&mut self) -> &mut Vec<RangeRef>;
     fn formulas(&mut self) -> Vec<&mut String>;
+
+    /// The same rule once more, as one of its own.
+    fn another(&self) -> Self {
+        self.clone()
+    }
+
+    /// The formulas as they are read; one that is not a formula reads nothing.
+    fn parsed(&mut self) -> Vec<Expr> {
+        self.formulas().iter().filter_map(|formula| kition_sheet_formula::parse(formula.trim_start_matches('=')).ok()).collect()
+    }
 
     /// Writes the formulas, which are for `from`, for `to`.
     fn written_for(&mut self, from: CellRef, to: CellRef) {
@@ -366,21 +376,27 @@ pub(crate) trait CellRule {
         let stays = |cell: CellRef| !change.own() || adjust_range(RangeRef::cell(cell), change.edit).is_some();
         let least = self.lost(from, from, None);
         let gone = gone_until(change.edit);
-        let mut lines: Vec<u32> = self.formulas().iter().flat_map(|formula| after_the_gone(formula, from, change)).collect();
-        lines.sort_unstable();
-        lines.dedup();
+        let formulas = self.parsed();
+        // Where all cells read the same ones, none is better than another.
+        if !formulas.iter().any(reads_beside) {
+            return None;
+        }
+        let lines = after_the_gone(&formulas, from, change);
+        let across = moved_apart(&formulas, from, change);
         let beside = |range: &RangeRef| {
             let (start, near) = (range.start, near(*range, from));
-            let at = |line: &u32| match gone {
-                Some((Axis::Cols, _)) => [CellRef::new(start.row, *line), CellRef::new(near.row, *line)],
-                _ => [CellRef::new(*line, start.col), CellRef::new(*line, near.col)],
+            let (rows, cols) = match gone {
+                Some((Axis::Cols, _)) => ([&[start.row, near.row], &across[..]].concat(), [&[start.col, near.col], &lines[..]].concat()),
+                _ => ([&[start.row, near.row], &lines[..]].concat(), [&[start.col, near.col], &across[..]].concat()),
             };
-            lines.iter().flat_map(at).filter(|cell| range.contains(*cell)).map(|cell| (cell, *range)).collect::<Vec<_>>()
+            let all = rows.iter().flat_map(|row| cols.iter().map(|col| CellRef::new(*row, *col)));
+            all.filter(|cell| range.contains(*cell)).map(|cell| (cell, *range)).collect::<Vec<_>>()
         };
         let starts = ranges.iter().map(|range| (range.start, *range)).chain(ranges.iter().map(|range| (near(*range, from), *range)));
         let others = ranges.iter().flat_map(beside);
         let (mut lost, mut best) = (than, None);
-        for (to, range) in starts.chain(others).filter(|(to, _)| stays(*to)).take(MAX_BEGINS) {
+        // The first cell of each range is tried, and of the others some.
+        for (to, range) in starts.filter(|(to, _)| stays(*to)).chain(others.filter(|(to, _)| stays(*to)).take(MAX_BEGINS)) {
             let now = self.lost(from, to, Some(change));
             if now < lost {
                 (lost, best) = (now, Some((to, range)));
@@ -413,6 +429,78 @@ pub(crate) trait CellRule {
         }
     }
 
+    /// The rule before `change`, in as many as it takes for one formula each: where cells go in or out,
+    /// some columns (rows) of the rule move and others do not, and so do the cells that they read. The
+    /// columns that read cells which go stay in the first one.
+    fn apart(mut self, change: &Change<'_>) -> Vec<Self> {
+        let (Edit::InsertCells { axis, .. } | Edit::DeleteCells { axis, .. }) = change.edit else { return vec![self] };
+        let ranges = self.cells().clone();
+        let (Some(from), formulas) = (ranges.first().map(|range| range.start), self.parsed()) else { return vec![self] };
+        if !formulas.iter().any(reads_beside) {
+            return vec![self];
+        }
+        let least = self.lost(from, from, None);
+        let lines = after_the_gone(&formulas, from, change);
+        let after = |range: RangeRef| if change.own() { adjust_range(range, change.edit) } else { Some(range) };
+        // The first cell of a piece that loses nothing it reads, and the formulas for where it is then.
+        let begins = |piece: RangeRef| {
+            let own = if change.own() { first_left(piece, change.edit) } else { Some(piece.start) };
+            let beside = lines.iter().map(|line| match axis {
+                Axis::Rows => CellRef::new(*line, piece.start.col),
+                Axis::Cols => CellRef::new(piece.start.row, *line),
+            });
+            own.into_iter().chain(beside).filter(|cell| piece.contains(*cell)).find_map(|cell| {
+                let at = after(RangeRef::cell(cell))?.start;
+                let now: Vec<Expr> =
+                    formulas.iter().map(|formula| adjust(shifted(formula, from, cell), change.host, change.target, change.edit)).collect();
+                (now.iter().map(lost_in).sum::<usize>() <= least).then_some((cell, at, now))
+            })
+        };
+        let across = moved_apart(&formulas, from, change);
+        // The pieces of each rule, those that lose what they read with the first.
+        let mut kinds: Vec<(CellRef, Vec<Expr>)> = Vec::new();
+        let mut rules: Vec<Vec<(RangeRef, CellRef)>> = vec![Vec::new()];
+        for range in &ranges {
+            let mut last = None;
+            for piece in cut_at(*range, *axis, &across) {
+                let found = begins(piece);
+                let begin = found.as_ref().map_or(piece.start, |(cell, ..)| *cell);
+                let kind = found.map_or(0, |(_, at, now)| {
+                    let same =
+                        |(first, formulas): &(CellRef, Vec<Expr>)| formulas.iter().zip(&now).all(|(one, now)| shifted(one, *first, at) == *now);
+                    kinds.iter().position(same).unwrap_or_else(|| {
+                        kinds.push((at, now));
+                        kinds.len() - 1
+                    })
+                });
+                if rules.len() <= kind {
+                    rules.resize(kind + 1, Vec::new());
+                }
+                let Some(pieces) = rules.get_mut(kind) else { continue };
+                match pieces.last_mut().filter(|_| last == Some(kind)) {
+                    Some((one, _)) => one.end = piece.end,
+                    None => pieces.push((piece, begin)),
+                }
+                last = Some(kind);
+            }
+        }
+        if kinds.len() < 2 {
+            return vec![self];
+        }
+        let mut apart = Vec::with_capacity(rules.len());
+        for (place, pieces) in rules.into_iter().enumerate() {
+            let cells: Vec<RangeRef> = pieces.iter().map(|(range, _)| *range).collect();
+            let Some((range, begin)) = pieces.first() else { continue };
+            let mut rule = if place == 0 { self.clone() } else { self.another() };
+            // The first one goes on from the cell that the formulas are written for.
+            let begin = if place == 0 { range.start } else { *begin };
+            rule.written_for(from, begin);
+            *rule.cells() = beginning_with(&cells, *range, begin);
+            apart.push(rule);
+        }
+        apart
+    }
+
     /// Takes the ranges to where their cells are after `edit` on their sheet, which is called `sheet`: a
     /// range of which only some columns (rows) move is several after it. The formulas are not yet
     /// adjusted to the edit; they are for the first cell, and where this one goes or loses what it reads,
@@ -421,13 +509,14 @@ pub(crate) trait CellRule {
         let ranges = std::mem::take(self.cells());
         let Some(from) = ranges.first().map(|range| range.start) else { return };
         let change = Change { host: sheet, target: sheet, edit };
+        let beside = self.parsed().iter().any(reads_beside);
         // Each with the cell that is its first one after the edit.
         let pieces = ranges.iter().flat_map(|range| moving_together(*range, edit));
         let mut left: Vec<(RangeRef, CellRef)> =
             pieces.filter_map(|piece| Some((adjust_range(piece, edit)?, first_left(piece, edit).unwrap_or(piece.start)))).collect();
         let least = self.lost(from, from, None);
         let (mut lost, mut begin) = (usize::MAX, 0);
-        for (place, (_, to)) in left.iter().enumerate().take(MAX_BEGINS) {
+        for (place, (_, to)) in left.iter().enumerate().take(if beside { usize::MAX } else { 1 }) {
             let now = self.lost(from, *to, Some(&change));
             if now < lost {
                 (lost, begin) = (now, place);
@@ -472,7 +561,23 @@ pub(crate) trait CellRule {
     }
 }
 
-/// How many cells are tried to be a rule's first one.
+/// Takes the rules of a sheet through `change`, of which the formulas do not know yet. One that is
+/// several after it is so in its place; one whose cells all go is no more.
+pub(crate) fn take_through<R: CellRule>(rules: &mut Vec<R>, change: &Change<'_>) {
+    for mut rule in std::mem::take(rules).into_iter().flat_map(|rule| rule.apart(change)) {
+        if change.own() {
+            rule.move_cells(change.edit, change.host);
+            if rule.cells().is_empty() {
+                continue;
+            }
+        } else {
+            rule.hold(change);
+        }
+        rules.push(rule);
+    }
+}
+
+/// How many cells beside the first ones of its ranges are tried to be a rule's first one.
 const MAX_BEGINS: usize = 256;
 
 /// An edit of the rows, columns or cells of the sheet `target`, for a rule on the sheet `host`.
@@ -492,13 +597,23 @@ impl Change<'_> {
 /// written for `to`, and once `change` is made.
 fn lost(text: &str, from: CellRef, to: CellRef, change: Option<&Change<'_>>) -> usize {
     let Ok(formula) = kition_sheet_formula::parse(text.trim_start_matches('=')) else { return 0 };
-    let mut now = shift_relative(formula, i64::from(to.row) - i64::from(from.row), i64::from(to.col) - i64::from(from.col));
+    let mut now = shifted(&formula, from, to);
     if let Some(change) = change {
         now = adjust(now, change.host, change.target, change.edit);
     }
+    lost_in(&now)
+}
+
+/// How many cells `formula` reads that are on no sheet.
+fn lost_in(formula: &Expr) -> usize {
     let mut lost = 0;
-    now.walk(&mut |part| lost += usize::from(matches!(part, Expr::Error(CellError::Ref))));
+    formula.walk(&mut |part| lost += usize::from(matches!(part, Expr::Error(CellError::Ref))));
     lost
+}
+
+/// `formula`, written for `from`, as it is for `to`.
+fn shifted(formula: &Expr, from: CellRef, to: CellRef) -> Expr {
+    shift_relative(formula.clone(), i64::from(to.row) - i64::from(from.row), i64::from(to.col) - i64::from(from.col))
 }
 
 /// The first row (column) after those that `edit` deletes.
@@ -511,21 +626,17 @@ fn gone_until(edit: &Edit) -> Option<(Axis, u32)> {
     }
 }
 
-/// The first rows (columns) of a cell for which a rule formula `text`, written for `from`, reads what is
-/// after those that `change` deletes: for each cell it names from where it stands, and for the cell itself.
-fn after_the_gone(text: &str, from: CellRef, change: &Change<'_>) -> Vec<u32> {
-    let Some((axis, end)) = gone_until(change.edit) else { return Vec::new() };
-    let Ok(formula) = kition_sheet_formula::parse(text.trim_start_matches('=')) else { return Vec::new() };
-    let own = if axis == Axis::Rows { from.row } else { from.col };
-    let mut lines = vec![end];
+/// The rows (columns) that the cells named in `formula` have from where it stands, each end of a range
+/// of its own; where `change` is given, of those alone that are on its sheet.
+fn named_from_here(formula: &Expr, axis: Axis, change: Option<&Change<'_>>) -> Vec<u32> {
+    let mut lines = Vec::new();
     formula.walk(&mut |part| {
         let Expr::Ref(read) = part else { return };
-        let there = match &read.sheet {
+        let there = change.is_none_or(|change| match &read.sheet {
             SheetSel::Current => change.own(),
             SheetSel::Named(name) => name.eq_ignore_ascii_case(change.target),
             SheetSel::Span(..) => false,
-        };
-        // Each end of it that is named from where the formula stands.
+        });
         let line = |cell: &kition_sheet_formula::Anchor| if axis == Axis::Rows { (cell.row, cell.row_abs) } else { (cell.col, cell.col_abs) };
         let ends = match (&read.kind, axis) {
             (RefKind::Cell(cell), _) => vec![line(cell)],
@@ -535,10 +646,60 @@ fn after_the_gone(text: &str, from: CellRef, change: &Change<'_>) -> Vec<u32> {
             }
             _ => Vec::new(),
         };
-        let ends = ends.into_iter().filter(|(_, fixed)| there && !fixed);
-        lines.extend(ends.filter_map(|(line, _)| u32::try_from(i64::from(end) - i64::from(line) + i64::from(own)).ok()));
+        lines.extend(ends.into_iter().filter(|(_, fixed)| there && !fixed).map(|(line, _)| line));
     });
     lines
+}
+
+/// Whether `formula` reads other cells from another place.
+fn reads_beside(formula: &Expr) -> bool {
+    [Axis::Rows, Axis::Cols].into_iter().any(|axis| !named_from_here(formula, axis, None).is_empty())
+}
+
+/// The rows (columns) in which a cell stands when `formulas`, written for `from`, read there each of
+/// `lines`, and `lines` themselves; in order.
+fn reading(formulas: &[Expr], from: CellRef, axis: Axis, change: &Change<'_>, lines: &[u32]) -> Vec<u32> {
+    let own = i64::from(if axis == Axis::Rows { from.row } else { from.col });
+    let named: Vec<u32> = formulas.iter().flat_map(|formula| named_from_here(formula, axis, Some(change))).collect();
+    let there = |line: u32| named.iter().filter_map(move |named| u32::try_from(i64::from(line) - i64::from(*named) + own).ok());
+    let mut all: Vec<u32> = lines.iter().flat_map(|line| std::iter::once(*line).chain(there(*line))).collect();
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
+/// The first rows (columns) of a cell for which rule formulas, written for `from`, read what is after
+/// those that `change` deletes: for each cell they name from where they stand, and for the cell itself.
+fn after_the_gone(formulas: &[Expr], from: CellRef, change: &Change<'_>) -> Vec<u32> {
+    let Some((axis, end)) = gone_until(change.edit) else { return Vec::new() };
+    reading(formulas, from, axis, change, &[end])
+}
+
+/// Where `change` puts cells in or takes some out, the columns (rows) from which on the cells of a rule
+/// move by it or no longer do, or those that its formulas, written for `from`, read.
+fn moved_apart(formulas: &[Expr], from: CellRef, change: &Change<'_>) -> Vec<u32> {
+    match change.edit {
+        Edit::InsertCells { axis: Axis::Rows, range } | Edit::DeleteCells { axis: Axis::Rows, range } => {
+            reading(formulas, from, Axis::Cols, change, &[range.start.col, range.end.col + 1])
+        }
+        Edit::InsertCells { axis: Axis::Cols, range } | Edit::DeleteCells { axis: Axis::Cols, range } => {
+            reading(formulas, from, Axis::Rows, change, &[range.start.row, range.end.row + 1])
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// `range` in pieces beside each other, a new one from each of `lines` on, which are in order: the
+/// columns for cells that move along `Axis::Rows`, else the rows.
+fn cut_at(range: RangeRef, axis: Axis, lines: &[u32]) -> Vec<RangeRef> {
+    let (first, last) = if axis == Axis::Rows { (range.start.col, range.end.col) } else { (range.start.row, range.end.row) };
+    let begins: Vec<u32> = std::iter::once(first).chain(lines.iter().copied().filter(|line| *line > first && *line <= last)).collect();
+    let ends = begins.iter().skip(1).map(|line| line - 1).chain(std::iter::once(last));
+    let piece = |(begin, end): (&u32, u32)| match axis {
+        Axis::Rows => RangeRef::new(CellRef::new(range.start.row, *begin), CellRef::new(range.end.row, end)),
+        Axis::Cols => RangeRef::new(CellRef::new(*begin, range.start.col), CellRef::new(end, range.end.col)),
+    };
+    begins.iter().zip(ends).map(piece).collect()
 }
 
 /// The cells of `range` in pieces that each move as one by `edit`, the one with the first cell first:
@@ -568,6 +729,11 @@ fn beginning_with(ranges: &[RangeRef], range: RangeRef, first: CellRef) -> Vec<R
 }
 
 impl CellRule for CondFormat {
+    /// What the file says of the rule goes with the one that keeps its place there.
+    fn another(&self) -> Self {
+        CondFormat { in_file: FileRule::default(), ..self.clone() }
+    }
+
     fn cells(&mut self) -> &mut Vec<RangeRef> {
         &mut self.ranges
     }

@@ -8,7 +8,7 @@ use kition_sheet_model::{Anchor, AnchorMode, CfRule, CfValueKind, FilterCriterio
 use serde_json::{Value as Json, json};
 
 use super::*;
-use crate::cf::CellRule;
+use crate::cf::{Change, take_through};
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -351,10 +351,9 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     }
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m)).filter(|m| !m.is_single()).collect();
     let name = sh.name.clone();
-    sh.cond_formats.iter_mut().for_each(|cf| cf.move_cells(&e, &name));
-    sh.cond_formats.retain(|cf| !cf.ranges.is_empty());
-    sh.validations.iter_mut().for_each(|dv| dv.move_cells(&e, &name));
-    sh.validations.retain(|dv| !dv.ranges.is_empty());
+    let change = Change { host: &name, target: &name, edit: &e };
+    take_through(&mut sh.cond_formats, &change);
+    take_through(&mut sh.validations, &change);
     // A filter's criterion stays with its column, and goes with one that is deleted.
     let follow = |criteria: &mut Vec<(u32, FilterCriterion)>, from: RangeRef, to: RangeRef| {
         if axis == Axis::Cols {
@@ -571,9 +570,9 @@ fn rewrite(wb: &mut kition_sheet_model::Workbook, target: &str, e: &Edit) {
         let host = wb.sheets.get(si).map(|s| s.name.clone()).unwrap_or_default();
         let Some(sh) = wb.sheet_mut(si) else { continue };
         if !host.eq_ignore_ascii_case(target) {
-            let change = crate::cf::Change { host: &host, target, edit: e };
-            sh.cond_formats.iter_mut().for_each(|cf| cf.hold(&change));
-            sh.validations.iter_mut().for_each(|dv| dv.hold(&change));
+            let change = Change { host: &host, target, edit: e };
+            take_through(&mut sh.cond_formats, &change);
+            take_through(&mut sh.validations, &change);
         }
         adjust_feature_formulas(sh, |x| kition_sheet_formula::adjust::adjust(x, &host, target, e));
         adjust_links(sh, |x| kition_sheet_formula::adjust::adjust(x, &host, target, e));
@@ -1501,10 +1500,9 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
     let map_cell = |c: CellRef| map_range(RangeRef::cell(c), e).map(|r| r.start);
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m, e)).filter(|m| !m.is_single()).collect();
     let name = sh.name.clone();
-    sh.cond_formats.iter_mut().for_each(|cf| cf.move_cells(e, &name));
-    sh.cond_formats.retain(|cf| !cf.ranges.is_empty());
-    sh.validations.iter_mut().for_each(|dv| dv.move_cells(e, &name));
-    sh.validations.retain(|dv| !dv.ranges.is_empty());
+    let change = Change { host: &name, target: &name, edit: e };
+    take_through(&mut sh.cond_formats, &change);
+    take_through(&mut sh.validations, &change);
     for t in sh.tables.iter_mut() {
         t.range = map_range(t.range, e).unwrap_or_default();
     }

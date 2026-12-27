@@ -14,6 +14,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: clear_rules, filter: a_rule_is_split_where_only_some_of_its_cells_move }
+  - cargo-test: { package: kition-sheet-engine, test: validation_cells, filter: a_rule_of_which_some_columns_move_reads_the_same_cells }
 expected:
   - actual: out:exit
     compare: exit

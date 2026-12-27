@@ -1,9 +1,10 @@
 //! A rule's formula is written for the first cell of its ranges, and each other cell reads it shifted;
 //! also after the first cell went, or lost the rule.
 
-use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_engine::Session;
+use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::cmd::data::list_items;
+use kition_sheet_engine::{DocState, Session};
+use kition_sheet_model::{Cell, CfOperator, Validation, ValidationKind, Workbook};
 use serde_json::{Value as Json, json};
 
 fn run(s: &mut Session, command: &str, params: Json) -> Json {
@@ -177,4 +178,127 @@ fn a_conditional_format_stays_right_when_its_first_cell_goes() {
     assert_eq!(bold(&s), ["C2", "C3", "C4", "B5", "B6", "B7", "B8", "B9"]);
     run(&mut s, "row.delete", json!({ "rows": "2:3" }));
     assert_eq!(bold(&s), ["C2", "B3", "B4", "B5", "B6", "B7"]);
+}
+
+/// All validations of the first sheet: their cells and their first formula.
+fn rules(s: &Session) -> Vec<(String, String)> {
+    let rules = &s.doc().unwrap().wb.sheets[0].validations;
+    rules.iter().map(|rule| (rule.ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(","), rule.f1.clone())).collect()
+}
+
+fn told(all: &[(&str, &str)]) -> Vec<(String, String)> {
+    all.iter().map(|(cells, formula)| ((*cells).to_string(), (*formula).to_string())).collect()
+}
+
+/// Cells go in or out in some columns: a cell that did not move reads what it did, and one that moved
+/// goes on reading the cell that it read.
+#[test]
+fn a_rule_of_which_some_columns_move_reads_the_same_cells() {
+    let filled = || {
+        let mut s = sheet();
+        let words: Vec<Json> = (1..=12).map(|row| json!([row, row * 10, row * 100])).collect();
+        run(&mut s, "range.setValues", json!({ "range": "A1", "values": words }));
+        s
+    };
+    let equal = |range: &str, value: &str| json!({ "range": range, "kind": "whole", "operator": "equal", "value": value });
+    // The cell in the column beside is the one that still has what it reads.
+    let mut s = filled();
+    run(&mut s, "data.validation", equal("B2:C2", "=A2"));
+    run(&mut s, "cell.delete", json!({ "range": "A2", "shift": "up" }));
+    assert_eq!(rules(&s), told(&[("C2,B2", "B2")]));
+    assert!(takes(&mut s, "C2", "20") && !takes(&mut s, "C2", "2"));
+
+    for (range, value, command, params, after, reads) in [
+        // B moves and C does not; both read column A, which does not.
+        (
+            "B2:C5",
+            "=$A2",
+            "cell.insert",
+            json!({ "range": "B2", "shift": "down" }),
+            told(&[("B3:B6", "$A2"), ("C2:C5", "$A2")]),
+            [("B3", "2"), ("C2", "2"), ("C5", "5")],
+        ),
+        // Neither moves; what B reads does, and what C reads does not.
+        (
+            "B2:C5",
+            "=A2",
+            "cell.insert",
+            json!({ "range": "A2", "shift": "down" }),
+            told(&[("B2:B5", "A3"), ("C2:C5", "B2")]),
+            [("B2", "2"), ("C2", "20"), ("C5", "50")],
+        ),
+        // The first cell of B loses what it reads: the next one says what B reads.
+        (
+            "B2:C5",
+            "=A2",
+            "cell.delete",
+            json!({ "range": "A2", "shift": "up" }),
+            told(&[("B3:B5,B2", "A2"), ("C2:C5", "B2")]),
+            [("B3", "3"), ("C2", "20"), ("C5", "50")],
+        ),
+        // The same with rows.
+        (
+            "B2:C5",
+            "=B$1",
+            "cell.insert",
+            json!({ "range": "B3", "shift": "right" }),
+            told(&[("B2:C2", "B$1"), ("C3:D3", "B$1"), ("B4:C5", "B$1")]),
+            [("C2", "100"), ("D3", "100"), ("B5", "10")],
+        ),
+        // Each reads its own cell, wherever this went.
+        (
+            "B2:C5",
+            "=B2",
+            "cell.insert",
+            json!({ "range": "B2", "shift": "down" }),
+            told(&[("B3:B6,C2:C5", "B3")]),
+            [("B3", "20"), ("C2", "200"), ("C5", "500")],
+        ),
+    ] {
+        let mut s = filled();
+        run(&mut s, "data.validation", equal(range, value));
+        let style = json!({ "font": { "bold": true } });
+        run(&mut s, "conditionalFormat.apply", json!({ "range": range, "rule": { "kind": "expression", "formula": value, "style": style } }));
+        run(&mut s, command, params.clone());
+        assert_eq!(rules(&s), after, "{value} {command} {params}");
+        let formats: Vec<_> = s.doc().unwrap().wb.sheets[0].cond_formats.iter().map(|rule| rule.ranges.clone()).collect();
+        let cells: Vec<_> = s.doc().unwrap().wb.sheets[0].validations.iter().map(|rule| rule.ranges.clone()).collect();
+        assert_eq!(formats, cells, "{value} {command} {params}");
+        for (cell, number) in reads {
+            assert!(takes(&mut s, cell, number) && !takes(&mut s, cell, "7"), "{value} {command} {params}: {cell}");
+        }
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(rules(&s), told(&[(range, value.trim_start_matches('='))]), "{value} {command} {params}, undone");
+    }
+
+    // What the rule reads is on another sheet, and moves there.
+    let mut s = filled();
+    run(&mut s, "sheet.insert", json!({ "name": "Lists" }));
+    let words: Vec<Json> = (1..=12).map(|row| json!([row * 3, row * 30])).collect();
+    run(&mut s, "range.setValues", json!({ "range": "Lists!A1", "values": words }));
+    run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+    run(&mut s, "data.validation", equal("B2:C5", "=Lists!A2"));
+    run(&mut s, "cell.insert", json!({ "range": "Lists!A2", "shift": "down" }));
+    assert_eq!(rules(&s), told(&[("B2:B5", "Lists!A3"), ("C2:C5", "Lists!B2")]));
+    assert!(takes(&mut s, "B2", "6") && takes(&mut s, "C2", "60") && takes(&mut s, "C5", "150"));
+}
+
+/// Of a rule in very many places, the last one is the only one that keeps what it reads.
+#[test]
+fn a_rule_in_many_places_is_written_for_the_one_that_reads_on() {
+    let mut wb = Workbook::new();
+    for row in 0..5 {
+        wb.sheet_mut(0).unwrap().set_cell(CellRef::new(row, 0), Cell::value(Value::Number(f64::from(row) + 1.0)));
+    }
+    let places = std::iter::once(CellRef::new(1, 1)).chain((0..300).map(|n| CellRef::new(0, 3 + 2 * n))).chain([CellRef::new(3, 1)]);
+    let ranges: Vec<RangeRef> = places.map(RangeRef::cell).collect();
+    let equal = Validation { ranges, kind: ValidationKind::Whole, op: CfOperator::Equal, f1: "$A1".into(), ..Validation::default() };
+    wb.sheet_mut(0).unwrap().validations.push(equal);
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Plan".into()));
+    run(&mut s, "row.delete", json!({ "rows": "2:2" }));
+    let after = rules(&s);
+    assert_eq!((after.len(), after[0].1.as_str(), after[0].0.split(',').count()), (1, "$A2", 301));
+    assert!(after[0].0.starts_with("B3,"), "{after:?}");
+    assert!(takes(&mut s, "B3", "3") && !takes(&mut s, "B3", "2"));
 }
