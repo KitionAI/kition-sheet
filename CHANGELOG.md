@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Text to Columns (`data.textToColumns`) refuses a `destination` that names no cell or one of another sheet. It split the text over itself. It also refuses a delimiter of more than one character, and `fixedWidths` are widths, as its description says: the second one was counted from the start of the text.
 - A filter by date in an `.xlsx` (this month, last quarter, a month of any year, or the years, months and days ticked in the list) is read, applied, shown and cleared, in the sheet's filter and in a table's. Its rows stayed hidden without a reason, and the condition came back from the file after it was cleared. The filter list of a column of dates offers these periods, and `data.filterBy` takes them (`criterion: {kind: "timePeriod", period: "thisMonth"}`).
 - A filter's condition stays with its column when columns are inserted or deleted, and goes with a deleted one. It stayed at its place and hid rows by the values of another column.
 - OK in a filter's list with nothing changed leaves the condition as it is. It took a condition such as `greater than 4` away.

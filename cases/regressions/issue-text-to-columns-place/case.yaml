@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-text-to-columns-place
+feature: sheet.agent.act
+intent: >-
+  `data.textToColumns` with a `destination` that names no cell, or one on another sheet, split the
+  text over itself and answered that it was done. It is refused, as are a delimiter of two
+  characters, a width of nothing and a result that does not fit on the sheet; `fixedWidths` are
+  widths, as the command says. A freeze's `top` and a selection's `active` name a cell too.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: the code review before the release (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

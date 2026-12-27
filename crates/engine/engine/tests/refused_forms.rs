@@ -241,3 +241,49 @@ fn the_default_column_width_is_set_and_read_in_points() {
     refused(&mut s, "column.setDefaultWidth", json!({"width": 2000}), "1350");
     refused(&mut s, "column.setDefaultWidth", json!({"width": -1}), "1350");
 }
+
+/// Text to Columns puts its result where it is told to, or nowhere: a place that names no cell, or one
+/// on another sheet, was taken as the start of the range, and wrote over the text that it split.
+#[test]
+fn text_to_columns_refuses_what_it_does_not_read() {
+    const COMMAND: &str = "data.textToColumns";
+    let mut s = session();
+    s.execute("sheet.insert", json!({"name": "Words"})).unwrap();
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    s.execute("range.setValues", json!({"range": "A1", "values": [["a,b,c"], ["d,e"]]})).unwrap();
+    let with = |key: &str, given: Value| {
+        let mut params = json!({"range": "A1:A2", "delimiters": [","]});
+        params[key] = given;
+        params
+    };
+    refused(&mut s, COMMAND, with("destination", json!("over there")), "`destination` is a cell such as B3");
+    refused(&mut s, COMMAND, with("destination", json!(3)), "`destination` is a cell such as B3");
+    refused(&mut s, COMMAND, with("destination", json!("Words!B1")), "`destination` is a place on the sheet the call acts on");
+    refused(&mut s, COMMAND, with("destination", json!("Nowhere!B1")), "no sheet named `Nowhere`");
+    refused(&mut s, COMMAND, with("destination", json!("XFC1")), "does not fit on the sheet");
+    refused(&mut s, COMMAND, with("delimiters", json!(",")), "`delimiters` is a list");
+    refused(&mut s, COMMAND, with("delimiters", json!([", "])), "`delimiters` takes one character");
+    refused(&mut s, COMMAND, with("delimiters", json!([])), "`delimiters`");
+    refused(&mut s, COMMAND, with("other", json!("||")), "`other` takes one character");
+    refused(&mut s, COMMAND, with("textQualifier", json!("")), "`textQualifier` takes one character");
+    refused(&mut s, COMMAND, with("fixedWidths", json!([2, 0])), "each a whole number from 1");
+    refused(&mut s, COMMAND, with("fixedWidths", json!([])), "`fixedWidths`");
+    s.execute(COMMAND, with("destination", json!("Sheet1!C1"))).unwrap();
+    let read = |s: &Session, range: &str| -> Vec<String> {
+        let sheet = s.doc().unwrap().wb.active().unwrap();
+        kition_sheet_core::RangeRef::parse(range).unwrap().iter().map(|cell| sheet.value(cell).display()).collect()
+    };
+    assert_eq!(read(&s, "A1:E2"), ["a,b,c", "", "a", "b", "c", "d,e", "", "d", "e", ""]);
+    // Each width is counted from the end of the one before.
+    s.execute("cell.set", json!({"cell": "A4", "input": "20261226Rent"})).unwrap();
+    s.execute(COMMAND, json!({"range": "A4", "fixedWidths": [4, 2, 2], "destination": "B4"})).unwrap();
+    assert_eq!(read(&s, "B4:E4"), ["2026", "12", "26", "Rent"]);
+}
+
+/// A freeze's `top` and a selection's `active` that name no cell are refused too.
+#[test]
+fn a_place_beside_the_range_names_a_cell() {
+    let mut s = session();
+    refused(&mut s, "view.freezePanes", json!({"cell": "B5", "top": "row 3"}), "`top` is a cell such as B3");
+    refused(&mut s, "select.set", json!({"range": "B2:C4", "active": 7}), "`active` is a cell such as B3");
+}

@@ -198,7 +198,7 @@ pub fn specs() -> Vec<CommandSpec> {
 /// names, else the active one. `top` is a place on that sheet.
 fn view_sheet(s: &Session, p: &Json) -> Result<usize> {
     let sheet = target_sheet(s, p)?;
-    on_call_sheet(s, p, "top", sheet)?;
+    beside(s, p, "top", sheet)?;
     Ok(sheet)
 }
 

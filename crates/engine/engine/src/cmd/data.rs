@@ -1205,21 +1205,51 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
+    const CMD: &str = "data.textToColumns";
     let r = target_range(s, p)?;
     let sheet = target_sheet(s, p)?;
-    let mut delims: Vec<char> = p
-        .get("delimiters")
-        .and_then(Json::as_array)
-        .map(|a| a.iter().filter_map(|d| d.as_str().and_then(|x| x.chars().next())).collect())
-        .unwrap_or_else(|| vec!['\t']);
-    if let Some(o) = str_param(p, "other").and_then(|o| o.chars().next()) {
-        delims.push(o);
+    let one = |key: &str, given: &Json| {
+        let mut chars = given.as_str().unwrap_or_default().chars();
+        match (chars.next(), chars.next()) {
+            (Some(c), None) => Ok(c),
+            _ => Err(bad(CMD, format!("`{key}` takes one character, such as \",\", got {given}"))),
+        }
+    };
+    let given = |key: &str| p.get(key).filter(|given| !given.is_null());
+    let list = |key: &str| match given(key) {
+        None => Ok(None),
+        Some(Json::Array(items)) => Ok(Some(items)),
+        Some(other) => Err(bad(CMD, format!("`{key}` is a list, got {other}"))),
+    };
+    let mut delims: Vec<char> = match list("delimiters")? {
+        Some(items) => items.iter().map(|item| one("delimiters", item)).collect::<Result<_>>()?,
+        None => vec!['\t'],
+    };
+    if let Some(other) = given("other") {
+        delims.push(one("other", other)?);
     }
-    let fixed: Option<Vec<usize>> =
-        p.get("fixedWidths").and_then(Json::as_array).map(|a| a.iter().filter_map(|x| x.as_u64().map(|v| v as usize)).collect());
+    // Where each width ends, counted from the start of the text.
+    let fixed: Option<Vec<usize>> = match list("fixedWidths")? {
+        Some(items) => {
+            let mut end = 0usize;
+            let mut ends = Vec::new();
+            for item in items {
+                let width = item.as_u64().and_then(|width| usize::try_from(width).ok()).filter(|width| *width > 0);
+                let width =
+                    width.ok_or_else(|| bad(CMD, format!("`fixedWidths` are widths in characters, each a whole number from 1, got {item}")))?;
+                end = end.saturating_add(width);
+                ends.push(end);
+            }
+            Some(ends)
+        }
+        None => None,
+    };
+    if fixed.as_ref().map_or(delims.is_empty(), Vec::is_empty) {
+        return Err(bad(CMD, "give one of `delimiters` or of `fixedWidths` at least"));
+    }
     let consecutive = bool_param(p, "treatConsecutive").unwrap_or(false);
-    let quote = str_param(p, "textQualifier").and_then(|q| q.chars().next()).unwrap_or('"');
-    let dest = cell_param(p, "destination").unwrap_or(r.start);
+    let quote = given("textQualifier").map(|quote| one("textQualifier", quote)).transpose()?.unwrap_or('"');
+    let dest = beside(s, p, "destination", sheet)?.unwrap_or(r.start);
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
         let mut out: Vec<(CellRef, String)> = Vec::new();
@@ -1238,7 +1268,9 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
                 None => split_delimited(&text, &delims, consecutive, quote),
             };
             for (j, part) in parts.into_iter().enumerate() {
-                out.push((CellRef::new(dest.row + i as u32, dest.col + j as u32), part));
+                let at =
+                    dest.offset(i as i64, j as i64).ok_or_else(|| bad(CMD, format!("the result does not fit on the sheet from {}", dest.a1())))?;
+                out.push((at, part));
             }
         }
         for (c, t) in out {
