@@ -39,12 +39,20 @@ use crate::xml::{El, esc_attr};
 const UNPACKED: Limits = Limits { total: MAX_TOTAL, parts: MAX_ENTRIES };
 
 /// Whether two files that read as the same workbook also keep the same that Sheet does not show, such as
-/// a rule that only an extension has: all of their parts are the same but for the document's properties.
+/// a rule that only an extension has: all of their parts are the same but for the ids this kit gives its
+/// objects and the times the file was made and changed.
 pub fn keep_alike(one: &[u8], other: &[u8]) -> bool {
+    const PROPERTIES: &str = "docProps/core.xml";
+    let without = |text: &str, name: &str| match (text.find(&format!("<{name}")), text.find(&format!("</{name}>"))) {
+        (Some(from), Some(to)) if from < to => [text.get(..from), text.get(to..)].into_iter().flatten().collect(),
+        _ => text.to_owned(),
+    };
     let parts = |file: &[u8]| {
         let mut parts = Parts::unpack(file, UNPACKED).ok()?;
-        for name in ["docProps/core.xml", "docProps/app.xml"] {
-            parts.take(name);
+        parts.take(crate::identities::PART);
+        if let Some(text) = parts.get(PROPERTIES).map(|bytes| String::from_utf8_lossy(bytes).into_owned()) {
+            let timeless = ["dcterms:created", "dcterms:modified"].iter().fold(text, |text, name| without(&text, name));
+            parts.put(PROPERTIES, timeless.into_bytes());
         }
         Some(parts)
     };

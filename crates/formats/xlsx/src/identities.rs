@@ -21,7 +21,7 @@ use crate::{
     xml::El,
 };
 
-const PART: &str = "xl/kition/identities.json";
+pub(crate) const PART: &str = "xl/kition/identities.json";
 const REL: &str = "https://kition.ai/sheet/identities";
 /// The most a part of ids is read with, and written: the ids of some 100,000 cells.
 const MOST: usize = 16 * 1024 * 1024;

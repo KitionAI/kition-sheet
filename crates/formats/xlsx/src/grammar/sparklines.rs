@@ -212,7 +212,10 @@ pub(crate) fn sparklines(merged: &str, texts: [&str; 3], moves: Moves<'_>) -> Op
                         let name =
                             one.source.map_or_else(|| format!("{}f", cell.name.strip_suffix("sqref").unwrap_or("xm:")), |tag| tag.name.to_owned());
                         let place = one.source.map_or(cell.whole().start..cell.whole().start, |tag| tag.whole());
-                        inside.put(place, &format!("<{name}>{source}</{name}>"));
+                        // The namespace of the name may be said there alone.
+                        let of = name.split_once(':').map_or_else(|| "xmlns".to_owned(), |(prefix, _)| format!("xmlns:{prefix}"));
+                        let own = one.source.unwrap_or(cell).attribute(&of).map(|uri| format!(" {of}=\"{uri}\"")).unwrap_or_default();
+                        inside.put(place, &format!("<{name}{own}>{source}</{name}>"));
                     }
                 }
             }
