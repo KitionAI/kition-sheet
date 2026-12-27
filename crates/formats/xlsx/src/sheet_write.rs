@@ -732,6 +732,16 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
     Ok((s, rels))
 }
 
+/// The value a file holds for `value`: #SPILL! and #CALC! are not error codes of the file format
+/// (readers refuse a file that caches them) and are #VALUE!, and a circular reference is 0.
+pub(crate) fn in_file(value: Value) -> Value {
+    match value {
+        Value::Error(CellError::Circ) => Value::Number(0.0),
+        Value::Error(CellError::Spill | CellError::Calc) => Value::Error(CellError::Value),
+        v => v,
+    }
+}
+
 fn write_cell(
     s: &mut String,
     c: CellRef,
@@ -770,13 +780,7 @@ fn write_cell(
     {
         crate::converted::cell(Conversion::ErrorValue, c, (style, error));
     }
-    let value = match value {
-        Value::Error(CellError::Circ) => Value::Number(0.0),
-        // #SPILL! and #CALC! are not error codes of the file format (readers refuse a file that
-        // caches them); they are cached as #VALUE!.
-        Value::Error(CellError::Spill | CellError::Calc) => Value::Error(CellError::Value),
-        v => v,
-    };
+    let value = in_file(value);
     // A non-spilling formula may still need array evaluation to avoid implicit intersection.
     if dynamic.is_some() && formula.is_some_and(|f| f.array.is_none()) {
         let _ = write!(s, " cm=\"{}\"", out.dynamic_number());

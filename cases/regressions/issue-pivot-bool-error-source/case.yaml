@@ -5,7 +5,8 @@ intent: >-
   A workbook with a pivot table whose source column holds TRUE, FALSE or an error value is saved
   so that Excel opens it, also when the column holds text beside them. The pivot cache declared
   such a column as holding no strings, or as a mix of types, and Excel reported the workbook as
-  damaged.
+  damaged. An error the file format lacks is in the cache as it is in the cell, and a filter or a
+  collapsed item that names it still does.
 layer: gate
 dimension: conversion
 source:
