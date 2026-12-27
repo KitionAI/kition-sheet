@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use kition_sheet_formula::adjust::{Axis, CopiedTable, Edit, adjust_range as map_range};
-use kition_sheet_model::{Anchor, AnchorMode, FilterCriterion, Sheet, StyleId, Visibility};
+use kition_sheet_model::{Anchor, AnchorMode, CfRule, CfValueKind, FilterCriterion, Sheet, StyleId, Visibility};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -1007,8 +1007,8 @@ pub(crate) fn map_formula_text(text: &mut String, f: impl Fn(kition_sheet_formul
     }
 }
 
-/// Every formula a sheet keeps beside its cells: chart series, conditional format and validation
-/// formulas, sparkline and pivot table sources, and its tables' calculated columns and totals
+/// Every formula a sheet keeps beside its cells: chart series, conditional format (its limits too) and
+/// validation formulas, sparkline and pivot table sources, and its tables' calculated columns and totals
 /// formulas.
 pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) {
     for ch in sh.charts.iter_mut() {
@@ -1017,14 +1017,22 @@ pub fn for_each_feature_formula(sh: &mut Sheet, mut f: impl FnMut(&mut String)) 
         }
     }
     for cf in sh.cond_formats.iter_mut() {
+        let mut limit = |limit: &mut CfValueKind| {
+            if let CfValueKind::Formula(formula) = limit {
+                f(formula);
+            }
+        };
         match &mut cf.rule {
-            kition_sheet_model::CfRule::CellIs { a, b, .. } => {
+            CfRule::CellIs { a, b, .. } => {
                 f(a);
                 if let Some(b) = b.as_mut() {
                     f(b);
                 }
             }
-            kition_sheet_model::CfRule::Expression { formula, .. } => f(formula),
+            CfRule::Expression { formula, .. } => f(formula),
+            CfRule::ColorScale { stops } => stops.iter_mut().for_each(|(value, _)| limit(value)),
+            CfRule::DataBar { min, max, .. } => [min, max].into_iter().for_each(limit),
+            CfRule::IconSet { thresholds, .. } => thresholds.iter_mut().for_each(limit),
             _ => {}
         }
     }

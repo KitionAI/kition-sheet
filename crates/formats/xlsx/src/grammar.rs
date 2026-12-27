@@ -15,7 +15,7 @@ use kition_office_core::merge::{Grammar, Tag, elements_in};
 use kition_sheet_core::{CellRef, MAX_COLS, RangeRef};
 use kition_sheet_formula::adjust::{Axis, Became, Edit, adjust_range, follow};
 
-use crate::xml::{esc, unescape};
+use crate::xml::{esc, esc_attr, unescape};
 
 mod sparklines;
 pub(crate) use sparklines::sparklines;
@@ -299,6 +299,25 @@ impl Moves<'_> {
         let now = follow(read.clone(), self.sheet, self.book);
         Some(if now == read { said.to_owned() } else { esc(&kition_sheet_formula::print(&now)) })
     }
+    /// Writes the formulas of `rule`, a rule of a conditional format, as they are now: those it asks,
+    /// and those that are the limits of a scale, a bar or icons. One that cannot be followed stays.
+    fn asks(self, part: &Part<'_>, rule: &Tag<'_>, instead: &mut Instead) {
+        if self.edits.is_none() || self.still() {
+            return;
+        }
+        for formula in part.deep(rule.inside(), &["formula", "xm:f"]) {
+            let said = part.text.get(formula.inside()).unwrap_or_default();
+            if let Some(now) = self.formula(said).filter(|now| now != said) {
+                instead.put(formula.inside(), &now);
+            }
+        }
+        for limit in part.deep(rule.inside(), &["cfvo"]).iter().filter(|limit| limit.attribute("type") == Some("formula")) {
+            let Some(said) = limit.attribute("val") else { continue };
+            if let Some(now) = self.formula(said).filter(|now| now != said) {
+                instead.put(part.place(said), &esc_attr(&unescape(&now)));
+            }
+        }
+    }
 
     /// Writes what `tag` names as it is now: the cells and the formulas in it, however deep. Whether
     /// anything of it is left.
@@ -439,13 +458,16 @@ impl<'a> Rule<'a> {
     fn number(&self) -> u32 {
         self.rule.attribute("priority").and_then(number).unwrap_or_default()
     }
-    /// It as it is written, with `number` for its own.
-    fn said(&self, part: &Part<'a>, number: &str) -> String {
-        let said = part.said(&self.rule);
-        let Some(own) = self.rule.attribute("priority") else { return said.to_owned() };
-        let (place, from) = (part.place(own), self.rule.whole().start);
-        let (before, after) = (said.get(..place.start - from), said.get(place.end - from..));
-        [before.unwrap_or_default(), number, after.unwrap_or_default()].concat()
+    /// It as it is written, with `number` for its own; with `moves`, its formulas as they are now.
+    fn said(&self, part: &Part<'a>, number: &str, moves: Option<Moves<'_>>) -> String {
+        let mut instead = Instead::default();
+        if let Some(own) = self.rule.attribute("priority") {
+            instead.put(part.place(own), number);
+        }
+        if let Some(moves) = moves {
+            moves.asks(part, &self.rule, &mut instead);
+        }
+        instead.piece(part.text, self.rule.whole())
     }
 }
 
@@ -473,18 +495,20 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
     // Which of the file's each rule is, if it is one still.
     let mut left: Vec<usize> = if own.len() == before.len() { (0..own.len()).collect() } else { Vec::new() };
     let mut known: Vec<Option<usize>> = vec![None; after.len()];
-    let [was_said, is_said] =
-        [(&before, &was), (&after, &is)].map(|(rules, part)| rules.iter().map(|one| (one.cells(), one.said(part, ""))).collect::<Vec<_>>());
+    // A formula that names the cells it did, where these are now, is not another one.
+    let was_said: Vec<_> =
+        before.iter().map(|one| (one.cells(), [None, Some(moves)].map(|moves| one.said(&was, "", moves)))).collect();
+    let is_said: Vec<_> = after.iter().map(|one| (one.cells(), one.said(&is, "", None))).collect();
     // Rules may look alike here and say another thing each in the file: first those of which it is
     // known which they were.
     for ((said, known), source) in is_said.iter().map(|(_, said)| said).zip(&mut known).zip(sources) {
         let Some(at) = source.and_then(|source| left.iter().position(|at| *at == source)) else { continue };
         let source = left.remove(at);
-        *known = was_said.get(source).is_some_and(|(_, was)| was == said).then_some(source);
+        *known = was_said.get(source).is_some_and(|(_, was)| was.contains(said)).then_some(source);
     }
     for with_cells in [true, false] {
         for ((cells, said), known) in is_said.iter().zip(&mut known).filter(|(_, known)| known.is_none()) {
-            let alike = |at: &usize| was_said.get(*at).is_some_and(|(there, one)| one == said && (!with_cells || there == cells));
+            let alike = |at: &usize| was_said.get(*at).is_some_and(|(there, one)| one.contains(said) && (!with_cells || there == cells));
             *known = left.iter().position(alike).map(|at| left.remove(at));
         }
     }
@@ -518,6 +542,9 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
                     Some(&half) => {
                         let at = known.iter().position(|known| *known == Some(half));
                         moved = moved.or(at.map(cells).filter(|cells| own.get(half).is_some_and(|own| own.cells() != *cells)));
+                        if at.is_some() {
+                            moves.asks(&merged, rule, &mut instead);
+                        }
                         at.is_some()
                     }
                     None => there.is_some() && moves.follow(&merged, rule, 0, &mut instead),
@@ -586,8 +613,10 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
         }
         for one in at..end {
             let number = numbers.get(one).map(String::as_str).unwrap_or_default();
-            let own = of_file(one).and_then(|file| own.get(file)).map(|own| own.said(&theirs, number));
-            text.push_str(&own.unwrap_or_else(|| after.get(one).unwrap_or(rule).said(&is, number)));
+            let own = of_file(one).and_then(|file| Some((own.get(file)?, was_said.get(file)?, is_said.get(one)?)));
+            // One that did not change stays, also where its first cell is another one now.
+            let own = own.map(|(own, (_, [was, _]), (_, is))| own.said(&theirs, number, (was != is).then_some(moves)));
+            text.push_str(&own.unwrap_or_else(|| after.get(one).unwrap_or(rule).said(&is, number, None)));
         }
         text.push_str("</conditionalFormatting>");
         at = end;

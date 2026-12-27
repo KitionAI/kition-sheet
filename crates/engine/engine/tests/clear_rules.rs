@@ -83,3 +83,44 @@ fn a_rule_without_cells_goes_and_the_whole_sheet_can_be_cleared() {
     run(&mut s, "conditionalFormat.clearRules", json!({ "sheet": true }));
     assert!(ranges(&s).is_empty());
 }
+
+/// The limits of a scale, a bar and of icons are formulas as others are: they name the cells they did
+/// after rows and columns went in or out, by the new name of their sheet too, and an undo takes it back.
+#[test]
+fn limits_that_are_formulas_follow_their_cells() {
+    let at = |formula: &str| json!({ "kind": "formula", "value": formula });
+    for (rule, limits) in [
+        (json!({ "kind": "colorScale", "stops": [{ "threshold": at("=$E$2"), "color": { "rgb": "#FF0000" } }, { "threshold": at("=Limits!$A$2"), "color": { "rgb": "#00FF00" } }] }), 2),
+        (json!({ "kind": "dataBar", "min": at("=$E$2"), "max": at("=Limits!$A$2") }), 2),
+        (json!({ "kind": "iconSet", "set": "3TrafficLights1", "thresholds": [{ "kind": "percent", "value": 0 }, at("=$E$2"), at("=Limits!$A$2")] }), 2),
+    ] {
+        let mut s = sheet();
+        run(&mut s, "sheet.insert", json!({ "name": "Limits" }));
+        run(&mut s, "sheet.activate", json!({ "sheet": "Sheet1" }));
+        run(&mut s, "conditionalFormat.apply", json!({ "range": "A1:A12", "rule": rule }));
+        let read = |s: &Session| -> Vec<String> {
+            use kition_sheet_model::{CfRule, CfValueKind};
+            let all: Vec<&CfValueKind> = match &s.doc().unwrap().wb.sheets[0].cond_formats[0].rule {
+                CfRule::ColorScale { stops } => stops.iter().map(|(limit, _)| limit).collect(),
+                CfRule::DataBar { min, max, .. } => vec![min, max],
+                CfRule::IconSet { thresholds, .. } => thresholds.iter().collect(),
+                other => panic!("{other:?}"),
+            };
+            all.into_iter().filter_map(|limit| if let CfValueKind::Formula(formula) = limit { Some(formula.clone()) } else { None }).collect()
+        };
+        assert_eq!((read(&s).len(), read(&s)), (limits, vec!["$E$2".to_owned(), "Limits!$A$2".to_owned()]), "{rule}");
+        for (command, params, own, other) in [
+            ("row.insert", json!({ "rows": "1:2" }), "$E$4", "Limits!$A$2"),
+            ("column.delete", json!({ "cols": "B:C" }), "$C$4", "Limits!$A$2"),
+            ("row.insert", json!({ "sheet": "Limits", "rows": "1:1" }), "$C$4", "Limits!$A$3"),
+            ("sheet.rename", json!({ "sheet": "Limits", "name": "Marks" }), "$C$4", "Marks!$A$3"),
+        ] {
+            let before = read(&s);
+            run(&mut s, command, params.clone());
+            assert_eq!(read(&s), [own, other], "{rule}: {command} {params}");
+            run(&mut s, "edit.undo", json!({}));
+            assert_eq!(read(&s), before, "{rule}: {command} undone");
+            run(&mut s, "edit.redo", json!({}));
+        }
+    }
+}

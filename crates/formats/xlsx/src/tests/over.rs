@@ -594,6 +594,62 @@ fn a_rule_of_the_newer_form_follows_the_cells_of_another_sheet() {
     assert!(text(&without, SECOND).contains("<xm:f>B1&gt;#REF!+$A$3</xm:f>"), "{}", text(&without, SECOND));
 }
 
+/// The limits of a data bar are formulas, in both halves of it: each names the cell it did, where that
+/// is now, and the bar is the file's still.
+#[test]
+fn the_limits_of_a_bar_follow_their_cells_in_both_halves() {
+    let bar = RULES.replace("<cfvo type=\"min\"/><cfvo type=\"max\"/>", "<cfvo type=\"formula\" val=\"$B$1\"/><cfvo type=\"formula\" val=\"One!$A$1\"/>");
+    let limits = "<x14:cfvo type=\"formula\"><xm:f>$B$1</xm:f></x14:cfvo><x14:cfvo type=\"formula\"><xm:f>One!$A$1</xm:f></x14:cfvo>";
+    let newer = NEWER_RULES.replace("border=\"1\"/>", &format!("border=\"1\">{limits}</x14:dataBar>"));
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", &bar));
+    let limit = |rule: &mut kition_sheet_model::CondFormat, to: [&str; 2]| {
+        let kition_sheet_model::CfRule::DataBar { min, max, .. } = &mut rule.rule else { panic!("{rule:?}") };
+        [*min, *max] = to.map(|formula| kition_sheet_model::CfValueKind::Formula(formula.into()));
+    };
+    let read = read_xlsx(&file).unwrap().0;
+    let mut same = read.sheets[1].cond_formats[0].clone();
+    limit(&mut same, ["$B$1", "One!$A$1"]);
+    assert_eq!(same, read.sheets[1].cond_formats[0]);
+
+    // Rows go in above the cells of the one sheet, then of the other.
+    let before = text(&file, SECOND);
+    for (at, [own, other]) in [(1, ["$B$3", "One!$A$1"]), (0, ["$B$1", "One!$A$3"])] {
+        let rows = Edit::Insert { axis: Axis::Rows, at: 0, count: 2 };
+        let after = text(&over_lines_of(&file, at, &rows, |wb| limit(&mut wb.sheet_mut(1).unwrap().cond_formats[0], [own, other])), SECOND);
+        let cells = if at == 1 { "A3:A5" } else { "A1:A3" };
+        for piece in [
+            format!("<conditionalFormatting sqref=\"{cells}\"><cfRule type=\"dataBar\" priority=\"2\">"),
+            format!("<dataBar><cfvo type=\"formula\" val=\"{own}\"/><cfvo type=\"formula\" val=\"{other}\"/><color rgb=\"FF638EC6\"/></dataBar><extLst>"),
+            limits.replace("One!$A$1", other).replace("<xm:f>$B$1", &format!("<xm:f>{own}")),
+            format!("</x14:dataBar></x14:cfRule><xm:sqref>{cells}</xm:sqref>"),
+        ] {
+            assert!(after.contains(&piece), "{piece}: {after}");
+        }
+        assert!(at == 1 || after == before.replace("One!$A$1", other), "nothing else of the sheet changed: {after}");
+    }
+    // A limit that the user changed is another rule: its other half goes, as it said the old one.
+    let after = text(&over(&file, |wb| limit(&mut wb.sheet_mut(1).unwrap().cond_formats[0], ["$B$2", "One!$A$1"])), SECOND);
+    assert!(after.contains("val=\"$B$2\"") && !after.contains("border=\"1\"") && after.contains("3Stars"), "{after}");
+}
+
+/// A rule whose formula names cells is the file's still where rows went in: only the formula is another.
+#[test]
+fn a_rule_that_asks_other_cells_is_the_files_where_rows_went_in() {
+    let file = book_with(&DOUBLES.replace("<pageMargins", &RULES.replace("<formula>1</formula>", "<formula>$A$2+0</formula>")));
+    let asks = |formula: &'static str| {
+        move |wb: &mut Workbook| {
+            let kition_sheet_model::CfRule::CellIs { a, .. } = &mut wb.sheet_mut(1).unwrap().cond_formats[1].rule else { panic!("a rule for cells over 1") };
+            assert_eq!(a, "$A$2+0");
+            *a = formula.into();
+        }
+    };
+    let rows = Edit::Insert { axis: Axis::Rows, at: 1, count: 2 };
+    let after = text(&over_lines_of(&file, 1, &rows, asks("$A$4+0")), SECOND);
+    assert!(after.contains("own:why=\"over\"><formula>$A$4+0</formula>"), "{after}");
+    let after = text(&over_lines_of(&file, 1, &rows, asks("$A$9+0")), SECOND);
+    assert!(after.contains("<formula>$A$9+0</formula>") && !after.contains("own:why"), "another formula is another rule: {after}");
+}
+
 /// A new rule is put before all the others, also before the one that only the newer form has.
 #[test]
 fn a_new_rule_put_first_is_before_the_rules_of_the_newer_form() {

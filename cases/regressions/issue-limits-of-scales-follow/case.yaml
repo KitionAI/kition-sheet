@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-limits-of-scales-follow
+feature: sheet.format.conditional
+intent: >-
+  The limits of a colour scale, a data bar and icons that are formulas name the cells they did after
+  rows and columns go in or out and after a sheet has a new name, in the file also in the newer half
+  of a bar; a rule whose formula follows its cells keeps all that the file says of it.
+layer: gate
+dimension: correctness
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: clear_rules, filter: limits_that_are_formulas_follow_their_cells }
+  - cargo-test: { package: kition-sheet-xlsx, filter: the_limits_of_a_bar_follow_their_cells_in_both_halves }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_rule_that_asks_other_cells_is_the_files_where_rows_went_in }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
