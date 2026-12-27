@@ -223,8 +223,11 @@ fn people_write_as_themselves_edit_their_own_text_and_commenters_delete_only_the
     run(&mut s, "comment.edit", json!({"cell": "B2", "comment": "1", "body": "Bo answers, edited"}));
     run(&mut s, "comment.resolve", json!({"cell": "B2"}));
     run(&mut s, "comment.resolve", json!({"cell": "B2", "resolved": false}));
-    // An agent keeps its rights and names its writer.
-    s.execute_as("comment.edit", json!({"cell": "B2", "comment": "0", "body": "Ann asks, tidied"}), &Origin::agent("agent:helper")).unwrap();
+    // An agent writes under its own name, and Ann's text is not its to change either.
+    let refused = s
+        .execute_as("comment.edit", json!({"cell": "B2", "comment": "0", "body": "Ann asks, tidied"}), &Origin::agent("agent:helper"))
+        .expect_err("Ann's text is hers");
+    assert!(refused.to_string().contains("only its author") && refused.to_string().contains("comment.reply"), "{refused}");
     s.execute_as("comment.reply", json!({"cell": "B2", "body": "agent note", "name": "Helper"}), &Origin::agent("agent:helper")).unwrap();
     let names: Vec<String> = listed(&mut s, "B2").into_iter().map(|(_, name, _)| name).collect();
     assert_eq!(names, ["Ann", "Bo", "Helper"]);
@@ -271,8 +274,8 @@ fn a_session_that_knows_no_one_checks_nothing() {
 }
 
 /// One who may only comment deletes or moves a thread only when every comment in it is theirs
-/// (KitCommon CM-C12): their own first comment is not enough when someone else replied; once the
-/// reply is gone, the thread is theirs.
+/// (KitCommon CM-C12): their own first comment is not enough when someone else replied. That comment
+/// alone they may delete: the reply stays in the thread. Once the reply is gone, the thread is theirs.
 #[test]
 fn a_commenter_deletes_or_moves_a_thread_only_when_every_comment_in_it_is_theirs() {
     let mut s = session();
@@ -285,15 +288,17 @@ fn a_commenter_deletes_or_moves_a_thread_only_when_every_comment_in_it_is_theirs
     let all = run(&mut s, "comment.list", json!({}));
     let (thread, first) = (all[0]["id"].clone(), all[0]["comments"][0]["id"].clone());
     assert!(thread.as_str().is_some_and(|id| id.starts_with("thread:")) && first.as_str().is_some_and(|id| id.starts_with("comment:")), "{all}");
-    for (command, params) in [
-        ("comment.delete", json!({"id": thread})),
-        ("comment.delete", json!({"id": first})),
-        ("comment.move", json!({"id": thread, "anchor": {"label": "Sheet1!F9"}})),
-    ] {
+    for (command, params) in [("comment.delete", json!({"id": thread})), ("comment.move", json!({"id": thread, "anchor": {"label": "Sheet1!F9"}}))] {
         let refused = s.execute(command, params.clone()).expect_err("Ann replied in it");
         assert!(refused.to_string().contains("Only its author"), "{command} {params}: {refused}");
     }
     assert_eq!(listed(&mut s, "B2").len(), 2, "the thread stays whole");
+    // Bo's first comment alone: Ann's reply stays, in the thread it was written in.
+    run(&mut s, "comment.delete", json!({"id": first}));
+    assert_eq!(listed(&mut s, "B2"), [("user:ann".to_owned(), "Ann".to_owned(), "Ann answers".to_owned())]);
+    assert_eq!(run(&mut s, "comment.list", json!({}))[0]["id"], thread, "the thread is the same");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(listed(&mut s, "B2").len(), 2);
     // An editor deletes Ann's reply; the thread is then all Bo's.
     s.set_comment_only(false);
     run(&mut s, "comment.delete", json!({"cell": "Sheet1!B2", "comment": "1"}));
