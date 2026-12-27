@@ -439,6 +439,11 @@ fn rows_and_columns_are_named_in_their_own_words() {
         ("row.delete", json!({ "range": "$A:$XFD" })),
         ("column.delete", json!({ "cols": "Words!1:1048576" })),
         ("data.group", json!({ "rows": "A:XFD" })),
+        // A whole column is one from its first cell to its last too, and a whole row.
+        ("row.delete", json!({ "range": "Words!B1:B1048576" })),
+        ("row.delete", json!({ "rows": "B1:$D$1048576" })),
+        ("column.delete", json!({ "range": "A2:XFD2" })),
+        ("column.delete", json!({ "cols": "Words!A2:XFD3" })),
         // Of several runs the last one was taken.
         ("row.delete", json!({ "rows": "Words!2:3,Words!5:6" })),
         ("row.delete", json!({ "rows": "2:3,5:6" })),

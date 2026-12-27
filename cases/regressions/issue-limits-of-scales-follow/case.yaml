@@ -6,7 +6,7 @@ intent: >-
   rows and columns go in or out and after a sheet has a new name, in the file also in the newer half
   of a bar; a rule whose formula follows its cells keeps all that the file says of it.
 layer: gate
-dimension: correctness
+dimension: function
 source:
   kind: synthetic
   from: review of the round problems-close-1226

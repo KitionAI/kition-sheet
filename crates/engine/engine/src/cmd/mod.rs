@@ -403,10 +403,12 @@ pub(crate) fn lines_named(key: &str, text: &str, rows: bool) -> Result<(u32, u32
     let named = match parts.as_slice() {
         &[part] => {
             let part = part.trim();
-            // `A:XFD` and `1:1048576` are the same cells: what is written tells the lines apart.
+            // `A:XFD` and `1:1048576` are the same cells: what is written tells the lines apart. And
+            // `B1:B1048576` is all of a column as `B:B` is, however it is written.
             let other = |c: char| if rows { c.is_ascii_alphabetic() } else { c.is_ascii_digit() };
-            let whole = part.chars().filter(|c| !matches!(c, '$' | ':')).all(other);
-            RangeRef::parse(part).or_else(|| RangeRef::parse(&format!("{part}:{part}"))).filter(|_| !whole)
+            let written = part.chars().filter(|c| !matches!(c, '$' | ':')).all(other);
+            let whole = |r: &RangeRef| if rows { r.is_full_cols() && !r.is_full_rows() } else { r.is_full_rows() && !r.is_full_cols() };
+            RangeRef::parse(part).or_else(|| RangeRef::parse(&format!("{part}:{part}"))).filter(|r| !written && !whole(r))
         }
         _ => None,
     };
