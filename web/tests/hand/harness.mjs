@@ -7,6 +7,9 @@
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
+/** The key that opens Replace: a Mac keeps Ctrl+H for hiding a window, so the editor has none there. */
+export const REPLACE = process.platform === 'darwin' ? 'Meta+Alt+f' : 'Control+h'
+
 /** Column letters for a column from 0 (`1` → `B`), and back. */
 export const letters = (col) => {
   let out = ''

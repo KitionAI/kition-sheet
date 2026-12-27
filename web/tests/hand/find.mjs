@@ -1,5 +1,5 @@
 // Find and Replace in the editor frame's find bar, Go To in the editor's own window: Cmd+F and Ctrl+H
-// open the bar at the top right of the grid (Ctrl+H with its Replace row), Ctrl+G opens Go To; the
+// open the bar at the top right of the grid (Ctrl+H, on a Mac Option+Cmd+F, with its Replace row), Ctrl+G opens Go To; the
 // text typed finds the first match from the active cell, by rows, and the cell found becomes the
 // active cell, in view; Enter the next one, Shift+Enter the one before; a match not there says so
 // in the bar; Escape closes it and the grid has the keyboard, the active cell where it was found;
@@ -8,7 +8,7 @@
 // A person's keys and clicks; the engine's state read back.
 // node tests/hand/find.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
-import { open, segments } from './harness.mjs'
+import { open, REPLACE, segments } from './harness.mjs'
 
 const press = async (e, key, ms = 250) => {
   await e.page.keyboard.press(key)
@@ -131,7 +131,7 @@ const list = [
   ['replace-dialog', async (e) => {
     await words(e)
     await e.click('T1')
-    await press(e, 'Control+h', 400)
+    await press(e, REPLACE, 400)
     await waitShown(e)
     assert(await e.kit.getByTestId('sheet-find-bar-replace-input').isVisible(), 'Ctrl+H opens with the Replace row')
     await e.kit.getByTestId('sheet-find-bar-input').fill('Zq')
@@ -227,7 +227,7 @@ const list = [
     await input.fill('')
     assert.equal(await options.getByTestId('sheet-find-results').count(), 0, 'clearing the query clears Find All')
     await closeBar(e)
-    await press(e, 'Control+h')
+    await press(e, REPLACE)
     await waitShown(e)
     assert.equal(await options.getByTestId('sheet-find-within').inputValue(), 'workbook')
     assert.equal(await options.getByTestId('sheet-find-order').inputValue(), 'columns')
@@ -246,7 +246,7 @@ const list = [
     try {
       await z.click('A1')
       const english = /\b(Find|Replace|Go To|Match|Within|Search|Look in|Close|what|matchCase|wholeCell|Sheet|Workbook|Reference)\b/
-      for (const key of ['ControlOrMeta+f', 'Control+h']) {
+      for (const key of ['ControlOrMeta+f', REPLACE]) {
         await press(z, key, 400)
         await waitShown(z)
         const host = z.kit.locator('.kui-find-host')

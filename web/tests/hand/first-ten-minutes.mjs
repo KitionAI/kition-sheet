@@ -5,7 +5,7 @@
 // purpose is said there and not asked for.
 // node tests/hand/first-ten-minutes.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
-import { open, segments } from './harness.mjs'
+import { open, REPLACE, segments } from './harness.mjs'
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 const press = async (e, key, ms = 250) => {
@@ -583,7 +583,7 @@ const list = [
     await press(e, 'Enter', 400)
     assert.equal((await e.details()).active, 'F30', 'Enter after typing finds the first match once')
     await press(e, 'Escape', 300)
-    await press(e, 'Control+h', 400)
+    await press(e, REPLACE, 400)
     await e.until(() => e.kit.getByTestId('sheet-find-bar-replace-input').isVisible(), 30)
     await e.kit.getByTestId('sheet-find-bar-input').fill('needle')
     await e.kit.getByTestId('sheet-find-bar-replace-input').fill('pin')

@@ -4,7 +4,7 @@
 // A person's keys and clicks; the engine's state read back.
 // node tests/hand/keys.mjs [chromium|webkit] [segment…]
 import assert from 'node:assert/strict'
-import { open, segments } from './harness.mjs'
+import { open, REPLACE, segments } from './harness.mjs'
 
 const press = async (e, key, ms = 250) => {
   await e.page.keyboard.press(key)
@@ -143,9 +143,9 @@ const list = [
   }],
   ['find-keys', async (e) => {
     await e.click('A1')
-    // Cmd+F and Ctrl+H open the frame's find bar, Ctrl+G the Go To window; Escape closes each.
+    // Cmd+F and Ctrl+H (Option+Cmd+F on a Mac) open the frame's find bar, Ctrl+G the Go To window; Escape closes each.
     const findBar = (e) => e.kit.getByTestId('sheet-find-bar').isVisible().catch(() => false)
-    for (const [key, open] of [['ControlOrMeta+f', findBar], ['Control+h', findBar], ['Control+g', dialogOpen]]) {
+    for (const [key, open] of [['ControlOrMeta+f', findBar], [REPLACE, findBar], ['Control+g', dialogOpen]]) {
       await press(e, key, 400)
       await e.until(() => open(e), 30)
       assert(await open(e), `${key} opens its find bar or window`)
