@@ -135,9 +135,12 @@ const list = [
     await e.page.mouse.up()
     await e.until(async () => (await e.details()).active === 'A1', 20)
     const shown = await e.details()
+    // Where the press was on the canvas as it stands now: in the headings, the canvas moved under it.
+    const box = await e.surface()
+    const pressed = `${Math.round(at.x - box.x)}, ${Math.round(at.y - box.y)} on the canvas, which is at ${Math.round(box.x)}, ${Math.round(box.y)}`
     await e.agent([{ command: 'view.unfreezePanes', params: {} }])
     assert.equal(during.y, before.y, 'nothing scrolls under frozen rows that fill the canvas')
-    assert.equal(shown.selection, 'A1', `the press selects the frozen cell under it: ${shown.selection}`)
+    assert.equal(shown.selection, 'A1', `the press selects the frozen cell under it: ${shown.selection} (pressed at ${pressed})`)
   }],
   ['frz-drag-inside-frozen-rows', async (e) => {
     await fresh(e)
