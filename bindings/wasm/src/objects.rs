@@ -968,6 +968,79 @@ mod tests {
         reads(&mut doc, &hidden, [150.0, 15.0, 45.0, 30.0]);
     }
 
+    /// Drags from one place of the canvas to another at `zoom`. A place is in the document's pixels at
+    /// every zoom, counted by hand in the tests below: headings of 46 by 21, columns of 69, rows of 19.
+    fn drag_on_canvas(doc: &mut SheetDocument, zoom: f64, from: [f64; 2], to: [f64; 2]) {
+        for (action, [x, y]) in [(PointerAction::Down, from), (PointerAction::Drag, to), (PointerAction::Up, to)] {
+            doc.pointer(&ToolPointer { x, y, zoom, ..ev(action, 0.0, 0.0) }).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_shape_is_grabbed_at_its_place_on_the_canvas_at_every_zoom() {
+        let red_on = |doc: &SheetDocument, [x, y]: [f64; 2]| {
+            let pixels = doc.render(x, y, 1.0, 1, 1).unwrap();
+            pixels[0] > 200 && pixels[1] < 60
+        };
+        // The commands that place the sheet on the canvas, the shape's corner on the sheet and on the
+        // canvas, and where `drawing.describe` has it, in points, 40 to the right and 20 down.
+        let layouts = [
+            (vec![], [100.0, 60.0], [146.0, 81.0], [105.0, 60.0]),
+            // Column B and row 2, before the shape, take no place.
+            (
+                vec![("column.hide", json!({ "cols": "B:B" })), ("row.hide", json!({ "rows": "2:2" }))],
+                [200.0, 100.0],
+                [177.0, 102.0],
+                [128.25, 75.75],
+            ),
+            // One level of groups on both sides: gutters of 32 before the headings.
+            (
+                vec![("data.group", json!({ "rows": "12:14" })), ("data.group", json!({ "cols": "F:G" }))],
+                [100.0, 60.0],
+                [178.0, 113.0],
+                [105.0, 60.0],
+            ),
+            // The panes start at C11: two columns and ten rows are out of view.
+            (vec![("view.freezePanes", json!({ "cell": "D13", "top": "C11" }))], [200.0, 260.0], [108.0, 91.0], [180.0, 210.0]),
+        ];
+        for zoom in [0.5, 1.0, 2.0] {
+            for (steps, [left, top], [x, y], [now_left, now_top]) in &layouts {
+                let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+                let frame = json!({ "x": left, "y": top, "width": 60, "height": 40 });
+                let red = json!({ "geometry": { "preset": "rect" }, "frame": frame, "fill": { "color": { "rgb": "#FF0000" } } });
+                let id = insert(&mut doc, red);
+                for (command, params) in steps {
+                    doc.execute(command, params.clone()).unwrap();
+                }
+                doc.session.selected_shape = None;
+                let near = [x + 3.0, y + 3.0];
+                assert!(red_on(&doc, near) && !red_on(&doc, [x + 70.0, y + 50.0]), "{steps:?}");
+                drag_on_canvas(&mut doc, zoom, [x + 30.0, y + 20.0], [x + 70.0, y + 40.0]);
+                reads(&mut doc, &id, [*now_left, *now_top, 45.0, 30.0]);
+                assert!(!red_on(&doc, near) && red_on(&doc, [x + 70.0, y + 50.0]), "{steps:?} at {zoom}");
+            }
+        }
+    }
+
+    /// A handle is reached from as far on the screen at every zoom: 5 of the screen's pixels beside it,
+    /// not 9.
+    #[test]
+    fn a_handle_is_reached_from_as_far_on_the_screen_at_every_zoom() {
+        for (zoom, near, far) in [(0.5, 10.0, 18.0), (1.0, 5.0, 9.0), (2.0, 2.5, 4.5)] {
+            // The ellipse's bottom right corner is at 220, 120 of the sheet.
+            let (mut doc, id) = with_shape();
+            drag_on_canvas(&mut doc, zoom, [206.0, 111.0], [206.0, 111.0]);
+            assert_eq!(doc.session.selected_shape.map(|i| i.to_string()), Some(id.clone()), "{zoom}");
+            drag_on_canvas(&mut doc, zoom, [266.0 + near, 141.0], [306.0 + near, 161.0]);
+            reads(&mut doc, &id, [75.0, 45.0, 120.0, 60.0]);
+            let (mut doc, id) = with_shape();
+            drag_on_canvas(&mut doc, zoom, [206.0, 111.0], [206.0, 111.0]);
+            drag_on_canvas(&mut doc, zoom, [266.0 + far, 141.0], [306.0 + far, 161.0]);
+            reads(&mut doc, &id, [75.0, 45.0, 90.0, 45.0]);
+            assert_eq!(doc.session.selected_shape, None, "{zoom}: the press is on the cells");
+        }
+    }
+
     #[test]
     fn a_line_glued_at_one_end_is_one_undo_step() {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();

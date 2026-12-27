@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-objects-grabbed-at-every-zoom
+feature: sheet.drawing.objects
+intent: >-
+  A shape is grabbed at its place on the canvas at 50, 100 and 200 % zoom: on a plain sheet, after a
+  hidden row and column, beside outline groups, and with panes frozen in a scrolled view. Its handles
+  are reached from as far on the screen at every zoom. The places are counted by hand from the widths
+  of the headings, columns and rows.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of the round problems-close-1226"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: a_shape_is_grabbed_at_its_place_on_the_canvas_at_every_zoom }
+  - cargo-test: { package: kition-sheet-kit, filter: a_handle_is_reached_from_as_far_on_the_screen_at_every_zoom }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
