@@ -103,8 +103,8 @@ fn a_rule_stays_right_when_its_first_cell_goes() {
     }
 }
 
-/// Columns, a second bound, a first area that goes as a whole, and cells that come from outside the
-/// range to where the first one was.
+/// Columns, a second bound, a first area that goes as a whole, and a first cell in whose place comes one
+/// from outside the range.
 #[test]
 fn a_rule_over_columns_and_areas_stays_right() {
     let mut s = Session::new();
@@ -129,7 +129,7 @@ fn a_rule_over_columns_and_areas_stays_right() {
     run(&mut s, "data.validation", json!({ "range": "A3:C3", "kind": "custom", "value": "=LEN(A3)<9" }));
     run(&mut s, "cell.delete", json!({ "range": "A3", "shift": "up" }));
     let (cells, formula) = rule(&s);
-    assert_eq!((cells.as_str(), formula.as_str()), ("B3:C3,A3", "LEN(B3)<9"));
+    assert_eq!((cells.as_str(), formula.as_str()), ("B3:C3", "LEN(B3)<9"));
 }
 
 /// The row goes in which the cell stands that the rule reads for its first cell, on its sheet and on
