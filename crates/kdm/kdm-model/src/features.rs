@@ -278,6 +278,11 @@ fn print_value<E: Encode + ?Sized>(e: &mut E, s: usize, p: &PrintSettings) -> Kd
         Some(r) => set(&mut v, "printArea", Json::String(encode_range(e, s, r, Use::Ref)?)),
         None => unset(&mut v, "printArea"),
     }
+    unset(&mut v, "otherPrintAreas");
+    if !p.other_print_areas.is_empty() {
+        let areas = p.other_print_areas.iter().map(|area| encode_range(e, s, *area, Use::Ref)).collect::<KdmResult<Vec<String>>>()?;
+        set(&mut v, "otherPrintAreas", json!(areas));
+    }
     unset(&mut v, "titleCols");
     for (key, titles, axis) in [("titleRows", p.title_rows, Axis::Rows), ("titleColumns", p.title_cols, Axis::Cols)] {
         match titles {
@@ -299,6 +304,9 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
     let mut v = v.clone();
     let area = v.get("printArea").and_then(Json::as_str).and_then(|t| decode_range(d, s, t));
     unset(&mut v, "printArea");
+    let others = v.get("otherPrintAreas").and_then(Json::as_array);
+    let others: Vec<RangeRef> = others.into_iter().flatten().filter_map(Json::as_str).filter_map(|t| decode_range(d, s, t)).collect();
+    unset(&mut v, "otherPrintAreas");
     let mut titles = [None, None];
     for (k, (key, axis)) in [("titleRows", Axis::Rows), ("titleColumns", Axis::Cols)].into_iter().enumerate() {
         let pair = v.get(key).and_then(|a| Some((a.get("first")?.as_str()?.to_owned(), a.get("last")?.as_str()?.to_owned())));
@@ -318,7 +326,7 @@ fn read_print<D: Decode + ?Sized>(d: &D, s: usize, v: &Json) -> Option<PrintSett
     }
     print_model(&mut v);
     let mut p: PrintSettings = from_json(v)?;
-    p.print_area = area;
+    p.set_print_areas(area.into_iter().chain(others));
     let [rows, cols] = titles;
     p.title_rows = rows;
     p.title_cols = cols;

@@ -1930,8 +1930,9 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(f) = &footer {
             pr.footer = f.clone();
         }
-        if let Some(a) = print_area {
-            pr.print_area = a;
+        // The first block given back as it was read leaves the others of the file.
+        if let Some(a) = print_area.filter(|area| *area != pr.print_area) {
+            pr.set_print_areas(a);
         }
         if let Some(t) = title_rows {
             pr.title_rows = t;

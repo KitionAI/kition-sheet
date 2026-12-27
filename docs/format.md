@@ -762,7 +762,7 @@ tool id `sheet:` + `sheetId`.
 | `showFormulas` | boolean |  | required |  |
 | `showZeros` | boolean |  | required |  |
 | `rightToLeft` | boolean |  | required |  |
-| `print` | object: `orientation`, `paper`, `margins`, `headerDistance`, `footerDistance`, `printArea`, `titleRows`, `titleColumns` and 10 more |  | required |  |
+| `print` | object: `orientation`, `paper`, `margins`, `headerDistance`, `footerDistance`, `printArea`, `otherPrintAreas`, `titleRows` and 11 more |  | required |  |
 | `farRows` | array of object: `index`, `info` |  |  | The rows below the stored ones that have settings, by index. |
 | `farColumns` | array of object: `index`, `info` |  |  | The columns below the stored ones that have settings, by index. |
 | `freeze` | object: `rows`, `columns` |  |  | The frozen rows and columns. |
@@ -784,6 +784,7 @@ tool id `sheet:` + `sheetId`.
 | `headerDistance` | number | points | required | From the page's top edge to the header. |
 | `footerDistance` | number | points | required | From the page's bottom edge to the footer. |
 | `printArea` | [`RangeToken`](#rangetoken) |  |  |  |
+| `otherPrintAreas` | array of [`RangeToken`](#rangetoken) |  |  | The other blocks of a print area that has several in the file it came from; a print shows the first one. |
 | `titleRows` | object: `first`, `last` |  |  | The rows repeated on every page. |
 | `titleColumns` | object: `first`, `last` |  |  | The columns repeated on every page. |
 | `scale` | number (≥ 0) | fraction | required | The print scale. |

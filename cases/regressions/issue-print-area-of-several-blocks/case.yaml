@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-print-area-of-several-blocks
+feature: sheet.page.setup
+intent: >-
+  A print area of several blocks keeps all of them: they move with the cells and are saved, in an
+  .xlsx and in a .ksheet, until another area is set, and an area given back as it was read is no other
+  one. Only the first block was read, and the others were gone once a row went in, or a sheet was
+  renamed. A comma in the name of the sheet no longer hides the area and the repeated rows.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/print_areas.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: print_areas }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

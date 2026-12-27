@@ -29,6 +29,7 @@ const HANDLED: &[&str] = &[
     "features.rs: row_breaks: Vec<u32>",
     "features.rs: last_range: Option<RangeRef>",
     "features.rs: print_area: Option<RangeRef>",
+    "features.rs: other_print_areas: Vec<RangeRef>",
     "features.rs: range: RangeRef",
     "features.rs: ranges: Vec<RangeRef>",
     "features.rs: title_cols: Option<(u32, u32)>",

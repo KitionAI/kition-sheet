@@ -386,9 +386,8 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
             sp.cell = c;
         }
     }
-    if let Some(pa) = sh.print.print_area {
-        sh.print.print_area = map_range(pa);
-    }
+    let areas: Vec<RangeRef> = sh.print.print_areas().into_iter().filter_map(map_range).collect();
+    sh.print.set_print_areas(areas);
     // Frozen panes: lines inserted inside the frozen part freeze with it; deleting
     // frozen lines shrinks it, but never to nothing (the freeze stays on its first line).
     if let Some((rows, cols)) = sh.freeze {
@@ -1444,8 +1443,7 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
             sp.cell = c;
         }
     }
-    if let Some(pa) = sh.print.print_area {
-        sh.print.print_area = map_range(pa, e);
-    }
+    let areas: Vec<RangeRef> = sh.print.print_areas().into_iter().filter_map(|area| map_range(area, e)).collect();
+    sh.print.set_print_areas(areas);
     Ok(())
 }

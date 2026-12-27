@@ -350,8 +350,9 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
                 abs_range(&af.range)
             );
         }
-        if let Some(pa) = &sheet.print.print_area {
-            let _ = write!(names, "<definedName name=\"_xlnm.Print_Area\" localSheetId=\"{i}\">{}!{}</definedName>", esc(&q), abs_range(pa));
+        let areas: Vec<String> = sheet.print.print_areas().iter().map(|area| format!("{q}!{}", abs_range(area))).collect();
+        if !areas.is_empty() {
+            let _ = write!(names, "<definedName name=\"_xlnm.Print_Area\" localSheetId=\"{i}\">{}</definedName>", esc(&areas.join(",")));
         }
         let mut titles = vec![];
         if let Some((c0, c1)) = sheet.print.title_cols {

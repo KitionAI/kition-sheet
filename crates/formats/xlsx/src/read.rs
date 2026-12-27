@@ -405,7 +405,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
                     && let Some(sheet) = wb.sheet_mut(si)
                 {
                     if lname == "_xlnm.print_area" {
-                        sheet.print.print_area = parse_print_area(text);
+                        sheet.print.set_print_areas(parse_print_areas(text));
                     } else {
                         let (rows, cols) = parse_print_titles(text);
                         sheet.print.title_rows = rows;
@@ -521,16 +521,25 @@ fn strip_sheet(s: &str) -> &str {
     }
 }
 
-pub fn parse_print_area(text: &str) -> Option<RangeRef> {
-    let first = text.split(',').next()?;
-    let r = strip_sheet(first.trim()).replace('$', "");
-    RangeRef::parse(&r)
+/// The references of a list (`'Q1, Q2'!$A$1:$B$9,'Q1, Q2'!$D$1:$E$9`): a comma may be in a sheet's
+/// name.
+fn references(text: &str) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    text.split(move |c| {
+        quoted ^= c == '\'';
+        c == ',' && !quoted
+    })
+}
+
+/// The blocks of a print area.
+pub fn parse_print_areas(text: &str) -> Vec<RangeRef> {
+    references(text).take(10_000).filter_map(|block| RangeRef::parse(&strip_sheet(block.trim()).replace('$', ""))).collect()
 }
 
 pub fn parse_print_titles(text: &str) -> (Option<(u32, u32)>, Option<(u32, u32)>) {
     let mut rows = None;
     let mut cols = None;
-    for part in text.split(',') {
+    for part in references(text) {
         let p = strip_sheet(part.trim()).replace('$', "");
         let Some((a, b)) = p.split_once(':') else { continue };
         if let (Ok(r0), Ok(r1)) = (a.parse::<u32>(), b.parse::<u32>()) {

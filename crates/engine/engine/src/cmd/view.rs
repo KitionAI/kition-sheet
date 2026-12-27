@@ -471,7 +471,7 @@ fn print_area(s: &mut Session, p: &Json) -> Result<Json> {
     let clear = bool_param(p, "clear").unwrap_or(false);
     let r = target_range(s, p)?;
     edit(s, |cx| {
-        cx.sheet_mut(si)?.print.print_area = if clear { None } else { Some(r) };
+        cx.sheet_mut(si)?.print.set_print_areas((!clear).then_some(r));
         Ok(Json::Null)
     })
 }

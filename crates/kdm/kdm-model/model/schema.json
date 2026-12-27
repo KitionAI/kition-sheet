@@ -261,6 +261,11 @@
                 "headerDistance": { "kind": "number", "unit": "pt", "description": "From the page's top edge to the header." },
                 "footerDistance": { "kind": "number", "unit": "pt", "description": "From the page's bottom edge to the footer." },
                 "printArea": { "type": "RangeToken", "optional": true },
+                "otherPrintAreas": {
+                  "items": { "type": "RangeToken" },
+                  "optional": true,
+                  "description": "The other blocks of a print area that has several in the file it came from; a print shows the first one."
+                },
                 "titleRows": {
                   "members": { "first": { "type": "LineToken" }, "last": { "type": "LineToken" } },
                   "optional": true,

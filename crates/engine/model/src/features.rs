@@ -1455,6 +1455,10 @@ pub struct PrintSettings {
     pub margins: [f32; 6],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub print_area: Option<RangeRef>,
+    /// The other blocks of the print area, which has several in some files. They stay with it until
+    /// another area is set; a print shows the first block alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_print_areas: Vec<RangeRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title_rows: Option<(u32, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1474,6 +1478,19 @@ pub struct PrintSettings {
     pub col_breaks: Vec<u32>,
 }
 
+impl PrintSettings {
+    /// Every block of the print area.
+    pub fn print_areas(&self) -> Vec<RangeRef> {
+        self.print_area.iter().chain(&self.other_print_areas).copied().collect()
+    }
+    /// The print area is `areas`, none where there are none.
+    pub fn set_print_areas(&mut self, areas: impl IntoIterator<Item = RangeRef>) {
+        let mut areas = areas.into_iter();
+        self.print_area = areas.next();
+        self.other_print_areas = areas.collect();
+    }
+}
+
 impl Default for PrintSettings {
     fn default() -> Self {
         PrintSettings {
@@ -1482,6 +1499,7 @@ impl Default for PrintSettings {
             paper: "A4".into(),
             margins: [0.7, 0.7, 0.75, 0.75, 0.3, 0.3],
             print_area: None,
+            other_print_areas: Vec::new(),
             title_rows: None,
             title_cols: None,
             scale: 100,
