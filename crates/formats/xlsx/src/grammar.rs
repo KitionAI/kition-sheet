@@ -282,6 +282,13 @@ impl Moves<'_> {
         let left: Vec<String> = list.split_whitespace().filter_map(now).collect();
         (!left.is_empty()).then(|| left.join(" "))
     }
+    /// Whether a filter over the cells `to` is the one that the file has over `at`: its header is where
+    /// the header of that one went. `None` where it is not known where that is.
+    fn same_filter(self, at: &str, to: &str) -> Option<bool> {
+        let (edits, at, to) = (self.edits?, RangeRef::parse(at)?, RangeRef::parse(to)?);
+        let now = edits.iter().try_fold(at, |range, edit| adjust_range(range, edit));
+        Some(now.is_some_and(|now| (now.start, now.end.col) == (to.start, to.end.col)))
+    }
     /// A cell that a view stands on: the one there now where it is gone.
     fn cell(self, said: &str) -> String {
         let Some(cell) = CellRef::parse(said) else { return said.to_owned() };
@@ -398,7 +405,7 @@ pub(crate) fn sheet(texts: [&str; 3], moves: Moves<'_>) -> Option<String> {
     }
     pieces(&theirs, &was, &is, &mut instead);
     panes(&theirs, &was, &is, &mut instead);
-    filter(&theirs, &was, &is, &mut instead);
+    filter(&theirs, &was, &is, Some(moves), &mut instead);
     if let Some(list) = theirs.first("extLst") {
         let validations = same("dataValidations");
         let mut own = was.first("extLst").map(|list| was.inside(list)).unwrap_or_default();
@@ -715,15 +722,16 @@ fn panes(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead
 }
 
 /// Where the cells of a filter moved, what it says of how they were sorted is no longer true; where it
-/// has other columns, neither is what it says of these, by their place in it.
-fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instead) {
+/// has other columns, or is another filter, neither is what it says of these, by their place in it.
+/// `moves`: a sheet's.
+fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, moves: Option<Moves<'_>>, instead: &mut Instead) {
     let [Some(own), Some(before), Some(after)] = [theirs, was, is].map(|part| part.first("autoFilter")) else { return };
     let (at, to) = (before.attribute("ref").unwrap_or_default(), after.attribute("ref").unwrap_or_default());
     let columns = |range: &str| range.replace(|c: char| c.is_ascii_digit(), "");
     if at == to {
         return;
     }
-    if columns(at) != columns(to) {
+    if columns(at) != columns(to) || moves.and_then(|moves| moves.same_filter(at, to)) == Some(false) {
         return instead.put(own.whole(), was.said(before));
     }
     for sorted in theirs.inside(own).iter().filter(|tag| tag.name == "sortState") {
@@ -733,8 +741,8 @@ fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, instead: &mut Instea
 
 /// `merged`, the sheet or the table that was merged of `texts`, with the conditions of its filter that
 /// this kit does not read: it writes a filter whose columns are others without them. Each is on its column
-/// again, wherever that is now, if it is there and has no other one. `moves`: a sheet's; a table's columns
-/// are told by their names. `None` where nothing is put back.
+/// again, wherever that is now, if it is there and has no other one; another filter has none of them.
+/// `moves`: a sheet's; a table's columns are told by their names. `None` where nothing is put back.
 pub(crate) fn conditions(merged: &str, texts: [&str; 3], moves: Option<Moves<'_>>) -> Option<String> {
     fn columns<'a>(part: &Part<'a>) -> Option<Vec<(u32, Tag<'a>)>> {
         let of = part.inside(part.first("autoFilter")?).into_iter().filter(|tag| tag.name == "filterColumn");
@@ -751,11 +759,15 @@ pub(crate) fn conditions(merged: &str, texts: [&str; 3], moves: Option<Moves<'_>
     let [theirs, was, is] = three(texts, root)?;
     let merged = Part::of(merged, root)?;
     let filter = merged.first("autoFilter")?;
-    let first = |part: &Part<'_>| Some(RangeRef::parse(part.first("autoFilter")?.attribute("ref")?)?.start.col);
-    let (from, to) = (first(&theirs)?, first(&merged)?);
+    let (own, over) = (theirs.first("autoFilter")?.attribute("ref")?, filter.attribute("ref")?);
+    let (from, to) = (RangeRef::parse(own)?.start.col, RangeRef::parse(over)?);
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
+    let moves = moves.map(|moves| moves.seen(same("sheetData") && same("cols")));
+    if moves.and_then(|moves| moves.same_filter(own, over)) == Some(false) {
+        return None;
+    }
     let edits = match moves {
-        Some(moves) => Some(moves.seen(same("sheetData") && same("cols")).edits?),
+        Some(moves) => Some(moves.edits?),
         None => None,
     };
     let (before, after) = (names(&theirs), names(&is));
@@ -763,7 +775,8 @@ pub(crate) fn conditions(merged: &str, texts: [&str; 3], moves: Option<Moves<'_>
         Some(edits) => {
             let column = from.checked_add(at).filter(|column| *column < MAX_COLS)?;
             let column = RangeRef::cols(column, column);
-            edits.iter().try_fold(column, |column, edit| adjust_range(column, edit))?.start.col.checked_sub(to)
+            let now = edits.iter().try_fold(column, |column, edit| adjust_range(column, edit))?.start.col.checked_sub(to.start.col);
+            now.filter(|at| *at < to.width())
         }
         None => {
             let name = before.get(at as usize)?;
@@ -807,7 +820,7 @@ pub(crate) fn table(texts: [&str; 3]) -> Option<String> {
     let same = |(was, is): (&String, &String)| was == is || !(before.contains(is) || after.contains(was));
     let mut instead = Instead::default();
     if columns(&theirs).len() == before.len() && before.len() == after.len() && before.iter().zip(&after).all(same) {
-        filter(&theirs, &was, &is, &mut instead);
+        filter(&theirs, &was, &is, None, &mut instead);
     } else if theirs.root.attribute("tableType").is_some() {
         return None;
     } else {

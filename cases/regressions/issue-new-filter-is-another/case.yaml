@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-new-filter-is-another
+feature: sheet.data.sort-filter
+intent: >-
+  A filter of an .xlsx has a condition that Sheet does not read (icons, on the fourth column). It is
+  turned off, and a filter is set on other cells: the saved file has that one, without the
+  condition. The condition was put into the new filter, also on a column that it does not have,
+  which Excel takes for a damaged file.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_new_filter_has_no_condition_of_the_one_before }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

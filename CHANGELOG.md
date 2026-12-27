@@ -123,6 +123,7 @@
 - - Rows and columns to repeat that an Excel file gives by a formula are those it gives, and the formula stays in the file. An .xls file gives all blocks of its print area; the last one was read.
 - - A formula that Sheet keeps for an Excel file without showing it, such as that of a newer rule, stays valid in Excel when it reads a spilled range (`A1#`) or a newer function, and rows are inserted or a sheet is renamed.
 - - Data Validation shows the formulas of a rule as the first selected cell reads them, so a rule confirmed for some of its cells goes on reading the same cells. They were those of the first cell of the whole rule.
+- - A filter set on other cells, after the one of an Excel file is turned off, is saved without the conditions of that one that Sheet does not read.
 
 ## 0.2.2026122601
 

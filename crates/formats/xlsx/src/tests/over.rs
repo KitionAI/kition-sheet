@@ -1156,6 +1156,31 @@ fn a_condition_that_is_not_read_stays_on_its_column() {
     assert!(back.contains(&filter("B1:E9", 2, Some(3))), "{back}");
 }
 
+/// A filter that is turned off and set on other cells is another one: no condition of the first is in
+/// it, whether this kit read it or not.
+#[test]
+fn a_new_filter_has_no_condition_of_the_one_before() {
+    const CONDITIONS: &str = concat!(
+        r#"<filterColumn colId="1"><filters><filter val="a"/></filters></filterColumn>"#,
+        r#"<filterColumn colId="3"><iconFilter iconSet="own:Set" iconId="1"/></filterColumn>"#
+    );
+    let data = "<sheetData><row r=\"1\"><c r=\"B1\"><v>1</v></c><c r=\"D1\"><v>2</v></c></row></sheetData>";
+    let file = book_with(&format!(r#"{data}<autoFilter ref="A1:D9">{CONDITIONS}</autoFilter>"#));
+    let row = Edit::Insert { axis: Axis::Rows, at: 0, count: 1 };
+    for (lines, range, stays) in [(None, "A1:B9", false), (None, "A12:D20", false), (None, "C1:F9", false), (Some(&row), "A1:D9", false), (Some(&row), "A2:D10", true)] {
+        let set = |wb: &mut Workbook| {
+            let filter = wb.sheet_mut(1).unwrap().autofilter.as_mut().unwrap();
+            filter.range = RangeRef::parse(range).unwrap();
+            if !stays {
+                filter.criteria.clear();
+            }
+        };
+        let after = text(&lines.map_or_else(|| over(&file, set), |lines| over_lines_of(&file, 1, lines, set)), SECOND);
+        assert!(after.contains(&format!(r#"<autoFilter ref="{range}""#)), "{range}: {after}");
+        assert_eq!((after.contains("own:Set"), after.matches("<filterColumn").count()), (stays, if stays { 2 } else { 0 }), "{range}: {after}");
+    }
+}
+
 /// An object of a drawing on a cell of its own.
 fn anchored(object: &str) -> String {
     let at = |col: u32| format!("<xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff>");
