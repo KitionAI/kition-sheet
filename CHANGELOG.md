@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026122801
+
 - Smart Fill skips blank cells above the first example. It could fill a heading with data.
 - A comment marker stays on its cell when rows or columns are removed from the range. It could jump to the edge of the old range.
 - A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. Of two threads started on one cell at the same time, one is on the cell and the other is kept so. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
