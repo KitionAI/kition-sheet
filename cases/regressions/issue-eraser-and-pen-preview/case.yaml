@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-eraser-and-pen-preview
+feature: sheet.draw.ink-tools
+intent: >-
+  The eraser takes a stroke that it touches where the stroke is drawn: a stroke's width is points and
+  its points are pixels, and the two were added as one unit. The line under the pen, while it is
+  drawn, is as wide and as see-through as the stroke that is made of it.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/drawing_frames.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: drawing_frames, filter: the_eraser_reaches_a_stroke_where_it_is_drawn }
+  - cargo-test: { package: kition-sheet-kit, filter: a_stroke_shows_as_it_will_be_while_it_is_drawn }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

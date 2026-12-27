@@ -388,14 +388,17 @@ impl SheetDocument {
         match drag {
             InkDrag::Pen { gesture, zoom } => {
                 let s = gesture.preview();
-                let [r, g, b, _] = match (s.color.as_ref(), self.session.doc()) {
-                    (Some(c), Ok(d)) => kition_sheet_chart::paint_rgba(&kition_office_core::model::Color { alpha: None, ..c.clone() }, &d.wb.theme),
+                // As the stroke is drawn once it is on the sheet: its colour as see-through as it
+                // and its pen are, its width points.
+                let [r, g, b, a] = match (s.color.as_ref(), self.session.doc()) {
+                    (Some(c), Ok(d)) => kition_sheet_chart::paint_rgba(c, &d.wb.theme),
                     _ => None,
                 }
                 .unwrap_or([0, 0, 0, 255]);
-                let alpha = (s.tool.alpha() * 255.0).round() as u8;
+                let alpha = (f64::from(a) * s.tool.alpha()).round() as u8;
+                let width = (lengths::to_px(s.width) * zoom).max(1.0) as f32;
                 let mut pts = s.path().into_iter();
-                out.push(ToolOverlay::Path { d: path(&mut pts), color: [r, g, b, alpha], width: (s.width * zoom).max(1.0) as f32, dashed: false });
+                out.push(ToolOverlay::Path { d: path(&mut pts), color: [r, g, b, alpha], width, dashed: false });
             }
             InkDrag::Eraser { gesture } => {
                 let mut pts = gesture.path().iter().copied();
@@ -982,6 +985,22 @@ mod tests {
         assert_eq!(count(&doc), 1, "one step takes the line back");
         doc.execute("edit.redo", json!({})).unwrap();
         assert!(described(&mut doc, &made).connection.is_some_and(|ends| ends.start.is_some()), "and brings it back glued");
+    }
+
+    #[test]
+    fn a_stroke_shows_as_it_will_be_while_it_is_drawn() {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        doc.execute("ink.pen", json!({ "color": { "rgb": "#C00000", "alpha": 0.5 }, "width": 6 })).unwrap();
+        let down = over(&doc, PointerAction::Down, 100.0, 80.0);
+        doc.pointer(&down).unwrap();
+        let to = over(&doc, PointerAction::Drag, 160.0, 80.0);
+        let shown = doc.pointer(&to).unwrap();
+        let strokes = shown.overlays.iter().filter_map(|overlay| match overlay {
+            kition_kit::tools::ToolOverlay::Path { color, width, .. } if color[..3] == [192, 0, 0] => Some((*width, color[3])),
+            _ => None,
+        });
+        // Six points are eight pixels; half see-through.
+        assert_eq!(strokes.collect::<Vec<_>>(), [(8.0, 128)], "{:?}", shown.overlays);
     }
 
     #[test]

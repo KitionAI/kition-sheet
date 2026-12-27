@@ -83,6 +83,13 @@ pub fn stroke_of(sheet: &Sheet, sh: &Shape) -> InkStroke {
     strokes_of(sheet, sh).into_iter().next().unwrap_or_default()
 }
 
+/// Which of `strokes` the eraser touches, by their place in the list. The eraser's path and radius
+/// and a stroke's points are pixels; a stroke's width is points, and reaches as far as it is drawn.
+pub fn touched(gesture: &ink::EraserGesture, strokes: &[InkStroke]) -> Vec<usize> {
+    let drawn: Vec<InkStroke> = strokes.iter().map(|stroke| InkStroke { width: lengths::to_px(stroke.width), ..stroke.clone() }).collect();
+    gesture.hits(&drawn)
+}
+
 fn current_pen(s: &Session) -> InkStroke {
     let state = super::draw::draw_state(s);
     let tool = state["tool"].as_str().and_then(InkTool::parse).unwrap_or_default();
@@ -141,7 +148,7 @@ fn erase(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let inks: Vec<&Shape> = sheet.shapes.iter().filter(|x| x.kind == ShapeKind::Ink).collect();
     let strokes: Vec<InkStroke> = inks.iter().map(|x| stroke_of(sheet, x)).collect();
-    let hit: Vec<u32> = gesture.hits(&strokes).into_iter().filter_map(|i| inks.get(i).map(|x| x.id)).collect();
+    let hit: Vec<u32> = touched(&gesture, &strokes).into_iter().filter_map(|i| inks.get(i).map(|x| x.id)).collect();
     if hit.is_empty() {
         return Ok(json!({ "erased": 0, "ids": [] }));
     }

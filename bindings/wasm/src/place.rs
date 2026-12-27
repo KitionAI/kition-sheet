@@ -66,7 +66,7 @@ fn ink_hits(params: &Value, values: &[Value]) -> Result<Vec<Value>, String> {
     let gesture = kition_office_core::ink::parse_eraser(&params, ink::ERASER_RADIUS).map_err(|e| e.to_string())?;
     let strokes: Vec<InkStroke> =
         values.iter().map(|v| serde_json::from_value(v["stroke"].clone()).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
-    Ok(gesture.hits(&strokes).into_iter().filter_map(|n| values.get(n).map(|v| v["id"].clone())).collect())
+    Ok(ink::touched(&gesture, &strokes).into_iter().filter_map(|n| values.get(n).map(|v| v["id"].clone())).collect())
 }
 
 pub(super) fn premise(id: impl Into<Value>, fields: impl IntoIterator<Item = impl Into<String>>) -> Premise {
