@@ -4,21 +4,22 @@
 use std::borrow::Cow;
 
 use kition_sheet_formula::Expr;
+use kition_sheet_formula::given::{self, Names};
 use kition_sheet_model::{Formula, Validation};
 
-/// Formula text for a file.
-pub fn to_file(f: &Formula) -> String {
+/// Formula text for a file. `names` are the workbook's where the formula stands.
+pub fn to_file(f: &Formula, names: Names) -> String {
     match f.expr() {
-        Some(e) => expr_to_file(e),
+        Some(e) => expr_to_file(e, names),
         None => f.text.clone(),
     }
 }
 
 /// Arbitrary formula text (names, CF, validation) for a file. Unparseable text is kept.
-pub fn text_to_file(text: &str) -> String {
+pub fn text_to_file(text: &str, names: Names) -> String {
     let body = text.strip_prefix('=').unwrap_or(text);
     match kition_sheet_formula::parse(body) {
-        Ok(e) => expr_to_file(e),
+        Ok(e) => expr_to_file(e, names),
         Err(_) => body.to_string(),
     }
 }
@@ -45,8 +46,8 @@ fn lambda_position(name: &str, count: usize) -> Option<usize> {
     }
 }
 
-fn expr_to_file(e: Expr) -> String {
-    let e = kition_sheet_formula::given::as_written(e).map(&mut |x| match x {
+fn expr_to_file(e: Expr, names: Names) -> String {
+    let e = given::as_written(e, names).map(&mut |x| match x {
         Expr::Call(name, mut args) => {
             if let Some(at) = lambda_position(&name, args.len())
                 && let Some(Expr::Name(n)) = args.get_mut(at)
@@ -78,6 +79,15 @@ pub fn from_file(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A formula whose workbook is not known.
+    fn to_file(f: &Formula) -> String {
+        super::to_file(f, &given::unknown)
+    }
+
+    fn text_to_file(text: &str) -> String {
+        super::text_to_file(text, &given::unknown)
+    }
 
     #[test]
     fn spill_references() {

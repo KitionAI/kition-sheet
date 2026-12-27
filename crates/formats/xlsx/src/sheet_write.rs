@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use kition_sheet_core::{CellError, CellRef, RangeRef, Value};
+use kition_sheet_formula::given::Names;
 use kition_sheet_model::{
     AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, DateSpan, ErrorStyle, FilterCriterion, Hyperlink, LineInfo, NoteShape,
     Orientation, Sheet, SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
@@ -118,6 +119,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
         rels.reserve(sheet.kept.rels.iter().map(|r| r.id.as_str()));
     }
     let Some(sheet) = wb.sheet(si) else { return Ok((String::new(), rels)) };
+    let names: Names = &|name| wb.name_kind(name, si);
     crate::converted::sheet(si, id);
     let char_px = kition_sheet_model::units::workbook_char_px(wb);
 
@@ -380,7 +382,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
                 let f = cell?.formula.as_ref()?;
                 (f.array.is_none() && crate::array_formula::needs_array(wb, si, *c, f)).then_some(RangeRef::cell(*c))
             });
-            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, array.as_ref(), wb, out);
+            write_cell(&mut s, *c, cell, sheet.cell_pictures.get(c), ov, ex, array.as_ref(), wb, names, out);
         }
         s.push_str("</row>");
     }
@@ -459,14 +461,14 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             s,
             "<conditionalFormatting sqref=\"{}\">{}</conditionalFormatting>",
             sqref(&cf.ranges),
-            cf_rule_xml(cf, prio.get(i).copied().unwrap_or(1), out)
+            cf_rule_xml(cf, prio.get(i).copied().unwrap_or(1), names, out)
         );
     }
     let vals: Vec<&Validation> = sheet.validations.iter().filter(|v| !v.ranges.is_empty()).collect();
     if !vals.is_empty() {
         let _ = write!(s, "<dataValidations count=\"{}\">", vals.len());
         for v in vals {
-            s.push_str(&validation_xml(v));
+            s.push_str(&validation_xml(v, names));
         }
         s.push_str("</dataValidations>");
     }
@@ -698,7 +700,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
             let n = out.tables;
             let number = out.table_number(t.id);
             let name = table_name(&t.name, &mut used_names, number);
-            let xml = table_xml(t, cols, &name, number, out);
+            let xml = table_xml(t, cols, &name, number, names, out);
             out.part(&format!("xl/tables/table{n}.xml"), Some(CT_TABLE), xml.into_bytes());
             out.is(&format!("xl/tables/table{n}.xml"), Role::Table(t.id));
             let rid = rels.add("table", &format!("../tables/table{n}.xml"));
@@ -751,6 +753,7 @@ fn write_cell(
     extra: Option<&Value>,
     dynamic: Option<&RangeRef>,
     wb: &Workbook,
+    names: Names,
     out: &mut Out,
 ) {
     let style = cell.map(|x| out.xf(wb, x.style)).unwrap_or(0);
@@ -794,7 +797,7 @@ fn write_cell(
         };
         s.push_str(t);
         s.push('>');
-        let text = esc(&crate::fmla::to_file(f));
+        let text = esc(&crate::fmla::to_file(f, names));
         match (f.array, dynamic) {
             (Some(r), _) => {
                 let _ = write!(s, "<f t=\"array\" ref=\"{}\">{text}</f>", r.a1());
@@ -843,14 +846,14 @@ fn write_cell(
     }
 }
 
-fn cfvo_xml(v: &CfValueKind) -> String {
+fn cfvo_xml(v: &CfValueKind, names: Names) -> String {
     match v {
         CfValueKind::Min => "<cfvo type=\"min\"/>".into(),
         CfValueKind::Max => "<cfvo type=\"max\"/>".into(),
         CfValueKind::Number(n) => format!("<cfvo type=\"num\" val=\"{}\"/>", num(*n)),
         CfValueKind::Percent(n) => format!("<cfvo type=\"percent\" val=\"{}\"/>", num(*n)),
         CfValueKind::Percentile(n) => format!("<cfvo type=\"percentile\" val=\"{}\"/>", num(*n)),
-        CfValueKind::Formula(f) => format!("<cfvo type=\"formula\" val=\"{}\"/>", esc_attr(&text_to_file(f))),
+        CfValueKind::Formula(f) => format!("<cfvo type=\"formula\" val=\"{}\"/>", esc_attr(&text_to_file(f, names))),
     }
 }
 
@@ -858,11 +861,11 @@ fn quote(t: &str) -> String {
     format!("\"{}\"", t.replace('"', "\"\""))
 }
 
-fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
+fn cf_rule_xml(cf: &CondFormat, priority: u32, names: Names, out: &mut Out) -> String {
     let tl = cf.ranges.first().map(|r| r.start.a1()).unwrap_or_else(|| "A1".into());
     let stop = if cf.stop_if_true { " stopIfTrue=\"1\"" } else { "" };
     let mut dxf = |st: &Style| out.dxf(st);
-    let f = |x: &str| format!("<formula>{}</formula>", esc(&text_to_file(x)));
+    let f = |x: &str| format!("<formula>{}</formula>", esc(&text_to_file(x, names)));
     let simple = |ty: &str, st: &Style, extra: &str, body: String, dxf: &mut dyn FnMut(&Style) -> u32| {
         format!("<cfRule type=\"{ty}\" dxfId=\"{}\" priority=\"{priority}\"{stop}{extra}>{body}</cfRule>", dxf(st))
     };
@@ -947,7 +950,7 @@ fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
         CfRule::ColorScale { stops } => {
             let mut b = String::from("<colorScale>");
             for (v, _) in stops {
-                b.push_str(&cfvo_xml(v));
+                b.push_str(&cfvo_xml(v, names));
             }
             for (_, c) in stops {
                 let _ = write!(b, "<color {}/>", color_attrs(c));
@@ -958,8 +961,8 @@ fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
         CfRule::DataBar { min, max, color, show_value, .. } => format!(
             "<cfRule type=\"dataBar\" priority=\"{priority}\"{stop}><dataBar{}>{}{}<color {}/></dataBar></cfRule>",
             if *show_value { "" } else { " showValue=\"0\"" },
-            cfvo_xml(min),
-            cfvo_xml(max),
+            cfvo_xml(min, names),
+            cfvo_xml(max, names),
             if *color == Color::Auto { "rgb=\"FF638EC6\"".to_string() } else { color_attrs(color) }
         ),
         CfRule::IconSet { set, thresholds, reverse, show_value } => {
@@ -972,7 +975,7 @@ fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
             }
             b.push('>');
             for t in thresholds {
-                b.push_str(&cfvo_xml(t));
+                b.push_str(&cfvo_xml(t, names));
             }
             b.push_str("</iconSet>");
             format!("<cfRule type=\"iconSet\" priority=\"{priority}\"{stop}>{b}</cfRule>")
@@ -980,15 +983,15 @@ fn cf_rule_xml(cf: &CondFormat, priority: u32, out: &mut Out) -> String {
     }
 }
 
-fn validation_formula(f: &str) -> String {
+fn validation_formula(f: &str, names: Names) -> String {
     let f = f.trim();
     if f.starts_with('"') {
         return esc(f);
     }
-    esc(&text_to_file(f.strip_prefix('=').unwrap_or(f)))
+    esc(&text_to_file(f.strip_prefix('=').unwrap_or(f), names))
 }
 
-fn validation_xml(v: &Validation) -> String {
+fn validation_xml(v: &Validation, names: Names) -> String {
     let ty = match v.kind {
         ValidationKind::Any => "none",
         ValidationKind::Whole => "whole",
@@ -1031,10 +1034,10 @@ fn validation_xml(v: &Validation) -> String {
             ValidationKind::List => crate::fmla::list_source(v.f1.trim()),
             _ => v.f1.as_str().into(),
         };
-        let _ = write!(s, "<formula1>{}</formula1>", validation_formula(&f1));
+        let _ = write!(s, "<formula1>{}</formula1>", validation_formula(&f1, names));
     }
     if let Some(f2) = v.f2.as_ref().filter(|f| !f.is_empty()) {
-        let _ = write!(s, "<formula2>{}</formula2>", validation_formula(f2));
+        let _ = write!(s, "<formula2>{}</formula2>", validation_formula(f2, names));
     }
     s.push_str("</dataValidation>");
     s
@@ -1126,7 +1129,7 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
     s
 }
 
-fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, out: &mut Out) -> String {
+fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, names: Names, out: &mut Out) -> String {
     let mut s =
         format!("{XML_DECL}<table xmlns=\"{NS_MAIN}\" id=\"{id}\" name=\"{0}\" displayName=\"{0}\" ref=\"{1}\"", esc_attr(name), t.range.a1());
     if !t.header_row {
@@ -1176,10 +1179,10 @@ fn table_xml(t: &Table, cols: &[String], name: &str, id: u32, out: &mut Out) -> 
         }
         s.push('>');
         if let Some(f) = calc {
-            let _ = write!(s, "<calculatedColumnFormula>{}</calculatedColumnFormula>", esc(&text_to_file(f)));
+            let _ = write!(s, "<calculatedColumnFormula>{}</calculatedColumnFormula>", esc(&text_to_file(f, names)));
         }
         if let Some(f) = custom {
-            let _ = write!(s, "<totalsRowFormula>{}</totalsRowFormula>", esc(&text_to_file(f)));
+            let _ = write!(s, "<totalsRowFormula>{}</totalsRowFormula>", esc(&text_to_file(f, names)));
         }
         s.push_str("</tableColumn>");
     }

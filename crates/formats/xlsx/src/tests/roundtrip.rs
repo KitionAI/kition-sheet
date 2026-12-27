@@ -618,6 +618,37 @@ fn empty_workbook_roundtrip() {
     let bytes = write_xlsx(&wb).unwrap();
     let (back, rep) = read_xlsx(&bytes).unwrap();
     assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
+/// A call by a name the formula gives is that value's where the workbook's names say that it is a
+/// LAMBDA, and the function's beside a value that is none; the file says which, and says it again
+/// after it was read.
+#[test]
+fn the_workbooks_names_tell_what_a_call_beside_a_value_is_of() {
+    let mut wb = Workbook::new();
+    for (name, formula) in [("MakeAdder", "LAMBDA(n,LAMBDA(x,x+n))"), ("Share", "0.5"), ("Half", "Share")] {
+        wb.names.push(DefinedName { name: name.into(), scope: None, formula: formula.into(), comment: String::new(), hidden: false });
+    }
+    let cases = [
+        ("A1", "LET(g,MakeAdder(1),g(2))", "_xlfn.LET(_xlpm.g,MakeAdder(1),_xlpm.g(2))"),
+        ("A2", "LET(sum,MakeAdder(2),SUM(3))", "_xlfn.LET(_xlpm.sum,MakeAdder(2),_xlpm.sum(3))"),
+        ("A3", "LET(sum,Share,SUM(3)+sum)", "_xlfn.LET(_xlpm.sum,Share,SUM(3)+_xlpm.sum)"),
+        ("A4", "LET(max,Half,MAX(3)+max)", "_xlfn.LET(_xlpm.max,Half,MAX(3)+_xlpm.max)"),
+    ];
+    for (cell, formula, _) in cases {
+        wb.sheet_mut(0).unwrap().cells.set(at(cell), Cell { formula: Some(Arc::new(Formula::new(formula))), ..Default::default() });
+    }
+    // Function names are written in capitals, whichever way a name is.
+    let written = |wb: &Workbook| {
+        let bytes = write_xlsx(wb).unwrap();
+        let (xml, _) = sheet1_xml(&bytes);
+        for (cell, _, file) in cases {
+            assert!(xml.to_uppercase().contains(&format!(">{}<", file.to_uppercase())), "{cell} {file}: {xml}");
+        }
+        bytes
+    };
+    let (back, _) = read_xlsx(&written(&wb)).unwrap();
+    written(&back);
+}
+
     assert_eq!(back.sheets.len(), 1);
     assert_eq!(back.sheets[0].name, "Sheet1");
     assert_eq!(back.styles.len(), 1);

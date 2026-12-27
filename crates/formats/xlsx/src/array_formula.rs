@@ -143,7 +143,7 @@ impl Scan<'_> {
                 if let [Expr::Name(n), value] = pair {
                     let shape = self.expr(value, sheet, array_context, depth);
                     affected |= shape.affected;
-                    let kind = given::kind(value, &|name| self.local_kind(name), &|name| self.wb.name(name, sheet).is_some());
+                    let kind = given::kind(value, &|name| self.local_kind(name), &|name| self.wb.name_kind(name, sheet));
                     self.locals.push((n.clone(), shape, kind));
                 }
             }

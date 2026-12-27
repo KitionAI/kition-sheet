@@ -3,10 +3,20 @@
 //! LAMBDA is called by the name it is given, also where a function is called so; the name of any other
 //! value is only its own: `LET(count,3,COUNT(A1:A3)+count)` calls the function ([`Kind`]).
 
+use crate::functions::is_function;
 use crate::{Expr, FormulaLocale, UnOp, parser, printer};
 
 /// What files write before such a name.
 const PREFIX: &str = "_xlpm.";
+
+/// The names of the workbook where a formula stands: the kind of the value of one, `None` for a name
+/// it does not have ([`unknown`] where the workbook is not known).
+pub type Names<'a> = &'a dyn Fn(&str) -> Option<Kind>;
+
+/// [`Names`] for a formula whose workbook is not known: it may have any that is not a function's.
+pub fn unknown(name: &str) -> Option<Kind> {
+    (!is_function(name)).then_some(Kind::Unknown)
+}
 
 /// The name that a file writes as `written`.
 pub(crate) fn name(written: &str) -> Option<&str> {
@@ -18,31 +28,31 @@ pub(crate) fn name(written: &str) -> Option<&str> {
 /// another without the prefix: `a1` is a cell, and `rate` may be a name of the workbook beside
 /// `_xlpm.rate`.
 pub(crate) fn as_typed(e: Expr) -> Expr {
-    let typed = named(e.clone(), &mut |name, of, _| if of.is_some() { bare(&name).to_owned() } else { name });
+    let typed = named(e.clone(), &unknown, &mut |name, of, _| if of.is_some() { bare(&name).to_owned() } else { name });
     match parser::read(&printer::print(&typed), FormulaLocale::En) {
-        Ok((read, _)) if read == typed && uses(&typed) == uses(&e) => typed,
+        Ok((read, _)) if read == typed && uses(&typed, &unknown) == uses(&e, &unknown) => typed,
         _ => e,
     }
 }
 
 /// The formula `e` with the names it gives as a file writes them. One that would be a cell without
 /// the prefix has it already. Where a name would be taken for one beside it, all get another.
-pub fn as_written(e: Expr) -> Expr {
+pub fn as_written(e: Expr, names: Names) -> Expr {
     if !gives(&e) {
         return e;
     }
     let written = |more: usize| {
-        named(e.clone(), &mut |own, of, _| {
+        named(e.clone(), names, &mut |own, of, _| {
             if of.is_some() && (more > 0 || name(&own).is_none()) { format!("{}{own}", PREFIX.repeat(more.max(1))) } else { own }
         })
     };
-    let (own, mut most) = (uses(&e), 0);
-    named(e.clone(), &mut |name, _, _| {
+    let (own, mut most) = (uses(&e, names), 0);
+    named(e.clone(), names, &mut |name, _, _| {
         most = most.max((name.len() - bare(&name).len()) / PREFIX.len());
         name
     });
     // One with more of them than any name has is none of those.
-    (0..=most).map(written).find(|written| uses(written) == own).unwrap_or_else(|| written(most + 1))
+    (0..=most).map(written).find(|written| uses(written, names) == own).unwrap_or_else(|| written(most + 1))
 }
 
 /// `e` with `new` for the workbook's name `old` (a table's), and not for a value of its own that is
@@ -53,15 +63,15 @@ pub fn rename(e: &Expr, old: &str, new: &str) -> Option<Expr> {
 
 /// [`rename`] for several names in one step: `to` has the new name of one, `None` where it stays.
 pub fn rename_each(e: &Expr, to: &dyn Fn(&str) -> Option<String>) -> Option<Expr> {
-    let renamed = named(e.clone(), &mut |name, of, called| if of.is_none() && !called { to(&name).unwrap_or(name) } else { name });
-    (uses(&renamed) == uses(e)).then_some(renamed)
+    let renamed = named(e.clone(), &unknown, &mut |name, of, called| if of.is_none() && !called { to(&name).unwrap_or(name) } else { name });
+    (uses(&renamed, &unknown) == uses(e, &unknown)).then_some(renamed)
 }
 
 /// The names that `e` gives to values of its own, with each of their uses.
 pub fn own(e: &Expr) -> Vec<String> {
     let mut out = Vec::new();
     if gives(e) {
-        named(e.clone(), &mut |name, of, _| {
+        named(e.clone(), &unknown, &mut |name, of, _| {
             if of.is_some() {
                 out.push(name.clone());
             }
@@ -73,10 +83,10 @@ pub fn own(e: &Expr) -> Vec<String> {
 
 /// The names in `e` that are not its own: those of the workbook, and the functions it calls, each with
 /// whether it is called as one.
-pub fn of_others(e: &Expr) -> Vec<(String, bool)> {
+pub fn of_others(e: &Expr, names: Names) -> Vec<(String, bool)> {
     let mut out = Vec::new();
     if gives(e) {
-        named(e.clone(), &mut |name, of, called| {
+        named(e.clone(), names, &mut |name, of, called| {
             if of.is_none() {
                 out.push((name.clone(), called));
             }
@@ -94,10 +104,10 @@ pub fn of_others(e: &Expr) -> Vec<(String, bool)> {
 
 /// The texts that `e` gives the function `function` first, where it calls that function and not a
 /// value of its own that is called so.
-pub fn texts_given_to(e: &Expr, function: &str) -> Vec<String> {
+pub fn texts_given_to(e: &Expr, function: &str, names: Names) -> Vec<String> {
     // Not the name of a function.
     const OTHERS: &str = "\0";
-    let own = gives(e).then(|| named(e.clone(), &mut |name, of, called| if called && of.is_some() { OTHERS.to_owned() } else { name }));
+    let own = gives(e).then(|| named(e.clone(), names, &mut |name, of, called| if called && of.is_some() { OTHERS.to_owned() } else { name }));
     let mut out = Vec::new();
     own.as_ref().unwrap_or(e).walk(&mut |e| {
         if let Expr::Call(called, args) = e
@@ -118,9 +128,9 @@ fn gives(e: &Expr) -> bool {
 }
 
 /// Which of the names a formula gives each of its names is, in their order.
-fn uses(e: &Expr) -> Vec<Option<usize>> {
+fn uses(e: &Expr, names: Names) -> Vec<Option<usize>> {
     let mut out = Vec::new();
-    named(e.clone(), &mut |name, of, _| {
+    named(e.clone(), names, &mut |name, of, _| {
         out.push(of);
         name
     });
@@ -129,8 +139,8 @@ fn uses(e: &Expr) -> Vec<Option<usize>> {
 
 /// `e` with each of its names as `say` has it. That is told which of those the formula gives it is,
 /// where it is given and where it is used, or `None`; and whether it is called as a function is.
-fn named(e: Expr, say: &mut dyn FnMut(String, Option<usize>, bool) -> String) -> Expr {
-    Names { given: Vec::new(), count: 0, say }.expr(e)
+fn named(e: Expr, names: Names, say: &mut dyn FnMut(String, Option<usize>, bool) -> String) -> Expr {
+    Walk { given: Vec::new(), count: 0, names, say }.expr(e)
 }
 
 /// Whether a value is a LAMBDA, as far as its formula says.
@@ -140,7 +150,7 @@ pub enum Kind {
     Plain,
     /// It is one, and what it answers is this.
     Lambda(Box<Kind>),
-    /// It may be one: a name of the workbook, or what a LAMBDA is given.
+    /// It may be one: a name that the workbook is not known to have, or what a LAMBDA is given.
     Unknown,
 }
 
@@ -167,18 +177,18 @@ impl Kind {
     }
 }
 
-/// The kind of the value of `e`. `own` has that of a name the formula gives where `e` stands, and
-/// `workbooks` whether a function is one of the workbook's names, whose answer is not known here.
-pub fn kind(e: &Expr, own: &dyn Fn(&str) -> Option<Kind>, workbooks: &dyn Fn(&str) -> bool) -> Kind {
-    let of = |e: &Expr| kind(e, own, workbooks);
+/// The kind of the value of `e`. `own` has that of a name the formula gives where `e` stands, `names`
+/// that of the workbook's. What a function of the program answers is no LAMBDA.
+pub fn kind(e: &Expr, own: Names, names: Names) -> Kind {
+    let of = |e: &Expr| kind(e, own, names);
     // Where the formula gives these names more.
     let within = |e: &Expr, given: &[(String, Kind)]| {
         let named = |name: &str| given.iter().rev().find(|(given, _)| given.eq_ignore_ascii_case(name)).map(|(_, kind)| kind.clone());
-        kind(e, &|name| named(name).or_else(|| own(name)), workbooks)
+        kind(e, &|name| named(name).or_else(|| own(name)), names)
     };
     let one_of = |values: Vec<&Expr>| values.into_iter().map(of).reduce(Kind::or).unwrap_or(Kind::Plain);
     match e {
-        Expr::Name(name) => own(name).unwrap_or(Kind::Unknown),
+        Expr::Name(name) => own(name).or_else(|| names(name)).unwrap_or(Kind::Unknown),
         Expr::Paren(e) | Expr::Unary(UnOp::At, e) => of(e),
         Expr::Invoke(called, _) => of(called).called(),
         Expr::Call(function, args) => {
@@ -210,8 +220,7 @@ pub fn kind(e: &Expr, own: &dyn Fn(&str) -> Option<Kind>, workbooks: &dyn Fn(&st
                     let results = args.iter().enumerate().skip(2).filter(|(i, _)| i % 2 == 0 || i + 1 == args.len());
                     one_of(results.map(|(_, e)| e).collect())
                 }
-                _ if workbooks(function) => Kind::Unknown,
-                _ => Kind::Plain,
+                _ => names(function).map_or(Kind::Plain, Kind::called),
             }
         }
         _ => Kind::Plain,
@@ -231,27 +240,29 @@ pub(crate) fn handed(function: &str, args: &[Expr], kind: &dyn Fn(&Expr) -> Kind
     Some(std::iter::once(first).chain(std::iter::repeat_n(Kind::Plain, of.len())).collect())
 }
 
-struct Names<'a> {
+struct Walk<'a> {
     /// The names given where the walk is, each with its number and what it is given to.
     given: Vec<(String, usize, Kind)>,
     count: usize,
+    names: Names<'a>,
     say: &'a mut dyn FnMut(String, Option<usize>, bool) -> String,
 }
 
-impl Names<'_> {
+impl Walk<'_> {
     fn own(&self, name: &str) -> Option<&(String, usize, Kind)> {
         self.given.iter().rev().find(|(given, ..)| given.eq_ignore_ascii_case(name))
     }
 
-    /// The kind of the value of `e`. A function of the workbook's is not told from any other here, so
-    /// what it answers is taken for no LAMBDA.
+    /// The kind of the value of `e`.
     fn kind(&self, e: &Expr) -> Kind {
-        kind(e, &|name| self.own(name).map(|(.., kind)| kind.clone()), &|_| false)
+        kind(e, &|name| self.own(name).map(|(.., kind)| kind.clone()), self.names)
     }
 
-    fn used(&mut self, name: String, called: bool) -> String {
-        let of = self.own(&name).filter(|(.., kind)| !called || kind.may_be_lambda()).map(|(_, number, _)| *number);
-        (self.say)(name, of, called)
+    /// `called` with the prefix is no function's name, whatever the value is.
+    fn used(&mut self, used: String, called: bool) -> String {
+        let own = |kind: &Kind| !called || kind.may_be_lambda() || name(&used).is_some();
+        let of = self.own(&used).filter(|(.., kind)| own(kind)).map(|(_, number, _)| *number);
+        (self.say)(used, of, called)
     }
 
     fn all(&mut self, list: Vec<Expr>) -> Vec<Expr> {
@@ -308,7 +319,7 @@ impl Names<'_> {
             }
             Expr::Call(function, args) if function == "LET" || function == "LAMBDA" => self.gives(function, args, Vec::new()),
             Expr::Call(function, mut args) => {
-                let own = self.own(&function).is_some_and(|(.., kind)| kind.may_be_lambda());
+                let own = self.own(&function).is_some_and(|(.., kind)| kind.may_be_lambda() || name(&function).is_some());
                 let handed = if own { None } else { handed(&function, &args, &|e| self.kind(e)) };
                 let lambda = if handed.is_some() { args.pop() } else { None };
                 // A LAMBDA is called by the name LET gives it.

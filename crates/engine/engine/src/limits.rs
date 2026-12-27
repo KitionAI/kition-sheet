@@ -53,7 +53,9 @@ fn formula(body: &str, expr: &Expr) -> Option<&'static str> {
             _ => {}
         }
     }
-    longer(&kition_sheet_xlsx::formula_file_text(body), FORMULA_CHARS).then_some("a formula holds at most 8192 characters")
+    // Which of its names the workbook has makes a prefix more or less, not another length.
+    let text = kition_sheet_xlsx::formula_file_text(body, &kition_sheet_formula::given::unknown);
+    longer(&text, FORMULA_CHARS).then_some("a formula holds at most 8192 characters")
 }
 
 /// [`formula`] of a text not yet parsed: a name, a validation's bound, a conditional format's.

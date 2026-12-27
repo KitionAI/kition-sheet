@@ -333,10 +333,16 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
         if !n.comment.is_empty() {
             let _ = write!(names, " comment=\"{}\"", esc_attr(&n.comment));
         }
-        let _ = write!(names, ">{}</definedName>", esc(&crate::fmla::text_to_file(&n.formula)));
+        let of = |name: &str| wb.name_kind(name, n.scope.unwrap_or(usize::MAX));
+        let _ = write!(names, ">{}</definedName>", esc(&crate::fmla::text_to_file(&n.formula, &of)));
     }
     for (name, f) in out.chart_names.defined() {
-        let _ = write!(names, "<definedName name=\"{}\" hidden=\"1\">{}</definedName>", esc_attr(name), esc(&crate::fmla::text_to_file(f)));
+        let _ = write!(
+            names,
+            "<definedName name=\"{}\" hidden=\"1\">{}</definedName>",
+            esc_attr(name),
+            esc(&crate::fmla::text_to_file(f, &kition_sheet_formula::given::unknown))
+        );
     }
     for (i, sheet) in wb.sheets.iter().enumerate() {
         let q = quote_sheet(&sheet.name);

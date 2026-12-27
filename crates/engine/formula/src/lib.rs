@@ -5,6 +5,7 @@
 
 pub mod adjust;
 pub mod ast;
+pub mod functions;
 pub mod given;
 mod input;
 pub mod lexer;

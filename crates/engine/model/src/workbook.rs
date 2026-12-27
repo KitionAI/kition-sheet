@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use kition_sheet_core::DateSystem;
 use kition_sheet_formula::Expr;
+use kition_sheet_formula::given::{self, Kind};
 use serde::{Deserialize, Serialize};
 
 use crate::cell::Formula;
@@ -469,6 +470,23 @@ impl Workbook {
             .iter()
             .find(|n| n.scope == Some(sheet) && n.name.eq_ignore_ascii_case(name))
             .or_else(|| self.names.iter().find(|n| n.scope.is_none() && n.name.eq_ignore_ascii_case(name)))
+    }
+    /// Whether the name `name` (`Rate`, `Data!Rate`), as the formulas of the sheet `sheet` read it, is a
+    /// LAMBDA's, as far as the definitions say; `None` where there is no such name.
+    pub fn name_kind(&self, name: &str, sheet: usize) -> Option<Kind> {
+        // Names may name each other in a circle, and each more than one.
+        self.kind_within(name, sheet, 8)
+    }
+    fn kind_within(&self, name: &str, sheet: usize, depth: usize) -> Option<Kind> {
+        let (sheet, name) = match name.rsplit_once('!') {
+            Some((on, name)) => (self.sheet_index(&on.trim_matches('\'').replace("''", "'"))?, name),
+            None => (sheet, name),
+        };
+        let definition = self.name(name, sheet)?;
+        let Some(depth) = depth.checked_sub(1) else { return Some(Kind::Unknown) };
+        let Ok(value) = kition_sheet_formula::parse(definition.formula.trim_start_matches('=')) else { return Some(Kind::Unknown) };
+        let on = definition.scope.unwrap_or(sheet);
+        Some(given::kind(&value, &|_| None, &|name| self.kind_within(name, on, depth)))
     }
     /// Spells calls of LAMBDA names the way the names are defined (`Double(4)`, where the
     /// parser gives `DOUBLE(4)`: it upper-cases function names, as built-in ones are shown).

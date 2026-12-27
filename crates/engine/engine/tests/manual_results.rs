@@ -169,6 +169,25 @@ fn a_deleted_name_is_not_one_the_formula_gives() {
     assert_eq!(shows, [Value::Number(250.0), Value::Error(CellError::Name), Value::Error(CellError::Ref)]);
 }
 
+/// A value of the formula's own that is no LAMBDA leaves INDIRECT the function it is, also when a name
+/// of the workbook gives that value.
+#[test]
+fn a_name_in_a_text_is_read_beside_a_value_called_indirect() {
+    let mut s = held(&[
+        ("D1", "LET(indirect,Rate,INDIRECT(\"Fee\"))", Some(7.0)),
+        ("D2", "LET(indirect,Twice(2),INDIRECT(\"Fee\"))", Some(8.0)),
+        ("D3", "LET(indirect,Twice,INDIRECT(\"Fee\"))", Some(9.0)),
+        ("D4", "LET(indirect,Factory(2),INDIRECT(\"Fee\"))", Some(10.0)),
+    ]);
+    for (name, refers) in [("Rate", "=$A$1"), ("Fee", "=$A$1"), ("Twice", "=LAMBDA(x,LEN(x)*2)"), ("Factory", "=LAMBDA(x,LAMBDA(y,LEN(y)*x))")] {
+        run(&mut s, "name.define", json!({ "name": name, "refersTo": refers }));
+    }
+    run(&mut s, "name.delete", json!({ "name": "Fee" }));
+    let shows = ["D1", "D2", "D3", "D4"].map(|cell| shows(&s, 0, cell));
+    let gone = Value::Error(CellError::Ref);
+    assert_eq!(shows, [gone.clone(), gone, Value::Number(9.0), Value::Number(10.0)]);
+}
+
 /// Two sheets with a name `Rate` each, and a `Double` on the first that reads the first's.
 fn two_sheets(cells: &[(&str, &str, f64)]) -> Session {
     let mut wb = workbook(false);

@@ -85,9 +85,10 @@ impl Calc {
 /// sheets may have each their own by one name).
 fn lost_name(wb: &Workbook, on: usize, expr: &Expr, before: &Workbook, seen: &mut HashSet<(usize, String)>) -> bool {
     // A name of a LAMBDA is called as a function is.
-    let mut read: Vec<String> = given::of_others(expr).into_iter().map(|(name, _)| name).collect();
+    let kinds = |name: &str| wb.name_kind(name, on);
+    let mut read: Vec<String> = given::of_others(expr, &kinds).into_iter().map(|(name, _)| name).collect();
     // A name that INDIRECT is given in its text.
-    read.extend(given::texts_given_to(expr, "INDIRECT").iter().filter_map(|text| match kition_sheet_formula::parse(text) {
+    read.extend(given::texts_given_to(expr, "INDIRECT", &kinds).iter().filter_map(|text| match kition_sheet_formula::parse(text) {
         Ok(Expr::Name(name)) => Some(name),
         _ => None,
     }));

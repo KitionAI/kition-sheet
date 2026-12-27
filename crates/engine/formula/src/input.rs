@@ -164,7 +164,8 @@ fn normalize(
         return Err(ParseError { msg: "formula is nested too deeply".into(), pos: 0 });
     }
     let bound = |name: &str, bindings: &[(String, Kind)]| own(bindings, name).is_some() || known_name(name);
-    let value_kind = |e: &Expr, bindings: &[(String, Kind)]| given::kind(e, &|name| own(bindings, name), known_name);
+    let value_kind =
+        |e: &Expr, bindings: &[(String, Kind)]| given::kind(e, &|name| own(bindings, name), &|name| known_name(name).then_some(Kind::Unknown));
     match expr {
         Expr::Bool(value) if display => {
             let alias = if *value { "VERDADERO" } else { "FALSO" };
