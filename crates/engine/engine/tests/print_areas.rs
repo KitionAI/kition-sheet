@@ -1,9 +1,9 @@
 //! What a sheet prints follows its cells: a print area of several blocks, as a file may have one, stays
 //! until another is set, and page breaks and repeated rows and columns move with their lines.
 
-use kition_sheet_core::RangeRef;
+use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::{DocState, Session};
-use kition_sheet_model::{Sheet, Workbook};
+use kition_sheet_model::{Cell, DefinedName, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 fn run(s: &mut Session, command: &str, params: Json) -> Json {
@@ -64,6 +64,51 @@ fn another_print_area_takes_the_place_of_all_blocks() {
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "page.printArea", json!({ "clear": true }));
     assert!(areas(&s.doc().unwrap().wb).is_empty());
+}
+
+/// The ranges of the pages that are printed.
+fn printed(s: &mut Session) -> Vec<String> {
+    let pages = run(s, "file.printPreview", json!({}));
+    pages["pageList"].as_array().unwrap().iter().map(|page| page["range"].as_str().unwrap().to_owned()).collect()
+}
+
+/// A print area that a formula gives goes as far as the cells it counts, and reads them wherever they
+/// are; the pieces of the formula are no blocks.
+#[test]
+fn a_print_area_given_by_a_formula_prints_the_cells_that_it_gives() {
+    let mut wb = Workbook::new();
+    for row in 0..4 {
+        for col in 0..5 {
+            wb.sheet_mut(0).unwrap().set_cell(CellRef::new(row, col), Cell::value(Value::Number(f64::from(row))));
+        }
+    }
+    let formula = "OFFSET(Sheet1!$A$1,0,0,COUNTA(Sheet1!$A:$A),2)";
+    let name = DefinedName { name: DefinedName::PRINT_AREA.into(), scope: Some(0), formula: formula.into(), comment: String::new(), hidden: true };
+    wb.names.push(name);
+    let (read, _) = kition_sheet_xlsx::read_xlsx(&kition_sheet_xlsx::write_xlsx(&wb).unwrap()).unwrap();
+    let mut s = Session::new();
+    s.add_document(DocState::new(read, None, "Plan".into()));
+    assert_eq!(printed(&mut s), ["A1:B4"]);
+    run(&mut s, "cell.set", json!({ "cell": "A5", "input": "9" }));
+    assert_eq!(printed(&mut s), ["A1:B5"], "one more is counted");
+    run(&mut s, "column.insert", json!({ "cols": "A:A" }));
+    run(&mut s, "sheet.rename", json!({ "name": "Q1 Sales" }));
+    assert_eq!(printed(&mut s), ["B1:C5"], "its cells moved");
+    let given = |s: &Session| s.doc().unwrap().wb.names.iter().map(|name| name.formula.clone()).collect::<Vec<_>>();
+    assert_eq!(given(&s), ["OFFSET('Q1 Sales'!$B$1,0,0,COUNTA('Q1 Sales'!$B:$B),2)"]);
+    let mut again = Session::new();
+    again.open_ksheet(&s.ksheet_bytes().unwrap()).unwrap();
+    assert_eq!(printed(&mut again), ["B1:C5"], "a .ksheet");
+    // Told, and given back as it was read, it is the formula's still.
+    let read = run(&mut s, "page.pageSetup", json!({ "printArea": "B1:C5", "header": "Totals" }));
+    assert_eq!((&read["printArea"], given(&s).len()), (&json!("B1:C5"), 1), "{read}");
+    // Another one, and none, take its place.
+    run(&mut s, "page.pageSetup", json!({ "printArea": "B1:C2" }));
+    assert_eq!((printed(&mut s), given(&s).len()), (vec!["B1:C2".to_owned()], 0));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(printed(&mut s), ["B1:C5"], "undone");
+    run(&mut s, "page.printArea", json!({ "clear": true }));
+    assert_eq!((printed(&mut s), given(&s).len()), (vec!["B1:F5".to_owned()], 0), "cleared");
 }
 
 /// Breaks and repeated lines of the first sheet, all as numbers from 1.

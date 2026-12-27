@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use kition_sheet_core::{DateSystem, RangeRef};
+use kition_sheet_formula::Expr;
 use kition_sheet_model::{CalcMode, CellPicture, DefinedName, FileVersion, Sheet, Style, StyleId, StyleTable, Visibility, Workbook, WorkbookView};
 
 use crate::names::{ChartNames, Names, OfSheet, Role};
@@ -406,6 +407,12 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
                 chart_names.push((lname, formula));
                 continue;
             }
+            if lname == "_xlnm.print_area"
+                && let Some(formula) = scope.and_then(|_| print_area_formula(text))
+            {
+                wb.names.push(DefinedName { name: DefinedName::PRINT_AREA.into(), scope, formula, comment: String::new(), hidden: true });
+                continue;
+            }
             if lname == "_xlnm.print_area" || lname == "_xlnm.print_titles" {
                 if let Some(si) = scope
                     && let Some(sheet) = wb.sheet_mut(si)
@@ -535,6 +542,15 @@ fn references(text: &str) -> impl Iterator<Item = &str> {
         quoted ^= c == '\'';
         c == ',' && !quoted
     })
+}
+
+/// The formula of a print area that is given by one, and not by its blocks: `OFFSET(…)`, a name.
+pub(crate) fn print_area_formula(text: &str) -> Option<String> {
+    let text = crate::fmla::from_file(text);
+    let mut finds = false;
+    // Blocks with commas between them are one reference in parentheses.
+    kition_sheet_formula::parse(&format!("({text})")).ok()?.walk(&mut |one| finds |= matches!(one, Expr::Call(..) | Expr::Name(_) | Expr::Struct(_)));
+    finds.then_some(text)
 }
 
 /// The blocks of a print area.

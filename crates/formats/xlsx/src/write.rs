@@ -323,11 +323,15 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
         {
             continue;
         }
+        let print_area = n.scope.is_some_and(|sheet| n.is_print_area(sheet));
+        if print_area && n.scope.and_then(|sheet| wb.sheet(sheet)).is_some_and(|sheet| sheet.print.print_area.is_some()) {
+            continue;
+        }
         let _ = write!(names, "<definedName name=\"{}\"", esc_attr(&n.name));
         if let Some(sc) = n.scope {
             let _ = write!(names, " localSheetId=\"{}\"", tabs.place(sc));
         }
-        if n.hidden {
+        if n.hidden && !print_area {
             names.push_str(" hidden=\"1\"");
         }
         if !n.comment.is_empty() {

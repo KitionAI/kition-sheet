@@ -62,6 +62,17 @@ pub struct DefinedName {
     pub hidden: bool,
 }
 
+impl DefinedName {
+    /// The name that a print area given by a formula has in its sheet, hidden, as in an Excel file; one
+    /// of blocks is the sheet's ([`crate::PrintSettings::print_areas`]).
+    pub const PRINT_AREA: &'static str = "_xlnm.Print_Area";
+
+    /// Whether this is the print area of the sheet `sheet`.
+    pub fn is_print_area(&self, sheet: usize) -> bool {
+        self.scope == Some(sheet) && self.name.eq_ignore_ascii_case(Self::PRINT_AREA)
+    }
+}
+
 /// The document properties (KitCommon CM-P1): the shared office type, stored in the workbook's
 /// `properties` register.
 pub use crate::stored::{DocProps, PropValue};

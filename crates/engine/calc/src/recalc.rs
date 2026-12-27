@@ -1062,6 +1062,19 @@ pub fn evaluate(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Valu
 }
 
 pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> Value {
+    evaluated(wb, sheet, at, |ev| ev.value(expr))
+}
+
+/// The cells a formula gives, where it gives one block of them (`OFFSET(A1,0,0,COUNTA(A:A),5)`).
+pub fn evaluate_area(wb: &Workbook, sheet: usize, at: CellRef, formula: &str) -> Option<Area> {
+    let expr = kition_sheet_formula::parse(formula).ok()?;
+    match evaluated(wb, sheet, at, |ev| ev.eval(&expr)) {
+        Ev::R(areas) if areas.len() == 1 => areas.first().copied(),
+        _ => None,
+    }
+}
+
+fn evaluated<T>(wb: &Workbook, sheet: usize, at: CellRef, read: impl FnOnce(&mut Evaluator<'_>) -> T) -> T {
     let exprs = HashMap::default();
     let mut rng = 0x1234_5678_9ABC_DEF0u64;
     let mut host = PassHost {
@@ -1081,8 +1094,7 @@ pub fn evaluate_expr(wb: &Workbook, sheet: usize, at: CellRef, expr: &Expr) -> V
         nested: 0,
         iterate: false,
     };
-    let mut ev = Evaluator::new(&mut host, sheet, at);
-    ev.value(expr)
+    read(&mut Evaluator::new(&mut host, sheet, at))
 }
 
 #[allow(clippy::disallowed_methods)] // the clock is read only off wasm

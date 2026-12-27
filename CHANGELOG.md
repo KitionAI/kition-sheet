@@ -27,6 +27,7 @@
 - A link leads to a sheet whose name begins with a space or a tab.
 - A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed; only the first was left. A print still shows the first one. The print area of a sheet with a comma in its name is read.
 - Manual page breaks, and the rows and columns that every page repeats, move with inserted and deleted rows and columns. They stayed at their numbers, before other rows.
+- A print area that an Excel file gives by a formula, such as `OFFSET(A1,0,0,COUNTA(A:A),5)`, prints the cells it gives, and the formula stays in the file. One cell of it was printed, and the formula was lost once a sheet was renamed or rows were inserted.
 - `page.pageSetup` answers the other blocks of a print area of several too (`otherPrintAreas`).
 - In an Excel file where you change one note, the others and their boxes stay as they were, also where rows were inserted above them. They were written anew.
 - In an Excel file where you change one rule of conditional formatting, the others stay as they were, with what Sheet does not show of them: the border of a data bar, a set of icons of a newer version. These were left out.

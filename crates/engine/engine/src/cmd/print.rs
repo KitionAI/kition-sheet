@@ -191,10 +191,30 @@ pub(crate) fn anchored_range(sh: &Sheet, a: &Anchor) -> RangeRef {
     RangeRef::new(a.cell, CellRef::new(sh.row_at(y + a.height.max(0.0) as f64), sh.col_at(x + a.width.max(0.0) as f64)))
 }
 
+/// The print area of a sheet, the first block of several; of one given by a formula, the cells that it
+/// gives now.
+pub fn print_area_of(wb: &Workbook, si: usize) -> Option<RangeRef> {
+    wb.sheet(si)?.print.print_area.or_else(|| {
+        let given = wb.names.iter().find(|name| name.is_print_area(si))?;
+        let area = kition_sheet_calc::evaluate_area(wb, si, CellRef::default(), &given.formula)?;
+        (area.sheet == si).then_some(area.range)
+    })
+}
+
+/// Prints the sheet `si` in the blocks `areas`, in the place of the formula that gave its print area too.
+pub(crate) fn set_print_areas(cx: &mut Ctx, si: usize, areas: impl IntoIterator<Item = RangeRef>) -> Result<()> {
+    cx.sheet_mut(si)?.print.set_print_areas(areas);
+    if cx.wb.names.iter().any(|name| name.is_print_area(si)) {
+        cx.wb.names.retain(|name| !name.is_print_area(si));
+    }
+    Ok(())
+}
+
 /// The range a sheet prints: its print area, else the used range grown to cover drawing
 /// objects. `None` when there is nothing to print.
-pub fn print_range(sh: &Sheet) -> Option<RangeRef> {
-    if let Some(a) = sh.print.print_area {
+pub fn print_range(wb: &Workbook, si: usize) -> Option<RangeRef> {
+    let sh = wb.sheet(si)?;
+    if let Some(a) = print_area_of(wb, si) {
         return Some(trim_full(sh, a));
     }
     let mut r = sh.used_range();
@@ -276,8 +296,8 @@ pub fn layout_sheet(wb: &Workbook, si: usize, opts: &PrintOptions, range_overrid
     if let Some(r) = range_override {
         return Some(layout_range(sh, si, opts, trim_full(sh, r)));
     }
-    let area = print_range(sh).unwrap_or(RangeRef::cell(CellRef::new(0, 0)));
-    if sh.print.print_area.is_some() {
+    let area = print_range(wb, si).unwrap_or(RangeRef::cell(CellRef::new(0, 0)));
+    if print_area_of(wb, si).is_some() {
         return Some(layout_range(sh, si, opts, area));
     }
     let [in_grid, on_page] = text_ranges(wb, si, sh, area);
@@ -409,7 +429,7 @@ pub fn layouts(wb: &Workbook, opts: &PrintOptions) -> Vec<SheetLayout> {
             break;
         }
         let ovr = opts.cells.filter(|(sheet, _)| *sheet == si).map(|(_, range)| range);
-        if several && ovr.is_none() && wb.sheet(si).is_some_and(|s| print_range(s).is_none()) {
+        if several && ovr.is_none() && wb.sheet(si).is_some() && print_range(wb, si).is_none() {
             continue;
         }
         if let Some(mut l) = layout_sheet(wb, si, opts, ovr) {
@@ -1730,7 +1750,8 @@ pub(crate) const PAPERS: &[(&str, &str)] = &[
 
 /// A sheet's print settings as page.pageSetup takes them: the stored members, with ranges and
 /// lines in A1 (rows as numbers from 1, columns as letters) and lengths in points.
-pub(crate) fn print_answer(pr: &PrintSettings) -> Json {
+/// `area`: its print area ([`print_area_of`]).
+fn print_answer(pr: &PrintSettings, area: Option<RangeRef>) -> Json {
     let pt = |inches: f32| f64::from((inches * 72.0 * 100.0).round() / 100.0);
     let m = pr.margins;
     let paper = PAPERS
@@ -1756,7 +1777,7 @@ pub(crate) fn print_answer(pr: &PrintSettings) -> Json {
     if let Some((width, height)) = pr.fit_to {
         out["fitTo"] = json!({"width": width, "height": height});
     }
-    if let Some(area) = pr.print_area {
+    if let Some(area) = area {
         out["printArea"] = json!(area.a1());
     }
     // The other blocks of an area of several: `printArea` given back as it was read keeps them.
@@ -1897,6 +1918,7 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let header = str_param(p, "header").map(|t| t.chars().take(255).collect::<String>());
     let footer = str_param(p, "footer").map(|t| t.chars().take(255).collect::<String>());
+    let area_now = print_area_of(&s.doc()?.wb, si);
     let flags = [("centerHorizontally", 0usize), ("centerVertically", 1), ("gridlines", 2), ("headings", 3)].map(|(k, i)| (i, bool_param(p, k)));
     edit(s, |cx| {
         let pr = &mut cx.sheet_mut(si)?.print;
@@ -1934,10 +1956,6 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(f) = &footer {
             pr.footer = f.clone();
         }
-        // The first block given back as it was read leaves the others of the file.
-        if let Some(a) = print_area.filter(|area| *area != pr.print_area) {
-            pr.set_print_areas(a);
-        }
         if let Some(t) = title_rows {
             pr.title_rows = t;
         }
@@ -1950,10 +1968,16 @@ fn page_setup(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(b) = &col_breaks {
             pr.col_breaks = b.clone();
         }
+        // The first block given back as it was read leaves the others of the file, and so do the cells
+        // that a formula gives.
+        if let Some(area) = print_area.filter(|area| *area != area_now) {
+            set_print_areas(cx, si, area)?;
+        }
         Ok(())
     })?;
-    let pr = s.doc()?.wb.sheet(si).map(|sh| sh.print.clone()).unwrap_or_default();
-    Ok(print_answer(&pr))
+    let wb = &s.doc()?.wb;
+    let pr = wb.sheet(si).map(|sh| sh.print.clone()).unwrap_or_default();
+    Ok(print_answer(&pr, print_area_of(wb, si)))
 }
 
 #[cfg(test)]

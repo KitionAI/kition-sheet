@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-print-area-by-a-formula
+feature: sheet.page.setup
+intent: >-
+  A print area that an .xlsx gives by a formula (OFFSET with a count of the rows) prints the cells the
+  formula gives now. The formula is saved, follows inserted columns and a renamed sheet, and gives way
+  to an area that is set. A piece of it was read as an area of one cell, which alone was printed, and
+  the formula was gone from the file once a sheet was renamed or a row inserted.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_print_area_given_by_a_formula_stays_one }
+  - cargo-test: { package: kition-sheet-engine, test: print_areas }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

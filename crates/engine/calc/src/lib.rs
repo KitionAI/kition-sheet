@@ -10,7 +10,7 @@ pub mod recalc;
 
 pub use arity::argument_count_error;
 pub use eval::{Area, SPECIAL_FUNCTIONS, is_known_function};
-pub use recalc::{Calc, Key, evaluate};
+pub use recalc::{Calc, Key, evaluate, evaluate_area};
 
 #[cfg(test)]
 mod tests;

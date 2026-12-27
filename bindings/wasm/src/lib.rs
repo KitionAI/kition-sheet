@@ -1937,10 +1937,14 @@ impl SheetDocument {
             Some(r) => RangeRef::parse(r.rsplit('!').next().unwrap_or(r)).ok_or_else(|| format!("not a range: `{r}`"))?,
             None => {
                 // One already too large is refused before the texts in it are measured.
-                let printed = export::printed(sheet);
+                let printed = export::printed(wb, si);
                 export::picture_size(sheet, printed, scale)?;
                 // A print area is shown as it is, and cuts a text at its edge.
-                if sheet.print.print_area.is_some() { printed } else { self.with_running_text(wb, si, sheet, printed) }
+                if kition_sheet_engine::cmd::print::print_area_of(wb, si).is_some() {
+                    printed
+                } else {
+                    self.with_running_text(wb, si, sheet, printed)
+                }
             }
         };
         st.shows_its_pictures(&[(si, range)]).map_err(engine_error)?;

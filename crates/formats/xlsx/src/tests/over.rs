@@ -861,6 +861,44 @@ fn the_names_of_a_workbook_are_told_apart_as_a_reader_does() {
     assert!(after.contains(r#"state="hidden""#) && after.contains("One!$A$1:$A$2,One!$C$1:$C$2") && after.contains("description"), "{after}");
 }
 
+/// A print area that a formula gives is that formula, not the blocks that its pieces look like. It is
+/// saved with the names its sheets have now, once, and gives way to an area of blocks.
+#[test]
+fn a_print_area_given_by_a_formula_stays_one() {
+    let area = |sheet: &str| format!("OFFSET({sheet}!$A$1,0,0,COUNTA({sheet}!$A:$A),2)");
+    let defined = |formula: &str| format!(r#"<definedName name="_xlnm.Print_Area" localSheetId="0">{formula}</definedName>"#);
+    let names = format!(r#"</sheets><definedNames><definedName name="Rate">1</definedName>{}</definedNames>"#, defined(&area("One")));
+    let file = with(&book(&strings(), &styles()), &[(BOOK, &|text| text.replace("</sheets>", &names))]);
+    let (read, _) = read_xlsx(&file).unwrap();
+    assert!(read.sheet(0).unwrap().print.print_areas().is_empty());
+    let given = read.names.iter().find(|name| name.is_print_area(0)).unwrap();
+    assert_eq!((given.formula.as_str(), given.hidden, read.names.len()), (area("One").as_str(), true, 2));
+    let saved = |bytes: &[u8], says: &str, what: &str| {
+        let book = text(bytes, BOOK);
+        assert!(book.contains(says) && book.matches("Print_Area").count() == 1, "{what}: {book}");
+    };
+    assert_eq!(over(&file, |_| {}), file);
+    saved(&write_xlsx(&read).unwrap(), &defined(&area("One")), "written anew");
+    let renamed = over(&file, |wb| {
+        wb.sheet_mut(0).unwrap().name = "First".into();
+        for name in &mut wb.names {
+            name.formula = name.formula.replace("One!", "First!");
+        }
+    });
+    saved(&renamed, &defined(&area("First")), "its sheet has another name");
+    let set = over(&file, |wb| {
+        wb.names.retain(|name| !name.is_print_area(0));
+        wb.sheet_mut(0).unwrap().print.set_print_areas([RangeRef::parse("A1:B4").unwrap()]);
+    });
+    saved(&set, &defined("One!$A$1:$B$4"), "another area is set");
+    // One of several blocks, and one whose cells are gone, are given by no formula.
+    for (text, blocks) in [("One!$A$1:$A$2,One!$C$1", 2), ("One!#REF!", 0)] {
+        let other = with(&file, &[(BOOK, &|book| book.replace(&area("One"), text))]);
+        let (read, _) = read_xlsx(&other).unwrap();
+        assert_eq!((read.sheet(0).unwrap().print.print_areas().len(), read.names.len()), (blocks, 1), "{text}");
+    }
+}
+
 /// An object of a drawing on a cell of its own.
 fn anchored(object: &str) -> String {
     let at = |col: u32| format!("<xdr:col>{col}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>1</xdr:row><xdr:rowOff>0</xdr:rowOff>");

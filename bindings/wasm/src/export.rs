@@ -77,8 +77,8 @@ fn said(wb: &Workbook, index: usize, format: &str) -> Option<(String, Option<Str
 pub(crate) const MARGIN: f64 = 20.0;
 
 /// The cells a sheet prints: its print area, else all that is on it.
-pub(crate) fn printed(sheet: &Sheet) -> RangeRef {
-    print::print_range(sheet).unwrap_or(RangeRef::cell(CellRef::new(0, 0)))
+pub(crate) fn printed(wb: &Workbook, sheet: usize) -> RangeRef {
+    print::print_range(wb, sheet).unwrap_or(RangeRef::cell(CellRef::new(0, 0)))
 }
 
 /// The width and height in pixels of a picture of `range` at `scale`. One larger than 400 megapixels

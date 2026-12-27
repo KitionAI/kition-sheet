@@ -18,6 +18,7 @@ use crate::{
     read::Ctx,
     sheet_write::writes_table,
     write::{Out, Rels},
+    xml::El,
 };
 
 const PART: &str = "xl/kition/identities.json";
@@ -112,9 +113,16 @@ pub(crate) fn write(wb: &Workbook, out: &mut Out, rels: &mut Rels, sheet_parts: 
 fn defined(part: &[u8]) -> Option<Vec<(String, Option<u32>)>> {
     let root = crate::xml::parse(part).ok()?;
     let all = root.child("definedNames").map(|list| list.kids("definedName").collect::<Vec<_>>()).unwrap_or_default();
-    let named = all.into_iter().filter_map(|name| Some((name.attr("name")?.to_ascii_lowercase(), name.attr_u32("localSheetId"))));
-    let other = |name: &str| name.starts_with("_xlchart.") || ["_xlnm._filterdatabase", "_xlnm.print_area", "_xlnm.print_titles"].contains(&name);
-    Some(named.filter(|(name, _)| !other(name)).collect())
+    let other = |name: &str, text: &str| match name {
+        "_xlnm._filterdatabase" | "_xlnm.print_titles" => true,
+        "_xlnm.print_area" => crate::read::print_area_formula(text.trim()).is_none(),
+        _ => name.starts_with("_xlchart."),
+    };
+    let named = |name: &El| {
+        let called = name.attr("name")?.to_ascii_lowercase();
+        (!other(&called, &name.text)).then(|| (called, name.attr_u32("localSheetId")))
+    };
+    Some(all.into_iter().filter_map(named).collect())
 }
 
 /// `ids`, those of the first names in the workbook part `written`, in the order the part `there` has
