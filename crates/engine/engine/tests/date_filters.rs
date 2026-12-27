@@ -65,27 +65,31 @@ fn a_period_of_any_year_shows_its_dates() {
     });
 }
 
+/// The cells and the filter read one clock, which the test sets to noon of Wednesday 2026-12-30, in a
+/// process of its own (the clock is read once).
 #[test]
 fn a_period_is_told_from_today() {
+    const NOON: &str = "1798632000";
+    if std::env::var("SOURCE_DATE_EPOCH").as_deref() != Ok(NOON) {
+        let run = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "a_period_is_told_from_today"])
+            .env("SOURCE_DATE_EPOCH", NOON)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&run.stdout);
+        assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+        return;
+    }
     let mut s = dated();
     for (cell, input) in [("B2", "=TODAY()"), ("B3", "=TODAY()-1"), ("B4", "=TODAY()+1"), ("B5", "=TODAY()+0.5")] {
         run(&mut s, "cell.set", json!({"cell": cell, "input": input}));
     }
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "B2"}))["value"].as_f64(), Some(46386.0), "2026-12-30");
+    run(&mut s, "cell.set", json!({"cell": "B6", "input": "2026-12-31"}));
     run(&mut s, "data.filter", json!({"range": "A1:B7"}));
-    // A period filtered at midnight is told from one day by the cells and from the next by the
-    // filter: only what one day said counts.
-    let day = || kition_sheet_core::date::now_serial(kition_sheet_core::date::DateSystem::D1900).floor();
-    let mut in_one_day = |period: &str| loop {
-        let before = day();
-        run(&mut s, "formula.calculateNow", json!({}));
+    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 7])] {
         run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": period}}));
-        let rows = hidden(&s);
-        if day() == before {
-            return rows;
-        }
-    };
-    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 6, 7])] {
-        assert_eq!(in_one_day(period), rows, "{period}");
+        assert_eq!(hidden(&s), rows, "{period}");
     }
 }
 
