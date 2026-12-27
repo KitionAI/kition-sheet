@@ -47,8 +47,9 @@ const MACROS: &[&str] = &["vbaProject", "vbaProjectSignature", "xlMacrosheet", "
 
 const CONTENT_TYPES: &str = "[Content_Types].xml";
 
-/// What the rules of conditional formats of the newer form are in, in a sheet.
-const NEWER: &str = "conditionalFormattings";
+/// What says cells of other sheets among a sheet's extensions: the rules of conditional formats of the
+/// newer form, and the dates that sparklines are drawn by.
+const NEWER: [&str; 2] = ["conditionalFormattings", "sparklineGroups"];
 
 /// The relationships of a workbook to the parts its cells' metadata is in.
 const METADATA: &[&str] =
@@ -271,6 +272,11 @@ fn written<K>(
     let book: Vec<Became<'_>> =
         base.sheets.iter().map(|sheet| Became { was: &sheet.name, now: became(sheet), edits: lines(sheet.sheet_id) }).collect();
     let moves = |sheet: u32| Moves { sheet: of_file(sheet).map_or("", |sheet| &sheet.name), edits: lines(sheet), book: &book };
+    // The rules and the sparklines of a sheet as it is written, with what only the file says of them.
+    let extended = |text: &str, texts: [&str; 3], sheet: u32| {
+        let ruled = grammar::rules(text, texts, moves(sheet), &sources(sheet).unwrap_or_default());
+        grammar::sparklines(ruled.as_deref().unwrap_or(text), texts, moves(sheet)).or(ruled)
+    };
     let of_sheet = |sheet: &Arc<Sheet>| {
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
         [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
@@ -285,11 +291,11 @@ fn written<K>(
         }
         let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
         if was == is {
-            // A rule that only the newer form has reads the cells of other sheets where they are now, and
-            // rules that look alike may be in another order.
+            // What only the newer form has reads the cells of other sheets where they are now, and rules
+            // that look alike may be in another order.
             if let Role::Sheet(sheet) = role
-                && (exchanged(sheet) || !moves(sheet).still() && texts[0].contains(NEWER))
-                && let Some(text) = grammar::rules(texts[0], texts, moves(sheet), &sources(sheet).unwrap_or_default()).filter(|text| text != texts[0])
+                && (exchanged(sheet) || !moves(sheet).still() && NEWER.iter().any(|name| texts[0].contains(name)))
+                && let Some(text) = extended(texts[0], texts, sheet).filter(|text| text != texts[0])
             {
                 theirs.put(name, text.into_bytes());
             }
@@ -354,8 +360,7 @@ fn written<K>(
             parts.put(name, text.into_bytes());
         }
         let Some(sheet) = sheet else { continue };
-        let sources = sources(sheet).unwrap_or_default();
-        if let Some(text) = again(&parts, &|merged| grammar::rules(merged, texts, moves(sheet), &sources)) {
+        if let Some(text) = again(&parts, &|merged| extended(merged, texts, sheet)) {
             parts.put(name, text.into_bytes());
         }
     }

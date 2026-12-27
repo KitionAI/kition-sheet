@@ -1037,6 +1037,34 @@ fn skip_newer_formats(cx: &mut Ctx<'_>, list: &El, root: &El, sheet: &str) {
     }
 }
 
+/// What the sparklines of the group `group` say beside what this kit shows, as what tells it from others;
+/// `None` where that is only how Sheet draws them anyway. The colours of marks that are not shown say
+/// nothing.
+fn more_of_sparklines(group: &El) -> Option<String> {
+    let shown = |(name, value): &(String, String)| match name.as_str() {
+        "type" | "markers" | "uid" => true,
+        "displayEmptyCellsAs" => value == "gap",
+        "minAxisType" | "maxAxisType" => value == "individual",
+        "lineWeight" => value.trim().parse::<f64>().is_ok_and(|weight| weight == 0.75),
+        _ => matches!(value.trim(), "0" | "false"),
+    };
+    let attrs: Vec<(String, String)> = group.attrs.iter().filter(|one| !shown(one)).cloned().collect();
+    (!attrs.is_empty()).then(|| told_by(&El { name: group.name.clone(), attrs, ..El::default() }))
+}
+
+/// An extension of a sheet that Sheet does not show: `el`, in the one that calls itself `uri`. Slicers and
+/// timelines are told of with their parts ([`crate::kept`]).
+fn skip_extension(cx: &mut Ctx<'_>, uri: &str, el: &El, sheet: &str) {
+    let what = match el.name.as_str() {
+        "slicerList" | "timelineRefs" => return,
+        "protectedRanges" => "ranges people may edit, in a newer form".to_owned(),
+        "ignoredErrors" => "cells whose errors are passed over, in a newer form".to_owned(),
+        "webExtensions" => "add-ins that belong to its cells".to_owned(),
+        name => format!("more in the file ({name})"),
+    };
+    cx.report.unshown_of(format!("sheet \"{sheet}\" has {what}, which Sheet does not show"), Several::Extension, format!("{uri} {}", told_by(el)));
+}
+
 /// Worksheet extensions: x14 data validations and sparklines.
 fn read_ext(cx: &mut Ctx<'_>, e: &El, root: &El, sheet: &mut Sheet) {
     for ext in e.kids("ext") {
@@ -1051,6 +1079,10 @@ fn read_ext(cx: &mut Ctx<'_>, e: &El, root: &El, sheet: &mut Sheet) {
                 }
                 "sparklineGroups" => {
                     for g in c.kids("sparklineGroup") {
+                        if let Some(which) = more_of_sparklines(g) {
+                            let told = format!("sheet \"{}\": its sparklines say more than Sheet shows", sheet.name);
+                            cx.report.unshown_of(told, Several::Sparklines, which);
+                        }
                         let kind = match g.attr("type") {
                             Some("column") => SparklineKind::Column,
                             Some("stacked") => SparklineKind::WinLoss,
@@ -1067,7 +1099,7 @@ fn read_ext(cx: &mut Ctx<'_>, e: &El, root: &El, sheet: &mut Sheet) {
                     }
                 }
                 "conditionalFormattings" => skip_newer_formats(cx, c, root, &sheet.name),
-                _ => {}
+                _ => skip_extension(cx, ext.attr("uri").unwrap_or_default(), c, &sheet.name),
             }
         }
     }

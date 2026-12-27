@@ -556,6 +556,26 @@ fn tag_name(element: &str) -> &str {
     element.get(1..).unwrap_or("").split(|c: char| c.is_whitespace() || c == '>' || c == '/').next().unwrap_or("")
 }
 
+/// The attributes in the start tag that `element` begins with: their names and their values as they are
+/// written, in either kind of quotes. The text need not be well-formed.
+pub(crate) fn attributes(element: &str) -> Vec<(&str, &str)> {
+    let mut out = Vec::new();
+    let mut rest = element.get(1 + tag_name(element).len()..).unwrap_or_default();
+    while let Some(at) = rest.find(['=', '>']).filter(|at| rest.get(*at..=*at) == Some("=")) {
+        let (name, after) = rest.split_at(at);
+        let name = name.rsplit(|c: char| c.is_whitespace()).find(|name| !name.is_empty()).unwrap_or_default();
+        let after = after.trim_start_matches(|c: char| c == '=' || c.is_whitespace());
+        let Some(quote) = after.chars().next().filter(|quote| matches!(quote, '"' | '\'')) else {
+            rest = after;
+            continue;
+        };
+        let Some((value, others)) = after.get(1..).and_then(|after| after.split_once(quote)) else { break };
+        out.push((name, value));
+        rest = others;
+    }
+    out
+}
+
 /// An element of the format's own vocabulary as it can stand in any part of it: without the prefix
 /// its file gave that vocabulary, and without declarations of others it does not use. `None` for one
 /// that uses names of another.

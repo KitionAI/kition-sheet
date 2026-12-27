@@ -17,6 +17,9 @@ use kition_sheet_formula::adjust::{Axis, Became, Edit, adjust_range, follow};
 
 use crate::xml::{esc, unescape};
 
+mod sparklines;
+pub(crate) use sparklines::sparklines;
+
 /// The grammar of a part of the content type `content_type`; `None` where it is taken as a whole.
 pub(crate) fn of(content_type: &str) -> Option<&'static Grammar> {
     if content_type == "application/vnd.openxmlformats-officedocument.drawing+xml" {
@@ -120,6 +123,20 @@ impl<'a> Part<'a> {
         }
         out
     }
+    /// How `tag` names cells, with all that is in it.
+    fn naming(&self, tag: &Tag<'a>, depth: usize) -> Naming {
+        let head = self.text.get(tag.whole().start..tag.inside().start).unwrap_or_default();
+        let own = |(name, value): (&str, &str)| match may_name(value) && !name.starts_with("xmlns") && !name.starts_with("r:") {
+            true if RANGES.contains(&name) || VIEWED.contains(&name) => Naming::Known,
+            true => Naming::Other,
+            false => Naming::None,
+        };
+        let children = self.inside(tag);
+        let text = self.text.get(tag.inside()).filter(|text| children.is_empty() && may_name(text));
+        let text = text.map(|_| if matches!(local(tag.name), "f" | "sqref") { Naming::Known } else { Naming::Other });
+        let inside = children.iter().map(|child| if depth < MAX_DEPTH { self.naming(child, depth + 1) } else { Naming::Other });
+        crate::xml::attributes(head).into_iter().map(own).chain(text).chain(inside).max().unwrap_or(Naming::None)
+    }
     /// Those of `among` called `name`, as they are written.
     fn named(&self, among: &[Tag<'a>], name: &str) -> Vec<&'a str> {
         among.iter().filter(|tag| tag.name == name).map(|tag| self.said(tag)).collect()
@@ -134,6 +151,29 @@ impl<'a> Part<'a> {
 
 /// How deep in a part anything is looked for: a merge goes no deeper either.
 const MAX_DEPTH: usize = 128;
+
+/// Attributes that name cells wherever they stand, as [`Moves::follow`] takes them to be: a range, and the
+/// cell that a view stands on.
+const RANGES: [&str; 4] = ["ref", "sqref", "r", "sourceRef"];
+const VIEWED: [&str; 2] = ["activeCell", "topLeftCell"];
+
+/// Whether an element that this kit has no words for names cells.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Naming {
+    /// Nothing in it can be a place: no number, and none of the signs of an address.
+    None,
+    /// Where [`Moves::follow`] looks for them, and nowhere else.
+    Known,
+    /// It has a number somewhere else, which may be that of a row.
+    Other,
+}
+
+/// Whether `value`, an attribute's or a text, may name a cell. The number of an object is none.
+fn may_name(value: &str) -> bool {
+    let value = value.trim();
+    let id = value.len() == 38 && value.starts_with('{') && value.ends_with('}');
+    !id && value.contains(|c: char| c.is_ascii_digit() || matches!(c, ':' | '!' | '$'))
+}
 
 /// The three parts of a merge whose root is `root`: the file's, and this kit's as it was read and as
 /// it is. `None` where one of them is no such part, or where the file has something under a prefix
@@ -170,19 +210,24 @@ impl Instead {
         }
     }
     /// `text` with all of them, but for those within another.
-    fn within(mut self, text: &str) -> String {
-        self.0.sort_by_key(|(at, _)| at.start);
-        let mut out = String::with_capacity(text.len());
-        let mut done = 0;
-        for (at, new) in self.0 {
+    fn within(self, text: &str) -> String {
+        self.piece(text, 0..text.len())
+    }
+    /// The same of the piece of `text` at `place`, with those of them that are in it.
+    fn piece(&self, text: &str, place: Range<usize>) -> String {
+        let mut all: Vec<&(Range<usize>, String)> = self.0.iter().filter(|(at, _)| place.start <= at.start && at.end <= place.end).collect();
+        all.sort_by_key(|(at, _)| at.start);
+        let mut out = String::with_capacity(place.len());
+        let mut done = place.start;
+        for (at, new) in all {
             if at.start < done {
                 continue;
             }
             out.push_str(text.get(done..at.start).unwrap_or_default());
-            out.push_str(&new);
+            out.push_str(new);
             done = at.end;
         }
-        out.push_str(text.get(done..).unwrap_or_default());
+        out.push_str(text.get(done..place.end).unwrap_or_default());
         out
     }
 }
@@ -269,11 +314,11 @@ impl Moves<'_> {
                 instead.put(at, &now);
             }
         };
-        for said in ["ref", "sqref", "r", "sourceRef"].iter().filter_map(|name| tag.attribute(name)) {
+        for said in RANGES.iter().filter_map(|name| tag.attribute(name)) {
             let Some(now) = self.ranges(said) else { return false };
             put(part.place(said), said, now);
         }
-        for said in ["activeCell", "topLeftCell"].iter().filter_map(|name| tag.attribute(name)) {
+        for said in VIEWED.iter().filter_map(|name| tag.attribute(name)) {
             put(part.place(said), said, self.cell(said));
         }
         let children = part.inside(tag);
@@ -342,15 +387,20 @@ pub(crate) fn sheet(texts: [&str; 3], moves: Moves<'_>) -> Option<String> {
             let inside = theirs.inside(&ext);
             let holds = |name: &str| inside.iter().any(|tag| local(tag.name) == name);
             // This kit writes the validations of the newer form with the others; what is there of the
-            // rules is looked at once all is merged ([`rules`]).
+            // rules and of the sparklines is looked at once all is merged ([`rules`], [`sparklines`]).
             let anew = own.iter().position(|one| one.attribute("uri") == ext.attribute("uri"));
             let goes = if holds("dataValidations") {
                 !validations
-            } else if stays || ["conditionalFormattings", "slicerList", "timelineRefs"].into_iter().any(holds) {
+            } else if stays || ["conditionalFormattings", "sparklineGroups", "slicerList", "timelineRefs"].into_iter().any(holds) {
                 false
             } else {
                 // Others may name cells in a way of their own.
-                !["protectedRanges", "ignoredErrors"].into_iter().any(holds) || !moves.follow(&theirs, &ext, 0, &mut instead)
+                let known = ["protectedRanges", "ignoredErrors"].into_iter().any(holds);
+                match inside.iter().map(|tag| theirs.naming(tag, 0)).max() {
+                    None | Some(Naming::None) => false,
+                    Some(Naming::Other) if !known => true,
+                    _ => !moves.follow(&theirs, &ext, 0, &mut instead),
+                }
             };
             // One of this kit's stands in the place of one of the file's.
             let kept = if goes { anew.map(|at| was.said(&own.remove(at))) } else { Some(theirs.said(&ext)) };

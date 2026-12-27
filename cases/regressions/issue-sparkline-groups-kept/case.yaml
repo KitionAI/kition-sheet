@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-sparkline-groups-kept
+feature: sheet.file.workbooks
+intent: >-
+  The sparklines of an .xlsx keep all that their groups say and Sheet does not show (axes of their
+  own, marked points, the weight of the line, the dates they are drawn by) where rows and columns go
+  in or out and where one of them changes: that one keeps the rest in a group of its own. What
+  cannot be kept is told by the check before the save.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: sparklines_keep_what_only_the_file_says_of_them }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

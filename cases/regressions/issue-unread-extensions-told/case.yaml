@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-unread-extensions-told
+feature: sheet.file.workbooks
+intent: >-
+  An extension of a sheet that Sheet does not read stays in the .xlsx when rows and columns are
+  inserted or deleted, where it names no cells or names them as the format does, and then follows
+  them. One that may name rows in a way of its own goes, and the check before the save says which it
+  was. It went without a word.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: an_extension_that_is_not_read_stays_or_is_told_of }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

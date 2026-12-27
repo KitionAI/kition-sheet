@@ -114,6 +114,8 @@ pub(crate) enum Several {
     ConditionalFormat,
     FilterCondition,
     Link,
+    Sparklines,
+    Extension,
 }
 
 impl Met {
@@ -173,8 +175,16 @@ impl ReadReport {
 
     /// A note of something that a save keeps where it can.
     pub(crate) fn unshown(&mut self, msg: impl Into<String>) {
-        let m = msg.into();
-        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: None }).or_default() += 1;
+        self.keeps(msg.into(), None);
+    }
+
+    /// A note of one of `several` such things: `which` of the sheet's it is, as the file has it.
+    pub(crate) fn unshown_of(&mut self, msg: impl Into<String>, several: Several, which: impl Into<String>) {
+        self.keeps(msg.into(), Some((several, which.into())));
+    }
+
+    fn keeps(&mut self, m: String, which: Option<(Several, String)>) {
+        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which }).or_default() += 1;
         self.note(m);
     }
 

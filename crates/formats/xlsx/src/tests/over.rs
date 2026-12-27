@@ -1267,3 +1267,116 @@ fn a_part_has_the_name_of_the_ids_once() {
         assert!(!own && !root.contains(&other) && root.matches("xmlns:xr").count() <= 1, "{root}");
     }
 }
+
+/// Two groups of sparklines that say more than this kit reads: axes, marks, and the dates one is drawn by.
+const SPARKS: &str = concat!(
+    r#"<ext uri="{05C60535-1F16-4fd2-B633-F4F36F0B64E0}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xr2="urn:xr2">"#,
+    r#"<x14:sparklineGroups xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#,
+    r#"<x14:sparklineGroup manualMax="9" lineWeight="1.5" dateAxis="1" displayEmptyCellsAs="gap" high="1" maxAxisType="custom" xr2:uid="{1}">"#,
+    r#"<x14:colorSeries theme="4"/><x14:colorHigh rgb="FFD00000"/><xm:f>One!A1:B1</xm:f><x14:sparklines>"#,
+    r#"<x14:sparkline><xm:f>Two!A1:B1</xm:f><xm:sqref>C1</xm:sqref></x14:sparkline> <x14:sparkline><xm:f>Two!A2:B2</xm:f><xm:sqref>C2</xm:sqref></x14:sparkline>"#,
+    r#"</x14:sparklines></x14:sparklineGroup>"#,
+    r#"<x14:sparklineGroup type="column" displayEmptyCellsAs="gap" negative="1" xr2:uid="{2}"><x14:colorSeries theme="5"/><x14:colorNegative theme="6"/><x14:sparklines>"#,
+    r#"<x14:sparkline><xm:f>Two!A3:B3</xm:f><xm:sqref>C3</xm:sqref></x14:sparkline></x14:sparklines></x14:sparklineGroup></x14:sparklineGroups></ext>"#
+);
+
+/// The groups of sparklines keep all that they say where rows go in or out and where one of them changed:
+/// that one is in a group of its own, and a new one in another.
+#[test]
+fn sparklines_keep_what_only_the_file_says_of_them() {
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{SPARKS}</extLst>")));
+    let told = "sheet \"Two\": its sparklines say more than Sheet shows";
+    // How many groups the saved file has no more, and how many it still has.
+    let fate = |saved: &[u8]| {
+        let (was, now) = (read_xlsx(&file).unwrap().1, read_xlsx(saved).unwrap().1);
+        assert!(was.notes.iter().any(|note| note == told), "{:?}", was.notes);
+        was.outcomes_in(&now).iter().find(|one| one.told == told).map(|one| (one.lost, one.kept)).unwrap()
+    };
+    let moved = |rows: &Edit, line: &dyn Fn(u32) -> u32| {
+        over_lines_of(&file, 1, rows, |wb| {
+            for one in &mut wb.sheet_mut(1).unwrap().sparklines {
+                let row = line(one.cell.row);
+                one.source = one.source.replace(&(one.cell.row + 1).to_string(), &(row + 1).to_string());
+                one.cell.row = row;
+            }
+        })
+    };
+    // As the engine moves them: the cell, and the cells that it shows.
+    let down = moved(&Edit::Insert { axis: Axis::Rows, at: 1, count: 2 }, &|row| if row > 0 { row + 2 } else { row });
+    let expected = SPARKS.replace("A2:B2", "A4:B4").replace(">C2<", ">C4<").replace("A3:B3", "A5:B5").replace(">C3<", ">C5<");
+    assert!(text(&down, SECOND).contains(&expected), "{}", text(&down, SECOND));
+    assert_eq!(fate(&down), (0, 2));
+    // The dates follow the sheet they are on, and nothing else of the sheet changed.
+    let dates = over_lines_of(&file, 0, &Edit::Insert { axis: Axis::Rows, at: 0, count: 1 }, |_| {});
+    assert_eq!(text(&dates, SECOND), text(&file, SECOND).replace("One!A1:B1", "One!A2:B2"));
+
+    // One changed: the others are as they were, and it says all the rest as they do.
+    let edited = |stay: bool, edit: &dyn Fn(&mut Sheet)| over_where(&file, stay, |wb| edit(wb.sheet_mut(1).unwrap())).0;
+    let red = |sheet: &mut Sheet| {
+        sheet.sparklines[1].color = kition_sheet_model::Color::Rgb(0xFF0000);
+        sheet.sparklines[1].markers = true;
+    };
+    let saved = edited(true, &red);
+    let after = text(&saved, SECOND);
+    let second = r#" <x14:sparkline><xm:f>Two!A2:B2</xm:f><xm:sqref>C2</xm:sqref></x14:sparkline>"#;
+    let (rest, own) = (SPARKS.replace(second, " "), second.trim());
+    let end = "</x14:sparklineGroups></ext>";
+    assert!(after.contains(rest.strip_suffix(end).unwrap()), "{after}");
+    let (_, new) = after.split_once(rest.strip_suffix(end).unwrap()).unwrap();
+    for piece in ["manualMax=\"9\"", "lineWeight=\"1.5\"", "high=\"1\"", " markers=\"1\"", "<x14:colorSeries rgb=\"FFFF0000\"/>", "colorHigh", "One!A1:B1", own] {
+        assert!(new.contains(piece), "{piece}: {new}");
+    }
+    assert!(!new.contains("theme=\"4\"") && !new.contains("uid"), "{new}");
+    assert_eq!(fate(&saved), (0, 2));
+    // One goes, one is put in: that one stands in a group as this kit writes it.
+    let saved = edited(true, &|sheet| {
+        let mut new = sheet.sparklines.remove(2);
+        (new.cell, new.source) = (CellRef::parse("D9").unwrap(), "Two!A1:A3".into());
+        sheet.sparklines.push(new);
+    });
+    let after = text(&saved, SECOND);
+    assert!(after.contains("<x14:colorHigh ") && after.contains("<xm:sqref>D9</xm:sqref>") && !after.contains("colorNegative"), "{after}");
+    assert_eq!(fate(&saved), (1, 1));
+    // Nothing is known of the rows: the groups stay, but for the dates, whose cells may be others by now.
+    let saved = edited(false, &|sheet| {
+        red(sheet);
+        sheet.set_cell(CellRef::parse("A8").unwrap(), Cell::value(Value::Number(8.0)));
+    });
+    let after = text(&saved, SECOND);
+    assert!(after.matches("lineWeight=\"1.5\"").count() == 2 && after.contains("colorNegative") && !after.contains("One!A1:B1"), "{after}");
+    assert_eq!((fate(&saved), read_xlsx(&saved).unwrap().0.sheet(1).unwrap().sparklines.len()), ((1, 1), 3));
+    // None is left.
+    let after = text(&edited(true, &|sheet| sheet.sparklines.clear()), SECOND);
+    assert!(!after.contains("sparkline") && after.contains("own:rows"), "{after}");
+}
+
+/// An extension without a word that could name a cell stays wherever rows go; one that names cells where
+/// all of the format do follows them; of any other, and of all that names cells where the rows are not
+/// known, the report of the saved file tells that it is gone.
+#[test]
+fn an_extension_that_is_not_read_stays_or_is_told_of() {
+    let by = r#"<ext uri="{by}"><own:review state="open" by="{0000000A-0000-4000-8000-00000000000B}">Seen by all</own:review></ext>"#;
+    let add_in = r#"<ext uri="{F7C9EE02-42E1-4005-9D12-6889AFFD525C}"><own:webExtensions><own:webExtension appRef="{0000000A-0000-4000-8000-00000000000C}"><own:f>Two!$A$2:$B$3</own:f></own:webExtension></own:webExtensions></ext>"#;
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{by}{add_in}</extLst>")));
+    let fates = |saved: &[u8]| {
+        let (was, now) = (read_xlsx(&file).unwrap().1, read_xlsx(saved).unwrap().1);
+        assert!(!was.losses().any(|loss| loss.contains("does not show")), "nobody needs to act on them as the file opens: {:?}", was.warnings);
+        let told = |what: &str| format!("sheet \"Two\" has {what}, which Sheet does not show");
+        ["more in the file (rows)", "more in the file (review)", "add-ins that belong to its cells"].map(|what| {
+            let all = was.outcomes_in(&now);
+            let one = all.iter().find(|one| *one.told == told(what)).unwrap_or_else(|| panic!("{what}: {:?}", was.warnings));
+            (one.lost, one.kept)
+        })
+    };
+    let (kept, lost) = ((0, 1), (1, 0));
+    let saved = over(&file, |wb| write(wb, 1, "A3", Value::Number(5.0)));
+    assert_eq!(fates(&saved), [kept, kept, kept]);
+    let saved = over_lines(&file, &Edit::Insert { axis: Axis::Rows, at: 0, count: 2 });
+    let after = text(&saved, SECOND);
+    assert!(after.contains(by) && after.contains(&add_in.replace("$A$2:$B$3", "$A$4:$B$5")) && !after.contains("own:rows"), "{after}");
+    assert_eq!(fates(&saved), [lost, kept, kept]);
+    let saved = over_where(&file, false, |wb| write(wb, 1, "A3", Value::Number(5.0))).0;
+    let after = text(&saved, SECOND);
+    assert!(after.contains(by) && !after.contains("webExtension") && !after.contains("own:rows"), "{after}");
+    assert_eq!(fates(&saved), [lost, kept, lost]);
+}
