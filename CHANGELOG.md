@@ -56,6 +56,7 @@
 - A formula that gives a function a number of arguments it does not take (`=ROUND(2.5,0,1)`, `=SUM()`, `=SUMIFS` with a range that has no criterion) is refused as it is entered, naming the function and what it takes, as Excel refuses it; also in a defined name, a data validation rule and a conditional format. It was entered, showed `#VALUE!`, and Excel could not open the saved workbook.
 - Sorting takes each cell's link with the cell, and a formula it moves keeps its references that name a sheet, as in Excel. A link stayed on its old row, under another record, and `=Sheet2!A13` came to read another cell of Sheet2.
 - Cut and paste, and copy and paste, take a cell's link with the cell. A cut left it on the empty cell, and a copy had none.
+- Excel opens a workbook with a pivot table whose source holds `TRUE`, `FALSE` or an error value. After any save it reported the workbook as damaged.
 
 ## 0.2.2026122601
 
