@@ -581,11 +581,14 @@ impl Session {
         let mut fresh = Workbook::clone(&read.wb);
         let st = self.doc_mut()?;
         let place = st.place();
+        let written = st.saved.clone();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
         if read.comments_unread {
             keep_comments(kdm.workbook(), &mut fresh);
         }
-        let file = if read.plain_text.is_none() && read.ksheet.is_none() { keep_lost_threads(kdm.workbook(), &mut fresh) } else { None };
+        let file =
+            if read.plain_text.is_none() && read.ksheet.is_none() { keep_lost_threads(kdm.workbook(), Some(&written), &mut fresh) } else { None };
+        let without = file.as_deref().map(|file| InFile::of(file, &fresh));
         kdm.reconcile_file(&fresh).map_err(kdm_error)?;
         st.follow_kdm(place);
         for sheet in &mut Arc::make_mut(&mut st.wb).sheets {
@@ -596,8 +599,8 @@ impl Session {
             }
         }
         st.link.synced = st.wb.clone();
-        st.read_again(file);
-        st.opened = read.opened.numbered_as(&st.wb).at(st.kdm());
+        st.read_again(file, read.opened.bytes().as_ref());
+        st.opened = read.opened.numbered_as(&without.map_or_else(|| st.wb.clone(), |file| file.within(&st.wb))).at(st.kdm());
         Ok(())
     }
 
@@ -975,7 +978,8 @@ impl Session {
             if plain_text.is_none() && !crate::io::reads_comments(name, file) {
                 keep_comments(kdm.workbook(), &mut wb);
             }
-            let file = if plain_text.is_none() && st.ksheet.is_none() { keep_lost_threads(kdm.workbook(), &mut wb) } else { None };
+            let file = if plain_text.is_none() && st.ksheet.is_none() { keep_lost_threads(kdm.workbook(), None, &mut wb) } else { None };
+            let without = file.as_deref().map(|file| InFile::of(file, &wb));
             let matches = !file_unchanged && file_matches(kdm, name, &wb)?;
             if file_unchanged || matches {
                 kdm.restore_file_view(&wb);
@@ -996,7 +1000,11 @@ impl Session {
                 st.wb = Arc::new(wb);
             }
             st.calc.rebuild(&st.wb);
-            let opened = if file_unchanged { opened.beside(&st.wb) } else { opened.numbered_as(&st.wb) };
+            let opened = if file_unchanged {
+                opened.beside(&st.wb)
+            } else {
+                opened.numbered_as(&without.map_or_else(|| st.wb.clone(), |file| file.within(&st.wb)))
+            };
             st.opened = opened.at(st.kdm());
             // What was taken from the file is unsaved when its threads have more here.
             st.saved = file.filter(|_| !file_unchanged && !matches).unwrap_or_else(|| st.wb.clone());
@@ -1032,12 +1040,68 @@ fn keep_comments(held: &Workbook, file: &mut Workbook) {
     file.sort_lost_threads();
 }
 
+/// The threads that a file has otherwise than the workbook made of it, which has messages the file lacks
+/// ([`keep_lost_threads`]).
+struct InFile {
+    /// By the places of their sheets.
+    threads: Vec<(usize, CellRef, Comment)>,
+    /// The ids of the people it names.
+    persons: Vec<String>,
+}
+
+impl InFile {
+    fn of(file: &Workbook, merged: &Workbook) -> Self {
+        let sheets = file.sheets.iter().zip(&merged.sheets).enumerate();
+        let threads = sheets.flat_map(|(place, (file, merged))| {
+            let other = file.comments.iter().filter(|(at, comment)| merged.comments.get(at) != Some(comment));
+            other.map(move |(at, comment)| (place, *at, comment.clone()))
+        });
+        InFile { threads: threads.collect(), persons: file.persons.iter().map(|person| person.id.clone()).collect() }
+    }
+
+    /// `wb`, the workbook made of the file as the KDM state numbers it, with the threads as the file has
+    /// them: what a save compares the workbook with.
+    fn within(self, wb: &Arc<Workbook>) -> Arc<Workbook> {
+        let mut wb = Workbook::clone(wb);
+        wb.persons.retain(|person| self.persons.contains(&person.id));
+        for (place, at, comment) in self.threads {
+            if let Some(sheet) = wb.sheets.get_mut(place) {
+                Arc::make_mut(sheet).comments.insert(at, comment);
+            }
+        }
+        Arc::new(wb)
+    }
+}
+
+/// The threads of `held` with messages that `written`, what its file held last, lacks in them, each with
+/// these messages: they came from a thread that had lost its cell, and no file has them yet.
+fn unwritten<'a>(held: &'a Workbook, written: &Workbook) -> Vec<(LostThread, Vec<Message<'a>>)> {
+    let known: HashMap<String, &Comment> =
+        written.sheets.iter().flat_map(|sheet| sheet.comments.values()).flat_map(|comment| comment.keys().map(move |key| (key, comment))).collect();
+    let mut all = Vec::new();
+    for (place, sheet) in held.sheets.iter().enumerate() {
+        for (at, comment) in &sheet.comments {
+            let Some(before) = comment.keys().find_map(|key| known.get(&key)) else { continue };
+            let more: Vec<_> =
+                messages(comment).filter(|message| !message.2.id.is_empty() && !messages(before).any(|one| same_message(&one, message))).collect();
+            if !more.is_empty() {
+                let (label, quote) = crate::cmd::insert::thread_place(held, place, *at, comment);
+                all.push((LostThread { label, quote, comment: Comment { range: None, ..comment.clone() } }, more));
+            }
+        }
+    }
+    all
+}
+
 /// `held`'s threads without a cell put into `file`: only a `.ksheet` has a place for one, so for any
 /// other file the KDM state's are the workbook's whatever it says. One that the file has on a cell is
-/// there, and gets the messages it has here alone. Answers what the file holds, when the workbook has
-/// such messages now.
-fn keep_lost_threads(held: &Workbook, file: &mut Workbook) -> Option<Arc<Workbook>> {
-    if held.lost_threads.is_empty() {
+/// there, and gets the messages it has here alone; so does one that got such messages before, which
+/// `written`, what the file held last, lacks. Answers what the file holds, when the workbook has such
+/// messages now.
+fn keep_lost_threads(held: &Workbook, written: Option<&Workbook>, file: &mut Workbook) -> Option<Arc<Workbook>> {
+    let lost = held.lost_threads.iter().map(|lost| (lost.clone(), messages(&lost.comment).collect::<Vec<_>>()));
+    let kept: Vec<_> = lost.chain(written.map(|written| unwritten(held, written)).unwrap_or_default()).collect();
+    if kept.is_empty() {
         return None;
     }
     // The cell each thread of the file is on.
@@ -1051,24 +1115,24 @@ fn keep_lost_threads(held: &Workbook, file: &mut Workbook) -> Option<Arc<Workboo
         }
     }
     let mut own = None;
-    for lost in &held.lost_threads {
+    for (lost, own_messages) in kept {
         let place = lost.comment.keys().find_map(|key| there.get(&key).copied());
         let Some((sheet, at)) = place.flatten() else {
             if place.is_none() {
                 people(held, file, std::iter::once(&lost.comment.info).chain(&lost.comment.reply_info));
-                file.lost_threads.push(lost.clone());
+                file.lost_threads.push(lost);
             }
             continue;
         };
         let Some(comment) = file.sheets.get(sheet).and_then(|sheet| sheet.comments.get(&at)) else { continue };
-        let more: Vec<_> = messages(&lost.comment).filter(|message| !messages(comment).any(|one| same_message(&one, message))).collect();
+        let more: Vec<_> = own_messages.into_iter().filter(|message| !messages(comment).any(|one| same_message(&one, message))).collect();
         if more.is_empty() {
             continue;
         }
         // A note takes no answers.
         if !comment.threaded {
             people(held, file, more.iter().map(|(.., info)| info));
-            file.lost_threads.push(lost.clone());
+            file.lost_threads.push(lost);
             continue;
         }
         own.get_or_insert_with(|| Arc::new(file.clone()));
@@ -1084,14 +1148,17 @@ fn keep_lost_threads(held: &Workbook, file: &mut Workbook) -> Option<Arc<Workboo
     own
 }
 
-/// The messages of a thread, the one that opened it first: writer, text and what else is known.
-fn messages(thread: &Comment) -> impl Iterator<Item = (&str, &str, CommentInfo)> {
+/// Who wrote it, its text, and what else is known of it.
+type Message<'a> = (&'a str, &'a str, CommentInfo);
+
+/// The messages of a thread, the one that opened it first.
+fn messages(thread: &Comment) -> impl Iterator<Item = Message<'_>> {
     let replies = thread.replies.iter().enumerate().map(|(i, (author, text))| (author.as_str(), text.as_str(), thread.reply_info(i)));
     std::iter::once((thread.author.as_str(), thread.text.as_str(), thread.info.clone())).chain(replies)
 }
 
 /// Whether two messages are one: by their ids, and where one has none by what they say.
-fn same_message(a: &(&str, &str, CommentInfo), b: &(&str, &str, CommentInfo)) -> bool {
+fn same_message(a: &Message<'_>, b: &Message<'_>) -> bool {
     let key = |info: &CommentInfo| kition_sheet_model::comment_key(&info.id, String::new);
     if a.2.id.is_empty() || b.2.id.is_empty() { (a.0, a.1, &a.2.created) == (b.0, b.1, &b.2.created) } else { key(&a.2) == key(&b.2) }
 }
@@ -1120,6 +1187,6 @@ fn file_matches(kdm: &SheetSession, name: &str, file: &Workbook) -> Result<bool>
     }
     let Ok(saved) = crate::io::save_bytes(kdm.workbook(), name) else { return Ok(false) };
     let (mut again, _) = crate::io::open_bytes(name, &saved)?;
-    keep_lost_threads(kdm.workbook(), &mut again);
+    keep_lost_threads(kdm.workbook(), None, &mut again);
     Ok(kdm_model::normalize(&again) == kdm_model::normalize(file))
 }

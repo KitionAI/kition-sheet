@@ -6,7 +6,8 @@
 //! A change of the workbook makes another one ([`Arc`]), so it need not be told; a step taken back does
 //! too, and is compared with the file once ([`DocState::stepped`]), whatever the two share left out
 //! ([`kdm_model::same_content`]). What it knows of the saves is the same: `given`, `given_before`,
-//! `superseded` and `repeated`.
+//! `superseded` and `repeated`. A file may keep more than the workbook shows: where it is read again,
+//! the bytes given before are compared with it too ([`Given::other`]).
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
@@ -15,16 +16,37 @@ use kition_sheet_model::Workbook;
 
 use crate::DocState;
 
+/// What a save gave the host the bytes of.
+#[derive(Clone, Debug)]
+struct Given {
+    wb: Arc<Workbook>,
+    file: Arc<Vec<u8>>,
+    /// The file read since keeps something else than those bytes, which Sheet does not show.
+    other: bool,
+}
+
+impl Given {
+    fn is_in(&self, file: &Workbook) -> bool {
+        !self.other && kdm_model::same_content(&self.wb, file)
+    }
+}
+
+/// Whether the Excel file read again keeps beside the workbook what `one` does: not known where there
+/// is no `one`. Of a file of another kind Sheet keeps nothing else.
+fn alike(one: Option<&Arc<Vec<u8>>>, read: Option<&Arc<Vec<u8>>>) -> bool {
+    read.is_none_or(|read| one.is_some_and(|one| kition_sheet_xlsx::keep_alike(one, read)))
+}
+
 /// The saves of a workbook that are not known to have reached its file.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Saves {
     /// The workbook whose bytes a save gave, until the host says whether they reached the file. It
     /// says neither when the workbook changed while they were written: the file may then hold this
     /// one, or what it held.
-    given: RefCell<Option<Arc<Workbook>>>,
+    given: RefCell<Option<Given>>,
     /// The one whose bytes a save gave before the file was read again, until the host says whether
     /// they reached it: they are then what it holds.
-    given_before: RefCell<Option<Arc<Workbook>>>,
+    given_before: RefCell<Option<Given>>,
     /// Bytes of another workbook than the file's were given before those of `given` and the host said
     /// nothing of them: the file may hold them, whatever becomes of the later ones, until a save is
     /// marked.
@@ -38,14 +60,14 @@ pub(crate) struct Saves {
 
 impl Saves {
     /// The bytes of the save the host answers for.
-    fn answered(&mut self) -> Option<Arc<Workbook>> {
+    fn answered(&mut self) -> Option<Given> {
         self.given.take().or_else(|| self.given_before.take())
     }
 
     /// Whether the file holds `file`, whatever becomes of the bytes the host said nothing of: they are
     /// those of `file` itself, or there are none.
     fn known(&self, file: &Workbook) -> bool {
-        let same = |given: &RefCell<Option<Arc<Workbook>>>| given.borrow().as_ref().is_none_or(|given| kdm_model::same_content(given, file));
+        let same = |given: &RefCell<Option<Given>>| given.borrow().as_ref().is_none_or(|given| given.is_in(file));
         !self.superseded.get() && same(&self.given) && same(&self.given_before)
     }
 }
@@ -56,11 +78,12 @@ impl DocState {
         !Arc::ptr_eq(&self.wb, &self.saved) || self.saves.in_question
     }
 
-    /// A save gave the host the bytes of the workbook as it is now.
-    pub fn gave(&self) {
-        let earlier = self.saves.given.replace(Some(self.wb.clone())).or_else(|| self.saves.given_before.take());
+    /// A save gave the host `bytes`, the file of the workbook as it is now.
+    pub fn gave(&self, bytes: &[u8]) {
+        let given = Given { wb: self.wb.clone(), file: Arc::new(bytes.to_vec()), other: false };
+        let earlier = self.saves.given.replace(Some(given)).or_else(|| self.saves.given_before.take());
         if let Some(earlier) = earlier {
-            let kind = if kdm_model::same_content(&earlier, &self.saved) { &self.saves.repeated } else { &self.saves.superseded };
+            let kind = if earlier.is_in(&self.saved) { &self.saves.repeated } else { &self.saves.superseded };
             kind.set(true);
         }
     }
@@ -70,9 +93,10 @@ impl DocState {
         let given = self.saves.answered();
         match given {
             Some(given) => {
-                self.saves.superseded.set(false);
+                // The next save writes what the file read since keeps: this one has it not.
+                self.saves.superseded.set(given.other);
                 self.saves.repeated.set(false);
-                self.saved = given;
+                self.saved = given.wb;
                 self.stepped();
             }
             None => self.is_the_file(),
@@ -88,13 +112,17 @@ impl DocState {
     }
 
     /// The workbook is what its file, read again, holds; with more than that where `file`, what the file
-    /// holds then, is given. The answer to a save under way is still about the bytes it gave: until it
-    /// comes, they may yet be written over what was read, and so may those of a save before it.
-    pub(crate) fn read_again(&mut self, file: Option<Arc<Workbook>>) {
-        let (given, superseded, repeated) = (self.saves.answered(), self.saves.superseded.get(), self.saves.repeated.get());
+    /// holds then, is given; `bytes` are those of an Excel file. The answer to a save under way is still
+    /// about the bytes it gave: until it comes, they may yet be written over what was read, and so may
+    /// those of a save before it.
+    pub(crate) fn read_again(&mut self, file: Option<Arc<Workbook>>, bytes: Option<&Arc<Vec<u8>>>) {
+        let (mut given, superseded, repeated) = (self.saves.answered(), self.saves.superseded.get(), self.saves.repeated.get());
         let more = file.is_some();
         let file = file.unwrap_or_else(|| self.wb.clone());
-        let another = repeated && !kdm_model::same_content(&file, &self.saved);
+        let another = repeated && !(kdm_model::same_content(&file, &self.saved) && alike(self.opened.bytes().as_ref(), bytes));
+        if let Some(given) = &mut given {
+            given.other = kdm_model::same_content(&given.wb, &file) && !alike(Some(&given.file), bytes);
+        }
         self.saved = file;
         self.saves = Saves::default();
         self.saves.given_before.replace(given);
@@ -125,7 +153,7 @@ impl DocState {
         let was = self.wb.clone();
         change(Arc::make_mut(&mut self.wb));
         let given = self.saves.given.get_mut().iter_mut().chain(self.saves.given_before.get_mut());
-        for held in std::iter::once(&mut self.saved).chain(given) {
+        for held in std::iter::once(&mut self.saved).chain(given.map(|given| &mut given.wb)) {
             if Arc::ptr_eq(held, &was) {
                 *held = self.wb.clone();
             }

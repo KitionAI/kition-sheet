@@ -129,7 +129,7 @@ fn save(s: &mut Session, p: &Json) -> Result<Json> {
     // Only a full-fidelity format clears the dirty flag and becomes the document's file.
     if matches!(kind, crate::io::FileKind::Xlsx | crate::io::FileKind::Json) {
         let d = s.doc_mut()?;
-        d.gave();
+        d.gave(&bytes);
         d.mark_saved();
         d.path = Some(path.clone());
     }

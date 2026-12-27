@@ -3359,7 +3359,7 @@ impl KitDocument for SheetDocument {
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         let state = self.doc_state()?;
         let bytes = Self::file_of(state, name)?;
-        state.gave();
+        state.gave(&bytes);
         Ok(bytes)
     }
 

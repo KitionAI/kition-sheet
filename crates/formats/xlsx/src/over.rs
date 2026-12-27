@@ -38,6 +38,19 @@ use crate::xml::{El, esc_attr};
 
 const UNPACKED: Limits = Limits { total: MAX_TOTAL, parts: MAX_ENTRIES };
 
+/// Whether two files that read as the same workbook also keep the same that Sheet does not show, such as
+/// a rule that only an extension has: all of their parts are the same but for the document's properties.
+pub fn keep_alike(one: &[u8], other: &[u8]) -> bool {
+    let parts = |file: &[u8]| {
+        let mut parts = Parts::unpack(file, UNPACKED).ok()?;
+        for name in ["docProps/core.xml", "docProps/app.xml"] {
+            parts.take(name);
+        }
+        Some(parts)
+    };
+    one == other || parts(one).zip(parts(other)).is_some_and(|(one, other)| one.alike(&other))
+}
+
 /// What is wrong once anything changed: the order of calculation names cells, and the small picture
 /// shows the first page.
 const NEVER: &[&str] = &["calcChain", "thumbnail"];

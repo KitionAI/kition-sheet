@@ -56,7 +56,7 @@ impl Opened {
         let format = names.format().to_owned();
         Opened {
             source: RefCell::new(Source::read(&format, bytes.to_vec(), Known { names, wb, version: None, lines: OnceCell::new() })),
-            stored: RefCell::default(),
+            ..Opened::default()
         }
     }
 
@@ -115,7 +115,12 @@ impl Opened {
         let Some(file) = source.file() else { return Opened::default() };
         let Some(names) = file.known.names.clone().numbered_as(&file.known.wb, is) else { return Opened::default() };
         let known = Known { names, wb: is.clone(), ..file.known.clone() };
-        Opened { source: RefCell::new(Source::read(&file.format, file.bytes.clone(), known)), stored: RefCell::default() }
+        Opened { source: RefCell::new(Source::read(&file.format, file.bytes.clone(), known)), ..Opened::default() }
+    }
+
+    /// The bytes of the Excel file; `None` where there is none.
+    pub(crate) fn bytes(&self) -> Option<Arc<Vec<u8>>> {
+        self.source.borrow().file().map(|file| file.bytes.clone())
     }
 
     /// The workbook `d` as the Excel file `path` names by its extension, over the one it was read

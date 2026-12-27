@@ -65,7 +65,7 @@ pub use kept::{KeptPlace, SheetChange, follow_cells, map_places};
 pub use names::Names;
 pub use normalize::normalize_file_units;
 pub use ods::read_ods;
-pub use over::{unchanged, write_from, write_over};
+pub use over::{keep_alike, unchanged, write_from, write_over};
 pub use pivot::keeps_pivot;
 pub use xls::read_xls;
 pub use xlsb::read_xlsb;

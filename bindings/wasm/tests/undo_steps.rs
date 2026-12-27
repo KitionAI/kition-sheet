@@ -172,16 +172,20 @@ fn a_save_that_fails_after_an_undo_to_the_file_leaves_nothing_unsaved() {
 // regressions/issue-late-save-after-reread
 #[test]
 fn a_save_not_answered_for_may_come_after_the_file_was_read_again() {
-    let (person, ..) = people();
-    let files = ["One", "Theirs"].map(|text| {
+    let book = |text: &str| {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
-        (text, doc.save(None).unwrap())
-    });
-    let with = |text: &str| {
-        let (_, file) = files.iter().find(|(said, _)| *said == text).unwrap();
-        SheetDocument::open("Book.xlsx", file).unwrap()
+        doc.save(None).unwrap()
     };
+    // The very file that was there, or one written anew each time, whose objects have other ids.
+    let files = ["One", "Theirs"].map(|text| (text, book(text)));
+    saves_not_answered_for(&|text| SheetDocument::open("Book.xlsx", &files.iter().find(|(said, _)| *said == text).unwrap().1).unwrap());
+    saves_not_answered_for(&|text| SheetDocument::open("Book.xlsx", &book(text)).unwrap());
+}
+
+/// `with` opens a file that holds these words.
+fn saves_not_answered_for(with: &dyn Fn(&str) -> SheetDocument) {
+    let (person, ..) = people();
     let read_again = |doc: &mut SheetDocument, text: &str| {
         doc.version().unwrap();
         assert!(doc.reconcile_reread(&with(text)).unwrap());
@@ -243,6 +247,57 @@ fn a_save_not_answered_for_may_come_after_the_file_was_read_again() {
     save(&mut doc);
     edit_and_undo(&mut doc);
     assert!(!doc.dirty());
+}
+
+/// `file` with `new` for `old` in its first sheet.
+fn with_sheet(file: &[u8], old: &str, new: &str) -> Vec<u8> {
+    use std::io::{Read, Write};
+    let mut from = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
+    let mut to = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for at in 0..from.len() {
+        let mut part = from.by_index(at).unwrap();
+        let mut bytes = Vec::new();
+        part.read_to_end(&mut bytes).unwrap();
+        if part.name() == "xl/worksheets/sheet1.xml" {
+            let text = String::from_utf8(bytes).unwrap();
+            assert_eq!(text.matches(old).count(), 1, "{text}");
+            bytes = text.replace(old, new).into_bytes();
+        }
+        to.start_file(part.name(), zip::write::SimpleFileOptions::default()).unwrap();
+        to.write_all(&bytes).unwrap();
+    }
+    to.finish().unwrap().into_inner()
+}
+
+/// The file read again shows the workbook that a save under way gave, and keeps another rule that Sheet
+/// does not show: once that save has written over it, the file lacks the rule until the next one.
+// regressions/issue-late-save-after-reread
+#[test]
+fn a_late_save_over_what_only_the_file_keeps_leaves_it_unsaved() {
+    let (person, ..) = people();
+    let rule = concat!(
+        r#"<extLst><ext uri="{78C0D931-6437-407d-A8EE-F0AAD7539E65}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">"#,
+        r#"<x14:conditionalFormattings xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:conditionalFormatting>"#,
+        r#"<x14:cfRule type="expression" priority="6" id="{0000000A-0000-4000-8000-000000000003}"><xm:f>B1&gt;10</xm:f></x14:cfRule>"#,
+        r#"<xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>"#
+    );
+    let first = workbook();
+    let file = with_sheet(&first.save(None).unwrap(), "</worksheet>", rule);
+    for theirs in [false, true] {
+        let mut doc = SheetDocument::open("Book.xlsx", &file).unwrap();
+        doc.version().unwrap();
+        write(&mut doc, "A1", "Mine", &person);
+        let given = doc.save(None).unwrap();
+        let now = if theirs { with_sheet(&given, "B1&gt;10", "B1&gt;20") } else { given };
+        assert!(doc.reconcile_reread(&SheetDocument::open("Book.xlsx", &now).unwrap()).unwrap());
+        assert_eq!(value(&mut doc, "A1"), "Mine");
+        doc.mark_saved();
+        assert_eq!(doc.dirty(), theirs, "the file has the rule of the save");
+        let next = doc.save(None).unwrap();
+        doc.mark_saved();
+        assert!(!doc.dirty());
+        with_sheet(&next, if theirs { "B1&gt;20" } else { "B1&gt;10" }, "");
+    }
 }
 
 // regressions/issue-failed-run-undo

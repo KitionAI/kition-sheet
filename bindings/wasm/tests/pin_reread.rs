@@ -255,6 +255,13 @@ fn an_answer_the_file_lacks_stays_in_a_thread_that_it_has() {
         all(&mut doc);
         assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["id"], thread);
         assert!(doc.dirty(), "the file lacks an answer");
+        // Read again before it is saved, by somebody else's edit of that file: the answer is in no file yet.
+        let mut other = SheetDocument::open("Book.xlsx", &other.save(None).unwrap()).unwrap();
+        other.execute("cell.set", json!({"cell":"A2","input":"Theirs too"})).unwrap();
+        assert!(doc.reconcile_reread(&SheetDocument::open("Book.xlsx", &other.save(None).unwrap()).unwrap()).unwrap());
+        assert_eq!(doc.execute("cell.get", json!({"cell":"A2"})).unwrap()["value"], "Theirs too");
+        all(&mut doc);
+        assert!(doc.dirty(), "the file still lacks an answer");
         let saved = doc.save(None).unwrap();
         doc.mark_saved();
         assert!(!doc.dirty());
