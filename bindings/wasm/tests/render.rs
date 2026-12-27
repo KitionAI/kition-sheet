@@ -187,3 +187,52 @@ fn a_checks_target_draws_what_it_names() {
     }
     assert!(drawn > 0 && refused > 0, "drawn {drawn}, refused {refused}");
 }
+
+/// How many columns of pixels right of the row numbers have ink in the first row of the cells drawn.
+fn ink(answer: &Value) -> usize {
+    let picture = image::load_from_memory(&png(answer)).unwrap().to_rgba8();
+    let is_dark = |x: u32, y: u32| picture.get_pixel(x, y).0[..3].iter().all(|c| *c < 200);
+    (46..picture.width()).filter(|x| (22..40).any(|y| is_dark(*x, y))).count()
+}
+
+fn with_text(cell: &str, text: &str, align: &str) -> SheetDocument {
+    let mut book = SheetDocument::create("Long.xlsx", 0, 0).unwrap();
+    book.execute("cell.set", json!({ "cell": cell, "input": text })).unwrap();
+    book.execute(align, json!({ "range": cell })).unwrap();
+    book
+}
+
+/// The sheet as it is, without a range asked for, shows all of a text that runs on past the last used
+/// column, or before the first: it was cut there.
+#[test]
+fn the_used_range_is_drawn_with_the_text_that_runs_on_past_it() {
+    let text = "Total revenue for Q1 2026 in all regions";
+    for (cell, align) in [("B1", "format.alignLeft"), ("H1", "format.alignRight"), ("H1", "format.alignCenter")] {
+        let mut book = with_text(cell, text, align);
+        let whole = render(&mut book, json!({ "target": { "range": "A1:P1" } }));
+        let shown = render(&mut book, json!({}));
+        assert_ne!(shown["range"], json!(cell), "{align}");
+        assert_eq!((ink(&shown), &shown["capped"]), (ink(&whole), &json!(false)), "{align}: {}", shown["range"]);
+        // A print area is for a page, and cells asked for are the cells asked for.
+        book.execute("page.printArea", json!({ "range": cell })).unwrap();
+        assert_eq!(render(&mut book, json!({}))["range"], shown["range"], "{align}");
+        assert_eq!(render(&mut book, json!({ "target": { "range": cell } }))["range"], json!(cell), "{align}");
+    }
+    let mut book = with_text("A1", &"W".repeat(2000), "format.alignLeft");
+    assert_eq!(render(&mut book, json!({}))["range"], json!("A1:AX1"), "at most 50 columns");
+}
+
+/// A text is drawn in cells however far from its own: those more than 20 columns away were empty.
+#[test]
+fn a_text_that_runs_on_reaches_cells_far_from_its_own() {
+    let long = "W".repeat(800);
+    for (cell, align, far, stop) in [("A1", "format.alignLeft", "BA1:BC1", "AY1"), ("GR1", "format.alignRight", "DV1:DX1", "DZ1")] {
+        let mut book = with_text(cell, &long, align);
+        let far = json!({ "target": { "range": far } });
+        let drawn = ink(&render(&mut book, far.clone()));
+        assert!(drawn > 150, "{align}: ink in {drawn} columns of pixels");
+        // A value between them stops it.
+        book.execute("cell.set", json!({ "cell": stop, "input": "." })).unwrap();
+        assert_eq!(ink(&render(&mut book, far)), 0, "{align}");
+    }
+}

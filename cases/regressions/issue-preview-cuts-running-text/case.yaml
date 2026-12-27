@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-preview-cuts-running-text
+feature: sheet.agent.context
+intent: >-
+  The preview an agent gets (`file.render`) shows all of a text that runs on over the empty cells
+  past the last used column, or before the first, and a text is drawn in cells however far from its
+  own. It was cut at the last used column, and the grid, the preview and the parts of a picture
+  looked for a text at most 20 columns beside the cells they drew. Looked at on the drawn pixels.
+layer: gate
+dimension: ai
+source:
+  kind: issue
+  from: a heading cut in the preview of a sheet (2026-12-26)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: render }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

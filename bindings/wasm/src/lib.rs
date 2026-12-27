@@ -103,8 +103,8 @@ const MIN_COLS: u32 = 26;
 const MIN_ROWS: u32 = 100;
 /// The room an icon of a conditional format takes before a cell's text.
 const ICON_ROOM: f64 = 15.0;
-/// Text that runs on is followed at most this many columns past the area drawn, and looked for as
-/// far beside it; for a part of a picture, among all the cells the picture shows.
+/// Text that runs on is followed at most this many columns past the area drawn: what is farther is not
+/// seen.
 const OVERFLOW_COLS: u32 = 20;
 
 pub(crate) const WHITE: Rgba = [255, 255, 255, 255];
@@ -1006,10 +1006,23 @@ impl SheetDocument {
         let r1 = view::row_at(sheet, (y1 - head_h).max(0.0)).min(rows - 1);
         let (grid_right, grid_bottom) = (to_x(Self::col_x(sheet, c1 + 1)), to_y(Self::row_y(sheet, r1 + 1)));
         let line = scale.clamp(1.0, 2.0).round();
-        // The cells drawn, with the columns beside them whose text can run into the area: in a
-        // picture all it shows, for a text may be longer than a part it is painted in.
-        let near = (c0.saturating_sub(OVERFLOW_COLS), (c1 + OVERFLOW_COLS).min(cols - 1));
-        let (first, last) = paint.cells.map_or(near, |shown| (shown.start.col.min(c0), shown.end.col.max(c1)));
+        // The nearest cell with a value on either side of the area, in each row that is empty at that
+        // edge, however far: its text may run on into the area. A picture shows that of its own cells
+        // only.
+        let (from, to) = paint.cells.map_or((0, MAX_COLS - 1), |shown| (shown.start.col, shown.end.col));
+        let holds = |r: u32, c: u32| sheet.value_ref(CellRef::new(r, c)).is_some_and(|value| !value.is_empty());
+        let nearest = |r: u32| {
+            if view::row_h(sheet, r) == 0.0 || paint.cells.is_some_and(|shown| !(shown.start.row..=shown.end.row).contains(&r)) {
+                return (None, None);
+            }
+            let filled = |first: u32, last: u32| kition_sheet_engine::cmd::print::row_filled(sheet, r, first, last);
+            let left = c0.checked_sub(1).filter(|_| !holds(r, c0)).and_then(|last| filled(from, last));
+            let right = (!holds(r, c1)).then(|| filled(c1 + 1, to)).flatten();
+            (left.map(|(_, last)| last), right.map(|(first, _)| first))
+        };
+        let nearest: Vec<(Option<u32>, Option<u32>)> = (r0..=r1).map(nearest).collect();
+        let first = nearest.iter().filter_map(|(left, _)| *left).min().unwrap_or(c0);
+        let last = nearest.iter().filter_map(|(_, right)| *right).max().unwrap_or(c1);
         let beside = RangeRef::new(CellRef::new(r0, first), CellRef::new(r1, last));
         let merges: Vec<RangeRef> = sheet.merges.iter().filter(|m| m.intersects(&beside)).copied().collect();
         let merge_of = |c: CellRef| merges.iter().find(|m| m.contains(c)).copied();
@@ -1035,24 +1048,12 @@ impl SheetDocument {
         }
 
         // Each cell (or merged area, once): fill, borders, text.
-        for r in r0..=r1 {
+        for (r, (left, right)) in (r0..=r1).zip(nearest) {
             if view::row_h(sheet, r) == 0.0 {
                 continue;
             }
-            // The nearest cell with content on either side too, while the row is empty at that edge:
-            // its text may run on into the area. A picture shows that of its own cells only.
-            let full = |c: &u32| !empty(CellRef::new(r, *c));
-            let (left, right) = match paint.cells {
-                Some(shown) => {
-                    let of_picture = |first: u32, last: u32| {
-                        kition_sheet_engine::cmd::print::row_filled(sheet, r, first, last).filter(|_| (shown.start.row..=shown.end.row).contains(&r))
-                    };
-                    let left = c0.checked_sub(1).filter(|_| !full(&c0)).and_then(|last| of_picture(shown.start.col, last));
-                    let right = (!full(&c1)).then_some(c1 + 1).and_then(|first| of_picture(first, shown.end.col));
-                    (left.map(|(_, last)| last), right.map(|(first, _)| first))
-                }
-                None => ((!full(&c0)).then(|| (first..c0).rev().find(full)).flatten(), (!full(&c1)).then(|| (c1 + 1..=last).find(full)).flatten()),
-            };
+            let left = left.filter(|_| empty(CellRef::new(r, c0)));
+            let right = right.filter(|_| empty(CellRef::new(r, c1)));
             for c in left.into_iter().chain(c0..=c1).chain(right) {
                 if view::col_w(sheet, c) == 0.0 {
                     continue;
@@ -1900,7 +1901,8 @@ impl SheetDocument {
                 // One already too large is refused before the texts in it are measured.
                 let printed = export::printed(sheet);
                 export::picture_size(sheet, printed, scale)?;
-                self.with_running_text(wb, si, sheet, printed)
+                // A print area is shown as it is, and cuts a text at its edge.
+                if sheet.print.print_area.is_some() { printed } else { self.with_running_text(wb, si, sheet, printed) }
             }
         };
         st.shows_its_pictures(&[(si, range)]).map_err(engine_error)?;

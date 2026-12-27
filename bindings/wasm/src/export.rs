@@ -93,13 +93,9 @@ pub(crate) fn picture_size(sheet: &Sheet, range: RangeRef, scale: f64) -> Result
 }
 
 impl SheetDocument {
-    /// The cells a picture of sheet `si` shows where it prints `printed`: a print area as it is, where
-    /// text is cut at the edge; else those with the columns text runs on into, as the grid draws it.
-    pub(crate) fn with_running_text(&self, wb: &Workbook, si: usize, sheet: &Sheet, printed: RangeRef) -> RangeRef {
-        let mut range = printed;
-        if sheet.print.print_area.is_some() {
-            return range;
-        }
+    /// `cells` of sheet `si` with the columns their text runs on into, as the grid draws it.
+    pub(crate) fn with_running_text(&self, wb: &Workbook, si: usize, sheet: &Sheet, cells: RangeRef) -> RangeRef {
+        let mut range = cells;
         let empty = |c: CellRef| sheet.value_ref(c).is_none_or(Value::is_empty) && sheet.merge_at(c).is_none();
         let mut conditional = kition_sheet_engine::cf::CfCache::new();
         let palette = &Palette::LIGHT;

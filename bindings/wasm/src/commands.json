@@ -1,6 +1,6 @@
 {
  "file.render": {
-  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`; default the first sheet, never the active one) and `target.range` or `target.cell` (A1; default the used range, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. A sheet_check diagnostic's target ({part, cell}, the sheet by its id) is taken as given; its `path` (a defined name) has no picture and is refused. Changes nothing; the same call answers the same bytes.",
+  "description": "Answers a picture of one sheet's range with its row and column headings, the agent's preview: `target.id` (the sheet's id `sheet:<id>`; default the first sheet, never the active one) and `target.range` or `target.cell` (A1; default the used range and the empty columns that its text runs on into, cut to 5000 cells and said so in `capped`), `scale` pixels per point (default 1, at most 4) brought down to `maxSize`. A sheet_check diagnostic's target ({part, cell}, the sheet by its id) is taken as given; its `path` (a defined name) has no picture and is refused. Changes nothing; the same call answers the same bytes.",
   "output": {
    "type": "object",
    "additionalProperties": true,

@@ -5,7 +5,8 @@
 //! - `target.id`: the sheet's id (`sheet:<id>`); without it the first sheet in the
 //!   workbook's order, never the active one.
 //! - `target.range`: a range in A1 notation (its sheet, when written, must be the one `target.id` names);
-//!   without it the sheet's used range (A1 on an empty sheet), cut to [`MAX_CELLS`] cells (whole
+//!   without it the sheet's used range (A1 on an empty sheet) with the empty columns beside it that
+//!   its text runs on into, cut to [`MAX_CELLS`] cells (whole
 //!   rows from the top, at most [`MAX_COLUMNS`] columns) and said so (`capped`, `usedRange`). A
 //!   range asked for beyond the cap is refused: the picture is what was asked or nothing.
 //! - A `sheet_check` diagnostic's target as the check gives it: `target.part` (the sheet's id) in
@@ -25,7 +26,7 @@ use std::borrow::Cow;
 use image::ImageEncoder as _;
 use kition_kit::MAX_RENDER_SIDE;
 use kition_sheet_engine::core::{CellRef, RangeRef, col_to_letters};
-use kition_sheet_engine::model::Sheet;
+use kition_sheet_engine::model::{Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use crate::draw::{Canvas, Line, Rect};
@@ -102,7 +103,7 @@ impl SheetDocument {
                 let cols = whole.width().min(MAX_COLUMNS);
                 let rows = u32::try_from((MAX_CELLS / u64::from(cols.max(1))).max(1)).unwrap_or(u32::MAX).min(whole.height());
                 let cut = RangeRef::new(whole.start, CellRef::new(whole.start.row + rows - 1, whole.start.col + cols - 1));
-                (cut, cut != whole)
+                if cut == whole { (self.with_text_beside(wb, index, sheet, whole), false) } else { (cut, true) }
             }
             Some(Json::String(text)) => {
                 let (named, body) = match text.rsplit_once('!') {
@@ -197,6 +198,16 @@ impl SheetDocument {
             answer["usedRange"] = json!(used.map(|used| used.a1()));
         }
         Ok(answer)
+    }
+
+    /// `used` with the empty columns beside it that its text runs on into, as far as one picture goes.
+    fn with_text_beside(&self, wb: &Workbook, index: usize, sheet: &Sheet, used: RangeRef) -> RangeRef {
+        let text = self.with_running_text(wb, index, sheet, used);
+        let most = (MAX_CELLS / u64::from(used.height())).min(u64::from(MAX_COLUMNS));
+        let room = u32::try_from(most).unwrap_or(MAX_COLUMNS).saturating_sub(used.width());
+        let right = (text.end.col - used.end.col).min(room);
+        let left = (used.start.col - text.start.col).min(room - right);
+        RangeRef::new(CellRef::new(used.start.row, used.start.col - left), CellRef::new(used.end.row, used.end.col + right))
     }
 
     /// The column letters over the cells and the row numbers left of them, for `range` drawn from
