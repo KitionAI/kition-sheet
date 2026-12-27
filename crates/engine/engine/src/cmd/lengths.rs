@@ -209,7 +209,8 @@ pub fn moved(sheet: &Sheet, mut anchor: Anchor, was: &Xfrm, now: &Xfrm) -> Ancho
 pub fn put(sheet: &Sheet, mut anchor: Anchor, at: Option<CellRef>, dx: Option<f64>, dy: Option<f64>) -> Anchor {
     anchor.cell = at.unwrap_or(anchor.cell);
     let (left, top) = (sheet.col_left(anchor.cell.col), sheet.row_top(anchor.cell.row));
-    let leaves = |offset: f64, size: f32| offset < 0.0 || offset >= f64::from(size);
+    // At its very edge an object is in the cell it is put at, also in one that is hidden and has no size.
+    let leaves = |offset: f64, size: f32| offset < 0.0 || offset > 0.0 && offset >= f64::from(size);
     if let Some(dx) = dx {
         anchor.dx = dx as f32;
         if leaves(dx, sheet.col_width(anchor.cell.col)) {

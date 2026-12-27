@@ -94,6 +94,23 @@ fn an_object_that_starts_in_a_hidden_column_or_row_stays_there() {
             assert_eq!(frame(&mut s, id), expected, "{kind} after {hide}");
         }
     }
+    // Put at a cell with an offset of nothing, it is in that cell, hidden or not: it went to the next
+    // one that was shown.
+    for (hide, show, lines) in [("column.hide", "column.show", json!({ "cols": "B" })), ("row.hide", "row.show", json!({ "rows": "2" }))] {
+        let mut s = session();
+        let objects = placed(&mut s, "D5");
+        s.execute(hide, lines.clone()).unwrap();
+        for (_, id) in objects {
+            s.execute("object.move", json!({ "id": id, "at": "B2", "dx": 0, "dy": 0 })).unwrap();
+        }
+        s.execute(show, lines).unwrap();
+        for (kind, id) in objects {
+            let sheet = s.doc().unwrap().wb.active().unwrap();
+            let (x, y) = (sheet.col_left(1) * 0.75, sheet.row_top(1) * 0.75);
+            let at = frame(&mut s, id);
+            assert_eq!([at[0], at[1]], [x, y], "{kind} after {hide}");
+        }
+    }
     // Lined up along their tops, two shapes stay in their columns.
     let mut s = session();
     let shapes = ["B1", "D4"].map(|at| s.execute("shape.insert", json!({ "kind": "rectangle", "at": at })).unwrap()["id"].as_u64().unwrap());
