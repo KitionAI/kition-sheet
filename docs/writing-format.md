@@ -33,7 +33,6 @@ Themes, layouts and every other parameter that takes one of a fixed list of valu
 | `area` | `rows`, `columns`, `values`, `filters` | `pivot.addField`, `pivot.removeField` |
 | `by` | `years`, `quarters`, `months`, `days`, `none` | `pivot.group` |
 | `dateUnit` | `day`, `weekday`, `month`, `year` | `edit.fillSeries` |
-| `destination` | `new`, `Sheet1!H3` | `pivot.insert` |
 | `direction` | `columns`, `rows` | `edit.fillSeries` |
 | `element` | `title`, `legend`, `dataLabels`, `gridlines`, `axisTitles`, `smooth` | `chart.addElement` |
 | `end` | `start`, `end` | `drawing.reconnect` |
@@ -91,7 +90,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-202 commands, by menu.
+199 commands, by menu.
 
 ### File
 
@@ -99,20 +98,16 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `path` file
 - `file.saveAs` (writes): Saves the workbook under a new path and makes that the workbook's path; the extension picks the format.
   - `path` file, required
-- `file.saveCopy` (reads): Writes a copy of the workbook in its own format (.xlsx) to `path`, or answers it as base64 `data` without one; the open workbook keeps its file and its unsaved state.
-  - `path` file
 - `file.properties` (reads, writes with `set`): Answers the workbook's facts (sheets, cells with data, formulas, when it was made and changed) and its document properties (title, subject, author, company, keywords, description); with `set` it changes those properties, which are saved with the file.
   - `set` object, The properties to change, such as {"title": "Budget"}: title, subject, author, company, keywords, description
-- `file.print` (reads): Renders what would print (the active sheet, the sheets `pages` names, or some cells) as PDF and answers it as base64 with the page count, for the host's print; with `path` it writes the PDF there.
-  - `cells` string, Only these cells, in A1 notation such as B2:D10 (of the active sheet) or Data!B2:D10; default: the sheet's print area or used range
-  - `fitToPage` boolean
-  - `pages` string, The sheets to print, by their position from 1, such as 1-3,5; default: the active sheet
-  - `path` file
+
+### Window
+
+- `window.activate` (reads): Brings the open window with the given index (from view.switchWindows) to the front.
+  - `index` integer, required, a position counted from 0 (the first is 0)
 
 ### (no menu)
 
-- `file.saveBytes` (reads): Encodes the workbook without writing a file and answers it as base64 in the chosen format (xlsx, csv, tsv, json or html).
-  - `format` string
 - `range.setValues` (writes): Writes a block of values starting at the range's top-left cell, one inner list per row; strings starting with = become formulas. The fastest way to fill a table.
   - `range` string, like A1
   - `sheet` integer or string, read by the command beside its listed parameters
@@ -322,11 +317,6 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `name` string, required
 - `data.scenarioSummary` (writes): Inserts a Scenario Summary sheet comparing each scenario's changing cells and the given result cells.
   - `resultCells` string, cells in A1 notation such as B2 or B2:D10, optionally with a sheet (Sheet2!A1)
-
-### Window
-
-- `window.activate` (reads): Brings the open window with the given index (from view.switchWindows) to the front.
-  - `index` integer, required, a position counted from 0 (the first is 0)
 
 ### Home > Editing > Find & Select
 
@@ -544,7 +534,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `style` string, like TableStyleMedium2
 - `pivot.insert` (writes): Creates a pivot table from a source range or table (default: around the selection) on a new sheet or at a destination, optionally with rows, columns and values.
   - `columns` json[], [..]
-  - `destination` string, one of `new` | `Sheet1!H3`, default: new sheet before the current one, report at A3
+  - `destination` string, a cell in A1 notation, on any sheet, such as Sheet1!H3, or new: a new sheet before the current one, the report at A3; default new
   - `filters` json[], [field]
   - `name` string
   - `replace` boolean
