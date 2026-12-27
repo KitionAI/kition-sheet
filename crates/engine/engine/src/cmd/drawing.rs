@@ -311,11 +311,19 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
     if o.placement.kind != dm::PlacementKind::Cell {
         return Err(fail("drawing.insert", DrawingError::unsupported("placement.kind", "objects on a sheet are anchored to cells")));
     }
+    let mode = match o.placement.extra.get("mode") {
+        None => None,
+        Some(mode) => Some(
+            mode.as_str()
+                .and_then(anchor_mode)
+                .ok_or_else(|| fail("drawing.insert", DrawingError::invalid("mode is moveAndSize, moveOnly or absolute")))?,
+        ),
+    };
     if o.kind == dm::ObjectKind::Chart {
-        return insert_chart(s, p, &o, sheet_index);
+        return insert_chart(s, p, &o, sheet_index, mode);
     }
     if o.kind == dm::ObjectKind::Picture {
-        return insert_picture(s, p, &o, sheet_index);
+        return insert_picture(s, p, &o, sheet_index, mode);
     }
     if o.kind == dm::ObjectKind::Ink {
         return Err(fail("drawing.insert", DrawingError::unsupported("kind", "ink is drawn with drawing.ink")));
@@ -346,9 +354,8 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         style_refs: (!text_box).then(|| kition_sheet_xlsx::DEFAULT_SHAPE_STYLE.to_string()),
         ..Default::default()
     };
-    if let Some(mode) = o.placement.extra.get("mode").and_then(Json::as_str) {
-        shape.anchor.mode =
-            anchor_mode(mode).ok_or_else(|| fail("drawing.insert", DrawingError::invalid("mode is moveAndSize, moveOnly or absolute")))?;
+    if let Some(mode) = mode {
+        shape.anchor.mode = mode;
     }
     let base = DrawingObject { text: None, geometry: dm::Geometry::preset("rect"), ..to_drawing(sheet, &shape) };
     // What the command leaves out keeps the new shape's defaults.
@@ -373,7 +380,7 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
 /// selected ones), then the members given, as `drawing.describe` writes them. Its data are the cells' (DR16): categories and series
 /// given must be what the cells hold, as a description of a chart of those cells reads; otherwise
 /// nothing is inserted.
-fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Result<Json> {
+fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject, si: usize, mode: Option<AnchorMode>) -> Result<Json> {
     let spec = o.chart.clone().unwrap_or_default();
     let mut given = p.get("chart").cloned().unwrap_or_else(|| json!({}));
     // Its axes, as described for another chart, are this chart's main axes.
@@ -382,6 +389,9 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Resu
         fail("drawing.insert", DrawingError::unsupported("chart.kind", "insert a chart of a type and grouping the shared controls offer"))
     })?;
     let mut params = json!({ "kind": t, "subtype": sub, "sheet": si });
+    if let Some(mode) = mode {
+        params["mode"] = json!(mode_name(mode));
+    }
     if let Some(range) = p.get("range") {
         params["range"] = range.clone();
     }
@@ -425,7 +435,7 @@ fn insert_chart(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Resu
 /// by the host), or a picture the workbook holds, by the `media` id `drawing.describe` gives it;
 /// at `frame` (default: at the active cell, its own size up to 480 points wide), with
 /// `picture.description` as its alternative text. Answers its id.
-fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Result<Json> {
+fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize, mode: Option<AnchorMode>) -> Result<Json> {
     let picture = o.picture.clone().unwrap_or_default();
     let source = match (&picture.path, &picture.media) {
         (Some(path), None) => json!({ "path": path }),
@@ -460,11 +470,8 @@ fn insert_picture(s: &mut Session, p: &Json, o: &DrawingObject, si: usize) -> Re
     if let Some(alt) = picture.description {
         params["altText"] = json!(alt);
     }
-    if let Some(mode) = o.placement.extra.get("mode").and_then(Json::as_str) {
-        if anchor_mode(mode).is_none() {
-            return Err(fail("drawing.insert", DrawingError::invalid("mode is moveAndSize, moveOnly or absolute")));
-        }
-        params["mode"] = json!(mode);
+    if let Some(mode) = mode {
+        params["mode"] = json!(mode_name(mode));
     }
     // Its place: the cell under the frame's top-left corner and the offset within it.
     let placed = p.get("frame").filter(|f| f.get("x").is_some() || f.get("y").is_some()).map(|_| (o.frame.x.max(0.0), o.frame.y.max(0.0)));

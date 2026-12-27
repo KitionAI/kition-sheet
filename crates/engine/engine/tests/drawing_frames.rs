@@ -38,6 +38,45 @@ fn frame(s: &mut Session, id: u64) -> [f64; 4] {
     ["x", "y", "width", "height"].map(|key| read["objects"][0]["frame"][key].as_f64().unwrap())
 }
 
+/// A chart, a picture and a shape are each inserted with the placement they are given, and with none
+/// that there is not.
+#[test]
+fn an_object_is_inserted_with_the_placement_it_is_given() {
+    let mut s = session();
+    let picture = placed(&mut s, "D2")[1].1;
+    let media = s.execute("drawing.describe", json!({ "ids": [picture] })).unwrap()["objects"][0]["picture"]["media"].clone();
+    let frame_at = json!({ "x": 100, "y": 60, "width": 96, "height": 72 });
+    for given in [
+        json!({ "kind": "chart", "range": "A1:B3" }),
+        json!({ "kind": "picture", "picture": { "media": media } }),
+        json!({ "kind": "shape", "geometry": { "preset": "rect" } }),
+    ] {
+        let insert = |s: &mut Session, mode: Json| {
+            let mut params = given.clone();
+            (params["frame"], params["placement"]) = (frame_at.clone(), json!({ "kind": "cell", "mode": mode }));
+            s.execute("drawing.insert", params)
+        };
+        for (mode, y) in [("moveAndSize", 75.0), ("moveOnly", 75.0), ("absolute", 60.0)] {
+            let id: u64 = insert(&mut s, json!(mode)).unwrap()["id"].as_str().unwrap().parse().unwrap();
+            let read = s.execute("drawing.describe", json!({ "ids": [id] })).unwrap();
+            assert_eq!(read["objects"][0]["placement"]["mode"], json!(mode), "{given}");
+            s.execute("row.insert", json!({ "rows": "1:1" })).unwrap();
+            assert_eq!(frame(&mut s, id)[1], y, "{given} {mode} after a row above it");
+            s.execute("edit.undo", json!({})).unwrap();
+        }
+        let count = |s: &Session| {
+            let sheet = s.doc().unwrap().wb.sheet(0).unwrap();
+            sheet.charts.len() + sheet.images.len() + sheet.shapes.len()
+        };
+        let before = count(&s);
+        for mode in [json!("fixed"), json!(3)] {
+            let refused = insert(&mut s, mode.clone()).unwrap_err().to_string();
+            assert!(refused.contains("moveAndSize, moveOnly or absolute"), "{given} {mode}: {refused}");
+        }
+        assert_eq!(count(&s), before, "{given}: nothing is inserted");
+    }
+}
+
 /// The same workbook, saved as an Excel workbook and opened again.
 fn reopened(s: &mut Session) -> Session {
     let file = s.execute("file.saveBytes", json!({ "format": "xlsx" })).unwrap()["base64"].clone();

@@ -126,6 +126,7 @@
 - - A filter set on other cells, after the one of an Excel file is turned off, is saved without the conditions of that one that Sheet does not read.
 - - The check before a save, and the note of an export as an Excel workbook, name a filter that shows a text such as 12/01 without the dates that look like it: an Excel file has it as showing both.
 - - The list of a filter button on a column with more than 10,000 different values counts each of them in every row, and says how many rows hold values that are not listed (`unlisted` in `data.filterValues`).
+- - `drawing.insert` of a chart takes `placement.mode` (moveAndSize, moveOnly, absolute), as that of a picture and a shape does.
 
 ## 0.2.2026122601
 

@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-placement-of-an-inserted-chart
+feature: sheet.drawing.objects
+intent: >-
+  drawing.insert with a placement makes a chart that moves with its cells, or stays where it is on
+  the sheet, as it says; the placement of a chart was passed over without a word. A word that is no
+  placement is refused for a chart, a picture and a shape, and nothing is inserted.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: drawing_frames, filter: an_object_is_inserted_with_the_placement_it_is_given }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
