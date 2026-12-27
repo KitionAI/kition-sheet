@@ -148,7 +148,7 @@ fn value(wb: &Workbook, sheet: &Sheet, at: CellRef) -> Json {
 }
 
 /// A validation rule in the members `data.validation` takes, without those at their default.
-fn validation(wb: &Workbook, rule: &Validation) -> Option<Json> {
+fn validation(wb: &Workbook, sheet: usize, rule: &Validation) -> Option<Json> {
     let plain = serde_json::to_value(Validation::default()).ok()?;
     let Json::Object(mut members) = serde_json::to_value(rule).ok()? else { return None };
     // Whether a message is shown says nothing of a rule that has none.
@@ -156,7 +156,7 @@ fn validation(wb: &Workbook, rule: &Validation) -> Option<Json> {
     members.retain(|name, member| name == "kind" || (name != "ranges" && *member != plain[name.as_str()] && !(silent && name == "showInput")));
     for (name, kept) in [("value", Some(&rule.f1)), ("secondValue", rule.f2.as_ref())] {
         if let Some(kept) = kept.filter(|kept| !kept.is_empty()) {
-            members.insert(name.into(), bound(wb, rule.kind, kept));
+            members.insert(name.into(), bound(wb, sheet, rule.kind, kept));
         }
     }
     members.insert("range".into(), json!(joined(&rule.ranges)));
@@ -164,12 +164,13 @@ fn validation(wb: &Workbook, rule: &Validation) -> Option<Json> {
 }
 
 /// The bound a rule of `kind` keeps as `kept`, as `data.validation` takes it: a number, a date or a
-/// time in its text, a list's entries (`Yes,No`), or a formula with its `=`.
-fn bound(wb: &Workbook, kind: ValidationKind, kept: &str) -> Json {
+/// time in its text, a list's entries (`Yes,No`, in quotes where they would be taken for something
+/// else), or a formula with its `=`.
+fn bound(wb: &Workbook, sheet: usize, kind: ValidationKind, kept: &str) -> Json {
     let body = kept.trim().trim_start_matches('=');
     if kind == ValidationKind::List {
-        if let Some(entries) = body.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) {
-            return json!(entries.replace("\"\"", "\""));
+        if body.starts_with('"') {
+            return json!(kition_sheet_engine::cmd::data::list_source_as_typed(wb, sheet, body));
         }
         let cells = kept.trim().starts_with('=')
             || body.contains('!')
@@ -218,7 +219,8 @@ fn drawings(sheet: &Sheet) -> Vec<Json> {
 
 /// Sheet `sheet` with the cells of `range`, of all that is `asked` for; `named` when the agent named
 /// that range, which then lists every cell, the empty ones too. If a list would be cut,
-/// return a smaller last cell to try so the range and its continuation stay accurate.
+/// return a smaller last cell to try so the range and its continuation stay accurate. One cell cannot
+/// be made smaller: of its rules the first ones are listed, and `more` says how many there are.
 fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named: bool, formats: &mut Formats) -> Result<Json, CellRef> {
     // Merges and rules need not be stored in cell order. Narrow the range, not the lists.
     let within = |area: &RangeRef| area.intersection(&range).is_some();
@@ -308,7 +310,21 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
     if !merges.is_empty() {
         out["merges"] = json!(merges);
     }
-    let rules: Vec<Json> = rules.filter_map(|rule| validation(wb, rule)).collect();
+    let index = wb.sheet_index(&sheet.name).unwrap_or_default();
+    let covering = rules.clone().count();
+    let mut rules: Vec<Json> = rules.take(LISTED).filter_map(|rule| validation(wb, index, rule)).collect();
+    if range.count() == 1 {
+        let mut room = LIMIT.saturating_sub(out.to_string().len());
+        let fits = rules.iter().take_while(|rule| {
+            let size = rule.to_string().len() + 1;
+            let fits = size <= room;
+            room = room.saturating_sub(size);
+            fits
+        });
+        let fits = fits.count().max(1);
+        rules.truncate(fits);
+    }
+    let listed = rules.len();
     if !rules.is_empty() {
         out["validations"] = json!(rules);
     }
@@ -317,8 +333,15 @@ fn listed(wb: &Workbook, sheet: &Sheet, range: RangeRef, asked: RangeRef, named:
         out["protected"] = json!(true);
         out["unlocked"] = json!(joined(&unlocked.into_iter().map(|(area, ())| area).collect::<Vec<_>>()));
     }
+    let mut left = Vec::new();
+    if covering > listed {
+        left.push(format!("the first {listed} of {covering} validation rules of {} shown: a cell has the first one that covers it", range.a1()));
+    }
     if range != asked {
-        out["more"] = json!(more(sheet, Some(range), asked));
+        left.push(more(sheet, Some(range), asked));
+    }
+    if !left.is_empty() {
+        out["more"] = json!(left.join("; "));
     }
     Ok(out)
 }

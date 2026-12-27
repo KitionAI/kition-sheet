@@ -771,6 +771,61 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A list of one word is that entry, or the cells of the name it is: a name a colleague defined since
+/// the read would change what the rule means.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_of_one_word_holds_whether_it_is_a_name() {
+    let f = Fixture::new();
+    let basis = f.basis().await;
+    f.colleague(&[("name.define", json!({"name":"Options","refersTo":"=Data!$A$1:$A$3"}))]);
+    let before = f.bytes();
+    let list = |value: &str| json!({"range":"Data!D1","kind":"list","value":value});
+    let refused = f.run(basis.clone(), "data.validation", list("Options")).await.expect_err("the word became a name");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+    f.run(basis, "data.validation", list("Yes,No")).await.unwrap();
+    f.shutdown().await;
+}
+
+/// A name's reference without a sheet takes the name of the sheet in view: a rename since the read is
+/// a change to it, and another cell is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_holds_the_sheet_its_reference_takes() {
+    let define = || json!({"name":"Rate","refersTo":"=$B$7"});
+    let f = Fixture::new();
+    let basis = f.basis().await;
+    f.colleague(&[("sheet.rename", json!({"sheet":"Data","name":"Archive"}))]);
+    let before = f.bytes();
+    let refused = f.run(basis, "name.define", define()).await.expect_err("the sheet has another name");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+    let basis = f.basis().await;
+    f.colleague(&[("range.setValues", json!({"range":"Archive!B7","values":[["99"]]}))]);
+    f.run(basis, "name.define", define()).await.unwrap();
+    f.shutdown().await;
+}
+
+/// A sort moves the cells' links: one a colleague put on a sorted row since the read is a change the
+/// sort was not planned with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sort_holds_the_links_it_moves() {
+    let sort = || ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]}));
+    let link = ("link.insert", json!({"cell":"Data!A6","target":"https://example.com/6"}));
+    let f = Fixture::new();
+    f.colleague(std::slice::from_ref(&link));
+    let basis = f.basis().await;
+    f.colleague(&[("link.insert", json!({"cell":"Data!A6","target":"https://example.com/other"}))]);
+    let before = f.bytes();
+    let (command, params) = sort();
+    let refused = f.run(basis, command, params).await.expect_err("the link changed since the read");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+
+    let (command, params) = sort();
+    f.run(f.basis().await, command, params).await.unwrap();
+    f.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn named_cell_writes_follow_identity_and_hold_definition_and_content() {
     for change in ["unrelated", "other-name", "before", "rename-sheet", "destination", "definition", "delete", "rename-name", "picture"] {

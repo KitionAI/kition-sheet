@@ -734,8 +734,8 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
     Ok((s, rels))
 }
 
-/// What stands in the file for `value`: `#CIRC!` is 0; `#SPILL!` and `#CALC!` are not error codes of
-/// the file format (readers refuse a file that caches them), and are `#VALUE!`.
+/// The value a file holds for `value`: #SPILL! and #CALC! are not error codes of the file format
+/// (readers refuse a file that caches them) and are #VALUE!, and a circular reference is 0.
 pub(crate) fn in_file(value: Value) -> Value {
     match value {
         Value::Error(CellError::Circ) => Value::Number(0.0),

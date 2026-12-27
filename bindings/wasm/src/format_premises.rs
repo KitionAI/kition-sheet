@@ -15,6 +15,12 @@ fn extend(under: &mut Under, other: Under) {
     under.within.extend(other.within);
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread read the lines' layouts.
+    static LAYOUT_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn style_command(command: &str, params: &Value) -> bool {
     match command {
         "format.bold"
@@ -198,6 +204,8 @@ impl SheetDocument {
         if !names.is_empty() && !names.iter().any(|name| matches!(name.as_str(), "layout" | "fit" | "style" | "outline" | "hidden")) {
             return Ok(());
         }
+        #[cfg(test)]
+        LAYOUT_READS.set(LAYOUT_READS.get() + 1);
         let state = self.doc_state()?;
         let Some(kdm) = state.kdm() else { return Ok(()) };
         let requested: std::collections::HashSet<&str> = requested.iter().filter_map(Value::as_str).collect();
@@ -469,5 +477,74 @@ impl SheetDocument {
         under.premises.push(premise("workbook", styles));
         merged(&mut under);
         Ok(Some(under))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kition_kit::KitDocument;
+
+    use super::*;
+    use crate::axis_premises::fields_of;
+
+    /// A workbook with styled, merged, wrapped, formula, sized and hidden lines, its KDM state made.
+    fn workbook() -> SheetDocument {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        for (command, params) in [
+            ("range.setValues", json!({"range":"A1","values":[["Item","Cost"],["Rent \"x\"",1200.5],["税\nline",-0.1],["","=SUM(B2:B3)"]]})),
+            ("format.bold", json!({"range":"A1:B1","bold":true})),
+            ("format.fillColor", json!({"range":"B2:C5","color":{"rgb":"#FFCC00"}})),
+            ("format.wrapText", json!({"range":"A3","wrap":true})),
+            ("cell.merge", json!({"range":"C6:D7"})),
+            ("row.setHeight", json!({"rows":"2:2","height":33.3})),
+            ("column.setWidth", json!({"cols":"B:B","width":77.7})),
+            ("row.hide", json!({"rows":"5:5"})),
+            ("table.insert", json!({"range":"A10:B12","name":"Sales","header":true})),
+        ] {
+            doc.execute(command, params).unwrap_or_else(|error| panic!("{command}: {error}"));
+        }
+        doc.version().unwrap();
+        doc
+    }
+
+    /// `contents` holds the same facts read alone, with every value, and with every value named.
+    #[test]
+    fn axis_contents_do_not_depend_on_what_else_is_asked() {
+        let doc = workbook();
+        let read = |names: &[String]| {
+            let found = doc.premise_derived(&[], names).unwrap();
+            found.iter().find(|value| value.id == "axis:all").unwrap().values["contents"].clone()
+        };
+        let all = doc.premise_derived(&[], &[]).unwrap();
+        let mut names: Vec<String> = all.iter().flat_map(|value| value.values.keys().cloned()).collect();
+        names.extend(["headerReferences", "spellingHeader", "formulaInputs", "conditionalAreas"].map(str::to_owned));
+        let (every, named) = (read(&[]), read(&names));
+        assert_eq!(every, named);
+        // Read alone it computes the lines' values itself.
+        let alone = read(&["contents".into()]);
+        let lines = |contents: &Value| contents["lines"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+        assert_eq!(lines(&every), lines(&alone));
+        assert!(lines(&every).len() >= 11, "{every}");
+        for line in lines(&alone) {
+            let (every, alone) = (fields_of(&every, &line).unwrap(), fields_of(&alone, &line).unwrap());
+            assert!(alone["~layout"].is_string(), "{line}");
+            for (name, value) in alone.as_object().unwrap() {
+                assert_eq!(&every[name], value, "{line} {name}");
+            }
+        }
+    }
+
+    /// A whole read computes the lines' layouts once: `contents` repeats what was just computed,
+    /// also when the values are named, as the host names them.
+    #[test]
+    fn a_whole_read_computes_the_layouts_once() {
+        let doc = workbook();
+        let all = doc.premise_derived(&[], &[]).unwrap();
+        let named: Vec<String> = all.iter().flat_map(|value| value.values.keys().cloned()).collect();
+        for names in [Vec::new(), named] {
+            LAYOUT_READS.set(0);
+            doc.premise_derived(&[], &names).unwrap();
+            assert_eq!(LAYOUT_READS.get(), 1, "{} names", names.len());
+        }
     }
 }

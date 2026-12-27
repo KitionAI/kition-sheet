@@ -63,7 +63,7 @@ pub fn rename(e: &Expr, old: &str, new: &str) -> Option<Expr> {
 
 /// [`rename`] for several names in one step: `to` has the new name of one, `None` where it stays.
 pub fn rename_each(e: &Expr, to: &dyn Fn(&str) -> Option<String>) -> Option<Expr> {
-    let renamed = named(e.clone(), &unknown, &mut |name, of, called| if of.is_none() && !called { to(&name).unwrap_or(name) } else { name });
+    let renamed = named(e.clone(), &unknown, &mut |name, of, called| if of.is_none() && called.is_none() { to(&name).unwrap_or(name) } else { name });
     (uses(&renamed, &unknown) == uses(e, &unknown)).then_some(renamed)
 }
 
@@ -82,8 +82,9 @@ pub fn own(e: &Expr) -> Vec<String> {
 }
 
 /// The names in `e` that are not its own: those of the workbook, and the functions it calls, each with
-/// whether it is called as one.
-pub fn of_others(e: &Expr, names: Names) -> Vec<(String, bool)> {
+/// how many arguments it has where it is called as one. LET and LAMBDA, which give the names, are left
+/// out where there are any.
+pub fn of_others(e: &Expr, names: Names) -> Vec<(String, Option<usize>)> {
     let mut out = Vec::new();
     if gives(e) {
         named(e.clone(), names, &mut |name, of, called| {
@@ -94,8 +95,8 @@ pub fn of_others(e: &Expr, names: Names) -> Vec<(String, bool)> {
         });
     } else {
         e.walk(&mut |e| match e {
-            Expr::Name(name) => out.push((name.clone(), false)),
-            Expr::Call(name, _) => out.push((name.clone(), true)),
+            Expr::Name(name) => out.push((name.clone(), None)),
+            Expr::Call(name, args) => out.push((name.clone(), Some(args.len()))),
             _ => {}
         });
     }
@@ -107,7 +108,8 @@ pub fn of_others(e: &Expr, names: Names) -> Vec<(String, bool)> {
 pub fn texts_given_to(e: &Expr, function: &str, names: Names) -> Vec<String> {
     // Not the name of a function.
     const OTHERS: &str = "\0";
-    let own = gives(e).then(|| named(e.clone(), names, &mut |name, of, called| if called && of.is_some() { OTHERS.to_owned() } else { name }));
+    let own =
+        gives(e).then(|| named(e.clone(), names, &mut |name, of, called| if called.is_some() && of.is_some() { OTHERS.to_owned() } else { name }));
     let mut out = Vec::new();
     own.as_ref().unwrap_or(e).walk(&mut |e| {
         if let Expr::Call(called, args) = e
@@ -138,8 +140,9 @@ fn uses(e: &Expr, names: Names) -> Vec<Option<usize>> {
 }
 
 /// `e` with each of its names as `say` has it. That is told which of those the formula gives it is,
-/// where it is given and where it is used, or `None`; and whether it is called as a function is.
-fn named(e: Expr, names: Names, say: &mut dyn FnMut(String, Option<usize>, bool) -> String) -> Expr {
+/// where it is given and where it is used, or `None`; and with how many arguments it is called, where it
+/// is called as a function is.
+fn named(e: Expr, names: Names, say: &mut dyn FnMut(String, Option<usize>, Option<usize>) -> String) -> Expr {
     Walk { given: Vec::new(), count: 0, names, say }.expr(e)
 }
 
@@ -245,7 +248,7 @@ struct Walk<'a> {
     given: Vec<(String, usize, Kind)>,
     count: usize,
     names: Names<'a>,
-    say: &'a mut dyn FnMut(String, Option<usize>, bool) -> String,
+    say: &'a mut dyn FnMut(String, Option<usize>, Option<usize>) -> String,
 }
 
 impl Walk<'_> {
@@ -259,8 +262,8 @@ impl Walk<'_> {
     }
 
     /// `called` with the prefix is no function's name, whatever the value is.
-    fn used(&mut self, used: String, called: bool) -> String {
-        let own = |kind: &Kind| !called || kind.may_be_lambda() || name(&used).is_some();
+    fn used(&mut self, used: String, called: Option<usize>) -> String {
+        let own = |kind: &Kind| called.is_none() || kind.may_be_lambda() || name(&used).is_some();
         let of = self.own(&used).filter(|(.., kind)| own(kind)).map(|(_, number, _)| *number);
         (self.say)(used, of, called)
     }
@@ -279,7 +282,7 @@ impl Walk<'_> {
                 Expr::Name(name) if i < last && (function == "LAMBDA" || i % 2 == 0) => {
                     let number = self.count;
                     self.count += 1;
-                    out.push(Expr::Name((self.say)(name.clone(), Some(number), false)));
+                    out.push(Expr::Name((self.say)(name.clone(), Some(number), None)));
                     if function == "LET" {
                         waits = Some((name, number));
                     } else {
@@ -299,7 +302,7 @@ impl Walk<'_> {
 
     fn expr(&mut self, e: Expr) -> Expr {
         match e {
-            Expr::Name(name) => Expr::Name(self.used(name, false)),
+            Expr::Name(name) => Expr::Name(self.used(name, None)),
             Expr::Array(rows) => Expr::Array(rows.into_iter().map(|row| self.all(row)).collect()),
             Expr::Unary(op, e) => Expr::Unary(op, Box::new(self.expr(*e))),
             Expr::Paren(e) => Expr::Paren(Box::new(self.expr(*e))),
@@ -319,11 +322,12 @@ impl Walk<'_> {
             }
             Expr::Call(function, args) if function == "LET" || function == "LAMBDA" => self.gives(function, args, Vec::new()),
             Expr::Call(function, mut args) => {
+                let count = args.len();
                 let own = self.own(&function).is_some_and(|(.., kind)| kind.may_be_lambda() || name(&function).is_some());
                 let handed = if own { None } else { handed(&function, &args, &|e| self.kind(e)) };
                 let lambda = if handed.is_some() { args.pop() } else { None };
                 // A LAMBDA is called by the name LET gives it.
-                let function = self.used(function, true);
+                let function = self.used(function, Some(count));
                 let mut args = self.all(args);
                 if let Some(Expr::Call(lambda, of)) = lambda {
                     args.push(self.gives(lambda, of, handed.unwrap_or_default()));

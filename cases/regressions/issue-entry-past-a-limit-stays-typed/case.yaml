@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-entry-past-a-limit-stays-typed
+feature: sheet.cells.entry
+intent: >-
+  An entry past one of the limits of a cell, a formula or a rule is refused with the place, the
+  limit and the length it has, a fill of many cells at the first of them, and what a person typed
+  stays in the cell with the reason beside it. The refusal did not say how long the entry was, and
+  it was gone.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of an entry of 32,768 characters typed into a cell"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: excel_limits, filter: a_refusal_names_the_place_the_limit_and_the_length }
+  - cargo-test: { package: kition-sheet-engine, test: excel_limits, filter: a_fill_of_many_cells_is_refused_at_the_first }
+  - cargo-test: { package: kition-sheet-engine, test: excel_limits, filter: a_rule_whose_formula_does_not_parse_is_held_to_the_length }
+  - cargo-test: { package: kition-sheet-kit, filter: an_entry_past_a_limit_stays_typed }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

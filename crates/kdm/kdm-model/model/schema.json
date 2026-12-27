@@ -482,7 +482,7 @@
         "conditionalRanges": { "premiseOnly": true, "description": "Bounded numeric rule-area ranges used to compare conditional-format clear intersection decisions" },
         "hiddenCount": { "description": "Number of hidden rows, as reported by filtering" },
         "hiddenRows": { "premiseOnly": true, "description": "Digest of hidden row positions cleared by filter removal" },
-        "sortObjects": { "premiseOnly": true, "description": "Digest of floating object anchors that move with cells" },
+        "sortObjects": { "premiseOnly": true, "description": "Digest of what moves with cells: floating object anchors and links" },
         "ink": { "description": "Ink strokes in sheet coordinates, derived from owned strokes and row/column geometry" }
       }
     },

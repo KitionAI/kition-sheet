@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-pivot-filter-of-an-error-item
+feature: sheet.pivot.tables
+intent: >-
+  A filter or a collapsed item of a pivot table that names an error the file format lacks (#SPILL!,
+  #CALC!, #CIRC!) names the item the file has for it after a save. The item had another name in the
+  file, and the filter and the collapsed item did not find it.
+layer: gate
+dimension: conversion
+source:
+  kind: synthetic
+  from: "a pivot table filtered by #SPILL! and saved as .xlsx"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: filters_and_collapsed_items_find_the_errors_a_cache_holds_as_others }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

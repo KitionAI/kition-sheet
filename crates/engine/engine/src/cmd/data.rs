@@ -448,6 +448,16 @@ fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_co
         cx.structural = true;
         Ok(Json::Null)
     })?;
+    // The formulas that moved have their results only now, and a filter shows rows by what they
+    // answer: it runs again when it reads other values than it did above.
+    let state = s.doc()?;
+    if state.wb.sheet(sheet).is_some_and(|sh| criteria_stale(&state.wb, sh)) {
+        edit(s, |cx| {
+            reapply_criteria(&mut cx.wb, sheet);
+            cx.structural = true;
+            Ok(())
+        })?;
+    }
     Ok(json!({"sorted": body.a1()}))
 }
 
@@ -872,6 +882,13 @@ pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &[FilterS
     for scope in filter_scopes(sh).into_iter().filter(lost) {
         apply_scope(wb, sheet, &scope);
     }
+}
+
+/// Whether a filter with criteria would show or hide other rows than it does, were it to run now.
+fn criteria_stale(wb: &Workbook, sh: &Sheet) -> bool {
+    let hidden = |row: &u32| sh.rows.get(row).is_some_and(|info| info.hidden);
+    let mut scopes = filter_scopes(sh).into_iter().filter(|f| !f.criteria.is_empty());
+    scopes.any(|f| filtered_rows(wb, sh, f.range, &f.criteria).iter().any(|(row, hide)| *hide != hidden(row)))
 }
 
 /// Applies one table's filter (its rows all show again when it has no criteria).
@@ -1331,11 +1348,8 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         for (c, t) in out {
-            // A part that begins like a formula and is none (`=1+`) is the text it was.
-            let cell = super::edit::input_to_cell(&t, to, c, &mut cx.wb).unwrap_or_else(|_| {
-                let style = cx.wb.sheet(to).map(|sh| sh.style_id(c)).unwrap_or_default();
-                Some(Cell { value: Value::text(t.as_str()), formula: None, style, rich: None })
-            });
+            // A piece that is no formula stays as the text it was.
+            let cell = super::edit::input_or_text(&t, to, c, &mut cx.wb);
             let shm = cx.sheet_mut(to)?;
             match cell {
                 Some(x) => shm.set_cell(c, x),
@@ -1451,16 +1465,15 @@ fn bound_param(p: &Json, key: &str) -> Result<Option<String>> {
     }
 }
 
-/// Excel refuses a workbook whose list holds more typed characters.
-const LIST_TOO_LONG: &str =
-    "A list typed into a rule takes at most 255 characters (Excel's limit): put the entries in cells and give their range (\"=Lists!A1:A300\").";
-
-/// Whether a list's source is a reference, a defined name or a table's, which may be given
-/// without `=`.
+/// Whether a list's source is a reference, a defined name (also one of another sheet,
+/// `Lists!Options`) or a table's, which may be given without `=`.
 fn names_cells(wb: &Workbook, sheet: usize, source: &str) -> bool {
     match kition_sheet_formula::parse(source) {
         Ok(Expr::Ref(_)) => true,
-        Ok(Expr::Name(name)) => wb.name(&name, sheet).is_some() || wb.table(&name).is_some(),
+        Ok(Expr::Name(name)) => match super::split_sheet(&name) {
+            (Some(scope), bare) => wb.sheet_index(&scope).is_some_and(|scope| wb.name(bare, scope).is_some()),
+            (None, bare) => wb.name(bare, sheet).is_some() || wb.table(bare).is_some(),
+        },
         _ => false,
     }
 }
@@ -1508,9 +1521,6 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
             Ok(Expr::Text(quoted)) => quoted.to_string(),
             _ => body,
         };
-        if entries.encode_utf16().count() > 255 {
-            return Err(bad(CMD, LIST_TOO_LONG));
-        }
         return Ok(Validation::quoted_list(&entries));
     }
     // A date or a time is read as a cell reads one that is typed, and kept as its number: as a
@@ -1589,6 +1599,10 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
     } else {
         bound_param(p, "secondValue")?.map(|text| text.trim_start_matches('=').to_string())
     };
+    // The file has the second bound also where the rule does not compare with it.
+    if let Some(reason) = f2.as_deref().and_then(|f2| kition_sheet_calc::argument_count_error(&kition_sheet_formula::parse(f2).ok()?)) {
+        return Err(bad(CMD, format!("`secondValue`: {reason}")));
+    }
     let dv = Validation {
         ranges: ranges.clone(),
         kind,
@@ -1625,8 +1639,8 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
 /// List entries of a list validation (literal or from a range).
 pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation) -> Vec<String> {
     let f = dv.f1.trim();
-    if f.starts_with('"') || (!f.contains('!') && kition_sheet_formula::parse(f).map(|e| !matches!(e, Expr::Ref(_) | Expr::Name(_))).unwrap_or(true))
-    {
+    let cells = |e| matches!(e, Expr::Ref(_) | Expr::Name(_) | Expr::Call(..));
+    if f.starts_with('"') || (!f.contains('!') && !kition_sheet_formula::parse(f).is_ok_and(cells)) {
         // In a quoted list a quote is written twice.
         let entries = match f.strip_prefix('"').and_then(|f| f.strip_suffix('"')) {
             Some(quoted) => quoted.replace("\"\"", "\""),

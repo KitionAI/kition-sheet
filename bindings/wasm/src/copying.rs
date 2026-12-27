@@ -201,13 +201,16 @@ impl SheetDocument {
 }
 
 /// Whether `range` of sheet `sheet` holds in `now` what it held in `then`: the same workbook, or
-/// the same cells (values, formulas, formatting) in it.
+/// the same cells (values, formulas, formatting) and links in it.
 fn unchanged(then: &Arc<Workbook>, now: &Arc<Workbook>, sheet: usize, range: RangeRef) -> bool {
-    if Arc::ptr_eq(then, now) {
+    let (Some(old), Some(new)) = (then.sheets.get(sheet), now.sheets.get(sheet)) else { return false };
+    if Arc::ptr_eq(old, new) {
         return true;
     }
-    let (Some(old), Some(new)) = (then.sheet(sheet), now.sheet(sheet)) else { return false };
     if old.name != new.name {
+        return false;
+    }
+    if !links(old, range).eq(links(new, range)) {
         return false;
     }
     let mut count = 0usize;
@@ -221,4 +224,9 @@ fn unchanged(then: &Arc<Workbook>, now: &Arc<Workbook>, sheet: usize, range: Ran
         }
     }
     new.cells.iter_range(range).take(count + 1).count() == count
+}
+
+/// The links of the cells of `range`, in order.
+fn links(sheet: &Sheet, range: RangeRef) -> impl Iterator<Item = (&CellRef, &Hyperlink)> {
+    sheet.hyperlinks.range(range.start..=range.end).filter(move |(cell, _)| range.contains(**cell))
 }

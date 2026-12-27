@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-links-of-a-moved-block
+feature: sheet.edit.clipboard
+intent: >-
+  A block dragged over cells of its own takes each link along once, and a cut that fills an area
+  gives each cell the link. A cut that would land past the edge of the sheet is refused and changes
+  nothing. Paste Link copies no link, and a copy ends when a link of a copied cell changes. Links
+  moved twice, and cells past the edge were lost.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "a block dragged one row down, and a cut pasted in the last row"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: a_drag_over_its_own_cells_moves_each_link_once }
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: a_cut_that_fills_an_area_gives_each_cell_the_link }
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: a_cut_past_the_edge_is_refused_and_loses_nothing }
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: paste_link_makes_no_copy_of_the_hyperlink }
+  - cargo-test: { package: kition-sheet-kit, filter: clipboard_marks_end_when_a_copied_cells_link_changes }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

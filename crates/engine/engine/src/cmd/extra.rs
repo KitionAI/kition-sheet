@@ -935,16 +935,16 @@ fn from_csv(s: &mut Session, p: &Json) -> Result<Json> {
     let name = str_param(p, "sheet").map(str::to_string).or_else(|| {
         str_param(p, "path").and_then(|x| std::path::Path::new(x).file_stem().and_then(|f| f.to_str()).map(|f| f.chars().take(31).collect()))
     });
-    // A value past one of Excel's limits refuses the import before anything is made, so that the
-    // workbook and its undo and redo steps stay as they were: the values long enough to pass one
-    // are tried on a workbook of their own.
-    let long = |value: &Json| match value {
-        Json::String(text) => text.len() > crate::limits::SAFE_FORMULA_BYTES,
+    // A formula that does not hold and a value past one of Excel's limits refuse the import before
+    // anything is made, so that the workbook and its undo and redo steps stay as they were: the
+    // values that may be one are tried on a workbook of their own.
+    let tried = |value: &Json| match value {
+        Json::String(text) => text.starts_with(['=', '+', '-']) || text.len() > crate::limits::SAFE_FORMULA_BYTES,
         Json::Array(_) | Json::Object(_) => true,
         _ => false,
     };
-    if rows.iter().flatten().any(long) {
-        let values: Vec<Vec<Json>> = rows.iter().map(|row| row.iter().map(|v| if long(v) { v.clone() } else { Json::Null }).collect()).collect();
+    if rows.iter().flatten().any(tried) {
+        let values: Vec<Vec<Json>> = rows.iter().map(|row| row.iter().map(|v| if tried(v) { v.clone() } else { Json::Null }).collect()).collect();
         let mut trial = crate::Session::new();
         trial.prefs = s.prefs.clone();
         trial.new_workbook();

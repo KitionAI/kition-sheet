@@ -473,6 +473,59 @@ fn a_cache_holds_no_error_code_the_file_format_lacks() {
     }
 }
 
+/// The cache holds the values the file has for the cells: #SPILL! and #CALC! are not error codes of
+/// the format and are #VALUE!, and a circular reference is 0. A filter and the collapsed items name
+/// them as the pivot table does, and still find them; what the file does not tell apart is one item.
+#[test]
+fn filters_and_collapsed_items_find_the_errors_a_cache_holds_as_others() {
+    use kition_sheet_core::CellError;
+    let mut wb = Workbook::new();
+    let s = wb.sheet_mut(0).unwrap();
+    let source = [
+        [Value::text("K"), Value::text("L"), Value::text("Total")],
+        [Value::Error(CellError::Spill), Value::Error(CellError::Calc), Value::number(10.0)],
+        [Value::Error(CellError::Value), Value::text("ok"), Value::number(5.0)],
+        [Value::text("ok"), Value::text("ok"), Value::number(90.0)],
+        [Value::Error(CellError::Circ), Value::text("ok"), Value::number(1.0)],
+    ];
+    for (r, row) in source.into_iter().enumerate() {
+        for (c, value) in row.into_iter().enumerate() {
+            s.cells.set(CellRef::new(r as u32, c as u32), Cell::value(value));
+        }
+    }
+    let shown = |source_col: &str, item: &str| PivotFilter { source_col: source_col.into(), selected: Some(vec![item.into()]) };
+    s.pivots.push(PivotTable {
+        id: 1,
+        source: "Sheet1!$A$1:$C$5".into(),
+        anchor: at("E4"),
+        rows: vec![PivotField { collapsed_items: vec!["#CIRC!".into()], ..field("K") }],
+        values: vec![PivotValue { source_col: "Total".into(), name: "Sum of Total".into(), ..PivotValue::default() }],
+        filters: vec![shown("K", "#SPILL!"), shown("L", "#CALC!")],
+        last_range: Some(rr("E4:F6")),
+        ..PivotTable::default()
+    });
+    let bytes = write_xlsx(&wb).unwrap();
+    let parts = unzip(&bytes);
+    let part = |name: &str| xml::parse(parts.get(name).unwrap()).unwrap();
+    let cache = part("xl/pivotCache/pivotCacheDefinition1.xml");
+    let items = |field: usize| -> Vec<(String, String)> {
+        let field = cache.child("cacheFields").unwrap().kids("cacheField").nth(field).unwrap();
+        field.child("sharedItems").unwrap().children.iter().map(|item| (item.name.clone(), item.attr("v").unwrap().to_owned())).collect()
+    };
+    let pair = |kind: &str, value: &str| (kind.to_owned(), value.to_owned());
+    assert_eq!(items(0), [pair("e", "#VALUE!"), pair("s", "ok"), pair("n", "0")]);
+    assert_eq!(items(1), [pair("e", "#VALUE!"), pair("s", "ok")]);
+    let records = part("xl/pivotCache/pivotCacheRecords1.xml");
+    let first: Vec<&str> = records.kids("r").map(|row| row.child("x").unwrap().attr("v").unwrap()).collect();
+    assert_eq!(first, ["0", "0", "1", "2"]);
+
+    let (back, _) = read_xlsx(&bytes).unwrap();
+    let pivot = &back.sheet(0).unwrap().pivots[0];
+    let selected = |name: &str| pivot.filters.iter().find(|f| f.source_col == name).and_then(|f| f.selected.clone());
+    assert_eq!((selected("K"), selected("L")), (Some(vec!["#VALUE!".to_owned()]), Some(vec!["#VALUE!".to_owned()])));
+    assert_eq!(pivot.rows[0].collapsed_items, ["0"]);
+}
+
 const PT_RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>"#;
 const PT_CACHE_RELS: &str = r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition" Target="../pivotCache/pivotCacheDefinition1.xml"/></Relationships>"#;
 

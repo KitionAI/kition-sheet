@@ -951,7 +951,8 @@ fn table_style(s: &mut Session, p: &Json) -> Result<Json> {
 /// Names rewritten by a table rename, excluding string literals, function names and those the formula
 /// gives itself.
 pub fn table_references(expr: &kition_sheet_formula::Expr) -> std::collections::BTreeSet<String> {
-    let others = kition_sheet_formula::given::of_others(expr, &kition_sheet_formula::given::unknown).into_iter().filter(|(_, called)| !called);
+    let others =
+        kition_sheet_formula::given::of_others(expr, &kition_sheet_formula::given::unknown).into_iter().filter(|(_, called)| called.is_none());
     let mut names: std::collections::BTreeSet<String> = others.map(|(name, _)| name.to_ascii_lowercase()).collect();
     expr.walk(&mut |node| {
         if let kition_sheet_formula::Expr::Struct(reference) = node {

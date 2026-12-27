@@ -384,8 +384,10 @@ impl SheetDocument {
                     .chain(sheet.shapes.iter().map(|object| (object.id, object.anchor)))
                     .filter(|(_, anchor)| anchor.mode != kition_sheet_engine::model::AnchorMode::Absolute)
                     .collect();
-                values
-                    .insert("sortObjects".into(), json!(kition_kit::session::sha256_hex(&serde_json::to_vec(&anchors).map_err(|e| e.to_string())?)));
+                // A cell's link goes with it, and one of a cell the body gets goes away.
+                let links: Vec<_> = sheet.hyperlinks.iter().collect();
+                let carried = serde_json::to_vec(&(anchors, links)).map_err(|e| e.to_string())?;
+                values.insert("sortObjects".into(), json!(kition_kit::session::sha256_hex(&carried)));
             }
             if !values.is_empty() {
                 found.push(DerivedValues { id, values });
@@ -872,6 +874,14 @@ impl SheetDocument {
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
                 window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             }
+            // A reference without a sheet takes the sheet in view.
+            if command == "name.define"
+                && matches!(scope, Some(None))
+                && let Some(refers) = params.get("refersTo").and_then(Value::as_str)
+                && kition_sheet_engine::formula::parse(refers).is_ok_and(|expr| expr.references().iter().any(|r| r.sheet == SheetSel::Current))
+            {
+                sheet_fields.push("name".into());
+            }
             if let Some(Some(scope)) = scope
                 && let Some(sheet) = wb.sheet(scope)
             {
@@ -912,6 +922,22 @@ impl SheetDocument {
             }
             sheet_fields.push("props.protection".into());
             under.objects.push(json!(sid));
+        }
+
+        // The one word of a list is a name when the workbook defines it, and an entry when not.
+        if validation
+            && params.get("kind").and_then(Value::as_str) == Some("list")
+            && let Some(word) = params.get("value").and_then(Value::as_str).filter(|value| !value.starts_with('='))
+            && let Ok(Expr::Name(word)) = kition_sheet_engine::formula::parse(word)
+        {
+            let bare = word.rsplit_once('!').map_or(word.as_str(), |(_, bare)| bare);
+            let definitions: Vec<usize> =
+                wb.names.iter().enumerate().filter(|(_, name)| name.name.eq_ignore_ascii_case(bare)).map(|(index, _)| index).collect();
+            if definitions.is_empty() {
+                under.premises.push(premise("workbook", ["names"]));
+            }
+            // One defined since the read is an object the read did not have.
+            self.name_definition_premises(&mut under, &definitions)?;
         }
 
         if fixed_axes {

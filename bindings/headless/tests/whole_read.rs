@@ -104,8 +104,8 @@ async fn one_inspect_reads_what_a_workbook_holds_in_the_forms_the_commands_take(
     assert_eq!(answers["rows"], json!([[1, "Name"], [2, "Done", true]]));
 }
 
-/// What one answer has no room for is said, each with how to read it: a long text, the columns and
-/// the rows past the ones listed, and the sheets after the ones that filled it.
+/// A read whose formulas do not all fit ends between two rows, and the reads its hints name have
+/// every formula once.
 #[tokio::test(flavor = "multi_thread")]
 async fn inspect_keeps_every_formula_in_the_rows_it_shows() {
     let ws = Workspace::new();
@@ -144,6 +144,8 @@ async fn inspect_keeps_every_formula_in_the_rows_it_shows() {
     assert!(part["more"].as_str().unwrap().contains("B21:Y21"));
 }
 
+/// What one answer has no room for is said, each with how to read it: a long text, the columns and
+/// the rows past the ones listed, and the sheets after the ones that filled it.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_is_cut_is_said_and_read_by_its_range() {
     let ws = Workspace::new();

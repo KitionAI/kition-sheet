@@ -59,6 +59,37 @@ fn inspect_keeps_all_rules_on_one_wide_row() {
     }
 }
 
+/// The rules of one cell cannot be read in parts: the first ones are listed, as many as of any
+/// range, and it is said how many there are and which one counts.
+#[test]
+fn inspect_lists_the_first_rules_of_a_cell_with_many() {
+    use kition_sheet_engine::model::{Validation, ValidationKind, Workbook};
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    let cell = CellRef::new(0, 0);
+    let rule =
+        |n: usize| Validation { ranges: vec![RangeRef::cell(cell)], kind: ValidationKind::List, f1: format!("\"A{n},B{n}\""), ..Default::default() };
+    sheet.validations = (0..1_000).map(rule).collect();
+    let says = "the first 100 of 1000 validation rules of A1 shown";
+    for asked in ["A1", "A1:B2"] {
+        let page = content::content(&wb, 0, true, Some(RangeRef::parse(asked).unwrap()));
+        let rules = page["validations"].as_array().unwrap();
+        assert_eq!((rules.len(), &rules[0]["value"], &page["range"]), (100, &json!("A0,B0"), &json!("A1")), "{asked}");
+        let more = page["more"].as_str().unwrap();
+        assert!(more.starts_with(says), "{more}");
+        // What is beside and below the cell is still named.
+        assert_eq!((more.contains("\"B1\""), more.contains("\"A2:B2\"")), (asked == "A1:B2", asked == "A1:B2"), "{more}");
+    }
+    // Rules with long messages: as many as one answer has room for.
+    for rule in &mut wb.sheet_mut(0).unwrap().validations {
+        rule.input_message = "m".repeat(1_000);
+    }
+    let page = content::content(&wb, 0, true, Some(RangeRef::cell(cell)));
+    let (rules, size) = (page["validations"].as_array().unwrap().len(), page.to_string().len());
+    assert!((30..100).contains(&rules) && size < 45_000, "{rules} rules in {size} bytes");
+    assert!(page["more"].as_str().unwrap().starts_with(&format!("the first {rules} of 1000 ")), "{}", page["more"]);
+}
+
 /// A workbook with a header, two numbers, and their sum.
 fn fixture() -> Vec<u8> {
     let mut doc = SheetDocument::create("Budget.xlsx", 0, 0).unwrap();
@@ -1681,6 +1712,7 @@ fn a_list_rule_reads_as_it_is_typed() {
         ("\"是,否\"", "是,否"),
         ("12\" pipe,Other", "12\" pipe,Other"),
         ("\"=A1\"", "\"=A1\""),
+        ("\"A1\"", "\"A1\""),
         ("=$A$1:$A$3", "$A$1:$A$3"),
         ("=OFFSET($A$1,0,0,2,1)", "=OFFSET($A$1,0,0,2,1)"),
     ] {
@@ -1689,6 +1721,43 @@ fn a_list_rule_reads_as_it_is_typed() {
         assert_eq!(rule["value"], json!(shown), "{typed}");
         doc.execute("data.validation", rule.clone()).unwrap();
         assert_eq!(get(&doc, "validation")["rule"], rule, "{typed}");
+        // As an agent reads the sheet too.
+        let wb = doc.session.doc().unwrap().wb.clone();
+        let mut read = content::content(&wb, 0, true, Some(RangeRef::parse("C1").unwrap()))["validations"][0].clone();
+        read["range"] = json!("C1");
+        doc.execute("data.validation", read.clone()).unwrap();
+        assert_eq!(get(&doc, "validation")["rule"], rule, "{typed} read as {read}");
+    }
+}
+
+/// An entry past a limit stays typed with the reason beside its cell, as a formula that does not
+/// parse does, also when it is typed for the whole selection; put right, it is entered.
+#[test]
+fn an_entry_past_a_limit_stays_typed() {
+    let mut doc = SheetDocument::create("Limits.xlsx", 0, 0).unwrap();
+    let formula = format!("=\"{}\"", "y".repeat(256));
+    let text = "x".repeat(32_768);
+    let enter = |doc: &mut SheetDocument, command: bool| doc.key("Enter", ToolMods { command, ..ToolMods::default() }, 1.0).unwrap();
+    for (typed, limit) in [(&formula, "at most 255 characters, not 256"), (&text, "at most 32767 characters, not 32768")] {
+        for all in [false, true] {
+            doc.execute("select.set", json!({ "range": "B2:B3" })).unwrap();
+            KitTools::text(&mut doc, typed, 1.0).unwrap();
+            enter(&mut doc, all);
+            assert_eq!((get(&doc, "editing"), get(&doc, "editText"), get(&doc, "active")), (json!(true), json!(typed), json!("B2")));
+            let error = get(&doc, "formulaError");
+            assert!(error.as_str().is_some_and(|e| e.contains(limit)), "{error}");
+            assert_eq!(value(&mut doc, "B2")["value"], json!(null), "nothing is entered");
+            doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+        }
+    }
+    doc.execute("select.set", json!({ "range": "B2:B3" })).unwrap();
+    KitTools::text(&mut doc, &text, 1.0).unwrap();
+    enter(&mut doc, true);
+    doc.key("Backspace", ToolMods::default(), 1.0).unwrap();
+    assert_eq!(get(&doc, "formulaError"), Json::Null, "gone once the text changes");
+    enter(&mut doc, true);
+    for cell in ["B2", "B3"] {
+        assert_eq!(value(&mut doc, cell)["value"].as_str().map(str::len), Some(32_767), "{cell}");
     }
 }
 
@@ -2471,6 +2540,26 @@ fn clipboard_marks_enter_pastes_once_and_typing_ends_the_copy() {
     doc.key("Enter", ToolMods::default(), 1.0).unwrap();
     assert_eq!(value(&mut doc, "H8")["value"], json!(null), "Enter only moves");
     assert_eq!(get(&doc, "active"), json!("H9"));
+}
+
+/// A change to the link of a copied cell ends the copy, as one to its value does: the link that was
+/// taken off does not come back with a paste.
+#[test]
+fn clipboard_marks_end_when_a_copied_cells_link_changes() {
+    let mut doc = SheetDocument::create("Ants.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "7" })).unwrap();
+    for cell in ["A1", "C3"] {
+        doc.execute("link.insert", json!({ "cell": cell, "target": "https://example.com" })).unwrap();
+    }
+    doc.execute("select.set", json!({ "range": "A1:B2" })).unwrap();
+    doc.execute("edit.copy", json!({})).unwrap();
+    doc.execute("edit.clearHyperlinks", json!({ "range": "C3" })).unwrap();
+    assert!(get(&doc, "copied").is_object(), "the link of another cell");
+    doc.execute("edit.clearHyperlinks", json!({ "range": "A1" })).unwrap();
+    assert_eq!(get(&doc, "copied"), Json::Null, "the copied cell's link went");
+    click(&mut doc, centre(2, 0), false);
+    doc.key("Enter", ToolMods::default(), 1.0).unwrap();
+    assert_eq!(value(&mut doc, "C1")["value"], json!(null), "Enter only moves");
 }
 
 /// Cmd dragging the border copies; Option (Alt) dragging moves.

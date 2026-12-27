@@ -1,5 +1,5 @@
 //! A sort takes each cell's link with the cell, and a formula it moves keeps its references that
-//! name a sheet.
+//! name a sheet. A filter then shows the rows by the values the sorted cells have.
 
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_engine::Session;
@@ -85,6 +85,32 @@ fn a_moved_formula_keeps_its_references_that_name_a_sheet() {
     assert_eq!(["C2", "C3", "C4"].map(|a| formula(&s, a)), ["B2+Other!A3", "B3+Other!A4", "B4+Other!A2"]);
     assert_eq!(["D2", "D3", "D4"].map(|a| formula(&s, a)), ["Sheet1!B3+B2", "Sheet1!B4+B3", "Sheet1!B2+B4"]);
     assert_eq!(["C2", "C3", "C4"].map(|a| value(&s, a)), [310.0, 420.0, 230.0].map(Value::Number));
+}
+
+/// The running total of a row is another number once the rows are sorted: the filter shows the rows
+/// by the new one.
+#[test]
+fn a_filter_shows_the_rows_by_the_values_after_the_sort() {
+    let mut s = workbook();
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Key", "Total"], [3, null], [1, null], [2, null]]}));
+    for r in 2..=4 {
+        set(&mut s, "Sheet1", &format!("B{r}"), &format!("=SUM(A$2:A{r})"));
+    }
+    run(&mut s, "data.filter", json!({"range": "A1:B4"}));
+    run(&mut s, "data.filterBy", json!({"column": "B", "values": ["3", "6"]}));
+    let shown = |s: &Session| {
+        let sh = s.doc().unwrap().wb.active().unwrap();
+        [2, 3, 4].map(|r| (value(s, &format!("B{r}")), !sh.rows.get(&(r - 1)).is_some_and(|row| row.hidden)))
+    };
+    let totals = |of: [(f64, bool); 3]| of.map(|(total, shown)| (Value::Number(total), shown));
+    let before = shown(&s);
+    assert_eq!(before, totals([(3.0, true), (4.0, false), (6.0, true)]));
+
+    run(&mut s, "data.sort", json!({"range": "A1:B4", "header": true, "keys": [{"column": "A"}]}));
+    assert_eq!(shown(&s), totals([(1.0, false), (3.0, true), (6.0, true)]));
+
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(shown(&s), before);
 }
 
 #[test]

@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use kition_sheet_core::date::datetime_from_serial;
-use kition_sheet_core::{CellError, CellRef, DateSystem, RangeRef, Value, number_to_text};
+use kition_sheet_core::{CellRef, DateSystem, RangeRef, Value, number_to_text};
 use kition_sheet_formula::quote_sheet;
 use kition_sheet_model::{
     PivotDateGroup, PivotField, PivotFilter, PivotFunc, PivotLayout, PivotShowAs, PivotSort, PivotTable, PivotValue, Sheet, Workbook,
@@ -159,13 +159,9 @@ enum Key {
     Err(&'static str),
 }
 
-/// A source cell's value as the cache holds it: #SPILL! and #CALC! are not error codes of the file
-/// format, and are #VALUE! here as in the cell.
+/// A source cell's value as the cache holds it, the one the file has for the cell.
 fn cached(sh: &Sheet, at: CellRef) -> Value {
-    match sh.value(at).scalar() {
-        Value::Error(CellError::Spill | CellError::Calc) => Value::Error(CellError::Value),
-        v => v,
-    }
+    crate::sheet_write::in_file(sh.value(at).scalar())
 }
 
 fn key(v: &Value) -> Key {
@@ -246,6 +242,8 @@ struct CField {
     /// Shared items (written when `itemized`).
     items: Vec<Value>,
     index: HashMap<Key, u32>,
+    /// What the pivot table calls the values that an item has in the place of others ([`cached`]).
+    replaced: HashMap<usize, Vec<String>>,
     itemized: bool,
     group: Option<Group>,
 }
@@ -257,6 +255,12 @@ impl CField {
             Some(g) => g.items.clone(),
             None => self.items.iter().map(label).collect(),
         }
+    }
+    /// Whether one of `names`, as the pivot table keeps them, is item `x`, whose caption is
+    /// `label`. Values the file does not tell apart are one item, and each of them names it.
+    fn named(&self, x: usize, label: &str, names: &[String]) -> bool {
+        let replaced = self.replaced.get(&x).into_iter().flatten().map(String::as_str);
+        std::iter::once(label).chain(replaced).any(|own| names.iter().any(|name| same(name, own)))
     }
 }
 
@@ -488,6 +492,7 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
             stats: Stats::default(),
             items: vec![],
             index: HashMap::new(),
+            replaced: HashMap::new(),
             itemized: false,
             group: None,
         });
@@ -577,6 +582,7 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
                 stats: Stats::default(),
                 items: vec![],
                 index: HashMap::new(),
+                replaced: HashMap::new(),
                 itemized: false,
                 group: Some(make(*by)),
             });
@@ -623,11 +629,21 @@ fn build_cache(wb: &Workbook, pt: &PivotTable, pivot_sheet: usize) -> Option<Cac
     for &row in &rows {
         for f in fields.iter_mut().filter(|f| f.itemized) {
             let c = r.start.col + f.col.unwrap_or(0);
-            let v = cached(sh, CellRef::new(row, c));
+            let at = CellRef::new(row, c);
+            let v = cached(sh, at);
             let k = key(&v);
             if !f.index.contains_key(&k) && f.items.len() < MAX_ITEMS {
-                f.index.insert(k, f.items.len() as u32);
-                f.items.push(v);
+                f.index.insert(k.clone(), f.items.len() as u32);
+                f.items.push(v.clone());
+            }
+            let own = sh.value(at).scalar();
+            if own != v
+                && let Some(x) = f.index.get(&k)
+            {
+                let (names, name) = (f.replaced.entry(*x as usize).or_default(), label(&own));
+                if !names.contains(&name) {
+                    names.push(name);
+                }
             }
         }
     }
@@ -896,7 +912,7 @@ fn table_xml(pt: &PivotTable, idx: usize, cache_id: u32, c: &Cache, fmt_id: &dyn
         let is_page = axis == Some("axisPage");
         // Hidden items; never hide every item (a field needs one visible item).
         let mut hide: Vec<bool> = match filter.and_then(|f| f.selected.as_ref()) {
-            Some(sel) if !(is_page && sel.len() == 1) => labels.iter().map(|l| !sel.iter().any(|x| same(x, l))).collect(),
+            Some(sel) if !(is_page && sel.len() == 1) => labels.iter().enumerate().map(|(x, l)| !f.named(x, l, sel)).collect(),
             _ => vec![false; labels.len()],
         };
         if !hide.is_empty() && hide.iter().all(|h| *h) {
@@ -928,7 +944,7 @@ fn table_xml(pt: &PivotTable, idx: usize, cache_id: u32, c: &Cache, fmt_id: &dyn
                 if hide.get(x).copied().unwrap_or(false) {
                     s.push_str(" h=\"1\"");
                 }
-                if collapsed.iter().any(|cl| same(cl, l)) {
+                if f.named(x, l, collapsed) {
                     s.push_str(" sd=\"0\"");
                 }
                 s.push_str("/>");
@@ -967,8 +983,7 @@ fn table_xml(pt: &PivotTable, idx: usize, cache_id: u32, c: &Cache, fmt_id: &dyn
             let _ = write!(s, "<pageField fld=\"{i}\"");
             if let Some(sel) = &f.selected
                 && sel.len() == 1
-                && let Some(one) = sel.first()
-                && let Some(x) = c.fields.get(*i).and_then(|cf| cf.item_labels().iter().position(|l| same(l, one)))
+                && let Some(x) = c.fields.get(*i).and_then(|cf| cf.item_labels().iter().enumerate().position(|(x, l)| cf.named(x, l, sel)))
             {
                 let _ = write!(s, " item=\"{x}\"");
             }

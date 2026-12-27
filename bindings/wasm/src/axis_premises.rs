@@ -46,7 +46,7 @@ fn at(value: &Value, path: &str) -> Value {
 }
 
 /// What line `axis` holds in `contents` ([`SheetDocument::axis_values`]); `None` for a line it does not have.
-fn fields_of<'a>(contents: &'a Value, axis: &str) -> Option<&'a Value> {
+pub(crate) fn fields_of<'a>(contents: &'a Value, axis: &str) -> Option<&'a Value> {
     contents["held"].get(usize::try_from(contents["lines"].get(axis)?.as_u64()?).ok()?)
 }
 

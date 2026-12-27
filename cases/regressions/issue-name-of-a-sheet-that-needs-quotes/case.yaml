@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-name-of-a-sheet-that-needs-quotes
+feature: sheet.formulas.names
+intent: >-
+  A formula with a name of a sheet that needs quotes ('2026'!Rate) keeps them in a defined name, in
+  a cell and in the file. It lost them and gave #NAME? once it was read again. A name whose
+  reference takes the sheet in view is refused when that sheet was renamed since the read.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "a name of the sheet 2026 used on another sheet"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: defined_names, filter: a_name_of_a_sheet_that_needs_quotes_keeps_them }
+  - cargo-test: { package: kition-sheet, test: outside_writer, filter: a_name_holds_the_sheet_its_reference_takes }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

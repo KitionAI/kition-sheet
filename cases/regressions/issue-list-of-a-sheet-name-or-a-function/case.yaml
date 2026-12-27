@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-list-of-a-sheet-name-or-a-function
+feature: sheet.data.tools
+intent: >-
+  A drop-down list takes its entries from a name of another sheet (Lists!Options) and from the cells
+  a function gives (=OFFSET(A1,0,0,3,1)). The name was taken for an entry, and the pieces of the
+  formula for entries. A list of one word is refused when somebody else defined a name of that word
+  since the read.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of lists whose source is a name of another sheet or a function"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_list_that_names_a_name_of_another_sheet_stays_a_formula }
+  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_list_that_names_cells_stays_a_formula }
+  - cargo-test: { package: kition-sheet-kit, filter: a_list_rule_reads_as_it_is_typed }
+  - cargo-test: { package: kition-sheet, test: outside_writer, filter: a_list_of_one_word_holds_whether_it_is_a_name }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

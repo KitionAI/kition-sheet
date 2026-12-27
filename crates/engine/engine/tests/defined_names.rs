@@ -1,7 +1,9 @@
 //! A defined name's references carry their sheet: a workbook holding one without is a file Excel
 //! cannot open.
+#![allow(clippy::unwrap_used)]
 
-use kition_sheet_engine::Session;
+use kition_sheet_engine::io::{open_bytes, save_bytes};
+use kition_sheet_engine::{DocState, Session};
 use serde_json::{Value as Json, json};
 
 fn run(s: &mut Session, command: &str, params: Json) -> Json {
@@ -36,4 +38,34 @@ fn a_reference_without_a_sheet_takes_one() {
     run(&mut s, "cell.set", json!({"sheet": "My Data", "cell": "B1", "input": "=SUM(Opts)"}));
     let cell = run(&mut s, "cell.get", json!({"sheet": "My Data", "cell": "B1"}));
     assert_eq!(cell["value"], json!(5.0), "{cell}");
+}
+
+/// The name of another sheet keeps the quotes that its sheet needs, in the definition, in a cell and
+/// in the file.
+#[test]
+fn a_name_of_a_sheet_that_needs_quotes_keeps_them() {
+    let mut s = Session::new();
+    s.new_workbook();
+    run(&mut s, "cell.set", json!({"cell": "A1", "input": "5"}));
+    for (sheet, rate) in [("2026", 2), ("My Data", 30), ("It's", 400)] {
+        run(&mut s, "sheet.insert", json!({"name": sheet}));
+        run(&mut s, "name.define", json!({"name": "Rate", "refersTo": format!("={rate}"), "scope": sheet}));
+    }
+    run(&mut s, "sheet.activate", json!({"sheet": "Sheet1"}));
+    let formula = "='2026'!Rate+'My Data'!Rate+'It''s'!Rate";
+    assert_eq!(refers_to(&mut s, "Total", &format!("{formula}+$A$1"), None), format!("{formula}+Sheet1!$A$1"));
+    run(&mut s, "cell.set", json!({"cell": "B1", "input": formula}));
+    run(&mut s, "cell.set", json!({"cell": "B2", "input": "=Total"}));
+
+    let bytes = save_bytes(&s.doc().unwrap().wb, "Book.xlsx").unwrap();
+    let (wb, _) = open_bytes("Book.xlsx", &bytes).unwrap();
+    let mut reopened = Session::new();
+    reopened.add_document(DocState::new(wb, None, "Book.xlsx".into()));
+    for s in [&mut s, &mut reopened] {
+        // Something else changes, so that the formulas are read and calculated again.
+        run(s, "cell.set", json!({"cell": "A1", "input": "6"}));
+        let cell = run(s, "cell.get", json!({"cell": "B1"}));
+        assert_eq!((&cell["formula"], &cell["value"]), (&json!(formula), &json!(432.0)));
+        assert_eq!(run(s, "cell.get", json!({"cell": "B2"}))["value"], json!(438.0));
+    }
 }
