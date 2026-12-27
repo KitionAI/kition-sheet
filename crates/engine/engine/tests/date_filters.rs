@@ -65,29 +65,47 @@ fn a_period_of_any_year_shows_its_dates() {
     });
 }
 
-/// The cells and the filter read one clock, which the test sets to noon of Wednesday 2026-12-30, in a
-/// process of its own (the clock is read once).
+/// Runs the test `name` in a process of its own whose clock says `now`: the clock is read once.
+fn on_that_day(name: &str, now: &str) {
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name])
+        .env("SOURCE_DATE_EPOCH", now)
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&run.stdout);
+    assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
+}
+
+/// The cells and the filter read one clock, which the test sets to noon of Wednesday 2026-12-30.
 #[test]
 fn a_period_is_told_from_today() {
     const NOON: &str = "1798632000";
     if std::env::var("SOURCE_DATE_EPOCH").as_deref() != Ok(NOON) {
-        let run = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "a_period_is_told_from_today"])
-            .env("SOURCE_DATE_EPOCH", NOON)
-            .output()
-            .unwrap();
-        let said = String::from_utf8_lossy(&run.stdout);
-        assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
-        return;
+        return on_that_day("a_period_is_told_from_today", NOON);
     }
     let mut s = dated();
     for (cell, input) in [("B2", "=TODAY()"), ("B3", "=TODAY()-1"), ("B4", "=TODAY()+1"), ("B5", "=TODAY()+0.5")] {
         run(&mut s, "cell.set", json!({"cell": cell, "input": input}));
     }
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "B2"}))["value"].as_f64(), Some(46386.0), "2026-12-30");
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 6, 7])] {
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": period}}));
+        assert_eq!(hidden(&s), rows, "{period}");
+    }
+}
+
+/// A date that is typed is told from today as one that a formula gives.
+#[test]
+fn a_typed_date_is_told_from_today() {
+    const NOON: &str = "1798632000";
+    if std::env::var("SOURCE_DATE_EPOCH").as_deref() != Ok(NOON) {
+        return on_that_day("a_typed_date_is_told_from_today", NOON);
+    }
+    let mut s = dated();
     run(&mut s, "cell.set", json!({"cell": "B6", "input": "2026-12-31"}));
     run(&mut s, "data.filter", json!({"range": "A1:B7"}));
-    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 7])] {
+    for (period, rows) in [("today", vec![2, 3, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 4, 5, 7])] {
         run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": period}}));
         assert_eq!(hidden(&s), rows, "{period}");
     }
