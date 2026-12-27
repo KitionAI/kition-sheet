@@ -72,8 +72,8 @@ fn a_drag_over_its_own_cells_moves_each_link_once() {
     let mut s = linked();
     run(&mut s, "edit.moveCells", json!({"from": "A1:A2", "to": "A2"}));
     assert_eq!(links(&s, "Sheet1"), ["A2 https://example.com/pen", "A3 https://example.com/ink"]);
-    let sheet = |s: &Session, cell: &str| s.doc().unwrap().wb.active().unwrap().value(CellRef::parse(cell).unwrap());
-    assert_eq!(["A1", "A2", "A3"].map(|cell| sheet(&s, cell).to_text()), ["", "Pen", "Ink"]);
+    let text = |cell: &str| s.doc().unwrap().wb.active().unwrap().value(CellRef::parse(cell).unwrap()).to_text().unwrap();
+    assert_eq!(["A1", "A2", "A3"].map(text), ["", "Pen", "Ink"]);
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "edit.moveCells", json!({"from": "A1:A2", "to": "A2", "copy": true}));
     assert_eq!(links(&s, "Sheet1"), ["A1 https://example.com/pen", "A2 https://example.com/pen", "A3 https://example.com/ink"]);
