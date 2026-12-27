@@ -1,7 +1,7 @@
 //! Reference adjustment: copying formulas, inserting/deleting rows and columns, moving cells,
 //! renaming and deleting sheets.
 
-use kition_sheet_core::{CellError, MAX_COLS, MAX_ROWS, RangeRef};
+use kition_sheet_core::{CellError, CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 
 use crate::ast::*;
 
@@ -85,6 +85,13 @@ pub fn adjust(e: Expr, host: &str, target: &str, edit: &Edit) -> Expr {
         }
         other => other,
     })
+}
+
+/// Where the cells of a range are after `edit` on their sheet; `None` when they are gone.
+pub fn adjust_range(range: RangeRef, edit: &Edit) -> Option<RangeRef> {
+    let anchor = |cell: CellRef| Anchor { row: cell.row, col: cell.col, row_abs: false, col_abs: false };
+    let kind = RefKind::Range(anchor(range.start), anchor(range.end));
+    adjust_ref(&Reference { sheet: SheetSel::Current, kind }, edit).map(|now| now.range())
 }
 
 /// New position of an index after an insert (`None` never) or delete (`None` = deleted).
@@ -258,13 +265,24 @@ fn qualified_by<'a>(name: &'a str, sheet: &str) -> Option<&'a str> {
     })
 }
 
+/// A table of a sheet that is copied.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopiedTable {
+    pub name: String,
+    /// What the copy's is called.
+    pub copy: String,
+    /// A defined name of the sheet is called so too: alone, without columns, it is that name.
+    pub hidden: bool,
+}
+
 /// A formula of a sheet's copy: references naming the copied sheet `source` (cells, ranges, and
 /// sheet-qualified names) name the copy, and those to the sheet's tables, with columns
-/// (`Sales[Cost]`) or without (`ROWS(Sales)`), name the copy's tables (`tables`: each table's name
-/// and its copy's). References to other sheets, 3-D spans and the names a formula gives to values of
-/// its own stay as they are.
-pub fn copy_sheet_refs(e: Expr, source: &str, copy: &str, tables: &[(String, String)]) -> Expr {
-    let copied = |name: &str| tables.iter().find(|(from, _)| from.eq_ignore_ascii_case(name)).map(|(_, to)| to.clone());
+/// (`Sales[Cost]`) or without (`ROWS(Sales)`, `ROWS(Sheet1!Sales)`), name the copy's `tables`.
+/// References to other sheets, 3-D spans and the names a formula gives to values of its own stay as
+/// they are.
+pub fn copy_sheet_refs(e: Expr, source: &str, copy: &str, tables: &[CopiedTable]) -> Expr {
+    let of = |name: &str| tables.iter().find(|table| table.name.eq_ignore_ascii_case(name));
+    let copied = |name: &str| of(name).filter(|table| !table.hidden).map(|table| table.copy.clone());
     let mut named = false;
     e.walk(&mut |x| named |= matches!(x, Expr::Name(n) if copied(n).is_some()));
     let e = if named { crate::given::rename_each(&e, &copied).unwrap_or(e) } else { e };
@@ -278,12 +296,15 @@ pub fn copy_sheet_refs(e: Expr, source: &str, copy: &str, tables: &[(String, Str
             Expr::Ref(r)
         }
         Expr::Name(n) => match qualified_by(&n, source) {
-            Some(rest) => Expr::Name(format!("{}{rest}", crate::printer::quote_sheet(copy))),
+            Some(rest) => {
+                let rest = rest.strip_prefix('!').unwrap_or(rest);
+                Expr::Name(format!("{}!{}", crate::printer::quote_sheet(copy), copied(rest).as_deref().unwrap_or(rest)))
+            }
             None => Expr::Name(n),
         },
         Expr::Struct(mut s) => {
-            if let Some(to) = copied(&s.table) {
-                s.table = to;
+            if let Some(table) = of(&s.table) {
+                s.table.clone_from(&table.copy);
             }
             Expr::Struct(s)
         }

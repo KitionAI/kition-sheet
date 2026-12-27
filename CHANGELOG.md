@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A copied sheet's table gets a name that a table may have: `AB_2` for `AB`, since `AB2` is a cell. A formula of the copy that named such a table read the cell.
 - A command changes no other cells than those it is given. Cells of two sheets in one call, rows given as columns (`row.delete {"rows": "B:B"}`), more values than the range named has, and a table that no sheet has are refused: such a call took the sheet in view, the whole sheet or the cells beside the range. A defined name brings its sheet.
 - Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.
 - Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.

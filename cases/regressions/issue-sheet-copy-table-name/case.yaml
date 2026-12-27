@@ -18,6 +18,8 @@ steps:
       package: kition-sheet-engine
       test: reference_maintenance
       filter: a_copied_sheets_formulas_that_name_a_table_name_the_copys
+  - cargo-test: { package: kition-sheet-engine, test: reference_maintenance, filter: a_copied_sheets_table_is_not_named_as_a_cell_is }
+  - cargo-test: { package: kition-sheet-engine, test: reference_maintenance, filter: a_copied_sheets_name_called_as_its_table_stays_the_name }
 expected:
   - actual: out:exit
     compare: exit

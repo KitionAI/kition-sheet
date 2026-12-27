@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
-use kition_sheet_formula::adjust::{Axis, Edit};
+use kition_sheet_formula::adjust::{Axis, CopiedTable, Edit, adjust_range as map_range};
 use kition_sheet_model::{Anchor, AnchorMode, FilterCriterion, Sheet, StyleId, Visibility};
 use serde_json::{Value as Json, json};
 
@@ -1098,7 +1098,14 @@ fn table_copy_name(wb: &kition_sheet_model::Workbook, name: &str, taken: &[Strin
     let free = |n: &str| {
         wb.table(n).is_none() && !wb.names.iter().any(|d| d.name.eq_ignore_ascii_case(n)) && !taken.iter().any(|t| t.eq_ignore_ascii_case(n))
     };
-    (2..100_000u32).map(|k| format!("{stem}{k}")).find(|n| free(n)).unwrap_or_else(|| format!("{name}_{}", taken.len() + 2))
+    // `AB2` is a cell: the copy of `AB` is `AB_2`.
+    let numbered = |k: u32| Some(format!("{stem}{k}")).filter(|name| is_table_name(name)).unwrap_or_else(|| format!("{stem}_{k}"));
+    (2..100_000u32).map(numbered).find(|n| free(n)).unwrap_or_else(|| format!("{name}_{}", taken.len() + 2))
+}
+
+/// Whether a table may be called `name`: not as a cell is, nor with a space or a digit first.
+pub(super) fn is_table_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(' ') && !name.starts_with(|c: char| c.is_ascii_digit()) && CellRef::parse(name).is_none()
 }
 
 /// The names that formulas of `src` (its cells', what it keeps beside them, the workbook's names)
@@ -1121,9 +1128,15 @@ fn names_given(wb: &kition_sheet_model::Workbook, src: &Sheet) -> Vec<String> {
     given.into_inner()
 }
 
-/// The tables of `src` and what its copy `copy` calls them.
-fn copied_tables(src: &Sheet, copy: &Sheet) -> Vec<(String, String)> {
-    src.tables.iter().zip(&copy.tables).map(|(table, copied)| (table.name.clone(), copied.name.clone())).collect()
+/// The tables of `src`, a sheet of `wb`, and what its copy `copy` calls them.
+fn copied_tables(wb: &kition_sheet_model::Workbook, src: &Sheet, copy: &Sheet) -> Vec<CopiedTable> {
+    let named = |name: &str| wb.sheet_index(&src.name).is_some_and(|at| wb.name(name, at).is_some());
+    let one = |(table, copied): (&kition_sheet_model::Table, &kition_sheet_model::Table)| CopiedTable {
+        name: table.name.clone(),
+        copy: copied.name.clone(),
+        hidden: named(&table.name),
+    };
+    src.tables.iter().zip(&copy.tables).map(one).collect()
 }
 
 /// A copy of `src` named `name`: what refers to the sheet itself (its
@@ -1151,7 +1164,7 @@ fn sheet_copy(wb: &kition_sheet_model::Workbook, src: &Sheet, name: &str) -> Res
         t.name = table_copy_name(wb, &t.name, &taken);
         taken.push(t.name.clone());
     }
-    let tables = copied_tables(src, &sh);
+    let tables = copied_tables(wb, src, &sh);
     let refs = |e| kition_sheet_formula::adjust::copy_sheet_refs(e, &base, name, &tables);
     for c in sh.charts.iter_mut() {
         c.id = id()?;
@@ -1240,7 +1253,7 @@ fn move_sheet(s: &mut Session, p: &Json) -> Result<Json> {
             copied = Some(name.clone());
             let at = to.min(n);
             // The copy gets its own copies of the sheet's names, referring to the copy and its tables.
-            let tables = copied_tables(&src, &sh);
+            let tables = copied_tables(&cx.wb, &src, &sh);
             let refs = |e| kition_sheet_formula::adjust::copy_sheet_refs(e, &base, &name, &tables);
             let copies: Vec<kition_sheet_model::DefinedName> = cx
                 .wb
@@ -1393,21 +1406,6 @@ fn step_sheet(s: &mut Session, dir: i64) -> Result<Json> {
     }
     s.doc_mut()?.wb_switch_sheet(i as usize);
     ok()
-}
-
-/// Where a range of the edited sheet goes after a structural edit (`None` = deleted).
-fn map_range(r: RangeRef, e: &Edit) -> Option<RangeRef> {
-    let expr = kition_sheet_formula::Expr::Ref(kition_sheet_formula::Reference {
-        sheet: kition_sheet_formula::SheetSel::Current,
-        kind: kition_sheet_formula::RefKind::Range(
-            kition_sheet_formula::Anchor { row: r.start.row, col: r.start.col, row_abs: false, col_abs: false },
-            kition_sheet_formula::Anchor { row: r.end.row, col: r.end.col, row_abs: false, col_abs: false },
-        ),
-    });
-    match kition_sheet_formula::adjust::adjust(expr, "S", "S", e) {
-        kition_sheet_formula::Expr::Ref(r) => Some(r.range()),
-        _ => None,
-    }
 }
 
 /// Shifts what Insert/Delete Cells moves along with the cells: merged areas, conditional

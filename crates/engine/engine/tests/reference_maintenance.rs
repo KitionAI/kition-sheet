@@ -445,6 +445,54 @@ fn a_copied_sheets_formulas_that_name_a_table_name_the_copys() {
     assert_eq!(value(&s, copy, "D5"), num(3.0));
 }
 
+/// The copy's table has a name that a table may have: `AB2` and `Tab2` are cells, and a formula that
+/// said `ROWS(AB2)` would count one of those.
+#[test]
+fn a_copied_sheets_table_is_not_named_as_a_cell_is() {
+    for (name, copied) in [("AB", "AB_2"), ("Tab", "Tab_2"), ("Orders", "Orders2")] {
+        let mut s = workbook(&["Sheet1"]);
+        run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Item", "Cost"], ["Pen", 3], ["Ink", 5]]}));
+        run(&mut s, "table.insert", json!({"range": "A1:B3", "header": true, "name": name}));
+        set(&mut s, "Sheet1", "D1", &format!("=SUM({name}[Cost])+ROWS({name})"));
+        run(&mut s, "sheet.move", json!({"sheet": 0, "to": 1, "copy": true}));
+        assert_eq!(sheet(&s, "Sheet1(2)").tables[0].name, copied);
+        assert_eq!(formula(&s, "Sheet1(2)", "D1"), format!("SUM({copied}[Cost])+ROWS({copied})"));
+        assert_eq!(value(&s, "Sheet1(2)", "D1"), num(10.0));
+        // The copy's own copy takes the next name of the kind.
+        run(&mut s, "sheet.move", json!({"sheet": 1, "to": 2, "copy": true}));
+        let next = &sheet(&s, "Sheet1(3)").tables[0].name;
+        assert_eq!(*next, copied.replace('2', "3"));
+    }
+}
+
+/// A name of the sheet that is called as its table is means the name where a formula says it alone;
+/// with a column it is the table. The table named through its sheet (`Sheet1!Sales`) is the copy's in
+/// the copy.
+#[test]
+fn a_copied_sheets_name_called_as_its_table_stays_the_name() {
+    let book = |named: bool| {
+        let mut s = workbook(&["Sheet1"]);
+        run(&mut s, "range.setValues", json!({"range": "A1", "values": [["Item", "Cost"], ["Pen", 3], ["Ink", 5]]}));
+        run(&mut s, "table.insert", json!({"range": "A1:B3", "header": true, "name": "Sales"}));
+        if named {
+            run(&mut s, "name.define", json!({"name": "Sales", "refersTo": "=7", "scope": "Sheet1"}));
+        }
+        for (cell, input) in [("D1", "=SUM(Sales[Cost])"), ("D2", "=SUM(Sales)"), ("D3", "=SUM(Sheet1!Sales)")] {
+            set(&mut s, "Sheet1", cell, input);
+        }
+        run(&mut s, "sheet.move", json!({"sheet": 0, "to": 1, "copy": true}));
+        s
+    };
+    let copy = "Sheet1(2)";
+    let texts = |s: &Session| ["D1", "D2", "D3"].map(|cell| formula(s, copy, cell));
+    let s = book(true);
+    assert_eq!(texts(&s), ["SUM(Sales2[Cost])", "SUM(Sales)", "SUM('Sheet1(2)'!Sales)"]);
+    assert_eq!((value(&s, copy, "D1"), value(&s, copy, "D2")), (num(8.0), num(7.0)), "the table's cost, and the sheet's name");
+    let s = book(false);
+    assert_eq!(texts(&s), ["SUM(Sales2[Cost])", "SUM(Sales2)", "SUM('Sheet1(2)'!Sales2)"]);
+    assert_eq!((value(&s, copy, "D1"), value(&s, copy, "D2")), (num(8.0), num(8.0)));
+}
+
 /// The place a link in the workbook goes to (`Sheet1!B4`, or behind a `#`) follows the rows inserted
 /// or deleted above it, from its own sheet and from another, as the link's cell moves with its
 /// row; a link to the web stays as it is.
