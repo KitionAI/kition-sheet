@@ -471,6 +471,7 @@ async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
                 ("comment.addNote", json!({"cell":"Data!B7","body":"observed"})),
                 ("link.insert", json!({"cell":"Data!B7","target":"https://example.org","tooltip":"observed"})),
             ]);
+            let note = f.thread("Data!B7");
             let basis = f.basis().await;
             let colleague = match change {
                 "unrelated" => ("range.setValues", json!({"range":"Data!B12","values":[["99"]]})),
@@ -483,7 +484,9 @@ async fn clear_families_hold_the_metadata_or_cells_they_actually_clear() {
             };
             f.colleague(&[colleague]);
             let before = f.bytes();
-            let result = f.run(basis, command, json!({"range":"Data!A7:B8"})).await;
+            // An agent deletes a comment or a note by its id, and clears the others by their cells.
+            let params = if command == "comment.delete" { json!({"id":note}) } else { json!({"range":"Data!A7:B8"}) };
+            let result = f.run(basis, command, params).await;
             let necessary = change == "before"
                 || matches!(command, "edit.clearAll" | "edit.clearFormats") && matches!(change, "target-style" | "target-value")
                 || matches!(command, "edit.clearAll" | "comment.delete") && change == "target-note"
@@ -825,19 +828,27 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
         for change in ["value", "other-note", "after", "before", "target-note"] {
             let f = Fixture::new();
             f.colleague(&[("comment.add", json!({"sheet":"Data","cell":"B7","body":"Observed"}))]);
+            let thread = f.thread("Data!B7");
+            // A cell holds one thread: a new one goes beside it, on a cell without.
+            let at = if command == "comment.add" { "B8" } else { "B7" };
             let basis = f.basis().await;
             let other = match change {
-                "value" => vec![("range.setValues", json!({"sheet":"Data","range":"B7","values":[["99"]]}))],
+                "value" => vec![("range.setValues", json!({"sheet":"Data","range":at,"values":[["99"]]}))],
                 "other-note" => vec![("comment.addNote", json!({"sheet":"Data","cell":"Z20","body":"Unrelated"}))],
                 "after" => vec![("row.insert", json!({"rows":"Data!11:11"}))],
                 "before" => vec![("row.insert", json!({"rows":"Data!2:2"}))],
+                _ if at == "B8" => vec![("comment.addNote", json!({"sheet":"Data","cell":at,"body":"Changed"}))],
                 // A cell holds a note or a thread: the colleague deletes the thread and writes a note.
                 _ => vec![("comment.delete", json!({"cell":"Data!B7"})), ("comment.addNote", json!({"sheet":"Data","cell":"B7","body":"Changed"}))],
             };
             f.colleague(&other);
             let before = f.bytes();
             let mut write = params.clone();
-            write["cell"] = json!("Data!B7");
+            match command {
+                "comment.add" => write["anchor"] = json!({"label":"Data!B8"}),
+                "comment.showNote" => write["cell"] = json!("Data!B7"),
+                _ => write["id"] = json!(thread),
+            }
             let result = f.run(basis, command, write).await;
             if matches!(change, "before" | "target-note") {
                 let error = result.expect_err(command);
@@ -846,7 +857,7 @@ async fn comment_commands_hold_the_target_comment_and_its_address() {
             } else {
                 result.unwrap_or_else(|error| panic!("{command}/{change}: {error}"));
                 if change == "value" {
-                    assert_eq!(f.cell("B7"), 99.0);
+                    assert_eq!(f.cell(at), 99.0);
                 }
             }
             f.shutdown().await;
@@ -1947,7 +1958,7 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
         Held {
             family: "comment.reply",
             setup: a_comment,
-            write: |_| ("comment.reply", json!({ "cell": "Data!B7", "body": "A reply" })),
+            write: |seen| ("comment.reply", json!({ "id": seen.thread(), "body": "A reply" })),
             // The thread itself changed: a thread deleted and another made in its cell is another
             // object, with an id of its own (5c4e1df1).
             same: |_| vec![("comment.edit", json!({ "cell": "Data!B7", "body": "Changed" }))],
@@ -1956,7 +1967,7 @@ async fn p_every_kept_write_family_holds_what_it_reads_by_the_typed_id() {
         Held {
             family: "comment.resolve",
             setup: a_comment,
-            write: |_| ("comment.resolve", json!({ "cell": "Data!B7", "resolved": true })),
+            write: |seen| ("comment.resolve", json!({ "id": seen.thread(), "resolved": true })),
             // The thread itself changed: a thread deleted and another made in its cell is another
             // object, with an id of its own (5c4e1df1).
             same: |_| vec![("comment.edit", json!({ "cell": "Data!B7", "body": "Changed" }))],

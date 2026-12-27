@@ -42,7 +42,7 @@ fn steps() -> Value {
         { "command": "table.rename", "params": { "table": "$table", "name": "Sales" } },
         { "command": "sheet.insert", "as": "notes", "params": { "name": "Notes" } },
         { "command": "sheet.rename", "params": { "sheet": "$notes", "name": "Remarks" } },
-        { "command": "comment.add", "as": "thread", "params": { "cell": "Sheet1!B2", "body": "Is this right?" } },
+        { "command": "comment.add", "as": "thread", "params": { "anchor": { "label": "Sheet1!B2" }, "body": "Is this right?" } },
         { "command": "comment.reply", "as": "reply", "params": { "id": "$thread", "body": "Yes" } },
         { "command": "comment.edit", "params": { "id": "$reply", "body": "Yes, checked" } },
         { "command": "drawing.ink", "as": "stroke", "params": { "sheet": "Sheet1", "strokes": [{ "points": [[300, 300], [340, 300]] }] } },
@@ -163,7 +163,8 @@ fn a_hosts_step_is_checked_as_an_agents_is() {
     let mut doc = workbook();
     doc.execute("drawing.insert", json!({ "geometry": { "preset": "rect" } })).unwrap();
     let host = (Origin::system("sync"), true);
-    let thread = listed(&mut doc, &host, "comment.add", json!({ "cell": "B2", "body": "Is this right?" })).unwrap()["id"].clone();
+    let thread =
+        listed(&mut doc, &host, "comment.add", json!({ "anchor": { "label": "Sheet1!B2" }, "body": "Is this right?" })).unwrap()["id"].clone();
     listed(&mut doc, &host, "comment.reply", json!({ "id": thread, "body": "Yes" })).unwrap();
     let before = doc.revision();
     for (command, params, told) in [

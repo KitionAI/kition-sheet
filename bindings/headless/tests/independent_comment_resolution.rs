@@ -1,11 +1,20 @@
-//! Deletion resolves the supplied cell before falling back to selection.
+//! Deletion holds the thread it names, never what the person selected.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[path = "independent_common/mod.rs"]
 mod common;
 
 use common::Fixture;
-use serde_json::json;
+use kition_kit::KitDocument;
+use kition_sheet_kit::SheetDocument;
+use serde_json::{Value, json};
+
+/// The id of the thread on `cell` (`Sheet1!B2`), as comment.list gives it.
+fn thread(fixture: &Fixture, cell: &str) -> Value {
+    let threads = SheetDocument::open("Book.xlsx", &fixture.bytes()).unwrap().execute("comment.list", json!({})).unwrap();
+    let found = threads.as_array().into_iter().flatten().find(|thread| thread["anchor"]["label"] == cell);
+    found.unwrap_or_else(|| panic!("no thread on {cell}: {threads}"))["id"].clone()
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_comment_holds_the_supplied_cell_instead_of_the_selection() {
@@ -22,8 +31,8 @@ async fn delete_comment_holds_the_supplied_cell_instead_of_the_selection() {
             let changed = format!("{sheet}!{}", if related { "B2" } else { "A1" });
             fixture.colleague(&[("comment.reply", json!({"cell":changed,"body":"colleague reply","author":"Colleague"}))]);
             let before = fixture.bytes();
-            let supplied = if sheet == "Sheet1" { "B2" } else { "Sheet2!B2" };
-            let answer = fixture.run(basis, "comment.delete", json!({"cell":supplied})).await;
+            let supplied = format!("{sheet}!B2");
+            let answer = fixture.run(basis, "comment.delete", json!({"id":thread(&fixture, &supplied)})).await;
             if related {
                 if answer.as_ref().is_err_and(|error| error["error"]["code"] == "conflict") {
                     assert_eq!(fixture.bytes(), before, "refusal must preserve the colleague's reply");

@@ -77,12 +77,19 @@ fn each_required_parameter_is_needed_and_a_call_that_gives_them_runs() {
     for sample in &samples {
         let command = sample["command"].as_str().unwrap();
         let mut doc = book();
+        let mut made = Value::Null;
         for step in sample["setup"].as_array().into_iter().flatten() {
-            doc.execute(step[0].as_str().unwrap(), step[1].clone()).unwrap_or_else(|error| panic!("{command}, set up by {step}: {error}"));
+            made = doc.execute(step[0].as_str().unwrap(), step[1].clone()).unwrap_or_else(|error| panic!("{command}, set up by {step}: {error}"));
+        }
+        // `$made`: the id of what the last step of the setup made.
+        let mut given = sample["params"].clone();
+        if given["id"] == json!("$made") {
+            assert!(made["id"].is_string(), "{command}: the setup answers an id: {made}");
+            given["id"] = made["id"].take();
         }
         let before = doc.inspect().unwrap();
         for name in &required[command] {
-            let mut params = sample["params"].clone();
+            let mut params = given.clone();
             assert!(params.as_object_mut().unwrap().remove(name).is_some(), "{command}: the sample gives `{name}`");
             let error = doc.execute_as(command, params, &agent()).expect_err(&format!("{command} without `{name}`"));
             assert_eq!(missing(&error), std::slice::from_ref(name), "{command}: {error}");
@@ -91,7 +98,7 @@ fn each_required_parameter_is_needed_and_a_call_that_gives_them_runs() {
         // Three samples cannot run here: one writes a file, two name a style or a comment by an id
         // made in the setup (`comment_reply_id.rs` of the headless kit edits the comment).
         if sample["refusedOnly"] != json!(true) {
-            doc.execute_as(command, sample["params"].clone(), &agent()).unwrap_or_else(|error| panic!("{command} {}: {error}", sample["params"]));
+            doc.execute_as(command, given.clone(), &agent()).unwrap_or_else(|error| panic!("{command} {given}: {error}"));
         }
     }
 }

@@ -1,7 +1,7 @@
 //! An agent never replaces a person's comment by naming its thread. `comment.reply` answers the
-//! reply it wrote and `comment.add` what it added (the thread it started, or the reply it became on
-//! a cell that had one), each as `{id}`: an agent that changes "the comment it just wrote", by the
-//! answered id or by the step's `$name`, changes its own. `comment.edit` takes a comment's own id:
+//! reply it wrote and `comment.add` the thread it started (on a cell that has one it is refused,
+//! naming the thread and `comment.reply`), each as `{id}`: an agent that changes "the comment it just
+//! wrote", by the answered id or by the step's `$name`, changes its own. `comment.edit` takes a comment's own id:
 //! a thread's, which the engine takes for the thread's first comment, is refused with the thread's
 //! comments and their writers, and the thread's cell and a comment's place in it are a person's.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -73,7 +73,7 @@ async fn an_agent_edits_its_reply_by_the_name_of_the_step() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_agents_new_thread_answers_its_id_alone() {
     let fixture = Fixture::new();
-    let added = answer(&fixture, "comment.add", json!({ "cell": "Sheet1!B2", "body": "Is this right?" })).await;
+    let added = answer(&fixture, "comment.add", json!({ "anchor": { "label": "Sheet1!B2" }, "body": "Is this right?" })).await;
     let id = threads(&fixture)[0]["id"].clone();
     assert!(id.as_str().is_some_and(|id| id.starts_with("thread:")), "{id}");
     assert_eq!(added, json!({ "id": id }), "the thread's id and nothing else");
@@ -83,19 +83,28 @@ async fn an_agents_new_thread_answers_its_id_alone() {
     fixture.shutdown().await;
 }
 
+/// A cell holds one thread. An agent that names an occupied cell is told which thread is there and
+/// how to answer in it, and with that answers in it: its text is never put into a thread it did not
+/// name.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_agents_comment_on_a_cell_with_a_thread_answers_the_reply_it_became() {
-    let (fixture, _) = asked();
-    let added = answer(&fixture, "comment.add", json!({ "cell": "Sheet1!B2", "body": "Checking" })).await;
+async fn an_agents_comment_on_a_cell_with_a_thread_is_refused_and_told_the_thread() {
+    let (fixture, thread) = asked();
+    let before = fixture.bytes();
+    let taken = json!({ "anchor": { "label": "Sheet1!B2" }, "body": "Checking" });
+    let error = fixture.run(fixture.basis().await, "comment.add", taken).await.expect_err("the cell has a thread");
+    let message = error["error"]["message"].as_str().unwrap_or_else(|| panic!("{error}"));
+    assert!(message.contains(&thread) && message.contains("comment.reply"), "the thread there, and the command that answers in it: {message}");
+    assert_eq!(fixture.bytes(), before, "a refused comment changes nothing");
+    let replied = answer(&fixture, "comment.reply", json!({ "id": thread, "body": "Checking" })).await;
     let reply = threads(&fixture)[0]["comments"][1]["id"].clone();
     assert!(reply.as_str().is_some_and(|id| id.starts_with("comment:")), "{reply}");
-    assert_eq!(added, json!({ "id": reply }), "the reply's id, not its thread's");
+    assert_eq!(replied, json!({ "id": reply }), "the reply's id, not its thread's");
     answer(&fixture, "comment.edit", json!({ "id": reply, "body": "Checked" })).await;
     assert_eq!(bodies(&fixture), [ASKED, "Checked"], "the person's comment is as they wrote it");
     // The same by the step's name.
     let basis = fixture.basis().await;
     let steps = json!([
-        { "command": "comment.add", "params": { "cell": "Sheet1!B2", "body": "One more" }, "as": "more" },
+        { "command": "comment.reply", "params": { "id": thread, "body": "One more" }, "as": "more" },
         { "command": "comment.edit", "params": { "id": "$more", "body": "One more thing" } },
     ]);
     fixture.call("run", json!({ "basis": basis, "steps": steps })).await.unwrap_or_else(|error| panic!("{error}"));

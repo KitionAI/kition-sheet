@@ -58,7 +58,7 @@ async fn a_run_on_a_closed_workbook_acts_on_the_sheet_it_names() {
     let steps = json!([
         { "command": "range.setValues", "params": { "range": "A1", "values": [["Region", "Q1"], ["North", 1200], ["South", 800]] } },
         { "command": "table.insert", "as": "table", "params": { "range": "Sheet1!A1:B3" } },
-        { "command": "comment.add", "params": { "cell": "Sheet1!B2", "body": "Is this right?" } },
+        { "command": "comment.add", "params": { "anchor": { "label": "Sheet1!B2" }, "body": "Is this right?" } },
         { "command": "sheet.insert", "params": { "name": "Notes" } },
         { "command": "drawing.insert", "as": "chart", "params": { "sheet": "sheet:1", "kind": "chart", "range": "A1:B3", "chart": { "kind": "column" } } },
         { "command": "chart.set", "params": { "chart": "$chart", "title": "Sales by region" } },
