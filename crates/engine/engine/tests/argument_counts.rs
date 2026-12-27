@@ -109,10 +109,20 @@ fn a_wrong_argument_count_is_refused_wherever_a_formula_is_entered() {
     }
 }
 
+/// Text to Columns keeps a piece it can't enter as text.
+#[test]
+fn text_to_columns_keeps_a_formula_it_cannot_enter_as_text() {
+    let mut s = session();
+    s.execute("cell.set", json!({"cell": "E1", "input": "'x;=PI(1)"})).unwrap();
+    s.execute("data.textToColumns", json!({"range": "E1", "delimiters": [";"]})).unwrap();
+    let sheet = s.doc().unwrap().wb.sheet(0).unwrap();
+    assert_eq!(sheet.value(CellRef::new(0, 5)).display(), "=PI(1)");
+}
+
 /// Text to Columns, a paste and Replace keep a formula they can't enter as text, in the formats the
 /// cell has.
 #[test]
-fn text_to_columns_keeps_a_formula_it_cannot_enter_as_text() {
+fn a_formula_kept_as_text_has_the_formats_of_its_cell() {
     let mut s = session();
     s.execute("cell.set", json!({"cell": "E1", "input": "'x;=PI(1)"})).unwrap();
     s.execute("cell.set", json!({"cell": "F3", "input": "'=PI(2"})).unwrap();

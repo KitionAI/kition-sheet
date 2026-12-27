@@ -19,6 +19,7 @@ steps:
   - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: formulas_excel_takes_are_still_entered }
   - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_wrong_argument_count_is_refused_wherever_a_formula_is_entered }
   - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: text_to_columns_keeps_a_formula_it_cannot_enter_as_text }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_formula_kept_as_text_has_the_formats_of_its_cell }
   - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_refused_import_leaves_no_sheet }
 expected:
   - actual: exit

@@ -446,11 +446,38 @@ fn a_cache_field_counts_booleans_and_errors_as_strings() {
     );
 }
 
+/// #SPILL! and #CALC! are not error codes of the file format: a cache holds #VALUE!, as the cell does.
+#[test]
+fn a_cache_holds_no_error_code_the_file_format_lacks() {
+    let mut wb = Workbook::new();
+    let s = wb.sheet_mut(0).unwrap();
+    s.cells.set(at("A1"), Cell::value(Value::text("K")));
+    s.cells.set(at("B1"), Cell::value(Value::text("Total")));
+    for (r, e) in [kition_sheet_core::CellError::Spill, kition_sheet_core::CellError::Calc].into_iter().enumerate() {
+        s.cells.set(CellRef::new(r as u32 + 1, 0), Cell::value(Value::Error(e)));
+        s.cells.set(CellRef::new(r as u32 + 1, 1), Cell::value(Value::number(1.0)));
+    }
+    s.pivots.push(PivotTable {
+        id: 1,
+        source: "Sheet1!$A$1:$B$3".into(),
+        anchor: at("D1"),
+        rows: vec![field("K")],
+        values: vec![PivotValue { source_col: "Total".into(), name: "Sum of Total".into(), ..PivotValue::default() }],
+        last_range: Some(rr("D1:E3")),
+        ..PivotTable::default()
+    });
+    let parts = unzip(&write_xlsx(&wb).unwrap());
+    for part in ["xl/pivotCache/pivotCacheDefinition1.xml", "xl/pivotCache/pivotCacheRecords1.xml"] {
+        let text = String::from_utf8(parts[part].clone()).unwrap();
+        assert!(!text.contains("#SPILL!") && !text.contains("#CALC!"), "{part}: {text}");
+    }
+}
+
 /// The cache holds the values the file has for the cells: #SPILL! and #CALC! are not error codes of
 /// the format and are #VALUE!, and a circular reference is 0. A filter and the collapsed items name
 /// them as the pivot table does, and still find them; what the file does not tell apart is one item.
 #[test]
-fn a_cache_holds_no_error_code_the_file_format_lacks() {
+fn filters_and_collapsed_items_find_the_errors_a_cache_holds_as_others() {
     use kition_sheet_core::CellError;
     let mut wb = Workbook::new();
     let s = wb.sheet_mut(0).unwrap();

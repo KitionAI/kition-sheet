@@ -282,7 +282,7 @@ fn filled_cells_survive_save_and_reopen() {
 #[test]
 fn cleared_cells_survive_save_and_reopen() {
     let mut doc = new_workbook();
-    exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [[12, "keep", "Example", "gone", "stays", "Linked"]] }));
+    exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [[12, "keep", "Example", "gone", "stays"]] }));
     exec(&mut doc, "format.bold", json!({ "range": "A1:E1", "bold": true }));
     exec(&mut doc, "link.insert", json!({ "cell": "C1", "target": "https://example.org", "text": "Example" }));
     exec(&mut doc, "link.insert", json!({ "cell": "D1", "target": "https://example.com", "text": "gone" }));
@@ -668,8 +668,10 @@ fn table_styles_options_and_totals_survive_save_and_reopen() {
     exec(&mut doc, "range.setValues", json!({ "range": "A15", "values": [["Code", "Qty"], ["p", 1], ["q", 2]] }));
     let dark = exec(&mut doc, "table.formatAs", json!({ "range": "A15:B17", "style": "TableStyleDark2" }));
     exec(&mut doc, "table.convertToRange", json!({ "table": dark["table"] }));
+    assert_eq!(tables(&mut doc).len(), 2, "the converted table is gone");
+    assert_eq!(cell(&mut doc, "A16")["value"], json!("p"));
     let names: Vec<Value> = tables(&mut doc).iter().map(|table| table["name"].clone()).collect();
-    assert_eq!(names, [json!("Sales"), json!(plain)], "the converted table is gone, and the others are the ones that were there");
+    assert_eq!(names, [json!("Sales"), json!(plain)], "the others are the ones that were there");
     let converted = ["A15", "B15", "A16", "B16", "A17", "B17"].map(|at| cell(&mut doc, at)["value"].clone());
     assert_eq!(converted, [json!("Code"), json!("Qty"), json!("p"), json!(1.0), json!("q"), json!(2.0)], "every cell keeps its value");
     assert_ne!(cell(&mut doc, "A15")["style"]["fill"], json!({ "none": true }), "the table's look stays in the cells");
@@ -735,9 +737,8 @@ fn pivot_tables_survive_save_and_reopen() {
     exec(&mut doc, "pivot.addField", json!({ "pivot": "By region", "field": "Units", "area": "values", "function": "average" }));
     assert_eq!(pivot(&mut doc, "By region")["values"][1]["name"], json!("Average of Units"));
     exec(&mut doc, "pivot.removeField", field("Average of Units", "values"));
-    let left = pivot(&mut doc, "By region")["values"].clone();
-    assert_eq!(left.as_array().map(Vec::len), Some(1), "{left}");
-    assert_eq!(left[0]["field"], json!("Sales"), "the field that was not removed: {left}");
+    assert_eq!(pivot(&mut doc, "By region")["values"].as_array().map(Vec::len), Some(1));
+    assert_eq!(pivot(&mut doc, "By region")["values"][0]["field"], json!("Sales"), "the field that was not removed");
     exec(&mut doc, "pivot.moveField", json!({ "pivot": "By region", "field": "Product", "from": "columns", "to": "rows" }));
     let listed = pivot(&mut doc, "By region");
     assert_eq!(listed["rows"][1]["field"], json!("Product"), "{listed}");

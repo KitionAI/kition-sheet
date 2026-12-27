@@ -17,6 +17,7 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_field_counts_booleans_and_errors_as_strings }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_holds_no_error_code_the_file_format_lacks }
+  - cargo-test: { package: kition-sheet-xlsx, filter: filters_and_collapsed_items_find_the_errors_a_cache_holds_as_others }
 expected:
   - actual: exit
     compare: exit

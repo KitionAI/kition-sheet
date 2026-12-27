@@ -103,9 +103,12 @@ fn a_typed_list_longer_than_excel_takes_is_refused() {
         list(&mut s, &longest);
     }
     let rules = s.doc().unwrap().wb.sheet(0).unwrap().validations.clone();
-    for long in ["x".repeat(256), "😀".repeat(128), format!("\"{}\"", "x".repeat(256)), format!("=\"{}\"", "x".repeat(256))] {
+    for long in ["x".repeat(256), "😀".repeat(128), format!("\"{}\"", "x".repeat(256))] {
         let error = s.execute("data.validation", json!({"range": "G2", "kind": "list", "value": long})).unwrap_err().to_string();
         assert!(error.contains("255 characters"), "{error}");
     }
+    let formula = format!("=\"{}\"", "x".repeat(256));
+    let error = s.execute("data.validation", json!({"range": "G2", "kind": "list", "value": formula})).unwrap_err().to_string();
+    assert!(error.contains("255 characters"), "{error}");
     assert_eq!(s.doc().unwrap().wb.sheet(0).unwrap().validations, rules, "a refused list changed the rules");
 }

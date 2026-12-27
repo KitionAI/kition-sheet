@@ -134,12 +134,19 @@ fn links_go_with_their_columns() {
     for c in ["A", "B", "C"] {
         set(&mut s, "Sheet1", &format!("{c}2"), &format!("={c}1+Other!{c}1"));
     }
-    set(&mut s, "Sheet1", "A3", "=Sheet1!A1");
     link(&mut s, "A1", "https://example.com/3");
 
-    run(&mut s, "data.sort", json!({"range": "A1:C3", "orientation": "columns", "header": false, "keys": [{"row": 1}]}));
+    run(&mut s, "data.sort", json!({"range": "A1:C2", "orientation": "columns", "header": false, "keys": [{"row": 1}]}));
 
     assert_eq!(links(&s), pairs(&[("C1", "https://example.com/3")]));
     assert_eq!(["A2", "B2", "C2"].map(|a| formula(&s, a)), ["A1+Other!B1", "B1+Other!C1", "C1+Other!A1"]);
-    assert_eq!(formula(&s, "C3"), "Sheet1!C1");
+}
+
+#[test]
+fn a_reference_that_names_the_sorted_sheet_follows_its_column() {
+    let mut s = workbook();
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": [[3, 1, 2]]}));
+    set(&mut s, "Sheet1", "A2", "=Sheet1!A1");
+    run(&mut s, "data.sort", json!({"range": "A1:C2", "orientation": "columns", "header": false, "keys": [{"row": 1}]}));
+    assert_eq!((formula(&s, "C2"), value(&s, "C2")), ("Sheet1!C1".to_string(), Value::Number(3.0)));
 }
