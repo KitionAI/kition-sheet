@@ -2,7 +2,9 @@
 // The editor frame's export dialog (KitCommon CM-F): the engine writes the file's bytes and the host
 // writes them as a new file (`host/write` mode `export`): the editor says it exported only when the
 // host answers, names the file the host wrote, and shows the host's error in the dialog when it
-// refuses. The agent's export command answers the same bytes.
+// refuses. The agent's export command answers the same bytes. A `.ksheet` is exported as an Excel
+// workbook there too (regressions/issue-export-ksheet-as-xlsx): the command the dialog asks, the
+// bytes it writes, and what it shows when the engine writes no file.
 import { chromium, webkit } from 'playwright'
 import { createServer } from 'vite'
 
@@ -11,7 +13,31 @@ const server = await createServer({ configFile: new URL('../vite.config.ts', imp
 await server.listen()
 const origin = `http://127.0.0.1:${server.httpServer.address().port}`
 const browser = await (which === 'webkit' ? webkit : chromium).launch()
-const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+// The engine runs in a worker of the editor's page. Every `file.export` that the page asks is
+// written down with its answer (`exportsAsked`); while `exportAnswer` is set, the page gets that
+// answer in place of the engine's.
+await context.addInitScript(() => {
+  window.exportsAsked = []
+  window.exportAnswer = null
+  const post = Worker.prototype.postMessage
+  Worker.prototype.postMessage = function (message, ...rest) {
+    const { id, request } = message ?? {}
+    if (request?.method !== 'execute' || request.command !== 'file.export') return post.call(this, message, ...rest)
+    const asked = { command: request.command, params: request.params, answer: null }
+    window.exportsAsked.push(asked)
+    if (window.exportAnswer) {
+      const data = { id, ...window.exportAnswer }
+      queueMicrotask(() => this.onmessage?.({ data }))
+      return undefined
+    }
+    this.addEventListener('message', ({ data }) => {
+      if (data?.id === id && data.ok) asked.answer = JSON.parse(data.value.result)
+    })
+    return post.call(this, message, ...rest)
+  }
+})
+const page = await context.newPage()
 const errors = []
 let failures = 0
 page.on('pageerror', (error) => errors.push(error.message))
@@ -124,6 +150,48 @@ try {
   step('the agent\'s export command answers the PDF bytes', agent?.extension === 'pdf' && atob(agent.data.slice(0, 8)).startsWith('%PDF-'), JSON.stringify(agent).slice(0, 120))
   const changes = await page.evaluate(() => window.devHost.changes.filter((state) => state.dirty).length)
   step('exporting does not change the workbook', changes === 0, `${changes} dirty changes`)
+
+  // A `.ksheet` as an Excel workbook, the same dialog.
+  await page.evaluate(() => window.devHost.open('Plan.ksheet', new ArrayBuffer(0)))
+  await page.waitForFunction(() => document.getElementById('status')?.textContent?.includes('Plan.ksheet open in '), null, { timeout: 60000 })
+  await run('cell.set', { cell: 'A1', value: 'Kept in the copy' })
+  const inPage = (action, value = null) => kit.locator('body').evaluate(action, value)
+  const bytesOf = (name) => page.evaluate((file) => [...new Uint8Array(window.devHost.files.get(file)?.bytes ?? new ArrayBuffer(0))], name)
+  await inPage(() => {
+    window.exportsAsked.length = 0
+  })
+  const xlsx = await exported('xlsx')
+  const [asked, ...others] = await inPage(() => window.exportsAsked.map(({ command, params, answer }) => ({ command, params, data: answer?.data ?? null })))
+  step('a .ksheet is exported as an Excel workbook by file.export', xlsx === 'Plan.xlsx' && others.length === 0 && asked?.command === 'file.export' && JSON.stringify(asked.params) === '{"format":"xlsx"}', `${xlsx} ${JSON.stringify(asked?.params)} ${await toasts('error')}`)
+  const written = await bytesOf('Plan.xlsx')
+  step('and the file has the bytes that the engine answered', written.length > 4 && String.fromCharCode(...written.slice(0, 2)) === 'PK' && Buffer.from(asked?.data ?? '', 'base64').equals(Buffer.from(written)), `${written.length} bytes`)
+
+  // Bytes over 127 come through as they are.
+  const answers = (result) => inPage((_body, text) => {
+    window.exportAnswer = { ok: true, value: { result: text, info: null } }
+  }, JSON.stringify(result))
+  await answers({ format: 'xlsx', data: Buffer.from([0x50, 0x4b, 3, 0xff]).toString('base64'), note: 'left out' })
+  const few = await exported('xlsx')
+  step('every byte of the answer is written as it is', JSON.stringify(await bytesOf(few)) === '[80,75,3,255]', `${few} ${JSON.stringify((await bytesOf(few)).slice(0, 8))}`)
+
+  // The engine writes no file: the dialog says why, and nothing is written.
+  const refused = async (what, says) => {
+    const files = (await names()).length
+    await exported('xlsx')
+    const shown = (await dialog('error').count()) > 0 ? await dialog('error').innerText() : ''
+    step(what, shown.includes(says) && (await names()).length === files, `${shown} ${(await names()).length - files} files`)
+    await dialog('cancel').click()
+    await until(async () => (await dialog().count()) === 0)
+  }
+  await inPage(() => {
+    window.exportAnswer = { ok: false, error: '1 pictures of this workbook have not arrived' }
+  })
+  await refused('a picture that has not arrived is shown as the reason, and no file is written', 'have not arrived')
+  await answers(null)
+  await refused('an answer without a file is an error, and no file is written', 'answered no file')
+  await inPage(() => {
+    window.exportAnswer = null
+  })
   step('no page errors', errors.length === 0, errors.join(' | '))
 } catch (error) {
   failures += 1
