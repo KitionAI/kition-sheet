@@ -398,7 +398,8 @@ fn take_ext(
     let mut names_relationships = false;
     for p in &used {
         let bound_outside = scope.iter().find(|(q, _)| q == p).map(|(_, u)| *u);
-        let bound_inside = NS_RELATIONSHIPS.iter().any(|u| raw.contains(&format!("xmlns:{p}=\"{u}\"")));
+        let declares = |uri: &&str| ['"', '\''].iter().any(|quote| raw.contains(&format!("xmlns:{p}={quote}{uri}{quote}")));
+        let bound_inside = NS_RELATIONSHIPS.iter().any(declares);
         if bound_inside || (!declared_inside(p) && bound_outside.is_some_and(|u| NS_RELATIONSHIPS.contains(&u))) {
             names_relationships = true;
             named.extend(prefixed_values(&raw, p));
@@ -620,7 +621,8 @@ fn undeclared(tag: &str) -> String {
     out
 }
 
-/// The values of the attributes with prefix `p` in `raw` (`r:id="rId3"` → `rId3`).
+/// The values of the attributes with prefix `p` in `raw` (`r:id="rId3"` → `rId3`), in either kind of
+/// quotes.
 pub(crate) fn prefixed_values(raw: &str, p: &str) -> Vec<String> {
     let mut out = Vec::new();
     let needle = format!("{p}:");
@@ -633,9 +635,10 @@ pub(crate) fn prefixed_values(raw: &str, p: &str) -> Vec<String> {
         }
         let rest = raw.get(at..).unwrap_or("");
         let name_len = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '-')).unwrap_or(rest.len());
-        let Some(value) = rest.get(name_len..).and_then(|r| r.strip_prefix("=\"")) else { continue };
-        if let Some(end) = value.find('"') {
-            out.push(unescape(value.get(..end).unwrap_or("")));
+        let Some(after) = rest.get(name_len..).and_then(|r| r.strip_prefix('=')) else { continue };
+        let Some(quote) = after.chars().next().filter(|quote| matches!(quote, '"' | '\'')) else { continue };
+        if let Some((value, _)) = after.get(1..).and_then(|value| value.split_once(quote)) {
+            out.push(unescape(value));
         }
     }
     out

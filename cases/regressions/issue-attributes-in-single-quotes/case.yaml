@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-attributes-in-single-quotes
+feature: sheet.editor.workbook-files
+intent: >-
+  Values of markup may stand in single quotes. Form controls and the boxes of notes written so were
+  not recognised: a check box was gone, a note's box lost its colour, and a saved control led to no
+  properties. They are read and saved like the others.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: controls_and_boxes_in_single_quotes_are_read_and_saved }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

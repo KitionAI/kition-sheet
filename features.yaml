@@ -671,6 +671,7 @@ features:
       - regressions/issue-template-content-type
       - regressions/issue-engine-messages-english
       - regressions/issue-new-sheet-default-sizes
+      - regressions/issue-attributes-in-single-quotes
     since: "2026-11-17"
   - id: sheet.editor.move-cells
     title: "Drag the selection's border to move cells: the move cursor on the border, a dashed frame where the block lands, Cmd copies (Option moves), Shift makes room between the cells, whole selected rows and columns move as lines; dropping onto cells that hold something asks 是否替换目标单元格内容？; formulas that refer to the cells follow; merged areas, notes, links, conditional formats, validation and tables go along; one undo step"

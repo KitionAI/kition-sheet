@@ -9,6 +9,8 @@
 use kition_sheet_core::CellRef;
 use kition_sheet_model::{FormControl, NoteShape};
 
+use crate::xml::esc_attr;
+
 /// Most controls read from one sheet.
 const MAX_CONTROLS: usize = 2000;
 
@@ -40,20 +42,26 @@ pub(crate) fn raw_elements(xml: &str, name: &str) -> Vec<String> {
     out
 }
 
-/// An attribute's value in a start tag (`name="…"`, any prefix on the name).
+/// The value of the attribute `name` (any prefix) of a start tag, as it is written.
+fn raw_attr<'a>(element: &'a str, name: &str) -> Option<&'a str> {
+    crate::xml::attributes(element).into_iter().find(|(own, _)| own.rsplit(':').next() == Some(name)).map(|(_, value)| value)
+}
+
+/// An attribute's value in a start tag (`name="…"` or `name='…'`, any prefix on the name).
 pub(crate) fn attr(element: &str, name: &str) -> Option<String> {
-    let head = &element[..element.find('>').unwrap_or(element.len())];
-    let mut rest = head;
-    while let Some(eq) = rest.find("=\"") {
-        let key = rest[..eq].rsplit(|c: char| c.is_whitespace()).next().unwrap_or("");
-        let after = &rest[eq + 2..];
-        let value_end = after.find('"')?;
-        if key.rsplit(':').next() == Some(name) {
-            return Some(crate::xml::unescape(&after[..value_end]));
-        }
-        rest = &after[value_end + 1..];
-    }
-    None
+    raw_attr(element, name).map(crate::xml::unescape)
+}
+
+/// `element` with `to` for the value of the attribute `name` (any prefix) of its start tag, in the
+/// quotes it stands in. `None` where it has no such attribute.
+pub(crate) fn with_attr(element: &str, name: &str, to: &str) -> Option<String> {
+    let value = raw_attr(element, name)?;
+    let at = value.as_ptr() as usize - element.as_ptr() as usize;
+    let to = esc_attr(to);
+    let single = at.checked_sub(1).and_then(|quote| element.as_bytes().get(quote)) == Some(&b'\'');
+    let mut out = element.to_owned();
+    out.replace_range(at..at + value.len(), &if single { to.replace('\'', "&apos;") } else { to });
+    Some(out)
 }
 
 /// The text inside an element (`<x:Checked>1</x:Checked>` → `1`), tags stripped.
@@ -140,7 +148,10 @@ pub(crate) fn read(vml: &str, controls: &[String], props: &dyn Fn(&str) -> Optio
         let control = controls.iter().find(|c| attr(c, "shapeId").and_then(|id| id.parse::<u32>().ok()) == Some(shape_id)).cloned();
         let props = control.as_deref().and_then(|c| attr(c, "id")).and_then(|rid| props(&rid));
         let checked = inner_text(&shape, "Checked").is_some_and(|v| v.trim() == "1")
-            || props.as_deref().and_then(|p| attr(p, "checked")).is_some_and(|v| v.eq_ignore_ascii_case("checked"));
+            || props
+                .as_deref()
+                .and_then(|p| attr(raw_elements(p, "formControlPr").first()?, "checked"))
+                .is_some_and(|v| v.eq_ignore_ascii_case("checked"));
         let text = raw_elements(&shape, "textbox").first().and_then(|t| inner_text(t, "textbox")).unwrap_or_default();
         out.push(FormControl {
             vml: shape,

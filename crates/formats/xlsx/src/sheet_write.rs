@@ -689,7 +689,7 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
                 let rid = rels.add("ctrlProp", &format!("../ctrlProps/ctrlProp{k}.xml"));
                 if let Some(old) = crate::controls::attr(&element, "id") {
                     out.is(&format!("xl/ctrlProps/ctrlProp{k}.xml"), Role::Control(id, old.clone()));
-                    element = element.replacen(&format!("r:id=\"{old}\""), &format!("r:id=\"{rid}\""), 1);
+                    element = crate::controls::with_attr(&element, "id", &rid).unwrap_or(element);
                 }
             }
             let _ = write!(s, "<mc:AlternateContent><mc:Choice Requires=\"x14\">{element}</mc:Choice></mc:AlternateContent>");
