@@ -125,6 +125,22 @@ fn what_a_file_loses_is_told_when_it_opens() {
     assert!(!part(&doc.save(Some("Plan.xlsx")).unwrap(), "xl/worksheets/sheet1.xml").unwrap().contains("iconFilter"));
 }
 
+/// Of two columns filtered by icon one gets another condition: the check says that one of the two is
+/// gone and that one is kept.
+#[test]
+fn of_several_things_told_alike_each_has_its_own_fate() {
+    let second = "<filterColumn colId=\"1\"><iconFilter iconSet=\"3Arrows\" iconId=\"1\"/></filterColumn></autoFilter>";
+    let both = |name: &str, text: String| if name == "xl/worksheets/sheet1.xml" { text.replace("</autoFilter>", second) } else { text };
+    let mut doc = SheetDocument::open("Plan.xlsx", &edited(&file(), both, &[])).unwrap();
+    assert_eq!(told(&doc, Severity::Info)[0], format!("Not shown here, and kept in the file: {ICONS}."));
+    doc.execute("data.filterBy", by_region()).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {ICONS} (1 of 2).")]);
+    let kept = format!("Not shown here, and kept in the file: {ICONS} (1 of 2).");
+    assert!(told(&doc, Severity::Info).contains(&kept), "{:?}", told(&doc, Severity::Info));
+    let sheet = part(&doc.save(Some("Plan.xlsx")).unwrap(), "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains("<iconFilter iconSet=\"3Arrows\" iconId=\"1\"/>") && !sheet.contains("iconId=\"0\""), "{sheet}");
+}
+
 /// Rows put in where the file has more than the editor shows: that follows its cells into the saved
 /// file, and nothing of it is told as lost. With its rows gone it is.
 #[test]

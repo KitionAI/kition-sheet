@@ -49,10 +49,12 @@ mod xml;
 #[cfg(test)]
 mod tests;
 
+use std::collections::{BTreeMap, HashMap};
+
 use kition_sheet_core::DateSystem;
 use kition_sheet_model::Workbook;
 
-pub use converted::{Conversion, Converted, Place, converted};
+pub use converted::{Conversion, Converted, Place, converted, may_convert};
 pub use csv::{decode_text, read_csv, write_csv};
 /// A stored office colour as its DrawingML colour element (`a:srgbClr`, `a:schemeClr`…).
 pub use dml::color_xml as dml_color_xml;
@@ -87,33 +89,56 @@ pub struct ReadReport {
     /// Those of `warnings` nobody needs to act on: the file keeps what they tell of, or loses
     /// something that changes no cell and no page (custom views, phonetic guides, the last sort).
     pub notes: Vec<String>,
-    /// Each thing they tell of that the file may still have after a save ([`ReadReport::lost_in`]), with
-    /// how often it was met.
-    met: std::collections::HashMap<Met, usize>,
+    /// Each thing they tell of that the file may still have after a save ([`ReadReport::outcomes_in`]),
+    /// with how often it was met.
+    met: HashMap<Met, usize>,
     /// The number of the sheet that is being read; 0 for the workbook.
     pub(crate) sheet: u32,
 }
 
 /// One thing a file has and the workbook has not.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct Met {
     /// How it is told ([`ReadReport::warnings`]).
     told: String,
     /// On which sheet it is.
     sheet: u32,
-    /// Which of the sheet's it is, where several are told alike.
-    which: String,
+    /// Which of the sheet's it is, wherever it stands there, for a kind of which a sheet may have several.
+    which: Option<(Several, String)>,
+}
+
+/// What a sheet may have several of that the workbook has not, each of which stays itself where its cells
+/// move, although it is told of with them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Several {
+    ConditionalFormat,
+    FilterCondition,
+    Link,
 }
 
 impl Met {
-    /// What it is known by in another file: a sheet may have another name there.
-    fn known_by(&self) -> (&str, u32, &str) {
-        (kind(&self.told), self.sheet, &self.which)
+    /// What it is known by in another file: which it is, or how it is told.
+    fn known_by(&self) -> (u32, Option<(Several, &str)>, &str) {
+        match &self.which {
+            Some((of, which)) => (self.sheet, Some((*of, which)), ""),
+            None => (self.sheet, None, without_sheet(&self.told)),
+        }
     }
 }
 
+/// What became of the things that a warning tells of, in a file written over the one they were met in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Outcome<'a> {
+    /// The warning.
+    pub told: &'a String,
+    /// How many of them the new file has no more.
+    pub lost: usize,
+    /// How many it still has.
+    pub kept: usize,
+}
+
 /// A warning without the name of the sheet it begins with, which may be another one by the time.
-fn kind(warning: &str) -> &str {
+fn without_sheet(warning: &str) -> &str {
     warning.strip_prefix("sheet \"").and_then(|rest| rest.rsplit_once('"')).map_or(warning, |(_, told)| told)
 }
 
@@ -122,14 +147,16 @@ const MOST: usize = 1000;
 
 impl ReadReport {
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
-        self.skipped(msg, "");
+        self.lacks(msg.into(), None);
     }
 
-    /// A warning of one of several things that are told alike: `which` of the sheet's it is, as the file
-    /// has it.
-    pub(crate) fn skipped(&mut self, msg: impl Into<String>, which: impl Into<String>) {
-        let m = msg.into();
-        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: which.into() }).or_default() += 1;
+    /// A warning of one of `several` things: `which` of the sheet's it is, as the file has it.
+    pub(crate) fn skipped(&mut self, msg: impl Into<String>, several: Several, which: impl Into<String>) {
+        self.lacks(msg.into(), Some((several, which.into())));
+    }
+
+    fn lacks(&mut self, m: String, which: Option<(Several, String)>) {
+        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which }).or_default() += 1;
         // Counted apart from the notes, which never push a loss out.
         if self.warnings.len().saturating_sub(self.notes.len()) < MOST && !self.warnings.contains(&m) {
             self.warnings.push(m);
@@ -147,7 +174,7 @@ impl ReadReport {
     /// A note of something that a save keeps where it can.
     pub(crate) fn unshown(&mut self, msg: impl Into<String>) {
         let m = msg.into();
-        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: String::new() }).or_default() += 1;
+        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: None }).or_default() += 1;
         self.note(m);
     }
 
@@ -157,17 +184,42 @@ impl ReadReport {
         self.warnings.iter().filter(|warning| !self.notes.contains(warning))
     }
 
-    /// Those of `warnings` that tell of something a file written over the one this is of has no more:
+    /// What became of the things each of `warnings` tells of in a file written over the one this is of:
     /// `now` is the report of reading that file. Each thing is looked for by itself, so another one that
-    /// is told alike does not stand for it.
-    pub fn lost_in(&self, now: &ReadReport) -> Vec<&String> {
-        let mut there: std::collections::HashMap<(&str, u32, &str), usize> = std::collections::HashMap::new();
+    /// is told alike does not stand for it. What a save does not lose is none of either.
+    pub fn outcomes_in(&self, now: &ReadReport) -> Vec<Outcome<'_>> {
+        // How often the new file has each, by how it is told there.
+        let mut there: HashMap<_, BTreeMap<&str, usize>> = HashMap::new();
         for (one, times) in &now.met {
-            *there.entry(one.known_by()).or_default() += times;
+            *there.entry(one.known_by()).or_default().entry(without_sheet(&one.told)).or_default() += times;
         }
-        let gone = self.met.iter().filter(|(one, times)| there.get(&one.known_by()).is_none_or(|now| now < times));
-        let gone: std::collections::HashSet<&str> = gone.map(|(one, _)| one.told.as_str()).collect();
-        self.warnings.iter().filter(|told| gone.contains(told.as_str())).collect()
+        let mut missing: Vec<(&Met, usize)> = self.met.iter().map(|(one, times)| (one, *times)).collect();
+        missing.sort_unstable();
+        // Of several that nothing tells apart but their cells, those where they were stand for themselves.
+        for where_it_was in [true, false] {
+            for (one, missing) in &mut missing {
+                let Some(there) = there.get_mut(&one.known_by()) else { continue };
+                for (_, times) in there.iter_mut().filter(|(told, _)| !where_it_was || **told == without_sheet(&one.told)) {
+                    let found = (*times).min(*missing);
+                    *times -= found;
+                    *missing -= found;
+                }
+            }
+        }
+        let mut of: HashMap<&str, (usize, usize)> = HashMap::new();
+        for (one, missing) in missing {
+            let (lost, kept) = of.entry(&one.told).or_default();
+            // What nothing tells apart is one thing, however often it was met.
+            let times = if one.which.is_some() { self.met.get(one).copied().unwrap_or_default() } else { 1 };
+            let missing = missing.min(times);
+            *lost += missing;
+            *kept += times - missing;
+        }
+        let outcome = |told| {
+            let (lost, kept) = of.get(String::as_str(told)).copied().unwrap_or_default();
+            Outcome { told, lost, kept }
+        };
+        self.warnings.iter().map(outcome).collect()
     }
 }
 

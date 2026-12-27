@@ -18,7 +18,7 @@ use kition_kit::diagnostics::{Diagnostic, Severity, Target};
 use kition_sheet_engine::DocState;
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
-use kition_sheet_engine::io::{self, Conversion, Converted, Place, ReadReport};
+use kition_sheet_engine::io::{self, Conversion, Converted, Outcome, Place, ReadReport};
 use kition_sheet_engine::model::{PivotTable, Sheet, Workbook};
 use serde_json::json;
 
@@ -59,36 +59,47 @@ impl Saved {
         Saved { threads: lost_threads(&state.wb), ..Saved::file(state) }
     }
 
-    /// Of the Excel file a save of `state` writes now.
+    /// Of the Excel file a save of `state` writes now. It is written only where it may lack something.
     fn file(state: &DocState) -> Saved {
         if state.opened.holds(state) {
             return Saved { kept: state.read.losses().cloned().collect(), notes: state.read.notes.clone(), ..Saved::default() };
         }
+        if state.read.warnings.is_empty() && !io::may_convert(&state.wb) {
+            return Saved::default();
+        }
         let name = format!("x.{}", state.opened.format().as_deref().unwrap_or("xlsx"));
         match io::converted(|| io::copy_bytes(state, &name)) {
             (Ok(bytes), converted) => Saved::written(&state.read, &bytes, converted),
-            (Err(_), _) => Saved { unknown: state.read.losses().cloned().collect(), notes: state.read.notes.clone(), ..Saved::default() },
+            (Err(_), _) => Saved::not_looked_at(&state.read, Vec::new()),
         }
+    }
+
+    /// Of a file that could not be written, or not be read again: it may lack anything `read` tells of.
+    fn not_looked_at(read: &ReadReport, converted: Vec<Converted>) -> Saved {
+        Saved { unknown: read.losses().cloned().collect(), notes: read.notes.clone(), converted, ..Saved::default() }
     }
 
     /// Of the Excel file `bytes`, written of a workbook whose file read as `read`, in which its writer
     /// `converted` something.
     pub fn written(read: &ReadReport, bytes: &[u8], converted: Vec<Converted>) -> Saved {
-        let mut saved = Saved { converted, ..Saved::default() };
         if read.warnings.is_empty() {
-            return saved;
+            return Saved { converted, ..Saved::default() };
         }
         // What is still there is told of again by who reads that file.
-        let now = io::open_reported("x.xlsx", bytes).map(|(_, now)| now).unwrap_or_default();
-        let lost = read.lost_in(&now);
-        for told in &read.warnings {
-            let list = match (read.notes.contains(told), lost.contains(&told)) {
-                (false, true) => &mut saved.lost,
-                (false, false) => &mut saved.kept,
-                (true, true) => &mut saved.gone,
-                (true, false) => &mut saved.notes,
+        let Ok((_, now)) = io::open_reported("x.xlsx", bytes) else { return Saved::not_looked_at(read, converted) };
+        let mut saved = Saved { converted, ..Saved::default() };
+        for Outcome { told, lost, kept } in read.outcomes_in(&now) {
+            // Of several that are told alike, how many it is.
+            let some = |n: usize| {
+                if n == lost + kept { told.clone() } else { format!("{} ({n} of {})", told.trim_end_matches('.'), lost + kept) }
             };
-            list.push(told.clone());
+            let note = read.notes.contains(told);
+            if lost > 0 {
+                (if note { &mut saved.gone } else { &mut saved.lost }).push(some(lost));
+            }
+            if kept > 0 || lost == 0 {
+                (if note { &mut saved.notes } else { &mut saved.kept }).push(some(kept));
+            }
         }
         saved
     }
@@ -96,6 +107,11 @@ impl Saved {
     /// What is lost of the file that was opened, a sentence each.
     pub fn lost(&self) -> impl Iterator<Item = &str> {
         self.lost.iter().map(|lost| lost.trim_end_matches('.'))
+    }
+
+    /// What may be lost of it, where nobody could look.
+    pub fn unknown(&self) -> impl Iterator<Item = &str> {
+        self.unknown.iter().map(|unknown| unknown.trim_end_matches('.'))
     }
 }
 
@@ -127,8 +143,8 @@ fn not_kept(wb: &Workbook, saved: &Saved, found: &mut Found) {
     for lost in saved.lost() {
         push(Severity::Warning, format!("Not kept from the file that was opened: {lost}."));
     }
-    for unknown in &saved.unknown {
-        push(Severity::Warning, format!("May not be kept from the file that was opened: {}.", unknown.trim_end_matches('.')));
+    for unknown in saved.unknown() {
+        push(Severity::Warning, format!("May not be kept from the file that was opened: {unknown}."));
     }
     for gone in &saved.gone {
         push(Severity::Info, format!("Not kept from the file that was opened: {}.", gone.trim_end_matches('.')));
@@ -189,6 +205,7 @@ pub fn left_out(wb: &Workbook, written: &Saved, format: &str) -> LeftOut {
     }
     lines.extend(plain_pivots(wb).map(|(_, _, told)| told));
     lines.extend(written.lost().map(|lost| format!("Left out, of the file that was opened: {lost}.")));
+    lines.extend(written.unknown().map(|unknown| format!("May be left out, of the file that was opened: {unknown}.")));
     let more = lines.len().saturating_sub(TOLD);
     lines.truncate(TOLD);
     if more > 0 {
@@ -532,6 +549,30 @@ mod tests {
 
     fn codes(found: &[Diagnostic]) -> Vec<&str> {
         found.iter().map(|diagnostic| diagnostic.code.as_str()).collect()
+    }
+
+    /// A file that cannot be read again may lack anything the opened one had: nobody knows what.
+    #[test]
+    fn a_file_that_cannot_be_looked_at_loses_nothing_for_certain() {
+        let mut read = ReadReport::default();
+        read.warnings = vec!["a loss.".into(), "a note".into()];
+        read.notes = vec!["a note".into()];
+        let saved = Saved::written(&read, b"no workbook", Vec::new());
+        assert_eq!(
+            (saved.lost().count(), saved.unknown().collect::<Vec<_>>(), saved.notes.as_slice()),
+            (0, vec!["a loss"], ["a note".to_owned()].as_slice())
+        );
+        let told: Vec<(Severity, String)> = super::check_with(&book(|_, _| {}), &saved, &Faces::load().unwrap(), false)
+            .into_iter()
+            .map(|found| (found.severity, found.message))
+            .collect();
+        assert_eq!(
+            told,
+            [(Severity::Warning, "May not be kept from the file that was opened: a loss.".to_owned()), (Severity::Info, "a note.".to_owned())]
+        );
+        // Nor is it read again where there is nothing to look for.
+        let saved = Saved::written(&ReadReport::default(), b"no workbook", Vec::new());
+        assert_eq!((saved.lost().count(), saved.unknown().count()), (0, 0));
     }
 
     #[test]

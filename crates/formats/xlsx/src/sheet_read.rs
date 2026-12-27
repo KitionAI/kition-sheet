@@ -12,7 +12,6 @@ use kition_sheet_model::{
     TotalsFn, Validation, ValidationKind,
 };
 
-use crate::IoError;
 use crate::fmla::{from_file, list_source};
 use crate::names::{OfSheet, Role};
 use crate::package::Rel;
@@ -20,6 +19,7 @@ use crate::read::Ctx;
 use crate::styles::read_color;
 use crate::tables::{col_width_to_px, paper_name, pt_to_px};
 use crate::xml::{self, El};
+use crate::{IoError, Several};
 
 struct Shared {
     anchor: CellRef,
@@ -777,7 +777,8 @@ fn read_hyperlinks(cx: &mut Ctx<'_>, e: &El, rels: &[Rel], sheet: &mut Sheet) {
                 ));
                 return;
             }
-            cx.warn(format!("sheet \"{}\": the link over {} is kept on its cells that hold something", sheet.name, range.a1()));
+            let told = format!("sheet \"{}\": the link over {} is kept on its cells that hold something", sheet.name, range.a1());
+            cx.skipped(told, Several::Link, link.target.as_str());
             cx.link_room -= each * stored.len();
             sheet.hyperlinks.extend(stored.into_iter().filter(|(_, holds)| *holds).map(|(at, _)| (at, link.clone())));
         } else {
@@ -853,7 +854,7 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
             // The years and months of another calendar are not those of the cells' dates.
             let calendar = f.attr("calendarType").filter(|name| *name != "none" && !name.starts_with("gregorian"));
             if calendar.is_some() && f.child("dateGroupItem").is_some() {
-                cx.skipped("date filters in AutoFilters are not supported", told_by(fc));
+                cx.skipped("date filters in AutoFilters are not supported", Several::FilterCondition, told_by(fc));
                 continue;
             }
             let values = f.kids("filter").filter_map(|x| x.attr("val")).map(str::to_string).collect();
@@ -878,7 +879,7 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
                 name => match PERIODS.iter().find(|(file, _)| *file == name) {
                     Some((_, period)) => FilterCriterion::TimePeriod(*period),
                     None => {
-                        cx.skipped("date filters in AutoFilters are not supported", told_by(fc));
+                        cx.skipped("date filters in AutoFilters are not supported", Several::FilterCondition, told_by(fc));
                         continue;
                     }
                 },
@@ -887,7 +888,7 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
             let Some(dxf) = c.attr_u32("dxfId").and_then(|i| cx.dxfs.get(i as usize)) else { continue };
             if c.flag("cellColor", true) { FilterCriterion::FillColor(dxf.fill.fg) } else { FilterCriterion::FontColor(dxf.font.color) }
         } else if fc.child("iconFilter").is_some() {
-            cx.skipped("icon filters in AutoFilters are not supported", told_by(fc));
+            cx.skipped("icon filters in AutoFilters are not supported", Several::FilterCondition, told_by(fc));
             continue;
         } else {
             continue;
@@ -1006,11 +1007,11 @@ fn read_threaded(cx: &Ctx<'_>, x: &El, part: Option<u32>, sheet: &mut Sheet) {
     }
 }
 
-/// What tells the element `el` from others of its name: all that it says, but not of which cells, nor
-/// in which order it is taken.
+/// What tells the element `el` from others of its name: all that it says, but not of which cells or
+/// which column, nor in which order it is taken.
 fn told_by(el: &El) -> String {
     fn bare(el: &El) -> El {
-        let attrs = el.attrs.iter().filter(|(name, _)| !matches!(name.as_str(), "priority" | "ref" | "sqref")).cloned().collect();
+        let attrs = el.attrs.iter().filter(|(name, _)| !matches!(name.as_str(), "priority" | "ref" | "sqref" | "colId")).cloned().collect();
         El { name: el.name.clone(), attrs, children: el.children.iter().map(bare).collect(), text: String::new() }
     }
     crate::kept::written(&bare(el))
@@ -1031,7 +1032,7 @@ fn skip_newer_formats(cx: &mut Ctx<'_>, list: &El, root: &El, sheet: &str) {
             } else {
                 format!("sheet \"{sheet}\": the conditional format of {cells} is of a newer form, which Sheet does not show")
             };
-            cx.skipped(told, id.map_or_else(|| told_by(rule), str::to_owned));
+            cx.skipped(told, Several::ConditionalFormat, id.map_or_else(|| told_by(rule), str::to_owned));
         }
     }
 }

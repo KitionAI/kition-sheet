@@ -10,7 +10,7 @@ use crate::names::{ChartNames, Names, OfSheet, Role};
 use crate::package::{Package, Rel};
 use crate::styles::{StylesIn, read_styles};
 use crate::xml::{self, El};
-use crate::{IoError, ReadReport};
+use crate::{IoError, ReadReport, Several};
 
 /// State shared while reading one package.
 pub struct Ctx<'a> {
@@ -55,9 +55,9 @@ impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
     }
-    /// The same of one of several things told alike ([`ReadReport::skipped`]).
-    pub fn skipped(&mut self, m: impl Into<String>, which: impl Into<String>) {
-        self.report.skipped(m, which);
+    /// The same of one of `several` things ([`ReadReport::skipped`]).
+    pub fn skipped(&mut self, m: impl Into<String>, several: Several, which: impl Into<String>) {
+        self.report.skipped(m, several, which);
     }
     /// A warning by which nothing that matters is lost ([`ReadReport::notes`]).
     pub fn note(&mut self, m: impl Into<String>) {

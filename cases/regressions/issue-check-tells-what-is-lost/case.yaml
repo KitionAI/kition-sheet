@@ -6,8 +6,10 @@ intent: >-
   only what the file that is written has no more: a filter by icon that nobody changed is still in
   it, and is for information until another condition takes its place. The check also says what an
   Excel file has otherwise than the workbook (an icon, an error value, the pressure of a pen), as
-  the note of an export does. Before, whatever the kit does not read of a file was called lost, and
-  only the export told of the conversions.
+  the note of an export does. Each thing is looked for by what it is and not by the cells it is told
+  of with: one that moved is still there, and of several told alike the check says how many are gone.
+  Where the file cannot be read again they may be lost. Before, whatever the kit does not read of a
+  file was called lost, and only the export told of the conversions.
 layer: gate
 dimension: data-safety
 source:
@@ -18,6 +20,9 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet, test: not_kept }
   - cargo-test: { package: kition-sheet-kit, test: export, filter: the_check_says_what_an_excel_file_has_otherwise }
+  - cargo-test: { package: kition-sheet-kit, filter: a_file_that_cannot_be_looked_at_loses_nothing_for_certain }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_format_that_moves_is_still_the_one_it_was }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_workbook_says_whether_a_file_of_it_may_be_otherwise }
 expected:
   - actual: out:exit
     compare: exit

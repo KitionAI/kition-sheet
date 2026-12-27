@@ -112,6 +112,21 @@ pub(crate) fn writes_table(t: &Table) -> bool {
     t.range.height() > t.header_row as u32 + t.totals_row as u32 || (t.header_row && !t.totals_row && t.range.height() >= 1)
 }
 
+/// The header cells of the table `t`, whose columns the file calls `names`, that are not their column's
+/// name as plain text, which each is there.
+fn headers_anew<'a>(sheet: &Sheet, t: &Table, names: &'a [String]) -> Vec<(CellRef, &'a String)> {
+    let of = |(i, name): (usize, &'a String)| (CellRef::new(t.range.start.row, t.range.start.col + i as u32), name);
+    let is_it = |at: CellRef, name: &String| {
+        sheet.cells.get(at).is_some_and(|c| c.formula.is_none() && matches!(&c.value, Value::Text(text) if **text == **name))
+    };
+    names.iter().enumerate().filter(|_| t.header_row).map(of).filter(|(at, name)| !is_it(*at, name)).collect()
+}
+
+/// Whether the file has a table of `sheet` otherwise than the workbook.
+pub(crate) fn converts_a_table(sheet: &Sheet) -> bool {
+    sheet.tables.iter().any(|t| !writes_table(t) || !headers_anew(sheet, t, &table_columns(t)).is_empty())
+}
+
 /// The part of the sheet `si`, whose own id is `id`.
 pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut Out) -> Result<(String, Rels), IoError> {
     let mut rels = Rels::default();
@@ -131,16 +146,9 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
     }
     let tables: Vec<(&Table, Vec<String>)> = written.into_iter().map(|t| (t, table_columns(t))).collect();
     for (t, cols) in &tables {
-        if t.header_row {
-            for (i, name) in cols.iter().enumerate() {
-                let at = CellRef::new(t.range.start.row, t.range.start.col + i as u32);
-                let cell = sheet.cells.get(at);
-                if cell.is_some_and(|c| c.formula.is_none() && matches!(&c.value, Value::Text(text) if **text == **name)) {
-                    continue;
-                }
-                crate::converted::cell(Conversion::HeaderCell, at, (name, cell.map(|c| c.style)));
-                overrides.insert(at, name.clone());
-            }
+        for (at, name) in headers_anew(sheet, t, cols) {
+            crate::converted::cell(Conversion::HeaderCell, at, (name, sheet.cells.get(at).map(|c| c.style)));
+            overrides.insert(at, name.clone());
         }
     }
     // Dynamic-array spills: anchor → range, and the spilled values to cache.

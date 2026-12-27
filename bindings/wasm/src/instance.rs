@@ -101,7 +101,9 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     // What the new workbook does not change is as the template has it.
     let bytes = read.opened.new_from(&wb, &format!("instance.{written}")).map_err(|error| TemplateError::invalid(error.to_string()))?;
     let saved = crate::check::Saved::written(&read.read, &bytes, Vec::new());
-    lossy.extend(saved.lost().map(|lost| Lossy { code: "content_not_kept".into(), detail: format!("Not kept from the template: {lost}.") }));
+    let said = saved.lost().map(|lost| format!("Not kept from the template: {lost}."));
+    let said = said.chain(saved.unknown().map(|unknown| format!("May not be kept from the template: {unknown}.")));
+    lossy.extend(said.map(|detail| Lossy { code: "content_not_kept".into(), detail }));
     Ok(InstantiatedFormat { bytes, format: written.to_owned(), lossy, properties })
 }
 

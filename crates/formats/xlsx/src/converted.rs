@@ -5,7 +5,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 
-use kition_sheet_core::CellRef;
+use kition_sheet_core::{CellError, CellRef, Value};
+use kition_sheet_model::{Cell, Plot, ShapeKind, Workbook};
 
 /// How something of a workbook is in its Excel file, where that is not as the workbook has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -103,6 +104,24 @@ pub fn converted<T>(write: impl FnOnce() -> T) -> (T, Vec<Converted>) {
     WRITING.set(Some(Writing::default()));
     let given = write();
     (given, WRITING.take().unwrap_or_default().converted())
+}
+
+/// Whether an Excel file of `wb` may have something otherwise than the workbook: no file is written to
+/// learn that there is nothing.
+pub fn may_convert(wb: &Workbook) -> bool {
+    let error = |cell: &Cell| match &cell.value {
+        Value::Error(_) | Value::Array(_) if cell.formula.is_none() => {
+            matches!(cell.value.scalar(), Value::Error(CellError::Circ | CellError::Spill | CellError::Calc))
+        }
+        _ => false,
+    };
+    wb.sheets.iter().any(|sheet| {
+        crate::sheet_write::converts_a_table(sheet)
+            || sheet.images.iter().any(|image| image.data.is_empty())
+            || sheet.shapes.iter().any(|shape| matches!(shape.kind, ShapeKind::Icon | ShapeKind::Ink))
+            || sheet.charts.iter().any(|chart| chart.style.is_some() && crate::chartex::is_chartex(Plot::of(chart)))
+            || sheet.cells.iter().any(|(_, cell)| error(cell))
+    })
 }
 
 /// A workbook is written from its start.

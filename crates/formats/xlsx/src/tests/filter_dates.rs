@@ -91,10 +91,57 @@ fn a_condition_by_icon_is_told() {
 }
 
 /// What a file has no more is told of each thing by itself: another one that is told alike does not
-/// stand for it.
+/// stand for it, and one whose column moved is still there.
 #[test]
 fn a_condition_in_the_place_of_another_does_not_stand_for_it() {
-    let read = |icons: &str| read_xlsx(&filtered(&format!(r#"<iconFilter iconSet="{icons}" iconId="0"/>"#))).unwrap().1;
-    assert_eq!(read("3Arrows").lost_in(&read("3Arrows")), Vec::<&String>::new());
-    assert_eq!(read("3Arrows").lost_in(&read("3Flags")), ["icon filters in AutoFilters are not supported"]);
+    let read = |icons: &[&str]| {
+        let columns = icons.iter().enumerate().filter(|(_, icons)| !icons.is_empty());
+        let columns = columns.map(|(id, icons)| format!(r#"<filterColumn colId="{id}"><iconFilter iconSet="{icons}" iconId="0"/></filterColumn>"#));
+        let filter = format!(r#"<autoFilter ref="A1:E9">{}</autoFilter>"#, columns.collect::<String>());
+        read_xlsx(&minimal(&format!("{DATA}{filter}"), &[], "", "")).unwrap().1
+    };
+    let opened = read(&["3Arrows", "3Arrows", "3Flags"]);
+    for (icons, lost, kept) in [
+        (vec!["3Arrows", "3Arrows", "3Flags"], 0, 3),
+        (vec!["", "3Arrows", "3Arrows", "", "3Flags"], 0, 3),
+        (vec!["3Arrows", "", "3Flags"], 1, 2),
+        (vec!["3Stars", "3Arrows", "3Flags"], 1, 2),
+        (vec![], 3, 0),
+    ] {
+        let now = read(&icons);
+        let found = opened.outcomes_in(&now).into_iter().find(|one| one.told == "icon filters in AutoFilters are not supported").unwrap();
+        assert_eq!((found.lost, found.kept), (lost, kept), "{icons:?}");
+    }
+}
+
+/// A conditional format of the newer form is the one it is by its id, and by what it says where it has
+/// none, wherever its cells are: not by the cells it is told of with.
+#[test]
+fn a_format_that_moves_is_still_the_one_it_was() {
+    let read = |formats: &[(&str, &str)]| {
+        let formats = formats.iter().map(|(id, cells)| {
+            let id = if id.is_empty() { String::new() } else { format!(r#" id="{{0000000A-0000-4000-8000-00000000000{id}}}""#) };
+            format!(
+                r#"<x14:conditionalFormatting><x14:cfRule type="iconSet" priority="1"{id}><x14:iconSet iconSet="3Stars"/></x14:cfRule><xm:sqref>{cells}</xm:sqref></x14:conditionalFormatting>"#
+            )
+        });
+        let list = format!(
+            r#"<extLst><ext uri="{{78C0D931-6437-407d-A8EE-F0AAD7539E65}}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:conditionalFormattings xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">{}</x14:conditionalFormattings></ext></extLst>"#,
+            formats.collect::<String>()
+        );
+        read_xlsx(&minimal(&format!("{DATA}{list}"), &[], "", "")).unwrap().1
+    };
+    let opened = read(&[("1", "B2:B3"), ("2", "B2:B3"), ("", "C2:C3"), ("", "D2:D3")]);
+    let of = |now: &[(&str, &str)]| {
+        let now = read(now);
+        ["B2:B3", "C2:C3", "D2:D3"].map(|cells| {
+            let told = format!("sheet \"Data\": the conditional format of {cells} is of a newer form, which Sheet does not show");
+            let found = opened.outcomes_in(&now).into_iter().find(|one| *one.told == told).unwrap();
+            (found.lost, found.kept)
+        })
+    };
+    assert_eq!(of(&[("2", "B4:B5"), ("1", "B4:B5"), ("", "C4:C5"), ("", "D4:D5")]), [(0, 2), (0, 1), (0, 1)]);
+    // One of two told alike went, and so did the first of those that say the same.
+    assert_eq!(of(&[("1", "B4:B5"), ("", "D2:D3")]), [(1, 1), (1, 0), (0, 1)]);
+    assert_eq!(of(&[("3", "B2:B3")]), [(2, 0), (1, 0), (1, 0)]);
 }

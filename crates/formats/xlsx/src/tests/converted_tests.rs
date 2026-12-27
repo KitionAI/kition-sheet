@@ -11,7 +11,7 @@ use kition_sheet_model::{
 };
 
 use super::{ROOT_RELS, make_zip};
-use crate::{Conversion, Converted, Place, converted, read_xlsx, read_xlsx_named, write_over, write_xlsx};
+use crate::{Conversion, Converted, Place, converted, may_convert, read_xlsx, read_xlsx_named, write_over, write_xlsx};
 
 fn at(cell: &str) -> CellRef {
     CellRef::parse(cell).unwrap()
@@ -89,6 +89,40 @@ fn a_file_says_what_it_has_otherwise_than_the_workbook() {
     let strokes: Vec<_> = sheet.shapes.iter().flat_map(|shape| &shape.ink).map(|ink| (ink.tool, ink.color.clone().unwrap())).collect();
     let blue = Color::rgb(Rgb(31, 95, 201));
     assert_eq!(strokes, [(InkTool::Pencil, blue.clone().with_alpha(0.3)), (InkTool::Highlighter, blue)], "the pen's own opacity");
+}
+
+/// Whether a workbook has something that a file has otherwise is known without writing one.
+#[test]
+fn a_workbook_says_whether_a_file_of_it_may_be_otherwise() {
+    type Change = fn(&mut kition_sheet_model::Sheet);
+    let plain: [Change; 3] = [
+        |sheet| sheet.set_cell(at("A1"), Cell::value(Value::Error(CellError::NA))),
+        |sheet| {
+            sheet.set_cell(at("A1"), Cell::value(Value::text("Region")));
+            sheet.set_cell(at("B1"), Cell::value(Value::text("Sales")));
+            sheet.tables = vec![table(1, "A1:B2", false, &["Region", "Sales"])];
+        },
+        |sheet| {
+            let formula = Some(Arc::new(Formula::new("1+1")));
+            sheet.set_cell(at("A1"), Cell { value: Value::Error(CellError::Calc), formula, style: StyleId::DEFAULT, rich: None });
+        },
+    ];
+    let otherwise: [Change; 5] = [
+        |sheet| sheet.set_cell(at("A1"), Cell::value(Value::Error(CellError::Spill))),
+        |sheet| sheet.tables = vec![table(1, "A1:B2", false, &["Region", "Sales"])],
+        |sheet| sheet.tables = vec![table(1, "A1:B2", true, &["Region", "Sales"])],
+        |sheet| sheet.shapes = vec![Shape { id: 7, kind: ShapeKind::Icon, text: TextBody::plain("check"), ..Default::default() }],
+        |sheet| sheet.shapes = vec![ink(8, InkTool::Pencil, None, 0.9)],
+    ];
+    for (changes, expected) in [(plain.as_slice(), false), (otherwise.as_slice(), true)] {
+        for (i, change) in changes.iter().enumerate() {
+            let mut wb = Workbook::new();
+            wb.sheet_mut(0).unwrap().set_cell(at("C9"), Cell::value(Value::Number(120.0)));
+            change(wb.sheet_mut(0).unwrap());
+            let (_, said) = converted(|| write_xlsx(&wb).unwrap());
+            assert_eq!((may_convert(&wb), !said.is_empty()), (expected, expected), "{i}: {said:?}");
+        }
+    }
 }
 
 /// What nobody changed stays as the file has it, an error only newer files hold too, also in a sheet
