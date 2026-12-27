@@ -5,6 +5,7 @@
 
 use std::io::{Read, Write};
 
+use kdm_model::kition_kit::kdm::live_port::LiveRequest;
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_engine::io::{open_bytes, save_bytes};
 use kition_sheet_engine::{DocState, Session, Version};
@@ -154,25 +155,31 @@ fn what_else_names_cells_follows_them() {
     holds(&s, &[r#"<dataConsolidate function="sum"><dataRefs count="1"><dataRef name="Totals"/></dataRefs></dataConsolidate>"#]);
 }
 
-/// The document of `s` in the hands of two people.
+/// The document of `s` in the hands of two people who edit it live.
 fn shared(s: &mut Session) -> [Session; 2] {
     let snapshot = s.snapshot().unwrap();
     [(); 2].map(|()| {
         let mut person = Session::new();
         person.open_snapshot(&snapshot, s.blobs_since(&Version::empty()).unwrap()).unwrap();
+        live(&mut person, LiveRequest::Start(0));
         person
     })
 }
 
-/// What each of two people did, taken in by the other.
+fn live(s: &mut Session, request: LiveRequest) {
+    request.through(|key| s.import_changes(key).map_err(|e| e.to_string()), str::to_owned).unwrap();
+}
+
+/// What each of two people did, sent and taken in by the other: `a`'s first, so `b`'s come after them.
 fn exchange([a, b]: &mut [Session; 2]) {
-    let mut send = |from: &mut Session, to: &mut Session| {
-        let since = to.version().unwrap();
-        to.add_blobs(&from.blobs_since(&since).unwrap()).unwrap();
-        to.import_changes(&from.export_changes(&since).unwrap()).unwrap();
+    let send = |seq: u64, from: &mut Session, to: &mut Session| {
+        let export = |key: &[u8]| from.export_changes(&Version::decode(key).unwrap()).map_err(|e| e.to_string());
+        let did = LiveRequest::Export.through(export, str::to_owned).unwrap();
+        live(from, LiveRequest::Accept(seq, did.clone()));
+        live(to, LiveRequest::Receive(seq, did, None));
     };
-    send(a, b);
-    send(b, a);
+    send(1, a, b);
+    send(2, b, a);
 }
 
 #[test]
