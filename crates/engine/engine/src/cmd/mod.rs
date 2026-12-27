@@ -672,11 +672,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
         eprintln!("commit: + recalc {:?}", t0.elapsed());
     }
     fit_rows.extend(rows_to_fit(&d.wb, &wb, &structure));
-    fit_rows.sort_unstable();
-    fit_rows.dedup();
-    for (si, row) in fit_rows {
-        auto_row_height(&mut wb, si, row);
-    }
+    fit_heights(&mut wb, fit_rows);
     if let Some(t0) = t0 {
         eprintln!("commit: + rows {:?}", t0.elapsed());
     }
@@ -787,11 +783,32 @@ fn same_widths(a: &kition_sheet_model::Sheet, b: &kition_sheet_model::Sheet) -> 
     a.default_col_width == b.default_col_width && sizes(a) == sizes(b)
 }
 
+/// Recomputes the automatic heights of `rows` (sheet, row), each once.
+fn fit_heights(wb: &mut Workbook, mut rows: Vec<(usize, u32)>) {
+    rows.sort_unstable();
+    rows.dedup();
+    for rows in rows.chunk_by(|a, b| a.0 == b.0) {
+        let Some((si, sheet)) = rows.first().and_then(|(si, _)| Some((*si, wb.sheet(*si)?))) else { continue };
+        // The merged areas of each row: a cell that looked for its own among all of the sheet's would
+        // take the rows times the merges.
+        let mut merges: std::collections::HashMap<u32, Vec<RangeRef>> = Default::default();
+        for merge in sheet.merges.iter().filter(|merge| !merge.is_single()) {
+            let first = rows.partition_point(|(_, row)| *row < merge.start.row);
+            for (_, row) in rows.iter().skip(first).take_while(|(_, row)| *row <= merge.end.row) {
+                merges.entry(*row).or_default().push(*merge);
+            }
+        }
+        for (_, row) in rows {
+            auto_row_height(wb, si, *row, merges.get(row).map_or(&[], Vec::as_slice));
+        }
+    }
+}
+
 /// Recomputes an automatic row height from its content: one line of a font larger than
 /// the default is the row height for that size (`units::default_row_height_pt`),
 /// and wrapped or multi-line text is its lines at the line pitch, rounded up to a whole point.
-/// Rows with a user-set height keep it; merged cells don't size rows.
-pub fn auto_row_height(wb: &mut Workbook, si: usize, row: u32) {
+/// Rows with a user-set height keep it; merged cells (`merges`, the areas in the row) don't size rows.
+fn auto_row_height(wb: &mut Workbook, si: usize, row: u32, merges: &[RangeRef]) {
     use kition_sheet_model::units;
     let Some(sh) = wb.sheet(si) else { return };
     if sh.rows.get(&row).is_some_and(|i| i.custom) {
@@ -823,7 +840,7 @@ pub fn auto_row_height(wb: &mut Workbook, si: usize, row: u32) {
     let mut need: f32 = default;
     for (c, cell) in sh.cells.row(row, 0, kition_sheet_core::MAX_COLS - 1) {
         let at = CellRef::new(row, c);
-        if sh.merge_at(at).is_some_and(|m| !m.is_single()) {
+        if merges.iter().any(|merge| merge.contains(at)) {
             continue;
         }
         let st = wb.styles.get(cell.style);
@@ -869,11 +886,7 @@ pub fn fit_opened_rows(wb: &mut Workbook) {
                 rows.push(c.row);
             }
         }
-        rows.sort_unstable();
-        rows.dedup();
-        for row in rows {
-            auto_row_height(wb, si, row);
-        }
+        fit_heights(wb, rows.into_iter().map(|row| (si, row)).collect());
     }
 }
 

@@ -112,3 +112,33 @@ fn a_row_follows_what_is_moved_merged_and_calculated_in_it() {
     run(&mut s, "cell.set", json!({ "cell": "A1", "input": LONG }));
     assert!(agreed(&s, "what the formula reads")[7] > low);
 }
+
+/// Fitting the rows of a column takes the time of its rows: each looked through every merged area of
+/// the sheet, and 60,000 of both were billions of looks.
+#[test]
+#[allow(clippy::disallowed_methods)]
+fn merged_areas_elsewhere_do_not_slow_the_fitting_of_rows() {
+    use kition_sheet_core::{CellRef, RangeRef, Value};
+    use kition_sheet_model::{Cell, Style, StyleId};
+    const ROWS: u32 = 60_000;
+    let narrowed = |merged: bool| {
+        let mut wb = Workbook::new();
+        let style = wb.styles.derive(StyleId::DEFAULT, |style: &mut Style| style.align.wrap = true);
+        let sheet = wb.sheet_mut(0).unwrap();
+        for row in 0..ROWS {
+            sheet.set_cell(CellRef::new(row, 1), Cell { value: Value::text("two words"), formula: None, style, rich: None });
+        }
+        if merged {
+            sheet.merges = (0..ROWS).map(|row| RangeRef::new(CellRef::new(row, 5), CellRef::new(row, 6))).collect();
+        }
+        let mut s = Session::new();
+        s.add_document(kition_sheet_engine::DocState::new(wb, None, "Plan".into()));
+        let begun = std::time::Instant::now();
+        run(&mut s, "column.setWidth", json!({ "cols": "B", "width": 30 }));
+        let sheet = s.doc().unwrap().wb.active().unwrap();
+        assert!(sheet.row_height(ROWS - 1) > sheet.default_row_height);
+        begun.elapsed()
+    };
+    let (plain, merged) = (narrowed(false), narrowed(true));
+    assert!(merged < plain * 4, "{plain:?} without merged areas, {merged:?} with them");
+}
