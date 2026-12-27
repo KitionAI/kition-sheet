@@ -3,9 +3,9 @@
 //! added to `calls`, or to `NOT_A_TARGET` with the reason.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use kition_sheet_core::RangeRef;
+use kition_sheet_core::{CellRef, RangeRef};
 use kition_sheet_engine::{DocState, Session, command_specs};
 use kition_sheet_model::{Sheet, Workbook};
 use serde_json::{Value as Json, json};
@@ -46,6 +46,7 @@ fn book(steps: &[(&str, Json)]) -> Session {
         for beside in ["A7", "F3"] {
             run(&mut s, "cell.set", json!({ "cell": beside, "input": format!("{sheet} {beside}") }));
         }
+        run(&mut s, "comment.addNote", json!({ "cell": "F3", "body": format!("About {sheet}") }));
     }
     for (command, params) in steps {
         run(&mut s, command, params.clone());
@@ -63,12 +64,28 @@ fn place(params: &Json) -> RangeRef {
     RangeRef::parse(cells).or_else(|| RangeRef::parse(&format!("{cells}:{cells}"))).unwrap()
 }
 
+/// The notes and threads of a sheet by their cells: what each says and how it is shown, without its
+/// ids and times, which are new in every session.
+fn comments(sheet: &Sheet) -> BTreeMap<CellRef, String> {
+    let says = |c: &kition_sheet_model::Comment| {
+        format!("{:?} {:?} {:?} {} {} {} {:?}", c.author, c.text, c.replies, c.threaded, c.resolved, c.hidden, c.range)
+    };
+    sheet.comments.iter().map(|(at, comment)| (*at, says(comment))).collect()
+}
+
 /// What a sheet shows: its cells, and what is known by cells.
 fn shown(sheet: &Sheet) -> String {
     let cells: Vec<_> = sheet.cells.iter().collect();
     format!(
-        "{cells:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
-        sheet.merges, sheet.rows, sheet.cols, sheet.cond_formats, sheet.validations, sheet.hyperlinks, sheet.autofilter
+        "{cells:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        sheet.merges,
+        sheet.rows,
+        sheet.cols,
+        sheet.cond_formats,
+        sheet.validations,
+        sheet.hyperlinks,
+        sheet.autofilter,
+        comments(sheet)
     )
 }
 
@@ -299,6 +316,21 @@ fn a_call_acts_on_the_sheet_its_place_names() {
         let outside: Vec<String> = changed.iter().filter(|cell| !reach.is_some_and(|reach| reach.contains(**cell))).map(|cell| cell.a1()).collect();
         if !outside.is_empty() && !matches!(outcome, NewSheet(_)) {
             wrong.push(format!("{command} {params}: changed {} beside the cells named", outside.join(",")));
+        }
+        // Nor is a comment beside them changed, but on the cell that a thread moves to: that one has
+        // the thread as it was, and the cell it was on has none.
+        let (was, now) = (comments(&before.sheets[1]), comments(&d.wb.sheets[1]));
+        let to = params["anchor"]["label"].as_str().map(|label| CellRef::parse(label.trim_start_matches("Words!")).unwrap());
+        let changed: BTreeSet<CellRef> = was.keys().chain(now.keys()).filter(|at| was.get(at) != now.get(at)).copied().collect();
+        let outside: Vec<String> =
+            changed.iter().filter(|at| to != Some(**at) && !reach.is_some_and(|reach| reach.contains(**at))).map(|at| at.a1()).collect();
+        if !outside.is_empty() {
+            wrong.push(format!("{command} {params}: changed the comments of {} beside the cells named", outside.join(",")));
+        }
+        if let Some(to) = to
+            && (was.get(&given.start).is_none() || now.get(&to) != was.get(&given.start) || now.contains_key(&given.start))
+        {
+            wrong.push(format!("{command} {params}: the thread {:?} is not on {} alone: {now:?}", was.get(&given.start), to.a1()));
         }
         if !matches!(outcome, NewSheet(_)) {
             let mut there = book(&steps);
