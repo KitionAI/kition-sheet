@@ -198,7 +198,7 @@ fn what_the_file_cannot_say_stays_when_it_is_read_again() {
     doc.version().unwrap();
     let listed = doc.execute("comment.list", json!({})).unwrap();
     assert!(doc.reconcile_reread(&SheetDocument::open("Report.xls", page(12).as_bytes()).unwrap()).unwrap());
-    assert_eq!(doc.execute("cell.get", json!({"cell":"B2"})).unwrap()["value"], json!(12));
+    assert_eq!(doc.execute("cell.get", json!({"cell":"B2"})).unwrap()["value"].as_f64(), Some(12.0));
     let kept = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!((&kept[0]["id"], &kept[0]["comments"]), (&listed[0]["id"], &listed[0]["comments"]), "{kept}");
 }
