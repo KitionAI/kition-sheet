@@ -1471,7 +1471,8 @@ pub enum FilterCriterion {
     FillColor(Color),
     FontColor(Color),
     /// Show rows whose date is in one of `dates`, or whose text is one of `values`, as
-    /// [`FilterCriterion::Values`] takes them; `blanks` includes empty.
+    /// [`FilterCriterion::Values`] takes them; `blanks` includes empty. A text that a date shows and
+    /// another value of the column too is that of what is no date there: the date is one of `dates`.
     Dates {
         dates: Vec<crate::filter_dates::DateSpan>,
         values: Vec<String>,

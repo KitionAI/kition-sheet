@@ -127,6 +127,41 @@ fn dates_that_show_the_same_text_are_told_apart() {
     assert_eq!(dates, [json!("2026-12-01T00:00:00"), json!("2026-12-01T12:00:00")]);
 }
 
+/// 12/01 of two years beside the text 12/01: a date shows when it is ticked by its date, and the text
+/// when it is ticked as one, each without the others.
+#[test]
+fn a_text_that_dates_show_too_is_ticked_by_itself() {
+    on_both(|mut s| {
+        run(&mut s, "cell.set", json!({"cell": "B3", "input": "2026-12-01"}));
+        run(&mut s, "cell.set", json!({"cell": "B6", "input": "'12/01"}));
+        run(&mut s, "format.numberFormat", json!({"range": "B2:B5", "code": "mm/dd"}));
+        // 12/26, 12/01 of 2026, 12/01 of 2025, 04/30, the text 12/01 and an empty cell.
+        let by = |dates: Json, values: Json| json!({"cell": "B1", "criterion": {"kind": "dates", "dates": dates, "values": values, "blanks": false}});
+        for (dates, values, rows) in [
+            (json!(["2026-12-01"]), json!(["12/01"]), vec![2, 4, 5, 7]),
+            (json!([]), json!(["12/01"]), vec![2, 3, 4, 5, 7]),
+            (json!(["2025-12-01"]), json!([]), vec![2, 3, 5, 6, 7]),
+            (json!(["2026-12-01", "2025"]), json!(["04/30"]), vec![2, 6, 7]),
+        ] {
+            run(&mut s, "data.filterBy", by(dates.clone(), values.clone()));
+            assert_eq!(hidden(&s), rows, "{dates} {values}");
+            let answer = run(&mut s, "data.filterValues", json!({"cell": "B1"}));
+            let shown: Vec<&Json> = answer["values"].as_array().unwrap().iter().filter(|value| value["checked"] == json!(true)).collect();
+            assert_eq!(shown.len(), 6 - rows.len(), "{dates} {values}: {shown:?}");
+            // The condition as it was read is taken back as it is.
+            run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": answer["criterion"]}));
+            assert_eq!(hidden(&s), rows, "{dates} {values}, again");
+        }
+        // One date beside the text is told apart as two dates are.
+        run(&mut s, "cell.set", json!({"cell": "B4", "input": "2025-11-03"}));
+        let answer = run(&mut s, "data.filterValues", json!({"cell": "B1"}));
+        let of = |text: &str| {
+            answer["values"].as_array().unwrap().iter().filter(|value| value["text"] == json!(text)).map(|v| v["date"].clone()).collect::<Vec<_>>()
+        };
+        assert_eq!((of("12/01"), of("04/30")), (vec![json!("2026-12-01"), Json::Null], vec![Json::Null]), "{answer}");
+    });
+}
+
 #[test]
 fn dates_are_ticked_by_year_month_and_day() {
     on_both(|mut s| {

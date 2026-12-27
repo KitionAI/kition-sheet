@@ -7,6 +7,7 @@ intent: >-
   cleared filter came back from the file. It is read, applied, shown, cleared and written now, in the
   sheet's filter and in a table's, and stays with its column as columns come and go. A condition that
   is not read (the next ten years, dates of another calendar) stays with its column in the file too.
+  Dates that show the same text, and a text that reads as they do, are each ticked by themselves.
 layer: gate
 dimension: function
 source:

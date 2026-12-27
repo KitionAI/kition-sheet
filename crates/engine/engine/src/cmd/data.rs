@@ -3,6 +3,7 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
+use kition_sheet_core::date::DateTime;
 use kition_sheet_core::{CellRef, RangeRef, Value, sort_compare};
 use kition_sheet_formula::{Expr, RefKind, SheetSel};
 use kition_sheet_model::*;
@@ -735,16 +736,45 @@ fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
     }
 }
 
-/// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none.
-fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, today: f64) -> bool {
+/// When the cell `c` is, where it holds a date.
+fn date_at(wb: &Workbook, sh: &Sheet, c: CellRef) -> Option<DateTime> {
+    let serial = sh.value(c).as_f64().filter(|_| crate::display::is_date_cell(wb, sh, c))?;
+    kition_sheet_core::date::datetime_from_serial(wb.date_system, serial)
+}
+
+/// The texts among the `values` of a criterion `dates` that a date in the column `col` of `r` shows and
+/// another value there too, a date or none. The dates are ticked by themselves, so such a text is that
+/// of what is no date.
+fn told_apart(wb: &Workbook, sh: &Sheet, r: RangeRef, col: u32, criterion: &FilterCriterion) -> std::collections::HashSet<String> {
+    let mut apart = std::collections::HashSet::new();
+    let FilterCriterion::Dates { values, .. } = criterion else { return apart };
+    // What is first seen to show each text: the date, or `None` for what is none.
+    let mut first: std::collections::HashMap<String, Option<Option<DateTime>>> = values.iter().map(|x| (x.to_ascii_lowercase(), None)).collect();
+    if first.is_empty() {
+        return apart;
+    }
+    for c in (r.start.row + 1..=r.end.row).map(|row| CellRef::new(row, col)).filter(|c| !sh.value(*c).is_empty()) {
+        let text = crate::display::cell_text(wb, sh, c).to_ascii_lowercase();
+        let Some(first) = first.get_mut(&text) else { continue };
+        let at = date_at(wb, sh, c);
+        if *first.get_or_insert(at) != at {
+            apart.insert(text);
+        }
+    }
+    apart
+}
+
+/// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none. `apart`:
+/// the texts that name no date ([`told_apart`]).
+fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, apart: &std::collections::HashSet<String>, today: f64) -> bool {
     let v = sh.value(c);
     match criterion {
         FilterCriterion::Dates { blanks, .. } if v.is_empty() => *blanks,
         FilterCriterion::Dates { dates, values, .. } => {
-            let at = v.as_f64().filter(|_| crate::display::is_date_cell(wb, sh, c));
-            let at = at.and_then(|serial| kition_sheet_core::date::datetime_from_serial(wb.date_system, serial));
+            let at = date_at(wb, sh, c);
             let text = crate::display::cell_text(wb, sh, c);
-            at.is_some_and(|at| dates.iter().any(|span| span.holds(&at))) || values.iter().any(|x| x.eq_ignore_ascii_case(&text))
+            let named = at.is_none() || !apart.contains(&text.to_ascii_lowercase());
+            at.is_some_and(|at| dates.iter().any(|span| span.holds(&at))) || (named && values.iter().any(|x| x.eq_ignore_ascii_case(&text)))
         }
         FilterCriterion::TimePeriod(period) => v.as_f64().is_some_and(|serial| period.holds(wb.date_system, serial, today)),
         _ => true,
@@ -757,7 +787,9 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
     let today = kition_sheet_core::date::now_serial(wb.date_system);
     // Per column, the number a top or an average is told by.
     let mut bounds: std::collections::HashMap<u32, f64> = std::collections::HashMap::new();
+    let mut apart: std::collections::HashMap<u32, std::collections::HashSet<String>> = std::collections::HashMap::new();
     for (off, c) in criteria {
+        apart.insert(*off, told_apart(wb, sh, r, r.start.col + off, c));
         let numbers = || -> Vec<f64> {
             let col = r.start.col + off;
             (r.start.row + 1..=r.end.row).filter_map(|row| sh.value(CellRef::new(row, col)).as_f64()).collect()
@@ -788,7 +820,9 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
                         values.iter().any(|x| x.eq_ignore_ascii_case(&text) || x.eq_ignore_ascii_case(&v.display()))
                     }
                 }
-                FilterCriterion::Dates { .. } | FilterCriterion::TimePeriod(_) => date_ok(wb, sh, c, crit, today),
+                FilterCriterion::Dates { .. } | FilterCriterion::TimePeriod(_) => {
+                    apart.get(off).is_some_and(|apart| date_ok(wb, sh, c, crit, apart, today))
+                }
                 FilterCriterion::Custom { a, b, and } => {
                     let x = custom_ok(&v, &text, &a.0, &a.1);
                     match b {
@@ -962,26 +996,24 @@ struct Listed {
     count: u32,
     checked: bool,
     /// When it is, for a date.
-    at: Option<kition_sheet_core::date::DateTime>,
+    at: Option<DateTime>,
 }
 
-/// The list as it is answered. Dates that show the same text (12/01 of two years) are told apart by
-/// their `date`, written as the criterion `dates` takes it.
+/// The list as it is answered. A date that shows the same text as another value (12/01 of two years,
+/// or a text 12/01) is told apart by its `date`, written as the criterion `dates` takes it.
 fn listed(values: Vec<Listed>) -> Vec<Json> {
-    // How many dates show a text, and whether one of them has a time of day.
-    let mut same: std::collections::HashMap<&str, (u32, bool)> = std::collections::HashMap::new();
+    // How many values show a text, and whether one of them is a date with a time of day.
+    let mut same: std::collections::HashMap<String, (u32, bool)> = std::collections::HashMap::new();
     for value in &values {
-        if let Some(at) = &value.at {
-            let told = same.entry(value.text.as_str()).or_default();
-            told.0 += 1;
-            told.1 |= (at.hour, at.minute, at.second) != (0, 0, 0);
-        }
+        let told = same.entry(value.text.to_ascii_lowercase()).or_default();
+        told.0 += 1;
+        told.1 |= value.at.as_ref().is_some_and(|at| (at.hour, at.minute, at.second) != (0, 0, 0));
     }
     let date = |value: &Listed| {
-        let (at, (dates, timed)) = (value.at.as_ref()?, same.get(value.text.as_str())?);
+        let (at, (shown, timed)) = (value.at.as_ref()?, same.get(&value.text.to_ascii_lowercase())?);
         let (year, time) = (u32::try_from(at.year).ok()?, [at.hour, at.minute, at.second]);
         let parts: Vec<u32> = [year, at.month, at.day].into_iter().chain(time.into_iter().filter(|_| *timed)).collect();
-        DateSpan::new(&parts).filter(|_| *dates > 1).map(|span| span.to_string())
+        DateSpan::new(&parts).filter(|_| *shown > 1).map(|span| span.to_string())
     };
     let mut out: Vec<(&Listed, u32, bool, Option<String>)> = Vec::with_capacity(values.len());
     for value in &values {
@@ -1012,9 +1044,10 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
     let selected: Option<&FilterCriterion> = scope.criteria.iter().find(|(o, _)| *o == off).map(|(_, c)| c);
     let mut seen: std::collections::BTreeMap<(u8, i64, String), Listed> = std::collections::BTreeMap::new();
     let today = kition_sheet_core::date::now_serial(wb.date_system);
+    let apart = selected.map(|criterion| told_apart(wb, sh, scope.range, col, criterion)).unwrap_or_default();
     let shows = |text: &str, at: CellRef| match selected {
         Some(FilterCriterion::Values { values, .. }) => values.iter().any(|x| x.eq_ignore_ascii_case(text)),
-        Some(criterion) => date_ok(wb, sh, at, criterion, today),
+        Some(criterion) => date_ok(wb, sh, at, criterion, &apart, today),
         None => true,
     };
     let (mut blanks, mut numbers, mut texts, mut dates) = (0u32, 0u32, 0u32, 0u32);
@@ -1031,7 +1064,7 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
             numbers += 1;
             if crate::display::is_date_cell(wb, sh, c) {
                 dates += 1;
-                at = v.as_f64().and_then(|serial| kition_sheet_core::date::datetime_from_serial(wb.date_system, serial));
+                at = date_at(wb, sh, c);
             }
         } else {
             texts += 1;

@@ -37,6 +37,16 @@ test('a date is asked for by its date, since its text names two', () => {
   assert.deepEqual(chosen(column, new Set(['text 11/03']), false, ''), { values: ['11/03'], blanks: false })
 })
 
+test('a text that a date shows too is asked for beside the dates, and is none of them', () => {
+  const column = { values: [...days().values, value('12/01', false)], blanks: null }
+  assert.equal(new Set(column.values.map(keyOf)).size, 4)
+  assert.deepEqual(chosen(column, new Set(['text 12/01', 'date 2026-12-01']), false, ''), {
+    criterion: { kind: 'dates', dates: ['2026-12-01'], values: ['12/01'], blanks: false },
+  })
+  assert.deepEqual(chosen(column, new Set(['text 12/01']), false, ''), { criterion: { kind: 'dates', dates: [], values: ['12/01'], blanks: false } })
+  assert.deepEqual(chosen(column, new Set(['text 11/03']), false, ''), { values: ['11/03'], blanks: false })
+})
+
 test('every tick is no condition, and a search asks for the ticked values it finds', () => {
   const column = days()
   const all = new Set(column.values.map(keyOf))

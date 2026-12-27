@@ -1,7 +1,7 @@
 /**
- * What a filter button's list ticks, and what OK asks `data.filterBy` for. The engine tells dates
- * that show the same text (12/01 of two years) apart by their `date`: each has its own tick, and the
- * ticked ones are asked for by date, since their text names all of them.
+ * What a filter button's list ticks, and what OK asks `data.filterBy` for. The engine tells a date
+ * that shows the same text as another value (12/01 of two years, or a text 12/01) apart by its `date`:
+ * each has its own tick, and the ticked dates are asked for by date, since their text names others too.
  */
 
 /** One value of the list, as `data.filterValues` answers it. */
@@ -37,5 +37,7 @@ export function chosen(column: FilterValues, ticked: ReadonlySet<string>, blanks
   const values = shown.filter((value) => !value.date).map((value) => value.text)
   const dates = shown.flatMap((value) => value.date ?? [])
   const withBlanks = column.blanks != null && blanks && !searching
-  return dates.length ? { criterion: { kind: 'dates', dates, values, blanks: withBlanks } } : { values, blanks: withBlanks }
+  // Beside dates, a text that one of them shows is only the text's own, also where no date is ticked.
+  const byDate = dates.length > 0 || column.values.some((value) => value.date && values.includes(value.text))
+  return byDate ? { criterion: { kind: 'dates', dates, values, blanks: withBlanks } } : { values, blanks: withBlanks }
 }
