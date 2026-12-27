@@ -979,7 +979,7 @@ features:
     priority: P0
     status: has
     commands: [cell.set, cell.formatText, range.setValues, range.fill, edit.beginEdit, cell.toggleCheckbox, command.runLine]
-    paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
+    paths: [crates/engine/core/src/parse.rs, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for text, numbers, booleans and formulas (arithmetic, SUM, IF, CONCAT); the feature's other commands are covered by engine tests only.
     cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-typed-codes, regressions/issue-excel-limits, regressions/issue-formula-argument-count]

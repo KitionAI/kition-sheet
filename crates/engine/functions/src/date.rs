@@ -1,7 +1,7 @@
 //! Date and time functions.
 
 use kition_sheet_core::date::{DateTime, datetime_from_serial, days_in_month, days_in_month_in, is_leap, serial_from_ymd};
-use kition_sheet_core::parse::parse_input;
+use kition_sheet_core::parse::parse_text_as_number;
 use kition_sheet_core::{CellError, DateSystem, Value};
 
 use crate::util::{R, S, arg, as_array, has, num, num_val, opt_bool, opt_num, scalar, text, to_int};
@@ -230,9 +230,8 @@ fn parsed_text(a: &[Arg], c: &mut dyn Ctx) -> R<(f64, &'static str)> {
             _ => CellError::Value,
         });
     };
-    let p = parse_input(&t, c.date_system());
-    match (p.value, p.format) {
-        (Value::Number(n), Some(f)) if f.contains(['d', 'y', 'h']) => Ok((n, f)),
+    match parse_text_as_number(&t, c.date_system()) {
+        Some((n, Some(f))) if f.contains(['d', 'y', 'h']) => Ok((n, f)),
         _ => Err(CellError::Value),
     }
 }

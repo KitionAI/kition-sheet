@@ -15,7 +15,8 @@ pub struct Parsed {
 }
 
 /// Interprets typed cell input (not formulas). Text that isn't a number, date, boolean or error
-/// stays text. A leading apostrophe forces text.
+/// stays text, and so does a code that only looks like one (`3A`, `1.2.3`). A leading apostrophe
+/// forces text.
 pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
     if s.is_empty() {
         return Parsed { value: Value::Empty, format: None };
@@ -33,10 +34,26 @@ pub fn parse_input(s: &str, sys: DateSystem) -> Parsed {
     if let Some(e) = CellError::parse(t) {
         return Parsed { value: Value::Error(e), format: None };
     }
-    if let Some((n, f)) = parse_numeric(t, sys) {
+    if !is_code(t)
+        && let Some((n, f)) = parse_numeric(t, sys)
+    {
         return Parsed { value: Value::number(n), format: f };
     }
     Parsed { value: Value::text(s), format: None }
+}
+
+/// Whether what is typed is a code: a seat or a part (`3A`, `12p`), where `A` or `P` follows the
+/// number at once, or a version or a section (`1.2.3`), numbers between dots with no four-digit year.
+/// The texts in formulas are read as they always were ([`parse_number_text`]).
+fn is_code(t: &str) -> bool {
+    let t = t.strip_prefix('(').and_then(|x| x.strip_suffix(')')).map_or(t, str::trim);
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    if t.strip_suffix(['a', 'A', 'p', 'P']).is_some_and(|number| digits(&number.replacen('.', "", 1))) {
+        return true;
+    }
+    let parts: Vec<&str> = t.split(['/', '-', '.']).map(str::trim).collect();
+    let year = |s: Option<&&str>| s.is_some_and(|s| s.len() == 4);
+    t.contains('.') && parts.len() == 3 && parts.iter().all(|part| digits(part)) && !year(parts.first()) && !year(parts.last())
 }
 
 /// Decimal digits past the 15th significant one read as 0, as a spreadsheet keeps typed numbers
@@ -64,7 +81,13 @@ pub fn truncate_to_15_digits(s: &str) -> String {
 
 /// Numeric text as arithmetic coerces it ("1,000", "50%", "$3", "1/2/2020", "10:00").
 pub fn parse_number_text(s: &str) -> Option<f64> {
-    parse_numeric(s.trim(), DateSystem::D1900).map(|(n, _)| n)
+    parse_text_as_number(s, DateSystem::D1900).map(|(n, _)| n)
+}
+
+/// [`parse_number_text`] in a workbook that counts dates as `sys` does, with the format that tells a
+/// date and a time from a number.
+pub fn parse_text_as_number(s: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
+    parse_numeric(s.trim(), sys)
 }
 
 fn parse_numeric(t: &str, sys: DateSystem) -> Option<(f64, Option<&'static str>)> {
@@ -191,8 +214,7 @@ fn month_from_name(s: &str) -> Option<u32> {
     MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&l)).map(|i| i as u32 + 1)
 }
 
-/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM. `A` and `P` alone
-/// stand for AM and PM after a space or minutes (`3 a`, `3:00a`); `3A` is a code, not a time.
+/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM.
 fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     let t = t.trim();
     let lower = t.to_ascii_lowercase();
@@ -203,9 +225,8 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     } else {
         (lower.clone(), None)
     };
-    let short_code = lower.strip_suffix(['a', 'p']).is_some_and(|hour| !hour.ends_with(' '));
     let parts: Vec<&str> = body.split(':').collect();
-    if parts.len() == 1 && (ampm.is_none() || short_code) {
+    if parts.len() == 1 && ampm.is_none() {
         return None;
     }
     if parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
@@ -271,10 +292,7 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
         {
             return valid_ymd(sys, y, m, d).map(|s| (s, "yyyy-mm-dd"));
         }
-        // With dots the year has four digits: `1.2.3` is a version or a section, not a date.
-        if (c.len() == 4 || !t.contains('.'))
-            && let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c))
-        {
+        if let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c)) {
             let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
             return valid_ymd(sys, y, m, d).map(|s| (s, "m/d/yyyy"));
         }
@@ -390,12 +408,22 @@ mod tests {
         assert_eq!(p("1.2.3.4").value, Value::text("1.2.3.4"));
     }
 
-    /// Seat, unit and part codes, and version numbers, stay the text they were typed as.
+    /// Seat, unit and part codes, and version numbers, stay the text they were typed as. A formula
+    /// reads the number in such a text as before.
     #[test]
     fn codes_that_only_look_like_times_or_dates_are_text() {
-        for code in ["3A", "12a", "5P", "2p", "1.2.3", "2.3.1", "10.4.26"] {
+        for (code, number) in [
+            ("3A", 0.125),
+            ("12a", 0.0),
+            ("5P", 17.0 / 24.0),
+            ("2p", 14.0 / 24.0),
+            ("1.5a", 1.5 / 24.0),
+            ("1.2.3", 37623.0),
+            ("2.3.1", 36925.0),
+            ("10.4.26", 46299.0),
+        ] {
             assert_eq!(p(code).value, Value::text(code), "{code}");
-            assert_eq!(parse_number_text(code), None, "{code}");
+            assert_eq!(parse_number_text(code), Some(number), "{code}");
         }
         // Times and dates written as such are still read.
         for time in ["3 a", "3 AM", "3am", "3:00a", "3:00 AM"] {
@@ -403,6 +431,9 @@ mod tests {
         }
         for date in ["10.7.2026", "2026.10.7", "10/7/26", "10-7-26"] {
             assert_eq!(p(date).value, Value::Number(46302.0), "{date}");
+        }
+        for both in ["10/7/2026 3p", "10/7/2026 3 PM", "10.7.2026 3:00p"] {
+            assert_eq!(p(both).value, Value::Number(46302.625), "{both}");
         }
     }
 
