@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-sort-links-sheet-refs
+feature: sheet.formulas.references
+intent: "Sorting rows or columns moves each cell's link with the cell and leaves a link beside the sorted range where it is; a moved formula shifts only its references without a sheet name, so those that name a sheet still read the same cells; one undo brings all back."
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/sort_links_refs.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      test: sort_links_refs
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-25"
