@@ -10,7 +10,7 @@ use kition_office_core::chart::{ChartKind as Kind, ChartSpec, Grouping};
 use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::DrawingError;
 use kition_sheet_chart::WorkbookCells;
-use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Sheet, Workbook};
+use kition_sheet_model::{Chart, MainAxes, Plot, Sheet, Workbook};
 use kition_sheet_model::{chart_words, stored};
 use serde_json::json;
 
@@ -132,10 +132,12 @@ pub fn write_back(sheet: &Sheet, c: &mut Chart, before: &DrawingObject, after: &
     if after.frame != before.frame {
         let f = &after.frame;
         lengths::check_frame(f)?;
-        let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
-        // At most 10,000 points, as `chart.set` takes them.
-        let size = |v: f64| (v as f32).clamp(20.0, lengths::to_px(10_000.0) as f32);
-        c.anchor = Anchor { cell, dx, dy, width: size(f.width), height: size(f.height), ..c.anchor };
+        for (member, now, was) in [("frame.width", f.width, before.frame.width), ("frame.height", f.height, before.frame.height)] {
+            if now != was {
+                lengths::chart_size(member, now).map_err(DrawingError::invalid)?;
+            }
+        }
+        c.anchor = lengths::moved(sheet, c.anchor, &before.frame, f);
     }
     if after.placement != before.placement
         && let Some(mode) = after.placement.extra.get("mode").and_then(serde_json::Value::as_str)

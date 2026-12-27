@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-objects-keep-their-size
+feature: sheet.drawing.objects
+intent: >-
+  Moving a chart, a picture or a shape by an offset leaves its size, also in a saved workbook, and
+  a change of its size leaves it in the column and the row it starts in when these are hidden. A
+  chart has one smallest size, 20 points, whichever command sets it, and dragged smaller it stays
+  there; one that a file has smaller keeps its size when it is moved. `drawing.transform` answers
+  the frames after the change, in the order of the ids asked for. An offset to the left was stored
+  as a negative one, which a file cannot have, and the chart was narrower after saving; showing a
+  hidden column moved the object to the next one.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/drawing_frames.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: drawing_frames }
+  - cargo-test: { package: kition-sheet-kit, filter: a_chart_dragged_smaller_than_a_chart_is_stays_at_the_smallest }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

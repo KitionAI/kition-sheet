@@ -21,7 +21,7 @@ use kition_office_core::ink::InkStroke;
 use kition_office_core::model::DrawingObject;
 use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_sheet_core::CellRef;
-use kition_sheet_model::Sheet;
+use kition_sheet_model::{Anchor, Sheet};
 use serde_json::{Value as Json, json};
 
 /// Points per pixel (96 dpi).
@@ -181,6 +181,65 @@ pub fn corner(sheet: &Sheet, x: f64, y: f64) -> (CellRef, f32, f32) {
     let cell = cell_at(sheet, x, y);
     let offset = |v: f64, edge: f64| (v - edge).max(0.0) as f32;
     (cell, offset(x, sheet.col_left(cell.col)), offset(y, sheet.row_top(cell.row)))
+}
+
+/// The anchor of an object that was at `was` and is now at `now` (pixels). What did not change stays
+/// as it is stored: an object that starts in a hidden column stays in that column when only its
+/// width or its row changes, and does not go to the next one that is shown.
+pub fn moved(sheet: &Sheet, mut anchor: Anchor, was: &Xfrm, now: &Xfrm) -> Anchor {
+    let (cell, dx, dy) = corner(sheet, now.x, now.y);
+    if now.x != was.x {
+        (anchor.cell.col, anchor.dx) = (cell.col, dx);
+    }
+    if now.y != was.y {
+        (anchor.cell.row, anchor.dy) = (cell.row, dy);
+    }
+    if now.width != was.width {
+        anchor.width = now.width as f32;
+    }
+    if now.height != was.height {
+        anchor.height = now.height as f32;
+    }
+    anchor
+}
+
+/// `anchor` put at the cell `at`, `dx` and `dy` (pixels) from the cell's left and top edges, each as
+/// given. An offset that leaves the cell is the place it says, in the cell that is there: a file
+/// has no offset to the left of a cell's edge, and what is written so would lose its size.
+pub fn put(sheet: &Sheet, mut anchor: Anchor, at: Option<CellRef>, dx: Option<f64>, dy: Option<f64>) -> Anchor {
+    anchor.cell = at.unwrap_or(anchor.cell);
+    let (left, top) = (sheet.col_left(anchor.cell.col), sheet.row_top(anchor.cell.row));
+    let leaves = |offset: f64, size: f32| offset < 0.0 || offset >= f64::from(size);
+    if let Some(dx) = dx {
+        anchor.dx = dx as f32;
+        if leaves(dx, sheet.col_width(anchor.cell.col)) {
+            let (cell, dx, _) = corner(sheet, left + dx, top);
+            (anchor.cell.col, anchor.dx) = (cell.col, dx);
+        }
+    }
+    if let Some(dy) = dy {
+        anchor.dy = dy as f32;
+        if leaves(dy, sheet.row_height(anchor.cell.row)) {
+            let (cell, _, dy) = corner(sheet, left, top + dy);
+            (anchor.cell.row, anchor.dy) = (cell.row, dy);
+        }
+    }
+    anchor
+}
+
+/// A chart's width and height, points.
+const CHART_SIZE: std::ops::RangeInclusive<f64> = 20.0..=10_000.0;
+
+/// The smallest width and height a chart is given, pixels.
+pub fn smallest_chart() -> f64 {
+    to_px(*CHART_SIZE.start())
+}
+
+/// `size` (pixels), the width or the height `parameter` gives a chart: refused outside what a chart
+/// takes, the same by every command. One that a file brought stays as it is until another is given.
+pub fn chart_size(parameter: &str, size: f64) -> Result<f32, String> {
+    let (pt, from, to) = (place(size), CHART_SIZE.start(), CHART_SIZE.end());
+    if CHART_SIZE.contains(&pt) { Ok(size as f32) } else { Err(format!("`{parameter}` is points from {from} to {to}, got {pt}")) }
 }
 
 #[cfg(test)]

@@ -13,7 +13,7 @@ use kition_office_core::model::{self as dm, DrawingObject};
 use kition_office_core::ops::{DrawingError, DrawingOp};
 use kition_sheet_core::CellRef;
 use kition_sheet_model::stored::{self, ColorMod, ConvertError, Fill, Geom, Line, RectAlign, SchemeSlot, quant};
-use kition_sheet_model::{Anchor, AnchorMode, Image, Shape, ShapeKind, Sheet, Workbook};
+use kition_sheet_model::{AnchorMode, Image, Shape, ShapeKind, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -359,6 +359,8 @@ pub(crate) fn insert_at(s: &mut Session, p: &Json, at: Option<CellRef>) -> Resul
         o.stroke.clone_from(&base.stroke);
     }
     write_back(sheet, &mut shape, &base, &o).map_err(|e| fail("drawing.insert", e))?;
+    // A new object starts in the cell that shows its corner.
+    (shape.anchor.cell, shape.anchor.dx, shape.anchor.dy) = lengths::corner(sheet, o.frame.x, o.frame.y);
     edit(s, |cx| {
         cx.sheet_mut(sheet_index)?.shapes.push(shape);
         Ok(())
@@ -572,13 +574,6 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         changes.push(shape);
     }
     let delete = matches!(op, DrawingOp::Delete(_));
-    let frames: Vec<Json> = changes
-        .iter()
-        .map(|sh| to_drawing(sheet, sh).frame)
-        .chain(pictures.iter().map(|img| picture_object(sheet, img).frame))
-        .chain(charts.iter().map(|c| chart_spec::to_drawing(&d.wb, sheet_index, sheet, c).frame))
-        .map(|frame| json!(lengths::frame_in_points(&frame)))
-        .collect();
     edit(s, |cx| {
         let sheet = cx.sheet_mut(sheet_index)?;
         if delete {
@@ -611,6 +606,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Json) -> Result<Json> {
         }
         return Ok(json!({ "deleted": ids.len() }));
     }
+    // Where each object asked for is now, in the order asked: a group as one, and a connector where
+    // its ends took it.
+    let d = s.doc()?;
+    let frames: Vec<Json> = ids.iter().filter_map(|id| object_of(&d.wb, *id)).map(|object| json!(lengths::frame_in_points(&object.frame))).collect();
     Ok(json!({ "frames": frames }))
 }
 
@@ -873,8 +872,7 @@ fn picture_back(sheet: &Sheet, img: &mut Image, before: &DrawingObject, after: &
     }
     if a != b {
         lengths::check_frame(a)?;
-        let (cell, dx, dy) = lengths::corner(sheet, a.x, a.y);
-        img.anchor = Anchor { cell, dx, dy, width: a.width as f32, height: a.height as f32, ..img.anchor };
+        img.anchor = lengths::moved(sheet, img.anchor, b, a);
     }
     if now.description != was.description {
         img.alt = now.description.unwrap_or_default();
@@ -1002,8 +1000,7 @@ fn write_back(sheet: &Sheet, sh: &mut Shape, before: &DrawingObject, after: &Dra
     if after.frame != before.frame {
         let f = &after.frame;
         lengths::check_frame(f)?;
-        let (cell, dx, dy) = lengths::corner(sheet, f.x, f.y);
-        sh.anchor = Anchor { cell, dx, dy, width: f.width as f32, height: f.height as f32, ..sh.anchor };
+        sh.anchor = lengths::moved(sheet, sh.anchor, &before.frame, f);
         sh.rotation = quant::angle(f.rotation);
         sh.flip_h = f.flip_h;
         sh.flip_v = f.flip_v;

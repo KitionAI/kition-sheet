@@ -47,6 +47,24 @@ pub(crate) struct ObjectDrag {
     create: Option<(kition_office_core::connect::CreateDrag, Xfrm)>,
 }
 
+/// Holds the frame of a chart resized from `was` by `handle` at the smallest a chart is given: an
+/// edge dragged further, or past the one across from it, stops there (a chart does not mirror).
+/// `centred`: both edges move.
+fn hold_chart(now: &mut Xfrm, was: &Xfrm, handle: u8, centred: bool) {
+    let least = lengths::smallest_chart();
+    let hold = |start: f64, size: f64, first_edge: bool| match (centred, first_edge) {
+        (true, _) => start + (size - least) / 2.0,
+        (_, true) => start + size - least,
+        _ => start,
+    };
+    if now.flip_h || now.width != was.width && now.width < least {
+        (now.x, now.width, now.flip_h) = (hold(was.x, was.width, matches!(handle, 0 | 6 | 7)), least, false);
+    }
+    if now.flip_v || now.height != was.height && now.height < least {
+        (now.y, now.height, now.flip_v) = (hold(was.y, was.height, matches!(handle, 0..=2)), least, false);
+    }
+}
+
 impl SheetDocument {
     /// Where the active sheet's corner is on the canvas ([`sheet_corner`]): what objects' places on
     /// the sheet are from.
@@ -234,6 +252,7 @@ impl SheetDocument {
         let p = self.sheet_point(event.x, event.y);
         let tol = REACH_PX / event.zoom.max(0.05);
         let mods = Mods { shift: event.mods.shift, alt: event.mods.alt };
+        let chart = self.selected_object().is_some_and(|o| o.kind == ObjectKind::Chart);
         let Drag::Object(drag) = &mut self.drag else { return };
         if let Some((end, frame)) = drag.end.as_mut() {
             *frame = end.drag(p, tol * 1.5).0;
@@ -241,6 +260,13 @@ impl SheetDocument {
             *frame = create.drag(p, tol * 1.5, mods.shift);
         } else {
             drag.preview = drag.gesture.drag(p, mods, tol, None);
+            if let Gesture::Resize { handle, orig, .. } = &drag.gesture
+                && chart
+            {
+                for (_, frame) in &mut drag.preview.frames {
+                    hold_chart(frame, orig, *handle, mods.alt);
+                }
+            }
         }
         self.edits += 1;
     }
@@ -931,6 +957,26 @@ mod tests {
         assert!(doc.drawing_at(left + 230.0, HEADER_H - 2.0, 400.0).is_none());
         assert!(doc.drawing_at(left + 270.0, top + 300.0, 3.0).is_some());
         reads(&mut doc, &hidden, [150.0, 15.0, 45.0, 30.0]);
+    }
+
+    #[test]
+    fn a_chart_dragged_smaller_than_a_chart_is_stays_at_the_smallest() {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        doc.execute("range.setValues", json!({ "range": "A1", "values": [[1], [2], [3]] })).unwrap();
+        let id = doc.execute("chart.insert", json!({ "range": "A1:A3", "kind": "column" })).unwrap()["id"].clone();
+        let id = id.as_str().map_or_else(|| id.to_string(), str::to_string);
+        doc.session.selected_shape = id.parse().ok();
+        let frame = shape(&mut doc, &id).frame;
+        let points = |v: f64| v * 0.75;
+        // Its right edge, dragged far past the left one.
+        let middle = frame.y + frame.height / 2.0;
+        drag(&mut doc, [frame.x + frame.width, middle], [frame.x - 200.0, middle]);
+        reads(&mut doc, &id, [points(frame.x), points(frame.y), 20.0, points(frame.height)]);
+        // Its top edge, dragged down past the bottom one: the bottom one stays.
+        let now = shape(&mut doc, &id).frame;
+        let across = now.x + now.width / 2.0;
+        drag(&mut doc, [across, now.y], [across, now.y + now.height + 90.0]);
+        reads(&mut doc, &id, [points(frame.x), points(frame.y + frame.height) - 20.0, 20.0, 20.0]);
     }
 
     #[test]

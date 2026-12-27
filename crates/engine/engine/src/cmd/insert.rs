@@ -1370,8 +1370,8 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
             cell: at,
             dx: 0.0,
             dy: 0.0,
-            width: f64_param(p, "width").unwrap_or(480.0) as f32,
-            height: f64_param(p, "height").unwrap_or(288.0) as f32,
+            width: chart_size_param("chart.insert", p, "width")?.unwrap_or(480.0),
+            height: chart_size_param("chart.insert", p, "height")?.unwrap_or(288.0),
             mode: anchor_mode_param("chart.insert", p)?.unwrap_or_default(),
             one_cell: false,
         },
@@ -1381,6 +1381,11 @@ fn insert_chart(s: &mut Session, p: &Json) -> Result<Json> {
         cx.sheet_mut(sheet)?.charts.push(chart);
         Ok(json!({"id": id}))
     })
+}
+
+/// The width or the height `key` gives a chart, pixels.
+fn chart_size_param(command: &str, p: &Json, key: &str) -> Result<Option<f32>> {
+    given_f64(command, p, key)?.map(|size| lengths::chart_size(key, size).map_err(|e| bad(command, e))).transpose()
 }
 
 /// A waterfall's `totals`: the points set as totals, by index from 0.
@@ -1447,15 +1452,7 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         ),
         None => None,
     };
-    let size = |key: &str| -> Result<Option<f32>> {
-        let given = given_f64(C, p, key)?;
-        // The engine's pixels (`lengths`); the range is the parameter's, points.
-        match given.map(|n| (lengths::to_pt(n) * 1e4).round() / 1e4) {
-            Some(pt) if !(20.0..=10000.0).contains(&pt) => Err(bad(C, format!("`{key}` is points from 20 to 10000, got {pt}"))),
-            _ => Ok(given.map(|n| n as f32)),
-        }
-    };
-    let (width, height) = (size("width")?, size("height")?);
+    let (width, height) = (chart_size_param(C, p, "width")?, chart_size_param(C, p, "height")?);
     let (dx, dy) = (given_f64(C, p, "dx")?, given_f64(C, p, "dy")?);
     let stored_style = style.map(|n| n.clamp(1, 16) as u32);
     edit(s, |cx| {
@@ -1463,7 +1460,9 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         if sh.is_protected() {
             return Err(EngineError::Other(PROTECTED.into()));
         }
+        let Some(anchor) = sh.charts.get(ci).map(|c| lengths::put(sh, c.anchor, at, dx, dy)) else { return Ok(Json::Null) };
         let Some(c) = sh.charts.get_mut(ci) else { return Ok(Json::Null) };
+        c.anchor = anchor;
         if let Some(t) = kind {
             let unknown = || bad(C, format!("unknown chart kind `{t}`: `kind` is one of {CHART_KINDS}"));
             retype(c, chart_kind(t, chart_subtype(C, t, p)?).ok_or_else(unknown)?);
@@ -1502,20 +1501,11 @@ fn chart_set(s: &mut Session, p: &Json) -> Result<Json> {
         if let Some(t) = y_title {
             c.set_y_title(t.map(str::to_string));
         }
-        if let Some(at) = at {
-            c.anchor.cell = at;
-        }
         if let Some(w) = width {
             c.anchor.width = w;
         }
         if let Some(h) = height {
             c.anchor.height = h;
-        }
-        if let Some(v) = dx {
-            c.anchor.dx = v as f32;
-        }
-        if let Some(v) = dy {
-            c.anchor.dy = v as f32;
         }
         // The style is clamped to 1 through 16, as the parameter says: the answer is the one stored.
         Ok(stored_style.map_or(Json::Null, |style| json!({ "style": style })))
@@ -1865,37 +1855,41 @@ fn delete_object(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 fn move_object(s: &mut Session, p: &Json) -> Result<Json> {
-    let id = u32_param(p, "id").ok_or_else(|| bad("object.move", "missing `id`"))?;
-    let kind = word_param("object.move", p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "")?.to_string();
+    const C: &str = "object.move";
+    let id = u32_param(p, "id").ok_or_else(|| bad(C, "missing `id`"))?;
+    let kind = word_param(C, p, "kind", &[("shape", "shape"), ("chart", "chart"), ("image", "image")], "")?.to_string();
+    let (width, height) = if kind == "chart" {
+        (chart_size_param(C, p, "width")?, chart_size_param(C, p, "height")?)
+    } else {
+        // A level line has no height.
+        let size = |key: &str, least: f64| f64_param(p, key).map(|v| v.clamp(least, lengths::to_px(10_000.0)) as f32);
+        (size("width", 1.0), size("height", 0.0))
+    };
     let sheet = s.doc()?.wb.active_sheet;
     edit(s, |cx| {
         let sh = cx.sheet_mut(sheet)?;
         let anchor = match kind.as_str() {
-            "chart" => sh.charts.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
-            "image" => sh.images.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
-            "shape" => sh.shapes.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
+            "chart" => sh.charts.iter().find(|c| c.id == id).map(|c| c.anchor),
+            "image" => sh.images.iter().find(|c| c.id == id).map(|c| c.anchor),
+            "shape" => sh.shapes.iter().find(|c| c.id == id).map(|c| c.anchor),
             _ => None,
         };
-        let Some(a) = anchor else {
+        let Some(anchor) = anchor else {
             return Err(bad(
-                "object.move",
+                C,
                 format!("no {} {id} on this sheet (`kind` is chart, image or shape)", if kind.is_empty() { "object" } else { kind.as_str() }),
             ));
         };
-        if let Some(at) = cell_param(p, "at") {
-            a.cell = at;
-        }
-        if let Some(v) = f64_param(p, "dx") {
-            a.dx = v as f32;
-        }
-        if let Some(v) = f64_param(p, "dy") {
-            a.dy = v as f32;
-        }
-        if let Some(v) = f64_param(p, "width") {
-            a.width = v.clamp(1.0, lengths::to_px(10_000.0)) as f32;
-        }
-        if let Some(v) = f64_param(p, "height") {
-            a.height = v.clamp(0.0, lengths::to_px(10_000.0)) as f32;
+        let mut moved = lengths::put(sh, anchor, cell_param(p, "at"), f64_param(p, "dx"), f64_param(p, "dy"));
+        moved.width = width.unwrap_or(moved.width);
+        moved.height = height.unwrap_or(moved.height);
+        let slot = match kind.as_str() {
+            "chart" => sh.charts.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
+            "image" => sh.images.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
+            _ => sh.shapes.iter_mut().find(|c| c.id == id).map(|c| &mut c.anchor),
+        };
+        if let Some(slot) = slot {
+            *slot = moved;
         }
         Ok(Json::Null)
     })

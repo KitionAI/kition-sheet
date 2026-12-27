@@ -1,6 +1,7 @@
 //! More ribbon commands: Chart Design and Format, object arrangement, workbook views, table
 //! tools, Get Data, cell checkboxes, theme colours and fonts.
 
+use kition_office_core::Xfrm;
 use kition_office_core::chart::LegendPos;
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_model::*;
@@ -632,10 +633,8 @@ fn align(s: &mut Session, p: &Json) -> Result<Json> {
         for (id, a) in anchors_of(sheet, &kind) {
             let Some(g) = geo.iter().find(|g| g.0 == id) else { continue };
             let (x, y) = aligned((g.1, g.2), (g.3 as f64, g.4 as f64), (left, top, right, bottom), horizontal, vertical);
-            let c = CellRef::new(shc.row_at(y), shc.col_at(x));
-            a.cell = c;
-            a.dx = (x - shc.col_left(c.col)) as f32;
-            a.dy = (y - shc.row_top(c.row)) as f32;
+            let was = Xfrm::new(g.1, g.2, f64::from(g.3), f64::from(g.4));
+            *a = lengths::moved(&shc, *a, &was, &Xfrm { x, y, ..was });
         }
         Ok(Json::Null)
     })
