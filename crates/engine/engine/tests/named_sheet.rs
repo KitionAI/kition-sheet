@@ -636,3 +636,53 @@ fn a_link_leads_to_a_sheet_whose_name_begins_with_a_tab() {
         assert_eq!(links.values().next().unwrap().target, kept);
     }
 }
+
+/// What a command is refused for is looked at where the call acts, and not at what is selected: the
+/// buttons, which act on the selection, stay grey for that.
+#[test]
+fn a_call_is_not_refused_for_what_is_selected() {
+    let sheet = || {
+        let mut s = Session::new();
+        s.new_workbook();
+        run(&mut s, "range.setValues", json!({ "range": "A1", "values": [["Item", "Cost"], ["Rent", 7], ["Food", 9]] }));
+        s
+    };
+    let grey = |s: &Session, id: &str| s.commands().iter().any(|command| command.id == id && !command.enabled);
+
+    let mut s = sheet();
+    for (active, command, cells, size) in [
+        ("A1", "format.increaseFontSize", "D1:D3", 12.0),
+        ("A1", "format.increaseFontSize", "B1", 8.0),
+        ("B1", "format.decreaseFontSize", "E1", 10.0),
+        ("B1", "format.decreaseFontSize", "A1", 48.0),
+    ] {
+        for (cell, size) in [("A1", 72), ("B1", 6), ("D1:E3", 11)] {
+            run(&mut s, "format.fontSize", json!({ "range": cell, "fontSize": size }));
+        }
+        run(&mut s, "select.set", json!({ "range": active }));
+        assert!(grey(&s, command) && s.execute(command, json!({})).is_err(), "{command} on {active}");
+        assert_eq!(run(&mut s, command, json!({ "range": cells })), json!({ "fontSize": size }), "{command} {cells} with {active} selected");
+    }
+    // The cell named is at the end of the list, and the one selected is not.
+    run(&mut s, "format.fontSize", json!({ "range": "A1", "fontSize": 72 }));
+    run(&mut s, "select.set", json!({ "range": "D1" }));
+    assert!(!grey(&s, "format.increaseFontSize"));
+    assert!(s.execute("format.increaseFontSize", json!({ "range": "A1" })).is_err());
+
+    let mut s = sheet();
+    run(&mut s, "table.insert", json!({ "range": "A1:B3" }));
+    run(&mut s, "select.set", json!({ "range": "A2" }));
+    assert!(grey(&s, "cell.merge") && s.execute("cell.merge", json!({})).is_err());
+    run(&mut s, "cell.merge", json!({ "range": "D1:E2" }));
+    run(&mut s, "select.set", json!({ "range": "D5" }));
+    assert!(s.execute("cell.merge", json!({ "range": "A2:B2" })).is_err());
+
+    let mut s = sheet();
+    run(&mut s, "checkbox.insert", json!({ "range": "D1" }));
+    run(&mut s, "select.set", json!({ "range": "D1" }));
+    run(&mut s, "link.insert", json!({ "cell": "D2", "target": "https://example.com" }));
+    assert!(grey(&s, "link.insert") && s.execute("link.insert", json!({ "cell": "D1", "target": "https://example.com" })).is_err());
+    run(&mut s, "select.set", json!({ "range": "D4:D5,F1" }));
+    assert!(grey(&s, "table.insert"));
+    run(&mut s, "table.insert", json!({ "range": "A1:B3" }));
+}

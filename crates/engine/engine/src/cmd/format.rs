@@ -306,11 +306,6 @@ pub(crate) fn restyle_runs(cx: &mut Ctx<'_>, sheet: usize, c: CellRef, old: Styl
     Ok(())
 }
 
-/// The style of the active cell.
-pub(crate) fn active_style(s: &Session) -> Result<Style> {
-    addressed_style(s, &Json::Null)
-}
-
 /// The cell whose format a call starts from when it flips or steps one (Bold, Increase Decimal): the
 /// first of the cells it names, on their sheet; when it names none, the active cell.
 fn addressed_cell(s: &Session, p: &Json) -> Result<(usize, CellRef)> {
@@ -385,16 +380,20 @@ pub fn next_font_size(cur: f32, up: bool) -> Option<f32> {
     if up { FONT_SIZES.iter().copied().find(|x| *x > cur) } else { FONT_SIZES.iter().rev().copied().find(|x| *x < cur) }
 }
 
-fn can_grow(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
-    let size = active_style(s).map_err(|e| e.to_string())?.font.size;
-    next_font_size(size, true).map(|_| ()).ok_or_else(|| "the font is as large as Increase Font Size goes".into())
+fn can_grow(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
+    can_step_font(s, p, true).then_some(()).ok_or_else(|| "the font is as large as Increase Font Size goes".into())
 }
 
-fn can_shrink(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
-    let size = active_style(s).map_err(|e| e.to_string())?.font.size;
-    next_font_size(size, false).map(|_| ()).ok_or_else(|| "the font is as small as Decrease Font Size goes".into())
+fn can_shrink(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
+    can_step_font(s, p, false).then_some(()).ok_or_else(|| "the font is as small as Decrease Font Size goes".into())
+}
+
+/// Whether the font of the cell a call starts from has a next size. A place that cannot be read is
+/// refused by the command, which says what is wrong with it.
+fn can_step_font(s: &Session, p: &Json, up: bool) -> bool {
+    addressed_style(s, p).map_or(true, |style| next_font_size(style.font.size, up).is_some())
 }
 
 fn step_font(s: &mut Session, p: &Json, up: bool) -> Result<Json> {
@@ -919,11 +918,15 @@ fn orientation(s: &mut Session, p: &Json) -> Result<Json> {
 }
 
 /// Cells in a table can't be merged: the merge buttons are greyed there.
-fn can_merge(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
-    let d = s.active().ok_or("no workbook open")?;
-    let in_table = d.wb.active().is_some_and(|sh| sh.tables.iter().any(|t| d.selection.ranges.iter().any(|r| r.intersects(&t.range))));
-    if in_table { Err(TABLE_MERGE.into()) } else { Ok(()) }
+fn can_merge(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
+    let (Ok(sheet), Ok(ranges)) = (target_sheet(s, p), target_ranges(s, p)) else { return Ok(()) };
+    if meets_a_table(s, sheet, &ranges) { Err(TABLE_MERGE.into()) } else { Ok(()) }
+}
+
+fn meets_a_table(s: &Session, sheet: usize, ranges: &[RangeRef]) -> bool {
+    let sheet = s.active().and_then(|d| d.wb.sheet(sheet));
+    sheet.is_some_and(|sh| sh.tables.iter().any(|t| ranges.iter().any(|r| r.intersects(&t.range))))
 }
 
 const TABLE_MERGE: &str = "Cells in a table can't be merged.";
@@ -963,7 +966,7 @@ fn refuse_part_of_a_merge(s: &Session, sheet: usize, ranges: &[RangeRef]) -> Res
 fn merge(s: &mut Session, p: &Json, how: &str) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
     let ranges = target_ranges(s, p)?;
-    if how != "unmerge" && s.doc()?.wb.sheet(sheet).is_some_and(|sh| sh.tables.iter().any(|t| ranges.iter().any(|r| r.intersects(&t.range)))) {
+    if how != "unmerge" && meets_a_table(s, sheet, &ranges) {
         return Err(EngineError::Other(TABLE_MERGE.into()));
     }
     let how =

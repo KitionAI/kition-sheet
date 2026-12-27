@@ -899,7 +899,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties, regressions/issue-agent-paste-special, regressions/issue-agent-clipboard, regressions/issue-agent-descriptions-run, regressions/issue-required-params-marked, regressions/issue-pivot-destination, regressions/issue-format-set-nothing, regressions/issue-host-steps-refused, regressions/issue-place-names-its-sheet, regressions/issue-text-to-columns-place, regressions/issue-link-to-a-tabbed-name]
+    cases: [sheet.agent.act/average-row, regressions/issue-schema-additional-properties, regressions/issue-agent-paste-special, regressions/issue-agent-clipboard, regressions/issue-agent-descriptions-run, regressions/issue-required-params-marked, regressions/issue-pivot-destination, regressions/issue-format-set-nothing, regressions/issue-host-steps-refused, regressions/issue-place-names-its-sheet, regressions/issue-refused-for-the-selection, regressions/issue-text-to-columns-place, regressions/issue-link-to-a-tabbed-name]
     since: "2026-11-17"
   - id: sheet.agent.recover
     title: An agent fixes what the check reports

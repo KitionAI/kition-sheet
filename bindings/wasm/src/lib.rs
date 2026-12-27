@@ -3344,7 +3344,11 @@ impl KitDocument for SheetDocument {
     }
 
     fn disabled_commands(&self) -> Vec<String> {
-        kition_sheet_engine::command_specs().iter().filter(|spec| (spec.enabled)(&self.session).is_err()).map(|spec| spec.id.to_owned()).collect()
+        kition_sheet_engine::command_specs()
+            .iter()
+            .filter(|spec| (spec.enabled)(&self.session, &Json::Null).is_err())
+            .map(|spec| spec.id.to_owned())
+            .collect()
     }
 
     /// The workbook as Excel `.xlsx`, or in the format `name`'s extension asks for.

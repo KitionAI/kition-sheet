@@ -994,16 +994,13 @@ pub fn is_checkbox(wb: &Workbook, sheet: usize, cell: CellRef) -> bool {
     })
 }
 
-/// Whether the active cell shows a checkbox (it can't be typed in; Space and a click toggle it).
-pub fn active_is_checkbox(s: &Session) -> bool {
-    s.active().is_some_and(|d| is_checkbox(&d.wb, d.wb.active_sheet, d.selection.active))
-}
-
-/// Enabled with a workbook open, unless the active cell shows a checkbox: what types into a cell
-/// (Insert Link, Insert Function) is greyed there.
-pub fn not_on_checkbox(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
-    if active_is_checkbox(s) { Err("the active cell is a checkbox".into()) } else { Ok(()) }
+/// Enabled with a workbook open, unless the active cell shows a checkbox (it can't be typed in; Space
+/// and a click toggle it): what types into a cell (Insert Link, Insert Function) is greyed there. A
+/// call that names its cell is looked at by the command.
+pub fn not_on_checkbox(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
+    let active = |d: &crate::DocState| is_checkbox(&d.wb, d.wb.active_sheet, d.selection.active);
+    if p.get("cell").is_none() && s.active().is_some_and(active) { Err("the active cell is a checkbox".into()) } else { Ok(()) }
 }
 
 /// Refused on a cell that shows a checkbox: what would type in it (clear the checkbox first).

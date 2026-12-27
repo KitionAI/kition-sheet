@@ -32,7 +32,9 @@ use serde_json::Value as Json;
 use crate::{DocState, EngineError, Result, Selection, Session};
 
 pub type Run = fn(&mut Session, &Json) -> Result<Json>;
-pub type Enabled = fn(&Session) -> std::result::Result<(), String>;
+/// Whether a command can run, and why not: where the call acts, on the cells it names, else on the
+/// selection. A button asks without a call (`null`).
+pub type Enabled = fn(&Session, &Json) -> std::result::Result<(), String>;
 
 pub struct CommandSpec {
     pub id: &'static str,
@@ -62,7 +64,7 @@ pub struct CommandInfo {
 
 impl CommandSpec {
     pub fn info(&self, s: &Session) -> CommandInfo {
-        let e = (self.enabled)(s);
+        let e = (self.enabled)(s, &Json::Null);
         CommandInfo {
             id: self.id,
             label: self.label,
@@ -75,16 +77,16 @@ impl CommandSpec {
     }
 }
 
-pub fn always(_: &Session) -> std::result::Result<(), String> {
+pub fn always(_: &Session, _: &Json) -> std::result::Result<(), String> {
     Ok(())
 }
-pub fn has_doc(s: &Session) -> std::result::Result<(), String> {
+pub fn has_doc(s: &Session, _: &Json) -> std::result::Result<(), String> {
     s.active().map(|_| ()).ok_or_else(|| "no workbook open".into())
 }
 /// A command that writes comments: refused on a workbook opened from a plain-text file (`.csv`,
 /// `.tsv`), which has no place for them (owner 2026-12-18).
-pub fn can_comment(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
+pub fn can_comment(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
     if s.comment_view {
         return Err("The workbook is open for viewing only: comments can't be written.".into());
     }
@@ -93,8 +95,8 @@ pub fn can_comment(s: &Session) -> std::result::Result<(), String> {
         None => Ok(()),
     }
 }
-pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
+pub fn can_undo(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
     if s.active().is_some_and(|d| match d.kdm() {
         Some(kdm) if kdm.is_live() => kdm.can_undo_in(s.undo_scope()),
         _ => !d.undo.is_empty(),
@@ -104,8 +106,8 @@ pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
         Err("nothing to undo".into())
     }
 }
-pub fn can_redo(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
+pub fn can_redo(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
     if s.active().is_some_and(|d| match d.kdm() {
         Some(kdm) if kdm.is_live() => kdm.can_redo_in(s.undo_scope()),
         _ => !d.redo.is_empty(),
@@ -115,8 +117,8 @@ pub fn can_redo(s: &Session) -> std::result::Result<(), String> {
         Err("nothing to redo".into())
     }
 }
-pub fn has_clipboard(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
+pub fn has_clipboard(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
     if s.clipboard.is_some() { Ok(()) } else { Err("the clipboard is empty".into()) }
 }
 

@@ -572,7 +572,7 @@ impl Session {
 
     fn execute_command(&mut self, id: &str, params: Json, captured: bool) -> Result<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
-        if let Err(why) = (spec.enabled)(self) {
+        if let Err(why) = (spec.enabled)(self, &params) {
             return Err(EngineError::Disabled(id.to_string(), why));
         }
         let before = self.active().map(|d| (d.uid, d.wb.clone(), d.selection.clone()));

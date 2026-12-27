@@ -356,15 +356,17 @@ fn block(s: &Session, p: &Json) -> Result<RangeRef> {
 
 // ---------------------------------------------------------------- tables
 
-/// Whether Format as Table (and Insert › Table) can run on the selection: one area, not several,
-/// on a sheet that is not protected (the button is greyed otherwise).
-fn can_format_table(s: &Session) -> std::result::Result<(), String> {
-    has_doc(s)?;
+/// Whether Format as Table (and Insert › Table) can run on the cells the call names, else on the
+/// selection: one area, not several, on a sheet that is not protected (the button is greyed otherwise).
+fn can_format_table(s: &Session, p: &Json) -> std::result::Result<(), String> {
+    has_doc(s, p)?;
     let d = s.active().ok_or("no workbook open")?;
-    if d.selection.ranges.len() > 1 {
+    if p.get("range").is_none() && d.selection.ranges.len() > 1 {
         return Err("select one range (not several) to format as a table".into());
     }
-    if d.wb.active().is_some_and(|sh| sh.protection.is_some()) {
+    // A place that cannot be read is refused by the command, which says what is wrong with it.
+    let Ok(sheet) = target_sheet(s, p) else { return Ok(()) };
+    if d.wb.sheet(sheet).is_some_and(|sh| sh.protection.is_some()) {
         return Err("the sheet is protected".into());
     }
     Ok(())

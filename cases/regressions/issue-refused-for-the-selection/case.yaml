@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-refused-for-the-selection
+feature: sheet.agent.act
+intent: >-
+  What a command is refused for is looked at where the call acts. `format.increaseFontSize {range:
+  "D1"}` was refused while a cell with the largest size was selected, and so were a merge for the
+  table that was selected, a table for the several ranges that were, and a link for the checkbox.
+  The buttons act on the selection, and stay grey for it.
+layer: gate
+dimension: ai
+source:
+  kind: synthetic
+  from: "review of the round problems-close-1226"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: named_sheet, filter: a_call_is_not_refused_for_what_is_selected }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

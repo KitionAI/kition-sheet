@@ -19,6 +19,7 @@
 - `chart.insert`, `chart.set` and `object.move` refuse a cell of another sheet in `at`; the chart went to that cell of its own sheet.
 - Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.
 - Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.
+- What a call is refused for is looked at where it acts: Increase and Decrease Font Size, Merge Cells, Format as Table and Insert Link were refused for the size, the table, the ranges or the checkbox that was selected, also when the call named other cells.
 - Text to Columns keeps a part that begins like a formula and is none (`=1+`) as text. It emptied the cell and what was in it.
 - A formula in manual calculation shows `#NAME?` when the name it reads is deleted, also where another sheet has a name called the same, and keeps its result when the name it says in a text (`IFERROR(INDIRECT("Rate"),A1)`) was only ever there on another sheet, or when it gives the name `indirect` to a function of its own.
 - A link leads to a sheet whose name begins with a space or a tab.
