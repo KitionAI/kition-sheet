@@ -732,7 +732,7 @@ features:
       - web/tests/gate-cleanup.mjs
     target: "WPS Office"
     gap: "圈释无效数据 draws no circles in the editor (the command lists the cells); a list from another sheet's range follows the engine's evaluation, and whole-column sources are not refused."
-    cases: [sheet.editor.data-validation/gate-cleanup, sheet.editor.data-validation/validation-messages]
+    cases: [sheet.editor.data-validation/gate-cleanup, sheet.editor.data-validation/validation-messages, regressions/issue-rule-given-to-some-of-its-cells]
     since: "2026-11-17"
   - id: sheet.editor.keyboard-and-zoom
     title: "The editor by hand: typing goes into the active cell from the first key after opening and after the Name Box's Enter, and an active cell out of view comes back with the first character; Page Down and Page Up move a screenful (Shift extends, Alt goes across); Cmd+Shift+Z redoes; Cmd+0 hides columns (Cmd+Shift+0 shows them), Cmd+Shift+= and Cmd+- insert and delete whole rows or columns; Cmd+Shift+L turns the filter on and off; Cmd+F, Ctrl+H and Ctrl+G open Find, Replace and Go To; the menus of the ribbon's buttons show their items; Home's Sort sorts the active column at once; Freeze Panes is in Home's ribbon (in its Cells group) and in View's, and a choice in its menu closes the menu; the zoom goes 15 points a wheel notch and 10 a button step within 10%-400%, with presets, a typed percentage and Zoom to Selection under the status bar's percentage and View › Zoom; Shift with an up-and-down wheel scrolls sideways"

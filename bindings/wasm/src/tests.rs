@@ -1701,6 +1701,40 @@ fn a_validation_rule_read_goes_back_to_data_validation_unchanged() {
     }
 }
 
+/// The Data Validation dialog gives the selection the rule of the active cell: each cell goes on
+/// reading what it read, wherever the selection begins in the rule's cells.
+#[test]
+fn a_rule_given_to_some_of_its_cells_reads_what_it_did() {
+    let rules = [
+        json!({ "range": "B2:B5", "kind": "whole", "operator": "between", "value": "=A2", "secondValue": "=A2+1" }),
+        json!({ "range": "B2:B5", "kind": "list", "value": "=A2" }),
+    ];
+    for given in rules {
+        let mut doc = SheetDocument::create("Rules.xlsx", 0, 0).unwrap();
+        doc.execute("range.setValues", json!({ "range": "A2", "values": [[2], [30], [400], [5000]] })).unwrap();
+        doc.execute("data.validation", given.clone()).unwrap();
+        // B4 alone, then B3:B4 dragged upwards: the active cell is not the first one.
+        for (cells, first) in [("B4", 3), ("B3:B4", 2)] {
+            click(&mut doc, centre(1, 3), false);
+            if first == 2 {
+                click(&mut doc, centre(1, 2), true);
+            }
+            assert_eq!((get(&doc, "selection"), get(&doc, "active")), (json!(cells), json!("B4")));
+            let info = get(&doc, "validation");
+            // What the dialog sends when it is confirmed as it opened.
+            let mut sent = info["rule"].as_object().unwrap().clone();
+            sent.extend(info["selected"].as_object().unwrap().clone());
+            sent.insert("range".into(), json!(cells));
+            doc.execute("data.validation", json!(sent)).unwrap();
+            for (cell, takes) in [("B2", "2"), ("B3", "30"), ("B4", "400"), ("B5", "5000")] {
+                let answer = |doc: &mut SheetDocument, input: &str| doc.execute("data.validate", json!({ "cell": cell, "input": input })).unwrap()["ok"].clone();
+                assert_eq!(answer(&mut doc, takes), json!(true), "{cell} takes {takes} after {cells}: {info}");
+                assert_eq!(answer(&mut doc, "7"), json!(false), "{cell} after {cells}: {info}");
+            }
+        }
+    }
+}
+
 /// A list rule reads as it is typed (entries without the quotes the rule keeps them in, a formula
 /// that does more than name cells with its `=`), and what reads goes back as the same rule.
 #[test]

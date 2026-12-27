@@ -227,7 +227,8 @@ export function ValidationDialog({ info }: { info: SheetInfo }) {
   useEffect(() => {
     if (!open) return
     setTab('settings')
-    setRule(info.validation?.rule ? { ...BLANK_RULE, ...info.validation.rule } : BLANK_RULE)
+    // The selection gets the rule, so its formulas are those of the selection's first cell.
+    setRule(info.validation ? { ...BLANK_RULE, ...info.validation.rule, ...info.validation.selected } : BLANK_RULE)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opening
   }, [open])
   if (!open) return null

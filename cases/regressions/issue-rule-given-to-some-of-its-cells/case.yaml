@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-rule-given-to-some-of-its-cells
+feature: sheet.editor.data-validation
+intent: >-
+  Data Validation, opened on some of the cells of a rule that reads other cells (equal to =A2 over
+  B2:B5) and confirmed as it opened, leaves each cell reading what it read. The cell in the fourth
+  row went on with the formula written for the second one.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: a_rule_given_to_some_of_its_cells_reads_what_it_did }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

@@ -63,7 +63,8 @@ export type ValidationRule = {
 
 /**
  * The active cell's data validation (`inspect().validation`): its rectangle (document pixels),
- * its list's entries when it offers them in a dropdown, its input message, and its rule.
+ * its list's entries when it offers them in a dropdown, its input message, its rule, and what the
+ * rule compares with as the selection's first cell reads it.
  */
 export type CellValidation = {
   cell: string
@@ -71,6 +72,7 @@ export type CellValidation = {
   list: string[] | null
   prompt: { title: string; message: string } | null
   rule: ValidationRule
+  selected: Pick<ValidationRule, 'value' | 'secondValue'>
 }
 
 /** A dialog a command asked for (`inspect().dialog`): its count, name, values and command. */

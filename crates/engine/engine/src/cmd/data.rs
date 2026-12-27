@@ -1679,6 +1679,13 @@ fn validation_formula(dv: &Validation, formula: &str, at: CellRef) -> String {
     crate::cf::relative(formula, first, at)
 }
 
+/// The rule `dv` with its formulas written for the cell `at`, as `data.validation` takes them for a range
+/// that begins there.
+pub fn validation_written_for(dv: &Validation, at: CellRef) -> Validation {
+    let f1 = validation_formula(dv, &dv.f1, at);
+    Validation { f1, f2: dv.f2.as_ref().map(|f2| validation_formula(dv, f2, at)), ..dv.clone() }
+}
+
 /// The entries that a list validation offers in its cell `at` (literal or from a range).
 pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation, at: CellRef) -> Vec<String> {
     let f = dv.f1.trim();

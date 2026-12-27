@@ -207,8 +207,9 @@ impl SheetDocument {
     }
 
     /// The active cell's data validation as the editor shows it: its rectangle (document pixels),
-    /// its list's entries when it offers them in a dropdown, its input message, and the rule as
-    /// the Data Validation dialog edits it.
+    /// its list's entries when it offers them in a dropdown, its input message, its rule, and what
+    /// the rule compares with as the selection's first cell reads it: the Data Validation dialog
+    /// gives the selection the rule.
     pub(crate) fn validation_info(&self) -> Json {
         let Some((wb, sheet)) = self.sheet() else { return Json::Null };
         let Some(st) = self.session.active() else { return Json::Null };
@@ -220,14 +221,31 @@ impl SheetDocument {
             .then(|| kition_sheet_engine::cmd::data::list_items(wb, wb.active_sheet, rule, active).into_iter().take(10_000).collect::<Vec<_>>());
         let prompt = (rule.show_input && (!rule.input_title.is_empty() || !rule.input_message.is_empty()))
             .then(|| json!({ "title": rule.input_title, "message": rule.input_message }));
+        let first = st.selection.ranges.first().map_or(active, |range| range.start);
         json!({
             "cell": active.a1(),
             "rect": [x0, y0, x1, y1],
             "list": list,
             "prompt": prompt,
             "rule": rule_json(wb, rule),
+            "selected": bounds_json(wb, &kition_sheet_engine::cmd::data::validation_written_for(rule, first)),
         })
     }
+}
+
+/// What a rule compares with, or its list's source, as `data.validation` takes them.
+fn bounds_json(wb: &Workbook, rule: &Validation) -> Json {
+    let mut v = json!({
+        "value": match rule.kind {
+            ValidationKind::List => kition_sheet_engine::cmd::data::list_source_as_typed(wb, wb.active_sheet, &rule.f1),
+            _ => rule.f1.clone(),
+        },
+    });
+    // Unset is left out, as the stored rule leaves it out.
+    if let Some(f2) = &rule.f2 {
+        v["secondValue"] = json!(f2);
+    }
+    v
 }
 
 /// A rule in `data.validation`'s own terms: what it answers goes back to `data.validation`
@@ -240,10 +258,6 @@ fn rule_json(wb: &Workbook, rule: &Validation) -> Json {
         "range": rule.ranges.iter().map(RangeRef::a1).collect::<Vec<_>>().join(","),
         "kind": kind,
         "operator": operator,
-        "value": match rule.kind {
-            ValidationKind::List => kition_sheet_engine::cmd::data::list_source_as_typed(wb, wb.active_sheet, &rule.f1),
-            _ => rule.f1.clone(),
-        },
         "ignoreBlank": rule.allow_blank,
         "dropdown": rule.in_cell_dropdown,
         "showInput": rule.show_input,
@@ -254,9 +268,8 @@ fn rule_json(wb: &Workbook, rule: &Validation) -> Json {
         "errorTitle": rule.error_title,
         "errorMessage": rule.error_message,
     });
-    // Unset is left out, as the stored rule leaves it out.
-    if let (Some(f2), Some(map)) = (&rule.f2, v.as_object_mut()) {
-        map.insert("secondValue".into(), json!(f2));
+    if let (Some(rule), Json::Object(bounds)) = (v.as_object_mut(), bounds_json(wb, rule)) {
+        rule.extend(bounds);
     }
     v
 }

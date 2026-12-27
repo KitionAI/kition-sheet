@@ -617,12 +617,8 @@ pub(crate) fn relative(f: &str, first: CellRef, c: CellRef) -> String {
     if first == c {
         return f.to_string();
     }
-    match kition_sheet_formula::parse(f.trim_start_matches('=')) {
-        Ok(e) => kition_sheet_formula::print(&kition_sheet_formula::adjust::shift_relative(
-            e,
-            c.row as i64 - first.row as i64,
-            c.col as i64 - first.col as i64,
-        )),
-        Err(_) => f.to_string(),
-    }
+    let Ok(written) = kition_sheet_formula::parse(f.trim_start_matches('=')) else { return f.to_string() };
+    let now = shift_relative(written.clone(), c.row as i64 - first.row as i64, c.col as i64 - first.col as i64);
+    // One that reads the same cells everywhere stays as it is written.
+    if now == written { f.to_string() } else { kition_sheet_formula::print(&now) }
 }
