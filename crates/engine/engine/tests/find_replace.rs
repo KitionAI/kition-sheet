@@ -54,6 +54,21 @@ fn find_previous_goes_back_and_round_to_the_last() {
 }
 
 #[test]
+fn whole_word_replace_never_reuses_a_matched_word() {
+    let mut s = session();
+    run(&mut s, "range.setValues", json!({"range": "A1:C1", "values": [["no no no", "piano no no", "no no no no"]]}));
+    let result = run(&mut s, "edit.replace", json!({"text": "no no", "replacement": "yes", "wholeWord": true, "all": true}));
+    assert_eq!(result["replaced"], 3);
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "A1"}))["value"], "yes no");
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "B1"}))["value"], "piano yes");
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "C1"}))["value"], "yes yes");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "A1"}))["value"], "no no no");
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "B1"}))["value"], "piano no no");
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "C1"}))["value"], "no no no no");
+}
+
+#[test]
 fn a_replace_that_matches_nothing_leaves_no_undo_step() {
     let mut s = session();
     sample(&mut s);

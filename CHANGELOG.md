@@ -47,6 +47,8 @@
 - `data.fromTextCsv` gives a date its right day in a workbook that counts dates from 1904; it was four years and a day off.
 - A web page named `.xls` opens as its table also when it is long or in a Chinese encoding; it opened as its source or as broken characters. One broken character in a UTF-8 page or CSV costs that character, not all the text.
 - A CSV or a web page of a sheet whose few cells lie very far apart is refused, with the range the sheet reaches over. Writing one took gigabytes and could end the editor.
+- Whole-word Replace no longer uses the same word twice in overlapping matches.
+  Replacing "no no" with "yes" in "no no no" now gives "yes no" instead of "yesyes".
 
 ## 0.2.2026122601
 
