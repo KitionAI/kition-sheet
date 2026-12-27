@@ -1,6 +1,7 @@
 //! Workbooks.
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use kition_sheet_core::DateSystem;
@@ -497,19 +498,30 @@ impl Workbook {
     /// Whether the name `name` (`Rate`, `Data!Rate`), as the formulas of the sheet `sheet` read it, is a
     /// LAMBDA's, as far as the definitions say; `None` where there is no such name.
     pub fn name_kind(&self, name: &str, sheet: usize) -> Option<Kind> {
-        // Names may name each other in a circle, and each more than one.
-        self.kind_within(name, sheet, 8)
+        self.kind_within(name, sheet, &RefCell::default(), 8)
     }
-    fn kind_within(&self, name: &str, sheet: usize, depth: usize) -> Option<Kind> {
+    /// [`Workbook::name_kind`], with those of the names that were looked at on the way: names may name
+    /// each other in a circle, and each the same ones many times. No more than `depth` in a row.
+    fn kind_within(&self, name: &str, sheet: usize, known: &RefCell<HashMap<(*const DefinedName, usize), Kind>>, depth: usize) -> Option<Kind> {
         let (sheet, name) = match name.rsplit_once('!') {
             Some((on, name)) => (self.sheet_index(&on.trim_matches('\'').replace("''", "'"))?, name),
             None => (sheet, name),
         };
         let definition = self.name(name, sheet)?;
-        let Some(depth) = depth.checked_sub(1) else { return Some(Kind::Unknown) };
-        let Ok(value) = kition_sheet_formula::parse(definition.formula.trim_start_matches('=')) else { return Some(Kind::Unknown) };
         let on = definition.scope.unwrap_or(sheet);
-        Some(given::kind(&value, &|_| None, &|name| self.kind_within(name, on, depth)))
+        let key = (std::ptr::from_ref(definition), on);
+        if let Some(kind) = known.borrow().get(&key) {
+            return Some(kind.clone());
+        }
+        // Where it is named again on the way to its own.
+        known.borrow_mut().insert(key, Kind::Unknown);
+        let depth = depth.checked_sub(1);
+        let (Some(depth), Ok(value)) = (depth, kition_sheet_formula::parse(definition.formula.trim_start_matches('='))) else {
+            return Some(Kind::Unknown);
+        };
+        let kind = given::kind(&value, &|_| None, &|name| self.kind_within(name, on, known, depth));
+        known.borrow_mut().insert(key, kind.clone());
+        Some(kind)
     }
     /// Spells calls of LAMBDA names the way the names are defined (`Double(4)`, where the
     /// parser gives `DOUBLE(4)`: it upper-cases function names, as built-in ones are shown).
@@ -609,5 +621,27 @@ mod tests {
         assert!(wb.check_sheet_name("a/b", None).is_err());
         assert!(wb.check_sheet_name(&"x".repeat(32), None).is_err());
         assert!(wb.check_sheet_name("Budget 2026", None).is_ok());
+    }
+
+    /// Names that name each other, each the next one sixteen times: what each is is found once.
+    #[test]
+    fn a_name_is_looked_at_once_however_often_it_is_named() {
+        let mut wb = Workbook::new();
+        let mut name = |name: &str, formula: &str| {
+            wb.names.push(DefinedName { name: name.into(), scope: None, formula: formula.into(), comment: String::new(), hidden: false });
+        };
+        let choose = |name: &str| format!("CHOOSE(1{})", format!(",{name}").repeat(16));
+        for i in 0..7 {
+            name(&format!("Step_{i}"), &choose(&format!("Step_{}", i + 1)));
+        }
+        name("Step_7", "LAMBDA(x,x)");
+        name("Loop", &choose("Loop"));
+        name("There", &choose("Back"));
+        name("Back", &choose("There"));
+        assert!(matches!(wb.name_kind("Step_0", 0), Some(Kind::Lambda(_))));
+        for circle in ["Loop", "There", "Back"] {
+            assert_eq!(wb.name_kind(circle, 0), Some(Kind::Unknown), "{circle}");
+        }
+        assert_eq!(wb.name_kind("Nobody", 0), None);
     }
 }

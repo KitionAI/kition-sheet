@@ -155,79 +155,183 @@ pub enum Kind {
     Lambda(Box<Kind>),
     /// It may be one: a name that the workbook is not known to have, or what a LAMBDA is given.
     Unknown,
+    /// In what a LAMBDA answers: what is given for one of its parameters, by its place, or for one of a
+    /// LAMBDA that it stands in, by how many LAMBDAs are between.
+    Given(usize, usize),
+    /// In the same: what a call of the first, which goes by what is given, answers with these; the last
+    /// where the first is no LAMBDA and the call one of the function that is called so.
+    Called(Box<Kind>, Vec<Kind>, Box<Kind>),
+    /// In the same: one of these.
+    OneOf(Vec<Kind>),
 }
+
+/// How much of a kind is looked at and kept: one with more to it is not known.
+const MOST: usize = 400;
 
 impl Kind {
     pub fn may_be_lambda(&self) -> bool {
         *self != Kind::Plain
     }
 
-    /// What a call of it answers.
-    fn called(self) -> Kind {
+    /// What a call of it with `given` answers; `other` where it is no LAMBDA.
+    fn called(self, given: &[Kind], other: Kind) -> Kind {
+        let mut steps = MOST;
+        self.answer(given, other, &mut steps).in_bounds()
+    }
+
+    fn answer(self, given: &[Kind], other: Kind, steps: &mut usize) -> Kind {
         match self {
-            Kind::Lambda(answer) => *answer,
-            other => other,
+            Kind::Plain => other,
+            Kind::Unknown => Kind::Unknown,
+            Kind::Lambda(answer) => answer.with(given, 0, steps),
+            open => Kind::Called(Box::new(open), given.to_vec(), Box::new(other)),
+        }
+    }
+
+    /// It with `given` for the parameters of the LAMBDA that is `depth` LAMBDAs around it. One that
+    /// calls itself takes no more than `steps`.
+    fn with(&self, given: &[Kind], depth: usize, steps: &mut usize) -> Kind {
+        let Some(left) = steps.checked_sub(1) else { return Kind::Unknown };
+        *steps = left;
+        match self {
+            Kind::Plain | Kind::Unknown => self.clone(),
+            Kind::Lambda(answer) => Kind::Lambda(Box::new(answer.with(given, depth + 1, steps))),
+            // A parameter that a call leaves out is no LAMBDA.
+            Kind::Given(around, place) if *around == depth => given.get(*place).map_or(Kind::Plain, |kind| kind.within(depth, 0)),
+            Kind::Given(around, place) => Kind::Given(if *around > depth { around - 1 } else { *around }, *place),
+            Kind::Called(called, args, other) => {
+                let args: Vec<Kind> = args.iter().map(|kind| kind.with(given, depth, steps)).collect();
+                let other = other.with(given, depth, steps);
+                called.with(given, depth, steps).answer(&args, other, steps)
+            }
+            Kind::OneOf(kinds) => kinds.iter().map(|kind| kind.with(given, depth, steps)).reduce(Kind::or).unwrap_or(Kind::Plain),
+        }
+    }
+
+    /// It where it stands in `more` LAMBDAs more. `own`: how many LAMBDAs of the kind itself are around
+    /// the part of it that is looked at.
+    fn within(&self, more: usize, own: usize) -> Kind {
+        let all = |kinds: &[Kind]| kinds.iter().map(|kind| kind.within(more, own)).collect::<Vec<_>>();
+        match self {
+            Kind::Plain | Kind::Unknown => self.clone(),
+            Kind::Lambda(answer) => Kind::Lambda(Box::new(answer.within(more, own + 1))),
+            Kind::Given(around, place) => Kind::Given(if *around >= own { around + more } else { *around }, *place),
+            Kind::Called(called, args, other) => Kind::Called(Box::new(called.within(more, own)), all(args), Box::new(other.within(more, own))),
+            Kind::OneOf(kinds) => Kind::OneOf(all(kinds)),
         }
     }
 
     /// The one or the other.
     fn or(self, other: Kind) -> Kind {
         match (self, other) {
+            (Kind::Unknown, _) | (_, Kind::Unknown) => Kind::Unknown,
+            (a, b) if a == b => a,
             (Kind::Lambda(a), Kind::Lambda(b)) => Kind::Lambda(Box::new((*a).or(*b))),
-            (Kind::Plain, Kind::Plain) => Kind::Plain,
+            (a, b) if a.goes_by_what_is_given() || b.goes_by_what_is_given() => {
+                let each = |kind: Kind| match kind {
+                    Kind::OneOf(kinds) => kinds,
+                    kind => vec![kind],
+                };
+                let mut kinds = each(a);
+                for kind in each(b) {
+                    if !kinds.contains(&kind) {
+                        kinds.push(kind);
+                    }
+                }
+                Kind::OneOf(kinds).in_bounds()
+            }
             _ => Kind::Unknown,
+        }
+    }
+
+    fn goes_by_what_is_given(&self) -> bool {
+        matches!(self, Kind::Given(..) | Kind::Called(..) | Kind::OneOf(_))
+    }
+
+    fn in_bounds(self) -> Kind {
+        if self.size() > MOST { Kind::Unknown } else { self }
+    }
+
+    fn size(&self) -> usize {
+        let all = |kinds: &[Kind]| kinds.iter().map(Kind::size).sum::<usize>();
+        1 + match self {
+            Kind::Plain | Kind::Unknown | Kind::Given(..) => 0,
+            Kind::Lambda(answer) => answer.size(),
+            Kind::Called(called, args, other) => called.size() + all(args) + other.size(),
+            Kind::OneOf(kinds) => all(kinds),
         }
     }
 }
 
 /// The kind of the value of `e`. `own` has that of a name the formula gives where `e` stands, `names`
-/// that of the workbook's. What a function of the program answers is no LAMBDA.
+/// that of the workbook's. What a function of the program answers is no LAMBDA, but for those that
+/// answer one of the values they are given.
 pub fn kind(e: &Expr, own: Names, names: Names) -> Kind {
     let of = |e: &Expr| kind(e, own, names);
-    // Where the formula gives these names more.
-    let within = |e: &Expr, given: &[(String, Kind)]| {
-        let named = |name: &str| given.iter().rev().find(|(given, _)| given.eq_ignore_ascii_case(name)).map(|(_, kind)| kind.clone());
-        kind(e, &|name| named(name).or_else(|| own(name)), names)
-    };
-    let one_of = |values: Vec<&Expr>| values.into_iter().map(of).reduce(Kind::or).unwrap_or(Kind::Plain);
+    let all = |list: &[Expr]| list.iter().map(of).collect::<Vec<_>>();
     match e {
         Expr::Name(name) => own(name).or_else(|| names(name)).unwrap_or(Kind::Unknown),
         Expr::Paren(e) | Expr::Unary(UnOp::At, e) => of(e),
-        Expr::Invoke(called, _) => of(called).called(),
-        Expr::Call(function, args) => {
-            let gives = matches!(function.as_str(), "LET" | "LAMBDA");
-            if let Some(lambda) = own(function).filter(|kind| !gives && kind.may_be_lambda()) {
-                return lambda.called();
+        Expr::Invoke(called, args) => of(called).called(&all(args), Kind::Plain),
+        Expr::Call(function, args) => match (function.as_str(), args.split_last()) {
+            ("LAMBDA", Some((body, params))) => {
+                let place = |name: &str| params.iter().rposition(|param| matches!(param, Expr::Name(given) if given.eq_ignore_ascii_case(name)));
+                let here = |name: &str| place(name).map(|place| Kind::Given(0, place)).or_else(|| own(name).map(|kind| kind.within(1, 0)));
+                Kind::Lambda(Box::new(kind(body, &here, names)))
             }
-            match (function.as_str(), args.split_last()) {
-                ("LAMBDA", Some((body, params))) => {
-                    let given: Vec<_> =
-                        params.iter().filter_map(|e| if let Expr::Name(n) = e { Some((n.clone(), Kind::Unknown)) } else { None }).collect();
-                    Kind::Lambda(Box::new(within(body, &given)))
-                }
-                ("LET", Some((body, pairs))) => {
-                    let mut given: Vec<(String, Kind)> = Vec::new();
-                    for pair in pairs.as_chunks::<2>().0 {
-                        if let [Expr::Name(name), value] = pair {
-                            let value = within(value, &given);
-                            given.push((name.clone(), value));
-                        }
+            ("LET", Some((body, pairs))) => {
+                let mut given: Vec<(&str, Kind)> = Vec::new();
+                // Where the formula gives these names more.
+                let within = |e: &Expr, given: &[(&str, Kind)]| {
+                    let named = |name: &str| given.iter().rev().find(|(given, _)| given.eq_ignore_ascii_case(name)).map(|(_, kind)| kind.clone());
+                    kind(e, &|name| named(name).or_else(|| own(name)), names)
+                };
+                for pair in pairs.as_chunks::<2>().0 {
+                    if let [Expr::Name(name), value] = pair {
+                        let value = within(value, &given);
+                        given.push((name.as_str(), value));
                     }
-                    within(body, &given)
                 }
-                ("IF" | "CHOOSE", _) => one_of(args.iter().skip(1).collect()),
-                ("IFERROR" | "IFNA", _) => one_of(args.iter().collect()),
-                ("IFS", _) => one_of(args.iter().skip(1).step_by(2).collect()),
-                // A result after each value, and what stands for all others.
-                ("SWITCH", _) => {
-                    let results = args.iter().enumerate().skip(2).filter(|(i, _)| i % 2 == 0 || i + 1 == args.len());
-                    one_of(results.map(|(_, e)| e).collect())
-                }
-                _ => names(function).map_or(Kind::Plain, Kind::called),
+                within(body, &given)
             }
-        }
+            _ => {
+                let own = own(function).filter(Kind::may_be_lambda);
+                let theirs = if gives_one_back(function) { None } else { names(function).filter(Kind::may_be_lambda) };
+                if own.is_none() && theirs.is_none() && !gives_one_back(function) {
+                    return Kind::Plain;
+                }
+                let args = all(args);
+                let answer = match theirs {
+                    Some(named) => named.called(&args, Kind::Plain),
+                    None => given_back(function, &args),
+                };
+                match own {
+                    Some(own) => own.called(&args, answer),
+                    None => answer,
+                }
+            }
+        },
         _ => Kind::Plain,
     }
+}
+
+/// Whether the program's function `function` answers one of the values it is given.
+fn gives_one_back(function: &str) -> bool {
+    matches!(function, "IF" | "CHOOSE" | "IFERROR" | "IFNA" | "IFS" | "SWITCH")
+}
+
+/// The kind of what such a function answers, `args` being that of each value it is given: of any that it
+/// may answer. No LAMBDA for another function.
+fn given_back(function: &str, args: &[Kind]) -> Kind {
+    let may = |place: usize| match function {
+        "IF" | "CHOOSE" => place > 0,
+        "IFERROR" | "IFNA" => true,
+        "IFS" => place % 2 == 1,
+        // A result after each value, and what stands for all others.
+        "SWITCH" => place > 1 && (place.is_multiple_of(2) || place + 1 == args.len()),
+        _ => false,
+    };
+    args.iter().enumerate().filter(|(place, _)| may(*place)).map(|(_, kind)| kind.clone()).reduce(Kind::or).unwrap_or(Kind::Plain)
 }
 
 /// What the LAMBDA that `function` is given last gets for each of its parameters: values of cells, and

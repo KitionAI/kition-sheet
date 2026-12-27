@@ -624,7 +624,7 @@ fn a_formula_of_one_value_is_no_array_for_a_name_it_gives() {
 #[test]
 fn the_workbooks_names_tell_what_a_call_beside_a_value_is_of() {
     let mut wb = Workbook::new();
-    for (name, formula) in [("MakeAdder", "LAMBDA(n,LAMBDA(x,x+n))"), ("Share", "0.5"), ("Half", "Share")] {
+    for (name, formula) in [("MakeAdder", "LAMBDA(n,LAMBDA(x,x+n))"), ("Share", "0.5"), ("Half", "Share"), ("Same", "LAMBDA(x,x)")] {
         wb.names.push(DefinedName { name: name.into(), scope: None, formula: formula.into(), comment: String::new(), hidden: false });
     }
     let cases = [
@@ -632,6 +632,8 @@ fn the_workbooks_names_tell_what_a_call_beside_a_value_is_of() {
         ("A2", "LET(sum,MakeAdder(2),SUM(3))", "_xlfn.LET(_xlpm.sum,MakeAdder(2),_xlpm.sum(3))"),
         ("A3", "LET(sum,Share,SUM(3)+sum)", "_xlfn.LET(_xlpm.sum,Share,SUM(3)+_xlpm.sum)"),
         ("A4", "LET(max,Half,MAX(3)+max)", "_xlfn.LET(_xlpm.max,Half,MAX(3)+_xlpm.max)"),
+        ("A5", "LET(sum,Same(1),SUM(3)+sum)", "_xlfn.LET(_xlpm.sum,Same(1),SUM(3)+_xlpm.sum)"),
+        ("A6", "LET(sum,Same(MakeAdder(2)),SUM(3))", "_xlfn.LET(_xlpm.sum,Same(MakeAdder(2)),_xlpm.sum(3))"),
     ];
     for (cell, formula, _) in cases {
         wb.sheet_mut(0).unwrap().cells.set(at(cell), Cell { formula: Some(Arc::new(Formula::new(formula))), ..Default::default() });

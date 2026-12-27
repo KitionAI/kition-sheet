@@ -72,6 +72,65 @@ fn the_names_let_and_lambda_give_are_read_without_the_files_prefix() {
     assert_eq!(rt("LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)"), "LET(_xlpm.a,A1,_xlpm.b,B2,_xlpm.a:_xlpm.b)");
 }
 
+/// Whether a call beside a value is of that value goes by what a LAMBDA answers with what it is given:
+/// `Same(1)` is no LAMBDA, and `Same(LAMBDA(…))` is one.
+#[test]
+fn what_a_lambda_answers_goes_by_what_it_is_given() {
+    use crate::given::{Kind, as_written, kind};
+    let defined = [
+        ("Same", "LAMBDA(x,x)"),
+        ("Positive", "LAMBDA(x,IF(x>0,x,0))"),
+        ("Total", "LAMBDA(sum,SUM(sum,1))"),
+        ("Second", "LAMBDA(a,b,LAMBDA(x,b))"),
+        ("Apply", "LAMBDA(f,x,f(x))"),
+        ("Both", "LAMBDA(x,LET(y,x,LAMBDA(z,y)))"),
+    ];
+    let none = |_: &str| None;
+    let names = |name: &str| {
+        let (_, formula) = defined.iter().find(|(defined, _)| defined.eq_ignore_ascii_case(name))?;
+        Some(kind(&parse(formula).unwrap(), &none, &none))
+    };
+    let written = |value: &str| {
+        let written = print(&as_written(parse(&format!("LET(sum,{value},SUM(3))")).unwrap(), &names)).to_uppercase();
+        assert!(written.starts_with("LET(_XLPM.SUM,"), "{written}");
+        written.ends_with(",_XLPM.SUM(3))")
+    };
+    let calls = "LAMBDA(x,x(x))(LAMBDA(x,x(x)))";
+    for value in [
+        "Same(1)",
+        "Same(Same(1))",
+        "Positive(1)",
+        "Total(1)",
+        "Second(LAMBDA(x,x),2)(3)",
+        "Apply(LAMBDA(a,a),1)",
+        "Apply(Same,1)",
+        "Both(1)(2)",
+        "LET(f,LAMBDA(x,x),f(1))",
+        "LAMBDA(f,f(1))(Same)",
+    ] {
+        assert!(!written(value), "{value} is a value, and SUM the function");
+    }
+    for value in [
+        "Same",
+        "Same(LAMBDA(x,x*2))",
+        "Positive(LAMBDA(x,x*2))",
+        "Second(1,LAMBDA(x,x))(3)",
+        "Second(1,2)",
+        "Apply(LAMBDA(a,LAMBDA(b,a)),1)",
+        "Both(LAMBDA(x,x))(2)",
+        "Unheard",
+        // It has no end, and is looked at for a while only.
+        calls,
+    ] {
+        assert!(written(value), "{value} may be a LAMBDA, which SUM calls");
+    }
+    // Each value has the one before twice: no more than so much is kept of one.
+    let doubled: String = (0..60).map(|i| format!("a{i}_,g(a{0}_,a{0}_),", i - 1)).collect::<String>().replacen("g(a-1_,a-1_)", "x", 1);
+    let deep = format!("LAMBDA(g,x,LET({doubled}a59_))");
+    let deep = kind(&parse(&deep).unwrap(), &none, &none);
+    assert!(matches!(deep, Kind::Lambda(_)) && format!("{deep:?}").len() < 20_000);
+}
+
 #[test]
 fn a_name_of_the_workbook_is_renamed_and_not_one_the_formula_gives() {
     let renamed = |f: &str| crate::given::rename(&parse(f).unwrap(), "Data", "Total").map(|e| print(&e));

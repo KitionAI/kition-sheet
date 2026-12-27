@@ -7,7 +7,9 @@ intent: >-
   file called the value, where another program finds an error. The mark of an array formula follows
   the same rule, and so does a formula typed in Spanish: `=LET(sum;-Fee;SUMA(sum;10))` is taken, and
   one whose name may be a LAMBDA by way of another LAMBDA is refused. `=LET(sum,LAMBDA(x,x*2),SUM(3))`
-  still calls the formula's own.
+  still calls the formula's own. What a LAMBDA answers goes by what it is given: in
+  `=LET(sum,Same(1),SUM(3))`, where Same is `LAMBDA(x,x)`, SUM is the function. The names of a
+  workbook that name each other are each looked at once.
 layer: gate
 dimension: function
 source:
@@ -21,6 +23,8 @@ steps:
   - cargo-test: { package: kition-sheet-formula, test: spanish_input }
   - cargo-test: { package: kition-sheet-xlsx, filter: the_workbooks_names_tell_what_a_call_beside_a_value_is_of }
   - cargo-test: { package: kition-sheet-calc, test: function_names }
+  - cargo-test: { package: kition-sheet-formula, filter: what_a_lambda_answers_goes_by_what_it_is_given }
+  - cargo-test: { package: kition-sheet-model, filter: a_name_is_looked_at_once_however_often_it_is_named }
 expected:
   - actual: out:exit
     compare: exit
