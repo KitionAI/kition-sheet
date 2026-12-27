@@ -2473,6 +2473,26 @@ fn clipboard_marks_enter_pastes_once_and_typing_ends_the_copy() {
     assert_eq!(get(&doc, "active"), json!("H9"));
 }
 
+/// A change to the link of a copied cell ends the copy, as one to its value does: the link that was
+/// taken off does not come back with a paste.
+#[test]
+fn clipboard_marks_end_when_a_copied_cells_link_changes() {
+    let mut doc = SheetDocument::create("Ants.xlsx", 0, 0).unwrap();
+    doc.execute("cell.set", json!({ "cell": "A1", "input": "7" })).unwrap();
+    for cell in ["A1", "C3"] {
+        doc.execute("link.insert", json!({ "cell": cell, "target": "https://example.com" })).unwrap();
+    }
+    doc.execute("select.set", json!({ "range": "A1:B2" })).unwrap();
+    doc.execute("edit.copy", json!({})).unwrap();
+    doc.execute("edit.clearHyperlinks", json!({ "range": "C3" })).unwrap();
+    assert!(get(&doc, "copied").is_object(), "the link of another cell");
+    doc.execute("edit.clearHyperlinks", json!({ "range": "A1" })).unwrap();
+    assert_eq!(get(&doc, "copied"), Json::Null, "the copied cell's link went");
+    click(&mut doc, centre(2, 0), false);
+    doc.key("Enter", ToolMods::default(), 1.0).unwrap();
+    assert_eq!(value(&mut doc, "C1")["value"], json!(null), "Enter only moves");
+}
+
 /// Cmd dragging the border copies; Option (Alt) dragging moves.
 #[test]
 fn border_drag_copies_with_cmd_and_moves_with_alt() {

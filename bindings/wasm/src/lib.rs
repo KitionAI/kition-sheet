@@ -84,7 +84,7 @@ use kition_kit::tools::{KitTools, PointerAction, ToolInfo, ToolMods, ToolOverlay
 use kition_kit::{KitCommand, KitDocument, MAX_RENDER_SIDE};
 use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value, col_to_letters};
 use kition_sheet_engine::model::{
-    BorderStyle, Color, Font, HAlign, PatternType, RichText, RunColor, RunFont, Sheet, TextRun, Underline, VAlign, VertAlign, Workbook,
+    BorderStyle, Color, Font, HAlign, Hyperlink, PatternType, RichText, RunColor, RunFont, Sheet, TextRun, Underline, VAlign, VertAlign, Workbook,
 };
 use kition_sheet_engine::{DocState, Session};
 use serde_json::{Value as Json, json};

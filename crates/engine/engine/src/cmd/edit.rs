@@ -1347,6 +1347,12 @@ pub fn parse_tsv(text: &str) -> Vec<Vec<String>> {
 }
 
 fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
+    paste_with(s, p, true)
+}
+
+/// [`paste_special`]; without `links` the links of the cells stay as they are: a drag has moved
+/// them already.
+fn paste_with(s: &mut Session, p: &Json, links: bool) -> Result<Json> {
     let Some(clip) = s.clipboard.clone() else { return Err(EngineError::Other("Nothing to paste.".into())) };
     let what = match str_param(p, "what").unwrap_or("all") {
         "all" => What::All,
@@ -1403,6 +1409,21 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
     let src_wb = clip.wb.clone();
     let Some(src_sheet) = src_wb.sheet(clip.sheet) else { return Err(EngineError::Other("The copied sheet no longer exists.".into())) };
     let src_sheet_name = src_sheet.name.clone();
+    // A cut takes the cells away, so all of them must land.
+    if cut_move && let Some(sheet) = s.doc()?.wb.sheet(clip.sheet) {
+        let lost = |c: &CellRef| {
+            let (dr, dc) = (i64::from(c.row) - i64::from(src.start.row), i64::from(c.col) - i64::from(src.start.col));
+            let (dr, dc) = if transpose { (dc, dr) } else { (dr, dc) };
+            src.contains(*c) && at.offset(dr, dc).is_none()
+        };
+        if sheet.cells.iter_range(src).any(|(c, cell)| (cell.formula.is_some() || !cell.value.is_empty()) && lost(&c))
+            || sheet.cell_pictures.keys().any(lost)
+            || sheet.comments.keys().any(lost)
+            || sheet.hyperlinks.keys().any(lost)
+        {
+            return Err(EngineError::Other("The cells can't be moved past the edge of the sheet.".into()));
+        }
+    }
     edit(s, |cx| {
         cx.moves_only = cut_move && op == "none";
         // Styles from another workbook must be re-interned.
@@ -1424,8 +1445,10 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
             moved_pictures = source.cell_pictures.iter().filter(|(c, _)| src.contains(**c)).map(|(c, p)| (*c, p.clone())).collect();
             let kept = std::mem::take(&mut source.comments);
             (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| src.contains(*c));
-            let kept = std::mem::take(&mut source.hyperlinks);
-            (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+            if links {
+                let kept = std::mem::take(&mut source.hyperlinks);
+                (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+            }
             let taken = source.take_cells(src);
             for (c, _) in &taken {
                 cx.touch(clip.sheet, *c);
@@ -1608,8 +1631,8 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                 if let Some(cm) = moved_comments.remove(&sc) {
                                     sh.comments.insert(dest, land(cm, sc, dest));
                                 }
-                                if let Some(link) = moved_links.remove(&sc) {
-                                    sh.hyperlinks.insert(dest, link);
+                                if let Some(target) = moved_links.get(&sc) {
+                                    sh.hyperlinks.insert(dest, target.clone());
                                 }
                                 sh.set_cell(dest, new);
                             }
@@ -1617,8 +1640,9 @@ fn paste_special(s: &mut Session, p: &Json) -> Result<Json> {
                                 if let Some(cm) = src_sheet.comments.get(&sc).map(Comment::copied) {
                                     cx.sheet_mut(dest_sheet)?.comments.insert(dest, land(cm, sc, dest));
                                 }
-                                if let Some(link) = src_sheet.hyperlinks.get(&sc).cloned() {
-                                    cx.sheet_mut(dest_sheet)?.hyperlinks.insert(dest, link);
+                                // A formula that reads the copied cell has no link of its own.
+                                if let Some(target) = src_sheet.hyperlinks.get(&sc).filter(|_| links && !link).cloned() {
+                                    cx.sheet_mut(dest_sheet)?.hyperlinks.insert(dest, target);
                                 }
                                 cx.sheet_mut(dest_sheet)?.set_cell(dest, new);
                             }
@@ -2514,7 +2538,7 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
         edit(s, |cx| super::sheet::shift_cell_features(cx.sheet_mut(sheet)?, &e))?;
     }
     let saved = s.clipboard.take();
-    let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_special(s, &json!({ "what": "all", "at": to.a1() })));
+    let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_with(s, &json!({ "what": "all", "at": to.a1() }), copy));
     s.clipboard = saved;
     pasted?;
     // Whole rows and columns take their heights (widths) and formats with them.
