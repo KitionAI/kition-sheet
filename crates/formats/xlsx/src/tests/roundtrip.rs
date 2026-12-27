@@ -175,7 +175,13 @@ fn sample() -> Workbook {
         },
     ];
     for (i, rule) in cfs.into_iter().enumerate() {
-        s.cond_formats.push(CondFormat { ranges: vec![rr("B2:B10"), rr("D2")], rule, priority: i as u32 + 1, stop_if_true: i == 0 });
+        s.cond_formats.push(CondFormat {
+            ranges: vec![rr("B2:B10"), rr("D2")],
+            rule,
+            priority: i as u32 + 1,
+            stop_if_true: i == 0,
+            in_file: Default::default(),
+        });
     }
     s.validations.push(Validation {
         ranges: vec![rr("A2:A10")],
@@ -612,12 +618,6 @@ fn a_formula_of_one_value_is_no_array_for_a_name_it_gives() {
     assert!(array("LET(rate,2,SUM(twice)+rate)"));
 }
 
-#[test]
-fn empty_workbook_roundtrip() {
-    let wb = Workbook::new();
-    let bytes = write_xlsx(&wb).unwrap();
-    let (back, rep) = read_xlsx(&bytes).unwrap();
-    assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
 /// A call by a name the formula gives is that value's where the workbook's names say that it is a
 /// LAMBDA, and the function's beside a value that is none; the file says which, and says it again
 /// after it was read.
@@ -649,6 +649,12 @@ fn the_workbooks_names_tell_what_a_call_beside_a_value_is_of() {
     written(&back);
 }
 
+#[test]
+fn empty_workbook_roundtrip() {
+    let wb = Workbook::new();
+    let bytes = write_xlsx(&wb).unwrap();
+    let (back, rep) = read_xlsx(&bytes).unwrap();
+    assert!(rep.warnings.is_empty(), "{:?}", rep.warnings);
     assert_eq!(back.sheets.len(), 1);
     assert_eq!(back.sheets[0].name, "Sheet1");
     assert_eq!(back.styles.len(), 1);

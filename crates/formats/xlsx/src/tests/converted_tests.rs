@@ -135,7 +135,7 @@ fn what_stays_as_the_file_has_it_is_not_said() {
     let (read, _, names) = read_xlsx_named(&file).unwrap();
     let source = Source::read(names.format(), file, ());
     let over = |now: &Workbook, stays: bool| {
-        let (written, said) = converted(|| write_over(now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &|_| stays));
+        let (written, said) = converted(|| write_over(now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &|_| stays.then(Vec::new)));
         (read_xlsx(&written.unwrap().0).unwrap().0.sheet(0).unwrap().value(at("A1")), said)
     };
     let mut renamed = read.clone();

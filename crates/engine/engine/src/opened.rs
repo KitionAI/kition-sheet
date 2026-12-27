@@ -9,6 +9,7 @@ use std::sync::Arc;
 use kdm_model::kition_kit::kdm::Version;
 use kdm_model::{LineIds, SheetSession};
 use kition_office_core::original::Source;
+use kition_sheet_formula::adjust::Edit;
 use kition_sheet_model::{Sheet, SheetIdentities, Workbook};
 use kition_sheet_xlsx::Names;
 
@@ -32,11 +33,11 @@ struct Known {
 }
 
 impl Known {
-    /// Whether the rows and columns of the sheet numbered `sheet` are where the file has them.
-    fn stays(&self, d: &DocState, sheet: u32) -> bool {
+    /// What went in and out of the rows and columns of the sheet numbered `sheet` since the file, where
+    /// that is known.
+    fn moves(&self, d: &DocState, sheet: u32) -> Option<Vec<Edit>> {
         let place = |wb: &Workbook| wb.sheets.iter().position(|one| one.sheet_id == sheet);
-        let was = place(&self.wb).and_then(|at| self.lines.get()?.get(at)?.as_ref());
-        was.zip(place(&d.wb)).zip(d.kdm()).is_some_and(|((was, at), kdm)| kdm.lines_stay(at, was))
+        d.kdm()?.line_edits(place(&d.wb)?, self.lines.get()?.get(place(&self.wb)?)?.as_ref()?)
     }
 }
 
@@ -139,7 +140,7 @@ impl Opened {
             } else {
                 let now = now.as_ref().map_err(other)?;
                 let written = kition_sheet_xlsx::write_over(now, &file.known.wb, file, &file.known.names, format, &|| *moved, &|sheet| {
-                    file.known.stays(d, sheet)
+                    file.known.moves(d, sheet)
                 });
                 let (bytes, names) = written.map_err(other)?;
                 (Arc::new(bytes), names)
@@ -150,6 +151,12 @@ impl Opened {
             self.source.borrow_mut().give(format, bytes.clone(), known);
         }
         Ok(Some(bytes.to_vec()))
+    }
+
+    /// Whether the file holds the workbook `d` as it is: a save writes the file's own bytes.
+    pub fn holds(&self, d: &DocState) -> bool {
+        self.settle();
+        self.source.borrow().file().is_some_and(|file| kition_sheet_xlsx::unchanged(&file.known.wb, &d.wb))
     }
 
     /// What kind of Excel file it is (`"xlsm"`); `None` where there is none.

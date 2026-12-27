@@ -4,7 +4,8 @@ use std::io::Read;
 use std::sync::Arc;
 
 use kition_office_core::original::Source;
-use kition_sheet_core::{CellRef, Value};
+use kition_sheet_core::{CellRef, RangeRef, Value};
+use kition_sheet_formula::adjust::{Axis, Edit, adjust_range};
 use kition_sheet_model::{Cell, Sheet, SheetIdentities, StyleId, Workbook};
 
 use super::{make_zip, minimal};
@@ -40,7 +41,7 @@ fn over_where(bytes: &[u8], stay: bool, edit: impl Fn(&mut Workbook)) -> (Vec<u8
     let source = Source::read(names.format(), bytes.to_vec(), ());
     let mut now = read.clone();
     edit(&mut now);
-    write_over(&now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &|_| stay).unwrap()
+    write_over(&now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &|_| stay.then(Vec::new)).unwrap()
 }
 
 fn over(bytes: &[u8], edit: impl Fn(&mut Workbook)) -> Vec<u8> {
@@ -502,6 +503,105 @@ fn the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did() {
     assert!(!after.contains("onditionalFormatting") && !after.contains("extLst"), "{after}");
 }
 
+/// What only the file knows of the cells of a sheet: a view somebody keeps, and a rule of the newer form
+/// with a formula.
+const VIEWS: &str = concat!(
+    r#"</sheetData><customSheetViews><customSheetView guid="{0000000A-0000-4000-8000-000000000009}" scale="80">"#,
+    r#"<selection activeCell="B2" sqref="B2:C3"/><autoFilter ref="A1:B3"/></customSheetView></customSheetViews>"#
+);
+const NEWER_FORMULA: &str = concat!(
+    r#"<x14:conditionalFormatting><x14:cfRule type="expression" priority="6" id="{0000000A-0000-4000-8000-000000000003}"><xm:f>B1&gt;One!$A$1+$A$3</xm:f></x14:cfRule>"#,
+    r#"<xm:sqref>B1:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings>"#
+);
+
+/// `bytes` after rows went into its second sheet or out of it, as the editor changes the workbook.
+fn over_lines(bytes: &[u8], lines: &Edit) -> Vec<u8> {
+    let (read, _, names) = read_xlsx_named(bytes).unwrap();
+    let source = Source::read(names.format(), bytes.to_vec(), ());
+    let mut now = read.clone();
+    let sheet = now.sheet_mut(1).unwrap();
+    let cells: Vec<(CellRef, Cell)> = sheet.cells.iter().map(|(at, cell)| (at, cell.clone())).collect();
+    sheet.cells = Default::default();
+    for (at, cell) in cells {
+        if let Some(to) = adjust_range(RangeRef::cell(at), lines) {
+            sheet.cells.set(to.start, cell);
+        }
+    }
+    for one in &mut sheet.cond_formats {
+        one.ranges = one.ranges.iter().filter_map(|range| adjust_range(*range, lines)).collect();
+    }
+    sheet.cond_formats.retain(|one| !one.ranges.is_empty());
+    let id = sheet.sheet_id;
+    let moves = |sheet: u32| Some(if sheet == id { vec![lines.clone()] } else { Vec::new() });
+    write_over(&now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &moves).unwrap().0
+}
+
+#[test]
+fn what_only_the_file_knows_follows_its_cells() {
+    let newer = NEWER_RULES.replace("</x14:conditionalFormattings>", NEWER_FORMULA);
+    let inside = DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", RULES).replace("</sheetData>", VIEWS);
+    let file = book_with(&inside);
+    let after = text(&over_lines(&file, &Edit::Insert { axis: Axis::Rows, at: 0, count: 2 }), SECOND);
+    for piece in [
+        "<xm:sqref>A3:A5</xm:sqref>",
+        "border=\"1\"",
+        "<x14:iconSet iconSet=\"3Stars\"/></x14:cfRule><xm:sqref>B3:B5</xm:sqref>",
+        "<xm:f>B3&gt;One!$A$1+$A$5</xm:f></x14:cfRule><xm:sqref>B3:B5</xm:sqref>",
+        "scale=\"80\"><selection activeCell=\"B4\" sqref=\"B4:C5\"/><autoFilter ref=\"A3:B5\"/></customSheetView>",
+    ] {
+        assert!(after.contains(piece), "{piece}: {after}");
+    }
+    // The rows they were for are gone: so are they, and what is not of these rows stays.
+    let after = text(&over_lines(&file, &Edit::Delete { axis: Axis::Rows, at: 0, count: 3 }), SECOND);
+    assert!(!after.contains("conditionalFormatting") && !after.contains("<autoFilter"), "{after}");
+    assert!(after.contains("<customSheetView ") && after.contains("scale=\"80\""), "{after}");
+}
+
+/// A new rule is put before all the others, also before the one that only the newer form has.
+#[test]
+fn a_new_rule_put_first_is_before_the_rules_of_the_newer_form() {
+    let newer = NEWER_RULES.replace("priority=\"4\"", "priority=\"1\"");
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", RULES));
+    let saved = over(&file, |wb| {
+        let sheet = wb.sheet_mut(1).unwrap();
+        let mut new = sheet.cond_formats[1].clone();
+        for one in &mut sheet.cond_formats {
+            one.priority += 1;
+        }
+        new.ranges = vec![RangeRef::parse("D1:D3").unwrap()];
+        (new.priority, new.in_file) = (1, Default::default());
+        sheet.cond_formats.insert(0, new);
+    });
+    let after = text(&saved, SECOND);
+    let number = |from: &str| {
+        let rest = &after[after.find(from).unwrap_or_else(|| panic!("{from}: {after}"))..];
+        let rest = &rest[rest.find("priority=\"").unwrap() + 10..];
+        rest[..rest.find('"').unwrap()].parse::<u32>().unwrap()
+    };
+    let numbers = ["sqref=\"D1:D3\"", "<x14:cfRule type=\"iconSet\"", "<cfRule type=\"dataBar\"", "sqref=\"B1:B3\" own:note"].map(number);
+    assert!(numbers.is_sorted_by(|a, b| a < b), "{numbers:?}: {after}");
+}
+
+/// Two rules that say the same to this kit, each with more of its own in the file: with the first gone
+/// the second is still itself.
+#[test]
+fn a_rule_that_looks_like_another_keeps_what_it_is_in_the_file() {
+    let rule = |priority: u32, look: u32, why: &str| {
+        format!(r#"<cfRule type="cellIs" dxfId="{look}" priority="{priority}" operator="greaterThan" own:why="{why}"><formula>1</formula></cfRule>"#)
+    };
+    let both = format!(r#"<conditionalFormatting sqref="B1:B3">{}{}</conditionalFormatting><pageMargins"#, rule(1, 0, "one"), rule(2, 1, "two"));
+    let looks = r#"<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><b/></font><protection hidden="1"/></dxf></dxfs><own xmlns"#;
+    let file = with(&book_with(&DOUBLES.replace("<pageMargins", &both)), &[("xl/looks.xml", &|text: String| text.replace("<own xmlns", looks))]);
+    let saved = over(&file, |wb| {
+        let rules = &mut wb.sheet_mut(1).unwrap().cond_formats;
+        assert_eq!(rules[0].rule, rules[1].rule, "this kit cannot tell them apart");
+        rules.remove(0);
+        rules[0].priority = 1;
+    });
+    let after = text(&saved, SECOND);
+    assert!(after.contains(r#"dxfId="1""#) && after.contains(r#"own:why="two""#) && !after.contains(r#"own:why="one""#), "{after}");
+}
+
 /// Without the panes there is nothing that was selected in one of them.
 #[test]
 fn panes_go_with_what_was_selected_in_them() {
@@ -863,4 +963,52 @@ fn the_notes_nobody_changed_are_as_the_file_has_them() {
         assert!(vml.contains(&moved), "{moved}: {vml}");
     }
     assert_eq!(read, said(&[("A5", "Ann", "First"), ("B8", "Bo & Cy", "Second")]));
+}
+
+/// A note moved off a cell takes its box with it, and one put there gets a box of its own.
+#[test]
+fn a_box_goes_with_its_note_and_is_in_no_place_twice() {
+    let file = with_notes();
+    let at = |cell: &str| CellRef::parse(cell).unwrap();
+    let saved = over_where(&file, false, |wb| {
+        let sheet = wb.sheet_mut(1).unwrap();
+        let moved = sheet.comments.remove(&at("A2")).unwrap();
+        let mut other = moved.clone();
+        other.set_text("Third".into());
+        sheet.comments.insert(at("A3"), moved);
+        sheet.comments.insert(at("A2"), other);
+    })
+    .0;
+    let vml = text(&saved, "xl/drawings/vmlDrawing1.vml");
+    assert_eq!(vml.matches("<v:shape ").count(), 3, "{vml}");
+    let moved = box_of_file(1025, 2, 0).replace("o:own=\"2\"", "o:own=\"1\"");
+    assert!(vml.contains(&moved) && vml.contains(&box_of_file(1026, 4, 1)) && vml.contains("_x0000_s1027"), "{vml}");
+    let notes = read_xlsx(&saved).unwrap().0.sheet(1).unwrap().comments.clone();
+    let words: Vec<(String, String)> = notes.iter().map(|(cell, note)| (cell.a1(), note.text.clone())).collect();
+    assert_eq!(words, [("A2", "Third"), ("A3", "First"), ("B5", "Second")].map(|(cell, text)| (cell.to_owned(), text.to_owned())));
+}
+
+/// What the lists of the part say of themselves stays, and the first note with an id brings the name
+/// of the ids with it: the other notes are the file's still.
+#[test]
+fn a_part_that_knows_no_ids_yet_gets_their_name_with_the_first() {
+    let list = r#"<commentList own:sorted="1" xmlns:more="urn:more">"#;
+    let file = with(&with_notes(), &[("xl/comments1.xml", &|text: String| text.replace("<commentList>", list))]);
+    let saved = over_where(&file, false, |wb| {
+        let sheet = wb.sheet_mut(1).unwrap();
+        let mut note = sheet.comments[&CellRef::parse("A2").unwrap()].clone();
+        note.set_text("Asked".into());
+        note.threaded = true;
+        note.push_reply("Di".into(), "Answered".into(), Default::default());
+        sheet.comments.insert(CellRef::parse("D9").unwrap(), note);
+    })
+    .0;
+    let notes = text(&saved, "xl/comments1.xml");
+    let root = &notes[..notes.find("<authors").unwrap()];
+    assert!(root.contains("xmlns:own=\"urn:example\"") && root.contains("xmlns:xr=") && root.contains("mc:Ignorable=\"xr\""), "{notes}");
+    assert!(notes.contains(list) && notes.contains(" xr:uid="), "{notes}");
+    for own in [note_of_file("A2", 0, "First"), note_of_file("B5", 1, "Second")] {
+        assert!(notes.contains(&own), "{own}: {notes}");
+    }
+    assert_eq!(read_xlsx(&saved).unwrap().0.sheet(1).unwrap().comments.len(), 3);
 }

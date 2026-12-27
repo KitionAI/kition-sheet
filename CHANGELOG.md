@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In an Excel file whose rows or columns you insert or delete, what Sheet does not show of it follows: rules of the newer form (icons, data bars), the views of other people, the ranges they may edit. These were left out once a line moved. A new rule put first is before those of the newer form too, and a moved note keeps its box.
+- `sheet_check` names the cells of each rule of conditional formatting that an `.xlsx` has in the newer form and Sheet does not show, and says of each by itself whether the saved file holds it.
 - A copied sheet's table gets a name that a table may have: `AB_2` for `AB`, since `AB2` is a cell. A formula of the copy that named such a table read the cell.
 - A command changes no other cells than those it is given. Cells of two sheets in one call, rows given as columns (`row.delete {"rows": "B:B"}`), more values than the range named has, and a table that no sheet has are refused: such a call took the sheet in view, the whole sheet or the cells beside the range. A defined name brings its sheet.
 - Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.

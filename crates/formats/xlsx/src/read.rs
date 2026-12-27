@@ -54,6 +54,10 @@ impl Ctx<'_> {
     pub fn warn(&mut self, m: impl Into<String>) {
         self.report.warn(m);
     }
+    /// The same of one of several things told alike ([`ReadReport::skipped`]).
+    pub fn skipped(&mut self, m: impl Into<String>, which: impl Into<String>) {
+        self.report.skipped(m, which);
+    }
     /// A warning by which nothing that matters is lost ([`ReadReport::notes`]).
     pub fn note(&mut self, m: impl Into<String>) {
         self.report.note(m);
@@ -330,6 +334,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
             continue;
         }
         let name = unique_name(&wb, &name, i);
+        cx.report.sheet = se.attr_u32("sheetId").unwrap_or(0);
         // A sheet that is there and cannot be read fails the open: shown empty, it would be saved
         // empty.
         let mut sheet = if cx.pkg.has(&rel.target) {
@@ -358,6 +363,7 @@ pub fn read_xlsx(bytes: &[u8]) -> Result<(Workbook, ReadReport, Names), IoError>
         sheet_parts.push(Some(rel.target.clone()));
         wb.sheets.push(Arc::new(sheet));
     }
+    cx.report.sheet = 0;
     if wb.sheets.is_empty() {
         cx.note("the workbook has no worksheets; added an empty sheet");
         wb.sheets.push(Arc::new(Sheet::new("Sheet1")));

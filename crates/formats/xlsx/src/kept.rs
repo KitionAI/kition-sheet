@@ -278,7 +278,9 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
         let mut sk = SheetKept { rels: keeper.keep_rels(&mut cx.pkg, &rels, false, From::Part)?, ..SheetKept::default() };
         let raw = cx.pkg.read(part)?.map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
         sk.code_name = crate::controls::raw_elements(&raw, "sheetPr").first().and_then(|e| crate::controls::attr(e, "codeName"));
+        cx.report.sheet = wb.sheet(si).map_or(0, |s| s.sheet_id);
         sk.xml = own_elements(cx, &raw, wb.sheet(si).map_or("", |s| s.name.as_str()));
+        cx.report.sheet = 0;
         let ids = names(&sk.rels);
         if !ids.is_empty() {
             sk.printer_settings = crate::controls::raw_elements(&raw, "pageSetup")
@@ -360,7 +362,7 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                     )),
                 }
             }
-            "customSheetViews" => cx.note(format!("sheet \"{sheet}\" has custom views, which Sheet does not show")),
+            "customSheetViews" => cx.report.unshown(format!("sheet \"{sheet}\" has custom views, which Sheet does not show")),
             "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\" has pictures in its headers and footers, which Sheet does not show")),
             _ => {
                 let Some((_, what)) = ELEMENTS.iter().find(|(own, _)| *own == name) else { continue };
@@ -566,7 +568,7 @@ fn recount(el: &mut El) {
 }
 
 /// An element of the worksheet's own vocabulary as markup.
-fn written(el: &El) -> String {
+pub(crate) fn written(el: &El) -> String {
     let open = empty_element(&el.name, el.attrs.iter());
     if el.children.is_empty() && el.text.is_empty() {
         return open;

@@ -274,6 +274,7 @@ fn a_conditional_format_names_its_rule_and_thresholds_by_kind() {
         rule: CfRule::CellIs { op: CfOperator::GreaterOrEqual, a: "$B$3".into(), b: None, style: Box::default() },
         priority: 1,
         stop_if_true: true,
+        in_file: Default::default(),
     };
     pins(
         &cf,

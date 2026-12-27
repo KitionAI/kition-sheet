@@ -46,6 +46,11 @@ impl<'a> Notes<'a> {
         let each_once = notes.iter().map(|note| note.cell).collect::<HashSet<_>>().len() == notes.len();
         each_once.then_some(Notes { text, authors, list, names, notes })
     }
+    /// The start tag of a list, as it is written, for what comes into it.
+    fn start(&self, tag: &Tag<'a>) -> Option<String> {
+        let start = self.text.get(tag.whole().start..tag.inside().start)?;
+        Some(start.strip_suffix("/>").map_or_else(|| start.to_owned(), |start| format!("{start}>")))
+    }
     /// What a note says, wherever it is.
     fn says(&self, note: &Note<'a>) -> (&'a str, Option<&'a str>, &'a str) {
         (note.author, note.tag.attribute("xr:uid"), self.text.get(note.tag.inside()).unwrap_or_default())
@@ -94,23 +99,36 @@ pub(crate) fn notes(texts: [&str; 3]) -> Option<(String, Moved)> {
         list.push_str(&said);
     }
     let root = elements_in(theirs.text, 0..theirs.text.len()).into_iter().find(|tag| tag.name == "comments")?;
-    let head = theirs.text.get(root.whole().start..root.inside().start)?;
-    if list.contains(" xr:uid=") && !head.contains("xmlns:xr=") {
-        return None;
-    }
+    let head = root.whole().start..root.inside().start;
+    let (told, holds) = (theirs.text.get(head.clone())?, theirs.start(&theirs.list)?);
     let more: String = names.iter().skip(theirs.names.len()).map(|name| format!("<author>{name}</author>")).collect();
     let mut text = theirs.text.to_owned();
-    let pieces = [
-        (theirs.authors, format!("<authors>{}{more}</authors>", theirs.text.get(theirs.authors.inside())?)),
-        (theirs.list, format!("<commentList>{list}</commentList>")),
+    let mut pieces = vec![
+        (theirs.authors.whole(), format!("{}{}{more}</authors>", theirs.start(&theirs.authors)?, theirs.text.get(theirs.authors.inside())?)),
+        (theirs.list.whole(), format!("{holds}{list}</commentList>")),
     ];
-    let mut pieces = pieces.to_vec();
-    pieces.sort_by_key(|(tag, _)| std::cmp::Reverse(tag.whole().start));
-    for (tag, new) in pieces {
-        text.replace_range(tag.whole(), &new);
+    // A note that answers to a thread has an id of a name the file may not know yet.
+    if list.contains(" xr:uid=") && ![told, &holds].iter().any(|start| start.contains("xmlns:xr=")) {
+        pieces.push((head, knowing_ids(told, root.attribute("mc:Ignorable"))));
+    }
+    pieces.sort_by_key(|(place, _)| std::cmp::Reverse(place.start));
+    for (place, new) in pieces {
+        text.replace_range(place, &new);
     }
     let moved = is.notes.iter().zip(known).map(|(note, was)| (note.cell, was)).collect();
     Some((text, moved))
+}
+
+/// The start tag `told` of the part with the prefix of the ids in it, which a reader may pass over:
+/// `ignorable` are the ones it may pass over already.
+fn knowing_ids(told: &str, ignorable: Option<&str>) -> String {
+    let told = match ignorable {
+        Some(known) => told.replacen(&format!("mc:Ignorable=\"{known}\""), &format!("mc:Ignorable=\"{known} xr\""), 1),
+        None => told.replacen("<comments", "<comments mc:Ignorable=\"xr\"", 1),
+    };
+    let mc = if told.contains("xmlns:mc=") { "" } else { " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"" };
+    let xr = " xmlns:xr=\"http://schemas.microsoft.com/office/spreadsheetml/2014/revision\"";
+    told.replacen("<comments", &format!("<comments{mc}{xr}"), 1)
 }
 
 /// The boxes of notes in a part, each with how it is written.
@@ -142,11 +160,14 @@ pub(crate) fn note_boxes(texts: [&str; 3], moved: &Moved) -> Option<String> {
 
     let mut stay: HashMap<&str, String> = HashMap::new();
     let mut new = String::new();
+    // A box goes with its note, so another note on the cell it left has one of its own.
+    let mut taken: HashSet<CellRef> = moved.iter().filter_map(|(_, was)| *was).collect();
     for (cell, was) in moved {
         let (shape, place) = now.get(cell)?;
         // One whose words changed is in the box it was in.
         let from = was.unwrap_or(*cell);
-        let one = own.get(&from).filter(|_| before.get(&from).is_some_and(|(_, before)| before == place));
+        let free = was.is_some() || taken.insert(from);
+        let one = own.get(&from).filter(|_| free && before.get(&from).is_some_and(|(_, before)| before == place));
         if let Some((theirs, _)) = one {
             stay.insert(theirs, if from == *cell { theirs.clone() } else { on_its_cell(theirs, shape)? });
             continue;

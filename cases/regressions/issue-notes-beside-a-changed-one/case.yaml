@@ -14,6 +14,8 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: the_notes_nobody_changed_are_as_the_file_has_them }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_box_goes_with_its_note_and_is_in_no_place_twice }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_part_that_knows_no_ids_yet_gets_their_name_with_the_first }
 expected:
   - actual: out:exit
     compare: exit

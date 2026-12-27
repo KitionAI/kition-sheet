@@ -62,6 +62,7 @@ fn conditional_formats_added_and_edited_at_once_are_all_kept() {
         rule: CfRule::Expression { formula: "F2>1".into(), style: Box::default() },
         priority: 4,
         stop_if_true: false,
+        in_file: Default::default(),
     };
     let (a, _) = both(
         |s| s.cond_formats.push(added.clone()),

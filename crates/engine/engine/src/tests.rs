@@ -863,6 +863,7 @@ fn renaming_a_sheet_rewrites_rules_that_name_it() {
         rule: kition_sheet_model::CfRule::Expression { formula: "A1>Lists!$B$1".into(), style: Box::default() },
         priority: 1,
         stop_if_true: false,
+        in_file: Default::default(),
     });
     sheet.validations.push(kition_sheet_model::Validation {
         ranges: vec![range],
@@ -2300,6 +2301,7 @@ fn a_copied_sheet_refers_to_itself_and_keeps_other_references() {
         rule: kition_sheet_model::CfRule::Expression { formula: "B2>Data!$B$3".into(), style: Box::default() },
         priority: 1,
         stop_if_true: false,
+        in_file: Default::default(),
     });
     data.validations.push(kition_sheet_model::Validation {
         ranges: vec![range],

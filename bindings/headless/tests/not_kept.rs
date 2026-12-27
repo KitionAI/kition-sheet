@@ -125,6 +125,34 @@ fn what_a_file_loses_is_told_when_it_opens() {
     assert!(!part(&doc.save(Some("Plan.xlsx")).unwrap(), "xl/worksheets/sheet1.xml").unwrap().contains("iconFilter"));
 }
 
+/// Rows put in where the file has more than the editor shows: that follows its cells into the saved
+/// file, and nothing of it is told as lost. With its rows gone it is.
+#[test]
+fn what_is_not_shown_follows_the_rows_put_in_above_it() {
+    let rule = concat!(
+        "<extLst><ext uri=\"{78C0D931-6437-407d-A8EE-F0AAD7539E65}\" xmlns:x14=\"http://schemas.microsoft.com/office/spreadsheetml/2009/9/main\">",
+        "<x14:conditionalFormattings xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"><x14:conditionalFormatting>",
+        "<x14:cfRule type=\"iconSet\" priority=\"1\" id=\"{0000000A-0000-4000-8000-000000000002}\"><x14:iconSet iconSet=\"3Stars\"/></x14:cfRule>",
+        "<xm:sqref>B2:B3</xm:sqref></x14:conditionalFormatting></x14:conditionalFormattings></ext></extLst></worksheet>"
+    );
+    let edit = |name: &str, text: String| match name {
+        "xl/worksheets/sheet1.xml" => text.replace("<pageMargins", &format!("{VIEWS_XML}<pageMargins")).replace("</worksheet>", rule),
+        _ => text,
+    };
+    let bytes = edited(&made().save(Some("Plan.xlsx")).unwrap(), edit, &[]);
+    let mut doc = SheetDocument::open("Plan.xlsx", &bytes).unwrap();
+    let told_first = |cells: &str| format!("sheet \"Sheet1\": the conditional format of {cells} is of a newer form, which Sheet does not show");
+    let (stars, views) = (told_first("B2:B3"), VIEWS);
+    assert!(notice(&doc).ends_with(&format!("\n{stars}")), "{}", notice(&doc));
+    doc.execute("row.insert", json!({ "rows": "2:3" })).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), Vec::<String>::new());
+    assert_eq!(told(&doc, Severity::Info), [format!("Not shown here, and kept in the file: {stars}."), format!("{views}.")]);
+    let sheet = part(&doc.save(Some("Plan.xlsx")).unwrap(), "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains("3Stars") && sheet.contains("<xm:sqref>B4:B5</xm:sqref>") && sheet.contains(VIEWS_XML), "{sheet}");
+    doc.execute("row.delete", json!({ "rows": "4:5" })).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {stars}.")]);
+}
+
 /// An export made over the opened file still holds what the workbook does not have of it, until that
 /// is changed: then the answer and the person are told what is left out.
 #[test]

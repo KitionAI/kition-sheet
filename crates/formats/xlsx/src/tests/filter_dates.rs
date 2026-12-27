@@ -66,9 +66,35 @@ fn ticked_dates_are_read_as_far_as_they_are_grouped() {
     assert!(text.contains(said), "{text}");
 }
 
+/// The months of another calendar are not those of the cells' dates, and a period may be one the kit
+/// does not know: neither is read as something else, and both are told.
+#[test]
+fn a_condition_that_cannot_be_read_right_is_told() {
+    let of_hijri = r#"<filters calendarType="hijri"><dateGroupItem year="1448" month="7" dateTimeGrouping="month"/></filters>"#;
+    let other = r#"<dynamicFilter type="nextDecade"/>"#;
+    let told = "date filters in AutoFilters are not supported";
+    for condition in [of_hijri, other] {
+        let (wb, report) = read_xlsx(&filtered(condition)).unwrap();
+        assert!(criteria(&wb).is_empty(), "{condition}");
+        assert_eq!(report.losses().filter(|loss| *loss == told).count(), 1, "{:?}", report.warnings);
+    }
+    // Texts alone are the same in every calendar.
+    let (wb, _) = read_xlsx(&filtered(r#"<filters calendarType="hijri"><filter val="none"/></filters>"#)).unwrap();
+    assert_eq!(criteria(&wb), [(1, FilterCriterion::Values { values: vec!["none".into()], blanks: false })]);
+}
+
 #[test]
 fn a_condition_by_icon_is_told() {
     let (wb, report) = read_xlsx(&filtered(r#"<iconFilter iconSet="3Arrows" iconId="0"/>"#)).unwrap();
     assert!(criteria(&wb).is_empty());
     assert_eq!(report.warnings.iter().filter(|told| *told == "icon filters in AutoFilters are not supported").count(), 1, "{:?}", report.warnings);
+}
+
+/// What a file has no more is told of each thing by itself: another one that is told alike does not
+/// stand for it.
+#[test]
+fn a_condition_in_the_place_of_another_does_not_stand_for_it() {
+    let read = |icons: &str| read_xlsx(&filtered(&format!(r#"<iconFilter iconSet="{icons}" iconId="0"/>"#))).unwrap().1;
+    assert_eq!(read("3Arrows").lost_in(&read("3Arrows")), Vec::<&String>::new());
+    assert_eq!(read("3Arrows").lost_in(&read("3Flags")), ["icon filters in AutoFilters are not supported"]);
 }

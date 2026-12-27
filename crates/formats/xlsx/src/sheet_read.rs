@@ -7,9 +7,9 @@ use kition_sheet_core::date::{serial_from_ymd, time_fraction};
 use kition_sheet_core::{CellError, CellRef, DateSystem, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_formula::Expr;
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CommentInfo, CondFormat, DatePeriod, DateSpan, ErrorStyle, FilterCriterion, Formula,
-    Hyperlink, LineInfo, Orientation, RichText, RunFont, Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TextRun, TotalsFn,
-    Validation, ValidationKind,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CommentInfo, CondFormat, DatePeriod, DateSpan, ErrorStyle, FileRule, FilterCriterion,
+    Formula, Hyperlink, LineInfo, Orientation, RichText, RunFont, Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TextRun,
+    TotalsFn, Validation, ValidationKind,
 };
 
 use crate::IoError;
@@ -225,7 +225,7 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                     }
                 }
             }
-            "extLst" => read_ext(cx, e, &mut sheet),
+            "extLst" => read_ext(cx, e, &root, &mut sheet),
             "oleObjects" => cx.note(format!("sheet \"{name}\": embedded objects are not supported")),
             "legacyDrawing" => {
                 // Form controls live in the legacy drawing (with the notes, read from their own part).
@@ -680,6 +680,7 @@ fn read_cf(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
             rule,
             priority: r.attr_u32("priority").unwrap_or(0),
             stop_if_true: r.flag("stopIfTrue", false),
+            in_file: FileRule(Some((cx.report.sheet, sheet.cond_formats.len() as u32))),
         });
     }
 }
@@ -849,6 +850,12 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
     for fc in e.kids("filterColumn") {
         let Some(col) = fc.attr_u32("colId") else { continue };
         let crit = if let Some(f) = fc.child("filters") {
+            // The years and months of another calendar are not those of the cells' dates.
+            let calendar = f.attr("calendarType").filter(|name| *name != "none" && !name.starts_with("gregorian"));
+            if calendar.is_some() && f.child("dateGroupItem").is_some() {
+                cx.skipped("date filters in AutoFilters are not supported", told_by(fc));
+                continue;
+            }
             let values = f.kids("filter").filter_map(|x| x.attr("val")).map(str::to_string).collect();
             let blanks = f.flag("blank", false);
             let dates: Vec<DateSpan> = f.kids("dateGroupItem").filter_map(date_span).collect();
@@ -870,14 +877,17 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
                 "belowAverage" => FilterCriterion::AboveAverage(false),
                 name => match PERIODS.iter().find(|(file, _)| *file == name) {
                     Some((_, period)) => FilterCriterion::TimePeriod(*period),
-                    None => continue,
+                    None => {
+                        cx.skipped("date filters in AutoFilters are not supported", told_by(fc));
+                        continue;
+                    }
                 },
             }
         } else if let Some(c) = fc.child("colorFilter") {
             let Some(dxf) = c.attr_u32("dxfId").and_then(|i| cx.dxfs.get(i as usize)) else { continue };
             if c.flag("cellColor", true) { FilterCriterion::FillColor(dxf.fill.fg) } else { FilterCriterion::FontColor(dxf.font.color) }
         } else if fc.child("iconFilter").is_some() {
-            cx.warn("icon filters in AutoFilters are not supported");
+            cx.skipped("icon filters in AutoFilters are not supported", told_by(fc));
             continue;
         } else {
             continue;
@@ -996,8 +1006,38 @@ fn read_threaded(cx: &Ctx<'_>, x: &El, part: Option<u32>, sheet: &mut Sheet) {
     }
 }
 
+/// What tells the element `el` from others of its name: all that it says, but not of which cells, nor
+/// in which order it is taken.
+fn told_by(el: &El) -> String {
+    fn bare(el: &El) -> El {
+        let attrs = el.attrs.iter().filter(|(name, _)| !matches!(name.as_str(), "priority" | "ref" | "sqref")).cloned().collect();
+        El { name: el.name.clone(), attrs, children: el.children.iter().map(bare).collect(), text: String::new() }
+    }
+    crate::kept::written(&bare(el))
+}
+
+/// The conditional formats of the newer form in `list`. Some are the other half of a rule of the sheet
+/// (`root`), a data bar's border; the others are rules of their own.
+fn skip_newer_formats(cx: &mut Ctx<'_>, list: &El, root: &El, sheet: &str) {
+    let rules = root.kids("conditionalFormatting").flat_map(|formats| formats.kids("cfRule"));
+    let ids = rules.flat_map(|rule| rule.kids("extLst")).flat_map(|list| list.kids("ext")).flat_map(|ext| ext.kids("id"));
+    let halves: std::collections::HashSet<&str> = ids.map(|id| id.text.trim()).collect();
+    for formats in list.kids("conditionalFormatting") {
+        let cells = formats.child("sqref").map_or("", |cells| cells.text.trim());
+        for rule in formats.kids("cfRule") {
+            let id = rule.attr("id");
+            let told = if id.is_some_and(|id| halves.contains(id)) {
+                format!("sheet \"{sheet}\": its conditional formats say more than Sheet shows")
+            } else {
+                format!("sheet \"{sheet}\": the conditional format of {cells} is of a newer form, which Sheet does not show")
+            };
+            cx.skipped(told, id.map_or_else(|| told_by(rule), str::to_owned));
+        }
+    }
+}
+
 /// Worksheet extensions: x14 data validations and sparklines.
-fn read_ext(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
+fn read_ext(cx: &mut Ctx<'_>, e: &El, root: &El, sheet: &mut Sheet) {
     for ext in e.kids("ext") {
         for c in &ext.children {
             match c.name.as_str() {
@@ -1025,7 +1065,7 @@ fn read_ext(cx: &mut Ctx<'_>, e: &El, sheet: &mut Sheet) {
                         }
                     }
                 }
-                "conditionalFormattings" => cx.warn("some Excel 2010 conditional format extensions were skipped"),
+                "conditionalFormattings" => skip_newer_formats(cx, c, root, &sheet.name),
                 _ => {}
             }
         }

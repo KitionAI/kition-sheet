@@ -16,6 +16,9 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did }
+  - cargo-test: { package: kition-sheet-xlsx, filter: what_only_the_file_knows_follows_its_cells }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_new_rule_put_first_is_before_the_rules_of_the_newer_form }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_rule_that_looks_like_another_keeps_what_it_is_in_the_file }
 expected:
   - actual: out:exit
     compare: exit

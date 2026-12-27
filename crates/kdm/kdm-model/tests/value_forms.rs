@@ -371,6 +371,7 @@ fn every_feature() -> Workbook {
         },
         priority: 4,
         stop_if_true: false,
+        in_file: Default::default(),
     });
     d.cond_formats.push(CondFormat {
         ranges: vec![range("E2:E5")],
@@ -382,6 +383,7 @@ fn every_feature() -> Workbook {
         },
         priority: 5,
         stop_if_true: false,
+        in_file: Default::default(),
     });
     if let Some(v) = d.validations.first_mut() {
         v.kind = ValidationKind::Decimal;

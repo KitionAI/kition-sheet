@@ -77,8 +77,10 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what differs between
    the two writings is Kition's, cell by cell, and the rest of the sheet is the file's. This holds for
    the cells while the sheet's rows and columns are the ones the file has, which their objects in the
-   KDM state say (`SheetSession::lines_stay`); once a row went in, went out or moved, all that names
-   cells is Kition's and the sheet's other settings are still the file's. A table is merged column by
+   KDM state say (`SheetSession::line_edits`); once a row went in or out the cells are Kition's, and
+   what else names cells and only the file knows (a rule of the newer form, a custom view) follows them
+   in the file's text (`grammar::Moves`). Where the lines are not known to have stayed, that is left
+   out and `sheet_check` says so; the sheet's other settings are still the file's. A table is merged column by
    column while it has the same columns, and a drawing object by object, by the numbers the file gives
    them. The rules of conditional formats and the notes are the file's one by one: a rule that nobody
    changed keeps its newer form among the extensions (a data bar's border), and a note its box, also

@@ -24,8 +24,8 @@
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_sheet_core::RangeRef;
 use kition_sheet_model::{
-    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Diagram, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet, SheetProtection,
-    Sparkline, Table, TableColumn, TotalsFn, Validation, Workbook,
+    AutoFilter, CfRule, CfValueKind, Chart, CondFormat, Diagram, FileRule, Hyperlink, Image, LineInfo, PivotTable, PrintSettings, Sheet,
+    SheetProtection, Sparkline, Table, TableColumn, TotalsFn, Validation, Workbook,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -837,7 +837,7 @@ fn read_cond_format<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: 
     });
     let priority = store.field(id, "priority").as_u64().and_then(|p| u32::try_from(p).ok()).unwrap_or(0);
     let stop_if_true = store.field(id, "stopIfTrue").as_bool().unwrap_or(false);
-    Some(CondFormat { ranges, rule, priority, stop_if_true })
+    Some(CondFormat { ranges, rule, priority, stop_if_true, in_file: FileRule::default() })
 }
 
 fn read_validation<D: Decode + ?Sized, S: Store + ?Sized>(store: &S, d: &D, s: usize, id: &ObjectId) -> Option<Validation> {

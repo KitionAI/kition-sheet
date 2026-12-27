@@ -243,6 +243,21 @@ pub struct CondFormat {
     pub rule: CfRule,
     pub priority: u32,
     pub stop_if_true: bool,
+    #[serde(skip)]
+    pub in_file: FileRule,
+}
+
+/// Which rule of a file a conditional format was read as: the number of its sheet there and its place
+/// among the rules of it. Two rules may say the same here and more in the file, and by this each is
+/// written as it was. It is no part of the rule: rules that differ in it alone are equal, and nothing
+/// stores it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FileRule(pub Option<(u32, u32)>);
+
+impl PartialEq for FileRule {
+    fn eq(&self, _: &FileRule) -> bool {
+        true
+    }
 }
 
 // ---------------------------------------------------------------- data validation

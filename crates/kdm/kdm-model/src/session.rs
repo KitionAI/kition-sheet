@@ -18,11 +18,12 @@ use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Orig
 use kition_kit::session::{BlobSource, Damage, KitModel, MemoryBlobs};
 use kition_sheet_calc::Calc;
 use kition_sheet_calc::manual::same_entries;
+use kition_sheet_formula::adjust::Edit;
 use kition_sheet_model::{CalcMode, StructuralEdit, Workbook};
 
 use crate::blob_gc::{BlobIndex, Moved};
 use crate::cells;
-use crate::lines::{Axis, pad_id};
+use crate::lines::{Axis, line_edits};
 use crate::write::{create_ahead, write_changes_logged};
 use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document, write_changes, write_document};
 
@@ -146,6 +147,9 @@ impl SheetSession {
                 target.zoom = sheet.zoom;
                 target.view_active = sheet.view_active;
                 target.view_top_left = sheet.view_top_left;
+                if target.cond_formats == sheet.cond_formats {
+                    target.cond_formats.clone_from(&sheet.cond_formats);
+                }
             }
         }
         if let Some(i) = file.active().and_then(|sheet| view.sheet_index(&sheet.name)) {
@@ -603,26 +607,27 @@ impl SheetSession {
         self.kdm_state.state_hash().map_err(kit_err)
     }
 
-    /// The objects of each sheet's rows and columns, for [`Self::lines_stay`].
+    /// The objects of each sheet's rows and columns, for [`Self::line_edits`].
     pub fn lines(&self) -> Vec<[LineIds; 2]> {
         self.model().ids().sheets.iter().map(|sheet| Axis::BOTH.map(|axis| sheet.axis_lines(axis).clone())).collect()
     }
 
-    /// Whether the rows and columns of the sheet at `sheet` are where they were when they were `was`:
-    /// none went in, went out or moved since. Those the KDM state had no objects for may have got them.
-    pub fn lines_stay(&self, sheet: usize, was: &[LineIds; 2]) -> bool {
-        let Some(ids) = self.model().ids().sheets.get(sheet) else { return false };
-        Axis::BOTH.into_iter().zip(was).all(|(axis, was)| {
+    /// What went into the rows and columns of the sheet at `sheet` and out of them since they were
+    /// `was`, one edit after the other; nothing where all are where they were, and `None` where that is
+    /// not known. Those the KDM state had no objects for may have got them.
+    pub fn line_edits(&self, sheet: usize, was: &[LineIds; 2]) -> Option<Vec<Edit>> {
+        let ids = self.model().ids().sheets.get(sheet)?;
+        let mut edits = Vec::new();
+        for (axis, was) in Axis::BOTH.into_iter().zip(was) {
             let is = ids.axis_lines(axis);
-            let Some(more) = is.strip_prefix(was.as_slice()) else { return false };
-            if is.same(was) || more.is_empty() {
-                return true;
+            if is.same(was) || is == was {
+                continue;
             }
             // Those that went stay in the list, and a line is numbered by its place in it.
-            let Ok(all) = self.kdm_state.list(&ids.object, axis.field()) else { return false };
-            let first = was.len() + all.len().saturating_sub(is.len());
-            more.iter().zip(first..).all(|(line, at)| *line == pad_id(&ids.object, axis, at))
-        })
+            let all = self.kdm_state.list(&ids.object, axis.field()).ok()?;
+            edits.extend(line_edits(&ids.object, axis, &all, was, is)?);
+        }
+        Some(edits)
     }
 
     pub fn doc_id(&self) -> DocId {

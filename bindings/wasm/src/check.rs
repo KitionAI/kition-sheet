@@ -34,9 +34,13 @@ pub const PER_CODE: usize = 100;
 pub struct Saved {
     /// What the workbook does not have of the file that was opened, and the new one has no more.
     lost: Vec<String>,
+    /// What the workbook does not have of it, where the new one could not be made to look for it.
+    unknown: Vec<String>,
     /// What the workbook does not have of it, and the new one still has: a save writes what nobody
     /// changed as the file has it.
     kept: Vec<String>,
+    /// What changes no cell and no page, and the new one has no more.
+    gone: Vec<String>,
     /// What else is told of the file that was opened, for information.
     notes: Vec<String>,
     /// What an Excel file has otherwise than the workbook.
@@ -44,28 +48,42 @@ pub struct Saved {
 }
 
 impl Saved {
-    /// Of a save of `state` now. Nothing is lost in a `.ksheet`, and what a plain-text file leaves out
-    /// is not asked for.
+    /// Of a save of `state` now. Nothing is lost in a `.ksheet` nor of a file that nobody changed, and
+    /// what a plain-text file leaves out is not asked for.
     pub fn of(state: &DocState) -> Saved {
         if state.ksheet.is_some() || state.plain_text.is_some() {
             return Saved::default();
         }
+        if state.opened.holds(state) {
+            return Saved { kept: state.read.losses().cloned().collect(), notes: state.read.notes.clone(), ..Saved::default() };
+        }
         let name = format!("x.{}", state.opened.format().as_deref().unwrap_or("xlsx"));
-        let (bytes, converted) = io::converted(|| io::copy_bytes(state, &name));
-        Saved::written(&state.read, &bytes.unwrap_or_default(), converted)
+        match io::converted(|| io::copy_bytes(state, &name)) {
+            (Ok(bytes), converted) => Saved::written(&state.read, &bytes, converted),
+            (Err(_), _) => Saved { unknown: state.read.losses().cloned().collect(), notes: state.read.notes.clone(), ..Saved::default() },
+        }
     }
 
     /// Of the Excel file `bytes`, written of a workbook whose file read as `read`, in which its writer
     /// `converted` something.
     pub fn written(read: &ReadReport, bytes: &[u8], converted: Vec<Converted>) -> Saved {
-        let (mut lost, mut kept) = (Vec::new(), Vec::new());
-        if read.losses().next().is_some() {
-            // What is still there is told of again by who reads that file.
-            let now = io::open_reported("x.xlsx", bytes).map(|(_, now)| now).unwrap_or_default();
-            lost = read.lost_in(&now).cloned().collect();
-            kept = read.losses().filter(|loss| !lost.contains(loss)).cloned().collect();
+        let mut saved = Saved { converted, ..Saved::default() };
+        if read.warnings.is_empty() {
+            return saved;
         }
-        Saved { lost, kept, notes: read.notes.clone(), converted }
+        // What is still there is told of again by who reads that file.
+        let now = io::open_reported("x.xlsx", bytes).map(|(_, now)| now).unwrap_or_default();
+        let lost = read.lost_in(&now);
+        for told in &read.warnings {
+            let list = match (read.notes.contains(told), lost.contains(&told)) {
+                (false, true) => &mut saved.lost,
+                (false, false) => &mut saved.kept,
+                (true, true) => &mut saved.gone,
+                (true, false) => &mut saved.notes,
+            };
+            list.push(told.clone());
+        }
+        saved
     }
 
     /// What is lost of the file that was opened, a sentence each.
@@ -101,6 +119,12 @@ fn not_kept(wb: &Workbook, saved: &Saved, found: &mut Found) {
     let mut push = |severity: Severity, told: String| found.push(Diagnostic::new("sheet.not-kept", severity, told));
     for lost in saved.lost() {
         push(Severity::Warning, format!("Not kept from the file that was opened: {lost}."));
+    }
+    for unknown in &saved.unknown {
+        push(Severity::Warning, format!("May not be kept from the file that was opened: {}.", unknown.trim_end_matches('.')));
+    }
+    for gone in &saved.gone {
+        push(Severity::Info, format!("Not kept from the file that was opened: {}.", gone.trim_end_matches('.')));
     }
     for (how, told) in conversions(wb, &saved.converted) {
         let slight = matches!(how, Conversion::InkPressure | Conversion::ChartStyle);

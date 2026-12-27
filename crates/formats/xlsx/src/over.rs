@@ -24,10 +24,11 @@ use std::sync::Arc;
 use kition_office_core::original::{self, File, Limits, Parts, Rules};
 use kition_office_core::xml::{self as tree, Element, Node};
 use kition_sheet_core::{CellError, Value};
+use kition_sheet_formula::adjust::Edit;
 use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook};
 
 use crate::IoError;
-use crate::grammar;
+use crate::grammar::{self, Moves};
 use crate::names::{Item, Names, Role};
 use crate::numbers::{self, Formats, Strings};
 use crate::package::{MAX_ENTRIES, MAX_TOTAL, normalize, relative, resolve, split_dir};
@@ -167,9 +168,9 @@ impl Over {
 /// its parts; nothing where the file is of a form that cannot be written over, and the workbook was
 /// written alone. The object ids a workbook carries ([`crate::identities`]) are no change of it by
 /// themselves: where all else is the same, `moved` is asked whether the workbook's are others than
-/// who opens the file gives its objects, and only then does the file get them. `stays`: whether the
-/// rows and columns of the sheet of this number are where they were in the file, so that what it says
-/// of a row holds for that row still.
+/// who opens the file gives its objects, and only then does the file get them. `moves`: what went in
+/// and out of the rows and columns of the sheet of this number since the file, one edit after the
+/// other, so that what the file says of a row holds for that row still; `None` where it is not known.
 pub fn write_over<K>(
     wb: &Workbook,
     base: &Workbook,
@@ -177,9 +178,9 @@ pub fn write_over<K>(
     names: &Names,
     format: &str,
     moved: &dyn Fn() -> bool,
-    stays: &dyn Fn(u32) -> bool,
+    moves: &dyn Fn(u32) -> Option<Vec<Edit>>,
 ) -> Result<(Vec<u8>, Option<Names>), IoError> {
-    written(wb, base, file, names, format, Some((moved, stays)))
+    written(wb, base, file, names, format, Some((moved, moves)))
 }
 
 /// A new workbook `wb` made from the file that reads as `base`: its sheets, charts and pictures are
@@ -190,7 +191,7 @@ pub fn write_from<K>(wb: &Workbook, base: &Workbook, file: &File<K>, names: &Nam
 }
 
 /// What [`write_over`] is told of the ids and of the rows and columns.
-type Told<'a> = (&'a dyn Fn() -> bool, &'a dyn Fn(u32) -> bool);
+type Told<'a> = (&'a dyn Fn() -> bool, &'a dyn Fn(u32) -> Option<Vec<Edit>>);
 
 /// [`write_over`]; [`write_from`] where `told` is `None`.
 fn written<K>(
@@ -253,7 +254,11 @@ fn written<K>(
     let macros: &[&str] = if more { &[] } else { MACROS };
     let never = [if edited { NEVER } else { &[] }, macros].concat();
     let mut theirs = original.clone();
-    let stays = |sheet: u32| told.is_some_and(|(_, stays)| stays(sheet));
+    let known: HashMap<u32, Vec<Edit>> =
+        told.map(|(_, moves)| wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, moves(sheet.sheet_id)?))).collect()).unwrap_or_default();
+    let stays = |sheet: u32| known.get(&sheet).is_some_and(Vec::is_empty);
+    let of_file = |sheet: u32| base.sheets.iter().find(|one| one.sheet_id == sheet);
+    let moves = |sheet: u32| Moves { sheet: of_file(sheet).map_or("", |sheet| &sheet.name), edits: known.get(&sheet).map(Vec::as_slice) };
     let of_sheet = |sheet: &Arc<Sheet>| {
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
         [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
@@ -268,7 +273,7 @@ fn written<K>(
         }
         let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
         let ready = match role {
-            Role::Sheet(sheet) => grammar::sheet(texts, stays(sheet)),
+            Role::Sheet(sheet) => grammar::sheet(texts, moves(sheet)),
             Role::Drawing(_) => grammar::drawing(texts, || wb.sheets.iter().all(|sheet| stays(sheet.sheet_id))),
             Role::Table(_) => grammar::table(texts),
             _ => grammar::workbook(texts),
@@ -319,7 +324,9 @@ fn written<K>(
     }
     for (sheet, name) in merged {
         let texts = [&plain, &before, &bare].map(|parts| parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).unwrap_or_default());
-        let text = parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()).and_then(|text| grammar::rules(text, texts, stays(sheet)));
+        let sources = of_file(sheet).zip(wb.sheets.iter().find(|one| one.sheet_id == sheet)).map(|(was, is)| sources(was, is)).unwrap_or_default();
+        let merged = parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok());
+        let text = merged.and_then(|merged| grammar::rules(merged, texts, moves(sheet), &sources));
         if let Some(text) = text {
             parts.put(name, text.into_bytes());
         }
@@ -366,6 +373,14 @@ fn written<K>(
     main.clone_into(&mut next.main);
     let bytes = parts.pack().map_err(|e| IoError::Zip(e.to_string()))?;
     Ok((bytes, Some(next)))
+}
+
+/// Which of the conditional formats of `was` each of `is` is, of those a sheet is written with and that
+/// say which they were in the file.
+fn sources(was: &Sheet, is: &Sheet) -> Vec<Option<usize>> {
+    let written = |sheet: &Sheet| sheet.cond_formats.iter().filter(|one| !one.ranges.is_empty()).map(|one| one.in_file.0).collect::<Vec<_>>();
+    let before = written(was);
+    written(is).into_iter().map(|one| one.and_then(|_| before.iter().position(|own| *own == one))).collect()
 }
 
 /// The part with the notes of a sheet and the one with their boxes, by their names, where they changed

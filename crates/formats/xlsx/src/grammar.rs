@@ -12,6 +12,10 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use kition_office_core::merge::{Grammar, Tag, elements_in};
+use kition_sheet_core::{CellRef, RangeRef};
+use kition_sheet_formula::adjust::{Axis, Edit, adjust, adjust_range};
+
+use crate::xml::{esc, unescape};
 
 /// The grammar of a part of the content type `content_type`; `None` where it is taken as a whole.
 pub(crate) fn of(content_type: &str) -> Option<&'static Grammar> {
@@ -195,23 +199,123 @@ fn number(said: &str) -> Option<u32> {
     said.trim().parse().ok()
 }
 
+/// What went into the rows and columns of a sheet and out of them since the file.
+#[derive(Clone, Copy)]
+pub(crate) struct Moves<'a> {
+    /// The name the sheet has in the file.
+    pub(crate) sheet: &'a str,
+    /// One after the other; `None` where it is not known.
+    pub(crate) edits: Option<&'a [Edit]>,
+}
+
+impl Moves<'_> {
+    /// The same, knowing that the cells of the sheet are written as they were (`same`): then nothing
+    /// moved but what is known to.
+    fn seen(self, same: bool) -> Self {
+        Moves { edits: self.edits.or(same.then_some(&[])), ..self }
+    }
+    fn none(self) -> bool {
+        self.edits.is_some_and(<[Edit]>::is_empty)
+    }
+    /// A list of ranges as they are now; `None` when all of their cells are gone.
+    fn ranges(self, list: &str) -> Option<String> {
+        if self.none() {
+            return Some(list.to_owned());
+        }
+        let now = |said: &str| {
+            let Some(range) = RangeRef::parse(said) else { return Some(said.to_owned()) };
+            self.edits?.iter().try_fold(range, |range, edit| adjust_range(range, edit)).map(|range| range.a1())
+        };
+        let left: Vec<String> = list.split_whitespace().filter_map(now).collect();
+        (!left.is_empty()).then(|| left.join(" "))
+    }
+    /// A cell that a view stands on: the one there now where it is gone.
+    fn cell(self, said: &str) -> String {
+        let Some(cell) = CellRef::parse(said) else { return said.to_owned() };
+        let now = |cell: CellRef, edit: &Edit| match (adjust_range(RangeRef::cell(cell), edit), edit) {
+            (Some(range), _) => range.start,
+            (None, Edit::Delete { axis: Axis::Rows, at, .. }) => CellRef::new(*at, cell.col),
+            (None, Edit::Delete { axis: Axis::Cols, at, .. }) => CellRef::new(cell.row, *at),
+            _ => cell,
+        };
+        self.edits.unwrap_or_default().iter().fold(cell, now).a1()
+    }
+    /// A formula of the sheet, as it is written; `None` where it cannot be read, and so not followed.
+    fn formula(self, said: &str) -> Option<String> {
+        let read = kition_sheet_formula::parse(&unescape(said)).ok()?;
+        let now = self.edits?.iter().fold(read.clone(), |now, edit| adjust(now, self.sheet, self.sheet, edit));
+        Some(if now == read { said.to_owned() } else { esc(&kition_sheet_formula::print(&now)) })
+    }
+
+    /// Writes what `tag` names as it is now: the cells and the formulas in it, however deep. Whether
+    /// anything of it is left.
+    fn follow(self, part: &Part<'_>, tag: &Tag<'_>, depth: usize, instead: &mut Instead) -> bool {
+        match self.edits {
+            Some([]) => return true,
+            Some(_) => {}
+            None => return false,
+        }
+        let mut put = |at: Range<usize>, said: &str, now: String| {
+            if now != said {
+                instead.put(at, &now);
+            }
+        };
+        for said in ["ref", "sqref", "r", "sourceRef"].iter().filter_map(|name| tag.attribute(name)) {
+            let Some(now) = self.ranges(said) else { return false };
+            put(part.place(said), said, now);
+        }
+        for said in ["activeCell", "topLeftCell"].iter().filter_map(|name| tag.attribute(name)) {
+            put(part.place(said), said, self.cell(said));
+        }
+        let children = part.inside(tag);
+        if children.is_empty() {
+            let said = part.text.get(tag.inside()).unwrap_or_default();
+            let now = match local(tag.name) {
+                "sqref" => self.ranges(said),
+                "f" => self.formula(said),
+                _ => return true,
+            };
+            let Some(now) = now else { return false };
+            put(tag.inside(), said, now);
+        }
+        for child in children.iter().filter(|_| depth < MAX_DEPTH) {
+            if self.follow(part, child, depth + 1, instead) {
+                continue;
+            }
+            // What has no cells and no formula any more goes with them.
+            if matches!(local(child.name), "sqref" | "f") {
+                return false;
+            }
+            instead.put(child.whole(), "");
+        }
+        true
+    }
+}
+
 /// The sheet of the file, the first of `texts`, so that what differs between the other two, the
 /// writings of it as it was read and as it is, can be merged into it; `None` where it cannot.
-/// `stays`: its rows and columns are where they were. Else all in it that names cells is what this
-/// kit writes, and the rest is the file's still.
-pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
+/// `moves`: what went in and out of its rows and columns. What names its cells follows them; where
+/// nothing is known of them, it is what this kit writes, and the rest is the file's still.
+pub(crate) fn sheet(texts: [&str; 3], moves: Moves<'_>) -> Option<String> {
     let [theirs, was, is] = three(texts, "worksheet")?;
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
     if !same(FORMS) && theirs.named(&theirs.all, FORMS).len() != was.named(&was.all, FORMS).len() {
         return None;
     }
     let mut instead = Instead::default();
-    let stays = stays || (same("sheetData") && same("cols"));
+    let cells = same("sheetData") && same("cols");
+    let moves = moves.seen(cells);
+    let stays = cells || moves.none();
     if stays {
         shared_formulas(&theirs, &was, &is, &mut instead)?;
     } else {
-        for name in ["sheetData", "cols", "customSheetViews", "smartTags", "webPublishItems"] {
+        for name in ["sheetData", "cols"] {
             instead.all(&theirs, &was, name);
+        }
+    }
+    for tag in theirs.all.iter().filter(|tag| ["customSheetViews", "smartTags", "webPublishItems"].contains(&tag.name)) {
+        if !moves.follow(&theirs, tag, 0, &mut instead) {
+            instead.put(tag.whole(), "");
         }
     }
     // The rules are numbered through all of them; the file's come back into them ([`rules`]).
@@ -230,19 +334,17 @@ pub(crate) fn sheet(texts: [&str; 3], stays: bool) -> Option<String> {
             let holds = |name: &str| inside.iter().any(|tag| local(tag.name) == name);
             // This kit writes the validations of the newer form with the others; what is there of the
             // rules is looked at once all is merged ([`rules`]).
+            let anew = own.iter().position(|one| one.attribute("uri") == ext.attribute("uri"));
             let goes = if holds("dataValidations") {
                 !validations
-            } else if holds("conditionalFormattings") {
+            } else if stays || ["conditionalFormattings", "slicerList", "timelineRefs"].into_iter().any(holds) {
                 false
             } else {
-                !(stays || holds("slicerList") || holds("timelineRefs"))
+                // Others may name cells in a way of their own.
+                !["protectedRanges", "ignoredErrors"].into_iter().any(holds) || !moves.follow(&theirs, &ext, 0, &mut instead)
             };
             // One of this kit's stands in the place of one of the file's.
-            let kept = if goes {
-                own.iter().position(|one| one.attribute("uri") == ext.attribute("uri")).map(|at| was.said(&own.remove(at)))
-            } else {
-                Some(theirs.said(&ext))
-            };
+            let kept = if goes { anew.map(|at| was.said(&own.remove(at))) } else { Some(theirs.said(&ext)) };
             any |= kept.is_some();
             if goes {
                 all.push((ext.whole(), kept.unwrap_or_default().to_owned()));
@@ -292,14 +394,15 @@ impl<'a> Rule<'a> {
 /// formats as the file says them where nobody changed them, however the others did: a rule there says
 /// more than this kit reads. The newer form of a rule, among the extensions, goes on with it: the
 /// other half of one (a data bar's sign and border), or one that this kit does not read, which holds
-/// for the cells it did while they are where they were (`stays`). `None` where nothing of it changes.
-pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<String> {
+/// for the cells it did, where these are now (`moves`). `sources`: which rule each was as the file was
+/// read, for those of which it is known. `None` where nothing of it changes.
+pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &[Option<usize>]) -> Option<String> {
     let [theirs, was, is] = three(texts, "worksheet")?;
     let merged = Part::of(merged, "worksheet")?;
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
-    let stays = stays || (same("sheetData") && same("cols"));
+    let moves = moves.seen(same("sheetData") && same("cols"));
     let formats = same("conditionalFormatting");
-    if formats && stays {
+    if formats && moves.none() {
         return None;
     }
     let newer = Newer::of(&merged);
@@ -313,6 +416,13 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<Strin
     let mut known: Vec<Option<usize>> = vec![None; after.len()];
     let [was_said, is_said] =
         [(&before, &was), (&after, &is)].map(|(rules, part)| rules.iter().map(|one| (one.cells(), one.said(part, ""))).collect::<Vec<_>>());
+    // Rules may look alike here and say another thing each in the file: first those of which it is
+    // known which they were.
+    for ((said, known), source) in is_said.iter().map(|(_, said)| said).zip(&mut known).zip(sources) {
+        let Some(at) = source.and_then(|source| left.iter().position(|at| *at == source)) else { continue };
+        let source = left.remove(at);
+        *known = was_said.get(source).is_some_and(|(_, was)| was == said).then_some(source);
+    }
     for with_cells in [true, false] {
         for ((cells, said), known) in is_said.iter().zip(&mut known).filter(|(_, known)| known.is_none()) {
             let alike = |at: &usize| was_said.get(*at).is_some_and(|(there, one)| one == said && (!with_cells || there == cells));
@@ -329,8 +439,9 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<Strin
     let id = |rule: &Rule<'_>| theirs.deep(rule.rule.inside(), &["x14:id"]).first().and_then(|id| theirs.text.get(id.inside())).map(str::trim);
     let halves: HashMap<&str, usize> = own.iter().enumerate().filter_map(|(at, rule)| Some((id(rule)?, at))).collect();
 
-    // In the order they are taken in, each with its number in the file: one that only the newer form
-    // has comes after those that it came after.
+    // In the order they are taken in, each with its number in the file. One that only the newer form
+    // has comes after the last of the file's that it came after, or else before the first it came
+    // before: a new rule before all of them is before it too.
     let mut order: Vec<(Option<u32>, Place)> =
         (0..after.len()).map(|at| (of_file(at).and_then(|at| own.get(at)).map(Rule::number), Place::Main(at))).collect();
     order.sort_by_key(|(_, place)| if let Place::Main(at) = place { after.get(*at).map(Rule::number) } else { None });
@@ -340,6 +451,8 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<Strin
         for one in &newer.formats {
             let mut stay = false;
             let mut moved = None;
+            let sqref = merged.inside(one).into_iter().find(|tag| local(tag.name) == "sqref");
+            let there = sqref.and_then(|place| merged.text.get(place.inside())).and_then(|cells| moves.ranges(cells));
             for rule in merged.inside(one).iter().filter(|tag| local(tag.name) == "cfRule") {
                 let half = rule.attribute("id").and_then(|id| halves.get(id));
                 let keeps = match half {
@@ -348,20 +461,21 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], stays: bool) -> Option<Strin
                         moved = moved.or(at.map(cells).filter(|cells| own.get(half).is_some_and(|own| own.cells() != *cells)));
                         at.is_some()
                     }
-                    None => stays,
+                    None => there.is_some() && moves.follow(&merged, rule, 0, &mut instead),
                 };
                 if !keeps {
                     instead.put(rule.whole(), "");
                 } else if let (None, Some(number)) = (half, rule.attribute("priority")) {
                     let own = self::number(number).unwrap_or_default();
-                    let after = order.iter().rposition(|(number, _)| number.is_some_and(|number| number < own)).map_or(0, |at| at + 1);
-                    order.insert(after, (Some(own), Place::Newer(merged.place(number))));
+                    let last = order.iter().rposition(|(number, _)| number.is_some_and(|number| number < own)).map(|at| at + 1);
+                    let next = || order.iter().position(|(number, _)| number.is_some()).unwrap_or(order.len());
+                    order.insert(last.unwrap_or_else(next), (Some(own), Place::Newer(merged.place(number))));
                 }
                 stay |= keeps;
             }
             if !stay {
                 instead.put(one.whole(), "");
-            } else if let (Some(cells), Some(place)) = (moved, merged.inside(one).iter().find(|tag| local(tag.name) == "sqref")) {
+            } else if let (Some(cells), Some(place)) = (moved.or(there.as_deref()), sqref) {
                 instead.put(place.inside(), cells);
             }
             any |= stay;

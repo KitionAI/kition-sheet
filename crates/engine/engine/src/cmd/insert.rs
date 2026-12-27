@@ -3213,7 +3213,7 @@ fn add_cf(s: &mut Session, p: &Json) -> Result<Json> {
         for cf in sh.cond_formats.iter_mut() {
             cf.priority = cf.priority.checked_add(1).ok_or_else(|| bad(CMD, "conditional formatting priority space is exhausted"))?;
         }
-        sh.cond_formats.insert(0, CondFormat { ranges: ranges.clone(), rule, priority: 1, stop_if_true: false });
+        sh.cond_formats.insert(0, CondFormat { ranges: ranges.clone(), rule, priority: 1, stop_if_true: false, in_file: FileRule::default() });
         // The new rule is the first of manageRules' list (`index` 0, as delete and moveUp take it).
         Ok(json!({"index": 0, "rules": sh.cond_formats.len()}))
     })

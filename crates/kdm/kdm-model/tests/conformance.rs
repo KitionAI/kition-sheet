@@ -243,6 +243,7 @@ fn every_feature() -> Workbook {
         rule,
         priority,
         stop_if_true: false,
+        in_file: Default::default(),
     }));
     d.validations.push(Validation {
         ranges: vec![range("E10:E12")],

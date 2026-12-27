@@ -230,12 +230,14 @@ pub fn rich() -> Workbook {
                 rule: CfRule::CellIs { op: CfOperator::Greater, a: "$B$3".into(), b: None, style: Box::new(Style::default()) },
                 priority: 1,
                 stop_if_true: false,
+                in_file: Default::default(),
             },
             CondFormat {
                 ranges: vec![range("C:C")],
                 rule: CfRule::Expression { formula: "C2>0.5".into(), style: Box::new(Style::default()) },
                 priority: 2,
                 stop_if_true: true,
+                in_file: Default::default(),
             },
             CondFormat {
                 ranges: vec![range("B2:B5")],
@@ -248,6 +250,7 @@ pub fn rich() -> Workbook {
                 },
                 priority: 3,
                 stop_if_true: false,
+                in_file: Default::default(),
             },
         ];
         d.validations = vec![Validation { ranges: vec![range("D2:D5")], kind: ValidationKind::List, f1: "=$A$2:$A$5".into(), ..Default::default() }];

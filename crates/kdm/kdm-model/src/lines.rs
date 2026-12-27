@@ -26,11 +26,13 @@
 //! anything further down (a cell at row 900,000, `A1:A1048576`'s end) is stored by index (`#n`),
 //! which keeps its meaning until the next structural edit, when the engine rewrites it.
 
-use std::collections::HashMap;
+use std::cell::LazyCell;
+use std::collections::{HashMap, HashSet};
 
 use kition_kit::kdm::ObjectId;
 use kition_kit::session::sha256_hex;
 use kition_sheet_core::{MAX_COLS, MAX_ROW_IDS, MAX_ROWS};
+use kition_sheet_formula::adjust::Edit;
 
 /// One axis of a sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -89,6 +91,13 @@ impl Axis {
         }
     }
 
+    fn of_edits(self) -> kition_sheet_formula::adjust::Axis {
+        match self {
+            Axis::Rows => kition_sheet_formula::adjust::Axis::Rows,
+            Axis::Cols => kition_sheet_formula::adjust::Axis::Cols,
+        }
+    }
+
     pub(crate) fn slot(self) -> usize {
         match self {
             Axis::Rows => 0,
@@ -112,6 +121,40 @@ pub(crate) enum Use {
 pub(crate) fn pad_id(sheet: &ObjectId, axis: Axis, raw: usize) -> ObjectId {
     let hash = sha256_hex(format!("{}/{}/{raw}", sheet.as_str(), axis.field()).as_bytes());
     ObjectId::from_string(format!("p{}", hash.get(..32).unwrap_or(&hash)))
+}
+
+/// What went into the lines `was` of `sheet` and out of them that they are `is` now, one edit after the
+/// other. `all`: the KDM state's list, with those that went. A line that got its object since
+/// ([`pad_id`]) was there. `None` where lines went to other places in the list.
+pub(crate) fn line_edits(sheet: &ObjectId, axis: Axis, all: &[ObjectId], was: &[ObjectId], is: &[ObjectId]) -> Option<Vec<Edit>> {
+    let [had, has] = [was, is].map(|lines| lines.iter().collect::<HashSet<&ObjectId>>());
+    let padded = LazyCell::new(|| (0..all.len()).map(|raw| pad_id(sheet, axis, raw)).collect::<HashSet<ObjectId>>());
+    let (axis, mut order) = (axis.of_edits(), was.iter());
+    let (mut edits, mut seen, mut at): (Vec<Edit>, HashSet<&ObjectId>, u32) = (Vec::new(), HashSet::new(), 0);
+    for line in all.iter().filter(|line| seen.insert(*line)) {
+        let known = had.contains(line);
+        if known && order.next() != Some(line) {
+            return None;
+        }
+        // Such lines go to the end of the list: one among the others is no line of then.
+        let before = known || order.len() == 0 && padded.contains(line);
+        match (before, has.contains(line)) {
+            (true, true) => at += 1,
+            (false, false) => {}
+            (true, false) => match edits.last_mut() {
+                Some(Edit::Delete { at: from, count, .. }) if *from == at => *count += 1,
+                _ => edits.push(Edit::Delete { axis, at, count: 1 }),
+            },
+            (false, true) => {
+                match edits.last_mut() {
+                    Some(Edit::Insert { at: from, count, .. }) if *from + *count == at => *count += 1,
+                    _ => edits.push(Edit::Insert { axis, at, count: 1 }),
+                }
+                at += 1;
+            }
+        }
+    }
+    order.next().is_none().then_some(edits)
 }
 
 /// Where a stored line token points in a [`Lines`].
@@ -251,6 +294,28 @@ mod tests {
         assert_eq!(span(LineAt::Gone(0), LineAt::Gone(0), MAX_ROWS), None);
         assert_eq!(span(LineAt::Live(0), LineAt::Missing, MAX_ROWS), None);
         assert_eq!(span(LineAt::Index(3), LineAt::Index(MAX_ROWS + 5), MAX_ROWS), Some((3, MAX_ROWS - 1)));
+    }
+
+    #[test]
+    fn what_went_in_and_out_of_the_lines_is_told_in_order() {
+        use kition_sheet_formula::adjust::{Axis as On, Edit};
+        let sheet = ObjectId::from_string("sheet");
+        let ids = |names: &[&str]| names.iter().map(|name| ObjectId::from_string(*name)).collect::<Vec<_>>();
+        let edits = |all: &[ObjectId], was: &[ObjectId], is: &[ObjectId]| line_edits(&sheet, Axis::Rows, all, was, is);
+        let was = ids(&["a", "b", "c", "d"]);
+        assert_eq!(edits(&was, &was, &was), Some(vec![]));
+        // Two go in under `a`, and `c` and `d` go; `x` was put in and taken out again.
+        let (all, is) = (ids(&["a", "n", "m", "x", "b", "c", "d"]), ids(&["a", "n", "m", "b"]));
+        let told = vec![Edit::Insert { axis: On::Rows, at: 1, count: 2 }, Edit::Delete { axis: On::Rows, at: 4, count: 2 }];
+        assert_eq!(edits(&all, &was, &is), Some(told));
+        // A line below the list that gets its object was there; one put in below it was not.
+        let mut all = was.clone();
+        all.extend([pad_id(&sheet, Axis::Rows, 4), ObjectId::from_string("n"), pad_id(&sheet, Axis::Rows, 5)]);
+        assert_eq!(edits(&all, &was, &all[..5]), Some(vec![]));
+        assert_eq!(edits(&all, &was, &all), Some(vec![Edit::Insert { axis: On::Rows, at: 5, count: 1 }]));
+        // One that went to another place.
+        let turned = ids(&["b", "a", "c", "d"]);
+        assert_eq!(edits(&turned, &was, &turned), None);
     }
 
     #[test]

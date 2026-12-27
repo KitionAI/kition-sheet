@@ -87,8 +87,29 @@ pub struct ReadReport {
     /// Those of `warnings` nobody needs to act on: the file keeps what they tell of, or loses
     /// something that changes no cell and no page (custom views, phonetic guides, the last sort).
     pub notes: Vec<String>,
-    /// How often each kind of `warnings` was met ([`kind`]).
-    met: std::collections::HashMap<String, usize>,
+    /// Each thing they tell of that the file may still have after a save ([`ReadReport::lost_in`]), with
+    /// how often it was met.
+    met: std::collections::HashMap<Met, usize>,
+    /// The number of the sheet that is being read; 0 for the workbook.
+    pub(crate) sheet: u32,
+}
+
+/// One thing a file has and the workbook has not.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+struct Met {
+    /// How it is told ([`ReadReport::warnings`]).
+    told: String,
+    /// On which sheet it is.
+    sheet: u32,
+    /// Which of the sheet's it is, where several are told alike.
+    which: String,
+}
+
+impl Met {
+    /// What it is known by in another file: a sheet may have another name there.
+    fn known_by(&self) -> (&str, u32, &str) {
+        (kind(&self.told), self.sheet, &self.which)
+    }
 }
 
 /// A warning without the name of the sheet it begins with, which may be another one by the time.
@@ -101,8 +122,14 @@ const MOST: usize = 1000;
 
 impl ReadReport {
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
+        self.skipped(msg, "");
+    }
+
+    /// A warning of one of several things that are told alike: `which` of the sheet's it is, as the file
+    /// has it.
+    pub(crate) fn skipped(&mut self, msg: impl Into<String>, which: impl Into<String>) {
         let m = msg.into();
-        *self.met.entry(kind(&m).to_owned()).or_default() += 1;
+        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: which.into() }).or_default() += 1;
         // Counted apart from the notes, which never push a loss out.
         if self.warnings.len().saturating_sub(self.notes.len()) < MOST && !self.warnings.contains(&m) {
             self.warnings.push(m);
@@ -117,17 +144,30 @@ impl ReadReport {
         }
     }
 
+    /// A note of something that a save keeps where it can.
+    pub(crate) fn unshown(&mut self, msg: impl Into<String>) {
+        let m = msg.into();
+        *self.met.entry(Met { told: m.clone(), sheet: self.sheet, which: String::new() }).or_default() += 1;
+        self.note(m);
+    }
+
     /// Those of `warnings` that tell of something lost that may be needed: it is not in the workbook,
     /// and a save may leave it out of the file.
     pub fn losses(&self) -> impl Iterator<Item = &String> {
         self.warnings.iter().filter(|warning| !self.notes.contains(warning))
     }
 
-    /// Those of [`ReadReport::losses`] that a file written over the one this is of has no more, or has
-    /// less of: `now` is the report of reading that file.
-    pub fn lost_in<'a>(&'a self, now: &'a ReadReport) -> impl Iterator<Item = &'a String> {
-        let met = |report: &ReadReport, loss: &str| report.met.get(kind(loss)).copied().unwrap_or_default();
-        self.losses().filter(move |loss| met(now, loss) < met(self, loss))
+    /// Those of `warnings` that tell of something a file written over the one this is of has no more:
+    /// `now` is the report of reading that file. Each thing is looked for by itself, so another one that
+    /// is told alike does not stand for it.
+    pub fn lost_in(&self, now: &ReadReport) -> Vec<&String> {
+        let mut there: std::collections::HashMap<(&str, u32, &str), usize> = std::collections::HashMap::new();
+        for (one, times) in &now.met {
+            *there.entry(one.known_by()).or_default() += times;
+        }
+        let gone = self.met.iter().filter(|(one, times)| there.get(&one.known_by()).is_none_or(|now| now < times));
+        let gone: std::collections::HashSet<&str> = gone.map(|(one, _)| one.told.as_str()).collect();
+        self.warnings.iter().filter(|told| gone.contains(told.as_str())).collect()
     }
 }
 
