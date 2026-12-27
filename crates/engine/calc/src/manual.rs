@@ -6,7 +6,7 @@
 use std::collections::HashSet;
 
 use kition_sheet_core::{CellRef, Value};
-use kition_sheet_formula::Expr;
+use kition_sheet_formula::{Expr, given};
 use kition_sheet_model::{CalcMode, DefinedName, Sheet, Workbook};
 
 use crate::recalc::{Calc, Key};
@@ -15,20 +15,20 @@ impl Calc {
     /// Calculates `wb` as read from a file. In manual calculation the results the file holds stay,
     /// and only the formulas without one are calculated, unless the file asks for all of them.
     pub fn recalc_loaded(&mut self, wb: &mut Workbook) {
-        if wb.calc.full_calc_on_load { self.recalc_all(wb) } else { self.recalc_rearranged(wb, &[], &[]) }
+        if wb.calc.full_calc_on_load { self.recalc_all(wb) } else { self.recalc_rearranged(wb, &wb.clone(), &[]) }
     }
 
-    /// Calculates `wb` after an edit that moved cells or changed the defined names, which were
-    /// `names` before it. In manual calculation each formula keeps its result, wherever it is now;
-    /// the ones the edit wrote (`entered`) are calculated, as a formula typed in is.
-    pub fn recalc_rearranged(&mut self, wb: &mut Workbook, names: &[DefinedName], entered: &[Key]) {
+    /// Calculates `wb`, which was `before`, after an edit that moved cells or changed the defined
+    /// names. In manual calculation each formula keeps its result, wherever it is now; the ones the
+    /// edit wrote (`entered`) are calculated, as a formula typed in is.
+    pub fn recalc_rearranged(&mut self, wb: &mut Workbook, before: &Workbook, entered: &[Key]) {
         if wb.calc.mode != CalcMode::Manual {
             return self.recalc_all(wb);
         }
         let held = wb.clone();
         self.recalc_all(wb);
         let entered: HashSet<Key> = entered.iter().copied().collect();
-        self.hold(&held, names, wb, |sheet, cell| (!entered.contains(&(sheet, cell))).then_some((sheet, cell)));
+        self.hold(&held, before, wb, |sheet, cell| (!entered.contains(&(sheet, cell))).then_some((sheet, cell)));
     }
 
     /// In manual calculation, puts the results of `held` back into `wb`, which was calculated anew.
@@ -36,14 +36,14 @@ impl Calc {
     pub fn keep_results(&mut self, held: &Workbook, wb: &mut Workbook, was: impl Fn(usize, CellRef) -> Option<(usize, CellRef)>) {
         if wb.calc.mode == CalcMode::Manual {
             self.rebuild(wb);
-            self.hold(held, &held.names, wb, was);
+            self.hold(held, held, wb, was);
         }
     }
 
     /// Puts back the result of every formula that is the same in `held` and in `wb`. The others are
     /// calculated from these results, not from new ones: a formula without a result, one that lost
-    /// a cell or a name (`names` are those there were) it read, and one laid out over other cells.
-    fn hold(&mut self, held: &Workbook, names: &[DefinedName], wb: &mut Workbook, was: impl Fn(usize, CellRef) -> Option<(usize, CellRef)>) {
+    /// a cell or a name (`before` has those there were) it read, and one laid out over other cells.
+    fn hold(&mut self, held: &Workbook, before: &Workbook, wb: &mut Workbook, was: impl Fn(usize, CellRef) -> Option<(usize, CellRef)>) {
         let mut anew: Vec<Key> = Vec::new();
         for i in 0..wb.sheets.len() {
             let Some(sheet) = wb.sheet(i) else { continue };
@@ -51,7 +51,7 @@ impl Calc {
             for (at, cell) in sheet.cells.iter() {
                 let Some(formula) = &cell.formula else { continue };
                 let result = || {
-                    let lost = || formula.expr_arc().is_some_and(|expr| lost_name(wb, i, &expr, names, &mut HashSet::new()));
+                    let lost = || formula.expr_arc().is_some_and(|expr| lost_name(wb, i, &expr, before, &mut HashSet::new()));
                     if sheet.spill_ranges.contains_key(&at) || formula.text.contains("#REF!") || lost() {
                         return None;
                     }
@@ -80,36 +80,40 @@ impl Calc {
     }
 }
 
-/// Whether a formula on the sheet `on` reads a name `wb` no longer defines and `names` did, itself or
-/// through another name (`seen` are the names looked at).
-fn lost_name(wb: &Workbook, on: usize, expr: &Expr, names: &[DefinedName], seen: &mut HashSet<String>) -> bool {
+/// Whether a formula on the sheet `on` reads a name `wb` no longer defines and `before` did, itself or
+/// through another name (`seen` are the names looked at, each on the sheet it was looked for: two
+/// sheets may have each their own by one name).
+fn lost_name(wb: &Workbook, on: usize, expr: &Expr, before: &Workbook, seen: &mut HashSet<(usize, String)>) -> bool {
     // A name of a LAMBDA is called as a function is.
-    let mut read = kition_sheet_formula::given::of_others(expr);
+    let mut read: Vec<String> = given::of_others(expr).into_iter().map(|(name, _)| name).collect();
     // A name that INDIRECT is given in its text.
-    expr.walk(&mut |e| {
-        if let Expr::Call(function, args) = e
-            && function == "INDIRECT"
-            && let Some(Expr::Text(text)) = args.first()
-            && let Ok(Expr::Name(name)) = kition_sheet_formula::parse(text)
-        {
-            read.push((name, false));
-        }
-    });
-    read.iter().any(|(name, _)| {
-        if !seen.insert(name.to_lowercase()) {
-            return false;
-        }
+    read.extend(given::texts_given_to(expr, "INDIRECT").iter().filter_map(|text| match kition_sheet_formula::parse(text) {
+        Ok(Expr::Name(name)) => Some(name),
+        _ => None,
+    }));
+    read.iter().any(|name| {
         let (sheet, bare) = match name.split_once('!') {
             Some((sheet, bare)) => (wb.sheet_index(sheet.trim_matches('\'')).unwrap_or(on), bare),
             None => (on, name.as_str()),
         };
+        if !seen.insert((sheet, bare.to_lowercase())) {
+            return false;
+        }
         match wb.name(bare, sheet) {
             Some(definition) => {
-                kition_sheet_formula::parse(&definition.formula).is_ok_and(|expr| lost_name(wb, definition.scope.unwrap_or(on), &expr, names, seen))
+                kition_sheet_formula::parse(&definition.formula).is_ok_and(|expr| lost_name(wb, definition.scope.unwrap_or(on), &expr, before, seen))
             }
-            None => names.iter().any(|name| name.name.eq_ignore_ascii_case(bare)),
+            None => before.names.iter().any(|name| name.name.eq_ignore_ascii_case(bare) && read_on(before, name, wb, sheet)),
         }
     })
+}
+
+/// Whether the formulas of the sheet `sheet` of `wb` could read `name`, which `before` defines: a name
+/// of one sheet is not there for the formulas of the others.
+fn read_on(before: &Workbook, name: &DefinedName, wb: &Workbook, sheet: usize) -> bool {
+    let Some(scope) = name.scope else { return true };
+    let (Some(was), Some(is)) = (before.sheet(scope), wb.sheet(sheet)) else { return false };
+    if was.sheet_id != 0 && is.sheet_id != 0 { was.sheet_id == is.sheet_id } else { was.name.eq_ignore_ascii_case(&is.name) }
 }
 
 /// Whether the cells of `a` and `b` hold the same entries in the same places, whatever the results

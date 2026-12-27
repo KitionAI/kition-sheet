@@ -4,7 +4,7 @@
 
 use kition_sheet_core::{CellError, CellRef, Value};
 use kition_sheet_engine::{DocState, MemoryBlobs, Session, Version};
-use kition_sheet_model::{CalcMode, Cell, Formula, Workbook};
+use kition_sheet_model::{CalcMode, Cell, DefinedName, Formula, Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 fn run(s: &mut Session, command: &str, params: Json) -> Json {
@@ -167,6 +167,55 @@ fn a_deleted_name_is_not_one_the_formula_gives() {
     run(&mut s, "name.delete", json!({ "name": "rate" }));
     let shows = ["D1", "D2", "D3"].map(|cell| s.doc().unwrap().wb.sheet(0).unwrap().value(at(cell)));
     assert_eq!(shows, [Value::Number(250.0), Value::Error(CellError::Name), Value::Error(CellError::Ref)]);
+}
+
+/// Two sheets with a name `Rate` each, and a `Double` on the first that reads the first's.
+fn two_sheets(cells: &[(&str, &str, f64)]) -> Session {
+    let mut wb = workbook(false);
+    wb.sheets.push(Sheet::new("Other").into());
+    wb.number_sheets();
+    let name =
+        |name: &str, scope, formula: &str| DefinedName { name: name.into(), scope, formula: formula.into(), comment: String::new(), hidden: false };
+    wb.names =
+        vec![name("Rate", Some(0), "Sheet1!$A$1"), name("Double", Some(0), "Rate*2"), name("Rate", Some(1), "Sheet1!$A$1"), name("Spare", None, "1")];
+    for &(cell, text, result) in cells {
+        wb.sheet_mut(1).unwrap().set_cell(at(cell), formula(text, Some(result)));
+    }
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Pay".into()));
+    s
+}
+
+fn shows(s: &Session, sheet: usize, cell: &str) -> Value {
+    s.doc().unwrap().wb.sheet(sheet).unwrap().value(at(cell))
+}
+
+#[test]
+fn a_name_of_one_sheet_is_not_the_one_of_another() {
+    let mut s = two_sheets(&[("D1", "Sheet1!Double+Rate", 7.0), ("D2", "INDIRECT(\"Rate\")", 8.0), ("D3", "Sheet1!Double", 9.0)]);
+    let before = [7.0, 8.0, 9.0].map(Value::Number);
+    assert_eq!(["D1", "D2", "D3"].map(|cell| shows(&s, 1, cell)), before, "opened");
+    run(&mut s, "name.delete", json!({ "name": "Rate", "scope": "Other" }));
+    let left: Vec<Option<usize>> = s.doc().unwrap().wb.names.iter().filter(|name| name.name == "Rate").map(|name| name.scope).collect();
+    assert_eq!(left, [Some(0)], "the first sheet's stays");
+    // The formula reads the first sheet's before it reads the one that is gone.
+    assert_eq!(shows(&s, 1, "D1"), Value::Error(CellError::Name));
+    assert_eq!(shows(&s, 1, "D2"), Value::Error(CellError::Ref), "the name in a text");
+    assert_eq!(shows(&s, 1, "D3"), Value::Number(9.0), "one that reads only the first sheet's");
+}
+
+#[test]
+fn a_formula_keeps_its_result_when_the_name_it_says_was_never_there() {
+    let mut s =
+        held(&[("D1", "IFERROR(INDIRECT(\"Rate\"),A1)", Some(30.0)), ("D2", "LET(indirect,LAMBDA(x,LEN(x)),indirect(\"gone\"))", Some(40.0))]);
+    run(&mut s, "sheet.insert", json!({ "name": "Other" }));
+    run(&mut s, "name.define", json!({ "name": "Rate", "refersTo": "=Other!$A$1", "scope": "Other" }));
+    run(&mut s, "name.define", json!({ "name": "gone", "refersTo": "=Sheet1!$A$1" }));
+    // One that has nothing to do with them is made and deleted, and the one the text says is deleted.
+    run(&mut s, "name.define", json!({ "name": "spare", "refersTo": "=Sheet1!$A$1" }));
+    run(&mut s, "name.delete", json!({ "name": "spare" }));
+    run(&mut s, "name.delete", json!({ "name": "gone" }));
+    assert_eq!(["D1", "D2"].map(|cell| shows(&s, 0, cell)), [30.0, 40.0].map(Value::Number));
 }
 
 /// Sends `from`'s changes that `to` lacks.

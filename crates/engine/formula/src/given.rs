@@ -92,6 +92,24 @@ pub fn of_others(e: &Expr) -> Vec<(String, bool)> {
     out
 }
 
+/// The texts that `e` gives the function `function` first, where it calls that function and not a
+/// value of its own that is called so.
+pub fn texts_given_to(e: &Expr, function: &str) -> Vec<String> {
+    // Not the name of a function.
+    const OTHERS: &str = "\0";
+    let own = gives(e).then(|| named(e.clone(), &mut |name, of, called| if called && of.is_some() { OTHERS.to_owned() } else { name }));
+    let mut out = Vec::new();
+    own.as_ref().unwrap_or(e).walk(&mut |e| {
+        if let Expr::Call(called, args) = e
+            && called == function
+            && let Some(Expr::Text(text)) = args.first()
+        {
+            out.push(text.to_string());
+        }
+    });
+    out
+}
+
 /// Whether the formula gives names.
 fn gives(e: &Expr) -> bool {
     let mut gives = false;
