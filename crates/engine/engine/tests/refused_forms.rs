@@ -244,6 +244,10 @@ fn the_default_column_width_is_set_and_read_in_points() {
 
 /// Text to Columns puts its result where it is told to, on another sheet too, or nowhere: a place that
 /// names no cell was taken as the start of the range, and wrote over the text that it split.
+///
+/// A place on another sheet was refused here for a day. It is not one that names no cell: the declared
+/// calls of the command have had it all along (`destination: "Sheet3!B2"`, in the declarations that
+/// `kition-sheet-kit` holds apart), and it says plainly which cells are written.
 #[test]
 fn text_to_columns_refuses_what_it_does_not_read() {
     const COMMAND: &str = "data.textToColumns";
@@ -290,7 +294,6 @@ fn text_to_columns_refuses_what_it_does_not_read() {
 fn a_place_beside_the_range_names_a_cell() {
     let mut s = session();
     refused(&mut s, "view.freezePanes", json!({"cell": "B5", "top": "row 3"}), "`top` is a cell such as B3");
-}
     refused(&mut s, "select.set", json!({"range": "B2:C4", "active": 7}), "`active` is a cell such as B3");
 }
 
@@ -324,3 +327,4 @@ fn values_stay_in_the_range_named() {
     {
         assert_eq!(s.execute("range.setValues", json!({"range": range, "values": values})).unwrap(), json!({"cells": cells}), "{range}");
     }
+}

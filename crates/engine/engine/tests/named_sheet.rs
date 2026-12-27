@@ -536,6 +536,10 @@ fn a_place_beside_the_target_is_on_its_sheet() {
 }
 
 /// The cell that a new style is made of names its sheet, as every cell does.
+///
+/// It is no place beside a target, which `a_place_beside_the_target_is_on_its_sheet` refuses: the style
+/// is the workbook's, so there is no other sheet that the call acts on. The declared calls of the
+/// command have the form too (`fromCell: "Sheet2!B2"`).
 #[test]
 fn a_style_is_made_of_the_cell_of_the_sheet_it_names() {
     let mut s = book(&[]);
