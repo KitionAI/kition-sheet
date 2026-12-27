@@ -166,6 +166,18 @@ fn a_condition_in_the_place_of_another_does_not_stand_for_it() {
     }
 }
 
+/// The same of a filter with one condition.
+#[test]
+fn another_condition_does_not_stand_for_the_only_one() {
+    let read = |icons: &str| read_xlsx(&filtered(&format!(r#"<iconFilter iconSet="{icons}" iconId="0"/>"#))).unwrap().1;
+    let opened = read("3Arrows");
+    for (icons, lost, kept) in [("3Arrows", 0, 1), ("3Flags", 1, 0)] {
+        let now = read(icons);
+        let found = opened.outcomes_in(&now).into_iter().find(|one| one.told == "icon filters in AutoFilters are not supported").unwrap();
+        assert_eq!((found.lost, found.kept), (lost, kept), "{icons}");
+    }
+}
+
 /// A conditional format of the newer form is the one it is by its id, and by what it says where it has
 /// none, wherever its cells are: not by the cells it is told of with.
 #[test]

@@ -104,7 +104,7 @@ fn what_a_file_loses_is_told_when_it_opens() {
     // Beside a KDM state, as the editor opens it.
     let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
     let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
-    assert_eq!((told(&beside, Severity::Info), notice(&beside)), (kept.clone(), notice(&doc)));
+    assert_eq!((told(&beside, Severity::Warning), told(&beside, Severity::Info), notice(&beside)), (vec![], kept.clone(), notice(&doc)));
     // The chart sheet goes through an edit and a save, and so does the filter, which nobody changed:
     // who opens the file again is told the same.
     let first = notice(&doc);
@@ -117,7 +117,7 @@ fn what_a_file_loses_is_told_when_it_opens() {
     let sheet = part(&saved, "xl/worksheets/sheet1.xml").unwrap();
     assert!(sheet.contains(FILTER) && sheet.contains("r=\"A9\""), "{sheet}");
     let again = SheetDocument::open("Plan.xlsx", &saved).unwrap();
-    assert_eq!((told(&again, Severity::Info), notice(&again)), (kept, first));
+    assert_eq!((told(&again, Severity::Warning), told(&again, Severity::Info), notice(&again)), (vec![], kept, first));
     // Another condition in its place, and it is gone.
     doc.execute("data.filterBy", by_region()).unwrap();
     assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {ICONS}.")]);
