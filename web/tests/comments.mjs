@@ -201,6 +201,8 @@ try {
     const { page, kit, errors, until, host, markers, toasts, select, threads, write } = await open('role=commenter', seed)
     await kit.getByTestId('ribbon-tab-review').click()
     const add = kit.getByTestId('sheet-cmd-comment.add')
+    // The ribbon is drawn before the engine's list of commands is read, and until then no command can run.
+    await until(async () => (await add.count()) === 1 && !(await add.isDisabled()))
     step('a commenter gets New Comment', (await add.count()) === 1 && !(await add.isDisabled()))
     await select('C4')
     await add.click()
