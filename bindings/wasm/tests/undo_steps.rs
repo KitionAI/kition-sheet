@@ -351,7 +351,7 @@ fn a_host_s_change_is_no_step_of_the_person_s() {
     let mut doc = workbook();
     write(&mut doc, "B1", "From the workflow", &host);
     assert!(!doc.can_undo(), "the person has done nothing");
-    undo(&mut doc, "person");
+    assert!(doc.execute("edit.undo", json!({ "scope": "person" })).is_err(), "so there is nothing to undo");
     assert_eq!(value(&mut doc, "B1"), "From the workflow");
     assert!(doc.dirty(), "the file lacks the host's change");
 

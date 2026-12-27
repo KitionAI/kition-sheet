@@ -242,7 +242,7 @@ fn a_rule_of_which_some_columns_move_reads_the_same_cells() {
             "=B$1",
             "cell.insert",
             json!({ "range": "B3", "shift": "right" }),
-            told(&[("B2:C2", "B$1"), ("C3:D3", "B$1"), ("B4:C5", "B$1")]),
+            told(&[("B2:C2,B4:C5", "B$1"), ("C3:D3", "B$1")]),
             [("C2", "100"), ("D3", "100"), ("B5", "10")],
         ),
         // Each reads its own cell, wherever this went.
