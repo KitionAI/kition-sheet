@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use kition_sheet_core::RangeRef;
 use kition_sheet_engine::{DocState, Session, command_specs};
 use kition_sheet_model::{Sheet, Workbook};
 use serde_json::{Value as Json, json};
@@ -15,31 +16,60 @@ fn run(s: &mut Session, command: &str, params: Json) -> Json {
 
 /// What a call that names `Words` leaves.
 enum Outcome {
-    /// `Words` is changed.
+    /// `Words` is changed, and of its cells none but those the call names.
     Changes,
+    /// The same, for a command that writes or moves cells beside the ones it names: none but these.
+    Reaches(&'static str),
     /// Neither sheet is; the answer holds this, which is only on `Words`.
     Answers(&'static str),
     /// A new sheet, in view, made of what `Words` holds.
     NewSheet(&'static str),
 }
-use Outcome::{Answers, Changes, NewSheet};
+use Outcome::{Answers, Changes, NewSheet, Reaches};
 
-/// `Here`, in view, and `Words`, where `steps` were done.
+/// `Here`, in view, `Words`, where `steps` were done, and `Other`. Each has cells under and beside
+/// the ones that the calls name.
 fn book(steps: &[(&str, Json)]) -> Session {
     let mut s = Session::new();
     s.new_workbook();
-    run(&mut s, "sheet.rename", json!({ "name": "Here" }));
+    run(&mut s, "sheet.rename", json!({ "name": "Other" }));
+    let other = json!([["Region", "Sales", "Code"], ["Lisbon", 5, "q,1"], ["Ghent", 4, "r,2"], ["Lisbon", 5, "q,1"], ["Turin", 6, "s,3"]]);
+    run(&mut s, "range.setValues", json!({ "range": "A1", "values": other }));
+    run(&mut s, "sheet.insert", json!({ "name": "Here" }));
     let here = json!([["Region", "Sales", "Code"], ["Nord", 30, "z,9"], ["Ost", 10, "y,8"], ["Nord", 30, "z,9"], ["Sud", 20, "x,7"]]);
     run(&mut s, "range.setValues", json!({ "range": "A1", "values": here }));
     run(&mut s, "sheet.insert", json!({ "name": "Words" }));
     let words = json!([["Region", "Sales", "Code"], ["South", 3, "b,1"], ["East", 1, "a,2"], ["South", 3, "b,1"], ["West", 2, "c,3"]]);
     run(&mut s, "range.setValues", json!({ "range": "A1", "values": words }));
+    for sheet in ["Other", "Here", "Words"] {
+        run(&mut s, "sheet.activate", json!({ "sheet": sheet }));
+        for beside in ["A7", "F3"] {
+            run(&mut s, "cell.set", json!({ "cell": beside, "input": format!("{sheet} {beside}") }));
+        }
+    }
     for (command, params) in steps {
         run(&mut s, command, params.clone());
     }
     run(&mut s, "select.set", json!({ "range": "A1" }));
+    run(&mut s, "sheet.move", json!({ "sheet": "Other", "to": 2 }));
     run(&mut s, "sheet.activate", json!({ "sheet": "Here" }));
     s
+}
+
+/// The place that a call names, after its sheet.
+fn place(params: &Json) -> RangeRef {
+    let named = ["range", "cell", "rows", "cols"].iter().find_map(|key| params[key].as_str()).unwrap();
+    let cells = named.trim_start_matches("Words!");
+    RangeRef::parse(cells).or_else(|| RangeRef::parse(&format!("{cells}:{cells}"))).unwrap()
+}
+
+/// What a sheet shows: its cells, and what is known by cells.
+fn shown(sheet: &Sheet) -> String {
+    let cells: Vec<_> = sheet.cells.iter().collect();
+    format!(
+        "{cells:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?}",
+        sheet.merges, sheet.rows, sheet.cols, sheet.cond_formats, sheet.validations, sheet.hyperlinks, sheet.autofilter
+    )
 }
 
 type Call = (&'static str, Vec<(&'static str, Json)>, Json, Outcome);
@@ -65,7 +95,7 @@ fn calls() -> Vec<Call> {
         ("data.clearFilter", vec![filter(), filtered()], json!({ "cell": "Words!B1" }), Changes),
         ("data.filterValues", vec![filter()], json!({ "cell": "Words!A1" }), Answers("West")),
         ("data.removeDuplicates", vec![], json!({ "range": "Words!A1:C5" }), Changes),
-        ("data.textToColumns", vec![], json!({ "range": "Words!C2:C5", "delimiters": [","] }), Changes),
+        ("data.textToColumns", vec![], json!({ "range": "Words!C2:C5", "delimiters": [","] }), Reaches("C2:D5")),
         ("data.validation", vec![], json!({ "range": "Words!B2:B5", "kind": "list", "value": "1,2,3" }), Changes),
         (
             "data.validate",
@@ -78,7 +108,7 @@ fn calls() -> Vec<Call> {
         ("data.ungroup", vec![grouped()], json!({ "rows": "Words!2:3" }), Changes),
         ("data.hideDetail", vec![grouped()], json!({ "rows": "Words!2:3" }), Changes),
         ("data.showDetail", vec![grouped(), ("data.hideDetail", json!({ "rows": "2:3" }))], json!({ "rows": "Words!2:3" }), Changes),
-        ("data.subtotal", vec![], json!({ "range": "Words!A1:C5", "groupBy": "A", "columns": ["B"] }), Changes),
+        ("data.subtotal", vec![], json!({ "range": "Words!A1:C5", "groupBy": "A", "columns": ["B"] }), Reaches("A1:F10")),
         ("data.fromTableRange", vec![], json!({ "range": "Words!A1:C5" }), NewSheet("West")),
         ("drawing.insert", vec![], json!({ "kind": "chart", "range": "Words!A1:B5", "chart": chart }), Changes),
         ("chart.insert", vec![], json!({ "kind": "column", "range": "Words!A1:B5" }), Changes),
@@ -103,7 +133,7 @@ fn calls() -> Vec<Call> {
         ("edit.fillUp", vec![], json!({ "range": "Words!A2:A3" }), Changes),
         ("edit.fillLeft", vec![], json!({ "range": "Words!A2:B2" }), Changes),
         ("edit.fillSeries", vec![], json!({ "range": "Words!B2:B5" }), Changes),
-        ("edit.smartFill", vec![("cell.set", json!({ "cell": "D2", "input": "b" }))], json!({ "range": "Words!D2" }), Changes),
+        ("edit.smartFill", vec![("cell.set", json!({ "cell": "D2", "input": "b" }))], json!({ "range": "Words!D2" }), Reaches("D2:D5")),
         ("table.insert", vec![], json!({ "range": "Words!A1:C5" }), Changes),
         ("table.formatAs", vec![], json!({ "range": "Words!A1:C5" }), Changes),
         ("table.resize", vec![table()], json!({ "range": "Words!A1:D5" }), Changes),
@@ -122,12 +152,12 @@ fn calls() -> Vec<Call> {
         ("column.autofitWidth", vec![("column.setWidth", json!({ "cols": "B", "width": 300 }))], json!({ "cols": "Words!B" }), Changes),
         ("column.hide", vec![], json!({ "cols": "Words!B:C" }), Changes),
         ("column.show", vec![("column.hide", json!({ "cols": "B:C" }))], json!({ "cols": "Words!B:C" }), Changes),
-        ("row.insert", vec![], json!({ "rows": "Words!2:2" }), Changes),
-        ("row.delete", vec![], json!({ "rows": "Words!2:2" }), Changes),
-        ("column.insert", vec![], json!({ "cols": "Words!B:B" }), Changes),
-        ("column.delete", vec![], json!({ "cols": "Words!B:B" }), Changes),
-        ("cell.insert", vec![], json!({ "range": "Words!A2" }), Changes),
-        ("cell.delete", vec![], json!({ "range": "Words!A2" }), Changes),
+        ("row.insert", vec![], json!({ "rows": "Words!2:2" }), Reaches("2:1048576")),
+        ("row.delete", vec![], json!({ "rows": "Words!2:2" }), Reaches("2:1048576")),
+        ("column.insert", vec![], json!({ "cols": "Words!B:B" }), Reaches("B:XFD")),
+        ("column.delete", vec![], json!({ "cols": "Words!B:B" }), Reaches("B:XFD")),
+        ("cell.insert", vec![], json!({ "range": "Words!A2" }), Reaches("A2:A1048576")),
+        ("cell.delete", vec![], json!({ "range": "Words!A2" }), Reaches("A2:A1048576")),
         ("formula.autoSum", vec![], json!({ "range": "Words!B2:B6" }), Changes),
         ("formula.tracePrecedents", vec![total()], json!({ "cell": "Words!E1" }), Answers("B2:B5")),
         ("formula.traceDependents", vec![total()], json!({ "cell": "Words!B2" }), Answers("E1")),
@@ -251,11 +281,36 @@ fn a_call_acts_on_the_sheet_its_place_names() {
             }
         };
         let d = s.doc().unwrap();
-        if d.wb.sheets[0] != before.sheets[0] {
-            wrong.push(format!("{command} {params}: changed the sheet in view"));
+        for (index, sheet) in [(0, "the sheet in view"), (2, "a third sheet")] {
+            if d.wb.sheet_by_id(before.sheets[index].sheet_id).and_then(|at| d.wb.sheet(at)) != before.sheet(index) {
+                wrong.push(format!("{command} {params}: changed {sheet}"));
+            }
+        }
+        // The cells changed are those named, and what they became is what the command makes of them
+        // with their sheet in view.
+        let given = place(&params);
+        let within = |reach: &str| if reach.is_empty() { given } else { RangeRef::parse(reach).unwrap() };
+        let reach = match outcome {
+            Changes => Some(within("")),
+            Reaches(reach) => Some(within(reach)),
+            Answers(_) | NewSheet(_) => None,
+        };
+        let changed = before.sheets[1].cells.diff(&d.wb.sheets[1].cells);
+        let outside: Vec<String> = changed.iter().filter(|cell| !reach.is_some_and(|reach| reach.contains(**cell))).map(|cell| cell.a1()).collect();
+        if !outside.is_empty() && !matches!(outcome, NewSheet(_)) {
+            wrong.push(format!("{command} {params}: changed {} beside the cells named", outside.join(",")));
+        }
+        if !matches!(outcome, NewSheet(_)) {
+            let mut there = book(&steps);
+            run(&mut there, "sheet.activate", json!({ "sheet": "Words" }));
+            let bare: Json = serde_json::from_str(&params.to_string().replace("Words!", "")).unwrap();
+            run(&mut there, command, bare);
+            if shown(&d.wb.sheets[1]) != shown(&there.doc().unwrap().wb.sheets[1]) {
+                wrong.push(format!("{command} {params}: is not what the call makes with Words in view"));
+            }
         }
         match outcome {
-            Changes if d.wb.sheets[1] == before.sheets[1] => wrong.push(format!("{command} {params}: changed nothing on Words")),
+            Changes | Reaches(_) if d.wb.sheets[1] == before.sheets[1] => wrong.push(format!("{command} {params}: changed nothing on Words")),
             Answers(text) if !answer.contains(text) => wrong.push(format!("{command} {params}: answered {answer}, without {text}")),
             NewSheet(text) => {
                 let made = d.wb.active().map(|sheet| format!("{:?}", sheet.cells.iter().collect::<Vec<_>>())).unwrap_or_default();
@@ -264,13 +319,163 @@ fn a_call_acts_on_the_sheet_its_place_names() {
                 }
                 continue;
             }
-            Changes | Answers(_) => {}
+            Changes | Reaches(_) | Answers(_) => {}
         }
         if d.wb.active_sheet != 0 || d.selection != selection {
             wrong.push(format!("{command} {params}: moved the view to sheet {} {:?}", d.wb.active_sheet, d.selection));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A defined name brings its sheet: the call is the one that names the cells themselves.
+#[test]
+fn a_defined_name_brings_its_sheet() {
+    let mut wrong = Vec::new();
+    let mut tried = 0;
+    for (command, steps, params, outcome) in calls() {
+        let Some(cells) = params["range"].as_str().filter(|_| !matches!(outcome, NewSheet(_))) else { continue };
+        tried += 1;
+        let named = |refers_to: &str, range: &str| {
+            let mut s = book(&steps);
+            // On the sheet the call goes to, the name is another's.
+            let name = |refers_to: String, scope: &str| json!({ "name": "Figures", "refersTo": refers_to, "scope": scope });
+            run(&mut s, "name.define", name(refers_to.to_string(), "Here"));
+            run(&mut s, "name.define", name("=Words!$F$3".to_string(), "Words"));
+            let before = s.doc().unwrap().wb.clone();
+            let mut call = params.clone();
+            call["range"] = json!(range);
+            let answer = s.execute(command, call).map_err(|error| error.to_string());
+            let wb = &s.doc().unwrap().wb;
+            (answer, wb.sheets[0] == before.sheets[0], wb.sheets[2] == before.sheets[2], shown(&wb.sheets[1]))
+        };
+        let refers_to = format!("=Words!{}", place(&params).a1());
+        let (own, called) = (named(&refers_to, cells), named(&refers_to, "Figures"));
+        if called != own {
+            wrong.push(format!("{command} {params}: by its cells {own:?}\n by their name {called:?}"));
+        }
+    }
+    assert!(tried > 60, "{tried}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Several areas are of one sheet, a comma and a `!` in its quoted name read as the name's.
+#[test]
+fn areas_of_two_sheets_are_refused() {
+    let mut s = book(&[]);
+    // A name that the call would be read as, when its quotes are not looked for.
+    run(&mut s, "sheet.insert", json!({ "name": "Here!A1,Words" }));
+    run(&mut s, "sheet.activate", json!({ "sheet": "Here" }));
+    let before = s.doc().unwrap().wb.clone();
+    for (command, params) in [
+        ("range.fill", json!({ "range": "Here!A1,Words!B1", "input": "x" })),
+        ("range.fill", json!({ "range": "A1,Words!B1", "input": "x" })),
+        ("format.bold", json!({ "range": "Words!A1,Here!B1,Words!C1" })),
+        ("row.hide", json!({ "rows": "Here!2,Words!4" })),
+    ] {
+        let error = s.execute(command, params.clone()).expect_err(command).to_string();
+        assert!(error.contains("cells of two sheets"), "{command} {params}: {error}");
+        assert!(*s.doc().unwrap().wb == *before, "{command} {params}: changed the workbook");
+    }
+    let changed = |s: &mut Session, range: &str| -> Vec<(String, Vec<String>)> {
+        let before = s.doc().unwrap().wb.clone();
+        run(s, "range.fill", json!({ "range": range, "input": "x" }));
+        let after = &s.doc().unwrap().wb;
+        let cells = |index: usize| before.sheets[index].cells.diff(&after.sheets[index].cells).iter().map(|cell| cell.a1()).collect::<Vec<_>>();
+        (0..after.sheets.len()).map(|index| (after.sheets[index].name.clone(), cells(index))).filter(|(_, cells)| !cells.is_empty()).collect()
+    };
+    let on = |sheet: &str, cells: &[&str]| vec![(sheet.to_string(), cells.iter().map(ToString::to_string).collect())];
+    assert_eq!(changed(&mut s, "'Here!A1,Words'!B1"), on("Here!A1,Words", &["B1"]));
+    assert_eq!(changed(&mut s, "Words!A2,C2"), on("Words", &["A2", "C2"]));
+    assert_eq!(changed(&mut s, "Words!A3, words!C3"), on("Words", &["A3", "C3"]));
+    run(&mut s, "sheet.rename", json!({ "sheet": "Other", "name": "It's, all" }));
+    assert_eq!(changed(&mut s, "'It''s, all'!A2,'It''s, all'!B4"), on("It's, all", &["A2", "B4"]));
+}
+
+/// Rows are never taken from columns, nor from what is no text: a call that did either took the
+/// whole sheet, or the selection.
+#[test]
+fn rows_and_columns_are_named_in_their_own_words() {
+    let mut s = book(&[]);
+    let before = s.doc().unwrap().wb.clone();
+    for (command, params) in [
+        ("row.delete", json!({ "rows": "Words!B:B" })),
+        ("row.delete", json!({ "rows": "B" })),
+        ("row.delete", json!({ "range": "Words!B:B" })),
+        ("row.delete", json!({ "rows": 5 })),
+        ("row.delete", json!({ "rows": ["2:3"] })),
+        ("row.delete", json!({ "cols": "B:B" })),
+        ("row.delete", json!({ "rows": "2:2", "count": "3" })),
+        ("row.insert", json!({ "rows": "B:B" })),
+        ("row.insert", json!({ "rows": 5 })),
+        ("column.delete", json!({ "cols": "Words!2:3" })),
+        ("column.delete", json!({ "cols": "2" })),
+        ("column.delete", json!({ "range": "2:3" })),
+        ("column.delete", json!({ "cols": 2 })),
+        ("column.delete", json!({ "rows": "2:3" })),
+        ("column.insert", json!({ "cols": "2:3" })),
+        ("row.hide", json!({ "rows": "B:B" })),
+        ("row.hide", json!({ "cols": "B:B" })),
+        ("column.hide", json!({ "cols": "2:3" })),
+        ("column.setWidth", json!({ "rows": "2:3", "width": 90 })),
+        ("data.group", json!({ "rows": "B:B" })),
+        ("page.printTitles", json!({ "rows": "B:B" })),
+        ("page.printTitles", json!({ "cols": "2:3" })),
+    ] {
+        assert!(s.execute(command, params.clone()).is_err(), "{command} {params}");
+        assert!(*s.doc().unwrap().wb == *before, "{command} {params}: changed the workbook");
+    }
+}
+
+/// A table is found by its name on every sheet; a name that no table has is refused, and the region
+/// in view stays.
+#[test]
+fn a_table_named_is_the_one_changed() {
+    let table = ("table.insert", json!({ "range": "A1:C5", "name": "Sales" }));
+    for (command, params, cells) in [
+        ("table.removeDuplicates", json!({ "table": "Sales" }), "A4:C5"),
+        ("table.resize", json!({ "table": "Sales", "range": "A1:D5" }), "D1"),
+        ("table.resize", json!({ "table": "Sales", "range": "Words!A1:D5" }), "D1"),
+    ] {
+        let mut s = book(std::slice::from_ref(&table));
+        let before = s.doc().unwrap().wb.clone();
+        run(&mut s, command, params.clone());
+        let after = s.doc().unwrap().wb.clone();
+        assert!(after.sheets[0] == before.sheets[0] && after.sheets[2] == before.sheets[2], "{command} {params}");
+        let changed = before.sheets[1].cells.diff(&after.sheets[1].cells).into_iter().map(RangeRef::cell).reduce(|a, b| a.union(&b));
+        assert_eq!(changed.map(|range| range.a1()).as_deref(), Some(cells), "{command} {params}");
+        assert_ne!(after.sheets[1].tables[0].range, before.sheets[1].tables[0].range, "{command} {params}");
+        for (key, value, says) in [("table", "Sails", "Sails"), ("range", "Here!A1:C5", "another sheet")] {
+            let mut other = params.clone();
+            other[key] = json!(value);
+            let error = s.execute(command, other.clone()).expect_err(command).to_string();
+            assert!(error.contains(says), "{command} {other}: {error}");
+            assert!(*s.doc().unwrap().wb == *after, "{command} {other}: changed the workbook");
+        }
+    }
+}
+
+/// What a command starts from is the first cell it is given, not the active one of the sheet in view.
+#[test]
+fn a_format_is_stepped_from_the_cell_named() {
+    let mut s = book(&[
+        ("format.numberFormat", json!({ "range": "B2", "code": "0.0%" })),
+        ("format.fontSize", json!({ "range": "B2", "fontSize": 20 })),
+        ("format.bold", json!({ "range": "B2", "bold": true })),
+        ("format.alignRight", json!({ "range": "B2" })),
+    ]);
+    let style = |s: &Session, cell: &str| {
+        let wb = &s.doc().unwrap().wb;
+        wb.styles.get(wb.sheets[1].style_id(kition_sheet_core::CellRef::parse(cell).unwrap())).clone()
+    };
+    run(&mut s, "format.increaseDecimal", json!({ "range": "Words!B2" }));
+    assert_eq!(style(&s, "B2").num_fmt.as_str(), "0.00%");
+    run(&mut s, "format.decreaseDecimal", json!({ "range": "Words!B2" }));
+    assert_eq!(style(&s, "B2").num_fmt.as_str(), "0.0%");
+    assert_eq!(run(&mut s, "format.increaseFontSize", json!({ "range": "Words!B2" })), json!({ "fontSize": 22.0 }));
+    assert_eq!(run(&mut s, "format.bold", json!({ "range": "Words!B2" })), json!({ "bold": false }));
+    run(&mut s, "format.alignRight", json!({ "range": "Words!B2" }));
+    assert_eq!(style(&s, "B2").align.h, kition_sheet_model::HAlign::General);
 }
 
 #[test]

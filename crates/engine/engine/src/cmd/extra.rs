@@ -807,11 +807,11 @@ fn table_resize(s: &mut Session, p: &Json) -> Result<Json> {
     let si = d.wb.active_sheet;
     let sh = d.wb.sheet(si).ok_or(EngineError::NoDocument)?;
     let r = resize_range(text, &sh.name).ok_or_else(|| EngineError::Other("Enter a valid range on this sheet.".into()))?;
+    // A table named is on this sheet: the call goes to its sheet (`elsewhere`).
     let ti = match str_param(p, "table") {
-        Some(n) => sh.tables.iter().position(|t| t.name.eq_ignore_ascii_case(n)),
-        None => sh.tables.iter().position(|t| t.range.contains(d.selection.active)),
-    }
-    .ok_or_else(|| bad("table.resize", "select a cell in a table"))?;
+        Some(n) => sh.tables.iter().position(|t| t.name.eq_ignore_ascii_case(n)).ok_or_else(|| bad("table", format!("no table named `{n}`")))?,
+        None => sh.tables.iter().position(|t| t.range.contains(d.selection.active)).ok_or_else(|| bad("table.resize", "select a cell in a table"))?,
+    };
     if sh.tables.iter().enumerate().any(|(i, t)| i != ti && t.range.intersects(&r)) {
         return Err(EngineError::Other("A table can't overlap another table.".into()));
     }
@@ -847,10 +847,14 @@ fn table_resize(s: &mut Session, p: &Json) -> Result<Json> {
 fn table_remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
     let d = s.doc()?;
     let si = d.wb.active_sheet;
-    let found = d.wb.sheet(si).and_then(|sh| match str_param(p, "table") {
-        Some(n) => sh.tables.iter().position(|t| t.name.eq_ignore_ascii_case(n)),
-        None => sh.tables.iter().position(|t| t.range.contains(d.selection.active)),
-    });
+    // The table a call names, by its name or by cells, else the one around the active cell. A name no
+    // table has is refused: the region in view was not asked for.
+    let within = |c: CellRef| d.wb.sheet(si).and_then(|sh| sh.tables.iter().position(|t| t.range.contains(c)));
+    let found = match str_param(p, "table") {
+        Some(n) => Some(d.wb.table(n).filter(|(sheet, _)| *sheet == si).ok_or_else(|| bad("table", format!("no table named `{n}`")))?.1),
+        None if p.get("range").is_some() => within(target_range(s, p)?.start),
+        None => within(d.selection.active),
+    };
     let Some(ti) = found else { return s.execute("data.removeDuplicates", p.clone()) };
     let Some(t) = d.wb.sheet(si).and_then(|sh| sh.tables.get(ti)).cloned() else { return Err(EngineError::NoDocument) };
     let Some(data) = t.data_range() else { return Ok(json!({"removed": 0})) };

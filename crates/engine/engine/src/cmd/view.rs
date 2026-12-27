@@ -1,6 +1,6 @@
 //! View tab (sheet view state that's saved with the file) and Page Layout settings.
 
-use kition_sheet_core::{CellRef, RangeRef};
+use kition_sheet_core::CellRef;
 use kition_sheet_model::{Color, Orientation};
 use serde_json::{Value as Json, json};
 
@@ -479,18 +479,15 @@ fn print_area(s: &mut Session, p: &Json) -> Result<Json> {
 fn print_titles(s: &mut Session, p: &Json) -> Result<Json> {
     let si = target_sheet(s, p)?;
     // Left out (or null) is none; a value that is not rows ("1:2") or columns ("A:B") is refused.
-    let lines = |key: &str, example: &str| -> Result<Option<RangeRef>> {
+    let lines = |key: &str, rows: bool| -> Result<Option<(u32, u32)>> {
+        let example = if rows { "rows such as \"1:2\"" } else { "columns such as \"A:B\"" };
         match p.get(key) {
             None | Some(Json::Null) => Ok(None),
-            Some(v) => v
-                .as_str()
-                .and_then(|t| RangeRef::parse(split_sheet(t).1))
-                .map(Some)
-                .ok_or_else(|| bad("page.printTitles", format!("`{key}` is {example}, got {v}"))),
+            Some(Json::String(text)) if text.contains(':') => lines_named(key, split_sheet(text).1, rows).map(Some),
+            Some(v) => Err(bad("page.printTitles", format!("`{key}` is {example}, got {v}"))),
         }
     };
-    let rows = lines("rows", "rows such as \"1:2\"")?.map(|r| (r.start.row, r.end.row));
-    let cols = lines("cols", "columns such as \"A:B\"")?.map(|r| (r.start.col, r.end.col));
+    let (rows, cols) = (lines("rows", true)?, lines("cols", false)?);
     edit(s, |cx| {
         let pr = &mut cx.sheet_mut(si)?.print;
         pr.title_rows = rows;

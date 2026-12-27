@@ -300,12 +300,9 @@ pub fn target_ranges(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
         return Ok(vec![named.range]);
     }
     if let Some(r) = str_param(p, "range").or_else(|| str_param(p, "cell")) {
-        let (_, body) = split_sheet(r);
-        let mut out = Vec::new();
-        for part in body.split(',') {
-            out.push(RangeRef::parse(part).ok_or_else(|| bad("range", format!("not a range or a defined name: `{part}`")))?);
-        }
-        return Ok(out);
+        let (_, parts) = areas("range", r)?;
+        let area = |part: &str| RangeRef::parse(part).ok_or_else(|| bad("range", format!("not a range or a defined name: `{part}`")));
+        return parts.into_iter().map(area).collect();
     }
     Ok(s.doc()?.selection.ranges.clone())
 }
@@ -315,8 +312,9 @@ pub fn target_ranges(s: &Session, p: &Json) -> Result<Vec<RangeRef>> {
 /// the call names. `None` for A1 references, and for text no name in scope has.
 pub fn defined_range(s: &Session, p: &Json) -> Result<Option<formulas::NamedRange>> {
     let Some(text) = str_param(p, "range") else { return Ok(None) };
-    let (_, body) = split_sheet(text);
-    if body.split(',').all(|part| RangeRef::parse(part).is_some()) {
+    let (_, parts) = areas("range", text)?;
+    let &[body] = parts.as_slice() else { return Ok(None) };
+    if RangeRef::parse(body).is_some() {
         return Ok(None);
     }
     let context = context_sheet(s, p)?;
@@ -361,7 +359,7 @@ const PLACES: [&str; 4] = ["range", "cell", "rows", "cols"];
 pub(crate) fn call_sheet(d: &DocState, p: &Json) -> Result<Option<usize>> {
     let mut named = sheet_param(d, p)?.map(|index| ("sheet", index));
     for key in PLACES {
-        let Some(name) = place_sheet(p, key) else { continue };
+        let Some(name) = place_sheet(p, key)? else { continue };
         let index = d.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")))?;
         match named {
             Some((other, first)) if first != index => return Err(bad(key, format!("`{other}` and `{key}` name different sheets"))),
@@ -386,10 +384,25 @@ fn sheet_param(d: &DocState, p: &Json) -> Result<Option<usize>> {
 
 /// The name the place `key` gives its sheet. `rows` and `cols` are places when they are lines
 /// (`Data!2:5`, `Data!B`): in a pivot table they are fields.
-fn place_sheet(p: &Json, key: &str) -> Option<String> {
-    let (name, body) = split_sheet(str_param(p, key)?);
-    let line = |part: &str| RangeRef::parse(part.trim()).is_some() || RangeRef::parse(&format!("{0}:{0}", part.trim())).is_some();
-    name.filter(|_| !matches!(key, "rows" | "cols") || body.split(',').all(line))
+fn place_sheet(p: &Json, key: &str) -> Result<Option<String>> {
+    let Some(text) = str_param(p, key) else { return Ok(None) };
+    let (name, parts) = areas(key, text)?;
+    let line = |part: &&str| RangeRef::parse(part.trim()).is_some() || RangeRef::parse(&format!("{0}:{0}", part.trim())).is_some();
+    Ok(name.filter(|_| !matches!(key, "rows" | "cols") || parts.iter().all(line)))
+}
+
+/// The first and the last line that `text` names for `key`, a command's `rows` or `cols`: whole lines
+/// (`3:5`, `B:D`), one line (`3`, `B`), or cells, for the lines they are in. Whole lines of the other
+/// kind are refused: a column is in every row, so taking its rows would take the sheet.
+pub(crate) fn lines_named(key: &str, text: &str, rows: bool) -> Result<(u32, u32)> {
+    let example = if rows { "rows such as \"3:5\" or \"3\"" } else { "columns such as \"B:D\" or \"B\"" };
+    let part = text.trim();
+    let named = RangeRef::parse(part).or_else(|| RangeRef::parse(&format!("{part}:{part}")));
+    match named {
+        Some(r) if rows && (r.is_full_rows() || !r.is_full_cols()) => Ok((r.start.row, r.end.row)),
+        Some(r) if !rows && (r.is_full_cols() || !r.is_full_rows()) => Ok((r.start.col, r.end.col)),
+        _ => Err(bad(key, format!("`{key}` is {example}, got `{text}`"))),
+    }
 }
 
 /// Refuses the place `key` when it names another sheet than `sheet`, the one the call acts on: such
@@ -433,15 +446,26 @@ const IN_VIEW: [&str; 19] = [
 ];
 
 /// The sheet a command of the sheet in view ([`IN_VIEW`]) is to work on instead: the one its call
-/// names, when that is not in view.
-pub(crate) fn elsewhere(s: &Session, id: &str, p: &Json) -> Result<Option<usize>> {
-    match s.active() {
-        Some(d) if IN_VIEW.contains(&id) => Ok(call_sheet(d, p)?.filter(|index| *index != d.wb.active_sheet)),
-        _ => Ok(None),
+/// names, with a place or a table, when that is not in view. A `range` that is a defined name is
+/// read here, where the call is made, and is its cells from here on: on the sheet the command goes
+/// to, the same name may be another's.
+pub(crate) fn elsewhere(s: &Session, id: &str, p: &mut Json) -> Result<Option<usize>> {
+    let Some(d) = s.active().filter(|_| IN_VIEW.contains(&id)) else { return Ok(None) };
+    let mut named = call_sheet(d, p)?;
+    if let Some(cells) = defined_range(s, p)? {
+        named = Some(cells.sheet);
+        p["range"] = Json::from(cells.range.a1());
+        p["sheet"] = Json::from(cells.sheet);
     }
+    if let Some((table, _)) = str_param(p, "table").and_then(|name| d.wb.table(name)) {
+        if named.is_some_and(|sheet| sheet != table) {
+            return Err(bad("table", "`table` is on another sheet than the cells the call names"));
+        }
+        named = Some(table);
+    }
+    Ok(named.filter(|sheet| *sheet != d.wb.active_sheet))
 }
 
-/// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`).
 /// The sheet a maker puts its object on: the one `sheet` names, else the one the cell parameter
 /// `key` names (`Sheet2!B3`), else the active sheet. Other places (a chart's data) do not choose it.
 /// The two naming different sheets is refused.
@@ -458,11 +482,42 @@ pub(crate) fn sheet_of(s: &Session, p: &Json, key: &str) -> Result<usize> {
     Ok(sheet)
 }
 
+/// `'My Sheet'!A1` → (`Some("My Sheet")`, `A1`), for one area; [`areas`] reads several.
 pub(crate) fn split_sheet(r: &str) -> (Option<String>, &str) {
-    match r.rsplit_once('!') {
-        Some((sh, body)) => (Some(sh.trim_matches('\'').replace("''", "'")), body),
-        None => (None, r),
+    let Some((name, body)) = r.rsplit_once('!') else { return (None, r) };
+    let quoted = name.strip_prefix('\'').and_then(|name| name.strip_suffix('\''));
+    (Some(quoted.unwrap_or(name).replace("''", "'")), body)
+}
+
+/// The areas `text`, the place `key`, names (`B2:C9`, `Data!A1:B5,D1:E5`) after their sheet, and that
+/// sheet. A comma or a `!` in a quoted sheet's name is of the name. The sheet stands before the
+/// first area and is every area's, so one that names another is refused.
+pub(crate) fn areas<'a>(key: &str, text: &'a str) -> Result<(Option<String>, Vec<&'a str>)> {
+    // A quoted name begins its area; a doubled quote in it is one of its characters.
+    let (mut parts, mut begin, mut quoted) = (Vec::new(), 0, false);
+    for (at, c) in text.char_indices() {
+        match c {
+            '\'' if quoted || text[begin..at].trim().is_empty() || text[..at].ends_with('\'') => quoted = !quoted,
+            ',' if !quoted => {
+                parts.push(&text[begin..at]);
+                begin = at + 1;
+            }
+            _ => {}
+        }
     }
+    parts.push(&text[begin..]);
+    let (mut sheet, mut bodies) = (None, Vec::with_capacity(parts.len()));
+    for (index, part) in parts.into_iter().enumerate() {
+        let (name, body) = split_sheet(if index == 0 { part } else { part.trim_start() });
+        match (&sheet, name) {
+            (_, name) if index == 0 => sheet = name,
+            (_, None) => {}
+            (Some(first), Some(name)) if name.eq_ignore_ascii_case(first) => {}
+            _ => return Err(bad(key, format!("`{text}` names cells of two sheets: a call acts on one, named before its first cells"))),
+        }
+        bodies.push(body);
+    }
+    Ok((sheet, bodies))
 }
 
 /// The cell an address names, its sheet aside: the one reading of a cell parameter, for the check of

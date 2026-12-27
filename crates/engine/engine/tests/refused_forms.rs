@@ -285,9 +285,42 @@ fn text_to_columns_refuses_what_it_does_not_read() {
     assert_eq!(read(&s, "B4:E4"), ["2026", "12", "26", "Rent"]);
 }
 
-/// A freeze's `top` that names no cell is refused too.
+/// A freeze's `top` and a selection's `active` that name no cell are refused too.
 #[test]
 fn a_place_beside_the_range_names_a_cell() {
     let mut s = session();
     refused(&mut s, "view.freezePanes", json!({"cell": "B5", "top": "row 3"}), "`top` is a cell such as B3");
 }
+    refused(&mut s, "select.set", json!({"range": "B2:C4", "active": 7}), "`active` is a cell such as B3");
+}
+
+/// A part that begins like a formula and is none stays the text it was: the cell was emptied, with
+/// what was in it, and the command said that all was well.
+#[test]
+fn a_split_part_that_is_no_formula_is_text() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "A1:D1", "values": [["ok,=1+,=1+2", "old", "older", "beside"]]})).unwrap();
+    s.execute("data.textToColumns", json!({"range": "A1", "delimiters": [","]})).unwrap();
+    let sheet = s.doc().unwrap().wb.active().unwrap();
+    let read = |cell: &str| sheet.cell(kition_sheet_core::CellRef::parse(cell).unwrap()).unwrap();
+    assert_eq!((read("A1").value.display(), read("B1").value.display()), ("ok".into(), "=1+".into()));
+    assert!(read("B1").formula.is_none() && read("C1").formula.is_some());
+    assert_eq!((read("C1").value.display(), read("D1").value.display()), ("3".into(), "beside".into()));
+}
+
+/// The values of a range named are for its cells: more of them wrote the cells beside it. From one
+/// cell they take as many as they are, and none is left out at the edge of the sheet.
+#[test]
+fn values_stay_in_the_range_named() {
+    let mut s = session();
+    s.execute("range.setValues", json!({"range": "A1", "values": [["a", "b", "beside"], ["under", "e", "f"]]})).unwrap();
+    for values in [json!([["x", "y", "z"]]), json!([["x", "y"], ["z"]]), json!([["x"], ["y"]])] {
+        refused(&mut s, "range.setValues", json!({"range": "A1:B1", "values": values}), "more than A1:B1 has");
+    }
+    refused(&mut s, "range.setValues", json!({"range": "XFD1", "values": [["x", "y"]]}), "do not fit on the sheet from XFD1");
+    refused(&mut s, "range.setValues", json!({"range": "A1048576", "values": ["x", "y"]}), "do not fit on the sheet from A1048576");
+    for (range, values, cells) in
+        [("A1:B1", json!([["x", "y"]]), 2), ("A1:C2", json!([["x"], ["y", "z"]]), 3), ("B1", json!([["x", "y"], ["z", "w"]]), 4)]
+    {
+        assert_eq!(s.execute("range.setValues", json!({"range": range, "values": values})).unwrap(), json!({"cells": cells}), "{range}");
+    }

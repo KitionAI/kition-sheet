@@ -1274,8 +1274,11 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
             }
         }
         for (c, t) in out {
-            // A piece that is no formula stays as the text it was.
-            let cell = super::edit::input_to_cell(&t, to, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(t.as_str()))));
+            // A part that begins like a formula and is none (`=1+`) is the text it was.
+            let cell = super::edit::input_to_cell(&t, to, c, &mut cx.wb).unwrap_or_else(|_| {
+                let style = cx.wb.sheet(to).map(|sh| sh.style_id(c)).unwrap_or_default();
+                Some(Cell { value: Value::text(t.as_str()), formula: None, style, rich: None })
+            });
             let shm = cx.sheet_mut(to)?;
             match cell {
                 Some(x) => shm.set_cell(c, x),
@@ -1348,7 +1351,7 @@ pub(crate) fn operator_param(command: &str, given: Option<&str>, default: CfOper
 }
 
 /// `r` minus `cut`, as up to four non-overlapping rectangles.
-pub(super) fn subtract_range(r: RangeRef, cut: &RangeRef) -> Vec<RangeRef> {
+pub(crate) fn subtract_range(r: RangeRef, cut: &RangeRef) -> Vec<RangeRef> {
     let Some(i) = r.intersection(cut) else { return vec![r] };
     let mut out = Vec::new();
     if i.start.row > r.start.row {

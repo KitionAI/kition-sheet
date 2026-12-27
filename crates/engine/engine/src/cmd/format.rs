@@ -306,20 +306,33 @@ pub(crate) fn restyle_runs(cx: &mut Ctx<'_>, sheet: usize, c: CellRef, old: Styl
     Ok(())
 }
 
-/// The style of the active cell (what toggles read).
+/// The style of the active cell.
 pub(crate) fn active_style(s: &Session) -> Result<Style> {
-    let d = s.doc()?;
-    let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
-    Ok(d.wb.styles.get(sh.style_id(d.selection.active)).clone())
+    addressed_style(s, &Json::Null)
+}
+
+/// The cell whose format a call starts from when it flips or steps one (Bold, Increase Decimal): the
+/// first of the cells it names, on their sheet; when it names none, the active cell.
+fn addressed_cell(s: &Session, p: &Json) -> Result<(usize, CellRef)> {
+    let sheet = target_sheet(s, p)?;
+    let named = str_param(p, "range").or_else(|| str_param(p, "cell")).is_some();
+    Ok((sheet, if named { target_range(s, p)?.start } else { s.doc()?.selection.active }))
+}
+
+/// The style of [`addressed_cell`].
+fn addressed_style(s: &Session, p: &Json) -> Result<Style> {
+    let (sheet, cell) = addressed_cell(s, p)?;
+    let wb = &s.doc()?.wb;
+    Ok(wb.styles.get(wb.sheet(sheet).ok_or(EngineError::NoDocument)?.style_id(cell)).clone())
 }
 
 /// Sets a switch of the cells' format named `key` (`bold`, `wrap`, …) to the parameter of that
-/// name, or flips the active cell's when it is left out, and answers it under the same name.
+/// name, or flips the first cell's when it is left out, and answers it under the same name.
 fn toggle(s: &mut Session, p: &Json, key: &str, get: fn(&Style) -> bool, set: fn(&mut Style, bool)) -> Result<Json> {
     // `bool_param` would take `"true"` as left out and flip the cells instead.
     let on = match given_bool("", p, key)? {
         Some(v) => v,
-        None => !get(&active_style(s)?),
+        None => !get(&addressed_style(s, p)?),
     };
     apply_style(s, p, |st| set(st, on))?;
     Ok(json!({ key: on }))
@@ -339,7 +352,7 @@ fn underline(s: &mut Session, p: &Json) -> Result<Json> {
         ],
         Underline::Single,
     )?;
-    let cur = active_style(s)?.font.underline;
+    let cur = addressed_style(s, p)?.font.underline;
     let on = given_bool("format.underline", p, "underline")?.unwrap_or(cur != style);
     let u = if on { style } else { Underline::None };
     apply_style(s, p, |st| st.font.underline = u)?;
@@ -385,7 +398,7 @@ fn can_shrink(s: &Session) -> std::result::Result<(), String> {
 }
 
 fn step_font(s: &mut Session, p: &Json, up: bool) -> Result<Json> {
-    let cur = active_style(s)?.font.size;
+    let cur = addressed_style(s, p)?.font.size;
     let Some(next) = next_font_size(cur, up) else {
         return Err(EngineError::Other(
             if up { "The font is already as large as Increase Font Size goes." } else { "The font is already as small as Decrease Font Size goes." }
@@ -849,7 +862,7 @@ pub(crate) fn merge_json(mut base: Json, patch: &Json) -> Json {
 
 fn halign(s: &mut Session, p: &Json, a: HAlign) -> Result<Json> {
     // Clicking the active alignment again returns to General.
-    let cur = active_style(s)?.align.h;
+    let cur = addressed_style(s, p)?.align.h;
     let a = if cur == a { HAlign::General } else { a };
     apply_style(s, p, |st| st.align.h = a)
 }
@@ -1113,11 +1126,10 @@ pub fn adjust_decimals(code: &str, value: &kition_sheet_core::Value, delta: i32)
 }
 
 fn decimals(s: &mut Session, p: &Json, delta: i32) -> Result<Json> {
-    let d = s.doc()?;
-    let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
-    let a = d.selection.active;
-    let code = d.wb.styles.get(sh.style_id(a)).num_fmt.as_str().to_string();
-    let new = adjust_decimals(&code, &sh.value(a), delta);
+    let (sheet, cell) = addressed_cell(s, p)?;
+    let wb = &s.doc()?.wb;
+    let sh = wb.sheet(sheet).ok_or(EngineError::NoDocument)?;
+    let new = adjust_decimals(wb.styles.get(sh.style_id(cell)).num_fmt.as_str(), &sh.value(cell), delta);
     set_fmt(s, p, &new)
 }
 
@@ -1322,27 +1334,21 @@ fn cell_style(s: &mut Session, p: &Json) -> Result<Json> {
 /// The rows (`"2:5"`, `"9"`, `"2:3,7"`, a row number) or columns (`"B:D"`, `"C"`, `"A,C:D"`) a
 /// size command sets, as first and last indexes; default: the selection's.
 pub fn line_targets(s: &Session, p: &Json, rows: bool) -> Result<Vec<(u32, u32)>> {
-    let key = if rows { "rows" } else { "cols" };
-    // The sheet, when the lines name it (`Data!2:5`), is [`line_sheet`]'s.
-    let named;
-    let p = match str_param(p, key).map(split_sheet) {
-        Some((Some(_), body)) => {
-            let mut copy = p.clone();
-            copy[key] = Json::from(body);
-            named = copy;
-            &named
-        }
-        _ => p,
-    };
+    let (key, other) = if rows { ("rows", "cols") } else { ("cols", "rows") };
     let span = |r: RangeRef| if rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) };
     match p.get(key) {
+        None | Some(Json::Null) if p.get(other).is_some_and(|given| !given.is_null()) => {
+            Err(bad(other, format!("this command takes `{key}`, not `{other}`")))
+        }
         None | Some(Json::Null) => Ok(s.doc()?.selection.ranges.iter().map(|r| span(*r)).collect()),
         Some(Json::Number(n)) if rows => match n.as_u64() {
             Some(row @ 1..=0x10_0000) => Ok(vec![(row as u32 - 1, row as u32 - 1)]),
             _ => Err(bad(key, format!("not a row number: {n}"))),
         },
-        Some(Json::String(t)) => t
-            .split(',')
+        // The sheet, when the lines name it (`Data!2:5`), is [`line_sheet`]'s.
+        Some(Json::String(t)) => areas(key, t)?
+            .1
+            .into_iter()
             .map(|part| {
                 let part = part.trim();
                 // A single row or column is the span from it to itself.

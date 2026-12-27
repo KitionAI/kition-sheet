@@ -86,30 +86,37 @@ pub const MAX_INSERT_COLS: u32 = 100;
 /// block's own size; `below` (rows) or `right` (columns) inserts after the block instead of before.
 /// With the whole sheet selected there are no rows or columns to insert or delete beside it.
 pub fn line_blocks(s: &Session, p: &Json, axis: Axis, insert: bool) -> Result<Vec<(u32, u32)>> {
-    let key = if axis == Axis::Rows { "rows" } else { "cols" };
-    let ranges = match str_param(p, key).or_else(|| str_param(p, "range")) {
-        // A single row number or column letter (`"3"`, `"B"`) stands for that whole line.
-        Some(t) => {
-            let t = split_sheet(t).1;
-            vec![RangeRef::parse(t).or_else(|| RangeRef::parse(&format!("{t}:{t}"))).ok_or_else(|| bad(key, format!("not a range: {t}")))?]
+    let rows = axis == Axis::Rows;
+    let key = if rows { "rows" } else { "cols" };
+    let given = |key: &str| p.get(key).filter(|given| !given.is_null());
+    // What is given and is no such lines is refused: without it the command would take the selection.
+    let mut spans: Vec<(u32, u32)> = match given(key).map(|lines| (key, lines)).or_else(|| given("range").map(|range| ("range", range))) {
+        Some((key, Json::String(text))) => vec![lines_named(key, split_sheet(text).1, rows)?],
+        Some((key, other)) => {
+            return Err(bad(
+                key,
+                format!("`{key}` is {} as a string, got {other}", if rows { "rows such as \"3:5\"" } else { "columns such as \"B:D\"" }),
+            ));
         }
         None => {
-            let ranges = s.doc()?.selection.ranges.clone();
+            let other = if rows { "cols" } else { "rows" };
+            if given(other).is_some() {
+                return Err(bad(other, format!("this command takes `{key}`, not `{other}`")));
+            }
+            let ranges = &s.doc()?.selection.ranges;
             if ranges.iter().any(|r| r.is_full_rows() && r.is_full_cols()) {
                 return Err(EngineError::Other("This can't be done with the whole sheet selected.".into()));
             }
-            ranges
+            ranges.iter().map(|r| if rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) }).collect()
         }
     };
-    let span = |r: &RangeRef| if axis == Axis::Rows { (r.start.row, r.end.row) } else { (r.start.col, r.end.col) };
-    let limit = if axis == Axis::Rows { MAX_ROWS } else { MAX_COLS };
-    let after = bool_param(p, if axis == Axis::Rows { "below" } else { "right" }).unwrap_or(false);
+    let limit = if rows { MAX_ROWS } else { MAX_COLS };
+    let after = bool_param(p, if rows { "below" } else { "right" }).unwrap_or(false);
     let count = u32_param(p, "count");
-    if count == Some(0) {
-        return Err(bad("count", "insert or delete at least one line"));
+    if count == Some(0) || (count.is_none() && given("count").is_some()) {
+        return Err(bad("count", "`count` is a whole number of lines, 1 at least"));
     }
     // Join the areas' lines into runs.
-    let mut spans: Vec<(u32, u32)> = ranges.iter().map(span).collect();
     spans.sort_unstable();
     let mut runs: Vec<(u32, u32)> = Vec::new();
     for (a, b) in spans {

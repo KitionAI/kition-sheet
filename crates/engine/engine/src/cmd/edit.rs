@@ -424,10 +424,27 @@ pub(crate) fn json_to_input(v: &Json) -> String {
 
 fn range_set_values(s: &mut Session, p: &Json) -> Result<Json> {
     let sheet = target_sheet(s, p)?;
-    let start = target_range(s, p)?.start;
+    let range = target_range(s, p)?;
+    let start = range.start;
     let Some(rows) = p.get("values").and_then(Json::as_array) else { return Err(bad("range.setValues", "missing `values` (array of rows)")) };
     if rows.len() > MAX_ROWS as usize {
         return Err(bad("range.setValues", "too many rows"));
+    }
+    // The values take the cells from the first on. A range of several cells named is the most they may
+    // take, and none is left out at the edge of the sheet.
+    let (height, width) = (rows.len(), rows.iter().map(|row| row.as_array().map_or(1, Vec::len)).max().unwrap_or(0));
+    let named = str_param(p, "range").or_else(|| str_param(p, "cell")).is_some() && !range.is_single();
+    if named && (height > range.height() as usize || width > range.width() as usize) {
+        return Err(bad(
+            "range.setValues",
+            format!(
+                "`values` are {height} rows of up to {width} cells, more than {} has: name a range of their size, or its first cell alone",
+                range.a1()
+            ),
+        ));
+    }
+    if height > 0 && width > 0 && start.offset(height as i64 - 1, width as i64 - 1).is_none() {
+        return Err(bad("range.setValues", format!("{height} rows of up to {width} values do not fit on the sheet from {}", start.a1())));
     }
     let mut count = 0;
     edit(s, |cx| {
@@ -590,6 +607,9 @@ fn range_fill(s: &mut Session, p: &Json) -> Result<Json> {
 // ---------------------------------------------------------------- selection
 
 fn selection_set(s: &mut Session, p: &Json) -> Result<Json> {
+    if let Some(given) = p.get("active").filter(|given| !given.is_null() && !given.is_string()) {
+        return Err(bad("select.set", format!("`active` is a cell such as B3, got {given}")));
+    }
     if p.get("sheet").is_some() {
         let i = target_sheet(s, p)?;
         s.doc_mut()?.wb_switch_sheet(i);

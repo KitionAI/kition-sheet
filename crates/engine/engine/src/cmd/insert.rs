@@ -3232,8 +3232,8 @@ fn clear_cf(s: &mut Session, p: &Json) -> Result<Json> {
         if whole {
             sh.cond_formats.clear();
         } else {
-            for cf in sh.cond_formats.iter_mut() {
-                cf.ranges.retain(|r| !ranges.iter().any(|x| x.intersects(r)));
+            for cf in sh.cond_formats.iter_mut().filter(|cf| cf.ranges.iter().any(|r| ranges.iter().any(|cut| cut.intersects(r)))) {
+                crate::cf::cut_cells(cf, &ranges);
             }
             sh.cond_formats.retain(|c| !c.ranges.is_empty());
         }

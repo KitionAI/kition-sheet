@@ -17,6 +17,8 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: named_sheet }
+  - cargo-test: { package: kition-sheet-engine, test: clear_rules }
+  - cargo-test: { package: kition-sheet-engine, test: refused_forms, filter: values_stay_in_the_range_named }
 expected:
   - actual: out:exit
     compare: exit

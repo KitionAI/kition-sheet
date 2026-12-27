@@ -461,10 +461,10 @@ impl Session {
     ///
     /// A command that works on the sheet in view and is given a place on another (`Data!B2:C9`)
     /// works there, and the view is as it was afterwards.
-    pub fn execute(&mut self, id: &str, params: Json) -> Result<Json> {
+    pub fn execute(&mut self, id: &str, mut params: Json) -> Result<Json> {
         let captured = self.capturing;
         let mut view = None;
-        if let Some(sheet) = cmd::elsewhere(self, id, &params)? {
+        if let Some(sheet) = cmd::elsewhere(self, id, &mut params)? {
             view = self.editor_state();
             self.show_sheet(sheet, None)?;
         }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A command changes no other cells than those it is given. Cells of two sheets in one call, rows given as columns (`row.delete {"rows": "B:B"}`), more values than the range named has, and a table that no sheet has are refused: such a call took the sheet in view, the whole sheet or the cells beside the range. A defined name brings its sheet.
+- Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.
+- Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.
+- Text to Columns keeps a part that begins like a formula and is none (`=1+`) as text. It emptied the cell and what was in it.
 - A formula in manual calculation shows `#NAME?` when the name it reads is deleted, also where another sheet has a name called the same, and keeps its result when the name it says in a text (`IFERROR(INDIRECT("Rate"),A1)`) was only ever there on another sheet, or when it gives the name `indirect` to a function of its own.
 - A link leads to a sheet whose name begins with a space or a tab.
 - A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed; only the first was left. A print still shows the first one. The print area of a sheet with a comma in its name is read.

@@ -331,6 +331,26 @@ fn combine_under(top: &mut Style, lower: &Style, scaled: bool) {
     }
 }
 
+/// Takes the cells of `cuts` out of the rule `cf`; the others keep it, and it looks at them as before:
+/// its formulas are written for the first cell of its ranges, so they follow when that goes.
+pub(crate) fn cut_cells(cf: &mut CondFormat, cuts: &[RangeRef]) {
+    let first = |cf: &CondFormat| cf.ranges.first().map(|range| range.start);
+    let before = first(cf);
+    for cut in cuts {
+        cf.ranges = cf.ranges.iter().flat_map(|range| crate::cmd::data::subtract_range(*range, cut)).collect();
+    }
+    let (Some(from), Some(to)) = (before, first(cf)) else { return };
+    let follow = |formula: &mut String| *formula = relative(formula, from, to);
+    match &mut cf.rule {
+        CfRule::CellIs { a, b, .. } => {
+            follow(a);
+            b.iter_mut().for_each(follow);
+        }
+        CfRule::Expression { formula, .. } => follow(formula),
+        _ => {}
+    }
+}
+
 /// Shifts a rule formula written for the top-left cell of the range to `c`.
 fn relative(f: &str, first: CellRef, c: CellRef) -> String {
     if first == c {
