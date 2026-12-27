@@ -4,10 +4,8 @@
 //! - List entries naming deleted objects, and repeated entries (two KDM states padding a sheet with
 //!   the same line objects), are removed; the first entry stays, where the reader reads it.
 //! - A name scoped to a deleted sheet becomes a workbook name.
-//! - A cell, comment or link keyed by a deleted (`gone`) or unknown row or column is removed
-//!   (a cell with its `Cell` object, a comment with its `Comment`), on every sheet whose cells or
-//!   lines changed. (Formulas naming a deleted line read `#REF!`,
-//!   and feature ranges shrink to their live lines, as they are read: neither needs a repair.)
+//! - A deleted row or column loses its cells, links and notes. Threads keep their last address,
+//!   including threads another writer started while the line was being deleted.
 //! - Of two threads on one cell, made at the same time, the first by its object stays there; the other
 //!   is a thread without a cell.
 //! - A workbook left without sheets gets one, under an id derived from the state, so KDM states
@@ -44,6 +42,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
     // list entry and the names scoped to it are repaired too.
     let listed = tx.list_items(&root, "sheets")?;
     let cells_only = sheets_only(tx, changed)? && listed.iter().all(|sheet| tx.exists(sheet));
+    let threads_changed = changed.iter().any(|id| tx.object_type(id).is_ok_and(|ty| ty == crate::comments::THREAD));
     let mut wrote = false;
     if !cells_only {
         wrote |= clean_list(tx, &root, "sheets")?;
@@ -127,27 +126,31 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         if !cells_only {
             wrote |= clean_features(tx, sheet)?;
         }
-        if !any_gone || !(lines_changed || changed.contains(sheet)) {
+        // A new thread can arrive after the deletion. Its anchor changes without a sheet edit.
+        let sheet_changed = lines_changed || changed.contains(sheet);
+        if !any_gone || !(sheet_changed || threads_changed) {
             continue;
         }
         let [rows, cols] =
             lines.map(|axis| axis.into_iter().filter(|(_, gone)| !gone).map(|(line, _)| line.as_str().to_owned()).collect::<HashSet<String>>());
         let (rows, cols) = (&rows, &cols);
-        for field in ["cells", "hyperlinks"] {
-            for (key, v) in tx.map_entries(sheet, field)? {
-                if !valid_key(&key, rows, cols) {
-                    // A cell's `Cell` object goes with its entry.
-                    if field == "cells"
-                        && let Some(cell) = crate::cells::object_of(tx, &v)
-                    {
-                        tx.delete(&cell)?;
+        if sheet_changed {
+            for field in ["cells", "hyperlinks"] {
+                for (key, v) in tx.map_entries(sheet, field)? {
+                    if !valid_key(&key, rows, cols) {
+                        // A cell's `Cell` object goes with its entry.
+                        if field == "cells"
+                            && let Some(cell) = crate::cells::object_of(tx, &v)
+                        {
+                            tx.delete(&cell)?;
+                        }
+                        tx.map_delete(sheet, field, &key)?;
+                        wrote = true;
                     }
-                    tx.map_delete(sheet, field, &key)?;
-                    wrote = true;
                 }
             }
         }
-        // A note goes with its cell; a thread stays, without one.
+        // A note goes with its cell. A thread stays without one.
         let name = tx.get(sheet, "name")?.as_str().unwrap_or_default().to_owned();
         for (key, thread) in crate::comments::entries(tx, sheet)? {
             if !valid_key(&key, rows, cols) {
@@ -157,7 +160,7 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         }
     }
 
-    if changed.iter().any(|id| tx.object_type(id).is_ok_and(|ty| ty == crate::comments::THREAD)) {
+    if threads_changed {
         wrote |= crate::comments::part(tx)?;
     }
     if sheets.is_empty() {

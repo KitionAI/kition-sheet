@@ -52,7 +52,7 @@ async fn a_headless_save_keeps_the_comments_part_and_the_next_session_brings_it_
 
     let first = kits(&dir);
     let view = first.open(Caller::User, FILE).await.unwrap();
-    let thread = json!({"cell": "B2", "body": "Check the total", "author": "Ann"});
+    let thread = json!({"anchor": {"label": "Sheet1!B2"}, "body": "Check the total", "author": "Ann"});
     first.execute(Caller::User, view.kit_id, &view.document_id, "comment.add", thread.as_object().cloned().unwrap()).await.unwrap();
     first.save(Caller::User, view.kit_id, &view.document_id).await.unwrap();
     first.shutdown().await;

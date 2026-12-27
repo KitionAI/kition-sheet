@@ -130,7 +130,7 @@ fn a_row_is_as_high_as_what_was_calculated_when_asked() {
 fn large_text_left_alone_by_its_merge_sizes_its_row() {
     let mut s = wrapped();
     run(&mut s, "cell.set", json!({ "cell": "D10", "input": "Plan" }));
-    run(&mut s, "format.set", json!({ "range": "D10", "style": { "font": { "size": 30 } } }));
+    run(&mut s, "format.set", json!({ "range": "D10", "style": { "font": { "fontSize": 30 } } }));
     let high = agreed(&s, "large text")[9];
     run(&mut s, "cell.merge", json!({ "range": "D10:D11" }));
     let low = agreed(&s, "merged")[9];

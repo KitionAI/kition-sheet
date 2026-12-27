@@ -24,6 +24,8 @@ pub fn kit() -> Result<KitInfo, String> {
 /// The backend the executable serves, with the comments part kept beside a workbook (an `.xlsx`'s
 /// writers' user ids), served to `kition mcp` and `kition serve`.
 pub fn backend(kit: &KitInfo) -> Headless<SheetDocument> {
+    // The host reads the catalogue from the document before it runs a command.
+    kition_sheet_kit::serve_agents_only();
     Headless::<SheetDocument>::with_kdm_state_port(kit.clone())
         .with_comment_members()
         .with_file_identity(FileIdentity::Embedded(Arc::new(SheetFiles)))

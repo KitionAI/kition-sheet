@@ -250,6 +250,11 @@ const HANDLED: &[&str] = &[
     "features.rs: provider_id: Option<String>",
     // A comment's writer's principal: Kition's id of a person, a value, not a position.
     "features.rs: principal: String",
+    // The thread's stable object id survives deletion of its first comment (comments::thread_object).
+    "features.rs: thread: String",
+    // A lost thread keeps the old address and cell text as they were when the cell went away.
+    "features.rs: label: String",
+    "features.rs: quote: String",
 ];
 
 const TYPES: &[&str] = &["u8", "u16", "u32", "u64", "usize", "i16", "i32", "i64", "CellRef", "RangeRef", "StyleId", "String"];

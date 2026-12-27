@@ -774,21 +774,20 @@ impl SheetDocument {
 
         if filter {
             use kition_sheet_engine::cmd::data::{filter_scopes, named_scope};
-            let scopes = filter_scopes(sheet);
-            let selected = named_scope(&self.session, &params).map_err(crate::engine_error)?;
             sheet_fields.extend(["props.protection", "autoFilter", "~filterScopes"].map(str::to_owned));
-            let mut applied = Vec::new();
             if command == "data.filter" {
                 let named = params.get("range").and_then(Value::as_str).and_then(area);
-                let at = named.map_or(state.selection.active, |range| range.start);
-                for cell in BTreeSet::from([state.selection.active, at]) {
-                    sheet_fields.extend(kdm_model::constraint_fields(RangeRef::cell(cell)));
-                }
-                if let Some(table) = sheet.table_at(at) {
+                let active = state.selection.active;
+                let at = named.map_or(active, |range| range.start);
+                let table = sheet.table_at(at);
+                // The table field covers its whole range. One cell in that table guards membership.
+                let member = if table.is_some_and(|table| table.range.contains(active)) { active } else { at };
+                sheet_fields.extend(kdm_model::constraint_fields(RangeRef::cell(member)));
+                if let Some(table) = table {
                     sheet_fields.push(format!("tables[name={}]", json!(table.name)));
                 } else if sheet.autofilter.is_some() {
                     sheet_fields.push("~hiddenRows".into());
-                } else if let Some(range) = params.get("range").and_then(Value::as_str).and_then(area) {
+                } else if let Some(range) = named {
                     if range.count() > 100_000 {
                         return self.document_premises().map(Some);
                     }
@@ -798,6 +797,7 @@ impl SheetDocument {
                     return self.document_premises().map(Some);
                 }
             } else {
+                let selected = named_scope(&self.session, &params).map_err(crate::engine_error)?;
                 let table = selected.as_ref().and_then(|scope| scope.table.as_ref());
                 let selected_table = table.is_some()
                     && (command == "data.filterBy" || params.get("table").is_some() || params.get("cell").is_some() || sheet.autofilter.is_none());
@@ -807,7 +807,8 @@ impl SheetDocument {
                         return self.document_premises().map(Some);
                     }
                 }
-                for scope in scopes {
+                let mut applied = Vec::new();
+                for scope in filter_scopes(sheet) {
                     if selected_table && command != "data.reapply" && scope.table.as_ref() != table {
                         continue;
                     }

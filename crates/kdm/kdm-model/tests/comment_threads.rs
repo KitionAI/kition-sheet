@@ -236,6 +236,20 @@ fn a_thread_without_a_cell_is_the_same_object_with_what_its_cell_was() {
     assert!(a.kdm_state().objects_of_type("CommentThread").is_empty() && a.kdm_state().objects_of_type("Comment").is_empty());
 }
 
+/// Start both writers at the same version before they edit concurrently.
+fn live_peer(a: &mut common::Session, blobs: &SharedBlobs) -> common::Session {
+    let mut b = peer(a, 2, blobs);
+    a.start_live(0).unwrap();
+    b.start_live(0).unwrap();
+    b
+}
+
+fn send_live(from: &mut common::Session, to: &mut common::Session, sequence: u64) {
+    let changes = from.export_live().unwrap();
+    from.accept_live(sequence, &changes).unwrap();
+    to.receive_live(sequence, &changes).unwrap();
+}
+
 /// One deletes the row while another answers the thread on it, or starts one there: both threads stay.
 #[test]
 fn what_another_writes_on_a_row_that_is_deleted_stays() {
@@ -247,7 +261,7 @@ fn what_another_writes_on_a_row_that_is_deleted_stays() {
         sheet.comments.insert(at("C5"), thread());
         vec![]
     });
-    let mut b = peer(&a, 2, &blobs);
+    let mut b = live_peer(&mut a, &blobs);
     edit(&mut a, &blobs, |wb| delete_row(wb, 4, vec![lost(thread())]));
     let started =
         Comment { info: CommentInfo { id: "{5A1D7C00-0000-4000-8000-0000000000B2}".into(), ..Default::default() }, replies: vec![], ..thread() };
@@ -257,7 +271,9 @@ fn what_another_writes_on_a_row_that_is_deleted_stays() {
         sheet.comments.insert(at("D5"), started.clone());
         vec![]
     });
-    sync(&mut a, &mut b);
+    send_live(&mut a, &mut b, 1);
+    send_live(&mut b, &mut a, 2);
+    assert_eq!(a.version(), b.version());
     for session in [&a, &b] {
         let wb = &session.model().workbook;
         assert!(wb.sheets[0].comments.is_empty(), "{:?}", wb.sheets[0].comments);
@@ -376,14 +392,16 @@ fn of_two_threads_started_on_one_cell_neither_goes_with_the_other() {
         wb.sheet_mut(0).unwrap().comments.clear();
         vec![]
     });
-    let mut b = peer(&a, 2, &blobs);
+    let mut b = live_peer(&mut a, &blobs);
     for (n, session) in [(1, &mut a), (2, &mut b)] {
         edit(session, &blobs, |wb| {
             wb.sheet_mut(0).unwrap().comments.insert(at("C5"), asked(n));
             vec![]
         });
     }
-    sync(&mut a, &mut b);
+    send_live(&mut a, &mut b, 1);
+    send_live(&mut b, &mut a, 2);
+    assert_eq!(a.version(), b.version());
     let both = told(&a, &blobs);
     assert_eq!(told(&b, &blobs), both);
     // Which is on the cell goes by the objects' ids.
@@ -396,11 +414,13 @@ fn of_two_threads_started_on_one_cell_neither_goes_with_the_other() {
         wb.sheet_mut(0).unwrap().comments.remove(&at("C5"));
         vec![]
     });
-    sync(&mut a, &mut b);
+    send_live(&mut b, &mut a, 3);
+    assert_eq!(a.version(), b.version());
     let other = (vec![], vec![without]);
     assert_eq!((told(&a, &blobs), told(&b, &blobs)), (other.clone(), other));
     assert!(b.undo().unwrap().0);
-    sync(&mut a, &mut b);
+    send_live(&mut b, &mut a, 4);
+    assert_eq!(a.version(), b.version());
     assert_eq!((told(&a, &blobs), told(&b, &blobs)), (both.clone(), both));
     assert_kdm_state_clean(a.kdm_state());
 }

@@ -343,7 +343,7 @@ impl SheetModel {
         // A comment thread deleted: its sheet did not change, so a full read finds it gone.
         let thread_gone = match &self.threads {
             Some(threads) => deleted.iter().any(|id| threads.contains(*id)),
-            None => self.workbook.sheets.iter().any(|sheet| !sheet.comments.is_empty()),
+            None => !self.workbook.lost_threads.is_empty() || self.workbook.sheets.iter().any(|sheet| !sheet.comments.is_empty()),
         };
         if !deleted.is_empty()
             && (thread_gone

@@ -2232,6 +2232,8 @@ fn comment_writer(s: &Session, p: &Json) -> (String, String) {
     match &s.comment_identity {
         Some((me, name)) if caller.person => (if name.is_empty() { me.clone() } else { name.clone() }, me.clone()),
         None if caller.person && !named.is_empty() => (named, String::new()),
+        // The unnamed local writer's fallback id is already the display name.
+        None if caller.person && caller.name.is_none() => (caller.principal, String::new()),
         _ => {
             let name = Some(named).filter(|name| !name.is_empty()).or(caller.name).unwrap_or_else(|| caller.principal.clone());
             (name, caller.principal)
@@ -2373,7 +2375,7 @@ fn mentions_param(p: &Json, text: &str, cmd: &str) -> Result<Option<Vec<Asked>>>
         let field = |key: &str| m.get(key).and_then(Json::as_str).map(str::trim).filter(|s| !s.is_empty() && s.chars().count() <= 256);
         let number = |key: &str| m.get(key).and_then(Json::as_u64).and_then(|n| u32::try_from(n).ok());
         let (Some(person), Some(name), Some(start), Some(length)) = (field("person"), field("name"), number("start"), number("length")) else {
-            return Err(bad(cmd, format!("mention {i} needs `person`, `name`, `start` and `length` (UTF-16 units over \"@Name\")")));
+            return Err(bad(cmd, format!("`mentions[{i}]` needs `person`, `name`, `start` and `length` (UTF-16 units over \"@Name\")")));
         };
         let wanted = format!("@{name}");
         match utf16_slice(text, start, length) {
@@ -2383,7 +2385,7 @@ fn mentions_param(p: &Json, text: &str, cmd: &str) -> Result<Option<Vec<Asked>>>
                 let found = found.map_or_else(|| "nothing (the range is outside the text)".to_owned(), |f| format!("`{f}`"));
                 return Err(bad(
                     cmd,
-                    format!("mention {i}: the text at {start}..{} is {found}, not `{wanted}`", u64::from(start) + u64::from(length)),
+                    format!("`mentions[{i}]` needs `{wanted}` at {start}..{}, found {found}", u64::from(start) + u64::from(length)),
                 ));
             }
         }

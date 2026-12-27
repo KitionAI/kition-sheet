@@ -307,7 +307,8 @@ mod tests {
         other.set(c(700, 0), Cell::value(700.0.into()));
         assert_eq!(same(&s, &other, true), (true, 64));
         // A cell that is not there is no difference.
-        other.set(c(701, 5), Cell { style: crate::StyleId(3), ..Cell::default() });
+        let styled = Cell { style: crate::StyleId(3), ..Cell::default() };
+        other.set(c(701, 5), styled);
         assert_eq!(same(&s, &other, true), (true, 64));
         other.set(c(701, 5), Cell::value("new".into()));
         assert!(!same(&s, &other, true).0);

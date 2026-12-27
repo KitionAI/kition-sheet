@@ -280,6 +280,10 @@ pub(super) fn fixture(row: &Reading) -> (SheetDocument, Value) {
                 || row.command.starts_with("object.")
                 || row.command == "shape.setText");
     if object_path {
+        // A placement must be on the object's own sheet. Create the objects there.
+        if let Some(sheet) = params.get("at").and_then(Value::as_str).and_then(|at| kition_sheet_engine::cmd::split_sheet(at).0) {
+            run(&mut doc, "sheet.activate", json!({"sheet":sheet}));
+        }
         let ink = run(&mut doc, "ink.stroke", json!({"points":[[10,10],[80,40]],"color":{"rgb":"#123456"},"width":2}))["id"].clone();
         let first = run(&mut doc, "textBox.insert", json!({"at":"H1","text":"old"}))["id"].clone();
         let second = run(&mut doc, "textBox.insert", json!({"at":"J1","text":"second"}))["id"].clone();
