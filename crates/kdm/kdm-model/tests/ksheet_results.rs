@@ -40,7 +40,8 @@ fn the_results_of_manual_calculation_are_those_of_the_content_beside_them() {
     assert_eq!(values(&bytes), held);
     let opened = ksheet::open_file(&bytes).unwrap();
     assert_eq!(ksheet::save_workbook(&kdm_state, Some(&opened.base), &workbook).unwrap(), bytes, "saved again: the entry is there once");
-    assert_eq!(values(&ksheet::save_file(&kdm_state, Some(&opened.base)).unwrap()), calculated, "a file written without a workbook has none");
+    assert_eq!(ksheet::save_file(&kdm_state, Some(&opened.base)).unwrap(), bytes, "saved unchanged, without a workbook");
+    assert_eq!(values(&ksheet::save_file(&kdm_state, None).unwrap()), calculated, "a file written without what was read has none");
 
     // A fork is another document with the same results; the KDM state of another workbook takes none.
     let (fork, _) = new_kdm_state(&workbook, &blobs);
