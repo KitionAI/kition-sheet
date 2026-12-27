@@ -22,6 +22,7 @@
 - Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.
 - What a call is refused for is looked at where it acts: Increase and Decrease Font Size, Merge Cells, Format as Table and Insert Link were refused for the size, the table, the ranges or the checkbox that was selected, also when the call named other cells.
 - Text to Columns keeps a part that begins like a formula and is none (`=1+`) as text. It emptied the cell and what was in it.
+- In manual calculation a formula keeps its result when another person inserts or deletes rows and columns above the cells it reads, or renames their sheet, and when a text in it reads `#REF!`. It was calculated again.
 - A formula in manual calculation shows `#NAME?` when the name it reads is deleted, also where another sheet has a name called the same, and keeps its result when the name it says in a text (`IFERROR(INDIRECT("Rate"),A1)`) was only ever there on another sheet, or when it gives the name `indirect` to a function of its own.
 - A link leads to a sheet whose name begins with a space or a tab.
 - A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed; only the first was left. A print still shows the first one. The print area of a sheet with a comma in its name is read.

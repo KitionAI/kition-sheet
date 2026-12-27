@@ -4,10 +4,11 @@
 //! calculating it again would lose it.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_formula::{Expr, given};
-use kition_sheet_model::{CalcMode, DefinedName, Sheet, Workbook};
+use kition_sheet_model::{CalcMode, DefinedName, Formula, Sheet, Workbook};
 
 use crate::recalc::{Calc, Key};
 
@@ -52,7 +53,7 @@ impl Calc {
                 let Some(formula) = &cell.formula else { continue };
                 let result = || {
                     let lost = || formula.expr_arc().is_some_and(|expr| lost_name(wb, i, &expr, before, &mut HashSet::new()));
-                    if sheet.spill_ranges.contains_key(&at) || formula.text.contains("#REF!") || lost() {
+                    if sheet.spill_ranges.contains_key(&at) || lost_cell(formula) || lost() {
                         return None;
                     }
                     let (sheet, before) = was(i, at)?;
@@ -78,6 +79,16 @@ impl Calc {
         }
         self.calculate_alone(wb, anew);
     }
+}
+
+/// Whether `formula` says that a cell it read is gone. A text that it holds may read the same.
+fn lost_cell(formula: &Formula) -> bool {
+    let says = |text: &str| text.contains("#REF!");
+    let elsewhere = |expr: Arc<Expr>| {
+        let bare = Expr::clone(&expr).map(&mut |one| if matches!(one, Expr::Text(_)) { Expr::Text("".into()) } else { one });
+        says(&kition_sheet_formula::print(&bare))
+    };
+    says(&formula.text) && formula.expr_arc().is_none_or(elsewhere)
 }
 
 /// Whether a formula on the sheet `on` reads a name `wb` no longer defines and `before` did, itself or

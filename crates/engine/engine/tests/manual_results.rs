@@ -280,6 +280,59 @@ fn a_shared_workbook_keeps_its_results() {
     assert_eq!(results(&s, ["B1", "B2"]), HELD, "undone again");
 }
 
+/// Another person's rows, columns and sheet names move what the formulas read; the formulas are the
+/// ones that were calculated.
+#[test]
+fn results_stay_where_another_person_moves_what_the_formulas_read() {
+    let mut wb = workbook(false);
+    wb.sheets.push(Sheet::new("Rates").into());
+    wb.number_sheets();
+    for (cell, text, result) in [("D1", "SUM(A1:A9)", 50.0), ("D2", "Rates!$B$2+SUM(Rates!A1:A2)", 9.0), ("D3", "SUM(A:A)", 60.0)] {
+        wb.sheet_mut(0).unwrap().set_cell(at(cell), formula(text, Some(result)));
+    }
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Pay".into()));
+    let mut other = Session::new();
+    let snapshot = s.snapshot().unwrap();
+    other.open_snapshot(&snapshot, s.blobs_since(&Version::empty()).unwrap()).unwrap();
+    let held = [125.0, 7.0, 50.0, 9.0, 60.0].map(Some);
+    let mut after = |command: &str, params: Json, cells: [&str; 5]| {
+        run(&mut other, command, params.clone());
+        send(&mut other, &mut s);
+        let wb = &s.doc().unwrap().wb;
+        assert_eq!(cells.map(|cell| number(wb, cell)), held, "{command} {params}");
+        let formulas = cells.map(|cell| wb.sheet(0).unwrap().cell(at(cell)).unwrap().formula.as_ref().unwrap().text.clone());
+        formulas.join(" ")
+    };
+    let now = after("row.insert", json!({ "rows": "Sheet1!1:2" }), ["B3", "B4", "D3", "D4", "D5"]);
+    assert!(now.contains("MYBONUS(A3)") && now.contains("SUM(A3:A11)"), "{now}");
+    let now = after("column.insert", json!({ "cols": "Sheet1!A:A" }), ["C3", "C4", "E3", "E4", "E5"]);
+    assert!(now.contains("$B$3*2") && now.contains("SUM(B:B)"), "{now}");
+    let now = after("row.insert", json!({ "rows": "Rates!1:1" }), ["C3", "C4", "E3", "E4", "E5"]);
+    assert!(now.contains("Rates!$B$3+SUM(Rates!A2:A3)"), "{now}");
+    let now = after("sheet.rename", json!({ "sheet": "Rates", "name": "Next Year" }), ["C3", "C4", "E3", "E4", "E5"]);
+    assert!(now.contains("'Next Year'!$B$3"), "{now}");
+    // The last row that one of them adds up.
+    let now = after("row.delete", json!({ "rows": "Sheet1!11:11" }), ["C3", "C4", "E3", "E4", "E5"]);
+    assert!(now.contains("SUM(B3:B10)"), "{now}");
+}
+
+/// A formula that lost its cell says `#REF!`; so may a text of one that did not.
+#[test]
+fn a_text_that_reads_like_a_lost_cell_is_none() {
+    let mut s =
+        held(&[("D1", "IF(MYBONUS($A$1)=\"#REF!\",0,1)", Some(50.0)), ("D2", "SUM(E1:E2)", Some(60.0)), ("D3", "IFERROR(E1,\"#REF!\")", Some(70.0))]);
+    let shows = |s: &Session, cells: [&str; 3]| cells.map(|cell| number(&s.doc().unwrap().wb, cell));
+    let stay = [50.0, 60.0, 70.0].map(Some);
+    assert_eq!(shows(&s, ["D1", "D2", "D3"]), stay, "opened");
+    run(&mut s, "row.insert", json!({ "rows": "1:1" }));
+    assert_eq!(shows(&s, ["D2", "D3", "D4"]), stay, "a row inserted above");
+    run(&mut s, "column.delete", json!({ "cols": "E:E" }));
+    let value = |cell: &str| s.doc().unwrap().wb.sheet(0).unwrap().value(at(cell));
+    assert_eq!(shows(&s, ["D2", "D3", "D4"])[0], Some(50.0), "it read another column");
+    assert_eq!((value("D3"), value("D4")), (Value::Error(CellError::Ref), Value::Text("#REF!".into())), "their column is gone");
+}
+
 /// The entry of a `.ksheet` for these results.
 fn entry(bytes: &[u8]) -> Option<Json> {
     let parts = kition_sheet_ksheet::read(bytes).unwrap();

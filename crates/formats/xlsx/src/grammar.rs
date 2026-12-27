@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use kition_office_core::merge::{Grammar, Tag, elements_in};
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_formula::adjust::{Axis, Edit, adjust, adjust_range, delete_sheet, rename_sheet};
+use kition_sheet_formula::adjust::{Axis, Became, Edit, adjust_range, follow};
 
 use crate::xml::{esc, unescape};
 
@@ -210,16 +210,6 @@ pub(crate) struct Moves<'a> {
     pub(crate) book: &'a [Became<'a>],
 }
 
-/// What became of a sheet of the file.
-pub(crate) struct Became<'a> {
-    /// Its name in the file.
-    pub(crate) sheet: &'a str,
-    /// Its name now; `None` where it is gone.
-    pub(crate) now: Option<&'a str>,
-    /// As [`Moves::edits`].
-    pub(crate) edits: Option<&'a [Edit]>,
-}
-
 impl Moves<'_> {
     /// The same, knowing that the cells of the sheet are written as they were (`same`): then nothing
     /// moved but what is known to.
@@ -232,8 +222,7 @@ impl Moves<'_> {
     /// Whether a formula of the sheet names what it did, of its own cells and of other sheets, as far as
     /// is known.
     pub(crate) fn still(self) -> bool {
-        let same = |one: &Became<'_>| one.now == Some(one.sheet) && one.edits.is_none_or(<[Edit]>::is_empty);
-        self.none() && self.book.iter().all(same)
+        self.none() && self.book.iter().all(Became::same)
     }
     /// A list of ranges as they are now; `None` when all of their cells are gone.
     fn ranges(self, list: &str) -> Option<String> {
@@ -261,20 +250,8 @@ impl Moves<'_> {
     /// A formula of the sheet, as it is written; `None` where it cannot be read, and so not followed.
     fn formula(self, said: &str) -> Option<String> {
         let Ok(read) = kition_sheet_formula::parse(&unescape(said)) else { return self.none().then(|| said.to_owned()) };
-        let mut now = self.edits?.iter().fold(read.clone(), |now, edit| adjust(now, self.sheet, self.sheet, edit));
-        let mut order: Vec<String> = self.book.iter().map(|one| one.sheet.to_owned()).collect();
-        for one in self.book.iter().filter(|one| one.sheet != self.sheet) {
-            now = one.edits.unwrap_or_default().iter().fold(now, |now, edit| adjust(now, self.sheet, one.sheet, edit));
-            if one.now.is_none() {
-                now = delete_sheet(now, one.sheet, &order);
-                order.retain(|sheet| sheet != one.sheet);
-            }
-        }
-        // Two sheets may have each the name that was the other's: all leave their old ones first.
-        let renamed = self.book.iter().filter_map(|one| Some((one.sheet, one.now.filter(|now| *now != one.sheet)?)));
-        let renamed: Vec<(&str, &str, String)> = renamed.enumerate().map(|(n, (was, is))| (was, is, format!("\u{1}{n}"))).collect();
-        now = renamed.iter().fold(now, |now, (was, _, aside)| rename_sheet(now, was, aside));
-        now = renamed.iter().fold(now, |now, (_, is, aside)| rename_sheet(now, aside, is));
+        self.edits?;
+        let now = follow(read.clone(), self.sheet, self.book);
         Some(if now == read { said.to_owned() } else { esc(&kition_sheet_formula::print(&now)) })
     }
 

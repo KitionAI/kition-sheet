@@ -24,11 +24,11 @@ use std::sync::Arc;
 use kition_office_core::original::{self, File, Limits, Parts, Rules};
 use kition_office_core::xml::{self as tree, Element, Node};
 use kition_sheet_core::{CellError, Value};
-use kition_sheet_formula::adjust::Edit;
+use kition_sheet_formula::adjust::{Became, Edit};
 use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook};
 
 use crate::IoError;
-use crate::grammar::{self, Became, Moves};
+use crate::grammar::{self, Moves};
 use crate::names::{Item, Names, Role};
 use crate::numbers::{self, Formats, Strings};
 use crate::package::{MAX_ENTRIES, MAX_TOTAL, normalize, relative, resolve, split_dir};
@@ -264,7 +264,7 @@ fn written<K>(
     let lines = |sheet: u32| known.get(&sheet).map(Vec::as_slice);
     let became = |sheet: &'_ Arc<Sheet>| wb.sheets.iter().find(|one| one.sheet_id == sheet.sheet_id).map(|now| now.name.as_str());
     let book: Vec<Became<'_>> =
-        base.sheets.iter().map(|sheet| Became { sheet: &sheet.name, now: became(sheet), edits: lines(sheet.sheet_id) }).collect();
+        base.sheets.iter().map(|sheet| Became { was: &sheet.name, now: became(sheet), edits: lines(sheet.sheet_id) }).collect();
     let moves = |sheet: u32| Moves { sheet: of_file(sheet).map_or("", |sheet| &sheet.name), edits: lines(sheet), book: &book };
     let of_sheet = |sheet: &Arc<Sheet>| {
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));

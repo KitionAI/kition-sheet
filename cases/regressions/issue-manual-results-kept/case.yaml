@@ -7,7 +7,8 @@ intent: >-
   another person. New results are calculated when asked for, for a formula typed in, and for a
   file that asks for a full calculation. A formula calculated among held results reads them, what
   reads an array keeps its result when the array is entered or moved, and a formula whose name is
-  deleted shows the error.
+  deleted shows the error. A formula whose cells another person's rows, columns or sheet names moved
+  keeps its result, and so does one with a text that reads #REF!.
 layer: gate
 dimension: data-safety
 source:

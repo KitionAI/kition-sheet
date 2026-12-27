@@ -75,7 +75,9 @@ use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, Sche
 use kition_kit::session::{BlobSink, BlobSource, Damage, KitError, KitModel};
 use kition_sheet_calc::Calc;
 use kition_sheet_core::CellRef;
-use kition_sheet_model::{CalcMode, Workbook};
+use kition_sheet_formula::adjust::{Became, Edit, follow};
+use kition_sheet_formula::{Expr, print};
+use kition_sheet_model::{CalcMode, Cell, Formula, Workbook};
 
 pub use anchors::{comment_anchor, find_comment_anchor};
 pub use compare::normalize;
@@ -395,7 +397,7 @@ impl SheetModel {
         self.known.remember(&self.workbook, &self.ids);
         let (mut workbook, ids) = read_document_known(kdm_state, blobs, &self.known).map_err(kit_err)?;
         recalc(&mut workbook);
-        self.keep_results(&mut workbook, &ids);
+        self.keep_results(kdm_state, &mut workbook, &ids);
         self.workbook = workbook;
         self.ids = ids;
         self.note_shapes(kdm_state, None);
@@ -405,8 +407,9 @@ impl SheetModel {
     }
 
     /// In manual calculation, puts this view's results into `workbook`, read again with `ids`: each
-    /// cell's by its sheet, row and column, wherever they are now.
-    fn keep_results(&self, workbook: &mut Workbook, ids: &Ids) {
+    /// cell's by its sheet, row and column, wherever they are now, while its formula reads the cells it
+    /// did, wherever those are.
+    fn keep_results(&self, kdm_state: &KdmState, workbook: &mut Workbook, ids: &Ids) {
         if workbook.calc.mode != CalcMode::Manual {
             return;
         }
@@ -423,12 +426,54 @@ impl SheetModel {
                 Some((i, moved(&before.rows, &now.rows), moved(&before.cols, &now.cols)))
             })
             .collect();
-        Calc::new().keep_results(&self.workbook, workbook, |sheet, cell| {
+        let edits: Vec<Option<Vec<Edit>>> = self
+            .ids
+            .sheets
+            .iter()
+            .map(|was| {
+                let now = ids.sheets.get(ids.sheet_of(&was.object)?)?;
+                lines::sheet_edits(kdm_state, now, lines::Axis::BOTH.map(|axis| was.axis_lines(axis)))
+            })
+            .collect();
+        let name = |object: &ObjectId| workbook.sheet(ids.sheet_of(object)?).map(|sheet| sheet.name.as_str());
+        let book: Vec<Became<'_>> = (self.workbook.sheets.iter().zip(&self.ids.sheets).zip(&edits))
+            .map(|((sheet, was), edits)| Became { was: &sheet.name, now: name(&was.object), edits: edits.as_deref() })
+            .collect();
+        let held = written_now(&self.workbook, &book);
+        Calc::new().keep_results(&held, workbook, |sheet, cell| {
             let (sheet, rows, cols) = sheets.get(sheet)?.as_ref()?;
             let line = |lines: &[Option<u32>], at: u32| *lines.get(at as usize)?;
             Some((*sheet, CellRef::new(line(rows, cell.row)?, line(cols, cell.col)?)))
         });
     }
+}
+
+/// `held` with its formulas as they are written now that this became of its sheets (`book`). One that
+/// is not spelled as this kit does is in the KDM state as it was typed, and does not change.
+fn written_now(held: &Workbook, book: &[Became<'_>]) -> Workbook {
+    let mut now = held.clone();
+    if book.iter().all(Became::same) {
+        return now;
+    }
+    for (at, sheet) in held.sheets.iter().enumerate() {
+        let moved = |(cell, one): (CellRef, &Cell)| {
+            let formula = one.formula.as_ref()?;
+            let read = formula.expr_arc()?;
+            let now = Formula::from_expr(follow(Expr::clone(&read), &sheet.name, book));
+            (now.text != formula.text && print(&read) == formula.text).then(|| (cell, Arc::new(now)))
+        };
+        let moved: Vec<(CellRef, Arc<Formula>)> = sheet.cells.iter().filter_map(moved).collect();
+        if moved.is_empty() {
+            continue;
+        }
+        let Some(sheet) = now.sheet_mut(at) else { continue };
+        for (cell, formula) in moved {
+            if let Some(cell) = sheet.cells.get_mut(cell) {
+                cell.formula = Some(formula);
+            }
+        }
+    }
+    now
 }
 
 /// Recalculates every formula (results are not stored in the KDM state).

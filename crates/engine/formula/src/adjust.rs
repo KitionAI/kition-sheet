@@ -66,6 +66,44 @@ pub enum Edit {
     MoveToSheet { from: RangeRef, to_sheet: String, to_row: u32, to_col: u32 },
 }
 
+/// What became of a sheet since a formula was written.
+#[derive(Clone, Copy, Debug)]
+pub struct Became<'a> {
+    /// Its name then.
+    pub was: &'a str,
+    /// Its name now; `None` where it is gone.
+    pub now: Option<&'a str>,
+    /// What went into its rows and columns and out of them, one after the other; `None` where that is
+    /// not known.
+    pub edits: Option<&'a [Edit]>,
+}
+
+impl Became<'_> {
+    /// Whether it is as it was, as far as is known.
+    pub fn same(&self) -> bool {
+        self.now == Some(self.was) && self.edits.is_none_or(<[Edit]>::is_empty)
+    }
+}
+
+/// The formula `e` of the sheet that was called `host`, as it is written now to read the same cells.
+/// `book`: what became of the sheets, in the order they had.
+pub fn follow(e: Expr, host: &str, book: &[Became<'_>]) -> Expr {
+    let mut order: Vec<String> = book.iter().map(|sheet| sheet.was.to_owned()).collect();
+    let mut now = e;
+    for sheet in book {
+        now = sheet.edits.unwrap_or_default().iter().fold(now, |now, edit| adjust(now, host, sheet.was, edit));
+        if sheet.now.is_none() {
+            now = delete_sheet(now, sheet.was, &order);
+            order.retain(|one| one != sheet.was);
+        }
+    }
+    // Two sheets may have each the name that was the other's: all leave their old ones first.
+    let renamed = book.iter().filter_map(|sheet| Some((sheet.was, sheet.now.filter(|now| *now != sheet.was)?)));
+    let renamed: Vec<(&str, &str, String)> = renamed.enumerate().map(|(n, (was, is))| (was, is, format!("\u{1}{n}"))).collect();
+    now = renamed.iter().fold(now, |now, (was, _, aside)| rename_sheet(now, was, aside));
+    renamed.iter().fold(now, |now, (_, is, aside)| rename_sheet(now, aside, is))
+}
+
 /// Adjusts a formula living on sheet `host` after `edit` on sheet `target`.
 pub fn adjust(e: Expr, host: &str, target: &str, edit: &Edit) -> Expr {
     e.map(&mut |x| match x {

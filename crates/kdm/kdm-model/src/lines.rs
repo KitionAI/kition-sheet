@@ -29,10 +29,12 @@
 use std::cell::LazyCell;
 use std::collections::{HashMap, HashSet};
 
-use kition_kit::kdm::ObjectId;
+use kition_kit::kdm::{KdmState, ObjectId};
 use kition_kit::session::sha256_hex;
 use kition_sheet_core::{MAX_COLS, MAX_ROW_IDS, MAX_ROWS};
 use kition_sheet_formula::adjust::Edit;
+
+use crate::ids::{LineIds, SheetIds};
 
 /// One axis of a sheet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -155,6 +157,23 @@ pub(crate) fn line_edits(sheet: &ObjectId, axis: Axis, all: &[ObjectId], was: &[
         }
     }
     order.next().is_none().then_some(edits)
+}
+
+/// What went into the rows and columns of the sheet `now` and out of them since they were `was`, one
+/// edit after the other; nothing where all are where they were, and `None` where that is not known.
+/// Those `kdm_state` had no objects for may have got them.
+pub(crate) fn sheet_edits(kdm_state: &KdmState, now: &SheetIds, was: [&LineIds; 2]) -> Option<Vec<Edit>> {
+    let mut edits = Vec::new();
+    for (axis, was) in Axis::BOTH.into_iter().zip(was) {
+        let is = now.axis_lines(axis);
+        if is.same(was) || is == was {
+            continue;
+        }
+        // Those that went stay in the list, and a line is numbered by its place in it.
+        let all = kdm_state.list(&now.object, axis.field()).ok()?;
+        edits.extend(line_edits(&now.object, axis, &all, was, is)?);
+    }
+    Some(edits)
 }
 
 /// Where a stored line token points in a [`Lines`].

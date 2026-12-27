@@ -23,7 +23,7 @@ use kition_sheet_model::{CalcMode, StructuralEdit, Workbook};
 
 use crate::blob_gc::{BlobIndex, Moved};
 use crate::cells;
-use crate::lines::{Axis, line_edits};
+use crate::lines::{Axis, sheet_edits};
 use crate::write::{create_ahead, write_changes_logged};
 use crate::{Ids, LineIds, Result, SheetModel, kit_err, normalize, read_document, write_changes, write_document};
 
@@ -614,20 +614,9 @@ impl SheetSession {
 
     /// What went into the rows and columns of the sheet at `sheet` and out of them since they were
     /// `was`, one edit after the other; nothing where all are where they were, and `None` where that is
-    /// not known. Those the KDM state had no objects for may have got them.
+    /// not known.
     pub fn line_edits(&self, sheet: usize, was: &[LineIds; 2]) -> Option<Vec<Edit>> {
-        let ids = self.model().ids().sheets.get(sheet)?;
-        let mut edits = Vec::new();
-        for (axis, was) in Axis::BOTH.into_iter().zip(was) {
-            let is = ids.axis_lines(axis);
-            if is.same(was) || is == was {
-                continue;
-            }
-            // Those that went stay in the list, and a line is numbered by its place in it.
-            let all = self.kdm_state.list(&ids.object, axis.field()).ok()?;
-            edits.extend(line_edits(&ids.object, axis, &all, was, is)?);
-        }
-        Some(edits)
+        sheet_edits(&self.kdm_state, self.model().ids().sheets.get(sheet)?, was.each_ref())
     }
 
     pub fn doc_id(&self) -> DocId {
