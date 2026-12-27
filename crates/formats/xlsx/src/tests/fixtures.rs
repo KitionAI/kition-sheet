@@ -1,10 +1,10 @@
 //! Hand-written packages exercising specific reader paths.
 
 use kition_sheet_core::{CellError, CellRef, DateSystem, RangeRef, Value};
-use kition_sheet_model::{CalcMode, CfRule, Color, HAlign, PatternType, StyleId, Underline, Visibility, stored};
+use kition_sheet_model::{CalcMode, CfRule, Color, HAlign, PatternType, StyleId, Underline, Visibility, Workbook, stored};
 
 use super::minimal;
-use crate::read_xlsx;
+use crate::{read_xlsx, write_xlsx};
 
 fn at(a: &str) -> CellRef {
     CellRef::parse(a).unwrap()
@@ -209,6 +209,20 @@ fn strict_namespace_and_shared_strings() {
     assert_eq!(s.value(at("B1")), Value::text("ab\rc"));
     assert_eq!(s.value(at("C1")), Value::Empty);
     assert!(rep.warnings.iter().any(|w| w.contains("shared strings")));
+}
+
+/// Entries a file holds without quotes, which Excel refuses, are quoted again; a formula stays one.
+#[test]
+fn a_list_written_without_quotes_is_quoted_again() {
+    let body = r#"<sheetData/><dataValidations count="4"><dataValidation type="list" sqref="A1"><formula1>Yes,No</formula1></dataValidation><dataValidation type="list" sqref="A2"><formula1>是,否</formula1></dataValidation><dataValidation type="list" sqref="A3"><formula1>$B$1:$B$3</formula1></dataValidation><dataValidation type="list" sqref="A4"><formula1>[1]Sheet1!$A$1:$A$3</formula1></dataValidation></dataValidations>"#;
+    let (mut wb, _) = read_xlsx(&minimal(body, &[], "", "")).unwrap();
+    let rules = |wb: &Workbook| wb.sheet(0).unwrap().validations.iter().map(|v| v.f1.clone()).collect::<Vec<_>>();
+    let quoted = ["\"Yes,No\"", "\"是,否\"", "=$B$1:$B$3", "=[1]Sheet1!$A$1:$A$3"];
+    assert_eq!(rules(&wb), quoted);
+    // A rule holding bare entries (a `.ksheet` saved with them) is written quoted too.
+    wb.sheet_mut(0).unwrap().validations[0].f1 = "Yes,No".into();
+    let (back, _) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
+    assert_eq!(rules(&back), quoted);
 }
 
 #[test]
