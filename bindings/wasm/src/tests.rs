@@ -59,6 +59,37 @@ fn inspect_keeps_all_rules_on_one_wide_row() {
     }
 }
 
+/// The rules of one cell cannot be read in parts: the first ones are listed, as many as of any
+/// range, and it is said how many there are and which one counts.
+#[test]
+fn inspect_lists_the_first_rules_of_a_cell_with_many() {
+    use kition_sheet_engine::model::{Validation, ValidationKind, Workbook};
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    let cell = CellRef::new(0, 0);
+    let rule =
+        |n: usize| Validation { ranges: vec![RangeRef::cell(cell)], kind: ValidationKind::List, f1: format!("\"A{n},B{n}\""), ..Default::default() };
+    sheet.validations = (0..1_000).map(rule).collect();
+    let says = "the first 100 of 1000 validation rules of A1 shown";
+    for asked in ["A1", "A1:B2"] {
+        let page = content::content(&wb, 0, true, Some(RangeRef::parse(asked).unwrap()));
+        let rules = page["validations"].as_array().unwrap();
+        assert_eq!((rules.len(), &rules[0]["value"], &page["range"]), (100, &json!("A0,B0"), &json!("A1")), "{asked}");
+        let more = page["more"].as_str().unwrap();
+        assert!(more.starts_with(says), "{more}");
+        // What is beside and below the cell is still named.
+        assert_eq!((more.contains("\"B1\""), more.contains("\"A2:B2\"")), (asked == "A1:B2", asked == "A1:B2"), "{more}");
+    }
+    // Rules with long messages: as many as one answer has room for.
+    for rule in &mut wb.sheet_mut(0).unwrap().validations {
+        rule.input_message = "m".repeat(1_000);
+    }
+    let page = content::content(&wb, 0, true, Some(RangeRef::cell(cell)));
+    let (rules, size) = (page["validations"].as_array().unwrap().len(), page.to_string().len());
+    assert!((30..100).contains(&rules) && size < 45_000, "{rules} rules in {size} bytes");
+    assert!(page["more"].as_str().unwrap().starts_with(&format!("the first {rules} of 1000 ")), "{}", page["more"]);
+}
+
 /// A workbook with a header, two numbers, and their sum.
 fn fixture() -> Vec<u8> {
     let mut doc = SheetDocument::create("Budget.xlsx", 0, 0).unwrap();

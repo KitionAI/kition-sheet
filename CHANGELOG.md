@@ -60,7 +60,8 @@
 - Excel opens a workbook with a pivot table whose source holds `TRUE`, `FALSE` or an error value. After any save it reported the workbook as damaged.
 - `sheet_inspect` now narrows the range and says how to read the rest when a list
   would overflow. It used to leave out formulas and merges after the first 500 areas
-  and validation rules after the first 100, even for cells it showed.
+  and validation rules after the first 100, even for cells it showed. Of one cell with
+  more rules than an answer has room for, it lists the first ones and says how many there are.
 
 ## 0.2.2026122601
 
