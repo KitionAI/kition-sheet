@@ -189,3 +189,92 @@ fn an_agent_and_a_host_write_under_ids_of_their_own_and_an_agent_answers_by_id()
     s.execute_as("edit.undo", json!({}), &agent).unwrap();
     assert_eq!(threads(&mut s).len(), 1);
 }
+
+/// What `s`'s workbook holds when it is opened again, from its own file and from its KDM state.
+fn opened_again(s: &mut Session) -> Vec<Json> {
+    let mut file = Session::new();
+    file.open_ksheet(&s.ksheet_bytes().unwrap()).unwrap();
+    let held = threads(&mut file);
+    let mut stored = Session::new();
+    stored.open_snapshot(&s.snapshot().unwrap(), s.blobs().unwrap()).unwrap();
+    assert_eq!(threads(&mut stored), held, "the file holds what the KDM state holds");
+    held
+}
+
+/// Runs `command`, undoes it and redoes it: the workbook opens again with the threads it shows, each
+/// time. Answers the threads after the command.
+fn there_and_back(s: &mut Session, command: &str, params: &Json) -> Vec<Json> {
+    let before = threads(s);
+    assert_eq!(opened_again(s), before, "{command} {params}, before");
+    run(s, command, params.clone());
+    let after = threads(s);
+    assert_eq!(opened_again(s), after, "{command} {params}");
+    run(s, "edit.undo", json!({}));
+    assert_eq!((threads(s), opened_again(s)), (before.clone(), before), "{command} {params}, undone");
+    run(s, "edit.redo", json!({}));
+    assert_eq!((threads(s), opened_again(s)), (after.clone(), after.clone()), "{command} {params}, redone");
+    after
+}
+
+/// The cells of a thread are deleted and the thread below or beside it moves there: both stay, each
+/// with its answers and its id.
+#[test]
+fn a_thread_that_moves_to_the_cell_of_one_without_a_cell_leaves_it() {
+    for (beside, params) in [
+        ("B5", json!({"range": "B4", "shift": "up"})),
+        ("C4", json!({"range": "B4", "shift": "left"})),
+        ("B5", json!({"range": "B4", "shift": "row"})),
+    ] {
+        let (mut s, thread) = asked();
+        let other = run(&mut s, "comment.add", json!({"cell": beside, "body": "And this?", "author": "Bo"}))["id"].clone();
+        run(&mut s, "comment.reply", json!({"id": other, "body": "It is", "author": "Ann"}));
+        let after = there_and_back(&mut s, "cell.delete", &params);
+        assert_eq!(after.len(), 2, "{params}: {after:?}");
+        let of = |id: &Json| after.iter().find(|listed| listed["id"] == *id).unwrap_or_else(|| panic!("{params}: {id} went: {after:?}"));
+        let (lost, moved) = (of(&thread), of(&other));
+        assert_eq!((bodies(lost), &lost["orphaned"]), (vec!["Is this right?", "Yes"], &json!(true)), "{params}");
+        assert_eq!((bodies(moved), &moved["anchor"]["label"]), (vec!["And this?", "It is"], &json!("Sheet1!B4")), "{params}");
+        assert!(moved.get("orphaned").is_none(), "{params}: {moved}");
+    }
+}
+
+/// Rows that repeat another go, one after the other: a thread about them is on the cell of the first
+/// row that is left, wherever that moves, and one of which no cell is left is without one.
+#[test]
+fn a_thread_about_rows_that_repeat_goes_to_the_row_that_is_left() {
+    let (mut s, first) = asked();
+    run(&mut s, "comment.delete", json!({"id": first}));
+    run(&mut s, "sheet.insert", json!({"name": "List"}));
+    run(&mut s, "range.setValues", json!({"range": "List!A1:B4", "values": [["X", 1], ["X", 1], ["X", 1], ["Y", 2]]}));
+    let about = |s: &mut Session, range: &str, body: &str| {
+        let thread = run(s, "comment.add", json!({"body": body, "author": "Ann", "anchor": {"label": format!("List!{range}")}}))["id"].clone();
+        run(s, "comment.reply", json!({"id": thread, "body": "Yes", "author": "Bo"}));
+        thread
+    };
+    let some = about(&mut s, "A2:A4", "These?");
+    let none = about(&mut s, "B2:B3", "And these?");
+    let after = there_and_back(&mut s, "data.removeDuplicates", &json!({"range": "List!A1:B4", "header": false}));
+    assert_eq!(after.len(), 2, "{after:?}");
+    let of = |id: &Json| after.iter().find(|listed| listed["id"] == *id).unwrap_or_else(|| panic!("{id} went: {after:?}"));
+    let (kept, lost) = (of(&some), of(&none));
+    assert_eq!((bodies(kept), &kept["anchor"]["label"], &kept["anchor"]["quote"]), (vec!["These?", "Yes"], &json!("List!A2"), &json!("Y")), "{kept}");
+    assert!(kept.get("orphaned").is_none(), "{kept}");
+    assert_eq!(
+        (bodies(lost), &lost["anchor"]["label"], &lost["orphaned"]),
+        (vec!["And these?", "Yes"], &json!("List!B2:B3"), &json!(true)),
+        "{lost}"
+    );
+}
+
+/// A thread moved to a sheet after its own and to one before it keeps its id and its answers when the
+/// workbook opens again.
+#[test]
+fn a_thread_that_moves_to_another_sheet_keeps_its_answers() {
+    let (mut s, thread) = asked();
+    run(&mut s, "sheet.insert", json!({"name": "Notes"}));
+    let there = there_and_back(&mut s, "comment.move", &json!({"id": thread, "anchor": {"label": "Notes!C2"}}));
+    assert_eq!((&there[0]["id"], &there[0]["anchor"]["label"], bodies(&there[0])), (&thread, &json!("Notes!C2"), vec!["Is this right?", "Yes"]));
+    let back = there_and_back(&mut s, "comment.move", &json!({"id": thread, "anchor": {"label": "Sheet1!A2"}}));
+    assert_eq!((&back[0]["id"], &back[0]["anchor"]["label"], bodies(&back[0])), (&thread, &json!("Sheet1!A2"), vec!["Is this right?", "Yes"]));
+    assert_eq!((there.len(), back.len()), (1, 1));
+}

@@ -2663,10 +2663,12 @@ fn take_thread(wb: &mut Workbook, on: On) -> Option<Comment> {
 
 /// Takes the threads on the cells `gone` of `sheet` off them, before the cells are deleted: a
 /// thread stays in the workbook with what its cell was called and showed (KitCommon CM-C4). One
-/// about a range of which cells are left moves to the first of them. A note goes with its cell.
-pub(crate) fn lose_threads(wb: &mut Workbook, sheet: usize, gone: RangeRef) {
+/// about a range of which cells are left moves to the first of them, so `gone` is all that goes
+/// before any cell moves. A note goes with its cell.
+pub(crate) fn lose_threads(wb: &mut Workbook, sheet: usize, gone: &[RangeRef]) {
     let Some(sh) = wb.sheet(sheet) else { return };
-    let mut cells: Vec<CellRef> = sh.comments.iter().filter(|(at, c)| c.threaded && gone.contains(**at)).map(|(at, _)| *at).collect();
+    let goes = |at: CellRef| gone.iter().any(|range| range.contains(at));
+    let mut cells: Vec<CellRef> = sh.comments.iter().filter(|(at, c)| c.threaded && goes(**at)).map(|(at, _)| *at).collect();
     if cells.is_empty() {
         return;
     }
@@ -2689,16 +2691,23 @@ pub(crate) fn lose_threads(wb: &mut Workbook, sheet: usize, gone: RangeRef) {
     wb.sort_lost_threads();
 }
 
-/// The first cell of `range`, by rows, that is not one of `gone`.
-fn first_left(range: RangeRef, gone: RangeRef) -> Option<CellRef> {
-    let rows = [range.start.row, gone.end.row.saturating_add(1)];
-    rows.into_iter().filter(|row| (range.start.row..=range.end.row).contains(row)).find_map(|row| {
-        let first = CellRef::new(row, range.start.col);
-        if !gone.contains(first) {
-            return Some(first);
-        }
-        (gone.end.col < range.end.col).then(|| CellRef::new(row, gone.end.col.saturating_add(1)))
-    })
+/// The first cell of `range`, by rows, that is in none of `gone`.
+fn first_left(range: RangeRef, gone: &[RangeRef]) -> Option<CellRef> {
+    let mut at = range.start;
+    // The last row that goes whole with the row of `at`: what takes that one's cells takes its own.
+    let mut last = range.end.row;
+    while at.row <= range.end.row {
+        let Some(block) = gone.iter().find(|block| block.contains(at)) else { return Some(at) };
+        last = last.min(block.end.row);
+        at = if block.end.col < range.end.col {
+            CellRef::new(at.row, block.end.col + 1)
+        } else {
+            let row = last + 1;
+            last = range.end.row;
+            CellRef::new(row, range.start.col)
+        };
+    }
+    None
 }
 
 /// Where the thread `c` on `at` of `sheet` is: its cell or its range with its sheet, and what its

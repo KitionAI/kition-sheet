@@ -1230,9 +1230,14 @@ fn remove_duplicates(s: &mut Session, p: &Json) -> Result<Json> {
             return Err(EngineError::Other("You can't change part of an array.".into()));
         }
         // A comment thread of a row that goes stays in the workbook, as with a deleted row.
+        let mut gone: Vec<RangeRef> = Vec::new();
         for row in (start..=r.end.row).filter(|row| left.rows.binary_search(row).is_err()) {
-            super::insert::lose_threads(&mut cx.wb, sheet, RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col)));
+            match gone.last_mut() {
+                Some(block) if block.end.row + 1 == row => block.end.row = row,
+                _ => gone.push(RangeRef::new(CellRef::new(row, r.start.col), CellRef::new(row, r.end.col))),
+            }
         }
+        super::insert::lose_threads(&mut cx.wb, sheet, &gone);
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
         // The rows left move up whole: a formula follows the cells of its row and the rows around it,
         // an array formula fills the cells it filled, and a cell's picture, note and link go with it.
