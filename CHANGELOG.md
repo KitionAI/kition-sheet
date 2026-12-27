@@ -115,6 +115,8 @@
 - What another program added to a sheet of an `.xlsx`, such as add-ins that belong to some cells, stays in the file and follows its cells when rows or columns are inserted or deleted. Where it cannot, `sheet_check` names it.
 - The limits of colour scales, data bars and icon sets that are formulas follow their cells when rows or columns are inserted or deleted and when a sheet is renamed.
 - A workbook read again from its file while a save is still being written counts as unsaved until it is known what the file holds.
+- An answer in a comment thread whose cell was deleted stays when the file is read again and still has the thread on its cell: it is in that thread, beside what others wrote there.
+- The comments of an `.ods` or `.xlsb` file stay on their sheets when the file is read again after another program moved, renamed or deleted a sheet; those of a sheet that is gone are listed without a cell.
 
 ## 0.2.2026122601
 

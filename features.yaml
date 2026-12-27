@@ -1217,6 +1217,8 @@ features:
       - regressions/issue-comment-reply-id
       - regressions/issue-comment-of-deleted-cells
       - sheet.review.comments/agent
+      - regressions/issue-answer-to-a-lost-thread
+      - regressions/issue-comments-on-their-sheet
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"

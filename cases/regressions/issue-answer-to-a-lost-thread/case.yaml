@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-answer-to-a-lost-thread
+feature: sheet.review.comments
+intent: >-
+  A comment thread lost its cell and was answered, while the file still has the thread on that cell:
+  read again, the thread is on its cell with the messages of both sides, each once, and the workbook
+  is unsaved until the file has them all. So it is when the comment that opened the thread was
+  deleted here.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pin_reread, filter: an_answer_the_file_lacks_stays_in_a_thread_that_it_has }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

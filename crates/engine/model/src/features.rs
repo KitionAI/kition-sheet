@@ -478,10 +478,24 @@ impl Comment {
 
     /// Appends a reply.
     pub fn push_reply(&mut self, author: String, text: String, info: CommentInfo) {
+        self.insert_reply(self.replies.len(), author, text, info);
+    }
+
+    /// Puts a reply before reply `i` (0: the first reply), or after all of them.
+    pub fn insert_reply(&mut self, i: usize, author: String, text: String, info: CommentInfo) {
+        let i = i.min(self.replies.len());
         self.reply_info.resize(self.replies.len(), CommentInfo::default());
-        self.replies.push((author, text));
-        self.reply_info.push(info);
+        self.replies.insert(i, (author, text));
+        self.reply_info.insert(i, info);
         self.tidy();
+    }
+
+    /// The keys of its comments that have an id ([`comment_key`]), and of the thread they are in
+    /// ([`thread_key`]): two that share one are the same thread.
+    pub fn keys(&self) -> impl Iterator<Item = String> + '_ {
+        let opened = Some(&self.info.id).filter(|id| !id.is_empty()).map(|id| thread_key(&comment_key(id, String::new)));
+        let thread = if self.thread.is_empty() { opened } else { Some(self.thread.clone()) };
+        self.ids().map(|id| comment_key(&id, String::new)).chain(thread)
     }
 
     /// Removes reply `i` (0: the first reply) with what the file said of it.

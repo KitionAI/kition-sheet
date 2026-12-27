@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-comments-on-their-sheet
+feature: sheet.review.comments
+intent: >-
+  The comments of a workbook whose file has no place for them (.ods) stay on the sheet of the same
+  name when the file is read again with its sheets in another order, and those of a sheet that is
+  there no more are kept without a cell, not put on another sheet. So it is when the changed file is
+  opened beside the stored comments.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pin_reread, filter: the_comments_of_a_file_without_a_place_for_them_stay_on_their_sheet }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

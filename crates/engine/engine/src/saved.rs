@@ -87,17 +87,20 @@ impl DocState {
         self.saves.in_question &= self.saves.superseded.get();
     }
 
-    /// The workbook is what its file, read again, holds. The answer to a save under way is still about
-    /// the bytes it gave: until it comes, they may yet be written over what was read, and so may those
-    /// of a save before it.
-    pub(crate) fn read_again(&mut self) {
+    /// The workbook is what its file, read again, holds; with more than that where `file`, what the file
+    /// holds then, is given. The answer to a save under way is still about the bytes it gave: until it
+    /// comes, they may yet be written over what was read, and so may those of a save before it.
+    pub(crate) fn read_again(&mut self, file: Option<Arc<Workbook>>) {
         let (given, superseded, repeated) = (self.saves.answered(), self.saves.superseded.get(), self.saves.repeated.get());
-        let another = repeated && !kdm_model::same_content(&self.wb, &self.saved);
-        self.is_the_file();
+        let more = file.is_some();
+        let file = file.unwrap_or_else(|| self.wb.clone());
+        let another = repeated && !kdm_model::same_content(&file, &self.saved);
+        self.saved = file;
+        self.saves = Saves::default();
         self.saves.given_before.replace(given);
         self.saves.superseded.set(superseded || another);
         self.saves.repeated.set(repeated && !another);
-        self.saves.in_question = !self.saves.known(&self.saved);
+        self.saves.in_question = !more && !self.saves.known(&self.saved);
     }
 
     /// The file holds the workbook, and nothing else is known to have been written.

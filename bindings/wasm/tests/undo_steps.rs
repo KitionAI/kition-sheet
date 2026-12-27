@@ -173,10 +173,14 @@ fn a_save_that_fails_after_an_undo_to_the_file_leaves_nothing_unsaved() {
 #[test]
 fn a_save_not_answered_for_may_come_after_the_file_was_read_again() {
     let (person, ..) = people();
-    let with = |text: &str| {
+    let files = ["One", "Theirs"].map(|text| {
         let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
         doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
-        SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap()
+        (text, doc.save(None).unwrap())
+    });
+    let with = |text: &str| {
+        let (_, file) = files.iter().find(|(said, _)| *said == text).unwrap();
+        SheetDocument::open("Book.xlsx", file).unwrap()
     };
     let read_again = |doc: &mut SheetDocument, text: &str| {
         doc.version().unwrap();

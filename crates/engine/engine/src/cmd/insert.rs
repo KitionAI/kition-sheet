@@ -2712,7 +2712,7 @@ fn first_left(range: RangeRef, gone: &[RangeRef]) -> Option<CellRef> {
 
 /// Where the thread `c` on `at` of `sheet` is: its cell or its range with its sheet, and what its
 /// cell shows.
-fn thread_place(wb: &Workbook, sheet: usize, at: CellRef, c: &Comment) -> (String, String) {
+pub(crate) fn thread_place(wb: &Workbook, sheet: usize, at: CellRef, c: &Comment) -> (String, String) {
     let label = match (c.range, wb.sheet(sheet)) {
         (Some(range), Some(sh)) => format!("{}!{}", crate::formula::printer::quote_sheet(&sh.name), range.a1()),
         _ => cell_id(wb, sheet, at),

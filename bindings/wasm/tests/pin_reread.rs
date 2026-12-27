@@ -202,3 +202,122 @@ fn what_the_file_cannot_say_stays_when_it_is_read_again() {
     let kept = doc.execute("comment.list", json!({})).unwrap();
     assert_eq!((&kept[0]["id"], &kept[0]["comments"]), (&listed[0]["id"], &listed[0]["comments"]), "{kept}");
 }
+
+/// The threads of `doc`: what each is on, whether that is no cell any more, and what is said in it.
+fn said(doc: &mut SheetDocument) -> Vec<(String, bool, Vec<String>)> {
+    let listed = doc.execute("comment.list", json!({})).unwrap();
+    let text = |value: &serde_json::Value| value.as_str().unwrap().to_owned();
+    let thread = |thread: &serde_json::Value| {
+        let bodies = thread["comments"].as_array().unwrap().iter().map(|comment| text(&comment["body"])).collect();
+        (text(&thread["anchor"]["label"]), thread["orphaned"] == json!(true), bodies)
+    };
+    listed.as_array().unwrap().iter().map(thread).collect()
+}
+
+/// A thread lost its cell here and was answered, while the file still has it on that cell, answered by
+/// another: read again, the thread is on its cell with what both wrote, and what the file lacks is unsaved.
+// regressions/issue-answer-to-a-lost-thread
+#[test]
+fn an_answer_the_file_lacks_stays_in_a_thread_that_it_has() {
+    let mut first = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+    first.execute("range.setValues", json!({"range":"A1:B5","values":[["Region","Sales"],["North",10],["South",20],["East",42],["West",40]]})).unwrap();
+    let thread = first.execute("comment.add", json!({"anchor":{"label":"Sheet1!B4"},"body":"Is this right?","author":"Ann"})).unwrap()["id"].clone();
+    first.execute("comment.reply", json!({"id":thread,"body":"Yes","author":"Bo"})).unwrap();
+    let file = first.save(None).unwrap();
+    for opener_deleted in [false, true] {
+        let mut doc = SheetDocument::open("Book.xlsx", &file).unwrap();
+        doc.version().unwrap();
+        doc.execute("row.delete", json!({"rows":"4:4"})).unwrap();
+        doc.execute("comment.reply", json!({"id":thread,"body":"It was East's","author":"Ann"})).unwrap();
+        if opener_deleted {
+            let opener = doc.execute("comment.list", json!({})).unwrap()[0]["comments"][0]["id"].clone();
+            doc.execute("comment.delete", json!({"id":opener})).unwrap();
+        }
+        assert!(said(&mut doc)[0].1, "{:?}", said(&mut doc));
+        // An edit elsewhere, by somebody whose workbook has the thread on its cell.
+        let mut other = SheetDocument::open("Book.xlsx", &file).unwrap();
+        other.execute("cell.set", json!({"cell":"A1","input":"Theirs"})).unwrap();
+        other.execute("comment.reply", json!({"id":thread,"body":"Ask Cy","author":"Bo"})).unwrap();
+        let fresh = SheetDocument::open("Book.xlsx", &other.save(None).unwrap()).unwrap();
+        assert!(doc.reconcile_reread(&fresh).unwrap());
+        assert_eq!(doc.execute("cell.get", json!({"cell":"B4"})).unwrap()["value"].as_f64(), Some(42.0));
+        let all = |doc: &mut SheetDocument| {
+            let threads = said(doc);
+            let [(at, orphaned, bodies)] = threads.as_slice() else { panic!("one thread: {threads:?}") };
+            assert_eq!((at.as_str(), *orphaned, &bodies[..2]), ("Sheet1!B4", false, &["Is this right?".to_owned(), "Yes".to_owned()][..]));
+            // The last two were written in the same second.
+            let mut rest = bodies[2..].to_vec();
+            rest.sort();
+            assert_eq!(rest, ["Ask Cy", "It was East's"]);
+        };
+        all(&mut doc);
+        assert_eq!(doc.execute("comment.list", json!({})).unwrap()[0]["id"], thread);
+        assert!(doc.dirty(), "the file lacks an answer");
+        let saved = doc.save(None).unwrap();
+        doc.mark_saved();
+        assert!(!doc.dirty());
+        all(&mut SheetDocument::open("Book.xlsx", &saved).unwrap());
+        assert!(doc.reconcile_reread(&SheetDocument::open("Book.xlsx", &saved).unwrap()).unwrap());
+        all(&mut doc);
+        assert!(!doc.dirty(), "the file has all of it");
+    }
+}
+
+/// An `.ods` file whose sheets each hold one word, in A1.
+fn ods(sheets: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let table = |(name, word): &(&str, &str)| {
+        let cell = format!("<table:table-cell office:value-type=\"string\"><text:p>{word}</text:p></table:table-cell>");
+        format!("<table:table table:name=\"{name}\"><table:table-row>{cell}</table:table-row></table:table>")
+    };
+    let ns = "urn:oasis:names:tc:opendocument:xmlns";
+    let content = format!(
+        "<?xml version=\"1.0\"?><office:document-content xmlns:office=\"{ns}:office:1.0\" xmlns:table=\"{ns}:table:1.0\" xmlns:text=\"{ns}:text:1.0\"><office:body><office:spreadsheet>{}</office:spreadsheet></office:body></office:document-content>",
+        sheets.iter().map(table).collect::<String>()
+    );
+    let mime = "application/vnd.oasis.opendocument.spreadsheet";
+    let entry = |path: &str, kind: &str| format!("<manifest:file-entry manifest:full-path=\"{path}\" manifest:media-type=\"{kind}\"/>");
+    let manifest =
+        format!("<manifest:manifest xmlns:manifest=\"{ns}:manifest:1.0\">{}{}</manifest:manifest>", entry("/", mime), entry("content.xml", "text/xml"));
+    let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, data) in [("mimetype", mime), ("META-INF/manifest.xml", &manifest), ("content.xml", &content)] {
+        out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+        out.write_all(data.as_bytes()).unwrap();
+    }
+    out.finish().unwrap().into_inner()
+}
+
+/// A file that has no place for comments, nor for which sheet one is: the comments stay on the sheet that
+/// has the name, wherever it stands now, and those of a sheet that is there no more are on no cell.
+// regressions/issue-comments-on-their-sheet
+#[test]
+fn the_comments_of_a_file_without_a_place_for_them_stay_on_their_sheet() {
+    let mut doc = SheetDocument::open("Book.ods", &ods(&[("Plan", "one"), ("Actual", "two")])).unwrap();
+    doc.execute("comment.add", json!({"anchor":{"label":"Plan!A1"},"body":"Of the plan","author":"Ann"})).unwrap();
+    doc.execute("comment.add", json!({"anchor":{"label":"Actual!A1"},"body":"Of what was","author":"Ann"})).unwrap();
+    doc.execute("comment.addNote", json!({"cell":"Plan!B2","body":"A note"})).unwrap();
+    doc.version().unwrap();
+    let on = |label: &str, orphaned: bool, body: &str| (label.to_owned(), orphaned, vec![body.to_owned()]);
+    let sorted = |doc: &mut SheetDocument| {
+        let mut all = said(doc);
+        all.sort();
+        all
+    };
+    let read = |doc: &mut SheetDocument, sheets: &[(&str, &str)]| {
+        assert!(doc.reconcile_reread(&SheetDocument::open("Book.ods", &ods(sheets)).unwrap()).unwrap());
+        sorted(doc)
+    };
+    // The two changed places.
+    let all = [on("Actual!A1", false, "Of what was"), on("Plan!A1", false, "Of the plan"), on("Plan!B2", false, "A note")];
+    assert_eq!(read(&mut doc, &[("Actual", "two"), ("Plan", "one")]), all);
+    // One is gone, and there is another one.
+    let left = [on("Actual!A1", false, "Of what was"), on("Plan!A1", true, "Of the plan"), on("Plan!B2", true, "A note")];
+    assert_eq!(read(&mut doc, &[("Actual", "two"), ("Next", "three")]), left);
+    assert_eq!(read(&mut doc, &[("Next", "three"), ("Actual", "two")]), left, "and again");
+    // The same where the file is opened beside what was stored for it.
+    let mut doc = SheetDocument::open("Book.ods", &ods(&[("Plan", "one"), ("Actual", "two")])).unwrap();
+    doc.execute("comment.add", json!({"anchor":{"label":"Actual!A1"},"body":"Of what was","author":"Ann"})).unwrap();
+    let (stored, blobs) = (doc.snapshot().unwrap(), doc.blobs().unwrap());
+    let mut again = SheetDocument::open_with_kdm_state("Book.ods", &ods(&[("Actual", "two")]), &stored, &blobs).unwrap();
+    assert_eq!(sorted(&mut again), [on("Actual!A1", false, "Of what was")]);
+}
