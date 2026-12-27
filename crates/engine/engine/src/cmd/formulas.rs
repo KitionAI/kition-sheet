@@ -293,6 +293,9 @@ fn define_name(s: &mut Session, p: &Json) -> Result<Json> {
     let Ok(expr) = kition_sheet_formula::parse(&refers) else {
         return Err(EngineError::Other("There's a problem with this formula.".into()));
     };
+    if let Some(reason) = kition_sheet_calc::argument_count_error(&expr) {
+        return Err(EngineError::Other(format!("There's a problem with this formula: {reason}")));
+    }
     // A file can't hold a name's reference without a sheet (Excel cannot open it). As in Excel, it
     // takes the sheet that is the name's scope, else the active one.
     if expr.references().iter().any(|r| r.sheet == SheetSel::Current) {

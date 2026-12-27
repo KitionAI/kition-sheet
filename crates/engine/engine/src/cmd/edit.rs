@@ -188,8 +188,12 @@ pub fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut kition_she
             text.push(')');
             parsed = kition_sheet_formula::parse(&text);
         }
-        let expr =
-            parsed.map_err(|e| EngineError::Other(format!("There's a problem with this formula: {}", reason.unwrap_or_else(|| e.to_string()))))?;
+        let refused = |reason: String| EngineError::Other(format!("There's a problem with this formula: {reason}"));
+        let expr = parsed.map_err(|e| refused(reason.unwrap_or_else(|| e.to_string())))?;
+        // Excel cannot open a workbook that holds a wrong argument count.
+        if let Some(reason) = kition_sheet_calc::argument_count_error(&expr) {
+            return Err(refused(reason));
+        }
         let expr = wb.name_call_case(expr);
         let mut cell = Cell::formula(Formula::from_expr(expr));
         cell.style = style;
