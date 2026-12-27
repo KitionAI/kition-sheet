@@ -143,27 +143,23 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `id` integer or string, required, an id
   - `kind` string, required, one of `chart` | `image` | `shape`
   - `mode` string, required, one of `moveAndSize` | `moveOnly` | `absolute`
-- `comment.reply` (writes): Adds a reply to the comment thread on a cell. Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.
-  - `body` string, required, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
-  - `mentions` object[], [{person, name, start, length}]
-  - `name` string, Their display name, written into the file as the comment's author
-- `comment.edit` (writes): Changes the text of one comment of a thread, its first comment or a reply, and the people it mentions: `mentions` replaces them, so give them again to keep them; without it the comment mentions no one. An agent gives no `cell`: give the comment's own `id`, `comment:…`, as comment.list gives it. An agent gives no `comment`: give the comment's own `id`, `comment:…`, as comment.list gives it.
-  - `body` string, required, The comment's text
+- `comment.reply` (writes): Adds a comment at the end of the thread `id`. Answers the reply's own id, `comment:…`, which comment.edit and comment.delete take.
+  - `body` string, required, The reply's text
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.edit` (writes): Changes the text of the comment `id` (`comment:…`) and the people it mentions (none when `mentions` is left out); only its author changes it.
+  - `body` string, required, The comment's new text
   - `id` string, required, The comment's id, `comment:…`, as comment.list gives it and comment.reply answers it; a thread's id is refused, naming the thread's comments
-  - `mentions` object[], [{person, name, start, length}]
-- `comment.resolve` (writes): Marks the comment thread on a cell as resolved, or reopens it.
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
-  - `resolved` boolean, Resolved (the default) or open
-- `comment.move` (writes): Moves a comment thread to another cell, which must have none. One who may only comment moves a thread only when every comment in it is theirs.
-  - `anchor` object, required, The cell the thread goes to: `label` ("Sheet1!C5" or "C5") and `page` its sheet
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `id` string, The thread's id, `thread:…` as comment.list answers it (and as the embed's comment events give it)
-- `comment.list` (reads): Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments.
-  - `author` string, Only threads this author wrote in
-  - `resolved` boolean, Only resolved (true) or only open (false) threads
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.resolve` (writes): Marks the thread `id` resolved, or open again with `resolved: false`.
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+  - `resolved` boolean, false opens the thread again (true by default)
+- `comment.move` (writes): Anchors the thread `id` at another place, which has no comment. One who may only comment moves only a thread whose every comment is their own.
+  - `anchor` object, required, Where the thread is: `label` is the cell with its sheet, {label: "Sheet1!B4"}, or a range, {label: "Sheet1!B4:C9"}, as comment.list gives it
+  - `id` string, required, The thread's id, `thread:…` as comment.list gives it
+- `comment.list` (reads): Lists the comment threads and notes with their anchors, resolved state and comments, sheet by sheet: the `thread:…` and `comment:…` ids the other comment commands take. A thread whose cells were deleted comes last and is `orphaned`, its anchor what they were. Changes nothing.
+  - `author` string, Only threads with a comment by this principal
+  - `resolved` boolean, Only resolved threads (true) or only open ones (false)
 - `data.filterBy` (writes): Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, dates, blanks, a custom comparison or top/bottom items; rows that do not match are hidden. A column of dates also takes `criterion: {kind: "timePeriod", period: "thisMonth"}` and `criterion: {kind: "dates", dates: ["2026-12"], values: [], blanks: false}`. An agent gives no `aboveAverage`: give `criterion: {kind: "average", above}`. An agent gives no `blanks`: give `criterion: {kind: "values", values, blanks}`. An agent gives no `custom`: give `criterion: {kind: "custom", operator, value, secondOperator?, secondValue?, and}`. An agent gives no `top`: give `criterion: {kind: "top", bottom, percent, count}`. An agent gives no `values`: give `criterion: {kind: "values", values, blanks}`.
   - `cell` string, a filter's header cell such as B3: which filter, the sheet's or a table's, and the column
   - `clear` boolean
@@ -678,19 +674,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Review > Comments
 
-- `comment.add` (writes): Starts a comment thread on a cell (by default the active cell's); on a cell that has a thread the comment becomes its reply. Answers the id of what it added: the new thread's, `thread:…`, or the reply's own, `comment:…`.
-  - `anchor` object, Where the thread goes (KitCommon CM-C3): `label` names the cell ("Sheet1!B4" or "B4") and `page` its sheet; default: the active cell
+- `comment.add` (writes): Starts a comment thread at `anchor` with its first comment. Answers the thread's id, `thread:…`. A cell holds one thread: on a cell that has one the call is refused, naming it, and comment.reply answers in it (`comment:…`).
+  - `anchor` object, required, Where the thread is: `label` is the cell with its sheet, {label: "Sheet1!B4"}, or a range, {label: "Sheet1!B4:C9"}, as comment.list gives it
   - `body` string, required, The comment's text
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `mentions` object[], [{person, name, start, length}]
-  - `name` string, Their display name, written into the file as the comment's author
-  - `range` string, read by the command beside its listed parameters
-  - `sheet` integer or string, read by the command beside its listed parameters
-- `comment.delete` (writes): Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs.
-  - `cell` string, The thread's cell in A1 notation with its sheet (Sheet2!B2), instead of its `id`; default: the active cell
-  - `comment` string, Only this comment of the thread, its id as comment.list gives it (`comment:…`) or its place: "1" its first reply; "0" deletes the thread
-  - `id` string, The comment's id, `comment:…`, or its thread's, `thread:…`, as comment.list answers them (and as the embed's comment events give them)
-  - `range` string, Every thread in these cells, in A1 notation such as B2:D10; default: the selection
+  - `mentions` object[], The people `body` mentions, in the order they appear: each one's `person` id (the host's), `name`, and the `@Name` it covers in `body` (`start`, `length`, in UTF-16 code units, inside the body, not overlapping)
+- `comment.delete` (writes): Deletes the comment `id` (`comment:…`; deleting a thread's last comment deletes the thread) or the whole thread (`thread:…`). One who may edit the document deletes any; one who may only comment deletes their own comments, and a thread only when its every comment is their own.
+  - `id` string, required, A comment's id (`comment:…`), or a thread's (`thread:…`) to delete it whole
 - `view.comments` (reads): Shows or hides the comments panel (the person's view; nothing in the workbook changes) and answers whether it shows.
   - `value` boolean, Shown or hidden; without it the panel toggles
 

@@ -95,6 +95,7 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
                 std::sync::Arc::make_mut(sheet).comments.clear();
             }
         }
+        wb.lost_threads.clear();
         wb.persons.clear();
     }
     // What the new workbook does not change is as the template has it.

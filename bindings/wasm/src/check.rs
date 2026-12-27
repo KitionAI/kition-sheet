@@ -45,6 +45,8 @@ pub struct Saved {
     notes: Vec<String>,
     /// What an Excel file has otherwise than the workbook.
     converted: Vec<Converted>,
+    /// Where the comments were whose cells were deleted.
+    threads: Vec<String>,
 }
 
 impl Saved {
@@ -54,6 +56,11 @@ impl Saved {
         if state.ksheet.is_some() || state.plain_text.is_some() {
             return Saved::default();
         }
+        Saved { threads: lost_threads(&state.wb), ..Saved::file(state) }
+    }
+
+    /// Of the Excel file a save of `state` writes now.
+    fn file(state: &DocState) -> Saved {
         if state.opened.holds(state) {
             return Saved { kept: state.read.losses().cloned().collect(), notes: state.read.notes.clone(), ..Saved::default() };
         }
@@ -130,6 +137,9 @@ fn not_kept(wb: &Workbook, saved: &Saved, found: &mut Found) {
         let slight = matches!(how, Conversion::InkPressure | Conversion::ChartStyle);
         push(if slight { Severity::Info } else { Severity::Warning }, told);
     }
+    if let Some(told) = without_cells(&saved.threads) {
+        push(Severity::Info, told);
+    }
     for kept in &saved.kept {
         push(Severity::Info, format!("Not shown here, and kept in the file: {}.", kept.trim_end_matches('.')));
     }
@@ -185,7 +195,22 @@ pub fn left_out(wb: &Workbook, written: &Saved, format: &str) -> LeftOut {
         lines.push(format!("And {more} more, which sheet_check lists."));
     }
     lines.extend(conversions(wb, &written.converted).into_iter().map(|(_, told)| told));
+    lines.extend(without_cells(&lost_threads(wb)));
     LeftOut(lines)
+}
+
+/// Where the comments were whose cells were deleted.
+fn lost_threads(wb: &Workbook) -> Vec<String> {
+    wb.lost_threads.iter().map(|lost| lost.label.clone()).collect()
+}
+
+/// What an Excel file, whose comments are each on a cell, has of the comments that were at `places`.
+fn without_cells(places: &[String]) -> Option<String> {
+    const TOLD: usize = 5;
+    let more = places.len().saturating_sub(TOLD);
+    let more = if more > 0 { format!(", … (+{more})") } else { String::new() };
+    let named = places.get(..TOLD).unwrap_or(places).join(", ");
+    (!places.is_empty()).then(|| format!("Comments whose cells were deleted have no place in an Excel file: {named}{more}."))
 }
 
 /// What the writer of an Excel file had to put there otherwise than the workbook has it, a line for

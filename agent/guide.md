@@ -177,14 +177,15 @@ A command acts on what its parameters name, never on the person's selection or a
   and its filter in `autoFilter`; their ranges name rows and columns by their objects.
 - **Comments** are `CommentThread` objects: `anchor`, `kind` (`note` or `thread`), `resolved`,
   `hidden`, `range` (a thread about a range of cells) and `comments` (each with `author`, `name`,
-  `body`, `created` and `mentions`). Add one with `comment.add {cell, body}`; anchored on a range
-  (`anchor: {label: "Sheet1!B3:D7"}`), a thread is on the active cell and about the range, and a
-  comment added on any cell of the range is that thread's reply; `comment.goto {id}` selects the
-  range, the thread's cell active. A thread's id is `thread:…` and a comment's `comment:…`, as
-  `comment.list` gives them; `cell` names a thread by its cell instead. `comment.add` answers the
-  new thread's id, and `comment.reply`, or `comment.add` on a cell that has a thread, the reply's
-  own. `comment.edit {id, body}` takes a comment's own id, not a thread's and no `cell`: change your
-  own comment, not the one you answer. To
+  `body`, `created` and `mentions`). `comment.list` gives them, `{threads}`: a thread's id is
+  `thread:…` and a comment's `comment:…`, and the other comment commands take nothing else to name
+  them. Start one with `comment.add {anchor: {label: "Sheet1!B4"}, body}`, the cell with its sheet or
+  a range (`"Sheet1!B3:D7"`); the selection is not used. A cell holds one thread: answer in the one it
+  has with `comment.reply {id, body}`. `comment.add` answers the new thread's id and `comment.reply`
+  the reply's own. A comment is written as you: change the text of your own comments only
+  (`comment.edit {id, body}`), and answer those of others. `comment.delete {id}` takes a comment, the
+  others staying, or a whole thread. A thread whose cells were deleted stays, `orphaned: true`, its
+  anchor what they were: `comment.move {id, anchor}` puts it on another cell. To
   mention someone, write `@Name` in `body` and give `mentions: [{person, name, start, length}]`
   (`start`, `length` in UTF-16 units over `@Name`); `comment.edit` replaces them, so give them
   again to keep them. A cell holds a note or a thread; a note takes no

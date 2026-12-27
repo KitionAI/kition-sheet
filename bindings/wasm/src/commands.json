@@ -4803,7 +4803,7 @@
   }
  },
  "comment.delete": {
-  "description": "Deletes a comment thread (or one reply of it), or every thread and note in a range or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs.",
+  "description": "Deletes a comment thread, or one comment of it (the others stay, and the thread goes with its last), or every thread and note in a range or the selection. One who may only comment deletes their own comments, and a thread only when every comment in it is theirs.",
   "params": {
    "id": {
     "type": "string",
@@ -4815,7 +4815,7 @@
    },
    "comment": {
     "type": "string",
-    "description": "Only this comment of the thread, its id as comment.list gives it (`comment:…`) or its place: \"1\" its first reply; \"0\" deletes the thread"
+    "description": "Only this comment of the thread, its id as comment.list gives it (`comment:…`) or its place: \"0\" its first, \"1\" its first reply"
    },
    "range": {
     "type": "string",
@@ -6031,7 +6031,7 @@
   }
  },
  "comment.list": {
-  "description": "Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments.",
+  "description": "Lists the workbook's comment threads and notes in order, sheet by sheet, each with its id, its anchor (sheet, cell, the text the cell shows), whether it is resolved and its comments; then the threads whose cells were deleted, `orphaned`, their anchor what the cells were.",
   "output": {
    "type": "array",
    "items": {
@@ -6048,6 +6048,12 @@
       "type": "boolean"
      },
      "note": {
+      "type": "boolean"
+     },
+     "shown": {
+      "type": "boolean"
+     },
+     "orphaned": {
       "type": "boolean"
      },
      "comments": {
@@ -6085,7 +6091,7 @@
    },
    "author": {
     "type": "string",
-    "description": "Only threads this author wrote in"
+    "description": "Only threads with a comment by this author, as `author` names them here"
    }
   }
  },

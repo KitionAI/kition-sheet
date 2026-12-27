@@ -456,7 +456,18 @@ impl SheetDocument {
 
     pub(crate) fn call_premises(&self, command: &str, given: &Value) -> Result<Option<Under>, String> {
         let mut params = given.clone();
-        thread_cell(command, &mut params, &self.doc_state()?.wb);
+        let wb = &self.doc_state()?.wb;
+        // A thread whose cells were deleted has none to hold: the thread and its comments are held.
+        if let Some(thread) = crate::agent_comments::lost_thread(wb, command, given) {
+            if command == "comment.move" {
+                return self.document_premises().map(Some);
+            }
+            let mut under = Under::default();
+            under.premises.push(premise(thread.id, THREAD_FIELDS));
+            under.premises.extend(thread.comments.into_iter().map(|comment| premise(comment, COMMENT_FIELDS)));
+            return Ok(Some(under));
+        }
+        thread_cell(command, &mut params, wb);
         let schema = self.command_schema(command);
         let implied = self.take_tool_ids(command, &mut params, schema.as_ref())?;
         let state = self.doc_state()?;

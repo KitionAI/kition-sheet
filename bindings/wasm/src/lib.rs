@@ -16,6 +16,7 @@
 
 pub mod acts;
 mod agent;
+mod agent_comments;
 mod bar;
 mod check;
 mod clear_premises;
@@ -382,9 +383,10 @@ impl SheetDocument {
     /// Whether the running call of `command` is in the form `sheet_commands` lists: checked as
     /// listed, it takes and answers ids. So is every call of an agent; of a host's steps
     /// ([`Self::through_tools`]), what the list leaves out (a command, a parameter or a value kept
-    /// for the editor) has the editor's form alone.
+    /// for the editor) has the editor's form alone, but for the comment commands, which have one form
+    /// through the tools ([`agent_comments`]).
     pub(crate) fn in_listed_form(&self, command: &str, params: &Json) -> bool {
-        self.by_agent() || self.through_tools() && agent::refuse(command, params).is_ok()
+        self.by_agent() || self.through_tools() && (agent_comments::shared(command) || agent::refuse(command, params).is_ok())
     }
 
     /// `answer` with what it names by the tools' ids ([`agent::show`]).
@@ -401,12 +403,16 @@ impl SheetDocument {
         if !self.in_listed_form(command, &params) {
             return self.execute_unchecked(command, params);
         }
+        let comments = agent_comments::shared(command);
+        if comments {
+            agent_comments::refuse(command, &params, self.session.comment_role())?;
+        }
         agent::refuse(command, &params)?;
         // A misspelt parameter first, so it is named rather than reported missing.
         self.refuse_unknown(command, &params)?;
         self.refuse_mistyped(command, &params)?;
-        if let Ok(state) = self.doc_state() {
-            agent::refuse_no_comment(&state.wb, command, &params)?;
+        if comments && let Ok(state) = self.doc_state() {
+            agent_comments::check(&state.wb, command, &params)?;
         }
         let answer = self.execute_unchecked(command, agent::complete(command, params))?;
         Ok(self.with_ids(command, answer))
@@ -3788,6 +3794,9 @@ fn comments_key(wb: &kition_sheet_engine::model::Workbook) -> String {
         for (at, comment) in cells {
             (at.row, at.col, &comment.author, &comment.text, &comment.replies, comment.threaded, comment.resolved, comment.hidden).hash(&mut hasher);
         }
+    }
+    for lost in &wb.lost_threads {
+        (&lost.label, &lost.comment.author, &lost.comment.text, &lost.comment.replies, lost.comment.resolved).hash(&mut hasher);
     }
     format!("{:x}", hasher.finish())
 }

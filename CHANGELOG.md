@@ -4,6 +4,7 @@
 
 - A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
 - The comment that opened a thread is deleted alone while others are left in the thread. It took the whole thread.
+- An agent calls the comment commands as in every kit: a thread and a comment by the `id`, a place by the `anchor`, `{label: "Sheet1!B4"}`. Its comments are its own: it changes the words of no one else's, and `comment.add` on a cell that has a thread is refused, naming the thread.
 - The list of a filter button tells apart dates that show the same text, such as 12/01 of two years, each with its own tick, and `data.filterValues` gives them a `date`. One tick stood for both.
 - A workbook with many merged cells keeps its row heights as fast as one with none.
 - In an Excel file whose rows or columns you insert or delete, what Sheet does not show of it follows: rules of the newer form (icons, data bars), the views of other people, the ranges they may edit. These were left out once a line moved. A new rule put first is before those of the newer form too, and a moved note keeps its box.
