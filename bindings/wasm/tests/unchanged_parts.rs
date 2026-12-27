@@ -353,6 +353,70 @@ fn a_filter_by_date_is_kept_changed_and_taken_away() {
     }
 }
 
+/// The rows a filter by date hid in the file are its own: another condition hides those that it does
+/// not hold for and shows the rest, and all of them show once it is taken away, in the open workbook,
+/// in the file that is saved and in that file opened again.
+#[test]
+fn the_rows_that_a_filter_by_date_hides_go_by_its_condition() {
+    const ROWS: [u32; 3] = [2, 3, 4];
+    const BUTTONS: &str = "<autoFilter ref=\"A1:B4\"/>";
+    let in_file = |bytes: &[u8]| -> Vec<u32> {
+        let all = parts(bytes);
+        let sheet = text(&all, "xl/worksheets/sheet1.xml");
+        let row = |r: &u32| sheet.split_once(&format!("<row r=\"{r}\"")).and_then(|(_, rest)| rest.split_once('>')).unwrap().0;
+        ROWS.into_iter().filter(|r| row(r).contains(" hidden=\"1\"")).collect()
+    };
+    let on_screen = |doc: &mut SheetDocument| -> Vec<u32> {
+        let shows = |doc: &mut SheetDocument, r: u32| run(doc, "formula.evaluate", json!({"cell": "D1", "formula": format!("=SUBTOTAL(103,A{r})")}));
+        ROWS.into_iter().filter(|r| shows(doc, *r).as_f64() == Some(0.0)).collect()
+    };
+    for (command, folder) in [("data.filter", "xl/worksheets/sheet"), ("table.insert", "xl/tables/table")] {
+        let mut doc = SheetDocument::create(NAME, 0, 0).unwrap();
+        for (cell, input) in [
+            ("A1", "Item"),
+            ("B1", "Paid"),
+            ("A2", "Rent"),
+            ("B2", "2026-12-01"),
+            ("A3", "Food"),
+            ("B3", "2026-11-02"),
+            ("A4", "Heat"),
+            ("B4", "2025-12-05"),
+        ] {
+            set(&mut doc, cell, input);
+        }
+        run(&mut doc, command, json!({"range": "A1:B4"}));
+        let plain = parts(&doc.save(Some(NAME)).unwrap());
+        let place = plain.keys().find(|name| name.starts_with(folder)).unwrap().clone();
+        for (condition, hidden) in [
+            ("<dynamicFilter type=\"M12\"/>", vec![3]),
+            ("<filters><dateGroupItem year=\"2026\" month=\"12\" dateTimeGrouping=\"month\"/></filters>", vec![3, 4]),
+        ] {
+            let mut all = plain.clone();
+            let mut change = |part: &str, from: &str, to: &str| {
+                let was = text(&all, part);
+                assert_eq!(was.matches(from).count(), 1, "{from}: {was}");
+                all.insert(part.to_owned(), was.replace(from, to).into_bytes());
+            };
+            change(&place, BUTTONS, &format!("<autoFilter ref=\"A1:B4\"><filterColumn colId=\"1\">{condition}</filterColumn></autoFilter>"));
+            for r in &hidden {
+                change("xl/worksheets/sheet1.xml", &format!("<row r=\"{r}\""), &format!("<row r=\"{r}\" hidden=\"1\""));
+            }
+            let file = package(&all);
+            let mut doc = open(&file);
+            assert_eq!((on_screen(&mut doc), in_file(&save(&doc))), (hidden.clone(), hidden), "{command} {condition}");
+            for (call, hidden) in [
+                (json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "november"}}), vec![2, 4]),
+                (json!({"cell": "B1", "clear": true}), vec![]),
+            ] {
+                run(&mut doc, "data.filterBy", call.clone());
+                let saved = save(&doc);
+                let seen = (on_screen(&mut doc), in_file(&saved), on_screen(&mut open(&saved)));
+                assert_eq!(seen, (hidden.clone(), hidden.clone(), hidden), "{command} {condition} {call}");
+            }
+        }
+    }
+}
+
 /// The objects of a drawing are told apart by their numbers: one that comes, goes or moves leaves the
 /// others as the file has them, and in the file's order.
 #[test]

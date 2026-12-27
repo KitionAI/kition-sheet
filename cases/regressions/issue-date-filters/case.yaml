@@ -19,6 +19,7 @@ steps:
   - cargo-test: { package: kition-sheet-engine, test: date_filters }
   - cargo-test: { package: kition-sheet-xlsx, filter: filter_dates }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_condition_that_is_not_read_stays_on_its_column }
+  - cargo-test: { package: kition-sheet-kit, test: unchanged_parts, filter: the_rows_that_a_filter_by_date_hides_go_by_its_condition }
   - exec:
       cmd: [pnpm, --dir, web, exec, node, --test, src/filterChoices.test.mjs]
 expected:
