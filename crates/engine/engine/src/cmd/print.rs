@@ -43,7 +43,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Page Setup…",
             ["Page Layout", "Page Setup"],
             None,
-            "{sheet?, orientation?: portrait|landscape, paper?: a4|letter|legal|a3|a5|b4|b5|tabloid|ledger|executive, margins?: {left?, top?, right?, bottom?} (points, 72 to the inch), headerDistance?, footerDistance? (points from the page's edge), scale?: 0.1..4 (a fraction, 1 is 100%), fitTo?: {width, height} (pages; 0: as many as it takes) or null (print at scale), centerHorizontally?, centerVertically?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: {first: 1, last: 2} (row numbers; null clears), titleColumns?: {first: \"A\", last: \"B\"} (null clears), rowBreaks?: [46, 91] (rows a page starts at), columnBreaks?: [\"K\"]} (the settings as sheet_query reads them, ranges and lines in A1) → the sheet's print settings",
+            "{sheet?, orientation?: portrait|landscape, paper?: a4|letter|legal|a3|a5|b4|b5|tabloid|ledger|executive, margins?: {left?, top?, right?, bottom?} (points, 72 to the inch), headerDistance?, footerDistance? (points from the page's edge), scale?: 0.1..4 (a fraction, 1 is 100%), fitTo?: {width, height} (pages; 0: as many as it takes) or null (print at scale), centerHorizontally?, centerVertically?, gridlines?, headings?, header?: \"&L&A&RPage &P of &N\", footer?, printArea?: \"A1:F50\" (\"\" clears), titleRows?: {first: 1, last: 2} (row numbers; null clears), titleColumns?: {first: \"A\", last: \"B\"} (null clears), rowBreaks?: [46, 91] (rows a page starts at), columnBreaks?: [\"K\"]} (the settings as sheet_query reads them, ranges and lines in A1) → the sheet's print settings, the other blocks of a print area of several in otherPrintAreas",
             has_doc,
             page_setup
         ),
@@ -1758,6 +1758,10 @@ pub(crate) fn print_answer(pr: &PrintSettings) -> Json {
     }
     if let Some(area) = pr.print_area {
         out["printArea"] = json!(area.a1());
+    }
+    // The other blocks of an area of several: `printArea` given back as it was read keeps them.
+    if !pr.other_print_areas.is_empty() {
+        out["otherPrintAreas"] = json!(pr.other_print_areas.iter().map(RangeRef::a1).collect::<Vec<_>>());
     }
     if let Some((first, last)) = pr.title_rows {
         out["titleRows"] = json!({"first": first + 1, "last": last + 1});

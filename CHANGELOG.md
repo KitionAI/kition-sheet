@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- A row without a height that you gave it is as high as its content needs while the workbook is open, as it is once it is opened again: it follows the width of a column with wrapped text, cells that are merged, moved or deleted, and a formula that says a longer text, also one calculated with Calculate Now. An inserted row has the default height, unless you gave the row beside it one. The rows changed when the workbook was opened again, and with them the pages of a print.
-- `data.filter` with a `range` puts the filter there. It turned off the buttons of the table that was selected.
-- `chart.insert`, `chart.set` and `object.move` refuse a cell of another sheet in `at`; the chart went to that cell of its own sheet.
 - A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
 - The comment that opened a thread is deleted alone while others are left in the thread. It took the whole thread.
 - An agent calls the comment commands as in every kit: a thread and a comment by the `id`, a place by the `anchor`, `{label: "Sheet1!B4"}`. Its comments are its own: it changes the words of no one else's, and `comment.add` on a cell that has a thread is refused, naming the thread.
@@ -17,15 +14,18 @@
 - `sheet_check` names the cells of each rule of conditional formatting that an `.xlsx` has in the newer form and Sheet does not show, and says of each by itself whether the saved file holds it.
 - A copied sheet's table gets a name that a table may have: `AB_2` for `AB`, since `AB2` is a cell. A formula of the copy that named such a table read the cell.
 - A command changes no other cells than those it is given. Cells of two sheets in one call, rows given as columns (`row.delete {"rows": "B:B"}`), more values than the range named has, and a table that no sheet has are refused: such a call took the sheet in view, the whole sheet or the cells beside the range. A defined name brings its sheet.
+- `data.filter` with a `range` puts the filter there. It turned off the buttons of the table that was selected.
+- `chart.insert`, `chart.set` and `object.move` refuse a cell of another sheet in `at`; the chart went to that cell of its own sheet.
 - Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.
 - Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.
 - Text to Columns keeps a part that begins like a formula and is none (`=1+`) as text. It emptied the cell and what was in it.
 - A formula in manual calculation shows `#NAME?` when the name it reads is deleted, also where another sheet has a name called the same, and keeps its result when the name it says in a text (`IFERROR(INDIRECT("Rate"),A1)`) was only ever there on another sheet, or when it gives the name `indirect` to a function of its own.
 - A link leads to a sheet whose name begins with a space or a tab.
 - A print area of several blocks, from an Excel file, keeps all of them when rows are inserted or a sheet is renamed; only the first was left. A print still shows the first one. The print area of a sheet with a comma in its name is read.
+- `page.pageSetup` answers the other blocks of a print area of several too (`otherPrintAreas`).
 - In an Excel file where you change one note, the others and their boxes stay as they were, also where rows were inserted above them. They were written anew.
 - In an Excel file where you change one rule of conditional formatting, the others stay as they were, with what Sheet does not show of them: the border of a data bar, a set of icons of a newer version. These were left out.
-- A row without a height that you gave it is as high as its content needs while the workbook is open, as it is once it is opened again: it follows the width of a column with wrapped text, cells that are merged, moved or deleted, and a formula that says a longer text. An inserted row has the default height, unless you gave the row beside it one. The rows changed when the workbook was opened again, and with them the pages of a print.
+- A row without a height that you gave it is as high as its content needs while the workbook is open, as it is once it is opened again: it follows the width of a column with wrapped text, cells that are merged, moved or deleted, and a formula that says a longer text, also one calculated with Calculate Now. An inserted row has the default height, unless you gave the row beside it one. The rows changed when the workbook was opened again, and with them the pages of a print.
 - An error value changed to another that an Excel file has no code for either (`#CALC!` to `#SPILL!`) is saved. The file kept the old one.
 - A line that you draw from a shape to an open place is one undo step. The first undo only took it off the shape.
 - The eraser takes a stroke wherever it touches it as drawn; near the edge of a thick one it missed. The line under the pen is as wide and as see-through as the stroke will be.

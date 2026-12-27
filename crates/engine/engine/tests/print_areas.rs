@@ -54,7 +54,9 @@ fn another_print_area_takes_the_place_of_all_blocks() {
     let mut s = session();
     let read = run(&mut s, "page.pageSetup", json!({ "printArea": "A1:B9", "header": "Totals" }));
     assert_eq!(areas(&s.doc().unwrap().wb).len(), 3, "the area as it was read: {read}");
-    run(&mut s, "page.pageSetup", json!({ "printArea": "A1:B12" }));
+    assert_eq!((&read["printArea"], &read["otherPrintAreas"]), (&json!("A1:B9"), &json!(["D1:E9", "D20:E29"])), "the blocks that stay are told");
+    let read = run(&mut s, "page.pageSetup", json!({ "printArea": "A1:B12" }));
+    assert!(read.get("otherPrintAreas").is_none(), "{read}");
     assert_eq!(areas(&s.doc().unwrap().wb), ["A1:B12"]);
     run(&mut s, "edit.undo", json!({}));
     run(&mut s, "page.printArea", json!({ "range": "A1:B9" }));
