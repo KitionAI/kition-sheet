@@ -8,13 +8,14 @@
 use kition_kit::tools::{PointerAction, ToolMods, ToolOverlay, ToolPointer};
 use kition_office_core::edit::{Gesture, HandleHit, Mods, Preview, adjust_handles, box_handles, hit_adjust, hit_handle};
 use kition_office_core::ink::{EraserGesture, InkGesture, InkTool};
+use kition_office_core::kurbo::{Affine, Vec2};
 use kition_office_core::model::{DrawingObject, ObjectKind};
 use kition_office_core::ops::{DrawingOp, FrameChange};
 use kition_office_core::{Point, Xfrm};
 use kition_sheet_engine::cmd::lengths;
 use serde_json::json;
 
-use crate::{ACCENT, Drag, HEADER_H, HEADER_W, SheetDocument, engine_error};
+use crate::{ACCENT, Drag, SheetDocument, engine_error, header_h, header_w, sheet_corner};
 
 /// Handle hit radius in screen pixels.
 const REACH_PX: f64 = 4.0;
@@ -46,15 +47,27 @@ pub(crate) struct ObjectDrag {
     create: Option<(kition_office_core::connect::CreateDrag, Xfrm)>,
 }
 
-fn sheet_point(x: f64, y: f64) -> Point {
-    Point::new(x - HEADER_W, y - HEADER_H)
-}
-
-fn canvas(p: Point) -> [f64; 2] {
-    [p.x + HEADER_W, p.y + HEADER_H]
-}
-
 impl SheetDocument {
+    /// Where the active sheet's corner is on the canvas ([`sheet_corner`]): what objects' places on
+    /// the sheet are from.
+    fn corner(&self) -> Vec2 {
+        self.sheet().map(|(_, sheet)| sheet_corner(sheet)).unwrap_or_default().into()
+    }
+
+    /// The place on the sheet under a place on the canvas.
+    fn sheet_point(&self, x: f64, y: f64) -> Point {
+        Point::new(x, y) - self.corner()
+    }
+
+    /// The topmost object under a place on the canvas, but not behind the headings.
+    pub(crate) fn drawing_at(&self, x: f64, y: f64, reach: f64) -> Option<DrawingObject> {
+        let (_, sheet) = self.sheet()?;
+        if x < header_w(sheet) || y < header_h(sheet) {
+            return None;
+        }
+        kition_office_core::edit::hit_topmost(&self.drawing_objects(), self.sheet_point(x, y), reach).cloned()
+    }
+
     /// Runs a gesture's command, whose lengths are the canvas's pixels.
     fn run_in_pixels(&mut self, command: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
         self.session.execute(command, lengths::in_points(command, params)).map_err(engine_error)
@@ -84,7 +97,7 @@ impl SheetDocument {
     #[cfg(target_arch = "wasm32")]
     pub(super) fn drawing_handle_at(&self, x: f64, y: f64, zoom: f64) -> Option<u32> {
         let object = self.selected_object()?;
-        let point = sheet_point(x, y);
+        let point = self.sheet_point(x, y);
         let tolerance = REACH_PX / zoom.max(0.05);
         let rotate = !matches!(object.kind, ObjectKind::Chart | ObjectKind::Ink | ObjectKind::Group);
         let handle =
@@ -108,7 +121,7 @@ impl SheetDocument {
     /// A press or a double-click for drawing objects (a pen's or the eraser's first); `true`
     /// when it was theirs.
     pub(crate) fn object_press(&mut self, event: &ToolPointer) -> Result<bool, String> {
-        let p = sheet_point(event.x, event.y);
+        let p = self.sheet_point(event.x, event.y);
         if let Some(handled) = self.ink_press(event, p)? {
             return Ok(handled);
         }
@@ -164,8 +177,7 @@ impl SheetDocument {
                     self.drag = Drag::Object(Box::new(ObjectDrag { gesture, preview: Preview { frames: Vec::new() }, end: None, create: None }));
                     return Ok(true);
                 }
-                let objects = self.drawing_objects();
-                let Some(hit) = kition_office_core::edit::hit_topmost(&objects, p, tol) else {
+                let Some(hit) = self.drawing_at(event.x, event.y, tol) else {
                     self.also_selected.clear();
                     self.finish_shape_text()?;
                     if self.session.selected_shape.take().is_some() {
@@ -200,8 +212,7 @@ impl SheetDocument {
                 Ok(true)
             }
             PointerAction::DoubleClick => {
-                let objects = self.drawing_objects();
-                let Some(hit) = kition_office_core::edit::hit_topmost(&objects, p, tol) else { return Ok(false) };
+                let Some(hit) = self.drawing_at(event.x, event.y, tol) else { return Ok(false) };
                 // A chart has no text of a shape's: its titles are set in Chart Design.
                 if matches!(hit.kind, ObjectKind::Chart | ObjectKind::Ink) {
                     return Ok(true);
@@ -220,7 +231,7 @@ impl SheetDocument {
 
     /// A drawing object's gesture follows the pointer: its preview changes, the object does not.
     pub(crate) fn object_drag_to(&mut self, event: &ToolPointer) {
-        let p = sheet_point(event.x, event.y);
+        let p = self.sheet_point(event.x, event.y);
         let tol = REACH_PX / event.zoom.max(0.05);
         let mods = Mods { shift: event.mods.shift, alt: event.mods.alt };
         let Drag::Object(drag) = &mut self.drag else { return };
@@ -300,7 +311,7 @@ impl SheetDocument {
 
     /// The stroke (the eraser's path) follows the pointer.
     pub(crate) fn ink_drag_to(&mut self, event: &ToolPointer) {
-        let p = sheet_point(event.x, event.y);
+        let p = self.sheet_point(event.x, event.y);
         let pressure = f64::from(event.pressure);
         match &mut self.drag {
             Drag::Ink(InkDrag::Pen { gesture, .. }) => gesture.drag(p, pressure),
@@ -333,10 +344,11 @@ impl SheetDocument {
     /// The stroke being drawn, or the eraser's path.
     pub(crate) fn ink_overlays(&self, out: &mut Vec<ToolOverlay>) {
         let Drag::Ink(drag) = &self.drag else { return };
+        let corner = self.corner();
         let path = |pts: &mut dyn Iterator<Item = Point>| {
             let mut d = String::new();
             for (i, q) in pts.enumerate() {
-                let [x, y] = canvas(q);
+                let Point { x, y } = q + corner;
                 d.push_str(&format!("{}{x:.1},{y:.1} ", if i == 0 { "M" } else { "L" }));
             }
             d
@@ -544,6 +556,11 @@ impl SheetDocument {
     /// The selected shape's frame and handles, a gesture's preview, and the caret of the shape
     /// being typed.
     pub(crate) fn object_overlays(&self, out: &mut Vec<ToolOverlay>) {
+        let corner = self.corner();
+        let canvas = |p: Point| {
+            let at = p + corner;
+            [at.x, at.y]
+        };
         // A shape being drawn: its outline (a line, or its box) as it would be.
         if let Some((create, f)) = self.object_gesture().and_then(|d| d.create.as_ref()) {
             let d = if kition_office_core::connect::is_line_preset(&create.preset) {
@@ -553,7 +570,7 @@ impl SheetDocument {
             } else {
                 let o = DrawingObject { frame: *f, geometry: kition_office_core::model::Geometry::preset(&create.preset), ..Default::default() };
                 let path = kition_office_core::edit::outline(&o).outline();
-                (kition_office_core::kurbo::Affine::translate((HEADER_W, HEADER_H)) * f.affine() * path).to_svg()
+                (Affine::translate(corner) * f.affine() * path).to_svg()
             };
             out.push(ToolOverlay::Path { d, color: ACCENT, width: 1.5, dashed: false });
             return;
@@ -579,7 +596,7 @@ impl SheetDocument {
         }
         // An adjust handle under way: the shape's new outline.
         if let Some((_, path)) = self.object_gesture().and_then(|d| d.gesture.preview_outline()) {
-            let shifted = kition_office_core::kurbo::Affine::translate((HEADER_W, HEADER_H)) * path;
+            let shifted = Affine::translate(corner) * path;
             out.push(ToolOverlay::Path { d: quad(&o.frame), color: ACCENT, width: 1.0, dashed: true });
             out.push(ToolOverlay::Path { d: shifted.to_svg(), color: ACCENT, width: 1.5, dashed: false });
             return;
@@ -635,10 +652,7 @@ impl SheetDocument {
         let mut shape = sheet.shapes.iter().find(|s| s.id == edit.id)?.clone();
         shape.set_text(&edit.text);
         let (w, h) = (shape.anchor.width.max(0.0), shape.anchor.height.max(0.0));
-        let at = (
-            Self::col_x(sheet, shape.anchor.cell.col) + f64::from(shape.anchor.dx),
-            Self::row_y(sheet, shape.anchor.cell.row) + f64::from(shape.anchor.dy),
-        );
+        let at = Self::canvas_place(sheet, shape.anchor.cell, shape.anchor.dx, shape.anchor.dy);
         let text = kition_sheet_engine::shape_text::shape_text(&shape);
         let theme = &self.sheet()?.0.theme;
         let measure = |run: &kition_sheet_engine::shape_text::ShapeTextRun, size: f32, s: &str| {
@@ -857,6 +871,66 @@ mod tests {
         doc.pointer(&ev(PointerAction::Down, 100.0, 200.0)).unwrap();
         doc.pointer(&ev(PointerAction::Up, 140.0, 200.0)).unwrap();
         assert!(inks(&mut doc).is_empty());
+    }
+
+    /// A pointer event at a place on the sheet, wherever the sheet's corner is on the canvas.
+    fn over(doc: &SheetDocument, action: PointerAction, x: f64, y: f64) -> ToolPointer {
+        let (left, top) = crate::sheet_corner(doc.sheet().unwrap().1);
+        ToolPointer { x: left + x, y: top + y, ..ev(action, 0.0, 0.0) }
+    }
+
+    /// Drags what is under `from` to `to`, places on the sheet in pixels.
+    fn drag(doc: &mut SheetDocument, from: [f64; 2], to: [f64; 2]) {
+        for (action, [x, y]) in [(PointerAction::Down, from), (PointerAction::Drag, to), (PointerAction::Up, to)] {
+            let event = over(doc, action, x, y);
+            doc.pointer(&event).unwrap();
+        }
+    }
+
+    /// Whether the middle of the shape, `[x, y]` on the sheet, is painted red.
+    fn red_at(doc: &SheetDocument, [x, y]: [f64; 2]) -> bool {
+        let (left, top) = crate::sheet_corner(doc.sheet().unwrap().1);
+        let pixels = doc.render(left + x, top + y, 1.0, 1, 1).unwrap();
+        pixels[0] > 200 && pixels[1] < 60
+    }
+
+    #[test]
+    fn a_shape_is_grabbed_where_it_is_drawn_beside_outline_groups_and_frozen_panes() {
+        let red = json!({ "color": { "rgb": "#FF0000" } });
+        let shape_at = |doc: &mut SheetDocument, x: f64, y: f64| -> String {
+            insert(doc, json!({ "geometry": { "preset": "rect" }, "frame": { "x": x, "y": y, "width": 60, "height": 40 }, "fill": red }))
+        };
+        // Outline groups put a gutter before the headings.
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        let id = shape_at(&mut doc, 100.0, 60.0);
+        doc.execute("data.group", json!({ "rows": "12:14" })).unwrap();
+        doc.execute("data.group", json!({ "cols": "F:G" })).unwrap();
+        assert!(crate::sheet_corner(doc.sheet().unwrap().1).0 > HEADER_W, "there is a gutter");
+        assert!(red_at(&doc, [130.0, 80.0]) && !red_at(&doc, [170.0, 80.0]));
+        drag(&mut doc, [130.0, 80.0], [170.0, 100.0]);
+        reads(&mut doc, &id, [105.0, 60.0, 45.0, 30.0]);
+        assert!(red_at(&doc, [170.0, 100.0]) && !red_at(&doc, [110.0, 70.0]), "and is drawn where it went");
+        // Beside it, nothing is grabbed.
+        doc.session.selected_shape = None;
+        let beside = over(&doc, PointerAction::Down, 210.0, 100.0);
+        doc.pointer(&beside).unwrap();
+        assert_eq!(doc.session.selected_shape, None);
+        // Panes frozen in a scrolled view start at its first cell: C11 here.
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        let id = shape_at(&mut doc, 200.0, 260.0);
+        let hidden = shape_at(&mut doc, 200.0, 20.0);
+        doc.execute("view.freezePanes", json!({ "cell": "D13", "top": "C11" })).unwrap();
+        doc.session.selected_shape = None;
+        assert!(crate::sheet_corner(doc.sheet().unwrap().1).1 < 0.0, "the rows above are out of view");
+        assert!(red_at(&doc, [230.0, 280.0]));
+        drag(&mut doc, [230.0, 280.0], [270.0, 300.0]);
+        reads(&mut doc, &id, [180.0, 210.0, 45.0, 30.0]);
+        assert!(red_at(&doc, [270.0, 300.0]));
+        // One in the rows out of view is behind the headings, and is not grabbed there.
+        let (left, top) = crate::sheet_corner(doc.sheet().unwrap().1);
+        assert!(doc.drawing_at(left + 230.0, HEADER_H - 2.0, 400.0).is_none());
+        assert!(doc.drawing_at(left + 270.0, top + 300.0, 3.0).is_some());
+        reads(&mut doc, &hidden, [150.0, 15.0, 45.0, 30.0]);
     }
 
     #[test]

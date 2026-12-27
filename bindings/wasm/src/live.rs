@@ -73,8 +73,7 @@ impl SheetDocument {
             Hit::All => Some(RangeRef::all()),
             _ => None,
         };
-        let drawing = kition_office_core::edit::hit_topmost(&self.drawing_objects(), kition_office_core::Point::new(x - HEADER_W, y - HEADER_H), 3.0)
-            .and_then(|o| o.id.parse().ok());
+        let drawing = self.drawing_at(x, y, 3.0).and_then(|o| o.id.parse().ok());
         if drawing.is_none()
             && let (Some(from), Some(to)) = (area(x, y), area(coordinate("endX")?, coordinate("endY")?))
         {
@@ -203,8 +202,7 @@ impl SheetDocument {
         }
         let start = anchor.and_then(|a| a["offset"].as_u64()).map(|v| v as usize);
         if let Some(frame) = self.drawing_anchor(id) {
-            let x = Self::col_x(sheet, frame.cell.col) + f64::from(frame.dx);
-            let y = Self::row_y(sheet, frame.cell.row) + f64::from(frame.dy);
+            let (x, y) = Self::canvas_place(sheet, frame.cell, frame.dx, frame.dy);
             if let Some(offset) = offset {
                 let shape = sheet.shapes.iter().find(|s| std::ptr::eq(&s.anchor, frame))?;
                 return Some(self.shape_text_rects(shape, x, y, start, offset));
@@ -241,7 +239,8 @@ impl SheetDocument {
             Some("Group") if kdm.kdm_state().get(&object, "sheet").ok()?.as_str() == Some(ids.object.as_str()) => {
                 let key = u32::try_from(kdm.kdm_state().get(&object, "key").ok()?.as_u64()?).ok()?;
                 let frame = kition_sheet_engine::cmd::drawing::group_object(sheet, key)?.frame;
-                return Some(vec![[frame.x + HEADER_W, frame.y + HEADER_H, frame.width, frame.height]]);
+                let (left, top) = sheet_corner(sheet);
+                return Some(vec![[left + frame.x, top + frame.y, frame.width, frame.height]]);
             }
             // A thread's comment is drawn where its thread is.
             Some("Comment") => {
@@ -412,13 +411,7 @@ impl SheetDocument {
             if let Some(id) = self.drawing_handle_at(x, y, zoom) {
                 return self.drawing_id(si, id).map(|id| Some(item(id))).ok_or_else(|| unknown("drawing object"));
             }
-            let hit = kition_office_core::edit::hit_topmost(
-                &self.drawing_objects(),
-                kition_office_core::Point::new(x - HEADER_W, y - HEADER_H),
-                4.0 / zoom.max(0.05),
-            )
-            .map(|o| o.id.clone());
-            if let Some(id) = hit.and_then(|id| id.parse::<u32>().ok()) {
+            if let Some(id) = self.drawing_at(x, y, 4.0 / zoom.max(0.05)).and_then(|o| o.id.parse::<u32>().ok()) {
                 return self.drawing_id(si, id).map(|id| Some(item(id))).ok_or_else(|| unknown("drawing object"));
             }
             if let Some((rows, line)) = self.heading_edge(x, y, zoom) {

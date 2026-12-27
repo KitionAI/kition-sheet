@@ -815,6 +815,13 @@ impl SheetDocument {
         header_h(sheet) + view::top(sheet, row)
     }
 
+    /// Where a place on the sheet, an offset from a cell's corner, is on the canvas (document
+    /// pixels). What starts before a freeze's first row or column is there, behind the headings.
+    fn canvas_place(sheet: &Sheet, cell: CellRef, dx: f32, dy: f32) -> (f64, f64) {
+        let (x, y) = sheet_corner(sheet);
+        (x + sheet.col_left(cell.col) + f64::from(dx), y + sheet.row_top(cell.row) + f64::from(dy))
+    }
+
     /// The canvas rectangle of a cell, or of the merged area it is in.
     fn cell_rect(sheet: &Sheet, range: RangeRef) -> (f64, f64, f64, f64) {
         (
@@ -1201,14 +1208,14 @@ impl SheetDocument {
                 _ => shape,
             };
             let anchor = &shape.anchor;
-            let (sx, sy) = (Self::col_x(sheet, anchor.cell.col) + f64::from(anchor.dx), Self::row_y(sheet, anchor.cell.row) + f64::from(anchor.dy));
+            let (sx, sy) = Self::canvas_place(sheet, anchor.cell, anchor.dx, anchor.dy);
             self.paint_shape(&mut canvas, wb, shape, (to_x(sx), to_y(sy)), scale, bounds);
         }
 
         // Smart graphics kept from the file.
         for diagram in &sheet.diagrams {
             let anchor = &diagram.anchor;
-            let (dx, dy) = (Self::col_x(sheet, anchor.cell.col) + f64::from(anchor.dx), Self::row_y(sheet, anchor.cell.row) + f64::from(anchor.dy));
+            let (dx, dy) = Self::canvas_place(sheet, anchor.cell, anchor.dx, anchor.dy);
             let card = Rect { x0: to_x(dx), y0: to_y(dy), x1: to_x(dx + f64::from(anchor.width)), y1: to_y(dy + f64::from(anchor.height)) };
             self.paint_diagram(&mut canvas, wb, diagram, card, scale, bounds);
         }
@@ -1221,7 +1228,7 @@ impl SheetDocument {
         // Charts, over the cells.
         for chart in &sheet.charts {
             let anchor = &chart.anchor;
-            let (cx, cy) = (Self::col_x(sheet, anchor.cell.col) + f64::from(anchor.dx), Self::row_y(sheet, anchor.cell.row) + f64::from(anchor.dy));
+            let (cx, cy) = Self::canvas_place(sheet, anchor.cell, anchor.dx, anchor.dy);
             let card = Rect { x0: to_x(cx), y0: to_y(cy), x1: to_x(cx + f64::from(anchor.width)), y1: to_y(cy + f64::from(anchor.height.max(1.0))) };
             if card.intersect(Rect { x0: 0.0, y0: 0.0, x1: f64::from(width), y1: f64::from(height) }).is_empty() {
                 continue;
@@ -1320,14 +1327,9 @@ impl SheetDocument {
         scale: f64,
         palette: &scheme::Palette,
     ) {
-        let (from, fx, fy) = c.from;
-        let (to, tx, ty) = c.to;
-        let rect = Rect {
-            x0: to_x(Self::col_x(sheet, from.col) + f64::from(fx)),
-            y0: to_y(Self::row_y(sheet, from.row) + f64::from(fy)),
-            x1: to_x(Self::col_x(sheet, to.col) + f64::from(tx)),
-            y1: to_y(Self::row_y(sheet, to.row) + f64::from(ty)),
-        };
+        let (left, top) = Self::canvas_place(sheet, c.from.0, c.from.1, c.from.2);
+        let (right, bottom) = Self::canvas_place(sheet, c.to.0, c.to.1, c.to.2);
+        let rect = Rect { x0: to_x(left), y0: to_y(top), x1: to_x(right), y1: to_y(bottom) };
         if rect.x1 <= rect.x0 || rect.y1 <= rect.y0 || rect.intersect(Rect { x0: 0.0, y0: 0.0, x1: canvas.w as f64, y1: canvas.h as f64 }).is_empty()
         {
             return;
@@ -2455,6 +2457,14 @@ fn header_w(sheet: &Sheet) -> f64 {
 /// Where the cells start down: the outline gutter and the column headings.
 fn header_h(sheet: &Sheet) -> f64 {
     col_gutter(sheet) + HEADER_H
+}
+
+/// Where the sheet's own corner, the corner of A1, is on the canvas (document pixels): after the
+/// outline gutter and the headings, less the rows and columns a freeze left out of view. Objects are
+/// drawn and pointed at from here.
+fn sheet_corner(sheet: &Sheet) -> (f64, f64) {
+    let (row, col) = view::origin(sheet);
+    (header_w(sheet) - sheet.col_left(col), header_h(sheet) - sheet.row_top(row))
 }
 
 /// The groups of `lines` at outline `level`: each run of lines at that level or deeper, and

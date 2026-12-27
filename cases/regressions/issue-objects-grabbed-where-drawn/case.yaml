@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-objects-grabbed-where-drawn
+feature: sheet.drawing.objects
+intent: >-
+  Charts, shapes, pictures and form controls are drawn, grabbed and outlined at one place on a sheet
+  with outline groups, whose gutter moves everything to the right, and with panes frozen in a scrolled
+  view. The pointer looked for them without the gutter and as if the view had not been scrolled.
+  Looked at on the drawn pixels.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/src/objects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: a_shape_is_grabbed_where_it_is_drawn_beside_outline_groups_and_frozen_panes }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
