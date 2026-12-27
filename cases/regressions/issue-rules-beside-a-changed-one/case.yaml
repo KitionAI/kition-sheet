@@ -5,7 +5,9 @@ intent: >-
   In an .xlsx where one rule of a conditional format was changed, added or deleted, the other rules are
   as the file has them, with what the kit does not read of them, and so is the newer form of rules
   among the sheet's extensions: a data bar's border and sign, and a rule that only the newer form
-  has. All rules were written anew and the newer forms left out. What is left out still: a rule only
+  has. All rules were written anew and the newer forms left out. Two rules that look alike here and
+  say more in the file are each still the one they were, also moved before each other, and after
+  another person's change. What is left out still: a rule only
   in the newer form, once rows or columns moved, since the cells it is for are not known then.
 layer: gate
 dimension: data-safety
@@ -19,6 +21,7 @@ steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: what_only_the_file_knows_follows_its_cells }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_new_rule_put_first_is_before_the_rules_of_the_newer_form }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_rule_that_looks_like_another_keeps_what_it_is_in_the_file }
+  - cargo-test: { package: kdm-model, filter: a_rule_is_known_for_the_one_of_the_file_it_is }
 expected:
   - actual: out:exit
     compare: exit

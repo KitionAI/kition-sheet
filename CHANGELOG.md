@@ -31,6 +31,7 @@
 - `page.pageSetup` answers the other blocks of a print area of several too (`otherPrintAreas`).
 - In an Excel file where you change one note, the others and their boxes stay as they were, also where rows were inserted above them. They were written anew.
 - In an Excel file where you change one rule of conditional formatting, the others stay as they were, with what Sheet does not show of them: the border of a data bar, a set of icons of a newer version. These were left out.
+- Two rules of conditional formatting that look alike in Sheet, each with more of its own in the Excel file, stay the ones they are when you move one before the other, or delete one while another person works in the workbook. The file kept their first order, or gave one what was the other's.
 - A row without a height that you gave it is as high as its content needs while the workbook is open, as it is once it is opened again: it follows the width of a column with wrapped text, cells that are merged, moved or deleted, and a formula that says a longer text, also one calculated with Calculate Now. An inserted row has the default height, unless you gave the row beside it one. The rows changed when the workbook was opened again, and with them the pages of a print.
 - An error value changed to another that an Excel file has no code for either (`#CALC!` to `#SPILL!`) is saved. The file kept the old one.
 - A line that you draw from a shape to an open place is one undo step. The first undo only took it off the shape.

@@ -4,15 +4,16 @@
 //! write.
 //!
 //! [`Known`] keeps what each person has of their own (G4): the active sheet, and each sheet's zoom,
-//! active cell and scroll position. They are never written to the KDM state; a read with
-//! [`crate::read_document_known`] gives them back to the sheets they belonged to.
+//! active cell and scroll position; and which rule of the opened file each conditional format is
+//! ([`FileRule`]). They are never written to the KDM state; a read with
+//! [`crate::read_document_known`] gives them back to the sheets and rules they belonged to.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use kition_kit::kdm::ObjectId;
 use kition_sheet_core::CellRef;
-use kition_sheet_model::Workbook;
+use kition_sheet_model::{FileRule, Workbook};
 
 /// A sheet's live line objects, by index: shared, so the view's ids are copied in constant time
 /// for every write ([`crate::SheetSession::record`]) and only a write that adds, moves or drops a
@@ -192,6 +193,8 @@ pub(crate) struct View {
 pub struct Known {
     pub(crate) active: Option<ObjectId>,
     pub(crate) views: HashMap<ObjectId, View>,
+    /// By the rule's object; one that was deleted too, which an undo brings back.
+    pub(crate) rules: HashMap<ObjectId, FileRule>,
 }
 
 impl Known {
@@ -199,6 +202,10 @@ impl Known {
     pub fn remember(&mut self, wb: &Workbook, ids: &Ids) {
         for (sheet, sid) in wb.sheets.iter().zip(&ids.sheets) {
             self.views.insert(sid.object.clone(), View { zoom: sheet.zoom, view_active: sheet.view_active, view_top_left: sheet.view_top_left });
+            if sheet.cond_formats.len() == sid.features.cond_formats.len() {
+                let known = sheet.cond_formats.iter().zip(&sid.features.cond_formats).filter(|(rule, _)| rule.in_file.0.is_some());
+                self.rules.extend(known.map(|(rule, object)| (object.clone(), rule.in_file)));
+            }
         }
         if let Some(sid) = ids.sheets.get(wb.active_sheet) {
             self.active = Some(sid.object.clone());
@@ -213,6 +220,9 @@ impl Known {
                 sheet.zoom = view.zoom;
                 sheet.view_active = view.view_active;
                 sheet.view_top_left = view.view_top_left;
+                for (rule, object) in sheet.cond_formats.iter_mut().zip(&sid.features.cond_formats) {
+                    rule.in_file = self.rules.get(object).copied().unwrap_or_default();
+                }
             }
         }
         if let Some(k) = self.active.as_ref().and_then(|a| ids.sheet_of(a)) {

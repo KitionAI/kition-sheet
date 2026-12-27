@@ -410,7 +410,7 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
     let merged = Part::of(merged, "worksheet")?;
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
     let moves = moves.seen(same("sheetData") && same("cols"));
-    let formats = same("conditionalFormatting");
+    let formats = same("conditionalFormatting") && (0..).zip(sources).all(|(at, source)| source.is_none_or(|source| source == at));
     if formats && moves.still() {
         return None;
     }
@@ -519,9 +519,9 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
             file.zip(of_file(at).and_then(|file| own.get(file))).is_some_and(|((_, first), one)| one.holder.whole() == first.holder.whole())
         };
         let end = (at + 1..after.len()).find(|next| !holds(*next) || cells(*next) != cells(at)).unwrap_or(after.len());
-        let whole = file.is_some_and(|(file, first)| {
-            let all: Vec<usize> = (0..own.len()).filter(|at| own.get(*at).is_some_and(|one| one.holder.whole() == first.holder.whole())).collect();
-            all.first() == Some(&file) && (at..end).map(of_file).eq(all.into_iter().map(Some))
+        let whole = file.is_some_and(|(_, first)| {
+            let all = (0..own.len()).filter(|at| own.get(*at).is_some_and(|one| one.holder.whole() == first.holder.whole()));
+            (at..end).filter_map(of_file).collect::<BTreeSet<_>>() == all.collect()
         });
         match file {
             Some((_, first)) if whole => {

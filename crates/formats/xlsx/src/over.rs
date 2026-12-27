@@ -25,7 +25,7 @@ use kition_office_core::original::{self, File, Limits, Parts, Rules};
 use kition_office_core::xml::{self as tree, Element, Node};
 use kition_sheet_core::{CellError, Value};
 use kition_sheet_formula::adjust::{Became, Edit};
-use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook};
+use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook, rules_exchanged};
 
 use crate::IoError;
 use crate::grammar::{self, Moves};
@@ -241,7 +241,13 @@ fn written<K>(
     aside.extend(called.names.get(&Role::Identities).map(normalize));
     let holder = called.names.get(&Role::Workbook).unwrap_or_default();
     let (mut before, bare) = (without(&before, holder, &aside), without(&now, holder, &aside));
-    let edited = new || edited(&before, &bare, &called.names);
+    let of_file = |sheet: u32| base.sheets.iter().find(|one| one.sheet_id == sheet);
+    let sources = |sheet: u32| of_file(sheet).zip(wb.sheets.iter().find(|one| one.sheet_id == sheet)).map(|(was, is)| sources(was, is));
+    let exchanged = |sheet: u32| {
+        let both = of_file(sheet).zip(wb.sheets.iter().find(|one| one.sheet_id == sheet));
+        both.is_some_and(|(was, is)| !Arc::ptr_eq(was, is) && rules_exchanged(&was.cond_formats, &is.cond_formats))
+    };
+    let edited = new || edited(&before, &bare, &called.names) || wb.sheets.iter().any(|sheet| exchanged(sheet.sheet_id));
     let ids = edited || told.is_some_and(|(moved, _)| moved());
     if same && !ids && before.alike(&bare) {
         return Ok((file.bytes.to_vec(), Some(names.clone())));
@@ -260,7 +266,6 @@ fn written<K>(
     let known: HashMap<u32, Vec<Edit>> =
         told.map(|(_, moves)| wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, moves(sheet.sheet_id)?))).collect()).unwrap_or_default();
     let stays = |sheet: u32| known.get(&sheet).is_some_and(Vec::is_empty);
-    let of_file = |sheet: u32| base.sheets.iter().find(|one| one.sheet_id == sheet);
     let lines = |sheet: u32| known.get(&sheet).map(Vec::as_slice);
     let became = |sheet: &'_ Arc<Sheet>| wb.sheets.iter().find(|one| one.sheet_id == sheet.sheet_id).map(|now| now.name.as_str());
     let book: Vec<Became<'_>> =
@@ -280,11 +285,11 @@ fn written<K>(
         }
         let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
         if was == is {
-            // A rule that only the newer form has reads the cells of other sheets where they are now.
+            // A rule that only the newer form has reads the cells of other sheets where they are now, and
+            // rules that look alike may be in another order.
             if let Role::Sheet(sheet) = role
-                && !moves(sheet).still()
-                && texts[0].contains(NEWER)
-                && let Some(text) = grammar::rules(texts[0], texts, moves(sheet), &[]).filter(|text| text != texts[0])
+                && (exchanged(sheet) || !moves(sheet).still() && texts[0].contains(NEWER))
+                && let Some(text) = grammar::rules(texts[0], texts, moves(sheet), &sources(sheet).unwrap_or_default()).filter(|text| text != texts[0])
             {
                 theirs.put(name, text.into_bytes());
             }
@@ -349,7 +354,7 @@ fn written<K>(
             parts.put(name, text.into_bytes());
         }
         let Some(sheet) = sheet else { continue };
-        let sources = of_file(sheet).zip(wb.sheets.iter().find(|one| one.sheet_id == sheet)).map(|(was, is)| sources(was, is)).unwrap_or_default();
+        let sources = sources(sheet).unwrap_or_default();
         if let Some(text) = again(&parts, &|merged| grammar::rules(merged, texts, moves(sheet), &sources)) {
             parts.put(name, text.into_bytes());
         }
@@ -451,7 +456,7 @@ fn told_apart<'a>(base: &'a Workbook, wb: &Workbook) -> Cow<'a, Workbook> {
 
 /// Whether `wb` is still `base`; a sheet that is the same one is not looked into.
 pub fn unchanged(base: &Workbook, wb: &Workbook) -> bool {
-    let alike = |(a, b): (&Arc<Sheet>, &Arc<Sheet>)| Arc::ptr_eq(a, b) || a == b;
+    let alike = |(a, b): (&Arc<Sheet>, &Arc<Sheet>)| Arc::ptr_eq(a, b) || a == b && !rules_exchanged(&a.cond_formats, &b.cond_formats);
     base.sheets.len() == wb.sheets.len() && base.sheets.iter().zip(&wb.sheets).all(alike) && {
         let bare = |wb: &Workbook| Workbook { sheets: Vec::new(), ..wb.clone() };
         bare(base) == bare(wb)

@@ -620,15 +620,32 @@ fn a_new_rule_put_first_is_before_the_rules_of_the_newer_form() {
 }
 
 /// Two rules that say the same to this kit, each with more of its own in the file: with the first gone
-/// the second is still itself.
+/// the second is still itself, and put before the other it is before it in the file.
 #[test]
 fn a_rule_that_looks_like_another_keeps_what_it_is_in_the_file() {
     let rule = |priority: u32, look: u32, why: &str| {
         format!(r#"<cfRule type="cellIs" dxfId="{look}" priority="{priority}" operator="greaterThan" own:why="{why}"><formula>1</formula></cfRule>"#)
     };
-    let both = format!(r#"<conditionalFormatting sqref="B1:B3">{}{}</conditionalFormatting><pageMargins"#, rule(1, 0, "one"), rule(2, 1, "two"));
-    let looks = r#"<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><b/></font><protection hidden="1"/></dxf></dxfs><own xmlns"#;
-    let file = with(&book_with(&DOUBLES.replace("<pageMargins", &both)), &[("xl/looks.xml", &|text: String| text.replace("<own xmlns", looks))]);
+    let formats =
+        |first: String, second: String| format!(r#"<conditionalFormatting sqref="B1:B3" own:note="1">{first}{second}</conditionalFormatting>"#);
+    let both = formats(rule(1, 0, "one"), rule(2, 1, "two"));
+    let looks =
+        r#"<dxfs count="2"><dxf><font><b/></font></dxf><dxf><font><b/></font><extLst><ext uri="{urn:example}"/></extLst></dxf></dxfs><own xmlns"#;
+    let file = with(
+        &book_with(&DOUBLES.replace("<pageMargins", &format!("{both}<pageMargins"))),
+        &[("xl/looks.xml", &|text: String| text.replace("<own xmlns", looks))],
+    );
+    // Nothing else of the sheet is another, so the rest of it is the file's to the byte.
+    let exchanged = |wb: &mut Workbook| {
+        let rules = &mut wb.sheet_mut(1).unwrap().cond_formats;
+        rules.swap(0, 1);
+        (rules[0].priority, rules[1].priority) = (1, 2);
+    };
+    let after = text(&over(&file, exchanged), SECOND);
+    assert_eq!(after, text(&file, SECOND).replace(&both, &formats(rule(2, 1, "two"), rule(3, 0, "one"))));
+    // With another cell changed too.
+    let after = text(&over(&file, |wb| (exchanged(wb), write(wb, 1, "A3", Value::Number(5.0))).1), SECOND);
+    assert!(after.contains(&formats(rule(2, 1, "two"), rule(3, 0, "one"))) && after.contains("<v>5</v>"), "{after}");
     let saved = over(&file, |wb| {
         let rules = &mut wb.sheet_mut(1).unwrap().cond_formats;
         assert_eq!(rules[0].rule, rules[1].rule, "this kit cannot tell them apart");

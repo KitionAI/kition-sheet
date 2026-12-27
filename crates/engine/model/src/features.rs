@@ -250,7 +250,7 @@ pub struct CondFormat {
 /// Which rule of a file a conditional format was read as: the number of its sheet there and its place
 /// among the rules of it. Two rules may say the same here and more in the file, and by this each is
 /// written as it was. It is no part of the rule: rules that differ in it alone are equal, and nothing
-/// stores it.
+/// stores it. Rules in another order are another list all the same ([`rules_exchanged`]).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FileRule(pub Option<(u32, u32)>);
 
@@ -258,6 +258,12 @@ impl PartialEq for FileRule {
     fn eq(&self, _: &FileRule) -> bool {
         true
     }
+}
+
+/// Whether a rule of `after` stands where another one of the file did in `before`: also where the two
+/// lists are equal, since rules may look alike here and not in the file.
+pub fn rules_exchanged(before: &[CondFormat], after: &[CondFormat]) -> bool {
+    before.iter().zip(after).any(|(before, after)| before.in_file.0.zip(after.in_file.0).is_some_and(|(before, after)| before != after))
 }
 
 // ---------------------------------------------------------------- data validation

@@ -30,7 +30,7 @@ use kition_kit::kdm::{ObjectId, Tx};
 use kition_kit::session::{BlobSink, TextRun, sha256_hex, write_rich_text, write_text};
 use kition_sheet_core::CellRef;
 use kition_sheet_formula::adjust::Edit;
-use kition_sheet_model::{Cell, CellPicture, Sheet, StructuralEdit, StyleId, Workbook};
+use kition_sheet_model::{Cell, CellPicture, CondFormat, Sheet, StructuralEdit, StyleId, Workbook, rules_exchanged};
 use serde_json::{Map, Value, json};
 
 use crate::cells::{self, Stored, ViewText};
@@ -972,18 +972,17 @@ impl<'w, 'tx> Writer<'w, 'tx> {
             &mut |w, r| merge_fields(w, j, *r),
             &mut |_, _, _, _| Ok(()),
         )?;
+        let rules =
+            |sheet: Option<&'_ Sheet>| sheet.map(|sheet| sheet.cond_formats.iter().cloned().map(OwnRule).collect::<Vec<_>>()).unwrap_or_default();
         let cond_formats = self.sync_items(
             object,
             "conditionalFormats",
             COND_FORMAT,
-            before.map_or(&[][..], |b| b.cond_formats.as_slice()),
+            &rules(before),
             &view.cond_formats,
-            &after.cond_formats,
-            // Moved (its priority renumbered): the same rule.
-            Some(|a: &kition_sheet_model::CondFormat, b: &kition_sheet_model::CondFormat| {
-                a.ranges == b.ranges && a.rule == b.rule && a.stop_if_true == b.stop_if_true
-            }),
-            &mut |w, cf| cond_format_fields(w, j, cf),
+            &rules(Some(after)),
+            Some(OwnRule::same),
+            &mut |w, cf| cond_format_fields(w, j, &cf.0),
             &mut |_, _, _, _| Ok(()),
         )?;
         let validations = self.sync_items(
@@ -1417,6 +1416,7 @@ impl<'w, 'tx> Writer<'w, 'tx> {
         let features_changed = before.is_none_or(|b| {
             full || b.merges != after.merges
                 || b.cond_formats != after.cond_formats
+                || rules_exchanged(&b.cond_formats, &after.cond_formats)
                 || b.validations != after.validations
                 || b.tables != after.tables
                 || b.autofilter != after.autofilter
@@ -1800,6 +1800,25 @@ pub(crate) fn pair_sheets(before: &[Arc<Sheet>], after: &[Arc<Sheet>]) -> Vec<Op
         start = (j_end + 1, i_end + 1);
     }
     partner
+}
+
+/// A conditional format among the others of its sheet. Two that are equal may be two rules of the file,
+/// each with more of its own there: which of them it is counts first.
+struct OwnRule(CondFormat);
+
+impl PartialEq for OwnRule {
+    fn eq(&self, other: &OwnRule) -> bool {
+        self.0 == other.0 && self.0.in_file.0 == other.0.in_file.0
+    }
+}
+
+impl OwnRule {
+    /// The same rule of the file, changed; or, where one of them is not known to be one, moved (its
+    /// priority renumbered).
+    fn same(a: &OwnRule, b: &OwnRule) -> bool {
+        let (a, b) = (&a.0, &b.0);
+        a.in_file.0.zip(b.in_file.0).map_or_else(|| a.ranges == b.ranges && a.rule == b.rule && a.stop_if_true == b.stop_if_true, |(a, b)| a == b)
+    }
 }
 
 /// For each item of `after`, the index of the item of `before` it is (`None`: a new one): an equal

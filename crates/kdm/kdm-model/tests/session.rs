@@ -10,8 +10,8 @@ use common::{assert_same, input, insert_rows, person, put};
 use kdm_model::SheetSession;
 use kition_kit::kdm::{Origin, Version};
 use kition_kit::session::MemoryBlobs;
-use kition_sheet_core::CellRef;
-use kition_sheet_model::{CellPicture, StructuralEdit, Workbook};
+use kition_sheet_core::{CellRef, RangeRef};
+use kition_sheet_model::{CellPicture, CfOperator, CfRule, CondFormat, FileRule, StructuralEdit, Workbook};
 
 fn base() -> Workbook {
     let mut wb = Workbook::new();
@@ -108,6 +108,60 @@ fn per_person_view_state_writes_nothing_and_survives_an_import() {
     let sheet = a.workbook().sheet(0).unwrap();
     assert_eq!((sheet.zoom, sheet.view_active), (150, CellRef::new(3, 0)), "the import keeps this person's view");
     assert_eq!(input(a.workbook(), 0, "C1"), "remote");
+}
+
+/// Two rules of the file that look alike: each is still known for the one it is after one was put before
+/// the other or deleted, with a peer's changes taken in between, and once an undo brings one back.
+#[test]
+fn a_rule_is_known_for_the_one_of_the_file_it_is() {
+    let rule = |at: u32| CondFormat {
+        ranges: vec![RangeRef::parse("A1:A4").unwrap()],
+        rule: CfRule::CellIs { op: CfOperator::GreaterThan, a: "1".into(), b: None, style: Default::default() },
+        priority: at + 1,
+        stop_if_true: false,
+        in_file: FileRule(Some((2, at))),
+    };
+    let mut wb = base();
+    wb.sheet_mut(0).unwrap().cond_formats = vec![rule(0), rule(1)];
+    let mut a = SheetSession::create(&wb).unwrap();
+    let mut b = peer(&a);
+    let known = |s: &SheetSession| s.workbook().sheet(0).unwrap().cond_formats.iter().map(|one| one.in_file.0).collect::<Vec<_>>();
+    let objects = |s: &SheetSession| s.model().ids().sheets[0].features.cond_formats.clone();
+    let (first, second) = (Some((2, 0)), Some((2, 1)));
+    let [one, two] = <[_; 2]>::try_from(objects(&a)).unwrap();
+    // A merged area is no cell alone: the sheet is read again as a whole.
+    let remote = |a: &mut SheetSession, b: &mut SheetSession, merged: &str| {
+        send(a, b);
+        let (edit, _) = edited(b, |wb| {
+            wb.sheet_mut(0).unwrap().merges.push(RangeRef::parse(merged).unwrap());
+            vec![]
+        });
+        b.record(&person("b"), &edit, &[]).unwrap();
+        send(b, a);
+    };
+
+    let (after, _) = edited(&a, |wb| {
+        let rules = &mut wb.sheet_mut(0).unwrap().cond_formats;
+        rules.swap(0, 1);
+        (rules[0].priority, rules[1].priority) = (1, 2);
+        vec![]
+    });
+    assert_eq!(a.record(&person("a"), &after, &[]).unwrap(), 1, "another order is a change");
+    remote(&mut a, &mut b, "E1:F1");
+    assert_eq!((known(&a), objects(&a)), (vec![second, first], vec![two.clone(), one.clone()]));
+    assert_eq!(objects(&b), [two.clone(), one.clone()], "for the peer too");
+
+    let (after, _) = edited(&a, |wb| {
+        let rules = &mut wb.sheet_mut(0).unwrap().cond_formats;
+        rules.remove(0);
+        rules[0].priority = 1;
+        vec![]
+    });
+    a.record(&person("a"), &after, &[]).unwrap();
+    remote(&mut a, &mut b, "E3:F3");
+    assert_eq!((known(&a), objects(&a)), (vec![first], vec![one.clone()]));
+    assert!(a.undo().unwrap().0);
+    assert_eq!((known(&a), objects(&a)), (vec![second, first], vec![two, one]));
 }
 
 #[test]
