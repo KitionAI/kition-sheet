@@ -1,7 +1,8 @@
 //! What a file loses is told: a workbook whose file holds something Kition Sheet does not read says so
-//! in its check (`sheet.not-kept`) and in the notice the editor shows as it opens, whether or not a
-//! KDM state is opened beside it, and a workbook made from it as a template reports it. What the
-//! file keeps without the editor showing it is information, and stays through an edit and a save.
+//! in the notice the editor shows as it opens, whether or not a KDM state is opened beside it, and in
+//! its check (`sheet.not-kept`). There, and in an export and a workbook made from it as a template, it
+//! is lost only once the file that is written has it no more. What the file keeps without the editor
+//! showing it is information, and stays through an edit and a save.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -15,7 +16,7 @@ use serde_json::json;
 const CODE: &str = "sheet.not-kept";
 const ICONS: &str = "icon filters in AutoFilters are not supported";
 const FILTER: &str = "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><iconFilter iconSet=\"3Arrows\" iconId=\"0\"/></filterColumn></autoFilter>";
-const VIEWS: &str = "sheet \"Sheet1\": its custom views are not kept in the file";
+const VIEWS: &str = "sheet \"Sheet1\" has custom views, which Sheet does not show";
 const VIEWS_XML: &str = "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>";
 
 fn made() -> SheetDocument {
@@ -78,6 +79,11 @@ fn file() -> Vec<u8> {
     bytes
 }
 
+/// A condition of its own for the column filtered by icon.
+fn by_region() -> serde_json::Value {
+    json!({ "cell": "A1", "criterion": { "kind": "values", "values": ["North"], "blanks": false } })
+}
+
 fn told(doc: &SheetDocument, severity: Severity) -> Vec<String> {
     doc.check().into_iter().filter(|d| d.code == CODE && d.severity == severity).map(|d| d.message).collect()
 }
@@ -90,38 +96,49 @@ fn notice(doc: &SheetDocument) -> String {
 fn what_a_file_loses_is_told_when_it_opens() {
     let bytes = file();
     let mut doc = SheetDocument::open("Plan.xlsx", &bytes).unwrap();
-    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {ICONS}.")]);
+    assert_eq!(told(&doc, Severity::Warning), Vec::<String>::new());
     let kept = told(&doc, Severity::Info);
+    assert_eq!(kept[0], format!("Not shown here, and kept in the file: {ICONS}."));
     assert!(kept.iter().any(|note| note.starts_with("sheet \"Growth\" is a chartsheet")), "the chart sheet is kept: {kept:?}");
     assert!(notice(&doc).ends_with(&format!("\n{ICONS}")), "{}", notice(&doc));
     // Beside a KDM state, as the editor opens it.
     let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
     let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
-    assert_eq!((told(&beside, Severity::Warning).len(), notice(&beside)), (1, notice(&doc)));
+    assert_eq!((told(&beside, Severity::Info), notice(&beside)), (kept.clone(), notice(&doc)));
     // The chart sheet goes through an edit and a save, and so does the filter, which nobody changed:
     // who opens the file again is told the same.
-    let first = (told(&doc, Severity::Warning), notice(&doc));
+    let first = notice(&doc);
     doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
+    doc.execute("sheet.rename", json!({ "name": "Regions" })).unwrap();
+    assert_eq!((told(&doc, Severity::Warning), told(&doc, Severity::Info)), (vec![], kept.clone()));
+    doc.execute("edit.undo", json!({})).unwrap();
     let saved = doc.save(Some("Plan.xlsx")).unwrap();
     assert!(part(&saved, "xl/workbook.xml").unwrap().contains("name=\"Growth\""));
     let sheet = part(&saved, "xl/worksheets/sheet1.xml").unwrap();
     assert!(sheet.contains(FILTER) && sheet.contains("r=\"A9\""), "{sheet}");
     let again = SheetDocument::open("Plan.xlsx", &saved).unwrap();
-    assert_eq!((told(&again, Severity::Warning), notice(&again)), first);
-    assert_eq!(told(&again, Severity::Info), kept);
+    assert_eq!((told(&again, Severity::Info), notice(&again)), (kept, first));
+    // Another condition in its place, and it is gone.
+    doc.execute("data.filterBy", by_region()).unwrap();
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {ICONS}.")]);
+    assert!(!told(&doc, Severity::Info).iter().any(|told| told.contains(ICONS)));
+    assert!(!part(&doc.save(Some("Plan.xlsx")).unwrap(), "xl/worksheets/sheet1.xml").unwrap().contains("iconFilter"));
 }
 
-/// An export made over the opened file may still hold what the workbook does not have of it, as here,
-/// so it is said that it may not.
+/// An export made over the opened file still holds what the workbook does not have of it, until that
+/// is changed: then the answer and the person are told what is left out.
 #[test]
 fn an_export_says_what_of_the_opened_file_may_not_be_in_it() {
     let mut doc = SheetDocument::open("Plan.xlsx", &file()).unwrap();
     doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
     let answer = doc.execute("file.export", json!({ "format": "xlsx" })).unwrap();
-    let said = format!("May be left out, of the file that was opened: {ICONS}.");
-    assert_eq!((answer["note"].as_str(), notice(&doc)), (Some(&*said), format!("The Excel file may not hold all of this workbook:\n{said}")));
     let export = kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap();
     assert!(part(&export, "xl/worksheets/sheet1.xml").unwrap().contains(FILTER));
+    assert!(answer.get("note").is_none() && !notice(&doc).starts_with("The Excel file"), "{answer} {}", notice(&doc));
+    doc.execute("data.filterBy", by_region()).unwrap();
+    let answer = doc.execute("file.export", json!({ "format": "xlsx" })).unwrap();
+    let said = format!("Left out, of the file that was opened: {ICONS}.");
+    assert_eq!((answer["note"].as_str(), notice(&doc)), (Some(&*said), format!("The Excel file does not hold all of this workbook:\n{said}")));
 }
 
 #[test]
@@ -155,11 +172,9 @@ fn a_pivot_table_without_its_source_is_told() {
 }
 
 #[test]
-fn a_workbook_made_from_a_template_reports_what_it_lacks() {
+fn a_workbook_made_from_a_template_has_what_the_kit_does_not_read_of_it() {
     let params = serde_json::from_value(json!({ "instantiatesAs": "xlsx", "now": "2026-12-25T00:00:00Z" })).unwrap();
     let made = SheetDocument::instantiate_format(&file(), "xlsx", &params).unwrap();
-    assert_eq!(
-        made.lossy.iter().map(|lost| (lost.code.as_str(), lost.detail.clone())).collect::<Vec<_>>(),
-        [("content_not_kept", format!("Not kept from the template: {ICONS}."),)]
-    );
+    assert!(part(&made.bytes, "xl/worksheets/sheet1.xml").unwrap().contains(FILTER));
+    assert!(made.lossy.is_empty(), "{:?}", made.lossy.iter().map(|lost| lost.detail.clone()).collect::<Vec<_>>());
 }
