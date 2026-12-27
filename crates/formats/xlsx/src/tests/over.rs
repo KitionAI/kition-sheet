@@ -6,7 +6,7 @@ use std::sync::Arc;
 use kition_office_core::original::Source;
 use kition_sheet_core::{CellRef, RangeRef, Value};
 use kition_sheet_formula::adjust::{Axis, Edit, adjust_range};
-use kition_sheet_model::{Cell, Sheet, SheetIdentities, StyleId, Workbook};
+use kition_sheet_model::{Cell, CfRule, Font, Sheet, SheetIdentities, StyleId, Workbook};
 
 use super::{make_zip, minimal};
 use crate::{Names, read_xlsx, read_xlsx_named, write_over, write_xlsx};
@@ -654,6 +654,71 @@ fn a_rule_that_looks_like_another_keeps_what_it_is_in_the_file() {
     });
     let after = text(&saved, SECOND);
     assert!(after.contains(r#"dxfId="1""#) && after.contains(r#"own:why="two""#) && !after.contains(r#"own:why="one""#), "{after}");
+}
+
+/// A rule names its look by its number in the styles part: each rule names its own, whether it is as
+/// the file has it or written anew, and a look that is new comes after those that are there.
+#[test]
+fn a_rule_names_its_own_look_beside_one_that_changed() {
+    let rule = |cells: &str, look: u32, priority: u32| {
+        format!(
+            r#"<conditionalFormatting sqref="{cells}"><cfRule type="cellIs" dxfId="{look}" priority="{priority}" operator="greaterThan"><formula>1</formula></cfRule></conditionalFormatting>"#
+        )
+    };
+    // The numbers are not in the order of the rules, and none names the fourth look.
+    let rules = [rule("A1:A3", 2, 1), rule("B1:B3", 0, 2), rule("C1:C3", 1, 3)].concat();
+    let looks = concat!(
+        r#"<dxfs count="4"><dxf><font><b/></font></dxf><dxf><font><i/></font></dxf><dxf><font><strike/></font></dxf>"#,
+        r#"<dxf><font><color rgb="FF00FF00"/></font></dxf></dxfs><own xmlns"#
+    );
+    let file = with(
+        &book_with(&DOUBLES.replace("<pageMargins", &format!("{rules}<pageMargins"))),
+        &[("xl/looks.xml", &|text: String| text.replace("<own xmlns", looks))],
+    );
+    // What the look says that the rule for `cells` names, by its place in the list.
+    let look = |bytes: &[u8], cells: &str| -> Option<String> {
+        let (sheet, looks) = (text(bytes, SECOND), text(bytes, "xl/looks.xml"));
+        let (_, rule) = sheet.split_once(&format!("<conditionalFormatting sqref=\"{cells}\""))?;
+        let number = rule.split_once("dxfId=\"")?.1.split_once('"')?.0.parse::<usize>().ok()?;
+        let (_, list) = looks.split_once("<dxfs")?;
+        Some(list.split_once("</dxfs>")?.0.split("<dxf>").nth(number + 1)?.split("</dxf>").next()?.to_owned())
+    };
+    let seen = |bytes: &[u8]| ["A1:A3", "B1:B3", "C1:C3", "D1:D3"].map(|cells| look(bytes, cells));
+    let font = |name: &str| Some(format!("<font><{name}/></font>"));
+    assert_eq!(seen(&file), [font("strike"), font("b"), font("i"), None]);
+    let styled = |sheet: &mut Sheet, at: usize, change: &dyn Fn(&mut Font)| {
+        let CfRule::CellIs { style, .. } = &mut sheet.cond_formats[at].rule else { panic!("{:?}", sheet.cond_formats[at].rule) };
+        change(&mut style.font);
+    };
+    // The first goes.
+    let saved = over(&file, |wb| drop(wb.sheet_mut(1).unwrap().cond_formats.remove(0)));
+    assert_eq!(seen(&saved), [None, font("b"), font("i"), None]);
+    // The second looks as the third does.
+    let saved = over(&file, |wb| {
+        styled(wb.sheet_mut(1).unwrap(), 1, &|font| (font.bold, font.italic) = (false, true));
+    });
+    assert_eq!(seen(&saved), [font("strike"), font("i"), font("i"), None]);
+    // One that is added has a look of its own.
+    let saved = over(&file, |wb| {
+        let sheet = wb.sheet_mut(1).unwrap();
+        let mut new = sheet.cond_formats[0].clone();
+        new.ranges = vec![RangeRef::parse("D1:D3").unwrap()];
+        (new.priority, new.in_file) = (4, Default::default());
+        sheet.cond_formats.push(new);
+        styled(sheet, 3, &|font| (font.strike, font.bold, font.italic) = (false, true, true));
+    });
+    let [first, second, third, new] = seen(&saved);
+    assert_eq!([first, second, third], [font("strike"), font("b"), font("i")]);
+    let new = new.unwrap();
+    assert!(new.contains("<b/>") && new.contains("<i/>") && !new.contains("strike"), "{new}");
+    // The first and the last change places.
+    let saved = over(&file, |wb| {
+        let rules = &mut wb.sheet_mut(1).unwrap().cond_formats;
+        rules.swap(0, 2);
+        (rules[0].priority, rules[2].priority) = (1, 3);
+    });
+    assert_eq!(seen(&saved), [font("strike"), font("b"), font("i"), None]);
+    assert!(text(&saved, SECOND).find("sqref=\"C1:C3\"") < text(&saved, SECOND).find("sqref=\"A1:A3\""));
 }
 
 /// Without the panes there is nothing that was selected in one of them.
