@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A row without a height that you gave it is as high as its content needs while the workbook is open, as it is once it is opened again: it follows the width of a column with wrapped text, cells that are merged, moved or deleted, and a formula that says a longer text, also one calculated with Calculate Now. An inserted row has the default height, unless you gave the row beside it one. The rows changed when the workbook was opened again, and with them the pages of a print.
 - `data.filter` with a `range` puts the filter there. It turned off the buttons of the table that was selected.
 - `chart.insert`, `chart.set` and `object.move` refuse a cell of another sheet in `at`; the chart went to that cell of its own sheet.
 - A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.

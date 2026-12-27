@@ -113,6 +113,32 @@ fn a_row_follows_what_is_moved_merged_and_calculated_in_it() {
     assert!(agreed(&s, "what the formula reads")[7] > low);
 }
 
+#[test]
+fn a_row_is_as_high_as_what_was_calculated_when_asked() {
+    let mut s = wrapped();
+    run(&mut s, "cell.set", json!({ "cell": "B8", "input": "=A1" }));
+    run(&mut s, "format.wrapText", json!({ "range": "B8", "wrap": true }));
+    let low = agreed(&s, "a formula")[7];
+    run(&mut s, "formula.calculationOptions", json!({ "mode": "manual" }));
+    run(&mut s, "cell.set", json!({ "cell": "A1", "input": LONG }));
+    assert_eq!(agreed(&s, "not calculated yet")[7], low);
+    run(&mut s, "formula.calculateNow", json!({}));
+    assert!(agreed(&s, "calculated")[7] > low);
+}
+
+#[test]
+fn large_text_left_alone_by_its_merge_sizes_its_row() {
+    let mut s = wrapped();
+    run(&mut s, "cell.set", json!({ "cell": "D10", "input": "Plan" }));
+    run(&mut s, "format.set", json!({ "range": "D10", "style": { "font": { "size": 30 } } }));
+    let high = agreed(&s, "large text")[9];
+    run(&mut s, "cell.merge", json!({ "range": "D10:D11" }));
+    let low = agreed(&s, "merged")[9];
+    assert!(low < high);
+    run(&mut s, "row.delete", json!({ "rows": "11:11" }));
+    assert_eq!(agreed(&s, "the other row of the merge deleted")[9], high);
+}
+
 /// Fitting the rows of a column takes the time of its rows: each looked through every merged area of
 /// the sheet, and 60,000 of both were billions of looks.
 #[test]

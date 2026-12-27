@@ -745,16 +745,16 @@ fn rows_to_fit(old: &Workbook, new: &Workbook, structure: &[kition_sheet_model::
             let cells = after.cells.iter().filter(|(at, cell)| all || wraps(cell) && own_width(before, at.col) != own_width(after, at.col));
             rows.extend(cells.map(|(at, _)| (si, at.row)));
         }
+        let lines = |cell: Option<&kition_sheet_model::Cell>| {
+            cell.is_some_and(|cell| wraps(cell) || cell.value.as_text().is_some_and(|text| text.contains('\n')) || cell.style != StyleId::DEFAULT)
+        };
         // Whole rows that move keep the height they have. A formula in one may say another text, and
         // the text of a merge that lost its other rows sizes the row that is left.
         if edits().any(|edit| matches!(edit, Edit::Insert { axis: Axis::Rows, .. } | Edit::Delete { axis: Axis::Rows, .. })) {
             let split = before.merges.len() != after.merges.len();
-            let cells = after.cells.iter().filter(|(_, cell)| wraps(cell) && (split || cell.formula.is_some()));
+            let cells = after.cells.iter().filter(|(_, cell)| if split { lines(Some(cell)) } else { wraps(cell) && cell.formula.is_some() });
             rows.extend(cells.map(|(at, _)| (si, at.row)));
         } else {
-            let lines = |cell: Option<&kition_sheet_model::Cell>| {
-                cell.is_some_and(|cell| wraps(cell) || cell.value.as_text().is_some_and(|text| text.contains('\n')) || cell.style != StyleId::DEFAULT)
-            };
             let changed = before.cells.diff(&after.cells).into_iter().filter(|at| lines(before.cells.get(*at)) || lines(after.cells.get(*at)));
             rows.extend(changed.map(|at| (si, at.row)));
             if before.merges != after.merges {
@@ -781,6 +781,12 @@ fn same_widths(a: &kition_sheet_model::Sheet, b: &kition_sheet_model::Sheet) -> 
     let sizes =
         |sheet: &kition_sheet_model::Sheet| -> Vec<(u32, f32)> { sheet.cols.iter().filter_map(|(col, info)| Some((*col, info.size?))).collect() };
     a.default_col_width == b.default_col_width && sizes(a) == sizes(b)
+}
+
+/// The rows of `wb` as high as its results need, which were calculated from what `old` shows.
+pub(crate) fn fit_results(old: &Workbook, wb: &mut Workbook) {
+    let rows = rows_to_fit(old, wb, &[]);
+    fit_heights(wb, rows);
 }
 
 /// Recomputes the automatic heights of `rows` (sheet, row), each once.
