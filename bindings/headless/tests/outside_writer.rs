@@ -807,11 +807,11 @@ async fn a_name_holds_the_sheet_its_reference_takes() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sort_holds_the_links_it_moves() {
     let sort = || ("data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]}));
-    let link = ("link.insert", json!({"sheet":"Data","cell":"A6","target":"https://example.com/6"}));
+    let link = ("link.insert", json!({"cell":"Data!A6","target":"https://example.com/6"}));
     let f = Fixture::new();
     f.colleague(std::slice::from_ref(&link));
     let basis = f.basis().await;
-    f.colleague(&[("link.insert", json!({"sheet":"Data","cell":"A6","target":"https://example.com/other"}))]);
+    f.colleague(&[("link.insert", json!({"cell":"Data!A6","target":"https://example.com/other"}))]);
     let before = f.bytes();
     let (command, params) = sort();
     let refused = f.run(basis, command, params).await.expect_err("the link changed since the read");

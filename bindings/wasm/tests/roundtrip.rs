@@ -868,7 +868,7 @@ fn goal_seek_scenarios_and_data_tables_survive_save_and_reopen() {
     let mut reopened = save_and_reopen(&mut doc);
     assert_eq!(exec(&mut reopened, "data.scenarioManager", on_sheet), scenarios, "Scenario Manager lists the same scenarios after the reopen");
     for (at, value) in [("B3", 108.0), ("E2", 90.0), ("E4", 108.0), ("H2", 20.0), ("I3", 60.0)] {
-        assert_eq!(cell(&mut reopened, at)["value"], json!(value), "{at}");
+        assert_eq!(value_on(&mut reopened, "Sheet1", at), json!(value), "{at}");
     }
 }
 

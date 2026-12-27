@@ -917,12 +917,13 @@ impl SheetDocument {
             && let Ok(Expr::Name(word)) = kition_sheet_engine::formula::parse(word)
         {
             let bare = word.rsplit_once('!').map_or(word.as_str(), |(_, bare)| bare);
-            let mut held: Vec<String> =
-                wb.names.iter().filter(|name| name.name.eq_ignore_ascii_case(bare)).map(|name| format!("names[name={}]", json!(name.name))).collect();
-            if held.is_empty() {
-                held.push("names".into());
+            let definitions: Vec<usize> =
+                wb.names.iter().enumerate().filter(|(_, name)| name.name.eq_ignore_ascii_case(bare)).map(|(index, _)| index).collect();
+            if definitions.is_empty() {
+                under.premises.push(premise("workbook", ["names"]));
             }
-            under.premises.push(premise("workbook", held));
+            // One defined since the read is an object the read did not have.
+            self.name_definition_premises(&mut under, &definitions)?;
         }
 
         if fixed_axes {
