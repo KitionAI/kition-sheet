@@ -282,15 +282,18 @@ fn filled_cells_survive_save_and_reopen() {
 #[test]
 fn cleared_cells_survive_save_and_reopen() {
     let mut doc = new_workbook();
-    exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [[12, "keep", "Example", "gone", "stays"]] }));
+    exec(&mut doc, "range.setValues", json!({ "range": "A1", "values": [[12, "keep", "Example", "gone", "stays", "Linked"]] }));
     exec(&mut doc, "format.bold", json!({ "range": "A1:E1", "bold": true }));
     exec(&mut doc, "link.insert", json!({ "cell": "C1", "target": "https://example.org", "text": "Example" }));
     exec(&mut doc, "link.insert", json!({ "cell": "D1", "target": "https://example.com", "text": "gone" }));
+    exec(&mut doc, "link.insert", json!({ "cell": "F1", "target": "https://example.net", "text": "Linked" }));
     exec(&mut doc, "comment.addNote", json!({ "cell": "D1", "body": "A note to clear" }));
     exec(&mut doc, "comment.addNote", json!({ "cell": "E1", "body": "A note that stays" }));
     exec(&mut doc, "edit.clearContents", json!({ "range": "A1" }));
     exec(&mut doc, "edit.clearFormats", json!({ "range": "B1" }));
     exec(&mut doc, "edit.clearHyperlinks", json!({ "range": "C1" }));
+    assert!(cell(&mut doc, "C1")["hyperlink"].is_null(), "{}", cell(&mut doc, "C1"));
+    assert_eq!(cell(&mut doc, "D1")["hyperlink"]["target"], json!("https://example.com"), "Clear Hyperlinks leaves the link beside the range");
     exec(&mut doc, "edit.clearAll", json!({ "range": "D1" }));
     let bold = |doc: &mut SheetDocument, at: &str| cell(doc, at)["style"]["font"]["bold"].clone();
     assert!(cell(&mut doc, "A1")["value"].is_null(), "{}", cell(&mut doc, "A1"));
@@ -303,6 +306,7 @@ fn cleared_cells_survive_save_and_reopen() {
     assert!(cleared["value"].is_null() && cleared["comment"].is_null() && cleared["hyperlink"].is_null(), "{cleared}");
     assert_ne!(bold(&mut doc, "D1"), json!(true), "Clear All removes the format too");
     assert_eq!(cell(&mut doc, "E1")["comment"]["text"], json!("A note that stays"));
+    assert_eq!(cell(&mut doc, "F1")["hyperlink"]["target"], json!("https://example.net"), "a link in no cleared range stays");
     assert_survives_save_and_reopen(&mut doc);
 }
 
@@ -394,11 +398,19 @@ fn sorts_and_filters_survive_save_and_reopen() {
     assert_eq!(copied["range"], json!("J1:L3"), "{copied}");
     assert_eq!(cell(&mut doc, "J2")["value"], json!("Bo"));
     assert_eq!(cell(&mut doc, "L3")["value"], json!(80.0));
+    // The filter is there from `data.filter` on, and clearing it takes its criteria only.
+    let unfiltered = |doc: &mut SheetDocument| {
+        let filter = model(doc)["sheets"][0]["autofilter"].clone();
+        assert_eq!(filter["range"], span((0, 5), (0, 2)), "{filter}");
+        assert_eq!(filter["criteria"], json!([]), "{filter}");
+    };
     exec(&mut doc, "data.filter", json!({ "range": "A1:C6" }));
+    unfiltered(&mut doc);
     exec(&mut doc, "data.filterBy", json!({ "column": "B", "values": ["East"] }));
     assert_eq!(hidden_rows(&mut doc), [4, 5, 6], "only the East rows show");
     exec(&mut doc, "data.clearFilter", json!({}));
     assert_eq!(hidden_rows(&mut doc), Vec::<u64>::new());
+    unfiltered(&mut doc);
     exec(&mut doc, "data.filterBy", json!({ "column": "C", "custom": { "operator": ">", "value": "100" } }));
     assert_eq!(hidden_rows(&mut doc), [3, 6], "Ada (50) and Ed (80) are hidden");
     exec(&mut doc, "cell.set", json!({ "cell": "C3", "input": "300" }));
@@ -456,6 +468,7 @@ fn data_tools_survive_save_and_reopen() {
     exec(&mut doc, "data.group", json!({ "rows": "14:15" }));
     exec(&mut doc, "data.hideDetail", json!({ "rows": "10:12" }));
     exec(&mut doc, "data.hideDetail", json!({ "rows": "14:15" }));
+    assert_eq!(hidden_rows(&mut doc), [10, 11, 12, 14, 15], "both groups are collapsed");
     exec(&mut doc, "data.showDetail", json!({ "rows": "10:12" }));
     assert_eq!(hidden_rows(&mut doc), [14, 15], "the second group stays collapsed");
     exec(&mut doc, "data.group", json!({ "cols": "H:I" }));
@@ -570,6 +583,8 @@ fn themes_and_sheet_backgrounds_survive_save_and_reopen() {
     let picture = kition_sheet_engine::io::base64_encode(&png());
     exec(&mut doc, "page.background", json!({ "sheet": "Sheet1", "base64": picture }));
     exec(&mut doc, "page.background", json!({ "sheet": "Cover", "base64": picture }));
+    let inspect = exec(&mut doc, "file.inspect", json!({}));
+    assert_eq!([&inspect["sheets"][0]["images"], &inspect["sheets"][1]["images"]], [&json!(1), &json!(1)], "both sheets have one: {inspect}");
     exec(&mut doc, "page.background", json!({ "sheet": "Cover", "clear": true }));
     let inspect = exec(&mut doc, "file.inspect", json!({}));
     assert_eq!(inspect["sheets"][0]["images"], json!(1), "{inspect}");
@@ -653,14 +668,21 @@ fn table_styles_options_and_totals_survive_save_and_reopen() {
     exec(&mut doc, "range.setValues", json!({ "range": "A15", "values": [["Code", "Qty"], ["p", 1], ["q", 2]] }));
     let dark = exec(&mut doc, "table.formatAs", json!({ "range": "A15:B17", "style": "TableStyleDark2" }));
     exec(&mut doc, "table.convertToRange", json!({ "table": dark["table"] }));
-    assert_eq!(tables(&mut doc).len(), 2, "the converted table is gone");
-    assert_eq!(cell(&mut doc, "A16")["value"], json!("p"));
+    let names: Vec<Value> = tables(&mut doc).iter().map(|table| table["name"].clone()).collect();
+    assert_eq!(names, [json!("Sales"), json!(plain)], "the converted table is gone, and the others are the ones that were there");
+    let converted = ["A15", "B15", "A16", "B16", "A17", "B17"].map(|at| cell(&mut doc, at)["value"].clone());
+    assert_eq!(converted, [json!("Code"), json!("Qty"), json!("p"), json!(1.0), json!("q"), json!(2.0)], "every cell keeps its value");
     assert_ne!(cell(&mut doc, "A15")["style"]["fill"], json!({ "none": true }), "the table's look stays in the cells");
 
     let pivot = exec(&mut doc, "table.summarizePivot", json!({ "table": "Sales", "destination": "Sheet1!J1" }));
     assert_eq!(pivot["source"], json!("Sales"), "{pivot}");
     assert_eq!(model(&mut doc)["sheets"][0]["pivots"][0]["source"], json!("Sales"));
+    assert_eq!(cell(&mut doc, "G1")["value"], json!(520.0), "the sum without the removed row");
     assert_survives_save_and_reopen(&mut doc);
+    let mut reopened = save_and_reopen(&mut doc);
+    // The comparison leaves out what a formula calculates.
+    assert_eq!(cell(&mut reopened, "G1")["value"], json!(520.0));
+    assert_eq!(cell(&mut reopened, "D6")["value"], json!(2.5));
 }
 
 /// What Pivot tables lists for the pivot table named `name`.
@@ -713,7 +735,9 @@ fn pivot_tables_survive_save_and_reopen() {
     exec(&mut doc, "pivot.addField", json!({ "pivot": "By region", "field": "Units", "area": "values", "function": "average" }));
     assert_eq!(pivot(&mut doc, "By region")["values"][1]["name"], json!("Average of Units"));
     exec(&mut doc, "pivot.removeField", field("Average of Units", "values"));
-    assert_eq!(pivot(&mut doc, "By region")["values"].as_array().map(Vec::len), Some(1));
+    let left = pivot(&mut doc, "By region")["values"].clone();
+    assert_eq!(left.as_array().map(Vec::len), Some(1), "{left}");
+    assert_eq!(left[0]["field"], json!("Sales"), "the field that was not removed: {left}");
     exec(&mut doc, "pivot.moveField", json!({ "pivot": "By region", "field": "Product", "from": "columns", "to": "rows" }));
     let listed = pivot(&mut doc, "By region");
     assert_eq!(listed["rows"][1]["field"], json!("Product"), "{listed}");
@@ -727,6 +751,7 @@ fn pivot_tables_survive_save_and_reopen() {
     let value = pivot(&mut doc, "By region")["values"][0].clone();
     assert_eq!(value["function"], json!("max"), "{value}");
     assert_eq!(value["name"], json!("Top sale"), "{value}");
+    assert_eq!(value["field"], json!("Sales"), "{value}");
     assert_eq!(value["numberFormat"], json!("#,##0"), "{value}");
     assert_eq!(value["showAs"], json!("percentOfGrandTotal"), "{value}");
     exec(&mut doc, "pivot.filter", json!({ "pivot": "By region", "field": "Product", "selected": ["Apples", "Pears"] }));
@@ -777,11 +802,19 @@ fn pivot_tables_survive_save_and_reopen() {
     assert!(value_on(&mut doc, "Report", "R3").is_null(), "the deleted report is cleared");
 
     let list = exec(&mut doc, "pivot.list", json!({}));
+    let names: Vec<Value> = list.as_array().unwrap().iter().map(|pivot| pivot["name"].clone()).collect();
+    assert_eq!(names, [json!("By region"), json!("By quarter")], "the other two are still there: {list}");
+    let by_quarter = |doc: &mut SheetDocument| {
+        assert_eq!(pivot(doc, "By quarter")["source"], json!("Sheet1!$A$1:$E$5"));
+        assert_eq!(value_on(doc, "Report", "L6"), json!(35.0), "the first four records only");
+    };
+    by_quarter(&mut doc);
     let fields = exec(&mut doc, "pivot.fields", by_region.clone());
     assert_survives_save_and_reopen(&mut doc);
     let mut reopened = save_and_reopen(&mut doc);
     assert_eq!(exec(&mut reopened, "pivot.list", json!({})), list, "Pivot tables lists the same pivot tables after the reopen");
     assert_eq!(exec(&mut reopened, "pivot.fields", by_region), fields);
+    by_quarter(&mut reopened);
 }
 
 #[test]
@@ -792,6 +825,11 @@ fn goal_seek_scenarios_and_data_tables_survive_save_and_reopen() {
     assert_eq!(sought["converged"], json!(true), "{sought}");
     assert_eq!(cell(&mut doc, "B2")["value"], json!(12.0), "Goal Seek writes the quantity that makes 120");
     assert_eq!(cell(&mut doc, "B3")["value"], json!(120.0));
+    // The scenario shown below writes over it.
+    assert_survives_save_and_reopen(&mut doc);
+    let mut reopened = save_and_reopen(&mut doc);
+    assert_eq!(cell(&mut reopened, "B2")["value"], json!(12.0), "what Goal Seek wrote is saved");
+    assert_eq!(cell(&mut reopened, "B3")["value"], json!(120.0));
 
     exec(&mut doc, "data.scenarioAdd", json!({ "name": "Low", "changing": "B1:B2", "values": [8, 4], "comment": "A slow month" }));
     exec(&mut doc, "data.scenarioAdd", json!({ "name": "High", "changing": "B1:B2", "values": [12, 9] }));
@@ -829,11 +867,30 @@ fn goal_seek_scenarios_and_data_tables_survive_save_and_reopen() {
     assert_survives_save_and_reopen(&mut doc);
     let mut reopened = save_and_reopen(&mut doc);
     assert_eq!(exec(&mut reopened, "data.scenarioManager", on_sheet), scenarios, "Scenario Manager lists the same scenarios after the reopen");
+    for (at, value) in [("B3", 108.0), ("E2", 90.0), ("E4", 108.0), ("H2", 20.0), ("I3", 60.0)] {
+        assert_eq!(cell(&mut reopened, at)["value"], json!(value), "{at}");
+    }
 }
 
 /// The word list the spelling reads of this file check against (`KITION_SHEET_WORDS`), so that
 /// they answer the same on a machine with no system word list (a hosted CI runner).
 const WORDS: &str = "a\nand\nnorth\nregion\nregional\nregions\nsales\nsouth\nthe\ntotal\nvalue\n";
+
+/// A new file that holds [`WORDS`], under a name nothing has yet.
+fn words_file() -> std::path::PathBuf {
+    for n in 0..1000 {
+        let path = std::env::temp_dir().join(format!("kition-sheet-roundtrip-words-{}-{n}.txt", std::process::id()));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, WORDS.as_bytes()).unwrap_or_else(|error| panic!("{error}"));
+                return path;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => panic!("{}: {error}", path.display()),
+        }
+    }
+    panic!("no free name for the word list");
+}
 
 /// Whether this process checks spelling against [`WORDS`]. The engine reads its word list once
 /// per process, so otherwise this runs the test `name` again in a child process with
@@ -844,13 +901,13 @@ fn spelling_reads_test_words(name: &str) -> bool {
     if set.is_some_and(|path| std::fs::read_to_string(path).is_ok_and(|text| text == WORDS)) {
         return true;
     }
-    let words = std::env::temp_dir().join(format!("kition-sheet-roundtrip-words-{}.txt", std::process::id()));
-    std::fs::write(&words, WORDS).unwrap_or_else(|error| panic!("{error}"));
+    let words = words_file();
     let out = std::process::Command::new(std::env::current_exe().unwrap_or_else(|error| panic!("{error}")))
         .args([name, "--exact", "--nocapture", "--test-threads=1"])
         .env("KITION_SHEET_WORDS", &words)
-        .output()
-        .unwrap_or_else(|error| panic!("{error}"));
+        .output();
+    std::fs::remove_file(&words).unwrap_or_else(|error| panic!("{error}"));
+    let out = out.unwrap_or_else(|error| panic!("{error}"));
     let log = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert!(out.status.success() && log.contains("1 passed"), "{log}");
     false
@@ -955,6 +1012,9 @@ fn autosum_and_library_functions_survive_save_and_reopen() {
 
     assert_survives_save_and_reopen(&mut doc);
     let mut reopened = save_and_reopen(&mut doc);
+    let results =
+        |doc: &mut SheetDocument| ["A5", "B5", "C5", "H1", "A7", "A8", "A9", "A10", "A11", "A12", "A13"].map(|at| cell(doc, at)["value"].clone());
+    assert_eq!(results(&mut reopened), results(&mut doc), "the formulas give the same results after the reopen");
     for ((command, params, _, _), listed) in libraries.iter().zip(answers) {
         assert_eq!(exec(&mut reopened, command, params.clone()), listed, "{command} lists the same functions after the reopen");
     }
