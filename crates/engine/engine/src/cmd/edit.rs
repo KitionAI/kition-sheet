@@ -234,6 +234,18 @@ pub fn input_to_cell(input: &str, sheet: usize, at: CellRef, wb: &mut kition_she
     Ok(Some(Cell { value: parsed.value, formula: None, style, rich: None }))
 }
 
+/// [`input_to_cell`], and a formula it refuses as the text it is, in the cell's own style: for what
+/// is entered in many cells at once.
+pub(crate) fn input_or_text(input: &str, sheet: usize, at: CellRef, wb: &mut kition_sheet_model::Workbook) -> Option<Cell> {
+    input_to_cell(input, sheet, at, wb).unwrap_or_else(|_| {
+        let mut style = wb.sheet(sheet).map(|sheet| sheet.style_id(at)).unwrap_or_default();
+        if wb.styles.get(style).checkbox {
+            style = wb.styles.with_checkbox(style, false);
+        }
+        Some(Cell { value: Value::text(input), formula: None, style, rich: None })
+    })
+}
+
 /// `new` (what an edit of a cell's text makes) with the runs of the rich text cell it replaces
 /// (`old`): the characters the edit keeps keep their run, and typed ones take the run at the caret
 /// ([`RichText::retext`](kition_sheet_model::RichText::retext)).
@@ -1179,7 +1191,7 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
         for (ri, row) in rows.iter().enumerate() {
             for (ci, v) in row.iter().enumerate() {
                 let Some(c) = at.offset(ri as i64, ci as i64) else { continue };
-                let cell = input_to_cell(v, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(v.as_str()))));
+                let cell = input_or_text(v, sheet, c, &mut cx.wb);
                 let sh = cx.sheet_mut(sheet)?;
                 match cell {
                     Some(cell) => sh.set_cell(c, cell),
@@ -2173,7 +2185,7 @@ fn replace(s: &mut Session, p: &Json) -> Result<Json> {
         edit(s, |cx| {
             let mut n = 0;
             for (si, c, new) in planned {
-                let cell = input_to_cell(&new, si, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(new.as_str()))));
+                let cell = input_or_text(&new, si, c, &mut cx.wb);
                 let sh = cx.sheet_mut(si)?;
                 let cell = keep_runs(sh.cells.get(c), cell);
                 match cell {

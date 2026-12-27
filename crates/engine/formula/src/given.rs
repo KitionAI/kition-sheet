@@ -47,14 +47,15 @@ pub fn as_written(e: Expr) -> Expr {
 /// called so. `None` where the formula gives `new` to one there.
 pub fn rename(e: &Expr, old: &str, new: &str) -> Option<Expr> {
     let renamed = named(e.clone(), &mut |name, of, called| {
-        if of.is_none() && !called && name.eq_ignore_ascii_case(old) { new.to_owned() } else { name }
+        if of.is_none() && called.is_none() && name.eq_ignore_ascii_case(old) { new.to_owned() } else { name }
     });
     (uses(&renamed) == uses(e)).then_some(renamed)
 }
 
 /// The names in `e` that are not its own: those of the workbook, and the functions it calls, each with
-/// whether it is called as one.
-pub fn of_others(e: &Expr) -> Vec<(String, bool)> {
+/// how many arguments it has where it is called as one. LET and LAMBDA, which give the names, are left
+/// out where there are any.
+pub fn of_others(e: &Expr) -> Vec<(String, Option<usize>)> {
     let mut out = Vec::new();
     if gives(e) {
         named(e.clone(), &mut |name, of, called| {
@@ -65,8 +66,8 @@ pub fn of_others(e: &Expr) -> Vec<(String, bool)> {
         });
     } else {
         e.walk(&mut |e| match e {
-            Expr::Name(name) => out.push((name.clone(), false)),
-            Expr::Call(name, _) => out.push((name.clone(), true)),
+            Expr::Name(name) => out.push((name.clone(), None)),
+            Expr::Call(name, args) => out.push((name.clone(), Some(args.len()))),
             _ => {}
         });
     }
@@ -91,8 +92,9 @@ fn uses(e: &Expr) -> Vec<Option<usize>> {
 }
 
 /// `e` with each of its names as `say` has it. That is told which of those the formula gives it is,
-/// where it is given and where it is used, or `None`; and whether it is called as a function is.
-fn named(e: Expr, say: &mut dyn FnMut(String, Option<usize>, bool) -> String) -> Expr {
+/// where it is given and where it is used, or `None`; and with how many arguments it is called, where it
+/// is called as a function is.
+fn named(e: Expr, say: &mut dyn FnMut(String, Option<usize>, Option<usize>) -> String) -> Expr {
     Names { given: Vec::new(), count: 0, say }.expr(e)
 }
 
@@ -100,11 +102,11 @@ struct Names<'a> {
     /// The names given where the walk is, each with its number.
     given: Vec<(String, usize)>,
     count: usize,
-    say: &'a mut dyn FnMut(String, Option<usize>, bool) -> String,
+    say: &'a mut dyn FnMut(String, Option<usize>, Option<usize>) -> String,
 }
 
 impl Names<'_> {
-    fn used(&mut self, name: String, called: bool) -> String {
+    fn used(&mut self, name: String, called: Option<usize>) -> String {
         let of = self.given.iter().rev().find(|(given, _)| given.eq_ignore_ascii_case(&name)).map(|(_, number)| *number);
         (self.say)(name, of, called)
     }
@@ -115,7 +117,7 @@ impl Names<'_> {
 
     fn expr(&mut self, e: Expr) -> Expr {
         match e {
-            Expr::Name(name) => Expr::Name(self.used(name, false)),
+            Expr::Name(name) => Expr::Name(self.used(name, None)),
             Expr::Array(rows) => Expr::Array(rows.into_iter().map(|row| self.all(row)).collect()),
             Expr::Unary(op, e) => Expr::Unary(op, Box::new(self.expr(*e))),
             Expr::Paren(e) => Expr::Paren(Box::new(self.expr(*e))),
@@ -136,7 +138,7 @@ impl Names<'_> {
                         Expr::Name(name) if i < last && (function == "LAMBDA" || i % 2 == 0) => {
                             let number = self.count;
                             self.count += 1;
-                            out.push(Expr::Name((self.say)(name.clone(), Some(number), false)));
+                            out.push(Expr::Name((self.say)(name.clone(), Some(number), None)));
                             if function == "LET" { waits = Some((name, number)) } else { self.given.push((name, number)) }
                         }
                         e => {
@@ -150,7 +152,7 @@ impl Names<'_> {
             }
             // A LAMBDA is called by the name LET gives it.
             Expr::Call(function, args) => {
-                let function = self.used(function, true);
+                let function = self.used(function, Some(args.len()));
                 Expr::Call(function, self.all(args))
             }
             other => other,

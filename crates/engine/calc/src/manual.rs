@@ -92,7 +92,7 @@ fn lost_name(wb: &Workbook, on: usize, expr: &Expr, names: &[DefinedName], seen:
             && let Some(Expr::Text(text)) = args.first()
             && let Ok(Expr::Name(name)) = kition_sheet_formula::parse(text)
         {
-            read.push((name, false));
+            read.push((name, None));
         }
     });
     read.iter().any(|(name, _)| {

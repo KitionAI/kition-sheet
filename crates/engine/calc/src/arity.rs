@@ -1,7 +1,7 @@
 //! The argument counts Excel takes. It refuses a formula with another count as it is typed, and
 //! cannot open a workbook that holds one.
 
-use kition_sheet_formula::Expr;
+use kition_sheet_formula::{Expr, given};
 
 /// The most arguments a function call takes.
 const MOST: usize = 255;
@@ -9,23 +9,17 @@ const MOST: usize = 255;
 /// Why Excel would refuse `expr`: it calls a function with a number of arguments the function
 /// does not take. `None` when every count is right.
 pub fn argument_count_error(expr: &Expr) -> Option<String> {
-    // A LET or LAMBDA name may be a function's, and is then called as what it was given.
-    let mut bound: Vec<&str> = Vec::new();
-    expr.walk(&mut |part| {
-        if let Expr::Name(name) = part {
-            bound.push(name);
-        }
-    });
     let mut error = None;
     expr.walk(&mut |part| {
         if let Expr::Call(name, args) = part
             && error.is_none()
-            && !bound.iter().any(|b| b.eq_ignore_ascii_case(name))
+            && matches!(name.as_str(), "LET" | "LAMBDA")
         {
             error = call_error(name, args.len());
         }
     });
-    error
+    // A name that LET or LAMBDA gives may be a function's, and is called as what it was given there.
+    error.or_else(|| given::of_others(expr).iter().find_map(|(name, called)| call_error(name, (*called)?)))
 }
 
 /// The fewest and the most arguments of `name`; `None` for a name that is no function's.
@@ -43,6 +37,8 @@ fn counts(name: &str) -> Option<(usize, usize)> {
         "OFFSET" => (3, 5),
         "SUBTOTAL" => (2, MOST),
         "TEXT" => (2, 2),
+        // The evaluator takes IF without its values, as files have it.
+        "IF" => (1, 3),
         // Excel asks for more than the library's own evaluation does.
         "ACCRINTM" => (4, 5),
         "MIN" => (1, MOST),

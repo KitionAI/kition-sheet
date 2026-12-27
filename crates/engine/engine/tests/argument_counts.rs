@@ -25,7 +25,8 @@ fn a_formula_with_a_wrong_argument_count_is_refused() {
     let mut s = session();
     for (formula, says) in [
         ("=ROUND(2.5,0,1)", "ROUND takes 2 arguments, not 3"),
-        ("=IF(1,2,3,4)", "IF takes 2 to 3 arguments, not 4"),
+        ("=IF(1,2,3,4)", "IF takes 1 to 3 arguments, not 4"),
+        ("=IF()", "IF takes 1 to 3 arguments, not 0"),
         ("=LEFT(\"a\",1,2)", "LEFT takes 1 to 2 arguments, not 3"),
         ("=SUM()", "SUM takes at least 1 argument, not 0"),
         ("=LEN(\"a\",\"b\")", "LEN takes 1 argument, not 2"),
@@ -50,6 +51,10 @@ fn a_formula_with_a_wrong_argument_count_is_refused() {
         ("=IFS(1,2,3)", "IFS takes its arguments in pairs"),
         ("=SORTBY(A1:A3,B1:B3,1,C1:C3)", "SORTBY takes its arguments in pairs"),
         ("=LET(x,1,y,2)", "LET takes its arguments in pairs"),
+        // A name that LET gives is what it was given, and only inside that LET.
+        ("=LET(sum,LAMBDA(x,x*2),sum(3))+SUM()", "SUM takes at least 1 argument, not 0"),
+        ("=LET(sum,SUM(),sum)", "SUM takes at least 1 argument, not 0"),
+        ("=IF(sum,SUM())", "SUM takes at least 1 argument, not 0"),
         // Inside another call, and after the closing parentheses that are added.
         ("=SUM(1,ROUND(2))", "ROUND takes 2 arguments, not 1"),
         ("=ABS(1,2", "ABS takes 1 argument, not 2"),
@@ -66,6 +71,8 @@ fn formulas_excel_takes_are_still_entered() {
         "=ROUND(2.5,0)",
         "=ROUND(,)",
         "=IF(1,)",
+        "=IF(TRUE)",
+        "=LET(sum,LAMBDA(x,x*2),sum(3))+SUM(1)",
         "=SUM(,)",
         "=PI()",
         "=ROW()",
@@ -92,6 +99,7 @@ fn a_wrong_argument_count_is_refused_wherever_a_formula_is_entered() {
     refused(&mut s, "name.define", json!({"name": "Total", "refersTo": "=ROUND(Sheet1!$A$1,0,1)"}), says);
     refused(&mut s, "data.validation", json!({"range": "E1", "kind": "custom", "value": "=ROUND(A1,0,1)>0"}), says);
     refused(&mut s, "data.validation", json!({"range": "E1", "kind": "whole", "operator": "equal", "value": "=ROUND(A1,0,1)"}), says);
+    refused(&mut s, "data.validation", json!({"range": "E1", "kind": "custom", "value": "=A1>0", "secondValue": "=ROUND(A1,0,1)"}), says);
     for rule in [
         json!({"kind": "expression", "formula": "=ROUND(A1,0,1)>0"}),
         json!({"kind": "cellValue", "value": "=ROUND(A1,0,1)"}),
@@ -101,12 +109,37 @@ fn a_wrong_argument_count_is_refused_wherever_a_formula_is_entered() {
     }
 }
 
-/// Text to Columns keeps a piece it can't enter as text.
+/// Text to Columns, a paste and Replace keep a formula they can't enter as text, in the formats the
+/// cell has.
 #[test]
 fn text_to_columns_keeps_a_formula_it_cannot_enter_as_text() {
     let mut s = session();
     s.execute("cell.set", json!({"cell": "E1", "input": "'x;=PI(1)"})).unwrap();
+    s.execute("cell.set", json!({"cell": "F3", "input": "'=PI(2"})).unwrap();
+    s.execute("format.set", json!({"range": "F1:F3", "style": {"font": {"bold": true}}})).unwrap();
     s.execute("data.textToColumns", json!({"range": "E1", "delimiters": [";"]})).unwrap();
-    let sheet = s.doc().unwrap().wb.sheet(0).unwrap();
-    assert_eq!(sheet.value(CellRef::new(0, 5)).display(), "=PI(1)");
+    s.execute("edit.paste", json!({"at": "F2", "text": "=PI(1)"})).unwrap();
+    s.execute("edit.replace", json!({"text": "PI(2", "replacement": "PI(1)", "all": true})).unwrap();
+    let wb = &s.doc().unwrap().wb;
+    let sheet = wb.sheet(0).unwrap();
+    for row in 0..3 {
+        let at = CellRef::new(row, 5);
+        assert_eq!(sheet.value(at).display(), "=PI(1)", "{}", at.a1());
+        assert!(wb.styles.get(sheet.style_id(at)).font.bold, "{}", at.a1());
+    }
+}
+
+/// A file with a formula that is refused imports nothing: no sheet, no undo step and no command in
+/// the journal is left behind.
+#[test]
+fn a_refused_import_leaves_no_sheet() {
+    let mut s = session();
+    let steps = |s: &Session| (s.doc().unwrap().wb.sheets.len(), s.doc().unwrap().undo.len(), s.journal.len());
+    let before = steps(&s);
+    for text in ["Name,Total\nabc,=SUM()", "Name,Total\nabc,-ROUND(1)"] {
+        refused(&mut s, "data.fromTextCsv", json!({"text": text}), "There's a problem with this formula: ");
+        assert_eq!(steps(&s), before, "{text}");
+    }
+    s.execute("data.fromTextCsv", json!({"text": "Name,Total\nabc,=SUM(1)"})).unwrap();
+    assert_eq!(s.doc().unwrap().wb.sheets.len(), 2);
 }

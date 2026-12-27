@@ -101,8 +101,8 @@ fn a_fill_of_many_cells_is_refused_at_the_first() {
 fn a_rule_whose_formula_does_not_parse_is_held_to_the_length() {
     let mut s = session();
     let red = json!({"fill": {"color": {"rgb": "#FF0000"}}});
-    let rule = |arguments: usize| json!({"range": "B1", "rule": {"kind": "expression", "formula": format!("=SUM({})", vec!["1"; arguments].join(",")), "style": red}});
-    refuses(&mut s, "conditionalFormat.apply", rule(4_100), LENGTH);
+    let formula = format!("=({}", vec!["1"; 4_100].join("+"));
+    refuses(&mut s, "conditionalFormat.apply", json!({"range": "B1", "rule": {"kind": "expression", "formula": formula, "style": red}}), LENGTH);
 }
 
 #[test]

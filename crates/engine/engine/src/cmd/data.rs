@@ -1272,7 +1272,7 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
         }
         for (c, t) in out {
             // A piece that is no formula stays as the text it was.
-            let cell = super::edit::input_to_cell(&t, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(t.as_str()))));
+            let cell = super::edit::input_or_text(&t, sheet, c, &mut cx.wb);
             let shm = cx.sheet_mut(sheet)?;
             match cell {
                 Some(x) => shm.set_cell(c, x),
@@ -1522,6 +1522,10 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
     } else {
         bound_param(p, "secondValue")?.map(|text| text.trim_start_matches('=').to_string())
     };
+    // The file has the second bound also where the rule does not compare with it.
+    if let Some(reason) = f2.as_deref().and_then(|f2| kition_sheet_calc::argument_count_error(&kition_sheet_formula::parse(f2).ok()?)) {
+        return Err(bad(CMD, format!("`secondValue`: {reason}")));
+    }
     let dv = Validation {
         ranges: ranges.clone(),
         kind,
