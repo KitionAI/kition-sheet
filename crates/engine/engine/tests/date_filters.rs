@@ -72,9 +72,20 @@ fn a_period_is_told_from_today() {
         run(&mut s, "cell.set", json!({"cell": cell, "input": input}));
     }
     run(&mut s, "data.filter", json!({"range": "A1:B7"}));
-    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 6, 7])] {
+    // A period filtered at midnight is told from one day by the cells and from the next by the
+    // filter: only what one day said counts.
+    let day = || kition_sheet_core::date::now_serial(kition_sheet_core::date::DateSystem::D1900).floor();
+    let mut in_one_day = |period: &str| loop {
+        let before = day();
+        run(&mut s, "formula.calculateNow", json!({}));
         run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": period}}));
-        assert_eq!(hidden(&s), rows, "{period}");
+        let rows = hidden(&s);
+        if day() == before {
+            return rows;
+        }
+    };
+    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 6, 7])] {
+        assert_eq!(in_one_day(period), rows, "{period}");
     }
 }
 
