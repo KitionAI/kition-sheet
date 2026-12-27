@@ -55,6 +55,7 @@
 - Excel opens a workbook with a drop-down list of typed entries (`data.validation` `{kind: "list", value: "Yes,No"}`, or typed in the dialog). The entries were saved without quotes, and Excel reported the workbook as damaged; a file saved that way is put right when it is opened and saved. A list of more than 255 characters, which Excel cannot hold, is refused.
 - A formula that gives a function a number of arguments it does not take (`=ROUND(2.5,0,1)`, `=SUM()`, `=SUMIFS` with a range that has no criterion) is refused as it is entered, naming the function and what it takes, as Excel refuses it; also in a defined name, a data validation rule and a conditional format. It was entered, showed `#VALUE!`, and Excel could not open the saved workbook.
 - Sorting takes each cell's link with the cell, and a formula it moves keeps its references that name a sheet, as in Excel. A link stayed on its old row, under another record, and `=Sheet2!A13` came to read another cell of Sheet2.
+- Cut and paste, and copy and paste, take a cell's link with the cell. A cut left it on the empty cell, and a copy had none.
 
 ## 0.2.2026122601
 

@@ -1,0 +1,19 @@
+format: 1
+id: regressions/issue-paste-links
+feature: sheet.edit.clipboard
+intent: >-
+  Cut and paste left a cell's link on the empty cell, and copy and paste made no copy of it. A link
+  goes with its cell, as a note does.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/paste_links.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: paste_links }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-25"
