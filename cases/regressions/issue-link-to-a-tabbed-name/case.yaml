@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-link-to-a-tabbed-name
+feature: sheet.agent.act
+intent: >-
+  link.insert leads to a sheet whose name begins with a tab or a space. The space around a target was
+  taken off, also where it is of the sheet's name.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/named_sheet.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: named_sheet, filter: a_link_leads_to_a_sheet_whose_name_begins_with_a_tab }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

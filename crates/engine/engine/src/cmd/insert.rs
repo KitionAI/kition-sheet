@@ -1942,7 +1942,10 @@ fn insert_link(s: &mut Session, p: &Json) -> Result<Json> {
     if crate::cmd::extra::is_checkbox(&s.doc()?.wb, sheet, at) {
         return Err(EngineError::Other("A checkbox cell can't hold a link.".into()));
     }
-    let Some(target) = given_text(C, p, "target")?.flatten().map(|t| t.trim_ascii().to_string()) else {
+    // Space around an address is not of it, but the name of a sheet may begin with some.
+    let wb = &s.doc()?.wb;
+    let of_sheet = |t: &str| split_sheet(t.strip_prefix('#').unwrap_or(t)).0.is_some_and(|name| wb.sheet_index(&name).is_some());
+    let Some(target) = given_text(C, p, "target")?.flatten().map(|t| if of_sheet(t) { t } else { t.trim_ascii() }.to_string()) else {
         s.ui_requests.push(crate::UiRequest::Dialog("insertLink".into(), json!({})));
         return ok();
     };

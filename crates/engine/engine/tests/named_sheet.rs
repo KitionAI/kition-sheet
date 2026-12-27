@@ -5,7 +5,8 @@
 
 use std::collections::BTreeSet;
 
-use kition_sheet_engine::{Session, command_specs};
+use kition_sheet_engine::{DocState, Session, command_specs};
+use kition_sheet_model::{Sheet, Workbook};
 use serde_json::{Value as Json, json};
 
 fn run(s: &mut Session, command: &str, params: Json) -> Json {
@@ -365,4 +366,24 @@ fn a_print_of_named_cells_is_of_their_sheet() {
     assert!(error.contains("Words"), "{error}");
     let error = s.execute("file.printPreview", json!({ "cells": "Nowhere!A2:B3" })).unwrap_err().to_string();
     assert!(error.contains("Nowhere"), "{error}");
+}
+
+/// The name of a sheet of a file may begin with a tab or a space, which is then of a link's place on
+/// it, and of no other address.
+#[test]
+fn a_link_leads_to_a_sheet_whose_name_begins_with_a_tab() {
+    let mut wb = Workbook::new();
+    wb.sheets.push(Sheet::new("\tWords").into());
+    let mut s = Session::new();
+    s.add_document(DocState::new(wb, None, "Plan".into()));
+    for (target, kept) in [
+        ("\tWords!B2", "\tWords!B2"),
+        ("#'\tWords'!B2", "#'\tWords'!B2"),
+        (" Sheet1!B2\n", "Sheet1!B2"),
+        ("\thttps://example.com/a ", "https://example.com/a"),
+    ] {
+        run(&mut s, "link.insert", json!({ "cell": "A1", "target": target }));
+        let links = &s.doc().unwrap().wb.sheet(0).unwrap().hyperlinks;
+        assert_eq!(links.values().next().unwrap().target, kept);
+    }
 }
