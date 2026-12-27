@@ -277,7 +277,7 @@ impl Moves<'_> {
         }
         let now = |said: &str| {
             let Some(range) = RangeRef::parse(said) else { return Some(said.to_owned()) };
-            self.edits?.iter().try_fold(range, |range, edit| adjust_range(range, edit)).map(|range| range.a1())
+            self.edits?.iter().try_fold(range, adjust_range).map(|range| range.a1())
         };
         let left: Vec<String> = list.split_whitespace().filter_map(now).collect();
         (!left.is_empty()).then(|| left.join(" "))
@@ -286,7 +286,7 @@ impl Moves<'_> {
     /// the header of that one went. `None` where it is not known where that is.
     fn same_filter(self, at: &str, to: &str) -> Option<bool> {
         let (edits, at, to) = (self.edits?, RangeRef::parse(at)?, RangeRef::parse(to)?);
-        let now = edits.iter().try_fold(at, |range, edit| adjust_range(range, edit));
+        let now = edits.iter().try_fold(at, adjust_range);
         Some(now.is_some_and(|now| (now.start, now.end.col) == (to.start, to.end.col)))
     }
     /// A cell that a view stands on: the one there now where it is gone.
@@ -504,8 +504,7 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
     let mut left: Vec<usize> = if own.len() == before.len() { (0..own.len()).collect() } else { Vec::new() };
     let mut known: Vec<Option<usize>> = vec![None; after.len()];
     // A formula that names the cells it did, where these are now, is not another one.
-    let was_said: Vec<_> =
-        before.iter().map(|one| (one.cells(), [None, Some(moves)].map(|moves| one.said(&was, "", moves)))).collect();
+    let was_said: Vec<_> = before.iter().map(|one| (one.cells(), [None, Some(moves)].map(|moves| one.said(&was, "", moves)))).collect();
     let is_said: Vec<_> = after.iter().map(|one| (one.cells(), one.said(&is, "", None))).collect();
     // Rules may look alike here and say another thing each in the file: first those of which it is
     // known which they were.
@@ -775,7 +774,7 @@ pub(crate) fn conditions(merged: &str, texts: [&str; 3], moves: Option<Moves<'_>
         Some(edits) => {
             let column = from.checked_add(at).filter(|column| *column < MAX_COLS)?;
             let column = RangeRef::cols(column, column);
-            let now = edits.iter().try_fold(column, |column, edit| adjust_range(column, edit))?.start.col.checked_sub(to.start.col);
+            let now = edits.iter().try_fold(column, adjust_range)?.start.col.checked_sub(to.start.col);
             now.filter(|at| *at < to.width())
         }
         None => {

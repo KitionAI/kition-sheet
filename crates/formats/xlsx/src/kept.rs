@@ -364,7 +364,9 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
             }
             "customSheetViews" => cx.report.unshown(format!("sheet \"{sheet}\" has custom views, which Sheet does not show")),
             "smartTags" => cx.report.unshown(format!("sheet \"{sheet}\" has cells with smart tags, which Sheet does not show")),
-            "webPublishItems" => cx.report.unshown(format!("sheet \"{sheet}\" has pieces that are published as web pages, which Sheet does not show")),
+            "webPublishItems" => {
+                cx.report.unshown(format!("sheet \"{sheet}\" has pieces that are published as web pages, which Sheet does not show"))
+            }
             "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\" has pictures in its headers and footers, which Sheet does not show")),
             _ => {
                 let Some((_, what)) = ELEMENTS.iter().find(|(own, _)| *own == name) else { continue };

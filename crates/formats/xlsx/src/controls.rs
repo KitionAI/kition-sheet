@@ -191,9 +191,8 @@ pub fn control_mode(control: &FormControl) -> AnchorMode {
             (does("moveWithCells"), does("sizeWithCells"))
         }
         None => {
-            let no = |flag: &str, name: &str| {
-                inner_text(flag, name).is_some_and(|said| matches!(said.to_ascii_lowercase().as_str(), "false" | "f" | "0"))
-            };
+            let no =
+                |flag: &str, name: &str| inner_text(flag, name).is_some_and(|said| matches!(said.to_ascii_lowercase().as_str(), "false" | "f" | "0"));
             let does = |name: &str| raw_elements(&control.vml, name).first().is_none_or(|flag| no(flag, name));
             (does("MoveWithCells"), does("SizeWithCells"))
         }

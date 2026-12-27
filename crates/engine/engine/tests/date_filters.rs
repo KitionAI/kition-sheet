@@ -67,11 +67,7 @@ fn a_period_of_any_year_shows_its_dates() {
 
 /// Runs the test `name` in a process of its own whose clock says `now`: the clock is read once.
 fn on_that_day(name: &str, now: &str) {
-    let run = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", name])
-        .env("SOURCE_DATE_EPOCH", now)
-        .output()
-        .unwrap();
+    let run = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", name]).env("SOURCE_DATE_EPOCH", now).output().unwrap();
     let said = String::from_utf8_lossy(&run.stdout);
     assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
 }

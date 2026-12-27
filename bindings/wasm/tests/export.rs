@@ -412,7 +412,11 @@ fn the_check_says_that_a_filter_will_show_dates_like_its_text() {
             let criterion = json!({ "kind": "dates", "dates": [], "values": [text], "blanks": false });
             doc.execute("data.filterBy", json!({ "cell": "B1", "criterion": criterion })).unwrap();
             let found = doc.check().into_iter().filter(|told| told.code == "sheet.not-kept");
-            assert_eq!(found.map(|told| (told.severity, told.message)).collect::<Vec<_>>(), told.map(|told| (Severity::Warning, told.to_owned())).into_iter().collect::<Vec<_>>(), "{command} {text}");
+            assert_eq!(
+                found.map(|told| (told.severity, told.message)).collect::<Vec<_>>(),
+                told.map(|told| (Severity::Warning, told.to_owned())).into_iter().collect::<Vec<_>>(),
+                "{command} {text}"
+            );
         }
     }
 }

@@ -616,7 +616,8 @@ fn a_rule_of_the_newer_form_follows_the_cells_of_another_sheet() {
 /// is now, and the bar is the file's still.
 #[test]
 fn the_limits_of_a_bar_follow_their_cells_in_both_halves() {
-    let bar = RULES.replace("<cfvo type=\"min\"/><cfvo type=\"max\"/>", "<cfvo type=\"formula\" val=\"$B$1\"/><cfvo type=\"formula\" val=\"One!$A$1\"/>");
+    let bar =
+        RULES.replace("<cfvo type=\"min\"/><cfvo type=\"max\"/>", "<cfvo type=\"formula\" val=\"$B$1\"/><cfvo type=\"formula\" val=\"One!$A$1\"/>");
     let limits = "<x14:cfvo type=\"formula\"><xm:f>$B$1</xm:f></x14:cfvo><x14:cfvo type=\"formula\"><xm:f>One!$A$1</xm:f></x14:cfvo>";
     let newer = NEWER_RULES.replace("border=\"1\"/>", &format!("border=\"1\">{limits}</x14:dataBar>"));
     let file = book_with(&DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", &bar));
@@ -637,7 +638,9 @@ fn the_limits_of_a_bar_follow_their_cells_in_both_halves() {
         let cells = if at == 1 { "A3:A5" } else { "A1:A3" };
         for piece in [
             format!("<conditionalFormatting sqref=\"{cells}\"><cfRule type=\"dataBar\" priority=\"2\">"),
-            format!("<dataBar><cfvo type=\"formula\" val=\"{own}\"/><cfvo type=\"formula\" val=\"{other}\"/><color rgb=\"FF638EC6\"/></dataBar><extLst>"),
+            format!(
+                "<dataBar><cfvo type=\"formula\" val=\"{own}\"/><cfvo type=\"formula\" val=\"{other}\"/><color rgb=\"FF638EC6\"/></dataBar><extLst>"
+            ),
             limits.replace("One!$A$1", other).replace("<xm:f>$B$1", &format!("<xm:f>{own}")),
             format!("</x14:dataBar></x14:cfRule><xm:sqref>{cells}</xm:sqref>"),
         ] {
@@ -656,7 +659,9 @@ fn a_rule_that_asks_other_cells_is_the_files_where_rows_went_in() {
     let file = book_with(&DOUBLES.replace("<pageMargins", &RULES.replace("<formula>1</formula>", "<formula>$A$2+0</formula>")));
     let asks = |formula: &'static str| {
         move |wb: &mut Workbook| {
-            let kition_sheet_model::CfRule::CellIs { a, .. } = &mut wb.sheet_mut(1).unwrap().cond_formats[1].rule else { panic!("a rule for cells over 1") };
+            let kition_sheet_model::CfRule::CellIs { a, .. } = &mut wb.sheet_mut(1).unwrap().cond_formats[1].rule else {
+                panic!("a rule for cells over 1")
+            };
             assert_eq!(a, "$A$2+0");
             *a = formula.into();
         }
@@ -1167,7 +1172,9 @@ fn a_new_filter_has_no_condition_of_the_one_before() {
     let data = "<sheetData><row r=\"1\"><c r=\"B1\"><v>1</v></c><c r=\"D1\"><v>2</v></c></row></sheetData>";
     let file = book_with(&format!(r#"{data}<autoFilter ref="A1:D9">{CONDITIONS}</autoFilter>"#));
     let row = Edit::Insert { axis: Axis::Rows, at: 0, count: 1 };
-    for (lines, range, stays) in [(None, "A1:B9", false), (None, "A12:D20", false), (None, "C1:F9", false), (Some(&row), "A1:D9", false), (Some(&row), "A2:D10", true)] {
+    for (lines, range, stays) in
+        [(None, "A1:B9", false), (None, "A12:D20", false), (None, "C1:F9", false), (Some(&row), "A1:D9", false), (Some(&row), "A2:D10", true)]
+    {
         let set = |wb: &mut Workbook| {
             let filter = wb.sheet_mut(1).unwrap().autofilter.as_mut().unwrap();
             filter.range = RangeRef::parse(range).unwrap();
@@ -1461,7 +1468,16 @@ fn sparklines_keep_what_only_the_file_says_of_them() {
     let end = "</x14:sparklineGroups></ext>";
     assert!(after.contains(rest.strip_suffix(end).unwrap()), "{after}");
     let (_, new) = after.split_once(rest.strip_suffix(end).unwrap()).unwrap();
-    for piece in ["manualMax=\"9\"", "lineWeight=\"1.5\"", "high=\"1\"", " markers=\"1\"", "<x14:colorSeries rgb=\"FFFF0000\"/>", "colorHigh", "One!A1:B1", own] {
+    for piece in [
+        "manualMax=\"9\"",
+        "lineWeight=\"1.5\"",
+        "high=\"1\"",
+        " markers=\"1\"",
+        "<x14:colorSeries rgb=\"FFFF0000\"/>",
+        "colorHigh",
+        "One!A1:B1",
+        own,
+    ] {
         assert!(new.contains(piece), "{piece}: {new}");
     }
     assert!(!new.contains("theme=\"4\"") && !new.contains("uid"), "{new}");
@@ -1539,10 +1555,7 @@ fn a_control_that_moved_is_there_in_all_that_the_file_says_of_it() {
         }
         assert_eq!(text(&after, name), wanted, "{name}");
     };
-    let rows = [
-        ("<xdr:row>1</xdr:row>", "<xdr:row>4</xdr:row>"),
-        ("<xdr:row>2</xdr:row>", "<xdr:row>5</xdr:row>"),
-    ];
+    let rows = [("<xdr:row>1</xdr:row>", "<xdr:row>4</xdr:row>"), ("<xdr:row>2</xdr:row>", "<xdr:row>5</xdr:row>")];
     changed("xl/drawings/drawing1.xml", &rows);
     changed("xl/drawings/vmlDrawing1.vml", &[("\n    1, 0, 1, 4, 2, 32, 2, 6", "1, 0, 4, 4, 2, 32, 5, 6"), ("$D$2", "$D$5")]);
     changed("xl/ctrlProps/ctrlProp1.xml", &[("$D$2", "$D$5")]);

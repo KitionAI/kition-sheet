@@ -1727,7 +1727,9 @@ fn a_rule_given_to_some_of_its_cells_reads_what_it_did() {
             sent.insert("range".into(), json!(cells));
             doc.execute("data.validation", json!(sent)).unwrap();
             for (cell, takes) in [("B2", "2"), ("B3", "30"), ("B4", "400"), ("B5", "5000")] {
-                let answer = |doc: &mut SheetDocument, input: &str| doc.execute("data.validate", json!({ "cell": cell, "input": input })).unwrap()["ok"].clone();
+                let answer = |doc: &mut SheetDocument, input: &str| {
+                    doc.execute("data.validate", json!({ "cell": cell, "input": input })).unwrap()["ok"].clone()
+                };
                 assert_eq!(answer(&mut doc, takes), json!(true), "{cell} takes {takes} after {cells}: {info}");
                 assert_eq!(answer(&mut doc, "7"), json!(false), "{cell} after {cells}: {info}");
             }

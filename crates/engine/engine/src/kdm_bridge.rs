@@ -1041,7 +1041,8 @@ fn keep_lost_threads(held: &Workbook, file: &mut Workbook) -> Option<Arc<Workboo
         return None;
     }
     // The cell each thread of the file is on.
-    let mut there: HashMap<String, Option<(usize, CellRef)>> = file.lost_threads.iter().flat_map(|lost| lost.comment.keys()).map(|key| (key, None)).collect();
+    let mut there: HashMap<String, Option<(usize, CellRef)>> =
+        file.lost_threads.iter().flat_map(|lost| lost.comment.keys()).map(|key| (key, None)).collect();
     for (place, sheet) in file.sheets.iter().enumerate() {
         for (at, comment) in &sheet.comments {
             for key in comment.keys() {

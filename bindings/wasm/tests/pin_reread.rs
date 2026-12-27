@@ -220,7 +220,9 @@ fn said(doc: &mut SheetDocument) -> Vec<(String, bool, Vec<String>)> {
 #[test]
 fn an_answer_the_file_lacks_stays_in_a_thread_that_it_has() {
     let mut first = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
-    first.execute("range.setValues", json!({"range":"A1:B5","values":[["Region","Sales"],["North",10],["South",20],["East",42],["West",40]]})).unwrap();
+    first
+        .execute("range.setValues", json!({"range":"A1:B5","values":[["Region","Sales"],["North",10],["South",20],["East",42],["West",40]]}))
+        .unwrap();
     let thread = first.execute("comment.add", json!({"anchor":{"label":"Sheet1!B4"},"body":"Is this right?","author":"Ann"})).unwrap()["id"].clone();
     first.execute("comment.reply", json!({"id":thread,"body":"Yes","author":"Bo"})).unwrap();
     let file = first.save(None).unwrap();
@@ -277,8 +279,11 @@ fn ods(sheets: &[(&str, &str)]) -> Vec<u8> {
     );
     let mime = "application/vnd.oasis.opendocument.spreadsheet";
     let entry = |path: &str, kind: &str| format!("<manifest:file-entry manifest:full-path=\"{path}\" manifest:media-type=\"{kind}\"/>");
-    let manifest =
-        format!("<manifest:manifest xmlns:manifest=\"{ns}:manifest:1.0\">{}{}</manifest:manifest>", entry("/", mime), entry("content.xml", "text/xml"));
+    let manifest = format!(
+        "<manifest:manifest xmlns:manifest=\"{ns}:manifest:1.0\">{}{}</manifest:manifest>",
+        entry("/", mime),
+        entry("content.xml", "text/xml")
+    );
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, data) in [("mimetype", mime), ("META-INF/manifest.xml", &manifest), ("content.xml", &content)] {
         out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
