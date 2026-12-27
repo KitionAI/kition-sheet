@@ -116,7 +116,7 @@ fn fixtures() -> Vec<(&'static str, Workbook)> {
                 text(sheet, "C2", "Done \u{2713}");
             }),
         ),
-        // A filter by date, which the kit does not read. The writer puts the element beside the one it
+        // A filter by icon, which the kit does not read. The writer puts the element beside the one it
         // follows in a worksheet, scenarios, which the kit keeps.
         (
             "check-not-kept.xlsx",
@@ -125,7 +125,7 @@ fn fixtures() -> Vec<(&'static str, Workbook)> {
                 sheet.kept.xml = vec![
                     concat!(
                         r#"<scenarios><scenario name="Best" count="1"><inputCells r="B2" val="150"/></scenario></scenarios>"#,
-                        r#"<autoFilter ref="A1:B4"><filterColumn colId="1"><dynamicFilter type="thisMonth"/></filterColumn></autoFilter>"#
+                        r#"<autoFilter ref="A1:B4"><filterColumn colId="1"><iconFilter iconSet="3Arrows" iconId="0"/></filterColumn></autoFilter>"#
                     )
                     .into(),
                 ];

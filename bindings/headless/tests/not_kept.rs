@@ -13,8 +13,8 @@ use kition_sheet_kit::SheetDocument;
 use serde_json::json;
 
 const CODE: &str = "sheet.not-kept";
-const DATES: &str = "date filters in AutoFilters are not supported";
-const FILTER: &str = "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><dynamicFilter type=\"thisMonth\"/></filterColumn></autoFilter>";
+const ICONS: &str = "icon filters in AutoFilters are not supported";
+const FILTER: &str = "<autoFilter ref=\"A1:B3\"><filterColumn colId=\"0\"><iconFilter iconSet=\"3Arrows\" iconId=\"0\"/></filterColumn></autoFilter>";
 const VIEWS: &str = "sheet \"Sheet1\": its custom views are not kept in the file";
 const VIEWS_XML: &str = "<customSheetViews><customSheetView guid=\"{5E8C1A2B-0000-4000-8000-000000000001}\"/></customSheetViews>";
 
@@ -51,7 +51,7 @@ fn edited(package: &[u8], edit: impl Fn(&str, String) -> String, more: &[(&str, 
     out.finish().unwrap().into_inner()
 }
 
-/// The plan with a filter by date, which the kit does not read, and a chart sheet, which it keeps as
+/// The plan with a filter by icon, which the kit does not read, and a chart sheet, which it keeps as
 /// it is.
 fn file() -> Vec<u8> {
     let edit = |name: &str, text: String| {
@@ -74,7 +74,7 @@ fn file() -> Vec<u8> {
     };
     let chart = "<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews></chartsheet>";
     let bytes = edited(&made().save(Some("Plan.xlsx")).unwrap(), edit, &[("xl/chartsheets/sheet1.xml", chart)]);
-    assert!(part(&bytes, "xl/worksheets/sheet1.xml").unwrap().contains("dynamicFilter "), "the file has the filter");
+    assert!(part(&bytes, "xl/worksheets/sheet1.xml").unwrap().contains("iconFilter "), "the file has the filter");
     bytes
 }
 
@@ -90,10 +90,10 @@ fn notice(doc: &SheetDocument) -> String {
 fn what_a_file_loses_is_told_when_it_opens() {
     let bytes = file();
     let mut doc = SheetDocument::open("Plan.xlsx", &bytes).unwrap();
-    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {DATES}.")]);
+    assert_eq!(told(&doc, Severity::Warning), [format!("Not kept from the file that was opened: {ICONS}.")]);
     let kept = told(&doc, Severity::Info);
     assert!(kept.iter().any(|note| note.starts_with("sheet \"Growth\" is a chartsheet")), "the chart sheet is kept: {kept:?}");
-    assert!(notice(&doc).ends_with(&format!("\n{DATES}")), "{}", notice(&doc));
+    assert!(notice(&doc).ends_with(&format!("\n{ICONS}")), "{}", notice(&doc));
     // Beside a KDM state, as the editor opens it.
     let snapshot = SheetDocument::open("Plan.xlsx", &bytes).unwrap().snapshot().unwrap();
     let beside = SheetDocument::open_with_kdm_state("Plan.xlsx", &bytes, &snapshot, &[]).unwrap();
@@ -118,7 +118,7 @@ fn an_export_says_what_of_the_opened_file_may_not_be_in_it() {
     let mut doc = SheetDocument::open("Plan.xlsx", &file()).unwrap();
     doc.execute("cell.set", json!({ "cell": "A9", "input": "x" })).unwrap();
     let answer = doc.execute("file.export", json!({ "format": "xlsx" })).unwrap();
-    let said = format!("May be left out, of the file that was opened: {DATES}.");
+    let said = format!("May be left out, of the file that was opened: {ICONS}.");
     assert_eq!((answer["note"].as_str(), notice(&doc)), (Some(&*said), format!("The Excel file may not hold all of this workbook:\n{said}")));
     let export = kition_sheet_engine::io::base64_decode(answer["data"].as_str().unwrap()).unwrap();
     assert!(part(&export, "xl/worksheets/sheet1.xml").unwrap().contains(FILTER));
@@ -160,6 +160,6 @@ fn a_workbook_made_from_a_template_reports_what_it_lacks() {
     let made = SheetDocument::instantiate_format(&file(), "xlsx", &params).unwrap();
     assert_eq!(
         made.lossy.iter().map(|lost| (lost.code.as_str(), lost.detail.clone())).collect::<Vec<_>>(),
-        [("content_not_kept", format!("Not kept from the template: {DATES}."),)]
+        [("content_not_kept", format!("Not kept from the template: {ICONS}."),)]
     );
 }
