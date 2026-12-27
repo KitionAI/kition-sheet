@@ -56,8 +56,8 @@ async function open(query, seed = null) {
   }
   // The workbook's threads (`comment.list`), and the comments panel's new thread: its text, then Send.
   const threads = async () => {
-    const list = await run('comment.list', {})
-    return Array.isArray(list) ? list : []
+    const answer = await run('comment.list', {})
+    return Array.isArray(answer?.threads) ? answer.threads : []
   }
   const write = async (text) => {
     const field = kit.getByTestId('sheet-comments-panel-composer-input')
@@ -154,10 +154,12 @@ try {
     await run('comment.resolve', { id: moved.id, resolved: false })
     await until(async () => (await ids()).includes(moved.id))
 
-    // The cell's row deleted: the thread goes with it.
+    // The cell's row deleted: the thread has no cell any more, so no marker, and stays in the list.
     await run('row.delete', { rows: '5:5' })
     await until(async () => !(await ids()).includes(moved.id))
     step('a thread whose cell was deleted has no marker', !(await ids()).includes(moved.id) && (await markers.count()) === 1, JSON.stringify(await ids()))
+    const left = await threads()
+    step('and is the last of the list, without a cell', left.length === 2 && left[1].id === moved.id && left[1].orphaned === true && JSON.stringify(left[1]).includes('Check B3'), JSON.stringify(left))
 
     // A thread the host shows is not drawn.
     await page.evaluate(() => {
@@ -207,7 +209,7 @@ try {
     await select('C4')
     await add.click()
     await write('A commenter asks')
-    await until(async () => (await threads()).length === 2)
+    await until(async () => (await threads()).some((thread) => /!C4$/.test(thread.anchor?.label ?? '')))
     step('a commenter\'s comment is the workbook\'s thread', (await threads()).some((thread) => /!C4$/.test(thread.anchor?.label ?? '') && JSON.stringify(thread).includes('A commenter asks')) && (await host()).created.length === 0, `${JSON.stringify(await threads())} ${JSON.stringify((await host()).created)} ${await toasts()}`)
     await until(async () => (await markers.count()) === 2)
     step('and shows as a marker beside the editor\'s', (await markers.count()) === 2)
