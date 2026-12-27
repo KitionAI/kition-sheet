@@ -13,7 +13,7 @@ use std::sync::LazyLock;
 
 use kition_office_core::merge::{Grammar, Tag, elements_in};
 use kition_sheet_core::{CellRef, RangeRef};
-use kition_sheet_formula::adjust::{Axis, Edit, adjust, adjust_range};
+use kition_sheet_formula::adjust::{Axis, Edit, adjust, adjust_range, delete_sheet, rename_sheet};
 
 use crate::xml::{esc, unescape};
 
@@ -206,6 +206,18 @@ pub(crate) struct Moves<'a> {
     pub(crate) sheet: &'a str,
     /// One after the other; `None` where it is not known.
     pub(crate) edits: Option<&'a [Edit]>,
+    /// The sheets of the file, in its order.
+    pub(crate) book: &'a [Became<'a>],
+}
+
+/// What became of a sheet of the file.
+pub(crate) struct Became<'a> {
+    /// Its name in the file.
+    pub(crate) sheet: &'a str,
+    /// Its name now; `None` where it is gone.
+    pub(crate) now: Option<&'a str>,
+    /// As [`Moves::edits`].
+    pub(crate) edits: Option<&'a [Edit]>,
 }
 
 impl Moves<'_> {
@@ -216,6 +228,12 @@ impl Moves<'_> {
     }
     fn none(self) -> bool {
         self.edits.is_some_and(<[Edit]>::is_empty)
+    }
+    /// Whether a formula of the sheet names what it did, of its own cells and of other sheets, as far as
+    /// is known.
+    pub(crate) fn still(self) -> bool {
+        let same = |one: &Became<'_>| one.now == Some(one.sheet) && one.edits.is_none_or(<[Edit]>::is_empty);
+        self.none() && self.book.iter().all(same)
     }
     /// A list of ranges as they are now; `None` when all of their cells are gone.
     fn ranges(self, list: &str) -> Option<String> {
@@ -242,18 +260,32 @@ impl Moves<'_> {
     }
     /// A formula of the sheet, as it is written; `None` where it cannot be read, and so not followed.
     fn formula(self, said: &str) -> Option<String> {
-        let read = kition_sheet_formula::parse(&unescape(said)).ok()?;
-        let now = self.edits?.iter().fold(read.clone(), |now, edit| adjust(now, self.sheet, self.sheet, edit));
+        let Ok(read) = kition_sheet_formula::parse(&unescape(said)) else { return self.none().then(|| said.to_owned()) };
+        let mut now = self.edits?.iter().fold(read.clone(), |now, edit| adjust(now, self.sheet, self.sheet, edit));
+        let mut order: Vec<String> = self.book.iter().map(|one| one.sheet.to_owned()).collect();
+        for one in self.book.iter().filter(|one| one.sheet != self.sheet) {
+            now = one.edits.unwrap_or_default().iter().fold(now, |now, edit| adjust(now, self.sheet, one.sheet, edit));
+            if one.now.is_none() {
+                now = delete_sheet(now, one.sheet, &order);
+                order.retain(|sheet| sheet != one.sheet);
+            }
+        }
+        // Two sheets may have each the name that was the other's: all leave their old ones first.
+        let renamed = self.book.iter().filter_map(|one| Some((one.sheet, one.now.filter(|now| *now != one.sheet)?)));
+        let renamed: Vec<(&str, &str, String)> = renamed.enumerate().map(|(n, (was, is))| (was, is, format!("\u{1}{n}"))).collect();
+        now = renamed.iter().fold(now, |now, (was, _, aside)| rename_sheet(now, was, aside));
+        now = renamed.iter().fold(now, |now, (_, is, aside)| rename_sheet(now, aside, is));
         Some(if now == read { said.to_owned() } else { esc(&kition_sheet_formula::print(&now)) })
     }
 
     /// Writes what `tag` names as it is now: the cells and the formulas in it, however deep. Whether
     /// anything of it is left.
     fn follow(self, part: &Part<'_>, tag: &Tag<'_>, depth: usize, instead: &mut Instead) -> bool {
-        match self.edits {
-            Some([]) => return true,
-            Some(_) => {}
-            None => return false,
+        if self.edits.is_none() {
+            return false;
+        }
+        if self.still() {
+            return true;
         }
         let mut put = |at: Range<usize>, said: &str, now: String| {
             if now != said {
@@ -402,7 +434,7 @@ pub(crate) fn rules(merged: &str, texts: [&str; 3], moves: Moves<'_>, sources: &
     let same = |name: &str| was.named(&was.all, name) == is.named(&is.all, name);
     let moves = moves.seen(same("sheetData") && same("cols"));
     let formats = same("conditionalFormatting");
-    if formats && moves.none() {
+    if formats && moves.still() {
         return None;
     }
     let newer = Newer::of(&merged);

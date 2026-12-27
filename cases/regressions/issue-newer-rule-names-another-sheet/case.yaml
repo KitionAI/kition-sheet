@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-newer-rule-names-another-sheet
+feature: sheet.file.workbooks
+intent: >-
+  A rule of conditional formatting that an .xlsx has only in the newer form, and that Sheet does not
+  show, reads cells of another sheet (B1>One!$A$1). It reads the same cells in the saved file once
+  rows went into that sheet or out of it, and names the sheet as it is called now, also where two
+  sheets took each other's names. Where the sheet is deleted it says #REF!. The rest of the sheet it
+  is on stays as the file had it. The formula was left as it stood, and read other cells.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_rule_of_the_newer_form_follows_the_cells_of_another_sheet }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

@@ -516,10 +516,15 @@ const NEWER_FORMULA: &str = concat!(
 
 /// `bytes` after rows went into its second sheet or out of it, as the editor changes the workbook.
 fn over_lines(bytes: &[u8], lines: &Edit) -> Vec<u8> {
+    over_lines_of(bytes, 1, lines, |_| {})
+}
+
+/// The same for the sheet `at`, with what else `edit` changes.
+fn over_lines_of(bytes: &[u8], at: usize, lines: &Edit, edit: impl Fn(&mut Workbook)) -> Vec<u8> {
     let (read, _, names) = read_xlsx_named(bytes).unwrap();
     let source = Source::read(names.format(), bytes.to_vec(), ());
     let mut now = read.clone();
-    let sheet = now.sheet_mut(1).unwrap();
+    let sheet = now.sheet_mut(at).unwrap();
     let cells: Vec<(CellRef, Cell)> = sheet.cells.iter().map(|(at, cell)| (at, cell.clone())).collect();
     sheet.cells = Default::default();
     for (at, cell) in cells {
@@ -532,6 +537,7 @@ fn over_lines(bytes: &[u8], lines: &Edit) -> Vec<u8> {
     }
     sheet.cond_formats.retain(|one| !one.ranges.is_empty());
     let id = sheet.sheet_id;
+    edit(&mut now);
     let moves = |sheet: u32| Some(if sheet == id { vec![lines.clone()] } else { Vec::new() });
     write_over(&now, &read, source.file().unwrap(), &names, "xlsx", &|| false, &moves).unwrap().0
 }
@@ -555,6 +561,37 @@ fn what_only_the_file_knows_follows_its_cells() {
     let after = text(&over_lines(&file, &Edit::Delete { axis: Axis::Rows, at: 0, count: 3 }), SECOND);
     assert!(!after.contains("conditionalFormatting") && !after.contains("<autoFilter"), "{after}");
     assert!(after.contains("<customSheetView ") && after.contains("scale=\"80\""), "{after}");
+}
+
+/// The formula of a rule that only the newer form has names cells of another sheet: it goes on reading
+/// them where rows went into that sheet, and by its new name, also where nothing else of its own sheet
+/// changed. The rest of the sheet is the file's to the byte.
+#[test]
+fn a_rule_of_the_newer_form_follows_the_cells_of_another_sheet() {
+    let newer = NEWER_RULES.replace("</x14:conditionalFormattings>", NEWER_FORMULA);
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", RULES));
+    let before = text(&file, SECOND);
+    let formula = "B1&gt;One!$A$1+$A$3";
+    let reads = |bytes: &[u8], now: &str, what: &str| {
+        assert!(before.contains(formula));
+        assert_eq!(text(bytes, SECOND), before.replace(formula, now), "{what}");
+    };
+    let rows = |at: u32, count: u32| Edit::Insert { axis: Axis::Rows, at, count };
+    reads(&over_lines_of(&file, 0, &rows(0, 2), |_| {}), "B1&gt;One!$A$3+$A$3", "rows above the cell");
+    reads(&over_lines_of(&file, 0, &rows(1, 2), |_| {}), formula, "rows below it");
+    let gone = Edit::Delete { axis: Axis::Rows, at: 0, count: 1 };
+    reads(&over_lines_of(&file, 0, &gone, |_| {}), "B1&gt;#REF!+$A$3", "its row deleted");
+    let named = |name: &'static str| move |wb: &mut Workbook| wb.sheet_mut(0).unwrap().name = name.into();
+    reads(&over(&file, named("Q1 Sales")), "B1&gt;'Q1 Sales'!$A$1+$A$3", "a new name");
+    reads(&over_lines_of(&file, 0, &rows(0, 2), named("First")), "B1&gt;First!$A$3+$A$3", "rows and a new name");
+    // Each sheet has the name that was the other's.
+    let exchanged = over(&file, |wb| {
+        wb.sheet_mut(0).unwrap().name = "Two".into();
+        wb.sheet_mut(1).unwrap().name = "One".into();
+    });
+    reads(&exchanged, "B1&gt;Two!$A$1+$A$3", "names exchanged");
+    let without = over(&file, |wb| drop(wb.sheets.remove(0)));
+    assert!(text(&without, SECOND).contains("<xm:f>B1&gt;#REF!+$A$3</xm:f>"), "{}", text(&without, SECOND));
 }
 
 /// A new rule is put before all the others, also before the one that only the newer form has.
@@ -775,7 +812,7 @@ fn an_extension_written_anew_is_there_once() {
     let ext = |n: u32| format!(r#"<ext uri="{{u}}"><own n="{n}"/></ext>"#);
     let file = sheet(&format!("<extLst>{}{}{}</extLst>", ext(1), ext(2), ext(3)));
     let (was, is) = (sheet(&format!("<extLst>{}</extLst>", ext(7))), sheet(&format!("<cols/><extLst>{}</extLst>", ext(7))));
-    let moves = crate::grammar::Moves { sheet: "One", edits: None };
+    let moves = crate::grammar::Moves { sheet: "One", edits: None, book: &[] };
     assert_eq!(crate::grammar::sheet([&file, &was, &is], moves).unwrap(), was);
 }
 

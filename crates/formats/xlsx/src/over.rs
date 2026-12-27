@@ -28,7 +28,7 @@ use kition_sheet_formula::adjust::Edit;
 use kition_sheet_model::{Cell, CellPicture, Sheet, StyleId, Workbook};
 
 use crate::IoError;
-use crate::grammar::{self, Moves};
+use crate::grammar::{self, Became, Moves};
 use crate::names::{Item, Names, Role};
 use crate::numbers::{self, Formats, Strings};
 use crate::package::{MAX_ENTRIES, MAX_TOTAL, normalize, relative, resolve, split_dir};
@@ -46,6 +46,9 @@ const NEVER: &[&str] = &["calcChain", "thumbnail"];
 const MACROS: &[&str] = &["vbaProject", "vbaProjectSignature", "xlMacrosheet", "xlIntlMacrosheet"];
 
 const CONTENT_TYPES: &str = "[Content_Types].xml";
+
+/// What the rules of conditional formats of the newer form are in, in a sheet.
+const NEWER: &str = "conditionalFormattings";
 
 /// The relationships of a workbook to the parts its cells' metadata is in.
 const METADATA: &[&str] =
@@ -258,7 +261,11 @@ fn written<K>(
         told.map(|(_, moves)| wb.sheets.iter().filter_map(|sheet| Some((sheet.sheet_id, moves(sheet.sheet_id)?))).collect()).unwrap_or_default();
     let stays = |sheet: u32| known.get(&sheet).is_some_and(Vec::is_empty);
     let of_file = |sheet: u32| base.sheets.iter().find(|one| one.sheet_id == sheet);
-    let moves = |sheet: u32| Moves { sheet: of_file(sheet).map_or("", |sheet| &sheet.name), edits: known.get(&sheet).map(Vec::as_slice) };
+    let lines = |sheet: u32| known.get(&sheet).map(Vec::as_slice);
+    let became = |sheet: &'_ Arc<Sheet>| wb.sheets.iter().find(|one| one.sheet_id == sheet.sheet_id).map(|now| now.name.as_str());
+    let book: Vec<Became<'_>> =
+        base.sheets.iter().map(|sheet| Became { sheet: &sheet.name, now: became(sheet), edits: lines(sheet.sheet_id) }).collect();
+    let moves = |sheet: u32| Moves { sheet: of_file(sheet).map_or("", |sheet| &sheet.name), edits: lines(sheet), book: &book };
     let of_sheet = |sheet: &Arc<Sheet>| {
         let tables = sheet.tables.iter().map(|table| Role::Table(table.id));
         [Role::Sheet(sheet.sheet_id), Role::Drawing(sheet.sheet_id)].into_iter().chain(tables).collect::<Vec<_>>()
@@ -268,10 +275,21 @@ fn written<K>(
         let Some(name) = called.names.get(&role) else { continue };
         let text = |parts: &Parts| parts.get(name).cloned();
         let (Some(file), Some(was), Some(is)) = (text(&plain), text(&before), text(&bare)) else { continue };
-        if was == is || own.contains(&normalize(name)) {
+        if own.contains(&normalize(name)) {
             continue;
         }
         let texts = [&file, &was, &is].map(|bytes| std::str::from_utf8(bytes).unwrap_or_default());
+        if was == is {
+            // A rule that only the newer form has reads the cells of other sheets where they are now.
+            if let Role::Sheet(sheet) = role
+                && !moves(sheet).still()
+                && texts[0].contains(NEWER)
+                && let Some(text) = grammar::rules(texts[0], texts, moves(sheet), &[]).filter(|text| text != texts[0])
+            {
+                theirs.put(name, text.into_bytes());
+            }
+            continue;
+        }
         let ready = match role {
             Role::Sheet(sheet) => grammar::sheet(texts, moves(sheet)),
             Role::Drawing(_) => grammar::drawing(texts, || wb.sheets.iter().all(|sheet| stays(sheet.sheet_id))),
