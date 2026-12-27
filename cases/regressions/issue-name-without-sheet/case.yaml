@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-name-without-sheet
 feature: sheet.formulas.names
-intent: "A defined name's reference typed without a sheet takes the sheet that is the name's scope, else the active one, as in Excel: Excel cannot open a workbook that holds such a name without a sheet. References that name a sheet, and names without references, stay as written."
+intent: "A defined name's reference typed without a sheet takes the sheet that is the name's scope, else the active one, as in Excel: Excel cannot open a workbook that holds such a name without a sheet. References that name a sheet, and names without references, stay as written, and so does a name of a sheet that needs quotes ('2026'!Rate), also in a cell and in the file."
 layer: gate
 dimension: function
 source:

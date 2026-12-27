@@ -784,6 +784,24 @@ async fn a_list_of_one_word_holds_whether_it_is_a_name() {
     f.shutdown().await;
 }
 
+/// A name's reference without a sheet takes the name of the sheet in view: a rename since the read is
+/// a change to it, and another cell is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_name_holds_the_sheet_its_reference_takes() {
+    let define = || json!({"name":"Rate","refersTo":"=$B$7"});
+    let f = Fixture::new();
+    let basis = f.basis().await;
+    f.colleague(&[("sheet.rename", json!({"sheet":"Data","name":"Archive"}))]);
+    let before = f.bytes();
+    let refused = f.run(basis, "name.define", define()).await.expect_err("the sheet has another name");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+    let basis = f.basis().await;
+    f.colleague(&[("range.setValues", json!({"range":"Archive!B7","values":[["99"]]}))]);
+    f.run(basis, "name.define", define()).await.unwrap();
+    f.shutdown().await;
+}
+
 /// A sort moves the cells' links: one a colleague put on a sorted row since the read is a change the
 /// sort was not planned with.
 #[tokio::test(flavor = "multi_thread")]

@@ -860,6 +860,14 @@ impl SheetDocument {
                 window(&mut under, &sid, "rows", range.start.row as usize, range.end.row as usize + 1);
                 window(&mut under, &sid, "columns", range.start.col as usize, range.end.col as usize + 1);
             }
+            // A reference without a sheet takes the sheet in view.
+            if command == "name.define"
+                && matches!(scope, Some(None))
+                && let Some(refers) = params.get("refersTo").and_then(Value::as_str)
+                && kition_sheet_engine::formula::parse(refers).is_ok_and(|expr| expr.references().iter().any(|r| r.sheet == SheetSel::Current))
+            {
+                sheet_fields.push("name".into());
+            }
             if let Some(Some(scope)) = scope
                 && let Some(sheet) = wb.sheet(scope)
             {
