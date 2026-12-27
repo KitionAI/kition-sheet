@@ -14,6 +14,7 @@ use std::sync::LazyLock;
 use kition_office_core::merge::{Grammar, Tag, elements_in};
 use kition_sheet_core::{CellRef, MAX_COLS, RangeRef};
 use kition_sheet_formula::adjust::{Axis, Became, Edit, adjust_range, follow};
+use kition_sheet_formula::given;
 
 use crate::xml::{esc, esc_attr, unescape};
 
@@ -297,7 +298,7 @@ impl Moves<'_> {
         let Ok(read) = kition_sheet_formula::parse(&unescape(said)) else { return self.none().then(|| said.to_owned()) };
         self.edits?;
         let now = follow(read.clone(), self.sheet, self.book);
-        Some(if now == read { said.to_owned() } else { esc(&kition_sheet_formula::print(&now)) })
+        Some(if now == read { said.to_owned() } else { esc(&crate::fmla::expr_to_file(now, &given::unknown)) })
     }
     /// Writes the formulas of `rule`, a rule of a conditional format, as they are now: those it asks,
     /// and those that are the limits of a scale, a bar or icons. One that cannot be followed stays.

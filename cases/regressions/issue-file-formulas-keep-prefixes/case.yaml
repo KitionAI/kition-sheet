@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-file-formulas-keep-prefixes
+feature: sheet.file.workbooks
+intent: >-
+  A formula of an .xlsx that Sheet does not show, with a function that files write with a prefix or
+  a spilled range, is one that Excel reads after a sheet is renamed or rows go in. It was written as
+  Sheet types it (A1# and XLOOKUP without the prefix), which Excel takes for a damaged file.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_formula_of_the_newer_form_is_followed_as_files_write_it }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

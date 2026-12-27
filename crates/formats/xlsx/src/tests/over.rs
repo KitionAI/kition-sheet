@@ -503,6 +503,24 @@ fn the_rules_nobody_changed_are_as_the_file_has_them_beside_one_that_did() {
     assert!(!after.contains("onditionalFormatting") && !after.contains("extLst"), "{after}");
 }
 
+/// A formula that only the file has, with functions that a file writes with a prefix and a spilled range,
+/// is written with all of them where it follows its cells.
+#[test]
+fn a_formula_of_the_newer_form_is_followed_as_files_write_it() {
+    let formula = |cell: &str| format!("SUM(_xlfn.ANCHORARRAY({cell}))&gt;_xlfn.LET(_xlpm.x,1,_xlfn.XLOOKUP(_xlpm.x,{cell}:$A$3,{cell}:$A$3))");
+    let newer = NEWER_RULES.replace("</x14:conditionalFormattings>", &NEWER_FORMULA.replace("B1&gt;One!$A$1+$A$3", &formula("One!$A$1")));
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{newer}</extLst>")).replace("<pageMargins", RULES));
+    let before = text(&file, SECOND);
+    assert!(before.contains(&formula("One!$A$1")));
+    let reads = |bytes: &[u8], now: &str, what: &str| {
+        let after = text(bytes, SECOND);
+        assert!(after.contains(now), "{what}: {after}");
+    };
+    reads(&over(&file, |wb| wb.sheet_mut(0).unwrap().name = "First".into()), &formula("First!$A$1"), "a new name");
+    let rows = Edit::Insert { axis: Axis::Rows, at: 0, count: 2 };
+    reads(&over_lines_of(&file, 0, &rows, |_| {}), &formula("One!$A$3").replace("$A$3:$A$3", "$A$3:$A$5"), "rows above the cell");
+}
+
 /// What only the file knows of the cells of a sheet: a view somebody keeps, and a rule of the newer form
 /// with a formula.
 const VIEWS: &str = concat!(

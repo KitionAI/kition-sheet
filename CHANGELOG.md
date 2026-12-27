@@ -121,6 +121,7 @@
 - A conditional format and a validation go with their cells when cells are inserted or deleted in only some of their columns or rows.
 - - A print area with blocks and a formula beside them prints them all; the whole sheet was printed. `page.pageSetup` with an empty `printArea` clears one whose formula gives no cells at that time too.
 - - Rows and columns to repeat that an Excel file gives by a formula are those it gives, and the formula stays in the file. An .xls file gives all blocks of its print area; the last one was read.
+- - A formula that Sheet keeps for an Excel file without showing it, such as that of a newer rule, stays valid in Excel when it reads a spilled range (`A1#`) or a newer function, and rows are inserted or a sheet is renamed.
 
 ## 0.2.2026122601
 

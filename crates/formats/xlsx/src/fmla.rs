@@ -46,7 +46,8 @@ fn lambda_position(name: &str, count: usize) -> Option<usize> {
     }
 }
 
-fn expr_to_file(e: Expr, names: Names) -> String {
+/// The formula `e` for a file, with the prefixes and the functions it has there.
+pub(crate) fn expr_to_file(e: Expr, names: Names) -> String {
     let e = given::as_written(e, names).map(&mut |x| match x {
         Expr::Call(name, mut args) => {
             if let Some(at) = lambda_position(&name, args.len())
