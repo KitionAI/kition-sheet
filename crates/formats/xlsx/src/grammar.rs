@@ -195,6 +195,12 @@ impl Instead {
     fn put(&mut self, at: Range<usize>, text: &str) {
         self.0.push((at, text.to_owned()));
     }
+    /// The value `said` of an attribute in `file` is `now`, whose escapes are for one in double quotes.
+    fn value(&mut self, file: &Part<'_>, said: &str, now: &str) {
+        let at = file.place(said);
+        let single = at.start.checked_sub(1).and_then(|quote| file.text.as_bytes().get(quote)) == Some(&b'\'');
+        self.put(at, &if single { now.replace('\'', "&apos;") } else { now.to_owned() });
+    }
     /// All elements called `name` in the root of `file` are those of `base`.
     fn all(&mut self, file: &Part<'_>, base: &Part<'_>, name: &str) {
         let mut text = base.named(&base.all, name).concat();
@@ -322,7 +328,7 @@ impl Moves<'_> {
         for limit in part.deep(rule.inside(), &["cfvo"]).iter().filter(|limit| limit.attribute("type") == Some("formula")) {
             let Some(said) = limit.attribute("val") else { continue };
             if let Some(now) = self.formula(said).filter(|now| now != said) {
-                instead.put(part.place(said), &esc_attr(&unescape(&now)));
+                instead.value(part, said, &esc_attr(&unescape(&now)));
             }
         }
     }
@@ -727,11 +733,12 @@ fn filter(theirs: &Part<'_>, was: &Part<'_>, is: &Part<'_>, moves: Option<Moves<
     let [Some(own), Some(before), Some(after)] = [theirs, was, is].map(|part| part.first("autoFilter")) else { return };
     let (at, to) = (before.attribute("ref").unwrap_or_default(), after.attribute("ref").unwrap_or_default());
     let columns = |range: &str| range.replace(|c: char| c.is_ascii_digit(), "");
-    if at == to {
-        return;
-    }
+    // One set where the first was before rows went in is another one too.
     if columns(at) != columns(to) || moves.and_then(|moves| moves.same_filter(at, to)) == Some(false) {
         return instead.put(own.whole(), was.said(before));
+    }
+    if at == to {
+        return;
     }
     for sorted in theirs.inside(own).iter().filter(|tag| tag.name == "sortState") {
         instead.put(sorted.whole(), "");

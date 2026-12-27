@@ -15,6 +15,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: sparklines_keep_what_only_the_file_says_of_them }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_sparkline_is_written_whole_whatever_the_file_leaves_out }
 expected:
   - actual: out:exit
     compare: exit

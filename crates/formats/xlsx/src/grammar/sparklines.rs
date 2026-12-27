@@ -202,8 +202,19 @@ pub(crate) fn sparklines(merged: &str, texts: [&str; 3], moves: Moves<'_>) -> Op
                 }
                 continue;
             };
-            if let Some(place) = one.source.filter(|_| read.source(&was) != now.source(&is)) {
-                inside.put(place.inside(), now.source(&is));
+            let source = now.source(&is);
+            if read.source(&was) != source {
+                match one.source.filter(|place| !place.inside().is_empty()) {
+                    Some(place) => inside.put(place.inside(), source),
+                    // It has none in the file, or an empty one: that stands before the cell it is in.
+                    None => {
+                        let cell = one.place.unwrap_or(one.tag);
+                        let name =
+                            one.source.map_or_else(|| format!("{}f", cell.name.strip_suffix("sqref").unwrap_or("xm:")), |tag| tag.name.to_owned());
+                        let place = one.source.map_or(cell.whole().start..cell.whole().start, |tag| tag.whole());
+                        inside.put(place, &format!("<{name}>{source}</{name}>"));
+                    }
+                }
             }
             if let Some((place, cell)) = one.place.zip(now.cell).filter(|(_, cell)| one.cell != Some(*cell)) {
                 inside.put(place.inside(), &cell.a1());
@@ -233,10 +244,12 @@ pub(crate) fn sparklines(merged: &str, texts: [&str; 3], moves: Moves<'_>) -> Op
         at = end;
     }
 
-    // Those that are new, in the file's list: with what their prefixes stand for where it does not say so.
+    // Those that are new, in the file's list: with what their prefixes stand for where it does not say so,
+    // nor what it stands in does.
     let (there, place) = (lists(&theirs), lists(&merged));
-    let list = there.first()?.1;
-    let heads = theirs.text.get(..list.inside().start).unwrap_or_default();
+    let (ext, list) = *there.first()?;
+    let head = |tag: &Tag<'_>| theirs.text.get(tag.whole().start..tag.inside().start).unwrap_or_default();
+    let heads = [&theirs.root, theirs.first("extLst")?, &ext, &list].map(head).concat();
     let open: String = NAMESPACES.into_iter().filter(|namespace| !heads.contains(namespace)).map(|namespace| format!(" {namespace}")).collect();
     for one in after.iter().zip(&known).filter(|(_, known)| known.is_none()).map(|(one, _)| one) {
         let (name, said) = (one.group.name, is.said(&one.group));

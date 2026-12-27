@@ -648,6 +648,15 @@ fn the_limits_of_a_bar_follow_their_cells_in_both_halves() {
         }
         assert!(at == 1 || after == before.replace("One!$A$1", other), "nothing else of the sheet changed: {after}");
     }
+    // The value is in single quotes, and so is the name that the sheet has now.
+    let single = with(&file, &[(SECOND, &|text: String| text.replace("val=\"One!$A$1\"", "val='One!$A$1'"))]);
+    let saved = over(&single, |wb| {
+        wb.sheet_mut(0).unwrap().name = "Q1 Sales".into();
+        limit(&mut wb.sheet_mut(1).unwrap().cond_formats[0], ["$B$1", "'Q1 Sales'!$A$1"]);
+    });
+    assert!(text(&saved, SECOND).contains("val='&apos;Q1 Sales&apos;!$A$1'"), "{}", text(&saved, SECOND));
+    limit(&mut same, ["$B$1", "'Q1 Sales'!$A$1"]);
+    assert_eq!(read_xlsx(&saved).unwrap().0.sheets[1].cond_formats[0], same);
     // A limit that the user changed is another rule: its other half goes, as it said the old one.
     let after = text(&over(&file, |wb| limit(&mut wb.sheet_mut(1).unwrap().cond_formats[0], ["$B$2", "One!$A$1"])), SECOND);
     assert!(after.contains("val=\"$B$2\"") && !after.contains("border=\"1\"") && after.contains("3Stars"), "{after}");
@@ -1504,6 +1513,47 @@ fn sparklines_keep_what_only_the_file_says_of_them() {
     assert!(!after.contains("sparkline") && after.contains("own:rows"), "{after}");
 }
 
+/// A sparkline that shows no cells in the file is given some; and a new one has all that its names need,
+/// also where only another list of the file says what they stand for.
+#[test]
+fn a_sparkline_is_written_whole_whatever_the_file_leaves_out() {
+    let whole = "<xm:f>Two!A1:B1</xm:f>";
+    for none in ["", "<xm:f/>", "<xm:f></xm:f>"] {
+        let file = book_with(&DOUBLES.replace("</extLst>", &format!("{}</extLst>", SPARKS.replace(whole, none))));
+        let shown = |bytes: &[u8]| {
+            read_xlsx(bytes).unwrap().0.sheet(1).unwrap().sparklines.iter().map(|one| (one.cell.a1(), one.source.clone())).collect::<Vec<_>>()
+        };
+        let mut wanted = shown(&file);
+        assert_eq!((wanted.len(), wanted[0].clone()), (3, ("C1".to_owned(), String::new())), "{none}");
+        let saved = over(&file, |wb| wb.sheet_mut(1).unwrap().sparklines[0].source = "Two!A1:B1".into());
+        wanted[0].1 = "Two!A1:B1".into();
+        assert_eq!(shown(&saved), wanted, "{none}");
+        let after = text(&saved, SECOND);
+        assert!(
+            after.contains(&format!("<x14:sparkline>{whole}<xm:sqref>C1</xm:sqref></x14:sparkline>")) && after.contains("manualMax=\"9\""),
+            "{none}: {after}"
+        );
+    }
+
+    // The rules before it have the name for themselves, and so has each group.
+    let xm = " xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\"";
+    let own = SPARKS.replace(xm, "").replace("<x14:sparklineGroup ", &format!("<x14:sparklineGroup{xm} "));
+    let file = book_with(&DOUBLES.replace("</extLst>", &format!("{NEWER_RULES}{own}</extLst>")).replace("<pageMargins", RULES));
+    let saved = over(&file, |wb| {
+        let sheet = wb.sheet_mut(1).unwrap();
+        let mut new = sheet.sparklines[0].clone();
+        (new.cell, new.source) = (CellRef::parse("D9").unwrap(), "Two!A1:A3".into());
+        sheet.sparklines.push(new);
+    });
+    let after = text(&saved, SECOND);
+    let groups: Vec<&str> = after.split("<x14:sparklineGroup ").skip(1).collect();
+    assert_eq!(groups.len(), 3, "{after}");
+    for group in groups {
+        let head = group.split_once('>').unwrap().0;
+        assert_eq!(head.matches(xm.trim_start()).count(), 1, "{group}");
+    }
+}
+
 /// An extension without a word that could name a cell stays wherever rows go; one that names cells where
 /// all of the format do follows them; of any other, and of all that names cells where the rows are not
 /// known, the report of the saved file tells that it is gone.
@@ -1539,7 +1589,7 @@ fn an_extension_that_is_not_read_stays_or_is_told_of() {
 /// cell it is linked to. The rest of these parts, the note's box beside it too, is the file's to the byte.
 #[test]
 fn a_control_that_moved_is_there_in_all_that_the_file_says_of_it() {
-    let file = super::checkbox_tests::controls_and_a_note('"', "");
+    let file = super::checkbox_tests::controls_and_a_note('"', "", true);
     let down = |(cell, dx, dy): (CellRef, f32, f32)| (CellRef::new(cell.row + 3, cell.col), dx, dy);
     let after = over_lines_of(&file, 0, &Edit::Insert { axis: Axis::Rows, at: 1, count: 3 }, |wb| {
         let control = &mut wb.sheet_mut(0).unwrap().form_controls[0];
