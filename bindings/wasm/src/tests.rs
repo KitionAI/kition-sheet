@@ -2,6 +2,63 @@ use super::*;
 use kition_kit::testing::check_contract;
 use kition_kit::tools::PointerButton;
 
+#[test]
+fn inspect_keeps_all_merges_in_each_returned_range() {
+    let mut wb = kition_sheet_engine::model::Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    // The workbook need not store merges in sheet order.
+    sheet.merges = (0..501).rev().map(|r| RangeRef::new(CellRef::new(r, 0), CellRef::new(r, 1))).collect();
+    let mut from = 0;
+    while from < 501 {
+        let asked = RangeRef::new(CellRef::new(from, 0), CellRef::new(500, 1));
+        let page = content::content(&wb, 0, true, Some(asked));
+        let shown = RangeRef::parse(page["range"].as_str().unwrap()).unwrap();
+        assert_eq!(shown.start, asked.start);
+        assert_eq!(shown.end.col, 1);
+        let merges = page["merges"].as_array().unwrap();
+        assert_eq!(merges.len(), shown.height() as usize);
+        for r in from..=shown.end.row {
+            assert!(merges.contains(&json!(format!("A{}:B{}", r + 1, r + 1))));
+        }
+        from = shown.end.row + 1;
+        assert_eq!(page.get("more").is_some(), from < 501);
+        if from < 501 {
+            assert!(page["more"].as_str().unwrap().contains(&format!("A{}:B501", from + 1)));
+        }
+    }
+}
+
+#[test]
+fn inspect_keeps_all_rules_on_one_wide_row() {
+    use kition_sheet_engine::model::{Validation, ValidationKind, Workbook};
+    let mut wb = Workbook::new();
+    let sheet = wb.sheet_mut(0).unwrap();
+    sheet.validations = (0..101)
+        .map(|col| {
+            let cell = CellRef::new(0, col);
+            Validation { ranges: vec![RangeRef::new(cell, cell)], kind: ValidationKind::List, f1: format!("\"A{col},B{col}\""), ..Default::default() }
+        })
+        .collect();
+    let mut from = 0;
+    while from < 101 {
+        let asked = RangeRef::new(CellRef::new(0, from), CellRef::new(0, 100));
+        let page = content::content(&wb, 0, true, Some(asked));
+        let shown = RangeRef::parse(page["range"].as_str().unwrap()).unwrap();
+        assert_eq!(shown.start, asked.start);
+        let rules = page["validations"].as_array().unwrap();
+        assert_eq!(rules.len(), shown.width() as usize);
+        for col in from..=shown.end.col {
+            assert!(rules.iter().any(|rule| rule["range"] == CellRef::new(0, col).a1()));
+        }
+        from = shown.end.col + 1;
+        assert_eq!(page.get("more").is_some(), from < 101);
+        if from < 101 {
+            let rest = RangeRef::new(CellRef::new(0, from), asked.end);
+            assert!(page["more"].as_str().unwrap().contains(&rest.a1()));
+        }
+    }
+}
+
 /// A workbook with a header, two numbers, and their sum.
 fn fixture() -> Vec<u8> {
     let mut doc = SheetDocument::create("Budget.xlsx", 0, 0).unwrap();

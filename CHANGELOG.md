@@ -57,6 +57,9 @@
 - Sorting takes each cell's link with the cell, and a formula it moves keeps its references that name a sheet, as in Excel. A link stayed on its old row, under another record, and `=Sheet2!A13` came to read another cell of Sheet2.
 - Cut and paste, and copy and paste, take a cell's link with the cell. A cut left it on the empty cell, and a copy had none.
 - Excel opens a workbook with a pivot table whose source holds `TRUE`, `FALSE` or an error value. After any save it reported the workbook as damaged.
+- `sheet_inspect` now narrows the range and says how to read the rest when a list
+  would overflow. It used to leave out formulas and merges after the first 500 areas
+  and validation rules after the first 100, even for cells it showed.
 
 ## 0.2.2026122601
 
