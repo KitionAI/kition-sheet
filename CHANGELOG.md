@@ -49,6 +49,7 @@
 - A CSV or a web page of a sheet whose few cells lie very far apart is refused, with the range the sheet reaches over. Writing one took gigabytes and could end the editor.
 - Whole-word Replace no longer uses the same word twice in overlapping matches.
   Replacing "no no" with "yes" in "no no no" now gives "yes no" instead of "yesyes".
+- A code such as `3A`, `12A` or `5P`, and a version or section number such as `1.2.3`, stays text when it is typed, pasted or imported. They became times and dates (`3:00 AM`, `1/2/2003`), and a saved CSV held those instead. `3 a`, `3am`, `3:00a` and `10.7.2026` are read as before.
 
 ## 0.2.2026122601
 

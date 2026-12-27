@@ -191,7 +191,8 @@ fn month_from_name(s: &str) -> Option<u32> {
     MONTHS.iter().position(|m| m.to_ascii_lowercase().starts_with(&l)).map(|i| i as u32 + 1)
 }
 
-/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM.
+/// Time part: `h:mm`, `h:mm:ss`, `h:mm:ss.000`, `h AM`, with optional AM/PM. `A` and `P` alone
+/// stand for AM and PM after a space or minutes (`3 a`, `3:00a`); `3A` is a code, not a time.
 fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     let t = t.trim();
     let lower = t.to_ascii_lowercase();
@@ -202,8 +203,9 @@ fn parse_time(t: &str) -> Option<(f64, bool, bool)> {
     } else {
         (lower.clone(), None)
     };
+    let short_code = lower.strip_suffix(['a', 'p']).is_some_and(|hour| !hour.ends_with(' '));
     let parts: Vec<&str> = body.split(':').collect();
-    if parts.len() == 1 && ampm.is_none() {
+    if parts.len() == 1 && (ampm.is_none() || short_code) {
         return None;
     }
     if parts.len() > 3 || parts.iter().any(|p| p.is_empty()) {
@@ -269,7 +271,10 @@ fn parse_date(t: &str, sys: DateSystem) -> Option<(f64, &'static str)> {
         {
             return valid_ymd(sys, y, m, d).map(|s| (s, "yyyy-mm-dd"));
         }
-        if let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c)) {
+        // With dots the year has four digits: `1.2.3` is a version or a section, not a date.
+        if (c.len() == 4 || !t.contains('.'))
+            && let (Some(m), Some(d), Some(y)) = (num(a), num(b), num(c))
+        {
             let y = if c.len() <= 2 { if y < 30 { 2000 + y } else { 1900 + y } } else { y };
             return valid_ymd(sys, y, m, d).map(|s| (s, "m/d/yyyy"));
         }
@@ -383,6 +388,22 @@ mod tests {
         assert_eq!(p("e").value, Value::text("e"));
         assert_eq!(p("-").value, Value::text("-"));
         assert_eq!(p("1.2.3.4").value, Value::text("1.2.3.4"));
+    }
+
+    /// Seat, unit and part codes, and version numbers, stay the text they were typed as.
+    #[test]
+    fn codes_that_only_look_like_times_or_dates_are_text() {
+        for code in ["3A", "12a", "5P", "2p", "1.2.3", "2.3.1", "10.4.26"] {
+            assert_eq!(p(code).value, Value::text(code), "{code}");
+            assert_eq!(parse_number_text(code), None, "{code}");
+        }
+        // Times and dates written as such are still read.
+        for time in ["3 a", "3 AM", "3am", "3:00a", "3:00 AM"] {
+            assert_eq!(p(time).value, Value::Number(0.125), "{time}");
+        }
+        for date in ["10.7.2026", "2026.10.7", "10/7/26", "10-7-26"] {
+            assert_eq!(p(date).value, Value::Number(46302.0), "{date}");
+        }
     }
 
     #[test]
