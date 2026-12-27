@@ -764,6 +764,27 @@ impl SheetDocument {
         })
     }
 
+    /// The workbook `state` as a file named `name` (an `.xlsx` without one).
+    fn file_of(state: &DocState, name: Option<&str>) -> Result<Vec<u8>, String> {
+        // Kition Sheet's own file: the KDM state's content (every command wrote its edit there);
+        // a workbook that has made no KDM state yet writes one made from it now.
+        if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
+            agent::keeps_named_assets(&state.wb)?;
+            let bytes = match state.kdm() {
+                Some(kdm) => kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb),
+                None => kdm_model::SheetSession::create(&state.wb)
+                    .and_then(|kdm| kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb)),
+            };
+            return bytes.map_err(|error| error.to_string());
+        }
+        // A Kition Sheet file only names its pictures: one saved in another format is a copy that has
+        // them all, or is not written. A workbook's own file is, with what is here.
+        if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(name) {
+            state.holds_its_assets().map_err(engine_error)?;
+        }
+        kition_sheet_engine::io::file_bytes(state, name.unwrap_or("Book.xlsx")).map_err(engine_error)
+    }
+
     fn doc_state(&self) -> Result<&DocState, String> {
         self.session.doc().map_err(engine_error)
     }
@@ -3322,29 +3343,20 @@ impl KitDocument for SheetDocument {
     /// The workbook as Excel `.xlsx`, or in the format `name`'s extension asks for.
     fn save(&self, name: Option<&str>) -> Result<Vec<u8>, String> {
         let state = self.doc_state()?;
-        // Kition Sheet's own file: the KDM state's content (every command wrote its edit there);
-        // a workbook that has made no KDM state yet writes one made from it now.
-        if name.is_some_and(|name| kition_sheet_engine::io::is_ksheet(name, &[])) {
-            agent::keeps_named_assets(&state.wb)?;
-            let bytes = match state.kdm() {
-                Some(kdm) => kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb),
-                None => kdm_model::SheetSession::create(&state.wb)
-                    .and_then(|kdm| kdm_model::ksheet::save_workbook(kdm.kdm_state(), state.ksheet.as_ref(), &state.wb)),
-            };
-            return bytes.map_err(|error| error.to_string());
-        }
-        // A Kition Sheet file only names its pictures: one saved in another format is a copy that has
-        // them all, or is not written. A workbook's own file is, with what is here.
-        if state.ksheet.is_some() && kition_sheet_engine::io::carries_assets(name) {
-            state.holds_its_assets().map_err(engine_error)?;
-        }
-        kition_sheet_engine::io::file_bytes(state, name.unwrap_or("Book.xlsx")).map_err(engine_error)
+        let bytes = Self::file_of(state, name)?;
+        state.gave();
+        Ok(bytes)
     }
 
     fn mark_saved(&mut self) {
         if let Ok(st) = self.session.doc_mut() {
-            st.saved = st.wb.clone();
-            st.opened.saved();
+            st.mark_saved();
+        }
+    }
+
+    fn save_dropped(&mut self) {
+        if let Ok(st) = self.session.doc_mut() {
+            st.save_dropped();
         }
     }
 }

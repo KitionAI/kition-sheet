@@ -907,7 +907,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params]
+    cases: [sheet.agent.recover/formula-error, regressions/issue-unknown-params, regressions/issue-mistyped-params, regressions/issue-failed-run-undo]
     since: "2026-11-17"
   - id: sheet.agent.draft
     title: An agent works in a draft over a conversation
@@ -1009,7 +1009,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"

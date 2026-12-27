@@ -647,13 +647,8 @@ impl crate::DocState {
         // without recording it in the KDM state (the KDM state holds no active sheet): neither makes
         // a KDM state (a viewer's first switch would read as an edit) nor records a step, which
         // settles every cell's position and took a second on a sheet of 200,000 cells.
-        let dirty = self.is_dirty();
         let in_sync = std::sync::Arc::ptr_eq(&self.link.synced, &self.wb);
-        let wb = std::sync::Arc::make_mut(&mut self.wb);
-        wb.active_sheet = i;
-        if !dirty {
-            self.saved = self.wb.clone();
-        }
+        self.beside_the_file(|wb| wb.active_sheet = i);
         if in_sync {
             self.link.synced = self.wb.clone();
         }
@@ -951,6 +946,7 @@ fn step_once(d: &mut crate::DocState, redo: bool, scope: crate::UndoScope) -> Op
             crate::kdm_bridge::absorb(&mut d.undo, scope, beyond);
         }
         d.trim_kdm();
+        d.stepped(None);
         return Some(e.label);
     }
     let (from, to) = if redo { (&mut d.redo, &mut d.undo) } else { (&mut d.undo, &mut d.redo) };
@@ -960,12 +956,7 @@ fn step_once(d: &mut crate::DocState, redo: bool, scope: crate::UndoScope) -> Op
     d.wb = e.wb;
     d.selection = e.selection;
     d.step_kdm(e.steps, !redo, scope);
-    if std::sync::Arc::ptr_eq(&reference, &d.saved)
-        && !std::sync::Arc::ptr_eq(&d.wb, &reference)
-        && kdm_model::normalize(&d.wb) == kdm_model::normalize(&reference)
-    {
-        d.saved = d.wb.clone();
-    }
+    d.stepped(Some(&reference));
     Some(e.label)
 }
 

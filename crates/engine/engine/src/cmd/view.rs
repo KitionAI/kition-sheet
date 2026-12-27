@@ -371,15 +371,11 @@ fn zoom(s: &mut Session, p: &Json) -> Result<Json> {
     };
     let si = view_sheet(s, p)?;
     let z = (ratio * 100.0).round() as u16;
-    let d = s.doc_mut()?;
-    let dirty = d.is_dirty();
-    let wb = std::sync::Arc::make_mut(&mut d.wb);
-    if let Some(sh) = wb.sheet_mut(si) {
-        sh.zoom = z;
-    }
-    if !dirty {
-        d.saved = d.wb.clone();
-    }
+    s.doc_mut()?.beside_the_file(|wb| {
+        if let Some(sheet) = wb.sheet_mut(si) {
+            sheet.zoom = z;
+        }
+    });
     Ok(json!({"zoom": f64::from(z) / 100.0}))
 }
 

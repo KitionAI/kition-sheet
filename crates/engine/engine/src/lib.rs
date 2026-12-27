@@ -29,6 +29,7 @@ pub mod tables;
 pub mod text_format;
 pub mod text_layout;
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use kition_sheet_calc::Calc;
@@ -125,7 +126,14 @@ pub struct DocState {
     pub read: kition_sheet_xlsx::ReadReport,
     /// The Excel file the workbook was opened from, for a save over it ([`opened`]).
     pub opened: opened::Opened,
+    /// The workbook the file holds, while the document is that ([`DocState::is_dirty`]).
     pub saved: Arc<Workbook>,
+    /// The workbook whose bytes a save gave, until the host says whether they reached the file. It
+    /// says neither when the workbook changed while they were written (engine contract E4).
+    given: RefCell<Option<Arc<Workbook>>>,
+    /// Since the save, a step was taken back from under another scope's later ones: the history's
+    /// snapshots no longer say what a step comes back to.
+    parted: bool,
     pub revision: u64,
     pub uid: u64,
     pub title: String,
@@ -178,6 +186,8 @@ impl DocState {
         let sel = Selection::at(wb.active().map(|s| s.view_active).unwrap_or_default());
         DocState {
             saved: wb.clone(),
+            given: RefCell::default(),
+            parted: false,
             calc,
             selection: sel,
             undo: vec![],
@@ -221,8 +231,60 @@ impl DocState {
     pub fn take_structural_edits(&mut self) -> Vec<kition_sheet_model::StructuralEdit> {
         std::mem::take(&mut self.structure)
     }
+    /// Whether the workbook has changes its file does not. The rules are those of kition-kit's
+    /// `SavedState`, which compares KDM states: an undo here leaves the empty cells and lines an edit
+    /// made ahead in the KDM state (`SheetSession::record`), so what it came back to is told by the
+    /// workbook ([`DocState::stepped`]).
     pub fn is_dirty(&self) -> bool {
         !Arc::ptr_eq(&self.wb, &self.saved)
+    }
+    /// A save gave the host the bytes of the workbook as it is now.
+    pub fn gave(&self) {
+        self.given.replace(Some(self.wb.clone()));
+    }
+    /// The bytes given last are in the file. The workbook may have changed since.
+    pub fn mark_saved(&mut self) {
+        self.saved = match self.given.take() {
+            Some(given) if !self.holds(&given) => given,
+            _ => self.wb.clone(),
+        };
+        self.parted = false;
+        self.opened.saved();
+    }
+    /// The bytes given last did not reach the file, which holds what it held.
+    pub fn save_dropped(&mut self) {
+        self.given.take();
+    }
+    /// An undo or a redo was made. Nothing is unsaved when the workbook is again what the file holds.
+    /// `to` is the history's snapshot the step came back to, which the workbook is with every edit
+    /// someone else made since; `None` for a step under another scope's later ones. Only a step that
+    /// can come back to the file is compared with it.
+    pub(crate) fn stepped(&mut self, to: Option<&Arc<Workbook>>) {
+        self.parted |= to.is_none();
+        if self.given.get_mut().is_some() {
+            // What the host has not answered for may be the file by now.
+            if Arc::ptr_eq(&self.wb, &self.saved) {
+                self.wb = Arc::new((*self.wb).clone());
+                self.link.synced = self.wb.clone();
+            }
+        } else if (self.parted || to.is_some_and(|to| Arc::ptr_eq(to, &self.saved))) && self.holds(&self.saved) {
+            self.saved = self.wb.clone();
+        }
+    }
+    /// Whether the workbook holds what `other` does.
+    fn holds(&self, other: &Arc<Workbook>) -> bool {
+        Arc::ptr_eq(&self.wb, other) || kdm_model::normalize(&self.wb) == kdm_model::normalize(other)
+    }
+    /// Changes in the workbook what no file of it says otherwise after (the sheet in view, a zoom, a
+    /// comment writer's id): it stays saved, or unsaved, as it was.
+    pub(crate) fn beside_the_file(&mut self, change: impl FnOnce(&mut Workbook)) {
+        let was = self.wb.clone();
+        change(Arc::make_mut(&mut self.wb));
+        for held in std::iter::once(&mut self.saved).chain(self.given.get_mut()) {
+            if Arc::ptr_eq(held, &was) {
+                *held = self.wb.clone();
+            }
+        }
     }
     pub fn sheet_index(&self) -> usize {
         self.wb.active_sheet
@@ -486,7 +548,7 @@ impl Session {
         self.capturing = true;
         let result = work(self);
         self.capturing = captured;
-        let scope = self.undo_scope();
+        let scope = self.step_scope();
         if let Some((uid, wb, selection)) = before
             && let Some(d) = self.docs.iter_mut().find(|d| d.uid == uid)
             && !Arc::ptr_eq(&d.wb, &wb)
@@ -495,7 +557,9 @@ impl Session {
                 (d.wb, d.selection) = (wb, selection);
                 d.calc.rebuild(&d.wb);
             } else if !captured {
-                d.push_undo(HistoryEntry { label: label.to_string(), wb, selection, steps: 0, scope });
+                if let Some(scope) = scope {
+                    d.push_undo(HistoryEntry { label: label.to_string(), wb, selection, steps: 0, scope });
+                }
                 d.revision += 1;
             }
         }
@@ -597,14 +661,16 @@ impl Session {
                 self.journal.drain(..5_000);
             }
         }
-        let scope = self.undo_scope();
+        let scope = self.step_scope();
         if spec.undoable
             && !captured
             && let Some((uid, wb, sel)) = before
             && let Some(d) = self.docs.iter_mut().find(|d| d.uid == uid)
             && !Arc::ptr_eq(&d.wb, &wb)
         {
-            d.push_undo(HistoryEntry { label: spec.label.trim_end_matches('…').to_string(), wb, selection: sel, steps: 0, scope });
+            if let Some(scope) = scope {
+                d.push_undo(HistoryEntry { label: spec.label.trim_end_matches('…').to_string(), wb, selection: sel, steps: 0, scope });
+            }
             d.revision += 1;
         }
         result

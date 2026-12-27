@@ -12,8 +12,9 @@
 //! and given to the step it pushes, found by a push counter ([`Link::pushed`], not the stack's
 //! length: at the limit a push drops the oldest step). A change that pushed no step (view state,
 //! `formula.calculateNow`, the watch list) is written as the system's: never an undo step, and
-//! the redo steps survive. The panic guard's rollback after commands that already wrote is
-//! written too, as part of the step below it.
+//! the redo steps survive. So is all the host writes for itself (`origin: "system"`): it is
+//! nobody's step (KitModel M12a), and a person's undo leaves it. The panic guard's rollback after
+//! commands that already wrote is written too, as part of the step below it.
 //!
 //! Undo is per person: each history step remembers how many KDM state undo steps it took
 //! ([`crate::HistoryEntry::steps`]); undo and redo step the KDM state that many times and take the
@@ -212,7 +213,8 @@ impl DocState {
             }
         } else if pending == 0 {
             // No undo step: the system's, so it never undoes and the redo steps survive.
-            let _ = self.record_kdm(&Origin::system("view"), &edits);
+            let system = if UndoScope::of(origin.kind).is_none() { origin.clone() } else { Origin::system("view") };
+            let _ = self.record_kdm(&system, &edits);
         } else {
             // A command rolled back after the commands it ran had written: those writes and the
             // rollback net nothing, and undo with the step below; they cleared the KDM state's redo
@@ -221,8 +223,7 @@ impl DocState {
             if let Some(top) = self.undo.last_mut() {
                 top.steps = top.steps.saturating_add(steps);
             }
-            let scope = UndoScope::of(origin.kind).unwrap_or(UndoScope::Person);
-            self.redo.retain(|u| u.scope != scope);
+            self.redo.retain(|u| Some(u.scope) != UndoScope::of(origin.kind));
         }
         self.trim_kdm();
     }
@@ -562,11 +563,7 @@ impl Session {
             edit(Arc::make_mut(&mut entry.wb));
         }
         // The file holds no place for what comes back: a workbook clean before stays clean.
-        let clean = !st.is_dirty();
-        st.wb = Arc::new(wb);
-        if clean {
-            st.saved = st.wb.clone();
-        }
+        st.beside_the_file(|held| *held = wb);
         if st.link.kdm.is_some() {
             let edits = st.take_structural_edits();
             let _ = st.record_kdm(&Origin::system("comments"), &edits);
@@ -594,8 +591,16 @@ impl Session {
         }
         st.link.synced = st.wb.clone();
         st.saved = st.wb.clone();
+        // An answer still to come is about the bytes of a save before this file.
+        st.save_dropped();
         st.opened = read.opened.numbered_as(&st.wb).at(st.kdm());
         Ok(())
+    }
+
+    /// Whose history a step of the running command goes in. `None` for what the host writes for
+    /// itself and for an import: nobody undoes those (KitModel M12a).
+    pub(crate) fn step_scope(&self) -> Option<UndoScope> {
+        UndoScope::of(self.origin().kind)
     }
 
     /// The undo scope of who runs the next command ([`Session::origin`]): `edit.undo` and
