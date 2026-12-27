@@ -1692,6 +1692,37 @@ fn a_list_rule_reads_as_it_is_typed() {
     }
 }
 
+/// An entry past a limit stays typed with the reason beside its cell, as a formula that does not
+/// parse does, also when it is typed for the whole selection; put right, it is entered.
+#[test]
+fn an_entry_past_a_limit_stays_typed() {
+    let mut doc = SheetDocument::create("Limits.xlsx", 0, 0).unwrap();
+    let formula = format!("=\"{}\"", "y".repeat(256));
+    let text = "x".repeat(32_768);
+    let enter = |doc: &mut SheetDocument, command: bool| doc.key("Enter", ToolMods { command, ..ToolMods::default() }, 1.0).unwrap();
+    for (typed, limit) in [(&formula, "at most 255 characters, not 256"), (&text, "at most 32767 characters, not 32768")] {
+        for all in [false, true] {
+            doc.execute("select.set", json!({ "range": "B2:B3" })).unwrap();
+            KitTools::text(&mut doc, typed, 1.0).unwrap();
+            enter(&mut doc, all);
+            assert_eq!((get(&doc, "editing"), get(&doc, "editText"), get(&doc, "active")), (json!(true), json!(typed), json!("B2")));
+            let error = get(&doc, "formulaError");
+            assert!(error.as_str().is_some_and(|e| e.contains(limit)), "{error}");
+            assert_eq!(value(&mut doc, "B2")["value"], json!(null), "nothing is entered");
+            doc.key("Escape", ToolMods::default(), 1.0).unwrap();
+        }
+    }
+    doc.execute("select.set", json!({ "range": "B2:B3" })).unwrap();
+    KitTools::text(&mut doc, &text, 1.0).unwrap();
+    enter(&mut doc, true);
+    doc.key("Backspace", ToolMods::default(), 1.0).unwrap();
+    assert_eq!(get(&doc, "formulaError"), Json::Null, "gone once the text changes");
+    enter(&mut doc, true);
+    for cell in ["B2", "B3"] {
+        assert_eq!(value(&mut doc, cell)["value"].as_str().map(str::len), Some(32_767), "{cell}");
+    }
+}
+
 /// CLN-X17: a formula typed that makes a new circular reference asks the editor to
 /// warn once; the cell shows 0; with iterative calculation on there is no warning.
 #[test]

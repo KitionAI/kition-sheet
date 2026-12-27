@@ -64,6 +64,47 @@ fn a_cell_takes_no_more_text_than_excel_opens() {
     assert_eq!(text(&s, "A1").len(), 32_767);
 }
 
+/// A refusal names the place, the limit and what was given.
+#[test]
+fn a_refusal_names_the_place_the_limit_and_the_length() {
+    let mut s = session();
+    let long = |n: usize| "x".repeat(n);
+    for (command, params, says) in [
+        ("cell.set", json!({"cell": "B3", "input": long(40_000)}), format!("B3: {CELL}, not 40000")),
+        ("cell.set", json!({"cell": "B3", "input": literal(300)}), format!("B3: {LITERAL}, not 300")),
+        ("cell.set", json!({"cell": "B3", "input": nested(70)}), format!("B3: {NESTING}, not 69")),
+        (
+            "data.validation",
+            json!({"range": "B1", "kind": "whole", "operator": "greaterThan", "value": 1, "errorTitle": long(300)}),
+            format!("Sheet1: {MESSAGE}, not 300 in its error title"),
+        ),
+        (
+            "data.validation",
+            json!({"range": "B1", "kind": "list", "value": long(300)}),
+            format!("Sheet1: {LIST}, not 300: put the entries in cells and give their range (\"=Lists!A1:A300\")"),
+        ),
+    ] {
+        assert_eq!(s.execute(command, params).unwrap_err().to_string(), says);
+    }
+}
+
+/// A fill writes one text to all its cells: it is refused at the first, before the workbook is
+/// searched for each of them.
+#[test]
+fn a_fill_of_many_cells_is_refused_at_the_first() {
+    let mut s = session();
+    refuses(&mut s, "range.fill", json!({"range": "A1:A200000", "input": "x".repeat(32_768)}), &format!("A1: {CELL}"));
+}
+
+/// A conditional format keeps a formula that does not parse as it was given: its length counts too.
+#[test]
+fn a_rule_whose_formula_does_not_parse_is_held_to_the_length() {
+    let mut s = session();
+    let red = json!({"fill": {"color": {"rgb": "#FF0000"}}});
+    let rule = |arguments: usize| json!({"range": "B1", "rule": {"kind": "expression", "formula": format!("=SUM({})", vec!["1"; arguments].join(",")), "style": red}});
+    refuses(&mut s, "conditionalFormat.apply", rule(4_100), LENGTH);
+}
+
 #[test]
 fn a_formula_takes_no_longer_text_value_than_excel_opens() {
     let mut s = session();

@@ -134,10 +134,20 @@ impl SheetDocument {
             return Ok(());
         }
         self.validation_held = None;
-        self.editing = None;
+        let typed = self.editing.take();
         self.edits += 1;
         self.go_home()?;
-        self.session.execute("range.fill", json!({ "input": text })).map(|_| ()).map_err(engine_error)
+        match self.session.execute("range.fill", json!({ "input": text })) {
+            Err(error) if stays_typed(&error, &text) => {
+                self.formula_error = Some((engine_error(error), text));
+                self.editing = typed;
+                Ok(())
+            }
+            filled => {
+                self.formula_error = None;
+                filled.map(|_| ()).map_err(engine_error)
+            }
+        }
     }
 
     /// Enters what is typed, or drops it when its cell's validation holds it (leaving the sheet,

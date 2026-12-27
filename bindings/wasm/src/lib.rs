@@ -86,7 +86,7 @@ use kition_sheet_engine::core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value, co
 use kition_sheet_engine::model::{
     BorderStyle, Color, Font, HAlign, Hyperlink, PatternType, RichText, RunColor, RunFont, Sheet, TextRun, Underline, VAlign, VertAlign, Workbook,
 };
-use kition_sheet_engine::{DocState, Session};
+use kition_sheet_engine::{DocState, EngineError, Session};
 use serde_json::{Value as Json, json};
 
 /// Width of the row headings, in document pixels.
@@ -340,6 +340,15 @@ fn changes_document(id: &str, undoable: bool) -> bool {
 
 fn engine_error(error: impl std::fmt::Display) -> String {
     error.to_string()
+}
+
+/// Whether the refused entry `text` stays typed, with the reason beside its cell, rather than an
+/// error the person cannot see: a formula that does not parse, and an entry past a limit.
+pub(crate) fn stays_typed(error: &EngineError, text: &str) -> bool {
+    match error {
+        EngineError::Limit(_) => true,
+        other => text.starts_with('=') && other.to_string().starts_with("There's a problem with this formula"),
+    }
 }
 
 fn rgb(color: [u8; 3]) -> Rgba {
@@ -2087,16 +2096,14 @@ impl SheetDocument {
             let circular = |doc: &Self| doc.session.doc().ok().and_then(|d| d.wb.sheet(sheet)).is_some_and(|sh| sh.circular.contains(&cell));
             let was_circular = circular(self);
             let params = json!({ "sheet": sheet, "cell": cell.a1(), "input": text, "runs": edit.runs_param(), "expand": !std::mem::take(&mut self.edit_inserted), "widen": true });
-            let entered = self.session.execute("cell.set", params).map(|_| ()).map_err(engine_error);
-            // A formula that does not parse stays typed, with the reason beside the cell, rather than an error the person cannot see.
-            if let Err(error) = &entered
-                && text.starts_with('=')
-                && error.starts_with("There's a problem with this formula")
-            {
-                self.formula_error = Some((error.clone(), text));
-                self.editing = Some(edit);
-                return Ok(());
-            }
+            let entered = match self.session.execute("cell.set", params) {
+                Err(error) if stays_typed(&error, &text) => {
+                    self.formula_error = Some((engine_error(error), text));
+                    self.editing = Some(edit);
+                    return Ok(());
+                }
+                entered => entered.map(|_| ()).map_err(engine_error),
+            };
             self.formula_error = None;
             // A formula that makes a new circular reference is warned about once, unless
             // iterative calculation is on; the cells show 0 meanwhile.

@@ -61,6 +61,9 @@ pub enum EngineError {
     NoDocument,
     #[error("{0}")]
     Other(String),
+    /// What was entered is past one of the limits a cell, a formula or a rule has.
+    #[error("{0}")]
+    Limit(String),
     #[error("internal error in `{0}` (the workbook was kept as it was): {1}")]
     Internal(String, String),
 }

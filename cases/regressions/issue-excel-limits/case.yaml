@@ -3,8 +3,9 @@ id: regressions/issue-excel-limits
 feature: sheet.cells.entry
 intent: >-
   An edit that writes a cell text, a formula or a validation past one of Excel's limits is refused,
-  naming the limit, and leaves the workbook and its undo and redo steps as they were: it was saved
-  without a word, and Excel then reported the file as damaged. What a workbook already holds past a
+  naming the place, the limit and the length given, and leaves the workbook and its undo and redo
+  steps as they were: it was saved without a word, and Excel then reported the file as damaged. One
+  that a person types stays typed, with the reason beside the cell. What a workbook already holds past a
   limit does not stop rows, columns, cells or sheets from being inserted, deleted or moved, or a
   sheet from being renamed.
 layer: gate
@@ -18,6 +19,9 @@ steps:
   - cargo-test:
       package: kition-sheet-engine
       test: excel_limits
+  - cargo-test:
+      package: kition-sheet-kit
+      filter: an_entry_past_a_limit_stays_typed
 expected:
   - actual: out:exit
     compare: exit
