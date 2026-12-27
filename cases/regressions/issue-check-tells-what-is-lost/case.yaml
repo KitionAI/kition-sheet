@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-check-tells-what-is-lost
+feature: sheet.file.workbooks
+intent: >-
+  sheet_check, the note of an export and the report of a workbook made from a template call lost
+  only what the file that is written has no more: a filter by icon that nobody changed is still in
+  it, and is for information until another condition takes its place. The check also says what an
+  Excel file has otherwise than the workbook (an icon, an error value, the pressure of a pen), as
+  the note of an export does. Before, whatever the kit does not read of a file was called lost, and
+  only the export told of the conversions.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: bindings/headless/tests/not_kept.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet, test: not_kept }
+  - cargo-test: { package: kition-sheet-kit, test: export, filter: the_check_says_what_an_excel_file_has_otherwise }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

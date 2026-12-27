@@ -7,16 +7,18 @@
 //! Codes: `sheet.formula-error`, `sheet.circular-reference`, `sheet.broken-name`,
 //! `sheet.overlapping-merges`, `sheet.merge-hides-data`,
 //! `sheet.reference-outside-data`, `sheet.font-substituted`, `sheet.missing-glyph`, `sheet.not-kept`
-//! (what the file held that the workbook does not, and pivot tables a save leaves out), and
+//! (what the file held that the workbook does not, what a save puts in an Excel file otherwise than
+//! the workbook has it, and pivot tables it leaves out), and
 //! `sheet.truncated` when a code is found more often than
 //! [`PER_CODE`] times.
 
 use std::collections::BTreeMap;
 
 use kition_kit::diagnostics::{Diagnostic, Severity, Target};
+use kition_sheet_engine::DocState;
 use kition_sheet_engine::core::{CellError, Value};
 use kition_sheet_engine::formula::{Expr, RefKind, SheetSel};
-use kition_sheet_engine::io::{Conversion, Converted, Place, ReadReport};
+use kition_sheet_engine::io::{self, Conversion, Converted, Place, ReadReport};
 use kition_sheet_engine::model::{PivotTable, Sheet, Workbook};
 use serde_json::json;
 
@@ -26,16 +28,62 @@ use crate::ids;
 /// At most this many diagnostics of one code; the rest are counted in one `sheet.truncated`.
 pub const PER_CODE: usize = 100;
 
+/// What the file that a save of the workbook writes has otherwise than the workbook and the file that
+/// was opened.
+#[derive(Default)]
+pub struct Saved {
+    /// What the workbook does not have of the file that was opened, and the new one has no more.
+    lost: Vec<String>,
+    /// What the workbook does not have of it, and the new one still has: a save writes what nobody
+    /// changed as the file has it.
+    kept: Vec<String>,
+    /// What else is told of the file that was opened, for information.
+    notes: Vec<String>,
+    /// What an Excel file has otherwise than the workbook.
+    converted: Vec<Converted>,
+}
+
+impl Saved {
+    /// Of a save of `state` now. Nothing is lost in a `.ksheet`, and what a plain-text file leaves out
+    /// is not asked for.
+    pub fn of(state: &DocState) -> Saved {
+        if state.ksheet.is_some() || state.plain_text.is_some() {
+            return Saved::default();
+        }
+        let name = format!("x.{}", state.opened.format().as_deref().unwrap_or("xlsx"));
+        let (bytes, converted) = io::converted(|| io::copy_bytes(state, &name));
+        Saved::written(&state.read, &bytes.unwrap_or_default(), converted)
+    }
+
+    /// Of the Excel file `bytes`, written of a workbook whose file read as `read`, in which its writer
+    /// `converted` something.
+    pub fn written(read: &ReadReport, bytes: &[u8], converted: Vec<Converted>) -> Saved {
+        let (mut lost, mut kept) = (Vec::new(), Vec::new());
+        if read.losses().next().is_some() {
+            // What is still there is told of again by who reads that file.
+            let now = io::open_reported("x.xlsx", bytes).map(|(_, now)| now).unwrap_or_default();
+            lost = read.lost_in(&now).cloned().collect();
+            kept = read.losses().filter(|loss| !lost.contains(loss)).cloned().collect();
+        }
+        Saved { lost, kept, notes: read.notes.clone(), converted }
+    }
+
+    /// What is lost of the file that was opened, a sentence each.
+    pub fn lost(&self) -> impl Iterator<Item = &str> {
+        self.lost.iter().map(|lost| lost.trim_end_matches('.'))
+    }
+}
+
 /// Everything worth fixing in the workbook, errors first; `faces`: what the renderer draws text
 /// with.
-pub fn check(wb: &Workbook, read: &ReadReport, faces: &Faces) -> Vec<Diagnostic> {
-    check_with(wb, read, faces, crate::draw::fonts_added())
+pub fn check(wb: &Workbook, saved: &Saved, faces: &Faces) -> Vec<Diagnostic> {
+    check_with(wb, saved, faces, crate::draw::fonts_added())
 }
 
 /// [`check`], `added`: whether the host has added fonts (see [`fonts`]).
-fn check_with(wb: &Workbook, read: &ReadReport, faces: &Faces, added: bool) -> Vec<Diagnostic> {
+fn check_with(wb: &Workbook, saved: &Saved, faces: &Faces, added: bool) -> Vec<Diagnostic> {
     let mut found = Found::default();
-    not_kept(wb, read, &mut found);
+    not_kept(wb, saved, &mut found);
     for sheet in &wb.sheets {
         formulas(wb, sheet, &mut found);
         merges(sheet, &mut found);
@@ -45,23 +93,27 @@ fn check_with(wb: &Workbook, read: &ReadReport, faces: &Faces, added: bool) -> V
     found.finish()
 }
 
-/// What the workbook does not have of its file (`sheet.not-kept`): what reading it left out, which a
-/// save may leave out of the file too, and the pivot tables whose source is gone. What the file keeps
-/// without the editor showing it, and what it loses without a cell or a page changing, is for
-/// information.
-fn not_kept(wb: &Workbook, read: &ReadReport, found: &mut Found) {
-    for lost in read.losses() {
-        found.push(Diagnostic::new(
-            "sheet.not-kept",
-            Severity::Warning,
-            format!("Not kept from the file that was opened: {}.", lost.trim_end_matches('.')),
-        ));
+/// What a save leaves out of the file or puts there otherwise (`sheet.not-kept`): what reading the
+/// file left out and the save does too, the pivot tables whose source is gone, and what an Excel file
+/// cannot have as the workbook has it. What the file keeps without the editor showing it, and what is
+/// lost without a cell or a page changing, is for information.
+fn not_kept(wb: &Workbook, saved: &Saved, found: &mut Found) {
+    let mut push = |severity: Severity, told: String| found.push(Diagnostic::new("sheet.not-kept", severity, told));
+    for lost in saved.lost() {
+        push(Severity::Warning, format!("Not kept from the file that was opened: {lost}."));
+    }
+    for (how, told) in conversions(wb, &saved.converted) {
+        let slight = matches!(how, Conversion::InkPressure | Conversion::ChartStyle);
+        push(if slight { Severity::Info } else { Severity::Warning }, told);
+    }
+    for kept in &saved.kept {
+        push(Severity::Info, format!("Not shown here, and kept in the file: {}.", kept.trim_end_matches('.')));
+    }
+    for note in &saved.notes {
+        push(Severity::Info, format!("{}.", note.trim_end_matches('.')));
     }
     for (on, pivot, told) in plain_pivots(wb) {
         found.push(Diagnostic::new("sheet.not-kept", Severity::Warning, told).on(at(on, pivot.anchor.a1())));
-    }
-    for note in &read.notes {
-        found.push(Diagnostic::new("sheet.not-kept", Severity::Info, format!("{}.", note.trim_end_matches('.'))));
     }
 }
 
@@ -78,51 +130,43 @@ fn plain_pivots(wb: &Workbook) -> impl Iterator<Item = (&Sheet, &PivotTable, Str
     })
 }
 
-/// What an Excel workbook made of this one (`file.export` to `.xlsx` or `.xltx`) does not hold.
-pub struct LeftOut {
-    /// A line each; none when the file holds all of it.
-    lines: Vec<String>,
-    /// Some of it is certainly not in the file. Of what the workbook does not have of the file that was
-    /// opened, that one's part may still hold it.
-    sure: bool,
-}
+/// What an Excel workbook made of this one (`file.export` to `.xlsx` or `.xltx`) does not hold, a line
+/// each; none when the file holds all of it.
+pub struct LeftOut(Vec<String>);
 
 impl LeftOut {
     /// The `note` of the answer.
     pub fn note(&self) -> Option<String> {
-        (!self.lines.is_empty()).then(|| self.lines.join(" "))
+        (!self.0.is_empty()).then(|| self.0.join(" "))
     }
 
     /// What the person who exports it in the editor is told.
     pub fn notice(&self) -> Option<String> {
-        let does = if self.sure { "does" } else { "may" };
-        (!self.lines.is_empty()).then(|| format!("The Excel file {does} not hold all of this workbook:\n{}", self.lines.join("\n")))
+        (!self.0.is_empty()).then(|| format!("The Excel file does not hold all of this workbook:\n{}", self.0.join("\n")))
     }
 }
 
-/// What such a file of `format` does not hold, with what its writer had to `converted`.
-pub fn left_out(wb: &Workbook, read: &ReadReport, converted: &[Converted], format: &str) -> LeftOut {
+/// What the file of `format` that was `written` of the workbook does not hold.
+pub fn left_out(wb: &Workbook, written: &Saved, format: &str) -> LeftOut {
     const TOLD: usize = 5;
     let mut lines: Vec<String> = Vec::new();
     if wb.kept.has_macros() {
         lines.push(format!("The workbook's macros are left out: a .{format} file holds none."));
     }
     lines.extend(plain_pivots(wb).map(|(_, _, told)| told));
-    let conversions = conversions(wb, converted);
-    let sure = !lines.is_empty() || !conversions.is_empty();
-    lines.extend(read.losses().map(|lost| format!("May be left out, of the file that was opened: {}.", lost.trim_end_matches('.'))));
+    lines.extend(written.lost().map(|lost| format!("Left out, of the file that was opened: {lost}.")));
     let more = lines.len().saturating_sub(TOLD);
     lines.truncate(TOLD);
     if more > 0 {
         lines.push(format!("And {more} more, which sheet_check lists."));
     }
-    lines.extend(conversions);
-    LeftOut { lines, sure }
+    lines.extend(conversions(wb, &written.converted).into_iter().map(|(_, told)| told));
+    LeftOut(lines)
 }
 
 /// What the writer of an Excel file had to put there otherwise than the workbook has it, a line for
 /// each kind with the first of them.
-fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
+fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<(Conversion, String)> {
     const TOLD: usize = 5;
     let place = |it: &Converted| {
         let sheet = wb.sheet(it.sheet)?;
@@ -152,7 +196,7 @@ fn conversions(wb: &Workbook, converted: &[Converted]) -> Vec<String> {
         let places: Vec<String> = converted.iter().filter(|it| it.how == how).filter_map(place).collect();
         let more = places.len().saturating_sub(TOLD);
         let more = if more > 0 { format!(", … (+{more})") } else { String::new() };
-        (!places.is_empty()).then(|| format!("{said}: {}{more}.", places.get(..TOLD).unwrap_or(&places).join(", ")))
+        (!places.is_empty()).then(|| (how, format!("{said}: {}{more}.", places.get(..TOLD).unwrap_or(&places).join(", "))))
     });
     lines.collect()
 }
@@ -434,7 +478,7 @@ mod tests {
 
     /// The check as a host that added no fonts sees it (other tests add fonts to the process).
     fn check(wb: &Workbook) -> Vec<Diagnostic> {
-        super::check_with(wb, &ReadReport::default(), &Faces::load().unwrap(), false)
+        super::check_with(wb, &super::Saved::default(), &Faces::load().unwrap(), false)
     }
 
     fn codes(found: &[Diagnostic]) -> Vec<&str> {

@@ -74,11 +74,6 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
             detail: "The workbook's macros (its VBA project) are left out: an .xlsx workbook cannot hold them.".into(),
         });
     }
-    lossy.extend(
-        read.read
-            .losses()
-            .map(|lost| Lossy { code: "content_not_kept".into(), detail: format!("Not kept from the template: {}.", lost.trim_end_matches('.')) }),
-    );
     // TI4: nothing of the template's past.
     wb.props.created = params.now.clone();
     wb.props.modified = params.now.clone();
@@ -104,6 +99,8 @@ pub(crate) fn instantiate_format(bytes: &[u8], format: &str, params: &Instantiat
     }
     // What the new workbook does not change is as the template has it.
     let bytes = read.opened.new_from(&wb, &format!("instance.{written}")).map_err(|error| TemplateError::invalid(error.to_string()))?;
+    let saved = crate::check::Saved::written(&read.read, &bytes, Vec::new());
+    lossy.extend(saved.lost().map(|lost| Lossy { code: "content_not_kept".into(), detail: format!("Not kept from the template: {lost}.") }));
     Ok(InstantiatedFormat { bytes, format: written.to_owned(), lossy, properties })
 }
 

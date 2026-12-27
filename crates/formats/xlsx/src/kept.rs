@@ -355,11 +355,13 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                 match crate::xml::unprefixed(element) {
                     Some(element) if parsed().is_some_and(|el| !own(&el)) => out.push(element),
                     Some(_) => {}
-                    None => cx.warn(format!("sheet \"{sheet}\": only the headers and footers of its odd pages are kept in the file")),
+                    None => cx.warn(format!(
+                        "sheet \"{sheet}\": the headers and footers of its first and even pages are written in a way Sheet does not read"
+                    )),
                 }
             }
-            "customSheetViews" => cx.note(format!("sheet \"{sheet}\": its custom views are not kept in the file")),
-            "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\": the pictures in its headers and footers are not kept in the file")),
+            "customSheetViews" => cx.note(format!("sheet \"{sheet}\" has custom views, which Sheet does not show")),
+            "legacyDrawingHF" => cx.warn(format!("sheet \"{sheet}\" has pictures in its headers and footers, which Sheet does not show")),
             _ => {
                 let Some((_, what)) = ELEMENTS.iter().find(|(own, _)| *own == name) else { continue };
                 match crate::xml::unprefixed(element) {
@@ -372,8 +374,10 @@ fn own_elements(cx: &mut Ctx<'_>, raw: &str, sheet: &str) -> Vec<String> {
                         }
                     }
                     // How the rows were sorted last: they stay as they are.
-                    None if name == "sortState" => cx.note(format!("sheet \"{sheet}\": the way it was last sorted is not kept in the file")),
-                    None => cx.warn(format!("sheet \"{sheet}\": its {name} could not be kept in the file")),
+                    None if name == "sortState" => {
+                        cx.note(format!("sheet \"{sheet}\": how it was last sorted is written in a way Sheet does not read"))
+                    }
+                    None => cx.warn(format!("sheet \"{sheet}\": its {name} is written in a way Sheet does not read")),
                 }
             }
         }

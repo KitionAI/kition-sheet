@@ -7,6 +7,7 @@
 use std::time::{Duration, Instant};
 
 use kition_kit::KitDocument;
+use kition_kit::diagnostics::Severity;
 use kition_kit::kdm::Origin;
 use kition_sheet_engine::core::{CellRef, Value as CellValue};
 use kition_sheet_engine::model::{Cell, KeptPart, KeptParts, KeptRel, LineInfo, Workbook};
@@ -368,6 +369,30 @@ fn an_export_as_an_excel_workbook_names_what_it_converts() {
     let told = notice(&doc);
     assert!(told.starts_with("The Excel file does not hold all of this workbook:\n") && told.lines().count() == 4, "{told}");
     assert!(exported(&mut copy).1.get("note").is_none() && notice(&copy).is_empty(), "that file has all that is in it");
+}
+
+/// `sheet_check` says what a save as an Excel file changes, as the note of an export does, for a
+/// workbook in a file of that kind and for no `.ksheet`.
+#[test]
+fn the_check_says_what_an_excel_file_has_otherwise() {
+    let mut doc = SheetDocument::create("Figures.xlsx", 0, 0).unwrap();
+    doc.execute("range.setValues", json!({ "range": "D1", "values": [["#SPILL!"], [4]] })).unwrap();
+    doc.execute("icon.insert", json!({ "name": "check", "at": "F2" })).unwrap();
+    let points = json!([[400, 100, 0.9], [460, 130, 0.4]]);
+    doc.execute("drawing.ink", json!({ "strokes": [{ "points": points, "tool": "pen", "width": 2 }] })).unwrap();
+    let told = |doc: &SheetDocument| {
+        let told = doc.check().into_iter().filter(|told| told.code == "sheet.not-kept");
+        told.map(|told| (told.severity, told.message)).collect::<Vec<_>>()
+    };
+    let found = told(&doc);
+    let (_, answer) = exported(&mut doc);
+    assert_eq!(found.iter().map(|(_, told)| told.as_str()).collect::<Vec<_>>().join(" "), answer["note"], "as the export says");
+    assert_eq!(found.iter().map(|(severity, _)| *severity).collect::<Vec<_>>(), [Severity::Warning, Severity::Warning, Severity::Info]);
+    // Saved and opened again, that is what the file has; and a .ksheet has all of it.
+    let again = SheetDocument::open("Figures.xlsx", &doc.save(Some("Figures.xlsx")).unwrap()).unwrap();
+    assert_eq!(told(&again), []);
+    let own = SheetDocument::open("Figures.ksheet", &doc.save(Some("Figures.ksheet")).unwrap()).unwrap();
+    assert_eq!(told(&own), []);
 }
 
 const LONG: &str = "Total revenue for Q1 2026 in all regions";

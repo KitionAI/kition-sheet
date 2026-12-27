@@ -86,6 +86,13 @@ pub struct ReadReport {
     /// Those of `warnings` nobody needs to act on: the file keeps what they tell of, or loses
     /// something that changes no cell and no page (custom views, phonetic guides, the last sort).
     pub notes: Vec<String>,
+    /// How often each kind of `warnings` was met ([`kind`]).
+    met: std::collections::HashMap<String, usize>,
+}
+
+/// A warning without the name of the sheet it begins with, which may be another one by the time.
+fn kind(warning: &str) -> &str {
+    warning.strip_prefix("sheet \"").and_then(|rest| rest.rsplit_once('"')).map_or(warning, |(_, told)| told)
 }
 
 /// Most losses, and most notes, a report holds.
@@ -94,6 +101,7 @@ const MOST: usize = 1000;
 impl ReadReport {
     pub(crate) fn warn(&mut self, msg: impl Into<String>) {
         let m = msg.into();
+        *self.met.entry(kind(&m).to_owned()).or_default() += 1;
         // Counted apart from the notes, which never push a loss out.
         if self.warnings.len().saturating_sub(self.notes.len()) < MOST && !self.warnings.contains(&m) {
             self.warnings.push(m);
@@ -112,6 +120,13 @@ impl ReadReport {
     /// and a save may leave it out of the file.
     pub fn losses(&self) -> impl Iterator<Item = &String> {
         self.warnings.iter().filter(|warning| !self.notes.contains(warning))
+    }
+
+    /// Those of [`ReadReport::losses`] that a file written over the one this is of has no more, or has
+    /// less of: `now` is the report of reading that file.
+    pub fn lost_in<'a>(&'a self, now: &'a ReadReport) -> impl Iterator<Item = &'a String> {
+        let met = |report: &ReadReport, loss: &str| report.met.get(kind(loss)).copied().unwrap_or_default();
+        self.losses().filter(move |loss| met(now, loss) < met(self, loss))
     }
 }
 

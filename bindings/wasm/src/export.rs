@@ -151,7 +151,8 @@ impl SheetDocument {
         // The whole workbook in an Excel file: what of it is not there.
         if matches!(format.as_str(), "xlsx" | "xltx") {
             let state = self.doc_state()?;
-            let left_out = check::left_out(&state.wb, &state.read, &converted, &format);
+            let bytes = text(&answer, "data").and_then(kition_sheet_engine::io::base64_decode).unwrap_or_default();
+            let left_out = check::left_out(&state.wb, &check::Saved::written(&state.read, &bytes, converted), &format);
             if let Some(note) = left_out.note() {
                 answer["note"] = json!(note);
             }

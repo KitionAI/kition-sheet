@@ -2742,7 +2742,7 @@ impl KitDocument for SheetDocument {
 
     /// What is wrong with the workbook (KHP A21): see [`check`].
     fn check(&self) -> Vec<kition_kit::diagnostics::Diagnostic> {
-        self.session.active().map(|st| check::check(&st.wb, &st.read, &self.faces)).unwrap_or_default()
+        self.session.active().map(|st| check::check(&st.wb, &check::Saved::of(st), &self.faces)).unwrap_or_default()
     }
 
     /// The font families the workbook's text is drawn with (engine contract E9b): what its host is

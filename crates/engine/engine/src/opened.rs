@@ -152,6 +152,11 @@ impl Opened {
         Ok(Some(bytes.to_vec()))
     }
 
+    /// What kind of Excel file it is (`"xlsm"`); `None` where there is none.
+    pub fn format(&self) -> Option<String> {
+        self.source.borrow().file().map(|file| file.format.to_string())
+    }
+
     /// `wb`, a new workbook made from the one of this file, as the Excel file `path` names: the
     /// sheets, charts and pictures that are the same are the file's.
     pub fn new_from(&self, wb: &Workbook, path: &str) -> Result<Vec<u8>> {
