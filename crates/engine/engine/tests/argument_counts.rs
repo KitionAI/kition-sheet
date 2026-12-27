@@ -25,8 +25,7 @@ fn a_formula_with_a_wrong_argument_count_is_refused() {
     let mut s = session();
     for (formula, says) in [
         ("=ROUND(2.5,0,1)", "ROUND takes 2 arguments, not 3"),
-        ("=IF(1,2,3,4)", "IF takes 1 to 3 arguments, not 4"),
-        ("=IF()", "IF takes 1 to 3 arguments, not 0"),
+        ("=IF(1,2,3,4)", "IF takes 2 to 3 arguments, not 4"),
         ("=LEFT(\"a\",1,2)", "LEFT takes 1 to 2 arguments, not 3"),
         ("=SUM()", "SUM takes at least 1 argument, not 0"),
         ("=LEN(\"a\",\"b\")", "LEN takes 1 argument, not 2"),
@@ -71,7 +70,6 @@ fn formulas_excel_takes_are_still_entered() {
         "=ROUND(2.5,0)",
         "=ROUND(,)",
         "=IF(1,)",
-        "=IF(TRUE)",
         "=LET(sum,LAMBDA(x,x*2),sum(3))+SUM(1)",
         "=SUM(,)",
         "=PI()",

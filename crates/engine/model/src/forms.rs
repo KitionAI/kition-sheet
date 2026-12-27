@@ -131,16 +131,10 @@ pub(crate) mod count_or_ratio {
 pub mod operand {
     use super::*;
 
-    /// Whether `text` types as a number into a cell.
-    fn is_number(text: &str) -> bool {
-        use kition_sheet_core::{DateSystem, Value, parse::parse_input};
-        matches!(parse_input(text, DateSystem::D1900).value, Value::Number(_))
-    }
-
     /// The formula text a typed operand stands for: a number or `=formula` as it is (without the
     /// `=`), any other text quoted.
     pub fn formula(input: &str) -> String {
-        if is_number(input) || input.starts_with('=') {
+        if kition_sheet_core::parse::parse_number_text(input).is_some() || input.starts_with('=') {
             input.trim_start_matches('=').to_string()
         } else {
             format!("\"{}\"", input.replace('"', "\"\""))
@@ -149,7 +143,7 @@ pub mod operand {
 
     /// The typed form of an operand's formula text (the inverse of [`formula`]).
     pub fn input(formula: &str) -> String {
-        if is_number(formula) {
+        if kition_sheet_core::parse::parse_number_text(formula).is_some() {
             return formula.to_string();
         }
         let literal = formula
@@ -158,7 +152,7 @@ pub mod operand {
             .filter(|inner| !inner.replace("\"\"", "").contains('"'))
             .map(|inner| inner.replace("\"\"", "\""));
         match literal {
-            Some(text) if !is_number(&text) && !text.starts_with('=') => text,
+            Some(text) if kition_sheet_core::parse::parse_number_text(&text).is_none() && !text.starts_with('=') => text,
             _ => format!("={formula}"),
         }
     }

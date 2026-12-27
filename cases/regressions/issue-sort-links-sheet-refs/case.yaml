@@ -1,7 +1,7 @@
 format: 1
 id: regressions/issue-sort-links-sheet-refs
 feature: sheet.formulas.references
-intent: "Sorting rows or columns moves each cell's link with the cell and leaves a link beside the sorted range where it is; a moved formula still reads the same cells of the other sheets it names, and a relative reference to its own row or column follows it, also when it names the sorted sheet; a filter shows the rows by the values after the sort; one undo brings all back."
+intent: "Sorting rows or columns moves each cell's link with the cell and leaves a link beside the sorted range where it is; a moved formula shifts only its references without a sheet name, so those that name a sheet still read the same cells; one undo brings all back."
 layer: gate
 dimension: function
 source:

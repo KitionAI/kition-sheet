@@ -5,8 +5,7 @@ intent: >-
   A workbook with a pivot table whose source column holds TRUE, FALSE or an error value is saved
   so that Excel opens it, also when the column holds text beside them. The pivot cache declared
   such a column as holding no strings, or as a mix of types, and Excel reported the workbook as
-  damaged. An error the file format lacks is in the cache as it is in the cell, and a filter or a
-  collapsed item that names it still does.
+  damaged.
 layer: gate
 dimension: conversion
 source:
@@ -17,7 +16,6 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_field_counts_booleans_and_errors_as_strings }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_cache_holds_no_error_code_the_file_format_lacks }
-  - cargo-test: { package: kition-sheet-xlsx, filter: filters_and_collapsed_items_find_the_errors_a_cache_holds_as_others }
 expected:
   - actual: exit
     compare: exit

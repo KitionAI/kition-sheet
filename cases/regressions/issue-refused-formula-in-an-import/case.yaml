@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-refused-formula-in-an-import
+feature: sheet.cells.entry
+intent: >-
+  A text import with a formula that is refused makes no sheet, and a formula that Text to Columns, a
+  paste or Replace keeps as text has the formats of its cell. The import left an empty sheet and an
+  undo step, and the text lost the formats. A name that LET gives is what it was given only inside
+  that LET.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of a text import whose second row holds =SUM()"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_refused_import_leaves_no_sheet }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_formula_kept_as_text_has_the_formats_of_its_cell }
+  - cargo-test: { package: kition-sheet-engine, test: argument_counts, filter: a_formula_with_a_wrong_argument_count_is_refused }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

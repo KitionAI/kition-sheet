@@ -3,9 +3,7 @@ id: regressions/issue-paste-links
 feature: sheet.edit.clipboard
 intent: >-
   Cut and paste left a cell's link on the empty cell, and copy and paste made no copy of it. A link
-  goes with its cell, as a note does: once when the block is dragged over cells of its own, and to
-  each cell an area is filled with. A cut that would land past the edge of the sheet is refused and
-  changes nothing, and Paste Link copies no link.
+  goes with its cell, as a note does.
 layer: gate
 source:
   kind: synthetic

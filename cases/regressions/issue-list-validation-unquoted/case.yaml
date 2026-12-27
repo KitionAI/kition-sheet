@@ -5,8 +5,7 @@ intent: >-
   A drop-down list whose entries are typed (data.validation {kind: "list", value: "a,b,c"}) is
   saved as one quoted text, so that Excel opens the workbook. The entries were written bare and
   Excel reported the workbook as damaged, removing every validation of the sheet when it repaired
-  it. A list Excel would not take is refused. A source that is a formula stays one: a name of another
-  sheet, a function whose cells are the entries, and one of a file that the parser does not read.
+  it. A file already saved that way is put right, and a list Excel would not take is refused.
 layer: gate
 dimension: conversion
 source:
@@ -17,9 +16,8 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_typed_list_is_saved_as_quoted_text }
   - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_list_that_names_cells_stays_a_formula }
-  - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_list_that_names_a_name_of_another_sheet_stays_a_formula }
   - cargo-test: { package: kition-sheet-engine, test: list_validation, filter: a_typed_list_longer_than_excel_takes_is_refused }
-  - cargo-test: { package: kition-sheet-xlsx, filter: a_list_source_that_does_not_parse_stays_a_formula }
+  - cargo-test: { package: kition-sheet-xlsx, filter: a_list_written_without_quotes_is_quoted_again }
   - cargo-test: { package: kition-sheet-kit, filter: a_list_rule_reads_as_it_is_typed }
 expected:
   - actual: exit

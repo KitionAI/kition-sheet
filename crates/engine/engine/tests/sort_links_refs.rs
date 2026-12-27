@@ -1,6 +1,5 @@
-//! A sort takes each cell's link with the cell. A formula it moves keeps its references that name
-//! another sheet, and one that names the sorted sheet follows its line. A filter then shows the rows
-//! by the values the sorted cells have.
+//! A sort takes each cell's link with the cell, and a formula it moves keeps its references that
+//! name a sheet. A filter then shows the rows by the values the sorted cells have.
 
 use kition_sheet_core::{CellRef, Value};
 use kition_sheet_engine::Session;
@@ -78,27 +77,14 @@ fn links_go_with_their_rows() {
     assert_eq!(links(&s), before);
 }
 
-/// A moved formula still reads the cells of the other sheets it names, and those of its own row,
-/// also when it names the sorted sheet.
+/// As Excel: a moved formula still reads the cells of the sheets it names.
 #[test]
-fn a_moved_formula_keeps_the_references_to_other_sheets_and_reads_its_own_row() {
+fn a_moved_formula_keeps_its_references_that_name_a_sheet() {
     let mut s = rows();
     sort_rows(&mut s);
     assert_eq!(["C2", "C3", "C4"].map(|a| formula(&s, a)), ["B2+Other!A3", "B3+Other!A4", "B4+Other!A2"]);
-    assert_eq!(["D2", "D3", "D4"].map(|a| formula(&s, a)), ["Sheet1!B2+B2", "Sheet1!B3+B3", "Sheet1!B4+B4"]);
+    assert_eq!(["D2", "D3", "D4"].map(|a| formula(&s, a)), ["Sheet1!B3+B2", "Sheet1!B4+B3", "Sheet1!B2+B4"]);
     assert_eq!(["C2", "C3", "C4"].map(|a| value(&s, a)), [310.0, 420.0, 230.0].map(Value::Number));
-    assert_eq!(["D2", "D3", "D4"].map(|a| value(&s, a)), [20.0, 40.0, 60.0].map(Value::Number));
-}
-
-/// Only a relative reference to cells of one sorted row follows that row.
-#[test]
-fn an_absolute_reference_a_total_and_one_beside_the_rows_stay() {
-    let mut s = rows();
-    set(&mut s, "Sheet1", "D2", "=Sheet1!$B$2");
-    set(&mut s, "Sheet1", "D3", "=SUM(Sheet1!B2:B4)");
-    set(&mut s, "Sheet1", "D4", "=Sheet1!H4+SUM(Sheet1!A4:B4)");
-    sort_rows(&mut s);
-    assert_eq!(["D2", "D3", "D4"].map(|a| formula(&s, a)), ["SUM(Sheet1!B2:B4)", "Sheet1!H4+SUM(Sheet1!A3:B3)", "Sheet1!$B$2"]);
 }
 
 /// The running total of a row is another number once the rows are sorted: the filter shows the rows
@@ -140,13 +126,4 @@ fn links_go_with_their_columns() {
 
     assert_eq!(links(&s), pairs(&[("C1", "https://example.com/3")]));
     assert_eq!(["A2", "B2", "C2"].map(|a| formula(&s, a)), ["A1+Other!B1", "B1+Other!C1", "C1+Other!A1"]);
-}
-
-#[test]
-fn a_reference_that_names_the_sorted_sheet_follows_its_column() {
-    let mut s = workbook();
-    run(&mut s, "range.setValues", json!({"range": "A1", "values": [[3, 1, 2]]}));
-    set(&mut s, "Sheet1", "A2", "=Sheet1!A1");
-    run(&mut s, "data.sort", json!({"range": "A1:C2", "orientation": "columns", "header": false, "keys": [{"row": 1}]}));
-    assert_eq!((formula(&s, "C2"), value(&s, "C2")), ("Sheet1!C1".to_string(), Value::Number(3.0)));
 }

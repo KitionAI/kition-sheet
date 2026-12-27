@@ -37,8 +37,6 @@ fn counts(name: &str) -> Option<(usize, usize)> {
         "OFFSET" => (3, 5),
         "SUBTOTAL" => (2, MOST),
         "TEXT" => (2, 2),
-        // The evaluator takes IF without its values, as files have it.
-        "IF" => (1, 3),
         // Excel asks for more than the library's own evaluation does.
         "ACCRINTM" => (4, 5),
         "MIN" => (1, MOST),

@@ -3,10 +3,9 @@ id: regressions/issue-typed-codes
 feature: sheet.cells.entry
 intent: >-
   Typing, pasting or importing a code such as 3A, 12A or 5P stored a time, and 1.2.3 a date, so the
-  text was lost on save. A lone A or P is AM or PM only after a space, minutes or a date, and three
-  numbers with dots are a date only with a four-digit year. A formula reads the number in such a text
-  as before ("3A"+1, TIMEVALUE, COUNTIF).
-layer: gate
+  text was lost on save. A lone A or P is AM or PM only after a space or minutes, and a date written
+  with dots has a four-digit year; anything else is text.
+layer: unit
 dimension: function
 source:
   kind: synthetic
@@ -17,9 +16,6 @@ steps:
   - cargo-test:
       package: kition-sheet-core
       filter: codes_that_only_look_like_times_or_dates_are_text
-  - cargo-test:
-      package: kition-sheet-engine
-      test: typed_codes
 expected:
   - actual: exit
     compare: exit

@@ -886,7 +886,7 @@ features:
     status: has
     commands: [formula.functions, formula.evaluate, file.inspect, sheet.read, cell.get, select.stats, history.list, app.commands]
     requirements: [AX13]
-    cases: [sheet.agent.observe/best-region, sheet.agent.observe/whole-workbook, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor, regressions/issue-summary-is-a-size, regressions/issue-inspect-formula-ranges, regressions/issue-sheet-read-cost]
+    cases: [sheet.agent.observe/best-region, sheet.agent.observe/whole-workbook, regressions/issue-6, regressions/issue-agent-reads-repaint, regressions/issue-agent-reads-repaint-editor, regressions/issue-summary-is-a-size, regressions/issue-inspect-formula-ranges, regressions/issue-sheet-read-cost, regressions/issue-inspect-cell-with-many-rules]
     since: "2026-11-17"
   - id: sheet.agent.act
     title: An agent adds formulas and rows
@@ -979,10 +979,10 @@ features:
     priority: P0
     status: has
     commands: [cell.set, cell.formatText, range.setValues, range.fill, edit.beginEdit, cell.toggleCheckbox, command.runLine]
-    paths: [crates/engine/core/src/parse.rs, crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
+    paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/cmd/extra.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for text, numbers, booleans and formulas (arithmetic, SUM, IF, CONCAT); the feature's other commands are covered by engine tests only.
-    cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-typed-codes, regressions/issue-excel-limits, regressions/issue-formula-argument-count]
+    cases: [sheet.cells.entry/save-reopen, regressions/issue-4, regressions/issue-typed-codes, regressions/issue-excel-limits, regressions/issue-formula-argument-count, regressions/issue-entry-past-a-limit-stays-typed, regressions/issue-refused-formula-in-an-import]
     since: "2026-11-17"
   - id: sheet.cells.selection
     title: "Select cells, rows, columns and regions; go to"
@@ -1004,7 +1004,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-links-of-a-moved-block]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"
@@ -1136,7 +1136,7 @@ features:
     paths: [crates/engine/engine/src/cmd/pivot.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, regressions/issue-pivot-bool-error-source]
+    cases: [regressions/issue-pivot-place, sheet.pivot.tables/save-reopen, regressions/issue-pivot-bool-error-source, regressions/issue-pivot-filter-of-an-error-item]
     since: "2026-11-17"
   - id: sheet.review.comments
     title: "Notes and threaded comments"
@@ -1249,7 +1249,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, sheet.data.sort-filter/save-reopen]
+    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, sheet.data.sort-filter/save-reopen, regressions/issue-filter-after-a-sort]
     since: "2026-11-17"
   - id: sheet.data.tools
     title: "Text to columns, data validation, outline, subtotals and consolidate"
@@ -1260,7 +1260,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, crates/engine/engine/src/cmd/whatif.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-8, regressions/issue-validation-number-bounds, sheet.data.tools/save-reopen, regressions/issue-list-validation-unquoted]
+    cases: [regressions/issue-8, regressions/issue-validation-number-bounds, sheet.data.tools/save-reopen, regressions/issue-list-validation-unquoted, regressions/issue-list-of-a-sheet-name-or-a-function]
     since: "2026-11-17"
   - id: sheet.data.import
     title: "Import from text and CSV, tables and ranges; queries and refresh"
@@ -1346,7 +1346,7 @@ features:
     paths: [crates/engine/engine/src/cmd/formulas.rs, bindings/wasm/src/check.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Save and reopen as .xlsx is proven by command for defining a name and using it in a formula; the feature's other commands are covered by engine tests only.
-    cases: [sheet.formulas.names/save-reopen, regressions/issue-name-without-sheet]
+    cases: [sheet.formulas.names/save-reopen, regressions/issue-name-without-sheet, regressions/issue-name-of-a-sheet-that-needs-quotes]
     since: "2026-11-17"
   - id: sheet.formulas.auditing
     title: "Trace precedents and dependents, show formulas, error checking, evaluation, watch window and calculation"

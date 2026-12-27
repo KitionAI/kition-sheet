@@ -211,19 +211,18 @@ fn strict_namespace_and_shared_strings() {
     assert!(rep.warnings.iter().any(|w| w.contains("shared strings")));
 }
 
-/// The source of a list is a quoted text or a formula. One this reader's parser does not know, with
-/// a reference into another workbook, is a formula too, and is written as it was.
+/// Entries a file holds without quotes, which Excel refuses, are quoted again; a formula stays one.
 #[test]
-fn a_list_source_that_does_not_parse_stays_a_formula() {
-    let sources = ["\"Yes,No\"", "$B$1:$B$3", "[1]Sheet1!$A$1:$A$3", "OFFSET([1]Sheet1!$A$1,0,0,3,1)"];
-    let rules: String =
-        sources.iter().map(|f| format!(r#"<dataValidation type="list" sqref="A1"><formula1>{f}</formula1></dataValidation>"#)).collect();
-    let body = format!(r#"<sheetData/><dataValidations count="4">{rules}</dataValidations>"#);
-    let (wb, _) = read_xlsx(&minimal(&body, &[], "", "")).unwrap();
-    let read = |wb: &Workbook| wb.sheet(0).unwrap().validations.iter().map(|v| v.f1.clone()).collect::<Vec<_>>();
-    assert_eq!(read(&wb), sources.map(|f| if f.starts_with('"') { f.to_owned() } else { format!("={f}") }));
+fn a_list_written_without_quotes_is_quoted_again() {
+    let body = r#"<sheetData/><dataValidations count="4"><dataValidation type="list" sqref="A1"><formula1>Yes,No</formula1></dataValidation><dataValidation type="list" sqref="A2"><formula1>是,否</formula1></dataValidation><dataValidation type="list" sqref="A3"><formula1>$B$1:$B$3</formula1></dataValidation><dataValidation type="list" sqref="A4"><formula1>[1]Sheet1!$A$1:$A$3</formula1></dataValidation></dataValidations>"#;
+    let (mut wb, _) = read_xlsx(&minimal(body, &[], "", "")).unwrap();
+    let rules = |wb: &Workbook| wb.sheet(0).unwrap().validations.iter().map(|v| v.f1.clone()).collect::<Vec<_>>();
+    let quoted = ["\"Yes,No\"", "\"是,否\"", "=$B$1:$B$3", "=[1]Sheet1!$A$1:$A$3"];
+    assert_eq!(rules(&wb), quoted);
+    // A rule holding bare entries (a `.ksheet` saved with them) is written quoted too.
+    wb.sheet_mut(0).unwrap().validations[0].f1 = "Yes,No".into();
     let (back, _) = read_xlsx(&write_xlsx(&wb).unwrap()).unwrap();
-    assert_eq!(read(&back), read(&wb));
+    assert_eq!(rules(&back), quoted);
 }
 
 #[test]
