@@ -71,7 +71,8 @@ impl Saved {
         let name = format!("x.{}", state.opened.format().as_deref().unwrap_or("xlsx"));
         match io::converted(|| io::copy_bytes(state, &name)) {
             (Ok(bytes), converted) => Saved::written(&state.read, &bytes, converted),
-            (Err(_), _) => Saved::not_looked_at(&state.read, Vec::new()),
+            // Nobody can look into it; what it would have otherwise is told as of a file of its own.
+            (Err(_), _) => Saved::not_looked_at(&state.read, io::converted(|| io::save_bytes(&state.wb, "x.xlsx")).1),
         }
     }
 
@@ -529,7 +530,7 @@ mod tests {
     use std::sync::Arc;
 
     use kition_sheet_engine::core::{CellRef, RangeRef};
-    use kition_sheet_engine::model::{Cell, DefinedName, Formula};
+    use kition_sheet_engine::model::{Cell, CellPicture, DefinedName, Formula};
 
     use super::*;
 
@@ -576,6 +577,26 @@ mod tests {
         // Nor is it read again where there is nothing to look for.
         let saved = Saved::written(&ReadReport::default(), b"no workbook", Vec::new());
         assert_eq!((saved.lost().count(), saved.unknown().count()), (0, 0));
+    }
+
+    /// Of a workbook that cannot be written as an Excel file it is said all the same what such a file has
+    /// otherwise: here a picture in a cell is no picture, or stands where a formula does.
+    #[test]
+    fn what_is_converted_is_told_where_no_file_can_be_written() {
+        for formula in [false, true] {
+            let wb = book(|sheet, _| {
+                sheet.cells.set(cell("A1"), Cell::value(Value::Error(CellError::Spill)));
+                let picture = CellPicture { data: vec![1, 2, 3], mime: "image/png".into(), alt: String::new() };
+                sheet.set_picture(cell("B2"), Arc::new(picture));
+                if formula {
+                    sheet.cells.set(cell("B2"), Cell::formula(Formula::new("=A3")));
+                }
+            });
+            assert!(io::save_bytes(&wb, "x.xlsx").is_err());
+            let state = DocState::new(wb, None, "Book.xlsx".into());
+            let told = "An Excel file has no code for the error values of these cells, which are saved as others: Data!A1 (#SPILL! → #VALUE!).";
+            assert_eq!(super::conversions(&state.wb, &Saved::of(&state).converted), [(Conversion::ErrorValue, told.to_owned())]);
+        }
     }
 
     #[test]

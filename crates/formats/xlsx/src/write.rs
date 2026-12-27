@@ -261,9 +261,6 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
     if wb.sheets.is_empty() {
         return Err(IoError::Format("a workbook needs at least one sheet".into()));
     }
-    if wb.sheets.iter().any(|sheet| sheet.cell_pictures.keys().any(|c| sheet.cell(*c).is_some_and(|cell| cell.formula.is_some()))) {
-        return Err(IoError::Format("a static cell picture cannot also contain a formula".into()));
-    }
     out.default_type("rels", "application/vnd.openxmlformats-package.relationships+xml");
     out.default_type("xml", "application/xml");
 
@@ -309,6 +306,10 @@ pub(crate) fn write_parts(wb: &Workbook, main: &str, macros: bool, mut out: Out)
         };
         let name: String = sheet.name.chars().take(31).collect();
         sheets_xml.push(format!("<sheet name=\"{}\" sheetId=\"{id}\"{state} r:id=\"{rid}\"/>", esc_attr(&name)));
+    }
+    // Asked once the sheets are written: what they have otherwise is known then ([`crate::converted`]).
+    if wb.sheets.iter().any(|sheet| sheet.cell_pictures.keys().any(|c| sheet.cell(*c).is_some_and(|cell| cell.formula.is_some()))) {
+        return Err(IoError::Format("a static cell picture cannot also contain a formula".into()));
     }
 
     // Defined names, then print areas and titles.

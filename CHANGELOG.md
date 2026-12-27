@@ -129,6 +129,7 @@
 - - `drawing.insert` of a chart takes `placement.mode` (moveAndSize, moveOnly, absolute), as that of a picture and a shape does.
 - Form controls and the boxes of notes are read from files that write their attributes in single quotes.
 - Check boxes, buttons and lists that an Excel file has on a sheet go with their cells when rows and columns are inserted and deleted, as the file says, and the cells they are linked to follow.
+- `sheet_check` says what an Excel file has otherwise than the workbook also when the workbook cannot be written as one.
 
 ## 0.2.2026122601
 

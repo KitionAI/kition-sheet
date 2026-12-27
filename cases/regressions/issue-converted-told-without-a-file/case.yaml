@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-converted-told-without-a-file
+feature: sheet.editor.workbook-files
+intent: >-
+  Where a workbook could not be written as an Excel file, for a picture in a cell that is none or
+  that stands where a formula does, sheet_check said what of the opened file may be lost and not
+  what an Excel file would have otherwise than the workbook. It says both.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, filter: what_is_converted_is_told_where_no_file_can_be_written }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
