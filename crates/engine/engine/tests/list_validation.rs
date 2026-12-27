@@ -70,6 +70,29 @@ fn a_list_that_names_cells_stays_a_formula() {
     }
     list(&mut s, "Options");
     assert!(accepts(&mut s, "y") && !accepts(&mut s, "Options"));
+    // The cells a function answers, not the pieces of the formula between its commas.
+    list(&mut s, "=OFFSET($A$1,0,0,3,1)");
+    assert!(accepts(&mut s, "y") && !accepts(&mut s, "0"));
+}
+
+/// A name that a sheet has for itself is given with the sheet, from any other one.
+#[test]
+fn a_list_that_names_a_name_of_another_sheet_stays_a_formula() {
+    let mut s = session();
+    for name in ["Lists", "Price list"] {
+        s.execute("sheet.insert", json!({"name": name})).unwrap();
+        s.execute("range.setValues", json!({"range": "A1:A2", "values": [["Red"], ["Blue"]]})).unwrap();
+        s.execute("name.define", json!({"name": "Options", "refersTo": "=$A$1:$A$2", "scope": name})).unwrap();
+    }
+    s.execute("sheet.activate", json!({"sheet": "Sheet1"})).unwrap();
+    for (typed, kept) in [("Lists!Options", "Lists!Options"), ("'Price list'!Options", "'Price list'!Options")] {
+        assert_eq!(list(&mut s, typed), kept);
+        assert!(accepts(&mut s, "Blue") && !accepts(&mut s, typed), "{typed}");
+    }
+    // No name of this sheet, and none of a sheet that is not there.
+    for typed in ["Options", "Colours!Options"] {
+        assert_eq!(list(&mut s, typed), format!("\"{typed}\""));
+    }
 }
 
 /// Excel takes 255 characters of typed entries, counted as UTF-16 units.
@@ -80,7 +103,7 @@ fn a_typed_list_longer_than_excel_takes_is_refused() {
         list(&mut s, &longest);
     }
     let rules = s.doc().unwrap().wb.sheet(0).unwrap().validations.clone();
-    for long in ["x".repeat(256), "😀".repeat(128), format!("\"{}\"", "x".repeat(256))] {
+    for long in ["x".repeat(256), "😀".repeat(128), format!("\"{}\"", "x".repeat(256)), format!("=\"{}\"", "x".repeat(256))] {
         let error = s.execute("data.validation", json!({"range": "G2", "kind": "list", "value": long})).unwrap_err().to_string();
         assert!(error.contains("255 characters"), "{error}");
     }

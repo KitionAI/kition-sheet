@@ -1681,6 +1681,7 @@ fn a_list_rule_reads_as_it_is_typed() {
         ("\"是,否\"", "是,否"),
         ("12\" pipe,Other", "12\" pipe,Other"),
         ("\"=A1\"", "\"=A1\""),
+        ("\"A1\"", "\"A1\""),
         ("=$A$1:$A$3", "$A$1:$A$3"),
         ("=OFFSET($A$1,0,0,2,1)", "=OFFSET($A$1,0,0,2,1)"),
     ] {
@@ -1689,6 +1690,12 @@ fn a_list_rule_reads_as_it_is_typed() {
         assert_eq!(rule["value"], json!(shown), "{typed}");
         doc.execute("data.validation", rule.clone()).unwrap();
         assert_eq!(get(&doc, "validation")["rule"], rule, "{typed}");
+        // As an agent reads the sheet too.
+        let wb = doc.session.doc().unwrap().wb.clone();
+        let mut read = content::content(&wb, 0, true, Some(RangeRef::parse("C1").unwrap()))["validations"][0].clone();
+        read["range"] = json!("C1");
+        doc.execute("data.validation", read.clone()).unwrap();
+        assert_eq!(get(&doc, "validation")["rule"], rule, "{typed} read as {read}");
     }
 }
 

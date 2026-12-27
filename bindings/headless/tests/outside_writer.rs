@@ -768,6 +768,22 @@ async fn narrowed_families_allow_unrelated_changes_and_refuse_their_dependencies
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
+/// A list of one word is that entry, or the cells of the name it is: a name a colleague defined since
+/// the read would change what the rule means.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_list_of_one_word_holds_whether_it_is_a_name() {
+    let f = Fixture::new();
+    let basis = f.basis().await;
+    f.colleague(&[("name.define", json!({"name":"Options","refersTo":"=Data!$A$1:$A$3"}))]);
+    let before = f.bytes();
+    let list = |value: &str| json!({"range":"Data!D1","kind":"list","value":value});
+    let refused = f.run(basis.clone(), "data.validation", list("Options")).await.expect_err("the word became a name");
+    assert!(refused.to_string().contains("conflict"), "{refused}");
+    assert_eq!(f.bytes(), before, "a refusal leaves the file as it was");
+    f.run(basis, "data.validation", list("Yes,No")).await.unwrap();
+    f.shutdown().await;
+}
+
 /// A sort moves the cells' links: one a colleague put on a sorted row since the read is a change the
 /// sort was not planned with.
 #[tokio::test(flavor = "multi_thread")]

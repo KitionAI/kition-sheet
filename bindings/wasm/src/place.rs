@@ -902,6 +902,21 @@ impl SheetDocument {
             under.objects.push(json!(sid));
         }
 
+        // The one word of a list is a name when the workbook defines it, and an entry when not.
+        if validation
+            && params.get("kind").and_then(Value::as_str) == Some("list")
+            && let Some(word) = params.get("value").and_then(Value::as_str).filter(|value| !value.starts_with('='))
+            && let Ok(Expr::Name(word)) = kition_sheet_engine::formula::parse(word)
+        {
+            let bare = word.rsplit_once('!').map_or(word.as_str(), |(_, bare)| bare);
+            let mut held: Vec<String> =
+                wb.names.iter().filter(|name| name.name.eq_ignore_ascii_case(bare)).map(|name| format!("names[name={}]", json!(name.name))).collect();
+            if held.is_empty() {
+                held.push("names".into());
+            }
+            under.premises.push(premise("workbook", held));
+        }
+
         if fixed_axes {
             let rows = matches!(command, "row.setHeight" | "row.hide" | "row.show");
             let unhide = matches!(command, "row.show" | "column.show");

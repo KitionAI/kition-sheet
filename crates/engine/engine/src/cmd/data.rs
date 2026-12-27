@@ -1388,16 +1388,15 @@ fn bound_param(p: &Json, key: &str) -> Result<Option<String>> {
     }
 }
 
-/// Excel refuses a workbook whose list holds more typed characters.
-const LIST_TOO_LONG: &str =
-    "A list typed into a rule takes at most 255 characters (Excel's limit): put the entries in cells and give their range (\"=Lists!A1:A300\").";
-
-/// Whether a list's source is a reference, a defined name or a table's, which may be given
-/// without `=`.
+/// Whether a list's source is a reference, a defined name (also one of another sheet,
+/// `Lists!Options`) or a table's, which may be given without `=`.
 fn names_cells(wb: &Workbook, sheet: usize, source: &str) -> bool {
     match kition_sheet_formula::parse(source) {
         Ok(Expr::Ref(_)) => true,
-        Ok(Expr::Name(name)) => wb.name(&name, sheet).is_some() || wb.table(&name).is_some(),
+        Ok(Expr::Name(name)) => match super::split_sheet(&name) {
+            (Some(scope), bare) => wb.sheet_index(&scope).is_some_and(|scope| wb.name(bare, scope).is_some()),
+            (None, bare) => wb.name(bare, sheet).is_some() || wb.table(bare).is_some(),
+        },
         _ => false,
     }
 }
@@ -1445,9 +1444,6 @@ fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&st
             Ok(Expr::Text(quoted)) => quoted.to_string(),
             _ => body,
         };
-        if entries.encode_utf16().count() > 255 {
-            return Err(bad(CMD, LIST_TOO_LONG));
-        }
         return Ok(Validation::quoted_list(&entries));
     }
     // A date or a time is read as a cell reads one that is typed, and kept as its number: as a
@@ -1562,8 +1558,8 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
 /// List entries of a list validation (literal or from a range).
 pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation) -> Vec<String> {
     let f = dv.f1.trim();
-    if f.starts_with('"') || (!f.contains('!') && kition_sheet_formula::parse(f).map(|e| !matches!(e, Expr::Ref(_) | Expr::Name(_))).unwrap_or(true))
-    {
+    let cells = |e| matches!(e, Expr::Ref(_) | Expr::Name(_) | Expr::Call(..));
+    if f.starts_with('"') || (!f.contains('!') && !kition_sheet_formula::parse(f).is_ok_and(cells)) {
         // In a quoted list a quote is written twice.
         let entries = match f.strip_prefix('"').and_then(|f| f.strip_suffix('"')) {
             Some(quoted) => quoted.replace("\"\"", "\""),
