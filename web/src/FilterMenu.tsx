@@ -278,6 +278,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                   testId="sheet-filter-blanks"
                 />
               ) : null}
+              {column.unlisted ? <div className="sheet-filter-none" data-testid="sheet-filter-unlisted">{t('filterUnlisted', { count: column.unlisted })}</div> : null}
               {!shown.length && search.trim() ? <div className="sheet-filter-none">{t('filterNoMatch')}</div> : null}
             </>
           ) : null}

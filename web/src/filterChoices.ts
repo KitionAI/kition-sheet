@@ -6,8 +6,8 @@
 
 /** One value of the list, as `data.filterValues` answers it. */
 export type FilterValue = { text: string; count: number; checked: boolean; date?: string }
-/** The list and its blanks. */
-export type FilterValues = { values: FilterValue[]; blanks: { count: number; checked: boolean } | null }
+/** The list, its blanks, and how many rows hold values that are not in the list. */
+export type FilterValues = { values: FilterValue[]; blanks: { count: number; checked: boolean } | null; unlisted?: number }
 
 /** What a tick stands for: a date, or a text. */
 export const keyOf = (value: FilterValue): string => (value.date ? `date ${value.date}` : `text ${value.text}`)

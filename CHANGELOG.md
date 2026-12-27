@@ -125,6 +125,7 @@
 - - Data Validation shows the formulas of a rule as the first selected cell reads them, so a rule confirmed for some of its cells goes on reading the same cells. They were those of the first cell of the whole rule.
 - - A filter set on other cells, after the one of an Excel file is turned off, is saved without the conditions of that one that Sheet does not read.
 - - The check before a save, and the note of an export as an Excel workbook, name a filter that shows a text such as 12/01 without the dates that look like it: an Excel file has it as showing both.
+- - The list of a filter button on a column with more than 10,000 different values counts each of them in every row, and says how many rows hold values that are not listed (`unlisted` in `data.filterValues`).
 
 ## 0.2.2026122601
 

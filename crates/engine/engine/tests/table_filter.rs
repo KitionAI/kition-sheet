@@ -46,6 +46,26 @@ fn the_header_lists_the_column_values_with_counts() {
     assert_eq!(numbers["values"][0]["text"], json!("1"), "numbers in numeric order");
 }
 
+/// The list has the first 10,000 values: each is counted in every row, also below those with others,
+/// and the rows whose values are not listed are told.
+#[test]
+fn a_long_list_counts_every_row_and_says_what_it_leaves_out() {
+    let mut s = Session::new();
+    s.new_workbook();
+    let mut rows = vec![json!(["Code"])];
+    rows.extend((0..10_002).map(|n| json!([format!("v{n:05}")])));
+    rows.extend(["v00007", "v10001", "v00007"].map(|again| json!([again])));
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": rows}));
+    run(&mut s, "data.filter", json!({"range": "A1:A10006"}));
+    let answer = run(&mut s, "data.filterValues", json!({"cell": "A1"}));
+    let values = answer["values"].as_array().unwrap();
+    assert_eq!((values.len(), &answer["unlisted"]), (10_000, &json!(3)));
+    assert_eq!((&values[7]["text"], &values[7]["count"]), (&json!("v00007"), &json!(3)));
+    run(&mut s, "range.setValues", json!({"range": "A10002", "values": [["v00001"], ["v00001"], ["v00007"], ["v00001"], ["v00007"]]}));
+    let answer = run(&mut s, "data.filterValues", json!({"cell": "A1"}));
+    assert!(answer.get("unlisted").is_none(), "all are listed");
+}
+
 #[test]
 fn a_table_filters_by_values_and_conditions_and_clears() {
     let mut s = fruit();

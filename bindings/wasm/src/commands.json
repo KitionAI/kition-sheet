@@ -122,6 +122,10 @@
        }
       }
      }
+    },
+    "unlisted": {
+     "description": "Only where the column has more than 10,000 distinct values: how many rows hold values that are not in `values`",
+     "type": "integer"
     }
    }
   },

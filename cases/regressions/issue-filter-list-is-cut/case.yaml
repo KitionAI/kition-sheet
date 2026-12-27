@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-filter-list-is-cut
+feature: sheet.data.sort-filter
+intent: >-
+  The list of a filter button holds the first 10,000 values of a column. Each of them is counted in
+  every row of the column, also below a row whose value is not listed, and the answer and the menu
+  say how many rows hold values that are not listed. Values of the rows after that were never
+  counted, and nothing said that the list was cut.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: table_filter, filter: a_long_list_counts_every_row_and_says_what_it_leaves_out }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

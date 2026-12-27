@@ -60,7 +60,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Filter Values",
             [],
             None,
-            "{cell?: \"B3\" (a filter's header cell; default the active cell)} → {range, table, column, header, kind: text|number|date, values: [{text, count, checked}], blanks: {count, checked}|null, criterion, filtered: [columns]}: what a filter button's list shows",
+            "{cell?: \"B3\" (a filter's header cell; default the active cell)} → {range, table, column, header, kind: text|number|date, values: [{text, count, checked}], blanks: {count, checked}|null, unlisted?: rows whose values are past the 10,000 listed, criterion, filtered: [columns]}: what a filter button's list shows",
             has_doc,
             filter_values_cmd
         ),
@@ -1047,7 +1047,8 @@ fn listed(values: Vec<Listed>) -> Vec<Json> {
 }
 
 /// The distinct values of a filter's column, in sort order, with how many rows hold each and
-/// whether its criterion lets them show; the blanks apart; and the column's criterion.
+/// whether its criterion lets them show; the blanks apart; how many rows hold values past
+/// [`FILTER_VALUES_MAX`]; and the column's criterion.
 pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -> Json {
     let off = col - scope.range.start.col;
     let selected: Option<&FilterCriterion> = scope.criteria.iter().find(|(o, _)| *o == off).map(|(_, c)| c);
@@ -1059,7 +1060,7 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         Some(criterion) => date_ok(wb, sh, at, criterion, &apart, today),
         None => true,
     };
-    let (mut blanks, mut numbers, mut texts, mut dates) = (0u32, 0u32, 0u32, 0u32);
+    let (mut blanks, mut numbers, mut texts, mut dates, mut unlisted) = (0u32, 0u32, 0u32, 0u32, 0u32);
     let last = scope.range.end.row.min(scope.range.start.row.saturating_add(1_000_000));
     for row in scope.range.start.row + 1..=last {
         let c = CellRef::new(row, col);
@@ -1079,11 +1080,12 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
             texts += 1;
         }
         let text = crate::display::cell_text(wb, sh, c);
-        if seen.len() >= FILTER_VALUES_MAX && !seen.contains_key(&(sort_key(&v).0, sort_key(&v).1, sort_key(&v).2.clone())) {
-            continue;
-        }
         let key = sort_key(&v);
         let key = (key.0, key.1, format!("{}\u{0}{text}", key.2));
+        if seen.len() >= FILTER_VALUES_MAX && !seen.contains_key(&key) {
+            unlisted += 1;
+            continue;
+        }
         let shown = shows(&text, c);
         let value = seen.entry(key).or_insert_with(|| Listed { text, count: 0, checked: false, at });
         value.count += 1;
@@ -1109,7 +1111,7 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
     // fontColor, dates, timePeriod).
     let criterion = selected.map(|c| json!(c));
     let header = sh.value(CellRef::new(scope.range.start.row, col));
-    json!({
+    let mut answer = json!({
         "range": scope.range.a1(),
         "table": scope.table,
         "column": kition_sheet_core::col_to_letters(col),
@@ -1119,7 +1121,11 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         "blanks": blanks,
         "criterion": criterion,
         "filtered": scope.criteria.iter().map(|(o, _)| kition_sheet_core::col_to_letters(scope.range.start.col + o)).collect::<Vec<_>>(),
-    })
+    });
+    if unlisted > 0 {
+        answer["unlisted"] = json!(unlisted);
+    }
+    answer
 }
 
 /// Distinct display values of a filter column (for the dropdown list).
