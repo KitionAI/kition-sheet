@@ -172,7 +172,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `range` string, read by the command beside its listed parameters
   - `sheet` integer or string, read by the command beside its listed parameters
   - `table` string, a table's own filter
-- `data.filterValues` (reads): Answers what a filter button's list shows for its column (the sheet's AutoFilter or a table's): the distinct values in sort order with how many rows hold each and whether they show, the blanks apart, the kind of values (text, number, date) and the column's criterion. Changes nothing.
+- `data.filterValues` (reads): Answers what a filter button's list shows for its column (the sheet's AutoFilter or a table's): the distinct values in sort order with how many rows hold each and whether they show (dates that show the same text, such as 12/01 of two years, also by their `date`), the blanks apart, the kind of values (text, number, date) and the column's criterion. Changes nothing.
   - `cell` string, a filter's header cell in A1 notation such as B3 (or a cell under it); default: the active cell
 - `data.validate` (reads): Checks whether an input would pass a cell's data validation rule, without entering it; answers ok and the error message.
   - `cell` string, one cell in A1 notation such as B2; default: the active cell

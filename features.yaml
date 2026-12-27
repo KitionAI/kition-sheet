@@ -707,6 +707,8 @@ features:
       - crates/engine/model/src/filter_dates.rs
       - bindings/wasm/src/moving.rs
       - web/src/FilterMenu.tsx
+      - web/src/filterChoices.ts
+      - web/src/filterChoices.test.mjs
       - web/src/App.tsx
       - web/tests/gate-cleanup.mjs
     target: "WPS Office"

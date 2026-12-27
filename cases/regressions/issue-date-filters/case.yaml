@@ -15,7 +15,13 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: date_filters }
+  - cargo-test: { package: kition-sheet-xlsx, filter: filter_dates }
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/filterChoices.test.mjs]
 expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
   - actual: out:exit
     compare: exit
     value: 0

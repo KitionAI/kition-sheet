@@ -82,7 +82,7 @@
   }
  },
  "data.filterValues": {
-  "description": "Answers what a filter button's list shows for its column (the sheet's AutoFilter or a table's): the distinct values in sort order with how many rows hold each and whether they show, the blanks apart, the kind of values (text, number, date) and the column's criterion. Changes nothing.",
+  "description": "Answers what a filter button's list shows for its column (the sheet's AutoFilter or a table's): the distinct values in sort order with how many rows hold each and whether they show (dates that show the same text, such as 12/01 of two years, also by their `date`), the blanks apart, the kind of values (text, number, date) and the column's criterion. Changes nothing.",
   "output": {
    "type": "object",
    "additionalProperties": true,
@@ -115,6 +115,10 @@
        },
        "checked": {
         "type": "boolean"
+       },
+       "date": {
+        "description": "Only of a date that shows the same text as another: the date, as the criterion `dates` takes it, such as 2025-12-01",
+        "type": "string"
        }
       }
      }

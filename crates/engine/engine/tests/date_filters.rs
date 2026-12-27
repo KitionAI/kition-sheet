@@ -89,6 +89,44 @@ fn a_period_is_told_from_today() {
     }
 }
 
+/// 12/01 of two years, shown alike: the list tells them apart by their `date`, and the condition
+/// `dates` shows the one ticked. A date whose text is its own needs none.
+#[test]
+fn dates_that_show_the_same_text_are_told_apart() {
+    let mut s = dated();
+    run(&mut s, "cell.set", json!({"cell": "B3", "input": "2026-12-01"}));
+    run(&mut s, "format.numberFormat", json!({"range": "B2:B5", "code": "mm/dd"}));
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    let list = |s: &mut Session| -> Vec<(String, Json, bool)> {
+        let answer = run(s, "data.filterValues", json!({"cell": "B1"}));
+        let values = answer["values"].as_array().unwrap().iter();
+        values.map(|v| (v["text"].as_str().unwrap().to_owned(), v["date"].clone(), v["checked"] == json!(true))).collect()
+    };
+    let named = |text: &str, date: Json, checked: bool| (text.to_owned(), date, checked);
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "dates", "dates": ["2025"], "values": [], "blanks": false}}));
+    assert_eq!(hidden(&s), [2, 3, 5, 6, 7]);
+    let read = [
+        named("12/01", json!("2025-12-01"), true),
+        named("04/30", Json::Null, false),
+        named("12/01", json!("2026-12-01"), false),
+        named("12/26", Json::Null, false),
+        named("later", Json::Null, false),
+    ];
+    assert_eq!(list(&mut s), read);
+    // The date as the list gives it is what the condition takes.
+    run(
+        &mut s,
+        "data.filterBy",
+        json!({"cell": "B1", "criterion": {"kind": "dates", "dates": ["2026-12-01"], "values": ["04/30"], "blanks": false}}),
+    );
+    assert_eq!(hidden(&s), [2, 4, 6, 7]);
+    // With a time of day among them, all of them are told to the second.
+    run(&mut s, "cell.set", json!({"cell": "B4", "input": "=DATE(2026,12,1)+0.5"}));
+    run(&mut s, "format.numberFormat", json!({"range": "B4", "code": "mm/dd"}));
+    let dates: Vec<Json> = list(&mut s).into_iter().map(|(_, date, _)| date).filter(|date| !date.is_null()).collect();
+    assert_eq!(dates, [json!("2026-12-01T00:00:00"), json!("2026-12-01T12:00:00")]);
+}
+
 #[test]
 fn dates_are_ticked_by_year_month_and_day() {
     on_both(|mut s| {

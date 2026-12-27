@@ -4,20 +4,19 @@ import { ChevronDownIcon as ChevronDown } from '@kition/tessera/icons/react'
 import { RadioGroup } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'
 import type { ViewStore } from './CommentMarks'
+import { chosen, found, keyOf, tickedAsRead, toldApart, type FilterValues } from './filterChoices'
 import { backToGrid } from './sheet'
 
 /** A filter button pressed (`dialog` `filterMenu`): its header cell and the button's rectangle (document pixels). */
 export type FilterAsk = { cell: string; rect: [number, number, number, number]; cellRect: [number, number, number, number] }
 
 /** What `data.filterValues` answers for the column. */
-type FilterColumn = {
+type FilterColumn = FilterValues & {
   range: string
   table: string | null
   column: string
   header: string
   kind: 'text' | 'number' | 'date'
-  values: Array<{ text: string; count: number; checked: boolean }>
-  blanks: { count: number; checked: boolean } | null
   criterion: { kind: string; operator?: string; value?: string; secondOperator?: string; secondValue?: string; and?: boolean; period?: string } | null
 }
 
@@ -112,7 +111,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
       if (!live || !raw) return
       const answer = JSON.parse(raw) as FilterColumn
       setColumn(answer)
-      setChecked(new Set(answer.values.filter((value) => value.checked).map((value) => value.text)))
+      setChecked(tickedAsRead(answer))
       setBlanks(answer.blanks?.checked ?? true)
     })
     return () => {
@@ -139,11 +138,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
     }
   })
 
-  const shown = useMemo(() => {
-    if (!column) return []
-    const q = search.trim().toLowerCase()
-    return q ? column.values.filter((value) => value.text.toLowerCase().includes(q)) : column.values
-  }, [column, search])
+  const shown = useMemo(() => (column ? found(column, search) : []), [column, search])
 
   function close() {
     openFilterMenu(null)
@@ -161,24 +156,19 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
   }
   const apply = () => {
     if (!column) return
-    const searching = search.trim() !== ''
-    // Nothing ticked or searched: the condition the column has (a period, a comparison) stays.
-    const asRead = column.values.every((value) => value.checked === checked.has(value.text)) && (column.blanks == null || column.blanks.checked === blanks)
-    if (!searching && asRead) return close()
-    const values = shown.filter((value) => checked.has(value.text)).map((value) => value.text)
-    const withBlanks = column.blanks != null && blanks && !searching
-    const all = !searching && values.length === column.values.length && (column.blanks == null || blanks)
-    void filterBy(all ? { clear: true } : { values, blanks: withBlanks })
+    const params = chosen(column, checked, blanks, search)
+    if (params) void filterBy(params)
+    else close()
   }
 
   if (!ask || !view) return null
   const at = toScreen(view, pins, ask.cellRect[0], ask.cellRect[3])
-  const allShown = shown.length > 0 && shown.every((value) => checked.has(value.text)) && (search.trim() !== '' || column?.blanks == null || blanks)
+  const allShown = shown.length > 0 && shown.every((value) => checked.has(keyOf(value))) && (search.trim() !== '' || column?.blanks == null || blanks)
   const toggleAll = () => {
     const next = new Set(checked)
     for (const value of shown) {
-      if (allShown) next.delete(value.text)
-      else next.add(value.text)
+      if (allShown) next.delete(keyOf(value))
+      else next.add(keyOf(value))
     }
     setChecked(next)
     if (!search.trim()) setBlanks(!allShown)
@@ -258,21 +248,21 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
               <Checkbox label={search.trim() ? t('filterAllResults') : t('filterAll')} checked={allShown} onChange={toggleAll} testId="sheet-filter-all" />
               {shown.map((value) => (
                 <Checkbox
-                  key={value.text}
+                  key={`${value.text} ${keyOf(value)}`}
                   label={
                     <>
-                      <span className="sheet-filter-text">{label(value.text)}</span>
+                      <span className="sheet-filter-text">{[label(value.text), toldApart(value)].filter(Boolean).join(' · ')}</span>
                       <span className="sheet-filter-count">({value.count})</span>
                     </>
                   }
-                  checked={checked.has(value.text)}
+                  checked={checked.has(keyOf(value))}
                   onChange={() => {
                     const next = new Set(checked)
-                    if (next.has(value.text)) next.delete(value.text)
-                    else next.add(value.text)
+                    if (next.has(keyOf(value))) next.delete(keyOf(value))
+                    else next.add(keyOf(value))
                     setChecked(next)
                   }}
-                  testId={`sheet-filter-item-${value.text}`}
+                  testId={`sheet-filter-item-${value.date ?? value.text}`}
                 />
               ))}
               {column.blanks && !search.trim() ? (

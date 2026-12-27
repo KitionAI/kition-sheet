@@ -937,12 +937,61 @@ fn filter_values_cmd(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(column_values(&d.wb, sh, &scope, col))
 }
 
+/// One value of a filter's list.
+struct Listed {
+    text: String,
+    count: u32,
+    checked: bool,
+    /// When it is, for a date.
+    at: Option<kition_sheet_core::date::DateTime>,
+}
+
+/// The list as it is answered. Dates that show the same text (12/01 of two years) are told apart by
+/// their `date`, written as the criterion `dates` takes it.
+fn listed(values: Vec<Listed>) -> Vec<Json> {
+    // How many dates show a text, and whether one of them has a time of day.
+    let mut same: std::collections::HashMap<&str, (u32, bool)> = std::collections::HashMap::new();
+    for value in &values {
+        if let Some(at) = &value.at {
+            let told = same.entry(value.text.as_str()).or_default();
+            told.0 += 1;
+            told.1 |= (at.hour, at.minute, at.second) != (0, 0, 0);
+        }
+    }
+    let date = |value: &Listed| {
+        let (at, (dates, timed)) = (value.at.as_ref()?, same.get(value.text.as_str())?);
+        let (year, time) = (u32::try_from(at.year).ok()?, [at.hour, at.minute, at.second]);
+        let parts: Vec<u32> = [year, at.month, at.day].into_iter().chain(time.into_iter().filter(|_| *timed)).collect();
+        DateSpan::new(&parts).filter(|_| *dates > 1).map(|span| span.to_string())
+    };
+    let mut out: Vec<(&Listed, u32, bool, Option<String>)> = Vec::with_capacity(values.len());
+    for value in &values {
+        let date = date(value);
+        match out.last_mut() {
+            // Two moments of one second are one entry.
+            Some((last, count, checked, before)) if date.is_some() && *before == date && last.text == value.text => {
+                *count += value.count;
+                *checked |= value.checked;
+            }
+            _ => out.push((value, value.count, value.checked, date)),
+        }
+    }
+    let entry = |(value, count, checked, date): (&Listed, u32, bool, Option<String>)| {
+        let mut entry = json!({ "text": value.text, "count": count, "checked": checked });
+        if let (Some(entry), Some(date)) = (entry.as_object_mut(), date) {
+            entry.insert("date".to_owned(), json!(date));
+        }
+        entry
+    };
+    out.into_iter().map(entry).collect()
+}
+
 /// The distinct values of a filter's column, in sort order, with how many rows hold each and
 /// whether its criterion lets them show; the blanks apart; and the column's criterion.
 pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -> Json {
     let off = col - scope.range.start.col;
     let selected: Option<&FilterCriterion> = scope.criteria.iter().find(|(o, _)| *o == off).map(|(_, c)| c);
-    let mut seen: std::collections::BTreeMap<(u8, i64, String), (String, u32, bool)> = std::collections::BTreeMap::new();
+    let mut seen: std::collections::BTreeMap<(u8, i64, String), Listed> = std::collections::BTreeMap::new();
     let today = kition_sheet_core::date::now_serial(wb.date_system);
     let shows = |text: &str, at: CellRef| match selected {
         Some(FilterCriterion::Values { values, .. }) => values.iter().any(|x| x.eq_ignore_ascii_case(text)),
@@ -958,10 +1007,12 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
             blanks += 1;
             continue;
         }
+        let mut at = None;
         if v.is_number() {
             numbers += 1;
             if crate::display::is_date_cell(wb, sh, c) {
                 dates += 1;
+                at = v.as_f64().and_then(|serial| kition_sheet_core::date::datetime_from_serial(wb.date_system, serial));
             }
         } else {
             texts += 1;
@@ -973,11 +1024,11 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         let key = sort_key(&v);
         let key = (key.0, key.1, format!("{}\u{0}{text}", key.2));
         let shown = shows(&text, c);
-        let value = seen.entry(key).or_insert_with(|| (text, 0, false));
-        value.1 += 1;
-        value.2 |= shown;
+        let value = seen.entry(key).or_insert_with(|| Listed { text, count: 0, checked: false, at });
+        value.count += 1;
+        value.checked |= shown;
     }
-    let values: Vec<Json> = seen.into_values().map(|(text, count, checked)| json!({ "text": text, "count": count, "checked": checked })).collect();
+    let values = listed(seen.into_values().collect());
     let blanks = (blanks > 0).then(|| {
         let checked = match selected {
             Some(FilterCriterion::Values { blanks, .. } | FilterCriterion::Dates { blanks, .. }) => *blanks,

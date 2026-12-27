@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The list of a filter button tells apart dates that show the same text, such as 12/01 of two years, each with its own tick, and `data.filterValues` gives them a `date`. One tick stood for both.
 - A workbook with many merged cells keeps its row heights as fast as one with none.
 - In an Excel file whose rows or columns you insert or delete, what Sheet does not show of it follows: rules of the newer form (icons, data bars), the views of other people, the ranges they may edit. These were left out once a line moved. A new rule put first is before those of the newer form too, and a moved note keeps its box.
 - `sheet_check` names the cells of each rule of conditional formatting that an `.xlsx` has in the newer form and Sheet does not show, and says of each by itself whether the saved file holds it.
