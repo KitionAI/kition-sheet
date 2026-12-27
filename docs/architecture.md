@@ -208,10 +208,10 @@ bytes. Entries of the file the kit does not know are kept with the open document
 `file.fork` replaces the KDM state in the file's bytes and leaves them too. Opening a `.ksheet`
 opens its content as the KDM state (`Session::open_ksheet`): the same document id and object ids. Saving one writes the KDM state's content (`Session::ksheet_bytes`, or a
 KDM state made from the workbook when it has none yet). The headless kit answers `file.identity` and
-`file.fork` from it; an `.xlsx` embeds no KDM state. The File menu writes the other format beside
-the open workbook through the host (`web/src/exportFile.ts`): Save as Kition Sheet with an Excel
-workbook open (`bytesAs`), Export › Excel Workbook with a `.ksheet` open (`file.export`, as the
-export dialog and an agent run it, which says what the `.xlsx` does not hold).
+`file.fork` from it; an `.xlsx` embeds no KDM state. With an Excel workbook open, File › Save as
+Kition Sheet writes a `.ksheet` beside it through the host (`web/src/exportFile.ts`, `bytesAs`). A
+`.ksheet` becomes an `.xlsx` in the export dialog (`file.export`, which says what the `.xlsx` does not
+hold), as every other format does.
 
 ### Stored values
 

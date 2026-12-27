@@ -1,7 +1,7 @@
 format: 1
 id: sheet.file.ksheet/convert
 feature: sheet.file.ksheet
-intent: "A workbook goes .xlsx to .ksheet to .xlsx keeping its text, numbers and formulas, and the .xlsx names the document; the File menu offers Save as Kition Sheet with an Excel workbook open and Export > Excel Workbook with a .ksheet open, written beside it through the host."
+intent: "A workbook goes .xlsx to .ksheet to .xlsx keeping its text, numbers and formulas, and the .xlsx names the document; the File menu offers Save as Kition Sheet with an Excel workbook open, written beside it through the host, and no export of its own beside the export dialog."
 layer: gate
 dimension: conversion
 source:

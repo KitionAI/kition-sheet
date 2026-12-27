@@ -34,3 +34,12 @@ test('writes the copy beside the workbook, under its name, through the host', as
   assert.deepEqual(written, [['a/Plan.xlsx', 4]])
   await assert.rejects(writeCopy(async () => { throw new Error('engine said no') }, host, 'ksheet'), /engine said no/)
 })
+
+// sheet.file.ksheet/convert, KitCommon CM-F7: the export dialog is the one way to export.
+test('no row of the File menu exports in one format', () => {
+  for (const path of ['Plan.ksheet', 'Sales.xlsx', 'Old.xls', 'rows.csv']) {
+    const rows = JSON.stringify(copyRows(path))
+    assert.ok(!/export/i.test(rows), `${path}: ${rows}`)
+  }
+  assert.deepEqual([...COPY_ROWS.keys()], ['kit:saveAsKsheet'])
+})

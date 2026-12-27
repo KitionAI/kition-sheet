@@ -28,7 +28,6 @@ import {
   useKitSession,
   type CommentsOptions,
   type ExportOptions,
-  type FileMenuRow,
   type FrameTab,
   type HostConnection,
   type KitCanvasHandle,
@@ -56,7 +55,7 @@ import { ViewTab } from './ribbon/ViewTab'
 import { InsertFunctionDialog, openInsertFunction } from './InsertFunction'
 import { GoToDialog, openGoTo } from './GoTo'
 import { useSheetFind } from './FindOptions'
-import { COPY_ROWS, copyRows, exportedXlsx, writeCopy, type CopyRow } from './exportFile'
+import { COPY_ROWS, copyRows, writeCopy } from './exportFile'
 import { SortDialog, openSortDialog } from './SortDialog'
 import { PasteSpecialDialog, openPasteSpecial } from './PasteSpecial'
 import { backToGrid } from './sheet'
@@ -935,22 +934,16 @@ export function App({ host: given, phrase }: { host: HostConnection; phrase: Phr
     // keeps File (exporting), Review and View.
     {
       ...fileTab(editor, {
-        own: [
-          // The workbook in its other format, beside it: Save as Kition Sheet with an Excel
-          // workbook open, Export › Excel Workbook with a `.ksheet` open.
-          ...copyRows(host.init.document.path).map(function label(row: CopyRow): FileMenuRow {
-            return 'rows' in row ? { label: t(row.label), rows: row.rows.map(label) } : { label: t(row.label), command: row.command }
-          }),
-        ],
+        // Save as Kition Sheet, with an Excel workbook open.
+        own: copyRows(host.init.document.path).map((row) => ({ label: t(row.label), command: row.command })),
         onKitCommand: (command) => {
           const extension = COPY_ROWS.get(command)
           if (extension && doc) {
-            const bytes = (name: string) => (extension === 'xlsx' ? exportedXlsx(session.run) : doc.invoke<Uint8Array>('bytesAs', name))
-            writeCopy(bytes, host, extension, assets.current ?? undefined)
+            writeCopy((name) => doc.invoke<Uint8Array>('bytesAs', name), host, extension, assets.current ?? undefined)
               .then((written) => {
                 toast('success', t('copyWritten', { name: written.slice(written.lastIndexOf('/') + 1) }))
-                // Saved as the kit's own format: the person goes on in the new file, in this tab.
-                if (extension === 'ksheet') void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
+                // The person goes on in the new file, in this tab.
+                void host.peer.request('host/open', { link: { path: `/${written}` }, placement: 'tab' }).catch(() => undefined)
               })
               .catch((error: unknown) => toast('error', t('copyFailed'), localizeError(phrase, t, error)))
           }
