@@ -8,6 +8,8 @@
 //!   (a cell with its `Cell` object, a comment with its `Comment`), on every sheet whose cells or
 //!   lines changed. (Formulas naming a deleted line read `#REF!`,
 //!   and feature ranges shrink to their live lines, as they are read: neither needs a repair.)
+//! - Of two threads on one cell, made at the same time, the first by its object stays there; the other
+//!   is a thread without a cell.
 //! - A workbook left without sheets gets one, under an id derived from the state, so KDM states
 //!   repairing the same state create the same object.
 //!
@@ -155,6 +157,9 @@ pub(crate) fn validate_known(tx: &mut Tx<'_>, changed: &BTreeSet<ObjectId>, view
         }
     }
 
+    if changed.iter().any(|id| tx.object_type(id).is_ok_and(|ty| ty == crate::comments::THREAD)) {
+        wrote |= crate::comments::part(tx)?;
+    }
     if sheets.is_empty() {
         wrote |= ensure_sheet(tx, &root)?;
     }

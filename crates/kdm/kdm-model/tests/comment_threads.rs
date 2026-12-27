@@ -267,3 +267,140 @@ fn what_another_writes_on_a_row_that_is_deleted_stays() {
         assert_kdm_state_clean(session.kdm_state());
     }
 }
+
+/// A thread of its own and its answer, whose objects are named by `n`.
+fn asked(n: u32) -> Comment {
+    let info = |k: u32| CommentInfo { id: format!("{{5A1D7C00-0000-4000-8000-0000000{n:02}{k:03}}}"), ..Default::default() };
+    Comment {
+        info: info(1),
+        author: "Ann".into(),
+        text: format!("Question {n}"),
+        replies: vec![("Bo".into(), format!("Answer {n}"))],
+        reply_info: vec![info(2)],
+        threaded: true,
+        hidden: true,
+        ..Default::default()
+    }
+}
+
+/// The threads and the comments the KDM state of `session` holds.
+fn objects(session: &common::Session) -> [std::collections::BTreeSet<kition_kit::kdm::ObjectId>; 2] {
+    ["CommentThread", "Comment"].map(|ty| session.kdm_state().objects_of_type(ty).into_iter().collect())
+}
+
+/// `session`'s threads: the words of each on a cell of its first sheet, and those of each without one,
+/// as its view holds them and as its KDM state reads.
+fn told(session: &common::Session, blobs: &SharedBlobs) -> (Vec<String>, Vec<String>) {
+    let said = |comment: &Comment| {
+        let answers: Vec<&str> = comment.replies.iter().map(|(_, text)| text.as_str()).collect();
+        format!("{}: {}", comment.text, answers.join(", "))
+    };
+    let of = |wb: &kition_sheet_model::Workbook| {
+        let on: Vec<String> = wb.sheets[0].comments.iter().map(|(at, comment)| format!("{at} {}", said(comment))).collect();
+        let mut without: Vec<String> = wb.lost_threads.iter().map(|lost| format!("{} {}", lost.label, said(&lost.comment))).collect();
+        without.sort();
+        (on, without)
+    };
+    let (read, _) = kdm_model::read_document(session.kdm_state(), blobs).unwrap();
+    assert_eq!(of(&read), of(&session.model().workbook), "the KDM state holds what the view shows");
+    of(&read)
+}
+
+/// The cells of one thread go and those below move up, with a thread that takes its place: both stay,
+/// each the objects it was, with its answer.
+#[test]
+fn a_thread_that_takes_the_cell_of_one_without_a_cell_leaves_it() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), asked(1));
+        sheet.comments.insert(at("C6"), asked(2));
+        vec![]
+    });
+    let held = objects(&a);
+    assert_eq!((held[0].len(), held[1].len()), (2, 4));
+    edit(&mut a, &blobs, |wb| {
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.comments.clear();
+        sheet.comments.insert(at("C5"), asked(2));
+        wb.lost_threads.push(lost(asked(1)));
+        vec![]
+    });
+    let moved = (vec!["C5 Question 2: Answer 2".to_owned()], vec!["Data!C5 Question 1: Answer 1".to_owned()]);
+    assert_eq!((objects(&a), told(&a, &blobs)), (held.clone(), moved.clone()));
+    assert!(a.undo().unwrap().0);
+    assert_eq!(told(&a, &blobs), (vec!["C5 Question 1: Answer 1".to_owned(), "C6 Question 2: Answer 2".to_owned()], vec![]));
+    assert!(a.redo().unwrap().0);
+    assert_eq!((objects(&a), told(&a, &blobs)), (held, moved));
+    assert_kdm_state_clean(a.kdm_state());
+}
+
+/// A thread moved to a sheet after its own, and back to the one before: the same objects each time.
+#[test]
+fn a_thread_that_moves_to_another_sheet_is_the_same_object() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        for sheet in 0..2 {
+            wb.sheet_mut(sheet).unwrap().comments.clear();
+        }
+        wb.sheet_mut(0).unwrap().comments.insert(at("C5"), asked(1));
+        vec![]
+    });
+    let held = objects(&a);
+    for (from, to) in [(0, 1), (1, 0)] {
+        edit(&mut a, &blobs, |wb| {
+            let thread = wb.sheet_mut(from).unwrap().comments.remove(&at("C5")).unwrap();
+            wb.sheet_mut(to).unwrap().comments.insert(at("C5"), thread);
+            vec![]
+        });
+        assert_eq!(objects(&a), held, "from sheet {from} to sheet {to}");
+        let (read, _) = kdm_model::read_document(a.kdm_state(), &blobs).unwrap();
+        for wb in [&read, &a.model().workbook] {
+            assert_eq!(wb.sheets[to].comments.get(&at("C5")).map(|comment| comment.replies.clone()), Some(asked(1).replies), "sheet {to}");
+            assert!(wb.sheets[from].comments.is_empty() && wb.lost_threads.is_empty(), "sheet {from}");
+        }
+    }
+    assert_kdm_state_clean(a.kdm_state());
+}
+
+/// Two people comment on one cell at the same time: one of the threads is on the cell and the other
+/// is without one, in both views, and deleting the one on the cell leaves the other.
+#[test]
+fn of_two_threads_started_on_one_cell_neither_goes_with_the_other() {
+    let blobs = SharedBlobs::default();
+    let mut a = first(&rich(), &blobs);
+    edit(&mut a, &blobs, |wb| {
+        wb.sheet_mut(0).unwrap().comments.clear();
+        vec![]
+    });
+    let mut b = peer(&a, 2, &blobs);
+    for (n, session) in [(1, &mut a), (2, &mut b)] {
+        edit(session, &blobs, |wb| {
+            wb.sheet_mut(0).unwrap().comments.insert(at("C5"), asked(n));
+            vec![]
+        });
+    }
+    sync(&mut a, &mut b);
+    let both = told(&a, &blobs);
+    assert_eq!(told(&b, &blobs), both);
+    // Which is on the cell goes by the objects' ids.
+    let n = if both.0 == ["C5 Question 1: Answer 1"] { (1, 2) } else { (2, 1) };
+    let without = format!("Data!C5 Question {0}: Answer {0}", n.1);
+    assert_eq!(both, (vec![format!("C5 Question {0}: Answer {0}", n.0)], vec![without.clone()]));
+    assert_eq!(objects(&a).map(|objects| objects.len()), [2, 4]);
+    // One of them deletes what the cell shows.
+    edit(&mut b, &blobs, |wb| {
+        wb.sheet_mut(0).unwrap().comments.remove(&at("C5"));
+        vec![]
+    });
+    sync(&mut a, &mut b);
+    let other = (vec![], vec![without]);
+    assert_eq!((told(&a, &blobs), told(&b, &blobs)), (other.clone(), other));
+    assert!(b.undo().unwrap().0);
+    sync(&mut a, &mut b);
+    assert_eq!((told(&a, &blobs), told(&b, &blobs)), (both.clone(), both));
+    assert_kdm_state_clean(a.kdm_state());
+}

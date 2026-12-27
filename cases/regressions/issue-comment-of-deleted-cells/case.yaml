@@ -6,9 +6,11 @@ intent: >-
   deleted: comment.list gives it last, orphaned, with what its cell was called and showed, and it is
   answered, resolved, moved to another cell and deleted by its id. An undo puts it back on its cell.
   A thread about a range goes to the first of its cells that are left, and a note goes with its
-  cell. The comment that opened a thread is deleted alone while others are left. Before, the thread
-  went with its cell, with what others had written in it, and deleting the first comment took the
-  whole thread.
+  cell. The comment that opened a thread is deleted alone while others are left. A thread that takes
+  the cell of one without a cell, one moved to another sheet, and each of two that were started on
+  one cell at the same time are the same threads with their answers when the workbook opens again.
+  A thread without a cell stays when the file is read again. Before, the thread went with its cell,
+  with what others had written in it, and deleting the first comment took the whole thread.
 layer: gate
 dimension: data-safety
 source:

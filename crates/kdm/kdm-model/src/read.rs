@@ -75,8 +75,8 @@ struct Reader<'r> {
     by_object: HashMap<String, usize>,
     styles: HashMap<String, StyleId>,
     pictures: HashMap<String, Arc<CellPicture>>,
-    /// The comment threads on a cell of the sheets read so far.
-    on_cells: HashSet<ObjectId>,
+    /// The comment threads on a cell of the sheets read so far, and whether each is the cell's comment.
+    on_cells: HashMap<ObjectId, bool>,
 }
 
 impl Decode for Reader<'_> {
@@ -217,7 +217,7 @@ impl<'r> Reader<'r> {
             by_object: HashMap::new(),
             styles: HashMap::new(),
             pictures: HashMap::new(),
-            on_cells: HashSet::new(),
+            on_cells: HashMap::new(),
         }
     }
 
@@ -480,13 +480,13 @@ impl<'r> Reader<'r> {
             }
             sheet.cells.set(at, read.cell);
         }
-        // The first thread on a cell is its comment.
+        // The first thread on a cell is its comment; any other is a thread without a cell.
         let mut threads: HashMap<String, ObjectId> = HashMap::new();
         for (key, thread) in crate::comments::entries_of(kdm_state, &object) {
             threads.entry(key.clone()).or_insert_with(|| thread.clone());
             let at = self.position(k, &key);
             if at.is_some() {
-                self.on_cells.insert(thread.clone());
+                self.on_cells.insert(thread.clone(), false);
             }
             if let Some(at) = at
                 && !sheet.comments.contains_key(&at)
@@ -501,6 +501,7 @@ impl<'r> Reader<'r> {
                     let range = kition_sheet_core::RangeRef::new(first, last);
                     c.range = (range.contains(at) && !range.is_single()).then_some(range);
                 }
+                self.on_cells.insert(thread, true);
                 sheet.comments.insert(at, c);
             }
         }

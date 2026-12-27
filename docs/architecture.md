@@ -403,7 +403,8 @@ comment changes only these objects. A thread's tool id is `thread:<id>` and a co
 the thread's `address` and label current. A thread whose cells are deleted stays, `orphaned` in
 `comment.list` (KitCommon CM-C4): its anchor has the label and what the cell showed, and names no
 objects (`Workbook::lost_threads`); one about a range of which cells are left goes to the first of
-them, and a note goes with its cell. The panel shows such a thread, `comment.move` puts it on another
+them, and a note goes with its cell. Of two threads started on one cell at the same time, the first by its
+object id is on the cell and the other is kept without one. The panel shows such a thread, `comment.move` puts it on another
 cell, and an `.xlsx` has no place for it: the document's KDM state keeps it. A comment that opened its
 thread is deleted alone while others are left, and the thread keeps its id.
 

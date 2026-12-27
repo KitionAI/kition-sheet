@@ -33,12 +33,12 @@
 //! ([`kition_sheet_model::LostThread`], the thread's `address` and `range` empty). A note is its
 //! cell's own and is deleted with it.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kition_kit::kdm::{KdmState, ObjectId, Tx};
 use kition_kit::session::{TextRun as Marked, write_rich_text, write_text};
 use kition_sheet_formula::printer::quote_sheet;
-use kition_sheet_model::{Comment, CommentInfo, LostThread, Mention, NoteShape, RichText, TextRun};
+use kition_sheet_model::{Comment, CommentInfo, LostThread, Mention, NoteShape, RichText, Sheet, TextRun, Workbook};
 use serde_json::{Map, Value, json};
 
 use crate::KdmResult;
@@ -85,7 +85,7 @@ pub(crate) fn range_keys(kdm_state: &KdmState, thread: &ObjectId, sheet: &Object
 }
 
 /// Every thread anchored on a cell of `sheet`, by its cell key, ordered by key then object (the
-/// first of two threads on one cell is that cell's comment).
+/// first of two threads on one cell is that cell's comment; the other is on none, [`part`]).
 pub(crate) fn entries(tx: &Tx<'_>, sheet: &ObjectId) -> KdmResult<Vec<(String, ObjectId)>> {
     let mut out = Vec::new();
     for thread in tx.objects_of_type(THREAD) {
@@ -111,7 +111,7 @@ pub(crate) fn entries_of(kdm_state: &KdmState, sheet: &ObjectId) -> Vec<(String,
 /// The threads anchored on `sheet`'s cells by cell key, the first of each key's (see
 /// [`entries`]): what [`write`] and [`remove`] look a cell's thread up in, read once for a write of
 /// many comments rather than once for each.
-pub(crate) type Threads = std::collections::HashMap<String, ObjectId>;
+pub(crate) type Threads = HashMap<String, ObjectId>;
 
 /// [`Threads`] of `sheet`.
 pub(crate) fn threads(tx: &Tx<'_>, sheet: &ObjectId) -> KdmResult<Threads> {
@@ -246,18 +246,26 @@ fn create_named(tx: &mut Tx<'_>, ty: &str, wanted: &ObjectId, fields: Map<String
     }
 }
 
+/// A thread taken off its cell by a write, with the sheet and the cell key it was on: for the cell it
+/// moved to, of any sheet. Those that no cell took are deleted at the end ([`delete_spare`]).
+pub(crate) type Spare = Vec<(ObjectId, ObjectId, String)>;
+
+/// Whether the thread `id` is on the cell `key` of `sheet`.
+fn is_on(tx: &Tx<'_>, id: &ObjectId, sheet: &ObjectId, key: &str) -> bool {
+    tx.exists(id) && tx.get(id, "anchor").is_ok_and(|anchor| key_of(&anchor, sheet).as_deref() == Some(key))
+}
+
 /// Writes `after` as the comment on the cell `key` of `sheet`, whose view held `before` (`None`:
-/// none, or not known): its thread keeps its object (one moved from another cell of the sheet
-/// too), its registers set where they differ, its comments' bodies written by character, comments
-/// added and removed. A thread on the cell that is another's (one moved away, one replaced) is set
-/// aside in `spare`, for the cell it moved to; [`delete_spare`] deletes those left at the end of
-/// the write. `range`: the cell keys of the first and last cells of the range a thread is about.
-/// Answers whether it wrote.
+/// none, or not known): its thread keeps its object (one moved from another cell or sheet too), its
+/// registers set where they differ, its comments' bodies written by character, comments added and
+/// removed. A thread on the cell that is another's (one moved away, one replaced) is set aside in
+/// `spare`; one that `threads` has there still and that lost the cell ([`write_lost`]) is not. `range`:
+/// the cell keys of the first and last cells of the range a thread is about. Answers whether it wrote.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn write(
     tx: &mut Tx<'_>,
     threads: &mut Threads,
-    spare: &mut Vec<ObjectId>,
+    spare: &mut Spare,
     sheet: &ObjectId,
     (key, address): (&str, &str),
     range: Option<(&str, &str)>,
@@ -267,20 +275,19 @@ pub(crate) fn write(
     let range = range.map_or(Value::Null, |(first, last)| range_value(sheet, first, last));
     let wanted = thread_object(after, address);
     let mut before = before;
-    let held = match threads.get(key).filter(|id| tx.exists(id)).cloned() {
-        Some(id) if id != wanted => {
-            threads.remove(key);
-            spare.push(id);
-            None
+    let held = threads.remove(key).filter(|id| is_on(tx, id, sheet, key)).and_then(|id| {
+        if id == wanted {
+            threads.insert(key.to_owned(), id.clone());
+            return Some(id);
         }
-        held => held,
-    };
+        spare.push((id, sheet.clone(), key.to_owned()));
+        None
+    });
     let id = match held {
         Some(id) => id,
         // The thread moved here from another cell: its object comes with it.
         None if tx.exists(&wanted) && tx.object_type(&wanted).ok().as_deref() == Some(THREAD) => {
             threads.retain(|_, id| *id != wanted);
-            spare.retain(|id| *id != wanted);
             threads.insert(key.to_owned(), wanted.clone());
             before = None;
             wanted
@@ -320,14 +327,15 @@ fn lost_anchor(lost: &LostThread) -> Value {
 
 /// Writes the workbook's threads without a cell (`after`; `before` as the view held them), each
 /// keeping its object. Before the sheets are written: a thread that lost its cell is on none when
-/// the cell's comments are looked for. Answers whether it wrote.
+/// the cell's comments are looked for, and so is one that shares its cell with another thread and is
+/// read as without one. Answers whether it wrote.
 pub(crate) fn write_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &[LostThread]) -> KdmResult<bool> {
     let mut wrote = false;
     for lost in after {
         let wanted = thread_object(&lost.comment, &lost.label);
         let held = tx.exists(&wanted) && tx.object_type(&wanted).ok().as_deref() == Some(THREAD);
         let known = before.iter().find(|was| thread_object(&was.comment, &was.label) == wanted);
-        if held && known == Some(lost) {
+        if held && known == Some(lost) && tx.get(&wanted, "anchor")?.get("ids").is_none() {
             continue;
         }
         let mut fields = registers(&lost.comment);
@@ -350,14 +358,18 @@ pub(crate) fn write_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &[LostTh
     Ok(wrote)
 }
 
-/// Deletes the threads without a cell the view held (`before`) and holds no more (`after`), after
-/// the sheets are written: one that is on a cell again stays. Answers whether it deleted any.
-pub(crate) fn delete_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &[LostThread]) -> KdmResult<bool> {
-    let kept: HashSet<ObjectId> = after.iter().map(|lost| thread_object(&lost.comment, &lost.label)).collect();
+/// Deletes the threads without a cell the view held (`before`) and `after` holds no more, after the
+/// sheets are written: one that is on a cell again stays. Answers whether it deleted any.
+pub(crate) fn delete_lost(tx: &mut Tx<'_>, before: &[LostThread], after: &Workbook) -> KdmResult<bool> {
+    let kept: HashSet<ObjectId> = after.lost_threads.iter().map(|lost| thread_object(&lost.comment, &lost.label)).collect();
+    let on_a_cell = |id: &ObjectId| {
+        let on = |sheet: &Sheet| sheet.comments.iter().any(|(at, c)| thread_object(c, &format!("{}!{at}", sheet.sheet_id)) == *id);
+        after.sheets.iter().any(|sheet| on(sheet))
+    };
     let mut deleted = false;
     for lost in before {
         let id = thread_object(&lost.comment, &lost.label);
-        if !kept.contains(&id) && tx.exists(&id) && tx.get(&id, "anchor")?.get("ids").is_none() {
+        if !kept.contains(&id) && tx.exists(&id) && !on_a_cell(&id) {
             delete(tx, &id)?;
             deleted = true;
         }
@@ -371,6 +383,11 @@ pub(crate) fn lose(tx: &mut Tx<'_>, id: &ObjectId, sheet: &str) -> KdmResult<()>
     if tx.get(id, "kind")? == json!("note") {
         return delete(tx, id);
     }
+    take_off(tx, id, sheet)
+}
+
+/// Leaves the thread `id`, on a cell of the sheet named `sheet`, without a cell.
+fn take_off(tx: &mut Tx<'_>, id: &ObjectId, sheet: &str) -> KdmResult<()> {
     let label = tx.get(id, "anchor")?.get("label").and_then(Value::as_str).unwrap_or_default().to_owned();
     set(tx, id, "anchor", json!({ "label": format!("{}!{label}", quote_sheet(sheet)) }))?;
     set(tx, id, "address", Value::Null)?;
@@ -378,12 +395,38 @@ pub(crate) fn lose(tx: &mut Tx<'_>, id: &ObjectId, sheet: &str) -> KdmResult<()>
     Ok(())
 }
 
-/// The threads of `kdm_state` that are on no cell: all but `placed`, the ones on one. `named`: a
-/// sheet's name by its object.
-pub(crate) fn read_lost(kdm_state: &KdmState, placed: &HashSet<ObjectId>, named: impl Fn(&str) -> Option<String>) -> Vec<LostThread> {
+/// Two people may have commented on one cell at the same time. A cell has one comment, so the first by
+/// its object is that, and every other stays as a thread without a cell, a note too: nobody deleted
+/// what it says. Answers whether there was one.
+pub(crate) fn part(tx: &mut Tx<'_>) -> KdmResult<bool> {
+    let mut threads = tx.objects_of_type(THREAD);
+    threads.sort();
+    let mut taken = HashSet::new();
+    let mut parted = false;
+    for id in threads {
+        let anchor = tx.get(&id, "anchor")?;
+        let Some(ids) = anchor.get("ids").and_then(Value::as_array) else { continue };
+        let ids: Vec<&str> = ids.iter().filter_map(Value::as_str).collect();
+        let [sheet, _, _] = ids.as_slice() else { continue };
+        let sheet = ObjectId::from_string(*sheet);
+        if taken.insert(ids.join(":")) || !tx.exists(&sheet) {
+            continue;
+        }
+        let name = tx.get(&sheet, "name")?.as_str().unwrap_or_default().to_owned();
+        set(tx, &id, "kind", json!("thread"))?;
+        take_off(tx, &id, &name)?;
+        parted = true;
+    }
+    Ok(parted)
+}
+
+/// The threads of `kdm_state` that are on no cell: all but those `placed` has as their cell's comment
+/// (`false`: on a cell whose comment is another, see [`part`]). `named`: a sheet's name by its object.
+pub(crate) fn read_lost(kdm_state: &KdmState, placed: &HashMap<ObjectId, bool>, named: impl Fn(&str) -> Option<String>) -> Vec<LostThread> {
     let mut out = Vec::new();
-    for id in kdm_state.objects_of_type(THREAD).into_iter().filter(|id| !placed.contains(id)) {
-        let Some(comment) = read(kdm_state, &id).filter(|comment| comment.threaded) else { continue };
+    for id in kdm_state.objects_of_type(THREAD).into_iter().filter(|id| placed.get(id) != Some(&true)) {
+        let Some(mut comment) = read(kdm_state, &id).filter(|comment| comment.threaded || placed.contains_key(&id)) else { continue };
+        comment.threaded = true;
         let anchor = kdm_state.get(&id, "anchor").unwrap_or_default();
         let said = |key: &str| anchor.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
         // One a merge left on a deleted cell still names its objects, and its cell without a sheet.
@@ -397,11 +440,12 @@ pub(crate) fn read_lost(kdm_state: &KdmState, placed: &HashSet<ObjectId>, named:
     out
 }
 
-/// Deletes the threads [`write`] set aside that no cell took. Answers whether it deleted any.
-pub(crate) fn delete_spare(tx: &mut Tx<'_>, spare: Vec<ObjectId>) -> KdmResult<bool> {
+/// Deletes the threads that were set aside and are where they were: no cell took them. After every
+/// sheet is written. Answers whether it deleted any.
+pub(crate) fn delete_spare(tx: &mut Tx<'_>, spare: Spare) -> KdmResult<bool> {
     let mut deleted = false;
-    for id in spare {
-        if tx.exists(&id) {
+    for (id, sheet, key) in spare {
+        if is_on(tx, &id, &sheet, &key) {
             delete(tx, &id)?;
             deleted = true;
         }
@@ -474,26 +518,12 @@ pub(crate) fn delete(tx: &mut Tx<'_>, id: &ObjectId) -> KdmResult<()> {
     Ok(())
 }
 
-/// Removes the thread on the cell `key` of `sheet`, and any other a KDM state made on it at the same
-/// time. Answers whether there was one.
-pub(crate) fn remove(tx: &mut Tx<'_>, threads: &mut Threads, sheet: &ObjectId, key: &str) -> KdmResult<bool> {
-    let Some(first) = threads.remove(key) else { return Ok(false) };
-    let mut removed = false;
-    // A thread [`write`] moved to another cell (of another sheet too) is no longer on this one.
-    let here = tx.exists(&first) && tx.get(&first, "anchor").ok().and_then(|anchor| key_of(&anchor, sheet)).as_deref() == Some(key);
-    if here {
-        delete(tx, &first)?;
-        removed = true;
+/// Takes the thread off the cell `key` of `sheet`, which has none now, unless it is on another cell
+/// already. A sheet written later may have it.
+pub(crate) fn remove(tx: &Tx<'_>, threads: &mut Threads, spare: &mut Spare, sheet: &ObjectId, key: &str) {
+    if let Some(id) = threads.remove(key).filter(|id| is_on(tx, id, sheet, key)) {
+        spare.push((id, sheet.clone(), key.to_owned()));
     }
-    // Two threads on one cell (two KDM states commented on it at once) are rare: only then look for
-    // the others.
-    if tx.objects_of_type(THREAD).len() > threads.len() {
-        for (_, thread) in entries(tx, sheet)?.into_iter().filter(|(k, _)| k == key) {
-            delete(tx, &thread)?;
-            removed = true;
-        }
-    }
-    Ok(removed)
 }
 
 /// A comment from a thread; `None` when it names none, or holds no comment.

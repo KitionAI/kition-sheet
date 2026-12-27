@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
+- A comment thread stays when its row, column, cells or sheet are deleted: the panel and `comment.list` give it with what its cell was called and showed, and it is answered, resolved, moved to another cell or deleted there. It went with its cell. Of two threads started on one cell at the same time, one is on the cell and the other is kept so. An `.xlsx` has no place for such a thread, and `sheet_check` and the export say so.
 - The comment that opened a thread is deleted alone while others are left in the thread. It took the whole thread.
 - An agent calls the comment commands as in every kit: a thread and a comment by the `id`, a place by the `anchor`, `{label: "Sheet1!B4"}`. Its comments are its own: it changes the words of no one else's, and `comment.add` on a cell that has a thread is refused, naming the thread.
 - A workbook that an undo brings back to what its file holds has nothing unsaved, whoever's step it was; after a step under another's was taken back, it counted as unsaved. So it is in a workbook edited live, and when the words are typed again and not undone. A save whose write failed is no save, and says nothing of one before it. In manual calculation, results calculated while a save is written count as unsaved.
