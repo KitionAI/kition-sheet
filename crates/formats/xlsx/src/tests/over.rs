@@ -1167,3 +1167,38 @@ fn a_part_that_knows_no_ids_yet_gets_their_name_with_the_first() {
     }
     assert_eq!(read_xlsx(&saved).unwrap().0.sheet(1).unwrap().comments.len(), 3);
 }
+
+/// However a part says that name, it says it once; where the name is another thing's there, or the file
+/// has another one for what a reader may pass over, the part is this kit's.
+#[test]
+fn a_part_has_the_name_of_the_ids_once() {
+    const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    const XR: &str = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
+    let written = |root: &str| {
+        let file = with(&with_notes(), &[("xl/comments1.xml", &|text: String| text.replacen("<comments ", &format!("<comments {root} "), 1))]);
+        let saved = over_where(&file, false, |wb| {
+            let sheet = wb.sheet_mut(1).unwrap();
+            let mut note = sheet.comments[&CellRef::parse("A2").unwrap()].clone();
+            note.set_text("Asked".into());
+            note.threaded = true;
+            note.push_reply("Di".into(), "Answered".into(), Default::default());
+            sheet.comments.insert(CellRef::parse("D9").unwrap(), note);
+        })
+        .0;
+        assert_eq!(read_xlsx(&saved).unwrap().0.sheet(1).unwrap().comments.len(), 3, "{root}");
+        let notes = text(&saved, "xl/comments1.xml");
+        assert!(notes.contains(" xr:uid=") && notes.matches(XR).count() == 1 && notes.matches(MC).count() <= 1, "{notes}");
+        let root = notes[notes.find("<comments").unwrap()..notes.find("<authors").unwrap()].to_owned();
+        (root, notes.contains(&note_of_file("A2", 0, "First")))
+    };
+    for spaced in [format!("xmlns:xr = \"{XR}\""), format!("xmlns:xr\n=\t'{XR}'")] {
+        let (root, own) = written(&spaced);
+        assert!(own && root.contains(&spaced) && root.matches("xmlns:xr").count() == 1, "{root}");
+    }
+    let (root, own) = written(&format!("xmlns:mc = '{MC}' xmlns:z=\"urn:z\" mc:Ignorable = 'z'"));
+    assert!(own && root.contains("mc:Ignorable = 'z xr'") && root.matches("Ignorable").count() == 1, "{root}");
+    for other in ["xmlns:xr=\"urn:another\"".to_owned(), format!("xmlns:m=\"{MC}\" m:Ignorable=\"m\"")] {
+        let (root, own) = written(&other);
+        assert!(!own && !root.contains(&other) && root.matches("xmlns:xr").count() <= 1, "{root}");
+    }
+}

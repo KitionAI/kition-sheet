@@ -12,6 +12,11 @@ use kition_sheet_model::NoteShape;
 
 use crate::controls::{attr, note_shapes, raw_elements};
 
+/// What the ids of the notes that answer to threads are named in, and the attribute that lets a reader
+/// pass over such names.
+const IDS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2014/revision";
+const PASSED_OVER: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+
 /// The cell of each note there is now, and the one it was on, if it is one of those there were.
 pub(crate) type Moved = Vec<(CellRef, Option<CellRef>)>;
 
@@ -107,9 +112,13 @@ pub(crate) fn notes(texts: [&str; 3]) -> Option<(String, Moved)> {
         (theirs.authors.whole(), format!("{}{}{more}</authors>", theirs.start(&theirs.authors)?, theirs.text.get(theirs.authors.inside())?)),
         (theirs.list.whole(), format!("{holds}{list}</commentList>")),
     ];
-    // A note that answers to a thread has an id of a name the file may not know yet.
-    if list.contains(" xr:uid=") && ![told, &holds].iter().any(|start| start.contains("xmlns:xr=")) {
-        pieces.push((head, knowing_ids(told, root.attribute("mc:Ignorable"))));
+    // A note that answers to a thread has an id of a name the file may not know yet, or for another thing.
+    if list.contains(" xr:uid=") {
+        match theirs.list.attribute("xmlns:xr").or(root.attribute("xmlns:xr")) {
+            Some(IDS) => {}
+            Some(_) => return None,
+            None => pieces.push((head, knowing_ids(told, &root)?)),
+        }
     }
     pieces.sort_by_key(|(place, _)| std::cmp::Reverse(place.start));
     for (place, new) in pieces {
@@ -119,16 +128,21 @@ pub(crate) fn notes(texts: [&str; 3]) -> Option<(String, Moved)> {
     Some((text, moved))
 }
 
-/// The start tag `told` of the part with the prefix of the ids in it, which a reader may pass over:
-/// `ignorable` are the ones it may pass over already.
-fn knowing_ids(told: &str, ignorable: Option<&str>) -> String {
-    let told = match ignorable {
-        Some(known) => told.replacen(&format!("mc:Ignorable=\"{known}\""), &format!("mc:Ignorable=\"{known} xr\""), 1),
-        None => told.replacen("<comments", "<comments mc:Ignorable=\"xr\"", 1),
+/// The start tag `told` of the part, of which `root` is read, with the prefix of the ids in it, which a
+/// reader may pass over. `None` where the file has another prefix for that, or `mc` for another thing.
+fn knowing_ids(told: &str, root: &Tag<'_>) -> Option<String> {
+    let mc = match root.attribute("xmlns:mc") {
+        Some(PASSED_OVER) => String::new(),
+        None if !told.contains(PASSED_OVER) => format!(" xmlns:mc=\"{PASSED_OVER}\""),
+        _ => return None,
     };
-    let mc = if told.contains("xmlns:mc=") { "" } else { " xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"" };
-    let xr = " xmlns:xr=\"http://schemas.microsoft.com/office/spreadsheetml/2014/revision\"";
-    told.replacen("<comments", &format!("<comments{mc}{xr}"), 1)
+    let ignored = root.attribute("mc:Ignorable");
+    let own = if ignored.is_none() { " mc:Ignorable=\"xr\"" } else { "" };
+    let mut said = told.to_owned();
+    if let Some(known) = ignored {
+        said.insert_str(known.as_ptr() as usize + known.len() - told.as_ptr() as usize, " xr");
+    }
+    Some(format!("<comments{mc} xmlns:xr=\"{IDS}\"{own}{}", said.strip_prefix("<comments")?))
 }
 
 /// The boxes of notes in a part, each with how it is written.
