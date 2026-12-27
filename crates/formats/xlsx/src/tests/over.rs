@@ -764,3 +764,103 @@ fn the_numbers_in_a_drawing_stand_for_what_is_there() {
     let moved = [new(1), new(6), line(end), new(7)];
     assert_eq!(merged(&theirs, &was, &moved), Some(drawing(&theirs)));
 }
+
+const NOTES_RELS: &str = concat!(
+    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>"#,
+    r#"<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing" Target="../drawings/vmlDrawing1.vml"/></Relationships>"#
+);
+
+/// A note on `cell` in the file, with what this kit does not read of it, and its box.
+fn note_of_file(cell: &str, author: u32, words: &str) -> String {
+    format!(
+        r#"<comment ref="{cell}" authorId="{author}" shapeId="0" own:mark="{cell}"><text><r><rPr><b/><sz val="9"/></rPr><t>{words}</t></r></text><commentPr locked="0"/></comment>"#
+    )
+}
+
+fn box_of_file(id: u32, row: u32, col: u32) -> String {
+    format!(
+        concat!(
+            r##"<v:shape id="_x0000_s{}" type="#_x0000_t202" style='position:absolute;width:108pt;height:60pt;z-index:1;visibility:hidden' fillcolor="infoBackground [80]" o:own="{}"><v:shadow on="f"/><v:textbox><div>one<br>two</div></v:textbox>"##,
+            r#"<x:ClientData ObjectType="Note"><x:Anchor>{}, 15, {}, 2, {}, 31, {}, 9</x:Anchor><x:Row>{}</x:Row><x:Column>{}</x:Column></x:ClientData></v:shape>"#
+        ),
+        id,
+        row,
+        col + 1,
+        row,
+        col + 3,
+        row + 4,
+        row,
+        col
+    )
+}
+
+fn with_notes() -> Vec<u8> {
+    let list = [note_of_file("A2", 0, "First"), note_of_file("B5", 1, "Second")].concat();
+    let comments = format!(
+        r#"<comments xmlns="{MAIN}" xmlns:own="urn:example"><authors><author>Ann</author><author>Bo &amp; Cy</author></authors><commentList>{list}</commentList></comments>"#
+    );
+    let shapes = [box_of_file(1025, 1, 0), box_of_file(1026, 4, 1)].concat();
+    let vml = format!(
+        r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout><v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/></v:shapetype>{shapes}</xml>"#
+    );
+    let mut all = parts(&book_with(r#"<sheetData/><legacyDrawing r:id="rId3"/>"#));
+    let types = concat!(
+        r#"<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>"#,
+        r#"<Override PartName="/xl/comments1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/></Types>"#
+    );
+    let types = String::from_utf8(all["[Content_Types].xml"].clone()).unwrap().replace("</Types>", types);
+    let more = [
+        ("[Content_Types].xml", types.as_str()),
+        ("xl/worksheets/_rels/second.xml.rels", NOTES_RELS),
+        ("xl/comments1.xml", &comments),
+        ("xl/drawings/vmlDrawing1.vml", &vml),
+    ];
+    all.extend(more.map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec())));
+    make_zip(&all.iter().map(|(name, data)| (name.as_str(), data.as_slice())).collect::<Vec<_>>())
+}
+
+/// A note that changed is written by this kit, and the others and their boxes are as the file has them.
+#[test]
+fn the_notes_nobody_changed_are_as_the_file_has_them() {
+    let file = with_notes();
+    let at = |cell: &str| CellRef::parse(cell).unwrap();
+    let edited = |edit: &dyn Fn(&mut Sheet)| {
+        let saved = over_where(&file, false, |wb| edit(wb.sheet_mut(1).unwrap())).0;
+        let read = read_xlsx(&saved).unwrap().0;
+        let notes = read.sheet(1).unwrap().comments.iter().map(|(cell, note)| (cell.a1(), note.author.clone(), note.text.clone()));
+        (text(&saved, "xl/comments1.xml"), text(&saved, "xl/drawings/vmlDrawing1.vml"), notes.collect::<Vec<_>>())
+    };
+    let said =
+        |notes: &[(&str, &str, &str)]| notes.iter().map(|(cell, by, text)| (cell.to_string(), by.to_string(), text.to_string())).collect::<Vec<_>>();
+    let (first, second) = (note_of_file("A2", 0, "First"), note_of_file("B5", 1, "Second"));
+    let boxes = text(&file, "xl/drawings/vmlDrawing1.vml");
+
+    let (notes, vml, read) = edited(&|sheet| sheet.comments.get_mut(&at("A2")).unwrap().set_text("Other words".into()));
+    assert!(notes.contains(&second) && !notes.contains(&first), "{notes}");
+    assert_eq!(vml, boxes);
+    assert_eq!(read, said(&[("A2", "Ann", "Other words"), ("B5", "Bo & Cy", "Second")]));
+    // A new one, by somebody new, and one gone.
+    let (notes, vml, read) = edited(&|sheet| {
+        let mut note = sheet.comments.remove(&at("A2")).unwrap();
+        note.author = "Di".into();
+        sheet.comments.insert(at("D9"), note);
+    });
+    assert!(
+        notes.contains(&second) && !notes.contains("own:mark=\"A2\"") && notes.contains("<author>Bo &amp; Cy</author><author>Di</author>"),
+        "{notes}"
+    );
+    assert!(vml.contains(&box_of_file(1026, 4, 1)) && !vml.contains(&box_of_file(1025, 1, 0)) && vml.contains("_x0000_s1027"), "{vml}");
+    assert_eq!(read, said(&[("B5", "Bo & Cy", "Second"), ("D9", "Di", "First")]));
+    // Three rows above them: they and their boxes are the file's own, three rows down.
+    let (notes, vml, read) = edited(&|sheet| {
+        let notes = std::mem::take(&mut sheet.comments);
+        sheet.comments = notes.into_iter().map(|(cell, note)| (CellRef::new(cell.row + 3, cell.col), note)).collect();
+    });
+    let down = |note: &str, from: &str, to: &str| note.replacen(&format!("ref=\"{from}\""), &format!("ref=\"{to}\""), 1);
+    assert!(notes.contains(&[down(&first, "A2", "A5"), down(&second, "B5", "B8")].concat()), "{notes}");
+    for (id, row, col) in [(1025, 1, 0), (1026, 4, 1)] {
+        let moved = box_of_file(id, row + 3, col).replace(&format!("o:own=\"{}\"", row + 3), &format!("o:own=\"{row}\""));
+        assert!(vml.contains(&moved), "{moved}: {vml}");
+    }
+    assert_eq!(read, said(&[("A5", "Ann", "First"), ("B8", "Bo & Cy", "Second")]));
+}

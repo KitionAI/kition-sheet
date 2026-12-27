@@ -1,0 +1,21 @@
+format: 1
+id: regressions/issue-notes-beside-a-changed-one
+feature: sheet.file.workbooks
+intent: >-
+  In an .xlsx where one note was changed, added or deleted, or where rows moved, the other notes and
+  their boxes are as the file has them, with what the kit does not read of them. All notes of the
+  sheet, or their boxes, were written anew.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: crates/formats/xlsx/src/tests/over.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-xlsx, filter: the_notes_nobody_changed_are_as_the_file_has_them }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"

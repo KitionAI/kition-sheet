@@ -232,7 +232,7 @@ fn written<K>(
     let mut aside = names.gone.clone();
     aside.extend(called.names.get(&Role::Identities).map(normalize));
     let holder = called.names.get(&Role::Workbook).unwrap_or_default();
-    let (before, bare) = (without(&before, holder, &aside), without(&now, holder, &aside));
+    let (mut before, bare) = (without(&before, holder, &aside), without(&now, holder, &aside));
     let edited = new || edited(&before, &bare, &called.names);
     let ids = edited || told.is_some_and(|(moved, _)| moved());
     if same && !ids && before.alike(&bare) {
@@ -278,6 +278,15 @@ fn written<K>(
             }
             None => {
                 own.insert(normalize(name));
+            }
+        }
+    }
+    for sheet in wb.sheets.iter().map(|sheet| sheet.sheet_id) {
+        // Ready as they are: what of them is this kit's is in them already.
+        for (name, text) in noted(&called.names, sheet, [&original, &before, &bare]) {
+            if let Some(now) = bare.get(&name).filter(|_| !own.contains(&normalize(&name))) {
+                before.put(&name, now.to_vec());
+                theirs.put(&name, text.into_bytes());
             }
         }
     }
@@ -353,6 +362,28 @@ fn written<K>(
     main.clone_into(&mut next.main);
     let bytes = parts.pack().map_err(|e| IoError::Zip(e.to_string()))?;
     Ok((bytes, Some(next)))
+}
+
+/// The part with the notes of a sheet and the one with their boxes, by their names, where they changed
+/// and can be merged ([`crate::notes`]).
+fn noted(names: &Names, sheet: u32, parts: [&Parts; 3]) -> Vec<(String, String)> {
+    let texts = |name: &str| -> Option<[&str; 3]> {
+        let [theirs, was, is] = parts.map(|parts| parts.get(name).and_then(|bytes| std::str::from_utf8(bytes).ok()));
+        Some([theirs?, was?, is?])
+    };
+    let mut out = Vec::new();
+    let Some((name, notes)) = names.get(&Role::Notes(sheet)).and_then(|name| Some((name, texts(name)?))) else { return out };
+    let Some((text, moved)) = crate::notes::notes(notes) else { return out };
+    if notes[1] != notes[2] {
+        out.push((name.to_owned(), text));
+    }
+    if let Some((name, boxes)) = names.get(&Role::Boxes(sheet)).and_then(|name| Some((name, texts(name)?)))
+        && boxes[1] != boxes[2]
+        && let Some(text) = crate::notes::note_boxes(boxes, &moved)
+    {
+        out.push((name.to_owned(), text));
+    }
+    out
 }
 
 /// Whether `wb` is still `base`; a sheet that is the same one is not looked into.

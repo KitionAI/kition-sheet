@@ -26,6 +26,7 @@ mod identities;
 mod kept;
 mod names;
 mod normalize;
+mod notes;
 mod numbers;
 mod ods;
 mod over;
