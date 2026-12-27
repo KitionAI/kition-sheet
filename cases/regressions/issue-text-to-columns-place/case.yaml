@@ -2,10 +2,11 @@ format: 1
 id: regressions/issue-text-to-columns-place
 feature: sheet.agent.act
 intent: >-
-  `data.textToColumns` with a `destination` that names no cell, or one on another sheet, split the
-  text over itself and answered that it was done. It is refused, as are a delimiter of two
-  characters, a width of nothing and a result that does not fit on the sheet; `fixedWidths` are
-  widths, as the command says. A freeze's `top` and a selection's `active` name a cell too.
+  `data.textToColumns` with a `destination` that names no cell split the text over itself and
+  answered that it was done, and one on another sheet was taken for the same cell of the text's own
+  sheet. The first is refused, as are a delimiter of two characters, a width of nothing and a result
+  that does not fit on the sheet, and the second has the result on the sheet it names. `fixedWidths`
+  are widths, as the command says. A freeze's `top` names a cell too.
 layer: gate
 dimension: ai
 source:

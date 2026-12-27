@@ -477,17 +477,16 @@ pub(crate) fn cell_param(p: &Json, key: &str) -> Option<CellRef> {
     str_param(p, key).and_then(cell_in)
 }
 
-/// The cell `key` names, a place beside the one the call acts on and on its sheet; `None` when the call
-/// does not give it. What names no cell, or one of another sheet, is refused.
-pub(crate) fn beside(s: &Session, p: &Json, key: &str, sheet: usize) -> Result<Option<CellRef>> {
-    on_call_sheet(s, p, key, sheet)?;
-    match p.get(key) {
-        None | Some(Json::Null) => Ok(None),
-        Some(given) => {
-            let cell = given.as_str().and_then(cell_in);
-            cell.map(Some).ok_or_else(|| bad(key, format!("`{key}` is a cell such as B3, got {given}")))
-        }
-    }
+/// The cell `key` names, a place beside the one the call acts on, and its sheet: `sheet`, the call's,
+/// unless the place names another. `None` when the call does not give it; what names no cell is refused.
+pub(crate) fn beside(s: &Session, p: &Json, key: &str, sheet: usize) -> Result<Option<(usize, CellRef)>> {
+    let Some(given) = p.get(key).filter(|given| !given.is_null()) else { return Ok(None) };
+    let sheet = match given.as_str().map(split_sheet) {
+        Some((Some(name), _)) => s.doc()?.wb.sheet_index(&name).ok_or_else(|| bad(key, format!("no sheet named `{name}`")))?,
+        _ => sheet,
+    };
+    let cell = given.as_str().and_then(cell_in).ok_or_else(|| bad(key, format!("`{key}` is a cell such as B3, got {given}")))?;
+    Ok(Some((sheet, cell)))
 }
 
 /// Applies an edit to a copy of the active workbook, then recalculates and commits it.

@@ -6,8 +6,8 @@ intent: >-
   a sort, a filter, an outline, a table's new size, a trace and a freeze did their work on the sheet
   in view without a word. Every command that takes `range`, `cell`, `rows` or `cols` is tried, with
   a check that none is left out. A call that names two sheets is refused, a place that has no sheet
-  of its own (`top`, `printArea`, `fromCell`) is refused when it names another, and the view stays
-  where it was. The cells of a print are of the sheet they name.
+  of its own (`top`, `printArea`) is refused when it names another, and the view stays where it was.
+  The cells of a print, and the one that a new style is made of, are of the sheet they name.
 layer: gate
 dimension: ai
 source:

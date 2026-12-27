@@ -1249,7 +1249,7 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
     }
     let consecutive = bool_param(p, "treatConsecutive").unwrap_or(false);
     let quote = given("textQualifier").map(|quote| one("textQualifier", quote)).transpose()?.unwrap_or('"');
-    let dest = beside(s, p, "destination", sheet)?.unwrap_or(r.start);
+    let (to, dest) = beside(s, p, "destination", sheet)?.unwrap_or((sheet, r.start));
     edit(s, |cx| {
         let Some(sh) = cx.wb.sheet(sheet) else { return Ok(()) };
         let mut out: Vec<(CellRef, String)> = Vec::new();
@@ -1275,15 +1275,15 @@ fn text_to_columns(s: &mut Session, p: &Json) -> Result<Json> {
         }
         for (c, t) in out {
             // A piece that is no formula stays as the text it was.
-            let cell = super::edit::input_to_cell(&t, sheet, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(t.as_str()))));
-            let shm = cx.sheet_mut(sheet)?;
+            let cell = super::edit::input_to_cell(&t, to, c, &mut cx.wb).unwrap_or_else(|_| Some(Cell::value(Value::text(t.as_str()))));
+            let shm = cx.sheet_mut(to)?;
             match cell {
                 Some(x) => shm.set_cell(c, x),
                 None => {
                     shm.remove_cell(c);
                 }
             }
-            cx.changed.push((sheet, c));
+            cx.changed.push((to, c));
         }
         Ok(())
     })?;

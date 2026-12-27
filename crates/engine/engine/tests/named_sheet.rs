@@ -317,7 +317,6 @@ fn a_place_beside_the_target_is_on_its_sheet() {
         ("view.freezePanes", json!({ "cell": "C5", "top": "Words!B2" })),
         ("view.freezeTopRow", json!({ "top": "Words!A2" })),
         ("page.pageSetup", json!({ "printArea": "Words!A1:B2" })),
-        ("style.add", json!({ "name": "Entry", "fromCell": "Words!A1" })),
     ];
     for (command, params) in cases {
         let mut s = book(&[]);
@@ -328,6 +327,20 @@ fn a_place_beside_the_target_is_on_its_sheet() {
         let here: Json = serde_json::from_str(&params.to_string().replace("Words!", "Here!")).unwrap();
         run(&mut s, command, here);
     }
+}
+
+/// The cell that a new style is made of names its sheet, as every cell does.
+#[test]
+fn a_style_is_made_of_the_cell_of_the_sheet_it_names() {
+    let mut s = book(&[]);
+    run(&mut s, "format.bold", json!({ "range": "Words!A1", "bold": true }));
+    for (name, from, bold) in [("There", "Words!A1", true), ("Here", "A1", false)] {
+        run(&mut s, "style.add", json!({ "name": name, "fromCell": from }));
+        let styles = &s.doc().unwrap().wb.cell_styles;
+        assert_eq!(styles.iter().find(|(own, _)| own == name).unwrap().1.font.bold, bold, "{name}");
+    }
+    let error = s.execute("style.add", json!({ "name": "None", "fromCell": "Nowhere!A1" })).unwrap_err().to_string();
+    assert!(error.contains("Nowhere"), "{error}");
 }
 
 /// A print of cells that name their sheet is of that sheet.
