@@ -15,6 +15,7 @@ source:
 input: []
 steps:
   - cargo-test: { package: kition-sheet-engine, test: print_areas, filter: repeated_lines_given_by_a_formula_are_those_it_gives }
+  - cargo-test: { package: kition-sheet-engine, test: print_areas, filter: a_formula_goes_on_giving_the_repeated_lines_that_are_not_set }
   - cargo-test: { package: kition-sheet-xlsx, filter: a_formula_beside_the_blocks_of_a_print_area_keeps_them }
   - cargo-test: { package: kition-sheet-xlsx, filter: reads_all_that_a_sheet_prints }
 expected:

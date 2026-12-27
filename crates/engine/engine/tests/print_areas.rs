@@ -198,6 +198,40 @@ fn repeated_lines_given_by_a_formula_are_those_it_gives() {
     assert_ne!(printed(&mut s), pages, "none repeat");
 }
 
+/// One side of the lines that a formula repeats is set or cleared: it goes on giving the other one.
+#[test]
+fn a_formula_goes_on_giving_the_repeated_lines_that_are_not_set() {
+    let offset = "OFFSET(Sheet1!$1:$1,0,0,COUNTA(Sheet1!$G:$G)+1)";
+    let (rows, columns) = (|last: u32| json!({ "first": 1, "last": last }), |last: &str| json!({ "first": "A", "last": last }));
+    let lines = |read: &Json| (read["titleRows"].clone(), read["titleColumns"].clone());
+    let one_more = |s: &mut Session| {
+        run(s, "cell.set", json!({ "cell": "G1", "input": "1" }));
+        run(s, "page.pageSetup", json!({}))
+    };
+    for (given, set, formula, read) in [
+        (format!("(Sheet1!$A:$A,{offset})"), Json::Null, offset.to_owned(), Json::Null),
+        (format!("(Sheet1!$A:$A,{offset})"), columns("B"), format!("({offset},Sheet1!$A:$B)"), columns("B")),
+        (offset.to_owned(), columns("B"), format!("({offset},Sheet1!$A:$B)"), columns("B")),
+    ] {
+        let mut s = given_by(DefinedName::PRINT_TITLES, &given);
+        let now = run(&mut s, "page.pageSetup", json!({ "titleColumns": set }));
+        assert_eq!((lines(&now), formulas(&s)), ((rows(1), read.clone()), vec![formula.clone()]), "{given}, {set}");
+        assert_eq!(lines(&one_more(&mut s)), (rows(2), read.clone()), "{given}, {set}");
+        let bytes = kition_sheet_xlsx::write_xlsx(&s.doc().unwrap().wb).unwrap();
+        let mut saved = Session::new();
+        saved.add_document(DocState::new(kition_sheet_xlsx::read_xlsx(&bytes).unwrap().0, None, "Plan".into()));
+        assert_eq!(lines(&run(&mut saved, "page.pageSetup", json!({}))), (rows(2), read), "{given}, {set}: an .xlsx");
+    }
+    // Which side it gives cannot be told now: whoever sets one says both.
+    let given = "OFFSET(Sheet1!$1:$1,0,0,COUNTA(Sheet1!$G:$G))";
+    let mut s = given_by(DefinedName::PRINT_TITLES, given);
+    let refused = s.execute("page.pageSetup", json!({ "titleColumns": columns("A") })).unwrap_err().to_string();
+    assert!(refused.contains("titleRows") && refused.contains(given), "{refused}");
+    assert_eq!(formulas(&s), [given]);
+    let read = run(&mut s, "page.pageSetup", json!({ "titleRows": null, "titleColumns": columns("A") }));
+    assert_eq!((lines(&read), formulas(&s).len()), ((Json::Null, columns("A")), 0));
+}
+
 /// Breaks and repeated lines of the first sheet, all as numbers from 1.
 fn print_lines(s: &Session) -> (Vec<u32>, Vec<u32>, Option<(u32, u32)>, Option<(u32, u32)>) {
     let print = &s.doc().unwrap().wb.sheet(0).unwrap().print;

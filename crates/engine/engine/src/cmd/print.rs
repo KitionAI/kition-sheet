@@ -12,6 +12,8 @@
 use std::collections::BTreeMap;
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef, Value};
+use kition_sheet_formula::adjust::Axis;
+use kition_sheet_formula::{BinOp, Expr, RefKind, Reference, SheetSel};
 use kition_sheet_model::*;
 use kition_sheet_pdf::{Font, Page, PdfDoc, Rgb, TextFont};
 use serde_json::{Value as Json, json};
@@ -238,11 +240,24 @@ fn print_titles_of(wb: &Workbook, si: usize) -> (Titles, Titles) {
 }
 
 /// Repeats `rows` and `cols` on the pages of the sheet `si`, in the place of the formula that gave them
-/// too; a side left out stays as it is. Those that the formula gives now are the formula's still.
+/// too; a side left out stays as it is. Those that the formula gives now are the formula's still, and
+/// where one side is another now, the formula goes on giving the other one.
 pub(crate) fn set_print_titles(cx: &mut Ctx, si: usize, rows: Option<Titles>, cols: Option<Titles>) -> Result<()> {
     let now = print_titles_of(&cx.wb, si);
     let titles = (rows.unwrap_or(now.0), cols.unwrap_or(now.1));
     if titles == now && titles != (None, None) {
+        return Ok(());
+    }
+    let stays = |given: Option<Titles>, now: Titles| given.is_none_or(|given| given.is_some() && given == now);
+    let kept = match (stays(rows, now.0), stays(cols, now.1)) {
+        (true, false) => titles_beside(&cx.wb, si, Axis::Rows, titles.1)?,
+        (false, true) => titles_beside(&cx.wb, si, Axis::Cols, titles.0)?,
+        _ => None,
+    };
+    if let Some(formula) = kept {
+        if let Some(name) = cx.wb.names.iter_mut().find(|name| name.is_print_titles(si)) {
+            name.formula = formula;
+        }
         return Ok(());
     }
     let print = &mut cx.sheet_mut(si)?.print;
@@ -251,6 +266,59 @@ pub(crate) fn set_print_titles(cx: &mut Ctx, si: usize, rows: Option<Titles>, co
         cx.wb.names.retain(|name| !name.is_print_titles(si));
     }
     Ok(())
+}
+
+/// The formula that goes on giving the repeated rows (columns) of the sheet `si` as its own one does,
+/// with `other` for the columns (rows); `None` where they are the same lines whatever the cells hold.
+fn titles_beside(wb: &Workbook, si: usize, stays: Axis, other: Titles) -> Result<Option<String>> {
+    let Some(name) = wb.names.iter().find(|name| name.is_print_titles(si)) else { return Ok(None) };
+    let refused = || {
+        let formula = &name.formula;
+        bad(
+            "page.pageSetup",
+            format!(
+                "one formula gives the rows and the columns that repeat (={formula}): give both `titleRows` and `titleColumns`, each {{first, last}} or null"
+            ),
+        )
+    };
+    let mut parts = Vec::new();
+    union_parts(kition_sheet_formula::parse(name.formula.trim_start_matches('=')).map_err(|_| refused())?, &mut parts);
+    let mut kept = Vec::new();
+    for part in parts {
+        let given = kition_sheet_calc::evaluate_areas(wb, si, CellRef::default(), &kition_sheet_formula::print(&part));
+        // What gives no lines now may give those of either side later.
+        let rows = given.iter().all(|area| area.range.is_full_rows() && !area.range.is_full_cols());
+        let cols = given.iter().all(|area| area.range.is_full_cols() && !area.range.is_full_rows());
+        match (rows, cols) {
+            (true, false) if stays == Axis::Rows => kept.push(part),
+            (false, true) if stays == Axis::Cols => kept.push(part),
+            (true, false) | (false, true) => {}
+            _ => return Err(refused()),
+        }
+    }
+    if kept.iter().all(|part| matches!(part, Expr::Ref(_))) {
+        return Ok(None);
+    }
+    let sheet = SheetSel::Named(wb.sheet(si).map(|sheet| sheet.name.clone()).unwrap_or_default());
+    kept.extend(other.map(|(first, last)| {
+        let kind = if stays == Axis::Rows { RefKind::Cols(first, true, last, true) } else { RefKind::Rows(first, true, last, true) };
+        Expr::Ref(Reference { sheet, kind })
+    }));
+    let several = kept.len() > 1;
+    let all = kept.into_iter().reduce(|all, part| Expr::Binary(BinOp::Union, Box::new(all), Box::new(part)));
+    Ok(all.map(|all| kition_sheet_formula::print(&if several { Expr::Paren(Box::new(all)) } else { all })))
+}
+
+/// What stands between the commas of `formula`, in brackets or not.
+fn union_parts(formula: Expr, parts: &mut Vec<Expr>) {
+    match formula {
+        Expr::Binary(BinOp::Union, one, other) => {
+            union_parts(*one, parts);
+            union_parts(*other, parts);
+        }
+        Expr::Paren(inside) => union_parts(*inside, parts),
+        part => parts.push(part),
+    }
 }
 
 /// The range a sheet prints: its print area, the first block of several, else the used range grown
