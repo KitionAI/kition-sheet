@@ -9,6 +9,7 @@ use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
 use super::*;
+use crate::cf::CellRule;
 use crate::selection::current_region;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -1440,12 +1441,10 @@ pub(crate) fn subtract_range(r: RangeRef, cut: &RangeRef) -> Vec<RangeRef> {
     out
 }
 
-/// Removes the cells of `cuts` from every validation, keeping the rest of each rule's ranges.
+/// Removes the cells of `cuts` from every validation; the others keep their rule as it was.
 fn remove_validation_cells(validations: &mut Vec<Validation>, cuts: &[RangeRef]) {
     for dv in validations.iter_mut() {
-        for cut in cuts {
-            dv.ranges = dv.ranges.iter().flat_map(|r| subtract_range(*r, cut)).collect();
-        }
+        dv.cut_cells(cuts);
     }
     validations.retain(|d| !d.ranges.is_empty());
 }
@@ -1499,7 +1498,7 @@ pub fn list_source_as_typed(wb: &Workbook, sheet: usize, f1: &str) -> String {
 fn validation_bound(wb: &Workbook, sheet: usize, at: CellRef, (word, kind): (&str, ValidationKind), p: &Json, key: &str) -> Result<String> {
     const CMD: &str = "data.validation";
     let takes = match kind {
-        ValidationKind::List => "the entries (\"Yes,No\") or the cells that hold them (\"=Lists!A1:A5\")",
+        ValidationKind::List => "the entries (\"Yes,No\") or the cells that hold them (\"=Lists!$A$1:$A$5\")",
         ValidationKind::Custom => "a formula that is true for what the cell takes (\"=B2>0\")",
         ValidationKind::Date => "a date (\"2026-01-31\") or a formula (\"=TODAY()\")",
         ValidationKind::Time => "a time (\"9:30\") or a formula (\"=B1\")",
@@ -1636,8 +1635,14 @@ fn validation(s: &mut Session, p: &Json) -> Result<Json> {
     })
 }
 
-/// List entries of a list validation (literal or from a range).
-pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation) -> Vec<String> {
+/// A formula of the rule `dv` as its cell `at` reads it.
+fn validation_formula(dv: &Validation, formula: &str, at: CellRef) -> String {
+    let first = dv.ranges.first().map_or(at, |range| range.start);
+    crate::cf::relative(formula, first, at)
+}
+
+/// The entries that a list validation offers in its cell `at` (literal or from a range).
+pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation, at: CellRef) -> Vec<String> {
     let f = dv.f1.trim();
     let cells = |e| matches!(e, Expr::Ref(_) | Expr::Name(_) | Expr::Call(..));
     if f.starts_with('"') || (!f.contains('!') && !kition_sheet_formula::parse(f).is_ok_and(cells)) {
@@ -1648,8 +1653,7 @@ pub fn list_items(wb: &Workbook, sheet: usize, dv: &Validation) -> Vec<String> {
         };
         return entries.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
     }
-    let at = dv.ranges.first().map(|r| r.start).unwrap_or_default();
-    match kition_sheet_calc::evaluate(wb, sheet, at, f) {
+    match kition_sheet_calc::evaluate(wb, sheet, at, &validation_formula(dv, f, at)) {
         Value::Array(a) => a.data.iter().filter(|v| !v.is_empty()).map(Value::display).collect(),
         v if !v.is_empty() && !v.is_error() => vec![v.display()],
         _ => vec![],
@@ -1667,10 +1671,11 @@ pub fn check_validation(wb: &Workbook, sheet: usize, at: CellRef, input: &str) -
         return None;
     }
     let v = kition_sheet_core::parse::parse_input(input, wb.date_system).value;
-    let num = |f: &str| kition_sheet_calc::evaluate(wb, sheet, at, f).to_number().ok();
+    let evaluate = |f: &str| kition_sheet_calc::evaluate(wb, sheet, at, &validation_formula(dv, f, at));
+    let num = |f: &str| evaluate(f).to_number().ok();
     let ok = match dv.kind {
-        ValidationKind::List => list_items(wb, sheet, dv).iter().any(|x| x.eq_ignore_ascii_case(input)),
-        ValidationKind::Custom => kition_sheet_calc::evaluate(wb, sheet, at, &dv.f1).to_bool().unwrap_or(false),
+        ValidationKind::List => list_items(wb, sheet, dv, at).iter().any(|x| x.eq_ignore_ascii_case(input)),
+        ValidationKind::Custom => evaluate(&dv.f1).to_bool().unwrap_or(false),
         ValidationKind::TextLength => {
             let n = input.chars().count() as f64;
             compare_op(dv.op, n, num(&dv.f1), dv.f2.as_deref().and_then(num))

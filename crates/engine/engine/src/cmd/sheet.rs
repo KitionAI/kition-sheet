@@ -8,6 +8,7 @@ use kition_sheet_model::{Anchor, AnchorMode, FilterCriterion, Sheet, StyleId, Vi
 use serde_json::{Value as Json, json};
 
 use super::*;
+use crate::cf::CellRule;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -293,13 +294,9 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         }
     }
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m)).filter(|m| !m.is_single()).collect();
-    for cf in sh.cond_formats.iter_mut() {
-        cf.ranges = cf.ranges.iter().filter_map(|r| map_range(*r)).collect();
-    }
+    sh.cond_formats.iter_mut().for_each(|cf| cf.move_cells(&e));
     sh.cond_formats.retain(|cf| !cf.ranges.is_empty());
-    for dv in sh.validations.iter_mut() {
-        dv.ranges = dv.ranges.iter().filter_map(|r| map_range(*r)).collect();
-    }
+    sh.validations.iter_mut().for_each(|dv| dv.move_cells(&e));
     sh.validations.retain(|dv| !dv.ranges.is_empty());
     // A filter's criterion stays with its column, and goes with one that is deleted.
     let follow = |criteria: &mut Vec<(u32, FilterCriterion)>, from: RangeRef, to: RangeRef| {
@@ -1417,13 +1414,9 @@ pub(crate) fn shift_cell_features(sh: &mut Sheet, e: &Edit) -> Result<()> {
     shift_pivots(sh, e)?;
     let map_cell = |c: CellRef| map_range(RangeRef::cell(c), e).map(|r| r.start);
     sh.merges = sh.merges.iter().filter_map(|m| map_range(*m, e)).filter(|m| !m.is_single()).collect();
-    for cf in sh.cond_formats.iter_mut() {
-        cf.ranges = cf.ranges.iter().filter_map(|r| map_range(*r, e)).collect();
-    }
+    sh.cond_formats.iter_mut().for_each(|cf| cf.move_cells(e));
     sh.cond_formats.retain(|cf| !cf.ranges.is_empty());
-    for dv in sh.validations.iter_mut() {
-        dv.ranges = dv.ranges.iter().filter_map(|r| map_range(*r, e)).collect();
-    }
+    sh.validations.iter_mut().for_each(|dv| dv.move_cells(e));
     sh.validations.retain(|dv| !dv.ranges.is_empty());
     for t in sh.tables.iter_mut() {
         t.range = map_range(t.range, e).unwrap_or_default();

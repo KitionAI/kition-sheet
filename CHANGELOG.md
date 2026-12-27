@@ -15,6 +15,7 @@
 - A copied sheet's table gets a name that a table may have: `AB_2` for `AB`, since `AB2` is a cell. A formula of the copy that named such a table read the cell.
 - A command changes no other cells than those it is given. Cells of two sheets in one call, rows given as columns (`row.delete {"rows": "B:B"}`), more values than the range named has, and a table that no sheet has are refused: such a call took the sheet in view, the whole sheet or the cells beside the range. A defined name brings its sheet.
 - `data.filter` with a `range` puts the filter there. It turned off the buttons of the table that was selected.
+- The formula of a data validation is read for each cell of its range, as in Excel: a rule `=A2>0` on `B2:B9` checks `B3` with `A3`, and a list of the cells beside offers each row its own. All cells were checked with the formula of the first one. A rule, and a conditional format, whose first cell is deleted or loses the rule keeps its formula right for the others; it came to read another row, or `#REF!`.
 - `chart.insert`, `chart.set` and `object.move` refuse a cell of another sheet in `at`; the chart went to that cell of its own sheet.
 - Clearing the conditional formats of some cells leaves the rule on the others; a rule that touched them went as a whole.
 - Increase Decimal, Increase Font Size, Bold and the alignments start from the first cell that they are given. An agent's call started from the selected one.

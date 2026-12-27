@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use kition_sheet_core::{CellRef, RangeRef, Value, compare};
+use kition_sheet_formula::adjust::{Axis, Edit, adjust_range};
 use kition_sheet_model::*;
 
 /// The conditional look of one cell.
@@ -331,28 +332,108 @@ fn combine_under(top: &mut Style, lower: &Style, scaled: bool) {
     }
 }
 
-/// Takes the cells of `cuts` out of the rule `cf`; the others keep it, and it looks at them as before:
-/// its formulas are written for the first cell of its ranges, so they follow when that goes.
-pub(crate) fn cut_cells(cf: &mut CondFormat, cuts: &[RangeRef]) {
-    let first = |cf: &CondFormat| cf.ranges.first().map(|range| range.start);
-    let before = first(cf);
-    for cut in cuts {
-        cf.ranges = cf.ranges.iter().flat_map(|range| crate::cmd::data::subtract_range(*range, cut)).collect();
-    }
-    let (Some(from), Some(to)) = (before, first(cf)) else { return };
-    let follow = |formula: &mut String| *formula = relative(formula, from, to);
-    match &mut cf.rule {
-        CfRule::CellIs { a, b, .. } => {
-            follow(a);
-            b.iter_mut().for_each(follow);
+/// A rule for some cells, a conditional format's or a data validation's. Its formulas are written for
+/// the first cell of its ranges, and each other cell reads them shifted.
+pub(crate) trait CellRule {
+    fn cells(&mut self) -> &mut Vec<RangeRef>;
+    fn formulas(&mut self) -> Vec<&mut String>;
+
+    /// Writes the formulas, which are for `from`, for `to`.
+    fn written_for(&mut self, from: CellRef, to: CellRef) {
+        for formula in self.formulas() {
+            *formula = relative(formula, from, to);
         }
-        CfRule::Expression { formula, .. } => follow(formula),
-        _ => {}
+    }
+
+    /// Takes the cells of `cuts` out of the rule; the others keep it, and it looks at them as before.
+    fn cut_cells(&mut self, cuts: &[RangeRef]) {
+        let before = self.cells().first().map(|range| range.start);
+        for cut in cuts {
+            *self.cells() = self.cells().iter().flat_map(|range| crate::cmd::data::subtract_range(*range, cut)).collect();
+        }
+        let after = self.cells().first().map(|range| range.start);
+        if let (Some(from), Some(to)) = (before, after) {
+            self.written_for(from, to);
+        }
+    }
+
+    /// Takes the ranges to where their cells are after `edit` on their sheet. Where the first cell goes,
+    /// the formulas are the next one's, and not yet adjusted to the edit.
+    fn move_cells(&mut self, edit: &Edit) {
+        let ranges = std::mem::take(self.cells());
+        let mut left = None;
+        for range in &ranges {
+            let Some(now) = adjust_range(*range, edit) else { continue };
+            if left.is_none() {
+                left = first_left(*range, edit);
+                // Only cells from outside the range come where the first one was: those beside go first.
+                if let (None, Edit::DeleteCells { axis, range: gone }) = (left, edit) {
+                    let band = match axis {
+                        Axis::Rows => RangeRef::cols(gone.start.col, gone.end.col),
+                        Axis::Cols => RangeRef::rows(gone.start.row, gone.end.row),
+                    };
+                    let beside = crate::cmd::data::subtract_range(*range, &band);
+                    left = beside.first().map(|range| range.start);
+                    self.cells().extend(beside);
+                    self.cells().extend(range.intersection(&band));
+                    continue;
+                }
+            }
+            self.cells().push(now);
+        }
+        if let (Some(first), Some(left)) = (ranges.first(), left) {
+            self.written_for(first.start, left);
+        }
     }
 }
 
+impl CellRule for CondFormat {
+    fn cells(&mut self) -> &mut Vec<RangeRef> {
+        &mut self.ranges
+    }
+
+    fn formulas(&mut self) -> Vec<&mut String> {
+        match &mut self.rule {
+            CfRule::CellIs { a, b, .. } => std::iter::once(a).chain(b).collect(),
+            CfRule::Expression { formula, .. } => vec![formula],
+            _ => Vec::new(),
+        }
+    }
+}
+
+impl CellRule for Validation {
+    fn cells(&mut self) -> &mut Vec<RangeRef> {
+        &mut self.ranges
+    }
+
+    fn formulas(&mut self) -> Vec<&mut String> {
+        // Typed entries are a text, and no formula.
+        if self.kind == ValidationKind::List && self.f1.trim_start().starts_with('"') {
+            return Vec::new();
+        }
+        std::iter::once(&mut self.f1).chain(&mut self.f2).collect()
+    }
+}
+
+/// The cell of `range`, as it is before `edit`, that is its first one after it; `None` where only cells
+/// from outside the range come to its first line.
+fn first_left(range: RangeRef, edit: &Edit) -> Option<CellRef> {
+    let first = range.start;
+    if adjust_range(RangeRef::cell(first), edit).is_some() {
+        return Some(first);
+    }
+    let next = match edit {
+        Edit::Delete { axis: Axis::Rows, at, count } => CellRef::new(at.saturating_add(*count), first.col),
+        Edit::Delete { axis: Axis::Cols, at, count } => CellRef::new(first.row, at.saturating_add(*count)),
+        Edit::DeleteCells { axis: Axis::Rows, range } => CellRef::new(range.end.row + 1, first.col),
+        Edit::DeleteCells { axis: Axis::Cols, range } => CellRef::new(first.row, range.end.col + 1),
+        _ => first,
+    };
+    range.contains(next).then_some(next)
+}
+
 /// Shifts a rule formula written for the top-left cell of the range to `c`.
-fn relative(f: &str, first: CellRef, c: CellRef) -> String {
+pub(crate) fn relative(f: &str, first: CellRef, c: CellRef) -> String {
     if first == c {
         return f.to_string();
     }

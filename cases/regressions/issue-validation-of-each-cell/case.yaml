@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-validation-of-each-cell
+feature: sheet.data.tools
+intent: >-
+  A data validation's formula is written for the first cell of its range, and each other cell reads
+  it shifted: when a value is checked and when a list offers its entries. Every cell was checked with
+  the first one's formula. Where the first cell goes or loses the rule, the formula is the next
+  cell's, for a conditional format too; it stayed the one of the cell that went, or became #REF!.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: "review of the round problems-close-1226"
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: validation_cells }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

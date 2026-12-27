@@ -217,7 +217,7 @@ impl SheetDocument {
         let area = sheet.merge_at(active).unwrap_or(RangeRef::cell(active));
         let (x0, y0, x1, y1) = Self::cell_rect(sheet, area);
         let list = (rule.kind == ValidationKind::List && rule.in_cell_dropdown)
-            .then(|| kition_sheet_engine::cmd::data::list_items(wb, wb.active_sheet, rule).into_iter().take(10_000).collect::<Vec<_>>());
+            .then(|| kition_sheet_engine::cmd::data::list_items(wb, wb.active_sheet, rule, active).into_iter().take(10_000).collect::<Vec<_>>());
         let prompt = (rule.show_input && (!rule.input_title.is_empty() || !rule.input_message.is_empty()))
             .then(|| json!({ "title": rule.input_title, "message": rule.input_message }));
         json!({

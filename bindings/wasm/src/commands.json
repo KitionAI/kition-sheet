@@ -1358,7 +1358,7 @@
     "type": "string"
    },
    "value": {
-    "description": "what the rule compares with, needed by every kind but any: a number (the same as a number or as text), a date such as 2026-01-31, a time such as 9:30, a list's entries such as a,b,c, or a =formula; between and notBetween take the lower bound here",
+    "description": "what the rule compares with, needed by every kind but any: a number (the same as a number or as text), a date such as 2026-01-31, a time such as 9:30, a list's entries such as a,b,c, or a =formula, written for the range's first cell and read shifted by the others ($ keeps a row or column: =Lists!$A$1:$A$5); between and notBetween take the lower bound here",
     "oneOf": [
      {
       "type": "string"

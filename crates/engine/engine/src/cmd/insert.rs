@@ -7,6 +7,7 @@ use kition_sheet_model::*;
 use serde_json::{Value as Json, json};
 
 use super::*;
+use crate::cf::CellRule;
 use crate::selection::current_region;
 
 pub fn specs() -> Vec<CommandSpec> {
@@ -3433,7 +3434,7 @@ fn clear_cf(s: &mut Session, p: &Json) -> Result<Json> {
             sh.cond_formats.clear();
         } else {
             for cf in sh.cond_formats.iter_mut().filter(|cf| cf.ranges.iter().any(|r| ranges.iter().any(|cut| cut.intersects(r)))) {
-                crate::cf::cut_cells(cf, &ranges);
+                cf.cut_cells(&ranges);
             }
             sh.cond_formats.retain(|c| !c.ranges.is_empty());
         }
