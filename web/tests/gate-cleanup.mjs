@@ -401,6 +401,39 @@ try {
     step('CLN-X9 清空条件后全部显示', (await hiddenRows([2, 3, 4, 5, 6])).length === 0)
   })
 
+  await section('CLN-X30 日期列按时期筛选：选取、再次打开可见、直接确定不变、清除', async () => {
+    await fresh()
+    await ai([
+      { command: 'range.setValues', params: { range: 'A1', values: [['名称', '日期'], ['甲', null], ['乙', null], ['丙', null]] } },
+      { command: 'cell.set', params: { cell: 'B2', input: '2026-12-26' } },
+      { command: 'cell.set', params: { cell: 'B3', input: '2026-11-03' } },
+      { command: 'cell.set', params: { cell: 'B4', input: '2025-12-01' } },
+      { command: 'data.filter', params: { range: 'A1:B4' } },
+      { command: 'select.set', params: { range: 'D1' } },
+    ])
+    await h.goTo('D1')
+    await settle(300)
+    await filterButton('B1')
+    await kit.getByTestId('sheet-filter-conditions').click()
+    await kit.getByTestId('sheet-filter-cond-period').click()
+    await kit.getByTestId('sheet-filter-period').waitFor()
+    await kit.getByTestId('sheet-filter-period-which').selectOption('december')
+    await kit.getByTestId('sheet-filter-period-ok').click()
+    await until(async () => same(await hiddenRows([2, 3, 4]), [3]))
+    step('CLN-X30 选「十二月」：十一月的行隐藏', same(await hiddenRows([2, 3, 4]), [3]), JSON.stringify(await hiddenRows([2, 3, 4])))
+    await filterButton('B1')
+    const tab = await kit.getByTestId('sheet-filter-conditions').textContent()
+    step('CLN-X30 再次打开：显示「十二月」', tab.includes('十二月'), tab)
+    await kit.getByTestId('sheet-filter-ok').click()
+    await until(async () => (await menu().count()) === 0)
+    await filterButton('B1')
+    const kept = await kit.getByTestId('sheet-filter-conditions').textContent()
+    step('CLN-X30 不改动直接确定：条件不变', kept.includes('十二月') && same(await hiddenRows([2, 3, 4]), [3]), kept)
+    await kit.getByTestId('sheet-filter-clear').click()
+    await until(async () => (await hiddenRows([2, 3, 4])).length === 0)
+    step('CLN-X30 清空条件后全部显示', (await hiddenRows([2, 3, 4])).length === 0)
+  })
+
   // ———————————————— 数据验证 ————————————————
 
   await section('CLN-X10 序列验证：单元格右侧下拉箭头、选取、Alt+↓、输入信息', async () => {

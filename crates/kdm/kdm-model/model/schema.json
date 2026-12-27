@@ -1201,7 +1201,21 @@
             "top": { "members": { "bottom": { "kind": "boolean" }, "percent": { "kind": "boolean" }, "count": { "kind": "number", "minimum": 0, "description": "How many values; with `percent`, their share as a ratio, 0 to 1." } } },
             "average": { "members": { "above": { "kind": "boolean" } } },
             "fillColor": { "members": { "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." } } },
-            "fontColor": { "members": { "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." } } }
+            "fontColor": { "members": { "color": { "type": "kdm.Color", "optional": true, "description": "Left out: automatic." } } },
+            "dates": {
+              "members": {
+                "dates": { "items": { "kind": "string" }, "description": "Each a date as far as it is told: `2026`, `2026-12`, `2026-12-26`, `2026-12-26T14`, `2026-12-26T14:30` or `2026-12-26T14:30:05`." },
+                "values": { "items": { "kind": "string" }, "description": "The values besides the dates." },
+                "blanks": { "kind": "boolean" }
+              }
+            },
+            "timePeriod": {
+              "members": {
+                "period": {
+                  "values": ["yesterday", "today", "tomorrow", "lastWeek", "thisWeek", "nextWeek", "lastMonth", "thisMonth", "nextMonth", "lastQuarter", "thisQuarter", "nextQuarter", "lastYear", "thisYear", "nextYear", "yearToDate", "quarter1", "quarter2", "quarter3", "quarter4", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"]
+                }
+              }
+            }
           },
           "description": "What the column's filter shows, told by `kind`."
         }

@@ -691,7 +691,7 @@ features:
     cases: [sheet.editor.move-cells/gate-cleanup, sheet.editor.move-cells/move-cells, sheet.editor.move-cells/drag-gestures]
     since: "2026-11-17"
   - id: sheet.editor.filter-buttons
-    title: "Filter buttons, on the sheet's AutoFilter and on a table's header: 升序 and 降序, 内容筛选 with the column's values and how many rows hold each, a search, 全选 and the blanks, 文本筛选 or 数字筛选 conditions (等于, 包含, 大于, 介于, 前十项, 高于平均值…) and 自定义筛选, 清空条件; a table keeps its own criteria, saved in the .xlsx; a sort keeps the filter on the rows it lets through"
+    title: "Filter buttons, on the sheet's AutoFilter and on a table's header: 升序 and 降序, 内容筛选 with the column's values and how many rows hold each, a search, 全选 and the blanks, 文本筛选 or 数字筛选 conditions (等于, 包含, 大于, 介于, 前十项, 高于平均值…) and 自定义筛选, the dates of a period (this month, a quarter or a month of any year), 清空条件; a table keeps its own criteria, saved in the .xlsx; a sort keeps the filter on the rows it lets through"
     dimension: [function, fidelity]
     priority: P1
     status: has
@@ -703,13 +703,15 @@ features:
       - crates/formats/xlsx/src/sheet_read.rs
       - crates/formats/xlsx/src/sheet_write.rs
       - crates/engine/engine/tests/table_filter.rs
+      - crates/engine/engine/tests/date_filters.rs
+      - crates/engine/model/src/filter_dates.rs
       - bindings/wasm/src/moving.rs
       - web/src/FilterMenu.tsx
       - web/src/App.tsx
       - web/tests/gate-cleanup.mjs
     target: "WPS Office"
-    gap: "颜色筛选 (by fill or font colour) is kept from files and offered to agents but not in the list; date filters by year, month and day (a 日期筛选 tree) are not offered; columns inserted inside a table do not shift its criteria."
-    cases: [sheet.editor.filter-buttons/gate-cleanup, sheet.editor.filter-buttons/table-filter, regressions/issue-table-filter-buttons]
+    gap: "颜色筛选 (by fill or font colour) is kept from files and offered to agents but not in the list; dates ticked by year, month and day are kept from files, computed and offered to agents, but the list is no tree of them; 按图标筛选 is not read (the file keeps it)."
+    cases: [sheet.editor.filter-buttons/gate-cleanup, sheet.editor.filter-buttons/table-filter, regressions/issue-table-filter-buttons, regressions/issue-date-filters]
     since: "2026-11-17"
   - id: sheet.editor.data-validation
     title: "Data validation in the editor: a list's arrow at the right of the cell and its entries (Alt+↓), the input message beside the selected cell, a refused value held with the rule's Stop (重试, 取消), Warning (是否继续？ 是, 否, 取消) or Information (确定, 取消) message, and Data › 数据验证 with its 设置, 输入信息 and 出错警告 pages and 全部清除"

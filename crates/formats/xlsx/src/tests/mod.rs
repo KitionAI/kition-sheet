@@ -12,6 +12,7 @@ mod diagram_tests;
 mod doc_id;
 mod drawing_ids;
 mod drawing_tests;
+mod filter_dates;
 mod fixtures;
 mod font_tests;
 mod identity_fingerprints;

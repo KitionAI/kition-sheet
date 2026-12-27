@@ -18,7 +18,7 @@ type FilterColumn = {
   kind: 'text' | 'number' | 'date'
   values: Array<{ text: string; count: number; checked: boolean }>
   blanks: { count: number; checked: boolean } | null
-  criterion: { kind: string; operator?: string; value?: string; secondOperator?: string; secondValue?: string; and?: boolean } | null
+  criterion: { kind: string; operator?: string; value?: string; secondOperator?: string; secondValue?: string; and?: boolean; period?: string } | null
 }
 
 /** A comparison of the text, number or date conditions (`data.filterBy`'s `custom` operators). */
@@ -54,6 +54,16 @@ const OPERATOR_KEYS: Record<string, string> = {
   notContains: 'filterNotContains',
 }
 
+/** The periods counted from today (`data.filterBy`'s `timePeriod`), then the ones of any year. */
+const PERIODS_FROM_TODAY = [
+  ...['yesterday', 'today', 'tomorrow', 'lastWeek', 'thisWeek', 'nextWeek', 'lastMonth', 'thisMonth', 'nextMonth'],
+  ...['lastQuarter', 'thisQuarter', 'nextQuarter', 'lastYear', 'thisYear', 'nextYear', 'yearToDate'],
+]
+const PERIODS_ANY_YEAR = [
+  ...['quarter1', 'quarter2', 'quarter3', 'quarter4', 'january', 'february', 'march', 'april', 'may', 'june'],
+  ...['july', 'august', 'september', 'october', 'november', 'december'],
+]
+
 let asked: FilterAsk | null = null
 const listeners = new Set<(ask: FilterAsk | null) => void>()
 /** Opens a filter button's list (or closes it with `null`). */
@@ -68,8 +78,8 @@ type Top = { bottom: boolean; count: string; percent: boolean }
 /**
  * A filter button's list, shown under the button: sort the filter's rows by the column
  * (升序, 降序), tick the values to show (with a search box, 全选 and the blanks), or pick a text,
- * number or date condition (a dialog for its value; 前十项; above or below the average); 清空条件
- * shows every row again. The sheet's AutoFilter and a table's header buttons alike.
+ * number or date condition (a dialog for its value; 前十项; above or below the average; the dates
+ * of a period such as this month); 清空条件 shows every row again. The sheet's AutoFilter and a table's header buttons alike.
  */
 export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
   const { run, t } = useKitEditor()
@@ -82,6 +92,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
   const [conditions, setConditions] = useState(false)
   const [custom, setCustom] = useState<Custom | null>(null)
   const [top, setTop] = useState<Top | null>(null)
+  const [period, setPeriod] = useState<string | null>(null)
   const panel = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -110,7 +121,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
   }, [ask, run])
   // A press outside the list, or Escape, closes it.
   useEffect(() => {
-    if (!ask || custom || top) return
+    if (!ask || custom || top || period) return
     const away = (event: PointerEvent) => {
       if (panel.current && event.target instanceof Node && !panel.current.contains(event.target)) close()
     }
@@ -151,6 +162,9 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
   const apply = () => {
     if (!column) return
     const searching = search.trim() !== ''
+    // Nothing ticked or searched: the condition the column has (a period, a comparison) stays.
+    const asRead = column.values.every((value) => value.checked === checked.has(value.text)) && (column.blanks == null || column.blanks.checked === blanks)
+    if (!searching && asRead) return close()
     const values = shown.filter((value) => checked.has(value.text)).map((value) => value.text)
     const withBlanks = column.blanks != null && blanks && !searching
     const all = !searching && values.length === column.values.length && (column.blanks == null || blanks)
@@ -170,6 +184,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
     if (!search.trim()) setBlanks(!allShown)
   }
   const kindLabel = column?.kind === 'number' ? t('filterNumber') : column?.kind === 'date' ? t('filterDate') : t('filterText')
+  const active = column?.criterion?.kind === 'timePeriod' ? column.criterion.period : undefined
   const choices = column?.kind === 'text' ? TEXT_CONDITIONS : NUMBER_CONDITIONS
   const label = (value: string) => (value === '' ? t('filterEmptyText') : value)
   return (
@@ -200,7 +215,7 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
             {t('filterContent')}
           </span>
           <Button variant="ghost" className="sheet-filter-tab" aria-expanded={conditions} onClick={() => setConditions(!conditions)} data-testid="sheet-filter-conditions">
-            {kindLabel}
+            {active ? t(`period:${active}`) : kindLabel}
             <ChevronDown size={12} aria-hidden="true" />
           </Button>
         </div>
@@ -217,6 +232,9 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 testId={`sheet-filter-cond-${choice.key}`}
               />
             ))}
+            {column?.kind === 'date' ? (
+              <MenuItem label={`${t('filterPeriod')}…`} onSelect={() => setPeriod(active ?? 'thisMonth')} testId="sheet-filter-cond-period" />
+            ) : null}
             {column?.kind !== 'text' ? (
               <>
                 <MenuItem label={`${t('filterTop')}…`} onSelect={() => setTop({ bottom: false, count: '10', percent: false })} testId="sheet-filter-cond-top" />
@@ -378,6 +396,49 @@ export function FilterMenu({ views, pins }: { views: ViewStore; pins: Pins }) {
                 {t('ok')}
               </Button>
               <Button variant="secondary" onClick={() => setTop(null)} data-testid="sheet-filter-top-cancel">
+                {t('cancel')}
+              </Button>
+            </ModalFooter>
+          </ModalContent>
+        </Modal>
+      ) : null}
+      {period ? (
+        <Modal open onOpenChange={(open) => (open ? undefined : setPeriod(null))}>
+          <ModalContent size="sm" dismissible={false} aria-describedby={undefined} data-testid="sheet-filter-period">
+            <ModalHeader>
+              <ModalTitle>{t('filterPeriod')}</ModalTitle>
+            </ModalHeader>
+            <ModalBody>
+              <p className="sheet-filter-custom-label">{t('filterShowRows', { column: column?.header || column?.column || '' })}</p>
+              <Select value={period} onChange={(event) => setPeriod(event.target.value)} aria-label={t('filterPeriod')} data-testid="sheet-filter-period-which">
+                {(
+                  [
+                    ['filterPeriodToday', PERIODS_FROM_TODAY],
+                    ['filterPeriodAnyYear', PERIODS_ANY_YEAR],
+                  ] as const
+                ).map(([group, periods]) => (
+                  <optgroup key={group} label={t(group)}>
+                    {periods.map((value) => (
+                      <option key={value} value={value}>
+                        {t(`period:${value}`)}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </Select>
+            </ModalBody>
+            <ModalFooter className="sheet-dialog-actions">
+              <Button
+                variant="primary"
+                onClick={() => {
+                  setPeriod(null)
+                  void filterBy({ criterion: { kind: 'timePeriod', period } })
+                }}
+                data-testid="sheet-filter-period-ok"
+              >
+                {t('ok')}
+              </Button>
+              <Button variant="secondary" onClick={() => setPeriod(null)} data-testid="sheet-filter-period-cancel">
                 {t('cancel')}
               </Button>
             </ModalFooter>

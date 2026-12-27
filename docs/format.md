@@ -1107,7 +1107,7 @@ One column's filter criterion.
 | Member | Value | Unit | Default | Meaning |
 | --- | --- | --- | --- | --- |
 | `column` | integer (≥ 0) |  | required | The column's offset in the range. |
-| `criterion` | object tagged by `kind`: `values`, `custom`, `top`, `average`, `fillColor`, `fontColor` |  | required | What the column's filter shows, told by `kind`. |
+| `criterion` | object tagged by `kind`: `values`, `custom`, `top`, `average`, `fillColor`, `fontColor`, `dates`, `timePeriod` |  | required | What the column's filter shows, told by `kind`. |
 
 `FilterColumn.criterion` variants:
 
@@ -1118,6 +1118,8 @@ Told apart by `kind`:
 - `average`: `above`: boolean
 - `fillColor`: `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional)
 - `fontColor`: `color`: [`kdm.Color`](https://github.com/KitionAI/kition-sdk/blob/main/docs/platform/shared-types.md#kdmcolor) (optional)
+- `dates`: `dates`: array of string; `values`: array of string; `blanks`: boolean
+- `timePeriod`: `period`: one of `yesterday`, `today`, `tomorrow`, `lastWeek`, `thisWeek`, `nextWeek`, `lastMonth`, `thisMonth`, `nextMonth`, `lastQuarter`, `thisQuarter`, `nextQuarter` and 20 more
 
 ### `Font`
 

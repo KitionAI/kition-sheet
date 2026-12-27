@@ -1,0 +1,135 @@
+//! A filter shows the dates of a period (today, this month, a quarter or a month of any year) or those
+//! ticked by year, month or day, in the sheet's filter and in a table's; its condition stays with its
+//! column as columns come and go.
+
+use kition_sheet_engine::Session;
+use serde_json::{Value as Json, json};
+
+fn run(s: &mut Session, command: &str, params: Json) -> Json {
+    s.execute(command, params.clone()).unwrap_or_else(|e| panic!("{command} {params}: {e}"))
+}
+
+/// 名称 and 日期 on A1:B7: three days of 2026, one of 2025, a text and an empty cell.
+fn dated() -> Session {
+    let mut s = Session::new();
+    s.new_workbook();
+    let dates = ["日期", "2026-12-26", "2026-11-03", "2025-12-01", "2026-04-30", "later", ""];
+    for (row, date) in dates.iter().enumerate() {
+        let name = if row == 0 { "名称".to_owned() } else { format!("n{row}") };
+        run(&mut s, "cell.set", json!({"cell": format!("A{}", row + 1), "input": name}));
+        if !date.is_empty() {
+            run(&mut s, "cell.set", json!({"cell": format!("B{}", row + 1), "input": date}));
+        }
+    }
+    s
+}
+
+fn hidden(s: &Session) -> Vec<u32> {
+    let sh = s.doc().unwrap().wb.active().unwrap();
+    (1..=9).filter(|r| sh.is_row_hidden(r - 1)).collect()
+}
+
+/// The texts of the column's list that show.
+fn ticked(answer: &Json) -> Vec<String> {
+    let values = answer["values"].as_array().unwrap().iter();
+    values.filter(|v| v["checked"] == json!(true)).map(|v| v["text"].as_str().unwrap().to_owned()).collect()
+}
+
+/// The sheet's filter, or a table with a filter of its own.
+fn on_both(check: impl Fn(Session)) {
+    for command in ["data.filter", "table.insert"] {
+        let mut s = dated();
+        run(&mut s, command, json!({"range": "A1:B7"}));
+        check(s);
+    }
+}
+
+#[test]
+fn a_period_of_any_year_shows_its_dates() {
+    on_both(|mut s| {
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "december"}}));
+        assert_eq!(hidden(&s), [3, 5, 6, 7]);
+        let answer = run(&mut s, "data.filterValues", json!({"cell": "B1"}));
+        assert_eq!(answer["criterion"], json!({"kind": "timePeriod", "period": "december"}));
+        assert_eq!((answer["kind"].as_str(), ticked(&answer).len()), (Some("date"), 2), "{answer}");
+        assert_eq!(answer["blanks"]["checked"], json!(false));
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "quarter2"}}));
+        assert_eq!(hidden(&s), [2, 3, 4, 6, 7]);
+        // Another column's condition adds to it, and does not undo it when it goes.
+        run(&mut s, "data.filterBy", json!({"cell": "A1", "criterion": {"kind": "values", "values": ["n1"], "blanks": false}}));
+        assert_eq!(hidden(&s), [2, 3, 4, 5, 6, 7]);
+        run(&mut s, "data.filterBy", json!({"cell": "A1", "clear": true}));
+        assert_eq!(hidden(&s), [2, 3, 4, 6, 7]);
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "clear": true}));
+        assert!(hidden(&s).is_empty());
+    });
+}
+
+#[test]
+fn a_period_is_told_from_today() {
+    let mut s = dated();
+    for (cell, input) in [("B2", "=TODAY()"), ("B3", "=TODAY()-1"), ("B4", "=TODAY()+1"), ("B5", "=TODAY()+0.5")] {
+        run(&mut s, "cell.set", json!({"cell": cell, "input": input}));
+    }
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    for (period, rows) in [("today", vec![3, 4, 6, 7]), ("yesterday", vec![2, 4, 5, 6, 7]), ("tomorrow", vec![2, 3, 5, 6, 7])] {
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": period}}));
+        assert_eq!(hidden(&s), rows, "{period}");
+    }
+}
+
+#[test]
+fn dates_are_ticked_by_year_month_and_day() {
+    on_both(|mut s| {
+        let by = |dates: Json, values: Json, blanks: bool| json!({"cell": "B1", "criterion": {"kind": "dates", "dates": dates, "values": values, "blanks": blanks}});
+        run(&mut s, "data.filterBy", by(json!(["2026"]), json!([]), false));
+        assert_eq!(hidden(&s), [4, 6, 7]);
+        run(&mut s, "data.filterBy", by(json!(["2025", "2026-11"]), json!(["later"]), true));
+        assert_eq!(hidden(&s), [2, 5]);
+        let answer = run(&mut s, "data.filterValues", json!({"cell": "B1"}));
+        assert_eq!((ticked(&answer).len(), &answer["blanks"]["checked"]), (3, &json!(true)), "{answer}");
+        assert_eq!(answer["criterion"]["dates"], json!(["2025", "2026-11"]));
+        run(&mut s, "data.filterBy", by(json!(["2026-12-26"]), json!([]), false));
+        assert_eq!(hidden(&s), [3, 4, 5, 6, 7]);
+        // The condition as it was read is taken back as it is.
+        let again = run(&mut s, "data.filterValues", json!({"cell": "B1"}))["criterion"].clone();
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": again}));
+        assert_eq!(hidden(&s), [3, 4, 5, 6, 7]);
+    });
+}
+
+#[test]
+fn what_is_no_date_and_no_period_is_refused() {
+    let mut s = dated();
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    for criterion in [
+        json!({"kind": "timePeriod", "period": "thisDecade"}),
+        json!({"kind": "timePeriod"}),
+        json!({"kind": "dates", "dates": ["26/12/2026"]}),
+        json!({"kind": "dates", "dates": [2026]}),
+    ] {
+        let told = s.execute("data.filterBy", json!({"cell": "B1", "criterion": criterion})).unwrap_err().to_string();
+        assert!(told.contains("dates, timePeriod"), "{told}");
+    }
+    assert!(hidden(&s).is_empty());
+}
+
+#[test]
+fn a_condition_stays_with_its_column() {
+    on_both(|mut s| {
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "december"}}));
+        run(&mut s, "column.insert", json!({"cols": "B:C"}));
+        let answer = run(&mut s, "data.filterValues", json!({"cell": "D1"}));
+        assert_eq!(answer["criterion"]["period"], json!("december"), "{answer}");
+        assert_eq!(run(&mut s, "data.filterValues", json!({"cell": "B1"}))["criterion"], Json::Null);
+        run(&mut s, "column.delete", json!({"cols": "A:B"}));
+        assert_eq!(run(&mut s, "data.filterValues", json!({"cell": "B1"}))["criterion"]["period"], json!("december"));
+        assert_eq!(hidden(&s), [3, 5, 6, 7], "the same rows are left out");
+        // The column goes, and its condition with it: nothing says any more why those rows would be left out.
+        run(&mut s, "column.delete", json!({"cols": "B:B"}));
+        assert!(hidden(&s).is_empty());
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(hidden(&s), [3, 5, 6, 7]);
+        assert_eq!(run(&mut s, "data.filterValues", json!({"cell": "B1"}))["criterion"]["period"], json!("december"));
+    });
+}

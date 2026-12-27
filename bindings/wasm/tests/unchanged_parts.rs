@@ -311,6 +311,48 @@ fn in_a_changed_table_the_rest_is_as_it_was() {
     assert!(after.contains("own:id") && after.contains("All costs") && !after.contains("own:unit") && after.contains("count=\"3\""), "{after}");
 }
 
+/// A filter's condition on dates is the file's own until somebody changes it, and gone once it is taken
+/// away: in the sheet's filter and in a table's.
+#[test]
+fn a_filter_by_date_is_kept_changed_and_taken_away() {
+    const BUTTONS: &str = "<autoFilter ref=\"A1:B3\"/>";
+    const MONTH: &str = "<dynamicFilter type=\"M12\" val=\"1\" maxVal=\"2\"/>";
+    const DAYS: &str = "<filters><dateGroupItem year=\"2026\" month=\"12\" dateTimeGrouping=\"month\"/></filters>";
+    for (command, folder) in [("data.filter", "xl/worksheets/"), ("table.insert", "xl/tables/")] {
+        let mut doc = SheetDocument::create(NAME, 0, 0).unwrap();
+        for (cell, input) in [("A1", "Item"), ("B1", "Paid"), ("A2", "Rent"), ("B2", "2026-12-01"), ("A3", "Food"), ("B3", "2026-11-02")] {
+            set(&mut doc, cell, input);
+        }
+        run(&mut doc, command, json!({"range": "A1:B3"}));
+        let plain = parts(&doc.save(Some(NAME)).unwrap());
+        let place = plain.keys().find(|name| name.starts_with(folder)).unwrap().clone();
+        assert!(text(&plain, &place).contains(BUTTONS), "{}", text(&plain, &place));
+        for condition in [MONTH, DAYS] {
+            let column = format!("<filterColumn colId=\"1\">{condition}</filterColumn>");
+            let mut all = plain.clone();
+            let filtered = text(&plain, &place).replace(BUTTONS, &format!("<autoFilter ref=\"A1:B3\">{column}</autoFilter>"));
+            all.insert(place.clone(), filtered.into_bytes());
+            let file = package(&all);
+
+            let mut doc = open(&file);
+            assert!(doc.check().iter().all(|told| told.code != "sheet.not-kept"), "it is read: {:?}", doc.check());
+            assert!(save(&doc) == file);
+            set(&mut doc, "D9", "beside");
+            assert!(text(&parts(&save(&doc)), &place).contains(&column), "nobody changed it");
+            run(&mut doc, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "thisYear"}}));
+            let after = text(&parts(&save(&doc)), &place);
+            assert!(after.contains("<dynamicFilter type=\"thisYear\"/>") && !after.contains(condition), "{after}");
+            run(&mut doc, "data.filterBy", json!({"cell": "B1", "clear": true}));
+            assert!(!text(&parts(&save(&doc)), &place).contains("filterColumn"));
+
+            // Taken away at once, as it came from the file.
+            let mut doc = open(&file);
+            run(&mut doc, "data.clearFilter", json!({"cell": "B1"}));
+            assert!(!text(&parts(&save(&doc)), &place).contains("filterColumn"));
+        }
+    }
+}
+
 /// The objects of a drawing are told apart by their numbers: one that comes, goes or moves leaves the
 /// others as the file has them, and in the file's order.
 #[test]

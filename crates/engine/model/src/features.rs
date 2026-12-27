@@ -1378,7 +1378,8 @@ pub struct Sparkline {
 /// A filter's criterion for one column, written with its `kind`: `{"kind": "values", "values",
 /// "blanks"}`, `{"kind": "custom", "operator", "value", "secondOperator"?, "secondValue"?, "and"}`, `{"kind": "top",
 /// "bottom", "percent", "count"}`, `{"kind": "average", "above"}`, `{"kind": "fillColor",
-/// "color"}`, `{"kind": "fontColor", "color"}`.
+/// "color"}`, `{"kind": "fontColor", "color"}`, `{"kind": "dates", "dates", "values", "blanks"}`,
+/// `{"kind": "timePeriod", "period"}`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(into = "crate::forms::CriterionForm", from = "crate::forms::CriterionForm")]
 pub enum FilterCriterion {
@@ -1403,6 +1404,15 @@ pub enum FilterCriterion {
     AboveAverage(bool),
     FillColor(Color),
     FontColor(Color),
+    /// Show rows whose date is in one of `dates`, or whose text is one of `values`, as
+    /// [`FilterCriterion::Values`] takes them; `blanks` includes empty.
+    Dates {
+        dates: Vec<crate::filter_dates::DateSpan>,
+        values: Vec<String>,
+        blanks: bool,
+    },
+    /// Show rows whose date is in the period, on the day the filter is applied.
+    TimePeriod(crate::filter_dates::DatePeriod),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

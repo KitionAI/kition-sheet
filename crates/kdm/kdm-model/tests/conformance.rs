@@ -358,6 +358,34 @@ fn a_workbook_after_rows_are_inserted_and_deleted_conforms_to_the_schema() {
     assert_conforms("rows inserted and deleted", session.kdm_state());
 }
 
+/// A filter by date is stored as its period, or as the years, months and days ticked, and reads back.
+#[test]
+fn a_filter_by_date_conforms_to_the_schema() {
+    use kition_sheet_model::{DatePeriod, DateSpan};
+    let dates = ["2025", "2026-12", "2026-12-26T14:30"].map(|date| date.parse::<DateSpan>().unwrap()).to_vec();
+    let criteria = vec![
+        (0, FilterCriterion::TimePeriod(DatePeriod::LastQuarter)),
+        (1, FilterCriterion::Dates { dates, values: vec!["none".into()], blanks: true }),
+    ];
+    let mut wb = every_feature();
+    let filtered = wb.sheets.iter().position(|sheet| sheet.autofilter.is_some()).unwrap();
+    let sheet = std::sync::Arc::make_mut(&mut wb.sheets[filtered]);
+    sheet.autofilter = Some(AutoFilter { range: range("A1:F5"), criteria: criteria.clone(), extra: vec![] });
+    sheet.tables[0].criteria = vec![(0, FilterCriterion::TimePeriod(DatePeriod::Quarter1))];
+    let blobs = SharedBlobs::default();
+    let (kdm_state, _) = new_kdm_state(&wb, &blobs);
+    assert_conforms("a filter by date", &kdm_state);
+    assert_eq!(
+        serde_json::to_value(criteria.iter().map(|(_, criterion)| criterion).collect::<Vec<_>>()).unwrap(),
+        serde_json::json!([
+            { "kind": "timePeriod", "period": "lastQuarter" },
+            { "kind": "dates", "dates": ["2025", "2026-12", "2026-12-26T14:30"], "values": ["none"], "blanks": true },
+        ])
+    );
+    let opened = first(&wb, &blobs);
+    assert_eq!(opened.model().workbook.sheets[filtered].autofilter.as_ref().unwrap().criteria, criteria);
+}
+
 /// Every `.xlsx` under `dir` and its subfolders.
 fn workbooks(dir: &Path, out: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(dir) else { return };

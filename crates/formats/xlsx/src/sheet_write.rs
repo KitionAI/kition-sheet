@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use kition_sheet_core::{CellError, CellRef, RangeRef, Value};
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, ErrorStyle, FilterCriterion, Hyperlink, LineInfo, NoteShape, Orientation,
-    Sheet, SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Color, CondFormat, DateSpan, ErrorStyle, FilterCriterion, Hyperlink, LineInfo, NoteShape,
+    Orientation, Sheet, SparklineKind, Style, Table, TotalsFn, Validation, ValidationKind, Workbook, units,
 };
 
 use crate::IoError;
@@ -14,7 +14,7 @@ use crate::converted::Conversion;
 use crate::drawing::{Obj, image_content_type, image_ext, write_diagram};
 use crate::fmla::text_to_file;
 use crate::names::Role;
-use crate::sheet_read::MAX_LINK_CELLS;
+use crate::sheet_read::{DATE_PARTS, MAX_LINK_CELLS, PERIODS};
 use crate::styles::color_attrs;
 use crate::tables::{paper_id, px_to_col_width, px_to_pt};
 use crate::write::{CT_CHART, CT_COMMENTS, CT_DRAWING, CT_TABLE, NS_MAIN, NS_REL, Out, Rels, XML_DECL};
@@ -1047,6 +1047,23 @@ fn filter_operator(op: &str) -> &'static str {
     }
 }
 
+/// What a filter's column shows: `values` by their text, `dates` by year, month, day or time, `blanks`.
+fn values_xml(s: &mut String, values: &[String], dates: &[DateSpan], blanks: bool) {
+    let _ = write!(s, "<filters{}>", if blanks { " blank=\"1\"" } else { "" });
+    for v in values {
+        let _ = write!(s, "<filter val=\"{}\"/>", esc_attr(v));
+    }
+    for span in dates {
+        s.push_str("<dateGroupItem");
+        for (part, name) in span.parts().iter().zip(DATE_PARTS) {
+            let _ = write!(s, " {name}=\"{part}\"");
+        }
+        let last = DATE_PARTS.get(span.parts().len() - 1).copied().unwrap_or_default();
+        let _ = write!(s, " dateTimeGrouping=\"{last}\"/>");
+    }
+    s.push_str("</filters>");
+}
+
 fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
     let mut s = format!("<autoFilter ref=\"{}\"", af.range.a1());
     let mut declared: Vec<&str> = Vec::new();
@@ -1066,12 +1083,11 @@ fn autofilter_xml(af: &AutoFilter, out: &mut Out) -> String {
     for (col, c) in &af.criteria {
         let _ = write!(s, "<filterColumn colId=\"{col}\">");
         match c {
-            FilterCriterion::Values { values, blanks } => {
-                let _ = write!(s, "<filters{}>", if *blanks { " blank=\"1\"" } else { "" });
-                for v in values {
-                    let _ = write!(s, "<filter val=\"{}\"/>", esc_attr(v));
-                }
-                s.push_str("</filters>");
+            FilterCriterion::Values { values, blanks } => values_xml(&mut s, values, &[], *blanks),
+            FilterCriterion::Dates { dates, values, blanks } => values_xml(&mut s, values, dates, *blanks),
+            FilterCriterion::TimePeriod(period) => {
+                let name = PERIODS.iter().find(|(_, one)| one == period).map(|(name, _)| *name).unwrap_or_default();
+                let _ = write!(s, "<dynamicFilter type=\"{name}\"/>");
             }
             FilterCriterion::Custom { a, b, and } => {
                 let _ = write!(s, "<customFilters{}>", if *and { " and=\"1\"" } else { "" });

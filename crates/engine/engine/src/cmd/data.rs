@@ -593,7 +593,7 @@ fn filter_by(s: &mut Session, p: &Json) -> Result<Json> {
     } else if let Some(c) = p.get("criterion") {
         // The criterion as `data.filterValues` reads it, written back unchanged.
         let criterion: FilterCriterion = serde_json::from_value(c.clone()).map_err(|e| {
-            bad("data.filterBy", format!("`criterion` is a column's criterion as data.filterValues reads it ({{\"kind\": \"top\", \"count\": 10, \"bottom\": false, \"percent\": false}}; kind is one of values, custom, top, average, fillColor, fontColor): {e}"))
+            bad("data.filterBy", format!("`criterion` is a column's criterion as data.filterValues reads it ({{\"kind\": \"top\", \"count\": 10, \"bottom\": false, \"percent\": false}}; kind is one of values, custom, top, average, fillColor, fontColor, dates, timePeriod): {e}"))
         })?;
         match &criterion {
             FilterCriterion::Top10 { count, percent, .. } => {
@@ -723,9 +723,26 @@ fn custom_ok(v: &Value, text: &str, op: &str, crit: &str) -> bool {
     }
 }
 
+/// Whether the cell `c` meets a criterion told by its date: a cell of another kind has none.
+fn date_ok(wb: &Workbook, sh: &Sheet, c: CellRef, criterion: &FilterCriterion, today: f64) -> bool {
+    let v = sh.value(c);
+    match criterion {
+        FilterCriterion::Dates { blanks, .. } if v.is_empty() => *blanks,
+        FilterCriterion::Dates { dates, values, .. } => {
+            let at = v.as_f64().filter(|_| crate::display::is_date_cell(wb, sh, c));
+            let at = at.and_then(|serial| kition_sheet_core::date::datetime_from_serial(wb.date_system, serial));
+            let text = crate::display::cell_text(wb, sh, c);
+            at.is_some_and(|at| dates.iter().any(|span| span.holds(&at))) || values.iter().any(|x| x.eq_ignore_ascii_case(&text))
+        }
+        FilterCriterion::TimePeriod(period) => v.as_f64().is_some_and(|serial| period.holds(wb.date_system, serial, today)),
+        _ => true,
+    }
+}
+
 /// Which rows of a filter's range fail its criteria: (row, hidden) for every row below its header.
 fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, FilterCriterion)]) -> Vec<(u32, bool)> {
     let mut hide = Vec::new();
+    let today = kition_sheet_core::date::now_serial(wb.date_system);
     // Per column, the number a top or an average is told by.
     let mut bounds: std::collections::HashMap<u32, f64> = std::collections::HashMap::new();
     for (off, c) in criteria {
@@ -759,6 +776,7 @@ fn filtered_rows(wb: &Workbook, sh: &Sheet, r: RangeRef, criteria: &[(u32, Filte
                         values.iter().any(|x| x.eq_ignore_ascii_case(&text) || x.eq_ignore_ascii_case(&v.display()))
                     }
                 }
+                FilterCriterion::Dates { .. } | FilterCriterion::TimePeriod(_) => date_ok(wb, sh, c, crit, today),
                 FilterCriterion::Custom { a, b, and } => {
                     let x = custom_ok(&v, &text, &a.0, &a.1);
                     match b {
@@ -845,6 +863,16 @@ pub(crate) fn reapply_criteria(wb: &mut Workbook, sheet: usize) {
     }
 }
 
+/// Applies again each filter that had more criteria among `before`: a column was deleted, and the rows
+/// that only its criterion hid show.
+pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &[FilterScope]) {
+    let Some(sh) = wb.sheet(sheet) else { return };
+    let lost = |now: &FilterScope| before.iter().any(|was| was.table == now.table && was.criteria.len() > now.criteria.len());
+    for scope in filter_scopes(sh).into_iter().filter(lost) {
+        apply_scope(wb, sheet, &scope);
+    }
+}
+
 /// Applies one table's filter (its rows all show again when it has no criteria).
 fn apply_table_filter(wb: &mut Workbook, sheet: usize, name: &str) {
     let Some(sh) = wb.sheet(sheet) else { return };
@@ -914,7 +942,13 @@ fn filter_values_cmd(s: &mut Session, p: &Json) -> Result<Json> {
 pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -> Json {
     let off = col - scope.range.start.col;
     let selected: Option<&FilterCriterion> = scope.criteria.iter().find(|(o, _)| *o == off).map(|(_, c)| c);
-    let mut seen: std::collections::BTreeMap<(u8, i64, String), (String, u32)> = std::collections::BTreeMap::new();
+    let mut seen: std::collections::BTreeMap<(u8, i64, String), (String, u32, bool)> = std::collections::BTreeMap::new();
+    let today = kition_sheet_core::date::now_serial(wb.date_system);
+    let shows = |text: &str, at: CellRef| match selected {
+        Some(FilterCriterion::Values { values, .. }) => values.iter().any(|x| x.eq_ignore_ascii_case(text)),
+        Some(criterion) => date_ok(wb, sh, at, criterion, today),
+        None => true,
+    };
     let (mut blanks, mut numbers, mut texts, mut dates) = (0u32, 0u32, 0u32, 0u32);
     let last = scope.range.end.row.min(scope.range.start.row.saturating_add(1_000_000));
     for row in scope.range.start.row + 1..=last {
@@ -938,16 +972,16 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         }
         let key = sort_key(&v);
         let key = (key.0, key.1, format!("{}\u{0}{text}", key.2));
-        seen.entry(key).or_insert_with(|| (text, 0)).1 += 1;
+        let shown = shows(&text, c);
+        let value = seen.entry(key).or_insert_with(|| (text, 0, false));
+        value.1 += 1;
+        value.2 |= shown;
     }
-    let shows = |text: &str| match selected {
-        Some(FilterCriterion::Values { values, .. }) => values.iter().any(|x| x.eq_ignore_ascii_case(text)),
-        _ => true,
-    };
-    let values: Vec<Json> = seen.into_values().map(|(text, count)| json!({ "text": text, "count": count, "checked": shows(&text) })).collect();
+    let values: Vec<Json> = seen.into_values().map(|(text, count, checked)| json!({ "text": text, "count": count, "checked": checked })).collect();
     let blanks = (blanks > 0).then(|| {
         let checked = match selected {
-            Some(FilterCriterion::Values { blanks, .. }) => *blanks,
+            Some(FilterCriterion::Values { blanks, .. } | FilterCriterion::Dates { blanks, .. }) => *blanks,
+            Some(FilterCriterion::TimePeriod(_)) => false,
             _ => true,
         };
         json!({ "count": blanks, "checked": checked })
@@ -960,7 +994,7 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         "text"
     };
     // The criterion as the sheet stores it (`kind`: values, custom, top, average, fillColor,
-    // fontColor).
+    // fontColor, dates, timePeriod).
     let criterion = selected.map(|c| json!(c));
     let header = sh.value(CellRef::new(scope.range.start.row, col));
     json!({

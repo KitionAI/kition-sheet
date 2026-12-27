@@ -1091,7 +1091,7 @@
   }
  },
  "data.filterBy": {
-  "description": "Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, blanks, a custom comparison or top/bottom items; rows that do not match are hidden.",
+  "description": "Filters one column of the sheet's AutoFilter or of a table's own filter (its header's buttons) by values, dates, blanks, a custom comparison or top/bottom items; rows that do not match are hidden. A column of dates also takes `criterion: {kind: \"timePeriod\", period: \"thisMonth\"}` and `criterion: {kind: \"dates\", dates: [\"2026-12\"], values: [], blanks: false}`.",
   "params": {
    "column": {
     "type": "string",

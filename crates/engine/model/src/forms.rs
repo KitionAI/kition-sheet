@@ -490,6 +490,16 @@ pub(crate) enum CriterionForm {
         #[serde(default, skip_serializing_if = "Color::is_auto")]
         color: Color,
     },
+    Dates {
+        dates: Vec<crate::filter_dates::DateSpan>,
+        #[serde(default)]
+        values: Vec<String>,
+        #[serde(default)]
+        blanks: bool,
+    },
+    TimePeriod {
+        period: crate::filter_dates::DatePeriod,
+    },
 }
 
 impl From<FilterCriterion> for CriterionForm {
@@ -507,6 +517,8 @@ impl From<FilterCriterion> for CriterionForm {
             FilterCriterion::AboveAverage(above) => CriterionForm::Average { above },
             FilterCriterion::FillColor(color) => CriterionForm::FillColor { color },
             FilterCriterion::FontColor(color) => CriterionForm::FontColor { color },
+            FilterCriterion::Dates { dates, values, blanks } => CriterionForm::Dates { dates, values, blanks },
+            FilterCriterion::TimePeriod(period) => CriterionForm::TimePeriod { period },
         }
     }
 }
@@ -522,6 +534,8 @@ impl From<CriterionForm> for FilterCriterion {
             CriterionForm::Average { above } => FilterCriterion::AboveAverage(above),
             CriterionForm::FillColor { color } => FilterCriterion::FillColor(color),
             CriterionForm::FontColor { color } => FilterCriterion::FontColor(color),
+            CriterionForm::Dates { dates, values, blanks } => FilterCriterion::Dates { dates, values, blanks },
+            CriterionForm::TimePeriod { period } => FilterCriterion::TimePeriod(period),
         }
     }
 }

@@ -7,9 +7,9 @@ use kition_sheet_core::date::{serial_from_ymd, time_fraction};
 use kition_sheet_core::{CellError, CellRef, DateSystem, MAX_COLS, MAX_ROWS, RangeRef, Value};
 use kition_sheet_formula::Expr;
 use kition_sheet_model::{
-    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CommentInfo, CondFormat, ErrorStyle, FilterCriterion, Formula, Hyperlink, LineInfo,
-    Orientation, RichText, RunFont, Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TextRun, TotalsFn, Validation,
-    ValidationKind,
+    AutoFilter, Cell, CfOperator, CfRule, CfValueKind, Comment, CommentInfo, CondFormat, DatePeriod, DateSpan, ErrorStyle, FilterCriterion, Formula,
+    Hyperlink, LineInfo, Orientation, RichText, RunFont, Sheet, SheetProtection, Sparkline, SparklineKind, Table, TableColumn, TextRun, TotalsFn,
+    Validation, ValidationKind,
 };
 
 use crate::IoError;
@@ -797,16 +797,62 @@ fn filter_op(s: Option<&str>) -> &'static str {
     }
 }
 
+/// The periods of a `dynamicFilter`, as files name them.
+pub(crate) const PERIODS: [(&str, DatePeriod); 32] = [
+    ("yesterday", DatePeriod::Yesterday),
+    ("today", DatePeriod::Today),
+    ("tomorrow", DatePeriod::Tomorrow),
+    ("lastWeek", DatePeriod::LastWeek),
+    ("thisWeek", DatePeriod::ThisWeek),
+    ("nextWeek", DatePeriod::NextWeek),
+    ("lastMonth", DatePeriod::LastMonth),
+    ("thisMonth", DatePeriod::ThisMonth),
+    ("nextMonth", DatePeriod::NextMonth),
+    ("lastQuarter", DatePeriod::LastQuarter),
+    ("thisQuarter", DatePeriod::ThisQuarter),
+    ("nextQuarter", DatePeriod::NextQuarter),
+    ("lastYear", DatePeriod::LastYear),
+    ("thisYear", DatePeriod::ThisYear),
+    ("nextYear", DatePeriod::NextYear),
+    ("yearToDate", DatePeriod::YearToDate),
+    ("Q1", DatePeriod::Quarter1),
+    ("Q2", DatePeriod::Quarter2),
+    ("Q3", DatePeriod::Quarter3),
+    ("Q4", DatePeriod::Quarter4),
+    ("M1", DatePeriod::January),
+    ("M2", DatePeriod::February),
+    ("M3", DatePeriod::March),
+    ("M4", DatePeriod::April),
+    ("M5", DatePeriod::May),
+    ("M6", DatePeriod::June),
+    ("M7", DatePeriod::July),
+    ("M8", DatePeriod::August),
+    ("M9", DatePeriod::September),
+    ("M10", DatePeriod::October),
+    ("M11", DatePeriod::November),
+    ("M12", DatePeriod::December),
+];
+
+/// The attributes of a `dateGroupItem`, in the order of a [`DateSpan`]'s parts; `dateTimeGrouping`
+/// names the last one that counts.
+pub(crate) const DATE_PARTS: [&str; 6] = ["year", "month", "day", "hour", "minute", "second"];
+
+fn date_span(e: &El) -> Option<DateSpan> {
+    let last = DATE_PARTS.iter().position(|part| e.attr("dateTimeGrouping") == Some(*part))?;
+    let parts: Option<Vec<u32>> = DATE_PARTS.iter().take(last + 1).map(|part| e.attr_u32(part)).collect();
+    DateSpan::new(&parts?)
+}
+
 pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
     let range = e.attr("ref").and_then(RangeRef::parse)?;
     let mut criteria = vec![];
     for fc in e.kids("filterColumn") {
         let Some(col) = fc.attr_u32("colId") else { continue };
         let crit = if let Some(f) = fc.child("filters") {
-            FilterCriterion::Values {
-                values: f.kids("filter").filter_map(|x| x.attr("val")).map(str::to_string).collect(),
-                blanks: f.flag("blank", false),
-            }
+            let values = f.kids("filter").filter_map(|x| x.attr("val")).map(str::to_string).collect();
+            let blanks = f.flag("blank", false);
+            let dates: Vec<DateSpan> = f.kids("dateGroupItem").filter_map(date_span).collect();
+            if dates.is_empty() { FilterCriterion::Values { values, blanks } } else { FilterCriterion::Dates { dates, values, blanks } }
         } else if let Some(cf) = fc.child("customFilters") {
             let mut it = cf.kids("customFilter").map(|c| (filter_op(c.attr("operator")).to_string(), c.attr("val").unwrap_or("").to_string()));
             let Some(a) = it.next() else { continue };
@@ -819,17 +865,20 @@ pub fn read_autofilter(cx: &mut Ctx<'_>, e: &El) -> Option<AutoFilter> {
             let count = if percent { (val / 100.0).clamp(0.0, 1.0) } else { val.round().clamp(0.0, f64::from(u32::MAX)) };
             FilterCriterion::Top10 { bottom: !t.flag("top", true), percent, count }
         } else if let Some(d) = fc.child("dynamicFilter") {
-            match d.attr("type") {
-                Some("aboveAverage") => FilterCriterion::AboveAverage(true),
-                Some("belowAverage") => FilterCriterion::AboveAverage(false),
-                _ => {
-                    cx.warn("date filters in AutoFilters are not supported");
-                    continue;
-                }
+            match d.attr("type").unwrap_or_default() {
+                "aboveAverage" => FilterCriterion::AboveAverage(true),
+                "belowAverage" => FilterCriterion::AboveAverage(false),
+                name => match PERIODS.iter().find(|(file, _)| *file == name) {
+                    Some((_, period)) => FilterCriterion::TimePeriod(*period),
+                    None => continue,
+                },
             }
         } else if let Some(c) = fc.child("colorFilter") {
             let Some(dxf) = c.attr_u32("dxfId").and_then(|i| cx.dxfs.get(i as usize)) else { continue };
             if c.flag("cellColor", true) { FilterCriterion::FillColor(dxf.fill.fg) } else { FilterCriterion::FontColor(dxf.font.color) }
+        } else if fc.child("iconFilter").is_some() {
+            cx.warn("icon filters in AutoFilters are not supported");
+            continue;
         } else {
             continue;
         };

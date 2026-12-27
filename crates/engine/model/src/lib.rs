@@ -9,6 +9,7 @@ pub mod cell;
 mod cellmap;
 pub mod chart_words;
 pub mod features;
+pub mod filter_dates;
 pub mod forms;
 pub mod identities;
 pub mod kept;
@@ -23,6 +24,7 @@ pub mod workbook;
 
 pub use cell::{Cell, CellPicture, Formula};
 pub use features::*;
+pub use filter_dates::{DatePeriod, DateSpan};
 pub use identities::{CellIdentity, SheetIdentities, WorkbookIdentities};
 pub use kept::{KeptPart, KeptParts, KeptRel, SheetKept};
 /// The shared chart description's types a stored chart holds: its type, its legend's place, a

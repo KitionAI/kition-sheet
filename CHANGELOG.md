@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A filter by date in an `.xlsx` (this month, last quarter, a month of any year, or the years, months and days ticked in the list) is read, applied, shown and cleared, in the sheet's filter and in a table's. Its rows stayed hidden without a reason, and the condition came back from the file after it was cleared. The filter list of a column of dates offers these periods, and `data.filterBy` takes them (`criterion: {kind: "timePeriod", period: "thisMonth"}`).
+- A filter's condition stays with its column when columns are inserted or deleted, and goes with a deleted one. It stayed at its place and hid rows by the values of another column.
+- OK in a filter's list with nothing changed leaves the condition as it is. It took a condition such as `greater than 4` away.
 - A saved `.xlsx` calls a function by its own name beside a value that the formula calls so: `=LET(count,3,COUNT(A1:A3)+count)`. The file called the value, so another program found an error there. In Spanish, `=LET(sum;-Fee;SUMA(sum;10))` is taken; it was refused.
 - In a copy of a sheet, a formula that names a table by its name alone (`=ROWS(Sales)`), a rule, a name of the sheet and a pivot table's source name the copy's table, as `Sales[Cost]` did. They went on with the table of the sheet that was copied.
 - Every command acts on the sheet that its cells, rows or columns name (`row.insert {"rows": "Data!2:5"}`, a sort, a filter, an outline, a freeze, a print of `Data!A1:F40`), and refuses a call that names two sheets. Some of them changed the sheet in view without a word.

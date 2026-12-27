@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, MAX_COLS, MAX_ROWS, RangeRef};
 use kition_sheet_formula::adjust::{Axis, Edit};
-use kition_sheet_model::{Anchor, AnchorMode, Sheet, StyleId, Visibility};
+use kition_sheet_model::{Anchor, AnchorMode, FilterCriterion, Sheet, StyleId, Visibility};
 use serde_json::{Value as Json, json};
 
 use super::*;
@@ -294,8 +294,21 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
         dv.ranges = dv.ranges.iter().filter_map(|r| map_range(*r)).collect();
     }
     sh.validations.retain(|dv| !dv.ranges.is_empty());
+    // A filter's criterion stays with its column, and goes with one that is deleted.
+    let follow = |criteria: &mut Vec<(u32, FilterCriterion)>, from: RangeRef, to: RangeRef| {
+        if axis == Axis::Cols {
+            criteria.retain_mut(|(offset, _)| match map_line(from.start.col + *offset) {
+                Some(column) => {
+                    *offset = column.saturating_sub(to.start.col);
+                    true
+                }
+                None => false,
+            });
+        }
+    };
     for t in sh.tables.iter_mut() {
         if let Some(r) = map_range(t.range) {
+            follow(&mut t.criteria, t.range, r);
             // Columns inserted inside a table become new table columns.
             if axis == Axis::Cols && insert && at > t.range.start.col && at <= t.range.end.col {
                 let idx = (at - t.range.start.col) as usize;
@@ -326,7 +339,10 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
     sh.tables.retain(|t| t.range != RangeRef::default() && !t.columns.is_empty());
     if let Some(af) = sh.autofilter.as_mut() {
         match map_range(af.range) {
-            Some(r) => af.range = r,
+            Some(r) => {
+                follow(&mut af.criteria, af.range, r);
+                af.range = r;
+            }
             None => sh.autofilter = None,
         }
     }
@@ -654,6 +670,7 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         cx.protection_checked = true;
         cx.moves_only = true;
+        let filters = cx.wb.sheet(sheet).map(super::data::filter_scopes).unwrap_or_default();
         for &(at, count) in &runs {
             {
                 let sh = cx.sheet_mut(sheet)?;
@@ -672,6 +689,7 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
             rewrite(&mut cx.wb, &name, &e);
             cx.log_structure(sheet, &e);
         }
+        super::data::show_unfiltered(&mut cx.wb, sheet, &filters);
         cx.structural = true;
         Ok(Json::Null)
     })?;
