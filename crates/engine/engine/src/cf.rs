@@ -345,46 +345,89 @@ pub(crate) trait CellRule {
         }
     }
 
+    /// Whether the formulas, which are for `from`, find all their cells on the sheet when they are
+    /// written for `to`.
+    fn reads_from(&mut self, from: CellRef, to: CellRef) -> bool {
+        let lost = |formula: &str| formula.matches("#REF!").count();
+        self.formulas().iter().all(|formula| lost(&relative(formula, from, to)) <= lost(formula))
+    }
+
     /// Takes the cells of `cuts` out of the rule; the others keep it, and it looks at them as before.
     fn cut_cells(&mut self, cuts: &[RangeRef]) {
         let before = self.cells().first().map(|range| range.start);
         for cut in cuts {
             *self.cells() = self.cells().iter().flat_map(|range| crate::cmd::data::subtract_range(*range, cut)).collect();
         }
-        let after = self.cells().first().map(|range| range.start);
-        if let (Some(from), Some(to)) = (before, after) {
-            self.written_for(from, to);
+        let left = self.cells().clone();
+        let (Some(from), Some(first)) = (before, left.first()) else { return };
+        // The first range from whose first cell nothing they read is off the sheet, else the cells of one
+        // from the nearest cell on.
+        let nearest = |range: &RangeRef| near(*range, from);
+        let mut begin = left.iter().map(|range| range.start).chain(left.iter().map(nearest)).zip(left.iter().chain(&left));
+        match begin.find(|(to, _)| self.reads_from(from, *to)) {
+            Some((to, range)) => {
+                self.written_for(from, to);
+                *self.cells() = beginning_with(&left, *range, to);
+            }
+            None => self.written_for(from, first.start),
         }
     }
 
     /// Takes the ranges to where their cells are after `edit` on their sheet. Where the first cell goes,
-    /// the formulas are the next one's, and not yet adjusted to the edit.
+    /// the formulas are another one's, and not yet adjusted to the edit.
     fn move_cells(&mut self, edit: &Edit) {
         let ranges = std::mem::take(self.cells());
-        let mut left = None;
+        let Some(from) = ranges.first().map(|range| range.start) else { return };
+        // Each with the cell that is its first one after the edit, if it is of the rule.
+        let mut left: Vec<(RangeRef, Option<CellRef>)> = Vec::new();
         for range in &ranges {
             let Some(now) = adjust_range(*range, edit) else { continue };
-            if left.is_none() {
-                left = first_left(*range, edit);
-                // Only cells from outside the range come where the first one was: those beside go first.
-                if let (None, Edit::DeleteCells { axis, range: gone }) = (left, edit) {
-                    let band = match axis {
-                        Axis::Rows => RangeRef::cols(gone.start.col, gone.end.col),
-                        Axis::Cols => RangeRef::rows(gone.start.row, gone.end.row),
-                    };
-                    let beside = crate::cmd::data::subtract_range(*range, &band);
-                    left = beside.first().map(|range| range.start);
-                    self.cells().extend(beside);
-                    self.cells().extend(range.intersection(&band));
-                    continue;
-                }
+            let first = first_left(*range, edit);
+            // Only cells from outside the range come where the first one was: those beside go first.
+            if let (None, false, Edit::DeleteCells { axis, range: gone }) = (first, left.iter().any(|(_, first)| first.is_some()), edit) {
+                let band = match axis {
+                    Axis::Rows => RangeRef::cols(gone.start.col, gone.end.col),
+                    Axis::Cols => RangeRef::rows(gone.start.row, gone.end.row),
+                };
+                left.extend(crate::cmd::data::subtract_range(*range, &band).into_iter().map(|range| (range, Some(range.start))));
+                left.extend(range.intersection(&band).map(|range| (range, None)));
+                continue;
             }
-            self.cells().push(now);
+            left.push((now, first));
         }
-        if let (Some(first), Some(left)) = (ranges.first(), left) {
-            self.written_for(first.start, left);
+        let mut begin = left.iter().position(|(_, first)| first.is_some_and(|to| self.reads_from(from, to)));
+        if begin.is_none() {
+            // From no first cell are all that they read on the sheet: from the nearest one, as far as they are.
+            let stays = |to: &CellRef| adjust_range(RangeRef::cell(*to), edit).is_some();
+            let nearest = ranges.iter().map(|range| (near(*range, from), *range)).filter(|(to, _)| stays(to));
+            if let Some((to, range)) = nearest.into_iter().find(|(to, _)| self.reads_from(from, *to)) {
+                self.written_for(from, to);
+                *self.cells() = beginning_with(&ranges, range, to);
+                // The first cell stays now.
+                return self.move_cells(edit);
+            }
+            begin = left.iter().position(|(_, first)| first.is_some());
         }
+        if let Some(first) = begin {
+            left[..=first].rotate_right(1);
+            if let Some((_, Some(to))) = left.first() {
+                self.written_for(from, *to);
+            }
+        }
+        *self.cells() = left.into_iter().map(|(range, _)| range).collect();
     }
+}
+
+/// The cell of `range` nearest to `cell`.
+fn near(range: RangeRef, cell: CellRef) -> CellRef {
+    CellRef::new(cell.row.clamp(range.start.row, range.end.row), cell.col.clamp(range.start.col, range.end.col))
+}
+
+/// `ranges` with the cells of `range`, one of them, from `first` on before all others.
+fn beginning_with(ranges: &[RangeRef], range: RangeRef, first: CellRef) -> Vec<RangeRef> {
+    let begin = RangeRef::new(first, range.end);
+    let others = ranges.iter().filter(|one| **one != range).copied();
+    std::iter::once(begin).chain(crate::cmd::data::subtract_range(range, &begin)).chain(others).collect()
 }
 
 impl CellRule for CondFormat {

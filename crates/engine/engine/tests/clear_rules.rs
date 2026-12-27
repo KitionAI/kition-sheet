@@ -53,6 +53,23 @@ fn a_rule_keeps_the_cells_that_are_not_cleared() {
     }
 }
 
+/// A rule may look at cells above its own, and the first cells of the sheet have none there: it is
+/// written for a cell that has them, and the cells after it go on reading what they did.
+#[test]
+fn a_rule_that_looks_above_its_cells_still_finds_them() {
+    for (range, formula, command, params, after) in [
+        ("B3,B1,B4", "A2=3", "conditionalFormat.clearRules", json!({ "range": "B3" }), vec!["B4"]),
+        ("B5:B9,C1:C9", "$A1>2", "conditionalFormat.clearRules", json!({ "range": "B5:B9" }), vec!["C7", "C8", "C9"]),
+        ("B5:B9,C1:C9", "$A1>2", "column.delete", json!({ "cols": "B:B" }), vec!["B7", "B8", "B9"]),
+    ] {
+        let mut s = sheet();
+        let rule = json!({ "kind": "expression", "formula": formula, "style": { "font": { "bold": true } } });
+        run(&mut s, "conditionalFormat.apply", json!({ "range": range, "rule": rule }));
+        run(&mut s, command, params.clone());
+        assert_eq!(bold(&s), after, "{range} {formula}: {command} {params}");
+    }
+}
+
 #[test]
 fn a_rule_without_cells_goes_and_the_whole_sheet_can_be_cleared() {
     let mut s = sheet();
