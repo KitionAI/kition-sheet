@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-late-save-after-reread
+feature: sheet.file.workbooks
+intent: >-
+  A save gave its bytes and nobody has said whether they reached the file, which was read again
+  meanwhile: the workbook counts as unsaved, also after an edit and its undo, for those bytes may
+  yet be written over what was read. A later save that is in the file settles it, and one that fails
+  does not.
+layer: gate
+dimension: data-safety
+source:
+  kind: synthetic
+  from: review of the round problems-close-1226
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: a_save_not_answered_for_may_come_after_the_file_was_read_again }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

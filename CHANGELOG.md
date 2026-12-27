@@ -114,6 +114,7 @@
 - The sparklines of an `.xlsx` keep what Sheet does not show of them (their axes, marked points, the weight of the line, the dates they are drawn by) when rows or columns are inserted or deleted and when one of them changes, and `sheet_check` tells of it.
 - What another program added to a sheet of an `.xlsx`, such as add-ins that belong to some cells, stays in the file and follows its cells when rows or columns are inserted or deleted. Where it cannot, `sheet_check` names it.
 - The limits of colour scales, data bars and icon sets that are formulas follow their cells when rows or columns are inserted or deleted and when a sheet is renamed.
+- A workbook read again from its file while a save is still being written counts as unsaved until it is known what the file holds.
 
 ## 0.2.2026122601
 

@@ -167,6 +167,80 @@ fn a_save_that_fails_after_an_undo_to_the_file_leaves_nothing_unsaved() {
     assert!(doc.dirty());
 }
 
+/// Bytes that a save gave and nobody answered for may be written over a file that was read again since:
+/// then the workbook is not known to be what its file holds, whatever is taken back.
+// regressions/issue-late-save-after-reread
+#[test]
+fn a_save_not_answered_for_may_come_after_the_file_was_read_again() {
+    let (person, ..) = people();
+    let with = |text: &str| {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        doc.execute("cell.set", json!({ "cell": "A1", "input": text })).unwrap();
+        SheetDocument::open("Book.xlsx", &doc.save(None).unwrap()).unwrap()
+    };
+    let read_again = |doc: &mut SheetDocument, text: &str| {
+        doc.version().unwrap();
+        assert!(doc.reconcile_reread(&with(text)).unwrap());
+        assert_eq!(value(doc, "A1"), text);
+    };
+    let edit_and_undo = |doc: &mut SheetDocument| {
+        write(doc, "A2", "More", &person);
+        assert!(doc.dirty());
+        undo(doc, "person");
+    };
+    // The file held One while Mine was written; it was read before that reached it.
+    let mut doc = with("One");
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    undo(&mut doc, "person");
+    read_again(&mut doc, "One");
+    assert!(doc.dirty(), "Mine may be written yet");
+    edit_and_undo(&mut doc);
+    assert!(doc.dirty());
+    // Another save, which fails, says nothing of the first; one that is in the file does.
+    doc.save(None).unwrap();
+    doc.save_dropped();
+    assert!(doc.dirty());
+    save(&mut doc);
+    edit_and_undo(&mut doc);
+    assert!(!doc.dirty());
+    // The first save failed: the file is what was read.
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    read_again(&mut doc, "Theirs");
+    assert!(doc.dirty());
+    doc.save_dropped();
+    assert!(!doc.dirty());
+    edit_and_undo(&mut doc);
+    assert!(!doc.dirty());
+
+    // Another save followed the one of Mine before the file was read again.
+    let mut doc = with("One");
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    undo(&mut doc, "person");
+    doc.save(None).unwrap();
+    read_again(&mut doc, "One");
+    doc.save_dropped();
+    assert!(doc.dirty(), "Mine may be written yet");
+    save(&mut doc);
+
+    // What the file holds was given twice: that says nothing while the file is that one.
+    let mut doc = with("One");
+    doc.save(None).unwrap();
+    doc.save(None).unwrap();
+    edit_and_undo(&mut doc);
+    assert!(!doc.dirty(), "whatever is written, it is One");
+    doc.save_dropped();
+    read_again(&mut doc, "One");
+    assert!(!doc.dirty(), "it is the same file");
+    read_again(&mut doc, "Theirs");
+    assert!(doc.dirty(), "One may be written over it yet");
+    save(&mut doc);
+    edit_and_undo(&mut doc);
+    assert!(!doc.dirty());
+}
+
 // regressions/issue-failed-run-undo
 #[test]
 fn a_step_back_to_words_typed_again_is_the_file() {
