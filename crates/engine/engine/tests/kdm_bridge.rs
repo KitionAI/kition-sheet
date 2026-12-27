@@ -7,6 +7,7 @@
 //! and two sessions taking turns at random commands hold the same workbook, equal to its own
 //! KDM state after every command.
 
+use kdm_model::kition_kit::kdm::live_port::LiveRequest;
 use kition_sheet_engine::model::Workbook;
 use kition_sheet_engine::{MemoryBlobs, Origin, Session, UndoScope, Version};
 use serde_json::{Value, json};
@@ -243,6 +244,34 @@ fn undo_back_to_the_saved_workbook_is_clean() {
     assert!(s.active().unwrap().is_dirty());
     run(&mut s, "edit.undo", json!({}));
     assert!(!s.active().unwrap().is_dirty(), "the KDM state's undo result is the saved workbook");
+}
+
+/// In a document edited live, an undo back to the saved workbook leaves nothing to save either, and the
+/// answer to it, by which the workbook is read again, changes nothing of that.
+#[test]
+fn a_live_undo_back_to_the_saved_workbook_is_clean() {
+    let mut s = peer(&mut new_session());
+    let live =
+        |s: &mut Session, request: LiveRequest| request.through(|key| s.import_changes(key).map_err(|e| e.to_string()), str::to_owned).unwrap();
+    let answer = |s: &mut Session, seq: u64| {
+        let did = LiveRequest::Export.through(|key| s.export_changes(&Version::decode(key).unwrap()).map_err(|e| e.to_string()), str::to_owned);
+        live(s, LiveRequest::Accept(seq, did.unwrap()));
+    };
+    let dirty = |s: &Session| s.active().unwrap().is_dirty();
+    live(&mut s, LiveRequest::Start(0));
+    assert!(!dirty(&s), "joining it changes nothing");
+    run(&mut s, "cell.set", json!({"cell": "A2", "input": "Dirty"}));
+    assert!(dirty(&s));
+    answer(&mut s, 1);
+    assert!(dirty(&s), "the file has no such change");
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(value(&mut s, "A2"), json!("Rent"));
+    assert!(!dirty(&s), "the workbook is the saved one");
+    answer(&mut s, 2);
+    assert!(!dirty(&s), "answered");
+    run(&mut s, "edit.redo", json!({}));
+    assert_eq!(value(&mut s, "A2"), json!("Dirty"));
+    assert!(dirty(&s));
 }
 
 #[test]

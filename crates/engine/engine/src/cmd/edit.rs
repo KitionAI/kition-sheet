@@ -922,20 +922,27 @@ fn step_history(s: &mut Session, p: &Json, redo: bool) -> Result<Json> {
     let scope = kdm_model::kition_kit::session::history_scope(p, &origin).map_err(|e| EngineError::Other(e.to_string()))?;
     let d = s.doc_mut()?;
     d.sync_kdm(&origin, false);
-    let mut label = String::new();
+    let mut made = false;
     if d.kdm().is_some_and(|kdm| kdm.is_live()) {
         for _ in 0..steps {
             if !d.step_live(!redo, scope)? {
                 break;
             }
+            made = true;
+        }
+        if made {
+            d.stepped();
         }
         return Ok(if redo { json!({"redone": "Redo"}) } else { json!({"undone": "Undo"}) });
     }
+    let mut label = String::new();
     for _ in 0..steps {
-        match step_once(d, redo, scope) {
-            Some(l) => label = l,
-            None => break,
-        }
+        let Some(step) = step_once(d, redo, scope) else { break };
+        (label, made) = (step, true);
+    }
+    // Several steps are compared with the file once.
+    if made {
+        d.stepped();
     }
     d.calc.rebuild(&d.wb);
     d.revision += 1;
@@ -963,17 +970,14 @@ fn step_once(d: &mut crate::DocState, redo: bool, scope: crate::UndoScope) -> Op
             crate::kdm_bridge::absorb(&mut d.undo, scope, beyond);
         }
         d.trim_kdm();
-        d.stepped(None);
         return Some(e.label);
     }
     let (from, to) = if redo { (&mut d.redo, &mut d.undo) } else { (&mut d.undo, &mut d.redo) };
     let e = from.pop()?;
     to.push(crate::HistoryEntry { label: e.label.clone(), wb: d.wb.clone(), selection: d.selection.clone(), steps: e.steps, scope });
-    let reference = e.wb.clone();
     d.wb = e.wb;
     d.selection = e.selection;
     d.step_kdm(e.steps, !redo, scope);
-    d.stepped(Some(&reference));
     Some(e.label)
 }
 

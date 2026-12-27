@@ -113,13 +113,102 @@ fn a_save_that_failed_leaves_the_file_as_it_was() {
     doc.version().unwrap();
     doc.save(None).unwrap();
     assert!(doc.reconcile_reread(&fresh).unwrap());
-    doc.mark_saved();
     assert!(!doc.dirty(), "the workbook is the file read again");
     write(&mut doc, "A1", "Mine", &person);
     assert!(doc.dirty());
     undo(&mut doc, "person");
     assert_eq!(value(&mut doc, "A1"), "Theirs");
     assert!(!doc.dirty());
+    // The bytes that were given before that reached the file after all.
+    doc.mark_saved();
+    assert!(doc.dirty(), "the file holds One");
+    save(&mut doc);
+}
+
+// regressions/issue-failed-run-undo
+#[test]
+fn a_failed_save_says_nothing_of_the_one_before_it() {
+    let (person, ..) = people();
+    let mut doc = workbook();
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    // The host says nothing of that save; the next one, of the same words, fails.
+    doc.save(None).unwrap();
+    doc.save_dropped();
+    undo(&mut doc, "person");
+    assert_eq!(value(&mut doc, "A1"), "One");
+    assert!(doc.dirty(), "the file may hold Mine");
+    redo(&mut doc, "person");
+    undo(&mut doc, "person");
+    assert!(doc.dirty(), "whatever is taken back since");
+    save(&mut doc);
+    redo(&mut doc, "person");
+    undo(&mut doc, "person");
+    assert!(!doc.dirty(), "a save that is marked settles it");
+}
+
+// regressions/issue-failed-run-undo
+#[test]
+fn a_save_that_fails_after_an_undo_to_the_file_leaves_nothing_unsaved() {
+    let (person, ..) = people();
+    let mut doc = workbook();
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    undo(&mut doc, "person");
+    assert!(doc.dirty(), "Mine may be written yet");
+    doc.save_dropped();
+    assert!(!doc.dirty(), "the file holds One still");
+    // Changed after the undo, it is not what the file holds.
+    write(&mut doc, "A1", "Mine", &person);
+    doc.save(None).unwrap();
+    undo(&mut doc, "person");
+    write(&mut doc, "A1", "Again", &person);
+    doc.save_dropped();
+    assert!(doc.dirty());
+}
+
+// regressions/issue-failed-run-undo
+#[test]
+fn a_step_back_to_words_typed_again_is_the_file() {
+    let (person, ..) = people();
+    let mut doc = workbook();
+    for text in ["Two", "One", "Three"] {
+        write(&mut doc, "A1", text, &person);
+    }
+    undo(&mut doc, "person");
+    assert_eq!(value(&mut doc, "A1"), "One");
+    assert!(!doc.dirty(), "typed, not undone, and what the file holds");
+    doc.execute("edit.undo", json!({ "scope": "person", "steps": 2 })).unwrap();
+    assert!(!doc.dirty(), "the first One");
+    doc.execute("edit.redo", json!({ "scope": "person", "steps": 3 })).unwrap();
+    assert_eq!(value(&mut doc, "A1"), "Three");
+    assert!(doc.dirty());
+}
+
+/// In manual calculation the file keeps the results: calculated while a save is written, they are not
+/// those of its bytes.
+// regressions/issue-failed-run-undo
+#[test]
+fn results_calculated_while_a_save_is_written_are_unsaved() {
+    for name in ["Book.xlsx", "Book.ksheet"] {
+        let (person, ..) = people();
+        let mut doc = SheetDocument::create(name, 0, 0).unwrap();
+        doc.execute("cell.set", json!({ "cell": "A1", "input": "3" })).unwrap();
+        doc.execute("cell.set", json!({ "cell": "B1", "input": "=A1*2" })).unwrap();
+        doc.execute("formula.calculationOptions", json!({ "mode": "manual" })).unwrap();
+        doc.execute("cell.set", json!({ "cell": "A1", "input": "5" })).unwrap();
+        assert_eq!(value(&mut doc, "B1"), 6.0, "{name}: held");
+        doc.save(None).unwrap();
+        doc.execute("formula.calculateNow", json!({})).unwrap();
+        assert_eq!(value(&mut doc, "B1"), 10.0, "{name}");
+        doc.mark_saved();
+        assert!(doc.dirty(), "{name}: the file shows 6");
+        save(&mut doc);
+        // Back at the same words, the result is still the one the file has.
+        write(&mut doc, "C1", "Note", &person);
+        undo(&mut doc, "person");
+        assert_eq!((value(&mut doc, "B1"), doc.dirty()), (json!(10.0), false), "{name}");
+    }
 }
 
 // regressions/issue-host-change-in-person-undo

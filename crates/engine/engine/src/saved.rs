@@ -1,0 +1,112 @@
+//! Whether an open workbook has changes its file does not (engine contract E4).
+//!
+//! The rules are those of kition-kit's `SavedState`, which compares KDM states. They are told by the
+//! workbook here: an undo leaves the empty cells and lines an edit made ahead in the KDM state
+//! (`SheetSession::record`), and a KDM state has no results, which a file in manual calculation keeps.
+//! A change of the workbook makes another one ([`Arc`]), so it need not be told; a step taken back does
+//! too, and is compared with the file once ([`DocState::stepped`]), whatever the two share left out
+//! ([`kdm_model::same_content`]).
+
+use std::cell::{Cell, RefCell};
+use std::sync::Arc;
+
+use kition_sheet_model::Workbook;
+
+use crate::DocState;
+
+/// The saves of a workbook that are not known to have reached its file.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Saves {
+    /// The workbook whose bytes a save gave, until the host says whether they reached the file. It
+    /// says neither when the workbook changed while they were written: the file may then hold this
+    /// one, or what it held.
+    given: RefCell<Option<Arc<Workbook>>>,
+    /// The one whose bytes a save gave before the file was read again, until the host says whether
+    /// they reached it: they are then what it holds.
+    given_before: RefCell<Option<Arc<Workbook>>>,
+    /// Bytes were given before those of `given` and the host said nothing of them: the file may hold
+    /// them, whatever becomes of the later ones, until a save is marked.
+    superseded: Cell<bool>,
+    /// A step came back to the workbook that the file held, while the file may hold another one.
+    in_question: bool,
+}
+
+impl Saves {
+    /// The bytes of the save the host answers for.
+    fn answered(&mut self) -> Option<Arc<Workbook>> {
+        self.given.take().or_else(|| self.given_before.take())
+    }
+}
+
+impl DocState {
+    /// Whether the workbook has changes its file does not.
+    pub fn is_dirty(&self) -> bool {
+        !Arc::ptr_eq(&self.wb, &self.saved) || self.saves.in_question
+    }
+
+    /// A save gave the host the bytes of the workbook as it is now.
+    pub fn gave(&self) {
+        let earlier = self.saves.given.replace(Some(self.wb.clone())).or_else(|| self.saves.given_before.take());
+        if earlier.is_some() {
+            self.saves.superseded.set(true);
+        }
+    }
+
+    /// The bytes given last are in the file. The workbook may have changed since.
+    pub fn mark_saved(&mut self) {
+        let given = self.saves.answered();
+        self.saves.superseded.set(false);
+        match given {
+            Some(given) => {
+                self.saved = given;
+                self.stepped();
+            }
+            None => self.is_the_file(),
+        }
+        self.opened.saved();
+    }
+
+    /// The bytes given last did not reach the file, which holds what it held before them. A workbook
+    /// that a step brought back to that while they were written is saved now.
+    pub fn save_dropped(&mut self) {
+        self.saves.answered();
+        self.saves.in_question &= self.saves.superseded.get();
+    }
+
+    /// The workbook is what its file, read again, holds. The answer to a save under way is still about
+    /// the bytes it gave.
+    pub(crate) fn read_again(&mut self) {
+        let given = self.saves.answered();
+        self.is_the_file();
+        self.saves.given_before.replace(given);
+    }
+
+    /// The file holds the workbook, and nothing else is known to have been written.
+    fn is_the_file(&mut self) {
+        self.saved = self.wb.clone();
+        self.saves = Saves::default();
+    }
+
+    /// An undo or a redo was made, or somebody answered for an edit made live. Nothing is unsaved when
+    /// the workbook is again what the file holds, whoever's step it was.
+    pub(crate) fn stepped(&mut self) {
+        let is_the_file = kdm_model::same_content(&self.wb, &self.saved);
+        if is_the_file {
+            self.saved = self.wb.clone();
+        }
+        self.saves.in_question = is_the_file && (self.saves.given.get_mut().is_some() || self.saves.superseded.get());
+    }
+
+    /// Changes in the workbook what no file of it says otherwise after (the sheet in view, a zoom, a
+    /// comment writer's id): it stays saved, or unsaved, as it was.
+    pub(crate) fn beside_the_file(&mut self, change: impl FnOnce(&mut Workbook)) {
+        let was = self.wb.clone();
+        change(Arc::make_mut(&mut self.wb));
+        let given = self.saves.given.get_mut().iter_mut().chain(self.saves.given_before.get_mut());
+        for held in std::iter::once(&mut self.saved).chain(given) {
+            if Arc::ptr_eq(held, &was) {
+                *held = self.wb.clone();
+            }
+        }
+    }
+}

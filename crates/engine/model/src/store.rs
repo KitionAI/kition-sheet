@@ -3,7 +3,7 @@
 //! Cells live in bands of 64 rows, each band behind an `Arc`. Cloning a store (an undo snapshot)
 //! copies only the band pointers; editing a cell copies just its band.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use kition_sheet_core::{CellRef, RangeRef};
@@ -154,6 +154,32 @@ impl CellStore {
         }
         out
     }
+    /// Whether both have the same cells in the same places: those of `self` and of `other` that are
+    /// `there`, two of them the same by `same`. With `shared`, a band both stores share is the same and
+    /// not looked into, so an edited copy costs what was edited.
+    pub fn same_as(&self, other: &CellStore, shared: bool, there: [&dyn Fn(&Cell) -> bool; 2], same: &dyn Fn(&Cell, &Cell) -> bool) -> bool {
+        fn cells(band: Option<&Arc<Band>>) -> impl Iterator<Item = (CellRef, &Cell)> {
+            let rows = band.into_iter().flat_map(|band| &band.rows);
+            rows.flat_map(|(row, cols)| cols.iter().map(move |(col, cell)| (CellRef::new(*row, *col), cell)))
+        }
+        let keys: BTreeSet<u32> = self.bands.keys().chain(other.bands.keys()).copied().collect();
+        keys.into_iter().all(|key| {
+            let (a, b) = (self.bands.get(&key), other.bands.get(&key));
+            if shared && a.zip(b).is_some_and(|(a, b)| Arc::ptr_eq(a, b)) {
+                return true;
+            }
+            let [in_a, in_b] = there;
+            let mut a = cells(a).filter(|(_, cell)| in_a(cell));
+            let mut b = cells(b).filter(|(_, cell)| in_b(cell));
+            loop {
+                match (a.next(), b.next()) {
+                    (None, None) => break true,
+                    (Some((at, a)), Some((there, b))) if at == there && same(a, b) => {}
+                    _ => break false,
+                }
+            }
+        })
+    }
     /// Removes every cell in `r` and returns them.
     pub fn take_range(&mut self, r: RangeRef) -> Vec<(CellRef, Cell)> {
         let keys: Vec<CellRef> = self.iter_range(r).map(|(c, _)| c).collect();
@@ -256,6 +282,38 @@ mod tests {
         s.set(c(700, 3), Cell::value("new".into()));
         s.remove(c(900, 0));
         assert_eq!(snap.diff(&s), [c(5, 0), c(700, 3), c(900, 0)]);
+    }
+
+    #[test]
+    fn what_two_stores_share_is_not_looked_into() {
+        let mut s = CellStore::new();
+        for r in 0..1000 {
+            s.set(c(r, 0), Cell::value((r as f64).into()));
+        }
+        let mut other = s.clone();
+        let looked = std::cell::Cell::new(0);
+        let same = |a: &CellStore, b: &CellStore, shared: bool| {
+            looked.set(0);
+            let equal = |a: &Cell, b: &Cell| {
+                looked.set(looked.get() + 1);
+                a == b
+            };
+            let there = |cell: &Cell| !cell.value.is_empty();
+            (a.same_as(b, shared, [&there, &there], &equal), looked.get())
+        };
+        assert_eq!(same(&s, &other, true), (true, 0));
+        assert_eq!(same(&s, &other, false), (true, 1000));
+        // Set as it was: the band is another one, and only its cells are looked at.
+        other.set(c(700, 0), Cell::value(700.0.into()));
+        assert_eq!(same(&s, &other, true), (true, 64));
+        // A cell that is not there is no difference.
+        other.set(c(701, 5), Cell { style: crate::StyleId(3), ..Cell::default() });
+        assert_eq!(same(&s, &other, true), (true, 64));
+        other.set(c(701, 5), Cell::value("new".into()));
+        assert!(!same(&s, &other, true).0);
+        other.remove(c(701, 5));
+        other.remove(c(999, 0));
+        assert!(!same(&s, &other, true).0 && !same(&other, &s, true).0);
     }
 
     #[test]

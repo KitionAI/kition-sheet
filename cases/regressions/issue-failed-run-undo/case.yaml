@@ -5,7 +5,9 @@ intent: >-
   A workbook that an undo brings back to what its file holds has nothing unsaved, whoever's step it
   was, also among the steps of another. After a step under somebody else's was taken back, the
   workbook counted as unsaved. A save whose write failed is no save, and while nobody has said
-  whether the bytes reached the file, an undo leaves something to save.
+  whether the bytes reached the file, an undo leaves something to save, also when a later save
+  fails. In a document edited live an undo does the same, and words typed again are the file's. In
+  manual calculation the results are part of the file: calculated while it is written, they are unsaved.
 layer: gate
 dimension: ai
 source:
@@ -16,6 +18,12 @@ input: []
 steps:
   - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: an_undo_back_to_the_save_leaves_nothing_unsaved_whoever_s_step_it_was }
   - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: a_save_that_failed_leaves_the_file_as_it_was }
+  - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: a_failed_save_says_nothing_of_the_one_before_it }
+  - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: a_save_that_fails_after_an_undo_to_the_file_leaves_nothing_unsaved }
+  - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: a_step_back_to_words_typed_again_is_the_file }
+  - cargo-test: { package: kition-sheet-kit, test: undo_steps, filter: results_calculated_while_a_save_is_written_are_unsaved }
+  - cargo-test: { package: kition-sheet-engine, test: kdm_bridge, filter: a_live_undo_back_to_the_saved_workbook_is_clean }
+  - cargo-test: { package: kdm-model, filter: the_same_content_is_what_is_equal_normalized }
 expected:
   - actual: out:exit
     compare: exit

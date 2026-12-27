@@ -590,9 +590,7 @@ impl Session {
             }
         }
         st.link.synced = st.wb.clone();
-        st.saved = st.wb.clone();
-        // An answer still to come is about the bytes of a save before this file.
-        st.save_dropped();
+        st.read_again();
         st.opened = read.opened.numbered_as(&st.wb).at(st.kdm());
         Ok(())
     }
@@ -783,9 +781,11 @@ impl Session {
         st.ensure_kdm(&origin).ok_or_else(no_kdm_state)?;
         let place = st.place();
         let kdm = st.link.kdm.as_mut().ok_or_else(no_kdm_state)?;
-        let before = kdm.version();
+        let (before, received) = (kdm.version(), kdm.received());
         let result = kdm.import_changes(bytes);
         let changed = kdm.version() != before;
+        // The answer to this person's own edits: the workbook may be what it was.
+        let answered = kdm.is_live() && kdm.received() == received;
         let follow = result.is_ok() || kdm.view_loaded();
         if changed && follow {
             st.follow_kdm(place);
@@ -793,6 +793,9 @@ impl Session {
             if kition_sheet_xlsx::normalize_file_units(&mut canonical) {
                 st.wb = std::sync::Arc::new(canonical);
                 st.sync_kdm(&Origin::system("file units"), false);
+            }
+            if answered {
+                st.stepped();
             }
         } else if changed && kdm.view_stale() && kdm.missing_blobs() {
             // The changes reference blobs still on their way: the KDM state keeps them and the view
