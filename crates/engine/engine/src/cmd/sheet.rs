@@ -407,7 +407,7 @@ fn shift_sheet_features(sh: &mut Sheet, axis: Axis, at: u32, count: u32, insert:
 
 /// Gives lines `at..at + count` (just inserted) their formats: inserted above (left)
 /// they take the line before's, inserted below (right) the line after's; nothing on the first
-/// line. Cell formats, the line's own format and size; not its values, merges, validation, links
+/// line. Cell formats, the line's own format and the size a person gave it; not its values, merges, validation, links
 /// or hidden state. Outline levels follow the group the lines land in (the lower of their
 /// neighbours'); conditional formats covering the line before grow over the new lines.
 /// New lines take the format of the line beside them but not its checkboxes (a checkbox is
@@ -447,10 +447,15 @@ fn format_inserted(sh: &mut Sheet, axis: Axis, at: u32, count: u32, from_after: 
     let outline = level(at.checked_sub(1)).min(level(Some(end)));
     let base = source.and_then(|l| infos.get(&l)).copied();
     if base.is_some() || outline > 0 {
-        let info = kition_sheet_model::LineInfo { hidden: false, outline, collapsed: false, ..base.unwrap_or_default() };
+        let mut info = kition_sheet_model::LineInfo { hidden: false, outline, collapsed: false, ..base.unwrap_or_default() };
+        // A height that a row has of its content is not one an empty row beside it has: only a height
+        // that a person gave is taken over.
+        if axis == Axis::Rows && !info.custom {
+            info.size = None;
+        }
         let map = if axis == Axis::Rows { &mut sh.rows } else { &mut sh.cols };
-        for i in at..end {
-            map.insert(i, info);
+        if info != kition_sheet_model::LineInfo::default() {
+            map.extend((at..end).map(|i| (i, info)));
         }
     }
     if let Some(src) = source {
@@ -598,6 +603,9 @@ pub(super) fn insert_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
                 format_inserted(sh, axis, at, count, from_after);
             }
             unbox_inserted(cx, sheet, axis, at, count)?;
+            if axis == Axis::Rows && count <= 100_000 {
+                cx.fit_rows.extend((at..at.saturating_add(count).min(limit)).map(|row| (sheet, row)));
+            }
             let e = Edit::Insert { axis, at, count };
             rewrite(&mut cx.wb, &name, &e);
             cx.log_structure(sheet, &e);

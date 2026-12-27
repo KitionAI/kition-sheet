@@ -616,6 +616,7 @@ pub(crate) fn commit<R>(d: &mut DocState, f: impl FnOnce(&mut Ctx) -> Result<R>)
     if let Some(t0) = t0 {
         eprintln!("commit: + recalc {:?}", t0.elapsed());
     }
+    fit_rows.extend(rows_to_fit(&d.wb, &wb, &structure));
     fit_rows.sort_unstable();
     fit_rows.dedup();
     for (si, row) in fit_rows {
@@ -667,6 +668,70 @@ fn same_content(a: Option<&kition_sheet_model::Cell>, b: Option<&kition_sheet_mo
     }
 }
 
+/// The rows whose content takes another height after an edit that took `old` to `new`, beside those
+/// whose cells the edit wrote: a row without a height that a person gave it (`customHeight` in a
+/// file) is as high as its content needs, in an open workbook as in one opened again
+/// ([`fit_opened_rows`]). That changes with the width of the column its wrapped text is in, with
+/// what is merged, with the text of a formula in it, and when cells move in or out of it.
+fn rows_to_fit(old: &Workbook, new: &Workbook, structure: &[kition_sheet_model::StructuralEdit]) -> Vec<(usize, u32)> {
+    use std::collections::HashSet;
+
+    use kition_sheet_formula::adjust::{Axis, Edit};
+    use kition_sheet_model::StyleId;
+    let normal = |wb: &Workbook| wb.styles.get(StyleId::DEFAULT).font.size;
+    let mut rows = Vec::new();
+    for (si, after) in new.sheets.iter().enumerate() {
+        // A new workbook's sheets have no id before its first edit.
+        let same = |i: usize| old.sheets.get(i).filter(|before| before.sheet_id == after.sheet_id || before.sheet_id == 0);
+        let Some(before) = old.sheet_by_id(after.sheet_id).or(Some(si)).and_then(same) else { continue };
+        if std::sync::Arc::ptr_eq(before, after) {
+            continue;
+        }
+        let edits = || structure.iter().filter(move |e| e.sheet == si).map(|e| &e.edit);
+        let all = before.default_row_height != after.default_row_height || normal(old) != normal(new);
+        let wraps = |cell: &kition_sheet_model::Cell| new.styles.get(cell.style).align.wrap;
+        if all || !same_widths(before, after) {
+            let cells = after.cells.iter().filter(|(at, cell)| all || wraps(cell) && own_width(before, at.col) != own_width(after, at.col));
+            rows.extend(cells.map(|(at, _)| (si, at.row)));
+        }
+        // Whole rows that move keep the height they have. A formula in one may say another text, and
+        // the text of a merge that lost its other rows sizes the row that is left.
+        if edits().any(|edit| matches!(edit, Edit::Insert { axis: Axis::Rows, .. } | Edit::Delete { axis: Axis::Rows, .. })) {
+            let split = before.merges.len() != after.merges.len();
+            let cells = after.cells.iter().filter(|(_, cell)| wraps(cell) && (split || cell.formula.is_some()));
+            rows.extend(cells.map(|(at, _)| (si, at.row)));
+        } else {
+            let lines = |cell: Option<&kition_sheet_model::Cell>| {
+                cell.is_some_and(|cell| wraps(cell) || cell.value.as_text().is_some_and(|text| text.contains('\n')) || cell.style != StyleId::DEFAULT)
+            };
+            let changed = before.cells.diff(&after.cells).into_iter().filter(|at| lines(before.cells.get(*at)) || lines(after.cells.get(*at)));
+            rows.extend(changed.map(|at| (si, at.row)));
+            if before.merges != after.merges {
+                let (had, has): (HashSet<RangeRef>, HashSet<RangeRef>) =
+                    (before.merges.iter().copied().collect(), after.merges.iter().copied().collect());
+                rows.extend(
+                    had.symmetric_difference(&has)
+                        .flat_map(|merge| merge.start.row..=merge.end.row.min(merge.start.row + 100_000))
+                        .map(|row| (si, row)),
+                );
+            }
+        }
+    }
+    rows
+}
+
+/// The width of a column in pixels, also of one that is hidden: hiding a column leaves the rows as
+/// high as they are.
+fn own_width(sheet: &kition_sheet_model::Sheet, col: u32) -> f32 {
+    sheet.cols.get(&col).and_then(|info| info.size).unwrap_or(sheet.default_col_width)
+}
+
+fn same_widths(a: &kition_sheet_model::Sheet, b: &kition_sheet_model::Sheet) -> bool {
+    let sizes =
+        |sheet: &kition_sheet_model::Sheet| -> Vec<(u32, f32)> { sheet.cols.iter().filter_map(|(col, info)| Some((*col, info.size?))).collect() };
+    a.default_col_width == b.default_col_width && sizes(a) == sizes(b)
+}
+
 /// Recomputes an automatic row height from its content: one line of a font larger than
 /// the default is the row height for that size (`units::default_row_height_pt`),
 /// and wrapped or multi-line text is its lines at the line pitch, rounded up to a whole point.
@@ -712,7 +777,12 @@ pub fn auto_row_height(wb: &mut Workbook, si: usize, row: u32) {
         if !cell.value.is_empty() || cell.formula.is_some() {
             let text = crate::display::cell_text(wb, sh, at);
             lines = if st.align.wrap {
-                let width = (sh.col_width(c) - crate::text_layout::CELL_PADDING_PX).max(1.0);
+                let width = own_width(sh, c);
+                // Nothing is laid out in a column without a width.
+                if width <= 0.0 {
+                    continue;
+                }
+                let width = (width - crate::text_layout::CELL_PADDING_PX).max(1.0);
                 crate::text_layout::wrap_lines(&text, &st.font, width).len()
             } else {
                 text.lines().count().max(1)

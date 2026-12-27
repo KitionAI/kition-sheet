@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-row-heights-after-reopen
+feature: sheet.cells.rows-columns
+intent: >-
+  A row without a height that a person gave it (customHeight) is as high as its content needs, in the
+  open workbook as in the same one saved and opened again: after a column with wrapped text is made
+  narrower or wider, cells are merged, moved, inserted or deleted, or a formula says another text. A
+  hidden column leaves its rows as they are. An inserted row takes over a height only when a person
+  gave it; it took the one that the row above has of its content, until the file was opened again.
+layer: gate
+dimension: fidelity
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/row_heights.rs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: row_heights }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-26"
