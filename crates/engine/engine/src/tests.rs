@@ -1791,8 +1791,35 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
     s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
     s.execute("cell.set", json!({"cell": "D1", "value": "later"})).unwrap();
     s.clipboard = kept;
+    // Nor is it asked for.
+    let (areas, reached) = crate::cmd::edit::paste_reach(&s, s.clipboard.as_ref(), &json!({"at": "A2"}), true).unwrap();
+    let names = |all: &[RangeRef]| all.iter().map(|m| m.a1()).collect::<Vec<_>>();
+    assert_eq!(names(&reached), ["A2:B2"]);
+    assert_eq!(names(&areas.iter().map(|(_, area)| *area).collect::<Vec<_>>()), ["A2", "A1", "A2:B2", "A1:B1"]);
     s.execute("edit.paste", json!({"at": "A2"})).unwrap();
     assert_eq!((merges(&s), shown(&s, "D1")), (vec!["D1:E1".into(), "G1:H1".into(), "A2:B2".into()], "later".to_string()));
+    // Copied down a selection, every row has its value and its merged area.
+    for selected in ["C2:C4", "C2:D4"] {
+        let mut s = start();
+        s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+        s.execute("select.set", json!({"range": selected})).unwrap();
+        let (_, reached) = crate::cmd::edit::paste_reach(&s, s.clipboard.as_ref(), &json!({}), true).unwrap();
+        assert_eq!(names(&reached), ["C2:D2", "C3:D3", "C4:D4"], "{selected}");
+        s.execute("edit.paste", json!({})).unwrap();
+        assert_eq!(merges(&s), ["A1:B1", "C2:D2", "C3:D3", "C4:D4"], "{selected}");
+        assert_eq!(["C2", "C3", "C4", "D2", "D3", "D4"].map(|at| shown(&s, at)), ["7", "7", "7", "", "", ""], "{selected}");
+    }
+    // Skipping blanks, the value that such an area shows stays.
+    for (skip, kept) in [(true, "kept"), (false, "")] {
+        let mut s = start();
+        s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
+        s.execute("cell.set", json!({"cell": "D2", "value": "kept"})).unwrap();
+        s.execute("cell.set", json!({"cell": "E2", "value": "under"})).unwrap();
+        s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+        s.execute("edit.pasteSpecial", json!({"at": "A2", "skipBlanks": skip})).unwrap();
+        assert_eq!(merges(&s), ["A1:B1", "D1:E1", "A2:B2", "D2:E2"]);
+        assert_eq!((shown(&s, "A2"), shown(&s, "D2"), shown(&s, "E2")), ("7".to_string(), kept.to_string(), String::new()));
+    }
 }
 
 /// The merged areas of cut cells stayed where the cells had been.

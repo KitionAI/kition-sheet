@@ -1151,11 +1151,10 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let src = clip.range;
     let transpose = !normal && bool_param(p, "transpose").unwrap_or(false);
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
-    let tile =
-        given.is_none() && !sel.is_full_cols() && !sel.is_full_rows() && sel.count() <= 4_000_000 && sel.height() % h == 0 && sel.width() % w == 0;
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
     let brings = matches!(what, "all" | "formats") && !transpose;
-    let dest = if tile && !(brings && merges_reach_out(clip)) { sel } else { area(h, w) };
+    let (down, right) = if given.is_none() { tiles(clip, sel, h, w, brings) } else { (1, 1) };
+    let dest = area(down * h, right * w);
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
     let mut ranges = vec![(dest_sheet, dest)];
     let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
@@ -1167,11 +1166,12 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let mut merges = Vec::new();
     // Those of whole rows and columns can lie past the last value: they are written there too.
     if let Some(sheet) = wb.sheet(clip.sheet).filter(|_| brings) {
-        merges = landed_merges(sheet, from, at);
+        let goes = |m: &&RangeRef| if moves { cut_takes(clip, sheet, m) } else { from.contains_range(m) };
+        let gone: Vec<RangeRef> = sheet.merges.iter().filter(goes).copied().collect();
+        merges = tiled_merges(&gone, src.start, at, (down, right), (h, w));
         ranges.extend(merges.iter().filter(|m| !dest.contains_range(m)).map(|m| (dest_sheet, *m)));
         if moves {
-            let left = sheet.merges.iter().filter(|m| from.contains_range(m) && !src.contains_range(m));
-            ranges.extend(left.map(|m| (clip.sheet, *m)));
+            ranges.extend(gone.iter().filter(|m| !src.contains_range(m)).map(|m| (clip.sheet, *m)));
         }
     }
     Ok((ranges, merges))
@@ -1451,15 +1451,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
     // Tile the copy over a larger destination that is a multiple of its size.
-    let tile = !(with_merges && merges_reach_out(&clip))
-        && sel.height() % h == 0
-        && sel.width() % w == 0
-        && !sel.is_single()
-        && cell_param(p, "at").is_none()
-        && !sel.is_full_cols()
-        && !sel.is_full_rows()
-        && sel.count() <= 4_000_000;
-    let (tiles_r, tiles_c) = if tile { (sel.height() / h, sel.width() / w) } else { (1, 1) };
+    let (tiles_r, tiles_c) = if cell_param(p, "at").is_none() { tiles(&clip, sel, h, w, with_merges) } else { (1, 1) };
     let area = RangeRef::new(at, at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1));
     let same_doc = s.doc()?.uid == clip.doc_uid;
     let cut = clip.cut && same_doc && (what == What::All || link && !matches!(what, What::Comments | What::ColumnWidths));
@@ -1730,19 +1722,15 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
         }
         // Merged areas inside the copied block travel with it.
         if with_merges {
-            for m in merges {
-                let dr = at.row as i64 - src.start.row as i64;
-                let dc = at.col as i64 - src.start.col as i64;
-                if let (Some(a), Some(b)) = (m.start.offset(dr, dc), m.end.offset(dr, dc)) {
-                    let nm = RangeRef::new(a, b);
-                    if what == What::All {
-                        clear_under(cx, dest_sheet, nm, area)?;
-                    }
-                    let sh = cx.sheet_mut(dest_sheet)?;
-                    sh.merges.retain(|x| !x.intersects(&nm));
-                    sh.merges.push(nm);
+            let landed = tiled_merges(&merges, src.start, at, (tiles_r, tiles_c), (h, w));
+            if what == What::All {
+                for m in &landed {
+                    clear_under(cx, dest_sheet, *m, area, skip_blanks)?;
                 }
             }
+            let sh = cx.sheet_mut(dest_sheet)?;
+            sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
+            sh.merges.extend(landed);
         }
         if cut_move {
             // References elsewhere to the moved block now point to its new place.
@@ -1767,10 +1755,12 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
 }
 
 /// Clears the values under a pasted merged area `merged` that lie outside the pasted cells `area`:
-/// a merged area shows its upper-left value alone.
-fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef) -> Result<()> {
+/// a merged area shows its upper-left value alone. That one stays with `keep_first`: the copy has
+/// none for it, and blanks are skipped.
+fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef, keep_first: bool) -> Result<()> {
     let sh = cx.sheet_mut(sheet)?;
-    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(|c| !area.contains(*c)).collect();
+    let goes = |c: &CellRef| !area.contains(*c) && !(keep_first && *c == merged.start);
+    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(goes).collect();
     for c in under {
         let mut cell = cx.sheet_mut(sheet)?.cell(c).cloned().unwrap_or_default();
         cell.value = kition_sheet_core::Value::Empty;
@@ -2621,10 +2611,32 @@ fn cut_takes(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, m: &RangeRef) 
             && (clip.range.contains(m.start) || sheet.cell(m.start).is_none_or(|cell| cell.formula.is_none() && cell.value.is_empty()))
 }
 
-/// Whether a merged area of the copied rows or columns goes on past their last value: such a copy is
-/// not repeated over a larger selection, its cells would lie under the merged area.
-fn merges_reach_out(clip: &Clipboard) -> bool {
-    clip.wb.sheet(clip.sheet).is_some_and(|sheet| sheet.merges.iter().any(|m| clip.whole.contains_range(m) && !clip.range.contains_range(m)))
+/// How often a copy of `h` by `w` cells is repeated down and to the right over the selection `sel`,
+/// when that is a multiple of its size. With its merged areas (`merges`) it is not repeated the way in
+/// which one goes on past the last copied value: the next cells would lie under it.
+fn tiles(clip: &Clipboard, sel: RangeRef, h: u32, w: u32, merges: bool) -> (u32, u32) {
+    if sel.is_full_cols() || sel.is_full_rows() || sel.count() > 4_000_000 || !sel.height().is_multiple_of(h) || !sel.width().is_multiple_of(w) {
+        return (1, 1);
+    }
+    let sheet = clip.wb.sheet(clip.sheet).filter(|_| merges);
+    let brought = || sheet.iter().flat_map(|sheet| &sheet.merges).filter(|m| clip.whole.contains_range(m));
+    let down = if brought().any(|m| m.end.row > clip.range.end.row) { 1 } else { sel.height() / h };
+    let right = if brought().any(|m| m.end.col > clip.range.end.col) { 1 } else { sel.width() / w };
+    (down, right)
+}
+
+/// Where merged areas of cells copied from `from` land in every repeat (`tiles` down and to the right,
+/// each `size` rows and columns) of a paste at `to`.
+fn tiled_merges(merges: &[RangeRef], from: CellRef, to: CellRef, tiles: (u32, u32), size: (u32, u32)) -> Vec<RangeRef> {
+    let mut all = Vec::new();
+    for down in 0..tiles.0 {
+        for right in 0..tiles.1 {
+            let rows = i64::from(to.row) - i64::from(from.row) + i64::from(down * size.0);
+            let cols = i64::from(to.col) - i64::from(from.col) + i64::from(right * size.1);
+            all.extend(merges.iter().filter_map(|m| Some(RangeRef::new(m.start.offset(rows, cols)?, m.end.offset(rows, cols)?))));
+        }
+    }
+    all
 }
 
 /// Where the merged areas wholly inside `from` land when its top-left goes to `to`.
