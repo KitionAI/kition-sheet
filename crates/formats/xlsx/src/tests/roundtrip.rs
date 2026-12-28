@@ -338,7 +338,7 @@ fn sample() -> Workbook {
                 values: stored::NumberData::Ref(stored::CellRef::new("'Data & Stuff'!$B$2:$B$3")),
                 fill: Some(stored::Fill::Solid(stored::Color::rgb(stored::Rgb(0xFF, 0, 0)))),
                 trendline: Some(stored::Trendline { kind: "polynomial".into(), order: Some(3), forward: Some(1.0), ..Default::default() }),
-                error_bars: Some(stored::ErrorBars { kind: "percentage".into(), value: Some(10.0), ..Default::default() }),
+                error_bars: Some(stored::ErrorBars { kind: "percentage".into(), value: Some(0.1), ..Default::default() }),
                 ..stored::Series::default()
             }],
             legend: Some(kition_office_core::chart::LegendPos::Bottom),
