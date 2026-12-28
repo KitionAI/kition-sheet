@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026122821
+
 - A chart draws every kind of trendline (exponential, logarithmic, polynomial and moving average too) and error bars of a
   fixed value, a standard deviation or a standard error. Error bars of 5% set by a command are drawn and saved as 5%.
 - A copied row or column is pasted with all its merged areas, also those past its last value, and
