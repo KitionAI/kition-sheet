@@ -1685,6 +1685,22 @@ fn cell_picture(s: &Session, at: &str) -> Option<std::sync::Arc<kition_sheet_mod
 }
 
 #[test]
+fn a_dragged_merged_area_replaces_the_one_it_lands_on() {
+    let mut s = s();
+    let merges = |s: &Session| {
+        let mut all: Vec<String> = s.doc().unwrap().wb.active().unwrap().merges.iter().map(|m| m.a1()).collect();
+        all.sort();
+        all
+    };
+    s.execute("cell.merge", json!({"range": "C3:D3"})).unwrap();
+    s.execute("cell.merge", json!({"range": "B2:C2"})).unwrap();
+    s.execute("edit.moveCells", json!({"from": "A1:D2", "to": "A2"})).unwrap();
+    assert_eq!(merges(&s), ["B3:C3"]);
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!(merges(&s), ["B2:C2", "C3:D3"]);
+}
+
+#[test]
 fn dragged_cells_take_their_pictures_and_merged_areas_once() {
     let alt = |s: &Session, at: &str| cell_picture(s, at).map(|p| p.alt.clone());
     for (to, landed) in [("A2", ["A2", "A3"]), ("D5", ["D5", "D6"])] {

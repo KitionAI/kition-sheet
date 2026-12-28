@@ -9,7 +9,7 @@
 - Undo and Redo keep the current sheet and selection when a command worked on another sheet.
 - Deleting all columns of a filter shows the rows it excluded unless another filter still excludes them. Turning off a filter leaves rows outside it alone.
 - Undo restores a deleted row or column after the file is read again without line ids. Changes to the cells below or beside it stay.
-- When you drag cells over part of the same range, each note, thread and merged area moves once.
+- When you drag cells over part of the same range, each note, thread and merged area moves once. A merged area replaces the ones it lands on.
 - Dragged cells keep the pictures inside them. The pictures were lost.
 - Paste Link after a cut keeps the source cells and links to them. It refuses a destination that overlaps the cut cells.
 

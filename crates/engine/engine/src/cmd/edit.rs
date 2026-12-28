@@ -2576,6 +2576,14 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
         let e = kition_sheet_formula::adjust::Edit::Move { from, to_row: to.row, to_col: to.col };
         edit(s, |cx| {
             let sh = cx.sheet_mut(sheet)?;
+            // A merged area that comes along takes the place of those it lands on, as a paste's does.
+            let landed: Vec<RangeRef> = sh
+                .merges
+                .iter()
+                .filter(|m| from.contains_range(m))
+                .filter_map(|m| Some(RangeRef::new(m.start.offset(delta.0, delta.1)?, m.end.offset(delta.0, delta.1)?)))
+                .collect();
+            sh.merges.retain(|m| from.contains_range(m) || !landed.iter().any(|new| new.intersects(m)));
             // A picture in a cell is what the cell holds: the paste below moves it with the value.
             let pictures = sh.cell_pictures.clone();
             super::sheet::shift_cell_features(sh, &e)?;
