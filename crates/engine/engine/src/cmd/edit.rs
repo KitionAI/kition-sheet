@@ -1153,26 +1153,21 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
     let brings = matches!(what, "all" | "formats") && !transpose;
-    let (down, right) = if given.is_none() { tiles(clip, sel, h, w, brings) } else { (1, 1) };
-    let dest = area(down * h, right * w);
+    let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
+    let wb = if moves { &state.wb } else { &clip.wb };
+    let brought = wb.sheet(clip.sheet).filter(|_| brings).map(|sheet| brought_merges(clip, sheet, moves)).unwrap_or_default();
+    let repeats = if given.is_none() { tiles(clip, sel, h, w, &brought) } else { (1, 1) };
+    let dest = area(repeats.0 * h, repeats.1 * w);
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
     let mut ranges = vec![(dest_sheet, dest)];
-    let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
     if moves {
         ranges.push((clip.sheet, src));
     }
-    let wb = if moves { &state.wb } else { &clip.wb };
-    let from = clip.whole;
-    let mut merges = Vec::new();
     // Those of whole rows and columns can lie past the last value: they are written there too.
-    if let Some(sheet) = wb.sheet(clip.sheet).filter(|_| brings) {
-        let goes = |m: &&RangeRef| if moves { cut_takes(clip, sheet, m) } else { from.contains_range(m) };
-        let gone: Vec<RangeRef> = sheet.merges.iter().filter(goes).copied().collect();
-        merges = tiled_merges(&gone, src.start, at, (down, right), (h, w));
-        ranges.extend(merges.iter().filter(|m| !dest.contains_range(m)).map(|m| (dest_sheet, *m)));
-        if moves {
-            ranges.extend(gone.iter().filter(|m| !src.contains_range(m)).map(|m| (clip.sheet, *m)));
-        }
+    let merges = tiled_merges(&brought, src.start, at, repeats, (h, w));
+    ranges.extend(merges.iter().filter(|m| !dest.contains_range(m)).map(|m| (dest_sheet, *m)));
+    if moves {
+        ranges.extend(brought.iter().filter(|m| !src.contains_range(m)).map(|m| (clip.sheet, *m)));
     }
     Ok((ranges, merges))
 }
@@ -1451,10 +1446,12 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
     // Tile the copy over a larger destination that is a multiple of its size.
-    let (tiles_r, tiles_c) = if cell_param(p, "at").is_none() { tiles(&clip, sel, h, w, with_merges) } else { (1, 1) };
-    let area = RangeRef::new(at, at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1));
     let same_doc = s.doc()?.uid == clip.doc_uid;
     let cut = clip.cut && same_doc && (what == What::All || link && !matches!(what, What::Comments | What::ColumnWidths));
+    let from = if cut && !link { &s.doc()?.wb } else { &*clip.wb };
+    let brought = from.sheet(clip.sheet).filter(|_| with_merges).map(|sheet| brought_merges(&clip, sheet, cut && !link)).unwrap_or_default();
+    let (tiles_r, tiles_c) = if cell_param(p, "at").is_none() { tiles(&clip, sel, h, w, &brought) } else { (1, 1) };
+    let area = RangeRef::new(at, at.offset_clamped((tiles_r * h) as i64 - 1, (tiles_c * w) as i64 - 1));
     if cut && link && dest_sheet == clip.sheet && area.intersects(&src) {
         return Err(EngineError::Other("Paste Link needs a destination outside the cut cells.".into()));
     }
@@ -2612,22 +2609,31 @@ fn cut_takes(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, m: &RangeRef) 
 }
 
 /// How often a copy of `h` by `w` cells is repeated down and to the right over the selection `sel`,
-/// when that is a multiple of its size. With its merged areas (`merges`) it is not repeated the way in
-/// which one goes on past the last copied value: the next cells would lie under it.
-fn tiles(clip: &Clipboard, sel: RangeRef, h: u32, w: u32, merges: bool) -> (u32, u32) {
+/// when that is a multiple of its size. It is not repeated the way in which a merged area that it brings
+/// (`brought`) goes on past the last copied value: the next cells would lie under it.
+fn tiles(clip: &Clipboard, sel: RangeRef, h: u32, w: u32, brought: &[RangeRef]) -> (u32, u32) {
     if sel.is_full_cols() || sel.is_full_rows() || sel.count() > 4_000_000 || !sel.height().is_multiple_of(h) || !sel.width().is_multiple_of(w) {
         return (1, 1);
     }
-    let sheet = clip.wb.sheet(clip.sheet).filter(|_| merges);
-    let brought = || sheet.iter().flat_map(|sheet| &sheet.merges).filter(|m| clip.whole.contains_range(m));
-    let down = if brought().any(|m| m.end.row > clip.range.end.row) { 1 } else { sel.height() / h };
-    let right = if brought().any(|m| m.end.col > clip.range.end.col) { 1 } else { sel.width() / w };
+    let down = if brought.iter().any(|m| m.end.row > clip.range.end.row) { 1 } else { sel.height() / h };
+    let right = if brought.iter().any(|m| m.end.col > clip.range.end.col) { 1 } else { sel.width() / w };
     (down, right)
 }
+
+/// The merged areas of `sheet`, the copied one, that a paste of `clip` brings; `moves`: a cut takes them.
+fn brought_merges(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, moves: bool) -> Vec<RangeRef> {
+    let brings = |m: &&RangeRef| if moves { cut_takes(clip, sheet, m) } else { clip.whole.contains_range(m) };
+    sheet.merges.iter().filter(brings).copied().collect()
+}
+
+/// The most merged areas one paste repeats; past it only the first repeat has them.
+const MAX_REPEATED_MERGES: usize = 50_000;
 
 /// Where merged areas of cells copied from `from` land in every repeat (`tiles` down and to the right,
 /// each `size` rows and columns) of a paste at `to`.
 fn tiled_merges(merges: &[RangeRef], from: CellRef, to: CellRef, tiles: (u32, u32), size: (u32, u32)) -> Vec<RangeRef> {
+    let count = (tiles.0 as usize).saturating_mul(tiles.1 as usize).saturating_mul(merges.len());
+    let tiles = if count > MAX_REPEATED_MERGES { (1, 1) } else { tiles };
     let mut all = Vec::new();
     for down in 0..tiles.0 {
         for right in 0..tiles.1 {

@@ -1809,15 +1809,35 @@ fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
         assert_eq!(merges(&s), ["A1:B1", "C2:D2", "C3:D3", "C4:D4"], "{selected}");
         assert_eq!(["C2", "C3", "C4", "D2", "D3", "D4"].map(|at| shown(&s, at)), ["7", "7", "7", "", "", ""], "{selected}");
     }
+    // A merged area that stays does not keep a cut from being repeated.
+    let mut s = self::s();
+    s.execute("cell.set", json!({"cell": "A1", "value": 7})).unwrap();
+    s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
+    s.execute("edit.cut", json!({"range": "1:1"})).unwrap();
+    let cut = s.clipboard.clone();
+    s.execute("cell.set", json!({"cell": "D1", "value": "later"})).unwrap();
+    s.clipboard = cut;
+    s.execute("select.set", json!({"range": "A2:C2"})).unwrap();
+    s.execute("edit.paste", json!({})).unwrap();
+    assert_eq!((merges(&s), ["A2", "B2", "C2"].map(|at| shown(&s, at))), (vec!["D1:E1".to_string()], ["7", "7", "7"].map(String::from)));
+    // Past a limit only the first repeat has the merged areas; the values are all there.
+    let mut s = start();
+    s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+    s.execute("select.set", json!({"range": "C2:C60001"})).unwrap();
+    s.execute("edit.paste", json!({})).unwrap();
+    assert_eq!((merges(&s), shown(&s, "C60001")), (vec!["A1:B1".into(), "C2:D2".into()], "7".to_string()));
     // Skipping blanks, the value that such an area shows stays.
     for (skip, kept) in [(true, "kept"), (false, "")] {
         let mut s = start();
         s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
+        s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+        let kept_clip = s.clipboard.clone();
+        s.execute("sheet.insert", json!({})).unwrap();
         s.execute("cell.set", json!({"cell": "D2", "value": "kept"})).unwrap();
         s.execute("cell.set", json!({"cell": "E2", "value": "under"})).unwrap();
-        s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+        s.clipboard = kept_clip;
         s.execute("edit.pasteSpecial", json!({"at": "A2", "skipBlanks": skip})).unwrap();
-        assert_eq!(merges(&s), ["A1:B1", "D1:E1", "A2:B2", "D2:E2"]);
+        assert_eq!(merges(&s), ["A2:B2", "D2:E2"]);
         assert_eq!((shown(&s, "A2"), shown(&s, "D2"), shown(&s, "E2")), ("7".to_string(), kept.to_string(), String::new()));
     }
 }
