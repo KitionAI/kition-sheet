@@ -1432,7 +1432,7 @@ features:
       - bindings/wasm/src/lib.rs
     target: "WPS Office"
     gap: "Diagrams can't be inserted or edited (insert.smartGraphic), only kept, moved with inserted rows and columns, drawn and printed; the editor doesn't draw their pictures; text is drawn in the theme's body font, one line per paragraph as the shared reader lays it out."
-    cases: [sheet.insert.smart-graphic/kept-on-save, sheet.insert.smart-graphic/drawn, sheet.insert.smart-graphic/printed]
+    cases: [sheet.insert.smart-graphic/kept-on-save, sheet.insert.smart-graphic/drawn, sheet.insert.smart-graphic/printed, regressions/issue-smart-graphic-another-frame]
     since: "2026-11-17"
   - id: sheet.draw.ink-tools
     title: "Draw tab pens, highlighter, eraser, lasso and ink to shape"

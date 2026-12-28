@@ -17,6 +17,7 @@
 - A chart title that you take off stays off after saving as `.xlsx` and opening it again. A chart of one series showed that series' name in its place.
 - The number format of a chart's data labels is saved in `.xlsx`. It was left out of the file.
 - A chart whose axis has a number format with text in quotes, such as `0" units"`, or whose cells are on a sheet with quotes in its name, keeps both in an `.xlsx`. They were cut at the first quote, and the chart's part of the file was not valid XML.
+- A smart graphic with a block list, in a frame of another size than its stored drawing, has its boxes arranged for that frame. The stored arrangement was scaled down to fit.
 
 ## 0.2.2026122801
 

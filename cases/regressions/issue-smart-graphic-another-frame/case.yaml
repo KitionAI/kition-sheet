@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-smart-graphic-another-frame
+feature: sheet.insert.smart-graphic
+intent: >-
+  A block list whose frame has another size than its kept drawing is laid out for the frame, as its
+  layout definition says: five boxes drawn in rows of two, two and one for 158 by 101 points stand in
+  rows of three and two in a frame of 187 by 72 points, each with its look and words. In the frame that
+  the drawing was made for, or without a layout definition, the kept drawing is drawn as before.
+layer: unit
+dimension: fidelity
+source:
+  kind: issue
+  from: Kition Sheet regression suite
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-chart
+      filter: a_block_list_in_a_frame_of_another_size_is_laid_out_for_it
+  - cargo-test:
+      package: kition-sheet-chart
+      filter: a_smart_graphic_in_the_frame_of_its_drawing_is_drawn_as_it_was_kept
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
