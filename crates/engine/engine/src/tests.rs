@@ -1,4 +1,4 @@
-use kition_sheet_core::{CellRef, Value};
+use kition_sheet_core::{CellRef, RangeRef, Value};
 use serde_json::json;
 
 use crate::Session;
@@ -225,7 +225,6 @@ fn shape_text_edit_survives_xlsx_roundtrip() {
 
 #[test]
 fn no_border_clears_only_shared_edges_and_undo_restores_them() {
-    use kition_sheet_core::RangeRef;
     use kition_sheet_model::{BorderLine, Borders};
 
     for (range, neighbors) in [
@@ -1733,6 +1732,63 @@ fn whole_rows_and_columns_are_pasted_with_their_merged_areas() {
     s.execute("edit.copy", json!({"range": "A:B"})).unwrap();
     s.execute("edit.paste", json!({"at": "D1"})).unwrap();
     assert_eq!(merges(&s), ["A1:B4", "D1:E4"]);
+    // One far from the values makes the copy no larger.
+    let copied = s.execute("edit.copy", json!({"range": "A:ZZ"})).unwrap()["range"].clone();
+    s.execute("cell.merge", json!({"range": "AAA1048576:AAB1048576"})).unwrap();
+    s.execute("cell.merge", json!({"range": "C1048576:D1048576"})).unwrap();
+    assert_eq!(s.execute("edit.copy", json!({"range": "A:ZZ"})).unwrap()["range"], copied);
+}
+
+/// One as high as its whole column was left out, also from a copy pasted into another workbook. What
+/// lies under it goes, as merging the cells does.
+#[test]
+fn a_column_merged_from_top_to_bottom_is_pasted_whole() {
+    let mut s = s();
+    s.execute("cell.set", json!({"cell": "A1", "value": "Title"})).unwrap();
+    s.execute("cell.merge", json!({"range": "A1:A1048576"})).unwrap();
+    s.execute("cell.set", json!({"cell": "C9", "value": "under"})).unwrap();
+    let copied = s.execute("edit.copy", json!({"range": "A:A", "html": true})).unwrap();
+    let merges = |s: &Session| s.doc().unwrap().wb.active().unwrap().merges.iter().map(|m| m.a1()).collect::<Vec<_>>();
+    let both = [RangeRef::cols(0, 0).a1(), RangeRef::cols(2, 2).a1()];
+    s.execute("edit.paste", json!({"at": "C1"})).unwrap();
+    assert_eq!(merges(&s), both);
+    let shown = |s: &Session, at: &str| s.doc().unwrap().wb.active().unwrap().input_text(CellRef::parse(at).unwrap());
+    assert_eq!((shown(&s, "C1"), shown(&s, "C9")), ("Title".to_string(), String::new()));
+    s.execute("edit.undo", json!({})).unwrap();
+    assert_eq!((merges(&s), shown(&s, "C9")), (vec![both[0].clone()], "under".to_string()));
+    let mut other = self::s();
+    other.execute("edit.paste", json!({"at": "C1", "text": copied["text"], "html": copied["html"]})).unwrap();
+    assert_eq!(merges(&other), [both[1].clone()]);
+}
+
+/// The merged areas of cut cells stayed where the cells had been.
+#[test]
+fn cut_cells_take_their_merged_areas_with_them() {
+    for sheet in [None, Some("Sheet2")] {
+        let mut s = s();
+        s.execute("cell.set", json!({"cell": "A1", "value": "Title"})).unwrap();
+        s.execute("cell.merge", json!({"range": "A1:B1"})).unwrap();
+        s.execute("cell.merge", json!({"range": "B2:C2"})).unwrap();
+        if sheet.is_some() {
+            s.execute("sheet.insert", json!({})).unwrap();
+            s.execute("sheet.activate", json!({"sheet": 0})).unwrap();
+        }
+        s.execute("edit.cut", json!({"range": "A1:B2"})).unwrap();
+        let mut to = json!({"at": "D5"});
+        if let Some(sheet) = sheet {
+            to["sheet"] = json!(sheet);
+        }
+        s.execute("edit.paste", to).unwrap();
+        let merges = |s: &Session, at: usize| s.doc().unwrap().wb.sheet(at).unwrap().merges.iter().map(|m| m.a1()).collect::<Vec<_>>();
+        // The one that is cut in part only stays.
+        if sheet.is_some() {
+            assert_eq!((merges(&s, 0), merges(&s, 1)), (vec!["B2:C2".to_string()], vec!["D5:E5".to_string()]));
+        } else {
+            assert_eq!(merges(&s, 0), ["B2:C2", "D5:E5"]);
+        }
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(merges(&s, 0), ["A1:B1", "B2:C2"]);
+    }
 }
 
 #[test]

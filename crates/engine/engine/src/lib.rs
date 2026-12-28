@@ -91,6 +91,9 @@ pub struct Clipboard {
     pub wb: Arc<Workbook>,
     pub sheet: usize,
     pub range: RangeRef,
+    /// The cells as they were chosen: `range` ends at the last value of whole rows and columns, their
+    /// merged areas can go on past it.
+    pub whole: RangeRef,
     pub cut: bool,
     /// Document uid of the source (a cut only moves within the same workbook).
     pub doc_uid: u64,

@@ -992,10 +992,9 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     let range = ranges.first().copied().unwrap_or_default();
     let d = s.doc()?;
     let Some(sh) = d.wb.sheet(sheet) else { return Err(EngineError::NoDocument) };
+    let whole = range;
     let range = if range.is_full_cols() || range.is_full_rows() {
         let used = sh.used_range().unwrap_or(RangeRef::cell(range.start));
-        // A merged area can go on past the last value.
-        let used = sh.merges.iter().filter(|m| !m.is_full_cols()).fold(used, |used, m| used.union(m));
         range.intersection(&used.union(&RangeRef::cell(range.start))).unwrap_or(range)
     } else {
         range
@@ -1006,11 +1005,11 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     let html = if p.get("html").and_then(Json::as_bool) == Some(true) {
         // Kition Sheet's own copy of the cells rides along, for another workbook's paste.
         crate::io::range_html(&d.wb, sheet, range, &text)
-            .map(|html| html.replacen("<table ", &format!("<table {CLIP_ATTR}=\"{}\" ", clip_mark(&d.wb, sheet, range)), 1))
+            .map(|html| html.replacen("<table ", &format!("<table {CLIP_ATTR}=\"{}\" ", clip_mark(&d.wb, sheet, range, whole)), 1))
     } else {
         None
     };
-    let clip = Clipboard { wb: d.wb.clone(), sheet, range, cut, doc_uid: d.uid, text: text.clone() };
+    let clip = Clipboard { wb: d.wb.clone(), sheet, range, whole, cut, doc_uid: d.uid, text: text.clone() };
     s.clipboard = Some(clip);
     let mut result = json!({"range": range.a1(), "text": text});
     if let Some(html) = html {
@@ -1025,8 +1024,8 @@ const CLIP_ATTR: &str = "data-kition-sheet";
 const CLIP_PAYLOAD_MAX: usize = 4 * 1024 * 1024;
 
 /// The attribute's value: that copy; empty when it is too large.
-fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef) -> String {
-    clip_payload(wb, sheet, range).unwrap_or_default()
+fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef, whole: RangeRef) -> String {
+    clip_payload(wb, sheet, range, whole).unwrap_or_default()
 }
 
 /// Whether an `edit.paste` of `p` gives what was put on the clipboard elsewhere: its text is not the
@@ -1035,8 +1034,9 @@ fn clip_mark(wb: &Workbook, sheet: usize, range: RangeRef) -> String {
 fn from_elsewhere(copied: Option<&Clipboard>, p: &Json) -> bool {
     let (Some(clip), Some(text)) = (copied, str_param(p, "text")) else { return true };
     clip.text.trim_end_matches(['\r', '\n']) != text.trim_end_matches(['\r', '\n'])
-        || str_param(p, "html")
-            .is_some_and(|html| crate::html_table::attribute(html, CLIP_ATTR).is_none_or(|mark| mark != clip_mark(&clip.wb, clip.sheet, clip.range)))
+        || str_param(p, "html").is_some_and(|html| {
+            crate::html_table::attribute(html, CLIP_ATTR).is_none_or(|mark| mark != clip_mark(&clip.wb, clip.sheet, clip.range, clip.whole))
+        })
 }
 
 /// Whether the HTML an `edit.paste` gives is no copy of Kition Sheet's.
@@ -1047,7 +1047,7 @@ pub fn others_html(p: &Json) -> bool {
 /// The copied cells as a workbook of their own (values, formulas, formats, checkboxes, merges,
 /// notes, links, column widths and row heights, in their places), as base64 JSON: pasting it into
 /// another workbook gives what pasting within one does, which the HTML table cannot carry.
-fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef) -> Option<String> {
+fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef, whole: RangeRef) -> Option<String> {
     let src = wb.sheet(sheet)?;
     if range.count() > 100_000 {
         return None;
@@ -1063,7 +1063,7 @@ fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef) -> Option<String> 
         copy.style = style;
         sh.cells.set(c, copy);
     }
-    sh.merges = src.merges.iter().filter(|m| range.contains(m.start)).copied().collect();
+    sh.merges = src.merges.iter().filter(|m| whole.contains_range(m)).copied().collect();
     sh.comments = src.comments.iter().filter(|(c, _)| range.contains(**c)).map(|(c, v)| (*c, v.clone())).collect();
     sh.hyperlinks = src.hyperlinks.iter().filter(|(c, _)| range.contains(**c)).map(|(c, v)| (*c, v.clone())).collect();
     sh.cols = src.cols.range(range.start.col..=range.end.col).map(|(k, v)| (*k, kition_sheet_model::LineInfo { style: None, ..*v })).collect();
@@ -1071,7 +1071,7 @@ fn clip_payload(wb: &Workbook, sheet: usize, range: RangeRef) -> Option<String> 
     sh.default_col_width = src.default_col_width;
     sh.default_row_height = src.default_row_height;
     out.sheets = vec![std::sync::Arc::new(sh)];
-    let json = serde_json::to_vec(&serde_json::json!({ "range": range.a1(), "workbook": out })).ok()?;
+    let json = serde_json::to_vec(&serde_json::json!({ "range": range.a1(), "whole": whole.a1(), "workbook": out })).ok()?;
     let encoded = crate::io::base64_encode(&json);
     (encoded.len() <= CLIP_PAYLOAD_MAX).then_some(encoded)
 }
@@ -1081,13 +1081,14 @@ fn clip_from_html(html: &str, text: &str) -> Option<Clipboard> {
     let bytes = crate::io::base64_decode(&crate::html_table::attribute(html, CLIP_ATTR)?)?;
     let value: Json = serde_json::from_slice(&bytes).ok()?;
     let range = RangeRef::parse(value.get("range")?.as_str()?)?;
+    let whole = value.get("whole").and_then(Json::as_str).and_then(RangeRef::parse).unwrap_or(range);
     let mut wb: Workbook = serde_json::from_value(value.get("workbook")?.clone()).ok()?;
     wb.styles.rebuild_index();
     if wb.sheets.is_empty() {
         return None;
     }
     // Another workbook's copy: never a move, whatever the source did.
-    Some(Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, cut: false, doc_uid: u64::MAX, text: text.to_owned() })
+    Some(Clipboard { wb: std::sync::Arc::new(wb), sheet: 0, range, whole, cut: false, doc_uid: u64::MAX, text: text.to_owned() })
 }
 
 fn copy(s: &mut Session, p: &Json) -> Result<Json> {
@@ -1156,11 +1157,23 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
     let mut ranges = vec![(dest_sheet, dest)];
-    if clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false)) {
+    let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
+    if moves {
         ranges.push((clip.sheet, src));
     }
     let brings = matches!(what, "all" | "formats") && !transpose;
-    let merges = clip.wb.sheet(clip.sheet).filter(|_| brings).map(|sheet| landed_merges(sheet, src, at)).unwrap_or_default();
+    let wb = if moves { &state.wb } else { &clip.wb };
+    let from = clip.whole;
+    let mut merges = Vec::new();
+    // Those of whole rows and columns can lie past the last value: they are written there too.
+    if let Some(sheet) = wb.sheet(clip.sheet).filter(|_| brings) {
+        merges = landed_merges(sheet, from, at);
+        ranges.extend(merges.iter().filter(|m| !dest.contains_range(m)).map(|m| (dest_sheet, *m)));
+        if moves {
+            let left = sheet.merges.iter().filter(|m| from.contains_range(m) && !src.contains_range(m));
+            ranges.extend(left.map(|m| (clip.sheet, *m)));
+        }
+    }
     Ok((ranges, merges))
 }
 
@@ -1484,6 +1497,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
         let mut moved_pictures = std::collections::BTreeMap::new();
         let mut moved_comments = std::collections::BTreeMap::new();
         let mut moved_links = std::collections::BTreeMap::new();
+        let mut merges: Vec<RangeRef> = src_sheet.merges.iter().filter(|m| clip.whole.contains_range(m)).copied().collect();
         if cut_move {
             // Remove the source first (contents, formats, notes or threads, and links), and fix
             // references to it.
@@ -1494,6 +1508,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
                 (moved_comments, source.comments) = kept.into_iter().partition(|(c, _)| src.contains(*c));
                 let kept = std::mem::take(&mut source.hyperlinks);
                 (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
+                if !transpose {
+                    let kept = std::mem::take(&mut source.merges);
+                    (merges, source.merges) = kept.into_iter().partition(|m| clip.whole.contains_range(m));
+                }
             }
             let taken = source.take_cells(src);
             for (c, _) in &taken {
@@ -1707,12 +1725,14 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
         }
         // Merged areas inside the copied block travel with it.
         if take_along && matches!(what, What::All | What::Formats) && !transpose {
-            let merges: Vec<RangeRef> = src_sheet.merges.iter().filter(|m| src.contains_range(m)).copied().collect();
             for m in merges {
                 let dr = at.row as i64 - src.start.row as i64;
                 let dc = at.col as i64 - src.start.col as i64;
                 if let (Some(a), Some(b)) = (m.start.offset(dr, dc), m.end.offset(dr, dc)) {
                     let nm = RangeRef::new(a, b);
+                    if what == What::All {
+                        clear_under(cx, dest_sheet, nm, area)?;
+                    }
                     let sh = cx.sheet_mut(dest_sheet)?;
                     sh.merges.retain(|x| !x.intersects(&nm));
                     sh.merges.push(nm);
@@ -1739,6 +1759,25 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
         s.clipboard = None;
     }
     Ok(json!({"pasted": area.a1()}))
+}
+
+/// Clears the values under a pasted merged area `merged` that lie outside the pasted cells `area`:
+/// a merged area shows its upper-left value alone.
+fn clear_under(cx: &mut Ctx, sheet: usize, merged: RangeRef, area: RangeRef) -> Result<()> {
+    let sh = cx.sheet_mut(sheet)?;
+    let under: Vec<CellRef> = sh.cells.iter_range(merged).map(|(c, _)| c).filter(|c| !area.contains(*c)).collect();
+    for c in under {
+        let mut cell = cx.sheet_mut(sheet)?.cell(c).cloned().unwrap_or_default();
+        cell.value = kition_sheet_core::Value::Empty;
+        cell.formula = None;
+        cell.rich = None;
+        cell.style = cx.wb.styles.with_checkbox(cell.style, false);
+        let sh = cx.sheet_mut(sheet)?;
+        sh.cell_pictures.remove(&c);
+        sh.set_cell(c, cell);
+        cx.touch(sheet, c);
+    }
+    Ok(())
 }
 
 /// Applies a reference adjustment to every cell formula and defined name in the workbook.
@@ -2629,20 +2668,10 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
             Ok(())
         })?;
     }
-    // The copy of a whole line ends with its last value: the merged areas past it are copied here.
-    let past = if copy && (rows || cols) { landed_merges(s.doc()?.wb.sheet(sheet).ok_or(EngineError::NoDocument)?, from, to) } else { vec![] };
     let saved = s.clipboard.take();
     let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_with(s, &json!({ "what": "all", "at": to.a1() }), copy));
     s.clipboard = saved;
     pasted?;
-    if !past.is_empty() {
-        edit(s, |cx| {
-            let sh = cx.sheet_mut(sheet)?;
-            sh.merges.retain(|m| !past.iter().any(|new| new.intersects(m)));
-            sh.merges.extend(past);
-            Ok(())
-        })?;
-    }
     // Whole rows and columns take their heights (widths) and formats with them.
     if rows || cols {
         edit(s, |cx| {
