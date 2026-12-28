@@ -1111,8 +1111,8 @@ features:
     commands: [table.insert, chart.insert, chart.recommended, sparkline.insert, image.insert, shape.insert, icon.insert, textBox.insert, artText.insert, shape.setText, object.delete, object.move, object.setAnchorMode, link.insert, symbol.insert, checkbox.insert, pivot.insert, pivot.recommended]
     paths: [crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/pivot.rs, web/src/pastePicture.ts]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-paste-picture]
+    gap: "Few of these commands have a case that shows them working in the editor. An icon (icon.insert) is saved in .xlsx as a rectangle with the icon's name, so save-reopen leaves it out; it leaves out scatter, bubble and stock charts and the newer chart types too."
+    cases: [regressions/issue-paste-picture, regressions/issue-shape-insert-fill, sheet.insert.objects/save-reopen]
     since: "2026-11-17"
   - id: sheet.tables.design
     title: "Table styles, style options, totals, resizing and conversion"
@@ -1133,8 +1133,8 @@ features:
     commands: [chart.set, chart.switchRowColumn, chart.delete, chart.addElement, chart.quickLayout, chart.changeColors, chart.selectData, chart.changeType, chart.move, chart.formatSelection, chart.shapeFill, chart.shapeOutline]
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-2]
+    gap: "No case shows these commands working in the editor. A combination chart keeps clustered columns and plain lines in .xlsx: a series of another type, and the order of series whose types take turns, are not kept."
+    cases: [regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, sheet.charts.design/save-reopen]
     since: "2026-11-17"
   - id: sheet.pivot.tables
     title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"
@@ -1416,8 +1416,8 @@ features:
     commands: [arrange.bringForward, arrange.sendBackward, arrange.selectionPane, arrange.align, arrange.group, arrange.rotate, drawing.ink, drawing.erase, drawing.describe, drawing.insert, drawing.delete, drawing.transform, drawing.format, drawing.text, drawing.reconnect, drawing.connect, drawing.group, drawing.ungroup, drawing.arrange, drawing.chart]
     paths: [crates/engine/engine/src/cmd/drawing.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/ink.rs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart]
+    gap: "Few of these commands have a case that shows them working in the editor. A group of shapes that have others between them in the stack is saved in .xlsx in one place, so the order changes on reopening."
+    cases: [regressions/issue-objects-keep-their-size, regressions/issue-objects-grabbed-where-drawn, regressions/issue-objects-grabbed-at-every-zoom, regressions/issue-glued-line-one-undo-step, regressions/issue-placement-of-an-inserted-chart, sheet.drawing.objects/save-reopen]
     since: "2026-11-17"
   - id: sheet.insert.smart-graphic
     title: "Smart graphics in opened workbooks: kept on save, drawn in the editor (with empty nodes' prompts) and printed"
@@ -1442,8 +1442,8 @@ features:
     commands: [ink.pen, ink.pencil, ink.highlighter, ink.eraser, ink.select, ink.shape, ink.state, ink.lasso, ink.stroke, ink.toShape]
     paths: [crates/engine/engine/src/cmd/draw.rs, bindings/wasm/src/objects.rs, crates/engine/engine/src/cmd/ink.rs, bindings/wasm/src/describe.rs]
     target: "Excel"
-    gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-ink-tool-leave, regressions/issue-eraser-and-pen-preview]
+    gap: "Few of these commands have a case that shows them working in the editor. ink.eraser, ink.select, ink.shape, ink.lasso and ink.state are the session's, and nothing of them is saved."
+    cases: [regressions/issue-ink-tool-leave, regressions/issue-eraser-and-pen-preview, sheet.draw.ink-tools/save-reopen]
     since: "2026-11-17"
   - id: sheet.collab.live
     title: "Ordered co-editing, personal undo, cell and object leases, and peer colours"

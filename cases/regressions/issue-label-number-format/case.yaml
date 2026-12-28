@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-label-number-format
+feature: sheet.charts.design
+intent: >-
+  The number format given to a chart's data labels (`drawing.chart` with `labels.numberFormat`) is in
+  the saved .xlsx and is read from it. It was left out of the file.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: Kition Sheet regression suite
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: a_data_label_number_format_survives_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

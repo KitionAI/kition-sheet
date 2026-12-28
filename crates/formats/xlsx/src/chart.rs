@@ -14,7 +14,7 @@ use kition_sheet_model::stored::{
 use kition_sheet_model::{Anchor, Chart, MainAxes, Plot, Workbook};
 
 use crate::dml::{color_xml, read_color, read_line};
-use crate::xml::{El, esc, num};
+use crate::xml::{El, esc, esc_attr, num};
 
 // ---------------------------------------------------------------- reading
 
@@ -303,7 +303,9 @@ pub fn read_chart(root: &El) -> Option<Chart> {
     let bars = group(&["barChart", "bar3DChart"]);
     let stacked = bars.and_then(|b| b.child_val("grouping")).is_some_and(|g| g == "stacked" || g == "percentStacked");
     let pie = group(&["pieChart", "pie3DChart", "ofPieChart", "doughnutChart"]);
-    out.title = chart.child("title").and_then(rich_title);
+    // A title taken off stays an empty one: without any, a chart of one series shows that series' name.
+    let removed = chart.child("title").is_none() && chart.child_val("autoTitleDeleted").is_some_and(|v| v == "1" || v == "true");
+    out.title = if removed { Some(String::new()) } else { chart.child("title").and_then(rich_title) };
     out.legend = chart.child("legend").map(|l| LegendPos::from_ooxml(l.child_val("legendPos").unwrap_or("r")));
     out.labels.value = groups.iter().any(|(g, _)| show_val(g) || g.kids("ser").any(show_val));
     out.labels.position = groups
@@ -311,6 +313,8 @@ pub fn read_chart(root: &El) -> Option<Chart> {
         .flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser")))
         .find_map(|e| e.path(&["dLbls", "dLblPos"]).and_then(|p| p.attr("val")))
         .and_then(LabelPos::from_ooxml);
+    out.labels.format.number_format =
+        groups.iter().flat_map(|(g, _)| std::iter::once(*g).chain(g.kids("ser"))).find_map(|e| own_number_format(e.path(&["dLbls", "numFmt"])));
     out.style = root.child_val("style").and_then(|v| v.parse().ok());
     // The two main axes, the X axis 1 and the value axis 2, each crossing the other.
     if x_ax.is_some() || y_ax.is_some() {
@@ -365,6 +369,14 @@ fn reads_as_markers(g: G, series: &[(usize, &stored::Series)]) -> bool {
 /// Marker symbols (DrawingML `ST_MarkerStyle`).
 const MARKERS: [&str; 11] = ["none", "auto", "circle", "dash", "diamond", "dot", "plus", "square", "star", "triangle", "x"];
 
+/// The number format an axis or a chart's data labels have of their own (`c:numFmt`), not the cells'.
+fn own_number_format(f: Option<&El>) -> Option<String> {
+    f.filter(|f| f.attr("sourceLinked").is_some_and(|v| v == "0" || v == "false"))
+        .and_then(|f| f.attr("formatCode"))
+        .filter(|c| !c.is_empty() && *c != "General")
+        .map(str::to_string)
+}
+
 /// A main axis as the file sets it (`a`; none: the type's automatic one): bounds, major unit, its
 /// own number format, whether it is deleted, its title and gridlines.
 fn axis_of(a: Option<&El>, id: u32, kind: AxisKind, position: AxisPos, cross_axis: u32) -> stored::Axis {
@@ -376,12 +388,7 @@ fn axis_of(a: Option<&El>, id: u32, kind: AxisKind, position: AxisPos, cross_axi
         min: number_attr(a.path(&["scaling", "min"])),
         max: number_attr(a.path(&["scaling", "max"])),
         major: number_attr(a.child("majorUnit")).filter(|v| *v > 0.0),
-        number_format: a
-            .child("numFmt")
-            .filter(|f| f.attr("sourceLinked").is_some_and(|v| v == "0" || v == "false"))
-            .and_then(|f| f.attr("formatCode"))
-            .filter(|c| !c.is_empty() && *c != "General")
-            .map(str::to_string),
+        number_format: own_number_format(a.child("numFmt")),
         hidden: a.child_val("delete").is_some_and(|v| v == "1" || v == "true"),
         ..axis
     }
@@ -683,10 +690,11 @@ fn series_xml(s: &stored::Series, idx: usize, g: G, ch: &Chart, wb: &Workbook, s
     x
 }
 
-fn dlbls(show: bool, position: Option<&str>) -> String {
+fn dlbls(show: bool, position: Option<&str>, number_format: Option<&str>) -> String {
+    let format = number_format.map(|code| format!("<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/>", esc_attr(code))).unwrap_or_default();
     let pos = position.map(|p| format!("<c:dLblPos val=\"{p}\"/>")).unwrap_or_default();
     format!(
-        "<c:dLbls>{pos}<c:showLegendKey val=\"0\"/><c:showVal val=\"{}\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>",
+        "<c:dLbls>{format}{pos}<c:showLegendKey val=\"0\"/><c:showVal val=\"{}\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/></c:dLbls>",
         show as u8
     )
 }
@@ -711,7 +719,7 @@ fn pct(v: f64) -> i64 {
 fn group_xml(g: G, series: &[(usize, &stored::Series)], ch: &Chart, axes: (u32, u32), wb: &Workbook, si: usize) -> String {
     let sers: String = series.iter().map(|(i, s)| series_xml(s, *i, g, ch, wb, si)).collect();
     let position = ch.labels.position.map(LabelPos::ooxml);
-    let dl = dlbls(ch.labels.value, position.filter(|p| ch.labels.value && positions_for(g).contains(p)));
+    let dl = dlbls(ch.labels.value, position.filter(|p| ch.labels.value && positions_for(g).contains(p)), ch.labels.format.number_format.as_deref());
     let ax = format!("<c:axId val=\"{}\"/><c:axId val=\"{}\"/>", axes.0, axes.1);
     let first_slice = if (0.0..=360.0).contains(&ch.first_slice_angle) { ch.first_slice_angle.round() as i64 } else { 0 };
     match g {
@@ -798,7 +806,7 @@ fn axis_xml(a: &Ax<'_>) -> String {
     }
     match spec.number_format.as_deref() {
         Some(code) => {
-            let _ = write!(s, "<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/>", esc(code));
+            let _ = write!(s, "<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/>", esc_attr(code));
         }
         None => s.push_str("<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>"),
     }
@@ -834,7 +842,9 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             s.push_str(&title_xml(t));
             s.push_str("<c:autoTitleDeleted val=\"0\"/>");
         }
-        _ => s.push_str("<c:autoTitleDeleted val=\"1\"/>"),
+        Some(_) => s.push_str("<c:autoTitleDeleted val=\"1\"/>"),
+        // None of its own: a chart of one series shows that series' name.
+        None => s.push_str("<c:autoTitleDeleted val=\"0\"/>"),
     }
     s.push_str("<c:plotArea><c:layout/>");
     let all: Vec<(usize, &stored::Series)> = ch.series.iter().enumerate().collect();
@@ -917,7 +927,7 @@ pub fn write_chart(wb: &Workbook, si: usize, ch: &Chart) -> String {
             let _ = write!(
                 s,
                 "<c:ext uri=\"https://kition.ai/sheet/chart-source\"><k:source xmlns:k=\"https://kition.ai/sheet\" range=\"{}\" byRows=\"{}\"/></c:ext>",
-                esc(&source.formula),
+                esc_attr(&source.formula),
                 u8::from(ch.by_rows)
             );
         }

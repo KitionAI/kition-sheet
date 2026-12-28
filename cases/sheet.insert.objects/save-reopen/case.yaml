@@ -1,0 +1,38 @@
+format: 1
+id: sheet.insert.objects/save-reopen
+feature: sheet.insert.objects
+intent: >-
+  Tables with and without a header row of their own, links to the web, to a mail address and to a
+  cell, symbols, checkboxes, column, bar, line, area, radar, pie, doughnut and combination charts,
+  recommended charts and pivot tables, sparklines, pictures over and in cells, shapes, text boxes and
+  art text, and the place, size, anchor mode and new words of an object, survive saving as .xlsx and
+  opening it again. Not here: an icon, since an .xlsx holds it as a rectangle with the icon's name.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: inserted_tables_links_symbols_and_checkboxes_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: inserted_charts_and_sparklines_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: inserted_pictures_shapes_and_text_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: recommended_pivots_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

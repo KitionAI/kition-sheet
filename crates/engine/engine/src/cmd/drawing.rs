@@ -792,7 +792,7 @@ pub(crate) fn format_new(sheet: &Sheet, sh: &mut Shape, command: &str, p: &Json)
         return Ok(());
     }
     let mut params = look;
-    params.insert("id".into(), json!(sh.id.to_string()));
+    params.insert("ids".into(), json!([sh.id.to_string()]));
     let op = DrawingOp::parse("drawing.format", &Json::Object(params)).map_err(|e| fail(command, e))?;
     let before = to_drawing(sheet, sh);
     let after = lengths::applied(&op, &before).map_err(|e| fail(command, e))?;

@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-removed-chart-title
+feature: sheet.charts.design
+intent: >-
+  A chart's title that was removed stays removed after saving as .xlsx and opening it again, and a
+  chart that has no title of its own still shows its one series' name. Both were saved the same, so
+  a chart of one series showed that series' name in place of the title that was taken off.
+layer: gate
+dimension: function
+source:
+  kind: issue
+  from: Kition Sheet regression suite
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: a_removed_chart_title_stays_removed_after_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

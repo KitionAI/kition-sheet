@@ -1,0 +1,42 @@
+format: 1
+id: sheet.drawing.objects/save-reopen
+feature: sheet.drawing.objects
+intent: >-
+  Inserted shapes, text boxes, charts and pictures with their new place, size, turn, look and words,
+  connectors glued to shapes and freed, groups moved and taken apart, the order and alignment of
+  shapes, pictures and charts, a chart's axes, labels, text, series, trendlines, error bars and
+  secondary axis, and ink that the eraser left, survive saving as .xlsx and opening it again; what
+  the Selection pane and `drawing.describe` read is the same after it.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/roundtrip.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: drawing_objects_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: connected_and_grouped_shapes_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: arranged_objects_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: described_chart_changes_survive_save_and_reopen
+  - cargo-test:
+      package: kition-sheet-kit
+      test: roundtrip
+      filter: ink_strokes_survive_save_and_reopen
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"
