@@ -1761,6 +1761,40 @@ fn a_column_merged_from_top_to_bottom_is_pasted_whole() {
     assert_eq!(merges(&other), [both[1].clone()]);
 }
 
+/// A merged area that goes on past the last value of a copied or cut row.
+#[test]
+fn a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value() {
+    let start = || {
+        let mut s = s();
+        s.execute("cell.set", json!({"cell": "A1", "value": 7})).unwrap();
+        s.execute("cell.merge", json!({"range": "A1:B1"})).unwrap();
+        s
+    };
+    let merges = |s: &Session| s.doc().unwrap().wb.active().unwrap().merges.iter().map(|m| m.a1()).collect::<Vec<_>>();
+    let shown = |s: &Session, at: &str| s.doc().unwrap().wb.active().unwrap().input_text(CellRef::parse(at).unwrap());
+    // It does not fit at the edge: the cut cells stay.
+    let mut s = start();
+    s.execute("edit.cut", json!({"range": "1:1"})).unwrap();
+    assert!(s.execute("edit.paste", json!({"at": "XFD2"})).is_err());
+    assert_eq!((merges(&s), shown(&s, "A1")), (vec!["A1:B1".to_string()], "7".to_string()));
+    // A larger selection does not get the value twice, once under the merged area.
+    let mut s = start();
+    s.execute("edit.copy", json!({"range": "1:1"})).unwrap();
+    s.execute("select.set", json!({"range": "C2:D2"})).unwrap();
+    s.execute("edit.paste", json!({})).unwrap();
+    assert_eq!((merges(&s), shown(&s, "C2"), shown(&s, "D2")), (vec!["A1:B1".into(), "C2:D2".into()], "7".to_string(), String::new()));
+    // What was merged or written there after the cut stays, value and merged area.
+    let mut s = start();
+    s.execute("cell.merge", json!({"range": "D1:E1"})).unwrap();
+    s.execute("edit.cut", json!({"range": "1:1"})).unwrap();
+    let kept = s.clipboard.clone();
+    s.execute("cell.merge", json!({"range": "G1:H1"})).unwrap();
+    s.execute("cell.set", json!({"cell": "D1", "value": "later"})).unwrap();
+    s.clipboard = kept;
+    s.execute("edit.paste", json!({"at": "A2"})).unwrap();
+    assert_eq!((merges(&s), shown(&s, "D1")), (vec!["D1:E1".into(), "G1:H1".into(), "A2:B2".into()], "later".to_string()));
+}
+
 /// The merged areas of cut cells stayed where the cells had been.
 #[test]
 fn cut_cells_take_their_merged_areas_with_them() {

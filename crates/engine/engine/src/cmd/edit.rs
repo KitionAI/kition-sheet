@@ -1153,15 +1153,15 @@ pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let tile =
         given.is_none() && !sel.is_full_cols() && !sel.is_full_rows() && sel.count() <= 4_000_000 && sel.height() % h == 0 && sel.width() % w == 0;
-    let dest = if tile { sel } else { area(h, w) };
     let what = if normal { "all" } else { str_param(p, "what").unwrap_or("all") };
+    let brings = matches!(what, "all" | "formats") && !transpose;
+    let dest = if tile && !(brings && merges_reach_out(clip)) { sel } else { area(h, w) };
     let dest = if what == "columnWidths" { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
     let mut ranges = vec![(dest_sheet, dest)];
     let moves = clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false));
     if moves {
         ranges.push((clip.sheet, src));
     }
-    let brings = matches!(what, "all" | "formats") && !transpose;
     let wb = if moves { &state.wb } else { &clip.wb };
     let from = clip.whole;
     let mut merges = Vec::new();
@@ -1449,8 +1449,10 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
     let at = cell_param(p, "at").unwrap_or(sel.start);
     let src = clip.range;
     let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
+    let with_merges = take_along && matches!(what, What::All | What::Formats) && !transpose;
     // Tile the copy over a larger destination that is a multiple of its size.
-    let tile = sel.height() % h == 0
+    let tile = !(with_merges && merges_reach_out(&clip))
+        && sel.height() % h == 0
         && sel.width() % w == 0
         && !sel.is_single()
         && cell_param(p, "at").is_none()
@@ -1475,10 +1477,13 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             let (dr, dc) = if transpose { (dc, dr) } else { (dr, dc) };
             src.contains(*c) && at.offset(dr, dc).is_none()
         };
+        let lost_area =
+            |m: &RangeRef| at.offset(i64::from(m.end.row) - i64::from(src.start.row), i64::from(m.end.col) - i64::from(src.start.col)).is_none();
         if sheet.cells.iter_range(src).any(|(c, cell)| (cell.formula.is_some() || !cell.value.is_empty()) && lost(&c))
             || sheet.cell_pictures.keys().any(lost)
             || sheet.comments.keys().any(lost)
             || sheet.hyperlinks.keys().any(lost)
+            || with_merges && sheet.merges.iter().any(|m| cut_takes(&clip, sheet, m) && lost_area(m))
         {
             return Err(EngineError::Other("The cells can't be moved past the edge of the sheet.".into()));
         }
@@ -1510,7 +1515,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
                 (moved_links, source.hyperlinks) = kept.into_iter().partition(|(c, _)| src.contains(*c));
                 if !transpose {
                     let kept = std::mem::take(&mut source.merges);
-                    (merges, source.merges) = kept.into_iter().partition(|m| clip.whole.contains_range(m));
+                    (merges, source.merges) = kept.into_iter().partition(|m| cut_takes(&clip, source, m));
                 }
             }
             let taken = source.take_cells(src);
@@ -1724,7 +1729,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             }
         }
         // Merged areas inside the copied block travel with it.
-        if take_along && matches!(what, What::All | What::Formats) && !transpose {
+        if with_merges {
             for m in merges {
                 let dr = at.row as i64 - src.start.row as i64;
                 let dc = at.col as i64 - src.start.col as i64;
@@ -2604,6 +2609,22 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
         d.selection = crate::Selection { active: range.start, anchor: range.start, ranges: vec![range] };
     }
     Ok(json!({"range": range.a1()}))
+}
+
+/// Whether a paste of `clip`, a cut, takes the merged area `m` of its sheet, `sheet` as it is now: one
+/// of the cut cells, or one past the last value of the cut rows or columns, when it was there as they
+/// were cut and nothing was written in it since.
+fn cut_takes(clip: &Clipboard, sheet: &kition_sheet_model::Sheet, m: &RangeRef) -> bool {
+    clip.range.contains_range(m)
+        || clip.whole.contains_range(m)
+            && clip.wb.sheet(clip.sheet).is_some_and(|then| then.merges.contains(m))
+            && (clip.range.contains(m.start) || sheet.cell(m.start).is_none_or(|cell| cell.formula.is_none() && cell.value.is_empty()))
+}
+
+/// Whether a merged area of the copied rows or columns goes on past their last value: such a copy is
+/// not repeated over a larger selection, its cells would lie under the merged area.
+fn merges_reach_out(clip: &Clipboard) -> bool {
+    clip.wb.sheet(clip.sheet).is_some_and(|sheet| sheet.merges.iter().any(|m| clip.whole.contains_range(m) && !clip.range.contains_range(m)))
 }
 
 /// Where the merged areas wholly inside `from` land when its top-left goes to `to`.

@@ -22,6 +22,9 @@ steps:
   - cargo-test:
       package: kition-sheet-engine
       filter: cut_cells_take_their_merged_areas_with_them
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: a_merged_area_past_the_last_value_is_neither_lost_nor_put_over_a_value
 expected:
   - actual: exit
     compare: exit
