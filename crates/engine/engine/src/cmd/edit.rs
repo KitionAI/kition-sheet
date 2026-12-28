@@ -1116,6 +1116,12 @@ enum What {
 
 /// What a paste of `clipboard` (the caller's) writes, used before requesting a grid lease.
 pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal: bool) -> Result<Vec<(usize, RangeRef)>> {
+    paste_reach(s, clipboard, p, normal).map(|(areas, _)| areas)
+}
+
+/// [`paste_areas`], and where on the first of their sheets the paste takes merged areas apart: one that
+/// lies there in part goes whole. A width set with the cells reaches past them and takes none apart.
+pub fn paste_reach(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal: bool) -> Result<(Vec<(usize, RangeRef)>, Vec<RangeRef>)> {
     let state = s.doc()?;
     let sel = state.selection.current();
     let given = cell_param(p, "at");
@@ -1129,19 +1135,19 @@ pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     if external && embedded.is_none() {
         if let Some(table) = html.and_then(crate::html_table::parse).filter(|t| !t.cells.is_empty()) {
             let dest = area(table.rows, table.cols);
-            return Ok(vec![(
-                dest_sheet,
-                if table.widths.iter().any(Option::is_some) { RangeRef::cols(dest.start.col, dest.end.col) } else { dest },
-            )]);
+            let reached = if table.widths.iter().any(Option::is_some) { RangeRef::cols(dest.start.col, dest.end.col) } else { dest };
+            return Ok((vec![(dest_sheet, reached)], vec![dest]));
         }
         if let Some(text) = text {
             let rows = parse_tsv(text);
-            return Ok(vec![(dest_sheet, area(rows.len() as u32, rows.iter().map(Vec::len).max().unwrap_or(0) as u32))]);
+            let cols = rows.iter().map(Vec::len).max().unwrap_or(0) as u32;
+            return Ok((vec![(dest_sheet, area(rows.len() as u32, cols))], vec![]));
         }
     }
     let clip = embedded.as_ref().or(clipboard).ok_or_else(|| bad("edit.paste", "nothing to paste"))?;
     let src = clip.range;
-    let (h, w) = if !normal && bool_param(p, "transpose").unwrap_or(false) { (src.width(), src.height()) } else { (src.height(), src.width()) };
+    let transpose = !normal && bool_param(p, "transpose").unwrap_or(false);
+    let (h, w) = if transpose { (src.width(), src.height()) } else { (src.height(), src.width()) };
     let tile =
         given.is_none() && !sel.is_full_cols() && !sel.is_full_rows() && sel.count() <= 4_000_000 && sel.height() % h == 0 && sel.width() % w == 0;
     let dest = if tile { sel } else { area(h, w) };
@@ -1151,7 +1157,9 @@ pub fn paste_areas(s: &Session, clipboard: Option<&Clipboard>, p: &Json, normal:
     if clip.cut && clip.doc_uid == state.uid && what == "all" && (normal || !bool_param(p, "link").unwrap_or(false)) {
         ranges.push((clip.sheet, src));
     }
-    Ok(ranges)
+    let brings = matches!(what, "all" | "formats") && !transpose;
+    let merges = clip.wb.sheet(clip.sheet).filter(|_| brings).map(|sheet| landed_merges(sheet, src, at)).unwrap_or_default();
+    Ok((ranges, merges))
 }
 
 fn paste(s: &mut Session, p: &Json) -> Result<Json> {

@@ -176,20 +176,28 @@ impl SheetDocument {
             }
             "edit.paste" | "edit.pasteSpecial" => {
                 let sheets = &self.session.kdm()?.model().ids().sheets;
-                let areas = edit::paste_areas(&self.session, self.lease_clipboard(params), params, command == "edit.paste").ok()?;
+                let (areas, merges) = edit::paste_reach(&self.session, self.lease_clipboard(params), params, command == "edit.paste").ok()?;
                 let mut parts = Vec::new();
                 for (i, r) in &areas {
+                    parts.push(rectangle(sheets.get(*i)?.object.as_str(), *r));
+                }
+                // A pasted merged area takes the place of whole areas, past the pasted cells too.
+                if let Some((i, r)) = areas.first() {
                     let id = sheets.get(*i)?.object.as_str();
-                    parts.push(rectangle(id, *r));
-                    // A pasted merged area takes the place of whole areas, past the pasted cells too.
-                    let reached = state.wb.sheet(*i)?.merges.iter().filter(|m| r.intersects(m) && !r.contains_range(m));
-                    parts.extend(reached.map(|m| rectangle(id, *m)));
+                    let gone = state.wb.sheet(*i)?.merges.iter().filter(|m| !r.contains_range(m) && merges.iter().any(|new| new.intersects(m)));
+                    parts.extend(gone.map(|m| rectangle(id, *m)));
                 }
                 return scopes(parts);
             }
             "edit.moveCells" => {
                 let from = area("from").unwrap_or(selected);
-                let to = area("to")?.start;
+                // Whole rows land from the first column on, whole columns from the first row on.
+                let mut to = area("to")?.start;
+                if from.is_full_rows() {
+                    to.col = 0;
+                } else if from.is_full_cols() {
+                    to.row = 0;
+                }
                 let mut dest = RangeRef::new(to, to.offset_clamped(i64::from(from.height() - 1), i64::from(from.width() - 1)));
                 if let Some(insert) = params["insert"].as_str()
                     && !from.is_full_rows()
@@ -206,11 +214,10 @@ impl SheetDocument {
                     parts.push(rectangle(sid, from));
                 }
                 // A merged area that comes along takes the place of whole areas, past the block's edge too.
-                if params["insert"].is_null() {
-                    let landed = edit::landed_merges(sheet, from, to);
-                    let gone = sheet.merges.iter().filter(|m| !dest.contains_range(m) && landed.iter().any(|new| new.intersects(m)));
-                    parts.extend(gone.map(|m| rectangle(sid, *m)));
-                }
+                // One across the edge of what moves to make room stays in place, and goes too.
+                let landed = edit::landed_merges(sheet, from, to);
+                let gone = sheet.merges.iter().filter(|m| !dest.contains_range(m) && landed.iter().any(|new| new.intersects(m)));
+                parts.extend(gone.map(|m| rectangle(sid, *m)));
                 return scopes(parts);
             }
             "cell.mergeCenter" | "cell.mergeAcross" | "cell.merge" | "cell.unmerge" => {

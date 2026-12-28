@@ -73,6 +73,24 @@ test('a merged area that comes along is leased with the areas it replaces', t =>
   assert.deepEqual(areas('edit.moveCells', { from: 'D2:E2', to: 'D3' }), [range(1, 3, 5), range(2, 2, 4), range(2, 3, 5)])
   run(a, 'edit.copy', { range: 'D2:E2' })
   assert.deepEqual(areas('edit.paste', { at: 'D3' }), [range(2, 2, 4), range(2, 3, 5)])
+  // C3:D3 is across the edge of the cells that make room: it stays there, and the copy replaces it.
+  assert.deepEqual(areas('edit.moveCells', { from: 'D2:E2', to: 'D3', copy: true, insert: 'down' }),
+    [range(2, 2, 4), { ...range(2, 3, 5), rows: [2, 1048576] }])
+})
+
+test('whole rows are leased from the first column on, wherever in the row they are dropped', t => {
+  const { a, sheet } = room(t)
+  run(a, 'cell.merge', { range: 'A2:C2' })
+  assert.deepEqual(scope(a, 'write', 'edit.moveCells', { from: '1:1', to: 'D2', copy: true }),
+    { type: 'range', sheet, rows: [1, 2], cols: [0, 16384] })
+})
+
+test('a pasted column width leases no merged area it leaves alone', t => {
+  const { a, sheet } = room(t)
+  run(a, 'cell.merge', { range: 'C100:D100' })
+  const html = '<table><col width="80"><tr><td>Total</td></tr></table>'
+  assert.deepEqual(scope(a, 'write', 'edit.paste', { at: 'C1', text: 'Total', html }),
+    { type: 'range', sheet, rows: [0, 1048576], cols: [2, 3] })
 })
 
 test('an export describes each operation and repeats only its unacknowledged suffix', t => {
