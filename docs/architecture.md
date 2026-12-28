@@ -20,10 +20,10 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
 | L2 | `xlsx` | ~22.2k | XLSX read/write (transitional and strict read), CSV/TSV, XLSB and ODS data import, pivot table caches, DrawingML charts and drawings; byte slices only (WASM-safe); lenient reader that reports warnings |
 | L2 | `pdf` | ~1.6k | Small PDF 1.7 writer (14 standard fonts, vectors, images) for print and export |
 | L3 | `chart` | ~4.3k | Toolkit-free chart layout to drawing primitives, a rasterizer, sparklines |
-| L4 | `kdm-model` | ~12.2k | Kition: the workbook as a `kit.sheet` KDM state (kition-sdk session): schema, full and incremental writes (row/column inserts as list edits of stable line objects, formulas with id-based references), reads, merge repair |
+| L4 | `kdm-model` | ~12.2k | Kition: the workbook as a `kit.sheet` KDM state (kition-base session): schema, full and incremental writes (row/column inserts as list edits of stable line objects, formulas with id-based references), reads, merge repair |
 | L5 | `engine` | ~34k | `Session`: open workbooks, selection, history (COW snapshots), clipboard, fill, sort, filter, pivot tables, what-if, print, file I/O (`io.rs`), and the command registry (`cmd/*`) with the Excel ribbon catalog (`catalog.rs`) |
 | L6 | `kition-sheet-kit` (`bindings/wasm`) | ~29.6k | Kition's in-page editor engine (Apache-2.0): the workbook as a `KitDocument` with its own cell painting, and the editor's tools as `KitTools` in this crate: the grid's hit tests, selection, typing and the cell editor, the fill handle, moving cells by their border, edge scrolling's held point, the marching ants and every overlay the editor draws. `web/` forwards pointer events, keys and text to them and draws the overlays they answer |
-| app | `kition-sheet` | — | The headless kit executable for Kition's agent, on kition-sdk's `kition-headless` |
+| app | `kition-sheet` | — | The headless kit executable for Kition's agent, on kition-base's `kition-headless` |
 | tool | `xtask` | — | `ci`, `parity`, `assets`, `layers`, `wasm`, `version`, `stats` |
 
 ## Data flow
@@ -65,7 +65,7 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    state makes a new KDM state. `WorkbookIdentities::document` is only a `.ksheet`'s id. Object ids
    stay in `xl/kition/identities.json`.
    An open workbook keeps the Excel file it was read from beside it, in memory
-   (`crates/engine/engine/src/opened.rs`, kition-sdk `kition_office_core::original`), and is saved over
+   (`crates/engine/engine/src/opened.rs`, kition-base `kition_office_core::original`), and is saved over
    it (`crates/formats/xlsx/src/over.rs`): the package is written twice, as the workbook was read and as
    it is, and a part that is the same in both is the file's own, with what the reader does not know of
    it. A workbook nobody changed is saved as the very file. The parts keep the names the file has them
@@ -73,7 +73,7 @@ Layering is enforced by `cargo xtask layers`. Line counts are Rust lines includi
    strings and cell formats stay as they are and new ones go to their ends (`numbers.rs`); where such a
    table cannot go on, Kition writes its own and every sheet with it. A text no cell has any more is
    emptied in the shared strings.
-   A sheet that did change, and the workbook part, are merged from the three (kition-sdk
+   A sheet that did change, and the workbook part, are merged from the three (kition-base
    `kition_office_core::merge`, with what the elements are in `grammar.rs`): only what differs between
    the two writings is Kition's, cell by cell, and the rest of the sheet is the file's. This holds for
    the cells while the sheet's rows and columns are the ones the file has, which their objects in the
@@ -108,8 +108,8 @@ before feature work.
 
 ## Shared with the other Office kits
 
-Doc, Sheet and Slide share their drawing objects (shapes and text boxes) through kition-sdk's
-`kition-office-core` crate, which each of them depends on from kition-sdk's git repository, pinned
+Doc, Sheet and Slide share their drawing objects (shapes and text boxes) through kition-base's
+`kition-office-core` crate, which each of them depends on from kition-base's git repository, pinned
 by revision in `Cargo.toml`: the preset shape outlines, the `KitDrawing 1.0` commands
 (`drawing.*`) and the gestures, with kit-editor's drawing controls in the ribbon. A kit depends on
 them and never copies them. Whatever else all three kits hold (equations, smart graphics, charts,
@@ -119,7 +119,7 @@ rather than staying a copy in one kit.
 ## Agent control
 
 Kition's agent drives the engine through `bindings/headless`, a headless executable built on
-kition-sdk's `kition-headless`, over the same `KitTools` contract as the in-page editor
+kition-base's `kition-headless`, over the same `KitTools` contract as the in-page editor
 (`bindings/wasm`). There is no separate control channel, MCP server or CLI in this
 repository.
 
@@ -199,7 +199,7 @@ Kition One. A new workbook is an `.xlsx` (`kit.json` `creates` lists it first; t
 makes a `.ksheet` for that explicit choice); the `.xlsx` carries no document id.
 `crates/formats/ksheet` gives the format's parameters (media type `application/vnd.kition.sheet+zip`,
 `kition.sheet`, `kit.sheet`, the error codes `not-a-sheet`, `damaged`, `newer-version`) to
-kition-sdk's `kition-container`, the one reader and writer of the Kition document file (KitModel
+kition-base's `kition-container`, the one reader and writer of the Kition document file (KitModel
 M25 to M27): a ZIP whose first entry is a stored `mimetype`, then `meta.json` (format, kit, KDM and
 schema versions, the document id) and `content.json`, the `kit.sheet` KDM state's KDM content;
 entries it does not know are kept when read, and refused names, encryption, ZIP64 and oversize

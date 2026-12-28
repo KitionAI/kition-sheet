@@ -17,7 +17,7 @@ export default defineConfig({
   },
   server: {
     port: 5182,
-    fs: { allow: [fileURLToPath(new URL('..', import.meta.url)), process.env.KITION_SDK ?? fileURLToPath(new URL('../../kition-sdk', import.meta.url)), process.env.KITION_TESSERA ?? fileURLToPath(new URL('../../kition-tessera', import.meta.url))] },
+    fs: { allow: [fileURLToPath(new URL('..', import.meta.url)), process.env.KITION_BASE ?? fileURLToPath(new URL('../../kition-base', import.meta.url)), process.env.KITION_TESSERA ?? fileURLToPath(new URL('../../kition-tessera', import.meta.url))] },
   },
   build: {
     outDir: 'dist',

@@ -14,4 +14,4 @@ rm -f "$web/public/engine/.gitignore" "$web/public/engine/package.json"
 # The files the kit brings that are not in the engine (kit.json `resources`), and their lock, where a
 # page reads them that no host keeps them for. The engine knows what each font holds
 # (crates/formats/pdf/src/package.rs) and asks the editor for it once a workbook's text needs it.
-node "${KITION_SDK_DIR:-$repo/../kition-sdk}/tools/resources.mjs" folder --kit "$repo" --out "$web/public"
+node "${KITION_BASE_DIR:-$repo/../kition-base}/tools/resources.mjs" folder --kit "$repo" --out "$web/public"

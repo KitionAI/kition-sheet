@@ -37,5 +37,5 @@ image = { workspace = true }
 # The parts of a saved workbook (tests/unchanged_parts.rs).
 zip = { workspace = true }
 # kition-convergence's performance mode (its kit adapter and counting allocator), on the same
-# kition-sdk revision.
+# kition-base revision.
 kition-convergence = { workspace = true }
