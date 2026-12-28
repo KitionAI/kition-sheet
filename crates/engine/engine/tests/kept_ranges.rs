@@ -34,20 +34,24 @@ fn opened(elements: &str) -> Session {
     run(&mut s, "sheet.rename", json!({"name": "Plan"}));
     run(&mut s, "cell.set", json!({"cell": "B5", "input": "open"}));
     run(&mut s, "sheet.insert", json!({"name": "Data"}));
-    let file = save_bytes(&s.doc().unwrap().wb, "Plan.xlsx").unwrap();
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&file)).unwrap();
+    reopened(&patched(&saved(&s), |xml| xml.replace("</sheetData>", &format!("</sheetData>{elements}"))))
+}
+
+/// `file` with its first worksheet as `edit` gives it.
+fn patched(file: &[u8], edit: impl Fn(String) -> String) -> Vec<u8> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(file)).unwrap();
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for i in 0..zip.len() {
         let mut part = zip.by_index(i).unwrap();
         let mut data = Vec::new();
         part.read_to_end(&mut data).unwrap();
         if part.name() == SHEET {
-            data = String::from_utf8(data).unwrap().replace("</sheetData>", &format!("</sheetData>{elements}")).into_bytes();
+            data = edit(String::from_utf8(data).unwrap()).into_bytes();
         }
         out.start_file(part.name(), zip::write::SimpleFileOptions::default()).unwrap();
         out.write_all(&data).unwrap();
     }
-    reopened(&out.finish().unwrap().into_inner())
+    out.finish().unwrap().into_inner()
 }
 
 fn reopened(file: &[u8]) -> Session {
@@ -180,6 +184,25 @@ fn exchange([a, b]: &mut [Session; 2]) {
     };
     send(1, a, b);
     send(2, b, a);
+}
+
+/// `regressions/issue-default-row-height-kept`: the shared document has the default row height that the
+/// file measured, so who has only that document writes a file with the same one.
+#[test]
+fn the_default_row_height_of_a_file_is_written_from_the_shared_document() {
+    let measured = r#"<sheetFormatPr defaultRowHeight="14"/>"#;
+    let file = patched(&saved(&opened("")), |xml| {
+        let (before, rest) = xml.split_once("<sheetFormatPr").unwrap();
+        format!("{before}{measured}{}", rest.split_once("/>").unwrap().1)
+    });
+    let mut people = shared(&mut reopened(&file));
+    run(&mut people[0], "cell.set", json!({"sheet": "Plan", "cell": "A1", "input": "12345678"}));
+    run(&mut people[1], "row.insert", json!({"sheet": "Plan", "rows": "3:3"}));
+    exchange(&mut people);
+    for person in &people {
+        let xml = sheet_xml(&saved(person));
+        assert!(xml.contains(measured) && xml.contains("12345678"), "{xml}");
+    }
 }
 
 #[test]

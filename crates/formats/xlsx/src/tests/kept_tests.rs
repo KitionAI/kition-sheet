@@ -280,6 +280,42 @@ fn default_sizes_a_file_does_not_name_are_not_written() {
     assert!(own.contains("defaultColWidth=") && own.contains("defaultRowHeight=\"30\" customHeight=\"1\""), "{own}");
 }
 
+/// `regressions/issue-default-row-height-kept`: a default row height that a file states without calling
+/// it the sheet's own (`customHeight`) is written back as the file states it, for as long as the
+/// sheet has no other. The rows are shown as they are without it.
+#[test]
+fn a_default_row_height_that_a_file_measured_is_written_back() {
+    let format = |bytes: &[u8]| {
+        let xml = part(bytes, "xl/worksheets/sheet1.xml");
+        xml.split_once("<sheetFormatPr").and_then(|(_, rest)| rest.split_once("/>")).map(|(attributes, _)| attributes.to_owned())
+    };
+    let file = |attributes: &str| minimal(&format!("<sheetFormatPr{attributes}/><sheetData/>"), &[], "", "");
+    let shown = read_xlsx(&file("")).unwrap().0.sheets[0].default_row_height;
+    for stated in ["14", "15", "12.75", "15.6"] {
+        let stated = format!(r#" defaultRowHeight="{stated}""#);
+        let (wb, written) = round_trip(&file(&stated));
+        assert_eq!((wb.sheets[0].default_row_height, format(&written)), (shown, Some(stated.clone())));
+        assert_eq!(format(&round_trip(&written).1), Some(stated.clone()), "saved again");
+        // Another height that the person gives is the sheet's own.
+        let mut changed = wb.clone();
+        changed.sheet_mut(0).unwrap().default_row_height = 40.0;
+        let (own, written) = round_trip(&write_xlsx(&changed).unwrap());
+        assert_eq!(own.sheets[0].default_row_height, 40.0);
+        assert_eq!(format(&written).as_deref(), Some(r#" defaultRowHeight="30" customHeight="1""#), "instead of{stated}");
+    }
+    let levels = r#" defaultRowHeight="14" outlineLevelRow="2""#;
+    assert_eq!(format(&round_trip(&file(levels)).1).as_deref(), Some(levels));
+
+    // In a font whose rows are as high as those of a sheet that states nothing.
+    let styles = concat!(
+        r#"<fonts count="1"><font><sz val="10"/><name val="Arial"/></font></fonts><fills count="1"><fill><patternFill patternType="none"/></fill></fills>"#,
+        r#"<borders count="1"><border/></borders><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellXfs>"#
+    );
+    let (wb, written) = round_trip(&with_styles(r#"<sheetFormatPr defaultRowHeight="12.75"/><sheetData/>"#, styles, ""));
+    assert_eq!(wb.sheets[0].default_row_height, crate::FILE_DEFAULT_ROW_PX);
+    assert_eq!(format(&written).as_deref(), Some(r#" defaultRowHeight="12.75""#));
+}
+
 /// `regressions/issue-whole-row-height`: a row's height in whole points is the same after any number
 /// of saves. 25, 28, 31, 59 and 92 points lost one each time the document was read and saved.
 #[test]

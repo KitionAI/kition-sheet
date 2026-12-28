@@ -108,8 +108,17 @@ const ELEMENTS: &[(&str, &str)] = &[
 
 /// The elements of [`SheetKept::xml`] that the writer puts in their places; the others follow the
 /// drawings.
-const PLACED: &[&str] =
-    &["sheetProtection", "protectedRanges", "scenarios", "sortState", "dataConsolidate", "headerFooter", "cellWatches", "ignoredErrors"];
+const PLACED: &[&str] = &[
+    "sheetFormatPr",
+    "sheetProtection",
+    "protectedRanges",
+    "scenarios",
+    "sortState",
+    "dataConsolidate",
+    "headerFooter",
+    "cellWatches",
+    "ignoredErrors",
+];
 
 /// The attributes that hold a protection's password salted.
 const PASSWORD: &[&str] = &["algorithmName", "hashValue", "saltValue", "spinCount"];
@@ -307,6 +316,7 @@ pub(crate) fn read(cx: &mut Ctx<'_>, wb: &mut Workbook, root_rels: &[Rel], book:
             if let (Some(protection), Some(password)) = (&mut sheet.protection, sk.password()) {
                 protection.password_hash = Some(password);
             }
+            sk.xml.append(&mut sheet.kept.xml);
             sheet.kept = sk;
         }
     }
@@ -397,6 +407,12 @@ fn empty_element<'a>(name: &str, attrs: impl Iterator<Item = &'a (String, String
     format!("<{name}{attrs}/>")
 }
 
+/// The default row height `height` of a file that does not call it the sheet's own (`customHeight`),
+/// for the sheet to keep: here its rows are sized from the font.
+pub(crate) fn measured_row(height: &str) -> String {
+    empty_element("sheetFormatPr", [("defaultRowHeight".to_owned(), height.to_owned())].iter())
+}
+
 /// Whether `xml` is an element named `name`.
 fn is_element(xml: &str, name: &str) -> bool {
     xml.strip_prefix('<').and_then(|xml| xml.strip_prefix(name)).is_some_and(|rest| rest.starts_with([' ', '>', '/', '\t', '\r', '\n']))
@@ -414,6 +430,11 @@ pub enum SheetChange<'a> {
     /// It has this name.
     Renamed(&'a str),
     Deleted,
+}
+
+/// Whether an element that the sheet keeps names cells, and so follows them ([`follow_cells`]).
+pub fn names_cells(kept: &SheetKept) -> bool {
+    kept.xml.iter().any(|xml| ELEMENTS.iter().any(|(name, _)| is_element(xml, name)))
 }
 
 /// Takes the change of the sheet named `changed` into the elements a sheet keeps as its file had

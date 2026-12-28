@@ -271,13 +271,22 @@ pub fn write_sheet(wb: &Workbook, si: usize, id: u32, selected: bool, out: &mut 
     let automatic_row = (units::default_row_height_pt(wb.styles.get(kition_sheet_model::StyleId::DEFAULT).font.size) * units::PX_PER_PT) as f32;
     let own_width = sheet.default_col_width != crate::FILE_DEFAULT_COL_PX;
     let own_height = (sheet.default_row_height - automatic_row).abs() > 0.01;
-    let unnamed = !own_width && sheet.default_row_height == crate::FILE_DEFAULT_ROW_PX && max_row_outline == 0 && max_col_outline == 0;
+    // One that the file states without calling it the sheet's own goes back as it was.
+    let kept = if own_height { "" } else { crate::kept::element(&sheet.kept, "sheetFormatPr") };
+    let measured = crate::kept::attributes(kept, &|name| name == "defaultRowHeight");
+    let unnamed =
+        !own_width && measured.is_empty() && sheet.default_row_height == crate::FILE_DEFAULT_ROW_PX && max_row_outline == 0 && max_col_outline == 0;
     if !unnamed {
         s.push_str("<sheetFormatPr");
         if own_width {
             let _ = write!(s, " defaultColWidth=\"{}\"", num(px_to_col_width(sheet.default_col_width, char_px)));
         }
-        let _ = write!(s, " defaultRowHeight=\"{}\"{}", num(px_to_pt(sheet.default_row_height)), if own_height { " customHeight=\"1\"" } else { "" });
+        if measured.is_empty() {
+            let height = num(px_to_pt(sheet.default_row_height));
+            let _ = write!(s, " defaultRowHeight=\"{height}\"{}", if own_height { " customHeight=\"1\"" } else { "" });
+        } else {
+            s.push_str(&measured);
+        }
         if max_row_outline > 0 {
             let _ = write!(s, " outlineLevelRow=\"{max_row_outline}\"");
         }

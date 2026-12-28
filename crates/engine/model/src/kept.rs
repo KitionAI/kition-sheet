@@ -96,7 +96,8 @@ pub struct SheetKept {
     /// the `oleObjects`, in a markup-compatibility block when they use the 2010 vocabulary) and those
     /// the editor does not show (`protectedRanges`, `scenarios`, `sortState`, `dataConsolidate`,
     /// `cellWatches`, `ignoredErrors`, whose addresses follow their cells; the even and first pages'
-    /// `headerFooter`, the salted password of a `sheetProtection`).
+    /// `headerFooter`, the salted password of a `sheetProtection`, the `defaultRowHeight` of a
+    /// `sheetFormatPr` that does not call it the sheet's own).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub xml: Vec<String>,
     /// `control` elements of ActiveX controls (written in the sheet's `controls` with its form

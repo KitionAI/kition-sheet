@@ -976,6 +976,21 @@ fn a_changed_width_is_the_only_one_a_column_has() {
     assert!(!after.contains("baseColWidth") && after.contains(r#"own:descent="0.25"/>"#), "{after}");
 }
 
+/// `regressions/issue-default-row-height-kept`: the default row height that a file measured stays in a
+/// sheet that changed. One that the person sets is the sheet's own.
+#[test]
+fn a_default_row_height_that_the_file_measured_stays_until_another_is_set() {
+    let file = book_with(&DOUBLES.replace(r#"defaultRowHeight="15""#, r#"defaultRowHeight="14""#));
+    let saved = over(&file, |wb| write(wb, 1, "A3", Value::Number(5.0)));
+    let after = text(&saved, SECOND);
+    assert!(after.contains(r#"<sheetFormatPr baseColWidth="9" defaultRowHeight="14" own:descent="0.25"/>"#), "{after}");
+    let saved = over(&file, |wb| wb.sheet_mut(1).unwrap().default_row_height = 40.0);
+    let after = text(&saved, SECOND);
+    let format = after.split_once("<sheetFormatPr").unwrap().1.split_once("/>").unwrap().0;
+    assert!([r#"defaultRowHeight="30""#, r#"customHeight="1""#, r#"baseColWidth="9""#].iter().all(|said| format.contains(said)), "{after}");
+    assert_eq!(read_xlsx(&saved).unwrap().0.sheet(1).unwrap().default_row_height, 40.0);
+}
+
 /// Extensions of one kind are one in this kit: that one goes into the sheet once.
 #[test]
 fn an_extension_written_anew_is_there_once() {

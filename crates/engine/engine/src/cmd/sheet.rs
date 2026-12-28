@@ -584,7 +584,9 @@ fn rewrite(wb: &mut kition_sheet_model::Workbook, target: &str, e: &Edit) {
 /// (the ranges people may edit, scenarios, ignored errors…): the cells it names follow.
 pub(super) fn follow_kept(wb: &mut kition_sheet_model::Workbook, target: &str, e: &Edit) {
     for si in 0..wb.sheets.len() {
-        let Some(own) = wb.sheet(si).filter(|sh| !sh.kept.xml.is_empty()).map(|sh| sh.name.eq_ignore_ascii_case(target)) else { continue };
+        let Some(own) = wb.sheet(si).filter(|sh| kition_sheet_xlsx::names_cells(&sh.kept)).map(|sh| sh.name.eq_ignore_ascii_case(target)) else {
+            continue;
+        };
         if let Some(sh) = wb.sheet_mut(si) {
             kition_sheet_xlsx::follow_cells(&mut sh.kept, own, target, &kition_sheet_xlsx::SheetChange::Cells(&|r| moved_cells(r, e)));
         }

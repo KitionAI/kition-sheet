@@ -17,8 +17,8 @@ use crate::names::{OfSheet, Role};
 use crate::package::Rel;
 use crate::read::Ctx;
 use crate::styles::read_color;
-use crate::tables::{col_width_to_px, paper_name, pt_to_px};
-use crate::xml::{self, El};
+use crate::tables::{col_width_to_px, paper_name, pt_to_px, px_to_pt};
+use crate::xml::{self, El, num};
 use crate::{IoError, Several};
 
 struct Shared {
@@ -91,13 +91,13 @@ pub fn read_sheet(cx: &mut Ctx<'_>, part: &str, name: &str) -> Result<Sheet, IoE
                 // Rows are sized from the font (one line of the default font) unless the sheet sets
                 // its default row height.
                 sheet.default_row_height = cx.auto_row_px;
-                if let Some(h) = e.attr_f64("defaultRowHeight").map(kition_sheet_model::units::file_row_height_pt)
-                    && e.flag("customHeight", false)
-                {
-                    let px = pt_to_px(h);
-                    if px > 0.0 {
-                        sheet.default_row_height = px;
-                    }
+                let px = e.attr_f64("defaultRowHeight").map_or(0.0, |h| pt_to_px(kition_sheet_model::units::file_row_height_pt(h)));
+                if px > 0.0 && e.flag("customHeight", false) {
+                    sheet.default_row_height = px;
+                } else if px > 0.0 {
+                    // What its rows measured where the file was made: it goes back as it is.
+                    let ours = num(px_to_pt(cx.auto_row_px));
+                    sheet.kept.xml.extend(e.attr("defaultRowHeight").filter(|h| *h != ours).map(crate::kept::measured_row));
                 }
                 if let Some(w) = e.attr_f64("defaultColWidth") {
                     let px = col_width_to_px(w, cx.char_px);

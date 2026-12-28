@@ -1,0 +1,31 @@
+format: 1
+id: regressions/issue-default-row-height-kept
+feature: sheet.file.workbooks
+intent: >-
+  A default row height that a file states without `customHeight` is written back as the file states it
+  for as long as the sheet has no other, in a save over that file, in a new file and in one written
+  from the shared document. It was written as the height that Sheet shows: 14 points came back as 16.
+  The rows are shown as before, and another default height is written as the sheet's own.
+layer: gate
+dimension: fidelity
+source:
+  kind: issue
+  from: Kition Sheet regression suite
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_default_row_height_that_a_file_measured_is_written_back
+  - cargo-test:
+      package: kition-sheet-xlsx
+      filter: a_default_row_height_that_the_file_measured_stays_until_another_is_set
+  - cargo-test:
+      package: kition-sheet-engine
+      test: kept_ranges
+      filter: the_default_row_height_of_a_file_is_written_from_the_shared_document
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-27"

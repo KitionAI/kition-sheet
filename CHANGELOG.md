@@ -18,6 +18,7 @@
 - The number format of a chart's data labels is saved in `.xlsx`. It was left out of the file.
 - A chart whose axis has a number format with text in quotes, such as `0" units"`, or whose cells are on a sheet with quotes in its name, keeps both in an `.xlsx`. They were cut at the first quote, and the chart's part of the file was not valid XML.
 - A smart graphic with a block list, in a frame of another size than its stored drawing, has its boxes arranged for that frame. The stored arrangement was scaled down to fit.
+- A default row height that an Excel file states without `customHeight` is written back as the file states it, also in a file made from a shared document. There a `defaultRowHeight="14"` came back as 16. A height set in Sheet is still written with `customHeight="1"`.
 
 ## 0.2.2026122801
 
