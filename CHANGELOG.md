@@ -11,6 +11,7 @@
 - Undo restores a deleted row or column after the file is read again without line ids. Changes to the cells below or beside it stay.
 - When you drag cells over part of the same range, each note, thread and merged area moves once. A merged area replaces the ones it lands on.
 - Dragged cells keep the pictures inside them. The pictures were lost.
+- Copying cells or a row with Shift held reserves the merged areas they replace once there is room, and no others.
 - Paste Link after a cut keeps the source cells and links to them. It refuses a destination that overlaps the cut cells.
 
 ## 0.2.2026122801

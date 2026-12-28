@@ -2572,6 +2572,32 @@ pub fn landed_merges(sh: &kition_sheet_model::Sheet, from: RangeRef, to: CellRef
     sh.merges.iter().filter(|m| from.contains_range(m)).filter_map(lands).collect()
 }
 
+/// The merged areas that go when `from` is moved or copied to `to`, as they are before it: those that
+/// an area which comes along lands on, once `insert` (`down`, `right`) has made room there.
+pub fn replaced_merges(sh: &kition_sheet_model::Sheet, from: RangeRef, to: CellRef, copy: bool, insert: Option<&str>) -> Vec<RangeRef> {
+    use kition_sheet_formula::adjust::{Axis, Edit, adjust_range};
+    let (h, w) = (from.height(), from.width());
+    let room = RangeRef::new(to, to.offset_clamped(i64::from(h) - 1, i64::from(w) - 1));
+    let made = insert.map(|insert| {
+        if from.is_full_rows() {
+            Edit::Insert { axis: Axis::Rows, at: to.row, count: h }
+        } else if from.is_full_cols() {
+            Edit::Insert { axis: Axis::Cols, at: to.col, count: w }
+        } else {
+            Edit::InsertCells { axis: if insert == "right" { Axis::Cols } else { Axis::Rows }, range: room }
+        }
+    });
+    let after = |r: RangeRef| made.as_ref().map_or(Some(r), |edit| adjust_range(r, edit));
+    // A block that the new cells push along is taken from where it went; one they open stays.
+    let source = after(from).filter(|r| (r.height(), r.width()) == (h, w)).unwrap_or(from);
+    let now: Vec<(RangeRef, RangeRef)> = sh.merges.iter().filter_map(|m| Some((*m, after(*m)?))).collect();
+    let (rows, cols) = (i64::from(to.row) - i64::from(source.start.row), i64::from(to.col) - i64::from(source.start.col));
+    let lands = |m: &RangeRef| Some(RangeRef::new(m.start.offset(rows, cols)?, m.end.offset(rows, cols)?));
+    let landed: Vec<RangeRef> = now.iter().filter(|(_, m)| source.contains_range(m)).filter_map(|(_, m)| lands(m)).collect();
+    let goes = |m: &RangeRef| (copy || !source.contains_range(m)) && landed.iter().any(|new| new.intersects(m));
+    now.iter().filter(|(_, m)| goes(m)).map(|(before, _)| *before).collect()
+}
+
 /// Moves (or copies) `from` so its top-left is at `to`, overwriting what is there.
 fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: bool, rows: bool, cols: bool) -> Result<()> {
     let delta = (i64::from(to.row) - i64::from(from.start.row), i64::from(to.col) - i64::from(from.start.col));

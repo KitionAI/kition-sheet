@@ -78,6 +78,23 @@ test('a merged area that comes along is leased with the areas it replaces', t =>
     [range(2, 2, 4), { ...range(2, 3, 5), rows: [2, 1048576] }])
 })
 
+test('an inserted copy leases the merged areas it lands on once there is room', t => {
+  const { a, sheet } = room(t)
+  for (const range of ['A2:B2', 'D3:D4']) run(a, 'cell.merge', { range })
+  // The room at D4 opens D3:D4, and the area that comes along lands inside it.
+  const params = { from: 'A1:B2', to: 'D4', copy: true, insert: 'down' }
+  const range = (rows, cols) => ({ type: 'range', sheet, rows, cols })
+  const parts = scope(a, 'write', 'edit.moveCells', params).map(part => JSON.parse(part)).sort((x, y) => x.rows[0] - y.rows[0])
+  assert.deepEqual(parts, [range([2, 4], [3, 4]), range([3, 1048576], [3, 5])])
+})
+
+test('a copied row leases no merged area that its new row pushes down', t => {
+  const { a, sheet } = room(t)
+  for (const range of ['A1:B1', 'A2:A3']) run(a, 'cell.merge', { range })
+  assert.deepEqual(scope(a, 'write', 'edit.moveCells', { from: '1:1', to: 'A2', copy: true, insert: 'down' }),
+    { type: 'range', sheet, rows: [1, 2], cols: [0, 16384] })
+})
+
 test('whole rows are leased from the first column on, wherever in the row they are dropped', t => {
   const { a, sheet } = room(t)
   run(a, 'cell.merge', { range: 'A2:C2' })

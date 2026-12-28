@@ -214,9 +214,8 @@ impl SheetDocument {
                     parts.push(rectangle(sid, from));
                 }
                 // A merged area that comes along takes the place of whole areas, past the block's edge too.
-                // One across the edge of what moves to make room stays in place, and goes too.
-                let landed = edit::landed_merges(sheet, from, to);
-                let gone = sheet.merges.iter().filter(|m| !dest.contains_range(m) && landed.iter().any(|new| new.intersects(m)));
+                let gone = edit::replaced_merges(sheet, from, to, params["copy"] == true, params["insert"].as_str());
+                let gone = gone.iter().filter(|m| !dest.contains_range(m));
                 parts.extend(gone.map(|m| rectangle(sid, *m)));
                 return scopes(parts);
             }
