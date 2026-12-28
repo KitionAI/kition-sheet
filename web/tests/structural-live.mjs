@@ -159,7 +159,7 @@ test('a sparse open edit and host lease follow the same batch and checkpoint', a
   run(b, 'column.delete', { cols: 'B' })
   const submission = batch(b)
   assert.deepEqual(submission.axisMoves, [move('rows', 2, 2, 'insert'), move('columns', 1, 1, 'delete')])
-  const { moveRectangle } = await import('@kition/sdk/protocol')
+  const { moveRectangle } = await import('@kition/base/protocol')
   const lease = submission.axisMoves.reduce(moveRectangle, { scope: sheet, rows: held.rows, cols: held.cols })
   receive(a, 1n, submission)
   b.acceptLive(1n, submission.changes)

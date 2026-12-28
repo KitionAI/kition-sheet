@@ -17,8 +17,8 @@
  * offers the people services: `people.mention` finds the document's people (`commentHost.people`)
  * whose name holds the query, and `people.notify` records each notice (`commentHost.notices`).
  */
-import { mountKit, type KitConnection } from '@kition/sdk/host'
-import type { KitCommentAnchor, KitShownThread } from '@kition/sdk/protocol'
+import { mountKit, type KitConnection } from '@kition/base/host'
+import type { KitCommentAnchor, KitShownThread } from '@kition/base/protocol'
 
 type Seed = { file: string; version: string; snapshot: string; blobs: string; threads: KitShownThread[] }
 

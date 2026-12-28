@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, useKitEditor } from '@kition/sdk/editor'
+import { Button, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, useKitEditor } from '@kition/base/editor'
 import { ListBox, RadioGroup } from '@kition/tessera/ui'
 import { backToGrid, type SheetInfo } from './sheet'
 

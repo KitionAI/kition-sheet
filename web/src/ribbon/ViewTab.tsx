@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CrosshairIcon as Crosshair, EyeIcon as Eye, ScanIcon as Scan, SnowflakeIcon as Snowflake, ZoomInIcon as ZoomIn } from '@kition/tessera/icons/react'
-import { Button, Checkbox, CommandTab, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonStack, TextInput, useKitEditor } from '@kition/sdk/editor'
+import { Button, Checkbox, CommandTab, MenuItem, MenuSeparator, RibbonButton, RibbonGroup, RibbonItem, RibbonMenu, RibbonStack, TextInput, useKitEditor } from '@kition/base/editor'
 import { type SheetInfo } from '../sheet'
 import { usePendingToggle } from '../pendingToggle'
 import { FocusCellButton, FreezeMenu, GridlineColorMenu } from '../ViewControls'

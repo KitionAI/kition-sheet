@@ -1,4 +1,4 @@
-import type { HostConnection, KitModuleManifest } from '@kition/sdk/editor'
+import type { HostConnection, KitModuleManifest } from '@kition/base/editor'
 import kit from '../../kit.json'
 
 /**

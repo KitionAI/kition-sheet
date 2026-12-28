@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Button, MenuItem, MenuSeparator, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, RibbonGroup, RibbonMenu, Select, TextInput, readKitStore, useKitEditor, useReadOnly, writeKitStore } from '@kition/sdk/editor'
+import { Button, MenuItem, MenuSeparator, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, RibbonGroup, RibbonMenu, Select, TextInput, readKitStore, useKitEditor, useReadOnly, writeKitStore } from '@kition/base/editor'
 import { OmegaIcon } from '@kition/tessera/icons/react'
 import { Gallery, ListBox, Tabs, tabIdOf, type GalleryItem } from '@kition/tessera/ui'
 import { FONTS, backToGrid } from './sheet'

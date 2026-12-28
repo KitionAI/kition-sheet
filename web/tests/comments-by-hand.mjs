@@ -49,13 +49,13 @@ const origin = `http://127.0.0.1:${server.httpServer.address().port}`
 const browser = await (which === 'webkit' ? webkit : chromium).launch()
 
 /**
- * Whether the installed @kition/sdk's editor has `word` (a name of its kit-editor types): what the
+ * Whether the installed @kition/base's editor has `word` (a name of its kit-editor types): what the
  * unreleased SDK adds (the keyboard back to the document, `keyboardHome`) is detected, not assumed
  * from a version.
  */
 function sdkHas(word) {
   try {
-    const dir = new URL('../node_modules/@kition/sdk/dist/types/kit-editor/src/', import.meta.url).pathname
+    const dir = new URL('../node_modules/@kition/base/dist/types/kit-editor/src/', import.meta.url).pathname
     return readdirSync(dir).some((name) => name.endsWith('.d.ts') && readFileSync(join(dir, name), 'utf8').includes(word))
   } catch {
     return false

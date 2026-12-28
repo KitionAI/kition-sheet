@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type RefObject } from 'react'
-import type { KitCanvasHandle } from '@kition/sdk/editor'
+import type { KitCanvasHandle } from '@kition/base/editor'
 import { Scrollbar } from '@kition/tessera/ui'
 import type { ViewStore } from './CommentMarks'
 

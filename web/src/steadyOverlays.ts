@@ -11,7 +11,7 @@
  * tool's queued keys on it (Cmd+B after Shift+arrows in the cell being typed).
  */
 import { useMemo, useRef } from 'react'
-import type { RasterDecoration } from '@kition/sdk/editor'
+import type { RasterDecoration } from '@kition/base/editor'
 
 /** What `decorate` draws, as a string: its calls and settings on a recording context. */
 export function drawnBy(decorate: RasterDecoration): string {

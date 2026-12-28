@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { PaintbrushIcon as Paintbrush } from '@kition/tessera/icons/react'
-import { MenuButton, RibbonButton, RibbonPresentationContext, isMac, pageFonts, readKitStore, toast, useKitEditor, useReadOnly, writeKitStore, type IconComponent, type PageFont } from '@kition/sdk/editor'
+import { MenuButton, RibbonButton, RibbonPresentationContext, isMac, pageFonts, readKitStore, toast, useKitEditor, useReadOnly, writeKitStore, type IconComponent, type PageFont } from '@kition/base/editor'
 import { ColorMenu, ComboInput, MenuButton as AnchoredMenuButton, RibbonSplit, RibbonSplitArrow, SwatchButton, useDropPanelClose, type ColorMenuPart, type ComboInputOption } from '@kition/tessera/ui'
 import { engineManifest } from './engine'
 import { FONTS, SIZES, backToGrid, fontMatches, type FontChoice, type SheetInfo } from './sheet'

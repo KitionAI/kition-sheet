@@ -5,7 +5,7 @@
  * on the selected cells, named by the engine's anchor (`editor.commentAnchor`). The kit does not
  * hand threads to a host that offers to keep them (it does not list `comment-anchors`).
  */
-import type { KitCommentAnchor } from '@kition/sdk/protocol'
+import type { KitCommentAnchor } from '@kition/base/protocol'
 
 export type RunEngine = (command: string, params: Record<string, unknown>) => Promise<string>
 

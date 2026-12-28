@@ -1,6 +1,6 @@
-import type { AxisMove } from '@kition/sdk/protocol'
+import type { AxisMove } from '@kition/base/protocol'
 import { useEffect, useMemo, useRef } from 'react'
-import { kitLeases, type HostConnection, type KitSession } from '@kition/sdk/editor'
+import { kitLeases, type HostConnection, type KitSession } from '@kition/base/editor'
 import type { SheetInfo } from './sheet'
 import { commandTarget, EditLease, gridLeases, type Target, type Translate } from './leaseGuard'
 

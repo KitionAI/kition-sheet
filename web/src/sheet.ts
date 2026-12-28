@@ -1,4 +1,4 @@
-import type { KitEngineInfo } from '@kition/sdk/editor'
+import type { KitEngineInfo } from '@kition/base/editor'
 import type { FormulaHint } from './FormulaHints'
 
 /** A colour as the engine stores it: `{rgb: '#RRGGBB'}` or a theme slot; automatic is left out. */

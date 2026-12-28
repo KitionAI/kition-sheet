@@ -4,7 +4,7 @@
  * go 10 points at a time to a multiple of 10 (129% → 130% → 140%). Every way stays within
  * 10%–400%. The zoom is the view's (a person's setting, never a change of the workbook).
  */
-import type { KitCanvasHandle, RasterPins } from '@kition/sdk/editor'
+import type { KitCanvasHandle, RasterPins } from '@kition/base/editor'
 
 export const MIN_ZOOM = 0.1
 export const MAX_ZOOM = 4

@@ -18,7 +18,7 @@
  * The engine's tool decides what the drag is; this only wraps kit-editor's canvas tool, so every
  * sample still goes through the tool bridge's one ordered queue (the latest drag kept).
  */
-import type { KitPointer, KitTool, RasterPins } from '@kition/sdk/editor'
+import type { KitPointer, KitTool, RasterPins } from '@kition/base/editor'
 
 type Context = Parameters<KitTool['begin']>[1]
 type Gesture = NonNullable<ReturnType<KitTool['begin']>>

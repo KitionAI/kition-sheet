@@ -15,7 +15,7 @@
  * kept one) apart, so it can move into one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readViewState, writeViewState, type HostConnection, type KitViewState } from '@kition/sdk/editor'
+import { readViewState, writeViewState, type HostConnection, type KitViewState } from '@kition/base/editor'
 import { VIEW_STATE_PAUSE_MS, parseViewState, restoreOf, viewOf, type Camera, type SheetPage } from './viewStateRules'
 
 export { MAX_ZOOM, MIN_ZOOM, VIEW_STATE_PAUSE_MS, parseViewState, restoreOf, viewOf } from './viewStateRules'

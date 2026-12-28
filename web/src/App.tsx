@@ -35,7 +35,7 @@ import {
   type Phrases,
   type RasterPins,
   type RasterView,
-} from '@kition/sdk/editor'
+} from '@kition/base/editor'
 import { ChartColumnIcon as ChartColumn, MessageSquarePlusIcon as MessageSquarePlus, ShieldCheckIcon, SquareFunctionIcon as FunctionSquare } from '@kition/tessera/icons/react'
 import kitManifest from '../../kit.json'
 import { engineManifest } from './engine'

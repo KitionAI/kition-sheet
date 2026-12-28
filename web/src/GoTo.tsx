@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Dialog, TextInput, useKitEditor } from '@kition/sdk/editor'
+import { Button, Dialog, TextInput, useKitEditor } from '@kition/base/editor'
 import { backToGrid, wentToField } from './sheet'
 
 /**

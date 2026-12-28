@@ -3,8 +3,8 @@
  * scopes collide, and the lease a cell edit or a gesture holds across its tool calls. The SDK's
  * lease store comes in from `leases.ts`, so this module runs in Node's tests too.
  */
-import { colourOf, moveRectangle, type AxisMove } from '@kition/sdk/protocol'
-import type { HostConnection, KitEngine, KitLeases, LeaseOutcome } from '@kition/sdk/editor'
+import { colourOf, moveRectangle, type AxisMove } from '@kition/base/protocol'
+import type { HostConnection, KitEngine, KitLeases, LeaseOutcome } from '@kition/base/editor'
 import type { SheetInfo } from './sheet'
 
 type Params = Record<string, unknown>

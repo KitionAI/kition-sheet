@@ -7,7 +7,7 @@
  * `assetBytes`, `addAsset` of the engine).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
-import { assetHashOf, assetRef, getAsset, hostKeepsAssets, putAsset, type HostConnection, type KitSession } from '@kition/sdk/editor'
+import { assetHashOf, assetRef, getAsset, hostKeepsAssets, putAsset, type HostConnection, type KitSession } from '@kition/base/editor'
 import { WorkbookAssets } from './assetStore'
 import type { SheetInfo } from './sheet'
 

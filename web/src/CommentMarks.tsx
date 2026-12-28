@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@kition/tessera/ui'
-import { CommentMarker, orphansOf, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/sdk/editor'
-import type { KitCommentAnchor } from '@kition/sdk/protocol'
+import { CommentMarker, orphansOf, useFrameComments, type KitCanvasView, type KitEngine } from '@kition/base/editor'
+import type { KitCommentAnchor } from '@kition/base/protocol'
 import { MARKER_TARGET, commentMarkers, markerTarget, noteBoxRect, noteColor, noteRunStyle, noteShows, ownPlaces, selectionAnchor, toScreen, type CommentMarker as Marker, type NoteLook, type Pins } from './commentAnchors'
 
 /** The canvas's view, for the markers only (the editor around them does not re-render on a scroll). */

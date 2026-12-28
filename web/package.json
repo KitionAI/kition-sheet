@@ -54,7 +54,7 @@
     "test:live-colours": "node tests/live-colours.mjs chromium && node tests/live-colours.mjs webkit && node tests/structural-browser.mjs chromium && node tests/structural-browser.mjs webkit"
   },
   "dependencies": {
-    "@kition/sdk": "0.2.2026122801",
+    "@kition/base": "0.2.2026122821",
     "@kition/tessera": "0.2.2026122801",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

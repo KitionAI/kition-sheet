@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Button, Checkbox, ColorGrid, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/sdk/editor'
+import { Button, Checkbox, ColorGrid, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/base/editor'
 import { ListBox, Tabs, tabIdOf } from '@kition/tessera/ui'
 import { FONTS, SIZES, backToGrid, type SheetInfo } from './sheet'
 import { DialogColor } from './FontControls'

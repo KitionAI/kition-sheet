@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
-import { Button, Checkbox, ContextMenu, MenuItem, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, RibbonButton, RibbonGroup, RibbonMenu, RibbonStack, TextInput, toast, useEngineQuery, useKitEditor, type ContextMenuPoint } from '@kition/sdk/editor'
+import { Button, Checkbox, ContextMenu, MenuItem, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, RibbonButton, RibbonGroup, RibbonMenu, RibbonStack, TextInput, toast, useEngineQuery, useKitEditor, type ContextMenuPoint } from '@kition/base/editor'
 import { Gallery as StyleGrid, ListBox, RadioGroup, Radio } from '@kition/tessera/ui'
 import { CheckIcon as Check, StarIcon as Star, Table2Icon as Table2, TablePropertiesIcon as TableProperties } from '@kition/tessera/icons/react'
 import { backToGrid, cellParts, columnLetters, type SheetInfo } from './sheet'

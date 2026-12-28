@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { CheckIcon as Check, ChevronDownIcon as ChevronDown, ChevronUpIcon as ChevronUp, SquareFunctionIcon as FunctionSquare, XIcon as X } from '@kition/tessera/icons/react'
-import { IconButton, TextInput, useKitEditor, useReadOnly } from '@kition/sdk/editor'
+import { IconButton, TextInput, useKitEditor, useReadOnly } from '@kition/base/editor'
 import { backToGrid, type SheetInfo } from './sheet'
 import { focusGrid } from './focus'
 import { FormulaText } from './FormulaText'

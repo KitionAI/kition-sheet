@@ -6,7 +6,7 @@
  * The wheel otherwise scrolls as the canvas does.
  */
 import { useEffect, type RefObject } from 'react'
-import type { KitCanvasHandle, RasterPins } from '@kition/sdk/editor'
+import type { KitCanvasHandle, RasterPins } from '@kition/base/editor'
 import { notchZoom, pinchZoom, wheelNotches, zoomAround } from './zoom'
 
 export function useSheetWheel(region: RefObject<HTMLElement | null>, canvas: RefObject<KitCanvasHandle | null>, pins: () => RasterPins | null) {

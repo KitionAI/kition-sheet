@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { clipboardItems, CommandItem, ContextMenu, MenuItem, MenuSeparator, SubMenu, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
+import { clipboardItems, CommandItem, ContextMenu, MenuItem, MenuSeparator, SubMenu, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/base/editor'
 import { MenuCountItem } from '@kition/tessera/ui'
 import { useMerge } from './merge'
 import { backToGrid, type SheetInfo } from './sheet'

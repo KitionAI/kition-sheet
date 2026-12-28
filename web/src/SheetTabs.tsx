@@ -7,7 +7,7 @@ import {
   LockIcon as Lock,
   PlusIcon as Plus,
 } from '@kition/tessera/icons/react'
-import { ColorGrid, ContextMenu, IconButton, MenuItem, MenuSeparator, SubMenu, toast, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/sdk/editor'
+import { ColorGrid, ContextMenu, IconButton, MenuItem, MenuSeparator, SubMenu, toast, useKitEditor, useReadOnly, type ContextMenuPoint } from '@kition/base/editor'
 import { Tabs, type TabItem } from '@kition/tessera/ui'
 import type { SheetInfo } from './sheet'
 import { askDeleteSheet } from './SheetDialogs'

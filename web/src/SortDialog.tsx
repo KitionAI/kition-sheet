@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/sdk/editor'
+import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, useKitEditor } from '@kition/base/editor'
 import { ArrowDownIcon as ArrowDown, ArrowUpIcon as ArrowUp, XIcon as X } from '@kition/tessera/icons/react'
 import { backToGrid } from './sheet'
 

@@ -1,7 +1,7 @@
 /*
  * The Sheet editor's own layout. Interface colours, radii and shadows come only from the host's
  * theme tokens (`--kit-*`) and Tessera's scales (`--kui-font-size-*`, `--kui-radius-xs/sm/md`);
- * the controls are Tessera's (through @kition/sdk/editor), and these rules only place them.
+ * the controls are Tessera's (through @kition/base/editor), and these rules only place them.
  * Colours written out here are content: a cell's fill or text in a thumbnail, a palette swatch.
  */
 

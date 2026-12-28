@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Checkbox, Select, toast, useFrameFind, useKitEditor, type FindOptionsOfKit, type KitEditor } from '@kition/sdk/editor'
+import { Checkbox, Select, toast, useFrameFind, useKitEditor, type FindOptionsOfKit, type KitEditor } from '@kition/base/editor'
 import { ListBox } from '@kition/tessera/ui'
 import { backToGrid } from './sheet'
 

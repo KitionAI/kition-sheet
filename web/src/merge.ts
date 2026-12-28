@@ -1,4 +1,4 @@
-import { useKitEditor } from '@kition/sdk/editor'
+import { useKitEditor } from '@kition/base/editor'
 import { backToGrid, type SheetInfo } from './sheet'
 import { askConfirm } from './SheetDialogs'
 

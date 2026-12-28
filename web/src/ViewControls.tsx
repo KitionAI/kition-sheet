@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { CrosshairIcon as Crosshair, Grid3x3Icon as Grid3x3, SnowflakeIcon as Snowflake } from '@kition/tessera/icons/react'
-import { ColorGrid, IconButton, MenuButton, MenuItem, MenuSeparator, RibbonButton, RibbonMenu, useKitEditor, useReadOnly } from '@kition/sdk/editor'
+import { ColorGrid, IconButton, MenuButton, MenuItem, MenuSeparator, RibbonButton, RibbonMenu, useKitEditor, useReadOnly } from '@kition/base/editor'
 import { RibbonSplit, RibbonSplitArrow, useDropPanelClose } from '@kition/tessera/ui'
 import { FOCUS_COLORS, GRIDLINE_COLORS, backToGrid, cellParts, columnLetters, type SheetInfo } from './sheet'
 import { usePendingToggle } from './pendingToggle'

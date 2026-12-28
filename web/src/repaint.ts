@@ -2,7 +2,7 @@
  * The repaint the grid owes after the session's changes, when React took several of them in one
  * render.
  *
- * Why it was written: kit-editor's session (`@kition/sdk/editor`, `useKitDocument`) used to keep
+ * Why it was written: kit-editor's session (`@kition/base/editor`, `useKitDocument`) used to keep
  * the last refresh in one React state, `{ revision, damage }`: each refresh added 1 to `revision`
  * and REPLACED `damage` (null: repaint the whole grid; an area: repaint only it; the empty area
  * `{0,0,0,0}`: repaint nothing). When two refreshes landed before React rendered, the canvas saw

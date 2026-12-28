@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { useKitEditor } from '@kition/sdk/editor'
+import { useKitEditor } from '@kition/base/editor'
 import { SuggestionList } from '@kition/tessera/ui'
 import { functionText } from './strings'
 import { toScreen, type Pins } from './commentAnchors'

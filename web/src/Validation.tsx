@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, Textarea, useKitEditor, useReadOnly } from '@kition/sdk/editor'
+import { Button, Checkbox, Modal, ModalBody, ModalContent, ModalFooter, ModalHeader, ModalTitle, Select, TextInput, Textarea, useKitEditor, useReadOnly } from '@kition/base/editor'
 import { ChevronDownIcon as ChevronDown } from '@kition/tessera/icons/react'
 import { Tabs, tabIdOf } from '@kition/tessera/ui'
 import { toScreen, type Pins } from './commentAnchors'

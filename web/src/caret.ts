@@ -7,7 +7,7 @@
  * own: a frozen pane of a thousand rows makes every repaint dear in WebKit.
  */
 import { useEffect, useMemo, useState } from 'react'
-import type { RasterDecoration } from '@kition/sdk/editor'
+import type { RasterDecoration } from '@kition/base/editor'
 
 /** On for this long, then off for as long; on again at once after every change. */
 const HALF_MS = 530

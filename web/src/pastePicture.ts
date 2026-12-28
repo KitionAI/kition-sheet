@@ -5,7 +5,7 @@
  * (`assets.ts`). Text on the clipboard is pasted as text: a picture is taken only when there is
  * none.
  */
-import { base64 } from '@kition/sdk/editor'
+import { base64 } from '@kition/base/editor'
 
 export type Picture = { base64: string; mime: string }
 
