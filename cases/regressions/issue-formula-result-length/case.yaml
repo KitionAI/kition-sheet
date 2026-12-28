@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-formula-result-length
+feature: sheet.formulas.results
+intent: >-
+  An oversized formula result gives #VALUE! in that cell. A result at the limit and other cells of a spill stay intact.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/engine/calc/src/tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-calc, filter: formula_text_is_limited_per_cell }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

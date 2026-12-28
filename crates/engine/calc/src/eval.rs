@@ -19,6 +19,24 @@ pub const MAX_CELLS: u64 = 16_000_000;
 const FULL_SIZE_CELLS: u64 = 16_384;
 const MAX_DEPTH: usize = 400;
 
+/// A formula has the same text limit as a typed cell, in UTF-16 units.
+const CELL_CHARS: usize = 32_767;
+
+fn limit_text(value: &mut Value) {
+    let over = |v: &Value| matches!(v, Value::Text(s) if s.len() > CELL_CHARS && s.encode_utf16().nth(CELL_CHARS).is_some());
+    if over(value) {
+        *value = Value::Error(CellError::Value);
+    } else if let Value::Array(a) = value
+        && a.data.iter().any(over)
+    {
+        for cell in &mut Arc::make_mut(a).data {
+            if over(cell) {
+                *cell = Value::Error(CellError::Value);
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Area {
     pub sheet: usize,
@@ -114,7 +132,12 @@ impl<'h> Evaluator<'h> {
     /// Evaluates to a value (references are dereferenced; multi-cell → array).
     pub fn value(&mut self, e: &Expr) -> Value {
         let ev = self.eval(e);
-        self.deref(ev)
+        let reference = matches!(ev, Ev::R(_));
+        let mut value = self.deref(ev);
+        if reference && self.depth == 0 {
+            limit_text(&mut value);
+        }
+        value
     }
 
     fn resolve_sheet(&self, s: &SheetSel) -> Result<Vec<usize>, CellError> {
@@ -194,9 +217,13 @@ impl<'h> Evaluator<'h> {
             return err(CellError::Calc);
         }
         self.host.enter();
-        let r = self.eval_inner(e);
+        let mut r = self.eval_inner(e);
         self.host.leave();
         self.depth -= 1;
+        // An enclosing IFERROR can handle the error before the result reaches the cell.
+        if let Ev::V(value) = &mut r {
+            limit_text(value);
+        }
         r
     }
 
@@ -1407,7 +1434,7 @@ fn binary_scalar(op: BinOp, a: &Value, b: &Value) -> Value {
         }),
         BinOp::Concat => match (a.to_text(), b.to_text()) {
             (Ok(x), Ok(y)) => {
-                if x.len() + y.len() > 32767 * 4 {
+                if x.len() + y.len() > CELL_CHARS && x.encode_utf16().chain(y.encode_utf16()).nth(CELL_CHARS).is_some() {
                     Value::Error(CellError::Value)
                 } else {
                     Value::text(x + &y)

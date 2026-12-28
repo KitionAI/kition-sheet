@@ -502,3 +502,19 @@ fn sumif_resized_sum_range_on_another_sheet_and_through_a_name() {
     assert_eq!(t.num("C1"), 10.0);
     assert_eq!(t.num("C2"), 5.0);
 }
+
+#[test]
+fn formula_text_is_limited_per_cell() {
+    let mut t = T::new();
+    t.set("A1", r#"=REPT("字",32766)&"a""#);
+    t.set("B1", r#"=A1&"b""#);
+    t.set("C1", r#"=IFERROR(A1&"b","long")"#);
+    t.set("D1", r#"=A1&{"";"b"}"#);
+    t.set("E1", r#"=REPT("😀",16384)"#);
+    assert_eq!(t.get("A1").as_text().unwrap().chars().count(), 32_767);
+    assert_eq!(t.get("B1"), Value::Error(CellError::Value));
+    assert_eq!(t.get("C1"), Value::text("long"));
+    assert_eq!(t.get("D1"), t.get("A1"));
+    assert_eq!(t.get("D2"), Value::Error(CellError::Value));
+    assert_eq!(t.get("E1"), Value::Error(CellError::Value));
+}
