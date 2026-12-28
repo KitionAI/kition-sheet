@@ -301,10 +301,10 @@ minus, custom amounts, no end cap, pen), the bars' gap width and overlap, a doug
 pie's first slice angle, each left out where it is what the writer writes anyway; colours keep
 their transforms (a theme colour is written as `a:schemeClr`). The chart part is not kept
 (`kept` stays empty): the writer writes every chart from the stored chart. A trendline's and an
-error bar's kind is stored, taken and read as a word (`exponential`, `movingAverage`,
-`standardError`, `custom`); only the reader and writer of the chart part, and the shared chart
-drawing, use the file's codes (`exp`, `movingAvg`, `stdErr`, `cust`). The one list of both is
-`crates/engine/model/src/chart_words.rs`.
+error bar's kind is stored, taken, read and drawn as a word (`exponential`, `movingAverage`,
+`standardError`, `custom`); only the reader and writer of the chart part use the file's codes
+(`exp`, `movingAvg`, `stdErr`, `cust`), and its percent for a `percentage` amount, which a chart
+stores as a ratio (0.05 for 5%). The one list of both is `crates/engine/model/src/chart_words.rs`.
 
 The document properties are the workbook's `properties` register, the shared office type
 (`kition_office_core::stored::DocProps`, KitCommon CM-P1): `title`, `subject`, `author`,

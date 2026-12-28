@@ -2114,6 +2114,39 @@ mod tests {
         assert_eq!(lines(&s), before + 13);
     }
 
+    /// 5% is 0.05 to a command, in the model and when drawn, and 5 in the file.
+    #[test]
+    fn error_bars_of_5_percent_are_drawn_alike_before_and_after_a_save() {
+        let mut s = session();
+        for (cell, input) in [("A1", "Month"), ("B1", "Sales"), ("A2", "Jan"), ("B2", "40"), ("A3", "Feb"), ("B3", "40")] {
+            s.execute("cell.set", json!({ "cell": cell, "input": input })).unwrap();
+        }
+        let made =
+            json!({ "kind": "chart", "range": "A1:B3", "chart": { "kind": "column" }, "frame": { "x": 300, "y": 20, "width": 360, "height": 220 } });
+        let id = s.execute("drawing.insert", made).unwrap()["id"].as_str().unwrap().to_string();
+        let drawn = |s: &Session| {
+            let doc = s.doc().unwrap();
+            let chart = &doc.wb.sheet(0).unwrap().charts[0];
+            kition_sheet_chart::render(chart, &kition_sheet_chart::resolve(&doc.wb, 0, chart), 360.0, 220.0, &kition_sheet_chart::ApproxMeasure)
+        };
+        let mut set = |kind: &str, value: f64| {
+            let bars = json!({ "ids": [&id], "seriesFormat": [{ "index": 0, "errorBars": { "kind": kind, "value": value } }] });
+            s.execute("drawing.chart", bars).unwrap();
+            let b64 = s.execute("file.saveBytes", json!({ "format": "xlsx" })).unwrap()["base64"].as_str().unwrap().to_string();
+            let mut back = Session::new();
+            back.execute("file.open", json!({ "name": "t.xlsx", "base64": b64 })).unwrap();
+            let bars = objects(&back.doc().unwrap().wb).into_iter().find_map(|o| o.chart).unwrap().series[0].error_bars.clone().unwrap();
+            assert_eq!((bars.kind.as_str(), bars.value), (kind, Some(value)));
+            (drawn(&s), drawn(&back))
+        };
+        let (none, _) = set("percentage", 0.0);
+        let (five, reopened) = set("percentage", 0.05);
+        assert_ne!(five, none);
+        assert_eq!(five, reopened);
+        // Both values are 40, so 5% of each is 2.
+        assert_eq!(five, set("fixedValue", 2.0).0);
+    }
+
     #[test]
     fn insert_art_text_makes_a_drawing_object_with_its_warp() {
         let mut s = session();

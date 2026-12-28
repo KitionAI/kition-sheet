@@ -1134,7 +1134,7 @@ features:
     paths: [crates/engine/engine/src/cmd/extra.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/chart/src/*.rs, crates/formats/xlsx/src/chart*.rs]
     target: "Excel"
     gap: "No case shows these commands working in the editor. A combination chart keeps clustered columns and plain lines in .xlsx: a series of another type, and the order of series whose types take turns, are not kept."
-    cases: [regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, sheet.charts.design/save-reopen]
+    cases: [regressions/issue-2, regressions/issue-removed-chart-title, regressions/issue-label-number-format, regressions/issue-quotes-in-a-chart, regressions/issue-chart-trend-kinds, sheet.charts.design/save-reopen]
     since: "2026-11-17"
   - id: sheet.pivot.tables
     title: "Pivot table fields, layout, totals, grouping, filtering, styles and refresh"

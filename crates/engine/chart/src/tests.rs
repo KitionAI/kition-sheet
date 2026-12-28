@@ -591,6 +591,56 @@ fn fuzz_random_data_and_sizes() {
     }
 }
 
+/// A series of four values drawn as `plot` with the trendline and error bars given.
+fn with_trend(plot: Plot, trendline: Option<&str>, error_bars: Option<(&str, f64)>) -> Vec<Prim> {
+    use kition_office_core::chart::{ErrorBars, Trendline};
+    let mut s = series("S", &[40.0, 40.0, 60.0, 90.0], [1, 2, 3, 255], plot);
+    s.trendline = trendline.map(|kind| Trendline { kind: kind.into(), ..Default::default() });
+    s.error_bars = error_bars.map(|(kind, value)| ErrorBars { kind: kind.into(), value: Some(value) });
+    let d = ChartData { plot, points: vec![], categories: ["A", "B", "C", "D"].map(String::from).to_vec(), series: vec![s] };
+    render(&chart(plot), &d, 360.0, 220.0, &ApproxMeasure)
+}
+
+/// The kinds a chart stores are the ones drawn: a kind the shared drawing did not know drew no
+/// trendline, and error bars without a length.
+#[test]
+fn every_kind_of_trendline_and_error_bars_is_drawn() {
+    for plot in [Plot::Column, Plot::Scatter] {
+        for kind in kition_office_core::chart::TRENDLINES {
+            let prims = with_trend(plot, Some(kind), None);
+            let trend = |p: &&Prim| matches!(p, Prim::Line { pts, color: [1, 2, 3, 255], width, .. } if *width == 1.5 && pts.len() > 1);
+            assert_eq!(prims.iter().filter(trend).count(), 1, "{plot:?}: a trendline of kind {kind}");
+        }
+        for kind in kition_office_core::chart::ERROR_BARS {
+            let prims = with_trend(plot, None, Some((kind, 0.1)));
+            let marks: Vec<&Vec<[f32; 2]>> = prims
+                .iter()
+                .filter_map(|p| match p {
+                    Prim::Line { pts, color: [0x40, 0x40, 0x40, 0xFF], width, .. } if *width == 0.75 => Some(pts),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(marks.len(), 4 * 3, "{plot:?}: a bar and two caps on each point, of kind {kind}");
+            for bar in marks.iter().step_by(3) {
+                assert!((bar[0][1] - bar[1][1]).abs() > 0.05, "{plot:?}: error bars of kind {kind} have no length: {bar:?}");
+            }
+        }
+    }
+}
+
+/// 5% of a value is the ratio 0.05.
+#[test]
+fn a_percentage_of_error_bars_is_a_ratio() {
+    let first = |bars: (&str, f64)| {
+        with_trend(Plot::Column, None, Some(bars))
+            .into_iter()
+            .find(|p| matches!(p, Prim::Line { color: [0x40, 0x40, 0x40, 0xFF], width, .. } if *width == 0.75))
+    };
+    assert!(first(("percentage", 0.05)).is_some());
+    // The first value is 40.
+    assert_eq!(first(("percentage", 0.05)), first(("fixedValue", 2.0)));
+}
+
 #[test]
 fn sparklines() {
     let v = [Some(1.0), Some(-2.0), None, Some(4.0), Some(0.0), Some(3.0)];

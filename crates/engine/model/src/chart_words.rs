@@ -1,9 +1,9 @@
 //! The words a chart's trendline and error bar kinds are stored, taken and read as, and the
-//! codes the shared chart description and the `.xlsx` chart part use for them.
+//! codes the `.xlsx` chart part uses for them.
 //!
-//! A stored chart, a command's parameters and a readout hold the word (`exponential`,
-//! `standardError`); the code (`exp`, `stdErr`) is only what the shared chart description's
-//! drawing and the `.xlsx` codec take. This is the one list of both.
+//! A stored chart, a command's parameters, a readout and the shared chart drawing hold the word
+//! (`exponential`, `standardError`); the code (`exp`, `stdErr`) is only what the `.xlsx` codec
+//! takes. This is the one list of both.
 
 /// A trendline's kinds: (word, code).
 pub const TRENDLINE_KINDS: [(&str, &str); 6] = [

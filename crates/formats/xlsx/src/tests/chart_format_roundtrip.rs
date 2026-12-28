@@ -128,3 +128,19 @@ fn a_label_position_the_type_does_not_take_is_not_written() {
     assert_eq!((back.series[0].stroke.width, back.series[0].marker.as_deref()), (Some(2.0), None));
     assert!(!xml.contains("<c:marker>"), "{xml}");
 }
+
+/// A percentage is a ratio in a chart (0.05) and a percent in the chart part (5).
+#[test]
+fn a_percentage_of_error_bars_is_a_ratio_in_the_chart_and_a_percent_in_the_file() {
+    let bars = |kind: &str, value: Option<f64>| {
+        let error_bars = Some(stored::ErrorBars { kind: kind.into(), value, ..Default::default() });
+        let (back, xml) = round_trip(chart(Plot::Line, vec![stored::Series { error_bars, ..series(None, None) }]));
+        let amount = xml.split("<c:errBars>").nth(1).and_then(|x| x.split("<c:val val=\"").nth(1)).and_then(|x| x.split('"').next());
+        (amount.unwrap().to_string(), back.series[0].error_bars.as_ref().unwrap().value)
+    };
+    assert_eq!(bars("percentage", Some(0.05)), ("5".into(), Some(0.05)));
+    assert_eq!(bars("percentage", Some(0.125)), ("12.5".into(), Some(0.125)));
+    assert_eq!(bars("percentage", None), ("5".into(), Some(0.05)));
+    assert_eq!(bars("fixedValue", Some(0.05)), ("0.05".into(), Some(0.05)));
+    assert_eq!(bars("standardDeviation", Some(2.0)), ("2".into(), Some(2.0)));
+}

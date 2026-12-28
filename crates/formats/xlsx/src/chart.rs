@@ -136,9 +136,10 @@ fn read_trendline(t: &El) -> Trendline {
 }
 
 fn read_error_bars(e: &El) -> ErrorBars {
+    let kind = e.child("errValType").and_then(|v| v.attr("val")).and_then(chart_words::error_bars_word).unwrap_or("fixedValue");
     ErrorBars {
-        kind: e.child("errValType").and_then(|v| v.attr("val")).and_then(chart_words::error_bars_word).unwrap_or("fixedValue").to_string(),
-        value: number_attr(e.child("val")),
+        kind: kind.to_string(),
+        value: number_attr(e.child("val")).map(|v| kition_office_core::chart::error_amount_from_ooxml(kind, v)),
         bar_type: match e.child_val("errBarType") {
             Some("plus") => BarType::Plus,
             Some("minus") => BarType::Minus,
@@ -574,7 +575,7 @@ fn error_bars_xml(x: &mut String, e: &ErrorBars, dir: Option<&str>, wb: &Workboo
             }
         }
     } else if code != "stdErr" {
-        let v = e.value.filter(|v| v.is_finite()).unwrap_or(if code == "percentage" { 5.0 } else { 1.0 });
+        let v = kition_office_core::chart::error_amount_ooxml(&e.kind, e.value);
         let _ = write!(x, "<c:val val=\"{v}\"/>");
     }
     if !e.stroke.is_empty() {
