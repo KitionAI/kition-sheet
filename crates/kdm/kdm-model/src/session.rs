@@ -11,7 +11,7 @@
 //! after an undo, a redo or an import is recalculated ([`SheetModel`] stores no formula results)
 //! and keeps this person's own view state ([`crate::Known`]). Everything here is `Send`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use kition_kit::kdm::{ActorId, DocId, KdmError, KdmState, ObjectId, Origin, OriginKind, Tx, UndoOutcome, UndoScope, Version};
@@ -198,9 +198,48 @@ impl SheetSession {
             .collect()
     }
 
+    /// A file without line ids numbers only live lines. Keep the gaps that Undo can fill,
+    /// or a live row below a deletion can take the deleted row's id on the next read.
+    fn keep_deleted_lines(&self, workbook: &mut Workbook) -> Result<()> {
+        let prior: BTreeMap<_, _> = self.workbook().numbered_sheet_ids().into_iter().zip(&self.model.ids().sheets).collect();
+        let saved: BTreeSet<_> = workbook.sheets.iter().map(|s| s.identities.object.clone()).collect();
+        let numbers = workbook.numbered_sheet_ids();
+        for (sheet, number) in workbook.sheets.iter_mut().zip(numbers) {
+            if !sheet.identities.object.is_empty() {
+                continue;
+            }
+            let Some(ids) = prior.get(&number) else { continue };
+            if saved.contains(ids.object.as_str()) {
+                continue;
+            }
+            for axis in Axis::BOTH {
+                let all = self.kdm_state.list(&ids.object, axis.field()).map_err(kit_err)?;
+                let live = ids.axis(axis);
+                if all.len() == live.len() || live.len() > axis.limit() as usize {
+                    continue;
+                }
+                let mut gone = BTreeMap::new();
+                for (index, id) in all.iter().enumerate() {
+                    if self.kdm_state.get(id, "gone").map_err(kit_err)?.as_bool() == Some(true) {
+                        gone.insert(index, id.to_string());
+                    }
+                }
+                if !gone.is_empty() && gone.len() + live.len() == all.len() {
+                    let file = &mut Arc::make_mut(sheet).identities;
+                    file.object = ids.object.to_string();
+                    file.axes[axis.slot()] = live.iter().map(ToString::to_string).collect();
+                    file.tombstones[axis.slot()] = gone;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Imports a file without rebuilding this KDM state or either undo history.
     pub fn reconcile_file(&mut self, workbook: &Workbook) -> Result<Damage> {
-        let fresh = Self::create(workbook)?;
+        let mut read = workbook.clone();
+        self.keep_deleted_lines(&mut read)?;
+        let fresh = Self::create(&read)?;
         let schema = SheetModel::schema();
         let before = self.kdm_state.state_json().map_err(kit_err)?;
         let after = fresh.kdm_state.state_json().map_err(kit_err)?;

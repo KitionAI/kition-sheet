@@ -48,7 +48,12 @@ pub(crate) fn reconcile(tx: &mut Tx<'_>, schema: &Schema, before: &Value, fresh:
         let id = ObjectId::from_string(id);
         let ty = object.get("$type").and_then(Value::as_str).ok_or_else(|| invalid("missing object type"))?;
         let definition = schema.types.get(ty).ok_or_else(|| invalid("unknown object type"))?;
+        // The file has no formatting for deleted lines. Keep it for Undo.
+        let deleted = matches!(ty, "Row" | "Column") && object.get("gone") == Some(&Value::Bool(true));
         for (field, definition) in &definition.fields {
+            if deleted && field == "info" {
+                continue;
+            }
             let wanted = object.get(field).cloned().unwrap_or(Value::Null);
             match definition.kind {
                 FieldKind::List => {

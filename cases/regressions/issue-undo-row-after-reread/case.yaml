@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-undo-row-after-reread
+feature: sheet.agent.independent-reading
+intent: >-
+  After a file loses its row ids, Undo restores a deleted row and keeps outside edits on the rows below.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/kdm/kdm-model/tests/session.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kdm-model, test: session, filter: undo_after_a_reread_restores_a_deleted_row }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

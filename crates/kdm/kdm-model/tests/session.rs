@@ -495,3 +495,28 @@ fn a_draft_the_repair_cancels_records_nothing() {
     assert_eq!(a.state_hash().unwrap(), start, "the next undo takes back the person's row delete exactly");
     assert_eq!(input(a.workbook(), 0, "A3"), "30");
 }
+
+#[test]
+fn undo_after_a_reread_restores_a_deleted_row() {
+    for object in ["", "saved-sheet"] {
+        let mut wb = base();
+        let sheet = wb.sheet_mut(0).unwrap();
+        sheet.identities.object = object.into();
+        sheet.rows.entry(1).or_default().outline = 1;
+        let mut a = SheetSession::create(&wb).unwrap();
+        let (mut outside, edits) = edited(&a, |wb| vec![common::delete_rows(wb, 0, 1, 1)]);
+        assert_eq!(a.record(&person("a"), &outside, &edits).unwrap(), 1);
+        outside.sheet_mut(0).unwrap().identities = Default::default();
+        put(&mut outside, 0, "A2", "35");
+        put(&mut outside, 0, "A4", "50");
+        a.reconcile_file(&outside).unwrap();
+        let values = |a: &SheetSession| ["A1", "A2", "A3", "A4", "A5"].map(|at| input(a.workbook(), 0, at));
+        assert_eq!(values(&a), ["10", "35", "40", "50", ""]);
+        assert!(a.undo().unwrap().0);
+        assert_eq!(values(&a), ["10", "20", "35", "40", "50"]);
+        assert_eq!(input(a.workbook(), 0, "B1"), "=A3*2");
+        assert_eq!(a.workbook().sheets[0].rows[&1].outline, 1);
+        assert!(a.redo().unwrap().0);
+        assert_eq!(values(&a), ["10", "35", "40", "50", ""]);
+    }
+}
