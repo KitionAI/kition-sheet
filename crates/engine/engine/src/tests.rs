@@ -1698,6 +1698,13 @@ fn a_dragged_merged_area_replaces_the_one_it_lands_on() {
     assert_eq!(merges(&s), ["B3:C3"]);
     s.execute("edit.undo", json!({})).unwrap();
     assert_eq!(merges(&s), ["B2:C2", "C3:D3"]);
+
+    // A whole row copied over another one brings its merged areas, past its last value too.
+    s.execute("cell.set", json!({"cell": "A5", "value": "Title"})).unwrap();
+    s.execute("cell.merge", json!({"range": "A5:C5"})).unwrap();
+    s.execute("cell.merge", json!({"range": "B6:E6"})).unwrap();
+    s.execute("edit.moveCells", json!({"from": "5:5", "to": "A6", "copy": true})).unwrap();
+    assert_eq!(merges(&s), ["A5:C5", "A6:C6", "B2:C2", "C3:D3"]);
 }
 
 #[test]

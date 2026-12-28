@@ -177,7 +177,15 @@ impl SheetDocument {
             "edit.paste" | "edit.pasteSpecial" => {
                 let sheets = &self.session.kdm()?.model().ids().sheets;
                 let areas = edit::paste_areas(&self.session, self.lease_clipboard(params), params, command == "edit.paste").ok()?;
-                return scopes(areas.iter().filter_map(|(i, r)| Some(rectangle(sheets.get(*i)?.object.as_str(), *r))).collect());
+                let mut parts = Vec::new();
+                for (i, r) in &areas {
+                    let id = sheets.get(*i)?.object.as_str();
+                    parts.push(rectangle(id, *r));
+                    // A pasted merged area takes the place of whole areas, past the pasted cells too.
+                    let reached = state.wb.sheet(*i)?.merges.iter().filter(|m| r.intersects(m) && !r.contains_range(m));
+                    parts.extend(reached.map(|m| rectangle(id, *m)));
+                }
+                return scopes(parts);
             }
             "edit.moveCells" => {
                 let from = area("from").unwrap_or(selected);
@@ -196,6 +204,12 @@ impl SheetDocument {
                 let mut parts = vec![rectangle(sid, dest)];
                 if params["copy"] != true {
                     parts.push(rectangle(sid, from));
+                }
+                // A merged area that comes along takes the place of whole areas, past the block's edge too.
+                if params["insert"].is_null() {
+                    let landed = edit::landed_merges(sheet, from, to);
+                    let gone = sheet.merges.iter().filter(|m| !dest.contains_range(m) && landed.iter().any(|new| new.intersects(m)));
+                    parts.extend(gone.map(|m| rectangle(sid, *m)));
                 }
                 return scopes(parts);
             }

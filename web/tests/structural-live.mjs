@@ -65,6 +65,16 @@ test('structural commands lease their destination on the durable sheet', t => {
   }
 })
 
+test('a merged area that comes along is leased with the areas it replaces', t => {
+  const { a, sheet } = room(t)
+  for (const range of ['C3:D3', 'D2:E2']) run(a, 'cell.merge', { range })
+  const areas = (command, params) => scope(a, 'write', command, params).map(part => JSON.parse(part)).sort((x, y) => x.rows[0] - y.rows[0] || x.cols[0] - y.cols[0])
+  const range = (row, from, to) => ({ type: 'range', sheet, rows: [row, row + 1], cols: [from, to] })
+  assert.deepEqual(areas('edit.moveCells', { from: 'D2:E2', to: 'D3' }), [range(1, 3, 5), range(2, 2, 4), range(2, 3, 5)])
+  run(a, 'edit.copy', { range: 'D2:E2' })
+  assert.deepEqual(areas('edit.paste', { at: 'D3' }), [range(2, 2, 4), range(2, 3, 5)])
+})
+
 test('an export describes each operation and repeats only its unacknowledged suffix', t => {
   const { a, move } = room(t)
   run(a, 'row.insert', { rows: '3:4' })

@@ -2557,6 +2557,13 @@ fn move_cells(s: &mut Session, p: &Json) -> Result<Json> {
     Ok(json!({"range": range.a1()}))
 }
 
+/// Where the merged areas wholly inside `from` land when its top-left goes to `to`.
+pub fn landed_merges(sh: &kition_sheet_model::Sheet, from: RangeRef, to: CellRef) -> Vec<RangeRef> {
+    let (rows, cols) = (i64::from(to.row) - i64::from(from.start.row), i64::from(to.col) - i64::from(from.start.col));
+    let lands = |m: &RangeRef| Some(RangeRef::new(m.start.offset(rows, cols)?, m.end.offset(rows, cols)?));
+    sh.merges.iter().filter(|m| from.contains_range(m)).filter_map(lands).collect()
+}
+
 /// Moves (or copies) `from` so its top-left is at `to`, overwriting what is there.
 fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: bool, rows: bool, cols: bool) -> Result<()> {
     let delta = (i64::from(to.row) - i64::from(from.start.row), i64::from(to.col) - i64::from(from.start.col));
@@ -2577,12 +2584,7 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
         edit(s, |cx| {
             let sh = cx.sheet_mut(sheet)?;
             // A merged area that comes along takes the place of those it lands on, as a paste's does.
-            let landed: Vec<RangeRef> = sh
-                .merges
-                .iter()
-                .filter(|m| from.contains_range(m))
-                .filter_map(|m| Some(RangeRef::new(m.start.offset(delta.0, delta.1)?, m.end.offset(delta.0, delta.1)?)))
-                .collect();
+            let landed = landed_merges(sh, from, to);
             sh.merges.retain(|m| from.contains_range(m) || !landed.iter().any(|new| new.intersects(m)));
             // A picture in a cell is what the cell holds: the paste below moves it with the value.
             let pictures = sh.cell_pictures.clone();
@@ -2591,10 +2593,20 @@ fn move_block(s: &mut Session, sheet: usize, from: RangeRef, to: CellRef, copy: 
             Ok(())
         })?;
     }
+    // The copy of a whole line ends with its last value: the merged areas past it are copied here.
+    let past = if copy && (rows || cols) { landed_merges(s.doc()?.wb.sheet(sheet).ok_or(EngineError::NoDocument)?, from, to) } else { vec![] };
     let saved = s.clipboard.take();
     let pasted = copy_impl(s, &json!({ "range": from.a1() }), !copy).and_then(|_| paste_with(s, &json!({ "what": "all", "at": to.a1() }), copy));
     s.clipboard = saved;
     pasted?;
+    if !past.is_empty() {
+        edit(s, |cx| {
+            let sh = cx.sheet_mut(sheet)?;
+            sh.merges.retain(|m| !past.iter().any(|new| new.intersects(m)));
+            sh.merges.extend(past);
+            Ok(())
+        })?;
+    }
     // Whole rows and columns take their heights (widths) and formats with them.
     if rows || cols {
         edit(s, |cx| {
