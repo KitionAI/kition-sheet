@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-whole-line-merges
+feature: sheet.edit.clipboard
+intent: >-
+  A whole row or column copied and pasted brings its merged areas, and takes away those in its way.
+  The copy ended at the last value, so a merged area past it was left out and an old one stayed.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/src/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-engine
+      filter: whole_rows_and_columns_are_pasted_with_their_merged_areas
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2026-12-27"

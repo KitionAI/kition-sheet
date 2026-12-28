@@ -1707,6 +1707,34 @@ fn a_dragged_merged_area_replaces_the_one_it_lands_on() {
     assert_eq!(merges(&s), ["A5:C5", "A6:C6", "B2:C2", "C3:D3"]);
 }
 
+/// The copy of a whole row or column ended at the last value: a merged area past it was left out, and
+/// one that it lands on stayed.
+#[test]
+fn whole_rows_and_columns_are_pasted_with_their_merged_areas() {
+    let merges = |s: &Session| {
+        let mut all: Vec<String> = s.doc().unwrap().wb.active().unwrap().merges.iter().map(|m| m.a1()).collect();
+        all.sort();
+        all
+    };
+    for (command, left) in [("edit.copy", vec!["A5:C5", "A6:C6"]), ("edit.cut", vec!["A6:C6"])] {
+        let mut s = s();
+        s.execute("cell.set", json!({"cell": "A5", "value": "Title"})).unwrap();
+        s.execute("cell.merge", json!({"range": "A5:C5"})).unwrap();
+        s.execute("cell.merge", json!({"range": "B6:E6"})).unwrap();
+        s.execute(command, json!({"range": "5:5"})).unwrap();
+        s.execute("edit.paste", json!({"at": "A6"})).unwrap();
+        assert_eq!(merges(&s), left, "{command}");
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(merges(&s), ["A5:C5", "B6:E6"], "{command}");
+    }
+    let mut s = s();
+    s.execute("cell.set", json!({"cell": "A1", "value": "Title"})).unwrap();
+    s.execute("cell.merge", json!({"range": "A1:B4"})).unwrap();
+    s.execute("edit.copy", json!({"range": "A:B"})).unwrap();
+    s.execute("edit.paste", json!({"at": "D1"})).unwrap();
+    assert_eq!(merges(&s), ["A1:B4", "D1:E4"]);
+}
+
 #[test]
 fn dragged_cells_take_their_pictures_and_merged_areas_once() {
     let alt = |s: &Session, at: &str| cell_picture(s, at).map(|p| p.alt.clone());

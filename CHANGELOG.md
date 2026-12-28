@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A copied row or column is pasted with all its merged areas, also those past its last value, and
+  takes away the ones in its way.
 - A filter list counts values and blanks all the way to the last row of the sheet.
 - A sort with a range can go ahead after someone changes a link outside the cells being sorted.
 - Formula results over 32,767 UTF-16 units give `#VALUE!` in the affected cells. Other cells in the same array keep their results.

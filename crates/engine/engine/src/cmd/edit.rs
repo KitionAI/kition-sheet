@@ -994,6 +994,8 @@ fn copy_impl(s: &mut Session, p: &Json, cut: bool) -> Result<Json> {
     let Some(sh) = d.wb.sheet(sheet) else { return Err(EngineError::NoDocument) };
     let range = if range.is_full_cols() || range.is_full_rows() {
         let used = sh.used_range().unwrap_or(RangeRef::cell(range.start));
+        // A merged area can go on past the last value.
+        let used = sh.merges.iter().filter(|m| !m.is_full_cols()).fold(used, |used, m| used.union(m));
         range.intersection(&used.union(&RangeRef::cell(range.start))).unwrap_or(range)
     } else {
         range
