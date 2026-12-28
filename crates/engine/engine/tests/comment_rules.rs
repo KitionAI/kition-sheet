@@ -327,3 +327,19 @@ fn a_step_run_for_the_person_writes_with_the_persons_name() {
     let names: Vec<String> = listed(&mut s, "B2").into_iter().map(|(_, name, _)| name).collect();
     assert_eq!(names, ["Ann Lee", "claude-code-x3k9", "Helper"]);
 }
+
+#[test]
+fn dragging_over_a_thread_moves_it_once() {
+    let mut s = session();
+    run(&mut s, "comment.add", json!({"cell": "A1", "body": "first", "author": "Ann"}));
+    run(&mut s, "comment.reply", json!({"cell": "A1", "body": "reply", "author": "Bo"}));
+    run(&mut s, "comment.addNote", json!({"cell": "A2", "body": "second"}));
+    run(&mut s, "edit.moveCells", json!({"from": "A1:A2", "to": "A2"}));
+    assert_eq!(comment(&s, "A1"), None);
+    assert_eq!(comment(&s, "A2"), Some(vec!["first".to_owned(), "reply".to_owned()]));
+    assert_eq!(comment(&s, "A3"), Some(vec!["second".to_owned()]));
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(comment(&s, "A1"), Some(vec!["first".to_owned(), "reply".to_owned()]));
+    assert_eq!(comment(&s, "A2"), Some(vec!["second".to_owned()]));
+    assert_eq!(comment(&s, "A3"), None);
+}

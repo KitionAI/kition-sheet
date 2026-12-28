@@ -1685,6 +1685,24 @@ fn cell_picture(s: &Session, at: &str) -> Option<std::sync::Arc<kition_sheet_mod
 }
 
 #[test]
+fn dragged_cells_take_their_pictures_and_merged_areas_once() {
+    let alt = |s: &Session, at: &str| cell_picture(s, at).map(|p| p.alt.clone());
+    for (to, landed) in [("A2", ["A2", "A3"]), ("D5", ["D5", "D6"])] {
+        let mut s = s();
+        insert_cell_picture(&mut s, "A1", "first");
+        insert_cell_picture(&mut s, "A2", "second");
+        s.execute("cell.merge", json!({"range": "B1:C1"})).unwrap();
+        s.execute("edit.moveCells", json!({"from": "A1:C2", "to": to})).unwrap();
+        assert_eq!(landed.map(|at| alt(&s, at)), [Some("first".to_string()), Some("second".to_string())], "{to}");
+        assert_eq!(alt(&s, "A1"), None, "{to}");
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().cell_pictures.len(), 2, "{to}");
+        assert_eq!(s.doc().unwrap().wb.active().unwrap().merges.len(), 1, "{to}");
+        s.execute("edit.undo", json!({})).unwrap();
+        assert_eq!(["A1", "A2"].map(|at| alt(&s, at)), [Some("first".to_string()), Some("second".to_string())], "{to}");
+    }
+}
+
+#[test]
 fn cell_picture_insert_validates_content_preserves_style_and_replaces_with_undo() {
     let mut s = s();
     s.execute("cell.set", json!({"cell": "B2", "input": "old"})).unwrap();
@@ -1972,7 +1990,7 @@ struct Unsynced(Session);
 
 impl Unsynced {
     fn execute(&mut self, id: &str, params: serde_json::Value) -> crate::Result<serde_json::Value> {
-        self.0.execute_command(id, params, false)
+        self.0.execute_command(id, params, false, None)
     }
 }
 

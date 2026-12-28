@@ -1,0 +1,15 @@
+format: 1
+id: regressions/issue-dragged-cell-pictures
+feature: sheet.edit.clipboard
+intent: >-
+  Dragging cells takes the pictures inside them along, and each merged area once, also when the
+  block lands on part of its own range. The pictures were lost.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: "two pictures in cells and a merged area, dragged one row down", license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, filter: dragged_cells_take_their_pictures_and_merged_areas_once }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-26
+feature: sheet.review.comments
+intent: >-
+  Dragging a block over its own cells moves each note and thread once, including replies.
+layer: gate
+dimension: function
+source: { kind: issue, from: Kition Sheet regression suite, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: comment_rules, filter: dragging_over_a_thread_moves_it_once }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

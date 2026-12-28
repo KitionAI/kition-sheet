@@ -736,3 +736,17 @@ fn a_call_is_not_refused_for_what_is_selected() {
     assert!(grey(&s, "table.insert"));
     run(&mut s, "table.insert", json!({ "range": "A1:B3" }));
 }
+
+#[test]
+fn undo_of_a_named_sort_keeps_the_view() {
+    let mut s = book(&[]);
+    run(&mut s, "select.set", json!({"range": "D6:E8"}));
+    let view = s.editor_state().unwrap();
+    let before = s.doc().unwrap().wb.sheets[1].clone();
+    run(&mut s, "data.sort", json!({"range": "Words!A1:C5", "keys": [{"column": "B"}]}));
+    for (command, sorted) in [("edit.undo", false), ("edit.redo", true)] {
+        run(&mut s, command, json!({}));
+        assert_eq!(s.editor_state().unwrap(), view, "{command}");
+        assert_eq!(s.doc().unwrap().wb.sheets[1].cells != before.cells, sorted);
+    }
+}

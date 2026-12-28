@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-cut-paste-link
+feature: sheet.edit.clipboard
+intent: >-
+  Paste Link after a cut leaves the source in place and refuses to overwrite it.
+layer: gate
+dimension: data-safety
+source: { kind: synthetic, from: crates/engine/engine/tests/paste_links.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: paste_link_after_a_cut_keeps_the_source }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-undo-on-another-sheet
+feature: sheet.edit.clipboard
+intent: >-
+  Undo and Redo of a sort on another sheet leave the active sheet and selection in place.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/named_sheet.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: named_sheet, filter: undo_of_a_named_sort_keeps_the_view }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

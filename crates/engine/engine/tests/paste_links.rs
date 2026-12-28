@@ -111,3 +111,30 @@ fn paste_link_makes_no_copy_of_the_hyperlink() {
     assert_eq!(run(&mut s, "cell.get", json!({"cell": "C1"}))["formula"], json!("=A1"));
     assert_eq!(links(&s, "Sheet1"), ["A1 https://example.com/pen", "A2 https://example.com/ink"]);
 }
+
+#[test]
+fn paste_link_after_a_cut_keeps_the_source() {
+    let mut s = linked();
+    run(&mut s, "edit.cut", json!({"range": "A1:A2"}));
+    assert!(s.execute("edit.pasteSpecial", json!({"at": "A2", "link": true})).is_err());
+    assert!(s.execute("edit.pasteSpecial", json!({"at": "A2", "what": "formulas", "link": true})).is_err());
+    run(&mut s, "edit.pasteSpecial", json!({"at": "C1", "link": true}));
+    assert_eq!(links(&s, "Sheet1"), ["A1 https://example.com/pen", "A2 https://example.com/ink"]);
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "C1"}))["formula"], "=A1");
+    let text = |cell: &str| s.doc().unwrap().wb.active().unwrap().value(CellRef::parse(cell).unwrap()).to_text().unwrap();
+    assert_eq!(["A1", "A2", "C1", "C2"].map(text), ["Pen", "Ink", "Pen", "Ink"]);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(links(&s, "Sheet1").len(), 2);
+}
+
+#[test]
+fn paste_link_removes_the_old_destination_link() {
+    let mut s = linked();
+    let before = links(&s, "Sheet1");
+    run(&mut s, "edit.copy", json!({"range": "A3:A4"}));
+    run(&mut s, "edit.pasteSpecial", json!({"at": "A1", "link": true, "skipBlanks": true}));
+    assert_eq!(run(&mut s, "cell.get", json!({"cell": "A1"}))["formula"], "=A3");
+    assert_eq!(links(&s, "Sheet1"), ["A2 https://example.com/ink"]);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(links(&s, "Sheet1"), before);
+}

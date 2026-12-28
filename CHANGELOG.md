@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- A filter list counts values and blanks all the way to the last row of the sheet.
+- A sort with a range can go ahead after someone changes a link outside the cells being sorted.
+- Formula results over 32,767 UTF-16 units give `#VALUE!` in the affected cells. Other cells in the same array keep their results.
+- Paste Link clears the old hyperlink where it writes a formula.
+- Undo and Redo keep the current sheet and selection when a command worked on another sheet.
+- Deleting all columns of a filter shows the rows it excluded unless another filter still excludes them. Turning off a filter leaves rows outside it alone.
+- Undo restores a deleted row or column after the file is read again without line ids. Changes to the cells below or beside it stay.
+- When you drag cells over part of the same range, each note, thread and merged area moves once.
+- Dragged cells keep the pictures inside them. The pictures were lost.
+- Paste Link after a cut keeps the source cells and links to them. It refuses a destination that overlaps the cut cells.
+
 ## 0.2.2026122801
 
 - Smart Fill skips blank cells above the first example. It could fill a heading with data.

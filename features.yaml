@@ -93,6 +93,7 @@ features:
       - regressions/issue-table-duplicates
       - regressions/issue-table-necessity
       - regressions/issue-table-import-sheet
+      - regressions/issue-undo-row-after-reread
     since: "2026-11-17"
   - id: sheet.agent.clear-metadata
     title: Clear selected sparse metadata outside cell extents
@@ -1012,7 +1013,7 @@ features:
     paths: [crates/engine/engine/src/cmd/edit.rs, crates/engine/engine/src/html_table.rs, bindings/wasm/src/collab.rs, bindings/wasm/src/lib.rs, crates/engine/engine/src/cmd/drawing.rs, web/src/App.tsx]
     target: "Excel"
     gap: Copy and paste by key, and pasting another spreadsheet's HTML table, are shown in the editor; undo, redo and paste special are not, and no case reopens a pasted table after saving.
-    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block]
+    cases: [regressions/issue-paste-html, regressions/issue-clipboard-keys, regressions/issue-agent-clipboard, regressions/issue-paste-names-sheet, regressions/issue-cut-same-text, regressions/issue-paste-links, regressions/issue-host-change-in-person-undo, regressions/issue-links-of-a-moved-block, regressions/issue-cut-paste-link, regressions/issue-undo-on-another-sheet, regressions/issue-paste-link-destination, regressions/issue-dragged-cell-pictures]
     since: "2026-11-17"
   - id: sheet.edit.fill-clear
     title: "Fill down, right, up, left, series, AutoFill and smart fill; clear contents, formats, comments and links"
@@ -1222,6 +1223,7 @@ features:
       - sheet.review.comments/agent
       - regressions/issue-answer-to-a-lost-thread
       - regressions/issue-comments-on-their-sheet
+      - regressions/issue-26
     since: "2026-11-17"
   - id: sheet.review.host-comments
     title: "Comment on cells on a host that offers to keep comment threads (Kition One): the comments stay the workbook's own (Q3)"
@@ -1264,7 +1266,7 @@ features:
     paths: [crates/engine/engine/src/cmd/data.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/examples/perf.rs, crates/engine/engine/src/cmd/extra.rs]
     target: "Excel"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, sheet.data.sort-filter/save-reopen, regressions/issue-filter-after-a-sort, regressions/issue-new-filter-is-another, regressions/issue-text-filter-shows-dates, regressions/issue-filter-list-is-cut]
+    cases: [regressions/issue-table-filter-hidden-rows, regressions/issue-remove-duplicates, sheet.data.sort-filter/save-reopen, regressions/issue-filter-after-a-sort, regressions/issue-new-filter-is-another, regressions/issue-text-filter-shows-dates, regressions/issue-filter-list-is-cut, regressions/issue-last-filter-column, regressions/issue-sort-links-in-range, regressions/issue-filter-last-rows]
     since: "2026-11-17"
   - id: sheet.data.tools
     title: "Text to columns, data validation, outline, subtotals and consolidate"
@@ -1333,7 +1335,7 @@ features:
       - crates/engine/engine/tests/data/formula_oracle.tsv
     target: "WPS Office"
     gap: Results that depend on the locale (currency signs, d/m order, weekday and month names) follow Chinese and en-US conventions; the rows that depend on them carry documented zh-CN results. The long tail of statistical and engineering functions is checked by engine tests, not against reference results.
-    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept]
+    cases: [sheet.formulas.results/formula-table, regressions/issue-formula-precision, regressions/issue-today-fixed-date, regressions/issue-manual-results-kept, regressions/issue-formula-result-length]
     since: "2026-11-17"
   - id: sheet.formulas.references
     title: "References kept right through inserting, deleting, copying, cutting, sorting and sheet changes; recalculation, circular references and iterative calculation"

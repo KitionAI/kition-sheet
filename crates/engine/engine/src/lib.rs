@@ -474,11 +474,13 @@ impl Session {
     pub fn execute(&mut self, id: &str, mut params: Json) -> Result<Json> {
         let captured = self.capturing;
         let mut view = None;
+        let mut undo_view = None;
         if let Some(sheet) = cmd::elsewhere(self, id, &mut params)? {
             view = self.editor_state();
+            undo_view = self.active().map(|d| (d.wb.clone(), d.selection.clone()));
             self.show_sheet(sheet, None)?;
         }
-        let result = self.execute_command(id, params, captured);
+        let result = self.execute_command(id, params, captured, undo_view);
         self.capturing = captured;
         self.sync_all_kdm(captured);
         if let Some(view) = view {
@@ -515,7 +517,7 @@ impl Session {
         result
     }
 
-    fn execute_command(&mut self, id: &str, params: Json, captured: bool) -> Result<Json> {
+    fn execute_command(&mut self, id: &str, params: Json, captured: bool, undo_view: Option<(Arc<Workbook>, Selection)>) -> Result<Json> {
         let spec = find_command(id).ok_or_else(|| EngineError::UnknownCommand(id.to_string()))?;
         if let Err(why) = (spec.enabled)(self, &params) {
             return Err(EngineError::Disabled(id.to_string(), why));
@@ -621,6 +623,8 @@ impl Session {
             && !Arc::ptr_eq(&d.wb, &wb)
         {
             if let Some(scope) = scope {
+                // A temporary switch to the target sheet belongs only to this call.
+                let (wb, sel) = undo_view.unwrap_or((wb, sel));
                 d.push_undo(HistoryEntry { label: spec.label.trim_end_matches('…').to_string(), wb, selection: sel, steps: 0, scope });
             }
             d.revision += 1;

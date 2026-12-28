@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-paste-link-destination
+feature: sheet.edit.clipboard
+intent: >-
+  Paste Link removes the destination hyperlink only where a formula is written. Undo restores it.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/paste_links.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: paste_links, filter: paste_link_removes_the_old_destination_link }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"
