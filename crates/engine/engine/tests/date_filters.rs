@@ -235,3 +235,29 @@ fn a_condition_stays_with_its_column() {
         assert_eq!(run(&mut s, "data.filterValues", json!({"cell": "B1"}))["criterion"]["period"], json!("december"));
     });
 }
+
+#[test]
+fn deleting_all_filtered_columns_releases_the_rows() {
+    on_both(|mut s| {
+        run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "december"}}));
+        run(&mut s, "row.hide", json!({"rows": "2:2"}));
+        run(&mut s, "row.hide", json!({"rows": "9:9"}));
+        assert_eq!(hidden(&s), [2, 3, 5, 6, 7, 9]);
+        run(&mut s, "column.delete", json!({"cols": "A:B"}));
+        assert_eq!(hidden(&s), [2, 9]);
+        run(&mut s, "edit.undo", json!({}));
+        assert_eq!(hidden(&s), [2, 3, 5, 6, 7, 9]);
+    });
+}
+
+#[test]
+fn turning_off_a_filter_leaves_rows_outside_it_hidden() {
+    let mut s = dated();
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    run(&mut s, "data.filterBy", json!({"cell": "B1", "criterion": {"kind": "timePeriod", "period": "december"}}));
+    run(&mut s, "row.hide", json!({"rows": "9:9"}));
+    run(&mut s, "data.filter", json!({"range": "A1:B7"}));
+    assert_eq!(hidden(&s), [9]);
+    run(&mut s, "edit.undo", json!({}));
+    assert_eq!(hidden(&s), [3, 5, 6, 7, 9]);
+}

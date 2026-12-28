@@ -805,6 +805,21 @@ async fn a_name_holds_the_sheet_its_reference_takes() {
     f.shutdown().await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sort_keeps_a_changed_link_outside_its_range() {
+    let f = Fixture::new();
+    let link = |target: &str| ("link.insert", json!({"cell":"Data!A10","target":target}));
+    f.colleague(&[link("https://example.com/old")]);
+    let basis = f.basis().await;
+    f.colleague(&[link("https://example.com/new")]);
+    f.run(basis, "data.sort", json!({"range":"Data!A5:B8","header":false,"keys":[{"column":"B","order":"desc"}]})).await.unwrap();
+    assert_eq!(f.cell("A5"), "row8");
+    let (wb, _) = kition_sheet_engine::io::open_bytes("Book.xlsx", &f.bytes()).unwrap();
+    let at = kition_sheet_engine::core::CellRef::parse("A10").unwrap();
+    assert_eq!(wb.active().unwrap().hyperlinks.get(&at).unwrap().target, "https://example.com/new");
+    f.shutdown().await;
+}
+
 /// A sort moves the cells' links: one a colleague put on a sorted row since the read is a change the
 /// sort was not planned with.
 #[tokio::test(flavor = "multi_thread")]

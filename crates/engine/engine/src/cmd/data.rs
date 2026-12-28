@@ -194,8 +194,8 @@ fn quick_sort(s: &mut Session, p: &Json, asc: bool) -> Result<Json> {
     };
     let d = s.doc()?;
     let sh = d.wb.active().ok_or(EngineError::NoDocument)?;
-    let header = guess_header(&d.wb, sh, r);
-    do_sort(s, r, header, vec![SortKey { col, desc: !asc, by: "values".into(), list: None }], false, false)
+    let body = sort_body(&d.wb, sh, r, None, false);
+    do_sort(s, body, vec![SortKey { col, desc: !asc, by: "values".into(), list: None }], false, false)
 }
 
 fn sort(s: &mut Session, p: &Json) -> Result<Json> {
@@ -250,17 +250,23 @@ fn sort(s: &mut Session, p: &Json) -> Result<Json> {
     if keys.len() > 64 {
         return Err(bad("data.sort", "too many sort levels (64 max)"));
     }
-    do_sort(s, r, header, keys, by_cols, case)
+    let body = sort_body(&d.wb, sh, r, Some(header), by_cols);
+    do_sort(s, body, keys, by_cols, case)
 }
 
-fn do_sort(s: &mut Session, r: RangeRef, header: bool, keys: Vec<SortKey>, by_cols: bool, case: bool) -> Result<Json> {
-    let body = if by_cols {
+/// The cells a sort can move, excluding the header along the sorted axis.
+pub fn sort_body(wb: &Workbook, sh: &Sheet, r: RangeRef, header: Option<bool>, by_cols: bool) -> RangeRef {
+    let header = header.unwrap_or_else(|| guess_header(wb, sh, r));
+    if by_cols {
         if header && r.width() > 1 { RangeRef::new(CellRef::new(r.start.row, r.start.col + 1), r.end) } else { r }
     } else if header && r.height() > 1 {
         RangeRef::new(CellRef::new(r.start.row + 1, r.start.col), r.end)
     } else {
         r
-    };
+    }
+}
+
+fn do_sort(s: &mut Session, body: RangeRef, keys: Vec<SortKey>, by_cols: bool, case: bool) -> Result<Json> {
     if body.count() > 20_000_000 {
         return Err(bad("data.sort", "range too large"));
     }
@@ -512,9 +518,14 @@ fn toggle_filter(s: &mut Session, p: &Json) -> Result<Json> {
     if has {
         return edit(s, |cx| {
             let sh = cx.sheet_mut(sheet)?;
-            sh.autofilter = None;
-            for info in sh.rows.values_mut() {
-                info.hidden = false;
+            if let Some(filter) = sh.autofilter.take()
+                && !filter.criteria.is_empty()
+            {
+                for (&row, info) in &mut sh.rows {
+                    if filter.range.start.row < row && row <= filter.range.end.row {
+                        info.hidden = false;
+                    }
+                }
             }
             cx.structural = true;
             Ok(json!({"filter": false}))
@@ -918,13 +929,42 @@ pub(crate) fn reapply_criteria(wb: &mut Workbook, sheet: usize) {
     }
 }
 
-/// Applies again each filter that had more criteria among `before`: a column was deleted, and the rows
-/// that only its criterion hid show.
-pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &[FilterScope]) {
+/// A deleted column may take the entire filter with it. Check its rows while we still
+/// have the old values, and leave rows hidden by another filter alone.
+pub(crate) fn show_unfiltered(wb: &mut Workbook, sheet: usize, before: &Workbook) {
+    let (Some(old), Some(sh)) = (before.sheet(sheet), wb.sheet(sheet)) else { return };
+    let now = filter_scopes(sh);
+    let mut show = std::collections::HashSet::new();
+    for was in filter_scopes(old).into_iter().filter(|f| !f.criteria.is_empty()) {
+        if let Some(scope) = now.iter().find(|f| f.table == was.table) {
+            if scope.criteria.len() < was.criteria.len() {
+                apply_scope(wb, sheet, scope);
+            }
+            continue;
+        }
+        for (row, fails) in filtered_rows(before, old, was.range, &was.criteria) {
+            if fails && old.is_row_hidden(row) {
+                show.insert(row);
+            }
+        }
+    }
+    if show.is_empty() {
+        return;
+    }
     let Some(sh) = wb.sheet(sheet) else { return };
-    let lost = |now: &FilterScope| before.iter().any(|was| was.table == now.table && was.criteria.len() > now.criteria.len());
-    for scope in filter_scopes(sh).into_iter().filter(lost) {
-        apply_scope(wb, sheet, &scope);
+    for scope in now.iter().filter(|f| !f.criteria.is_empty()) {
+        for (row, fails) in filtered_rows(wb, sh, scope.range, &scope.criteria) {
+            if fails {
+                show.remove(&row);
+            }
+        }
+    }
+    if let Some(sh) = wb.sheet_mut(sheet) {
+        for row in show {
+            if let Some(info) = sh.rows.get_mut(&row) {
+                info.hidden = false;
+            }
+        }
     }
 }
 
@@ -1061,8 +1101,7 @@ pub fn column_values(wb: &Workbook, sh: &Sheet, scope: &FilterScope, col: u32) -
         None => true,
     };
     let (mut blanks, mut numbers, mut texts, mut dates, mut unlisted) = (0u32, 0u32, 0u32, 0u32, 0u32);
-    let last = scope.range.end.row.min(scope.range.start.row.saturating_add(1_000_000));
-    for row in scope.range.start.row + 1..=last {
+    for row in scope.range.start.row + 1..=scope.range.end.row {
         let c = CellRef::new(row, col);
         let v = sh.value(c);
         if v.is_empty() {

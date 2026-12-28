@@ -67,6 +67,21 @@ fn a_long_list_counts_every_row_and_says_what_it_leaves_out() {
 }
 
 #[test]
+fn a_full_column_filter_counts_the_last_rows() {
+    let mut s = Session::new();
+    s.new_workbook();
+    let mut rows = vec![json!(["Code"])];
+    rows.extend((0..10_000).map(|n| json!([format!("v{n:05}")])));
+    run(&mut s, "range.setValues", json!({"range": "A1", "values": rows}));
+    run(&mut s, "range.setValues", json!({"range": "A1048575", "values": [["other"], ["v00007"]]}));
+    run(&mut s, "data.filter", json!({"range": "A1:A1048576"}));
+    let answer = run(&mut s, "data.filterValues", json!({"cell": "A1"}));
+    assert_eq!(answer["unlisted"], 1);
+    assert_eq!(answer["values"][7]["count"], 2);
+    assert_eq!(answer["blanks"]["count"], 1_048_576 - 1 - 10_002);
+}
+
+#[test]
 fn a_table_filters_by_values_and_conditions_and_clears() {
     let mut s = fruit();
     run(&mut s, "data.filterBy", json!({"cell": "A1", "values": ["苹果"]}));

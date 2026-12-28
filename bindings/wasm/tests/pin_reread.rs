@@ -333,3 +333,25 @@ fn the_comments_of_a_file_without_a_place_for_them_stay_on_their_sheet() {
     let mut again = SheetDocument::open_with_kdm_state("Book.ods", &ods(&[("Actual", "two")]), &stored, &blobs).unwrap();
     assert_eq!(sorted(&mut again), [on("Actual!A1", false, "Of what was")]);
 }
+
+#[test]
+fn a_sort_checks_links_only_in_its_body() {
+    for (orientation, header) in [("rows", "B1"), ("columns", "A2")] {
+        let mut doc = SheetDocument::create("Book.xlsx", 0, 0).unwrap();
+        for cell in ["B2", "D4", header] {
+            doc.execute("link.insert", json!({"cell":cell, "target":"https://example.com/old"})).unwrap();
+        }
+        doc.version().unwrap();
+        let params = json!({"range":"A1:C3","header":true,"orientation":orientation,"keys":[{"column":"B","row":2}]});
+        let held = doc.under_step("data.sort", &params, &Default::default()).unwrap().unwrap();
+        let premise = held.content.iter().find(|p| p.field == "~sortObjects").unwrap();
+        assert!(!held.premises.iter().any(|p| p.fields.iter().flatten().any(|f| f == "~sortObjects")));
+        let old = doc.derived(std::slice::from_ref(&premise.id), &["sortObjects".into()]).unwrap();
+        let before = old.iter().find(|v| v.id == premise.id).unwrap().values["sortObjects"].clone();
+        let ask = kition_kit::ContentAsk { premise: premise.clone(), before, step: Default::default() };
+        for (cell, conflict) in [("D4", false), (header, false), ("B2", true)] {
+            doc.execute("link.insert", json!({"cell":cell, "target":"https://example.com/new"})).unwrap();
+            assert_eq!(doc.content_at(&ask, &NoBlobs).unwrap(), Some(conflict), "{orientation} {cell}");
+        }
+    }
+}

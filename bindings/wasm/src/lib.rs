@@ -3051,7 +3051,11 @@ impl KitDocument for SheetDocument {
     fn under_step(&self, command: &str, params: &Json, _step: &kition_kit::PremiseStep) -> Result<Option<kition_kit::Under>, String> {
         // The engine describes logical coordinate windows. The SDK's stored-list
         // guard needs historical coverage because empty axes materialize lazily.
-        self.under(command, params)?.map(|under| self.logical_axis_premises(under)).transpose()
+        let Some(mut under) = self.under(command, params)? else { return Ok(None) };
+        if matches!(command, "data.sort" | "data.sortAscending" | "data.sortDescending") {
+            self.sort_region(command, params, &mut under)?;
+        }
+        self.logical_axis_premises(under).map(Some)
     }
 
     fn covered(&self, command: &str, params: &Json, objects: &[kition_kit::CoveredAsk]) -> Result<Option<kition_kit::CoveredAt>, String> {
@@ -3064,6 +3068,9 @@ impl KitDocument for SheetDocument {
     }
 
     fn content_at(&self, ask: &kition_kit::ContentAsk, _history: &dyn kition_kit::HistoricalBlobs) -> Result<Option<bool>, String> {
+        if ask.premise.field == "~sortObjects" {
+            return self.sort_content_at(ask);
+        }
         self.axis_content_at(ask)
     }
 

@@ -751,11 +751,11 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
     for &(at, count) in &runs {
         check_lines_protection(s, p, axis, at, count, false)?;
     }
+    let before = s.doc()?.wb.clone();
     let out = edit(s, |cx| {
         let name = cx.wb.sheet(sheet).map(|s| s.name.clone()).unwrap_or_default();
         cx.protection_checked = true;
         cx.moves_only = true;
-        let filters = cx.wb.sheet(sheet).map(super::data::filter_scopes).unwrap_or_default();
         for &(at, count) in &runs {
             let block = match axis {
                 Axis::Rows => RangeRef::rows(at, (at + count - 1).min(MAX_ROWS - 1)),
@@ -775,7 +775,9 @@ pub(super) fn delete_lines(s: &mut Session, p: &Json, axis: Axis) -> Result<Json
             rewrite(&mut cx.wb, &name, &e);
             cx.log_structure(sheet, &e);
         }
-        super::data::show_unfiltered(&mut cx.wb, sheet, &filters);
+        if axis == Axis::Cols {
+            super::data::show_unfiltered(&mut cx.wb, sheet, &before);
+        }
         cx.structural = true;
         Ok(Json::Null)
     })?;

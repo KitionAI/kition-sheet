@@ -384,10 +384,13 @@ impl SheetDocument {
                     .chain(sheet.shapes.iter().map(|object| (object.id, object.anchor)))
                     .filter(|(_, anchor)| anchor.mode != kition_sheet_engine::model::AnchorMode::Absolute)
                     .collect();
-                // A cell's link goes with it, and one of a cell the body gets goes away.
-                let links: Vec<_> = sheet.hyperlinks.iter().collect();
-                let carried = serde_json::to_vec(&(anchors, links)).map_err(|e| e.to_string())?;
-                values.insert("sortObjects".into(), json!(kition_kit::session::sha256_hex(&carried)));
+                let anchors = kition_kit::session::sha256_hex(&serde_json::to_vec(&anchors).map_err(|e| e.to_string())?);
+                let mut links = serde_json::Map::new();
+                for (at, link) in &sheet.hyperlinks {
+                    let bytes = serde_json::to_vec(link).map_err(|e| e.to_string())?;
+                    links.insert(at.a1(), json!(kition_kit::session::sha256_hex(&bytes)));
+                }
+                values.insert("sortObjects".into(), json!({"anchors": anchors, "links": links}));
             }
             if !values.is_empty() {
                 found.push(DerivedValues { id, values });
@@ -413,6 +416,34 @@ impl SheetDocument {
             }
         }
         Ok(unique)
+    }
+
+    /// A sort held by address needs the links in its body, including empty destinations.
+    pub(crate) fn sort_region(&self, command: &str, params: &Value, under: &mut Under) -> Result<(), String> {
+        let Some(range) = params.get("range").and_then(Value::as_str).and_then(area) else { return Ok(()) };
+        let wb = &self.doc_state()?.wb;
+        for premise in &mut under.premises {
+            let Some(fields) = premise.fields.as_mut().filter(|fields| fields.iter().any(|f| f == "~sortObjects")) else { continue };
+            let sheet = wb.sheets.iter().find(|sh| premise.id == ids::sheet_tool_id(sh)).ok_or("missing sort sheet")?;
+            let header = params.get("header").and_then(Value::as_bool).filter(|_| command == "data.sort");
+            let by_cols = command == "data.sort" && params["orientation"] == "columns";
+            let body = kition_sheet_engine::cmd::data::sort_body(wb, sheet, range, header, by_cols);
+            fields.retain(|f| f != "~sortObjects");
+            under.content.push(kition_kit::ContentPremise { id: premise.id.clone(), field: "~sortObjects".into(), region: json!(body.a1()) });
+        }
+        Ok(())
+    }
+
+    pub(crate) fn sort_content_at(&self, ask: &kition_kit::ContentAsk) -> Result<Option<bool>, String> {
+        let Some(body) = ask.premise.region.as_str().and_then(area) else { return Ok(None) };
+        let values = self.premise_derived(std::slice::from_ref(&ask.premise.id), &["sortObjects".into()])?;
+        let Some(now) = values.iter().find(|v| v.id == ask.premise.id).and_then(|v| v.values.get("sortObjects")) else { return Ok(None) };
+        let (Some(old_links), Some(links)) = (ask.before["links"].as_object(), now["links"].as_object()) else { return Ok(None) };
+        let changed = old_links
+            .keys()
+            .chain(links.keys())
+            .any(|key| old_links.get(key) != links.get(key) && kition_sheet_engine::core::CellRef::parse(key).is_none_or(|at| body.contains(at)));
+        Ok(Some(changed || ask.before["anchors"] != now["anchors"]))
     }
 
     pub(crate) fn premise_covered(&self, command: &str, params: &Value, objects: &[CoveredAsk]) -> Result<Option<CoveredAt>, String> {

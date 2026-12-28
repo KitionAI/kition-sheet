@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-sort-links-in-range
+feature: sheet.data.sort-filter
+intent: >-
+  A sort checks links in the cells it moves. Changes to links in the header or outside the range do not block it.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: bindings/headless/tests/outside_writer.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-kit, test: pin_reread, filter: a_sort_checks_links_only_in_its_body }
+  - cargo-test: { package: kition-sheet, test: outside_writer, filter: a_sort_keeps_a_changed_link_outside_its_range }
+  - cargo-test: { package: kition-sheet, test: outside_writer, filter: a_sort_holds_the_links_it_moves }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"

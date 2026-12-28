@@ -1,0 +1,14 @@
+format: 1
+id: regressions/issue-filter-last-rows
+feature: sheet.data.sort-filter
+intent: >-
+  A filter counts listed values, unlisted values and blanks through the last row of the sheet.
+layer: gate
+dimension: function
+source: { kind: synthetic, from: crates/engine/engine/tests/table_filter.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-sheet-engine, test: table_filter, filter: a_full_column_filter_counts_the_last_rows }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-27"
