@@ -346,7 +346,9 @@ Each step lands on its own sheet; nothing else moves.
   or deleted rows change; ids (`sheet:2`, `drawing:5`) do not.
 - **Merges:** a merge keeps only its top-left value and clears the rest: read `cleared` in the answer
   of `cell.merge`. A range that covers only part of merged cells is refused: `cell.unmerge` them
-  first, or merge the whole range.
+  first, or merge the whole range. A move, copy or paste that would hide a value or formula under a
+  merged cell is refused. Use the top-left cell or unmerge the destination first. Direct writes
+  with `range.setValues` can still address a covered cell, so check for merges before writing.
 
 ## Checks
 

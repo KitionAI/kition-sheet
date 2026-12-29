@@ -181,3 +181,82 @@ fn a_new_sheet_has_the_default_column_width_and_row_height() {
         sh.default_row_height
     );
 }
+
+#[test]
+fn merge_destination_keeps_the_source_and_rejects_hidden_values() {
+    for (command, params) in [
+        ("edit.moveCells", json!({"from":"C1","to":"B1"})),
+        ("edit.moveCells", json!({"from":"C1","to":"B1","copy":true})),
+        ("edit.paste", json!({"at":"B1"})),
+        ("edit.paste", json!({"at":"A1","text":"Heading\tHidden"})),
+        ("edit.paste", json!({"at":"B1","text":"=C1"})),
+    ] {
+        let mut s = session();
+        set(&mut s, "A1", "Heading");
+        set(&mut s, "C1", "Next");
+        set(&mut s, "C2", "=C1");
+        run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+        run(&mut s, "edit.cut", json!({"range":"C1"}));
+        let error = s.execute(command, params).unwrap_err().to_string();
+        assert!(error.contains("A1:B1"), "{command}: {error}");
+        assert_eq!(["A1", "B1", "C1"].map(|c| text(&s, c)), ["Heading", "", "Next"]);
+        assert_eq!(formula(&s, "C2"), "C1");
+        assert_eq!(sheet(&s).merges, [RangeRef::parse("A1:B1").unwrap()]);
+        // Retrying the cut in a free cell still works.
+        run(&mut s, "edit.paste", json!({"at":"D1"}));
+        assert_eq!([text(&s, "C1"), text(&s, "D1")], ["", "Next"]);
+        assert_eq!(formula(&s, "C2"), "D1");
+    }
+}
+
+#[test]
+fn merge_destination_allows_anchor_blank_and_replacement_merge() {
+    let mut s = session();
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    run(&mut s, "range.setValues", json!({"range":"A1","values":[["Heading",null]]}));
+    set(&mut s, "D1", "Another");
+    run(&mut s, "edit.moveCells", json!({"from":"D1","to":"A1"}));
+    assert_eq!(text(&s, "A1"), "Another");
+    set(&mut s, "D2", "Moved");
+    run(&mut s, "cell.merge", json!({"range":"D2:E2"}));
+    run(&mut s, "edit.moveCells", json!({"from":"D2:E2","to":"B1"}));
+    assert_eq!(sheet(&s).merges, [RangeRef::parse("B1:C1").unwrap()]);
+    assert_eq!(text(&s, "B1"), "Moved");
+}
+
+#[test]
+fn merge_destination_checks_the_actual_sheet_and_the_whole_block() {
+    let mut s = session();
+    set(&mut s, "A1", "Left");
+    set(&mut s, "B1", "Right");
+    run(&mut s, "sheet.insert", json!({"name":"Notes"}));
+    set(&mut s, "D2", "Title");
+    run(&mut s, "cell.merge", json!({"range":"D2:E2"}));
+    run(&mut s, "sheet.activate", json!({"sheet":"Sheet1"}));
+    run(&mut s, "edit.copy", json!({"range":"A1:B1"}));
+    assert!(s.execute("edit.paste", json!({"at":"Notes!D2"})).is_err());
+    let values = run(&mut s, "sheet.read", json!({"range":"Notes!D2:E2"}));
+    assert_eq!(values["values"], json!([["Title", null]]));
+    run(&mut s, "edit.paste", json!({"at":"D2"}));
+    assert_eq!(["D2", "E2"].map(|c| text(&s, c)), ["Left", "Right"]);
+}
+
+#[test]
+fn merge_destination_keeps_direct_writes_separate_from_clipboard_operations() {
+    let mut s = session();
+    set(&mut s, "A1", "Heading");
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    // An existing workbook can already hold a value under a heading.
+    set(&mut s, "B1", "120");
+    assert_eq!(text(&s, "B1"), "120");
+    run(&mut s, "range.setValues", json!({"range":"B1","values":[["120"]]}));
+    assert_eq!(text(&s, "B1"), "120");
+    // A second writer can change this cell directly. A move, even of an equal
+    // value, must not silently clear its source or overwrite the covered cell.
+    run(&mut s, "range.setValues", json!({"range":"B1","values":[[121]]}));
+    set(&mut s, "C1", "121");
+    assert!(s.execute("edit.moveCells", json!({"from":"C1","to":"B1"})).is_err());
+    assert_eq!([text(&s, "B1"), text(&s, "C1")], ["121", "121"]);
+    run(&mut s, "cell.unmerge", json!({"range":"A1:B1"}));
+    assert_eq!(text(&s, "B1"), "121");
+}

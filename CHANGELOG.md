@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moving, copying or pasting cells stops before a merged destination can hide a value or formula. A refused move leaves the source intact.
+
 ## 0.2.2026122821
 
 - A chart draws every kind of trendline (exponential, logarithmic, polynomial and moving average too) and error bars of a

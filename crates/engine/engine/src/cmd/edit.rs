@@ -1219,6 +1219,27 @@ fn select_pasted(cx: &mut Ctx<'_>, sheet: usize, area: RangeRef) {
     }
 }
 
+/// Check the staged sheet after incoming merges have replaced the ones they cover, before
+/// committing the edit. Only check pasted cells, as a paste can skip blanks and a text
+/// paste can have ragged rows. A formula may not have a calculated value yet.
+fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef) -> Result<()> {
+    let sheet = cx.wb.sheet(index).ok_or(EngineError::NoDocument)?;
+    for merged in &sheet.merges {
+        let Some(part) = merged.intersection(&area) else { continue };
+        for (at, cell) in sheet.cells.iter_range(part) {
+            if at == merged.start || (cell.formula.is_none() && cell.value.is_empty()) || !cx.changed.contains(&(index, at)) {
+                continue;
+            }
+            return Err(EngineError::Other(format!(
+                "The merged cells {} would hide the value at {}. Unmerge them first or choose another destination.",
+                merged.a1(),
+                at.a1()
+            )));
+        }
+    }
+    Ok(())
+}
+
 fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
     let sheet = sheet_of(s, p, "at")?;
     let at = cell_param(p, "at").unwrap_or(s.doc()?.selection.current().start);
@@ -1241,7 +1262,9 @@ fn paste_text(s: &mut Session, p: &Json, text: &str) -> Result<Json> {
             }
         }
         if h > 0 && w > 0 {
-            select_pasted(cx, sheet, RangeRef::new(at, at.offset_clamped(h as i64 - 1, w as i64 - 1)));
+            let area = RangeRef::new(at, at.offset_clamped(h as i64 - 1, w as i64 - 1));
+            check_merged_paste(cx, sheet, area)?;
+            select_pasted(cx, sheet, area);
         }
         Ok(())
     })?;
@@ -1728,6 +1751,9 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             let sh = cx.sheet_mut(dest_sheet)?;
             sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
             sh.merges.extend(landed);
+        }
+        if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {
+            check_merged_paste(cx, dest_sheet, area)?;
         }
         if cut_move {
             // References elsewhere to the moved block now point to its new place.
