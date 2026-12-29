@@ -1,8 +1,9 @@
 //! The fonts the kit brings as files (engine contract E9c; `fonts/<group>/<file>` in
 //! `resources.lock.json`): known before any of them is read, each asked for once text is set in it.
 
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use kition_fontbook::interim::InterimText;
 use kition_fontbook::kition_fonts::{
     ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, CALADEA_BOLD, CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD, CARLITO_BOLD_ITALIC,
     CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, TINOS_BOLD,
@@ -55,6 +56,29 @@ pub fn has_package_fonts() -> bool {
 /// Text is set in the font at `at` of [`PACKAGE`]: its file is asked for if it did not come yet.
 pub fn want_package_font(at: usize) {
     files().want(at);
+}
+
+/// `text` is set in the font at `at` of [`PACKAGE`] at `weight`: its file is asked for if it did not come
+/// yet, and the page draws the characters until it did ([`interim_text`]).
+pub fn want_package_text(at: usize, weight: u16, text: impl IntoIterator<Item = char>) {
+    files().want_text(at, weight, text);
+}
+
+/// The characters set in fonts still to come that the page did not draw yet (engine contract E9c). They are for
+/// the grid alone: a PDF is written with the fonts themselves.
+pub fn interim_text() -> Vec<InterimText> {
+    files().interim_text()
+}
+
+/// Takes characters the page drew for `file` at `weight` with a font of its system. Answers the font's place
+/// in [`PACKAGE`], or `None` when it took none.
+pub fn add_interim_glyphs(file: &str, weight: u16, glyphs: &[i32]) -> Option<usize> {
+    files().add_interim(file, weight, glyphs)
+}
+
+/// What the page drew for the font at `at` at `weight`, as a font file.
+pub fn interim_font(at: usize, weight: u16) -> Option<Arc<Vec<u8>>> {
+    files().interim(at, weight)
 }
 
 /// The files text needs that did not come yet, each `<group>/<file>`.

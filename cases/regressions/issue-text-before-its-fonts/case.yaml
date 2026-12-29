@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-text-before-its-fonts
+feature: sheet.editor.workbook-files
+intent: >-
+  A workbook opened over a slow connection stayed blank until its fonts were downloaded, or for three seconds.
+  The engine now says which characters wait for which font (engine contract E9c), letters and digits among them
+  and before the grid is painted, and the page draws them with a font of its system: the grid shows them as wide as
+  the fonts to come have them, bold drawn bold. A PDF is never set in them. The files are wanted as before, and
+  once they came the workbook looks as if nothing had stood in for them.
+layer: unit
+dimension: function
+source:
+  kind: synthetic
+  from: a workbook opened over a slow connection
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-sheet-kit
+      test: interim_fonts
+      filter: a_workbook_shows_its_text_before_its_fonts_came
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-28"
