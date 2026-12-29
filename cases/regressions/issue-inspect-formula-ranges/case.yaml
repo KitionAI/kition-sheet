@@ -15,5 +15,5 @@ steps:
   - cargo-test: { package: kition-sheet-kit, filter: inspect_keeps_all_rules_on_one_wide_row }
 expected:
   - { actual: "out:cargo-test", compare: exit, value: 0 }
-timeout_s: 300
+timeout_s: 60
 since: "2026-12-26"
