@@ -1219,7 +1219,7 @@ fn select_pasted(cx: &mut Ctx<'_>, sheet: usize, area: RangeRef) {
     }
 }
 
-/// Check the staged sheet after incoming merges have replaced the ones they cover, before
+/// Check the remaining destination merges before adding any carried by a full copy and
 /// committing the edit. Only check pasted cells, as a paste can skip blanks and a text
 /// paste can have ragged rows. A formula may not have a calculated value yet.
 fn check_merged_paste(cx: &Ctx<'_>, index: usize, area: RangeRef) -> Result<()> {
@@ -1741,6 +1741,7 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             }
         }
         // Merged areas inside the copied block travel with it.
+        let mut carried = Vec::new();
         if with_merges {
             let landed = tiled_merges(&merges, src.start, at, (tiles_r, tiles_c), (h, w));
             if what == What::All {
@@ -1750,10 +1751,19 @@ fn paste_with(s: &mut Session, p: &Json, take_along: bool) -> Result<Json> {
             }
             let sh = cx.sheet_mut(dest_sheet)?;
             sh.merges.retain(|x| !landed.iter().any(|m| x.intersects(m)));
-            sh.merges.extend(landed);
+            // A complete copy preserves the source merge, including any covered values
+            // in an imported workbook. A formats-only paste or calculation can hide new data.
+            if what == What::All && !link && !skip_blanks && op == "none" {
+                carried = landed;
+            } else {
+                sh.merges.extend(landed);
+            }
         }
         if !matches!(what, What::Comments | What::Validation | What::ColumnWidths) {
             check_merged_paste(cx, dest_sheet, area)?;
+        }
+        if !carried.is_empty() {
+            cx.sheet_mut(dest_sheet)?.merges.extend(carried);
         }
         if cut_move {
             // References elsewhere to the moved block now point to its new place.

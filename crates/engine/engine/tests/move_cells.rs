@@ -260,3 +260,45 @@ fn merge_destination_keeps_direct_writes_separate_from_clipboard_operations() {
     run(&mut s, "cell.unmerge", json!({"range":"A1:B1"}));
     assert_eq!(text(&s, "B1"), "121");
 }
+
+#[test]
+fn merge_destination_preserves_a_merge_copied_from_another_workbook() {
+    let mut source = session();
+    set(&mut source, "A1", "Name");
+    run(&mut source, "format.bold", json!({"range":"A1"}));
+    run(&mut source, "cell.merge", json!({"range":"A1:B1"}));
+    // Imported workbooks can retain another header under the merged heading.
+    set(&mut source, "B1", "Quantity");
+    set(&mut source, "D1", "TRUE");
+    run(&mut source, "checkbox.insert", json!({"range":"D1"}));
+    let copied = run(&mut source, "edit.copy", json!({"range":"A1:D2","html":true}));
+
+    let mut dest = session();
+    run(&mut dest, "select.set", json!({"range":"B3"}));
+    dest.execute("edit.paste", json!({"html":copied["html"],"text":copied["text"]})).unwrap();
+    assert_eq!(text(&dest, "B3"), "Name");
+    assert_eq!(sheet(&dest).merges, [RangeRef::parse("B3:C3").unwrap()]);
+    let wb = &dest.doc().unwrap().wb;
+    assert!(wb.styles.get(sheet(&dest).style_id(CellRef::parse("B3").unwrap())).font.bold);
+    let checkbox = CellRef::parse("E3").unwrap();
+    assert!(kition_sheet_engine::cmd::extra::is_checkbox(wb, wb.active_sheet, checkbox));
+    assert_eq!(sheet(&dest).value(checkbox), Value::Bool(true));
+    run(&mut dest, "cell.unmerge", json!({"range":"B3:C3"}));
+    assert_eq!(text(&dest, "C3"), "Quantity");
+}
+
+#[test]
+fn merge_destination_still_checks_other_cells_when_a_merge_travels_with_the_copy() {
+    let mut s = session();
+    set(&mut s, "A1", "Name");
+    run(&mut s, "cell.merge", json!({"range":"A1:B1"}));
+    set(&mut s, "B1", "Quantity");
+    set(&mut s, "D1", "Total");
+    set(&mut s, "C3", "Heading");
+    run(&mut s, "cell.merge", json!({"range":"C3:D3"}));
+    run(&mut s, "edit.copy", json!({"range":"A1:D1"}));
+    let error = s.execute("edit.paste", json!({"at":"A3"})).unwrap_err().to_string();
+    assert!(error.contains("C3:D3"), "{error}");
+    assert_eq!([text(&s, "A3"), text(&s, "C3"), text(&s, "D3")], ["", "Heading", ""]);
+    assert_eq!(sheet(&s).merges.len(), 2);
+}
