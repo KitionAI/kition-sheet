@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The suggested fix for a hidden value or overlapping merged cells names the affected sheet, so a heading at the same address on another sheet stays merged.
+
 ## 0.2.2026122821
 
 - A chart draws every kind of trendline (exponential, logarithmic, polynomial and moving average too) and error bars of a
