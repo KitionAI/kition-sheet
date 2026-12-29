@@ -18,8 +18,8 @@
  * its revision and its `inspect()`: the rule kit-editor's `agentSkipsUnchangedPaint` itself trusts),
  * so an agent's reads taken together still paint nothing.
  *
- * No longer needed: since `@kition/sdk` 0.5.2-stage.15 (kition-sdk b8fcc7d and 1515603) the
- * editor itself merges the areas every refresh since the last committed change owes, so a change's
+ * No longer needed: kit-editor (`@kition/base/editor`)
+ * itself merges the areas every refresh since the last committed change owes, so a change's
  * `damage` already covers all of them (the whole grid wins; the empty area adds nothing). On such a
  * build `repaintFor` stays correct: it only ever widens a multi-refresh change to the whole grid,
  * which repaints more, never less. It stays while the case regressions/issue-checkbox-paint-lost
