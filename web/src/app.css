@@ -298,7 +298,7 @@
 }
 
 /*
- * Tessera's Gallery as Tessera draws it. kit-editor's stylesheet (@kition/sdk 0.5.2-stage.41,
+ * Tessera's Gallery as Tessera draws it. kit-editor's stylesheet (@kition/base/editor/styles.css,
  * loaded after Tessera's) still has rules for an old ribbon gallery under the same class names
  * (.kui-gallery 60 px tall, flex; .kui-gallery-item 68 px wide, framed); no kit-editor component
  * draws them any more. These put Tessera's values back, and go once kit-editor drops those rules.

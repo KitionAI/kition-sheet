@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isEmpty, repaintFor } from './repaint.ts'
 
-// kit-editor's refresh as @kition/sdk 0.5.2 has it (kition-sdk
+// kit-editor's refresh as it was before it merged the areas itself (kition-base
 // packages/kit-editor/src/engine/useKitDocument.ts, `refresh`): each change adds 1 to the counter and
 // replaces the area. React applies the updaters of one render in order, so the canvas sees only the
 // last area of a batch.
