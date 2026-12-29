@@ -172,8 +172,10 @@ impl Used {
         let found = self.texts.iter().position(|text| (text.family.as_str(), text.bold, text.italic) == (family, bold, italic));
         let at = found.unwrap_or_else(|| {
             let mut characters = Characters::default();
-            // The room a cell has is counted in digits.
-            characters.insert('0');
+            // The room a cell has is counted in digits, and numbers are written with them.
+            for digit in '0'..='9' {
+                characters.insert(digit);
+            }
             self.texts.push(Text { family: family.to_owned(), bold, italic, characters, changed: true });
             self.texts.len() - 1
         });
@@ -181,10 +183,10 @@ impl Used {
         at
     }
 
-    /// Adds the characters of `text`, but for the ASCII ones: every font that draws text has those.
+    /// Adds the characters of `text`: the page draws them until their font came.
     fn characters(&mut self, at: usize, text: &str) {
         let Some(known) = self.texts.get_mut(at) else { return };
-        for c in text.chars().filter(|c| !c.is_ascii()) {
+        for c in text.chars().filter(|c| !c.is_control()) {
             known.changed |= known.characters.insert(c);
         }
     }

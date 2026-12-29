@@ -21,7 +21,10 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub use lent::{Lent, LentFace, lend, lent, lent_at};
-pub use package::{PACKAGE, add_package_font, fonts_from_package, has_package_fonts, want_package_font, wanted_package_fonts};
+pub use package::{
+    PACKAGE, add_interim_glyphs, add_package_font, fonts_from_package, has_package_fonts, interim_font, interim_text, want_package_font,
+    want_package_text, wanted_package_fonts,
+};
 pub use truetype::{TrueType, add_font};
 
 /// RGB colour, 0–255 per channel.

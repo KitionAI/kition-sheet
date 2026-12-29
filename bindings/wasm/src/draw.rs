@@ -1,12 +1,13 @@
 //! A small rasteriser for the grid: axis-aligned rectangles and lines, and single-line text with
 //! ab_glyph, into straight RGBA8: the in-page editor shows the grid as pixels, painted here.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Once, RwLock};
+use std::sync::{Mutex, MutexGuard, Once, PoisonError, RwLock};
 
 use ab_glyph::{CodepointIdIter, Font, FontArc, FontRef, FontVec, GlyphId, Outline, PxScale, ScaleFont, VariableFont};
 use kition_fontbook::PackagedFont;
-use kition_sheet_engine::pdf::{PACKAGE, want_package_font};
+use kition_sheet_engine::pdf::{PACKAGE, want_package_font, want_package_text};
 
 pub type Rgba = [u8; 4];
 
@@ -228,42 +229,96 @@ impl From<FontArc> for Fallback {
     }
 }
 
-/// A face the kit brings whose file did not come yet. It has the file's characters, gives each the
-/// room it takes before its font is there ([`PackagedFont::room_for`]) and draws nothing; the file is
-/// asked for once text is measured or drawn in it. A character's glyph is its room, in thousandths of
-/// an em.
+/// A face the kit brings whose file did not come yet. It has the file's characters, and the file is asked
+/// for once text is measured or drawn in it. Meanwhile it draws those the page drew with a font of its
+/// system ([`add_interim_glyphs`]); each other one gets the room it takes before its font is there
+/// ([`PackagedFont::room_for`]), and its glyph is its place in `undrawn`, past [`UNDRAWN`].
 struct ToCome {
     at: usize,
     font: &'static PackagedFont,
+    weight: u16,
+    /// What the page drew, as a font file.
+    drawn: Option<FontArc>,
+    /// The characters looked up that it did not draw.
+    undrawn: Mutex<Undrawn>,
     /// Lists characters ([`Font::codepoint_ids`]), which only a font file can: nothing here asks.
     listing: FontRef<'static>,
 }
 
+/// Characters in the order they were first looked up, and the place of each.
+#[derive(Default)]
+struct Undrawn {
+    characters: Vec<char>,
+    places: HashMap<char, u16>,
+}
+
+/// The first glyph of a [`ToCome`] that is not drawn.
+const UNDRAWN: u16 = 0x8000;
+
+impl ToCome {
+    fn face(at: usize, weight: u16, drawn: Option<FontArc>) -> Option<FontArc> {
+        let listing = FontRef::try_from_slice(kition_sheet_engine::fonts::UBUNTU_LIGHT).ok()?;
+        Some(FontArc::new(Self { at, font: PACKAGE.get(at)?, weight, drawn, undrawn: Mutex::default(), listing }))
+    }
+
+    fn undrawn(&self) -> MutexGuard<'_, Undrawn> {
+        self.undrawn.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A length in thousandths of an em, in the face's units.
+    fn units(&self, thousandths: f32) -> f32 {
+        thousandths * self.units_per_em().unwrap_or(1000.0) / 1000.0
+    }
+
+    /// The glyph `id` when the page drew it, and the face that has it.
+    fn drawn(&self, id: GlyphId) -> Option<&FontArc> {
+        self.drawn.as_ref().filter(|_| id.0 != 0 && id.0 < UNDRAWN)
+    }
+}
+
 impl Font for ToCome {
     fn units_per_em(&self) -> Option<f32> {
-        Some(1000.0)
+        self.drawn.as_ref().map_or(Some(1000.0), Font::units_per_em)
     }
 
     fn ascent_unscaled(&self) -> f32 {
         want_package_font(self.at);
-        900.0
+        self.drawn.as_ref().map_or(900.0, Font::ascent_unscaled)
     }
 
     fn descent_unscaled(&self) -> f32 {
-        -250.0
+        self.drawn.as_ref().map_or(-250.0, Font::descent_unscaled)
     }
 
     fn line_gap_unscaled(&self) -> f32 {
-        0.0
+        self.drawn.as_ref().map_or(0.0, Font::line_gap_unscaled)
     }
 
+    /// Also asked when nothing is measured or drawn, so nothing is asked for here.
     fn glyph_id(&self, c: char) -> GlyphId {
-        GlyphId(if self.font.covers(c) { self.font.room_for(u32::from(c)) } else { 0 })
+        if !self.font.covers(c) {
+            return GlyphId(0);
+        }
+        if let Some(id) = self.drawn.as_ref().map(|face| face.glyph_id(c)).filter(|id| self.drawn(*id).is_some()) {
+            return id;
+        }
+        let Undrawn { characters, places } = &mut *self.undrawn();
+        let place = *places.entry(c).or_insert_with(|| {
+            characters.push(c);
+            u16::try_from(characters.len() - 1).unwrap_or(u16::MAX)
+        });
+        GlyphId(UNDRAWN | place)
     }
 
     fn h_advance_unscaled(&self, id: GlyphId) -> f32 {
         want_package_font(self.at);
-        if id.0 == 0 { 500.0 } else { f32::from(id.0) }
+        if let Some(face) = self.drawn(id) {
+            return face.h_advance_unscaled(id);
+        }
+        let c = id.0.checked_sub(UNDRAWN).and_then(|place| self.undrawn().characters.get(usize::from(place)).copied());
+        // The page draws it, until the file came.
+        want_package_text(self.at, self.weight, c);
+        self.units(c.map_or(500.0, |c| f32::from(self.font.room_for(u32::from(c)))))
     }
 
     fn h_side_bearing_unscaled(&self, _: GlyphId) -> f32 {
@@ -271,7 +326,7 @@ impl Font for ToCome {
     }
 
     fn v_advance_unscaled(&self, _: GlyphId) -> f32 {
-        1000.0
+        self.units(1000.0)
     }
 
     fn v_side_bearing_unscaled(&self, _: GlyphId) -> f32 {
@@ -282,12 +337,12 @@ impl Font for ToCome {
         0.0
     }
 
-    fn outline(&self, _: GlyphId) -> Option<Outline> {
-        None
+    fn outline(&self, id: GlyphId) -> Option<Outline> {
+        self.drawn(id)?.outline(id)
     }
 
     fn glyph_count(&self) -> usize {
-        usize::from(self.font.full_width.unwrap_or(1000).max(500)) + 1
+        usize::from(u16::MAX)
     }
 
     fn codepoint_ids(&self) -> CodepointIdIter<'_> {
@@ -303,25 +358,48 @@ impl Font for ToCome {
 /// ([`add_package_font`]), for the grid and for the PDF export: call it before a workbook opens. A web
 /// build always does, and so does the headless program. A face is chosen as if every file were here.
 pub fn fonts_from_package() {
-    let Ok(listing) = FontRef::try_from_slice(kition_sheet_engine::fonts::UBUNTU_LIGHT) else { return };
     kition_sheet_engine::pdf::fonts_from_package();
     HOST_ADDED.store(true, Ordering::Relaxed);
     let (mut families, mut fallbacks, mut last) = (Vec::new(), Vec::new(), Vec::new());
     for (at, font) in PACKAGE.iter().enumerate() {
-        let face = FontArc::new(ToCome { at, font, listing: listing.clone() });
+        let (Some(face), Some(heavy)) = (ToCome::face(at, font.weight, None), ToCome::face(at, 700, None)) else { return };
         let (family, bold) = (font.family.to_ascii_lowercase(), font.weight >= 600);
         if !is_stand_in(&family) {
             let faces = if is_for_one_script(&family) { &mut last } else { &mut fallbacks };
             faces.push(Fallback { face: face.clone(), packaged: Some(at) });
         }
         if font.weights.is_some() && !bold {
-            families.push(Styled { family: family.clone(), bold: true, italic: font.italic, face: face.clone(), packaged: Some(at) });
+            families.push(Styled { family: family.clone(), bold: true, italic: font.italic, face: heavy, packaged: Some(at) });
         }
         families.push(Styled { family, bold, italic: font.italic, face, packaged: Some(at) });
     }
     *FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = families;
     *FALLBACKS.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = fallbacks;
     *LAST.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = last;
+}
+
+/// Takes characters the page drew with a font of its system for the kit's `file` at `weight`, which did not
+/// come yet: the grid is drawn with them until it does (engine contract E9c). A PDF never is. Answers whether
+/// it took any.
+pub fn add_interim_glyphs(file: &str, weight: u16, glyphs: &[i32]) -> bool {
+    let Some(at) = kition_sheet_engine::pdf::add_interim_glyphs(file, weight, glyphs) else { return false };
+    let Some(font) = PACKAGE.get(at) else { return false };
+    let face = |weight: u16| {
+        let file = kition_sheet_engine::pdf::interim_font(at, weight)?;
+        ToCome::face(at, weight, Some(FontArc::try_from_vec(file.to_vec()).ok()?))
+    };
+    let own = face(font.weight);
+    let heavy = font.weights.and_then(|_| face(700));
+    for styled in FAMILIES.write().unwrap_or_else(|poisoned| poisoned.into_inner()).iter_mut().filter(|styled| styled.packaged == Some(at)) {
+        let drawn = if styled.bold && font.weights.is_some() { &heavy } else { &own };
+        styled.face = drawn.clone().unwrap_or_else(|| styled.face.clone());
+    }
+    for faces in [&FALLBACKS, &LAST] {
+        for fallback in faces.write().unwrap_or_else(|poisoned| poisoned.into_inner()).iter_mut().filter(|fallback| fallback.packaged == Some(at)) {
+            fallback.face = own.clone().unwrap_or_else(|| fallback.face.clone());
+        }
+    }
+    true
 }
 
 /// A file the kit brings came, empty when it could not be read: its text is then drawn in

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A workbook can be read as soon as its editor is there. Its text is drawn with the fonts of the system, as wide
+  as it will be, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+
 ## 0.2.2026122913
 
 - Changes since 0.2.2026122801.

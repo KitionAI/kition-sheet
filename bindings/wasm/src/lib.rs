@@ -2823,6 +2823,27 @@ impl KitDocument for SheetDocument {
         kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| draw::add_package_font(file, bytes) > 0)
     }
 
+    /// The characters of the workbook whose fonts did not come yet: looking its text through finds them.
+    fn interim_text(&self) -> Vec<kition_kit::fonts::InterimText> {
+        if self.package_resources().is_empty() {
+            return Vec::new();
+        }
+        let texts = kition_sheet_engine::pdf::interim_text().into_iter();
+        texts
+            .map(|text| kition_kit::fonts::InterimText {
+                path: format!("{}/{}", kition_kit::resources::FONTS, text.file),
+                family: text.family.to_owned(),
+                weight: text.weight,
+                italic: text.italic,
+                characters: text.characters,
+            })
+            .collect()
+    }
+
+    fn add_interim_glyphs(path: &str, weight: u16, glyphs: &[i32]) -> bool {
+        kition_kit::resources::file_of(kition_kit::resources::FONTS, path).is_some_and(|file| draw::add_interim_glyphs(file, weight, glyphs))
+    }
+
     /// Opens an Excel workbook (and the other formats Kition Sheet reads).
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
         let title = std::path::Path::new(name).file_stem().map_or_else(|| "Book".to_owned(), |stem| stem.to_string_lossy().into_owned());
