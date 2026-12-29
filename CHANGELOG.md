@@ -5,6 +5,10 @@
 - In General cells, `range.setValues` keeps text codes such as `0012`, `1E3` and digit strings longer than 15 digits as text,
   along with other digit strings in the same column of that write. Send quantities as numbers.
 
+## 0.2.2026122913
+
+- Changes since 0.2.2026122801.
+
 ## 0.2.2026122821
 
 - A chart draws every kind of trendline (exponential, logarithmic, polynomial and moving average too) and error bars of a
